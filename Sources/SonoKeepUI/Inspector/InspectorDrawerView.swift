@@ -256,6 +256,8 @@ public struct InspectorDrawerView: View {
     private var tagsDraftCoordinator: InspectorTagsDraftCoordinator { appState.inspectorTagsDraftCoordinator }
     @State private var heldTagTracks: [Track]? = nil
     @State private var lyricsFollowSelection: Bool = false
+    /// Song whose lyrics have unsaved edits. The Lyrics tab stays on it until they are saved or discarded.
+    @State private var heldLyricsTrack: Track? = nil
     @State private var pendingUnsavedAction: PendingUnsavedAction? = nil
     @State private var allowLeaveWithoutPrompt: Bool = false
     @State private var lastObservedInspectorTab: InspectorTab = .tags
@@ -279,6 +281,9 @@ public struct InspectorDrawerView: View {
     }
 
     private func resolvedLyricsTarget(from tracks: [Track]) -> Track? {
+        if let heldLyricsTrack {
+            return heldLyricsTrack
+        }
         if lyricsFollowSelection {
             return tracks.first ?? appState.currentTrack
         }
@@ -296,7 +301,11 @@ public struct InspectorDrawerView: View {
     }
 
     private var isHeaderHoldingEdits: Bool {
-        appState.inspectorTab == .tags && (heldTagTracks?.isEmpty == false)
+        switch appState.inspectorTab {
+        case .tags: return heldTagTracks?.isEmpty == false
+        case .lyrics: return heldLyricsTrack != nil
+        default: return false
+        }
     }
 
     private var isHeaderShowingNowPlaying: Bool {
@@ -382,8 +391,8 @@ public struct InspectorDrawerView: View {
                 selectionHeader(for: header)
                 Divider()
 
-                if let primary {
-                    InspectorAlbumNotesSection(track: primary)
+                if let headerPrimary = header.first {
+                    InspectorAlbumNotesSection(track: headerPrimary)
                     Divider()
                 }
 
@@ -402,7 +411,11 @@ public struct InspectorDrawerView: View {
 
                 case .lyrics:
                     if let target = lyricsTarget {
-                        InspectorLyricsTab(track: target, followSelection: $lyricsFollowSelection)
+                        InspectorLyricsTab(
+                            track: target,
+                            followSelection: $lyricsFollowSelection,
+                            heldTrack: $heldLyricsTrack
+                        )
                     }
 
                 case .details:
@@ -413,6 +426,10 @@ public struct InspectorDrawerView: View {
         .background(palette.background)
         .onAppear {
             lastObservedInspectorTab = appState.inspectorTab
+            if let draft = appState.inspectorLyricsDraft,
+               draft.libraryGeneration == appState.activeLibraryGeneration {
+                heldLyricsTrack = draft.track
+            }
             appState.hasUnsavedInspectorChanges = tagsDraftCoordinator.hasUnsavedChanges
             appState.inspectorUnsavedTransitionHandler = { continuation in
                 if appState.inspectorTab == .tags && tagsDraftCoordinator.hasUnsavedChanges && !allowLeaveWithoutPrompt {
@@ -446,6 +463,8 @@ public struct InspectorDrawerView: View {
             allowLeaveWithoutPrompt = true
             pendingUnsavedAction = nil
             heldTagTracks = nil
+            heldLyricsTrack = nil
+            appState.inspectorLyricsDraft = nil
             tagsDraftCoordinator.discard()
             appState.hasUnsavedInspectorChanges = false
             Task { @MainActor in
@@ -658,6 +677,39 @@ public struct InspectorDrawerView: View {
 
 // MARK: - 1. Inspector Tags Tab (Single & Safe Multi-Track Batch Editor)
 
+/// Play totals for the selected songs. Counted again only when the selection or the library changes.
+@MainActor
+private final class SelectionStatsCache {
+    struct Stats {
+        var plays = 0
+        var skips = 0
+        var lastPlayed: Date?
+        var allSkipped = false
+        var anySkipped = false
+    }
+
+    private var token: TrackCollectionToken?
+    private var cached = Stats()
+
+    func stats(for newToken: TrackCollectionToken, tracks: () -> [Track]) -> Stats {
+        guard newToken != token else { return cached }
+        var stats = Stats()
+        var skippedTracks = 0
+        let selection = tracks()
+        for track in selection {
+            stats.plays += track.playCount
+            stats.skips += track.skipCount
+            if let played = track.lastPlayed { stats.lastPlayed = max(stats.lastPlayed ?? played, played) }
+            if track.isSkippedInAutomation { skippedTracks += 1 }
+        }
+        stats.anySkipped = skippedTracks > 0
+        stats.allSkipped = !selection.isEmpty && skippedTracks == selection.count
+        token = newToken
+        cached = stats
+        return stats
+    }
+}
+
 private struct InspectorTagsEditorTab: View {
     @EnvironmentObject var appState: AppState
     @Environment(\.skPalette) private var palette
@@ -742,9 +794,20 @@ private struct InspectorTagsEditorTab: View {
     @State private var showCustomFields: Bool = false
     @State private var isApplying: Bool = false
 
+    @State private var lastTagSignature: SelectionDataSignature?
+    @State private var statsCache = SelectionStatsCache()
+    @State private var loadedTrackIDs: [UUID] = []
+    /// Goes up when other songs are loaded, so half-typed text never carries over to them.
+    @State private var loadedSelectionCount = 0
+
     private struct SelectionDataSignature: Equatable {
         let trackIDs: [UUID]
         let tagDigest: Int
+    }
+
+    /// Cheap to compare on every render. The full tag digest is computed only when this changes.
+    private var selectionToken: TrackCollectionToken {
+        TrackCollectionToken(tracks: tracks, revisionHint: appState.libraryDataRevision)
     }
 
     private var hasUnsavedChanges: Bool {
@@ -752,7 +815,7 @@ private struct InspectorTagsEditorTab: View {
     }
 
     private var activeTracks: [Track] {
-        heldTracks.isEmpty ? tracks : heldTracks
+        (hasUnsavedChanges && !heldTracks.isEmpty) ? heldTracks : tracks
     }
 
     /// Combines selected track IDs and a digest of editable tag fields (excluding rating/loved/playCount)
@@ -1081,7 +1144,11 @@ private struct InspectorTagsEditorTab: View {
             }
             heldTracksForHeader = nil
         }
-        .onChange(of: selectionSignature) { _, _ in
+        .onChange(of: selectionToken) { _, _ in
+            syncRatingAndLove()
+            let signature = selectionSignature
+            guard signature != lastTagSignature else { return }
+            lastTagSignature = signature
             if hasUnsavedChanges {
                 if tracks.map(\.id) != heldTracks.map(\.id) {
                     hasPendingSelectionChange = true
@@ -1094,15 +1161,25 @@ private struct InspectorTagsEditorTab: View {
                 loadFromTracks(tracks)
             }
         }
-        .onChange(of: tracks.first?.rating) { _, newRating in
-            if !hasUnsavedChanges, activeTracks.count == 1, !dirtyFields.contains("rating"), let newRating {
-                rating = newRating
-            }
+    }
+
+    private func syncRatingAndLove() {
+        guard !hasUnsavedChanges, !tracks.isEmpty else { return }
+        let ratings = Set(tracks.map(\.rating))
+        if ratings.count == 1, let only = ratings.first {
+            rating = only
+            mixedFields.remove("rating")
+        } else {
+            rating = 0
+            mixedFields.insert("rating")
         }
-        .onChange(of: tracks.first?.isLoved) { _, newLoved in
-            if !hasUnsavedChanges, activeTracks.count == 1, !dirtyFields.contains("isLoved"), let newLoved {
-                isLoved = newLoved
-            }
+        let loveds = Set(tracks.map(\.isLoved))
+        if loveds.count == 1, let only = loveds.first {
+            isLoved = only
+            mixedFields.remove("isLoved")
+        } else {
+            isLoved = false
+            mixedFields.insert("isLoved")
         }
     }
 
@@ -1269,15 +1346,18 @@ private struct InspectorTagsEditorTab: View {
     // MARK: - Rating & Play Stats (Monochrome)
 
     private var ratingAndStatsBar: some View {
-        let statsTracks = activeTracks
-        let totalPlays = statsTracks.reduce(0) { $0 + $1.playCount }
-        let totalSkips = statsTracks.reduce(0) { $0 + $1.skipCount }
-        let lastPlayed = statsTracks.compactMap(\.lastPlayed).max()
+        let active = activeTracks
+        let singleTrackID = active.count == 1 ? active[0].id : nil
+        let stats = statsCache.stats(
+            for: TrackCollectionToken(tracks: active, revisionHint: appState.libraryDataRevision)
+        ) {
+            active.map { appState.tracksByID[$0.id] ?? appState.resolvedTrackCache[$0.id] ?? $0 }
+        }
 
         let isRatingMixed = mixedFields.contains("rating") && !dirtyFields.contains("rating")
         let isLovedMixed = mixedFields.contains("isLoved") && !dirtyFields.contains("isLoved")
-        let allSkipped = !statsTracks.isEmpty && statsTracks.allSatisfy(\.isSkippedInAutomation)
-        let anySkipped = statsTracks.contains(where: \.isSkippedInAutomation)
+        let allSkipped = stats.allSkipped
+        let anySkipped = stats.anySkipped
         let isSkippedMixed = anySkipped && !allSkipped
 
         return VStack(alignment: .leading, spacing: 6) {
@@ -1289,8 +1369,8 @@ private struct InspectorTagsEditorTab: View {
                     isMixed: isRatingMixed
                 ) { newRating in
                     rating = newRating
-                    if statsTracks.count == 1, let first = statsTracks.first {
-                        Task { await appState.setTrackRating(trackID: first.id, rating: newRating) }
+                    if let singleTrackID {
+                        Task { await appState.setTrackRating(trackID: singleTrackID, rating: newRating) }
                     } else {
                         dirtyFields.insert("rating")
                     }
@@ -1313,8 +1393,8 @@ private struct InspectorTagsEditorTab: View {
                     Button {
                         let nextLoved = !isLoved
                         isLoved = nextLoved
-                        if statsTracks.count == 1, let first = statsTracks.first {
-                            Task { await appState.setTrackLoved(trackID: first.id, isLoved: nextLoved) }
+                        if let singleTrackID {
+                            Task { await appState.setTrackLoved(trackID: singleTrackID, isLoved: nextLoved) }
                         } else {
                             dirtyFields.insert("isLoved")
                         }
@@ -1330,12 +1410,12 @@ private struct InspectorTagsEditorTab: View {
                 }
             }
 
-            if !statsTracks.isEmpty {
+            if !active.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
                     Toggle(isOn: Binding(
                         get: { allSkipped },
                         set: { nextSkipped in
-                            let ids = statsTracks.map(\.id)
+                            let ids = active.map(\.id)
                             Task { await appState.setTracksSkippedInAutomation(trackIDs: ids, isSkipped: nextSkipped) }
                         }
                     )) {
@@ -1366,10 +1446,10 @@ private struct InspectorTagsEditorTab: View {
             }
 
             HStack(spacing: 8) {
-                Text("\(totalPlays) plays")
+                Text("\(stats.plays) plays")
                 Text("·")
-                Text("\(totalSkips) skips")
-                if let last = lastPlayed {
+                Text("\(stats.skips) skips")
+                if let last = stats.lastPlayed {
                     Text("·")
                     Text(WorkbenchFormatters.relativeDate(last))
                 }
@@ -1434,6 +1514,7 @@ private struct InspectorTagsEditorTab: View {
             isMixed: isFieldMixed,
             isReplacingAll: isReplacing,
             trackCount: activeTracks.count,
+            selectionCount: loadedSelectionCount,
             isDirty: dirtyFields.contains(key),
             onAddValues: { added in
                 if isFieldMixed && !isReplacing {
@@ -1474,6 +1555,13 @@ private struct InspectorTagsEditorTab: View {
     }
 
     private func loadFromTracks(_ sourceTracks: [Track]) {
+        let trackIDs = sourceTracks.map(\.id)
+        if trackIDs != loadedTrackIDs {
+            loadedTrackIDs = trackIDs
+            loadedSelectionCount += 1
+            newCustomKey = ""
+            newCustomValue = ""
+        }
         dirtyFields.removeAll()
         mixedFields.removeAll()
         addedMultiValues.removeAll()
@@ -1562,7 +1650,13 @@ private struct InspectorTagsEditorTab: View {
     // MARK: - Commit Only Dirty Fields (Single Shared Payload Builder)
 
     private func buildCommitPayload() -> (tracks: [Track], operationName: String)? {
-        captureDraftSnapshot().buildCommitPayload(tracksByID: appState.tracksByID)
+        var latestByID = appState.tracksByID
+        for track in activeTracks {
+            if latestByID[track.id] == nil, let cached = appState.resolvedTrackCache[track.id] {
+                latestByID[track.id] = cached
+            }
+        }
+        return captureDraftSnapshot().buildCommitPayload(tracksByID: latestByID)
     }
 
     @discardableResult
@@ -1611,6 +1705,7 @@ private struct MultiValueChipEditor: View {
     let isMixed: Bool
     let isReplacingAll: Bool
     let trackCount: Int
+    let selectionCount: Int
     let isDirty: Bool
     let onAddValues: ([String]) -> Void
     let onRemoveValue: (String) -> Void
@@ -1730,6 +1825,7 @@ private struct MultiValueChipEditor: View {
                 }
             }
         }
+        .onChange(of: selectionCount) { _, _ in draftInput = "" }
     }
 
     private func addDraft() {
@@ -1770,6 +1866,11 @@ private struct InspectorArtworkTab: View {
     // MODERATE BUG #22 FIX: Store full [EmbeddedArtwork] array & per-kind page index
     // so multi-page .booklet artworks are preserved instead of overwritten in a dictionary!
     @State private var allArtworks: [EmbeddedArtwork] = []
+    /// The track on screen now. A running task keeps the view value it started with, so late results
+    /// are checked against this instead of `primaryTrack`.
+    @State private var artworkTrackID: UUID?
+    /// The track `allArtworks` was read from, or nil while its pictures are still loading.
+    @State private var loadedArtworkTrackID: UUID?
     @State private var pageIndexByKind: [ArtworkKind: Int] = [:]
     @State private var decodedArtworkImage: NSImage? = nil
     @State private var hasBookletForAlbum: Bool = false
@@ -1848,7 +1949,7 @@ private struct InspectorArtworkTab: View {
                     HStack {
                         Spacer()
                         Button {
-                            _ = appState.openBooklet(for: primaryTrack)
+                            appState.openBooklet(for: primaryTrack)
                         } label: {
                             Label("Open Booklet", systemImage: "book")
                         }
@@ -2116,13 +2217,16 @@ private struct InspectorArtworkTab: View {
         } message: {
             Text("A file named \"\(pendingExtractFilename)\" already exists in this album folder.")
         }
-        .onAppear { Task { await loadArtworks() } }
         .onChange(of: primaryTrack.id) { _, _ in
             pageIndexByKind.removeAll()
-            Task { await loadArtworks() }
+            allArtworks = []
+            loadedArtworkTrackID = nil
+            decodedArtworkImage = nil
         }
-        .onChange(of: primaryTrack.artworkHash) { _, _ in Task { await loadArtworks() } }
-        .onChange(of: appState.artworkCacheRevision) { _, _ in Task { await loadArtworks() } }
+        .task(id: "\(primaryTrack.id.uuidString)|\(primaryTrack.artworkHash ?? "")|\(appState.artworkCacheRevision)") {
+            artworkTrackID = primaryTrack.id
+            await loadArtworks(for: primaryTrack)
+        }
         .task(id: activeArtworkDecodeKey) {
             guard let data = activeArtwork?.data else {
                 decodedArtworkImage = nil
@@ -2187,9 +2291,11 @@ private struct InspectorArtworkTab: View {
         }
     }
 
-    private func loadArtworks() async {
-        let path = primaryTrack.filePath
-        let isOffline = primaryTrack.isOffline
+    private func loadArtworks(for targetTrack: Track) async {
+        let targetID = targetTrack.id
+        let targetHash = targetTrack.artworkHash
+        let path = targetTrack.filePath
+        let isOffline = targetTrack.isOffline
         var extracted: [EmbeddedArtwork] = []
 
         if !isOffline {
@@ -2208,8 +2314,11 @@ private struct InspectorArtworkTab: View {
             }.value
         }
 
-        if let hash = primaryTrack.artworkHash, !hash.isEmpty,
+        guard !Task.isCancelled, artworkTrackID == targetID else { return }
+
+        if let hash = targetHash, !hash.isEmpty,
            let cached = try? await appState.database.fetchArtwork(hash: hash) {
+            guard !Task.isCancelled, artworkTrackID == targetID else { return }
             let cachedArt = EmbeddedArtwork(
                 kind: .frontCover,
                 mimeType: cached.mimeType,
@@ -2228,7 +2337,9 @@ private struct InspectorArtworkTab: View {
             }
         }
 
+        guard !Task.isCancelled, artworkTrackID == targetID else { return }
         allArtworks = extracted
+        loadedArtworkTrackID = targetID
     }
 
     private func embedFromFile(appendAsNewPage: Bool) async {
@@ -2249,26 +2360,36 @@ private struct InspectorArtworkTab: View {
         }
     }
 
-    private func embedImageData(_ data: Data, appendAsNewPage: Bool) async {
+    private func embedImageData(_ data: Data, appendAsNewPage: Bool, kind: ArtworkKind? = nil) async {
         guard let info = ArtworkManager.inspectImage(data) else {
             statusText = "Unable to decode image."
             return
         }
+        let kind = kind ?? selectedKind
         let newArt = EmbeddedArtwork(
-            kind: selectedKind,
+            kind: kind,
             mimeType: info.mimeType,
             width: info.width,
             height: info.height,
             data: data
         )
-        await commitUpdatedArtwork(
-            newArt,
-            replaceGlobalIndex: appendAsNewPage ? nil : activeArtworkGlobalIndex,
-            operationName: appendAsNewPage ? "Add \(selectedKind.displayName) Page" : "Embed \(selectedKind.displayName)"
+        let page = appendAsNewPage ? nil : replacementPage(for: kind)
+        await commitArtworkEdit(
+            page.map { EmbeddedArtworkEdit.replace(newArt, page: $0) } ?? .add(newArt),
+            operationName: appendAsNewPage ? "Add \(kind.displayName) Page" : "Embed \(kind.displayName)",
+            showingPage: appendAsNewPage ? pictureCount(of: kind) : nil
         )
-        if appendAsNewPage {
-            pageIndexByKind[selectedKind] = max(0, matchingArtworkIndices.count - 1)
-        }
+    }
+
+    private func pictureCount(of kind: ArtworkKind) -> Int {
+        allArtworks.filter { $0.kind == kind }.count
+    }
+
+    /// The page on screen, which a new picture replaces. Nil until this track's pictures have been
+    /// read: no page was on screen then, so a new picture is added next to what the file holds.
+    private func replacementPage(for kind: ArtworkKind) -> Int? {
+        guard loadedArtworkTrackID == primaryTrack.id else { return kind == .frontCover ? 0 : nil }
+        return max(0, min(pageIndexByKind[kind] ?? 0, pictureCount(of: kind) - 1))
     }
 
     private func pasteArtworkFromClipboard() async {
@@ -2304,6 +2425,7 @@ private struct InspectorArtworkTab: View {
 
     private func handleArtworkDrop(_ providers: [NSItemProvider]) -> Bool {
         guard let provider = providers.first else { return false }
+        let kind = selectedKind
         if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
             provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
                 let url: URL?
@@ -2318,7 +2440,7 @@ private struct InspectorArtworkTab: View {
                 Task { @MainActor in
                     self.isWorking = true
                     defer { self.isWorking = false }
-                    await self.embedImageData(raw, appendAsNewPage: false)
+                    await self.embedImageData(raw, appendAsNewPage: false, kind: kind)
                 }
             }
             return true
@@ -2342,7 +2464,7 @@ private struct InspectorArtworkTab: View {
                 Task { @MainActor in
                     self.isWorking = true
                     defer { self.isWorking = false }
-                    await self.embedImageData(normalized, appendAsNewPage: false)
+                    await self.embedImageData(normalized, appendAsNewPage: false, kind: kind)
                 }
             }
             return true
@@ -2351,6 +2473,9 @@ private struct InspectorArtworkTab: View {
     }
 
     private func fetchFromCoverArtArchive() async {
+        // The tab and page can change while the download runs; keep what was on screen at the click.
+        let kind = selectedKind
+        let page = replacementPage(for: kind)
         isWorking = true
         statusText = "Querying Cover Art Archive…"
         defer { isWorking = false }
@@ -2372,26 +2497,25 @@ private struct InspectorArtworkTab: View {
 
             let manifest = try await appState.coverArtClient.fetchManifest(releaseMBID: mbid)
             let chosenItem: CoverArtItem?
-            switch selectedKind {
+            switch kind {
             case .frontCover:
                 chosenItem = manifest.images(of: .frontCover).first ?? manifest.frontCover ?? manifest.images.first
             case .backCover:
                 chosenItem = manifest.images(of: .backCover).first ?? manifest.backCover
             default:
-                chosenItem = manifest.images(of: selectedKind).first
+                chosenItem = manifest.images(of: kind).first
             }
 
             guard let item = chosenItem else {
-                statusText = "Cover Art Archive has no \(selectedKind.displayName.lowercased()) image for release \(mbid)."
+                statusText = "Cover Art Archive has no \(kind.displayName.lowercased()) image for release \(mbid)."
                 return
             }
 
             var downloaded = try await appState.coverArtClient.downloadImage(from: item, preferredSize: .thumbnail1200)
-            downloaded.kind = selectedKind
-            await commitUpdatedArtwork(
-                downloaded,
-                replaceGlobalIndex: activeArtworkGlobalIndex,
-                operationName: "Fetch Cover Art Archive (\(selectedKind.displayName))"
+            downloaded.kind = kind
+            await commitArtworkEdit(
+                page.map { EmbeddedArtworkEdit.replace(downloaded, page: $0) } ?? .add(downloaded),
+                operationName: "Fetch Cover Art Archive (\(kind.displayName))"
             )
         } catch {
             statusText = UserFacingErrorFormatter.format(error, fallback: "Could not fetch artwork from Cover Art Archive.")
@@ -2513,7 +2637,8 @@ private struct InspectorArtworkTab: View {
                 guard appState.activeLibraryGeneration == startLibraryGen else { return }
                 appState.tagTransactions = (try? await targetDB.fetchTagTransactions(limit: 100)) ?? appState.tagTransactions
                 await appState.reloadTracksFromDatabase()
-                await loadArtworks()
+                // Use the resized track's new hash; the old one would bring back the pre-resize cover.
+                await loadArtworks(for: modifiedTracks.first { $0.id == primaryTrack.id } ?? primaryTrack)
                 let countWord = modifiedTracks.count == 1 ? "track" : "tracks"
                 statusText = "Resized artwork on \(modifiedTracks.count) \(countWord) to ≤\(maxDim) px."
                 appState.showToast("Bulk Resize Complete", detail: "Resized \(modifiedTracks.count) \(countWord)")
@@ -2534,9 +2659,8 @@ private struct InspectorArtworkTab: View {
                 kind: selectedKind,
                 description: art.description
             )
-            await commitUpdatedArtwork(
-                resized,
-                replaceGlobalIndex: activeArtworkGlobalIndex,
+            await commitArtworkEdit(
+                .replace(resized, page: currentPageOffset),
                 operationName: "Resize \(selectedKind.displayName) to \(resizeMaxDim)px"
             )
         } catch {
@@ -2549,74 +2673,23 @@ private struct InspectorArtworkTab: View {
         statusText = nil
         defer { isWorking = false }
 
-        var updatedList = allArtworks
-        if let idx = activeArtworkGlobalIndex, updatedList.indices.contains(idx) {
-            updatedList.remove(at: idx)
-        } else {
-            updatedList.removeAll { $0.kind == selectedKind }
-        }
-
-        let remainingOfKind = updatedList.filter { $0.kind == selectedKind }
-        let newFront = updatedList.first(where: { $0.kind == .frontCover })
-        let frontInfo = newFront.flatMap { ArtworkManager.inspectImage($0.data) }
-
-        var updatedTracks: [Track] = []
-        var artByTrackID: [UUID: [EmbeddedArtwork]] = [:]
-
-        for orig in tracks {
-            var t = orig
-            switch selectedKind {
-            case .frontCover:
-                if let info = frontInfo {
-                    t.hasFrontCover = true
-                    t.artworkHash = info.sha256
-                    t.artworkWidth = info.width
-                    t.artworkHeight = info.height
-                } else {
-                    t.hasFrontCover = false
-                    t.artworkHash = nil
-                    t.artworkWidth = 0
-                    t.artworkHeight = 0
-                }
-            case .backCover:
-                t.hasBackCover = !remainingOfKind.isEmpty
-            case .booklet:
-                t.hasBooklet = !remainingOfKind.isEmpty
-            default:
-                break
-            }
-            updatedTracks.append(t)
-            artByTrackID[t.id] = updatedList
-        }
-
-        _ = await appState.requestTagEditCommit(
-            updatedTracks: updatedTracks,
-            operationName: "Remove \(selectedKind.displayName)",
-            artworksByTrackID: artByTrackID
-        ) { ok in
-            guard ok else { return }
-            allArtworks = updatedList
-            let remainingCount = matchingArtworkIndices.count
-            pageIndexByKind[selectedKind] = max(0, min(currentPageOffset, max(0, remainingCount - 1)))
-            statusText = "Removed \(selectedKind.displayName)."
-        }
+        await commitArtworkEdit(
+            .remove(selectedKind, page: activeArtwork == nil ? nil : currentPageOffset),
+            operationName: "Remove \(selectedKind.displayName)"
+        )
     }
 
-    private func commitUpdatedArtwork(
-        _ art: EmbeddedArtwork,
-        replaceGlobalIndex: Int?,
-        operationName: String
+    /// Makes one change to the pictures of every selected track. The commit applies it to each file's
+    /// own pictures, so tracks from other albums keep theirs.
+    private func commitArtworkEdit(
+        _ edit: EmbeddedArtworkEdit,
+        operationName: String,
+        showingPage: Int? = nil
     ) async {
-        var updatedList = allArtworks
-        if let idx = replaceGlobalIndex, updatedList.indices.contains(idx) {
-            updatedList[idx] = art
-        } else {
-            updatedList.append(art)
-        }
+        let kind = edit.kind
+        let info = edit.picture.flatMap { ArtworkManager.inspectImage($0.data) }
 
-        let info = ArtworkManager.inspectImage(art.data)
-
-        if art.kind == .frontCover, let info {
+        if kind == .frontCover, let art = edit.picture, let info {
             try? await appState.database.saveArtwork(
                 hash: info.sha256,
                 mimeType: info.mimeType,
@@ -2627,38 +2700,52 @@ private struct InspectorArtworkTab: View {
             appState.artworkCache.store(hash: info.sha256, data: art.data)
         }
 
-        var updatedTracks: [Track] = []
-        var artByTrackID: [UUID: [EmbeddedArtwork]] = [:]
-
-        for orig in tracks {
-            var t = orig
-            switch art.kind {
+        // Files that get written take these details from their own pictures during the commit.
+        // Setting them here covers tracks whose edit stays in the library.
+        let remains = edit.picture != nil || pictureCount(of: kind) > 1
+        let updatedTracks = tracks.map { original in
+            var t = original
+            switch kind {
             case .frontCover:
                 if let info {
                     t.artworkHash = info.sha256
                     t.artworkWidth = info.width
                     t.artworkHeight = info.height
+                    t.hasFrontCover = true
+                } else if !remains {
+                    t.artworkHash = nil
+                    t.artworkWidth = 0
+                    t.artworkHeight = 0
+                    t.hasFrontCover = false
                 }
-                t.hasFrontCover = true
             case .backCover:
-                t.hasBackCover = true
+                t.hasBackCover = remains
             case .booklet:
-                t.hasBooklet = true
+                t.hasBooklet = remains
             default:
                 break
             }
-            updatedTracks.append(t)
-            artByTrackID[t.id] = updatedList
+            return t
         }
 
         _ = await appState.requestTagEditCommit(
             updatedTracks: updatedTracks,
             operationName: operationName,
-            artworksByTrackID: artByTrackID
+            artworkEdits: Dictionary(updatedTracks.map { ($0.id, edit) }, uniquingKeysWith: { first, _ in first })
         ) { ok in
-            guard ok else { return }
-            allArtworks = updatedList
-            statusText = "Updated \(art.kind.displayName) (\(art.width)×\(art.height) px)."
+            // The selection may have moved on while the files were written.
+            guard ok, artworkTrackID == primaryTrack.id else { return }
+            if let art = edit.picture {
+                statusText = "Updated \(kind.displayName) (\(art.width)×\(art.height) px)."
+            } else {
+                statusText = "Removed \(kind.displayName)."
+            }
+            Task {
+                await loadArtworks(for: appState.tracksByID[primaryTrack.id] ?? primaryTrack)
+                if let showingPage, artworkTrackID == primaryTrack.id {
+                    pageIndexByKind[kind] = showingPage
+                }
+            }
         }
     }
 }
@@ -2683,6 +2770,8 @@ internal struct InspectorLyricsTab: View {
     let track: Track
     @Binding var followSelection: Bool
     var liveOnly = false
+    /// Set while this song has unsaved edits, so the tab stays on it when playback or selection moves on.
+    var heldTrack: Binding<Track?> = .constant(nil)
 
     private enum LyricsMode: String, CaseIterable, Identifiable {
         case view = "View"
@@ -2693,26 +2782,30 @@ internal struct InspectorLyricsTab: View {
 
     @State private var mode: LyricsMode = .view
     @State private var editSyncedTab: Bool = true
-    @State private var syncedLRCText: String = ""
-    @State private var plainText: String = ""
+    @State private var session = LyricsEditorSession()
+    @State private var lookupTask: Task<Void, Never>?
     // Cached parsed LRC lines updated ONLY on load or text change, never regex-parsed in body.
     @State private var parsedLines: [SyncedLyricLine] = []
     @State private var isFetching: Bool = false
     @State private var isSaving: Bool = false
     @State private var statusText: String?
     @State private var showSidecarOverwriteConfirmation: Bool = false
-    @State private var pendingSidecarFilename: String = ""
+    /// The song and text a sidecar overwrite was asked for, so confirming later still saves those.
+    @State private var pendingSidecar: (track: Track, lyrics: LyricsData, filename: String)?
     @State private var showEraseLyricsConfirmation: Bool = false
-    @State private var showLyricsSyncStudio: Bool = false
-    @State private var handledLyricsSyncStudioNonce: UInt64 = 0
+    @State private var pendingEraseTrack: Track?
+    @State private var syncStudioTarget: LyricsSyncStudioTarget?
 
     private var isLibraryOnly: Bool {
         appState.preferences.tagWritePolicy == .neverModifyFiles
     }
 
     private var hasEditedLyricsContent: Bool {
-        !syncedLRCText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            || !plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        session.hasContent
+    }
+
+    private var hasUnsavedEdits: Bool {
+        heldTrack.wrappedValue != nil && syncStudioTarget == nil
     }
 
     private var trackHadExistingLyrics: Bool {
@@ -2737,7 +2830,7 @@ internal struct InspectorLyricsTab: View {
                     .accessibilityLabel("Lyrics Mode")
 
                     Button {
-                        Task { await fetchFromLRCLIB() }
+                        lookupTask = Task { await fetchFromLRCLIB() }
                     } label: {
                         if isFetching {
                             ProgressView().controlSize(.small)
@@ -2751,7 +2844,7 @@ internal struct InspectorLyricsTab: View {
                     .help("Fetch lyrics from LRCLIB")
 
                     Button("Sync…") {
-                        showLyricsSyncStudio = true
+                        openSyncStudio()
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
@@ -2765,6 +2858,17 @@ internal struct InspectorLyricsTab: View {
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                     Spacer()
+                    // Always laid out so the row never changes size.
+                    Button("Discard Edits") {
+                        discardEdits()
+                    }
+                    .buttonStyle(.plain)
+                    .font(.caption2)
+                    .foregroundStyle(palette.accentText)
+                    .opacity(hasUnsavedEdits ? 1 : 0)
+                    .disabled(!hasUnsavedEdits)
+                    .accessibilityHidden(!hasUnsavedEdits)
+                    .help("Go back to the saved lyrics")
                 }
             }
             .padding(.horizontal, 10)
@@ -2807,9 +2911,9 @@ internal struct InspectorLyricsTab: View {
                             }
                         )
                     }
-                } else if !plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                } else if !session.plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     ScrollView {
-                        Text(plainText)
+                        Text(session.plainText)
                             .font(.callout)
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -2845,10 +2949,14 @@ internal struct InspectorLyricsTab: View {
                     .help(isLibraryOnly ? "Turn on Safe Tag Writing in Settings ▸ General" : "Save sidecar lyrics file next to the audio file")
 
                     Button {
+                        guard session.isReady else { return }
                         if !hasEditedLyricsContent && trackHadExistingLyrics {
+                            pendingEraseTrack = track
                             showEraseLyricsConfirmation = true
                         } else {
-                            Task { await embedLyricsIntoTag() }
+                            let target = track
+                            let lyrics = session.lyrics
+                            Task { await embedLyrics(lyrics, into: target) }
                         }
                     } label: {
                         if isSaving {
@@ -2869,16 +2977,18 @@ internal struct InspectorLyricsTab: View {
             }
         }
         .confirmationDialog(
-            "Overwrite existing \(pendingSidecarFilename)?",
+            "Overwrite existing \(pendingSidecar?.filename ?? "lyrics file")?",
             isPresented: $showSidecarOverwriteConfirmation,
             titleVisibility: .visible
         ) {
             Button("Overwrite", role: .destructive) {
-                saveSidecarFile()
+                if let pendingSidecar {
+                    saveSidecarFile(pendingSidecar.lyrics, for: pendingSidecar.track)
+                }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("A sidecar file named \"\(pendingSidecarFilename)\" already exists next to this track.")
+            Text("A sidecar file named \"\(pendingSidecar?.filename ?? "")\" already exists next to \"\(pendingSidecar?.track.displayTitle ?? "")\".")
         }
         .confirmationDialog(
             "Erase embedded lyrics?",
@@ -2886,35 +2996,42 @@ internal struct InspectorLyricsTab: View {
             titleVisibility: .visible
         ) {
             Button("Erase Lyrics", role: .destructive) {
-                Task { await embedLyricsIntoTag() }
+                if let target = pendingEraseTrack {
+                    Task { await embedLyrics(LyricsData(), into: target) }
+                }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Both lyrics editors are blank. Continuing will remove the saved lyrics from \"\(track.displayTitle)\".")
+            Text("Both lyrics editors are blank. Continuing will remove the saved lyrics from \"\((pendingEraseTrack ?? track).displayTitle)\".")
+        }
+        .onChange(of: track.id, initial: true) { _, newID in
+            session.show(newID)
+            lookupTask?.cancel()
+            lookupTask = nil
+            isFetching = false
+            statusText = nil
         }
         .task(id: track.id) {
             await loadLyricsForTrack()
-            if appState.openLyricsSyncStudioNonce != handledLyricsSyncStudioNonce {
-                handledLyricsSyncStudioNonce = appState.openLyricsSyncStudioNonce
-                showLyricsSyncStudio = true
-            }
+            guard !Task.isCancelled else { return }
+            openSyncStudioIfRequested()
         }
-        .onChange(of: appState.openLyricsSyncStudioNonce) { _, newValue in
-            if newValue != handledLyricsSyncStudioNonce {
-                handledLyricsSyncStudioNonce = newValue
-                showLyricsSyncStudio = true
-            }
+        .onChange(of: appState.openLyricsSyncStudioNonce) { _, _ in
+            openSyncStudioIfRequested()
         }
-        .onChange(of: syncedLRCText) { _, newValue in
+        .onChange(of: session.syncedLRC) { _, newValue in
             parsedLines = LyricsManager.parseLRC(newValue).lines
         }
-        .sheet(isPresented: $showLyricsSyncStudio) {
+        .sheet(item: $syncStudioTarget, onDismiss: releaseHoldIfNothingUnsaved) { target in
             LyricsSyncStudioSheet(
-                track: track,
-                initialText: syncedLRCText.isEmpty ? plainText : syncedLRCText
+                track: target.track,
+                initialText: target.initialText
             ) { renderedLRC in
-                syncedLRCText = renderedLRC
-                parsedLines = LyricsManager.parseLRC(renderedLRC).lines
+                guard session.isReady, session.trackID == target.track.id else { return }
+                session.syncedLRC = renderedLRC
+                if appState.inspectorLyricsDraft != nil {
+                    keepDraft()
+                }
                 statusText = "Saved synced .lrc sidecar"
             }
             .environmentObject(appState)
@@ -2944,7 +3061,8 @@ internal struct InspectorLyricsTab: View {
                         shiftButton("+0.5s", delta: 0.5)
                         Spacer()
                         Button("→ Plain") {
-                            plainText = LyricsManager.stripTimestamps(from: syncedLRCText)
+                            session.plainText = LyricsManager.stripTimestamps(from: session.syncedLRC)
+                            keepDraft()
                             editSyncedTab = false
                         }
                         .buttonStyle(.bordered)
@@ -2958,7 +3076,8 @@ internal struct InspectorLyricsTab: View {
                                 .foregroundStyle(palette.secondaryInk)
                             Spacer()
                             Button("→ Plain") {
-                                plainText = LyricsManager.stripTimestamps(from: syncedLRCText)
+                                session.plainText = LyricsManager.stripTimestamps(from: session.syncedLRC)
+                            keepDraft()
                                 editSyncedTab = false
                             }
                             .buttonStyle(.bordered)
@@ -2974,129 +3093,223 @@ internal struct InspectorLyricsTab: View {
                 }
                 .padding(.horizontal, 10)
 
-                TextEditor(text: $syncedLRCText)
+                TextEditor(text: editing($session.syncedLRC))
                     .font(.system(.caption, design: .monospaced))
                     .scrollContentBackground(.hidden)
                     .background(palette.surface)
                     .padding(4)
                     .accessibilityLabel("Synced LRC lyrics editor")
+                    .disabled(!session.isReady)
             } else {
-                TextEditor(text: $plainText)
+                TextEditor(text: editing($session.plainText))
                     .font(.callout)
                     .scrollContentBackground(.hidden)
                     .background(palette.surface)
                     .padding(4)
                     .accessibilityLabel("Plain text lyrics editor")
+                    .disabled(!session.isReady)
             }
         }
     }
 
     private func shiftButton(_ label: String, delta: Double) -> some View {
         Button(label) {
-            syncedLRCText = LyricsManager.shiftLRC(syncedLRCText, offsetSeconds: delta)
+            session.syncedLRC = LyricsManager.shiftLRC(session.syncedLRC, offsetSeconds: delta)
+            keepDraft()
             statusText = "Shifted by \(label)."
         }
         .buttonStyle(.bordered)
         .controlSize(.mini)
-        .disabled(syncedLRCText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        .disabled(!session.isReady || session.syncedLRC.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
+    // MARK: Unsaved edits
+
+    /// Text binding for the editors. Only typing goes through it, so loaded text never counts as an edit.
+    private func editing(_ text: Binding<String>) -> Binding<String> {
+        Binding(
+            get: { text.wrappedValue },
+            set: { newValue in
+                guard newValue != text.wrappedValue else { return }
+                text.wrappedValue = newValue
+                keepDraft()
+            }
+        )
+    }
+
+    /// Holds this song and keeps its text until the lyrics are saved or discarded.
+    private func keepDraft() {
+        guard !liveOnly, session.isReady else { return }
+        let target = heldTrack.wrappedValue ?? track
+        if heldTrack.wrappedValue == nil {
+            heldTrack.wrappedValue = target
+        }
+        appState.inspectorLyricsDraft = InspectorLyricsDraft(
+            track: target,
+            syncedLRC: session.syncedLRC,
+            plainText: session.plainText,
+            libraryGeneration: appState.activeLibraryGeneration
+        )
+    }
+
+    private func clearDraft(for trackID: UUID) {
+        guard !liveOnly, appState.inspectorLyricsDraft?.track.id == trackID else { return }
+        appState.inspectorLyricsDraft = nil
+        heldTrack.wrappedValue = nil
+    }
+
+    private func discardEdits() {
+        appState.inspectorLyricsDraft = nil
+        heldTrack.wrappedValue = nil
+        session.invalidateText()
+        Task { await loadLyricsForTrack() }
+    }
+
+    /// Opens the studio once per request, after the song's lyrics have loaded.
+    private func openSyncStudioIfRequested() {
+        guard session.isReady,
+              appState.handledLyricsSyncStudioNonce != appState.openLyricsSyncStudioNonce else { return }
+        appState.handledLyricsSyncStudioNonce = appState.openLyricsSyncStudioNonce
+        openSyncStudio()
+    }
+
+    private func openSyncStudio() {
+        guard session.isReady, syncStudioTarget == nil else { return }
+        if !liveOnly, heldTrack.wrappedValue == nil {
+            // Keeps this tab, and with it the sheet, in place when the song ends.
+            heldTrack.wrappedValue = track
+        }
+        syncStudioTarget = LyricsSyncStudioTarget(
+            track: track,
+            initialText: session.syncedLRC.isEmpty ? session.plainText : session.syncedLRC
+        )
+    }
+
+    private func releaseHoldIfNothingUnsaved() {
+        guard !liveOnly, appState.inspectorLyricsDraft == nil else { return }
+        heldTrack.wrappedValue = nil
     }
 
     private func loadLyricsForTrack() async {
-        statusText = nil
         let targetID = track.id
+        if !liveOnly,
+           let draft = appState.inspectorLyricsDraft,
+           draft.track.id == targetID,
+           draft.libraryGeneration == appState.activeLibraryGeneration {
+            if session.textTrackID != targetID {
+                session.restore(draft)
+                mode = .edit
+            }
+            return
+        }
         let loaded = await appState.loadLyrics(for: track)
-        guard track.id == targetID else { return }
-        let synced = loaded.syncedLRC ?? ""
-        syncedLRCText = synced
-        plainText = loaded.plainText ?? ""
-        parsedLines = LyricsManager.parseLRC(synced).lines
+        guard !Task.isCancelled, session.applyLoaded(loaded, for: targetID) else { return }
+        parsedLines = LyricsManager.parseLRC(session.syncedLRC).lines
     }
 
     private func fetchFromLRCLIB() async {
+        let targetID = track.id
+        guard session.isReady, session.trackID == targetID else { return }
         isFetching = true
         statusText = "Searching LRCLIB…"
-        defer { isFetching = false }
 
         do {
-            if let result = try await appState.lyricsLookupClient.fetchLyrics(for: track) {
-                if let synced = result.syncedLRC { syncedLRCText = synced }
-                if let plain = result.plainText { plainText = plain }
-                statusText = result.syncedLRC != nil ? "Fetched synced LRC." : "Fetched plain lyrics."
+            let result = try await appState.lyricsLookupClient.fetchLyrics(for: track)
+            guard !Task.isCancelled, session.trackID == targetID else { return }
+            if let result {
+                let hadSynced = !session.syncedLRC.isEmpty
+                session.applyLookup(result, for: targetID)
+                if heldTrack.wrappedValue != nil {
+                    keepDraft()
+                }
+                if result.syncedLRC != nil {
+                    statusText = "Fetched synced LRC."
+                } else {
+                    statusText = hadSynced ? "Fetched plain lyrics. Kept your synced lyrics." : "Fetched plain lyrics."
+                }
             } else {
                 statusText = "No lyrics found on LRCLIB."
             }
         } catch {
+            guard !Task.isCancelled, session.trackID == targetID else { return }
             statusText = UserFacingErrorFormatter.format(error, fallback: "Could not fetch lyrics from LRCLIB.")
         }
+        isFetching = false
     }
 
     private func requestSaveSidecarFile() {
+        guard session.isReady else { return }
         guard appState.preferences.tagWritePolicy == .canWriteTags else {
             let msg = "Turn on Safe Tag Writing in Settings ▸ General."
             statusText = msg
             appState.showToast("Library Only Mode", detail: msg, isError: true)
             return
         }
-        let hasSynced = !syncedLRCText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let ext = hasSynced ? "lrc" : "txt"
+        let lyrics = session.lyrics
+        let ext = lyrics.syncedLRC != nil ? "lrc" : "txt"
         let targetURL = URL(fileURLWithPath: track.filePath).deletingPathExtension().appendingPathExtension(ext)
         if FileManager.default.fileExists(atPath: targetURL.path) {
-            pendingSidecarFilename = targetURL.lastPathComponent
+            pendingSidecar = (track, lyrics, targetURL.lastPathComponent)
             showSidecarOverwriteConfirmation = true
         } else {
-            saveSidecarFile()
+            saveSidecarFile(lyrics, for: track)
         }
     }
 
-    private func saveSidecarFile() {
+    private func saveSidecarFile(_ lyrics: LyricsData, for target: Track) {
         guard appState.preferences.tagWritePolicy == .canWriteTags else {
             let msg = "Turn on Safe Tag Writing in Settings ▸ General."
             statusText = msg
             appState.showToast("Library Only Mode", detail: msg, isError: true)
             return
         }
-        let data = LyricsData(
-            plainText: plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : plainText,
-            syncedLRC: syncedLRCText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : syncedLRCText
-        )
         do {
             let writtenURL = try LyricsManager.writeSidecarLyrics(
-                data,
-                for: URL(fileURLWithPath: track.filePath),
+                lyrics,
+                for: URL(fileURLWithPath: target.filePath),
                 policy: appState.preferences.tagWritePolicy
             )
             statusText = "Saved \(writtenURL.lastPathComponent)."
             appState.showToast("Lyrics Sidecar Saved", detail: writtenURL.lastPathComponent)
+            clearDraft(for: target.id)
         } catch {
             statusText = UserFacingErrorFormatter.format(error, fallback: "Could not save lyrics sidecar file.")
         }
     }
 
-    private func embedLyricsIntoTag() async {
+    private func embedLyrics(_ lyrics: LyricsData, into target: Track) async {
         isSaving = true
         statusText = nil
         defer { isSaving = false }
 
-        var updated = track
-        let cleanSynced = syncedLRCText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let cleanPlain = plainText.trimmingCharacters(in: .whitespacesAndNewlines)
+        // A held song can have been played or rated since editing began, so start from its latest copy.
+        var updated = appState.tracksByID[target.id] ?? appState.resolvedTrackCache[target.id] ?? target
+        let cleanSynced = lyrics.syncedLRC?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let cleanPlain = lyrics.plainText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         updated.lyricsSyncedLRC = cleanSynced.isEmpty ? nil : cleanSynced
         updated.lyricsPlain = cleanPlain.isEmpty ? (cleanSynced.isEmpty ? nil : LyricsManager.stripTimestamps(from: cleanSynced)) : cleanPlain
         updated.hasLyricsFlag = (updated.lyricsPlain != nil || updated.lyricsSyncedLRC != nil)
+        let saved = updated
 
         _ = await appState.requestTagEditCommit(
-            updatedTracks: [updated],
-            operationName: "Embed Lyrics (\(track.displayTitle))"
+            updatedTracks: [saved],
+            operationName: "Embed Lyrics (\(target.displayTitle))"
         ) { ok in
             guard ok else { return }
             Task {
                 try? await appState.database.updateLyrics(
-                    trackID: updated.id,
-                    plain: updated.lyricsPlain,
-                    syncedLRC: updated.lyricsSyncedLRC
+                    trackID: saved.id,
+                    plain: saved.lyricsPlain,
+                    syncedLRC: saved.lyricsSyncedLRC
                 )
             }
-            statusText = "Embedded lyrics."
+            if session.trackID == saved.id {
+                statusText = "Embedded lyrics."
+            }
+            // Keep holding if more was typed while the save ran.
+            if session.trackID != saved.id || session.lyrics == lyrics {
+                clearDraft(for: saved.id)
+            }
         }
     }
 }
@@ -3108,7 +3321,7 @@ internal struct LyricsSyncOffsetNudgeBar: View {
     @Environment(\.skTextSize) private var textSize
 
     private var offsetMs: Int {
-        Int((appState.lyricsSyncOffsetSeconds * 1000.0).rounded())
+        Int(clamped: (appState.lyricsSyncOffsetSeconds * 1000.0).rounded())
     }
 
     var body: some View {
@@ -3285,7 +3498,7 @@ private struct InspectorDetailsAndQualityTab: View {
                     return "Lossy"
                 }
             }
-            return track.isLossless ? "Bit-perfect eligible" : "Lossy source"
+            return track.isLossless ? "Lossless source" : "Lossy source"
         }()
 
         return WorkbenchCard(title: "Quality") {
@@ -3489,9 +3702,10 @@ private struct InspectorDetailsAndQualityTab: View {
             try? MetadataIO.computeFileSHA256(at: url)
         }.value
         if let hash {
-            var updated = track
-            updated.fileHash = hash
-            try? await appState.database.upsertTrack(updated)
+            // Hashing a big file takes a while, so only the hash is written to the row as it is now.
+            guard var current = try? await appState.database.fetchTracks(ids: [track.id]).first else { return }
+            current.fileHash = hash
+            try? await appState.database.updateContentIdentifiers(of: [current])
             await appState.reloadTracksFromDatabase()
         }
     }
@@ -3522,7 +3736,14 @@ struct InspectorAlbumNotesSection: View {
     @State private var statusHint: String? = nil
     @State private var failedToSave = false
     @State private var isSavingNote = false
+    @State private var identityCache: (revision: Int, entries: [String: AlbumIdentity]) = (-1, [:])
     @FocusState private var focusedField: NoteField?
+
+    private struct AlbumIdentity: Sendable {
+        let key: String
+        let title: String
+        let artist: String
+    }
 
     private var targetSignature: String {
         "\(track.id.uuidString)|\(track.album)|\(track.albumArtistDisplay)|\(track.isCompilation)|\(appState.allTracks.count)"
@@ -3747,41 +3968,55 @@ struct InspectorAlbumNotesSection: View {
         }
     }
 
-    private func resolveCanonicalAlbumIdentity() async -> (key: String, title: String, artist: String) {
+    private func resolveCanonicalAlbumIdentity() async -> AlbumIdentity {
         let currentTrack = track
         let baseTitle = AlbumGrouper.stripDiscSuffix(from: currentTrack.album).baseTitle
         let fallbackTitle = baseTitle.isEmpty ? "Unknown Album" : baseTitle
         let fallbackArtist = AlbumGrouper.resolvedAlbumArtist(for: currentTrack)
         let fallbackKey = LocalAlbumNotesStore.albumKey(for: currentTrack)
 
+        let fallback = AlbumIdentity(key: fallbackKey, title: fallbackTitle, artist: fallbackArtist)
+
         let allTracksSnapshot = appState.allTracks
-        guard !allTracksSnapshot.isEmpty, !baseTitle.isEmpty else {
-            return (fallbackKey, fallbackTitle, fallbackArtist)
-        }
+        guard !allTracksSnapshot.isEmpty, !baseTitle.isEmpty else { return fallback }
+
+        // Every track of an album shares one answer until the library changes.
+        let revision = appState.libraryDataRevision
+        let cacheKey = "\(fallbackKey)|\(currentTrack.albumArtists.isEmpty)|\(allTracksSnapshot.count)"
+        if identityCache.revision == revision, let cached = identityCache.entries[cacheKey] { return cached }
 
         let targetAlbumToken = AlbumGrouper.normalizeGroupingToken(fallbackTitle)
-        let compute: @Sendable () -> (String, String, String) = {
-            let siblings = allTracksSnapshot.filter { candidate in
-                let candBase = AlbumGrouper.stripDiscSuffix(from: candidate.album).baseTitle
-                return AlbumGrouper.normalizeGroupingToken(candBase) == targetAlbumToken
+        let scan = Task.detached(priority: .userInitiated) { () -> AlbumIdentity in
+            // Album names repeat for every track, so each distinct one is normalised once.
+            var matchesTarget: [String: Bool] = [:]
+            var siblings: [Track] = []
+            for candidate in allTracksSnapshot {
+                if Task.isCancelled { return fallback }
+                let matches: Bool
+                if let known = matchesTarget[candidate.album] {
+                    matches = known
+                } else {
+                    let candBase = AlbumGrouper.stripDiscSuffix(from: candidate.album).baseTitle
+                    matches = AlbumGrouper.normalizeGroupingToken(candBase) == targetAlbumToken
+                    matchesTarget[candidate.album] = matches
+                }
+                if matches { siblings.append(candidate) }
             }
             if !siblings.isEmpty,
                let grouped = AlbumGrouper.group(tracks: siblings).first(where: { $0.trackIDs.contains(currentTrack.id) }) {
-                return (
-                    LocalAlbumNotesStore.albumKey(for: grouped),
-                    grouped.title,
-                    grouped.albumArtist
+                return AlbumIdentity(
+                    key: LocalAlbumNotesStore.albumKey(for: grouped),
+                    title: grouped.title,
+                    artist: grouped.albumArtist
                 )
             }
-            return (fallbackKey, fallbackTitle, fallbackArtist)
+            return fallback
         }
-
-        if allTracksSnapshot.count <= 4_000 {
-            return compute()
-        }
-        return await Task.detached(priority: .userInitiated) {
-            compute()
-        }.value
+        let identity = await withTaskCancellationHandler { await scan.value } onCancel: { scan.cancel() }
+        guard !Task.isCancelled else { return identity }
+        if identityCache.revision != revision { identityCache = (revision, [:]) }
+        identityCache.entries[cacheKey] = identity
+        return identity
     }
 
     private func savePreviousDraft() async {

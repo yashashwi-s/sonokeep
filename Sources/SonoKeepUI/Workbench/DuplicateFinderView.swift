@@ -325,7 +325,7 @@ public struct DuplicateFinderView: View {
                 specRow("Format", track.formatBadge)
                 specRow(
                     "Audio",
-                    track.isLossless || track.format.isLossless
+                    track.isLosslessSource
                         ? "\(track.sampleRate / 1000)kHz / \(track.bitDepth)-bit"
                         : "\(track.bitrateKbps) kbps / \(track.sampleRate / 1000)kHz"
                 )

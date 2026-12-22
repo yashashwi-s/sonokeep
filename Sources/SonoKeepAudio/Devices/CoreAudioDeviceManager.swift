@@ -15,6 +15,8 @@ public final class CoreAudioDeviceManager: @unchecked Sendable {
     private let lock = NSLock()
     private let listenerQueue = DispatchQueue(label: "audio.sonokeep.coreaudio.listeners", qos: .utility)
     private var hoggedDevices: Set<AudioDeviceID> = []
+    /// Rate each device had before this app first changed it, and the rate this app last asked for.
+    private var switchedRates: [AudioDeviceID: (original: Double, requested: Double)] = [:]
     private var devicesListenerBlock: AudioObjectPropertyListenerBlock?
     private var defaultDeviceListenerBlock: AudioObjectPropertyListenerBlock?
     private var monitoredAliveDeviceID: AudioDeviceID?
@@ -350,10 +352,12 @@ public final class CoreAudioDeviceManager: @unchecked Sendable {
 
         var mutableRate = Float64(chosenRate)
         let size = UInt32(MemoryLayout<Float64>.size)
+        let rateBeforeSwitch = currentNominalSampleRate(deviceID: deviceID)
         let status = AudioObjectSetPropertyData(deviceID, &address, 0, nil, size, &mutableRate)
         guard status == noErr else {
             throw SonoKeepError.audioEngineError("Failed to switch sample rate to \(chosenRate) Hz (OSStatus \(status))")
         }
+        rememberSwitch(deviceID: deviceID, from: rateBeforeSwitch, to: chosenRate)
 
         // Wait briefly (up to ~150 ms) for USB DAC / CoreAudio HAL clock lock
         for _ in 0..<15 {
@@ -366,6 +370,36 @@ public final class CoreAudioDeviceManager: @unchecked Sendable {
         return currentNominalSampleRate(deviceID: deviceID) ?? chosenRate
     }
 
+    private func rememberSwitch(deviceID: AudioDeviceID, from previous: Double?, to requested: Double) {
+        guard let previous, previous > 0 else { return }
+        lock.withLock {
+            let original = switchedRates[deviceID]?.original ?? previous
+            switchedRates[deviceID] = (original, requested)
+        }
+    }
+
+    /// Puts back the sample rate a device had before this app changed it. Devices whose rate was changed again by
+    /// someone else since are left alone.
+    public func restoreOriginalSampleRates(excluding keptDeviceID: AudioDeviceID? = nil) {
+        let pending = lock.withLock { () -> [AudioDeviceID: (original: Double, requested: Double)] in
+            let entries = switchedRates.filter { $0.key != keptDeviceID }
+            for id in entries.keys { switchedRates[id] = nil }
+            return entries
+        }
+        for (deviceID, entry) in pending where abs(entry.original - entry.requested) >= 1.0 {
+            guard isDeviceAlive(deviceID: deviceID),
+                  let current = currentNominalSampleRate(deviceID: deviceID),
+                  abs(current - entry.requested) < 1.0 else { continue }
+            var address = AudioObjectPropertyAddress(
+                mSelector: kAudioDevicePropertyNominalSampleRate,
+                mScope: kAudioObjectPropertyScopeGlobal,
+                mElement: kAudioObjectPropertyElementMain
+            )
+            var rate = Float64(entry.original)
+            AudioObjectSetPropertyData(deviceID, &address, 0, nil, UInt32(MemoryLayout<Float64>.size), &rate)
+        }
+    }
+
     /// Non-blocking listener-based async sample-rate switch that awaits CoreAudio's
     /// `kAudioDevicePropertyNominalSampleRate` notification instead of blocking `@MainActor` with `usleep`.
     @discardableResult
@@ -373,7 +407,7 @@ public final class CoreAudioDeviceManager: @unchecked Sendable {
         deviceID: AudioDeviceID,
         targetRate: Double,
         maxRate: Double? = nil,
-        timeoutSeconds: Double = 0.25
+        timeoutSeconds: Double = 1.0
     ) async throws -> Double {
         let supported = supportedNominalSampleRates(deviceID: deviceID)
         let chosenRate = Self.selectBestSampleRate(
@@ -493,6 +527,7 @@ public final class CoreAudioDeviceManager: @unchecked Sendable {
 
         var mutableRate = Float64(chosenRate)
         let size = UInt32(MemoryLayout<Float64>.size)
+        rememberSwitch(deviceID: deviceID, from: currentNominalSampleRate(deviceID: deviceID), to: chosenRate)
         let status = AudioObjectSetPropertyData(deviceID, &address, 0, nil, size, &mutableRate)
         guard status == noErr else {
             if addStatus == noErr {
@@ -1020,6 +1055,7 @@ public final class CoreAudioDeviceManager: @unchecked Sendable {
 
     public func releaseHogMode(deviceID: AudioDeviceID) {}
     public func releaseAllHogModes() {}
+    public func restoreOriginalSampleRates(excluding keptDeviceID: AudioDeviceID? = nil) {}
     public func hogModeOwnerPID(deviceID: AudioDeviceID) -> pid_t? { nil }
     public func isHogModeActive(deviceID: AudioDeviceID) -> Bool { false }
 

@@ -1,4 +1,6 @@
+import Accelerate
 import Foundation
+import SonoKeepCore
 
 /// Immutable snapshot returned by `BroadcastLoudnessDetector`.
 public struct BroadcastLoudnessSnapshot: Sendable, Hashable {
@@ -37,7 +39,7 @@ public struct BroadcastLoudnessSnapshot: Sendable, Hashable {
 ///
 /// Design guarantees:
 /// - Exact bilinear-transform K-weighting (`Stage 1` high-shelf + `Stage 2` RLB high-pass) for any sample rate.
-/// - 4× polyphase Kaiser-windowed sinc FIR upsampler (8 taps/phase, DC gain = 1.0) for True Peak (`dBTP`).
+/// - 4× polyphase windowed-sinc oversampling (32 taps/phase, flat to 20 kHz at 44.1 kHz) for True Peak (`dBTP`).
 /// - Sliding 100 ms energy blocks producing Momentary (`400 ms`), Short-Term (`3.0 s`), Integrated (`I` with
 ///   dual-stage `-70 LUFS` / `-10 LU` EBU R128 gating), and Loudness Range (`LRA`, EBU Tech 3342 `-20 LU` gate).
 /// - O(1) fixed-memory 0.1 LU histogram buckets (`-70.0 ... +10.0 LUFS`): zero heap growth over multi-hour sessions.
@@ -89,80 +91,8 @@ public struct BroadcastLoudnessDetector: Sendable {
         }
     }
 
-    /// Fixed-state 4× polyphase Kaiser-windowed sinc FIR true-peak detector (8 taps/phase, beta = 6.0, DC gain = 1.0).
-    private struct TruePeakChannel: Sendable {
-        // Precomputed 8-tap polyphase tables (phases 1/4, 2/4, 3/4; phase 0 is exact sample).
-        private static let p1: (Double, Double, Double, Double, Double, Double, Double, Double) = (
-            -0.007586013016916766, 0.03913601877031885, -0.13699173221433092, 0.890770930002972,
-            0.27237476118127074, -0.0743103911310692, 0.018771617255257767, -0.002165190847502515
-        )
-        private static let p2: (Double, Double, Double, Double, Double, Double, Double, Double) = (
-            -0.006112049062870842, 0.03892394948722075, -0.1425012507881712, 0.6096893503638212,
-            0.6096893503638212, -0.1425012507881712, 0.03892394948722075, -0.006112049062870842
-        )
-        private static let p3: (Double, Double, Double, Double, Double, Double, Double, Double) = (
-            -0.002165190847502515, 0.018771617255257767, -0.0743103911310692, 0.27237476118127074,
-            0.890770930002972, -0.13699173221433092, 0.03913601877031885, -0.007586013016916766
-        )
-
-        private var h0: Double = 0.0
-        private var h1: Double = 0.0
-        private var h2: Double = 0.0
-        private var h3: Double = 0.0
-        private var h4: Double = 0.0
-        private var h5: Double = 0.0
-        private var h6: Double = 0.0
-        private var h7: Double = 0.0
-        var maxLinearPeak: Double = 0.0
-
-        @inline(__always)
-        mutating func consume(_ x: Double) {
-            h7 = h6
-            h6 = h5
-            h5 = h4
-            h4 = h3
-            h3 = h2
-            h2 = h1
-            h1 = h0
-            h0 = x
-
-            let y0 = abs(x)
-            let y1 = abs(
-                Self.p1.0 * h0 + Self.p1.1 * h1 + Self.p1.2 * h2 + Self.p1.3 * h3
-                + Self.p1.4 * h4 + Self.p1.5 * h5 + Self.p1.6 * h6 + Self.p1.7 * h7
-            )
-            let y2 = abs(
-                Self.p2.0 * h0 + Self.p2.1 * h1 + Self.p2.2 * h2 + Self.p2.3 * h3
-                + Self.p2.4 * h4 + Self.p2.5 * h5 + Self.p2.6 * h6 + Self.p2.7 * h7
-            )
-            let y3 = abs(
-                Self.p3.0 * h0 + Self.p3.1 * h1 + Self.p3.2 * h2 + Self.p3.3 * h3
-                + Self.p3.4 * h4 + Self.p3.5 * h5 + Self.p3.6 * h6 + Self.p3.7 * h7
-            )
-
-            let peak = max(max(y0, y1), max(y2, y3))
-            if peak > maxLinearPeak {
-                maxLinearPeak = peak
-            }
-        }
-
-        mutating func clearDelayLine() {
-            h0 = 0; h1 = 0; h2 = 0; h3 = 0
-            h4 = 0; h5 = 0; h6 = 0; h7 = 0
-        }
-
-        mutating func resetPeak() {
-            maxLinearPeak = 0.0
-        }
-
-        var dBTP: Float {
-            guard maxLinearPeak > 1.58489e-5 else { return BroadcastLoudnessDetector.silenceFloorDBTP }
-            return max(BroadcastLoudnessDetector.silenceFloorDBTP, Float(20.0 * log10(maxLinearPeak)))
-        }
-    }
-
     /// Exact block-level ITU-R BS.1770-4 Integrated & EBU Tech 3342 LRA gating buffer.
-    /// Stores exact per-block linear mean-square powers up to 4 continuous hours (144,000 blocks, ~1.15 MB),
+    /// Keeps exact per-block linear mean-square powers, sorted, up to 4 continuous hours (144,000 blocks, ~1.15 MB),
     /// eliminating boundary-bin approximation error completely, and seamlessly spills to a 0.01 LU fallback
     /// only if a continuous uninterrupted session exceeds 4 hours without reset.
     internal struct ExactLoudnessGateBuffer: Sendable {
@@ -195,7 +125,9 @@ public struct BroadcastLoudnessDetector: Sendable {
 
             if overflowCounts == nil {
                 if exactEnergies.count < Self.maxExactBlocks {
-                    exactEnergies.append(energy)
+                    // Sorted on arrival: loudness range then needs two look-ups instead of re-sorting the whole
+                    // programme ten times a second.
+                    exactEnergies.insert(energy, at: firstIndex(atLeast: energy))
                     return
                 }
                 // Spill to fixed-memory 0.01 LU histogram only after >4 continuous hours without reset.
@@ -214,6 +146,16 @@ public struct BroadcastLoudnessDetector: Sendable {
             let bin = Self.binIndex(forLUFS: lufs)
             overflowCounts![bin] += 1
             overflowEnergySums![bin] += energy
+        }
+
+        /// Position of the first stored block with at least this energy.
+        private func firstIndex(atLeast energy: Double) -> Int {
+            var low = 0, high = exactEnergies.count
+            while low < high {
+                let middle = (low + high) / 2
+                if exactEnergies[middle] < energy { low = middle + 1 } else { high = middle }
+            }
+            return low
         }
 
         func integratedLUFS() -> Float {
@@ -245,11 +187,12 @@ public struct BroadcastLoudnessDetector: Sendable {
                 return max(BroadcastLoudnessDetector.silenceFloorLUFS, Float(integrated))
             }
 
-            var gatedCount = 0
+            let first = firstIndex(atLeast: relativePowerThreshold)
+            let gatedCount = exactEnergies.count - first
             var gatedEnergySum = 0.0
-            for energy in exactEnergies where energy >= relativePowerThreshold {
-                gatedCount += 1
-                gatedEnergySum += energy
+            exactEnergies.withUnsafeBufferPointer { energies in
+                guard gatedCount > 0 else { return }
+                vDSP_sveD(energies.baseAddress! + first, 1, &gatedEnergySum, vDSP_Length(gatedCount))
             }
             guard gatedCount > 0, gatedEnergySum > 0.0 else {
                 return BroadcastLoudnessDetector.silenceFloorLUFS
@@ -300,18 +243,13 @@ public struct BroadcastLoudnessDetector: Sendable {
                 return max(0.0, Float(p95LUFS - p10LUFS))
             }
 
-            var gated: [Double] = []
-            gated.reserveCapacity(exactEnergies.count)
-            for energy in exactEnergies where energy >= relativePowerThreshold {
-                gated.append(energy)
-            }
+            let gated = exactEnergies[firstIndex(atLeast: relativePowerThreshold)...]
             guard gated.count >= 2 else { return 0.0 }
-            gated.sort()
 
             let rank10 = Int(floor(0.10 * Double(gated.count - 1)))
             let rank95 = Int(floor(0.95 * Double(gated.count - 1)))
-            let p10LUFS = BroadcastLoudnessDetector.lufsOffset + 10.0 * log10(gated[rank10])
-            let p95LUFS = BroadcastLoudnessDetector.lufsOffset + 10.0 * log10(gated[rank95])
+            let p10LUFS = BroadcastLoudnessDetector.lufsOffset + 10.0 * log10(gated[gated.startIndex + rank10])
+            let p95LUFS = BroadcastLoudnessDetector.lufsOffset + 10.0 * log10(gated[gated.startIndex + rank95])
             return max(0.0, Float(p95LUFS - p10LUFS))
         }
 
@@ -331,21 +269,39 @@ public struct BroadcastLoudnessDetector: Sendable {
     public private(set) var integratedLUFS: Float = BroadcastLoudnessDetector.silenceFloorLUFS
     public private(set) var loudnessRangeLU: Float = 0.0
 
-    public var truePeakLeftDBTP: Float { truePeakLeft.dBTP }
-    public var truePeakRightDBTP: Float { truePeakRight.dBTP }
-    public var truePeakDBTP: Float { max(truePeakLeftDBTP, truePeakRightDBTP) }
+    public var truePeakLeftDBTP: Float { Self.peakDBTP(truePeakLeft) }
+    public var truePeakRightDBTP: Float { Self.peakDBTP(truePeakRight) }
+    /// Highest true peak of every channel, including centre, LFE and surrounds in a multichannel file.
+    public var truePeakDBTP: Float {
+        extraChannels.reduce(max(truePeakLeftDBTP, truePeakRightDBTP)) { max($0, Self.peakDBTP($1.truePeak)) }
+    }
+
+    private static func peakDBTP(_ follower: TruePeakFollower) -> Float {
+        max(silenceFloorDBTP, Float(follower.decibels))
+    }
+
+    /// One channel beyond left and right.
+    private struct ExtraChannel: Sendable {
+        let weight: Double
+        var stage1: BiquadStage
+        var stage2: BiquadStage
+        var truePeak = TruePeakFollower()
+    }
+
+    private var extraChannels: [ExtraChannel] = []
 
     private var stage1Left: BiquadStage
     private var stage2Left: BiquadStage
     private var stage1Right: BiquadStage
     private var stage2Right: BiquadStage
-    private var truePeakLeft = TruePeakChannel()
-    private var truePeakRight = TruePeakChannel()
+    private var truePeakLeft = TruePeakFollower()
+    private var truePeakRight = TruePeakFollower()
 
     private var stepSamples: Int
     private var blockSampleCount: Int = 0
     private var sumSquareLeft: Double = 0.0
     private var sumSquareRight: Double = 0.0
+    private var sumSquareExtra: Double = 0.0
 
     private var recent100msEnergies: [Double]
     private var recentWriteIndex: Int = 0
@@ -407,6 +363,7 @@ public struct BroadcastLoudnessDetector: Sendable {
         flushTransientState()
         truePeakLeft.resetPeak()
         truePeakRight.resetPeak()
+        for i in extraChannels.indices { extraChannels[i].truePeak.resetPeak() }
         integratedGate.reset()
         lraGate.reset()
         integratedLUFS = Self.silenceFloorLUFS
@@ -417,6 +374,7 @@ public struct BroadcastLoudnessDetector: Sendable {
     public mutating func resetTruePeaks() {
         truePeakLeft.resetPeak()
         truePeakRight.resetPeak()
+        for i in extraChannels.indices { extraChannels[i].truePeak.resetPeak() }
     }
 
     /// Clears transient filter, FIR, and sliding 100 ms window buffers (e.g. on seek) while preserving
@@ -428,9 +386,15 @@ public struct BroadcastLoudnessDetector: Sendable {
         stage2Right.resetState()
         truePeakLeft.clearDelayLine()
         truePeakRight.clearDelayLine()
+        for i in extraChannels.indices {
+            extraChannels[i].stage1.resetState()
+            extraChannels[i].stage2.resetState()
+            extraChannels[i].truePeak.clearDelayLine()
+        }
         blockSampleCount = 0
         sumSquareLeft = 0.0
         sumSquareRight = 0.0
+        sumSquareExtra = 0.0
         for i in recent100msEnergies.indices {
             recent100msEnergies[i] = 0.0
         }
@@ -472,17 +436,59 @@ public struct BroadcastLoudnessDetector: Sendable {
         return snapshot
     }
 
+    /// Measures interleaved audio with any channel count, using the BS.1770 channel weights.
+    public mutating func processInterleaved(
+        _ samples: UnsafePointer<Float>,
+        frameCount: Int,
+        channels: Int,
+        sampleRate: Double
+    ) {
+        guard channels > 0 else { return }
+        if channels > 2, extraChannels.count != channels - 2 {
+            let coefficients = Self.kWeightingCoefficients(sampleRate: sampleRate)
+            extraChannels = (2..<channels).map {
+                ExtraChannel(
+                    weight: LoudnessChannelWeights.weight(channel: $0, of: channels),
+                    stage1: coefficients.stage1,
+                    stage2: coefficients.stage2
+                )
+            }
+        }
+        measure(frameCount: frameCount, sampleRate: sampleRate, extra: channels > 2 ? { samples[$0 * channels + 2 + $1] } : nil) {
+            let base = $0 * channels
+            return (samples[base], channels > 1 ? samples[base + 1] : 0)
+        }
+    }
+
     public mutating func process(
         frameCount: Int,
         sampleRate: Double,
         sample: (Int) -> (Float, Float)
     ) {
+        measure(frameCount: frameCount, sampleRate: sampleRate, extra: nil, sample: sample)
+    }
+
+    private mutating func measure(
+        frameCount: Int,
+        sampleRate: Double,
+        extra: ((_ frame: Int, _ channel: Int) -> Float)?,
+        sample: (Int) -> (Float, Float)
+    ) {
         let sanitizedRate = Self.sanitizeSampleRate(sampleRate)
         if abs(self.sampleRate - sanitizedRate) > 0.5 {
+            let layout = extraChannels
             self = Self(sampleRate: sanitizedRate)
+            let coefficients = Self.kWeightingCoefficients(sampleRate: sanitizedRate)
+            extraChannels = layout.map {
+                ExtraChannel(weight: $0.weight, stage1: coefficients.stage1, stage2: coefficients.stage2)
+            }
         }
         guard frameCount > 0 else { return }
 
+        var peakBlockLeft = [Double](repeating: 0, count: frameCount)
+        var peakBlockRight = [Double](repeating: 0, count: frameCount)
+        let extraCount = extra == nil ? 0 : extraChannels.count
+        var peakBlockExtra = Array(repeating: [Double](repeating: 0, count: frameCount), count: extraCount)
         var didCommitIntegrated = false
         var didCommitLRA = false
         for index in 0..<frameCount {
@@ -490,14 +496,25 @@ public struct BroadcastLoudnessDetector: Sendable {
             let l = rawL.isFinite ? Double(rawL) : 0.0
             let r = rawR.isFinite ? Double(rawR) : 0.0
 
-            truePeakLeft.consume(l)
-            truePeakRight.consume(r)
+            peakBlockLeft[index] = l
+            peakBlockRight[index] = r
 
             let kL = stage2Left.process(stage1Left.process(l))
             let kR = stage2Right.process(stage1Right.process(r))
 
             sumSquareLeft += kL * kL
             sumSquareRight += kR * kR
+            if let extra {
+                for channel in 0..<extraCount {
+                    let raw = extra(index, channel)
+                    let x = raw.isFinite ? Double(raw) : 0.0
+                    peakBlockExtra[channel][index] = x
+                    let weight = extraChannels[channel].weight
+                    guard weight > 0 else { continue }
+                    let k = extraChannels[channel].stage2.process(extraChannels[channel].stage1.process(x))
+                    sumSquareExtra += weight * k * k
+                }
+            }
             blockSampleCount += 1
 
             if blockSampleCount == stepSamples {
@@ -505,6 +522,11 @@ public struct BroadcastLoudnessDetector: Sendable {
                 didCommitIntegrated = didCommitIntegrated || committed.integrated
                 didCommitLRA = didCommitLRA || committed.lra
             }
+        }
+        truePeakLeft.consume(peakBlockLeft)
+        truePeakRight.consume(peakBlockRight)
+        for channel in 0..<extraCount {
+            extraChannels[channel].truePeak.consume(peakBlockExtra[channel])
         }
         if didCommitIntegrated {
             integratedLUFS = integratedGate.integratedLUFS()
@@ -524,9 +546,10 @@ public struct BroadcastLoudnessDetector: Sendable {
     }
 
     private mutating func commit100msBlock() -> (integrated: Bool, lra: Bool) {
-        let blockEnergy = (sumSquareLeft + sumSquareRight) / Double(stepSamples)
+        let blockEnergy = (sumSquareLeft + sumSquareRight + sumSquareExtra) / Double(stepSamples)
         sumSquareLeft = 0.0
         sumSquareRight = 0.0
+        sumSquareExtra = 0.0
         blockSampleCount = 0
 
         recent100msEnergies[recentWriteIndex] = blockEnergy

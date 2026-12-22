@@ -160,6 +160,8 @@ public final class MacRemoteControlServer: @unchecked Sendable {
         receiveHTTPRequest(on: connection, buffer: Data())
     }
 
+    private static let maxRequestBytes = 262_144
+
     private func receiveHTTPRequest(on connection: NWConnection, buffer: Data) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [weak self] data, _, isComplete, error in
             guard let self else {
@@ -179,9 +181,17 @@ public final class MacRemoteControlServer: @unchecked Sendable {
                 let bodyStart = headerRange.upperBound
                 let headerText = String(decoding: headerData, as: UTF8.self)
                 let contentLength = Self.parseContentLength(headerText: headerText)
+                // Checked before the token and before any arithmetic: the value comes from any device on the network.
+                guard contentLength <= Self.maxRequestBytes else {
+                    self.sendHTTPResponse(
+                        HTTPResponse(status: 413, contentType: "application/json; charset=utf-8", body: Data(#"{"error":"Request too large"}"#.utf8)),
+                        on: connection
+                    )
+                    return
+                }
                 let bodyAvailable = accumulated.count - bodyStart
                 if bodyAvailable >= contentLength || isComplete {
-                    let bodyData = Data(accumulated[bodyStart..<min(accumulated.count, bodyStart + max(0, contentLength))])
+                    let bodyData = Data(accumulated[bodyStart..<(bodyStart + min(contentLength, bodyAvailable))])
                     Task {
                         let response = await self.routeRequest(headerText: headerText, body: bodyData)
                         self.sendHTTPResponse(response, on: connection)
@@ -190,7 +200,7 @@ public final class MacRemoteControlServer: @unchecked Sendable {
                 }
             }
 
-            if isComplete || accumulated.count > 262_144 {
+            if isComplete || accumulated.count > Self.maxRequestBytes {
                 connection.cancel()
             } else {
                 self.receiveHTTPRequest(on: connection, buffer: accumulated)
@@ -485,6 +495,7 @@ public final class MacRemoteControlServer: @unchecked Sendable {
         case 400: statusText = "Bad Request"
         case 401: statusText = "Unauthorized"
         case 405: statusText = "Method Not Allowed"
+        case 413: statusText = "Content Too Large"
         default: statusText = "Not Found"
         }
         var headerLines: [String] = ["HTTP/1.1 \(res.status) \(statusText)"]

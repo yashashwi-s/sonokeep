@@ -377,10 +377,8 @@ public struct MobilePressingForensicsView: View {
     private func formatTrackSpec(_ track: Track) -> String {
         var specParts: [String] = [track.format.displayName]
         let rateText = formatCompactSampleRate(track.sampleRate)
-        if track.bitDepth > 0 && !rateText.isEmpty {
-            specParts.append("\(track.bitDepth)-bit/\(rateText)")
-        } else if track.bitDepth > 0 {
-            specParts.append("\(track.bitDepth)-bit")
+        if let bitDepth = track.storedBitDepth {
+            specParts.append(rateText.isEmpty ? "\(bitDepth)-bit" : "\(bitDepth)-bit/\(rateText)")
         } else if !rateText.isEmpty {
             specParts.append(rateText)
         }
@@ -680,7 +678,8 @@ public struct MobilePressingForensicsView: View {
         defer { try? handle.close() }
         var hasher = SHA256()
         while true {
-            let chunk = (try? handle.read(upToCount: 65_536)) ?? Data()
+            // A read error must not produce the checksum of half a file.
+            guard let chunk = try? handle.readChunk(upToCount: 262_144) else { return nil }
             if chunk.isEmpty { break }
             hasher.update(data: chunk)
         }

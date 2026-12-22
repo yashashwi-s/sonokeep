@@ -165,8 +165,8 @@ public enum DuplicateQualityRanker {
             let rTier = integrityTierRank(verdict: rhs.verdict, track: rhs.track)
             if lTier != rTier { return lTier > rTier }
 
-            let lLossless = (lhs.track.isLossless || lhs.track.format.isLossless) && lhs.verdict != .fakeLossless
-            let rLossless = (rhs.track.isLossless || rhs.track.format.isLossless) && rhs.verdict != .fakeLossless
+            let lLossless = lhs.track.isLosslessSource && lhs.verdict != .fakeLossless
+            let rLossless = rhs.track.isLosslessSource && rhs.verdict != .fakeLossless
             if lLossless != rLossless { return lLossless && !rLossless }
 
             let lRes = realResolutionScore(track: lhs.track, verdict: lhs.verdict)
@@ -221,7 +221,7 @@ public enum DuplicateQualityRanker {
     /// Strict integrity tier (higher is better):
     /// verifiedHiRes/verifiedLossless > unscanned/inconclusive lossless > upsampled/fakeHiRes > lossy > fakeLossless.
     private static func integrityTierRank(verdict: SpectralVerdict, track: Track) -> Int {
-        let isLosslessContainer = track.isLossless || track.format.isLossless
+        let isLosslessContainer = track.isLosslessSource
         switch verdict {
         case .verifiedHiRes, .verifiedLossless:
             return 5
@@ -239,7 +239,7 @@ public enum DuplicateQualityRanker {
     /// Real effective resolution score: caps upsampled/fakeHiRes to its true source rate
     /// (44.1 kHz / 16-bit) so inflated container headers never outrank genuine audio.
     private static func realResolutionScore(track: Track, verdict: SpectralVerdict) -> Int64 {
-        let isLosslessContainer = track.isLossless || track.format.isLossless
+        let isLosslessContainer = track.isLosslessSource
         if !isLosslessContainer || verdict == .lossy || verdict == .fakeLossless {
             return Int64(max(0, track.bitrateKbps))
         }
@@ -258,7 +258,7 @@ public enum DuplicateQualityRanker {
         verdict explicitVerdict: SpectralVerdict? = nil
     ) -> (breakdown: QualityScoreBreakdown, reasons: [String], warnings: [String]) {
         let verdict = resolveVerdict(for: track, explicit: explicitVerdict)
-        let isLosslessContainer = track.isLossless || track.format.isLossless
+        let isLosslessContainer = track.isLosslessSource
 
         var reasons: [String] = []
         var warnings: [String] = []
@@ -268,10 +268,10 @@ public enum DuplicateQualityRanker {
         switch verdict {
         case .verifiedHiRes:
             integrityScore = 55.0
-            reasons.append("Verified hi-res spectrum (\(formatResolution(track)))")
+            reasons.append("Hi-res content found (\(formatResolution(track)))")
         case .verifiedLossless:
             integrityScore = 50.0
-            reasons.append("Verified genuine lossless (\(formatResolution(track)))")
+            reasons.append("No sign of lossy encoding (\(formatResolution(track)))")
         case .unscanned:
             integrityScore = isLosslessContainer ? 42.0 : 0.0
             if isLosslessContainer {
@@ -286,16 +286,16 @@ public enum DuplicateQualityRanker {
             integrityScore = 16.0
             if let cut = track.effectiveCutoffHz, cut > 0 {
                 let cutStr = String(format: "%.1f kHz", cut / 1000.0)
-                warnings.append("Upsampled from 44.1 kHz to 48 kHz (spectral cliff at \(cutStr), below 22.05 kHz CD ceiling)")
+                warnings.append("Probably upsampled from 44.1 kHz (the sound stops at \(cutStr))")
             } else {
-                warnings.append("Upsampled from 44.1 kHz to 48 kHz (spectral cliff below 22.05 kHz CD ceiling)")
+                warnings.append("Probably upsampled from 44.1 kHz (the sound stops below 22.05 kHz)")
             }
         case .fakeHiRes:
             integrityScore = 14.0
-            warnings.append("Fake hi-res: no genuine ultrasonic content above 22.5 kHz")
+            warnings.append("Probably upsampled: the sound stops at the limit of a CD")
         case .fakeLossless:
             integrityScore = -25.0
-            warnings.append("Fake lossless: lossy transcode inside \(track.format.displayName) container")
+            warnings.append("Probably a lossy file saved as \(track.format.displayName)")
         case .lossy:
             integrityScore = 0.0
             if track.bitrateKbps > 0 {
@@ -453,7 +453,7 @@ public enum DuplicateQualityRanker {
         if let raw = track.spectralVerdict, let persisted = SpectralVerdict(rawValue: raw), persisted != .unscanned {
             return persisted
         }
-        if !(track.isLossless || track.format.isLossless) {
+        if !track.isLosslessSource {
             return .lossy
         }
         return .unscanned
@@ -496,8 +496,8 @@ public enum DuplicateQualityRanker {
                       let otherDR = firstOther.track.dynamicRangeDR,
                       keepDR > otherDR {
                 summary += " Higher dynamic range (DR \(keepDR) vs DR \(otherDR))."
-            } else if (keep.track.isLossless || keep.track.format.isLossless) &&
-                      !(firstOther.track.isLossless || firstOther.track.format.isLossless) {
+            } else if keep.track.isLosslessSource &&
+                      !firstOther.track.isLosslessSource {
                 summary += " Lossless copy preferred over lossy \(firstOther.track.format.displayName)."
             }
         }

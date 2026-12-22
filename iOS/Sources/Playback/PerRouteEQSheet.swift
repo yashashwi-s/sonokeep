@@ -1325,7 +1325,7 @@ private struct AudioLabSections: View {
         }
     }
 
-    private func percent(_ value: Double) -> String { "\(Int((value * 100).rounded()))%" }
+    private func percent(_ value: Double) -> String { "\(Int(clamped: (value * 100).rounded()))%" }
 
     private var convolution: some View {
         Section {

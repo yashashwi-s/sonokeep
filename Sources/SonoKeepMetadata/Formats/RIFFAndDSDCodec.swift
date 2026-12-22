@@ -57,7 +57,8 @@ public enum RIFFAndDSDCodec {
             }
 
             let payloadEnd = payloadStart + chunkSize
-            let payload = Data(data[payloadStart..<payloadEnd])
+            // The audio itself can be gigabytes and only its size is needed.
+            let payload = chunkID == "data" ? Data() : Data(data[payloadStart..<payloadEnd])
 
             switch chunkID {
             case "fmt ":
@@ -115,13 +116,13 @@ public enum RIFFAndDSDCodec {
 
         if byteRate > 0 && dataChunkSize > 0 {
             track.durationSeconds = Double(dataChunkSize) / Double(byteRate)
-            track.bitrateKbps = Int((Double(byteRate) * 8.0 / 1000.0).rounded())
+            track.bitrateKbps = Int(clamped: (Double(byteRate) * 8.0 / 1000.0).rounded())
         } else if track.sampleRate > 0 && track.channels > 0 && track.bitDepth > 0 && dataChunkSize > 0 {
             let bytesPerSample = max(1, (track.bitDepth + 7) / 8)
             let bytesPerSec = track.sampleRate * track.channels * bytesPerSample
             if bytesPerSec > 0 {
                 track.durationSeconds = Double(dataChunkSize) / Double(bytesPerSec)
-                track.bitrateKbps = Int((Double(bytesPerSec) * 8.0 / 1000.0).rounded())
+                track.bitrateKbps = Int(clamped: (Double(bytesPerSec) * 8.0 / 1000.0).rounded())
             }
         }
 
@@ -144,8 +145,8 @@ public enum RIFFAndDSDCodec {
         var body = Data("WAVE".utf8)
         var offset = 12
         var copiedDataChunk = false
-        var existingID3Data: Data? = nil
-        var preservedInfoSubchunks: [(id: String, rawPayload: Data)] = []
+        var existingID3Tags: [Data] = [] // the last chunk wins on read, so it comes first here
+        var infoSubchunks: [(id: String, rawPayload: Data)] = []
 
         // Copy all existing chunks except LIST/INFO and id3 /ID3  which we replace cleanly
         while offset + 8 <= originalData.count {
@@ -200,9 +201,9 @@ public enum RIFFAndDSDCodec {
             let isID3Chunk = (chunkID == "id3 " || chunkID == "ID3 ")
 
             if isID3Chunk && chunkSize >= 10 {
-                existingID3Data = Data(originalData[payloadStart..<payloadEnd])
+                existingID3Tags.insert(Data(originalData[payloadStart..<payloadEnd]), at: 0)
             } else if isInfoList {
-                preservedInfoSubchunks.append(contentsOf: extractPreservedRIFFInfoSubchunks(Data(originalData[(payloadStart + 4)..<payloadEnd])))
+                infoSubchunks.append(contentsOf: storedRIFFInfoSubchunks(Data(originalData[(payloadStart + 4)..<payloadEnd])))
             } else if !isInfoList && !isID3Chunk {
                 body.append(originalData[offset..<payloadEnd])
                 if (chunkSize & 1) == 1 {
@@ -218,22 +219,22 @@ public enum RIFFAndDSDCodec {
             throw SonoKeepError.corruptFile("WAV file missing audio 'data' chunk; aborting write to prevent audio loss")
         }
 
-        // Append updated LIST/INFO chunk (preserving unmodeled INFO subchunks like ISFT, IENG, IMED)
-        let infoChunk = buildRIFFInfoChunk(from: track, preservedSubchunks: preservedInfoSubchunks)
-        if !infoChunk.isEmpty {
-            body.append(infoChunk)
+        // What the file says now, across INFO and ID3. Fields that already have the new value stay as they are.
+        let previous = try? readWAV(data: originalData, url: URL(fileURLWithPath: track.filePath))
+
+        // Append updated LIST/INFO chunk. A file that carries only an ID3 tag does not gain one.
+        if !infoSubchunks.isEmpty || existingID3Tags.isEmpty {
+            body.append(updatedRIFFInfoChunk(existing: infoSubchunks, previous: previous?.track, track: track))
         }
 
-        // Append full ID3v2.4 chunk (`id3 `), preserving any unmodeled ID3 frames and existing POPM owner
-        let preservedFrames = existingID3Data.map { ID3TagCodec.extractPreservedRawFrames(from: $0, targetVersion: .v24) } ?? []
-        let existingPOPMOwner = existingID3Data.flatMap { ID3TagCodec.extractExistingPOPMOwner(from: $0) }
-        let id3Bytes = ID3TagCodec.buildID3v2(
-            from: track,
+        // Append the ID3v2 chunk (`id3 `)
+        let id3Bytes = ID3TagCodec.updateID3v2(
+            existingTags: existingID3Tags,
+            previous: previous,
+            track: track,
             artworks: artworks,
-            version: .v24,
-            paddingBytes: 64,
-            preservedRawFrames: preservedFrames,
-            popmOwner: existingPOPMOwner ?? "SonoKeep"
+            version: existingID3Tags.first.map { ID3TagCodec.storedVersion(of: $0) } ?? .v24,
+            paddingBytes: 64
         )
         body.append(Data("id3 ".utf8))
         body.append(BinaryEncode.uint32LE(UInt32(id3Bytes.count)))
@@ -253,6 +254,14 @@ public enum RIFFAndDSDCodec {
         return out
     }
 
+    /// Decodes text written either as UTF-8 or in the encoding older software used for this container.
+    private static func decodeText(_ bytes: Data, legacyEncoding: String.Encoding) -> String {
+        let text = String(data: bytes, encoding: .utf8)
+            ?? String(data: bytes, encoding: legacyEncoding)
+            ?? String(decoding: bytes, as: UTF8.self)
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     private static func parseRIFFInfo(_ data: Data, into track: inout Track) {
         var offset = 0
         while offset + 8 <= data.count {
@@ -262,7 +271,7 @@ public enum RIFFAndDSDCodec {
             guard start + sz <= data.count else { break }
             let raw = data[start..<(start + sz)]
             let trimmedBytes = raw.prefix { $0 != 0 }
-            let text = String(decoding: trimmedBytes, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            let text = decodeText(Data(trimmedBytes), legacyEncoding: .windowsCP1252)
 
             if !text.isEmpty {
                 switch id {
@@ -289,62 +298,90 @@ public enum RIFFAndDSDCodec {
         }
     }
 
-    private static let modeledRIFFInfoIDs: Set<String> = [
-        "INAM", "IART", "IPRD", "IGNR", "ICRD", "ICMT", "ICOP", "ITRK", "IPRT"
-    ]
-
-    private static func extractPreservedRIFFInfoSubchunks(_ data: Data) -> [(id: String, rawPayload: Data)] {
-        var preserved: [(id: String, rawPayload: Data)] = []
+    private static func storedRIFFInfoSubchunks(_ data: Data) -> [(id: String, rawPayload: Data)] {
+        var stored: [(id: String, rawPayload: Data)] = []
         var offset = 0
         while offset + 8 <= data.count {
-            let id = String(decoding: data[offset..<(offset + 4)], as: UTF8.self)
+            let idBytes = data[offset..<(offset + 4)]
+            let id = String(data: Data(idBytes), encoding: .isoLatin1) ?? ""
             let sz = Int(readUInt32LE(data, at: offset + 4))
             let start = offset + 8
             guard sz >= 0 && start + sz <= data.count else { break }
-            if !modeledRIFFInfoIDs.contains(id) {
-                preserved.append((id: id, rawPayload: Data(data[start..<(start + sz)])))
-            }
+            stored.append((id: id, rawPayload: Data(data[start..<(start + sz)])))
             offset = start + sz + (sz & 1)
         }
-        return preserved
+        return stored
     }
 
-    private static func buildRIFFInfoChunk(
-        from track: Track,
-        preservedSubchunks: [(id: String, rawPayload: Data)] = []
+    private static func encodeRIFFSubchunk(id: String, payload: Data) -> Data {
+        var bytes = id.data(using: .isoLatin1) ?? Data(id.utf8)
+        bytes.append(BinaryEncode.uint32LE(UInt32(payload.count)))
+        bytes.append(payload)
+        if (payload.count & 1) == 1 { bytes.append(0x00) }
+        return bytes
+    }
+
+    /// Updates the INFO entries found in a file, leaving every one the edit did not change as it was.
+    private static func updatedRIFFInfoChunk(
+        existing: [(id: String, rawPayload: Data)],
+        previous: Track?,
+        track: Track
     ) -> Data {
+        var beforeTrack = Track(filePath: "")
+        var original: [TagEntry] = []
+        var hasComposer = false
+        var storesTrackTotal = false
+        for sub in existing {
+            let bytes = encodeRIFFSubchunk(id: sub.id, payload: sub.rawPayload)
+            parseRIFFInfo(bytes, into: &beforeTrack)
+            var group: String? = nil
+            switch sub.id {
+            case "INAM", "IART", "IPRD", "IGNR", "ICRD", "ICMT", "ICOP":
+                group = sub.id
+            case "ITRK", "IPRT":
+                let text = decodeText(Data(sub.rawPayload.prefix { $0 != 0 }), legacyEncoding: .windowsCP1252)
+                if text.contains("/") { storesTrackTotal = true }
+                // Vinyl-style "A1" has no number to show, so no edit can have changed it.
+                group = track.trackNumber == nil && TagParseHelpers.isUnreadableNumber(text) ? nil : "ITRK"
+            case "TCOM":
+                hasComposer = true
+                group = "TCOM"
+            default:
+                break
+            }
+            original.append(TagEntry(group: group, bytes: bytes))
+        }
+
+        func entries(for source: Track) -> [TagEntry] {
+            var result: [TagEntry] = []
+            func add(_ fourCC: String, _ value: String?) {
+                guard let value, !value.isEmpty else { return }
+                let payload = Data(value.utf8) + Data([0x00])
+                result.append(TagEntry(group: fourCC, bytes: encodeRIFFSubchunk(id: fourCC, payload: payload)))
+            }
+            add("INAM", source.title)
+            add("IART", source.artists.joined(separator: "; "))
+            add("IPRD", source.album)
+            add("IGNR", source.genres.joined(separator: "; "))
+            add("ICRD", source.releaseDate ?? source.year.map { "\($0)" })
+            add("ICMT", source.comment)
+            add("ICOP", source.copyright)
+            if let number = source.trackNumber {
+                let total = storesTrackTotal ? source.trackTotal.map { "/\($0)" } : nil
+                add("ITRK", "\(number)\(total ?? "")")
+            }
+            if hasComposer { add("TCOM", source.composers.joined(separator: "; ")) }
+            return result
+        }
+
+        let subchunks = TagEntryMerge.merge(
+            original: original,
+            before: existing.isEmpty ? [] : entries(for: previous ?? beforeTrack),
+            after: entries(for: track)
+        )
+        guard !subchunks.isEmpty else { return Data() }
         var items = Data("INFO".utf8)
-        var count = 0
-
-        func add(_ fourCC: String, _ value: String?) {
-            guard let value, !value.isEmpty else { return }
-            var bytes = Data(value.utf8)
-            bytes.append(0x00)
-            items.append(Data(fourCC.utf8))
-            items.append(BinaryEncode.uint32LE(UInt32(bytes.count)))
-            items.append(bytes)
-            if (bytes.count & 1) == 1 { items.append(0x00) }
-            count += 1
-        }
-
-        add("INAM", track.title)
-        if !track.artists.isEmpty { add("IART", track.artists.joined(separator: "; ")) }
-        add("IPRD", track.album)
-        if !track.genres.isEmpty { add("IGNR", track.genres.joined(separator: "; ")) }
-        add("ICRD", track.releaseDate ?? track.year.map { "\($0)" })
-        add("ICMT", track.comment)
-        add("ICOP", track.copyright)
-        if let tn = track.trackNumber { add("ITRK", "\(tn)") }
-
-        for sub in preservedSubchunks where sub.id.utf8.count == 4 {
-            items.append(Data(sub.id.utf8))
-            items.append(BinaryEncode.uint32LE(UInt32(sub.rawPayload.count)))
-            items.append(sub.rawPayload)
-            if (sub.rawPayload.count & 1) == 1 { items.append(0x00) }
-            count += 1
-        }
-
-        guard count > 0 else { return Data() }
+        for subchunk in subchunks { items.append(subchunk) }
         var list = Data("LIST".utf8)
         list.append(BinaryEncode.uint32LE(UInt32(items.count)))
         list.append(items)
@@ -531,7 +568,8 @@ public enum RIFFAndDSDCodec {
                 break
             }
 
-            let payload = Data(data[payloadStart..<(payloadStart + chunkSize)])
+            // The audio itself can be gigabytes and only its presence is needed.
+            let payload = chunkID == "SSND" ? Data() : Data(data[payloadStart..<(payloadStart + chunkSize)])
 
             switch chunkID {
             case "COMM":
@@ -544,26 +582,26 @@ public enum RIFFAndDSDCodec {
 
                     if channels > 0 { track.channels = channels }
                     if sampleSize > 0 { track.bitDepth = sampleSize }
-                    if sr > 0 { track.sampleRate = Int(sr.rounded()) }
+                    if sr > 0 { track.sampleRate = Int(clamped: sr.rounded()) }
                     if sr > 0 && numSampleFrames > 0 {
                         track.durationSeconds = Double(numSampleFrames) / sr
-                        let bps = Double(track.sampleRate * track.channels * track.bitDepth)
-                        track.bitrateKbps = Int((bps / 1000.0).rounded())
+                        let bps = Double(track.sampleRate) * Double(track.channels) * Double(track.bitDepth)
+                        track.bitrateKbps = Int(clamped: (bps / 1000.0).rounded())
                     }
                 }
             case "SSND":
                 sawSSND = true
             case "NAME":
-                let s = String(decoding: payload, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+                let s = decodeText(payload, legacyEncoding: .macOSRoman)
                 if !s.isEmpty && track.title.isEmpty { track.title = s }
             case "AUTH":
-                let s = String(decoding: payload, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+                let s = decodeText(payload, legacyEncoding: .macOSRoman)
                 if !s.isEmpty && track.artists.isEmpty { track.artists = [s] }
             case "(c) ":
-                let s = String(decoding: payload, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+                let s = decodeText(payload, legacyEncoding: .macOSRoman)
                 if !s.isEmpty && track.copyright == nil { track.copyright = s }
             case "ANNO":
-                let s = String(decoding: payload, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+                let s = decodeText(payload, legacyEncoding: .macOSRoman)
                 if !s.isEmpty && track.comment == nil { track.comment = s }
             case "ID3 ", "id3 ":
                 if payload.count >= 10 {
@@ -609,7 +647,8 @@ public enum RIFFAndDSDCodec {
 
         var offset = 12
         var copiedSSND = false
-        var existingID3Data: Data? = nil
+        var existingID3Tags: [Data] = [] // the last chunk wins on read, so it comes first here
+        var textChunks: [TagEntry] = []
         while offset + 8 <= originalData.count {
             let chunkID = String(decoding: originalData[offset..<(offset + 4)], as: UTF8.self)
             guard let chunkSize = Int(exactly: readUInt32BE(originalData, at: offset + 4)),
@@ -619,10 +658,14 @@ public enum RIFFAndDSDCodec {
 
             if chunkID == "ID3 " || chunkID == "id3 " {
                 if chunkSize >= 10 {
-                    existingID3Data = Data(originalData[payloadStart..<payloadEnd])
+                    existingID3Tags.insert(Data(originalData[payloadStart..<payloadEnd]), at: 0)
                 }
             } else if aiffMetadataChunkIDs.contains(chunkID) {
-                // Strip stale NAME / AUTH / (c)  / ANNO chunks so synced values replace them cleanly
+                var bytes = Data(originalData[offset..<payloadEnd])
+                if (chunkSize & 1) == 1 { bytes.append(0x00) }
+                // The first chunk of each kind is the one shown in the app; further annotations are kept.
+                let isRepeat = textChunks.contains { $0.group == chunkID }
+                textChunks.append(TagEntry(group: chunkID, bytes: bytes, isSecondary: isRepeat))
             } else {
                 if chunkID == "SSND" { copiedSSND = true }
                 body.append(originalData[offset..<payloadEnd])
@@ -636,31 +679,44 @@ public enum RIFFAndDSDCodec {
             throw SonoKeepError.corruptFile("AIFF file missing audio 'SSND' chunk; aborting write to prevent audio loss")
         }
 
-        func appendTextChunk(_ fourCC: String, _ value: String?) {
-            guard let value, !value.isEmpty else { return }
-            let bytes = Data(value.utf8)
-            body.append(Data(fourCC.utf8))
-            body.append(BinaryEncode.uint32BE(UInt32(bytes.count)))
-            body.append(bytes)
-            if (bytes.count & 1) == 1 { body.append(0x00) }
+        // What the file says now, across its text chunks and ID3. Fields that already have the new value stay as they are.
+        let previous = try? readAIFF(data: originalData, url: URL(fileURLWithPath: track.filePath))
+
+        func textEntries(for source: Track) -> [TagEntry] {
+            [
+                ("NAME", source.title),
+                ("AUTH", source.artists.joined(separator: "; ")),
+                ("(c) ", source.copyright ?? ""),
+                ("ANNO", source.comment ?? "")
+            ].compactMap { fourCC, value -> TagEntry? in
+                guard !value.isEmpty else { return nil }
+                let text = Data(value.utf8)
+                var bytes = Data(fourCC.utf8)
+                bytes.append(BinaryEncode.uint32BE(UInt32(text.count)))
+                bytes.append(text)
+                if (text.count & 1) == 1 { bytes.append(0x00) }
+                return TagEntry(group: fourCC, bytes: bytes)
+            }
         }
 
-        // Sync standard AIFF text chunks with edited track metadata
-        appendTextChunk("NAME", track.title)
-        if !track.artists.isEmpty { appendTextChunk("AUTH", track.artists.joined(separator: "; ")) }
-        appendTextChunk("(c) ", track.copyright)
-        appendTextChunk("ANNO", track.comment)
+        // Update the standard AIFF text chunks. A file that carries only an ID3 tag does not gain them.
+        if !textChunks.isEmpty || existingID3Tags.isEmpty {
+            let updated = TagEntryMerge.merge(
+                original: textChunks,
+                before: textChunks.isEmpty ? [] : (previous.map { textEntries(for: $0.track) } ?? []),
+                after: textEntries(for: track)
+            )
+            for chunk in updated { body.append(chunk) }
+        }
 
-        // Append fresh ID3v2.4 chunk (`ID3 `), preserving unmodeled ID3 frames and existing POPM owner
-        let preservedFrames = existingID3Data.map { ID3TagCodec.extractPreservedRawFrames(from: $0, targetVersion: .v24) } ?? []
-        let existingPOPMOwner = existingID3Data.flatMap { ID3TagCodec.extractExistingPOPMOwner(from: $0) }
-        let id3Bytes = ID3TagCodec.buildID3v2(
-            from: track,
+        // Append the ID3v2 chunk (`ID3 `)
+        let id3Bytes = ID3TagCodec.updateID3v2(
+            existingTags: existingID3Tags,
+            previous: previous,
+            track: track,
             artworks: artworks,
-            version: .v24,
-            paddingBytes: 64,
-            preservedRawFrames: preservedFrames,
-            popmOwner: existingPOPMOwner ?? "SonoKeep"
+            version: existingID3Tags.first.map { ID3TagCodec.storedVersion(of: $0) } ?? .v24,
+            paddingBytes: 64
         )
         body.append(Data("ID3 ".utf8))
         body.append(BinaryEncode.uint32BE(UInt32(id3Bytes.count)))
@@ -920,7 +976,7 @@ public enum RIFFAndDSDCodec {
         if samplingFreq > 0 && effectiveSampleCount > 0 {
             track.durationSeconds = Double(effectiveSampleCount) / Double(samplingFreq)
             let bps = Double(samplingFreq) * Double(track.channels) * Double(track.bitDepth)
-            track.bitrateKbps = Int((bps / 1000.0).rounded())
+            track.bitrateKbps = Int(clamped: (bps / 1000.0).rounded())
         }
 
         // Parse trailing ID3v2 at metadataPointer
@@ -978,24 +1034,20 @@ public enum RIFFAndDSDCodec {
         }
         let audioEnd = rawAudioEnd
 
-        var preservedFrames: [(id: String, flags: UInt16, payload: Data)] = []
-        var existingPOPMOwner: String? = nil
+        var existingID3Tags: [Data] = []
         if let metaPtr = Int(exactly: readUInt64LE(originalData, at: 20)),
            metaPtr > 0,
            let metaHeaderEnd = checkedAdd(metaPtr, 10),
            metaHeaderEnd <= originalData.count {
-            let existingID3 = Data(originalData[metaPtr..<originalData.count])
-            preservedFrames = ID3TagCodec.extractPreservedRawFrames(from: existingID3, targetVersion: .v24)
-            existingPOPMOwner = ID3TagCodec.extractExistingPOPMOwner(from: existingID3)
+            existingID3Tags = [Data(originalData[metaPtr..<originalData.count])]
         }
 
-        let id3Bytes = ID3TagCodec.buildID3v2(
-            from: track,
+        let id3Bytes = ID3TagCodec.updateID3v2(
+            existingTags: existingID3Tags,
+            track: track,
             artworks: artworks,
-            version: .v24,
-            paddingBytes: 64,
-            preservedRawFrames: preservedFrames,
-            popmOwner: existingPOPMOwner ?? "SonoKeep"
+            version: existingID3Tags.first.map { ID3TagCodec.storedVersion(of: $0) } ?? .v24,
+            paddingBytes: 64
         )
         guard let totalBytes = checkedAdd(audioEnd, id3Bytes.count) else {
             throw SonoKeepError.corruptFile("DSF output size overflows")
@@ -1178,7 +1230,7 @@ public enum RIFFAndDSDCodec {
         if dsdAudioBytes > 0 && track.sampleRate > 0 && track.channels > 0 {
             let totalBitsPerChannel = Double(dsdAudioBytes) * 8.0 / Double(track.channels)
             track.durationSeconds = totalBitsPerChannel / Double(track.sampleRate)
-            track.bitrateKbps = Int((Double(track.sampleRate * track.channels) / 1000.0).rounded())
+            track.bitrateKbps = Int(clamped: (Double(track.sampleRate * track.channels) / 1000.0).rounded())
         }
 
         ImageInspectHelper.applyArtworkSummary(artworks: artworks, to: &track)
@@ -1241,7 +1293,7 @@ public enum RIFFAndDSDCodec {
                 let rawSec = Double(playDuration) / 10_000_000.0 - Double(prerollMs) / 1000.0
                 if rawSec > 0 { track.durationSeconds = rawSec }
                 if maxBitrate > 0 && track.bitrateKbps == 0 {
-                    track.bitrateKbps = Int((Double(maxBitrate) / 1000.0).rounded())
+                    track.bitrateKbps = Int(clamped: (Double(maxBitrate) / 1000.0).rounded())
                 }
             } else if guid == guidStreamProperties && payload.count >= 70 {
                 // Stream type GUID at +0..15; Type-specific data (WAVEFORMATEX) starts at +54
@@ -1257,7 +1309,7 @@ public enum RIFFAndDSDCodec {
                     if sampleRate > 0 { track.sampleRate = sampleRate }
                     if bitsPerSample > 0 { track.bitDepth = bitsPerSample }
                     if avgBytesPerSec > 0 {
-                        track.bitrateKbps = Int((Double(avgBytesPerSec) * 8.0 / 1000.0).rounded())
+                        track.bitrateKbps = Int(clamped: (Double(avgBytesPerSec) * 8.0 / 1000.0).rounded())
                     }
                     if formatTag == 0x0163 {
                         track.codecName = "WMA Lossless"
@@ -1548,7 +1600,7 @@ public enum RIFFAndDSDCodec {
             let chunkSize = Int(readUInt32LE(data, at: offset + 4))
             let payloadStart = offset + 8
             guard chunkSize >= 0 && payloadStart + chunkSize <= data.count else { break }
-            let payload = Data(data[payloadStart..<(payloadStart + chunkSize)])
+            let payload = chunkID == "data" ? Data() : Data(data[payloadStart..<(payloadStart + chunkSize)])
 
             if chunkID == "LIST" && payload.count >= 4 && String(decoding: payload[0..<4], as: UTF8.self) == "INFO" {
                 frames.append(contentsOf: inspectRIFFInfoRawFrames(Data(payload.dropFirst(4))))
@@ -1571,7 +1623,7 @@ public enum RIFFAndDSDCodec {
             guard sz >= 0 && start + sz <= data.count else { break }
             let raw = data[start..<(start + sz)]
             let trimmedBytes = raw.prefix { $0 != 0 }
-            let text = String(decoding: trimmedBytes, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            let text = decodeText(Data(trimmedBytes), legacyEncoding: .windowsCP1252)
             frames.append(RawTagFrame(
                 container: .riffInfo,
                 frameID: id,
@@ -1596,11 +1648,11 @@ public enum RIFFAndDSDCodec {
             let chunkSize = Int(readUInt32BE(data, at: offset + 4))
             let payloadStart = offset + 8
             guard chunkSize >= 0 && payloadStart + chunkSize <= data.count else { break }
-            let payload = Data(data[payloadStart..<(payloadStart + chunkSize)])
+            let payload = chunkID == "SSND" ? Data() : Data(data[payloadStart..<(payloadStart + chunkSize)])
 
             switch chunkID {
             case "NAME", "AUTH", "(c) ", "ANNO":
-                let text = String(decoding: payload, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+                let text = decodeText(payload, legacyEncoding: .macOSRoman)
                 frames.append(RawTagFrame(
                     container: .riffInfo,
                     frameID: chunkID.trimmingCharacters(in: .whitespaces),

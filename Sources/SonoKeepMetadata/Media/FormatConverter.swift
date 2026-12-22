@@ -132,7 +132,7 @@ public enum FormatConverter {
 
         // Write full preserved metadata & artwork using pure-Swift binary codecs
         if preset.preserveTags || !artworksToWrite.isEmpty {
-            let encodedBytes = try Data(contentsOf: tempOut)
+            let encodedBytes = try Data(contentsOf: tempOut, options: .mappedIfSafe)
             var tagTrack = preset.preserveTags ? track : Track(filePath: tempOut.path)
             tagTrack.filePath = tempOut.path
             tagTrack.format = preset.targetFormat
@@ -224,7 +224,8 @@ public enum FormatConverter {
         }
 
         let srcRate = inASBD.mSampleRate > 0 ? inASBD.mSampleRate : 44100.0
-        let channels = max(1, min(8, Int(inASBD.mChannelsPerFrame)))
+        try requireConvertibleChannelCount(Int(inASBD.mChannelsPerFrame))
+        let channels = max(1, Int(inASBD.mChannelsPerFrame))
 
         // Determine source bit depth accurately (including ALAC format flags)
         let detectedBitDepth: Int
@@ -246,7 +247,7 @@ public enum FormatConverter {
         var outRate = (preset.targetSampleRate ?? 0) > 0 ? Double(preset.targetSampleRate!) : srcRate
         if preset.targetFormat == .aac && outRate > 48000.0 {
             // Standard AAC-LC max sample rate is 48 kHz (preserve 44.1 kHz family cleanly)
-            let is441Family = Int(outRate.rounded()) % 44100 == 0
+            let is441Family = Int(clamped: outRate.rounded()) % 44100 == 0
             outRate = is441Family ? 44100.0 : 48000.0
         }
 
@@ -349,14 +350,14 @@ public enum FormatConverter {
         }
 
         // Create output file
+        let surroundLayout = fileType == kAudioFileM4AType ? SurroundChannelOrder.appleCodecLayout(channels: channels) : nil
         var outFileRef: ExtAudioFileRef?
-        let createStatus = ExtAudioFileCreateWithURL(
-            outputURL as CFURL,
-            fileType,
-            &destASBD,
-            nil,
-            AudioFileFlags.eraseFile.rawValue,
-            &outFileRef
+        let createStatus = createOutputFile(
+            at: outputURL,
+            type: fileType,
+            format: &destASBD,
+            layoutTag: surroundLayout?.tag,
+            file: &outFileRef
         )
         guard createStatus == noErr, let outFile = outFileRef else {
             throw SonoKeepError.audioEngineError("CoreAudio ExtAudioFileCreateWithURL failed (\(createStatus))")
@@ -388,7 +389,7 @@ public enum FormatConverter {
 
         // Optional start seek (in source file frames)
         if let start = trimStartSeconds, start > 0 {
-            let startFrame = Int64((start * srcRate).rounded())
+            let startFrame = Int64(clamped: (start * srcRate).rounded())
             let seekStatus = ExtAudioFileSeek(inFile, startFrame)
             guard seekStatus == noErr else {
                 throw SonoKeepError.audioEngineError("CoreAudio ExtAudioFileSeek failed (\(seekStatus))")
@@ -400,7 +401,7 @@ public enum FormatConverter {
         if let end = trimEndSeconds {
             let start = max(0.0, trimStartSeconds ?? 0.0)
             let dur = max(0.0, end - start)
-            maxOutputFrames = Int64((dur * outRate).rounded())
+            maxOutputFrames = Int64(clamped: (dur * outRate).rounded())
         } else {
             maxOutputFrames = nil
         }
@@ -409,6 +410,10 @@ public enum FormatConverter {
         let chunkFrames = 8192
         let bytesPerFrame = Int(clientASBD.mBytesPerFrame)
         var rawBuffer = [UInt8](repeating: 0, count: chunkFrames * bytesPerFrame)
+        let channelOrder = SurroundChannelOrder.combined(
+            SurroundChannelOrder.toStandard(for: inFile, channels: channels),
+            then: surroundLayout?.order
+        )
         var totalWrittenFrames: Int64 = 0
 
         while true {
@@ -436,6 +441,19 @@ public enum FormatConverter {
                 throw SonoKeepError.audioEngineError("CoreAudio ExtAudioFileRead failed (\(readStatus))")
             }
             if framesToRead == 0 { break }
+            if let channelOrder {
+                rawBuffer.withUnsafeMutableBytes { rawBuf in
+                    if clientASBD.mBitsPerChannel == 16 {
+                        SurroundChannelOrder.apply(
+                            channelOrder, to: rawBuf.baseAddress!.assumingMemoryBound(to: Int16.self), frames: Int(framesToRead)
+                        )
+                    } else {
+                        SurroundChannelOrder.apply(
+                            channelOrder, to: rawBuf.baseAddress!.assumingMemoryBound(to: Int32.self), frames: Int(framesToRead)
+                        )
+                    }
+                }
+            }
 
             let writeStatus: OSStatus = rawBuffer.withUnsafeMutableBytes { rawBuf in
                 var bufferList = AudioBufferList(
@@ -463,6 +481,13 @@ public enum FormatConverter {
         }
     }
 
+    /// FLAC and ALAC hold 8 channels at most. Dropping the others without a word would lose part of the music.
+    private static func requireConvertibleChannelCount(_ count: Int) throws {
+        guard count <= 8 else {
+            throw SonoKeepError.unsupportedFormat("This file has \(count) channels. SonoKeep can convert files with up to 8.")
+        }
+    }
+
     private static func convertFromNativeSandboxReaderToCoreAudio(
         reader: NativeSandboxAudioReader,
         outputURL: URL,
@@ -473,12 +498,13 @@ public enum FormatConverter {
     ) throws {
         let info = reader.format
         let srcRate = info.sampleRate > 0 ? info.sampleRate : 44100.0
-        let channels = max(1, min(8, info.channels))
+        try requireConvertibleChannelCount(info.channels)
+        let channels = max(1, info.channels)
         let detectedBitDepth = info.bitDepth > 0 ? info.bitDepth : (sourceBitDepth > 0 ? sourceBitDepth : 16)
 
         var outRate = (preset.targetSampleRate ?? 0) > 0 ? Double(preset.targetSampleRate!) : srcRate
         if preset.targetFormat == .aac && outRate > 48000.0 {
-            let is441Family = Int(outRate.rounded()) % 44100 == 0
+            let is441Family = Int(clamped: outRate.rounded()) % 44100 == 0
             outRate = is441Family ? 44100.0 : 48000.0
         }
 
@@ -574,14 +600,14 @@ public enum FormatConverter {
             mReserved: 0
         )
 
+        let surroundLayout = fileType == kAudioFileM4AType ? SurroundChannelOrder.appleCodecLayout(channels: channels) : nil
         var outFileRef: ExtAudioFileRef?
-        let createStatus = ExtAudioFileCreateWithURL(
-            outputURL as CFURL,
-            fileType,
-            &destASBD,
-            nil,
-            AudioFileFlags.eraseFile.rawValue,
-            &outFileRef
+        let createStatus = createOutputFile(
+            at: outputURL,
+            type: fileType,
+            format: &destASBD,
+            layoutTag: surroundLayout?.tag,
+            file: &outFileRef
         )
         guard createStatus == noErr, let outFile = outFileRef else {
             throw SonoKeepError.audioEngineError("CoreAudio ExtAudioFileCreateWithURL failed (\(createStatus))")
@@ -605,7 +631,7 @@ public enum FormatConverter {
         }
 
         if let start = trimStartSeconds, start > 0 {
-            let startFrame = Int64((start * srcRate).rounded())
+            let startFrame = Int64(clamped: (start * srcRate).rounded())
             try reader.seek(toFrame: startFrame)
         }
 
@@ -613,7 +639,7 @@ public enum FormatConverter {
         if let end = trimEndSeconds {
             let start = max(0.0, trimStartSeconds ?? 0.0)
             let dur = max(0.0, end - start)
-            maxSourceFrames = Int64((dur * srcRate).rounded())
+            maxSourceFrames = Int64(clamped: (dur * srcRate).rounded())
         } else {
             maxSourceFrames = nil
         }
@@ -636,6 +662,11 @@ public enum FormatConverter {
                 try reader.readFrames(into: buf.baseAddress!, maxFrames: toRequest)
             }
             if framesRead == 0 { break }
+            if let order = surroundLayout?.order {
+                floatBuf.withUnsafeMutableBufferPointer {
+                    SurroundChannelOrder.apply(order, to: $0.baseAddress!, frames: framesRead)
+                }
+            }
 
             let writeStatus: OSStatus = floatBuf.withUnsafeBytes { rawBuf in
                 var bufferList = AudioBufferList(
@@ -654,11 +685,55 @@ public enum FormatConverter {
             totalWrittenSourceFrames += Int64(framesRead)
         }
 
+        try requireWholeSource(
+            url: reader.url,
+            format: info,
+            copiedFrames: totalWrittenSourceFrames,
+            startSeconds: trimStartSeconds,
+            endSeconds: trimEndSeconds
+        )
+
         let disposeStatus = ExtAudioFileDispose(outFile)
         disposed = true
         guard disposeStatus == noErr else {
             throw SonoKeepError.audioEngineError("CoreAudio ExtAudioFileDispose failed (\(disposeStatus))")
         }
+    }
+
+    /// A file that was cut off (half a download, a failed copy) still plays up to the cut, but a copy of it
+    /// must not pass for the whole song.
+    static func requireWholeSource(
+        url: URL,
+        format: NativeSandboxAudioReader.FormatInfo,
+        copiedFrames: Int64,
+        startSeconds: Double?,
+        endSeconds: Double?
+    ) throws {
+        guard format.totalFrames > 0, format.sampleRate > 0 else { return }
+        let start = max(0, startSeconds ?? 0)
+        let wanted = min(format.durationSeconds, endSeconds ?? format.durationSeconds) - start
+        let copied = Double(copiedFrames) / format.sampleRate
+        if wanted - copied > 0.5 {
+            throw SonoKeepError.corruptFile(
+                "\(url.lastPathComponent) is cut off: only \(Int(clamped: start + copied)) of its \(Int(clamped: format.durationSeconds)) seconds are there."
+            )
+        }
+    }
+
+    private static func createOutputFile(
+        at url: URL,
+        type: AudioFileTypeID,
+        format: inout AudioStreamBasicDescription,
+        layoutTag: AudioChannelLayoutTag?,
+        file: inout ExtAudioFileRef?
+    ) -> OSStatus {
+        let flags = AudioFileFlags.eraseFile.rawValue
+        if let layoutTag {
+            var layout = AudioChannelLayout()
+            layout.mChannelLayoutTag = layoutTag
+            if ExtAudioFileCreateWithURL(url as CFURL, type, &format, &layout, flags, &file) == noErr { return noErr }
+        }
+        return ExtAudioFileCreateWithURL(url as CFURL, type, &format, nil, flags, &file)
     }
 
     private static func makeClientIntegerPCM(sampleRate: Double, channels: Int, use32Bit: Bool) -> AudioStreamBasicDescription {
@@ -710,7 +785,7 @@ public enum FormatConverter {
                     let dist = abs(clamped - Double(desiredBps))
                     if dist < bestDist {
                         bestDist = dist
-                        chosenBps = UInt32(clamped.rounded())
+                        chosenBps = UInt32(clamped: clamped.rounded())
                     }
                 }
             }

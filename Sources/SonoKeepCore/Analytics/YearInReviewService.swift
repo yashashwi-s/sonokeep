@@ -275,7 +275,7 @@ public struct YearInReviewService: Sendable {
         hiddenGemLimit: Int = 5,
         albumSessions: [AlbumSessionRecord] = []
     ) -> YearInReviewReport {
-        let tracksByID = Dictionary(uniqueKeysWithValues: libraryTracks.map { ($0.id, $0) })
+        let tracksByID = Dictionary(libraryTracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
         let yearEvents = playEvents.filter { $0.completed && calendar.component(.year, from: $0.playedAt) == year }
         let prevYearCount = playEvents.filter { $0.completed && calendar.component(.year, from: $0.playedAt) == (year - 1) }.count
@@ -392,7 +392,7 @@ public struct YearInReviewService: Sendable {
                 if isSuspect {
                     suspectPlays += 1
                 }
-                let genuineLossless = (track.isLossless || track.format.isLossless) && verdict != .fakeLossless
+                let genuineLossless = track.isLosslessSource && verdict != .fakeLossless
                 if genuineLossless {
                     losslessPlays += 1
                 }
@@ -970,7 +970,7 @@ public enum YearInReviewCardRenderer {
             c3Y += 26
             drawText(ctx: ctx, text: String(format: "%.0f%% Lossless Plays", report.purity.losslessPercent), x: col3X, y: c3Y, fontSize: 22, weight: .medium, color: palette.ink)
             c3Y += 34
-            drawText(ctx: ctx, text: String(format: "%.0f%% Verified Hi-Res", report.purity.trueHiResPercent), x: col3X, y: c3Y, fontSize: 18, weight: .regular, color: palette.secondaryInk)
+            drawText(ctx: ctx, text: String(format: "%.0f%% Hi-Res", report.purity.trueHiResPercent), x: col3X, y: c3Y, fontSize: 18, weight: .regular, color: palette.secondaryInk)
         }
 
         // Bottom Purity Strip + Footer
@@ -1217,7 +1217,7 @@ public enum YearInReviewCardRenderer {
         ctx.fill(CGRect(x: x, y: y + 4, width: barW * fillRatio, height: barH))
 
         let summary = String(
-            format: "PURITY  %.0f%% lossless · %.0f%% verified hi-res · %.0f%% suspect",
+            format: "PURITY  %.0f%% lossless · %.0f%% hi-res · %.0f%% suspect",
             report.purity.losslessPercent,
             report.purity.trueHiResPercent,
             report.purity.suspectPercent

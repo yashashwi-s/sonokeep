@@ -113,7 +113,7 @@ public actor MacSyncTranscodeCache {
         let duration = track.effectiveDurationSeconds
         if duration > 0 {
             // 256 kbps = 32,000 bytes/sec + ~96 KiB MP4 container & artwork overhead
-            let estimated = Int64((duration * 32_000.0).rounded()) + 96_000
+            let estimated = Int64(clamped: (duration * 32_000.0 + 96_000).rounded())
             if originalSize > 0 {
                 return min(originalSize, max(16_384, estimated))
             }
@@ -207,8 +207,16 @@ public actor MacSyncTranscodeCache {
                 }
             }
 
+            // The phone keeps one file per content hash and plays CUE tracks by their offsets, so a single-file
+            // album is converted whole. `convert` would trim it to whichever track asked first.
+            var wholeFile = track
+            wholeFile.cueSheetPath = nil
+            wholeFile.cueTrackNumber = nil
+            wholeFile.cueStartSeconds = nil
+            wholeFile.cueEndSeconds = nil
+
             _ = try await FormatConverter.convert(
-                track: track,
+                track: wholeFile,
                 outputURL: stagingURL,
                 preset: Self.aac256Preset,
                 artworksOverride: artworksOverride

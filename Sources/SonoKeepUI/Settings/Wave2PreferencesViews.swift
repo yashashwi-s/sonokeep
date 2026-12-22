@@ -37,7 +37,7 @@ public struct PlaybackSettingsView: View {
                             }
                         }
                         .labelsHidden()
-                        .frame(minWidth: 210, maxWidth: 250)
+                        .frame(minWidth: 210, maxWidth: 250, alignment: .trailing)
                         .accessibilityLabel("Double-click track action")
                     }
 
@@ -62,7 +62,7 @@ public struct PlaybackSettingsView: View {
                         }
                     ))
                     .labelsHidden()
-                    .toggleStyle(.switch)
+                    .toggleStyle(SKSwitchToggleStyle(showsLabel: false))
                 }
 
                 SettingsCardDivider()
@@ -78,7 +78,7 @@ public struct PlaybackSettingsView: View {
                         }
                     ))
                     .labelsHidden()
-                    .toggleStyle(.switch)
+                    .toggleStyle(SKSwitchToggleStyle(showsLabel: false))
                 }
             }
 
@@ -133,7 +133,7 @@ public struct PlaybackSettingsView: View {
                         }
                     ))
                     .labelsHidden()
-                    .toggleStyle(.switch)
+                    .toggleStyle(SKSwitchToggleStyle(showsLabel: false))
                 }
 
                 if let bypassReason = appState.crossfadeBypassExplanation {
@@ -385,7 +385,7 @@ public struct ShortcutsSettingsView: View {
                         appState.savePreferences()
                     }
                 ))
-                .toggleStyle(.switch)
+                .toggleStyle(SKSwitchToggleStyle())
                 .controlSize(.small)
                 .help("Allow Global shortcuts to work while SonoKeep is in the background")
             }

@@ -357,7 +357,7 @@ public enum DigitalMixtapeExporter {
     /// Formats duration in seconds as `m:ss` or `h:mm:ss`.
     public static func formatDuration(_ seconds: Double) -> String {
         guard seconds.isFinite && seconds >= 0 else { return "0:00" }
-        let total = Int(seconds.rounded())
+        let total = Int(clamped: seconds.rounded())
         let hours = total / 3600
         let minutes = (total % 3600) / 60
         let secs = total % 60
@@ -373,7 +373,7 @@ public enum DigitalMixtapeExporter {
         var lines: [String] = ["#EXTM3U", "#PLAYLIST:\(singleLine(title))"]
         lines.reserveCapacity(2 + copiedTracks.count * 2)
         for item in copiedTracks {
-            let durationSec = max(0, Int(item.track.effectiveDurationSeconds.rounded()))
+            let durationSec = max(0, Int(clamped: item.track.effectiveDurationSeconds.rounded()))
             let artist = singleLine(resolvedTrackArtist(for: item.track))
             let trackTitle = singleLine(resolvedTrackTitle(for: item.track))
             lines.append("#EXTINF:\(durationSec),\(artist) - \(trackTitle)")

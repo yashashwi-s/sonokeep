@@ -362,7 +362,7 @@ public struct CollectionFocusFilter: Codable, Sendable, Hashable {
         }
         if !formats.isEmpty && !formats.contains(track.format) { return false }
         if !sampleRatesHz.isEmpty && !sampleRatesHz.contains(track.sampleRate) { return false }
-        if !bitDepths.isEmpty && !bitDepths.contains(track.bitDepth) { return false }
+        if !bitDepths.isEmpty && !bitDepths.contains(track.storedBitDepth ?? 0) { return false }
         if onlyLossless && !track.isLossless { return false }
         if onlyHiRes && !track.isHiRes { return false }
         if onlyDSD && !track.format.isDSD { return false }
@@ -502,7 +502,7 @@ public struct CollectionFormatSummary: Sendable, Hashable {
     public static func formatSampleRateLabel(_ hz: Int) -> String {
         guard hz > 0 else { return "Unknown" }
         if hz >= 2_822_400 {
-            let multiple = Int((Double(hz) / 44_100.0).rounded())
+            let multiple = Int(clamped: (Double(hz) / 44_100.0).rounded())
             return "DSD\(multiple)"
         }
         if hz % 1000 == 0 {
@@ -566,8 +566,8 @@ public struct CollectionFormatSummary: Sendable, Hashable {
             if track.sampleRate > 0 {
                 bump(&srAcc, key: track.sampleRate)
             }
-            if track.bitDepth > 0 {
-                bump(&bdAcc, key: track.bitDepth)
+            if let bitDepth = track.storedBitDepth {
+                bump(&bdAcc, key: bitDepth)
             }
         }
 

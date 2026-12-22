@@ -303,6 +303,87 @@ final class MobileImportTests: XCTestCase {
         XCTAssertEqual(countAfterSecondRescan, 2)
     }
 
+    @MainActor
+    func testSmallImportsReadOnlyTheirOwnAlbums() async throws {
+        func song(_ title: String, album: String) -> Track {
+            Track(filePath: "/music/\(UUID().uuidString).flac", title: title, artists: ["Artist"], album: album)
+        }
+        try await database.upsertTracks([
+            song("One", album: "Été"), song("Two", album: "ÉTÉ (Disc 2)"), song("Other", album: "Winter"), song("Loose", album: "")
+        ])
+        let sameAlbum = await MobileImportManager.libraryTracks(sharingAlbumsWith: [song("New", album: "Été")], in: database)
+        XCTAssertEqual(Set(sameAlbum.map(\.title)), ["One", "Two"])
+        let untitled = await MobileImportManager.libraryTracks(sharingAlbumsWith: [song("New", album: "")], in: database)
+        XCTAssertEqual(untitled.count, 4)
+    }
+
+    @MainActor
+    func testEditingOrMovingALinkedFileKeepsTheSongAndItsRating() async throws {
+        let manager = makeManager()
+        let folder = tempRootURL.appendingPathComponent("KeepRatings", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let first = folder.appendingPathComponent("First.wav")
+        let second = folder.appendingPathComponent("Second.wav")
+        try writeTaggedWAV(to: first, frequencyHz: 330, durationSeconds: 0.5, title: "First",
+                           artist: "Artist", album: "Album", trackNumber: 1, trackTotal: 2)
+        try writeTaggedWAV(to: second, frequencyHz: 392, durationSeconds: 0.5, title: "Second",
+                           artist: "Artist", album: "Album", trackNumber: 2, trackTotal: 2)
+        await manager.importFileURLs([folder], linkFolderIfPossible: true)
+
+        let imported = try await database.fetchAllTracks()
+        XCTAssertEqual(imported.count, 2)
+        for var track in imported {
+            track.rating = 80
+            track.playCount = 7
+            try await database.upsertTrack(track)
+        }
+        let ids = Set(imported.map(\.id))
+
+        // Another app edits one song's tags and moves the other into a subfolder.
+        try writeTaggedWAV(to: first, frequencyHz: 330, durationSeconds: 0.5, title: "First (Remastered Edition)",
+                           artist: "Artist", album: "Album", trackNumber: 1, trackTotal: 2)
+        let subfolder = folder.appendingPathComponent("Disc 1", isDirectory: true)
+        try FileManager.default.createDirectory(at: subfolder, withIntermediateDirectories: true)
+        let moved = subfolder.appendingPathComponent("02 Second.wav")
+        try FileManager.default.moveItem(at: second, to: moved)
+        await manager.rescanLinkedFolders()
+
+        let after = try await database.fetchAllTracks()
+        XCTAssertEqual(after.count, 2, "An edited or moved file is still the same song")
+        XCTAssertEqual(Set(after.map(\.id)), ids)
+        XCTAssertTrue(after.allSatisfy { $0.rating == 80 && $0.playCount == 7 })
+        XCTAssertTrue(after.contains { $0.title == "First (Remastered Edition)" })
+        XCTAssertTrue(after.contains {
+            $0.filePath == moved.resolvingSymlinksInPath().standardizedFileURL.path
+                && $0.relativePath == "Disc 1/02 Second.wav"
+        })
+
+        // A folder that suddenly looks empty is probably not ready yet, so nothing is forgotten.
+        let hidden = tempRootURL.appendingPathComponent("Elsewhere", isDirectory: true)
+        try FileManager.default.createDirectory(at: hidden, withIntermediateDirectories: true)
+        for item in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) {
+            try FileManager.default.moveItem(at: item, to: hidden.appendingPathComponent(item.lastPathComponent))
+        }
+        await manager.rescanLinkedFolders()
+        let whileEmpty = try await database.fetchAllTracks()
+        XCTAssertEqual(Set(whileEmpty.map(\.id)), ids)
+        XCTAssertTrue(whileEmpty.allSatisfy(\.isOffline))
+
+        for item in try FileManager.default.contentsOfDirectory(at: hidden, includingPropertiesForKeys: nil) {
+            try FileManager.default.moveItem(at: item, to: folder.appendingPathComponent(item.lastPathComponent))
+        }
+        await manager.rescanLinkedFolders()
+        let restored = try await database.fetchAllTracks()
+        XCTAssertEqual(Set(restored.map(\.id)), ids)
+        XCTAssertTrue(restored.allSatisfy { !$0.isOffline && $0.rating == 80 })
+
+        // Deleting one file while the others are readable still removes that song.
+        try FileManager.default.removeItem(at: folder.appendingPathComponent("First.wav"))
+        await manager.rescanLinkedFolders()
+        let remaining = try await database.fetchAllTracks()
+        XCTAssertEqual(remaining.map(\.title), ["Second"])
+    }
+
     // MARK: - Test 4: Sample Music Generation, Valid Playback & Synced LRC Verification
 
     @MainActor

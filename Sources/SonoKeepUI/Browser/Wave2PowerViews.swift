@@ -67,6 +67,8 @@ public struct HalfStarRatingControl: View {
                             let fraction = Double(value.location.x / totalWidth)
                             let candidate = HalfStarRating.rating(forNormalizedX: fraction)
                             let target = HalfStarRating.toggled(current: rating, target: candidate)
+                            // Show the new rating at once; the preview returns when the pointer moves again.
+                            hoverRating = nil
                             onRate(target)
                         }
                 )
@@ -296,7 +298,7 @@ public struct AutoDJRulesPopoverView: View {
             Divider()
 
             VStack(alignment: .leading, spacing: 7) {
-                ruleRow("Refill when upcoming reach") {
+                ruleRow("Refill when Up Next drops to") {
                     Stepper(
                         value: Binding(
                             get: { rules.refillThreshold },
@@ -341,7 +343,7 @@ public struct AutoDJRulesPopoverView: View {
                     }
                     .labelsHidden()
                     .controlSize(.small)
-                    .frame(width: 108)
+                    .frame(width: 108, alignment: .trailing)
                     .focused($isMinRatingFocused)
                 }
 
@@ -386,7 +388,7 @@ public struct AutoDJRulesPopoverView: View {
                     }
                     .labelsHidden()
                     .controlSize(.small)
-                    .frame(width: 108)
+                    .frame(width: 108, alignment: .trailing)
                 }
 
                 ruleRow("Source") {
@@ -403,7 +405,7 @@ public struct AutoDJRulesPopoverView: View {
                     }
                     .labelsHidden()
                     .controlSize(.small)
-                    .frame(width: 140)
+                    .frame(width: 140, alignment: .trailing)
                 }
 
                 HStack {
@@ -1168,7 +1170,7 @@ public struct PlaybackSpeedPopoverView: View {
                 set: { appState.setPreservePitchOnSpeedChange($0) }
             ))
             .font(SKTokens.captionFont(textSize))
-            .toggleStyle(.switch)
+            .toggleStyle(SKSwitchToggleStyle())
             .controlSize(.small)
             .disabled(bypassReason != nil)
 
@@ -1218,7 +1220,7 @@ public struct PlaybackSpeedPopoverView: View {
 
     private func formatPreset(_ val: Double) -> String {
         if abs(val - val.rounded()) < 0.001 {
-            return "\(Int(val.rounded()))×"
+            return "\(Int(clamped: val.rounded()))×"
         }
         return String(format: "%g×", val)
     }

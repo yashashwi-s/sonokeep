@@ -415,6 +415,80 @@ final class PortableFolderSyncEngineTests: XCTestCase {
         let report = try await task.value
         XCTAssertTrue(report.warnings.contains(where: { $0.localizedCaseInsensitiveContains("cancelled") }), "Cancelled sync should propagate cancellation into detached worker.")
         XCTAssertNotNil(engine.readManifest(at: dstDir), "Manifest must still be persisted in defer after cancellation.")
+        XCTAssertTrue(report.wasCancelled)
+    }
+
+    func testCUETracksAreExportedAsSeparateFilesOfTheRightLength() async throws {
+        let srcDir = try makeTempDir("cue_src")
+        let dstDir = try makeTempDir("cue_dst")
+        defer {
+            try? FileManager.default.removeItem(at: srcDir)
+            try? FileManager.default.removeItem(at: dstDir)
+        }
+        let albumURL = srcDir.appendingPathComponent("album.wav")
+        try writeSineWAV(to: albumURL, durationSeconds: 3.0)
+
+        func cueTrack(_ number: Int, start: Double, end: Double?) -> Track {
+            Track(
+                filePath: albumURL.path,
+                format: .wav,
+                sampleRate: 44_100,
+                bitDepth: 16,
+                durationSeconds: (end ?? 3.0) - start,
+                isLossless: true,
+                cueSheetPath: srcDir.appendingPathComponent("album.cue").path,
+                cueTrackNumber: number,
+                cueStartSeconds: start,
+                cueEndSeconds: end,
+                title: "Part \(number)",
+                artists: ["Artist"],
+                album: "One File Album",
+                albumArtists: ["Artist"],
+                trackNumber: number
+            )
+        }
+        let tracks = [cueTrack(1, start: 0, end: 1.0), cueTrack(2, start: 1.0, end: nil)]
+
+        var profile = PortableSyncProfile.defaultProfile(for: .usbDrive, destinationURL: dstDir)
+        profile.transcodeRule = .keepOriginal
+        let engine = PortableFolderSyncEngine()
+        let plan = engine.planSync(profile: profile, tracks: tracks, playlists: [], destinationURL: dstDir)
+        XCTAssertEqual(plan.transcodeCount, 2, "Copying the album file would give every track the whole album")
+        let report = try await engine.executeSync(plan: plan, profile: profile, destinationURL: dstDir)
+        XCTAssertEqual(report.transcodedCount, 2)
+        XCTAssertEqual(report.failedCount, 0)
+        XCTAssertFalse(report.wasCancelled)
+
+        for (track, seconds) in zip(tracks, [1.0, 2.0]) {
+            let path = try XCTUnwrap(plan.trackRelativePathsByID[track.id])
+            let file = try AVAudioFile(forReading: dstDir.appendingPathComponent(path))
+            XCTAssertEqual(Double(file.length) / file.fileFormat.sampleRate, seconds, accuracy: 0.05, track.title)
+        }
+
+        let again = engine.planSync(profile: profile, tracks: tracks, playlists: [], destinationURL: dstDir)
+        XCTAssertEqual(again.skipCount, 2, "Unchanged CUE tracks must not be converted on every sync")
+    }
+
+    func testTracksThatDidNotReachTheDeviceAreCountedAsFailed() async throws {
+        let srcDir = try makeTempDir("failed_src")
+        let dstDir = try makeTempDir("failed_dst")
+        defer {
+            try? FileManager.default.removeItem(at: srcDir)
+            try? FileManager.default.removeItem(at: dstDir)
+        }
+        let wav = srcDir.appendingPathComponent("here.wav")
+        try writeSineWAV(to: wav)
+        let present = Track(filePath: wav.path, format: .wav, durationSeconds: 0.5, isLossless: true, title: "Here", artists: ["Artist"], album: "Album", trackNumber: 1)
+        let missing = Track(filePath: srcDir.appendingPathComponent("gone.wav").path, format: .wav, durationSeconds: 0.5, isLossless: true, title: "Gone", artists: ["Artist"], album: "Album", trackNumber: 2)
+
+        var profile = PortableSyncProfile.defaultProfile(for: .usbDrive, destinationURL: dstDir)
+        profile.transcodeRule = .keepOriginal
+        let engine = PortableFolderSyncEngine()
+        let plan = engine.planSync(profile: profile, tracks: [present, missing], playlists: [], destinationURL: dstDir)
+        let report = try await engine.executeSync(plan: plan, profile: profile, destinationURL: dstDir)
+        XCTAssertEqual(report.copiedCount, 1)
+        XCTAssertEqual(report.failedCount, 1)
+        XCTAssertFalse(report.wasCancelled)
     }
 
     func testP1_3_FailedTranscodeDoesNotWriteCorruptM4AOrListInPlaylist() async throws {

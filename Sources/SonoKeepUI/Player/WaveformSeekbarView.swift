@@ -717,7 +717,7 @@ public struct WaveformSeekbarView: View {
 
     internal static func formatTimestamp(_ seconds: Double) -> String {
         guard seconds.isFinite && seconds >= 0 else { return "0:00" }
-        let total = Int(seconds.rounded(.down))
+        let total = Int(clamped: seconds.rounded(.down))
         let h = total / 3600
         let m = (total % 3600) / 60
         let s = total % 60
@@ -729,7 +729,7 @@ public struct WaveformSeekbarView: View {
 
     private static func accessibleTimeString(_ seconds: Double) -> String {
         guard seconds.isFinite && seconds >= 0 else { return "0 seconds" }
-        let total = Int(seconds.rounded(.down))
+        let total = Int(clamped: seconds.rounded(.down))
         let h = total / 3600
         let m = (total % 3600) / 60
         let s = total % 60
@@ -877,7 +877,7 @@ private final class BookmarkClusterCache: @unchecked Sendable {
         guard !bookmarks.isEmpty, duration > 0, width > 1 else { return [] }
         let key = Key(
             bookmarks: bookmarks,
-            durationMillis: Int((duration * 1000).rounded()),
+            durationMillis: Int(clamped: (duration * 1000).rounded()),
             widthPixels: Int((width * max(1, scale)).rounded())
         )
         let cache = shared

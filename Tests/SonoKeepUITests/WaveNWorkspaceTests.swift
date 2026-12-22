@@ -385,7 +385,7 @@ final class WaveNWorkspaceTests: XCTestCase {
         XCTAssertEqual(appState.playbackEngine.equalizer.parametricBands.count, 3)
         XCTAssertEqual(appState.playbackEngine.equalizer.preampDb, -5.4, accuracy: 0.01)
 
-        let exportedAPO = appState.exportCurrentEQAsEqualizerAPOCodecText()
+        let exportedAPO = appState.exportActiveEQAsEqualizerAPOText()
         XCTAssertTrue(exportedAPO.contains("Preamp:"))
         XCTAssertTrue(exportedAPO.contains("3200"))
 

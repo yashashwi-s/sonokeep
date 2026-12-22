@@ -96,7 +96,7 @@ public enum LyricsManager {
         }.map(\.element)
         for line in sortedLines {
             let clamped = max(0.0, line.timestampSeconds)
-            let totalCentis = Int((clamped * 100.0).rounded())
+            let totalCentis = Int(clamped: (clamped * 100.0).rounded())
             let mins = totalCentis / 6000
             let secs = (totalCentis % 6000) / 100
             let centis = totalCentis % 100
@@ -215,6 +215,7 @@ public enum LyricsManager {
         updated.filePath = url.path
         updated.lyricsPlain = lyrics.plainText
         updated.lyricsSyncedLRC = lyrics.syncedLRC
+        updated.hasLyricsFlag = lyrics.plainText != nil || lyrics.syncedLRC != nil
 
         let snap = try writer.writeTrack(
             updated,

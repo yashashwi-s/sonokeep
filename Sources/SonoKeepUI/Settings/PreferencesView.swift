@@ -91,6 +91,7 @@ public struct PreferencesView: View {
         }
         .navigationTitle(selectedPane.title)
         .frame(minWidth: 780, idealWidth: 840, minHeight: 540, idealHeight: 600)
+        .foregroundStyle(palette.ink)
         .background(palette.surface)
         .onReceive(NotificationCenter.default.publisher(for: .focusSettingsSearch)) { _ in
             searching = true
@@ -418,7 +419,7 @@ private struct GeneralSettingsPane: View {
                         Text("60 min").tag(60)
                     }
                     .labelsHidden()
-                    .frame(width: 130)
+                    .frame(width: 130, alignment: .trailing)
                 }
             }
 
@@ -441,7 +442,7 @@ private struct GeneralSettingsPane: View {
                         Text("Safe Tag Writing").tag(TagWritePolicy.canWriteTags)
                     }
                     .labelsHidden()
-                    .frame(width: 170)
+                    .frame(width: 170, alignment: .trailing)
                 }
 
                 SettingsCardDivider()
@@ -459,7 +460,7 @@ private struct GeneralSettingsPane: View {
                         Text("ID3v2.4").tag(ID3WriteVersionPreference.v24)
                     }
                     .labelsHidden()
-                    .frame(width: 170)
+                    .frame(width: 170, alignment: .trailing)
                 }
                 .disabled(appState.preferences.tagWritePolicy == .neverModifyFiles)
 
@@ -474,7 +475,7 @@ private struct GeneralSettingsPane: View {
                         }
                     ))
                     .labelsHidden()
-                    .toggleStyle(.switch)
+                    .toggleStyle(SKSwitchToggleStyle(showsLabel: false))
                 }
                 .disabled(appState.preferences.tagWritePolicy == .neverModifyFiles)
 
@@ -489,7 +490,7 @@ private struct GeneralSettingsPane: View {
                         }
                     ))
                     .labelsHidden()
-                    .toggleStyle(.switch)
+                    .toggleStyle(SKSwitchToggleStyle(showsLabel: false))
                 }
             }
 
@@ -524,7 +525,7 @@ private struct GeneralSettingsPane: View {
                         }
                     ))
                     .labelsHidden()
-                    .toggleStyle(.switch)
+                    .toggleStyle(SKSwitchToggleStyle(showsLabel: false))
                 }
 
                 SettingsCardDivider()
@@ -542,7 +543,7 @@ private struct GeneralSettingsPane: View {
                         }
                     ))
                     .labelsHidden()
-                    .toggleStyle(.switch)
+                    .toggleStyle(SKSwitchToggleStyle(showsLabel: false))
                 }
                 .background(highlightedSection == "Dock Icon Progress Ring" ? palette.accentSoftFill : Color.clear)
                 .id("Dock Icon Progress Ring")
@@ -571,7 +572,7 @@ private struct GeneralSettingsPane: View {
                             }
                         ))
                         .labelsHidden()
-                        .toggleStyle(.switch)
+                        .toggleStyle(SKSwitchToggleStyle(showsLabel: false))
                     }
                 }
                 .background(highlightedSection == "Quick Peek Cursor HUD" ? palette.accentSoftFill : Color.clear)
@@ -615,7 +616,7 @@ private struct GeneralSettingsPane: View {
                             }
                         ))
                         .labelsHidden()
-                        .toggleStyle(.switch)
+                        .toggleStyle(SKSwitchToggleStyle(showsLabel: false))
                     }
                 }
             }
@@ -1442,7 +1443,7 @@ private struct SourcesSettingsPane: View {
                             Text("Organize by pattern").tag(SourceManagementMode.managed)
                         }
                         .labelsHidden()
-                        .frame(width: 220)
+                        .frame(width: 220, alignment: .trailing)
                     }
 
                     if draftSource?.managementMode == .managed {
@@ -1501,7 +1502,7 @@ private struct SourcesSettingsPane: View {
                             }
                         ))
                         .labelsHidden()
-                        .toggleStyle(.switch)
+                        .toggleStyle(SKSwitchToggleStyle(showsLabel: false))
                     }
 
                     SettingsCardDivider()
@@ -1515,7 +1516,7 @@ private struct SourcesSettingsPane: View {
                             }
                         ))
                         .labelsHidden()
-                        .toggleStyle(.switch)
+                        .toggleStyle(SKSwitchToggleStyle(showsLabel: false))
                     }
                 }
 
@@ -1549,7 +1550,7 @@ private struct SourcesSettingsPane: View {
                             }
                         ))
                         .labelsHidden()
-                        .toggleStyle(.switch)
+                        .toggleStyle(SKSwitchToggleStyle(showsLabel: false))
                     }
 
                     SettingsCardDivider()
@@ -1563,7 +1564,7 @@ private struct SourcesSettingsPane: View {
                             }
                         ))
                         .labelsHidden()
-                        .toggleStyle(.switch)
+                        .toggleStyle(SKSwitchToggleStyle(showsLabel: false))
                     }
 
                     SettingsCardDivider()
@@ -1571,7 +1572,7 @@ private struct SourcesSettingsPane: View {
                     SettingsRow(label: "Minimum Bitrate Filter") {
                         Toggle("Filter by minimum bitrate", isOn: editing($minBitrateEnabled))
                             .labelsHidden()
-                            .toggleStyle(.switch)
+                            .toggleStyle(SKSwitchToggleStyle(showsLabel: false))
                     }
 
                     if minBitrateEnabled {
@@ -1593,7 +1594,7 @@ private struct SourcesSettingsPane: View {
                     SettingsRow(label: "Restrict Audio Formats") {
                         Toggle("Restrict audio formats", isOn: editing($restrictFormats))
                             .labelsHidden()
-                            .toggleStyle(.switch)
+                            .toggleStyle(SKSwitchToggleStyle(showsLabel: false))
                     }
 
                     if restrictFormats {
@@ -1835,7 +1836,7 @@ private struct AudioSettingsPane: View {
                         }
                     ))
                     .labelsHidden()
-                    .toggleStyle(.switch)
+                    .toggleStyle(SKSwitchToggleStyle(showsLabel: false))
                 }
 
                 if let bypassReason = appState.crossfadeBypassExplanation {
@@ -1904,7 +1905,7 @@ private struct AudioSettingsPane: View {
                         }
                     ))
                     .labelsHidden()
-                    .toggleStyle(.switch)
+                    .toggleStyle(SKSwitchToggleStyle(showsLabel: false))
                 }
             }
 
@@ -2008,7 +2009,7 @@ private struct AudioSettingsPane: View {
                         }
                     ))
                     .labelsHidden()
-                    .toggleStyle(.switch)
+                    .toggleStyle(SKSwitchToggleStyle(showsLabel: false))
                 }
                 .disabled(isReplayGainOff)
 
@@ -2131,6 +2132,9 @@ private struct IntegrationsSettingsPane: View {
     @State private var lastFMAPIKeyDraft: String = ""
     @State private var lastFMAPISecretDraft: String = ""
     @State private var lastFMSessionKeyDraft: String = ""
+    @State private var listenBrainzTokenDraft: String = ""
+    @State private var discogsTokenDraft: String = ""
+    @State private var hasEditedTokenDrafts: Bool = false
     @FocusState private var focusedLastFMField: LastFMField?
     @State private var lastObservedLastFMField: LastFMField?
     @State private var lastFMAuthToken: String = ""
@@ -2175,7 +2179,7 @@ private struct IntegrationsSettingsPane: View {
                         }
                     ))
                     .labelsHidden()
-                    .toggleStyle(.switch)
+                    .toggleStyle(SKSwitchToggleStyle(showsLabel: false))
                 }
 
                 SettingsCardDivider()
@@ -2295,16 +2299,17 @@ private struct IntegrationsSettingsPane: View {
                         }
                     ))
                     .labelsHidden()
-                    .toggleStyle(.switch)
+                    .toggleStyle(SKSwitchToggleStyle(showsLabel: false))
                 }
 
                 SettingsCardDivider()
 
                 SettingsRow(label: "User Token") {
                     SecureField("User Token", text: Binding(
-                        get: { appState.preferences.listenBrainzToken },
+                        get: { listenBrainzTokenDraft },
                         set: { value in
-                            appState.preferences.listenBrainzToken = value
+                            listenBrainzTokenDraft = value
+                            hasEditedTokenDrafts = true
                             scheduleDebouncedCredentialSave()
                         }
                     ))
@@ -2340,7 +2345,7 @@ private struct IntegrationsSettingsPane: View {
                                 }
                             ))
                             .labelsHidden()
-                            .toggleStyle(.switch)
+                            .toggleStyle(SKSwitchToggleStyle(showsLabel: false))
                         }
                     }
 
@@ -2378,9 +2383,10 @@ private struct IntegrationsSettingsPane: View {
             ) {
                 SettingsRow(label: "Discogs Personal Access Token") {
                     SecureField("Personal Access Token", text: Binding(
-                        get: { appState.preferences.discogsPersonalToken },
+                        get: { discogsTokenDraft },
                         set: {
-                            appState.preferences.discogsPersonalToken = $0
+                            discogsTokenDraft = $0
+                            hasEditedTokenDrafts = true
                             scheduleDebouncedCredentialSave()
                         }
                     ))
@@ -2418,7 +2424,7 @@ private struct IntegrationsSettingsPane: View {
                         }
                     ))
                     .labelsHidden()
-                    .toggleStyle(.switch)
+                    .toggleStyle(SKSwitchToggleStyle(showsLabel: false))
                 }
 
                 ForEach(Self.urlSchemeExamples, id: \.0) { route, label in
@@ -2456,6 +2462,8 @@ private struct IntegrationsSettingsPane: View {
         .onAppear {
             loadKeychainCredentialsIfNeeded()
             syncLastFMDraftsFromPreferences()
+            listenBrainzTokenDraft = appState.preferences.listenBrainzToken
+            discogsTokenDraft = appState.preferences.discogsPersonalToken
         }
         .onChange(of: focusedLastFMField) { _, newField in
             let oldField = lastObservedLastFMField
@@ -2494,6 +2502,15 @@ private struct IntegrationsSettingsPane: View {
         guard hasPendingCredentialSave || shouldSyncDiscord else { return }
         hasPendingCredentialSave = false
         hasPendingDiscordAppIDSync = false
+        if hasEditedTokenDrafts {
+            hasEditedTokenDrafts = false
+            if appState.preferences.listenBrainzToken != listenBrainzTokenDraft {
+                appState.preferences.listenBrainzToken = listenBrainzTokenDraft
+            }
+            if appState.preferences.discogsPersonalToken != discogsTokenDraft {
+                appState.preferences.discogsPersonalToken = discogsTokenDraft
+            }
+        }
         persistCredential(key: AppState.CredentialKey.listenBrainzToken, value: appState.preferences.listenBrainzToken)
         persistCredential(key: AppState.CredentialKey.discogsPersonalToken, value: appState.preferences.discogsPersonalToken)
         appState.savePreferences()
@@ -2778,7 +2795,7 @@ private struct LibraryAndBackupsSettingsPane: View {
                         Text("Weekly (168 hours)").tag(168)
                     }
                     .labelsHidden()
-                    .frame(width: 180)
+                    .frame(width: 180, alignment: .trailing)
                 }
 
                 SettingsCardDivider()

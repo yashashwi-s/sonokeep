@@ -442,12 +442,33 @@ public struct SyncScopeResponseMessage: Codable, Sendable, Hashable {
 }
 
 public struct SyncChangeLogRequestMessage: Codable, Sendable, Hashable {
+    /// Most change-log entries a server returns for one request.
+    public static let maxLimit = 10_000
+
     public let afterSeq: Int64
     public let limit: Int
+    /// Asks for the full scoped snapshot, split into pages: `""` for the first page, then each response's
+    /// `nextSnapshotCursor`. `nil` keeps the original unpaged behavior.
+    public let snapshotCursor: String?
 
-    public init(afterSeq: Int64, limit: Int = 2000) {
+    public init(afterSeq: Int64, limit: Int = 2000, snapshotCursor: String? = nil) {
         self.afterSeq = afterSeq
-        self.limit = max(1, limit)
+        self.limit = max(1, min(Self.maxLimit, limit))
+        self.snapshotCursor = snapshotCursor
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case afterSeq, limit, snapshotCursor
+    }
+
+    /// Decodes through the clamping initializer, because the values come from another device.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            afterSeq: try c.decode(Int64.self, forKey: .afterSeq),
+            limit: try c.decode(Int.self, forKey: .limit),
+            snapshotCursor: try c.decodeIfPresent(String.self, forKey: .snapshotCursor)
+        )
     }
 }
 
@@ -507,11 +528,11 @@ public struct SyncedStudioCustomisation: Codable, Sendable, Hashable {
         localUpdatedAt: Date?,
         localOriginDeviceID: String
     ) -> Bool {
-        let incomingMs = Int64((incoming.updatedAt.timeIntervalSince1970 * 1000.0).rounded())
+        let incomingMs = Int64(clamped: (incoming.updatedAt.timeIntervalSince1970 * 1000.0).rounded())
         guard let localUpdatedAt else {
             return incomingMs > 0
         }
-        let localMs = Int64((localUpdatedAt.timeIntervalSince1970 * 1000.0).rounded())
+        let localMs = Int64(clamped: (localUpdatedAt.timeIntervalSince1970 * 1000.0).rounded())
         if incomingMs != localMs {
             return incomingMs > localMs
         }
@@ -527,6 +548,11 @@ public struct SyncChangeLogResponseMessage: Codable, Sendable, Hashable {
     public let manualPlaylists: [ManualPlaylist]
     public let smartPlaylists: [SmartPlaylist]
     public let studioCustomisation: SyncedStudioCustomisation?
+    /// Entry-level form of `manualPlaylists` (stable entry IDs and tombstones), so removals and moves made on the
+    /// server merge correctly. Empty when the server does not send it.
+    public let playlistSnapshots: [SyncPlaylistSnapshot]
+    /// Set while more pages of a paged snapshot remain. Send it back as `snapshotCursor`.
+    public let nextSnapshotCursor: String?
 
     public init(
         entries: [ChangeLogEntry],
@@ -535,7 +561,9 @@ public struct SyncChangeLogResponseMessage: Codable, Sendable, Hashable {
         tracks: [Track] = [],
         manualPlaylists: [ManualPlaylist] = [],
         smartPlaylists: [SmartPlaylist] = [],
-        studioCustomisation: SyncedStudioCustomisation? = nil
+        studioCustomisation: SyncedStudioCustomisation? = nil,
+        playlistSnapshots: [SyncPlaylistSnapshot] = [],
+        nextSnapshotCursor: String? = nil
     ) {
         self.entries = entries
         self.latestSeq = latestSeq
@@ -544,10 +572,13 @@ public struct SyncChangeLogResponseMessage: Codable, Sendable, Hashable {
         self.manualPlaylists = manualPlaylists
         self.smartPlaylists = smartPlaylists
         self.studioCustomisation = studioCustomisation
+        self.playlistSnapshots = playlistSnapshots
+        self.nextSnapshotCursor = nextSnapshotCursor
     }
 
     private enum CodingKeys: String, CodingKey {
         case entries, latestSeq, hasMore, tracks, manualPlaylists, smartPlaylists, studioCustomisation
+        case playlistSnapshots, nextSnapshotCursor
     }
 
     public init(from decoder: Decoder) throws {
@@ -559,6 +590,8 @@ public struct SyncChangeLogResponseMessage: Codable, Sendable, Hashable {
         self.manualPlaylists = try c.decode([ManualPlaylist].self, forKey: .manualPlaylists)
         self.smartPlaylists = try c.decode([SmartPlaylist].self, forKey: .smartPlaylists)
         self.studioCustomisation = try c.decodeIfPresent(SyncedStudioCustomisation.self, forKey: .studioCustomisation)
+        self.playlistSnapshots = try c.decodeIfPresent([SyncPlaylistSnapshot].self, forKey: .playlistSnapshots) ?? []
+        self.nextSnapshotCursor = try c.decodeIfPresent(String.self, forKey: .nextSnapshotCursor)
     }
 }
 
@@ -658,6 +691,21 @@ public struct SyncFileChunkRequestMessage: Codable, Sendable, Hashable {
         self.maxLength = max(1, min(maxLength, Int(SyncWireConstants.maxPayloadLength) - 4096))
         self.preferAAC256 = preferAAC256
     }
+
+    private enum CodingKeys: String, CodingKey {
+        case contentSHA256, byteOffset, maxLength, preferAAC256
+    }
+
+    /// Decodes through the clamping initializer, because the values come from another device.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            contentSHA256: try c.decode(String.self, forKey: .contentSHA256),
+            byteOffset: try c.decode(Int64.self, forKey: .byteOffset),
+            maxLength: try c.decode(Int.self, forKey: .maxLength),
+            preferAAC256: try c.decode(Bool.self, forKey: .preferAAC256)
+        )
+    }
 }
 
 public struct SyncFileChunkMeta: Codable, Sendable, Hashable {
@@ -712,6 +760,66 @@ public struct SyncFileChunkResponseMessage: Sendable, Hashable {
     public static func fromFrame(_ frame: SyncFrame) throws -> SyncFileChunkResponseMessage {
         let (meta, raw) = try frame.decodeBinary(SyncFileChunkMeta.self)
         return SyncFileChunkResponseMessage(meta: meta, chunkData: raw)
+    }
+}
+
+public extension SyncPlaylistSnapshot {
+    /// Returns this snapshot updated to match an edited `playlist`. Tracks that stayed keep their entry IDs, new
+    /// tracks get entries, removed tracks become tombstones, and an order key changes only when it has to.
+    /// `self` must be the state before the edit: each change is stamped later than what it replaces, so the edit
+    /// wins the merge even when the other device's clock runs ahead.
+    func reconciled(with playlist: ManualPlaylist, originDeviceID editorID: String) -> SyncPlaylistSnapshot {
+        guard liveTrackIDs != playlist.trackIDs
+                || name != playlist.name
+                || description != playlist.description else {
+            return self
+        }
+        let editedAt = playlist.dateModified
+        let live = entries.filter { !$0.isDeleted }.sorted { lhs, rhs in
+            if lhs.orderKey != rhs.orderKey { return lhs.orderKey < rhs.orderKey }
+            if lhs.addedAt != rhs.addedAt { return lhs.addedAt < rhs.addedAt }
+            return lhs.entryID.uuidString < rhs.entryID.uuidString
+        }
+        var unmatched: [UUID: [SyncPlaylistEntry]] = [:]
+        for entry in live.reversed() {
+            unmatched[entry.trackID, default: []].append(entry)
+        }
+
+        var next = entries.filter(\.isDeleted)
+        var lastOrderKey = 0.0
+        for trackID in playlist.trackIDs {
+            if var entry = unmatched[trackID]?.popLast() {
+                if entry.orderKey <= lastOrderKey {
+                    entry.orderKey = lastOrderKey + 1000.0
+                    entry.updatedAt = SyncMergeEngine.nextMonotonicTimestamp(after: entry.effectiveTimestamp, now: editedAt)
+                    entry.originDeviceID = editorID
+                }
+                lastOrderKey = entry.orderKey
+                next.append(entry)
+            } else {
+                lastOrderKey += 1000.0
+                next.append(SyncPlaylistEntry(
+                    trackID: trackID,
+                    orderKey: lastOrderKey,
+                    addedAt: editedAt,
+                    originDeviceID: editorID
+                ))
+            }
+        }
+        for var removed in unmatched.values.joined() {
+            removed.deletedAt = SyncMergeEngine.nextMonotonicTimestamp(after: removed.effectiveTimestamp, now: editedAt)
+            removed.originDeviceID = editorID
+            next.append(removed)
+        }
+
+        return SyncPlaylistSnapshot(
+            playlistID: playlistID,
+            name: playlist.name,
+            description: playlist.description,
+            metadataUpdatedAt: SyncMergeEngine.nextMonotonicTimestamp(after: metadataUpdatedAt, now: editedAt),
+            originDeviceID: editorID,
+            entries: next
+        )
     }
 }
 

@@ -777,7 +777,7 @@ public struct MobileNightContourView: View {
     }
 
     private func formattedHoursMinutes(_ seconds: Double) -> String {
-        let totalMinutes = max(0, Int((seconds / 60.0).rounded()))
+        let totalMinutes = max(0, Int(clamped: (seconds / 60.0).rounded()))
         let h = totalMinutes / 60
         let m = totalMinutes % 60
         if h > 0 { return "\(h)h \(m)m" }

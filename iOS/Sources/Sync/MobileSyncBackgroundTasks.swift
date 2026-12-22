@@ -181,11 +181,13 @@ public final class SystemBGTaskSubmitter: MobileBGTaskSubmitting, @unchecked Sen
     public init() {}
 
     public func submit(_ request: BGTaskRequest) async throws {
+        #if compiler(>=6.4)
         if #available(iOS 27.0, *) {
             try await BGTaskScheduler.shared.submitTaskRequest(request)
-        } else {
-            try BGTaskScheduler.shared.submit(request)
+            return
         }
+        #endif
+        try BGTaskScheduler.shared.submit(request)
     }
 
     public func cancel(identifier: String) {

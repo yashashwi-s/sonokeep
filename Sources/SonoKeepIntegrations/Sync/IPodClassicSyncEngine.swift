@@ -531,7 +531,7 @@ public enum ITunesDBCodec {
             let mTot = Int(readUInt32LE(data, at: cursor + 8))
             let sType = readUInt32LE(data, at: cursor + 12)
             let mEnd = cursor + mTot
-            if mMagic != "mhsd" || mTot < mHead || mEnd > data.count {
+            if mMagic != "mhsd" || mHead < 16 || mTot < mHead || mEnd > data.count {
                 issues.append("Invalid mhsd chunk at \(cursor)")
                 break
             }
@@ -556,7 +556,7 @@ public enum ITunesDBCodec {
                     let tTot = Int(readUInt32LE(data, at: sub + 8))
                     let tMhods = Int(readUInt32LE(data, at: sub + 12))
                     let tEnd = sub + tTot
-                    if tTot < tHead || tEnd > mEnd {
+                    if tHead < 16 || tTot < tHead || tEnd > mEnd {
                         issues.append("Invalid mhit length at \(sub)")
                         break
                     }
@@ -602,7 +602,7 @@ public enum ITunesDBCodec {
                     let pMhods = Int(readUInt32LE(data, at: sub + 12))
                     let pMhips = Int(readUInt32LE(data, at: sub + 16))
                     let pEnd = sub + pTot
-                    if pTot < pHead || pEnd > mEnd {
+                    if pHead < 20 || pTot < pHead || pEnd > mEnd {
                         issues.append("Invalid mhyp length at \(sub)")
                         break
                     }
@@ -614,6 +614,10 @@ public enum ITunesDBCodec {
                             break
                         }
                         let oTot = Int(readUInt32LE(data, at: childPos + 8))
+                        if oTot < 24 || childPos + oTot > pEnd {
+                            issues.append("Invalid mhod totalLength at \(childPos)")
+                            break
+                        }
                         mhodCount += 1
                         childPos += oTot
                     }
@@ -626,6 +630,10 @@ public enum ITunesDBCodec {
                         let iTot = Int(readUInt32LE(data, at: childPos + 8))
                         let iMhods = Int(readUInt32LE(data, at: childPos + 12))
                         let iEnd = childPos + iTot
+                        if iHead < 16 || iTot < iHead || iEnd > pEnd {
+                            issues.append("Invalid mhip length at \(childPos)")
+                            break
+                        }
                         mhipCount += 1
                         var inner = childPos + iHead
                         for _ in 0..<iMhods {
@@ -634,6 +642,10 @@ public enum ITunesDBCodec {
                                 break
                             }
                             let oTot = Int(readUInt32LE(data, at: inner + 8))
+                            if oTot < 24 || inner + oTot > iEnd {
+                                issues.append("Invalid mhod totalLength at \(inner)")
+                                break
+                            }
                             mhodCount += 1
                             inner += oTot
                         }
@@ -890,7 +902,7 @@ public enum ITunesDBCodec {
 
         var cursor = start + headerLen
         var tracks: [ITunesDBTrack] = []
-        tracks.reserveCapacity(trackCount)
+        tracks.reserveCapacity(min(trackCount, (limit - start) / 0xA8))
 
         for _ in 0..<trackCount {
             let (track, nextCursor) = try parseMHIT(data, at: cursor, limit: limit)
@@ -1055,7 +1067,7 @@ public enum ITunesDBCodec {
 
         var cursor = start + headerLen
         var playlists: [ITunesDBPlaylist] = []
-        playlists.reserveCapacity(playlistCount)
+        playlists.reserveCapacity(min(playlistCount, (limit - start) / 0x30))
 
         for _ in 0..<playlistCount {
             let (pl, nextCursor) = try parseMHYP(data, at: cursor, limit: limit)
@@ -1099,7 +1111,7 @@ public enum ITunesDBCodec {
         }
 
         var items: [(position: UInt32, trackID: UInt32)] = []
-        items.reserveCapacity(mhipCount)
+        items.reserveCapacity(min(mhipCount, totalLen / 0x20))
         for idx in 0..<mhipCount {
             let (trackID, pos, nextCursor) = try parseMHIP(data, at: cursor, limit: end, defaultPos: UInt32(idx))
             items.append((pos, trackID))
@@ -1218,7 +1230,7 @@ public enum ITunesDBCodec {
         let secs = date.timeIntervalSince1970 + macHFSPlusEpochDelta
         if secs <= 0 { return 0 }
         if secs >= Double(UInt32.max) { return UInt32.max }
-        return UInt32(secs.rounded(.down))
+        return UInt32(clamped: secs.rounded(.down))
     }
 
     public static func fromMacTimestamp(_ timestamp: UInt32) -> Date {
@@ -1546,7 +1558,7 @@ public final class IPodClassicSyncEngine: Sendable {
             existingDB = ITunesDatabase()
         }
 
-        let existingByDBID = Dictionary(uniqueKeysWithValues: existingDB.tracks.map { ($0.dbID, $0) })
+        let existingByDBID = Dictionary(existingDB.tracks.map { ($0.dbID, $0) }, uniquingKeysWith: { first, _ in first })
         var matchedExistingDBIDs: Set<UInt64> = []
 
         var toAdd: [IPodPlannedTrackAction] = []
@@ -1682,7 +1694,7 @@ public final class IPodClassicSyncEngine: Sendable {
 
         // Track existing filenames in F00..F49 so newly allocated 4-char names never collide
         var usedRelativeLocations = collectExistingMusicLocations(in: musicDir)
-        let existingByDBID = Dictionary(uniqueKeysWithValues: existingDB.tracks.map { ($0.dbID, $0) })
+        let existingByDBID = Dictionary(existingDB.tracks.map { ($0.dbID, $0) }, uniquingKeysWith: { first, _ in first })
 
         var nextUniqueID: UInt32 = (existingDB.tracks.map(\.uniqueID).max() ?? 0) + 1
         var updatedDBTracks: [ITunesDBTrack] = []
@@ -1983,22 +1995,22 @@ public final class IPodClassicSyncEngine: Sendable {
             rating: UInt8(max(0, min(100, track.rating))),
             lastModifiedTime: track.dateModified,
             fileSize: fileSize,
-            durationMs: UInt32(max(0, (track.effectiveDurationSeconds * 1000.0).rounded())),
-            trackNumber: UInt32(max(0, track.trackNumber ?? 0)),
-            totalTracks: UInt32(max(0, track.trackTotal ?? 0)),
-            year: UInt32(max(0, track.year ?? 0)),
-            bitrateKbps: UInt32(max(0, track.bitrateKbps)),
-            sampleRate: UInt32(max(8000, track.sampleRate)),
-            playCount: UInt32(max(0, track.playCount)),
+            durationMs: UInt32(clamped: (track.effectiveDurationSeconds * 1000.0).rounded()),
+            trackNumber: UInt32(clamping: track.trackNumber ?? 0),
+            totalTracks: UInt32(clamping: track.trackTotal ?? 0),
+            year: UInt32(clamping: track.year ?? 0),
+            bitrateKbps: UInt32(clamping: track.bitrateKbps),
+            sampleRate: UInt32(clamping: max(8000, track.sampleRate)),
+            playCount: UInt32(clamping: track.playCount),
             lastPlayedTime: track.lastPlayed,
-            discNumber: UInt32(max(0, track.discNumber ?? 0)),
-            totalDiscs: UInt32(max(0, track.discTotal ?? 0)),
+            discNumber: UInt32(clamping: track.discNumber ?? 0),
+            totalDiscs: UInt32(clamping: track.discTotal ?? 0),
             dateAdded: track.dateAdded,
             bpm: UInt16(max(0, min(Int(UInt16.max), track.bpm ?? 0))),
             artworkCount: artworkCount,
             artworkSize: artworkSize,
             hasArtwork: hasArtwork,
-            skipCount: UInt32(max(0, track.skipCount)),
+            skipCount: UInt32(clamping: track.skipCount),
             isGapless: track.isGapless,
             title: track.displayTitle,
             ipodLocation: ipodLocation,

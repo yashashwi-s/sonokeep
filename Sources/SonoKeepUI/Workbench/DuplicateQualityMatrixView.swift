@@ -43,6 +43,8 @@ public struct TrashedDuplicateUndoBatch: Identifiable, Sendable {
     public let restoredFilePairs: [(originalURL: URL, trashedURL: URL)]
     public let removedTracks: [Track]
     public let previousKeptTracks: [Track]
+    public let mergedKeptTracks: [Track]
+    public let previousPlaylists: [ManualPlaylist]
     public let previousGroups: [DuplicateGroup]
 
     public init(
@@ -51,6 +53,8 @@ public struct TrashedDuplicateUndoBatch: Identifiable, Sendable {
         restoredFilePairs: [(originalURL: URL, trashedURL: URL)],
         removedTracks: [Track],
         previousKeptTracks: [Track],
+        mergedKeptTracks: [Track] = [],
+        previousPlaylists: [ManualPlaylist] = [],
         previousGroups: [DuplicateGroup]
     ) {
         self.id = id
@@ -58,7 +62,43 @@ public struct TrashedDuplicateUndoBatch: Identifiable, Sendable {
         self.restoredFilePairs = restoredFilePairs
         self.removedTracks = removedTracks
         self.previousKeptTracks = previousKeptTracks
+        self.mergedKeptTracks = mergedKeptTracks
+        self.previousPlaylists = previousPlaylists
         self.previousGroups = previousGroups
+    }
+}
+
+/// Decides which duplicates can go to Trash without taking other tracks with them.
+struct DuplicateTrashPlan {
+    var removedTracks: [Track] = []
+    var fileURLs: [URL] = []
+    /// Duplicates whose file also holds other tracks, such as one song of a CUE album.
+    var leftInPlace: [Track] = []
+
+    static func make(kept: [Track], duplicates: [Track], database: LibraryDatabase) async -> DuplicateTrashPlan {
+        var plan = DuplicateTrashPlan()
+        let keptPaths = Set(kept.map { CanonicalPath.key($0.filePath) })
+        let removableIDs = Set(duplicates.filter { $0.cueSheetPath == nil }.map(\.id))
+        var seenPaths: Set<String> = []
+        for duplicate in duplicates {
+            guard duplicate.cueSheetPath == nil else {
+                plan.leftInPlace.append(duplicate)
+                continue
+            }
+            if !keptPaths.contains(CanonicalPath.key(duplicate.filePath)) {
+                guard let rows = try? await database.fetchTracks(filePath: duplicate.filePath),
+                      rows.allSatisfy({ removableIDs.contains($0.id) }) else {
+                    plan.leftInPlace.append(duplicate)
+                    continue
+                }
+                if seenPaths.insert(duplicate.filePath).inserted,
+                   FileManager.default.fileExists(atPath: duplicate.filePath) {
+                    plan.fileURLs.append(URL(fileURLWithPath: duplicate.filePath))
+                }
+            }
+            plan.removedTracks.append(duplicate)
+        }
+        return plan
     }
 }
 
@@ -86,7 +126,7 @@ public enum DuplicateQualityMatrixBuilder {
             return nil
         }
 
-        let tracksByID = Dictionary(uniqueKeysWithValues: tracks.map { ($0.id, $0) })
+        let tracksByID = Dictionary(tracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let orderedPairs: [(Track, RankedDuplicateCopy)] = rankedGroup.rankedCopies.compactMap { rc in
             guard let t = tracksByID[rc.trackID] else { return nil }
             return (t, rc)
@@ -155,7 +195,7 @@ public enum DuplicateQualityMatrixBuilder {
         if track.format.isDSD {
             return track.formatBadge
         }
-        if !(track.isLossless || track.format.isLossless), track.bitrateKbps > 0 {
+        if !track.isLosslessSource, track.bitrateKbps > 0 {
             return "\(track.format.displayName) \(track.bitrateKbps)"
         }
         return track.format.displayName
@@ -168,7 +208,7 @@ public enum DuplicateQualityMatrixBuilder {
         let khz = track.sampleRate % 1000 == 0
             ? "\(track.sampleRate / 1000)"
             : String(format: "%.1f", Double(track.sampleRate) / 1000.0)
-        if track.isLossless || track.format.isLossless {
+        if track.isLosslessSource {
             return "\(track.bitDepth)/\(khz)"
         }
         return "-/\(khz)"
@@ -237,15 +277,55 @@ public final class DuplicateUndoSessionStore: ObservableObject {
             }
         }
 
-        let toUpsert = batch.removedTracks + batch.previousKeptTracks
+        // Take back only the merged statistics; the kept copy may have been played or edited since.
+        let mergedByID = Dictionary(batch.mergedKeptTracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let currentKept = await appState.resolveFullTracks(ids: batch.previousKeptTracks.map(\.id), includeBlobs: true)
+        let currentKeptByID = Dictionary(currentKept.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let unmergedKept = batch.previousKeptTracks.map { previous -> Track in
+            guard var kept = currentKeptByID[previous.id], let merged = mergedByID[previous.id] else { return previous }
+            kept.playCount = max(0, kept.playCount - (merged.playCount - previous.playCount))
+            kept.skipCount = max(0, kept.skipCount - (merged.skipCount - previous.skipCount))
+            if kept.rating == merged.rating { kept.rating = previous.rating }
+            if kept.isLoved == merged.isLoved { kept.isLoved = previous.isLoved }
+            if kept.lastPlayed == merged.lastPlayed { kept.lastPlayed = previous.lastPlayed }
+            return kept
+        }
+        let toUpsert = batch.removedTracks + unmergedKept
         if !toUpsert.isEmpty {
-            try? await appState.database.upsertTracks(toUpsert)
+            do {
+                try await appState.database.upsertTracks(toUpsert)
+            } catch {
+                lastError = "Could not restore the library entries: \(UserFacingErrorFormatter.format(error, fallback: "Database error."))"
+            }
             await appState.reloadTracksFromDatabase()
+        }
+
+        let removedIDs = Set(batch.removedTracks.map(\.id))
+        for previous in batch.previousPlaylists {
+            guard var playlist = try? await appState.database.fetchManualPlaylist(id: previous.id) else { continue }
+            playlist.trackIDs = Self.restoringEntries(removedIDs, of: previous.trackIDs, into: playlist.trackIDs)
+            playlist.dateModified = Date()
+            try? await appState.database.upsertManualPlaylist(playlist)
+        }
+        if !batch.previousPlaylists.isEmpty {
+            appState.manualPlaylists = (try? await appState.database.fetchManualPlaylists()) ?? appState.manualPlaylists
         }
         appState.latestDuplicateGroups = batch.previousGroups
         let status = "Restored \(restoredFiles) \(restoredFiles == 1 ? "file" : "files") and \(batch.removedTracks.count) library \(batch.removedTracks.count == 1 ? "entry" : "entries")."
         appState.showToast("Undo Move to Trash", detail: status, isError: lastError != nil)
         return (status, lastError)
+    }
+
+    /// Puts the `removed` entries of a playlist back after the entry they followed, and keeps later changes to the playlist.
+    static func restoringEntries(_ removed: Set<UUID>, of previous: [UUID], into current: [UUID]) -> [UUID] {
+        if current == previous.filter({ !removed.contains($0) }) { return previous }
+        var result = current
+        for (index, id) in previous.enumerated() where removed.contains(id) && !result.contains(id) {
+            let anchor = previous[..<index].last(where: { result.contains($0) })
+            let position = anchor.flatMap { result.firstIndex(of: $0) }.map { $0 + 1 } ?? 0
+            result.insert(id, at: position)
+        }
+        return result
     }
 }
 
@@ -314,7 +394,7 @@ public struct DuplicateQualityMatrixView: View {
         var seen: Set<UUID> = []
         for cluster in clusters {
             let keepID = activeKeepTrackID(for: cluster)
-            for copy in cluster.copies where copy.track.id != keepID {
+            for copy in cluster.copies where copy.track.id != keepID && copy.track.cueSheetPath == nil {
                 if seen.insert(copy.track.id).inserted {
                     result.append(copy.track)
                 }
@@ -448,7 +528,7 @@ public struct DuplicateQualityMatrixView: View {
         }
         .sheet(item: $pendingSingleClusterTrash) { cluster in
             let keepID = activeKeepTrackID(for: cluster)
-            let dups = cluster.copies.map(\.track).filter { $0.id != keepID }
+            let dups = cluster.copies.map(\.track).filter { $0.id != keepID && $0.cueSheetPath == nil }
             let bytes = dups.reduce(Int64(0)) { $0 + max(0, $1.fileSize) }
             trashConfirmationSheet(
                 clustersToProcess: [cluster],
@@ -1051,7 +1131,7 @@ public struct DuplicateQualityMatrixView: View {
             (orig.fileHash != upd.fileHash || orig.audioFingerprint != upd.audioFingerprint) ? upd : nil
         }
         if !newlyEnriched.isEmpty {
-            try? await appState.database.upsertTracks(newlyEnriched)
+            try? await appState.database.updateContentIdentifiers(of: newlyEnriched)
             await appState.reloadTracksFromDatabase()
         }
 
@@ -1073,25 +1153,30 @@ public struct DuplicateQualityMatrixView: View {
         statusBanner = nil
         defer { isTrashing = false }
 
-        var removedTracks: [Track] = []
-        var urlsToRecycle: [URL] = []
-        var seenPaths: Set<String> = []
         let previousGroups = appState.latestDuplicateGroups
         let processedGroupIDs = Set(targetClusters.map(\.groupID))
 
+        // Full rows as they are now, because Undo writes them back.
+        let rows = await appState.resolveFullTracks(ids: targetClusters.flatMap { $0.copies.map(\.track.id) }, includeBlobs: true)
+        let rowsByID = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var keptTracks: [Track] = []
+        var duplicates: [Track] = []
         for cluster in targetClusters {
             let keepID = activeKeepTrackID(for: cluster)
-            guard let keptTrack = cluster.copies.first(where: { $0.track.id == keepID })?.track else { continue }
-            let duplicates = cluster.copies.map(\.track).filter { $0.id != keepID }
-
-            for dup in duplicates {
-                removedTracks.append(dup)
-                if dup.filePath != keptTrack.filePath,
-                   seenPaths.insert(dup.filePath).inserted,
-                   FileManager.default.fileExists(atPath: dup.filePath) {
-                    urlsToRecycle.append(URL(fileURLWithPath: dup.filePath))
-                }
-            }
+            guard let keptTrack = rowsByID[keepID] else { continue }
+            keptTracks.append(keptTrack)
+            duplicates.append(contentsOf: cluster.copies.compactMap { $0.track.id == keepID ? nil : rowsByID[$0.track.id] })
+        }
+        let plan = await DuplicateTrashPlan.make(kept: keptTracks, duplicates: duplicates, database: appState.database)
+        let removedTracks = plan.removedTracks
+        let urlsToRecycle = plan.fileURLs
+        let leftCount = plan.leftInPlace.count
+        let leftNote = leftCount == 0
+            ? ""
+            : " Left \(leftCount) \(leftCount == 1 ? "track" : "tracks") in place because the file also holds other tracks."
+        guard !removedTracks.isEmpty else {
+            statusBanner = "Nothing was moved to Trash.\(leftNote)"
+            return
         }
 
         // P0-12 & P1-13: inside Mac App Store sandbox, stage a holding copy in app container before
@@ -1140,8 +1225,8 @@ public struct DuplicateQualityMatrixView: View {
         if mergePlayStatsIntoKept {
             for cluster in targetClusters {
                 let keepID = activeKeepTrackID(for: cluster)
-                guard let keptTrack = cluster.copies.first(where: { $0.track.id == keepID })?.track else { continue }
-                let succeededDuplicates = cluster.copies.map(\.track).filter { $0.id != keepID && actuallyRemovedIDs.contains($0.id) }
+                guard let keptTrack = rowsByID[keepID] else { continue }
+                let succeededDuplicates = cluster.copies.compactMap { rowsByID[$0.track.id] }.filter { $0.id != keepID && actuallyRemovedIDs.contains($0.id) }
                 if !succeededDuplicates.isEmpty {
                     previousKeptTracks.append(keptTrack)
                     updatedKeptTracks.append(DuplicateFinder.mergePlayStats(into: keptTrack, from: succeededDuplicates))
@@ -1154,6 +1239,9 @@ public struct DuplicateQualityMatrixView: View {
         }
 
         let removeIDs = actuallyRemovedIDs
+        let previousPlaylists = appState.manualPlaylists.filter { playlist in
+            playlist.trackIDs.contains(where: { removeIDs.contains($0) })
+        }
         if !removeIDs.isEmpty {
             await appState.removeTracksFromLibrary(removeIDs)
         } else if !updatedKeptTracks.isEmpty {
@@ -1164,6 +1252,8 @@ public struct DuplicateQualityMatrixView: View {
             restoredFilePairs: succeededPairs,
             removedTracks: actuallyRemovedTracks,
             previousKeptTracks: previousKeptTracks,
+            mergedKeptTracks: updatedKeptTracks,
+            previousPlaylists: previousPlaylists,
             previousGroups: previousGroups
         )
         sessionStore.undoStack.append(batch)
@@ -1181,7 +1271,7 @@ public struct DuplicateQualityMatrixView: View {
             let undoHint = (AppDistribution.isMacAppStore && holdingCopyByOriginal.count < succeededPairs.count)
                 ? "Restore from Finder › Trash › Put Back."
                 : "Press ⌘Z to undo."
-            let msg = "Moved \(succeededPairs.count) \(noun) to Trash. \(undoHint)"
+            let msg = "Moved \(succeededPairs.count) \(noun) to Trash. \(undoHint)\(leftNote)"
             statusBanner = msg
             appState.showToast("Duplicates Moved to Trash", detail: msg)
         } else {

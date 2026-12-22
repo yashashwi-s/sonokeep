@@ -15,6 +15,8 @@ public struct MasteringDynamicsCardView: View {
     @State private var report: MasteringDynamicsReport? = nil
     @State private var isAnalyzing: Bool = false
     @State private var errorMessage: String? = nil
+    @State private var analysisTask: Task<Void, Never>? = nil
+    @State private var editionCandidates: [EditionCandidate] = []
 
     public init(track: Track) {
         self.track = track
@@ -37,19 +39,27 @@ public struct MasteringDynamicsCardView: View {
                         RoundedRectangle(cornerRadius: 3, style: .continuous)
                             .strokeBorder(palette.hairline, lineWidth: 0.5)
                     )
-                    .help("ITU-R BS.1770-4 gated loudness, EBU Tech 3342 LRA & 4× polyphase True Peak")
+                    .help("The broadcast standard used to measure loudness.")
 
                 if let report {
                     metricPill("LUFS", String(format: "%.1f", report.integratedLUFS))
+                        .help("How loud the whole track sounds. Closer to 0 is louder. Streaming services aim for about −14.")
                     metricPill("True Peak", String(format: "%+.2f dBTP", report.truePeakDbTP), highlight: report.hasInterSampleOvers)
+                        .help("The highest point the sound really reaches once your DAC plays it. Above 0 it can distort.")
                     metricPill("LRA", String(format: "%.1f LU", report.loudnessRangeLU))
+                        .help("Loudness range: the gap between the quiet and loud parts. Bigger means more contrast.")
                     metricPill("Crest", String(format: "%.1f dB", report.crestFactorDb))
+                        .help("How far peaks rise above the average level. Low numbers mean heavy compression.")
                     metricPill("Phase", String(format: "%+.2f", report.stereoPhaseCorrelation), highlight: report.stereoPhaseCorrelation < 0)
+                        .help("How alike left and right are. +1 is mono, 0 is very wide, below 0 can sound hollow or vanish in mono."
+                            + (report.channelCount > 2 ? " For surround files this covers the front left and right channels only." : ""))
                     if report.clippedSampleCount > 0 {
-                        metricPill("Clipped", "\(report.clippedSampleCount)", highlight: true)
+                        metricPill("Clipped", "\(report.clippedSampleCount)×", highlight: true)
+                            .help("How many times the sound is flattened against the digital maximum.")
                     }
                     if report.hasDCOffsetWarning {
                         metricPill("DC Offset", String(format: "%.3f", max(abs(report.dcOffsetLeft), abs(report.dcOffsetRight))), highlight: true)
+                            .help("The sound sits slightly off center, often from an analog transfer. Usually harmless.")
                     }
                 }
 
@@ -94,10 +104,25 @@ public struct MasteringDynamicsCardView: View {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .strokeBorder(palette.hairline, lineWidth: 1)
         )
+        .onChange(of: track.id) { _, _ in
+            analysisTask?.cancel()
+            analysisTask = nil
+            report = nil
+            isAnalyzing = false
+            errorMessage = nil
+        }
+        .onDisappear {
+            analysisTask?.cancel()
+            analysisTask = nil
+            isAnalyzing = false
+        }
+        .task(id: "\(track.id.uuidString)|\(appState.libraryDataRevision)") {
+            editionCandidates = appState.findEditionCandidates(for: track)
+        }
     }
 
     private var compareWithMenu: some View {
-        let candidates = appState.findEditionCandidates(for: track)
+        let candidates = editionCandidates
         return Menu("Compare with…") {
             if !candidates.isEmpty {
                 Section("Detected Editions") {
@@ -133,21 +158,22 @@ public struct MasteringDynamicsCardView: View {
     }
 
     private func runAnalysis() {
+        analysisTask?.cancel()
         isAnalyzing = true
         errorMessage = nil
-        let url = URL(fileURLWithPath: track.filePath)
-        Task.detached(priority: .utility) {
+        let targetTrack = track
+        let targetTrackID = track.id
+        analysisTask = Task { @MainActor in
             do {
-                let res = try MasteringDynamicsAnalyzer.analyze(url: url)
-                await MainActor.run {
-                    self.report = res
-                    self.isAnalyzing = false
-                }
+                // Reads only this track's part of a CUE album file, and stops decoding when cancelled.
+                let fingerprint = try await MasterFingerprintAnalyzer().analyze(track: targetTrack)
+                guard !Task.isCancelled, track.id == targetTrackID else { return }
+                self.report = MasteringDynamicsAnalyzer.report(from: fingerprint)
+                self.isAnalyzing = false
             } catch {
-                await MainActor.run {
-                    self.errorMessage = error.localizedDescription
-                    self.isAnalyzing = false
-                }
+                guard !Task.isCancelled, track.id == targetTrackID else { return }
+                self.errorMessage = error.localizedDescription
+                self.isAnalyzing = false
             }
         }
     }

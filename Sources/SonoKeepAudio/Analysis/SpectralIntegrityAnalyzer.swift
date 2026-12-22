@@ -85,6 +85,9 @@ public struct SpectralAnalysisResult: @unchecked Sendable {
     public let cachedFramesDb: [[Float]]
     /// Options used to render `spectrogramImage`.
     public let renderedOptions: SpectrogramRenderOptions
+    /// Where each part of the picture comes from in the track, in seconds. Long tracks are sampled in several excerpts,
+    /// drawn side by side at equal width. Empty when the picture covers the whole track.
+    public let columnTimeRanges: [ClosedRange<Double>]
 
     public init(
         verdict: SpectralVerdict,
@@ -100,7 +103,8 @@ public struct SpectralAnalysisResult: @unchecked Sendable {
         summarySentence: String,
         spectrogramImage: CGImage?,
         cachedFramesDb: [[Float]] = [],
-        renderedOptions: SpectrogramRenderOptions = SpectrogramRenderOptions()
+        renderedOptions: SpectrogramRenderOptions = SpectrogramRenderOptions(),
+        columnTimeRanges: [ClosedRange<Double>] = []
     ) {
         self.verdict = verdict
         self.confidence = confidence
@@ -116,6 +120,7 @@ public struct SpectralAnalysisResult: @unchecked Sendable {
         self.spectrogramImage = spectrogramImage
         self.cachedFramesDb = cachedFramesDb
         self.renderedOptions = renderedOptions
+        self.columnTimeRanges = columnTimeRanges
     }
 }
 
@@ -246,6 +251,7 @@ public final class SpectralIntegrityAnalyzer: Sendable {
         let segmentCount = 7
         let framesPerSegment = max(fftSize * 8, Int(min(sampleRate * 1.6, 65_536)))
         var collectedMono: [Float] = []
+        var columnTimeRanges: [ClosedRange<Double>] = []
 
         if totalFrames > Int64(framesPerSegment * (segmentCount + 1)) {
             collectedMono.reserveCapacity(framesPerSegment * segmentCount)
@@ -267,6 +273,8 @@ public final class SpectralIntegrityAnalyzer: Sendable {
                     segmentRead += read
                 }
                 if segmentRead > 0 {
+                    let start = Double(targetFrame) / sampleRate
+                    columnTimeRanges.append(start...(start + Double(segmentRead) / sampleRate))
                     appendMonoChannel(from: buffer, frameCount: segmentRead, channels: channels, mode: options.channelMode, into: &collectedMono)
                 }
             }
@@ -288,6 +296,9 @@ public final class SpectralIntegrityAnalyzer: Sendable {
                 appendMonoChannel(from: chunk, frameCount: read, channels: channels, mode: options.channelMode, into: &collectedMono)
                 totalRead += read
             }
+            if totalFrames <= 0 || Int64(totalRead) < totalFrames {
+                columnTimeRanges = [0...(Double(totalRead) / sampleRate)]
+            }
         }
 
         return analyzeMonoSamples(
@@ -296,7 +307,8 @@ public final class SpectralIntegrityAnalyzer: Sendable {
             bitDepth: fmt.bitDepth,
             format: resolvedFormat,
             renderSpectrogram: renderSpectrogram,
-            options: options
+            options: options,
+            columnTimeRanges: columnTimeRanges
         )
     }
 
@@ -308,7 +320,8 @@ public final class SpectralIntegrityAnalyzer: Sendable {
         bitDepth: Int,
         format: AudioFormat,
         renderSpectrogram: Bool,
-        options: SpectrogramRenderOptions
+        options: SpectrogramRenderOptions,
+        columnTimeRanges: [ClosedRange<Double>] = []
     ) -> SpectralAnalysisResult {
         let nyquist = sampleRate * 0.5
         let fftSize = options.fftSize
@@ -579,14 +592,28 @@ public final class SpectralIntegrityAnalyzer: Sendable {
             let ultraDb = ultrasonicEnergyDb ?? -120.0
             let hasGenuineUltrasonic = (ultraDb >= ultraThresh) && (effectiveCutoffHz >= 22_500.0)
 
-            if hasGenuineUltrasonic {
+            // A resampler leaves a wall near the old file's limit with nothing above it. Music and microphones fade gradually.
+            var steepestDrop = 0.0
+            var wallHz = 0.0
+            for hz in stride(from: 14_000.0, through: 24_500.0, by: 100.0) {
+                let drop = bandMean(p90Db, lowHz: hz - 1_200, highHz: hz - 200)
+                    - bandMean(p90Db, lowHz: hz + 800, highHz: hz + 2_000)
+                if drop > steepestDrop { (steepestDrop, wallHz) = (drop, hz) }
+            }
+            let silentAboveWall = bandPeak(p90Db, lowHz: 27_000, highHz: nyquist - 250) < activeToneThresh - 8.0
+
+            if steepestDrop >= (wallHz < 20_000 ? 24.0 : 20.0) && silentAboveWall {
+                verdict = .fakeHiRes
+                cutoffCliffDropDb = max(cutoffCliffDropDb, steepestDrop)
+                confidence = min(0.99, 0.82 + min(0.17, (steepestDrop - 20.0) / 100.0))
+            } else if hasGenuineUltrasonic {
                 verdict = .verifiedHiRes
                 let margin = max(0.0, ultraDb - ultraThresh)
                 confidence = min(0.99, 0.80 + min(0.19, margin / 60.0))
             } else {
-                verdict = .fakeHiRes
-                let silenceMargin = max(0.0, ultraThresh - ultraDb)
-                confidence = min(0.99, 0.82 + min(0.17, silenceMargin / 50.0))
+                // Nothing up there, but no wall either: quiet and acoustic hi-res recordings look like this.
+                verdict = .inconclusive
+                confidence = 0.5
             }
         } else if sampleRate > 46_000.0 {
             // 48 kHz lossless stream (Nyquist = 24 kHz):
@@ -649,7 +676,8 @@ public final class SpectralIntegrityAnalyzer: Sendable {
             effectiveCutoffHz: effectiveCutoffHz,
             nyquistHz: nyquist,
             sampleRateHz: sampleRate,
-            format: format
+            format: format,
+            hasWall: cutoffCliffDropDb >= 16.0
         )
 
         let image: CGImage? = renderSpectrogram
@@ -676,7 +704,8 @@ public final class SpectralIntegrityAnalyzer: Sendable {
             summarySentence: summarySentence,
             spectrogramImage: image,
             cachedFramesDb: allFramesDb,
-            renderedOptions: options
+            renderedOptions: options,
+            columnTimeRanges: columnTimeRanges
         )
     }
 
@@ -707,7 +736,8 @@ public final class SpectralIntegrityAnalyzer: Sendable {
             summarySentence: result.summarySentence,
             spectrogramImage: image,
             cachedFramesDb: result.cachedFramesDb,
-            renderedOptions: options
+            renderedOptions: options,
+            columnTimeRanges: result.columnTimeRanges
         )
     }
 
@@ -761,7 +791,8 @@ public final class SpectralIntegrityAnalyzer: Sendable {
         effectiveCutoffHz: Double,
         nyquistHz: Double,
         sampleRateHz: Double,
-        format: AudioFormat
+        format: AudioFormat,
+        hasWall: Bool
     ) -> String {
         let srStr = sampleRateHz.truncatingRemainder(dividingBy: 1000.0) == 0
             ? "\(Int(sampleRateHz / 1000.0)) kHz"
@@ -772,28 +803,37 @@ public final class SpectralIntegrityAnalyzer: Sendable {
 
         switch verdict {
         case .verifiedHiRes:
-            return "Verified hi-res \(srStr) audio (\(confWord)). Genuine ultrasonic energy extends to \(cutStr) below the \(nyqStr) Nyquist limit."
+            return "Hi-res \(srStr) audio with real content up to \(cutStr), above what a CD can hold."
         case .verifiedLossless:
-            return "Verified lossless \(srStr) audio (\(confWord)). Full spectrum reaches \(cutStr) near the \(nyqStr) Nyquist limit."
+            guard effectiveCutoffHz >= nyquistHz * 0.93 else {
+                return "No sign of lossy encoding found. The music fades out gradually around \(cutStr)."
+            }
+            return "No sign of lossy encoding found. The sound reaches \(cutStr), close to the \(nyqStr) limit of \(srStr) audio. A high-bitrate MP3 or AAC source can look the same."
         case .upsampled44to48:
             if effectiveCutoffHz > 0 {
-                return "Suspected 44.1 kHz to 48 kHz upsample (\(confWord)). Sharp spectral energy cliff detected at \(cutStr) (below the 22.05 kHz CD ceiling) inside a 48 kHz stream."
+                return "Suspected 44.1 kHz to 48 kHz upsample (\(confWord)). The sound stops sharply at \(cutStr). CD audio ends at 22.05 kHz, but a 48 kHz file can reach 24 kHz."
             }
-            return "Suspected 44.1 kHz to 48 kHz upsample (\(confWord)). Sharp spectral energy cliff detected below the 22.05 kHz CD ceiling inside a 48 kHz stream."
+            return "Suspected 44.1 kHz to 48 kHz upsample (\(confWord)). The sound stops sharply at 22.05 kHz, where CD audio ends, but a 48 kHz file can reach 24 kHz."
         case .fakeHiRes:
             if effectiveCutoffHz <= 0 {
                 return "Suspected fake hi-res \(srStr) audio (\(confWord)). No sustained ultrasonic content detected above 22.5 kHz."
             }
-            return "Suspected fake hi-res \(srStr) audio (\(confWord)). Energy stops at \(cutStr); a genuine hi-res master extends past 22.5 kHz."
+            return "Suspected fake hi-res \(srStr) audio (\(confWord)). The sound stops sharply at \(cutStr), as it does when a CD-quality file is converted to a higher rate."
         case .fakeLossless:
-            return "Suspected fake lossless (\(confWord)). Sharp lossy brickwall cutoff detected at \(cutStr) inside a \(format.displayName) container."
+            guard hasWall else {
+                return "Suspected fake lossless (\(confWord)). Parts of the treble drop in and out, which is typical of an MP3 or AAC source."
+            }
+            return "Suspected fake lossless (\(confWord)). The sound stops sharply at \(cutStr), which is typical of an MP3 or AAC source. Some older recordings are limited in the same way."
         case .lossy:
             return "Lossy \(format.displayName) audio with effective frequency cutoff at \(cutStr)."
         case .inconclusive:
             if effectiveCutoffHz <= 0 {
                 return "Not enough high-frequency content to judge this file. Try a louder passage or another track."
             }
-            return "Spectral integrity inconclusive for \(srStr) audio. Effective signal measured up to \(cutStr)."
+            if sampleRateHz > 48_000 {
+                return "Can't tell. There is no music above \(cutStr), but it fades gradually instead of stopping sharply, as quiet or acoustic hi-res recordings do."
+            }
+            return "Can't tell from this file's sound. The music reaches \(cutStr)."
         case .unscanned:
             return "Spectral integrity has not been scanned yet."
         }
@@ -1117,10 +1157,10 @@ public final class SpectralIntegrityAnalyzer: Sendable {
     }
 
     private static func formatTickHz(_ hz: Double) -> String {
-        if hz < 1000 { return "\(Int(hz.rounded()))" }
+        if hz < 1000 { return "\(Int(clamped: hz.rounded()))" }
         let khz = hz / 1000.0
         if abs(khz - khz.rounded()) < 0.04 {
-            return "\(Int(khz.rounded()))k"
+            return "\(Int(clamped: khz.rounded()))k"
         }
         return String(format: "%.1fk", khz)
     }

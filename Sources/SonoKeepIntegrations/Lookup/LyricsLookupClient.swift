@@ -96,7 +96,7 @@ public actor LyricsLookupClient {
             queryItems.append(URLQueryItem(name: "album_name", value: album))
         }
         if let durationSeconds, durationSeconds > 0 {
-            queryItems.append(URLQueryItem(name: "duration", value: String(Int(durationSeconds.rounded()))))
+            queryItems.append(URLQueryItem(name: "duration", value: String(Int(clamped: durationSeconds.rounded()))))
         }
 
         var components = URLComponents(url: baseURL.appendingPathComponent("get"), resolvingAgainstBaseURL: false)!

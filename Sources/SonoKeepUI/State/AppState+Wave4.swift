@@ -12,21 +12,37 @@ public extension AppState {
     /// into the live `AudioPlaybackEngine`.
     func applyWave4DSPPreferences() {
         let conv = preferences.convolutionSettings
+        let isNewImpulse = playbackEngine.convolutionEngine.currentSettings.impulseFilePath != conv.impulseFilePath
         playbackEngine.convolutionEngine.updateSettings(conv)
-        if let path = conv.impulseFilePath,
-           !path.isEmpty,
-           playbackEngine.convolutionEngine.currentLoadedInfo?.filePath != path,
-           FileManager.default.fileExists(atPath: path) {
-            _ = try? playbackEngine.convolutionEngine.loadImpulseFile(at: URL(fileURLWithPath: path))
+        if !loadSavedImpulseIfNeeded(conv), conv.isEnabled, isNewImpulse {
+            showToast(
+                "Convolution Is Off",
+                detail: "Can't open \(conv.effectiveDisplayName). Load it again in DSP Lab.",
+                isError: true
+            )
         }
         playbackEngine.stereoMatrixDSP.configure(preferences.stereoMatrixSettings)
         playbackEngine.transitionIntelligence = preferences.transitionIntelligence
         playbackEngine.refreshSignalPathForDSPLab()
     }
 
+    /// Loads the saved impulse file if it isn't loaded yet. Returns false when it can't be opened.
+    private func loadSavedImpulseIfNeeded(_ conv: ConvolutionSettings) -> Bool {
+        guard let path = conv.impulseFilePath, !path.isEmpty,
+              playbackEngine.convolutionEngine.currentLoadedInfo?.filePath != path else { return true }
+        return (try? playbackEngine.convolutionEngine.loadImpulseFile(at: URL(fileURLWithPath: path))) != nil
+    }
+
     func updateConvolutionSettings(_ settings: ConvolutionSettings) {
         preferences.convolutionSettings = settings
         playbackEngine.convolutionEngine.updateSettings(settings)
+        if settings.isEnabled, !loadSavedImpulseIfNeeded(settings) {
+            showToast(
+                "Convolution Is Off",
+                detail: "Can't open \(settings.effectiveDisplayName). Load it again in DSP Lab.",
+                isError: true
+            )
+        }
         playbackEngine.refreshSignalPathForDSPLab()
         savePreferences()
     }
@@ -99,26 +115,37 @@ public extension AppState {
             return
         }
         let eq = playbackEngine.equalizer
-        if enableEQ && !preferences.eqEnabled {
+        guard !isABXBlindSessionActive && !playbackEngine.protectedOutputDSPStatus.isBypassed else { return }
+        if enableEQ {
+            preferences.autoEQRouting.masterRoutingDisabled = false
             preferences.eqEnabled = true
             preferences.autoEQRouting.manualFallbackEQEnabled = true
             eq.isEnabled = true
         }
-        let liveID = activeEQPreset.isBuiltIn ? "custom-live" : activeEQPreset.id
-        let liveName = activeEQPreset.isBuiltIn ? "Custom" : activeEQPreset.name
         let gains = eq.graphicGainsDb.count == 10 ? eq.graphicGainsDb : Array(repeating: 0.0, count: 10)
-        let updated = EQPreset(
-            id: liveID,
-            name: liveName,
+        commitRoutedEQEdit(
             preampDb: eq.preampDb,
             graphicGainsDb: gains,
             parametricBands: eq.parametricBands,
-            isBuiltIn: false
+            undoManager: undoManager,
+            actionName: "Edit Equalizer"
         )
-        saveEQPreset(updated)
     }
 
     // MARK: - Wave 5 (H1): Isolated Double-Blind ABX Auditioning
+
+    /// True while an ABX blind test runs. Edition Compare uses the same private playback but isn't blind.
+    var isBlindTestRunning: Bool {
+        let root = primaryState ?? self
+        return root.isABXBlindSessionActive && !root.editionCompareState.isAuditioning
+    }
+
+    /// Stops an action that would cut a blind test short, and says why.
+    internal func blockedByBlindTest() -> Bool {
+        guard isBlindTestRunning else { return false }
+        showToast("Blind Test Running", detail: "Finish the ABX test first.")
+        return true
+    }
 
     func startABXBlindSession() {
         if let primary = primaryState {
@@ -128,6 +155,8 @@ public extension AppState {
         if internetRadioPlayer.activeStation != nil {
             internetRadioPlayer.stop()
         }
+        stopEarMatchProbe()
+        playbackEngine.benchProbe.stopListening()
         if playbackStatus == .playing {
             playbackEngine.pause()
         }
@@ -147,6 +176,8 @@ public extension AppState {
             playbackEngine.setABXGainTrimDb(0.0)
         }
         if wasActive {
+            playbackProgress.currentTimeSeconds = playbackEngine.currentTimeSeconds
+            playbackProgress.durationSeconds = playbackEngine.durationSeconds
             updateExternalNowPlaying()
         }
     }

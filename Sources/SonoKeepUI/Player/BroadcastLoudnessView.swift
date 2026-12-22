@@ -307,6 +307,7 @@ public struct BroadcastLoudnessPanel: View {
                     theme: t,
                     px: px
                 )
+                .help("Loudness right now, averaged over 0.4 seconds. LUFS measures how loud something sounds: closer to 0 is louder.")
                 readoutCell(
                     code: "S · 3 s",
                     value: formatLUFS(frame.shortTermLUFS),
@@ -316,6 +317,7 @@ public struct BroadcastLoudnessPanel: View {
                     theme: t,
                     px: px
                 )
+                .help("Loudness of the last 3 seconds.")
                 readoutCell(
                     code: "I · INT",
                     value: formatLUFS(frame.integratedLUFS),
@@ -325,6 +327,7 @@ public struct BroadcastLoudnessPanel: View {
                     theme: t,
                     px: px
                 )
+                .help("Loudness of the whole track so far. The small number is the distance from the target you chose.")
                 readoutCell(
                     code: "LRA",
                     value: formatLRA(frame.loudnessRangeLU),
@@ -334,6 +337,7 @@ public struct BroadcastLoudnessPanel: View {
                     theme: t,
                     px: px
                 )
+                .help("Loudness range: the gap between the quiet and loud parts so far. Bigger means more contrast.")
             }
 
             // Loudness History Trace Canvas (-48 to 0 LUFS)
@@ -343,6 +347,7 @@ public struct BroadcastLoudnessPanel: View {
 
             // True Peak L / R dBTP precision strip
             truePeakStrip(theme: t, px: px)
+                .help("The highest point the sound reaches once your DAC plays it, in dBTP. Above 0 it can distort.")
         }
         .padding(t.enclosure == nil ? 0 : (compact ? 10 : 14))
         .background {

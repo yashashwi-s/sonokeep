@@ -69,6 +69,8 @@ final class WaveNMetadataTests: XCTestCase {
 
         // FileOrganizer automatically evaluates conditional blocks in path templates
         var undated = withYear
+        undated.id = UUID()
+        undated.filePath = "/Incoming/undated.flac"
         undated.year = nil
         let plan = FileOrganizer.previewOrganizePlan(
             tracks: [withYear, undated],

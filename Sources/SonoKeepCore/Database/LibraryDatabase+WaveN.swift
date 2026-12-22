@@ -301,6 +301,38 @@ extension LibraryDatabase {
         return Self.readVaultLedgerRows(stmt)
     }
 
+    /// The newest check of every track, newest first. One row per track, unlike the full history.
+    public func fetchLatestVaultLedgerEntries() throws -> [VaultLedgerEntry] {
+        let stmt = try prepare("""
+        SELECT \(Self.vaultLedgerColumns)
+        FROM vault_integrity_ledger AS entry
+        WHERE NOT EXISTS (
+            SELECT 1 FROM vault_integrity_ledger AS newer
+            WHERE newer.track_id = entry.track_id
+              AND (newer.verified_at > entry.verified_at
+                   OR (newer.verified_at = entry.verified_at AND newer.id < entry.id))
+        )
+        ORDER BY verified_at DESC, id ASC;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        return Self.readVaultLedgerRows(stmt)
+    }
+
+    /// The newest check in which the file was good, used as the reference for later checks.
+    public func fetchLastGoodVaultLedgerEntry(trackID: UUID) throws -> VaultLedgerEntry? {
+        let stmt = try prepare("""
+        SELECT \(Self.vaultLedgerColumns)
+        FROM vault_integrity_ledger
+        WHERE track_id = ? AND status = ? AND sha256_hex IS NOT NULL
+        ORDER BY verified_at DESC, id ASC
+        LIMIT 1;
+        """)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, trackID.uuidString)
+        Self.bindText(stmt, 2, VaultVerificationStatus.verified.rawValue)
+        return Self.readVaultLedgerRows(stmt).first
+    }
+
     public func deleteVaultLedgerEntry(id: UUID) throws {
         let handle = try requireHandle()
         let stmt = try prepare("DELETE FROM vault_integrity_ledger WHERE id = ?;")

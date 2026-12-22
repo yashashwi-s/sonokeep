@@ -197,22 +197,23 @@ final class UIV2DevicesSyncTests: XCTestCase {
 
     // MARK: - App Volume Control Formatting & Bit-Perfect Bypass State
 
+    @MainActor
     func testAppVolumePercentageAndDecibelFormatting() {
         XCTAssertEqual(AppVolumeFormatter.percentage(for: 1.0, isMuted: false), 100)
         XCTAssertEqual(AppVolumeFormatter.decibels(for: 1.0, isMuted: false), 0.0, accuracy: 1e-6)
         XCTAssertEqual(AppVolumeFormatter.formattedDecibels(for: 1.0, isMuted: false), "0.0 dB")
         XCTAssertEqual(
-            AppVolumeFormatter.formattedReadout(for: 1.0, isMuted: false, isExclusiveBitPerfect: false),
+            AppVolumeFormatter.formattedReadout(for: 1.0, isMuted: false, isVolumeLocked: false),
             "100% · 0.0 dB"
         )
 
-        // Half amplitude is approximately -6.02 dB -> formatted as "-6.0 dB"
+        // The readout follows the engine's real slider curve: halfway is 30 dB down, not half amplitude.
         XCTAssertEqual(AppVolumeFormatter.percentage(for: 0.5, isMuted: false), 50)
-        XCTAssertEqual(AppVolumeFormatter.decibels(for: 0.5, isMuted: false), -6.0206, accuracy: 1e-3)
-        XCTAssertEqual(AppVolumeFormatter.formattedDecibels(for: 0.5, isMuted: false), "-6.0 dB")
+        XCTAssertEqual(AppVolumeFormatter.decibels(for: 0.5, isMuted: false), -30.0, accuracy: 1e-3)
+        XCTAssertEqual(AppVolumeFormatter.formattedDecibels(for: 0.5, isMuted: false), "-30.0 dB")
         XCTAssertEqual(
-            AppVolumeFormatter.formattedReadout(for: 0.5, isMuted: false, isExclusiveBitPerfect: false),
-            "50% · -6.0 dB"
+            AppVolumeFormatter.formattedReadout(for: 0.5, isMuted: false, isVolumeLocked: false),
+            "50% · -30.0 dB"
         )
 
         // Muted or zero volume returns -inf dB and 0%
@@ -220,28 +221,40 @@ final class UIV2DevicesSyncTests: XCTestCase {
         XCTAssertEqual(AppVolumeFormatter.decibels(for: 0.8, isMuted: true), -.infinity)
         XCTAssertEqual(AppVolumeFormatter.formattedDecibels(for: 0.8, isMuted: true), "-inf dB")
         XCTAssertEqual(
-            AppVolumeFormatter.formattedReadout(for: 0.8, isMuted: true, isExclusiveBitPerfect: false),
+            AppVolumeFormatter.formattedReadout(for: 0.8, isMuted: true, isVolumeLocked: false),
             "0% · -inf dB"
         )
         XCTAssertEqual(
-            AppVolumeFormatter.accessibilityValue(for: 0.8, isMuted: true, isExclusiveBitPerfect: false),
+            AppVolumeFormatter.accessibilityValue(for: 0.8, isMuted: true, isVolumeLocked: false),
             "Muted"
         )
     }
 
-    func testAppVolumeBitPerfectBypassState() {
-        let expected = "Device volume (digital volume bypassed)"
-        XCTAssertEqual(AppVolumeFormatter.bitPerfectBypassLabel, expected)
+    @MainActor
+    func testAppVolumeLocksOnlyForDSDAndMuteAlwaysReads() {
+        // DSD leaves at full level whatever the slider says, but mute still works.
+        XCTAssertEqual(AppVolumeFormatter.formattedReadout(for: 0.5, isMuted: false, isVolumeLocked: true), "100% · 0.0 dB")
         XCTAssertEqual(
-            AppVolumeFormatter.formattedReadout(for: 0.5, isMuted: false, isExclusiveBitPerfect: true),
-            expected
+            AppVolumeFormatter.accessibilityValue(for: 0.5, isMuted: false, isVolumeLocked: true),
+            AppVolumeFormatter.dsdVolumeLockedLabel
         )
+        XCTAssertEqual(AppVolumeFormatter.accessibilityValue(for: 0.5, isMuted: true, isVolumeLocked: true), "Muted")
+
+        // Exclusive PCM follows the slider and only gets a hint while it is below 100%.
         XCTAssertEqual(
-            AppVolumeFormatter.accessibilityValue(for: 0.5, isMuted: true, isExclusiveBitPerfect: true),
-            expected
+            AppVolumeFormatter.volumeNote(for: 0.5, isVolumeLocked: false, isExclusivePCM: true),
+            AppVolumeFormatter.bitPerfectVolumeHint
         )
-        XCTAssertFalse(expected.contains("\u{2014}"))
-        XCTAssertFalse(expected.contains("\u{2013}"))
+        XCTAssertNil(AppVolumeFormatter.volumeNote(for: 1.0, isVolumeLocked: false, isExclusivePCM: true))
+        XCTAssertNil(AppVolumeFormatter.volumeNote(for: 0.5, isVolumeLocked: false, isExclusivePCM: false))
+        XCTAssertEqual(
+            AppVolumeFormatter.volumeNote(for: 0.5, isVolumeLocked: true, isExclusivePCM: false),
+            AppVolumeFormatter.dsdVolumeLockedLabel
+        )
+        for text in [AppVolumeFormatter.dsdVolumeLockedLabel, AppVolumeFormatter.bitPerfectVolumeHint] {
+            XCTAssertFalse(text.contains("\u{2014}"))
+            XCTAssertFalse(text.contains("\u{2013}"))
+        }
     }
 
     func testAppVolumeStepClamping() {
@@ -253,7 +266,8 @@ final class UIV2DevicesSyncTests: XCTestCase {
 
     // MARK: - AudioOutputPopoverView Bit-Perfect Eligibility & Honest AirPlay Note
 
-    func testAudioOutputBitPerfectEligibilityAndHonestAirPlayNote() {
+    @MainActor
+    func testAudioOutputBitPerfectBadgeTellsLiveFromCapableAndHonestAirPlayNote() {
         XCTAssertEqual(
             AudioOutputPopoverView.airPlayResampledNote,
             "AirPlay · resampled, not bit-perfect"
@@ -277,12 +291,31 @@ final class UIV2DevicesSyncTests: XCTestCase {
             exclusiveModeEnabled: true,
             autoSampleRateSwitching: true
         )
-        XCTAssertTrue(
-            AudioOutputPopoverView.isBitPerfectEligible(
-                device: usbDAC,
-                settings: usbSettings,
-                signalPath: nil,
-                isActiveDevice: false
+        // Settings alone only make a device capable. The live badge needs a live bit-perfect signal.
+        XCTAssertEqual(
+            AudioOutputPopoverView.bitPerfectBadge(
+                device: usbDAC, settings: usbSettings, signalPath: nil, isActiveDevice: false
+            ),
+            .capable
+        )
+        XCTAssertEqual(
+            AudioOutputPopoverView.bitPerfectBadge(
+                device: usbDAC, settings: usbSettings,
+                signalPath: SignalPathInfo(badge: .enhanced, isExclusiveMode: true), isActiveDevice: true
+            ),
+            .capable
+        )
+        XCTAssertEqual(
+            AudioOutputPopoverView.bitPerfectBadge(
+                device: usbDAC, settings: usbSettings,
+                signalPath: SignalPathInfo(badge: .bitPerfect, isExclusiveMode: true), isActiveDevice: true
+            ),
+            .live
+        )
+        XCTAssertNil(
+            AudioOutputPopoverView.bitPerfectBadge(
+                device: usbDAC, settings: PerDeviceAudioSettings(deviceUID: usbDAC.uid),
+                signalPath: nil, isActiveDevice: false
             )
         )
 
@@ -307,8 +340,8 @@ final class UIV2DevicesSyncTests: XCTestCase {
             badge: .bitPerfect,
             isExclusiveMode: true
         )
-        XCTAssertFalse(
-            AudioOutputPopoverView.isBitPerfectEligible(
+        XCTAssertNil(
+            AudioOutputPopoverView.bitPerfectBadge(
                 device: airPlaySpeaker,
                 settings: forcedSettings,
                 signalPath: activeBitPerfectPath,

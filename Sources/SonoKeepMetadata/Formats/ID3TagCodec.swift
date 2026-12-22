@@ -194,11 +194,9 @@ public enum ID3TagCodec {
         }
         let targetVersion = version ?? detectedExistingVersion ?? .v24
 
-        // Locate start of MPEG audio stream (skipping any existing ID3v2 headers, including stacked ones)
-        // while collecting unmodeled raw ID3 frames and preserving any existing POPM owner.
+        // Locate start of MPEG audio stream (skipping any existing ID3v2 headers, including stacked ones).
         var audioStart = 0
-        var preservedFrames: [(id: String, flags: UInt16, payload: Data)] = []
-        var existingPOPMOwner: String? = nil
+        var existingTags: [Data] = []
         while audioStart + 10 <= originalData.count,
               originalData[audioStart] == 0x49,
               originalData[audioStart + 1] == 0x44,
@@ -211,41 +209,74 @@ public enum ID3TagCodec {
             let hasFooter = (flags & 0x10) != 0
             let next = audioStart + 10 + Int(syncSize) + (hasFooter ? 10 : 0)
             guard next <= originalData.count else { break }
-            let tagSlice = Data(originalData[audioStart..<next])
-            preservedFrames.append(contentsOf: extractPreservedRawFrames(from: tagSlice, targetVersion: targetVersion))
-            if existingPOPMOwner == nil {
-                existingPOPMOwner = extractExistingPOPMOwner(from: tagSlice)
-            }
+            existingTags.append(Data(originalData[audioStart..<next]))
             audioStart = next
         }
 
-        // Strip stale trailing ID3v1 AND stale trailing APEv2 so cleared/edited fields cannot resurrect on reread.
+        // What the file says now, across all of its tags. Fields that already have the new value stay as they are.
+        let previous = try? readMP3(data: originalData, url: URL(fileURLWithPath: track.filePath))
+
+        // Trailing APEv2 and ID3v1 tags follow the edit too, so a cleared or edited field can never come back
+        // from them on the next read.
         var audioEnd = originalData.count
+        var trailingID3v1 = Data()
         if audioEnd >= audioStart + 128 {
             let v1Start = audioEnd - 128
             if originalData[v1Start] == 0x54 && originalData[v1Start + 1] == 0x41 && originalData[v1Start + 2] == 0x47 {
                 audioEnd = v1Start
+                trailingID3v1 = updatedID3v1(
+                    existing: Data(originalData[v1Start...]),
+                    previous: previous?.track,
+                    track: track
+                )
             }
         }
+        var trailingAPE = Data()
         if let apeSpan = APEv2Codec.findTagRange(in: originalData, searchEnd: audioEnd),
            apeSpan.lowerBound >= audioStart {
             audioEnd = apeSpan.lowerBound
+            trailingAPE = APEv2Codec.updateTag(
+                in: originalData,
+                range: apeSpan,
+                previous: previous,
+                track: track,
+                artworks: artworks,
+                addsMissing: false
+            )
         }
 
-        let id3v2Bytes = buildID3v2(
-            from: track,
+        let id3v2Bytes = updateID3v2(
+            existingTags: existingTags,
+            previous: previous,
+            track: track,
             artworks: artworks,
             version: targetVersion,
-            paddingBytes: 512,
-            preservedRawFrames: preservedFrames,
-            popmOwner: existingPOPMOwner ?? "SonoKeep"
+            paddingBytes: 512
         )
-        var out = Data(capacity: id3v2Bytes.count + max(0, audioEnd - audioStart))
+        var out = Data(capacity: id3v2Bytes.count + max(0, audioEnd - audioStart) + trailingAPE.count + trailingID3v1.count)
         out.append(id3v2Bytes)
         if audioStart < audioEnd {
             out.append(originalData[audioStart..<audioEnd])
         }
+        out.append(trailingAPE)
+        out.append(trailingID3v1)
         return out
+    }
+
+    /// Keeps a trailing ID3v1 tag as it is unless the edit changed one of its fields.
+    internal static func updatedID3v1(existing: Data, previous: Track?, track: Track) -> Data {
+        let before = previous ?? {
+            var parsed = Track(filePath: "")
+            parseID3v1(data: existing, into: &parsed)
+            return parsed
+        }()
+        let rebuilt = buildID3v1(from: track)
+        return buildID3v1(from: before) == rebuilt ? existing : rebuilt
+    }
+
+    /// The version to write when an ID3v2 tag keeps its own version.
+    internal static func storedVersion(of tag: Data) -> ID3Version {
+        tag.count > 3 && tag[tag.startIndex + 3] == 3 ? .v23 : .v24
     }
 
     // MARK: - ID3v1 Reader
@@ -372,6 +403,9 @@ public enum ID3TagCodec {
         var sawTitle = false
         var sawAlbum = false
         var sawComment = false
+        var groupingFromTIT1: String? = nil
+        var explicitWork: String? = nil
+        var dayAndMonth: String? = nil // TDAT ("DDMM"), stored apart from TYER before ID3v2.4
 
         let isV22 = (majorVersion == 2)
         let headerSize = isV22 ? 6 : 10
@@ -505,6 +539,8 @@ public enum ID3TagCodec {
                         track.year = y
                     }
                 }
+            case "TDAT":
+                dayAndMonth = decodeTextFrame(payload, majorVersion: majorVersion).first
             case "TDOR", "TORY":
                 if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first,
                    let y = TagParseHelpers.parseYear(from: raw) {
@@ -512,12 +548,16 @@ public enum ID3TagCodec {
                 }
             case "TIT1":
                 if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first, !raw.isEmpty {
-                    if track.grouping == nil { track.grouping = raw }
+                    if track.grouping == nil {
+                        track.grouping = raw
+                        groupingFromTIT1 = raw
+                    }
                     if track.work == nil { track.work = raw }
                 }
             case "GRP1":
                 if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first, !raw.isEmpty {
                     track.grouping = raw
+                    groupingFromTIT1 = nil
                 }
             case "MVNM":
                 if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first, !raw.isEmpty {
@@ -544,7 +584,7 @@ public enum ID3TagCodec {
             case "TBPM":
                 if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first,
                    let d = Double(raw.trimmingCharacters(in: .whitespacesAndNewlines)) {
-                    track.bpm = Int(d.rounded())
+                    track.bpm = Int(clamped: d.rounded())
                 }
             case "TKEY":
                 if let raw = decodeTextFrame(payload, majorVersion: majorVersion).first, !raw.isEmpty {
@@ -578,7 +618,12 @@ public enum ID3TagCodec {
                 let vals = decodeTextFrame(payload, majorVersion: majorVersion, splitSemicolon: true)
                 TagParseHelpers.appendUnique(vals, to: &v2Moods)
             case "TIPL", "TMCL", "IPLS":
-                let pairs = decodeTextFrame(payload, majorVersion: majorVersion, splitSemicolon: false)
+                guard let encoding = payload.first else { continue }
+                var pairs = decodeNullSeparatedStrings(Data(payload.dropFirst()), encoding: encoding)
+                if pairs.count == 1 {
+                    // Older versions of this app joined v2.3 pairs into one "role; name; role; name" string.
+                    pairs = TagParseHelpers.splitMultiValues(pairs[0])
+                }
                 var idx = 0
                 while idx + 1 < pairs.count {
                     let role = pairs[idx].trimmingCharacters(in: .whitespacesAndNewlines)
@@ -597,6 +642,7 @@ public enum ID3TagCodec {
                 }
             case "TXXX":
                 if let (desc, values) = decodeTXXXFrame(payload, majorVersion: majorVersion) {
+                    if desc.uppercased() == "WORK" { explicitWork = values.first }
                     applyTXXX(description: desc, values: values, to: &track, moods: &v2Moods, styles: &v2Styles, performers: &v2Performers)
                 }
             case "COMM":
@@ -643,6 +689,16 @@ public enum ID3TagCodec {
 
         _ = sawTitle
         _ = sawAlbum
+        // The writer stores Work in TIT1 and TXXX:WORK, so that TIT1 is not a grouping.
+        if let groupingFromTIT1, groupingFromTIT1 == explicitWork, track.grouping == groupingFromTIT1 {
+            track.grouping = nil
+        }
+        if let releaseDate = track.releaseDate, releaseDate.count == 4, Int(releaseDate) != nil,
+           let dayAndMonth, dayAndMonth.count == 4,
+           let day = Int(dayAndMonth.prefix(2)), let month = Int(dayAndMonth.suffix(2)),
+           (1...31).contains(day), (1...12).contains(month) {
+            track.releaseDate = releaseDate + String(format: "-%02d-%02d", month, day)
+        }
         if !v2Artists.isEmpty { track.artists = v2Artists }
         if !v2AlbumArtists.isEmpty { track.albumArtists = v2AlbumArtists }
         if !v2Genres.isEmpty { track.genres = v2Genres }
@@ -653,27 +709,21 @@ public enum ID3TagCodec {
         if !v2Styles.isEmpty { track.styles = v2Styles }
     }
 
-    // MARK: - Unmodeled Raw Frame Preservation
+    // MARK: - Updating an Existing Tag
 
-    private static let modeledFrameIDs: Set<String> = [
-        "TIT2", "TPE1", "TALB", "TPE2", "TCON", "TCOM", "TPE3",
-        "TRCK", "TPOS", "TDRC", "TYER", "TDOR", "TORY",
-        "TIT1", "GRP1", "MVNM", "MVIN",
-        "TMCL", "TIPL", "IPLS",
-        "TCOP", "TSRC", "TPUB", "TBPM", "TKEY", "TCMP",
-        "TSOT", "TSOP", "TSOA", "TSO2", "TSOC",
-        "TMOO", "TXXX", "USLT", "SYLT", "POPM", "PCNT", "APIC"
-    ]
+    /// A frame as stored in a file, with v2.2 identifiers mapped to their four-letter names.
+    private struct StoredFrame {
+        let id: String
+        let flags: UInt16
+        let payload: Data
+        /// Compressed or encrypted: the content cannot be read, so it only fits a tag of the same version.
+        let isOpaque: Bool
+    }
 
-    /// Extracts unmodeled raw ID3v2 frames (such as `GEOB`, `PRIV`, `UFID`, `WXXX`, `WOAR`, `CHAP`, `CTOC`, `RVA2`,
-    /// `MCDI`, `TENC`, `TSSE`, and named `COMM` frames like `iTunSMPB`/`iTunNORM`) so tag rewrites preserve them losslessly.
-    internal static func extractPreservedRawFrames(
-        from data: Data,
-        targetVersion: ID3Version = .v24
-    ) -> [(id: String, flags: UInt16, payload: Data)] {
+    private static func storedFrames(in data: Data) -> (majorVersion: UInt8, frames: [StoredFrame])? {
         guard data.count >= 10,
               data[0] == 0x49, data[1] == 0x44, data[2] == 0x33 else {
-            return []
+            return nil
         }
 
         let majorVersion = data[3]
@@ -707,7 +757,7 @@ public enum ID3TagCodec {
 
         let isV22 = (majorVersion == 2)
         let headerSize = isV22 ? 6 : 10
-        var preserved: [(id: String, flags: UInt16, payload: Data)] = []
+        var stored: [StoredFrame] = []
 
         while offset + headerSize <= body.count {
             if body[offset] == 0x00 { break }
@@ -754,21 +804,17 @@ public enum ID3TagCodec {
             var payload = Data(body[offset..<frameEnd])
             offset = frameEnd
 
-            guard frameID.count == 4 else { continue }
+            guard frameID.utf8.count == 4 else { continue }
 
             var outFlags: UInt16 = 0
+            var isOpaque = false
             if majorVersion == 4 {
                 let hasGroupID = (frameFlags & 0x0040) != 0
-                let frameCompressed = (frameFlags & 0x0008) != 0
-                let frameEncrypted = (frameFlags & 0x0004) != 0
                 let frameUnsync = (frameFlags & 0x0002) != 0
                 let hasDataLengthIndicator = (frameFlags & 0x0001) != 0
-                if frameCompressed || frameEncrypted {
-                    if targetVersion == .v24 {
-                        outFlags = frameFlags & 0x004D // preserve grouping/compression/encryption/DLI flags as-is
-                    } else {
-                        continue
-                    }
+                isOpaque = (frameFlags & 0x000C) != 0
+                if isOpaque {
+                    outFlags = frameFlags & 0x004F // grouping, compression, encryption, unsync and length flags as-is
                 } else {
                     if tagUnsync || frameUnsync {
                         payload = removeUnsynchronization(payload)
@@ -781,49 +827,296 @@ public enum ID3TagCodec {
                     }
                 }
             } else if majorVersion == 3 {
-                let frameCompressed = (frameFlags & 0x0080) != 0
-                let frameEncrypted = (frameFlags & 0x0040) != 0
                 let hasGroupID = (frameFlags & 0x0020) != 0
-                if frameCompressed || frameEncrypted {
-                    if targetVersion == .v23 {
-                        outFlags = frameFlags & 0x00E0
-                    } else {
-                        continue
-                    }
+                isOpaque = (frameFlags & 0x00C0) != 0
+                if isOpaque {
+                    outFlags = frameFlags & 0x00E0
                 } else if hasGroupID && payload.count >= 1 {
                     payload = Data(payload.dropFirst(1))
                 }
             }
-
-            if frameID == "COMM" {
-                // Preserve named COMM frames (e.g. iTunSMPB, iTunNORM, iTunes_CDDB_1, custom comments);
-                // unnamed COMM ("") is modeled by track.comment and COMM:iTunPGAP is modeled by track.isGapless.
-                if let (desc, _) = decodeCOMMOrUSLT(payload),
-                   !desc.isEmpty,
-                   desc.lowercased() != "itunpgap" {
-                    preserved.append((id: frameID, flags: outFlags, payload: payload))
-                }
-                continue
-            }
-
-            if !modeledFrameIDs.contains(frameID) {
-                preserved.append((id: frameID, flags: outFlags, payload: payload))
-            }
+            stored.append(StoredFrame(id: frameID, flags: outFlags, payload: payload, isOpaque: isOpaque))
         }
 
-        return preserved
+        return (majorVersion, stored)
     }
 
-    /// Extracts the owner email/identifier from the first POPM frame in an ID3v2 tag, if present and non-empty.
-    internal static func extractExistingPOPMOwner(from data: Data) -> String? {
-        let rawFrames = inspectID3v2RawFrames(data: data)
-        for frame in rawFrames where frame.frameID == "POPM" {
-            let owner = frame.description.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !owner.isEmpty {
-                return owner
+    /// Names the Track field a frame belongs to, or nil for frames the app does not model.
+    /// Frames that share a field share a name.
+    private static func fieldGroup(id: String, payload: Data, majorVersion: UInt8) -> String? {
+        switch id {
+        case "TIT2", "TPE1", "TALB", "TPE2", "TCON", "TCOM", "TRCK", "TPOS", "MVIN",
+             "TCOP", "TSRC", "TPUB", "TBPM", "TKEY", "TCMP",
+             "TSOT", "TSOP", "TSOA", "TSO2", "TSOC", "USLT", "SYLT", "APIC":
+            return id
+        case "TPE3", "TMCL", "TIPL", "IPLS":
+            return "CREDITS"
+        case "TDRC", "TYER", "TDAT", "TIME":
+            return "DATE"
+        case "TDOR", "TORY":
+            return "ORIGINALDATE"
+        case "TIT1", "GRP1":
+            return "WORK"
+        case "MVNM":
+            return "MOVEMENT"
+        case "TMOO":
+            return "MOOD"
+        case "POPM", "PCNT":
+            return "STATS"
+        case "COMM":
+            guard let (description, _) = decodeCOMMOrUSLT(payload) else { return nil }
+            if description.isEmpty { return "COMM" }
+            return description.lowercased() == "itunpgap" ? "GAPLESS" : nil
+        case "TXXX":
+            guard let (description, _) = decodeTXXXFrame(payload, majorVersion: majorVersion),
+                  !description.isEmpty else {
+                return nil
+            }
+            switch description.uppercased() {
+            case "WORK": return "WORK"
+            case "MOVEMENT", "MOVEMENTNAME": return "MOVEMENT"
+            case "ORCHESTRA", "PERFORMER": return "CREDITS"
+            case "MOOD": return "MOOD"
+            case "GAPLESS": return "GAPLESS"
+            case "RATING", "PLAYCOUNT", "PLAY_COUNT": return "STATS"
+            case "BARCODE", "UPC": return "BARCODE"
+            case "CATALOGNUMBER", "CATALOG NUMBER": return "CATALOGNUMBER"
+            case "MUSICBRAINZ RELEASE TRACK ID", "MUSICBRAINZ_RELEASETRACKID": return "MBRELEASETRACK"
+            case "MUSICBRAINZ TRACK ID", "MUSICBRAINZ_TRACKID", "MUSICBRAINZ RECORDING ID": return "MBRECORDING"
+            case "MUSICBRAINZ ALBUM ID", "MUSICBRAINZ_ALBUMID": return "MBRELEASE"
+            case "MUSICBRAINZ ARTIST ID", "MUSICBRAINZ_ARTISTID": return "MBARTIST"
+            case "DISCOGS_RELEASE_ID", "DISCOGS RELEASE ID": return "DISCOGS"
+            case "REPLAYGAIN_TRACK_GAIN", "REPLAYGAIN_TRACK_PEAK", "REPLAYGAIN_ALBUM_GAIN",
+                 "REPLAYGAIN_ALBUM_PEAK", "STYLE", "SKIPCOUNT", "LOVED":
+                return description.uppercased()
+            default:
+                return "TXXX:" + description
+            }
+        default:
+            return nil
+        }
+    }
+
+    /// The stored frame encoded for a tag of `version`, or nil when it has to be rebuilt from its values.
+    private static func encodedFrame(_ frame: StoredFrame, from majorVersion: UInt8, to version: ID3Version) -> Data? {
+        if majorVersion == version.rawValue {
+            return encodeFrame(id: frame.id, payload: frame.payload, flags: frame.flags, version: version)
+        }
+        guard !frame.isOpaque, let encoding = frame.payload.first else { return nil }
+        // ID3v2.3 has no UTF-8 or BOM-less UTF-16 text.
+        let needsReencoding = version == .v23 && encoding >= 2
+
+        switch frame.id {
+        case "POPM", "PCNT":
+            return encodeFrame(id: frame.id, payload: frame.payload, version: version)
+        case "SYLT":
+            return needsReencoding ? nil : encodeFrame(id: frame.id, payload: frame.payload, version: version)
+        case "APIC":
+            if majorVersion == 2 || needsReencoding { return nil }
+            return encodeFrame(id: frame.id, payload: frame.payload, version: version)
+        case "COMM", "USLT":
+            guard needsReencoding else {
+                return encodeFrame(id: frame.id, payload: frame.payload, version: version)
+            }
+            guard let (description, text) = decodeCOMMOrUSLT(frame.payload) else { return nil }
+            var payload = Data([0x01])
+            payload.append(frame.payload.dropFirst().prefix(3))
+            payload.append(encodeUTF16WithBOM(description))
+            payload.append(contentsOf: [0x00, 0x00])
+            payload.append(encodeUTF16WithBOM(text))
+            return encodeFrame(id: frame.id, payload: payload, version: version)
+        case "TXXX":
+            guard let (description, values) = decodeTXXXFrame(frame.payload, majorVersion: majorVersion),
+                  !values.isEmpty else { return nil }
+            return encodeFrame(
+                id: frame.id,
+                payload: userTextPayload(description: description, values: values, version: version),
+                version: version
+            )
+        case "TPE1", "TPE2", "TPE3", "TCON", "TCOM", "TMOO", "TMCL", "TIPL", "IPLS",
+             "TDRC", "TYER", "TDAT", "TIME", "TDOR", "TORY":
+            return nil // Multi-value and date frames are laid out differently in each version.
+        default:
+            guard needsReencoding, frame.id.hasPrefix("T") else {
+                return encodeFrame(id: frame.id, payload: frame.payload, version: version)
+            }
+            let values = decodeTextFrame(frame.payload, majorVersion: majorVersion)
+            guard !values.isEmpty else { return nil }
+            return encodeFrame(id: frame.id, payload: textPayload(values, version: version), version: version)
+        }
+    }
+
+    /// Updates the ID3v2 tag(s) found in a file, leaving every frame the edit did not change as it was.
+    /// `existingTags` lists stacked tags in file order; the first one wins on read. `previous` is what the whole
+    /// file held before the edit, for files that also store values in another kind of tag.
+    internal static func updateID3v2(
+        existingTags: [Data],
+        previous: (track: Track, artworks: [EmbeddedArtwork])? = nil,
+        track: Track,
+        artworks: [EmbeddedArtwork],
+        version: ID3Version,
+        paddingBytes: Int
+    ) -> Data {
+        guard let outerTag = existingTags.first, let stored = storedFrames(in: outerTag) else {
+            return buildID3v2(from: track, artworks: artworks, version: version, paddingBytes: paddingBytes)
+        }
+        let major = stored.majorVersion
+        let isV22 = major == 2
+
+        var beforeTrack = Track(filePath: "")
+        var ignoredArtworks: [EmbeddedArtwork] = []
+        try? parseID3v2(data: outerTag, into: &beforeTrack, artworks: &ignoredArtworks)
+        // Stacked tags are merged into one, so there the values of the tags underneath count as new.
+        let previous = existingTags.count == 1 ? previous : nil
+
+        // The app shows one comment, one set of lyrics and one rating. Find the frame each comes from.
+        var commentIndex: Int? = nil
+        var commentIsNamed = false
+        var lyricsIndex: Int? = nil
+        var syncedIndex: Int? = nil
+        var ratingIndex: Int? = nil
+        var ratingIsSet = false
+        for (index, frame) in stored.frames.enumerated() where !frame.isOpaque {
+            switch frame.id {
+            case "COMM":
+                guard let (description, text) = decodeCOMMOrUSLT(frame.payload), !text.isEmpty,
+                      !description.lowercased().hasPrefix("itun") else { break }
+                if description.isEmpty {
+                    commentIndex = index
+                    commentIsNamed = false
+                } else if commentIndex == nil {
+                    commentIndex = index
+                    commentIsNamed = true
+                }
+            case "USLT":
+                if let (_, text) = decodeCOMMOrUSLT(frame.payload), !text.isEmpty { lyricsIndex = index }
+            case "SYLT":
+                if let lrc = decodeSYLTFrame(frame.payload), !lrc.isEmpty { syncedIndex = index }
+            case "POPM":
+                guard let (rating, _) = decodePOPMFrame(frame.payload) else { break }
+                if rating > 0 || !ratingIsSet { ratingIndex = index }
+                if rating > 0 { ratingIsSet = true }
+            default:
+                break
             }
         }
-        return nil
+
+        var original: [TagEntry] = []
+        var rewritten = Set<String>()
+        var pictures: [(art: EmbeddedArtwork, bytes: Data)] = []
+        for (index, frame) in stored.frames.enumerated() {
+            var group = frame.isOpaque
+                ? nil
+                : fieldGroup(id: frame.id, payload: frame.payload, majorVersion: major)
+            var isSecondary = false
+            var picture: EmbeddedArtwork? = nil
+            switch frame.id {
+            case _ where frame.isOpaque:
+                break
+            case "COMM":
+                if commentIsNamed && index == commentIndex {
+                    group = "COMM"
+                    isSecondary = true
+                } else if group == "COMM" {
+                    isSecondary = index != commentIndex
+                }
+            case "USLT":
+                if decodeCOMMOrUSLT(frame.payload) == nil { group = nil }
+                isSecondary = index != lyricsIndex
+            case "SYLT":
+                if decodeSYLTFrame(frame.payload) == nil { group = nil }
+                isSecondary = index != syncedIndex
+            case "POPM":
+                // With the rating cleared, another player's rating would show up instead.
+                isSecondary = index != ratingIndex && track.rating > 0
+            case "TRCK", "TPOS":
+                // Vinyl-style "A1" has no number to show, so no edit can have changed it.
+                let newNumber = frame.id == "TRCK" ? track.trackNumber : track.discNumber
+                if newNumber == nil, let raw = decodeTextFrame(frame.payload, majorVersion: major).first,
+                   TagParseHelpers.isUnreadableNumber(raw) {
+                    group = nil
+                }
+            case "APIC":
+                picture = decodeAPICFrame(frame.payload, isV22: isV22)
+                if picture == nil { group = nil }
+            default:
+                break
+            }
+            guard let bytes = encodedFrame(frame, from: major, to: version) else {
+                if let group { rewritten.insert(group) }
+                continue
+            }
+            if let picture { pictures.append((picture, bytes)) }
+            original.append(TagEntry(group: group, bytes: bytes, isSecondary: isSecondary))
+        }
+
+        // Frames the app does not model in the stacked tags underneath move into the one tag that is written.
+        for tag in existingTags.dropFirst() {
+            guard let inner = storedFrames(in: tag) else { continue }
+            for frame in inner.frames {
+                guard frame.isOpaque
+                        || fieldGroup(id: frame.id, payload: frame.payload, majorVersion: inner.majorVersion) == nil,
+                      let bytes = encodedFrame(frame, from: inner.majorVersion, to: version),
+                      !original.contains(where: { $0.bytes == bytes }) else { continue }
+                original.append(TagEntry(group: nil, bytes: bytes))
+            }
+        }
+
+        func language(ofFrameAt index: Int?) -> Data? {
+            guard let index, stored.frames[index].payload.count >= 4 else { return nil }
+            return Data(stored.frames[index].payload.dropFirst().prefix(3))
+        }
+        let languages: [String: Data] = [
+            "COMM": language(ofFrameAt: commentIndex),
+            "USLT": language(ofFrameAt: lyricsIndex),
+            "SYLT": language(ofFrameAt: syncedIndex)
+        ].compactMapValues { $0 }
+        let ratingOwner = ratingIndex.flatMap { index -> String? in
+            let payload = stored.frames[index].payload
+            guard let end = payload.firstIndex(of: 0x00) else { return nil }
+            return String(data: Data(payload[payload.startIndex..<end]), encoding: .isoLatin1)?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
+        func entries(for source: Track) -> [TagEntry] {
+            modeledFrames(
+                from: source,
+                version: version,
+                popmOwner: ratingOwner ?? "SonoKeep"
+            ).map { frame in
+                var payload = frame.payload
+                if let language = languages[frame.id], payload.count >= 4 {
+                    payload.replaceSubrange(1..<4, with: language)
+                }
+                return TagEntry(
+                    group: fieldGroup(id: frame.id, payload: frame.payload, majorVersion: version.rawValue),
+                    bytes: encodeFrame(id: frame.id, payload: payload, version: version)
+                )
+            }
+        }
+
+        let newPictures = artworks.compactMap { art -> TagEntry? in
+            if let kept = pictures.first(where: { $0.art == art }) {
+                return TagEntry(group: "APIC", bytes: kept.bytes)
+            }
+            guard !art.data.isEmpty else { return nil }
+            let payload = picturePayload(art, version: version)
+            return TagEntry(group: "APIC", bytes: encodeFrame(id: "APIC", payload: payload, version: version))
+        }
+        let oldPictures = previous?.artworks == artworks
+            ? newPictures
+            : pictures.map { TagEntry(group: "APIC", bytes: $0.bytes) }
+
+        return assembleID3v2(
+            frames: TagEntryMerge.merge(
+                original: original,
+                before: entries(for: previous?.track ?? beforeTrack) + oldPictures,
+                after: entries(for: track) + newPictures,
+                rewritten: rewritten
+            ),
+            version: version,
+            paddingBytes: paddingBytes
+        )
     }
 
     // MARK: - ID3v2 Builder (Reusable for MP3, WAV, AIFF, DSF)
@@ -836,62 +1129,143 @@ public enum ID3TagCodec {
         preservedRawFrames: [(id: String, flags: UInt16, payload: Data)] = [],
         popmOwner: String = "SonoKeep"
     ) -> Data {
-        var frames = Data()
-
-        func appendFrame(_ id: String, payload: Data, flags: UInt16 = 0) {
-            guard id.count == 4, !payload.isEmpty else { return }
-            frames.append(Data(id.utf8))
-            if version == .v24 {
-                frames.append(BinaryEncode.syncsafe32(UInt32(payload.count)))
-            } else {
-                frames.append(BinaryEncode.uint32BE(UInt32(payload.count)))
-            }
-            frames.append(Data([UInt8((flags >> 8) & 0xFF), UInt8(flags & 0xFF)]))
-            frames.append(payload)
+        var frames = modeledFrames(from: track, version: version, popmOwner: popmOwner)
+            .map { encodeFrame(id: $0.id, payload: $0.payload, version: version) }
+        for art in artworks where !art.data.isEmpty {
+            frames.append(encodeFrame(id: "APIC", payload: picturePayload(art, version: version), version: version))
         }
+        // Unmodeled raw frames preserved verbatim from the original tag
+        for rawFrame in preservedRawFrames {
+            frames.append(encodeFrame(id: rawFrame.id, payload: rawFrame.payload, flags: rawFrame.flags, version: version))
+        }
+        return assembleID3v2(frames: frames, version: version, paddingBytes: paddingBytes)
+    }
 
-        func encodeText(_ values: [String]) -> Data {
-            let cleaned = values.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-            guard !cleaned.isEmpty else { return Data() }
-            if version == .v24 {
-                var d = Data([0x03]) // UTF-8
-                d.append(Data(cleaned.joined(separator: "\0").utf8))
-                return d
-            } else {
-                // UTF-16 with BOM for universal v2.3 compatibility
-                var d = Data([0x01])
-                let joined = cleaned.joined(separator: "; ")
-                d.append(encodeUTF16WithBOM(joined))
-                return d
-            }
+    private static func encodeFrame(id: String, payload: Data, flags: UInt16 = 0, version: ID3Version) -> Data {
+        guard id.utf8.count == 4, !payload.isEmpty else { return Data() }
+        var frame = Data(id.utf8)
+        frame.append(version == .v24
+            ? BinaryEncode.syncsafe32(UInt32(payload.count))
+            : BinaryEncode.uint32BE(UInt32(payload.count)))
+        frame.append(Data([UInt8((flags >> 8) & 0xFF), UInt8(flags & 0xFF)]))
+        frame.append(payload)
+        return frame
+    }
+
+    private static func assembleID3v2(frames: [Data], version: ID3Version, paddingBytes: Int) -> Data {
+        let size = frames.reduce(0) { $0 + $1.count } + max(0, paddingBytes)
+        var out = Data(capacity: 10 + size)
+        out.append(Data("ID3".utf8))
+        out.append(version.rawValue)
+        out.append(0x00) // minor revision
+        out.append(0x00) // flags
+        out.append(BinaryEncode.syncsafe32(UInt32(size)))
+        for frame in frames {
+            out.append(frame)
+        }
+        if paddingBytes > 0 {
+            out.append(Data(repeating: 0x00, count: paddingBytes))
+        }
+        return out
+    }
+
+    private static func cleanedValues(_ values: [String]) -> [String] {
+        values.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    }
+
+    private static func textPayload(_ values: [String], version: ID3Version) -> Data {
+        let cleaned = cleanedValues(values)
+        guard !cleaned.isEmpty else { return Data() }
+        if version == .v24 {
+            var d = Data([0x03]) // UTF-8
+            d.append(Data(cleaned.joined(separator: "\0").utf8))
+            return d
+        }
+        // UTF-16 with BOM for universal v2.3 compatibility
+        var d = Data([0x01])
+        d.append(encodeUTF16WithBOM(cleaned.joined(separator: "; ")))
+        return d
+    }
+
+    private static func userTextPayload(description: String, values: [String], version: ID3Version) -> Data {
+        let cleaned = cleanedValues(values)
+        guard !cleaned.isEmpty else { return Data() }
+        if version == .v24 {
+            var d = Data([0x03])
+            d.append(Data(description.utf8))
+            d.append(0x00)
+            d.append(Data(cleaned.joined(separator: "\0").utf8))
+            return d
+        }
+        var d = Data([0x01])
+        d.append(encodeUTF16WithBOM(description))
+        d.append(Data([0x00, 0x00]))
+        d.append(encodeUTF16WithBOM(cleaned.joined(separator: "; ")))
+        return d
+    }
+
+    /// Role/name pairs. Unlike other v2.3 text, IPLS is a list of separate strings in both versions.
+    private static func creditsPayload(_ pairs: [String], version: ID3Version) -> Data {
+        if version == .v24 {
+            var d = Data([0x03])
+            d.append(Data(pairs.joined(separator: "\0").utf8))
+            return d
+        }
+        var d = Data([0x01])
+        for (index, value) in pairs.enumerated() {
+            if index > 0 { d.append(contentsOf: [0x00, 0x00]) }
+            d.append(encodeUTF16WithBOM(value))
+        }
+        return d
+    }
+
+    private static func picturePayload(_ art: EmbeddedArtwork, version: ID3Version) -> Data {
+        var apic = Data()
+        let mime = art.mimeType.isEmpty ? (ImageInspectHelper.detectMimeType(art.data) ?? "image/jpeg") : art.mimeType
+        if version == .v23 {
+            apic.append(0x01) // UTF-16 with BOM
+            apic.append(Data(mime.utf8))
+            apic.append(0x00)
+            apic.append(art.kind.id3PictureType)
+            apic.append(contentsOf: [0xFF, 0xFE])
+            apic.append(art.description.data(using: .utf16LittleEndian) ?? Data())
+            apic.append(contentsOf: [0x00, 0x00])
+        } else {
+            apic.append(0x03) // UTF-8
+            apic.append(Data(mime.utf8))
+            apic.append(0x00)
+            apic.append(art.kind.id3PictureType)
+            apic.append(Data(art.description.utf8))
+            apic.append(0x00)
+        }
+        apic.append(art.data)
+        return apic
+    }
+
+    /// The frames this app writes for `track`, in order. Pictures are added by the caller.
+    private static func modeledFrames(
+        from track: Track,
+        version: ID3Version,
+        popmOwner: String
+    ) -> [(id: String, payload: Data)] {
+        var frames: [(id: String, payload: Data)] = []
+
+        func appendFrame(_ id: String, payload: Data) {
+            guard !payload.isEmpty else { return }
+            frames.append((id, payload))
         }
 
         func appendText(_ id: String, _ value: String?) {
             guard let value, !value.isEmpty else { return }
-            appendFrame(id, payload: encodeText([value]))
+            appendFrame(id, payload: textPayload([value], version: version))
         }
 
         func appendMultiText(_ id: String, _ values: [String]) {
-            guard !values.isEmpty else { return }
-            appendFrame(id, payload: encodeText(values))
+            appendFrame(id, payload: textPayload(values, version: version))
         }
 
         func appendTXXX(_ description: String, _ values: [String]) {
-            let cleaned = values.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-            guard !cleaned.isEmpty else { return }
-            if version == .v24 {
-                var d = Data([0x03])
-                d.append(Data(description.utf8))
-                d.append(0x00)
-                d.append(Data(cleaned.joined(separator: "\0").utf8))
-                appendFrame("TXXX", payload: d)
-            } else {
-                var d = Data([0x01])
-                d.append(encodeUTF16WithBOM(description))
-                d.append(Data([0x00, 0x00]))
-                d.append(encodeUTF16WithBOM(cleaned.joined(separator: "; ")))
-                appendFrame("TXXX", payload: d)
-            }
+            appendFrame("TXXX", payload: userTextPayload(description: description, values: values, version: version))
         }
 
         // Core text frames
@@ -913,6 +1287,13 @@ public enum ID3TagCodec {
         }
         if let releaseDate = track.releaseDate, !releaseDate.isEmpty {
             appendText(version == .v24 ? "TDRC" : "TYER", version == .v24 ? releaseDate : String(releaseDate.prefix(4)))
+            if version == .v23 {
+                let parts = releaseDate.prefix(10).split(separator: "-")
+                if parts.count == 3, parts[0].count == 4, parts[1].count == 2, parts[2].count == 2,
+                   parts.allSatisfy({ Int($0) != nil }) {
+                    appendText("TDAT", "\(parts[2])\(parts[1])")
+                }
+            }
         } else if let year = track.year {
             appendText(version == .v24 ? "TDRC" : "TYER", "\(year)")
         }
@@ -958,7 +1339,7 @@ public enum ID3TagCodec {
                 }
             }
             if !pairs.isEmpty {
-                appendFrame(version == .v24 ? "TMCL" : "IPLS", payload: encodeText(pairs))
+                appendFrame(version == .v24 ? "TMCL" : "IPLS", payload: creditsPayload(pairs, version: version))
             }
         }
 
@@ -1036,11 +1417,11 @@ public enum ID3TagCodec {
             var popm = Data(resolvedOwner.utf8)
             popm.append(0x00)
             popm.append(TagParseHelpers.ratingToPopm(track.rating))
-            popm.append(BinaryEncode.uint32BE(UInt32(max(0, track.playCount))))
+            popm.append(BinaryEncode.uint32BE(UInt32(clamping: track.playCount)))
             appendFrame("POPM", payload: popm)
         }
         if track.playCount > 0 {
-            appendFrame("PCNT", payload: BinaryEncode.uint32BE(UInt32(track.playCount)))
+            appendFrame("PCNT", payload: BinaryEncode.uint32BE(UInt32(clamping: track.playCount)))
         }
 
         // ReplayGain TXXX
@@ -1068,47 +1449,7 @@ public enum ID3TagCodec {
             }
         }
 
-        // Embedded Artwork (APIC frames)
-        for art in artworks where !art.data.isEmpty {
-            var apic = Data()
-            let mime = art.mimeType.isEmpty ? (ImageInspectHelper.detectMimeType(art.data) ?? "image/jpeg") : art.mimeType
-            if version == .v23 {
-                apic.append(0x01) // UTF-16 with BOM
-                apic.append(Data(mime.utf8))
-                apic.append(0x00)
-                apic.append(art.kind.id3PictureType)
-                apic.append(contentsOf: [0xFF, 0xFE])
-                apic.append(art.description.data(using: .utf16LittleEndian) ?? Data())
-                apic.append(contentsOf: [0x00, 0x00])
-            } else {
-                apic.append(0x03) // UTF-8
-                apic.append(Data(mime.utf8))
-                apic.append(0x00)
-                apic.append(art.kind.id3PictureType)
-                apic.append(Data(art.description.utf8))
-                apic.append(0x00)
-            }
-            apic.append(art.data)
-            appendFrame("APIC", payload: apic)
-        }
-
-        // Unmodeled raw frames preserved verbatim from the original tag
-        for rawFrame in preservedRawFrames {
-            appendFrame(rawFrame.id, payload: rawFrame.payload, flags: rawFrame.flags)
-        }
-
-        // Append padding
-        if paddingBytes > 0 {
-            frames.append(Data(repeating: 0x00, count: paddingBytes))
-        }
-
-        var header = Data("ID3".utf8)
-        header.append(version.rawValue)
-        header.append(0x00) // minor revision
-        header.append(0x00) // flags
-        header.append(BinaryEncode.syncsafe32(UInt32(frames.count)))
-        header.append(frames)
-        return header
+        return frames
     }
 
     // MARK: - Frame Decoding Helpers
@@ -1258,7 +1599,7 @@ public enum ID3TagCodec {
             for line in parsed {
                 d.append(encodeUTF16WithBOM(line.text))
                 d.append(contentsOf: [0x00, 0x00])
-                let ms = UInt32(max(0, (line.timestampSeconds * 1000.0).rounded()))
+                let ms = UInt32(clamped: max(0, (line.timestampSeconds * 1000.0).rounded()))
                 d.append(BinaryEncode.uint32BE(ms))
             }
         } else {
@@ -1270,7 +1611,7 @@ public enum ID3TagCodec {
             for line in parsed {
                 d.append(Data(line.text.utf8))
                 d.append(0x00)
-                let ms = UInt32(max(0, (line.timestampSeconds * 1000.0).rounded()))
+                let ms = UInt32(clamped: max(0, (line.timestampSeconds * 1000.0).rounded()))
                 d.append(BinaryEncode.uint32BE(ms))
             }
         }
@@ -1408,7 +1749,19 @@ public enum ID3TagCodec {
     private static func decodeNullSeparatedStrings(_ data: Data, encoding: UInt8) -> [String] {
         var result: [String] = []
         var remaining = data
+        // Many taggers write one byte-order mark for the whole list, so later strings follow the first one.
+        let listByteOrder: Data? = {
+            guard encoding == 1, data.count >= 2 else { return nil }
+            let mark = Data(data.prefix(2))
+            return mark == Data([0xFF, 0xFE]) || mark == Data([0xFE, 0xFF]) ? mark : nil
+        }()
         while !remaining.isEmpty {
+            if let listByteOrder, remaining.count >= 2, !(remaining[0] == 0 && remaining[1] == 0) {
+                let mark = Data(remaining.prefix(2))
+                if mark != Data([0xFF, 0xFE]) && mark != Data([0xFE, 0xFF]) {
+                    remaining = listByteOrder + remaining
+                }
+            }
             let (s, rest) = splitFirstNullTerminated(remaining, encoding: encoding)
             result.append(s)
             if rest.count == remaining.count { break }
@@ -1521,6 +1874,37 @@ public enum ID3TagCodec {
         case "WXX": return "WXXX"
         case "WAR": return "WOAR"
         case "GEO": return "GEOB"
+        case "TT3": return "TIT3"
+        case "TXT": return "TEXT"
+        case "TP4": return "TPE4"
+        case "TOR": return "TORY"
+        case "TDA": return "TDAT"
+        case "TIM": return "TIME"
+        case "TRD": return "TRDA"
+        case "TRC": return "TSRC"
+        case "TLA": return "TLAN"
+        case "TLE": return "TLEN"
+        case "TMT": return "TMED"
+        case "TFT": return "TFLT"
+        case "TDY": return "TDLY"
+        case "TSI": return "TSIZ"
+        case "TEN": return "TENC"
+        case "TSS": return "TSSE"
+        case "TOA": return "TOPE"
+        case "TOF": return "TOFN"
+        case "TOL": return "TOLY"
+        case "TOT": return "TOAL"
+        case "TST": return "TSOT"
+        case "TSP": return "TSOP"
+        case "TSA": return "TSOA"
+        case "TS2": return "TSO2"
+        case "TSC": return "TSOC"
+        case "WAF": return "WOAF"
+        case "WAS": return "WOAS"
+        case "WCM": return "WCOM"
+        case "WCP": return "WCOP"
+        case "WPB": return "WPUB"
+        case "MCI": return "MCDI"
         default: return id3
         }
     }
@@ -1706,7 +2090,7 @@ public enum ID3TagCodec {
                 if let totalFrames, totalFrames > 0 {
                     info.durationSeconds = Double(totalFrames) * Double(frame.samplesPerFrame) / Double(frame.sampleRate)
                     if info.durationSeconds > 0 {
-                        info.bitrateKbps = Int((Double(audioBytes) * 8.0 / info.durationSeconds / 1000.0).rounded())
+                        info.bitrateKbps = Int(clamped: (Double(audioBytes) * 8.0 / info.durationSeconds / 1000.0).rounded())
                     }
                     if let totalBytes, totalBytes > 0, audioBytes < Int(Double(totalBytes) * 0.85) {
                         info.isTruncated = true
@@ -1727,7 +2111,7 @@ public enum ID3TagCodec {
                 if totalFrames > 0 {
                     info.durationSeconds = Double(totalFrames) * Double(frame.samplesPerFrame) / Double(frame.sampleRate)
                     if info.durationSeconds > 0 {
-                        info.bitrateKbps = Int((Double(audioBytes) * 8.0 / info.durationSeconds / 1000.0).rounded())
+                        info.bitrateKbps = Int(clamped: (Double(audioBytes) * 8.0 / info.durationSeconds / 1000.0).rounded())
                     }
                     if totalBytes > 0 && audioBytes < Int(Double(totalBytes) * 0.85) {
                         info.isTruncated = true

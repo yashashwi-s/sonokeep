@@ -198,7 +198,7 @@ public enum PlaylistFileIO {
             lines.append("#PLAYLIST:\(name)")
         }
         for track in tracks {
-            let dur = Int(track.effectiveDurationSeconds.rounded())
+            let dur = Int(clamped: track.effectiveDurationSeconds.rounded())
             let label = track.artistDisplay.isEmpty ? track.displayTitle : "\(track.artistDisplay) - \(track.displayTitle)"
             lines.append("#EXTINF:\(dur),\(label)")
             let path = formatExportPath(track.filePath, relativeTo: baseDirectory, useRelative: useRelativePaths)
@@ -268,7 +268,7 @@ public enum PlaylistFileIO {
             let n = idx + 1
             let path = formatExportPath(track.filePath, relativeTo: baseDirectory, useRelative: useRelativePaths)
             let label = track.artistDisplay.isEmpty ? track.displayTitle : "\(track.artistDisplay) - \(track.displayTitle)"
-            let dur = Int(track.effectiveDurationSeconds.rounded())
+            let dur = Int(clamped: track.effectiveDurationSeconds.rounded())
             lines.append("File\(n)=\(path)")
             lines.append("Title\(n)=\(label)")
             lines.append("Length\(n)=\(dur)")
@@ -383,7 +383,7 @@ public enum PlaylistFileIO {
             } else {
                 loc = URL(fileURLWithPath: track.filePath).absoluteString
             }
-            let durMs = Int((track.effectiveDurationSeconds * 1000.0).rounded())
+            let durMs = Int(clamped: (track.effectiveDurationSeconds * 1000.0).rounded())
             xml += "    <track>\n"
             xml += "      <location>\(xmlEscape(loc))</location>\n"
             xml += "      <title>\(xmlEscape(track.displayTitle))</title>\n"

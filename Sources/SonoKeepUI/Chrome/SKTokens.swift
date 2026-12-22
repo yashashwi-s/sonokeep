@@ -894,13 +894,8 @@ public struct SKIntegrityLabel: View {
             return "HI-RES"
         case .inconclusive:
             return "CHECK"
-        case .upsampled44to48:
-            return "UPSAMPLED 44.1"
-        case .fakeHiRes:
-            if let cut = cutoffHz, cut > 0 {
-                return "UPSAMPLED \(Self.snappedStandardSourceRateKHz(fromCutoffHz: cut))"
-            }
-            return "UPSAMPLED 44.1"
+        case .upsampled44to48, .fakeHiRes:
+            return "UPSAMPLED?"
         case .fakeLossless:
             if let cut = cutoffHz, cut > 0 {
                 return String(format: "LOSSY · %.0f kHz", cut / 1000.0)
@@ -940,6 +935,27 @@ public struct SKIntegrityLabel: View {
         }
     }
 
+    /// The check reads the file's high frequencies, so every result is an estimate and the help says so.
+    public var helpText: String {
+        switch verdict {
+        case .unscanned:
+            return "Not checked yet."
+        case .verifiedLossless:
+            return "No sign of lossy encoding. This is an estimate, not proof."
+        case .verifiedHiRes:
+            return "Has sound above what a CD can hold. This is an estimate, not proof."
+        case .inconclusive:
+            return "The check couldn't tell. Open the spectrogram to look for yourself."
+        case .upsampled44to48, .fakeHiRes:
+            let source = cutoffHz.map { $0 > 0 ? Self.snappedStandardSourceRateKHz(fromCutoffHz: $0) : "44.1" } ?? "44.1"
+            return "Possibly upsampled from \(source) kHz: there is almost no sound above that range. Quiet or old recordings can look the same."
+        case .fakeLossless:
+            return "Probably made from a lossy file such as an MP3: the high frequencies stop early."
+        case .lossy:
+            return "A format such as MP3 or AAC that drops some detail to save space."
+        }
+    }
+
     private var confidenceSuffix: String {
         guard let conf = confidence, verdict != .unscanned else { return "" }
         if conf >= 0.85 { return ", high confidence" }
@@ -951,26 +967,26 @@ public struct SKIntegrityLabel: View {
         let base: String
         switch verdict {
         case .unscanned: base = "Integrity: not scanned"
-        case .verifiedLossless: base = "Integrity: verified lossless"
+        case .verifiedLossless: base = "Integrity: no sign of lossy encoding"
         case .verifiedHiRes:
             if let sr = sampleRateHz, sr > 48_000 {
-                base = "Integrity: verified hi-res, \(Int(sr / 1000.0)) kilohertz"
+                base = "Integrity: hi-res, \(Int(sr / 1000.0)) kilohertz"
             } else {
-                base = "Integrity: verified hi-res"
+                base = "Integrity: hi-res"
             }
         case .inconclusive: base = "Integrity: inconclusive, inspect spectrogram"
-        case .upsampled44to48: base = "Integrity: upsampled from 44.1 kilohertz"
+        case .upsampled44to48: base = "Integrity: possibly upsampled from 44.1 kilohertz"
         case .fakeHiRes:
             if let cut = cutoffHz, cut > 0 {
-                base = "Integrity: upsampled from \(Self.snappedStandardSourceRateKHz(fromCutoffHz: cut)) kilohertz"
+                base = "Integrity: possibly upsampled from \(Self.snappedStandardSourceRateKHz(fromCutoffHz: cut)) kilohertz"
             } else {
-                base = "Integrity: upsampled source"
+                base = "Integrity: possibly upsampled"
             }
         case .fakeLossless:
             if let cut = cutoffHz, cut > 0 {
-                base = "Integrity: lossy origin, cutoff at \(Int(cut / 1000.0)) kilohertz"
+                base = "Integrity: probably lossy origin, cutoff at \(Int(cut / 1000.0)) kilohertz"
             } else {
-                base = "Integrity: lossy origin disguised as lossless"
+                base = "Integrity: probably lossy origin"
             }
         case .lossy: base = "Integrity: lossy format"
         }
@@ -978,6 +994,11 @@ public struct SKIntegrityLabel: View {
     }
 
     public var body: some View {
+        label.help(helpText)
+    }
+
+    @ViewBuilder
+    private var label: some View {
         let font = SKTokens.monoCaption(textSize, weight: verdict.isSuspect ? .semibold : .regular)
         switch verdict {
         case .unscanned:
@@ -1136,15 +1157,23 @@ extension StudioSRGB {
 }
 
 struct StudioPrimaryButton: ButtonStyle {
-    @Environment(\.skPalette) private var palette
-    @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.fontWeight(.medium).padding(.horizontal, 12).padding(.vertical, 5)
-            .foregroundStyle(enabled ? palette.onFill : palette.secondaryInk)
-            .background(enabled ? palette.buttonFillColor : palette.background, in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6)
-                .stroke(enabled && palette.resolved?.accent.fillNeedsKeyline == true ? palette.selectionBorder : .clear))
-            .opacity(configuration.isPressed ? 0.78 : 1)
+        ButtonBody(configuration: configuration)
+    }
+
+    private struct ButtonBody: View {
+        @Environment(\.skPalette) private var palette
+        @Environment(\.isEnabled) private var enabled
+        let configuration: Configuration
+
+        var body: some View {
+            configuration.label.fontWeight(.medium).padding(.horizontal, 12).padding(.vertical, 5)
+                .foregroundStyle(enabled ? palette.onFill : palette.secondaryInk)
+                .background(enabled ? palette.buttonFillColor : palette.background, in: RoundedRectangle(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6)
+                    .stroke(enabled && palette.resolved?.accent.fillNeedsKeyline == true ? palette.selectionBorder : .clear))
+                .opacity(configuration.isPressed ? 0.78 : 1)
+        }
     }
 }
 
@@ -1287,5 +1316,143 @@ public final class StudioFontCache: @unchecked Sendable {
             return designed
         }
         return base
+    }
+}
+
+// MARK: - Responsive High-Contrast Studio Switch Style
+
+/// Zero-lag, high-contrast SwiftUI toggle switch replacing macOS Tahoe's sluggish AppKit `NSSwitch`.
+/// Responds on the very first frame with a crisp 100 ms slide (instant when Reduce Motion is on)
+/// and guaranteed contrast across every Studio skin, Light/Dark appearance, and Increase Contrast.
+public struct SKSwitchToggleStyle: ToggleStyle {
+    private let showsLabel: Bool
+
+    /// Pass `showsLabel: false` wherever the row already shows the text and the toggle uses `.labelsHidden()`.
+    /// SwiftUI doesn't promise to hide a label that a custom style draws. VoiceOver reads the label either way.
+    public init(showsLabel: Bool = true) {
+        self.showsLabel = showsLabel
+    }
+
+    public func makeBody(configuration: Configuration) -> some View {
+        SwitchBody(configuration: configuration, showsLabel: showsLabel)
+    }
+
+    private struct SwitchBody: View {
+        @Environment(\.skPalette) private var palette
+        @Environment(\.colorScheme) private var colorScheme
+        @Environment(\.colorSchemeContrast) private var contrast
+        @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.controlSize) private var controlSize
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        @State private var isHovering: Bool = false
+        /// The value just clicked, shown until the setting itself reports back.
+        @State private var pendingValue: Bool? = nil
+        @State private var writeTask: Task<Void, Never>? = nil
+        let configuration: Configuration
+        let showsLabel: Bool
+
+        private var isOn: Bool { pendingValue ?? configuration.isOn }
+
+        private func flip() {
+            let next = !isOn
+            let setting = configuration.$isOn
+            pendingValue = next
+            writeTask?.cancel()
+            writeTask = Task { @MainActor in
+                // Changing a setting can re-render the whole app, so let the knob's own frame draw first.
+                try? await Task.sleep(nanoseconds: 16_000_000)
+                guard !Task.isCancelled else { return }
+                setting.wrappedValue = next
+                if setting.wrappedValue != next {
+                    // Some settings finish in the background. One that never changes was refused, so go back.
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                    guard !Task.isCancelled else { return }
+                }
+                pendingValue = nil
+            }
+        }
+
+        var body: some View {
+            let isOn = self.isOn
+            let isHighContrast = (contrast == .increased)
+            let dims: (width: CGFloat, height: CGFloat, thumb: CGFloat, pad: CGFloat) = {
+                switch controlSize {
+                case .mini: return (26, 15, 11, 2)
+                case .small: return (32, 18, 14, 2)
+                default: return (36, 20, 16, 2)
+                }
+            }()
+            let trackFill: Color = {
+                if !isEnabled {
+                    return palette.ink.opacity(0.14)
+                }
+                if isOn {
+                    return palette.buttonFillColor
+                }
+                return colorScheme == .dark
+                    ? Color.white.opacity(isHighContrast ? 0.24 : (isHovering ? 0.22 : 0.16))
+                    : Color.black.opacity(isHighContrast ? 0.24 : (isHovering ? 0.20 : 0.14))
+            }()
+            let trackStroke: Color = {
+                if !isEnabled {
+                    return palette.ink.opacity(0.28)
+                }
+                if isOn {
+                    return isHighContrast ? palette.onFill.opacity(0.85) : palette.buttonFillColor.opacity(0.95)
+                }
+                return colorScheme == .dark
+                    ? Color.white.opacity(isHighContrast ? 0.80 : (isHovering ? 0.50 : 0.34))
+                    : Color.black.opacity(isHighContrast ? 0.74 : (isHovering ? 0.44 : 0.28))
+            }()
+            let thumbFill: Color = (isOn && isEnabled) ? palette.onFill : Color.white
+            let thumbStroke: Color = (isOn && isEnabled)
+                ? Color.black.opacity(0.18)
+                : Color.black.opacity(colorScheme == .dark ? 0.38 : 0.28)
+            let knobTravel = dims.width - dims.thumb - dims.pad * 2
+
+            Button {
+                flip()
+            } label: {
+                HStack(spacing: 8) {
+                    if showsLabel { configuration.label }
+                    ZStack(alignment: .leading) {
+                        Capsule(style: .continuous)
+                            .fill(trackFill)
+                            .overlay(
+                                Capsule(style: .continuous)
+                                    .strokeBorder(trackStroke, lineWidth: isHighContrast ? 1.5 : 0.85)
+                            )
+                            .frame(width: dims.width, height: dims.height)
+
+                        Circle()
+                            .fill(thumbFill)
+                            .overlay(
+                                Circle()
+                                    .strokeBorder(thumbStroke, lineWidth: 0.5)
+                            )
+                            .shadow(color: Color.black.opacity(isEnabled ? 0.22 : 0.0), radius: 1, x: 0, y: 0.5)
+                            .frame(width: dims.thumb, height: dims.thumb)
+                            .offset(x: isOn ? (dims.pad + knobTravel) : dims.pad)
+                    }
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.10), value: isOn)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering in
+                isHovering = hovering
+            }
+            .onChange(of: configuration.isOn) { _, _ in
+                pendingValue = nil
+            }
+            // VoiceOver meets a system switch, so it says the label, "switch" and on or off in the user's language.
+            .accessibilityRepresentation {
+                Toggle(isOn: Binding(get: { self.isOn }, set: { _ in flip() })) {
+                    configuration.label
+                }
+                .toggleStyle(.switch)
+            }
+        }
     }
 }

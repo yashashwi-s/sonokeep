@@ -85,6 +85,15 @@ public struct WaveLEditionCompareState: Equatable, Sendable {
     }
 }
 
+/// Key and tempo chosen between a measurement and the file's own tags.
+struct EffectiveHarmonics: Sendable, Equatable {
+    var key: HarmonicKey?
+    var keyConfidence: Double
+    var isKeyFromTag: Bool
+    var bpm: Double?
+    var bpmConfidence: Double
+}
+
 // MARK: - Wave L State & Workflows (L1–L4, All Functional Features 100% Free)
 
 @MainActor
@@ -165,6 +174,7 @@ public extension AppState {
             primary.openEditionCompare(trackA: trackA, trackB: trackB)
             return
         }
+        if blockedByBlindTest() { return }
         stopEditionCompareAudition()
         let resolvedB = trackB ?? findEditionCandidates(for: trackA).first?.track
         editionCompareState = WaveLEditionCompareState(
@@ -207,6 +217,18 @@ public extension AppState {
             }
             await self.analyzeEditionPair(trackA: trackA, trackB: trackB)
         }
+    }
+
+    /// Stops a running analysis when the window closes, because nothing would show its result.
+    func cancelEditionCompareAnalysis() {
+        if let primary = primaryState {
+            primary.cancelEditionCompareAnalysis()
+            return
+        }
+        editionCompareAnalysisToken &+= 1
+        editionCompareTask?.cancel()
+        editionCompareTask = nil
+        editionCompareState.isAnalyzing = false
     }
 
     /// Finds local library candidates representing other editions of `track`, ranked strictly by `EditionMatcher`.
@@ -277,6 +299,12 @@ public extension AppState {
         editionCompareState.trackB = trackB
         editionCompareState.physicalLabelA = labelA
         editionCompareState.physicalLabelB = labelB
+        editionCompareState.fingerprintA = nil
+        editionCompareState.fingerprintB = nil
+        editionCompareState.waveformA = nil
+        editionCompareState.waveformB = nil
+        editionCompareState.alignment = nil
+        editionCompareState.diff = nil
         editionCompareState.manualNudgeSeconds = 0.0
         editionCompareState.isAnalyzing = true
         editionCompareState.errorMessage = nil
@@ -360,13 +388,15 @@ public extension AppState {
         let positionA: Double
         if let explicitPositionA, explicitPositionA.isFinite {
             positionA = max(0, explicitPositionA)
-        } else {
-            let liveTime = max(0, playbackProgress.currentTimeSeconds)
+        } else if editionCompareState.isAuditioning || currentTrack?.id == trackA.id || currentTrack?.id == trackB.id {
+            let liveTime = max(0, playbackEngine.currentTimeSeconds)
             if previousPosition == .b, let effAlignment {
                 positionA = max(0, effAlignment.mappedPositionInA(fromB: liveTime))
             } else {
                 positionA = liveTime
             }
+        } else {
+            positionA = 0.0
         }
 
         editionCompareState.activePosition = position
@@ -379,19 +409,19 @@ public extension AppState {
             }
         }
 
+        let levelMatch = LevelMatch(gainForB: editionCompareState.diff?.loudnessMatchGainDbForB ?? 0.0)
         switch position {
         case .a:
             let clampedA = trackA.effectiveDurationSeconds > 0
                 ? min(max(0, positionA), max(0, trackA.effectiveDurationSeconds - 0.5))
                 : max(0, positionA)
-            await auditionABXTrack(trackA, startAt: clampedA, gainTrimDb: 0.0)
+            await auditionABXTrack(trackA, startAt: clampedA, gainTrimDb: levelMatch.trimADb)
         case .b:
             let mappedB = effAlignment?.mappedPositionInB(fromA: positionA) ?? positionA
             let clampedB = trackB.effectiveDurationSeconds > 0
                 ? min(max(0, mappedB), max(0, trackB.effectiveDurationSeconds - 0.5))
                 : max(0, mappedB)
-            let gainTrim = editionCompareState.diff?.loudnessMatchGainDbForB ?? 0.0
-            await auditionABXTrack(trackB, startAt: clampedB, gainTrimDb: gainTrim)
+            await auditionABXTrack(trackB, startAt: clampedB, gainTrimDb: levelMatch.trimBDb)
         }
 
         if editionCompareAuditionToken != auditionToken {
@@ -538,7 +568,8 @@ public extension AppState {
                     self.masteringAtlasMeasureTask = nil
                 }
             }
-            var updatedBatch: [Track] = []
+            var measured: [UUID: (dynamicRangeDR: Int, peakToLoudnessRatio: Double?)] = [:]
+            var failedCount = 0
             for (idx, track) in missing.enumerated() {
                 if Task.isCancelled
                     || self.masteringAtlasRunToken != runToken
@@ -552,48 +583,51 @@ public extension AppState {
                     break
                 }
                 if let fp, fp.dynamicRangeDR > 0 {
-                    var updated = self.tracksByID[track.id] ?? track
-                    updated.dynamicRangeDR = max(1, Int(fp.dynamicRangeDR.rounded()))
-                    updated.peakToLoudnessRatio = fp.peakToLoudnessRatioDB
-                    if updated.replayGainTrackDb == nil && fp.integratedLUFS > MasterFingerprint.silenceFloorLUFS + 0.5 {
-                        updated.replayGainTrackDb = -18.0 - fp.integratedLUFS
-                    }
-                    updatedBatch.append(updated)
+                    // Leave ReplayGain alone: it would change how loud the track plays.
+                    measured[track.id] = (max(1, Int(fp.dynamicRangeDR.rounded())), fp.peakToLoudnessRatioDB)
+                } else {
+                    failedCount += 1
                 }
                 self.masteringAtlasMeasureProgress = (idx + 1, missing.count)
-                if updatedBatch.count >= 16 {
+                if measured.count >= 16 {
                     guard !Task.isCancelled,
                           self.masteringAtlasRunToken == runToken,
                           self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
                         break
                     }
-                    try? await targetDB.upsertTracks(updatedBatch)
+                    try? await targetDB.updateDynamicRange(measured)
                     guard !Task.isCancelled,
                           self.masteringAtlasRunToken == runToken,
                           self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
                         break
                     }
-                    self.mergeUpdatedTracksInMemory(updatedBatch)
-                    updatedBatch.removeAll(keepingCapacity: true)
+                    self.applyMeasuredDynamicRange(measured)
+                    measured.removeAll(keepingCapacity: true)
                     await self.refreshMasteringAtlas()
                 }
             }
-            if !updatedBatch.isEmpty,
+            if !measured.isEmpty,
                !Task.isCancelled,
                self.masteringAtlasRunToken == runToken,
                self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) {
-                try? await targetDB.upsertTracks(updatedBatch)
+                try? await targetDB.updateDynamicRange(measured)
                 guard !Task.isCancelled,
                       self.masteringAtlasRunToken == runToken,
                       self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
                     return
                 }
-                self.mergeUpdatedTracksInMemory(updatedBatch)
+                self.applyMeasuredDynamicRange(measured)
             }
             if !Task.isCancelled,
                self.masteringAtlasRunToken == runToken,
                self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) {
                 await self.refreshMasteringAtlas()
+                if failedCount > 0 {
+                    self.showToast(
+                        "Measured \(missing.count - failedCount) of \(missing.count) Tracks",
+                        detail: "\(failedCount) could not be measured. They may be silent or damaged."
+                    )
+                }
             }
         }
     }
@@ -623,17 +657,11 @@ public extension AppState {
         ).envelope
     }
 
-    private func mergeUpdatedTracksInMemory(_ tracks: [Track]) {
-        guard !tracks.isEmpty else { return }
-        let byID = Dictionary(uniqueKeysWithValues: tracks.map { ($0.id, $0) })
-        for (id, t) in byID {
-            tracksByID[id] = t
-            if currentTrack?.id == id { currentTrack = t }
-        }
-        for idx in allTracks.indices {
-            if let replacement = byID[allTracks[idx].id] {
-                allTracks[idx] = replacement
-            }
+    private func applyMeasuredDynamicRange(_ measured: [UUID: (dynamicRangeDR: Int, peakToLoudnessRatio: Double?)]) {
+        updateTracksInMemory(measured.keys.compactMap { tracksByID[$0] }) { track in
+            guard let values = measured[track.id] else { return }
+            track.dynamicRangeDR = values.dynamicRangeDR
+            track.peakToLoudnessRatio = values.peakToLoudnessRatio
         }
     }
 
@@ -697,11 +725,11 @@ public extension AppState {
     // MARK: - L2: Key & Tempo Lab ("Crate & Flow")
 
     /// Analyzes a single track's musical key, tuning offset (cents), and tempo on-device and stores it in SQLite.
-    /// NEVER mutates tags or audio files automatically.
+    /// NEVER mutates tags or audio files automatically. `force` measures again even when a stored result is current.
     @discardableResult
-    func analyzeHarmonicTrack(_ track: Track) async -> TrackHarmonicAnalysis? {
+    func analyzeHarmonicTrack(_ track: Track, force: Bool = false) async -> TrackHarmonicAnalysis? {
         if let primary = primaryState {
-            return await primary.analyzeHarmonicTrack(track)
+            return await primary.analyzeHarmonicTrack(track, force: force)
         }
         let expectedGeneration = waveLLibraryGeneration
         let targetDB = database
@@ -714,11 +742,13 @@ public extension AppState {
         let size = (attrs?[.size] as? NSNumber)?.int64Value ?? track.fileSize
         let mtime = (attrs?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? track.dateModified.timeIntervalSince1970
 
-        if let cached = harmonicAnalysesByTrackID[track.id],
+        if !force,
+           let cached = harmonicAnalysesByTrackID[track.id],
            cached.isFresh(fileSize: size, modificationTime: mtime) {
             return cached
         }
-        if let persisted = try? await targetDB.fetchHarmonicAnalysis(trackID: track.id),
+        if !force,
+           let persisted = try? await targetDB.fetchHarmonicAnalysis(trackID: track.id),
            persisted.isFresh(fileSize: size, modificationTime: mtime) {
             guard !Task.isCancelled,
                   isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
@@ -906,20 +936,43 @@ public extension AppState {
         return harmonicAnalysesByTrackID[trackID]
     }
 
-    /// Effective musical key for UI display: prefers on-device analysis, falls back to parsed track tag.
+    /// Effective musical key for UI display: the measurement, or the file's tag when that is missing or unsure.
     func resolvedHarmonicKey(for track: Track) -> HarmonicKey? {
-        if let detected = harmonicAnalysis(for: track.id)?.key {
-            return detected
-        }
-        return track.musicalKey.flatMap(HarmonicKey.parse)
+        Self.effectiveHarmonics(for: track, analysis: harmonicAnalysis(for: track.id)).key
     }
 
-    /// Effective BPM for UI display: prefers on-device analysis, falls back to track BPM tag.
+    /// Effective BPM for UI display: the measurement, or the file's tag when that is missing or unsure.
     func resolvedBPM(for track: Track) -> Double? {
-        if let detected = harmonicAnalysis(for: track.id)?.bpm {
-            return detected
+        Self.effectiveHarmonics(for: track, analysis: harmonicAnalysis(for: track.id)).bpm
+    }
+
+    /// Picks key and tempo for `track`. A measurement below 35% confidence is close to a guess,
+    /// so it never replaces a tag the user already has.
+    internal nonisolated static func effectiveHarmonics(
+        for track: Track,
+        analysis: TrackHarmonicAnalysis?
+    ) -> EffectiveHarmonics {
+        let minimumConfidence = 0.35
+        let taggedKey = track.musicalKey.flatMap(HarmonicKey.parse)
+        let taggedBPM = track.bpm.map(Double.init)
+        var result = EffectiveHarmonics(
+            key: taggedKey,
+            keyConfidence: taggedKey != nil ? 1.0 : 0.0,
+            isKeyFromTag: taggedKey != nil,
+            bpm: taggedBPM,
+            bpmConfidence: taggedBPM != nil ? 1.0 : 0.0
+        )
+        guard let analysis else { return result }
+        if let measured = analysis.key, taggedKey == nil || analysis.confidence >= minimumConfidence {
+            result.key = measured
+            result.keyConfidence = analysis.confidence
+            result.isKeyFromTag = false
         }
-        return track.bpm.map(Double.init)
+        if let measured = analysis.bpm, taggedBPM == nil || analysis.bpmConfidence >= minimumConfidence {
+            result.bpm = measured
+            result.bpmConfidence = analysis.bpmConfidence
+        }
+        return result
     }
 
     /// Library key counts across all 24 keys (real measured + tagged counts for the Braun Camelot dial).
@@ -940,15 +993,14 @@ public extension AppState {
         tracks.map { track in
             let energy = sonicEnergyByTrackID[track.id] ?? 0.5
             if let analysis = harmonicAnalysesByTrackID[track.id] {
-                let resolvedKey = analysis.key ?? track.musicalKey.flatMap(HarmonicKey.parse)
-                let resolvedBPM = analysis.bpm ?? track.bpm.map(Double.init)
+                let resolved = Self.effectiveHarmonics(for: track, analysis: analysis)
                 return HarmonicTrackProfile(
                     trackID: track.id,
-                    key: resolvedKey,
-                    keyConfidence: analysis.key != nil ? analysis.confidence : (resolvedKey != nil ? 1.0 : 0.0),
+                    key: resolved.key,
+                    keyConfidence: resolved.keyConfidence,
                     tuningCents: analysis.tuningCents,
-                    bpm: resolvedBPM,
-                    bpmConfidence: analysis.bpm != nil ? analysis.bpmConfidence : (resolvedBPM != nil ? 1.0 : 0.0),
+                    bpm: resolved.bpm,
+                    bpmConfidence: resolved.bpmConfidence,
                     energy: energy
                 )
             }
@@ -1201,7 +1253,7 @@ public extension AppState {
                 }
             }
             if let bpm = analysis.bpm, bpm > 0 {
-                let rounded = Int(bpm.rounded())
+                let rounded = Int(clamped: bpm.rounded())
                 if copy.bpm != rounded {
                     copy.bpm = rounded
                     changed = true
@@ -1261,6 +1313,7 @@ public extension AppState {
         activeAlbumSessionSavedCrossfadeSeconds = prevCrossfade
         activeAlbumSessionSavedShuffleMode = shuffleMode
         activeAlbumSessionPauseAtSideBreak = pauseAtSideBreak
+        activeAlbumSessionWasBitPerfect = nil
 
         // Lock session playback controls off
         shuffleMode = .off
@@ -1272,7 +1325,7 @@ public extension AppState {
         preferences.transitionIntelligence = ti
         playbackEngine.transitionIntelligence = ti
 
-        let summary = buildAlbumSessionSignalPathSummary(firstTrack: ordered.first)
+        let summary = buildAlbumSessionSignalPathSummary(tracks: ordered)
         var tracker = AlbumSessionTracker(
             albumKey: albumKey,
             albumTitle: title,
@@ -1304,6 +1357,10 @@ public extension AppState {
         if let first = ordered.first {
             if FileManager.default.fileExists(atPath: first.filePath) {
                 await startPlaybackOfCurrentQueueTrack()
+                if var updatedTracker = activeAlbumSessionTracker, updatedTracker.albumKey == albumKey {
+                    updatedTracker.signalPathSummary = buildAlbumSessionSignalPathSummary(tracks: ordered)
+                    publishAlbumSessionTracker(updatedTracker)
+                }
             } else {
                 currentTrack = first
                 preloadNextInEngine()
@@ -1364,6 +1421,10 @@ public extension AppState {
             return
         }
         guard var tracker = liveAlbumSessionTracker ?? activeAlbumSessionTracker, tracker.isActive else { return }
+        // Judge the live signal, not the settings. The first moments of a track are skipped while the device settles.
+        if positionSeconds >= 2.0, activeAlbumSessionWasBitPerfect != false {
+            activeAlbumSessionWasBitPerfect = (signalPath.badge == .bitPerfect)
+        }
         let previousCurrentIndex = tracker.currentIndex
         let previousTracksHeard = tracker.tracksHeard
         let previousIsHeardInFull = tracker.isHeardInFull
@@ -1472,13 +1533,26 @@ public extension AppState {
         }
     }
 
+    /// Puts back the crossfade and Skip Silence values that a running Album Session switched off.
+    /// Does nothing when no session is running.
+    internal func restorePreSessionPlaybackSettings(in prefs: inout AppPreferences) {
+        guard let tracker = liveAlbumSessionTracker ?? activeAlbumSessionTracker else { return }
+        let restored = tracker.restoredPlaybackState
+        prefs.crossfadeSeconds = restored.crossfadeEnabled ? (activeAlbumSessionSavedCrossfadeSeconds ?? 3.0) : 0.0
+        prefs.transitionIntelligence.skipSilenceEnabled = restored.skipSilenceEnabled
+    }
+
     /// Synchronously finishes the active Album Session tracker, clears active state, and restores
     /// prior playback controls (`shuffleMode`, `repeatMode`, `crossfadeSeconds`, `skipSilenceEnabled`).
     @discardableResult
     internal func finalizeAndRestoreActiveAlbumSession(at date: Date = Date()) -> AlbumSessionRecord? {
         guard var tracker = liveAlbumSessionTracker ?? activeAlbumSessionTracker else { return nil }
-        let record = tracker.finish(at: date)
+        var record = tracker.finish(at: date)
         let restored = tracker.restoredPlaybackState
+        if activeAlbumSessionWasBitPerfect == true {
+            record.signalPathSummary = [record.signalPathSummary, "· bit-perfect"].compactMap { $0 }.joined(separator: " ")
+        }
+        activeAlbumSessionWasBitPerfect = nil
 
         publishAlbumSessionTracker(nil)
         playbackProgress.albumSessionSideRemainingSeconds = nil
@@ -1599,20 +1673,24 @@ public extension AppState {
         )
     }
 
-    private func buildAlbumSessionSignalPathSummary(firstTrack: Track?) -> String? {
+    /// What the album was played from and to. "Bit-perfect" is added only at the end of the session,
+    /// once every track has proved it.
+    private func buildAlbumSessionSignalPathSummary(tracks: [Track]) -> String? {
         var parts: [String] = []
-        if !signalPath.sourceSummary.isEmpty {
+        let firstTrack = tracks.first
+        let formats = Set(tracks.map { "\($0.format.displayName) \($0.bitDepth)/\($0.sampleRate)" })
+        let matchesActiveTrack = (firstTrack == nil || currentTrack?.id == firstTrack?.id)
+        if formats.count > 1 {
+            parts.append("Mixed formats")
+        } else if matchesActiveTrack, !signalPath.sourceSummary.isEmpty {
             parts.append(signalPath.sourceSummary)
         } else if let track = firstTrack {
             let khz = Double(track.sampleRate) / 1000.0
             let rate = khz.truncatingRemainder(dividingBy: 1) == 0 ? "\(Int(khz))" : String(format: "%.1f", khz)
-            parts.append("\(track.format.displayName) \(track.bitDepth)/\(rate)")
+            parts.append(track.storedBitDepth.map { "\(track.format.displayName) \($0)/\(rate)" } ?? "\(track.format.displayName) \(rate) kHz")
         }
         if let dev = activeOutputDevice?.name, !dev.isEmpty {
             parts.append("→ \(dev)")
-        }
-        if signalPath.badge == .bitPerfect || signalPath.isExclusiveMode {
-            parts.append("· bit-perfect")
         }
         let joined = parts.joined(separator: " ")
         return joined.isEmpty ? nil : joined

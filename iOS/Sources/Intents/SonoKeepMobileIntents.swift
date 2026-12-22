@@ -125,7 +125,7 @@ public struct AlbumEntityQuery: EnumerableEntityQuery, EntityStringQuery, Sendab
         let wanted = Set(identifiers)
         guard !wanted.isEmpty else { return [] }
         let all = try await loadAlbums()
-        let byID = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
+        let byID = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return identifiers.compactMap { byID[$0] }
     }
 
@@ -203,7 +203,7 @@ public struct PlaylistEntityQuery: EnumerableEntityQuery, EntityStringQuery, Sen
     public func entities(for identifiers: [String]) async throws -> [PlaylistAppEntity] {
         guard !identifiers.isEmpty else { return [] }
         let all = try await loadPlaylists()
-        let byID = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
+        let byID = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return identifiers.compactMap { byID[$0] }
     }
 
@@ -293,7 +293,7 @@ public struct ArtistEntityQuery: EnumerableEntityQuery, EntityStringQuery, Senda
     public func entities(for identifiers: [String]) async throws -> [ArtistAppEntity] {
         guard !identifiers.isEmpty else { return [] }
         let all = try await loadArtists()
-        let byID = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
+        let byID = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return identifiers.compactMap { byID[$0] }
     }
 
@@ -380,7 +380,7 @@ public struct SavedQueueEntityQuery: EnumerableEntityQuery, EntityStringQuery, S
     public func entities(for identifiers: [UUID]) async throws -> [SavedQueueAppEntity] {
         guard !identifiers.isEmpty else { return [] }
         let all = try await loadQueues()
-        let byID = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
+        let byID = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return identifiers.compactMap { byID[$0] }
     }
 

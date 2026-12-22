@@ -369,7 +369,7 @@ public struct LyricsView: View {
     }
 
     private func formatTimestampForVoiceOver(_ seconds: Double) -> String {
-        let total = max(0, Int(seconds.rounded(.down)))
+        let total = max(0, Int(clamped: seconds.rounded(.down)))
         let mins = total / 60
         let secs = total % 60
         let minLabel = mins == 1 ? "1 minute" : "\(mins) minutes"

@@ -191,7 +191,7 @@ public struct ClassicalBrowserView: View {
                     }
                 )) { comp in
                     let isSelected = activeComposer == comp.name
-                    let useCustomSelection = !(palette.preset == .studio && palette.accentColor == .system)
+                    let useCustomSelection = !(palette.resolved == nil && palette.preset == .studio && palette.accentColor == .system)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(comp.name)
                             .font(SKTokens.bodyFont(textSize, weight: .medium))
@@ -667,11 +667,11 @@ public struct ClassicalBrowserView: View {
         indexTask?.cancel()
         indexTask = nil
 
-        let baseWorks = appState.classicalWorks
         let displayed = appState.displayedTracks
         let byID = appState.tracksByID
 
         if displayed.count <= 4_000 {
+            let baseWorks = appState.classicalWorks
             let (composers, groupsMap) = Self.buildClassicalIndex(baseWorks: baseWorks, displayedTracks: displayed, tracksByID: byID)
             self.allComposers = composers
             self.workGroupsByComposer = groupsMap
@@ -681,6 +681,7 @@ public struct ClassicalBrowserView: View {
         }
 
         indexTask = Task.detached(priority: .userInitiated) {
+            let baseWorks = LibraryDatabase.buildClassicalWorks(from: displayed)
             let (composers, groupsMap) = Self.buildClassicalIndex(baseWorks: baseWorks, displayedTracks: displayed, tracksByID: byID)
             guard !Task.isCancelled else { return }
             await MainActor.run {

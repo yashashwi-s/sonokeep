@@ -627,7 +627,7 @@ private struct NowPlayingStage: View {
         let telemetry = controller.telemetry
         let codec = telemetry.codecName.trimmingCharacters(in: .whitespacesAndNewlines)
         let format = codec.isEmpty ? track.format.displayName : codec
-        let bits = telemetry.bitDepth > 0 ? telemetry.bitDepth : track.bitDepth
+        let bits = telemetry.bitDepth > 0 ? telemetry.bitDepth : (track.storedBitDepth ?? 0)
         let rate = telemetry.sampleRateHz > 0 ? telemetry.sampleRateHz : track.sampleRate
         var parts: [String] = []
         if !format.isEmpty { parts.append(format) }
@@ -981,7 +981,7 @@ private struct NowPlayingStage: View {
 
     private func compactStudio(_ track: Track, edge: CGFloat) -> some View {
         let telemetry = controller.telemetry
-        let bits = telemetry.bitDepth > 0 ? telemetry.bitDepth : track.bitDepth
+        let bits = telemetry.bitDepth > 0 ? telemetry.bitDepth : (track.storedBitDepth ?? 0)
         let rate = telemetry.sampleRateHz > 0 ? telemetry.sampleRateHz : track.sampleRate
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 14))
         return VStack(spacing: 8) {
@@ -1611,7 +1611,7 @@ private struct NowPlayingScrubberView: View {
 
     private func formatTime(_ seconds: Double) -> String {
         guard seconds.isFinite, seconds >= 0 else { return "0:00" }
-        let total = max(0, Int(seconds.rounded(.down)))
+        let total = max(0, Int(clamped: seconds.rounded(.down)))
         let mins = total / 60
         let secs = total % 60
         return secs < 10 ? "\(mins):0\(secs)" : "\(mins):\(secs)"

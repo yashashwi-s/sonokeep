@@ -1,4 +1,5 @@
 import Foundation
+import SonoKeepCore
 
 /// Single editable lyric line inside the Interactive `.lrc` Sync Studio.
 public struct LRCSyncLine: Codable, Sendable, Hashable, Identifiable {
@@ -114,7 +115,7 @@ public enum LRCBuilderEngine {
     /// Formats seconds as standard LRC `[mm:ss.xx]`.
     public static func formatTimestamp(_ seconds: Double) -> String {
         let clamped = max(0, seconds)
-        let totalCentiseconds = Int((clamped * 100.0).rounded())
+        let totalCentiseconds = Int(clamped: (clamped * 100.0).rounded())
         let mins = totalCentiseconds / 6000
         let secs = (totalCentiseconds % 6000) / 100
         let cs = totalCentiseconds % 100

@@ -281,7 +281,7 @@ public enum EditionCompareLayout {
                 value: value,
                 x: rulerX(value: value, metric: metric, width: width),
                 isMajor: isMajor,
-                label: isMajor ? String(Int(value.rounded())) : nil
+                label: isMajor ? String(Int(clamped: value.rounded())) : nil
             )
         }
     }

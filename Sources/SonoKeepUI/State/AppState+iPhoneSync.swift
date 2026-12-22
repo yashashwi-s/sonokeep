@@ -203,10 +203,17 @@ public final class MacIPhoneSyncController: ObservableObject {
                 }
                 let ok = await state.applyMobileSyncedTagEdits(items)
                 if !ok {
+                    // Only a library switch is worth retrying. Otherwise the files can't be written, and the
+                    // server keeps the edits in the library.
+                    let switchedLibrary = await MainActor.run {
+                        state.activeLibraryGeneration != boundLibraryGeneration || state.isSwitchingLibrary
+                    }
                     throw SyncErrorMessage(
                         code: .internalError,
-                        message: "Mac failed to commit mobile tag edits.",
-                        retryable: true
+                        message: switchedLibrary
+                            ? "Mac switched libraries; retry sync against the active library."
+                            : "SonoKeep could not write to the audio files.",
+                        retryable: switchedLibrary
                     )
                 }
             },
@@ -401,14 +408,17 @@ public final class MacIPhoneSyncController: ObservableObject {
         }
     }
 
-    /// Called when the user opens the "Your iPhone" screen: loads peers, ensures the Wi-Fi Sync server
-    /// is running, and refreshes scope size estimates and transcode cache metrics.
+    /// Called when the user opens the "Your iPhone" screen: loads peers, starts the Wi-Fi Sync server if a device
+    /// is already paired, and refreshes scope size estimates and transcode cache metrics. With nothing paired, the
+    /// server waits for the user to start pairing, so opening the screen alone puts nothing on the network.
     public func activateForYourIPhoneScreen() async {
         guard isActiveForBoundLibrary else { return }
         hasBootstrapped = true
         await refreshPeers()
         guard isActiveForBoundLibrary else { return }
-        await startServerIfNeeded()
+        if !pairedPeers.isEmpty {
+            await startServerIfNeeded()
+        }
         guard isActiveForBoundLibrary else { return }
         transcodeCacheBytes = await transcodeCache.cacheSizeBytes()
         guard isActiveForBoundLibrary else { return }
@@ -517,9 +527,23 @@ public final class MacIPhoneSyncController: ObservableObject {
                     await self?.cancelPairingSession()
                     return
                 }
+                if await self?.server.isPairingWindowOpen() == false {
+                    await self?.pairingWindowDidClose()
+                    return
+                }
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
             }
         }
+    }
+
+    /// The server closed the window before the code expired: either a device paired, or the code was guessed wrong too often.
+    private func pairingWindowDidClose() async {
+        // A successful pairing clears `activePairingSession` through `handlePeerPaired`; give that callback time to arrive.
+        try? await Task.sleep(nanoseconds: 1_000_000_000)
+        guard !Task.isCancelled, activePairingSession != nil else { return }
+        await cancelPairingSession()
+        statusError = "Pairing stopped after too many wrong codes. Start again to get a new code."
+        recordActivity(title: "Pairing stopped", detail: "Too many wrong codes were entered.", isError: true)
     }
 
     // MARK: - Paired Peers & Scope Management
@@ -699,6 +723,13 @@ public final class MacIPhoneSyncController: ObservableObject {
                 title: "Synced changes from \(peerName)",
                 detail: parts.joined(separator: " · "),
                 isError: false
+            )
+        }
+        if let tagWriteError = summary.tagWriteError {
+            recordActivity(
+                title: "Tags not written to files",
+                detail: "The edits from \(peerName) are saved in your library only. \(tagWriteError)",
+                isError: true
             )
         }
 

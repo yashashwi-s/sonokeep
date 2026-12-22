@@ -212,6 +212,13 @@ public struct MacSyncDetailView: View {
                         .padding(.top, 2)
                 }
 
+                if let failedTransfers = syncManager.failedTransferSummary {
+                    Label(failedTransfers, systemImage: "exclamationmark.triangle")
+                        .font(.footnote)
+                        .foregroundStyle(palette.cautionColor)
+                        .padding(.top, 2)
+                }
+
                 if let sidecarWarning = syncManager.sidecarSyncWarning {
                     Label(sidecarWarning, systemImage: "exclamationmark.triangle")
                         .font(.footnote)
@@ -452,6 +459,7 @@ public struct MacSyncDetailView: View {
             return syncManager.lastSyncDate != nil
                 || syncManager.skippedUnsupportedSummary != nil
                 || syncManager.sidecarSyncWarning != nil
+                || syncManager.failedTransferSummary != nil
         default:
             return true
         }

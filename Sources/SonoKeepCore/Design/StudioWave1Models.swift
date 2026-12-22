@@ -375,7 +375,7 @@ public struct StudioTransportMetadataTemplate: Codable, Sendable, Hashable {
             let khz = Double(track.sampleRate) / 1000.0
             return khz.truncatingRemainder(dividingBy: 1) == 0 ? "\(Int(khz)) kHz" : String(format: "%.1f kHz", khz)
         case .bitDepth:
-            return track.bitDepth > 0 ? "\(track.bitDepth)-bit" : ""
+            return track.storedBitDepth.map { "\($0)-bit" } ?? ""
         case .dynamicRange:
             return track.dynamicRangeDR.map { "DR\($0)" } ?? ""
         case .bpm:

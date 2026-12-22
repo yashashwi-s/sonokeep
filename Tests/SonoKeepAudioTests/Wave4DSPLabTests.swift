@@ -22,6 +22,7 @@ final class Wave4DSPLabTests: XCTestCase {
             autoNormalizeGain: false
         ))
         XCTAssertTrue(engine.isAudioThreadActive)
+        engine.reset() // Playback starts from here. Without it the filter fades in, as it does when switched on mid-song.
 
         let total = 2048
         var left = (0..<total).map { i in sinf(2 * .pi * 440 * Float(i) / 44_100) * 0.5 }

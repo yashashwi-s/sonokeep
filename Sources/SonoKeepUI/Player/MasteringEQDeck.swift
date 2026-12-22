@@ -178,7 +178,7 @@ struct MasteringEQDeck: View {
             if !new.contains(where: { $0.id == selected }) { selected = new.first?.id }
         }
         .onChange(of: transactionIdentity) { _, _ in cancel() }
-        .onChange(of: state.preferences.activeHeadphoneProfileID) { _, _ in cancel() }
+        .onChange(of: state.effectiveHeadphoneProfileID(in: state.preferences)) { _, _ in cancel() }
         .onDisappear { cancel() }
     }
 

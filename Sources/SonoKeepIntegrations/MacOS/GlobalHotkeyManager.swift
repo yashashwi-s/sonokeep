@@ -319,7 +319,7 @@ public final class GlobalHotkeyManager {
 
     /// Persists the current `configuredBindings` as JSON in `UserDefaults` under `"sonokeep.customHotkeys"`.
     public func saveBindingsToDefaults(userDefaults: UserDefaults = .standard) {
-        let stringKeyed = Dictionary(uniqueKeysWithValues: configuredBindings.map { ($0.key.rawValue, $0.value) })
+        let stringKeyed = Dictionary(configuredBindings.map { ($0.key.rawValue, $0.value) }, uniquingKeysWith: { first, _ in first })
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         if let data = try? encoder.encode(stringKeyed) {

@@ -646,7 +646,7 @@ public struct CueAndConverterView: View {
                                 HStack(spacing: 8) {
                                     Slider(value: Binding(
                                         get: { Double(customFlacLevel) },
-                                        set: { customFlacLevel = Int($0.rounded()) }
+                                        set: { customFlacLevel = Int(clamped: $0.rounded()) }
                                     ), in: 0...12, step: 1)
                                     .controlSize(.small)
                                     .frame(width: 150)

@@ -240,6 +240,9 @@ public final class ABXComparatorEngine: @unchecked Sendable {
         return rgB - rgA
     }
 
+    /// The gains actually applied while auditioning. Neither is ever above 0 dB.
+    public var levelMatch: LevelMatch { LevelMatch(gainForB: loudnessMatchGainDbForB) }
+
     /// Records the listener's blind guess (`X == A` or `X == B`) for the active trial and advances.
     @discardableResult
     public func submitGuess(_ guess: ABXSource) -> Bool {
@@ -330,10 +333,15 @@ public final class ABXComparatorEngine: @unchecked Sendable {
         lines.append("Started:   \(startedAt.map { iso.string(from: $0) } ?? "-")")
         lines.append("Completed: \(completedAt.map { iso.string(from: $0) } ?? "-")")
         lines.append("")
-        lines.append("File A: \(config.trackA.displayTitle) (\(config.trackA.format.displayName) · \(config.trackA.sampleRate) Hz / \(config.trackA.bitDepth)-bit)")
+        // MP3 and AAC store no bit depth, so their bitrate is listed instead.
+        func formatLine(_ track: Track) -> String {
+            let detail = track.storedBitDepth.map { " / \($0)-bit" } ?? (track.bitrateKbps > 0 ? " / \(track.bitrateKbps) kbps" : "")
+            return "\(track.format.displayName) · \(track.sampleRate) Hz\(detail)"
+        }
+        lines.append("File A: \(config.trackA.displayTitle) (\(formatLine(config.trackA)))")
         lines.append("  Path:   \(config.trackA.filePath)")
         lines.append("  SHA256: \(shaA)")
-        lines.append("File B: \(config.trackB.displayTitle) (\(config.trackB.format.displayName) · \(config.trackB.sampleRate) Hz / \(config.trackB.bitDepth)-bit)")
+        lines.append("File B: \(config.trackB.displayTitle) (\(formatLine(config.trackB)))")
         lines.append("  Path:   \(config.trackB.filePath)")
         lines.append("  SHA256: \(shaB)")
         lines.append("")
@@ -341,11 +349,11 @@ public final class ABXComparatorEngine: @unchecked Sendable {
         if !config.loudnessMatchEnabled {
             loudnessSource = "OFF"
         } else if config.loudnessMatchOverrideDb != nil {
-            loudnessSource = String(format: "ON — Measured Master Fingerprint (B trim %+.2f dB)", loudnessMatchGainDbForB)
+            loudnessSource = "ON, measured (\(levelMatch.label))"
         } else if config.hasMeasuredLoudnessMatch {
-            loudnessSource = String(format: "ON — ReplayGain Tags (B trim %+.2f dB)", loudnessMatchGainDbForB)
+            loudnessSource = "ON, from ReplayGain tags (\(levelMatch.label))"
         } else {
-            loudnessSource = "ON — UNMEASURED (0.00 dB; missing fingerprint & ReplayGain tags)"
+            loudnessSource = "ON, but not applied (no measurement and no ReplayGain tags)"
         }
         lines.append("Loudness Matching: \(loudnessSource)")
         if abs(config.alignmentOffsetSeconds) > 1e-6 || abs(config.alignmentDriftPPM) > 1e-3 {
@@ -370,7 +378,8 @@ public final class ABXComparatorEngine: @unchecked Sendable {
         defer { try? handle.close() }
         var hasher = SHA256()
         while true {
-            let chunk = handle.readData(ofLength: 65_536)
+            // A read error must not produce the checksum of half a file.
+            guard let chunk = try? handle.readChunk(upToCount: 262_144) else { return nil }
             if chunk.isEmpty { break }
             hasher.update(data: chunk)
         }

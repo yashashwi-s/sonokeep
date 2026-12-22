@@ -1851,10 +1851,10 @@ public struct NewMusicInboxView: View {
         let staged = sessionStore.extractedStagingDirs
         let pattern = OrganizationRuleEngine.toBackendPattern(appState.preferences.organizationRuleTemplate)
         let libRoot = previewLibraryRootURL
-        let existingTracks = appState.allTracks
         let service = inboxService
 
         do {
+            let existingTracks = try await appState.wholeLibraryTracks()
             // Discover ZIP files WITHOUT extracting (Opus Spec §3: never auto-extract)
             let zips = discoverPendingZipArchives(in: folders)
             // P1-14: Always include persisted Application Support/SonoKeep/InboxStaging subdirectories across relaunches
@@ -2243,7 +2243,7 @@ public struct NewMusicInboxView: View {
         if let raw = track.spectralVerdict, let parsed = SpectralVerdict(rawValue: raw) {
             return parsed
         }
-        return (track.isLossless || track.format.isLossless) ? .unscanned : .lossy
+        return track.isLosslessSource ? .unscanned : .lossy
     }
 
     private func worstVerdictForGroup(_ group: InboxAlbumGroup) -> SpectralVerdict {

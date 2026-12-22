@@ -313,6 +313,98 @@ final class SonoKeepSyncTests: XCTestCase {
         }
     }
 
+    func testFailedHandshakesLockThePairingCode() {
+        let manager = SyncPairingManager(pskStore: InMemorySyncPSKStore())
+        let session = manager.beginPairingSession(code: "482910")
+        for _ in 1..<5 {
+            XCTAssertFalse(manager.recordFailedHandshake(sessionID: session.sessionID))
+        }
+        XCTAssertTrue(manager.recordFailedHandshake(sessionID: session.sessionID), "The fifth wrong code ends the session")
+
+        // A late failure from the previous code must not count against a new one.
+        let next = manager.beginPairingSession(code: "123456")
+        XCTAssertFalse(manager.recordFailedHandshake(sessionID: session.sessionID))
+        XCTAssertEqual(manager.activeSessionSnapshot()?.sessionID, next.sessionID)
+        XCTAssertEqual(manager.activeSessionSnapshot()?.remainingAttempts, 5)
+    }
+
+    #if os(macOS)
+    /// The macOS login Keychain refuses to return the data of several items at once, which used to stop Wi-Fi Sync
+    /// from ever starting. Uses throwaway items under their own service name.
+    func testKeychainStoreListsEveryPairedDevice() throws {
+        let store = SyncKeychainStore(service: "audio.sonokeep.tests.psk.\(UUID().uuidString)")
+        defer {
+            try? store.deletePSK(forPeerID: "phone-a")
+            try? store.deletePSK(forPeerID: "phone-b")
+        }
+        XCTAssertEqual(try store.allCredentials(), [])
+
+        let keyA = Data(repeating: 0xA1, count: 32)
+        let keyB = Data(repeating: 0xB2, count: 32)
+        do {
+            try store.savePSK(keyA, forPeerID: "phone-a")
+            try store.savePSK(keyB, forPeerID: "phone-b")
+        } catch {
+            throw XCTSkip("No writable Keychain in this session: \(error)")
+        }
+        XCTAssertEqual(Set(try store.allCredentials()), [
+            SyncPSKCredential(identity: "phone-a", psk: keyA),
+            SyncPSKCredential(identity: "phone-b", psk: keyB)
+        ])
+    }
+    #endif
+
+    func testRequestsFromAnotherDeviceAreClampedWhenDecoded() throws {
+        let changeLog = try JSONDecoder().decode(
+            SyncChangeLogRequestMessage.self,
+            from: Data(#"{"afterSeq":0,"limit":\#(Int.max)}"#.utf8)
+        )
+        XCTAssertEqual(changeLog.limit, SyncChangeLogRequestMessage.maxLimit)
+        XCTAssertNil(changeLog.snapshotCursor)
+
+        let chunk = try JSONDecoder().decode(
+            SyncFileChunkRequestMessage.self,
+            from: Data(#"{"contentSHA256":"abc","byteOffset":-5,"maxLength":\#(Int.max),"preferAAC256":false}"#.utf8)
+        )
+        XCTAssertEqual(chunk.byteOffset, 0)
+        XCTAssertLessThan(chunk.maxLength, Int(SyncWireConstants.maxPayloadLength))
+    }
+
+    func testPlaylistEditBeatsADeviceWhoseClockIsAhead() {
+        let (a, b, c, d) = (UUID(), UUID(), UUID(), UUID())
+        let macNow = Date(timeIntervalSince1970: 1_700_000_000)
+        let phoneNow = macNow.addingTimeInterval(3_600)
+        let synced = SyncPlaylistSnapshot(
+            playlistID: UUID(),
+            name: "Shared",
+            metadataUpdatedAt: phoneNow,
+            originDeviceID: "phone",
+            entries: [a, b, c].enumerated().map { index, trackID in
+                SyncPlaylistEntry(
+                    trackID: trackID,
+                    orderKey: Double(index + 1) * 1_000,
+                    addedAt: phoneNow,
+                    originDeviceID: "phone"
+                )
+            }
+        )
+        XCTAssertEqual(synced.reconciled(with: synced.toManualPlaylist(), originDeviceID: "mac"), synced)
+
+        // On the Mac: remove B, move C to the front, add D.
+        let edited = ManualPlaylist(
+            id: synced.playlistID,
+            name: "Shared",
+            trackIDs: [c, a, d],
+            dateModified: macNow
+        )
+        let macCopy = synced.reconciled(with: edited, originDeviceID: "mac")
+        XCTAssertEqual(macCopy.liveTrackIDs, [c, a, d])
+
+        // The phone still has the old state. Whichever side merges, the edit has to win.
+        XCTAssertEqual(SyncMergeEngine.mergePlaylist(local: macCopy, remote: synced).liveTrackIDs, [c, a, d])
+        XCTAssertEqual(SyncMergeEngine.mergePlaylist(local: synced, remote: macCopy).liveTrackIDs, [c, a, d])
+    }
+
     // MARK: - 3. Resumable `.skpart` File Writer, Corruption Rejection & Graceful `storageFull`
 
     private static func makeTestData(byteCount: Int, multiplier: Int, addend: Int = 0) -> Data {

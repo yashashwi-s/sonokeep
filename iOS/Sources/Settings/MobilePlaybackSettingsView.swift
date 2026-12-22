@@ -777,7 +777,7 @@ private struct PlaybackHearingDoseSection: View {
     }
 
     private func formattedMinutes(_ seconds: Double) -> String {
-        let mins = Int((seconds / 60.0).rounded())
+        let mins = Int(clamped: (seconds / 60.0).rounded())
         if mins >= 60 {
             return "\(mins / 60)h \(mins % 60)m"
         }

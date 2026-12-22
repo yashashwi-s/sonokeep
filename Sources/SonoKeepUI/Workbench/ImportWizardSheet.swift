@@ -1293,6 +1293,12 @@ public struct ImportWizardSheet: View {
         }
     }
 
+    /// Every library row to match an import against. `allTracks` is empty in a large library, which would make
+    /// every imported track look new.
+    static func tracksToMatch(in appState: AppState) async throws -> [Track] {
+        try await appState.database.fetchAllTracks()
+    }
+
     private func executeDryRun() async {
         guard let url = state.primaryFileURL else { return }
         isRunningDryRun = true
@@ -1301,13 +1307,13 @@ public struct ImportWizardSheet: View {
 
         let source = state.source
         let aux = state.auxiliaryFileURLs
-        let existingTracks = appState.allTracks
         let existingManual = appState.manualPlaylists
         let existingSmart = appState.smartPlaylists
         let existingFolders = appState.playlistFolders
         let opts = state.effectiveIncrementalOptions
 
         do {
+            let existingTracks = try await Self.tracksToMatch(in: appState)
             let summary = try await Task.detached(priority: .userInitiated) {
                 try ImportWizardEngine.runDryRun(
                     source: source,
@@ -1333,13 +1339,13 @@ public struct ImportWizardSheet: View {
         applyCompletedMessage = nil
         defer { isApplyingImport = false }
 
-        let existingTracks = appState.allTracks
         let existingManual = appState.manualPlaylists
         let existingSmart = appState.smartPlaylists
         let existingFolders = appState.playlistFolders
         let options = state.effectiveIncrementalOptions
 
         do {
+            let existingTracks = try await Self.tracksToMatch(in: appState)
             if state.source == .appleMusic {
                 let applyRes = try await Task.detached(priority: .userInitiated) {
                     try AppleMusicIncrementalImporter.reimportChanges(

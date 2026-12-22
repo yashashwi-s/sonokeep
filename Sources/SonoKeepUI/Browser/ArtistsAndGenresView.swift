@@ -172,7 +172,7 @@ public struct ArtistsView: View {
                                 }
                             )) { rowIdx, entry in
                                 let isSelected = activeEntry?.name == entry.name
-                                let useCustomSelection = !(palette.preset == .studio && palette.accentColor == .system)
+                                let useCustomSelection = !(palette.resolved == nil && palette.preset == .studio && palette.accentColor == .system)
                                 HStack(spacing: 8) {
                                     CachedArtworkView(
                                         hash: entry.artworkHash,
@@ -471,7 +471,7 @@ public struct ArtistsView: View {
 
     private var filteredArtistAlbums: [AlbumSummary] {
         guard selectedReleaseFilter != .all else { return activeArtistAlbums }
-        let tracksByIDLocal = Dictionary(uniqueKeysWithValues: activeArtistTracks.map { ($0.id, $0) })
+        let tracksByIDLocal = Dictionary(activeArtistTracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return activeArtistAlbums.filter { album in
             let releaseTypes = album.trackIDs.compactMap { tracksByIDLocal[$0]?.albumReleaseType }
             let primary = releaseTypes.first ?? .album
@@ -669,7 +669,8 @@ public struct ArtistsView: View {
         let tracks = appState.displayedTracks
         let albumArtistsOnly = useAlbumArtistsOnly
 
-        if tracks.count <= 4_000 {
+        // Only the first build may hold up the window. Later ones follow every rating, play and skip.
+        if tracks.count <= 4_000, !hasLoadedOnce {
             let (entries, map) = Self.buildArtistIndex(tracks: tracks, useAlbumArtistsOnly: albumArtistsOnly)
             self.allEntries = entries
             self.tracksByArtist = map
@@ -680,8 +681,8 @@ public struct ArtistsView: View {
 
         indexTask = Task.detached(priority: .userInitiated) {
             let (entries, map) = Self.buildArtistIndex(tracks: tracks, useAlbumArtistsOnly: albumArtistsOnly)
-            guard !Task.isCancelled else { return }
             await MainActor.run {
+                guard !Task.isCancelled else { return }
                 self.allEntries = entries
                 self.tracksByArtist = map
                 self.hasLoadedOnce = true
@@ -796,8 +797,11 @@ public struct ArtistsView: View {
         } else {
             resolved = filteredEntries.first
         }
+        let previousArtistName = activeEntry?.name
         activeEntry = resolved
-        selectedReleaseFilter = .all
+        if resolved?.name != previousArtistName {
+            selectedReleaseFilter = .all
+        }
         if let resolved {
             let tracks = tracksByArtist[resolved.name] ?? []
             activeArtistTracks = tracks
@@ -1029,7 +1033,7 @@ public struct GenresView: View {
                         }
                     )) { entry in
                         let isSelected = activeEntry?.name == entry.name
-                        let useCustomSelection = !(palette.preset == .studio && palette.accentColor == .system)
+                        let useCustomSelection = !(palette.resolved == nil && palette.preset == .studio && palette.accentColor == .system)
                         HStack(spacing: 8) {
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(entry.name)
@@ -1263,7 +1267,7 @@ public struct GenresView: View {
         indexTask = nil
 
         let tracks = appState.displayedTracks
-        if tracks.count <= 4_000 {
+        if tracks.count <= 4_000, !hasLoadedOnce {
             let (entries, map) = Self.buildGenreIndex(tracks: tracks)
             self.allEntries = entries
             self.tracksByGenre = map
@@ -1274,8 +1278,8 @@ public struct GenresView: View {
 
         indexTask = Task.detached(priority: .userInitiated) {
             let (entries, map) = Self.buildGenreIndex(tracks: tracks)
-            guard !Task.isCancelled else { return }
             await MainActor.run {
+                guard !Task.isCancelled else { return }
                 self.allEntries = entries
                 self.tracksByGenre = map
                 self.hasLoadedOnce = true
@@ -1450,14 +1454,19 @@ private struct MiniAlbumStripView: View {
                             pendingFilterTapTask = nil
                             onPlayAlbum(album)
                         } else {
-                            let targetID = isSelected ? nil : album.id
                             pendingFilterTapTask?.cancel()
+                            pendingFilterTapTask = nil
+                            guard isSelected else {
+                                selectedAlbumID = album.id
+                                return
+                            }
+                            // Clearing the filter waits, so double-clicking the selected album plays it and keeps it selected.
                             let delayNs = UInt64(min(0.20, max(0.14, NSEvent.doubleClickInterval * 0.42)) * 1_000_000_000)
                             pendingFilterTapTask = Task { @MainActor in
                                 try? await Task.sleep(nanoseconds: delayNs)
                                 guard !Task.isCancelled else { return }
                                 pendingFilterTapTask = nil
-                                selectedAlbumID = targetID
+                                selectedAlbumID = nil
                             }
                         }
                     } label: {

@@ -206,8 +206,8 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
             return
         }
         let sr = max(1.0, primaryDecoder.format.sampleRate)
-        let rawStart = max(0, Int64((max(0.0, aSec) * sr).rounded()))
-        var rawEnd = max(rawStart + 1, Int64((max(0.0, bSec) * sr).rounded()))
+        let rawStart = min(.max - 1, Int64(clamped: (max(0.0, aSec) * sr).rounded()))
+        var rawEnd = max(rawStart + 1, Int64(clamped: (max(0.0, bSec) * sr).rounded()))
         if primaryDecoder.format.totalFrames > 0 {
             rawEnd = min(rawEnd, primaryDecoder.format.totalFrames)
         }
@@ -403,7 +403,7 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                       let plan = nextTransitionPlan,
                       plan.trimOutgoingTrailingSeconds > 0.05,
                       primaryDecoder.format.totalFrames > 0 else { return 0 }
-                let raw = Int64((plan.trimOutgoingTrailingSeconds * max(1.0, primaryDecoder.format.sampleRate)).rounded())
+                let raw = Int64(clamped: (plan.trimOutgoingTrailingSeconds * max(1.0, primaryDecoder.format.sampleRate)).rounded())
                 return min(raw, max(0, primaryDecoder.format.totalFrames - 1))
             }()
             let effectivePrimaryTotalFrames = max(0, primaryDecoder.format.totalFrames - trimOutFrames)
@@ -430,7 +430,7 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                     let effectiveXfadeSec = min(crossfadeDurationSeconds, trackDurationSec * 0.45)
                     if effectiveXfadeSec > 0.05 && remainingSec <= effectiveXfadeSec && remainingSec > 0.01 {
                         crossfadeActive = true
-                        crossfadeFramesTotal = max(1, Int64((min(effectiveXfadeSec, remainingSec) * outputSampleRate).rounded()))
+                        crossfadeFramesTotal = max(1, Int64(clamped: (min(effectiveXfadeSec, remainingSec) * outputSampleRate).rounded()))
                         crossfadeFramesElapsed = 0
                     }
                 }
@@ -689,7 +689,7 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
         let sourceSR = primaryDecoder.format.sampleRate
         guard totalSourceFrames > 0, sourceSR > 0 else { return }
 
-        let totalOutFrames = Int64((Double(totalSourceFrames) / sourceSR * outputSampleRate).rounded())
+        let totalOutFrames = Int64(clamped: (Double(totalSourceFrames) / sourceSR * outputSampleRate).rounded())
         let fadeFrames = max(1, Int64((endOfTrackFadeOutSeconds * outputSampleRate).rounded()))
         let fadeStartFrame = max(0, totalOutFrames - fadeFrames)
         let blockStartFrame = primaryOutputFramesProduced
@@ -864,7 +864,7 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
     }
 
     func beginSleepFade(durationSeconds: Double) {
-        let frames = max(1, Int64((max(0.2, durationSeconds) * outputSampleRate).rounded()))
+        let frames = max(1, Int64(clamped: (max(0.2, durationSeconds) * outputSampleRate).rounded()))
         sleepFadeTotalFrames.store(UInt64(frames), ordering: .releasing)
         sleepFadeRequested.store(true, ordering: .releasing)
     }
@@ -1394,10 +1394,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     public var pauseFadeMilliseconds: Double = 12.0 {
         didSet {
             let clamped = pauseFadeMilliseconds.isFinite ? max(12.0, min(500.0, pauseFadeMilliseconds)) : 12.0
-            if clamped != pauseFadeMilliseconds {
-                pauseFadeMilliseconds = clamped
-                return
-            }
+            // Setting a property inside its own observer does not run the observer again, so carry on and apply it.
+            if clamped != pauseFadeMilliseconds { pauseFadeMilliseconds = clamped }
             desiredPauseFadeMsBits.store(clamped.bitPattern, ordering: .releasing)
             renderContext?.setPauseFadeMilliseconds(clamped)
         }
@@ -1415,10 +1413,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     public var fineDigitalTrimDb: Double = 0.0 {
         didSet {
             let clamped = fineDigitalTrimDb.isFinite ? max(-24.0, min(0.0, fineDigitalTrimDb)) : 0.0
-            if clamped != fineDigitalTrimDb {
-                fineDigitalTrimDb = clamped
-                return
-            }
+            // Setting a property inside its own observer does not run the observer again, so carry on and apply it.
+            if clamped != fineDigitalTrimDb { fineDigitalTrimDb = clamped }
             let linear: Float = abs(clamped) < 0.005 ? 1.0 : Float(pow(10.0, clamped / 20.0))
             desiredFineTrimLinearGainBits.store(UInt64(linear.bitPattern), ordering: .releasing)
             renderContext?.setFineDigitalTrimLinearGain(linear)
@@ -2087,15 +2083,15 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         nightContourDSP.configure(nightContourSettings)
         crossfeedDSP.sampleRate = targetOutputRate
         convolutionEngine.updateSampleRate(targetOutputRate)
-        ctx.setAlgorithmicDelayFrames(Int((convolutionEngine.latencyMilliseconds * targetOutputRate / 1000.0).rounded()))
+        ctx.setAlgorithmicDelayFrames(Int(clamped: (convolutionEngine.latencyMilliseconds * targetOutputRate / 1000.0).rounded()))
         benchProbe.reset(track: track.id, generation: gen)
 
         let isDSD = (track.format == .dsf || track.format == .dff)
         let dsdLabel = isDSD ? Self.dsdRateLabel(for: track) : nil
         currentFormatSnapshot = MobileEngineFormatSnapshot(
             codecName: opened.format.codecName.isEmpty ? track.format.displayName : opened.format.codecName,
-            bitDepth: isDSD ? 1 : (opened.format.bitDepth > 0 ? opened.format.bitDepth : track.bitDepth),
-            sampleRateHz: isDSD ? (track.sampleRate > 0 ? track.sampleRate : 2_822_400) : Int(opened.format.sampleRate.rounded()),
+            bitDepth: Self.sourceBitDepth(of: track, decoded: opened.format.bitDepth),
+            sampleRateHz: isDSD ? (track.sampleRate > 0 ? track.sampleRate : 2_822_400) : Int(clamped: opened.format.sampleRate.rounded()),
             channels: opened.format.channels,
             outputSampleRateHz: targetOutputRate,
             audioSessionSampleRateHz: audioSessionReportedSampleRateHz,
@@ -2160,7 +2156,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         // thread stops waking 100x/sec while paused and locked.
         let pauseDelayMs = max(35.0, pauseFadeMilliseconds + 25.0)
         pendingEnginePauseTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64((pauseDelayMs * 1_000_000.0).rounded()))
+            try? await Task.sleep(nanoseconds: UInt64(clamped: (pauseDelayMs * 1_000_000.0).rounded()))
             guard !Task.isCancelled, let self, self.status != .playing else { return }
             if self.privatePCMSource.isActive {
                 self.isPrivateOnlyEngineRunning = true
@@ -2492,7 +2488,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                     computedPlan = plan
                     if plan.trimIncomingLeadingSeconds > 0.05,
                        (nextDec.format.durationSeconds <= 0 || plan.trimIncomingLeadingSeconds + 2.0 < nextDec.format.durationSeconds) {
-                        let targetFrame = max(0, Int64((plan.trimIncomingLeadingSeconds * max(1.0, nextDec.format.sampleRate)).rounded()))
+                        let targetFrame = max(0, Int64(clamped: (plan.trimIncomingLeadingSeconds * max(1.0, nextDec.format.sampleRate)).rounded()))
                         if (try? nextDec.seek(toFrame: targetFrame)) != nil {
                             nextStartFrame = targetFrame
                         }
@@ -2570,7 +2566,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     private func syncAlgorithmicDelayFrames() {
         let active = convolutionEngine.isAudioThreadActive || convolutionEngine.currentSettings.isEffectivelyActive
         let delayMs = active ? convolutionEngine.latencyMilliseconds : 0.0
-        renderContext?.setAlgorithmicDelayFrames(Int((delayMs * configuredOutputSampleRate / 1000.0).rounded()))
+        renderContext?.setAlgorithmicDelayFrames(Int(clamped: (delayMs * configuredOutputSampleRate / 1000.0).rounded()))
     }
 
     /// Updates playback speed (`0.5x...2.0x`) and pitch-preservation mode (WSOLA vs varispeed).
@@ -2828,6 +2824,13 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             return 88_200.0
         }
         return track.sampleRate >= 8_000 ? Double(track.sampleRate) : 48_000.0
+    }
+
+    /// The decoder's own word size is not the file's: MP3 and AAC store no bit depth, so theirs is 0.
+    private nonisolated static func sourceBitDepth(of track: Track, decoded: Int) -> Int {
+        if track.format.isDSD { return 1 }
+        guard let stored = track.storedBitDepth else { return 0 }
+        return decoded > 0 ? decoded : stored
     }
 
     private nonisolated static func dsdRateLabel(for track: Track) -> String {
@@ -3109,12 +3112,10 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                                 codecName: transition.nextFormat.codecName.isEmpty
                                     ? transition.nextTrack.format.displayName
                                     : transition.nextFormat.codecName,
-                                bitDepth: isDSD ? 1 : (transition.nextFormat.bitDepth > 0
-                                    ? transition.nextFormat.bitDepth
-                                    : transition.nextTrack.bitDepth),
+                                bitDepth: Self.sourceBitDepth(of: transition.nextTrack, decoded: transition.nextFormat.bitDepth),
                                 sampleRateHz: isDSD
                                     ? (transition.nextTrack.sampleRate > 0 ? transition.nextTrack.sampleRate : 2_822_400)
-                                    : Int(transition.nextFormat.sampleRate.rounded()),
+                                    : Int(clamped: transition.nextFormat.sampleRate.rounded()),
                                 channels: transition.nextFormat.channels,
                                 outputSampleRateHz: outRate,
                                 audioSessionSampleRateHz: outRate,

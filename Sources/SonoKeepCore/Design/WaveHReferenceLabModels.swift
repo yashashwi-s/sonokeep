@@ -269,7 +269,7 @@ public struct CassetteDeckGeometry: Sendable, Hashable {
 
     /// `mm:ss`, or `h:mm:ss` from one hour. Negative and non-finite values show `00:00`.
     public static func formatCounter(_ seconds: Double) -> String {
-        let total = seconds.isFinite ? max(0, Int(seconds.rounded(.down))) : 0
+        let total = seconds.isFinite ? max(0, Int(clamped: seconds.rounded(.down))) : 0
         let h = total / 3600, m = (total % 3600) / 60, s = total % 60
         if h > 0 { return String(format: "%d:%02d:%02d", h, m, s) }
         return String(format: "%02d:%02d", m, s)

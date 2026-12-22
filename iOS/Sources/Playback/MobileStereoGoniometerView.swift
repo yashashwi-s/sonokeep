@@ -680,7 +680,7 @@ public struct MobileWaterfallSpectrogramPanel: View {
         )
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Waterfall Spectrogram")
-        .accessibilityValue("\(resolved.displayName), 28 hertz to \(Int(SpectrogramFrequencyAxis.maxFrequencyHz(for: sampleRate).rounded())) hertz, \(history.count) frames")
+        .accessibilityValue("\(resolved.displayName), 28 hertz to \(Int(clamped: SpectrogramFrequencyAxis.maxFrequencyHz(for: sampleRate).rounded())) hertz, \(history.count) frames")
         .accessibilityAddTraits(.updatesFrequently)
     }
 }

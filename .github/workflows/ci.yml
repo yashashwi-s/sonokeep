@@ -17,7 +17,9 @@ jobs:
   macos-15-x86_64-test:
     name: macOS 15 Intel (x86_64) Test Matrix
     runs-on: macos-15-intel
-    timeout-minutes: 25
+    timeout-minutes: 75
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -43,7 +45,9 @@ jobs:
   macos-build-and-test:
     name: macOS 15 Apple Silicon + Universal Build, Test & Bundle
     runs-on: macos-15
-    timeout-minutes: 25
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -77,6 +81,19 @@ jobs:
           plutil -lint dist/SonoKeep.app/Contents/Resources/PrivacyInfo.xcprivacy
           xmllint --noout dist/SonoKeep.app/Contents/Resources/SonoKeep.sdef
 
+      - name: Open the app on macOS 15 and check that it stays open
+        # A Mac with the newest system cannot show crashes that only older systems have.
+        run: |
+          dist/SonoKeep.app/Contents/MacOS/SonoKeep > launch.log 2>&1 &
+          pid=$!
+          sleep 25
+          if ! kill -0 "$pid" 2>/dev/null; then
+            echo "The app quit or crashed within 25 seconds on $(sw_vers -productVersion):"
+            tail -40 launch.log
+            exit 1
+          fi
+          kill "$pid"
+
   website-verify:
     name: Website SEO, Contrast & Hygiene Gate
     runs-on: ubuntu-latest
@@ -105,9 +122,9 @@ jobs:
         run: node verify.mjs
 
   ios-build-and-bench:
-    name: iOS Simulator Build, Sync Bench & Section 6 Gate
-    runs-on: macos-15
-    timeout-minutes: 30
+    name: iPhone & iPad Tests, Sync Bench & Section 6 Gate
+    runs-on: macos-26
+    timeout-minutes: 90
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -130,8 +147,42 @@ jobs:
             -project iOS/SonoKeepMobile.xcodeproj \
             -scheme SonoKeepMobile \
             -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath .build/ios-derived \
             CODE_SIGNING_ALLOWED=NO \
             build-for-testing
 
+      - name: Run every iPhone and iPad test
+        run: |
+          status=0
+          for device in "iPhone 17" "iPad Air 11-inch"; do
+            udid=$(xcrun simctl list devices available | grep -F "$device" | tail -1 | grep -oE '[0-9A-F-]{36}')
+            echo "==> $device ($udid)"
+            xcodebuild \
+              -project iOS/SonoKeepMobile.xcodeproj \
+              -scheme SonoKeepMobile \
+              -destination "platform=iOS Simulator,id=$udid" \
+              -derivedDataPath .build/ios-derived \
+              -parallel-testing-enabled NO \
+              -only-testing:SonoKeepMobileTests \
+              -skip-testing:SonoKeepMobileTests/PerformanceBudgetTests \
+              CODE_SIGNING_ALLOWED=NO \
+              test-without-building > "tests-${device// /-}.log" 2>&1 || status=1
+            grep -E "error: -\[|Fatal error|Executed [0-9]+ tests|crash" "tests-${device// /-}.log" | sort -u | head -80
+            xcrun simctl shutdown "$udid" || true
+          done
+          exit $status
+
+      - name: Keep the test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iphone-ipad-test-logs
+          path: tests-*.log
+          retention-days: 7
+          if-no-files-found: ignore
+
       - name: Run Sync, Fault-Injection, Throughput & Section 6 Performance Budget Gate (>10% slip fails CI)
+        if: always()
+        env:
+          DERIVED_DATA: .build/ios-derived
         run: ./scripts/ci-ios-bench.sh

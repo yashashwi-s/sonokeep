@@ -86,7 +86,7 @@ public enum AudioFingerprinter {
 
                     let totalBits = overlap * 32
                     let targetFloor = max(bestScore, minThreshold)
-                    let minNeededBits = targetFloor > 0.0 ? Int(floor(targetFloor * Double(totalBits))) : 0
+                    let minNeededBits = targetFloor > 0.0 ? Int(clamped: floor(targetFloor * Double(totalBits))) : 0
 
                     var matchingBits = 0
                     let maxAllowedMismatches = totalBits - minNeededBits
@@ -144,7 +144,7 @@ public enum AudioFingerprinter {
         let ratio = pow(maxFreq / minFreq, 1.0 / Double(bandCount))
         for b in 0...bandCount {
             let freq = minFreq * pow(ratio, Double(b))
-            let bin = Int((freq / sampleRate * Double(fftSize)).rounded())
+            let bin = Int(clamped: (freq / sampleRate * Double(fftSize)).rounded())
             binEdges[b] = max(1, min(halfN - 1, bin))
         }
         // Guarantee strictly non-decreasing edges with at least 1 bin per band
@@ -401,7 +401,7 @@ public enum AudioFingerprinter {
         guard let ffmpeg = ExternalToolLocator.ffmpegURL else {
             throw SonoKeepError.unsupportedFormat("Cannot decode \(url.lastPathComponent): ExtAudioFile failed and ffmpeg not found")
         }
-        let srInt = Int(targetSampleRate.rounded())
+        let srInt = Int(clamped: targetSampleRate.rounded())
         let res = try ExternalToolLocator.runProcess(
             executable: ffmpeg,
             arguments: [

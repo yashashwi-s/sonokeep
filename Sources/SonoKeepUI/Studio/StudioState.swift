@@ -814,6 +814,11 @@ extension AppState {
     }
 
     public func setVolume(_ value: Float) {
+        // DSD goes to the DAC untouched. A change here would do nothing now and surprise the listener on the next track.
+        guard !(primaryState ?? self).playbackEngine.isDoPActive else {
+            showToast(AppVolumeFormatter.dsdVolumeLockedLabel)
+            return
+        }
         volume = min(1.0, max(0.0, value))
     }
 

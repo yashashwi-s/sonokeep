@@ -201,7 +201,7 @@ struct TheaterModeView: View {
         case .hifiConsole:
             HStack(spacing: 32) {
                 VStack(alignment: .leading, spacing: 18) {
-                    HStack(spacing: 16) { cover(76); credits }
+                    HStack(spacing: 16) { cover(76); credits(alignment: .leading) }
                     TheaterMeters(visible: visible, capturedFrame: capturedFrame)
                 }.frame(maxWidth: .infinity)
                 VStack(alignment: .leading, spacing: 10) {
@@ -458,8 +458,8 @@ struct TheaterModeView: View {
             let rate = SonoKeepFormatters.sampleRate(track.sampleRate, isDSD: true)
             if !rate.isEmpty { parts.append(rate) }
         } else {
-            if track.bitDepth > 0 {
-                parts.append("\(track.bitDepth)-bit")
+            if let bitDepth = track.storedBitDepth {
+                parts.append("\(bitDepth)-bit")
             }
             if track.sampleRate > 0 {
                 let khz = Double(track.sampleRate) / 1000.0
@@ -525,8 +525,10 @@ struct TheaterModeView: View {
         }
     }
 
-    private var credits: some View {
-        VStack(spacing: 4) {
+    private var credits: some View { credits(alignment: .center) }
+
+    private func credits(alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: 4) {
             Text(track?.displayTitle ?? "Not Playing").font(.system(size: 28, weight: .bold))
             Text(track?.artistDisplay ?? "SonoKeep").font(.title3.weight(.medium)).foregroundStyle(p.playerAccent)
             if let album = track?.album { Text(album).font(.body).foregroundStyle(p.secondaryInk) }

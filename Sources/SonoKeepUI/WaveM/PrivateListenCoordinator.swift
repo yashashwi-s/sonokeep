@@ -14,7 +14,8 @@ final class PrivateListenCoordinator {
 
     func acquire(_ state: AppState, owner: UUID, onEnd: @escaping () -> Void = {}) async throws -> UUID {
         let engine = state.playbackEngine
-        guard !state.isSwitchingLibrary, !engine.isProtectedOutputBypassingDSP,
+        if engine.isProtectedOutputBypassingDSP { throw MusicWorkspaceError.protectedOutput }
+        guard !state.isSwitchingLibrary,
               !engine.isPrivateABXAuditionActive, !state.isABXBlindSessionActive,
               !state.editionCompareState.isAuditioning, token == nil else {
             throw MusicWorkspaceError.busy

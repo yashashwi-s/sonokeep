@@ -206,10 +206,13 @@ final class WaveMFoundationTests: XCTestCase {
             provenance: .measured,
             dynamicRangeDR: 12.0
         )
-        let otherRows = (1...9).map { i in
-            MapRow(
+        let otherRows = (1...9).map { (i: Int) -> MapRow in
+            let timbreBase: Float = 0.1 + Float(i) * 0.05
+            let brightness: Float = Float(i) * 0.08 + 0.1
+            let energy: Float = Float(10 - i) * 0.08 + 0.1
+            return MapRow(
                 trackID: deterministicUUID(UInt32(50 + i)),
-                vector: makeVector(timbreBase: 0.1 + Float(i) * 0.05, brightness: Float(i) * 0.08 + 0.1, energy: Float(10 - i) * 0.08 + 0.1, seed: i),
+                vector: makeVector(timbreBase: timbreBase, brightness: brightness, energy: energy, seed: i),
                 provenance: i <= 5 ? .measured : .provisional,
                 // Only 1 of 10 rows has DR (<20%), so DR column must be dropped cleanly without NaN.
                 dynamicRangeDR: nil

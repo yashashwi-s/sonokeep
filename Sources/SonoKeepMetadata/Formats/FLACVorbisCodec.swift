@@ -114,7 +114,7 @@ public enum VorbisCommentCodec {
             case "LABEL", "ORGANIZATION", "PUBLISHER":
                 if !trimmed.isEmpty { track.recordLabel = trimmed }
             case "BPM", "TEMPO":
-                if let d = Double(trimmed) { track.bpm = Int(d.rounded()) }
+                if let d = Double(trimmed) { track.bpm = Int(clamped: d.rounded()) }
             case "INITIALKEY", "KEY":
                 if !trimmed.isEmpty { track.musicalKey = trimmed }
             case "COMPILATION":
@@ -207,6 +207,18 @@ public enum VorbisCommentCodec {
         embedArtworksAsMetadataBlockPicture: Bool = false,
         vendor: String = defaultVendor
     ) -> Data {
+        let entries = commentEntries(
+            from: track,
+            artworks: embedArtworksAsMetadataBlockPicture ? artworks : []
+        )
+        return serialize(entries: entries.map { Data("\($0.0)=\($0.1)".utf8) }, vendor: vendor)
+    }
+
+    /// The comments this app writes for `track`, in order.
+    private static func commentEntries(
+        from track: Track,
+        artworks: [EmbeddedArtwork]
+    ) -> [(String, String)] {
         var entries: [(String, String)] = []
 
         func add(_ key: String, _ value: String?) {
@@ -298,25 +310,231 @@ public enum VorbisCommentCodec {
             }
         }
 
-        if embedArtworksAsMetadataBlockPicture {
-            for art in artworks where !art.data.isEmpty {
-                let picData = buildFLACPictureBlock(art)
-                entries.append(("METADATA_BLOCK_PICTURE", picData.base64EncodedString()))
-            }
+        for art in artworks where !art.data.isEmpty {
+            let picData = buildFLACPictureBlock(art)
+            entries.append(("METADATA_BLOCK_PICTURE", picData.base64EncodedString()))
         }
+        return entries
+    }
 
+    private static func serialize(entries: [Data], vendor: String) -> Data {
         var out = Data()
         let vendorBytes = Data(vendor.utf8)
         out.append(BinaryEncode.uint32LE(UInt32(vendorBytes.count)))
         out.append(vendorBytes)
         out.append(BinaryEncode.uint32LE(UInt32(entries.count)))
-
-        for (k, v) in entries {
-            let line = Data("\(k)=\(v)".utf8)
+        for line in entries {
             out.append(BinaryEncode.uint32LE(UInt32(line.count)))
             out.append(line)
         }
         return out
+    }
+
+    // MARK: - Updating an Existing Comment Block
+
+    /// Splits a comment payload into its stored `KEY=value` lines plus any bytes after the last one.
+    private static func rawComments(in data: Data) -> (lines: [Data], trailing: Data)? {
+        var reader = BinaryReader(data: data)
+        guard let vendorLen = try? Int(reader.readUInt32LE()), vendorLen <= reader.remaining,
+              (try? reader.skip(vendorLen)) != nil,
+              let count = try? Int(reader.readUInt32LE()), count < 100_000 else {
+            return nil
+        }
+        var lines: [Data] = []
+        for _ in 0..<count {
+            guard let length = try? Int(reader.readUInt32LE()), length <= reader.remaining,
+                  let line = try? reader.readBytes(length) else {
+                return (lines, Data())
+            }
+            lines.append(line)
+        }
+        return (lines, (try? reader.readBytes(reader.remaining)) ?? Data())
+    }
+
+    private static func splitComment(_ line: Data) -> (key: String, value: String)? {
+        let entry = String(decoding: line, as: UTF8.self)
+        guard let eqIdx = entry.firstIndex(of: "=") else { return nil }
+        return (String(entry[..<eqIdx]), String(entry[entry.index(after: eqIdx)...]))
+    }
+
+    /// Names the Track field a comment key belongs to. Keys that share a field share a name.
+    private static func fieldGroup(forKey rawKey: String) -> String {
+        let key = rawKey.uppercased()
+        switch key {
+        case "ALBUM ARTIST": return "ALBUMARTIST"
+        case "ENSEMBLE": return "ORCHESTRA"
+        case "MOVEMENTNAME": return "MOVEMENT"
+        case "TOTALTRACKS": return "TRACKTOTAL"
+        case "TOTALDISCS": return "DISCTOTAL"
+        case "YEAR": return "DATE"
+        case "ORIGINALDATE": return "ORIGINALYEAR"
+        case "DESCRIPTION": return "COMMENT"
+        case "CONTENTGROUP": return "GROUPING"
+        case "UPC": return "BARCODE"
+        case "ORGANIZATION", "PUBLISHER": return "LABEL"
+        case "TEMPO": return "BPM"
+        case "KEY": return "INITIALKEY"
+        case "UNSYNCEDLYRICS": return "LYRICS"
+        case "R128_TRACK_GAIN": return "REPLAYGAIN_TRACK_GAIN"
+        case "R128_ALBUM_GAIN": return "REPLAYGAIN_ALBUM_GAIN"
+        case "MUSICBRAINZ_RECORDINGID": return "MUSICBRAINZ_TRACKID"
+        case "FMPS_RATING": return "RATING"
+        case "PLAY_COUNT", "FMPS_PLAYCOUNT": return "PLAYCOUNT"
+        case "TITLE", "ARTIST", "ALBUM", "ALBUMARTIST", "GENRE", "COMPOSER", "CONDUCTOR", "PERFORMER",
+             "ORCHESTRA", "WORK", "MOVEMENT", "MOVEMENTNUMBER", "MOVEMENTTOTAL",
+             "TRACKNUMBER", "TRACKTOTAL", "DISCNUMBER", "DISCTOTAL", "DATE", "ORIGINALYEAR",
+             "COMMENT", "GROUPING", "COPYRIGHT", "ISRC", "BARCODE", "CATALOGNUMBER", "LABEL", "BPM",
+             "INITIALKEY", "COMPILATION", "GAPLESS", "TITLESORT", "ARTISTSORT", "ALBUMSORT",
+             "ALBUMARTISTSORT", "COMPOSERSORT", "MOOD", "STYLE", "LYRICS", "SYNCEDLYRICS",
+             "REPLAYGAIN_TRACK_GAIN", "REPLAYGAIN_TRACK_PEAK", "REPLAYGAIN_ALBUM_GAIN", "REPLAYGAIN_ALBUM_PEAK",
+             "MUSICBRAINZ_RELEASETRACKID", "MUSICBRAINZ_TRACKID", "MUSICBRAINZ_ALBUMID", "MUSICBRAINZ_ARTISTID",
+             "DISCOGS_RELEASE_ID", "RATING", "PLAYCOUNT", "SKIPCOUNT", "LOVED", "METADATA_BLOCK_PICTURE":
+            return key
+        default:
+            return "CUSTOM:" + rawKey
+        }
+    }
+
+    /// Updates stored comment payloads with `track`, leaving every comment the edit did not change as it was.
+    /// Pictures are handled here only when `embedArtworksAsMetadataBlockPicture` is true (Ogg/Opus).
+    internal static func update(
+        existing payloads: [Data],
+        track: Track,
+        artworks: [EmbeddedArtwork] = [],
+        embedArtworksAsMetadataBlockPicture: Bool = false,
+        vendor: String = defaultVendor
+    ) -> Data {
+        let lines = payloads.flatMap { rawComments(in: $0)?.lines ?? [] }
+
+        var beforeTrack = Track(filePath: "")
+        var ignoredArtworks: [EmbeddedArtwork] = []
+        for payload in payloads {
+            try? parse(data: payload, into: &beforeTrack, artworks: &ignoredArtworks)
+        }
+
+        var original: [TagEntry] = []
+        var keyInUse: [String: String] = [:]
+        var usedIndex: [String: Int] = [:]
+        var storedKeys = Set<String>()
+        var pictures: [(art: EmbeddedArtwork, line: Data)] = []
+
+        // "3/12" stores number and total in one comment, so the two then change together.
+        var totalsStoredWithNumber: [String: String] = [:]
+        for case let (rawKey, value)? in lines.map({ splitComment($0) }) where value.contains("/") {
+            switch rawKey.uppercased() {
+            case "TRACKNUMBER": totalsStoredWithNumber["TRACKTOTAL"] = "TRACKNUMBER"
+            case "DISCNUMBER": totalsStoredWithNumber["DISCTOTAL"] = "DISCNUMBER"
+            case "MOVEMENTNUMBER": totalsStoredWithNumber["MOVEMENTTOTAL"] = "MOVEMENTNUMBER"
+            default: break
+            }
+        }
+        func group(forKey rawKey: String) -> String {
+            let name = fieldGroup(forKey: rawKey)
+            return totalsStoredWithNumber[name] ?? name
+        }
+
+        for line in lines {
+            guard let (rawKey, value) = splitComment(line) else {
+                original.append(TagEntry(group: nil, bytes: line))
+                continue
+            }
+            let name = group(forKey: rawKey)
+            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            var isKept = false
+            switch name {
+            case "METADATA_BLOCK_PICTURE":
+                if let bytes = Data(base64Encoded: trimmed, options: .ignoreUnknownCharacters),
+                   let art = try? parseFLACPictureBlock(bytes) {
+                    pictures.append((art, line))
+                } else {
+                    isKept = true
+                }
+            case "TRACKNUMBER":
+                // Vinyl-style "A1" has no number to show, so no edit can have changed it.
+                isKept = track.trackNumber == nil && TagParseHelpers.isUnreadableNumber(value)
+            case "DISCNUMBER":
+                isKept = track.discNumber == nil && TagParseHelpers.isUnreadableNumber(value)
+            default:
+                break
+            }
+            if isKept {
+                original.append(TagEntry(group: nil, bytes: line))
+                continue
+            }
+            storedKeys.insert(rawKey.uppercased())
+            if usedIndex[name] == nil || !trimmed.isEmpty {
+                usedIndex[name] = original.count
+                keyInUse[name] = rawKey
+            }
+            original.append(TagEntry(group: name, bytes: line))
+        }
+
+        // COMMENT/DESCRIPTION and LABEL/ORGANIZATION/PUBLISHER hold different things in many files.
+        // Only the one shown in the app takes the new value.
+        for name in ["COMMENT", "LABEL"] {
+            for index in original.indices where original[index].group == name && index != usedIndex[name] {
+                original[index].isSecondary = true
+            }
+        }
+
+        func entries(for source: Track) -> [TagEntry] {
+            commentEntries(from: source, artworks: []).flatMap { (key, value) -> [TagEntry] in
+                let name = group(forKey: key)
+                switch name {
+                case "COMMENT", "LABEL":
+                    return [TagEntry(group: name, bytes: Data("\(keyInUse[name] ?? key)=\(value)".utf8))]
+                case "REPLAYGAIN_TRACK_GAIN", "REPLAYGAIN_ALBUM_GAIN":
+                    let isAlbum = name == "REPLAYGAIN_ALBUM_GAIN"
+                    let r128Key = isAlbum ? "R128_ALBUM_GAIN" : "R128_TRACK_GAIN"
+                    guard storedKeys.contains(r128Key),
+                          let gain = isAlbum ? source.replayGainAlbumDb : source.replayGainTrackDb else {
+                        return [TagEntry(group: name, bytes: Data("\(key)=\(value)".utf8))]
+                    }
+                    let q78 = Int(max(-32768, min(32767, ((gain - 5.0) * 256.0).rounded())))
+                    var result = [TagEntry(group: name, bytes: Data("\(r128Key)=\(q78)".utf8))]
+                    if storedKeys.contains(key) {
+                        result.append(TagEntry(group: name, bytes: Data("\(key)=\(value)".utf8)))
+                    }
+                    return result
+                default:
+                    return [TagEntry(group: name, bytes: Data("\(key)=\(value)".utf8))]
+                }
+            }
+        }
+
+        var before = entries(for: beforeTrack)
+        var after = entries(for: track)
+        if embedArtworksAsMetadataBlockPicture {
+            let name = "METADATA_BLOCK_PICTURE"
+            before += pictures.map { TagEntry(group: name, bytes: $0.line) }
+            after += artworks.compactMap { art -> TagEntry? in
+                if let kept = pictures.first(where: { $0.art == art }) {
+                    return TagEntry(group: name, bytes: kept.line)
+                }
+                guard !art.data.isEmpty else { return nil }
+                let encoded = buildFLACPictureBlock(art).base64EncodedString()
+                return TagEntry(group: name, bytes: Data("\(name)=\(encoded)".utf8))
+            }
+        }
+
+        return serialize(
+            entries: TagEntryMerge.merge(
+                original: original,
+                before: before,
+                after: after,
+                // FLAC stores pictures in their own blocks, so one found in a comment moves there.
+                rewritten: embedArtworksAsMetadataBlockPicture ? [] : ["METADATA_BLOCK_PICTURE"]
+            ),
+            vendor: vendor
+        )
+    }
+
+    /// Bytes after the last comment that a rewrite must keep (Opus sets the low bit of the first one, RFC 7845 5.2).
+    internal static func opusTrailingData(in payload: Data) -> Data {
+        guard let trailing = rawComments(in: payload)?.trailing, let first = trailing.first, first & 1 == 1 else {
+            return Data()
+        }
+        return trailing
     }
 
     // MARK: - FLAC PICTURE Block (Type 6)
@@ -352,8 +570,8 @@ public enum VorbisCommentCodec {
         let mime = artwork.mimeType.isEmpty ? info.mime : artwork.mimeType
         let mimeBytes = Data(mime.utf8)
         let descBytes = Data(artwork.description.utf8)
-        let w = UInt32(artwork.width > 0 ? artwork.width : info.width)
-        let h = UInt32(artwork.height > 0 ? artwork.height : info.height)
+        let w = UInt32(clamping: artwork.width > 0 ? artwork.width : info.width)
+        let h = UInt32(clamping: artwork.height > 0 ? artwork.height : info.height)
 
         var out = Data()
         out.append(BinaryEncode.uint32BE(UInt32(artwork.kind.id3PictureType)))
@@ -544,7 +762,7 @@ public enum FLACVorbisCodec {
             // Compute bitrate AFTER all metadata blocks so embedded cover art / padding never inflates audio bitrate.
             if track.durationSeconds > 0 {
                 let audioBytes = max(0, data.count - reader.offset)
-                track.bitrateKbps = Int((Double(audioBytes) * 8.0 / track.durationSeconds / 1000.0).rounded())
+                track.bitrateKbps = Int(clamped: (Double(audioBytes) * 8.0 / track.durationSeconds / 1000.0).rounded())
             }
             if !track.isCorrupt {
                 // Verify FLAC audio frame sync code (14 bits: 11111111 111110xx -> 0xFF 0xF8 or 0xFF 0xF9)
@@ -580,7 +798,7 @@ public enum FLACVorbisCodec {
     ) throws -> Data {
         let parsed = try parseFLACStructure(originalData)
         let newMetadata = try buildMetadataSection(
-            preservedBlocks: parsed.preservedBlocks,
+            existing: parsed,
             track: track,
             artworks: artworks,
             paddingBytes: defaultPaddingBytes,
@@ -610,13 +828,13 @@ public enum FLACVorbisCodec {
         let parsed = try parseFLACStructure(originalData)
         let vendor = parsed.existingVendor ?? VorbisCommentCodec.defaultVendor
         let fm = FileManager.default
-        let tmpURL = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).sk-tmp-\(UUID().uuidString).sktmp")
+        let tmpURL = SafeTagWriter.temporarySiblingURL(for: url)
         defer { try? fm.removeItem(at: tmpURL) }
 
         // Only eligible for padding-preserving write if file starts cleanly at offset 0 with "fLaC"
         let availableMetaBytes = parsed.audioStartOffset - 4
         let rawMetaWithoutPadding = try buildMetadataSection(
-            preservedBlocks: parsed.preservedBlocks,
+            existing: parsed,
             track: track,
             artworks: artworks,
             paddingBytes: nil,
@@ -634,7 +852,7 @@ public enum FLACVorbisCodec {
             } else {
                 // exactPadding >= 4 -> 4-byte block header + (exactPadding - 4) zero bytes
                 finalMeta = try buildMetadataSection(
-                    preservedBlocks: parsed.preservedBlocks,
+                    existing: parsed,
                     track: track,
                     artworks: artworks,
                     paddingBytes: exactPadding - 4,
@@ -677,6 +895,8 @@ public enum FLACVorbisCodec {
     private struct ParsedFLAC {
         let flacMagicOffset: Int
         let preservedBlocks: [MetadataBlock]
+        let commentPayloads: [Data]
+        let picturePayloads: [Data]
         let audioStartOffset: Int
         let existingVendor: String?
     }
@@ -703,6 +923,8 @@ public enum FLACVorbisCodec {
         }
 
         var preserved: [MetadataBlock] = []
+        var commentPayloads: [Data] = []
+        var picturePayloads: [Data] = []
         var existingVendor: String? = nil
         var isLast = false
         while !isLast && reader.remaining >= 4 {
@@ -714,7 +936,11 @@ public enum FLACVorbisCodec {
                 throw SonoKeepError.corruptFile("Truncated FLAC metadata block")
             }
             let payload = try reader.readBytes(blockLen)
+            if blockType == 6 {
+                picturePayloads.append(payload)
+            }
             if blockType == 4 {
+                commentPayloads.append(payload)
                 var vcReader = BinaryReader(data: payload)
                 if let vendorLen = try? Int(vcReader.readUInt32LE()),
                    vendorLen <= vcReader.remaining,
@@ -726,7 +952,7 @@ public enum FLACVorbisCodec {
                 }
             }
             // Keep STREAMINFO (0), APPLICATION (2), SEEKTABLE (3), CUESHEET (5).
-            // Drop PADDING (1), VORBIS_COMMENT (4), PICTURE (6) since we rebuild them.
+            // PADDING (1) is dropped; VORBIS_COMMENT (4) and PICTURE (6) are updated separately.
             if blockType != 1 && blockType != 4 && blockType != 6 {
                 preserved.append(MetadataBlock(type: blockType, payload: payload))
             }
@@ -739,18 +965,21 @@ public enum FLACVorbisCodec {
         return ParsedFLAC(
             flacMagicOffset: flacStart,
             preservedBlocks: preserved,
+            commentPayloads: commentPayloads,
+            picturePayloads: picturePayloads,
             audioStartOffset: reader.offset,
             existingVendor: existingVendor
         )
     }
 
     private static func buildMetadataSection(
-        preservedBlocks: [MetadataBlock],
+        existing: ParsedFLAC,
         track: Track,
         artworks: [EmbeddedArtwork],
         paddingBytes: Int?,
         vendor: String = VorbisCommentCodec.defaultVendor
     ) throws -> Data {
+        let preservedBlocks = existing.preservedBlocks
         var blocks: [MetadataBlock] = []
 
         // STREAMINFO MUST always be first
@@ -762,11 +991,10 @@ public enum FLACVorbisCodec {
             blocks.append(b)
         }
 
-        // Fresh VORBIS_COMMENT block (type 4), preserving existing encoder vendor string
-        let vcPayload = VorbisCommentCodec.build(
-            from: track,
-            artworks: [],
-            embedArtworksAsMetadataBlockPicture: false,
+        // VORBIS_COMMENT block (type 4), preserving the encoder vendor string and every unchanged comment
+        let vcPayload = VorbisCommentCodec.update(
+            existing: existing.commentPayloads,
+            track: track,
             vendor: vendor
         )
         guard vcPayload.count <= 0xFFFFFF else {
@@ -774,8 +1002,23 @@ public enum FLACVorbisCodec {
         }
         blocks.append(MetadataBlock(type: 4, payload: vcPayload))
 
-        // Fresh PICTURE blocks (type 6) — fail loudly instead of silently dropping or corrupting >16 MiB artwork
-        for art in artworks where !art.data.isEmpty {
+        // PICTURE blocks (type 6): pictures already in the file keep their stored bytes, and ones the app
+        // cannot read are left alone.
+        var storedPictures: [(art: EmbeddedArtwork, payload: Data)] = []
+        for payload in existing.picturePayloads {
+            if let art = try? VorbisCommentCodec.parseFLACPictureBlock(payload) {
+                storedPictures.append((art, payload))
+            } else {
+                blocks.append(MetadataBlock(type: 6, payload: payload))
+            }
+        }
+        // Fail loudly instead of silently dropping or corrupting >16 MiB artwork
+        for art in artworks {
+            if let stored = storedPictures.first(where: { $0.art == art }) {
+                blocks.append(MetadataBlock(type: 6, payload: stored.payload))
+                continue
+            }
+            guard !art.data.isEmpty else { continue }
             let picPayload = VorbisCommentCodec.buildFLACPictureBlock(art)
             guard picPayload.count <= 0xFFFFFF else {
                 throw SonoKeepError.tagWriteFailure("FLAC PICTURE block exceeds 24-bit maximum size (\(picPayload.count) > 16777215 bytes)")

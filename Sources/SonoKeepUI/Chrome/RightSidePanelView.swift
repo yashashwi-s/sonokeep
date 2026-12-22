@@ -147,7 +147,7 @@ public struct RightSidePanelView: View {
                                         Divider()
                                         LabeledContent("File", value: track.formatBadge)
                                         if track.sampleRate > 0 { LabeledContent("Sample rate", value: "\(track.sampleRate) Hz") }
-                                        if track.bitDepth > 0 { LabeledContent("Bit depth", value: "\(track.bitDepth) bit") }
+                                        if let bitDepth = track.storedBitDepth { LabeledContent("Bit depth", value: "\(bitDepth) bit") }
                                         if !track.genres.isEmpty { LabeledContent("Genre", value: track.genreDisplay) }
                                         if !track.composers.isEmpty { LabeledContent("Composer", value: track.composerDisplay) }
                                         LabeledContent("Time", value: SonoKeepFormatters.duration(track.effectiveDurationSeconds))
@@ -417,8 +417,8 @@ private struct RightPanelQueueView: View {
         if track.format.isDSD {
             return rateText.isEmpty ? track.format.displayName : "\(track.format.displayName) · \(rateText)"
         }
-        if track.bitDepth > 0 && !rateText.isEmpty {
-            return "\(track.format.displayName) · \(track.bitDepth)/\(rateText)"
+        if let bitDepth = track.storedBitDepth, !rateText.isEmpty {
+            return "\(track.format.displayName) · \(bitDepth)/\(rateText)"
         }
         if !rateText.isEmpty {
             return "\(track.format.displayName) · \(rateText)"

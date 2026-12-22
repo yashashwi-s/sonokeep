@@ -18,13 +18,12 @@ public final class OpenSubsonicBridgeCoordinator: ObservableObject {
 
     public func startServer(
         database: LibraryDatabase,
-        artworkCacheDirectory: URL?,
         port: UInt16 = MacOpenSubsonicServer.defaultPort,
         username: String,
         password: String
     ) async throws -> UInt16 {
         stopServer()
-        let srv = MacOpenSubsonicServer(database: database, artworkCacheDirectory: artworkCacheDirectory)
+        let srv = MacOpenSubsonicServer(database: database)
         let bound = try await srv.start(port: port, username: username, password: password)
         self.server = srv
         self.isServerRunning = true
@@ -59,15 +58,13 @@ public extension AppState {
         password: String
     ) async {
         do {
-            let artworkDir = appDataDirectory.appendingPathComponent("ArtworkCache", isDirectory: true)
             let bound = try await OpenSubsonicBridgeCoordinator.shared.startServer(
                 database: database,
-                artworkCacheDirectory: artworkDir,
                 port: port,
                 username: username,
                 password: password
             )
-            showToast("OpenSubsonic Server Running", detail: "LAN port \(bound) · compatible with Symfonium, Tempo, Feishin, and Sonos.")
+            showToast("OpenSubsonic Server Running", detail: "Port \(bound). Connect a Subsonic app such as Symfonium, Tempo, or Feishin on the same network.")
         } catch {
             showToast("OpenSubsonic Server Error", detail: error.localizedDescription, isError: true)
         }

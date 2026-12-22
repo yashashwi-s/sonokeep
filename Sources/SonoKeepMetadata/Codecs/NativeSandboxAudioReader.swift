@@ -175,7 +175,8 @@ public final class NativeSandboxAudioReader: @unchecked Sendable {
         defer { lock.unlock() }
 
         guard !closed, let active = backend else { return }
-        let clamped = max(0, format.totalFrames > 0 ? min(frame, format.totalFrames) : frame)
+        // Songs of unknown length have no end to stop at, and the decoders add to this number.
+        let clamped = max(0, min(frame, format.totalFrames > 0 ? format.totalFrames : 1 << 53))
 
         switch active {
         case .opus(let dec):
@@ -299,41 +300,7 @@ public final class NativeSandboxAudioReader: @unchecked Sendable {
         }
     }
 
-    // MARK: - High-Level Analysis Helpers (ReplayGain, DR14, Fingerprinting)
-
-    /// Decodes the entire file into planar Float32 channels (`channels[ch][frame]`) at its native sample rate.
-    public static func decodePlanarFloatPCM(from url: URL) throws -> (channels: [[Float]], sampleRate: Double) {
-        let reader = try NativeSandboxAudioReader(url: url)
-        defer { reader.close() }
-
-        let chCount = max(1, min(8, reader.format.channels))
-        let sampleRate = reader.format.sampleRate
-        var planar = Array(repeating: [Float](), count: chCount)
-        if reader.format.totalFrames > 0 && reader.format.totalFrames <= 60_000_000 {
-            let cap = Int(reader.format.totalFrames)
-            for ch in 0..<chCount {
-                planar[ch].reserveCapacity(cap)
-            }
-        }
-
-        let chunkFrames = 8192
-        var interleaved = [Float](repeating: 0, count: chunkFrames * chCount)
-
-        while true {
-            let read = try interleaved.withUnsafeMutableBufferPointer { buf in
-                try reader.readFrames(into: buf.baseAddress!, maxFrames: chunkFrames)
-            }
-            if read == 0 { break }
-            for f in 0..<read {
-                let base = f * chCount
-                for ch in 0..<chCount {
-                    planar[ch].append(interleaved[base + ch])
-                }
-            }
-        }
-
-        return (planar, sampleRate)
-    }
+    // MARK: - High-Level Analysis Helpers (Fingerprinting)
 
     /// Decodes up to `maxSeconds` of audio downmixed to mono and resampled cleanly to `targetSampleRate`.
     public static func decodeMonoFloatPCM(
@@ -345,10 +312,10 @@ public final class NativeSandboxAudioReader: @unchecked Sendable {
         defer { reader.close() }
 
         let srcRate = reader.format.sampleRate
-        let chCount = max(1, min(8, reader.format.channels))
+        let chCount = max(1, reader.format.channels)
         guard srcRate > 0, targetSampleRate > 0 else { return [] }
 
-        let maxSourceFrames = Int(ceil(srcRate * maxSeconds)) + 1024
+        let maxSourceFrames = Int(clamped: ceil(srcRate * maxSeconds)) + 1024
         var monoSource: [Float] = []
         monoSource.reserveCapacity(min(maxSourceFrames, 262_144))
 
@@ -422,7 +389,7 @@ public final class NativeSandboxAudioReader: @unchecked Sendable {
                 }
             }
 
-            let expectedOut = min(maxOutputFrames, max(1, Int((Double(input.count) * dstRate / srcRate).rounded())))
+            let expectedOut = min(maxOutputFrames, max(1, Int(clamped: (Double(input.count) * dstRate / srcRate).rounded())))
             var output = [Float](repeating: 0, count: expectedOut)
 
             let produced: Int = input.withUnsafeBufferPointer { inBuf in

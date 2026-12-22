@@ -1125,7 +1125,9 @@ public struct AlignedSpectralComparePanel: View {
 
     private var binCacheKey: String {
         let wBucket = Int((max(120, stripWidth) / 8.0).rounded())
-        return "\(wBucket)|\(Int(displayScale * 10))|\(waveformA?.peaks.count ?? 0)|\(waveformB?.peaks.count ?? 0)|\(fingerprintA.alignmentEnvelope100Hz.count)|\(fingerprintB.alignmentEnvelope100Hz.count)"
+        let fpAKey = "\(Int((fingerprintA.integratedLUFS * 100).rounded()))_\(Int((fingerprintA.samplePeakDBFS * 100).rounded()))"
+        let fpBKey = "\(Int((fingerprintB.integratedLUFS * 100).rounded()))_\(Int((fingerprintB.samplePeakDBFS * 100).rounded()))"
+        return "\(wBucket)|\(Int(displayScale * 10))|\(waveformA?.peaks.count ?? 0)|\(waveformB?.peaks.count ?? 0)|\(fingerprintA.alignmentEnvelope100Hz.count)|\(fingerprintB.alignmentEnvelope100Hz.count)|\(fpAKey)|\(fpBKey)"
     }
 
     private func recomputeCachedColumns(width: CGFloat, printStyle: SpectralWaveformPrint) {

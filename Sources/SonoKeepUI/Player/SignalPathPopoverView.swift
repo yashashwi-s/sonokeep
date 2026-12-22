@@ -27,31 +27,51 @@ public struct SignalPathPopoverView: View {
         let path = appState.signalPath
 
         VStack(alignment: .leading, spacing: 0) {
-            headerSection(path: path)
-
-            hairline
-
-            if appState.currentTrack == nil || path.nodes.isEmpty {
-                idleView
+            if appState.isABXBlindSessionActive {
+                HStack(spacing: 8) {
+                    Image(systemName: "eye.slash")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(palette.accentText)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Signal Path Hidden")
+                            .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                            .foregroundStyle(palette.ink)
+                        Text("Source format, bitrate, and sample rate stay concealed while a Double-Blind ABX session is active.")
+                            .font(SKTokens.captionFont(textSize))
+                            .foregroundStyle(palette.secondaryInk)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, embedded ? 0 : 12)
+                .padding(.vertical, 12)
             } else {
-                flagsSummaryRow(path: path)
+                headerSection(path: path)
 
                 hairline
 
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(path.nodes.enumerated()), id: \.offset) { index, node in
-                            signalNodeRow(
-                                node: node,
-                                isFirst: index == 0,
-                                isLast: index == path.nodes.count - 1
-                            )
+                if appState.currentTrack == nil || path.nodes.isEmpty {
+                    idleView
+                } else {
+                    flagsSummaryRow(path: path)
+
+                    hairline
+
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(path.nodes.enumerated()), id: \.offset) { index, node in
+                                signalNodeRow(
+                                    node: node,
+                                    isFirst: index == 0,
+                                    isLast: index == path.nodes.count - 1
+                                )
+                            }
                         }
+                        .padding(.horizontal, embedded ? 0 : 12)
+                        .padding(.vertical, 10)
                     }
-                    .padding(.horizontal, embedded ? 0 : 12)
-                    .padding(.vertical, 10)
+                    .frame(maxHeight: embedded ? 180 : 300)
                 }
-                .frame(maxHeight: embedded ? 180 : 300)
             }
 
             if !embedded {
@@ -362,7 +382,7 @@ internal enum PlayerIcons {
 
     static func formatSampleRate(_ hz: Double) -> String {
         guard hz > 0 else { return "" }
-        let rounded = Int(hz.rounded())
+        let rounded = Int(clamped: hz.rounded())
         if rounded % 1000 == 0 {
             return "\(rounded / 1000) kHz"
         }
@@ -372,7 +392,8 @@ internal enum PlayerIcons {
     /// Quiet compact inline format notation (e.g. `FLAC 96/24`, `ALAC 44.1/16`, `MP3 320`, `DSD64`).
     static func compactFormatSummary(for track: Track) -> String {
         if track.format.isDSD {
-            let mult = max(64, track.sampleRate / 44_100)
+            let baseRate = (track.sampleRate % 48_000 == 0 && track.sampleRate % 44_100 != 0) ? 48_000 : 44_100
+            let mult = max(64, track.sampleRate / baseRate)
             return "DSD\(mult)"
         }
         let name = track.format.displayName

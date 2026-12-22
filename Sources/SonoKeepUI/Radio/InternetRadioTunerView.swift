@@ -351,11 +351,19 @@ public struct InternetRadioTunerView: View {
 
     private var addStationSheet: some View {
         let isEditing = editingStationID != nil
+        let enteredURL = newURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isBlockedURL = InternetRadioParser.isBlockedStreamURL(enteredURL)
         return VStack(alignment: .leading, spacing: 12) {
             Text(isEditing ? "Edit Internet Radio Station" : "Add Internet Radio Station")
                 .font(.headline)
             TextField("Station Name", text: $newName)
             TextField("Stream URL (https://…)", text: $newURL)
+            if isBlockedURL {
+                Text(InternetRadioParser.blockedStreamMessage)
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.criticalTextColor)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             TextField("Genre", text: $newGenre)
             Toggle("Lossless FLAC Stream", isOn: $newLossless)
             HStack {
@@ -391,7 +399,7 @@ public struct InternetRadioTunerView: View {
                     showAddSheet = false
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(!InternetRadioParser.isValidStreamURL(newURL.trimmingCharacters(in: .whitespacesAndNewlines)))
+                .disabled(!InternetRadioParser.isValidStreamURL(enteredURL) || isBlockedURL)
             }
         }
         .padding(18)
@@ -410,14 +418,20 @@ public struct InternetRadioTunerView: View {
         panel.allowedContentTypes = [.plainText, .m3uPlaylist]
         guard panel.runModal() == .OK, let url = panel.url,
               let text = try? String(contentsOf: url, encoding: .utf8) else { return }
-        let imported = InternetRadioParser.parseStationPlaylist(text)
+        let parsed = InternetRadioParser.parseStationPlaylist(text)
+        let imported = parsed.filter { !InternetRadioParser.isBlockedStreamURL($0.streamURL) }
+        let blockedCount = parsed.count - imported.count
         guard !imported.isEmpty else {
-            appState.showToast("No Stations Found", detail: "Could not parse valid HTTP/HTTPS streams from \(url.lastPathComponent).", isError: true)
+            let detail = blockedCount > 0
+                ? InternetRadioParser.blockedStreamMessage
+                : "\(url.lastPathComponent) has no station addresses."
+            appState.showToast("No Stations Added", detail: detail, isError: true)
             return
         }
         stations.append(contentsOf: imported)
         persistStations()
-        appState.showToast("Imported Radio Stations", detail: "Added \(imported.count) stream\(imported.count == 1 ? "" : "s")")
+        appState.showToast("Imported Radio Stations", detail: "Added \(imported.count) stream\(imported.count == 1 ? "" : "s")"
+            + (blockedCount > 0 ? ". Skipped \(blockedCount) that use http://, which macOS blocks." : ""))
     }
 
     private static let stationsKey = "audio.sonokeep.internetRadioStations.v1"
@@ -427,7 +441,7 @@ public struct InternetRadioTunerView: View {
         if let data = UserDefaults.standard.data(forKey: Self.stationsKey),
            let decoded = try? JSONDecoder().decode([InternetRadioStation].self, from: data),
            !decoded.isEmpty {
-            stations = decoded
+            stations = InternetRadioStation.replacingUnplayableBuiltIns(in: decoded)
         }
         if let data = UserDefaults.standard.data(forKey: Self.bookmarksKey),
            let decoded = try? JSONDecoder().decode([RadioDiscoveryBookmark].self, from: data) {

@@ -7,15 +7,15 @@ import SonoKeepCore
 /// and real-time audio callbacks remain strictly lock-free and allocation-free.
 ///
 /// - Identity (`abs(rate - 1.0) < 0.001`): zero-copy passthrough.
-/// - `preservePitch == false`: cubic Hermite varispeed interpolation (natural tape-style pitch shift).
+/// - `preservePitch == false`: band-limited sinc interpolation (natural tape-style pitch shift).
 /// - `preservePitch == true`: phase-coherent stereo WSOLA (Waveform Similarity Overlap-Add) with Hann
-///   synthesis windowing and mono cross-correlation alignment applied identically to Left & Right channels.
+///   synthesis windowing and cross-correlation alignment applied identically to Left & Right channels.
 public final class PlaybackSpeedDSP: @unchecked Sendable {
     private var rate: Double = 1.0
     private var preservePitch: Bool = true
     private var sampleRate: Double = 44_100.0
 
-    // Input accumulation buffers for WSOLA / cubic resampling
+    // Input accumulation buffers for WSOLA and varispeed
     private var inLeft: [Float] = []
     private var inRight: [Float] = []
     private var readCursor: Double = 0.0
@@ -25,10 +25,13 @@ public final class PlaybackSpeedDSP: @unchecked Sendable {
     private var prevTailRight: [Float] = []
     private var hasPreviousFrame: Bool = false
 
-    private var windowSize: Int = 1024
-    private var synthesisHop: Int = 512
-    private var searchTolerance: Int = 192
+    private var windowSize: Int = 3072
+    private var synthesisHop: Int = 1536
+    private var searchTolerance: Int = 768
     private var hannWindow: [Float] = []
+
+    private var varispeedFilter: VarispeedFilter?
+    private var isVarispeedPrimed = false
 
     public init(sampleRate: Double = 44_100.0) {
         self.sampleRate = max(8_000.0, sampleRate)
@@ -84,6 +87,7 @@ public final class PlaybackSpeedDSP: @unchecked Sendable {
         inRight.removeAll(keepingCapacity: true)
         readCursor = 0.0
         hasPreviousFrame = false
+        isVarispeedPrimed = false
         for i in 0..<prevTailLeft.count {
             prevTailLeft[i] = 0
             prevTailRight[i] = 0
@@ -113,18 +117,13 @@ public final class PlaybackSpeedDSP: @unchecked Sendable {
             return inputFrames
         }
 
-        // Append incoming PCM block
-        inLeft.reserveCapacity(inLeft.count + inputFrames)
-        inRight.reserveCapacity(inRight.count + inputFrames)
-        for i in 0..<inputFrames {
-            inLeft.append(inputLeft[i])
-            inRight.append(inputRight[i])
-        }
+        inLeft.append(contentsOf: UnsafeBufferPointer(start: inputLeft, count: inputFrames))
+        inRight.append(contentsOf: UnsafeBufferPointer(start: inputRight, count: inputFrames))
 
         if preservePitch {
             return processWSOLA(outLeft: &outLeft, outRight: &outRight)
         } else {
-            return processVarispeedCubic(outLeft: &outLeft, outRight: &outRight)
+            return processVarispeed(outLeft: &outLeft, outRight: &outRight)
         }
     }
 
@@ -137,45 +136,129 @@ public final class PlaybackSpeedDSP: @unchecked Sendable {
             reset()
             return 0
         }
-        let start = min(inLeft.count, max(0, Int(readCursor.rounded(.down))))
-        let remaining = inLeft.count - start
-        if remaining > 0 {
-            outLeft.reserveCapacity(remaining)
-            outRight.reserveCapacity(remaining)
-            for i in start..<inLeft.count {
-                outLeft.append(inLeft[i])
-                outRight.append(inRight[i])
-            }
+        var start = min(inLeft.count, max(0, Int(readCursor.rounded(.down))))
+        let hop = synthesisHop
+        if preservePitch, hasPreviousFrame, inLeft.count - start >= hop {
+            // The last frame is still fading out. Join it to the rest instead of cutting it off with a click.
+            let latest = inLeft.count - hop
+            start = bestCorrelationOffset(
+                minStart: max(0, start - searchTolerance),
+                maxStart: min(latest, start + searchTolerance)
+            )
+            crossfadeTail(into: start, outLeft: &outLeft, outRight: &outRight)
+            start += hop
+        }
+        if start < inLeft.count {
+            outLeft.append(contentsOf: inLeft[start...])
+            outRight.append(contentsOf: inRight[start...])
         }
         reset()
         return outLeft.count
     }
 
-    // MARK: - Varispeed Cubic Hermite Resampler (preservePitch == false)
+    // MARK: - Varispeed (preservePitch == false)
 
-    private func processVarispeedCubic(outLeft: inout [Float], outRight: inout [Float]) -> Int {
-        let n = inLeft.count
-        guard n >= 4 else { return 0 }
-        let maxReadable = Double(n - 2)
-        let estOut = Int(Double(n) / max(0.5, rate)) + 4
-        outLeft.reserveCapacity(estOut)
-        outRight.reserveCapacity(estOut)
+    /// Interpolation filter for one speed: a Kaiser-windowed sinc, sampled at `phaseCount` positions between two samples.
+    private struct VarispeedFilter {
+        static let phaseCount = 512
+        let rate: Double
+        let halfWidth: Int
+        /// `phaseCount + 1` rows of `2 * halfWidth` taps.
+        let taps: [Float]
 
-        while readCursor < maxReadable {
-            let idx = Int(readCursor)
-            let frac = Float(readCursor - Double(idx))
-            let i0 = max(0, idx - 1)
-            let i1 = idx
-            let i2 = min(n - 1, idx + 1)
-            let i3 = min(n - 1, idx + 2)
+        init(rate: Double) {
+            self.rate = rate
+            // Played faster, the top of the input would fold back into the audible range, so the filter closes with speed.
+            let stretch = max(1, rate)
+            halfWidth = Int((32 * stretch).rounded(.up))
+            let width = 2 * halfWidth
+            let beta = 9.0
+            func bessel(_ x: Double) -> Double {
+                var sum = 1.0, term = 1.0, k = 1.0
+                while term > 1e-12 * sum {
+                    term *= (x / (2 * k)) * (x / (2 * k))
+                    sum += term
+                    k += 1
+                }
+                return sum
+            }
+            // The window is smooth, so a table with linear interpolation is as good and much faster.
+            let windowTable = (0...1024).map { i -> Double in
+                let r = Double(i) / 1024
+                return bessel(beta * (1 - r * r).squareRoot()) / bessel(beta)
+            }
+            var taps = [Float](repeating: 0, count: (Self.phaseCount + 1) * width)
+            for phase in 0...Self.phaseCount {
+                let fraction = Double(phase) / Double(Self.phaseCount)
+                var row = [Double](repeating: 0, count: width)
+                for n in 0..<width {
+                    let t = Double(n - (halfWidth - 1)) - fraction
+                    let r = min(1, abs(t) / Double(halfWidth)) * 1024
+                    let index = min(1023, Int(r))
+                    let window = windowTable[index] + (windowTable[index + 1] - windowTable[index]) * (r - Double(index))
+                    let x = Double.pi * t / stretch
+                    row[n] = (abs(x) < 1e-9 ? 1 : sin(x) / x) * window
+                }
+                let sum = row.reduce(0, +)
+                for n in 0..<width { taps[phase * width + n] = Float(row[n] / sum) }
+            }
+            self.taps = taps
+        }
+    }
 
-            outLeft.append(Self.hermite(inLeft[i0], inLeft[i1], inLeft[i2], inLeft[i3], frac))
-            outRight.append(Self.hermite(inRight[i0], inRight[i1], inRight[i2], inRight[i3], frac))
-            readCursor += rate
+    private func processVarispeed(outLeft: inout [Float], outRight: inout [Float]) -> Int {
+        if varispeedFilter?.rate != rate {
+            varispeedFilter = VarispeedFilter(rate: rate)
+        }
+        guard let filter = varispeedFilter else { return 0 }
+        let half = filter.halfWidth
+        let width = 2 * half
+        if !isVarispeedPrimed {
+            // Silence before the first sample, so the output starts exactly with it.
+            inLeft.insert(contentsOf: repeatElement(0, count: half), at: 0)
+            inRight.insert(contentsOf: repeatElement(0, count: half), at: 0)
+            readCursor += Double(half)
+            isVarispeedPrimed = true
         }
 
-        let consume = max(0, Int(readCursor) - 1)
-        if consume > 0 && consume <= inLeft.count {
+        let n = inLeft.count
+        let estimate = Int(Double(n) / max(0.5, rate)) + 4
+        outLeft.reserveCapacity(estimate)
+        outRight.reserveCapacity(estimate)
+        let length = vDSP_Length(width)
+        inLeft.withUnsafeBufferPointer { left in
+            inRight.withUnsafeBufferPointer { right in
+                filter.taps.withUnsafeBufferPointer { taps in
+                    while true {
+                        let index = Int(readCursor)
+                        // A higher speed set while playing needs more samples on both sides than the last one kept.
+                        guard index + half < n else { break }
+                        let first = index - half + 1
+                        let position = (readCursor - Double(index)) * Double(VarispeedFilter.phaseCount)
+                        let phase = min(VarispeedFilter.phaseCount - 1, Int(position))
+                        let blend = Float(position - Double(phase))
+                        if first >= 0 {
+                            let row = taps.baseAddress! + phase * width
+                            var l0: Float = 0, l1: Float = 0, r0: Float = 0, r1: Float = 0
+                            vDSP_dotpr(left.baseAddress! + first, 1, row, 1, &l0, length)
+                            vDSP_dotpr(left.baseAddress! + first, 1, row + width, 1, &l1, length)
+                            vDSP_dotpr(right.baseAddress! + first, 1, row, 1, &r0, length)
+                            vDSP_dotpr(right.baseAddress! + first, 1, row + width, 1, &r1, length)
+                            outLeft.append(l0 + (l1 - l0) * blend)
+                            outRight.append(r0 + (r1 - r0) * blend)
+                        } else {
+                            outLeft.append(left[index])
+                            outRight.append(right[index])
+                        }
+                        readCursor += rate
+                    }
+                }
+            }
+        }
+
+        // Keep enough history for the widest filter, so a speed change while playing stays seamless.
+        let consume = min(inLeft.count, max(0, Int(readCursor) - 65))
+        if consume > 0 {
             inLeft.removeFirst(consume)
             inRight.removeFirst(consume)
             readCursor -= Double(consume)
@@ -183,22 +266,22 @@ public final class PlaybackSpeedDSP: @unchecked Sendable {
         return outLeft.count
     }
 
-    @inline(__always)
-    private static func hermite(_ y0: Float, _ y1: Float, _ y2: Float, _ y3: Float, _ mu: Float) -> Float {
-        let a0 = -0.5 * y0 + 1.5 * y1 - 1.5 * y2 + 0.5 * y3
-        let a1 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3
-        let a2 = -0.5 * y0 + 0.5 * y2
-        return ((a0 * mu + a1) * mu + a2) * mu + y1
-    }
-
     // MARK: - Stereo Phase-Coherent WSOLA Time-Scaler (preservePitch == true)
 
+    /// 1 up to 48 kHz, 2 up to 96 kHz, 4 above that up to 192 kHz, 8 for 384 kHz.
+    private var geometryScale: Int {
+        var scale = 1
+        while Double(scale) * 48_000 < sampleRate - 1, scale < 8 { scale *= 2 }
+        return scale
+    }
+
     private func rebuildWindowGeometry() {
-        // ~23 ms window at 44.1/48 kHz, scaled cleanly for 96/192 kHz so pitch stays smooth across Hi-Res streams
-        let scale = max(1, Int((sampleRate / 48_000.0).rounded(.up)))
-        windowSize = 1024 * min(4, scale)
+        // Frames must line up on a whole period of the lowest note. 64 ms frames with a 32 ms search reach down to
+        // 32 Hz; the 23 ms frames and 8 ms search used before turned bass notes and chords into a warble.
+        let scale = geometryScale
+        windowSize = 3072 * scale
         synthesisHop = windowSize / 2
-        searchTolerance = min(synthesisHop / 2, 192 * min(4, scale))
+        searchTolerance = synthesisHop / 2
         hannWindow = (0..<windowSize).map { i in
             0.5 * (1.0 - cosf(2.0 * Float.pi * Float(i) / Float(windowSize)))
         }
@@ -216,7 +299,7 @@ public final class PlaybackSpeedDSP: @unchecked Sendable {
             let nominalStart = Int(readCursor.rounded())
             let minStart = max(0, nominalStart - tol)
             let maxStart = nominalStart + tol
-            let neededEnd = maxStart + win + hop
+            let neededEnd = maxStart + win
             if inLeft.count < neededEnd {
                 break
             }
@@ -235,15 +318,7 @@ public final class PlaybackSpeedDSP: @unchecked Sendable {
                     outRight.append(inRight[chosenStart + i])
                 }
             } else {
-                // Overlap-add previous fading-out half with new fading-in half (Hann sums to 1.0 everywhere!)
-                for i in 0..<hop {
-                    let wIn = hannWindow[i]
-                    let wOut = hannWindow[i + hop]
-                    let lSample = prevTailLeft[i] * wOut + inLeft[chosenStart + i] * wIn
-                    let rSample = prevTailRight[i] * wOut + inRight[chosenStart + i] * wIn
-                    outLeft.append(lSample)
-                    outRight.append(rSample)
-                }
+                crossfadeTail(into: chosenStart, outLeft: &outLeft, outRight: &outRight)
             }
 
             // Store tail of chosen frame AND natural continuation for next frame's similarity target
@@ -265,7 +340,20 @@ public final class PlaybackSpeedDSP: @unchecked Sendable {
         return outLeft.count
     }
 
+    /// Overlap-adds the fading-out half of the last frame with the fading-in half at `start`. The two windows sum to 1.
+    private func crossfadeTail(into start: Int, outLeft: inout [Float], outRight: inout [Float]) {
+        let hop = synthesisHop
+        for i in 0..<hop {
+            let fadeIn = hannWindow[i]
+            let fadeOut = hannWindow[i + hop]
+            outLeft.append(prevTailLeft[i] * fadeOut + inLeft[start + i] * fadeIn)
+            outRight.append(prevTailRight[i] * fadeOut + inRight[start + i] * fadeIn)
+        }
+    }
+
+    /// The start in `minStart...maxStart` where the input looks most like the natural continuation of the last frame.
     private func bestCorrelationOffset(minStart: Int, maxStart: Int) -> Int {
+        guard maxStart > minStart else { return minStart }
         let hop = synthesisHop
         // One offset for both channels. Choosing the stronger reference also
         // works for pure side signals which cancel completely in a mono sum.
@@ -275,27 +363,64 @@ public final class PlaybackSpeedDSP: @unchecked Sendable {
         guard max(l, r) > 1e-12 else { return (minStart + maxStart) / 2 }
         let reference = l >= r ? prevTailLeft : prevTailRight
         let input = l >= r ? inLeft : inRight
+
         return reference.withUnsafeBufferPointer { ref in
             input.withUnsafeBufferPointer { signal in
-                let stride = max(1, hop / 256)
-                let count = vDSP_Length(hop / stride)
-                var best = -Float.infinity
-                var position = minStart
-                func evaluate(_ i: Int) {
-                    var dot: Float = 0, energy: Float = 0
-                    let start = signal.baseAddress! + i
-                    vDSP_dotpr(ref.baseAddress!, stride, start, stride, &dot, count)
-                    vDSP_svesq(start, stride, &energy, count)
-                    let score = dot / sqrtf(max(1e-16, energy))
-                    if score > best { best = score; position = i }
+                // Above 48 kHz, search an averaged-down copy first and settle the exact sample afterwards.
+                let factor = geometryScale
+                guard factor > 1 else {
+                    return minStart + Self.bestMatch(
+                        reference: ref.baseAddress!, length: hop,
+                        signal: signal.baseAddress! + minStart, offsets: maxStart - minStart + 1
+                    )
                 }
-                let step = max(1, hop / 512)
-                for i in Swift.stride(from: minStart, through: maxStart, by: step) { evaluate(i) }
-                if step > 1 {
-                    for i in max(minStart, position-step)...min(maxStart, position+step) { evaluate(i) }
+                func averaged(_ source: UnsafePointer<Float>, count: Int) -> [Float] {
+                    var output = [Float](repeating: 0, count: count)
+                    let filter = [Float](repeating: 1 / Float(factor), count: factor)
+                    vDSP_desamp(source, factor, filter, &output, vDSP_Length(count), vDSP_Length(factor))
+                    return output
                 }
-                return position
+                let shortHop = hop / factor
+                let shortOffsets = (maxStart - minStart) / factor + 1
+                let coarse = minStart + factor * Self.bestMatch(
+                    reference: averaged(ref.baseAddress!, count: shortHop), length: shortHop,
+                    signal: averaged(signal.baseAddress! + minStart, count: shortHop + shortOffsets - 1),
+                    offsets: shortOffsets
+                )
+                let from = max(minStart, coarse - factor)
+                let to = min(maxStart, coarse + factor)
+                return from + Self.bestMatch(
+                    reference: ref.baseAddress!, length: hop,
+                    signal: signal.baseAddress! + from, offsets: to - from + 1
+                )
             }
         }
+    }
+
+    /// Offset with the highest normalised cross-correlation. `signal` holds `length + offsets - 1` samples.
+    private static func bestMatch(
+        reference: UnsafePointer<Float>,
+        length: Int,
+        signal: UnsafePointer<Float>,
+        offsets: Int
+    ) -> Int {
+        var correlation = [Float](repeating: 0, count: offsets)
+        vDSP_conv(signal, 1, reference, 1, &correlation, 1, vDSP_Length(offsets), vDSP_Length(length))
+        var energy = 0.0
+        for i in 0..<length { energy += Double(signal[i]) * Double(signal[i]) }
+        var best = -Double.infinity
+        var position = 0
+        for offset in 0..<offsets {
+            let score = Double(correlation[offset]) / max(1e-12, energy).squareRoot()
+            if score > best {
+                best = score
+                position = offset
+            }
+            if offset + 1 < offsets {
+                let leaving = Double(signal[offset]), entering = Double(signal[offset + length])
+                energy += entering * entering - leaving * leaving
+            }
+        }
+        return position
     }
 }

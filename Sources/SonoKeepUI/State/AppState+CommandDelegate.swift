@@ -139,27 +139,32 @@ extension AppState {
         }
     }
 
-    @discardableResult
-    public func openBooklet(for track: Track? = nil) -> Bool {
+    public func openBooklet(for track: Track? = nil) {
         guard let target = track ?? selectedTracks.first ?? currentTrack,
               !target.filePath.isEmpty else {
-            return false
+            showToast("No Booklet", detail: "Select a track first.")
+            return
         }
         let dirURL = URL(fileURLWithPath: target.filePath).deletingLastPathComponent()
-        guard DigitalBookletItemLoader.hasBookletContent(in: dirURL) else {
-            return false
+        Task { @MainActor [weak self] in
+            // The folder can be on a slow network drive.
+            let found = await Task.detached(priority: .userInitiated) {
+                DigitalBookletItemLoader.hasBookletContent(in: dirURL)
+            }.value
+            guard let self else { return }
+            guard found else {
+                self.showToast("No Booklet", detail: "No booklet was found in this album's folder.")
+                return
+            }
+            _ = DigitalBookletWindowController.open(for: target, appState: self)
         }
-        _ = DigitalBookletWindowController.open(for: target, appState: self)
-        return true
     }
 
     /// P0-6 & P1-12: Persists a computed spectral integrity verdict & cutoff to SQLite and updates in-memory state.
-    /// Pass `deferRecompute: true` inside batch loops to avoid O(n^2) rebuilds at 500k scale.
     public func recordSpectralAnalysisResult(
         trackID: UUID,
         verdict: SpectralVerdict,
-        effectiveCutoffHz: Double,
-        deferRecompute: Bool = false
+        effectiveCutoffHz: Double
     ) async {
         try? await database.updateSpectralAnalysis(
             trackID: trackID,
@@ -173,13 +178,11 @@ extension AppState {
             if currentTrack?.id == trackID {
                 currentTrack = local
             }
-            if !deferRecompute {
-                if let idx = allTracks.firstIndex(where: { $0.id == trackID }) {
-                    allTracks[idx] = local
-                }
-                libraryDataRevision &+= 1
-                recomputeDisplayedTracks()
+            if let idx = allTracks.firstIndex(where: { $0.id == trackID }) {
+                allTracks[idx] = local
             }
+            libraryDataRevision &+= 1
+            recomputeDisplayedTracks()
         }
     }
 
@@ -196,6 +199,10 @@ extension AppState {
             return
         }
         integrityScanTask?.cancel()
+        if targetTracks == nil {
+            // A large library may not have its tracks in memory yet.
+            await ensureAllTracksHydratedIfNeeded()
+        }
         let candidates = (targetTracks ?? allTracks).filter {
             !$0.isOffline && !$0.isCorrupt && ($0.spectralVerdict == nil || $0.spectralVerdict == SpectralVerdict.unscanned.rawValue)
         }
@@ -217,32 +224,28 @@ extension AppState {
             let analyzer = SpectralIntegrityAnalyzer()
             var scannedCount = 0
             var suspectCount = 0
-            var dirtyIDs = Set<UUID>()
+            var pendingResults: [UUID: (track: Track, verdict: SpectralVerdict, cutoffHz: Double)] = [:]
 
             @MainActor
             func flushBatch() {
-                guard !dirtyIDs.isEmpty else { return }
-                for i in self.allTracks.indices {
-                    let id = self.allTracks[i].id
-                    if dirtyIDs.contains(id), let updated = self.tracksByID[id] {
-                        self.allTracks[i] = updated
-                    }
+                guard !pendingResults.isEmpty else { return }
+                self.updateTracksInMemory(pendingResults.values.map { $0.track }) { track in
+                    guard let result = pendingResults[track.id] else { return }
+                    track.spectralVerdict = result.verdict.rawValue
+                    track.effectiveCutoffHz = result.cutoffHz
                 }
-                dirtyIDs.removeAll(keepingCapacity: true)
-                self.libraryDataRevision &+= 1
-                self.recomputeDisplayedTracks()
+                pendingResults.removeAll(keepingCapacity: true)
             }
 
             for track in candidates {
                 if Task.isCancelled { break }
                 if let res = try? await analyzer.analyze(track: track, renderSpectrogram: false) {
-                    await self.recordSpectralAnalysisResult(
+                    try? await self.database.updateSpectralAnalysis(
                         trackID: track.id,
-                        verdict: res.verdict,
-                        effectiveCutoffHz: res.effectiveCutoffHz,
-                        deferRecompute: true
+                        verdict: res.verdict.rawValue,
+                        effectiveCutoffHz: res.effectiveCutoffHz
                     )
-                    dirtyIDs.insert(track.id)
+                    pendingResults[track.id] = (track, res.verdict, res.effectiveCutoffHz)
                     if res.verdict.isSuspect { suspectCount += 1 }
                 }
                 scannedCount += 1
@@ -340,12 +343,27 @@ extension AppState {
         elapsedSeconds: Double,
         durationSeconds: Double
     ) async {
+        guard let resume = rememberResumePosition(
+            for: track,
+            elapsedSeconds: elapsedSeconds,
+            durationSeconds: durationSeconds
+        ) else { return }
+        try? await database.updateResumePosition(trackID: resume.trackID, seconds: resume.seconds)
+    }
+
+    /// Updates the resume position in memory and returns what to save, or nil when the track is too
+    /// short for one. Kept apart from saving so playing the track again right away already sees it.
+    func rememberResumePosition(
+        for track: Track,
+        elapsedSeconds: Double,
+        durationSeconds: Double
+    ) -> (trackID: UUID, seconds: Double?)? {
         let effectiveDuration = max(durationSeconds, track.effectiveDurationSeconds)
         guard ResumePlaybackHelper.shouldRememberPosition(
             durationSeconds: effectiveDuration,
             thresholdMinutes: preferences.resumeThresholdMinutes
         ) else {
-            return
+            return nil
         }
         let valueToStore: Double?
         if elapsedSeconds < 5.0 || ResumePlaybackHelper.shouldClearPosition(elapsedSeconds: elapsedSeconds, durationSeconds: effectiveDuration) {
@@ -353,8 +371,8 @@ extension AppState {
         } else {
             valueToStore = elapsedSeconds
         }
-        try? await database.updateResumePosition(trackID: track.id, seconds: valueToStore)
         updateInMemoryResumePosition(trackID: track.id, seconds: valueToStore)
+        return (track.id, valueToStore)
     }
 
     public func clearResumePosition(for trackID: UUID) async {
@@ -392,6 +410,7 @@ extension AppState {
         }
         await clearResumePosition(for: track.id)
         if currentTrack?.id == track.id && playbackStatus != .stopped {
+            cancelFadeOutAndStop(restoreVolume: true)
             try? await playbackEngine.seek(to: 0)
             lastObservedPlaybackTime = 0
             updateExternalNowPlaying()
@@ -433,7 +452,7 @@ extension AppState {
     // MARK: - SonoKeepAppCommandDelegate (Shortcuts, AppleScript, URL Scheme, Hotkeys)
     public func handlePlayPause() async { togglePlayPause() }
     public func handlePlay() async {
-        if playbackStatus == .paused {
+        if playbackEngine.status == .paused || playbackEngine.status == .loading {
             playbackEngine.resume()
         } else if playbackStatus == .stopped {
             if let first = selectedTracks.first ?? displayedTracks.first(where: { !$0.isOffline }) ?? allTracks.first(where: { !$0.isOffline }) {
@@ -486,21 +505,11 @@ extension AppState {
     public func handlePlayPlaylist(named name: String) async -> Bool {
         let lower = name.lowercased()
         if let mp = manualPlaylists.first(where: { $0.name.lowercased() == lower }) {
-            let tracks = mp.trackIDs.compactMap { tracksByID[$0] }
-            await playTracks(tracks)
+            await playTracks(await resolveFullTracks(ids: mp.trackIDs))
             return true
         }
         if let sp = smartPlaylists.first(where: { $0.name.lowercased() == lower }) {
-            let sourceNames = Dictionary(uniqueKeysWithValues: sources.map { ($0.id, $0.name) })
-            let tracks = smartPlaylistEvaluator.evaluate(
-                sp,
-                tracks: allTracks,
-                virtualTagDefinitions: virtualTags,
-                sourceNames: sourceNames,
-                manualPlaylists: manualPlaylists,
-                smartPlaylists: smartPlaylists
-            )
-            await playTracks(tracks)
+            await playTracks(await smartPlaylistTracks(sp))
             return true
         }
         return false
@@ -643,12 +652,12 @@ public enum ResumePlaybackHelper {
         ), let pos = resumePositionSeconds else {
             return nil
         }
-        let remaining = max(1, Int((durationSeconds - pos).rounded()))
+        let remaining = max(1, Int(clamped: (durationSeconds - pos).rounded()))
         return "◔ \(formattedTimestamp(Double(remaining))) left"
     }
 
     public static func formattedTimestamp(_ seconds: Double) -> String {
-        let total = max(0, Int(seconds.rounded()))
+        let total = max(0, Int(clamped: seconds.rounded()))
         let hours = total / 3600
         let mins = (total % 3600) / 60
         let secs = total % 60

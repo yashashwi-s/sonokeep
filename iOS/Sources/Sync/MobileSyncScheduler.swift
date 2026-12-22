@@ -99,6 +99,8 @@ public struct MobileSyncExecutionResult: Sendable, Equatable {
     public let bytesTransferred: Int64
     public let remainingTrackCount: Int
     public let skippedUnsupportedCount: Int
+    /// Songs the Mac could not send, for example because the file was moved or cannot be read.
+    public let failedTracks: [Track]
 
     public init(
         committedTrackIDs: [UUID],
@@ -107,7 +109,8 @@ public struct MobileSyncExecutionResult: Sendable, Equatable {
         downloadedArtworkCount: Int,
         bytesTransferred: Int64,
         remainingTrackCount: Int,
-        skippedUnsupportedCount: Int
+        skippedUnsupportedCount: Int,
+        failedTracks: [Track] = []
     ) {
         self.committedTrackIDs = committedTrackIDs
         self.downloadedAudioCount = downloadedAudioCount
@@ -116,10 +119,11 @@ public struct MobileSyncExecutionResult: Sendable, Equatable {
         self.bytesTransferred = bytesTransferred
         self.remainingTrackCount = remainingTrackCount
         self.skippedUnsupportedCount = skippedUnsupportedCount
+        self.failedTracks = failedTracks
     }
 }
 
-/// Persistent resume checkpoint written after each completed track or background expiration.
+/// Persistent resume checkpoint, written every few seconds during a transfer and whenever it stops early.
 public struct MobileSyncCheckpoint: Codable, Sendable, Equatable {
     public let peerID: String
     public let completedTracks: Int
@@ -507,7 +511,8 @@ public final class MobileSyncScheduler: Sendable {
                 )
                 writeArtworkCacheFile(hash: artResp.meta.artworkSHA256, mimeType: artResp.meta.mimeType, data: artResp.imageData)
                 downloadedArtworkCount += 1
-            } catch SyncTransferError.remoteError(let err) where err.code == .artworkNotFound {
+            } catch where Self.concernsOneFileOnly(error) && !Task.isCancelled {
+                // A missing or unreadable cover must not keep the music from arriving.
                 continue
             }
         }
@@ -529,11 +534,34 @@ public final class MobileSyncScheduler: Sendable {
             ? (Self.directorySizeBytes(at: musicDirectoryURL) + Self.directorySizeBytes(at: stagingDirectoryURL))
             : 0
 
+        // The checkpoint lists every song that is left, so writing it after each song would write gigabytes for a big
+        // library. A few seconds of progress is enough, and stopping early always saves the exact position.
+        var lastCheckpointTime = -Double.infinity
+        func saveCheckpoint(completed: Int, activeSHA: String? = nil, offset: Int64 = 0, stopping: Bool = false) async {
+            guard let onCheckpoint else { return }
+            let now = CFAbsoluteTimeGetCurrent()
+            guard stopping || now - lastCheckpointTime >= Self.checkpointIntervalSeconds else { return }
+            lastCheckpointTime = now
+            await onCheckpoint(MobileSyncCheckpoint(
+                peerID: peerID,
+                completedTracks: completed,
+                totalTracks: totalTracks,
+                remainingTrackIDs: plan.tracks.dropFirst(completed).map(\.id),
+                activeContentSHA256: activeSHA,
+                activePartByteOffset: offset
+            ))
+        }
+
+        var failedTracks: [Track] = []
+        var failuresInARow = 0
+
         for (index, item) in plan.tracks.enumerated() {
-            try Task.checkCancellation()
+            if Task.isCancelled {
+                await saveCheckpoint(completed: index, stopping: true)
+                throw CancellationError()
+            }
 
             let completedBefore = index
-            let remainingIDs = Array(plan.tracks.dropFirst(index).map(\.id))
             let existingLocalTrack = try? await database.fetchTrack(id: item.track.id)
 
             // Case A: Audio bytes already exist locally (tag-only update or duplicate contentSHA256).
@@ -564,14 +592,7 @@ public final class MobileSyncScheduler: Sendable {
                     activeContentSHA256: nil,
                     activePartByteOffset: 0
                 ))
-                await onCheckpoint?(MobileSyncCheckpoint(
-                    peerID: peerID,
-                    completedTracks: completedNow,
-                    totalTracks: totalTracks,
-                    remainingTrackIDs: Array(plan.tracks.dropFirst(completedNow).map(\.id)),
-                    activeContentSHA256: nil,
-                    activePartByteOffset: 0
-                ))
+                await saveCheckpoint(completed: completedNow)
                 continue
             }
 
@@ -651,9 +672,11 @@ public final class MobileSyncScheduler: Sendable {
                     trackedUsedBytes = max(0, trackedUsedBytes + committedSize - priorDestSize - initialPartOffset)
                 }
 
+                // The download can take minutes, so use the row as it is now.
+                let currentLocalTrack = (try? await database.fetchTrack(id: item.track.id)) ?? existingLocalTrack
                 let committedTrack = makeCommittedLocalTrack(
                     from: item.track,
-                    existingLocalTrack: existingLocalTrack,
+                    existingLocalTrack: currentLocalTrack,
                     contentSHA256: item.contentSHA256,
                     localFileURL: committedURL,
                     isTranscodedAAC256: preferAAC
@@ -675,6 +698,7 @@ public final class MobileSyncScheduler: Sendable {
 
                 committedIDs.append(committedTrack.id)
                 downloadedAudioCount += 1
+                failuresInARow = 0
 
                 let completedNow = index + 1
                 await notifyLibraryDidChange(trackID: committedTrack.id)
@@ -690,14 +714,7 @@ public final class MobileSyncScheduler: Sendable {
                     activeContentSHA256: nil,
                     activePartByteOffset: 0
                 ))
-                await onCheckpoint?(MobileSyncCheckpoint(
-                    peerID: peerID,
-                    completedTracks: completedNow,
-                    totalTracks: totalTracks,
-                    remainingTrackIDs: Array(plan.tracks.dropFirst(completedNow).map(\.id)),
-                    activeContentSHA256: nil,
-                    activePartByteOffset: 0
-                ))
+                await saveCheckpoint(completed: completedNow)
             } catch {
                 // Save exact `.skpart` byte offset checkpoint before propagating cancellation or storageFull.
                 let latestOffset = partialFileByteOffset(
@@ -707,14 +724,18 @@ public final class MobileSyncScheduler: Sendable {
                 if hasSpaceLimit {
                     trackedUsedBytes = max(0, trackedUsedBytes + latestOffset - initialPartOffset)
                 }
-                await onCheckpoint?(MobileSyncCheckpoint(
-                    peerID: peerID,
-                    completedTracks: completedBefore,
-                    totalTracks: totalTracks,
-                    remainingTrackIDs: remainingIDs,
-                    activeContentSHA256: item.contentSHA256,
-                    activePartByteOffset: latestOffset
-                ))
+
+                // One song the Mac cannot send must not keep every other song from arriving. Many in a row mean that
+                // something bigger is wrong, such as a disconnected music drive, so stop and say so.
+                if Self.concernsOneFileOnly(error), !Task.isCancelled, failuresInARow + 1 < Self.maxFailuresInARow {
+                    failuresInARow += 1
+                    failedTracks.append(item.track)
+                    continue
+                }
+
+                await saveCheckpoint(
+                    completed: completedBefore, activeSHA: item.contentSHA256, offset: latestOffset, stopping: true
+                )
                 throw error
             }
         }
@@ -726,8 +747,31 @@ public final class MobileSyncScheduler: Sendable {
             downloadedArtworkCount: downloadedArtworkCount,
             bytesTransferred: totalBytesTransferred,
             remainingTrackCount: max(0, totalTracks - committedIDs.count),
-            skippedUnsupportedCount: plan.skippedUnsupportedTracks.count
+            skippedUnsupportedCount: plan.skippedUnsupportedTracks.count,
+            failedTracks: failedTracks
         )
+    }
+
+    private static let checkpointIntervalSeconds = 5.0
+    static let maxFailuresInARow = 20
+
+    /// True when the connection is fine and only the requested file is the problem.
+    static func concernsOneFileOnly(_ error: any Error) -> Bool {
+        guard let error = error as? SyncTransferError else { return false }
+        switch error {
+        case .fileNotFound, .invalidOffset, .chunkChecksumMismatch, .finalChecksumMismatch, .maxRetriesExceeded:
+            return true
+        case .remoteError(let message):
+            switch message.code {
+            case .fileNotFound, .artworkNotFound, .checksumMismatch, .unsupportedFormat, .internalError:
+                return true
+            case .protocolViolation, .unauthorized, .pairingExpired, .pairingInvalidCode, .pairingLockedOut,
+                 .pairingAlreadyUsed, .storageFull:
+                return false
+            }
+        case .storageFull, .connectionClosed, .connectionFailed, .unexpectedResponse:
+            return false
+        }
     }
 
     // MARK: - Paths, Partial Offsets & Storage Checks
@@ -865,6 +909,7 @@ public final class MobileSyncScheduler: Sendable {
             local.bitrateKbps = 256
         }
         if let existing = existingLocalTrack {
+            Self.keepNewerPhoneEdits(from: existing, in: &local)
             let existingPending = max(0, existing.playCount - existing.playCountSyncedBaseline)
             let remotePreservedPending = remoteTrack.playCountSyncedBaseline >= existing.playCountSyncedBaseline
                 && (remoteTrack.playCount - remoteTrack.playCountSyncedBaseline) >= existingPending
@@ -880,6 +925,33 @@ public final class MobileSyncScheduler: Sendable {
             local.playCountSyncedBaseline = local.playCount
         }
         return local
+    }
+
+    /// A rating, a love or a tag edit made on the phone after the transfer was planned must survive it.
+    static func keepNewerPhoneEdits(from existing: Track, in incoming: inout Track) {
+        func isNewer(_ mine: Date?, than theirs: Date?) -> Bool {
+            guard let mine else { return false }
+            return mine > (theirs ?? .distantPast)
+        }
+        if isNewer(existing.ratingUpdatedAt, than: incoming.ratingUpdatedAt) {
+            incoming.rating = existing.rating
+            incoming.ratingUpdatedAt = existing.ratingUpdatedAt
+        }
+        if isNewer(existing.lovedUpdatedAt, than: incoming.lovedUpdatedAt) {
+            incoming.isLoved = existing.isLoved
+            incoming.lovedUpdatedAt = existing.lovedUpdatedAt
+        }
+        if !existing.userEditedFields.isEmpty, isNewer(existing.tagsUpdatedAt, than: incoming.tagsUpdatedAt) {
+            incoming.copyDescriptiveTags(from: existing)
+            incoming.userEditedFields = existing.userEditedFields
+            incoming.tagsUpdatedAt = existing.tagsUpdatedAt
+        }
+        if let played = existing.lastPlayed {
+            incoming.lastPlayed = max(played, incoming.lastPlayed ?? .distantPast)
+        }
+        incoming.skipCount = max(existing.skipCount, incoming.skipCount)
+        incoming.resumePositionSeconds = existing.resumePositionSeconds
+        incoming.isSkippedInAutomation = existing.isSkippedInAutomation
     }
 
     public static func localFileMatchesTranscodePreference(

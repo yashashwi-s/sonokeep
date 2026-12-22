@@ -172,6 +172,11 @@ public actor ScrobbleManager {
     // MARK: - Lifecycle & Configuration
 
     public func updateConfiguration(_ newConfig: ScrobbleConfiguration) {
+        if newConfig != configuration {
+            // Entries stopped by an old sign-in get a fresh set of attempts with the new one.
+            for idx in queue.indices { queue[idx].retryCount = 0 }
+            nextRetryAt.removeAll()
+        }
         self.configuration = newConfig
         updateAutoRetryLoopState()
     }
@@ -184,7 +189,9 @@ public actor ScrobbleManager {
     public func loadPersistedQueue() async throws {
         let loaded = try await persistence.loadAll()
         var existingIDs = Set(queue.map(\.id))
-        for item in loaded where !existingIDs.contains(item.id) {
+        for var item in loaded where !existingIDs.contains(item.id) {
+            // A new launch gets a fresh set of attempts, so entries stopped by a long outage still go out.
+            item.retryCount = 0
             queue.append(item)
             existingIDs.insert(item.id)
         }
@@ -349,65 +356,34 @@ public actor ScrobbleManager {
         var failedCount = 0
         var errors: [String] = []
 
+        let config = configuration
         if !dueLastFM.isEmpty {
-            let chunkSize = LastFMClient.maxBatchSize
-            var startIndex = 0
-            while startIndex < dueLastFM.count {
-                let endIndex = min(startIndex + chunkSize, dueLastFM.count)
-                let slice = Array(dueLastFM[startIndex..<endIndex])
-                do {
-                    _ = try await lastFMClient.scrobbleBatch(
-                        slice,
-                        apiKey: configuration.lastFMAPIKey,
-                        apiSecret: configuration.lastFMAPISecret,
-                        sessionKey: configuration.lastFMSessionKey
-                    )
-                    let succeededIDs = slice.map(\.id)
-                    await markSubmitted(ids: succeededIDs)
-                    submittedCount += succeededIDs.count
-                    startIndex = endIndex
-                } catch {
-                    let remaining = Array(dueLastFM[startIndex..<dueLastFM.count])
-                    await markFailed(items: remaining, error: error, at: now)
-                    failedCount += remaining.count
-                    errors.append(error.localizedDescription)
-                    break
-                }
+            let client = lastFMClient
+            let outcome = await submit(dueLastFM, batchSize: LastFMClient.maxBatchSize, at: now) { batch in
+                _ = try await client.scrobbleBatch(
+                    batch,
+                    apiKey: config.lastFMAPIKey,
+                    apiSecret: config.lastFMAPISecret,
+                    sessionKey: config.lastFMSessionKey
+                )
             }
+            submittedCount += outcome.submittedCount
+            failedCount += outcome.failedCount
+            errors += outcome.errors
         }
 
         if !dueListenBrainz.isEmpty {
-            if dueListenBrainz.count == 1, let single = dueListenBrainz.first {
-                do {
-                    try await listenBrainzClient.submitSingle(single, token: configuration.listenBrainzToken)
-                    await markSubmitted(ids: [single.id])
-                    submittedCount += 1
-                } catch {
-                    await markFailed(items: [single], error: error, at: now)
-                    failedCount += 1
-                    errors.append(error.localizedDescription)
-                }
-            } else {
-                let chunkSize = ListenBrainzClient.maxImportBatchSize
-                var startIndex = 0
-                while startIndex < dueListenBrainz.count {
-                    let endIndex = min(startIndex + chunkSize, dueListenBrainz.count)
-                    let slice = Array(dueListenBrainz[startIndex..<endIndex])
-                    do {
-                        try await listenBrainzClient.submitImport(slice, token: configuration.listenBrainzToken)
-                        let succeededIDs = slice.map(\.id)
-                        await markSubmitted(ids: succeededIDs)
-                        submittedCount += succeededIDs.count
-                        startIndex = endIndex
-                    } catch {
-                        let remaining = Array(dueListenBrainz[startIndex..<dueListenBrainz.count])
-                        await markFailed(items: remaining, error: error, at: now)
-                        failedCount += remaining.count
-                        errors.append(error.localizedDescription)
-                        break
-                    }
+            let client = listenBrainzClient
+            let outcome = await submit(dueListenBrainz, batchSize: ListenBrainzClient.maxImportBatchSize, at: now) { batch in
+                if batch.count == 1 {
+                    try await client.submitSingle(batch[0], token: config.listenBrainzToken)
+                } else {
+                    try await client.submitImport(batch, token: config.listenBrainzToken)
                 }
             }
+            submittedCount += outcome.submittedCount
+            failedCount += outcome.failedCount
+            errors += outcome.errors
         }
 
         updateAutoRetryLoopState()
@@ -419,6 +395,45 @@ public actor ScrobbleManager {
             remainingQueueCount: queue.count,
             errors: errors
         )
+    }
+
+    /// Sends `items` in batches. When the service rejects a batch over its contents, the batch is split until only
+    /// the bad entry is left, so one bad entry does not hold back the others.
+    private func submit(
+        _ items: [ScrobbleQueueItem],
+        batchSize: Int,
+        at now: Date,
+        send: @Sendable ([ScrobbleQueueItem]) async throws -> Void
+    ) async -> (submittedCount: Int, failedCount: Int, errors: [String]) {
+        var batches = stride(from: 0, to: items.count, by: batchSize).map {
+            Array(items[$0..<min($0 + batchSize, items.count)])
+        }
+        var submittedCount = 0
+        var failedCount = 0
+        var errors: [String] = []
+
+        while !batches.isEmpty {
+            let batch = batches.removeFirst()
+            do {
+                try await send(batch)
+                await markSubmitted(ids: batch.map(\.id))
+                submittedCount += batch.count
+            } catch {
+                let isContentError = Self.canBeCausedByOneItem(error)
+                if isContentError, batch.count > 1 {
+                    let middle = batch.count / 2
+                    batches.insert(contentsOf: [Array(batch[..<middle]), Array(batch[middle...])], at: 0)
+                    continue
+                }
+                // Anything else (offline, expired sign-in, service down) would fail the remaining batches too.
+                let failed = isContentError ? batch : batch + batches.flatMap { $0 }
+                await markFailed(items: failed, error: error, at: now)
+                failedCount += failed.count
+                errors.append(error.localizedDescription)
+                if !isContentError { break }
+            }
+        }
+        return (submittedCount, failedCount, errors)
     }
 
     private func markSubmitted(ids: [UUID]) async {
@@ -440,6 +455,36 @@ public actor ScrobbleManager {
         return true
     }
 
+    /// The request never got an answer: offline, timed out, or stopped by the app itself.
+    private static func isConnectionError(_ error: Error) -> Bool {
+        if let error = error as? SonoKeepError {
+            switch error {
+            case .networkError, .operationCancelled: return true
+            default: return false
+            }
+        }
+        return error is URLError || error is CancellationError
+    }
+
+    /// Whether a service can reject a whole batch with this error because of a single entry in it.
+    private static func canBeCausedByOneItem(_ error: Error) -> Bool {
+        if let lfm = error as? LastFMError {
+            switch lfm {
+            case .apiError(let code, _): return code == 6 // Invalid parameters
+            case .httpError(let status, _): return status == 400 || status == 413
+            case .missingCredentials, .invalidResponse: return false
+            }
+        }
+        if let lb = error as? ListenBrainzError {
+            switch lb {
+            case .httpError(let status, _): return status == 400 || status == 413
+            case .invalidPayload: return true
+            case .missingToken: return false
+            }
+        }
+        return false
+    }
+
     private func markFailed(items: [ScrobbleQueueItem], error: Error, at now: Date) async {
         let idSet = Set(items.map(\.id))
         let errorText = error.localizedDescription
@@ -447,7 +492,10 @@ public actor ScrobbleManager {
 
         for idx in queue.indices where idSet.contains(queue[idx].id) {
             queue[idx].lastError = errorText
-            if retryable {
+            if Self.isConnectionError(error) {
+                // Being offline is not the entry's fault, so it does not use up an attempt.
+                nextRetryAt[queue[idx].id] = now.addingTimeInterval(min(300, configuration.maxBackoffSeconds))
+            } else if retryable {
                 queue[idx].retryCount += 1
                 let delay = backoffDelay(forRetryCount: queue[idx].retryCount)
                 nextRetryAt[queue[idx].id] = now.addingTimeInterval(delay)

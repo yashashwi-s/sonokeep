@@ -283,6 +283,7 @@ public enum MetadataIO {
             if let vol = res.volumeUUIDString { track.volumeUUID = vol }
         }
 
+        track.removeImpossibleNumbers()
         track.isHiRes = track.computedIsHiRes
         return (track, artworks)
     }
@@ -370,8 +371,8 @@ public enum MetadataIO {
         var hasher = SHA256()
         let chunkSize = 1024 * 1024
         while true {
-            let chunk = try handle.read(upToCount: chunkSize)
-            guard let chunk, !chunk.isEmpty else { break }
+            let chunk = try handle.readChunk(upToCount: chunkSize)
+            guard !chunk.isEmpty else { break }
             hasher.update(data: chunk)
         }
         let digest = hasher.finalize()

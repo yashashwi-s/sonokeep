@@ -253,7 +253,8 @@ private actor LoopbackMacServerHandler: SyncServerHandler {
         if let limit = abortAfterChunkCountForSHA[req.contentSHA256] {
             let served = servedChunkCountForSHA[req.contentSHA256] ?? 0
             if served >= limit {
-                throw SyncErrorMessage(code: .internalError, message: "Simulated mid-file Wi-Fi drop", retryable: true)
+                // Not a problem with this one file, so the client stops as it does when the Wi-Fi drops.
+                throw SyncErrorMessage(code: .protocolViolation, message: "Simulated mid-file Wi-Fi drop", retryable: true)
             }
             servedChunkCountForSHA[req.contentSHA256] = served + 1
         }
@@ -765,6 +766,70 @@ final class MobileSyncClientTests: XCTestCase {
         let savedTrack = try XCTUnwrap(fetchedSaved)
         XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: savedTrack.filePath)), fixture.data)
         XCTAssertEqual(manager.scheduler.partialFileByteOffset(forContentSHA256: fixture.sha256), 0)
+    }
+
+    /// One song that the Mac cannot send used to stop every sync at the same place, so nothing after it ever arrived.
+    func testOneSongTheMacCannotSendDoesNotBlockTheOthersAndIsRetried() async throws {
+        let macStore = InMemorySyncPSKStore()
+        let handler = LoopbackMacServerHandler()
+        let server = SyncServerListener(handler: handler, pskStore: macStore)
+        defer { Task { await server.stopAll() } }
+
+        var tracks: [Track] = []
+        var fixtures: [(url: URL, data: Data, sha256: String)] = []
+        for index in 1...4 {
+            let fixture = try writeFixtureAudio(name: "Song\(index).flac", byteCount: 40 * 1024 + index, seed: UInt8(index))
+            fixtures.append(fixture)
+            tracks.append(makeTrack(title: "Song \(index)", trackNumber: index, contentSHA256: fixture.sha256))
+            // The second song's file is missing on the Mac.
+            if index != 2 { await handler.setFile(sha256: fixture.sha256, url: fixture.url) }
+        }
+        await handler.configure(
+            entries: tracks.enumerated().map {
+                ChangeLogEntry(seq: Int64($0.offset + 1), entityType: .track, entityID: $0.element.id.uuidString, op: .upsert)
+            },
+            tracks: tracks
+        )
+        _ = try await server.startSyncListener(advertiseBonjour: false)
+        let (pairSession, pairPort) = try await server.startPairingWindow()
+        let db = try LibraryDatabase.inMemory()
+        let manager = makeManager(database: db, pskStore: InMemorySyncPSKStore())
+        try await manager.pair(
+            with: SyncDiscoveredMac(
+                peerID: handler.serverPeerID, displayName: handler.serverDisplayName,
+                endpoint: .hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: pairPort)!), txtRecords: ["pair": "1"]
+            ),
+            sixDigitCode: pairSession.code
+        )
+        let syncPort = await server.syncPort
+        let endpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: try XCTUnwrap(syncPort))!)
+
+        let first = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: endpoint)
+        XCTAssertEqual(first.downloadedAudioCount, 3)
+        XCTAssertEqual(first.failedTrackCount, 1)
+        XCTAssertEqual(first.latestInSeq, 4)
+        XCTAssertTrue(manager.failedTransferSummary?.contains("Song 2") == true)
+        var saved = try await db.fetchTracks(ids: tracks.map(\.id))
+        XCTAssertEqual(Set(saved.map(\.title)), ["Song 1", "Song 3", "Song 4"])
+
+        // Still missing: the next sync tries only that song and stays usable.
+        await handler.clearChunkLog()
+        let second = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: endpoint)
+        XCTAssertEqual(second.downloadedAudioCount, 0)
+        XCTAssertEqual(second.failedTrackCount, 1)
+        let requested = await handler.requestedFileChunks
+        XCTAssertEqual(Set(requested.map(\.sha)), [fixtures[1].sha256])
+
+        // Back in place: it arrives although the change log has nothing new.
+        await handler.setFile(sha256: fixtures[1].sha256, url: fixtures[1].url)
+        let third = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: endpoint)
+        XCTAssertEqual(third.downloadedAudioCount, 1)
+        XCTAssertEqual(third.failedTrackCount, 0)
+        XCTAssertNil(manager.failedTransferSummary)
+        saved = try await db.fetchTracks(ids: tracks.map(\.id))
+        XCTAssertEqual(saved.count, 4)
+        let recovered = try XCTUnwrap(saved.first { $0.title == "Song 2" })
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: recovered.filePath)), fixtures[1].data)
     }
 
     // MARK: - 5. Disk-Full Clean Stop With Exact Shortfall Bytes & Mac Notification

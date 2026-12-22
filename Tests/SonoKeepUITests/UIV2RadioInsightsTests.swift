@@ -104,9 +104,10 @@ final class UIV2RadioInsightsTests: XCTestCase {
         let flacBucket = snapshot.formatBuckets.first { $0.format == .flac }
         XCTAssertEqual(flacBucket?.trackCount, 4)
 
-        // 2. Resolution buckets (16/44.1, 16/48, 24/48, 24/96, 24/192+)
+        // 2. Resolution buckets. Lossy files have no bit depth, so they are not CD quality.
         let resMap = Dictionary(uniqueKeysWithValues: snapshot.resolutionBuckets.map { ($0.kind, $0.trackCount) })
-        XCTAssertEqual(resMap[.cd16_44], 15)       // T1 + T6 + T7 + 12 AAC
+        XCTAssertEqual(resMap[.lossy], 14)         // T6 + T7 + 12 AAC
+        XCTAssertEqual(resMap[.cd16_44], 1)        // T1
         XCTAssertEqual(resMap[.std16_48], 1)       // T2
         XCTAssertEqual(resMap[.hiRes24_48], 1)     // T3
         XCTAssertEqual(resMap[.hiRes24_96], 1)     // T4
@@ -129,6 +130,18 @@ final class UIV2RadioInsightsTests: XCTestCase {
         XCTAssertEqual(snapshot.integritySegments.first?.rangeStart, 0.0)
         XCTAssertEqual(snapshot.integritySegments.last?.rangeEnd ?? 0, 100.0, accuracy: 0.01)
 
+        XCTAssertEqual(snapshot.checkedFileCount, 7) // T1...T6 and T8 were scanned
+
+        // Opening a bar shows exactly the tracks it counted.
+        for bucket in snapshot.resolutionBuckets {
+            let query = SearchQueryParser.parse(CollectionInsightsAggregator.searchQuery(forResolution: bucket.kind))
+            XCTAssertEqual(tracks.filter { query.matches(track: $0) }.count, bucket.trackCount, "Resolution \(bucket.kind.displayLabel)")
+        }
+        for segment in snapshot.integritySegments {
+            let query = SearchQueryParser.parse(CollectionInsightsAggregator.searchQuery(forIntegrity: segment.kind))
+            XCTAssertEqual(tracks.filter { query.matches(track: $0) }.count, segment.trackCount, "Integrity \(segment.kind.displayLabel)")
+        }
+
         // 5. Storage (sorted descending by bytes: FLAC 4GB, DSF 3GB, ALAC 2GB, MP3 200MB, AAC 120MB)
         XCTAssertEqual(snapshot.storageBuckets.first?.format, .flac)
         XCTAssertEqual(snapshot.storageBuckets.first?.gigabytes ?? 0, 4.0, accuracy: 0.01)
@@ -141,6 +154,16 @@ final class UIV2RadioInsightsTests: XCTestCase {
         XCTAssertEqual(snapshot.topArtistsByTracks.count, 10)
         let topTrackCount = snapshot.topArtistsByTracks.first?.trackCount ?? 0
         XCTAssertEqual(topTrackCount, 2)
+    }
+
+    func testCheckedFilesWithoutAClearResultAreNotCalledUnscanned() {
+        let snapshot = CollectionInsightsAggregator.compute(tracks: [
+            makeTrack(title: "Checked", format: .flac, isLossless: true, isHiRes: false, dr: nil, spectralVerdict: .inconclusive),
+            makeTrack(title: "New", format: .flac, isLossless: true, isHiRes: false, dr: nil, spectralVerdict: nil)
+        ])
+        XCTAssertEqual(snapshot.integritySegments.first { $0.kind == .inconclusive }?.trackCount, 1)
+        XCTAssertEqual(snapshot.integritySegments.first { $0.kind == .unscanned }?.trackCount, 1)
+        XCTAssertEqual(snapshot.checkedFileCount, 1)
     }
 
     // MARK: - 2. Bar-Click FocusFilterState Generation
@@ -178,7 +201,7 @@ final class UIV2RadioInsightsTests: XCTestCase {
 
         // Integrity bar click
         let (intTitle, intFilter) = CollectionInsightsAggregator.focusFilter(forIntegrity: .verifiedHiRes)
-        XCTAssertEqual(intTitle, "Integrity: Verified Hi-Res")
+        XCTAssertEqual(intTitle, "Integrity: Hi-Res")
         XCTAssertTrue(intFilter.onlyHiRes)
         XCTAssertTrue(intFilter.onlyLossless)
     }

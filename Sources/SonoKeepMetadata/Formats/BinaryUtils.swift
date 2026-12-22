@@ -262,6 +262,13 @@ internal enum TagParseHelpers {
         return (first, second)
     }
 
+    /// True for track/disc values with text but no number the app can show, such as vinyl-style "A1".
+    static func isUnreadableNumber(_ raw: String) -> Bool {
+        let (number, total) = parsePair(raw)
+        return number == nil && total == nil
+            && !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     static func parseYear(from raw: String) -> Int? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.count >= 4 else { return nil }
@@ -324,16 +331,16 @@ internal enum TagParseHelpers {
         guard let d = Double(trimmed) else { return nil }
         if d <= 0 { return 0 }
         if d <= 1.0 && trimmed.contains(".") {
-            return min(100, max(0, Int((d * 100.0).rounded())))
+            return min(100, max(0, Int(clamped: (d * 100.0).rounded())))
         }
         if d <= 5.0 {
-            return min(100, max(0, Int((d * 20.0).rounded())))
+            return min(100, max(0, Int(clamped: (d * 20.0).rounded())))
         }
         if d <= 100.0 {
-            return Int(d.rounded())
+            return Int(clamped: d.rounded())
         }
         // 0..255 POPM scale
-        return popmToRating(UInt8(min(255, max(0, Int(d.rounded())))))
+        return popmToRating(UInt8(min(255, max(0, Int(clamped: d.rounded())))))
     }
 
     /// Parse FMPS_RATING strictly on the 0.0...1.0 scale (so `"1"` -> 100, `"0.8"` -> 80, `"0"` -> 0).
@@ -342,7 +349,7 @@ internal enum TagParseHelpers {
         guard let d = Double(trimmed) else { return nil }
         if d <= 0 { return 0 }
         if d <= 1.0 {
-            return min(100, max(0, Int((d * 100.0).rounded())))
+            return min(100, max(0, Int(clamped: (d * 100.0).rounded())))
         }
         return parseRatingString(trimmed)
     }

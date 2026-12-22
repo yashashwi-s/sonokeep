@@ -829,7 +829,7 @@ public struct LibraryHealthView: View {
         let tracksByPath = Dictionary(grouping: appState.allTracks, by: \.filePath)
 
         var updatedTracks: [Track] = []
-        var artworksByTrackID: [UUID: [EmbeddedArtwork]] = [:]
+        var artworkEdits: [UUID: EmbeddedArtworkEdit] = [:]
 
         for (targetID, donorPath) in donorMap {
             guard var targetTrack = appState.tracksByID[targetID] else { continue }
@@ -859,7 +859,8 @@ public struct LibraryHealthView: View {
                 donorArt = loaded
             }
 
-            if let art = donorArt, let info = ArtworkManager.inspectImage(art.data) {
+            if var art = donorArt, let info = ArtworkManager.inspectImage(art.data) {
+                art.kind = .frontCover
                 targetTrack.artworkHash = info.sha256
                 targetTrack.artworkWidth = info.width
                 targetTrack.artworkHeight = info.height
@@ -873,7 +874,7 @@ public struct LibraryHealthView: View {
                 )
                 appState.artworkCache.store(hash: info.sha256, data: art.data)
                 updatedTracks.append(targetTrack)
-                artworksByTrackID[targetTrack.id] = [art]
+                artworkEdits[targetTrack.id] = .replace(art)
             }
         }
 
@@ -886,7 +887,7 @@ public struct LibraryHealthView: View {
         _ = await appState.requestTagEditCommit(
             updatedTracks: updatedTracks,
             operationName: "Copy Sibling Cover Art (\(trackCount))",
-            artworksByTrackID: artworksByTrackID
+            artworkEdits: artworkEdits
         ) { ok in
             guard ok else { return }
             let latestTx = appState.tagTransactions.first

@@ -620,7 +620,7 @@ public struct MobileEarMatchView: View {
 
     private func balanceLabel(_ value: Double) -> String {
         if abs(value) < 0.03 { return "Center (0)" }
-        let pct = Int((abs(value) * 100.0).rounded())
+        let pct = Int(clamped: (abs(value) * 100.0).rounded())
         return value < 0 ? "L \(pct)%" : "R \(pct)%"
     }
 

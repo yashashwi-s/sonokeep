@@ -146,7 +146,15 @@ struct SessionLinesView: View {
                 if let plan = journey.plan, !plan.stops.isEmpty {
                     if journey.itinerary { itinerary(plan) } else { diagram(plan) }
                     Divider()
-                    if plan.stops.indices.contains(journey.index) { proof(plan.stops[journey.index]) }
+                    if plan.stops.indices.contains(journey.index) {
+                        proof(plan.stops[journey.index])
+                            .task(id: plan.stops[journey.index].trackID) {
+                                let targetID = plan.stops[journey.index].trackID
+                                if page.track?.id != targetID {
+                                    workspace.select(targetID)
+                                }
+                            }
+                    }
                 } else {
                     Text(musicText("lines.empty", "No connection in the indexed credits."))
                 }
@@ -348,7 +356,9 @@ struct SessionLinesView: View {
 
     private func proof(_ stop: TransitStop) -> some View {
         HStack(alignment: .top, spacing: 24) {
-            if let image = page.art { Image(nsImage: image).resizable().frame(width: 90, height: 90) }
+            if page.track?.id == stop.trackID, let image = page.art {
+                Image(nsImage: image).resizable().frame(width: 90, height: 90)
+            }
             VStack(alignment: .leading, spacing: 8) {
                 Text("\(stop.routeOrderNumber)   /   \(relation(stop))").font(.headline)
                 ForEach(journey.evidence(stop), id: \.occurrenceKey) { item in

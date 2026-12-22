@@ -761,7 +761,7 @@ public struct QueueAndSavedQueuesSheet: View {
 
     private func formatDuration(_ seconds: Double) -> String {
         guard seconds.isFinite, seconds >= 0 else { return "0:00" }
-        let total = max(0, Int(seconds.rounded()))
+        let total = max(0, Int(clamped: seconds.rounded()))
         let mins = total / 60
         let secs = total % 60
         return secs < 10 ? "\(mins):0\(secs)" : "\(mins):\(secs)"

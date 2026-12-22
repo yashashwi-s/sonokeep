@@ -111,7 +111,7 @@ public enum SpectralVerdict: String, Codable, CaseIterable, Sendable, Hashable {
             if let sr = sampleRateHz, sr > 48_000 {
                 let khz = sr / 1000.0
                 if abs(khz - khz.rounded()) < 0.05 {
-                    return "HI-RES ✓ \(Int(khz.rounded()))k"
+                    return "HI-RES ✓ \(Int(clamped: khz.rounded()))k"
                 }
                 return String(format: "HI-RES ✓ %.1fk", khz)
             }
@@ -119,12 +119,12 @@ public enum SpectralVerdict: String, Codable, CaseIterable, Sendable, Hashable {
         case .inconclusive:
             return "? CHECK"
         case .upsampled44to48:
-            return "⚠ UPSAMPLED 44.1"
+            return "⚠ POSSIBLY UPSAMPLED"
         case .fakeHiRes:
             if let cutoff = cutoffHz, cutoff > 0 {
-                return String(format: "⚠ FAKE HI-RES · %.1f kHz", cutoff / 1000.0)
+                return String(format: "⚠ POSSIBLY UPSAMPLED · %.1f kHz", cutoff / 1000.0)
             }
-            return "⚠ UPSAMPLED 44.1"
+            return "⚠ POSSIBLY UPSAMPLED"
         case .fakeLossless:
             if let cutoff = cutoffHz, cutoff > 0 {
                 return String(format: "✕ LOSSY · %.1f kHz", cutoff / 1000.0)

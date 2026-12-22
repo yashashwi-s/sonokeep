@@ -148,7 +148,7 @@ struct PeakHeatmapAXDescriptor: AXChartDescriptorRepresentable {
             range: 0...Double(maxCount),
             gridlinePositions: []
         ) { val in
-            "\(Int(val.rounded())) plays"
+            "\(Int(clamped: val.rounded())) plays"
         }
         let series = AXDataSeriesDescriptor(
             name: "Peak listening heatmap",
@@ -852,7 +852,7 @@ public struct YearInReviewView: View {
 
     private func formatHoursHero(_ hours: Double) -> String {
         if hours >= 100 {
-            return "\(formatInteger(Int(hours.rounded()))) h"
+            return "\(formatInteger(Int(clamped: hours.rounded()))) h"
         }
         return String(format: "%.1f h", hours)
     }

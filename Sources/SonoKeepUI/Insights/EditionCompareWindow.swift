@@ -50,6 +50,7 @@ public final class EditionCompareWindowController: NSObject, NSWindowDelegate {
         window = nil
         boundAppState = nil
         state?.isEditionComparePresented = false
+        state?.cancelEditionCompareAnalysis()
         state?.stopEditionCompareAudition()
     }
 
@@ -58,6 +59,7 @@ public final class EditionCompareWindowController: NSObject, NSWindowDelegate {
         window = nil
         boundAppState = nil
         state?.isEditionComparePresented = false
+        state?.cancelEditionCompareAnalysis()
         state?.stopEditionCompareAudition()
     }
 }
@@ -103,7 +105,7 @@ public struct EditionCompareView: View {
 
             if state.isAnalyzing {
                 analyzingPlaceholder
-            } else if let error = state.errorMessage, state.diff == nil {
+            } else if let error = state.errorMessage {
                 errorOrEmptyView(error)
             } else if let fpA = state.fingerprintA, let fpB = state.fingerprintB, let diff = state.diff {
                 if isSnapshotMode {
@@ -219,7 +221,7 @@ public struct EditionCompareView: View {
                     if let a = state.trackA, let b = state.trackB {
                         Button {
                             guard !isPairBusy else { return }
-                            Task { await appState.analyzeEditionPair(trackA: b, trackB: a) }
+                            appState.startEditionCompareAnalysis(trackA: b, trackB: a)
                         } label: {
                             Label("Swap A/B", systemImage: "arrow.left.arrow.right")
                         }
@@ -235,7 +237,7 @@ public struct EditionCompareView: View {
                                     ForEach(candidates) { cand in
                                         Button("\(cand.track.displayTitle) · \(Self.technicalFormatString(cand.track)) (\(cand.confidence.displayName))") {
                                             guard !isPairBusy else { return }
-                                            Task { await appState.analyzeEditionPair(trackA: a, trackB: cand.track) }
+                                            appState.startEditionCompareAnalysis(trackA: a, trackB: cand.track)
                                         }
                                     }
                                 }
@@ -246,7 +248,7 @@ public struct EditionCompareView: View {
                                     ForEach(Array(others)) { track in
                                         Button("\(track.displayTitle) — \(track.artistDisplay) (\(Self.technicalFormatString(track)))") {
                                             guard !isPairBusy else { return }
-                                            Task { await appState.analyzeEditionPair(trackA: a, trackB: track) }
+                                            appState.startEditionCompareAnalysis(trackA: a, trackB: track)
                                         }
                                     }
                                 }
@@ -329,7 +331,7 @@ public struct EditionCompareView: View {
         let rateStr = khz.truncatingRemainder(dividingBy: 1) == 0
             ? "\(Int(khz))"
             : String(format: "%.1f", khz)
-        if track.isLossless || track.format.isLossless {
+        if track.isLosslessSource {
             return "\(track.format.displayName) \(track.bitDepth)/\(rateStr)"
         }
         return track.bitrateKbps > 0
@@ -487,7 +489,7 @@ public struct EditionCompareView: View {
                     .foregroundStyle(state.alignment?.isReliable == false ? surface.editionB : surface.primaryInk)
 
                 if let diff = state.diff {
-                    Text(String(format: "Loudness match on B: %+.2f dB  ·  Keys: A / B / Tab / Space", diff.loudnessMatchGainDbForB))
+                    Text("Loudness match: \(LevelMatch(gainForB: diff.loudnessMatchGainDbForB).label)  ·  Keys: A / B / Tab / Space")
                         .font(.system(size: 10, design: .monospaced))
                         .monospacedDigit()
                         .foregroundStyle(surface.secondaryInk)

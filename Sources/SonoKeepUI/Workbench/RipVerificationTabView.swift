@@ -6,25 +6,72 @@ import SonoKeepIntegrations
 // MARK: - Opt-In Rip Verification Formatting & Guardrails (Opus Spec §9.9)
 
 public struct RipAlbumCandidate: Identifiable, Sendable, Hashable {
-    public var id: String { "\(artist.lowercased())|\(album.lowercased())|\(directoryPath)" }
+    public var id: String {
+        "\(artist.lowercased())|\(album.lowercased())|\(directoryPath)|\(discNumber.map(String.init) ?? "")"
+    }
     public let artist: String
     public let album: String
     public let directoryPath: String
     public let trackURLs: [URL]
     public let localLogURL: URL?
+    /// Set only when one folder holds several discs. AccurateRip identifies each disc separately.
+    public let discNumber: Int?
 
     public init(
         artist: String,
         album: String,
         directoryPath: String,
         trackURLs: [URL],
-        localLogURL: URL? = nil
+        localLogURL: URL? = nil,
+        discNumber: Int? = nil
     ) {
         self.artist = artist
         self.album = album
         self.directoryPath = directoryPath
         self.trackURLs = trackURLs
         self.localLogURL = localLogURL
+        self.discNumber = discNumber
+    }
+}
+
+/// Albums that can be checked, plus how many were left out because one file holds the whole disc.
+struct RipAlbumScan: Sendable {
+    var albums: [RipAlbumCandidate] = []
+    var skippedDiscImageCount: Int = 0
+}
+
+/// What a "Verify Albums" run really found, one count per result.
+public struct RipVerificationTally: Sendable, Equatable {
+    public private(set) var accurate = 0
+    public private(set) var mismatched = 0
+    public private(set) var notInDatabase = 0
+    public private(set) var notChecked = 0
+    public private(set) var failed = 0
+
+    public init() {}
+
+    /// Pass nil when the check itself failed (network error, unreadable file).
+    public mutating func add(_ outcome: RipVerificationOutcome?) {
+        switch outcome {
+        case .some(.accurate): accurate += 1
+        case .some(.mismatch): mismatched += 1
+        case .some(.notInDatabase): notInDatabase += 1
+        case .some(.localChecksumsOnly): notChecked += 1
+        case .none: failed += 1
+        }
+    }
+
+    public var summary: String {
+        var parts = [
+            "\(accurate) accurate",
+            "\(mismatched) mismatched",
+            "\(notInDatabase) not in database",
+            "\(failed) failed"
+        ]
+        if notChecked > 0 {
+            parts.append("\(notChecked) not checked online")
+        }
+        return "AccurateRip: " + parts.joined(separator: ", ") + "."
     }
 }
 
@@ -83,6 +130,18 @@ public enum RipVerificationPresentation {
             return "Local checksums computed without AccurateRip network lookup"
         }
     }
+
+    /// Text for a rip log that found some tracks accurate but could not check the others.
+    /// Returns nil when the log covers every track, so the normal label applies.
+    public static func partialLogText(for log: ParsedRipLog) -> String? {
+        guard case .accurate = log.outcome, !log.tracks.isEmpty else { return nil }
+        let accurateCount = log.tracks.filter { entry in
+            if case .accurate = entry.accurateRipState { return true }
+            return false
+        }.count
+        guard accurateCount > 0, accurateCount < log.tracks.count else { return nil }
+        return "\(accurateCount) of \(log.tracks.count) tracks accurate"
+    }
 }
 
 /// Pure, testable controller enforcing the opt-in AccurateRip guard (off by default)
@@ -139,6 +198,7 @@ public struct RipVerificationTabView: View {
     private let verificationService = RipVerificationService()
 
     @State private var losslessAlbums: [RipAlbumCandidate] = []
+    @State private var skippedDiscImageCount: Int = 0
     @State private var isLoadingCandidates: Bool = false
     @State private var reportsByAlbumID: [String: AlbumRipVerificationReport] = [:]
     @State private var standaloneParsedLogs: [ParsedRipLog] = []
@@ -161,25 +221,37 @@ public struct RipVerificationTabView: View {
         SKTokens.hairlineWidth(increaseContrast: contrast == .increased)
     }
 
-    /// Groups lossless 16-bit / 44.1 kHz album directories from the library off the main thread.
-    private nonisolated static func scanLosslessAlbumCandidates(from allTracks: [Track]) -> [RipAlbumCandidate] {
-        let candidates = allTracks.filter { track in
+    /// Groups lossless 16-bit / 44.1 kHz discs from the library off the main thread.
+    nonisolated static func scanLosslessAlbumCandidates(from allTracks: [Track]) -> RipAlbumScan {
+        struct DiscKey: Hashable {
+            let directoryPath: String
+            let discNumber: Int
+        }
+
+        let cdQuality = allTracks.filter { track in
             let ext = URL(fileURLWithPath: track.filePath).pathExtension.lowercased()
             return RipVerificationService.supportedLosslessExtensions.contains(ext)
                 && track.sampleRate == 44_100
+                && track.bitDepth == 16
                 && track.channels == 2
                 && !track.isOffline
         }
-        let grouped = Dictionary(grouping: candidates) { track -> String in
-            URL(fileURLWithPath: track.filePath).deletingLastPathComponent().path
+        // AccurateRip compares one file per CD track, so a whole disc in one file can never match.
+        let discImagePaths = Set(cdQuality.filter { $0.cueStartSeconds != nil }.map(\.filePath))
+        let candidates = cdQuality.filter { !discImagePaths.contains($0.filePath) }
+        let grouped = Dictionary(grouping: candidates) { track in
+            DiscKey(
+                directoryPath: URL(fileURLWithPath: track.filePath).deletingLastPathComponent().path,
+                discNumber: track.discNumber ?? 1
+            )
         }
+        let discsPerFolder = Dictionary(grouping: grouped.keys, by: \.directoryPath).mapValues(\.count)
 
         let fm = FileManager.default
-        return grouped.compactMap { dirPath, tracks -> RipAlbumCandidate? in
+        let albums = grouped.compactMap { key, tracks -> RipAlbumCandidate? in
+            let dirPath = key.directoryPath
+            let sharesFolder = (discsPerFolder[dirPath] ?? 1) > 1
             let sorted = tracks.sorted { lhs, rhs in
-                let d1 = lhs.discNumber ?? 1
-                let d2 = rhs.discNumber ?? 1
-                if d1 != d2 { return d1 < d2 }
                 let t1 = lhs.trackNumber ?? Int.max
                 let t2 = rhs.trackNumber ?? Int.max
                 if t1 != t2 { return t1 < t2 }
@@ -187,7 +259,8 @@ public struct RipVerificationTabView: View {
             }
             guard let first = sorted.first else { return nil }
             let dirURL = URL(fileURLWithPath: dirPath, isDirectory: true)
-            let localLog = (try? fm.contentsOfDirectory(at: dirURL, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]))?
+            // With several discs in one folder there is no telling which log belongs to which disc.
+            let localLog = sharesFolder ? nil : (try? fm.contentsOfDirectory(at: dirURL, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]))?
                 .first(where: { $0.pathExtension.lowercased() == "log" })
 
             return RipAlbumCandidate(
@@ -195,15 +268,20 @@ public struct RipVerificationTabView: View {
                 album: first.album.isEmpty ? dirURL.lastPathComponent : first.album,
                 directoryPath: dirPath,
                 trackURLs: sorted.map { URL(fileURLWithPath: $0.filePath) },
-                localLogURL: localLog
+                localLogURL: localLog,
+                discNumber: sharesFolder ? key.discNumber : nil
             )
         }
         .sorted { lhs, rhs in
             if lhs.artist != rhs.artist {
                 return lhs.artist.localizedStandardCompare(rhs.artist) == .orderedAscending
             }
-            return lhs.album.localizedStandardCompare(rhs.album) == .orderedAscending
+            if lhs.album != rhs.album {
+                return lhs.album.localizedStandardCompare(rhs.album) == .orderedAscending
+            }
+            return (lhs.discNumber ?? 1) < (rhs.discNumber ?? 1)
         }
+        return RipAlbumScan(albums: albums, skippedDiscImageCount: discImagePaths.count)
     }
 
     public var body: some View {
@@ -249,7 +327,8 @@ public struct RipVerificationTabView: View {
                 Self.scanLosslessAlbumCandidates(from: snapshot)
             }.value
             guard !Task.isCancelled else { return }
-            losslessAlbums = scanned
+            losslessAlbums = scanned.albums
+            skippedDiscImageCount = scanned.skippedDiscImageCount
             isLoadingCandidates = false
         }
         .onDisappear {
@@ -270,7 +349,7 @@ public struct RipVerificationTabView: View {
                         appState.savePreferences()
                     }
                 ))
-                .toggleStyle(.switch)
+                .toggleStyle(SKSwitchToggleStyle())
                 .font(SKTokens.bodyFont(textSize, weight: .semibold))
                 .foregroundStyle(palette.ink)
 
@@ -362,7 +441,14 @@ public struct RipVerificationTabView: View {
 
             Spacer()
 
-            outcomeBadge(for: log.outcome)
+            if let partial = RipVerificationPresentation.partialLogText(for: log) {
+                Text(partial)
+                    .font(SKTokens.monoCaption(textSize).monospacedDigit())
+                    .foregroundStyle(palette.secondaryInk)
+                    .help("The other tracks were not in the AccurateRip database when the disc was ripped, so they could not be checked.")
+            } else {
+                outcomeBadge(for: log.outcome)
+            }
         }
         .padding(.vertical, SKTokens.space8)
     }
@@ -376,6 +462,13 @@ public struct RipVerificationTabView: View {
                     .font(SKTokens.captionFont(textSize, weight: .semibold))
                     .foregroundStyle(palette.secondaryInk)
                 Spacer()
+                if skippedDiscImageCount > 0 {
+                    Text("\(skippedDiscImageCount) single-file \(skippedDiscImageCount == 1 ? "disc" : "discs") left out")
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.tertiaryInk)
+                        .lineLimit(1)
+                        .help("AccurateRip checks one file per CD track. Discs stored as one file with a CUE sheet cannot be checked here.")
+                }
             }
 
             if losslessAlbums.isEmpty {
@@ -407,7 +500,7 @@ public struct RipVerificationTabView: View {
                         .font(SKTokens.bodyFont(textSize, weight: .medium))
                         .foregroundStyle(palette.ink)
                         .lineLimit(1)
-                    Text("\(album.artist) · \(album.trackURLs.count) \(album.trackURLs.count == 1 ? "track" : "tracks")\(album.localLogURL != nil ? " · local .log found" : "")")
+                    Text("\(album.artist)\(album.discNumber.map { " · Disc \($0)" } ?? "") · \(album.trackURLs.count) \(album.trackURLs.count == 1 ? "track" : "tracks")\(album.localLogURL != nil ? " · local .log found" : "")")
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.secondaryInk)
                         .lineLimit(1)
@@ -606,21 +699,22 @@ public struct RipVerificationTabView: View {
             batchTask = nil
         }
 
-        var verifiedCount = 0
+        var tally = RipVerificationTally()
         for (idx, album) in albums.enumerated() {
             if Task.isCancelled { return }
             let guardObj = RipVerificationGuard(isAccurateRipEnabled: isAccurateRipEnabled)
-            if let report = try? await guardObj.verifyAlbum(
+            let report = try? await guardObj.verifyAlbum(
                 trackURLs: album.trackURLs,
                 ripLogURL: album.localLogURL,
                 using: verificationService
-            ) {
-                if Task.isCancelled { return }
+            )
+            if Task.isCancelled { return }
+            if let report {
                 reportsByAlbumID[album.id] = report
-                verifiedCount += 1
             }
+            tally.add(report?.outcome)
             batchCompleted = idx + 1
         }
-        statusBanner = "Verified \(verifiedCount) of \(albums.count) \(albums.count == 1 ? "album" : "albums") against AccurateRip."
+        statusBanner = tally.summary
     }
 }

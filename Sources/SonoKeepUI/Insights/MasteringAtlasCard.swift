@@ -59,7 +59,8 @@ public struct MasteringAtlasCard: View {
         .padding(16)
         .background(surface.paper)
         .overlay(Rectangle().strokeBorder(surface.hairline, lineWidth: px))
-        .task {
+        .task(id: "\(appState.activeLibraryGeneration)|\(appState.libraryDataRevision)") {
+            hoveredPoint = nil
             if overrideSummary == nil {
                 await appState.refreshMasteringAtlas()
             }
@@ -76,10 +77,11 @@ public struct MasteringAtlasCard: View {
                     .accessibilityAddTraits(.isHeader)
 
                 let pct = Int((summary.coverageRatio * 100.0).rounded())
-                Text("\(summary.measuredAlbumCount) of \(summary.totalAlbumCount) albums measured (\(pct)%) · per-year median & Q1–Q3 interquartile range")
+                Text("\(summary.measuredAlbumCount) of \(summary.totalAlbumCount) albums measured (\(pct)%) · line: typical album, band: middle half")
                     .font(.system(size: 11))
                     .monospacedDigit()
                     .foregroundStyle(surface.secondaryInk)
+                    .help("Dynamic range (DR) is the gap between the loudest and the average parts of a recording. Low numbers mean heavily compressed music.")
             }
 
             Spacer()
@@ -116,6 +118,7 @@ public struct MasteringAtlasCard: View {
                         .overlay(Rectangle().strokeBorder(surface.hairline, lineWidth: 1.0 / max(1.0, displayScale)))
                 }
                 .buttonStyle(.plain)
+                .help("Reads each file to find its dynamic range. Your files and playback volume stay the same.")
             }
         }
     }

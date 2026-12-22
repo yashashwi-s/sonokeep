@@ -1192,6 +1192,27 @@ public enum StudioColorResolver {
             }
         }
 
+        /// White text on a slightly deeper version of the Mac's accent colour, the way native buttons look.
+        /// Nil for light accents such as yellow, where dark text is the readable choice.
+        func whiteLabelledSystemFill(_ requested: StudioSRGB) -> StudioSRGB? {
+            guard StudioSRGB.white.contrastRatio(against: requested) >= 3.0 else { return nil }
+            if StudioSRGB.white.contrastRatio(against: requested) >= minTextRatio { return requested }
+            let base = requested.oklch
+            var best: StudioSRGB?
+            var lo = 0.0, hi = base.l
+            for _ in 0..<24 {
+                let mid = (lo + hi) * 0.5
+                let candidate = StudioSRGB.fromOKLCH(StudioSRGB.OKLCH(l: mid, c: base.c, h: base.h))
+                if StudioSRGB.white.contrastRatio(against: candidate) >= minTextRatio {
+                    best = candidate
+                    lo = mid
+                } else {
+                    hi = mid
+                }
+            }
+            return best
+        }
+
         func resolveRoles(
             for source: StudioAccentSource,
             targetSurfaces: StudioSurfacePalette
@@ -1201,7 +1222,8 @@ public enum StudioColorResolver {
             case .system:
                 let fallbackFill = hostSystemAccentFallback
                     ?? (isDark ? StudioSRGB(hex: "#80B6FF")! : StudioSRGB(hex: "#4078D6")!)
-                let solved = solvedFillAndLabel(requested: fallbackFill, minContrast: minTextRatio)
+                let solved = whiteLabelledSystemFill(fallbackFill).map { (fill: $0, onFill: StudioSRGB.white, wasAdjusted: false) }
+                    ?? solvedFillAndLabel(requested: fallbackFill, minContrast: minTextRatio)
                 let fgRes = fallbackFill.readableForeground(
                     against: targetSurfaces.allReadingBackgrounds,
                     isDarkScheme: isDark,
@@ -2647,7 +2669,7 @@ public enum StudioStarterSetupID: String, Codable, CaseIterable, Sendable, Hasha
     public var displayName: String {
         switch self {
         case .editorialGallery: return "Editorial Gallery"
-        case .musicBeePowerDesk: return "MusicBee Power Desk"
+        case .musicBeePowerDesk: return "Power Desk"
         case .minimalHiFiDeck: return "Minimal Hi-Fi Deck"
         case .classicalArchive: return "Classical Archive"
         case .lateNightVinyl: return "Late-Night Vinyl"

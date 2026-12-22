@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import SonoKeepCore
 import SonoKeepMetadata
@@ -24,6 +25,7 @@ public struct LyricsSyncStudioSheet: View {
     @State private var showDiscardConfirmation: Bool = false
     @State private var showOverwriteConfirmation: Bool = false
     @State private var pendingOverwriteFilename: String = ""
+    @State private var activeLineIndex: Int? = nil
 
     public init(track: Track, initialText: String, onSavedLRC: ((String) -> Void)? = nil) {
         self.track = track
@@ -55,12 +57,10 @@ public struct LyricsSyncStudioSheet: View {
                         .lineLimit(1)
                 }
                 Spacer()
-                Text(LRCBuilderEngine.formatTimestamp(currentPlaybackSeconds))
-                    .font(.system(.body, design: .monospaced).weight(.semibold))
-                    .foregroundStyle(palette.accent)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(palette.surface, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                LyricsStudioClock(
+                    progress: appState.playbackProgress,
+                    isCurrentTrack: appState.currentTrack?.id == track.id
+                )
             }
 
             HStack(spacing: 8) {
@@ -104,9 +104,7 @@ public struct LyricsSyncStudioSheet: View {
 
                 Button(isEditingSourceText ? "Done Editing Text" : "Edit Raw Text") {
                     if isEditingSourceText {
-                        lines = LRCBuilderEngine.parseLines(from: draftInputText)
-                        cursorIndex = min(cursorIndex, max(0, lines.count - 1))
-                        hasUnsavedChanges = true
+                        applyRawText()
                     } else {
                         draftInputText = lines.map { line in
                             if let ts = line.timestampSeconds {
@@ -114,8 +112,8 @@ public struct LyricsSyncStudioSheet: View {
                             }
                             return line.text
                         }.joined(separator: "\n")
+                        isEditingSourceText = true
                     }
-                    isEditingSourceText.toggle()
                 }
                 .controlSize(.small)
             }
@@ -128,6 +126,9 @@ public struct LyricsSyncStudioSheet: View {
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
                             .strokeBorder(palette.hairline, lineWidth: 1)
                     )
+                    .onChange(of: draftInputText) { _, _ in
+                        hasUnsavedChanges = true
+                    }
             } else if lines.isEmpty {
                 VStack(spacing: 8) {
                     Text("No lyrics lines loaded yet.")
@@ -141,7 +142,7 @@ public struct LyricsSyncStudioSheet: View {
                 .frame(maxWidth: .infinity, minHeight: 280)
                 .background(palette.surface.opacity(0.5), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             } else {
-                let activeIdx = LRCBuilderEngine.activeLineIndex(in: lines, atSeconds: currentPlaybackSeconds)
+                let activeIdx = activeLineIndex
                 ScrollViewReader { proxy in
                     List {
                         ForEach(Array(lines.enumerated()), id: \.element.id) { idx, line in
@@ -258,6 +259,12 @@ public struct LyricsSyncStudioSheet: View {
             cursorIndex = 0
             hasUnsavedChanges = false
         }
+        .onReceive(appState.playbackProgress.$currentTimeSeconds) { seconds in
+            updateActiveLine(atSeconds: seconds)
+        }
+        .onChange(of: lines) { _, _ in
+            updateActiveLine(atSeconds: appState.playbackProgress.currentTimeSeconds)
+        }
         .confirmationDialog(
             "Discard unsaved lyric timestamps?",
             isPresented: $showDiscardConfirmation,
@@ -285,6 +292,23 @@ public struct LyricsSyncStudioSheet: View {
         }
     }
 
+    /// Playback time ticks several times a second; the list only redraws when the active line changes.
+    private func updateActiveLine(atSeconds seconds: Double) {
+        let next = appState.currentTrack?.id == track.id
+            ? LRCBuilderEngine.activeLineIndex(in: lines, atSeconds: seconds)
+            : nil
+        if next != activeLineIndex {
+            activeLineIndex = next
+        }
+    }
+
+    private func applyRawText() {
+        lines = LRCBuilderEngine.parseLines(from: draftInputText)
+        cursorIndex = min(cursorIndex, max(0, lines.count - 1))
+        hasUnsavedChanges = true
+        isEditingSourceText = false
+    }
+
     private func stampCurrentLineAndAdvance() {
         guard isTargetTrackPlaying, cursorIndex < lines.count else { return }
         LRCBuilderEngine.stamp(lines: &lines, index: cursorIndex, atSeconds: currentPlaybackSeconds)
@@ -301,6 +325,13 @@ public struct LyricsSyncStudioSheet: View {
     }
 
     private func requestSaveSidecar() {
+        if isEditingSourceText {
+            applyRawText()
+            guard lines.contains(where: { $0.timestampSeconds != nil }) else {
+                statusMessage = "Add at least one timestamp before saving."
+                return
+            }
+        }
         let dest = URL(fileURLWithPath: track.filePath).deletingPathExtension().appendingPathExtension("lrc")
         if FileManager.default.fileExists(atPath: dest.path) {
             pendingOverwriteFilename = dest.lastPathComponent
@@ -333,5 +364,21 @@ public struct LyricsSyncStudioSheet: View {
         } catch {
             statusMessage = "Save failed: \(error.localizedDescription)"
         }
+    }
+}
+
+/// Observes the playback clock on its own so the studio's lyric list does not redraw on every tick.
+private struct LyricsStudioClock: View {
+    @ObservedObject var progress: PlaybackProgressState
+    let isCurrentTrack: Bool
+    @Environment(\.skPalette) private var palette
+
+    var body: some View {
+        Text(LRCBuilderEngine.formatTimestamp(isCurrentTrack ? progress.currentTimeSeconds : 0))
+            .font(.system(.body, design: .monospaced).weight(.semibold))
+            .foregroundStyle(palette.accent)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(palette.surface, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
 }

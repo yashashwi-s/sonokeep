@@ -42,14 +42,20 @@ public struct HarmonicDialView: View {
         return appState.harmonicAnalysis(for: track.id)
     }
 
+    private var activeHarmonics: EffectiveHarmonics? {
+        activeTrack.map { AppState.effectiveHarmonics(for: $0, analysis: activeAnalysis) }
+    }
+
     private var activeKey: HarmonicKey? {
-        if let key = activeAnalysis?.key { return key }
-        return activeTrack?.musicalKey.flatMap(HarmonicKey.parse)
+        activeHarmonics?.key ?? activeAnalysis?.key
     }
 
     private var activeBPM: Double? {
-        if let bpm = activeAnalysis?.bpm { return bpm }
-        return activeTrack?.bpm.map(Double.init)
+        activeHarmonics?.bpm ?? activeAnalysis?.bpm
+    }
+
+    private var isKeyFromTag: Bool {
+        activeHarmonics?.isKeyFromTag == true
     }
 
     private var distribution: [HarmonicKey: Int] {
@@ -94,7 +100,7 @@ public struct HarmonicDialView: View {
     }
 
     private var confidenceWord: String {
-        guard let conf = activeAnalysis?.confidence else { return activeKey != nil ? "tagged" : "unmeasured" }
+        guard let conf = activeAnalysis?.confidence, !isKeyFromTag else { return activeKey != nil ? "tagged" : "unmeasured" }
         if conf >= 0.65 { return "high" }
         if conf >= 0.35 { return "moderate" }
         return "low"
@@ -167,12 +173,15 @@ public struct HarmonicDialView: View {
 
                     if let analysis = activeAnalysis {
                         let confPct = Int((analysis.confidence * 100.0).rounded())
-                        Text("Confidence: \(confidenceWord) (\(confPct)%)")
+                        Text(isKeyFromTag ? "From the file's tag" : "Confidence: \(confidenceWord) (\(confPct)%)")
                             .font(.system(size: 10.5, design: .monospaced))
                             .monospacedDigit()
-                            .foregroundStyle(analysis.confidence < 0.35 ? face.pointerInk : face.mutedInk)
+                            .foregroundStyle(analysis.confidence < 0.35 && !isKeyFromTag ? face.pointerInk : face.mutedInk)
+                            .help(isKeyFromTag
+                                ? "The measurement was unsure (\(confPct)%), so the key saved in the file is shown."
+                                : "How clearly this key stood out from the others.")
 
-                        if let second = analysis.secondKey {
+                        if let second = analysis.secondKey, !isKeyFromTag {
                             Text("Runner-up: \(second.camelotCode) · \(second.shortName)")
                                 .font(.system(size: 10, design: .monospaced))
                                 .foregroundStyle(face.mutedInk)
@@ -189,18 +198,30 @@ public struct HarmonicDialView: View {
 
                     if let track = activeTrack, overrideAnalysis == nil {
                         HStack(spacing: 6) {
-                            if isAnalyzingCurrent {
-                                ProgressView().controlSize(.mini)
-                            } else {
-                                Button(activeAnalysis == nil ? "Analyze Key" : "Re-Analyze") {
-                                    isAnalyzingCurrent = true
-                                    Task {
-                                        _ = await appState.analyzeHarmonicTrack(track)
-                                        isAnalyzingCurrent = false
+                            Button(activeAnalysis == nil ? "Analyze Key" : "Re-Analyze") {
+                                isAnalyzingCurrent = true
+                                Task {
+                                    let result = await appState.analyzeHarmonicTrack(track, force: activeAnalysis != nil)
+                                    isAnalyzingCurrent = false
+                                    if result == nil {
+                                        appState.showToast(
+                                            "Could Not Analyze",
+                                            detail: "\(track.displayTitle) could not be read.",
+                                            isError: true
+                                        )
+                                    } else if result?.key == nil {
+                                        appState.showToast("No Clear Key", detail: "\(track.displayTitle) has no key that could be recognized.")
                                     }
                                 }
-                                .buttonStyle(.bordered)
-                                .controlSize(.mini)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.mini)
+                            .disabled(isAnalyzingCurrent)
+                            .opacity(isAnalyzingCurrent ? 0 : 1)
+                            .overlay {
+                                if isAnalyzingCurrent {
+                                    ProgressView().controlSize(.mini)
+                                }
                             }
 
                             if !compact {
@@ -222,6 +243,10 @@ public struct HarmonicDialView: View {
         .overlay(Rectangle().strokeBorder(face.bezelStroke, lineWidth: px))
         .accessibilityElement(children: .combine)
         .accessibilityLabel(combinedAccessibilityLabel)
+        .task(id: activeTrack?.id) {
+            guard overrideAnalysis == nil, let trackID = activeTrack?.id else { return }
+            await appState.loadHarmonicAnalyses(for: [trackID])
+        }
     }
 
     private func legendDot(filled: Bool, text: String) -> some View {
@@ -238,7 +263,14 @@ public struct HarmonicDialView: View {
 
     private func dialCanvas(px: CGFloat) -> some View {
         let neighbors = activeKey?.compatibleNeighbors ?? []
-        let maxCount = max(1, distribution.values.max() ?? 1)
+        let maxCombinedCount = max(
+            1,
+            (1...12).map { num in
+                let maj = HarmonicKey(camelotNumber: num, isMajor: true)
+                let min = HarmonicKey(camelotNumber: num, isMajor: false)
+                return (distribution[maj] ?? 0) + (distribution[min] ?? 0)
+            }.max() ?? 1
+        )
         let pointerRad = pointerAngleRadians
 
         return Canvas { context, size in
@@ -267,7 +299,7 @@ public struct HarmonicDialView: View {
                 let minorKey = HarmonicKey(camelotNumber: num, isMajor: false)
                 let combinedCount = (distribution[majorKey] ?? 0) + (distribution[minorKey] ?? 0)
                 if combinedCount > 0 {
-                    let frac = min(1.0, Double(combinedCount) / Double(maxCount))
+                    let frac = min(1.0, Double(combinedCount) / Double(maxCombinedCount))
                     let tickLen = max(3.0, (tickOuterR - outerR - 2) * CGFloat(frac))
                     let cosA = CGFloat(cos(centerAngle))
                     let sinA = CGFloat(sin(centerAngle))

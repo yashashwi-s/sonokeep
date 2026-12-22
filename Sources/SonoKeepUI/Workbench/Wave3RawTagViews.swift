@@ -1076,7 +1076,7 @@ public struct RawTagReviewChangesSheet: View {
             Divider()
 
             HStack {
-                Text("\(stagedChanges.count) frame change(s)")
+                Text(countText(stagedChanges.count, "frame change"))
                     .font(SKTokens.captionFont(textSize))
                     .foregroundStyle(palette.secondaryInk)
                 Spacer()

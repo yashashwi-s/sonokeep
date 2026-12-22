@@ -372,7 +372,7 @@ extension LibraryDatabase {
         Self.bindText(stmt, 1, queue.id.uuidString)
         Self.bindText(stmt, 2, queue.name)
         Self.bindText(stmt, 3, idsJSON)
-        sqlite3_bind_int(stmt, 4, Int32(max(0, queue.currentIndex)))
+        sqlite3_bind_int(stmt, 4, Int32(clamping: max(0, queue.currentIndex)))
         sqlite3_bind_double(stmt, 5, max(0, queue.currentPositionSeconds))
         sqlite3_bind_double(stmt, 6, queue.updatedAt.timeIntervalSince1970)
         guard sqlite3_step(stmt) == SQLITE_DONE else {
@@ -564,7 +564,7 @@ extension LibraryDatabase {
             bind(stmt, idx)
             idx += 1
         }
-        sqlite3_bind_int(stmt, idx, Int32(max(1, limit)))
+        sqlite3_bind_int(stmt, idx, Int32(clamping: max(1, limit)))
 
         var entries: [PlayHistoryEntry] = []
         while sqlite3_step(stmt) == SQLITE_ROW {
@@ -627,7 +627,7 @@ extension LibraryDatabase {
             """)
             defer { sqlite3_finalize(stmt) }
             for (i, bind) in binds.enumerated() { bind(stmt, Int32(i + 1)) }
-            sqlite3_bind_int(stmt, Int32(binds.count + 1), Int32(max(1, topLimit)))
+            sqlite3_bind_int(stmt, Int32(binds.count + 1), Int32(clamping: max(1, topLimit)))
             while sqlite3_step(stmt) == SQLITE_ROW {
                 guard let tid = UUID(uuidString: Self.columnString(stmt, 0)) else { continue }
                 topTracks.append(ListeningStatsSummary.TrackPlayRank(
@@ -652,7 +652,7 @@ extension LibraryDatabase {
             """)
             defer { sqlite3_finalize(stmt) }
             for (i, bind) in binds.enumerated() { bind(stmt, Int32(i + 1)) }
-            sqlite3_bind_int(stmt, Int32(binds.count + 1), Int32(max(1, topLimit)))
+            sqlite3_bind_int(stmt, Int32(binds.count + 1), Int32(clamping: max(1, topLimit)))
             while sqlite3_step(stmt) == SQLITE_ROW {
                 let artist = Self.columnString(stmt, 0)
                 guard !artist.isEmpty else { continue }
@@ -698,7 +698,7 @@ extension LibraryDatabase {
         let handle = try requireHandle()
         let stmt = try prepare("UPDATE tracks SET play_count_synced_baseline = ? WHERE id = ?;")
         defer { sqlite3_finalize(stmt) }
-        sqlite3_bind_int(stmt, 1, Int32(max(0, baseline)))
+        sqlite3_bind_int(stmt, 1, Int32(clamping: max(0, baseline)))
         Self.bindText(stmt, 2, trackID.uuidString)
         guard sqlite3_step(stmt) == SQLITE_DONE else {
             throw SonoKeepError.databaseError(Self.errorMessage(handle))

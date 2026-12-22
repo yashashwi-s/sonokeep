@@ -1,6 +1,7 @@
 import Foundation
 import AVFoundation
 #if os(macOS)
+import AppKit
 import CoreAudio
 #else
 import AudioToolbox
@@ -776,6 +777,23 @@ internal final class StreamingStereoResampler: @unchecked Sendable {
     }
 }
 
+/// The surround-to-stereo mix used for playback, for code that writes stereo files.
+public enum StereoFoldDown {
+    /// Replaces the first `frames` surround frames in `samples` with interleaved stereo frames.
+    public static func fold(_ samples: inout [Float], channels: Int, frames: Int) {
+        guard channels > 2, frames > 0, samples.count >= frames * channels else { return }
+        var left = [Float](repeating: 0, count: frames)
+        var right = [Float](repeating: 0, count: frames)
+        StreamingStereoResampler.deinterleaveToStereo(
+            interleaved: samples, channels: channels, frames: frames, left: &left, right: &right
+        )
+        for frame in 0..<frames {
+            samples[frame * 2] = left[frame]
+            samples[frame * 2 + 1] = right[frame]
+        }
+    }
+}
+
 // MARK: - Gapless & Crossfade Stream Feeder
 
 /// Describes a track transition or sample-accurate A-B loop wrap occurring at an exact frame offset within a rendered audio block.
@@ -787,6 +805,8 @@ public struct GaplessTransitionEvent: Sendable {
     public let wasCrossfaded: Bool
     public let isLoopWrap: Bool
     public let loopTargetSeconds: Double
+    /// Media position the next track has already reached at this boundary: the crossfade overlap plus any trimmed leading silence.
+    public let nextStartSeconds: Double
 
     public init(
         frameOffsetInBlock: Int,
@@ -795,7 +815,8 @@ public struct GaplessTransitionEvent: Sendable {
         nextFormat: DecodedAudioFormat,
         wasCrossfaded: Bool,
         isLoopWrap: Bool = false,
-        loopTargetSeconds: Double = 0.0
+        loopTargetSeconds: Double = 0.0,
+        nextStartSeconds: Double = 0.0
     ) {
         self.frameOffsetInBlock = frameOffsetInBlock
         self.finishedTrack = finishedTrack
@@ -804,6 +825,7 @@ public struct GaplessTransitionEvent: Sendable {
         self.wasCrossfaded = wasCrossfaded
         self.isLoopWrap = isLoopWrap
         self.loopTargetSeconds = loopTargetSeconds
+        self.nextStartSeconds = nextStartSeconds
     }
 }
 
@@ -825,6 +847,16 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
     private var isCurrentlyCrossfading: Bool = false
     private var crossfadeFramesTotal: Int64 = 0
     private var crossfadeFramesElapsed: Int64 = 0
+    private var crossfadeNextFramesEmitted: Int64 = 0
+
+    /// Queue change that arrived while a crossfade was audible. Applying it at once would cut the incoming track dead.
+    private struct DeferredNext {
+        let track: Track?
+        let decoder: (any PCMStreamDecoder)?
+        let sweetFadePlan: SweetFadePlan?
+        let startFrame: Int64
+    }
+    private var deferredNext: DeferredNext?
 
     // Sample-accurate A-B loop bounds in primary decoder frames
     private var loopStartFrame: Int64?
@@ -910,8 +942,8 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
             return
         }
         let sr = max(1.0, primaryDecoder.format.sampleRate)
-        let rawStart = max(0, Int64((max(0.0, aSec) * sr).rounded()))
-        var rawEnd = max(rawStart + 1, Int64((max(0.0, bSec) * sr).rounded()))
+        let rawStart = min(.max - 1, Int64(clamped: (max(0.0, aSec) * sr).rounded()))
+        var rawEnd = max(rawStart + 1, Int64(clamped: (max(0.0, bSec) * sr).rounded()))
         if primaryDecoder.format.totalFrames > 0 {
             rawEnd = min(rawEnd, primaryDecoder.format.totalFrames)
         }
@@ -942,6 +974,16 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
         startFrame: Int64 = 0
     ) {
         lock.lock()
+        if isCurrentlyCrossfading {
+            let replaced = deferredNext?.decoder
+            deferredNext = DeferredNext(track: track, decoder: decoder, sweetFadePlan: sweetFadePlan, startFrame: startFrame)
+            lock.unlock()
+            replaced?.close()
+            return
+        }
+        let staleDeferred = deferredNext?.decoder
+        deferredNext = nil
+        defer { staleDeferred?.close() }
         let oldNext = nextDecoder
 
         if let dec = decoder {
@@ -988,6 +1030,7 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
     }
 
     public func seekPrimary(toSeconds seconds: Double) throws {
+        defer { applyDeferredNextAfterSeek() }
         lock.lock()
         defer { lock.unlock() }
         try primaryDecoder.seek(toSeconds: seconds)
@@ -1001,12 +1044,30 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
         atomicIsCrossfading.store(false, ordering: .releasing)
         crossfadeFramesElapsed = 0
         crossfadeFramesTotal = 0
+        crossfadeNextFramesEmitted = 0
+    }
+
+    private func applyDeferredNextAfterSeek() {
+        lock.lock()
+        let pending = isCurrentlyCrossfading ? nil : deferredNext
+        if pending != nil { deferredNext = nil }
+        lock.unlock()
+        if let pending {
+            setNext(
+                track: pending.track,
+                decoder: pending.decoder,
+                sweetFadePlan: pending.sweetFadePlan,
+                startFrame: pending.startFrame
+            )
+        }
     }
 
     public func closeAll() {
         lock.lock()
         let p = primaryDecoder
         let n = nextDecoder
+        let d = deferredNext?.decoder
+        deferredNext = nil
         nextDecoder = nil
         nextTrack = nil
         nextResampler = nil
@@ -1017,6 +1078,7 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
         lock.unlock()
         p.close()
         n?.close()
+        d?.close()
     }
 
     /// Determines whether crossfade should be applied between `current` and `next`.
@@ -1158,7 +1220,7 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
                       let plan = activePlan,
                       plan.trimOutgoingTrailingSeconds > 0.05,
                       primaryDecoder.format.totalFrames > 0 else { return 0 }
-                let raw = Int64((plan.trimOutgoingTrailingSeconds * max(1.0, primaryDecoder.format.sampleRate)).rounded())
+                let raw = Int64(clamped: (plan.trimOutgoingTrailingSeconds * max(1.0, primaryDecoder.format.sampleRate)).rounded())
                 return min(raw, max(0, primaryDecoder.format.totalFrames - 1))
             }()
             let effectivePrimaryTotalFrames = max(0, primaryDecoder.format.totalFrames - trimOutFrames)
@@ -1195,8 +1257,9 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
                     if remainingPrimarySec <= effectiveXfadeSec && remainingPrimarySec > 0.01 {
                         isCurrentlyCrossfading = true
                         atomicIsCrossfading.store(true, ordering: .releasing)
-                        crossfadeFramesTotal = max(1, Int64((min(effectiveXfadeSec, remainingPrimarySec) * outputSampleRate).rounded()))
+                        crossfadeFramesTotal = max(1, Int64(clamped: (min(effectiveXfadeSec, remainingPrimarySec) * outputSampleRate).rounded()))
                         crossfadeFramesElapsed = 0
+                        crossfadeNextFramesEmitted = 0
                     }
                 }
             }
@@ -1226,18 +1289,20 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
                     }
                 }
 
+                crossfadeNextFramesEmitted += Int64(readN)
                 let blendCount = max(readP, readN)
                 if blendCount == 0 {
                     // Promote next and exit
                     let finished = primaryTrack
-                    promoteNextLocked()
+                    let startSeconds = promoteNextLocked()
                     transitions.append(
                         GaplessTransitionEvent(
                             frameOffsetInBlock: totalProduced,
                             finishedTrack: finished,
                             nextTrack: nTrack,
                             nextFormat: primaryDecoder.format,
-                            wasCrossfaded: true
+                            wasCrossfaded: true,
+                            nextStartSeconds: startSeconds
                         )
                     )
                     continue
@@ -1264,14 +1329,15 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
 
                 if readP < targetBlendFrames || crossfadeFramesElapsed >= crossfadeFramesTotal {
                     let finished = primaryTrack
-                    promoteNextLocked()
+                    let startSeconds = promoteNextLocked()
                     transitions.append(
                         GaplessTransitionEvent(
                             frameOffsetInBlock: totalProduced,
                             finishedTrack: finished,
                             nextTrack: nTrack,
                             nextFormat: primaryDecoder.format,
-                            wasCrossfaded: true
+                            wasCrossfaded: true,
+                            nextStartSeconds: startSeconds
                         )
                     )
                 }
@@ -1285,14 +1351,15 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
                nextDecoder != nil,
                primaryDecoder.currentFrame >= effectivePrimaryTotalFrames {
                 let finished = primaryTrack
-                promoteNextLocked()
+                let startSeconds = promoteNextLocked()
                 transitions.append(
                     GaplessTransitionEvent(
                         frameOffsetInBlock: totalProduced,
                         finishedTrack: finished,
                         nextTrack: queuedTrack,
                         nextFormat: primaryDecoder.format,
-                        wasCrossfaded: false
+                        wasCrossfaded: false,
+                        nextStartSeconds: startSeconds
                     )
                 )
                 continue
@@ -1320,18 +1387,21 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
             totalProduced += framesRead
 
             let hitTrimBoundary = trimOutFrames > 0 && primaryDecoder.currentFrame >= effectivePrimaryTotalFrames
-            if framesRead < cappedRequest || hitTrimBoundary {
+            // A short read only ends the track when the decoder agrees: error recovery can hand back a partial block mid-file.
+            let primaryExhausted = framesRead == 0 || (framesRead < cappedRequest && primaryDecoder.isAtEnd)
+            if primaryExhausted || hitTrimBoundary {
                 // Primary hit EOF or trimmed trailing silence boundary! Seamlessly transition to preloaded nextDecoder.
                 if allowTransitionNow, let queuedTrack = nextTrack, nextDecoder != nil {
                     let finished = primaryTrack
-                    promoteNextLocked()
+                    let startSeconds = promoteNextLocked()
                     transitions.append(
                         GaplessTransitionEvent(
                             frameOffsetInBlock: totalProduced,
                             finishedTrack: finished,
                             nextTrack: queuedTrack,
                             nextFormat: primaryDecoder.format,
-                            wasCrossfaded: false
+                            wasCrossfaded: false,
+                            nextStartSeconds: startSeconds
                         )
                     )
                     // Loop immediately to fill the rest of the requested block from the new primary!
@@ -1346,8 +1416,14 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
         return (totalProduced, transitions, hitFinalEOF)
     }
 
-    private func promoteNextLocked() {
-        guard let nTrack = nextTrack, let nDec = nextDecoder, let nRes = nextResampler else { return }
+    /// Makes the queued track primary and returns how far into it playback already is.
+    private func promoteNextLocked() -> Double {
+        guard let nTrack = nextTrack, let nDec = nextDecoder, let nRes = nextResampler else { return 0 }
+        let startSeconds = Double(nextStartFrame) / max(1.0, nDec.format.sampleRate)
+            + Double(crossfadeNextFramesEmitted) / max(1.0, outputSampleRate)
+        // The caller preloads again for the promoted track, so a change deferred during the fade is already superseded.
+        let staleDeferred = deferredNext?.decoder
+        deferredNext = nil
         let oldPrimary = primaryDecoder
         // Carry DoP v1.1 marker alternation (0x05 / 0xFA) cleanly across gapless DSD handoffs
         if oldPrimary.format.isDoP, nDec.format.isDoP,
@@ -1370,7 +1446,10 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
         atomicIsCrossfading.store(false, ordering: .releasing)
         crossfadeFramesTotal = 0
         crossfadeFramesElapsed = 0
+        crossfadeNextFramesEmitted = 0
         oldPrimary.close()
+        staleDeferred?.close()
+        return startSeconds
     }
 }
 
@@ -1394,6 +1473,8 @@ internal final class AudioRenderState: @unchecked Sendable {
         var wasCrossfaded: Bool
         var finishedTrack: Track?
         var generation: UInt64 = 0
+        /// Media position the track has already reached when it becomes the audible segment.
+        var startSeconds: Double = 0
     }
 
     private(set) var ringBuffer: StereoPCMRingBuffer
@@ -1418,6 +1499,7 @@ internal final class AudioRenderState: @unchecked Sendable {
     private var nextMarkerID: UInt64 = 1
     private var segmentMetadataByID: [UInt64: SegmentMarker] = [:]
     private var initialTrackByGeneration: [UInt64: Track] = [:]
+    private var lastStreamTrackID: UUID?
 
     private var controlLock = os_unfair_lock_s()
     private var targetVolume: Float = 1.0
@@ -1429,6 +1511,7 @@ internal final class AudioRenderState: @unchecked Sendable {
 
     // Lock-free atomic mirrors for busy-trylock render fallback (never blast full-scale audio on lock contention)
     private let atomicVolumeBits = CompatAtomicUInt32(Float(1.0).bitPattern)
+    private let atomicTargetVolumeBits = CompatAtomicUInt32(Float(1.0).bitPattern)
     private let atomicMuted = CompatAtomicBool(false)
     private let atomicFadeGainBits = CompatAtomicUInt32(Float(1.0).bitPattern)
     private let atomicSleepGainBits = CompatAtomicUInt32(Float(1.0).bitPattern)
@@ -1575,6 +1658,8 @@ internal final class AudioRenderState: @unchecked Sendable {
         mediaSpeedRate: Double = 1.0
     ) {
         metadataLock.lock()
+        let isNewProgramme = lastStreamTrackID != track.id
+        lastStreamTrackID = track.id
         initialTrackByGeneration[generation] = track
         if initialTrackByGeneration.count > 16 {
             let cutoff = generation > 8 ? generation - 8 : 0
@@ -1638,6 +1723,8 @@ internal final class AudioRenderState: @unchecked Sendable {
         atomicSampleRateBits.store(clampedRate.bitPattern, ordering: .releasing)
         os_unfair_lock_unlock(&controlLock)
         telemetryTap.requestFlush()
+        // A seek keeps the running loudness figures; a different track starts a new measurement.
+        if isNewProgramme { telemetryTap.requestProgrammeReset() }
     }
 
     func setVolume(_ volume: Float, muted: Bool) {
@@ -1646,6 +1733,7 @@ internal final class AudioRenderState: @unchecked Sendable {
         targetVolume = clamped
         isMuted = muted
         atomicMuted.store(muted, ordering: .releasing)
+        atomicTargetVolumeBits.store(clamped.bitPattern, ordering: .releasing)
         let prevAtomicVol = Float(bitPattern: atomicVolumeBits.load(ordering: .relaxed))
         if clamped < prevAtomicVol || abs(currentVolume - clamped) < 1e-5 {
             atomicVolumeBits.store(clamped.bitPattern, ordering: .releasing)
@@ -1723,7 +1811,7 @@ internal final class AudioRenderState: @unchecked Sendable {
             ringFrame: marker.ringFrame,
             markerID: markerID,
             generation: marker.generation,
-            baseSeconds: 0.0,
+            baseSeconds: max(0.0, marker.startSeconds),
             mediaSpeedRate: max(0.5, min(2.0, mediaSpeedRate)),
             replayGainLinear: marker.replayGain.isActive ? marker.replayGain.linearGain : 1.0,
             replayGainBypassed: marker.isDoP || !marker.replayGain.isActive,
@@ -1774,6 +1862,7 @@ internal final class AudioRenderState: @unchecked Sendable {
                     segmentMetadataByID[ev.markerID]
                 }
                 if let marker {
+                    metadataLock.withLock { lastStreamTrackID = marker.track.id }
                     onSegmentAdvanced?(marker)
                 }
             case .streamCompleted:
@@ -1840,8 +1929,8 @@ internal final class AudioRenderState: @unchecked Sendable {
     }
 
     /// Applies current atomic gain/mute/fade and DSP chain when `controlLock` is contended on the render thread,
-    /// preventing full-scale audio blasts.
-    private func applyBusyLockFallbackPCM(frameCount count: Int) {
+    /// preventing full-scale audio blasts. Returns `true` when the telemetry tap was already fed ahead of the volume gain.
+    private func applyBusyLockFallbackPCM(frameCount count: Int) -> Bool {
         let muted = atomicMuted.load(ordering: .acquiring)
         let vol = Float(bitPattern: atomicVolumeBits.load(ordering: .acquiring))
         let fade = Float(bitPattern: atomicFadeGainBits.load(ordering: .acquiring))
@@ -1851,8 +1940,13 @@ internal final class AudioRenderState: @unchecked Sendable {
         let bp = atomicBitPerfect.load(ordering: .acquiring)
         let totalGain: Float = muted ? 0.0 : (vol * fade * sleep * abx * fineTrim)
 
-        if bp && !muted && !nightContour.isAudioThreadActive && abs(abx - 1.0) < 0.0001 && abs(fineTrim - 1.0) < 0.0001 && totalGain >= 0.9999 {
-            return
+        let anyDSPAudioActive = equalizer.isAudioThreadActive
+            || nightContour.isAudioThreadActive
+            || convolution.isAudioThreadEngaged
+            || stereoMatrix.isAudioThreadActive
+            || crossfeed.isAudioThreadActive
+        if bp && !muted && !anyDSPAudioActive && abs(abx - 1.0) < 0.0001 && abs(fineTrim - 1.0) < 0.0001 && totalGain >= 0.9999 {
+            return false
         }
 
         tempLeft.withUnsafeMutableBufferPointer { lBuf in
@@ -1862,14 +1956,16 @@ internal final class AudioRenderState: @unchecked Sendable {
 
                 replayGainProcessor.processGainStereo(left: lPtr, right: rPtr, frameCount: count)
                 equalizer.processStereo(left: lPtr, right: rPtr, frameCount: count)
-                nightContour.processStereo(left: lPtr, right: rPtr, frameCount: count)
                 convolution.processStereo(left: lPtr, right: rPtr, frameCount: count)
                 stereoMatrix.processStereo(left: lPtr, right: rPtr, frameCount: count)
                 crossfeed.processStereo(left: lPtr, right: rPtr, frameCount: count)
                 clippingDetector.observeStereo(left: lPtr, right: rPtr, frameCount: count)
                 let auActive = atomicAudioUnitsActive.load(ordering: .acquiring)
-                let dspActive = equalizer.isAudioThreadActive || nightContour.isAudioThreadActive || convolution.isAudioThreadActive || stereoMatrix.isAudioThreadActive || crossfeed.isAudioThreadActive || auActive
+                let dspActive = equalizer.isAudioThreadActive || convolution.isAudioThreadEngaged || stereoMatrix.isAudioThreadActive || crossfeed.isAudioThreadActive || auActive
                 replayGainProcessor.processLimiterStereo(left: lPtr, right: rPtr, frameCount: count, dspActive: dspActive)
+
+                pushTelemetryBeforeVolume(left: lPtr, right: rPtr, frameCount: count)
+                nightContour.processStereo(left: lPtr, right: rPtr, frameCount: count)
 
                 for i in 0..<count {
                     lPtr[i] *= totalGain
@@ -1877,6 +1973,20 @@ internal final class AudioRenderState: @unchecked Sendable {
                 }
             }
         }
+        return telemetryTap.isObserverActive
+    }
+
+    /// Meters describe the music, not the volume slider, so the tap sits after the limiter and ahead of the volume gain.
+    @inline(__always)
+    private func pushTelemetryBeforeVolume(left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>, frameCount: Int) {
+        guard telemetryTap.isObserverActive else { return }
+        telemetryTap.pushAudioThread(
+            left: UnsafePointer(left),
+            right: UnsafePointer(right),
+            frameCount: frameCount,
+            sampleRate: Double(bitPattern: atomicSampleRateBits.load(ordering: .relaxed)),
+            isDoP: false
+        )
     }
 
     /// Shared real-time chunk preparation for both `AVAudioSourceNode` and `AudioHALOutputStream`.
@@ -1886,7 +1996,7 @@ internal final class AudioRenderState: @unchecked Sendable {
         // Isolated private PCM audition/difference replay at final output: bypasses normal ring, DSP chain, telemetry, and probe feedback.
         if !atomicIsDoP.load(ordering: .acquiring) && privatePCMSource.isActive {
             let muted = atomicMuted.load(ordering: .acquiring)
-            let vol = Float(bitPattern: atomicVolumeBits.load(ordering: .acquiring))
+            let vol = Float(bitPattern: atomicTargetVolumeBits.load(ordering: .acquiring))
             let fineTrim = currentFineDigitalTrimLinearGain
             let gain: Float = muted ? 0.0 : (vol * fineTrim)
             let renderedPrivate = tempLeft.withUnsafeMutableBufferPointer { lBuf in
@@ -1931,6 +2041,7 @@ internal final class AudioRenderState: @unchecked Sendable {
         var probeRate = 1.0
         var probeGeneration: UInt64 = 0
         var probeReliable = false
+        var telemetryAlreadyPushed = false
 
         if os_unfair_lock_trylock(&controlLock) {
             let localBitPerfect = bitPerfectAllowed
@@ -1953,6 +2064,7 @@ internal final class AudioRenderState: @unchecked Sendable {
                     activeSegmentBaseSeconds = peeked.baseSeconds
                     activeMediaSpeedRate = peeked.mediaSpeedRate
                     if !peeked.isLoopWrap {
+                        telemetryTap.requestProgrammeReset()
                         activeMarkerID = peeked.markerID
                         activeIsDoP = peeked.isDoP
                         localIsDoP = peeked.isDoP
@@ -2014,6 +2126,7 @@ internal final class AudioRenderState: @unchecked Sendable {
                     activeSegmentBaseSeconds = peeked.baseSeconds
                     activeMediaSpeedRate = peeked.mediaSpeedRate
                     if !peeked.isLoopWrap {
+                        telemetryTap.requestProgrammeReset()
                         activeMarkerID = peeked.markerID
                         activeIsDoP = peeked.isDoP
                         localIsDoP = peeked.isDoP
@@ -2107,10 +2220,15 @@ internal final class AudioRenderState: @unchecked Sendable {
                 let effectiveTargetVol: Float = localMuted ? 0.0 : localTargetVol
                 let abxGain = Float(bitPattern: atomicABXGainBits.load(ordering: .acquiring))
                 let fineTrimGain = currentFineDigitalTrimLinearGain
+                let anyDSPAudioActive = equalizer.isAudioThreadActive
+                    || nightContour.isAudioThreadActive
+                    || convolution.isAudioThreadEngaged
+                    || stereoMatrix.isAudioThreadActive
+                    || crossfeed.isAudioThreadActive
                 let isUnitySteady = (
                     localBitPerfect &&
                     !localMuted &&
-                    !nightContour.isAudioThreadActive &&
+                    !anyDSPAudioActive &&
                     abs(abxGain - 1.0) < 0.0001 &&
                     abs(fineTrimGain - 1.0) < 0.0001 &&
                     effectiveTargetVol >= 0.9999 &&
@@ -2161,8 +2279,6 @@ internal final class AudioRenderState: @unchecked Sendable {
                             replayGainProcessor.processGainStereo(left: lPtr, right: rPtr, frameCount: count)
                             // 2. 64-bit Double-Precision Graphic + Parametric + Headphone EQ
                             equalizer.processStereo(left: lPtr, right: rPtr, frameCount: count)
-                            // 2b. ISO 226:2023 Night Contour dynamic equal-loudness shelving
-                            nightContour.processStereo(left: lPtr, right: rPtr, frameCount: count)
                             // 3. Partitioned FFT Room/Headphone Impulse Response Convolution
                             convolution.processStereo(left: lPtr, right: rPtr, frameCount: count)
                             // 4. Stereo Channel Matrix, Polarity, M/S Width & Headroom Management
@@ -2177,8 +2293,13 @@ internal final class AudioRenderState: @unchecked Sendable {
                             clippingDetector.observeStereo(left: lPtr, right: rPtr, frameCount: count)
                             // 6. Soft-knee brickwall limiter LAST (only when net RG gain > 0 dB or DSP/AU is active)
                             let auActive = atomicAudioUnitsActive.load(ordering: .acquiring)
-                            let dspActive = equalizer.isAudioThreadActive || nightContour.isAudioThreadActive || convolution.isAudioThreadActive || stereoMatrix.isAudioThreadActive || crossfeed.isAudioThreadActive || auActive
+                            let dspActive = equalizer.isAudioThreadActive || convolution.isAudioThreadEngaged || stereoMatrix.isAudioThreadActive || crossfeed.isAudioThreadActive || auActive
                             replayGainProcessor.processLimiterStereo(left: lPtr, right: rPtr, frameCount: count, dspActive: dspActive)
+                            pushTelemetryBeforeVolume(left: lPtr, right: rPtr, frameCount: count)
+                            telemetryAlreadyPushed = true
+                            // 6b. Night Contour lifts the bass because the volume is low. It belongs with the volume:
+                            // ahead of the limiter, the lift would be squashed although the quiet output has room for it.
+                            nightContour.processStereo(left: lPtr, right: rPtr, frameCount: count)
 
                             // 7. Smooth click-free Volume + Fine Digital Trim + Play/Pause/Seek Fade + Sleep Timer Fade
                             for i in 0..<count {
@@ -2268,12 +2389,12 @@ internal final class AudioRenderState: @unchecked Sendable {
                 let fade = Float(bitPattern: atomicFadeGainBits.load(ordering: .acquiring))
                 prepareDoPOutputBuffer(framesRead: framesRead, totalFrames: count, forceSilence: muted || fade <= 0.0001)
             } else {
-                applyBusyLockFallbackPCM(frameCount: count)
+                telemetryAlreadyPushed = applyBusyLockFallbackPCM(frameCount: count)
             }
         }
 
         // Wait-free read-only PCM telemetry tap (zero overhead when meters are hidden; never inspects DoP).
-        if localIsDoP || telemetryTap.isObserverActive {
+        if localIsDoP || (!telemetryAlreadyPushed && telemetryTap.isObserverActive) {
             let sr = Double(bitPattern: atomicSampleRateBits.load(ordering: .relaxed))
             tempLeft.withUnsafeBufferPointer { lSrc in
                 tempRight.withUnsafeBufferPointer { rSrc in
@@ -2503,13 +2624,20 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             let linearVol = Self.perceptualVolumeToLinear(clamped)
             renderState.setVolume(linearVol, muted: isMuted)
             if nightContourSettings.isEnabled {
-                let linearDouble = Double(linearVol)
+                let trimLinear = pow(10.0, max(-24.0, min(0.0, fineDigitalTrimDb)) / 20.0)
+                let linearDouble = max(0.001, min(1.0, Double(linearVol) * trimLinear))
                 if abs(nightContourSettings.listeningVolumeLinear - linearDouble) > 1e-4 {
                     nightContourSettings.listeningVolumeLinear = linearDouble
                 }
             }
             refreshBitPerfectAndSignalPath()
         }
+    }
+
+    /// Changes the level you hear at once, without publishing. For a slider that is still moving; set `volume` after.
+    public func previewVolume(_ slider: Float) {
+        guard !isDoPActive else { return }
+        renderState.setVolume(Self.perceptualVolumeToLinear(slider), muted: isMuted)
     }
 
     @Published public var isMuted: Bool = false {
@@ -2918,13 +3046,30 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             effectivePracticeRatios = ratios
         }
         audioUnitHost.setProtectedOutputBypass(bypassed)
+        equalizer.setProtectedOutputBypass(bypassed)
         nightContourDSP.setProtectedOutputBypass(bypassed)
         convolutionEngine.setProtectedOutputBypass(bypassed)
         stereoMatrixDSP.setProtectedOutputBypass(bypassed)
+        crossfeed.setProtectedOutputBypass(bypassed)
         renderState.setFineDigitalTrimDb(bypassed ? 0.0 : fineDigitalTrimDb)
+        if lastSyncedProtectedOutputBypass != bypassed {
+            lastSyncedProtectedOutputBypass = bypassed
+            recomputeCurrentReplayGain()
+        }
         feederLock.lock()
         activeFeeder?.setProtectedOutputBypass(bypassed)
         feederLock.unlock()
+    }
+
+    /// Starts a smooth RT-thread fade-out without mutating user `volume` (avoids Night Contour boost during fade).
+    public func startSmoothFadeOut(durationSeconds: Double) {
+        let ms = max(50.0, min(30_000.0, durationSeconds * 1000.0))
+        renderState.startFade(to: 0.0, durationMs: ms, actionOnComplete: .none)
+    }
+
+    /// Smoothly restores the fade envelope back to unity if a fade-out is cancelled.
+    public func cancelSmoothFadeOut() {
+        renderState.startFade(to: 1.0, durationMs: 60.0, actionOnComplete: .none)
     }
 
     @Published public var pauseFadeMilliseconds: Double = 35.0
@@ -3008,7 +3153,9 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     private var perDeviceSettings: [String: PerDeviceAudioSettings] = [:]
     private var customHeadphoneProfiles: [String: HeadphoneProfile] = [:]
     private var globalHeadphoneProfileID: String?
+    private var globalCrossfeedPreset: CrossfeedPreset = .off
     private var isApplyingInternalEQUpdate: Bool = false
+    private var lastSyncedProtectedOutputBypass: Bool = false
 
     private struct CachedHardwareProbe: Equatable {
         let deviceID: AudioDeviceID
@@ -3037,18 +3184,36 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     private var sleepFadeTriggered: Bool = false
     private var isDoPSleepStopPending: Bool = false
 
+    /// The request a `.loading` engine is working on. Pause, seek and device changes arriving meanwhile act on this,
+    /// never on `currentTrack`, which still names the previous track.
+    private struct LoadingRequest {
+        let track: Track
+        let startSeconds: Double
+        let isPrivateAudition: Bool
+    }
+    private var loadingRequest: LoadingRequest?
+    private var pendingLoadSeekSeconds: Double?
+    private var isPauseRequestedWhileLoading: Bool = false
+    private var lastExternalRateRestart: Date?
+    /// End of stream reached while paused with the last samples still in the output latency window.
+    private var pendingStreamCompletion: (track: Track?, generation: UInt64)?
+    private let feederControlQueue = DispatchQueue(label: "audio.sonokeep.audio.feeder-control", qos: .userInitiated)
+    #if os(macOS)
+    private var wakeObserver: NSObjectProtocol?
+    #endif
+
     public init(deviceManager: CoreAudioDeviceManager = CoreAudioDeviceManager()) {
+        let defaultDev = deviceManager.defaultOutputDevice()
+        let initialRate = max(8000.0, defaultDev?.nominalSampleRate ?? 44_100.0)
         self.deviceManager = deviceManager
-        self.equalizer = EqualizerDSP(sampleRate: 44_100.0)
-        self.nightContourDSP = NightContourDSP(sampleRate: 44_100.0)
-        self.convolutionEngine = ConvolutionEngine(sampleRate: 44_100.0)
+        self.equalizer = EqualizerDSP(sampleRate: initialRate)
+        self.nightContourDSP = NightContourDSP(sampleRate: initialRate)
+        self.convolutionEngine = ConvolutionEngine(sampleRate: initialRate)
         self.stereoMatrixDSP = StereoMatrixDSP()
-        self.crossfeed = CrossfeedDSP(preset: .off, sampleRate: 44_100.0)
-        self.replayGainProcessor = ReplayGainProcessor(sampleRate: 44_100.0)
+        self.crossfeed = CrossfeedDSP(preset: .off, sampleRate: initialRate)
+        self.replayGainProcessor = ReplayGainProcessor(sampleRate: initialRate)
         self.clippingDetector = ClippingDetector()
         self.audioUnitHost = AudioUnitChainHost()
-        let defaultDev = deviceManager.defaultOutputDevice()
-        let initialRate = defaultDev?.nominalSampleRate ?? 44_100.0
         self.ringBuffer = StereoPCMRingBuffer(
             capacityPowerOfTwo: StereoPCMRingBuffer.recommendedCapacityFrames(forSampleRate: initialRate)
         )
@@ -3091,9 +3256,15 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         wireEqualizerNotifications()
         wireRenderCallbacks()
         wireDeviceHotPlug()
+        wireSystemWake()
     }
 
     deinit {
+        #if os(macOS)
+        if let wakeObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
+        }
+        #endif
         activeReaderSession?.cancel()
         positionTimer?.invalidate()
         renderEventTimer?.invalidate()
@@ -3206,7 +3377,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         return nil
     }
 
-    public func applyPreferences(_ preferences: AppPreferences) {
+    public func applyPreferences(_ preferences: AppPreferences, applyEQ: Bool = true) {
         if crossfadeSeconds != preferences.crossfadeSeconds {
             crossfadeSeconds = preferences.crossfadeSeconds
         }
@@ -3221,46 +3392,90 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         }
         perDeviceSettings = preferences.perDeviceAudioSettings
         globalHeadphoneProfileID = preferences.activeHeadphoneProfileID
+        globalCrossfeedPreset = preferences.crossfeedPreset
 
         isApplyingInternalEQUpdate = true
-        let preset = EQPreset.builtIn(id: preferences.selectedEQPresetID)
-        if let preset {
-            activeEQPresetName = preset.name
+        if applyEQ && !isProtectedOutputBypassingDSP {
+            let preset = EQPreset.builtIn(id: preferences.selectedEQPresetID)
+            if let preset {
+                activeEQPresetName = preset.name
+            }
+            equalizer.apply(preset: preset, enabled: preferences.eqEnabled)
         }
-        equalizer.apply(preset: preset, enabled: preferences.eqEnabled)
-
-        let activeDevSettings = activeOutputDevice.flatMap { perDeviceSettings[$0.uid] }
-        let hpID = activeDevSettings?.preferredHeadphoneProfileID ?? preferences.activeHeadphoneProfileID
-        let desiredHP = hpID.flatMap { resolveHeadphoneProfile(id: $0) }
-        if equalizer.headphoneProfile != desiredHP {
-            equalizer.headphoneProfile = desiredHP
-        }
+        applyEffectiveDeviceAudioOverrides(forUID: activeOutputDevice?.uid)
         isApplyingInternalEQUpdate = false
-
-        let desiredCrossfeed: CrossfeedPreset
-        if let devCrossfeed = activeDevSettings?.crossfeedPreset, devCrossfeed != .off {
-            desiredCrossfeed = devCrossfeed
-        } else {
-            desiredCrossfeed = preferences.crossfeedPreset
-        }
-        if crossfeedPreset != desiredCrossfeed {
-            crossfeedPreset = desiredCrossfeed
-        }
 
         refreshBitPerfectAndSignalPath()
     }
 
+    private func applyEffectiveDeviceAudioOverrides(forUID uid: String?) {
+        let activeDevSettings = uid.flatMap { perDeviceSettings[$0] }
+        let hpID = activeDevSettings.map { $0.resolvedHeadphoneProfileID(global: globalHeadphoneProfileID) }
+            ?? globalHeadphoneProfileID
+        let desiredHP = hpID.flatMap { resolveHeadphoneProfile(id: $0) }
+        if equalizer.headphoneProfile != desiredHP {
+            equalizer.headphoneProfile = desiredHP
+        }
+        let desiredCrossfeed = activeDevSettings?.resolvedCrossfeedPreset(global: globalCrossfeedPreset)
+            ?? globalCrossfeedPreset
+        if crossfeedPreset != desiredCrossfeed {
+            crossfeedPreset = desiredCrossfeed
+        }
+    }
+
+    private func syncDSPSampleRates(to rate: Double) {
+        let clamped = max(8000.0, rate)
+        isApplyingInternalEQUpdate = true
+        equalizer.sampleRate = clamped
+        isApplyingInternalEQUpdate = false
+        nightContourDSP.setSampleRate(clamped)
+        nightContourDSP.configure(nightContourSettings)
+        crossfeed.sampleRate = clamped
+        recomputeCurrentReplayGain()
+        let conv = convolutionEngine
+        Task.detached(priority: .utility) {
+            conv.updateSampleRate(clamped)
+        }
+    }
+
     public func updateDeviceSettings(_ settings: PerDeviceAudioSettings) {
+        let previous = perDeviceSettings[settings.deviceUID]
         perDeviceSettings[settings.deviceUID] = settings
         if activeOutputDevice?.uid == settings.deviceUID {
             isApplyingInternalEQUpdate = true
-            if let hpID = settings.preferredHeadphoneProfileID {
-                equalizer.headphoneProfile = resolveHeadphoneProfile(id: hpID)
-            } else {
-                equalizer.headphoneProfile = globalHeadphoneProfileID.flatMap { resolveHeadphoneProfile(id: $0) }
-            }
+            applyEffectiveDeviceAudioOverrides(forUID: settings.deviceUID)
             isApplyingInternalEQUpdate = false
-            crossfeedPreset = settings.crossfeedPreset
+
+            let hardwareModeChanged =
+                (previous?.exclusiveModeEnabled ?? false) != settings.exclusiveModeEnabled
+                || (previous?.bitPerfectEnabled ?? false) != settings.bitPerfectEnabled
+                || (previous?.dsdOverPCM ?? false) != settings.dsdOverPCM
+
+            if hardwareModeChanged, status == .playing, let track = currentTrack {
+                let resumeAt = liveCurrentTimeSeconds
+                if !settings.exclusiveModeEnabled && isExclusiveModeActive {
+                    deviceManager.releaseAllHogModes()
+                    isExclusiveModeActive = false
+                }
+                directHALRejectedForCurrentTrack = false
+                invalidateHardwareProbeCache()
+                refreshBitPerfectAndSignalPath()
+                let isPrivate = isPrivateABXAuditionActive
+                Task { @MainActor [weak self] in
+                    guard let self, self.currentTrack?.id == track.id, self.status == .playing else { return }
+                    do {
+                        try await self.playInternal(track: track, startAt: resumeAt, isPrivateAudition: isPrivate)
+                    } catch {
+                        self.refreshBitPerfectAndSignalPath()
+                    }
+                }
+                return
+            }
+
+            if !settings.exclusiveModeEnabled && isExclusiveModeActive {
+                deviceManager.releaseAllHogModes()
+                isExclusiveModeActive = false
+            }
             refreshBitPerfectAndSignalPath()
         }
     }
@@ -3274,11 +3489,13 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         }
         let wasPlaying = (status == .playing)
         let wasPaused = (status == .paused)
+        let interruptedLoad = (status == .loading) ? loadingRequest : nil
         let savedTrack = currentTrack
         let savedPos = currentTimeSeconds
         let deviceChanged = (activeOutputDeviceUID != target.uid || activeOutputDevice?.deviceID != target.deviceID)
 
         if deviceChanged {
+            benchProbe.stopListening()
             deviceManager.releaseAllHogModes()
             isExclusiveModeActive = false
             invalidateHardwareProbeCache()
@@ -3287,30 +3504,21 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         pinnedOutputDeviceUID = target.uid
         activeOutputDeviceUID = target.uid
         activeOutputDevice = target
-        currentOutputSampleRate = target.nominalSampleRate
+        currentOutputSampleRate = max(8000.0, target.nominalSampleRate)
         directHALRejectedForCurrentTrack = false
         deviceManager.monitorDeviceAlive(deviceID: target.deviceID)
-
-        if let devSettings = perDeviceSettings[uid] {
-            isApplyingInternalEQUpdate = true
-            if let hpID = devSettings.preferredHeadphoneProfileID {
-                equalizer.headphoneProfile = resolveHeadphoneProfile(id: hpID)
-            } else {
-                equalizer.headphoneProfile = globalHeadphoneProfileID.flatMap { resolveHeadphoneProfile(id: $0) }
-            }
-            isApplyingInternalEQUpdate = false
-            crossfeedPreset = devSettings.crossfeedPreset
+        if deviceChanged {
+            syncDSPSampleRates(to: currentOutputSampleRate)
         }
 
+        isApplyingInternalEQUpdate = true
+        applyEffectiveDeviceAudioOverrides(forUID: uid)
+        isApplyingInternalEQUpdate = false
+
         if wasPlaying, let track = savedTrack {
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                do {
-                    try await self.play(track: track, startAt: savedPos)
-                } catch {
-                    self.stop()
-                }
-            }
+            restartPlayback(track: track, at: savedPos)
+        } else if let interruptedLoad {
+            restartInterruptedLoad(interruptedLoad)
         } else if wasPaused, deviceChanged {
             // Tear down output bound to the old device so resume() cleanly opens on the newly selected device
             teardownOutputStreamsOnly(releaseHog: true)
@@ -3318,6 +3526,38 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             refreshBitPerfectAndSignalPath()
         } else {
             refreshBitPerfectAndSignalPath()
+        }
+    }
+
+    /// Reopens `track` on the current output, keeping a private ABX audition private.
+    private func restartPlayback(track: Track, at seconds: Double) {
+        let isPrivate = isPrivateABXAuditionActive
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                try await self.playInternal(track: track, startAt: seconds, isPrivateAudition: isPrivate)
+            } catch {
+                self.stop()
+            }
+        }
+    }
+
+    /// Restarts a track that was still loading for an output that has since been replaced.
+    private func restartInterruptedLoad(_ request: LoadingRequest) {
+        let seconds = pendingLoadSeekSeconds ?? request.startSeconds
+        let shouldPause = isPauseRequestedWhileLoading
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                try await self.playInternal(
+                    track: request.track,
+                    startAt: seconds,
+                    isPrivateAudition: request.isPrivateAudition,
+                    pauseWhenReady: shouldPause
+                )
+            } catch {
+                self.stop()
+            }
         }
     }
 
@@ -3346,8 +3586,17 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         try await playInternal(track: track, startAt: seconds, isPrivateAudition: true)
     }
 
-    private func playInternal(track: Track, startAt seconds: Double, isPrivateAudition: Bool) async throws {
+    private func playInternal(
+        track: Track,
+        startAt seconds: Double,
+        isPrivateAudition: Bool,
+        pauseWhenReady: Bool = false
+    ) async throws {
         benchProbe.stopListening()
+        loadingRequest = LoadingRequest(track: track, startSeconds: seconds, isPrivateAudition: isPrivateAudition)
+        pendingLoadSeekSeconds = nil
+        isPauseRequestedWhileLoading = pauseWhenReady
+        pendingStreamCompletion = nil
         clippingDetector.reset()
         clippingMetrics = .zero
         isPrivateOnlyAVEngineRunning = false
@@ -3364,6 +3613,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             let outputDev = resolveActiveOutputDevice()
             activeOutputDevice = outputDev
             activeOutputDeviceUID = outputDev?.uid
+            deviceManager.restoreOriginalSampleRates(excluding: outputDev?.deviceID)
             let devSettings = outputDev.flatMap { perDeviceSettings[$0.uid] }
             let wantDoP = !isPrivateAudition && Self.canRequestDoP(track: track, device: outputDev, deviceSettings: devSettings)
             let tiSettings = transitionIntelligence
@@ -3586,15 +3836,26 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             }
 
             refreshBitPerfectAndSignalPath()
+            loadingRequest = nil
             setStatus(.playing)
             if !isPrivateAudition {
                 notifyTrackChanged(track)
             }
             startRenderEventTimer()
             startPositionTimer()
+
+            let pendingSeek = pendingLoadSeekSeconds
+            let shouldPause = isPauseRequestedWhileLoading
+            pendingLoadSeekSeconds = nil
+            isPauseRequestedWhileLoading = false
+            if shouldPause { pause() }
+            if let pendingSeek { try? await seek(to: pendingSeek) }
         } catch {
             // Reset status from .loading to .stopped on failure if still the active generation
             if generation == playbackGeneration {
+                loadingRequest = nil
+                pendingLoadSeekSeconds = nil
+                isPauseRequestedWhileLoading = false
                 stopReaderAndEngine(releaseHog: true)
                 isDoPActive = false
                 isCurrentlyCrossfading = false
@@ -3648,8 +3909,14 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         nightContourDSP.configure(nightContourSettings)
         convolutionEngine.updateSampleRate(currentOutputSampleRate)
         crossfeed.sampleRate = currentOutputSampleRate
+        // A fresh start must not carry the reverb tail or filter memory of whatever played before.
+        equalizer.reset()
+        nightContourDSP.reset()
+        convolutionEngine.reset()
+        crossfeed.reset()
 
-        // Configure ReplayGain
+        // Configure ReplayGain (bypass during DoP, Bit-Perfect Exclusive Protected Output, and Double-Blind ABX loudness match)
+        let bypassReplayGain = decFormat.isDoP || isProtectedOutputBypassingDSP || isPrivateABXAuditionActive
         let rg = ReplayGainProcessor.compute(
             track: track,
             settings: replayGainSettings,
@@ -3657,8 +3924,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         )
         currentReplayGain = rg
         replayGainProcessor.configure(
-            computation: decFormat.isDoP ? .unity : rg,
-            preventClipping: !decFormat.isDoP && replayGainSettings.preventClipping,
+            computation: bypassReplayGain ? .unity : rg,
+            preventClipping: !bypassReplayGain && replayGainSettings.preventClipping,
             sampleRate: currentOutputSampleRate,
             immediate: true
         )
@@ -3729,16 +3996,12 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         // Never preload queue tracks into an active private ABX blind audition or armed practice loop.
         if isPrivateABXAuditionActive || armedPracticeLoop != nil {
             nextTrack = nil
-            feederLock.lock()
-            activeFeeder?.setNext(track: nil, decoder: nil)
-            feederLock.unlock()
+            queueNextOnFeeder(currentActiveFeeder(), track: nil, decoder: nil)
             return
         }
         nextTrack = track
         guard let track else {
-            feederLock.lock()
-            activeFeeder?.setNext(track: nil, decoder: nil)
-            feederLock.unlock()
+            queueNextOnFeeder(currentActiveFeeder(), track: nil, decoder: nil)
             return
         }
 
@@ -3796,7 +4059,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                     computedPlan = plan
                     if plan.trimIncomingLeadingSeconds > 0.05,
                        (nextDec.format.durationSeconds <= 0 || plan.trimIncomingLeadingSeconds + 2.0 < nextDec.format.durationSeconds) {
-                        let targetFrame = max(0, Int64((plan.trimIncomingLeadingSeconds * max(1.0, nextDec.format.sampleRate)).rounded()))
+                        let targetFrame = max(0, Int64(clamped: (plan.trimIncomingLeadingSeconds * max(1.0, nextDec.format.sampleRate)).rounded()))
                         if (try? nextDec.seek(toFrame: targetFrame)) != nil {
                             nextStartFrame = targetFrame
                         }
@@ -3814,17 +4077,24 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                         return
                     }
 
-                    // Refuse gapless handoff when sample rate or DoP mode differs from the active stream
+                    // Refuse gapless handoff when sample rate or DoP mode differs from the active stream.
+                    // PCM is resampled to the open output rate, so only DoP also has to match the device itself.
                     let rateDiffers = abs(nextDec.format.sampleRate - activeRate) >= 1.0
-                        || abs(nextDec.format.sampleRate - self.currentOutputSampleRate) >= 1.0
+                        || (nextDec.format.isDoP && abs(nextDec.format.sampleRate - self.currentOutputSampleRate) >= 1.0)
                     let dopDiffers = nextDec.format.isDoP != self.isDoPActive
                     if rateDiffers || dopDiffers {
                         self.closeDecoderOffMainActor(nextDec)
-                        feeder.setNext(track: nil, decoder: nil)
+                        self.queueNextOnFeeder(feeder, track: nil, decoder: nil)
                         return
                     }
 
-                    feeder.setNext(track: track, decoder: nextDec, sweetFadePlan: finalPlan, startFrame: finalStartFrame)
+                    self.queueNextOnFeeder(
+                        feeder,
+                        track: track,
+                        decoder: nextDec,
+                        sweetFadePlan: finalPlan,
+                        startFrame: finalStartFrame
+                    )
                     self.updateFeederTransitionAllowance()
                 }
             } catch {
@@ -3834,14 +4104,35 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                           self.currentActiveFeeder() === feeder else {
                         return
                     }
-                    feeder.setNext(track: nil, decoder: nil)
+                    self.queueNextOnFeeder(feeder, track: nil, decoder: nil)
                 }
             }
         }
     }
 
+    /// The feeder holds its lock during file reads, so a stalled drive must never be waited on from the main actor.
+    private func queueNextOnFeeder(
+        _ feeder: GaplessStreamFeeder?,
+        track: Track?,
+        decoder: (any PCMStreamDecoder)?,
+        sweetFadePlan: SweetFadePlan? = nil,
+        startFrame: Int64 = 0
+    ) {
+        guard let feeder else {
+            if let decoder { closeDecoderOffMainActor(decoder) }
+            return
+        }
+        feederControlQueue.async {
+            feeder.setNext(track: track, decoder: decoder, sweetFadePlan: sweetFadePlan, startFrame: startFrame)
+        }
+    }
+
     /// Pauses playback with a smooth `pauseFadeMilliseconds` ramp and releases Exclusive/Hog Mode cleanly.
     public func pause() {
+        if status == .loading {
+            isPauseRequestedWhileLoading = true
+            return
+        }
         guard status == .playing else { return }
         setStatus(.paused)
         stopPositionTimer()
@@ -3850,7 +4141,19 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
     /// Resumes paused playback with a click-free ramp and re-acquires Exclusive/Hog Mode if enabled.
     public func resume() {
+        if status == .loading {
+            isPauseRequestedWhileLoading = false
+            return
+        }
         guard status == .paused, let track = currentTrack else { return }
+
+        if let completion = pendingStreamCompletion {
+            pendingStreamCompletion = nil
+            if completion.generation == playbackGeneration {
+                finishCompletedStream(finishedTrack: completion.track)
+                return
+            }
+        }
 
         if needsOutputRebuildOnResume || (halOutputStream == nil && avEngine == nil) {
             needsOutputRebuildOnResume = false
@@ -3931,7 +4234,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         switch status {
         case .playing: pause()
         case .paused: resume()
-        case .stopped, .loading: break
+        case .loading: isPauseRequestedWhileLoading.toggle()
+        case .stopped: break
         }
     }
 
@@ -3939,6 +4243,10 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     public func stop() {
         playbackGeneration &+= 1
         let wasActive = (status != .stopped)
+        loadingRequest = nil
+        pendingLoadSeekSeconds = nil
+        isPauseRequestedWhileLoading = false
+        pendingStreamCompletion = nil
         needsOutputRebuildOnResume = false
         isDoPSleepStopPending = false
         isPrivateOnlyAVEngineRunning = false
@@ -3966,7 +4274,13 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
     /// Seeks cleanly to `seconds` within the active track with click-free fade-out / lock-free flush / fade-in.
     public func seek(to seconds: Double) async throws {
+        if status == .loading {
+            // `currentTrack` is still the previous track here. Remember the target and apply it to the one being opened.
+            pendingLoadSeekSeconds = max(0.0, seconds)
+            return
+        }
         guard let track = currentTrack else { return }
+        pendingStreamCompletion = nil
         playbackGeneration &+= 1
         let generation = playbackGeneration
         let clamped = max(0.0, min(seconds, durationSeconds > 0 ? durationSeconds : seconds))
@@ -4004,8 +4318,23 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         }
 
         // Run file/ffmpeg seek off @MainActor on readerQueue
-        try await seekFeederOffMainActor(feeder: feeder, toSeconds: clamped)
+        do {
+            try await seekFeederOffMainActor(feeder: feeder, toSeconds: clamped)
+        } catch {
+            guard generation == playbackGeneration else { return }
+            // The reader is already gone, so staying in `.playing` would mean silence with a frozen progress bar.
+            stop()
+            onPlaybackError?(track, error)
+            throw error
+        }
         guard generation == playbackGeneration else { return }
+
+        // Pause or Play may have been pressed while the seek was waiting on the disk.
+        let isPlayingNow = (status == .playing)
+        if !isPlayingNow, !renderState.privatePCMSource.isActive,
+           (halOutputStream?.isRunning ?? false) || (avEngine?.isRunning ?? false) {
+            finishPauseTeardown()
+        }
 
         // Crash-safe lock-free ring buffer flush: never directly overwrite readIndex while consumer runs
         let isOutputRunning = (halOutputStream?.isRunning ?? false) || (avEngine?.isRunning ?? false)
@@ -4027,7 +4356,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             startSeconds: clamped,
             sampleRate: currentOutputSampleRate,
             isDoP: isDoPActive,
-            fadeInMs: (wasPlaying && !isDoPActive) ? 15.0 : 0.0,
+            fadeInMs: (isPlayingNow && !isDoPActive) ? 15.0 : 0.0,
             startRingFrame: newStartRingFrame,
             generation: generation,
             preserveSleepFade: preserveCountdownFade,
@@ -4040,9 +4369,9 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         notifyPositionUpdated(clamped, durationSeconds)
 
         startReaderLoop(feeder: feeder, generation: generation, sampleRate: currentOutputSampleRate, initialMediaSeconds: clamped)
-        if wasPlaying {
+        if isPlayingNow {
             try? await Task.sleep(nanoseconds: 10_000_000)
-            guard generation == playbackGeneration else { return }
+            guard generation == playbackGeneration, status == .playing else { return }
             if let hal = halOutputStream, !hal.isRunning {
                 try? hal.start()
             } else if let engine = avEngine, !engine.isRunning {
@@ -4168,9 +4497,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         }
         abLoop = ABLoopState(pointASeconds: loop.startSeconds, pointBSeconds: loop.endSeconds)
         nextTrack = nil
-        feederLock.lock()
-        let feeder = activeFeeder
-        feederLock.unlock()
+        let feeder = feederLock.withLock { activeFeeder }
         feeder?.setNext(track: nil, decoder: nil)
         feeder?.setLoopRange(startSeconds: loop.startSeconds, endSeconds: loop.endSeconds)
         updateFeederTransitionAllowance()
@@ -4270,8 +4597,10 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     }
 
     private func cleanupPrivateReplayOutputIfIdle() {
+        var didStopPrivateReplay = false
         if didTemporarilyResumeMainOutputForPrivateReplay {
             didTemporarilyResumeMainOutputForPrivateReplay = false
+            didStopPrivateReplay = true
             if status != .playing {
                 halOutputStream?.pause()
                 avEngine?.pause()
@@ -4285,6 +4614,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         }
         if isPrivateOnlyAVEngineRunning {
             isPrivateOnlyAVEngineRunning = false
+            didStopPrivateReplay = true
             if status != .playing {
                 stopRenderEventTimer()
                 removeAVEngineConfigObserver()
@@ -4297,6 +4627,9 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                 avEngine = nil
                 sourceNode = nil
             }
+        }
+        if didStopPrivateReplay {
+            onPrivatePreviewCompleted?()
         }
     }
 
@@ -4864,7 +5197,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                             continue
                         }
                         let nextEffectiveRate = (spdSnap.bypassed || ev.nextFormat.isDoP) ? 1.0 : appliedRate
-                        mediaSecondsCursor = (Double(trailingRingFrames) * nextEffectiveRate) / max(1.0, sampleRate)
+                        mediaSecondsCursor = ev.nextStartSeconds
+                            + (Double(trailingRingFrames) * nextEffectiveRate) / max(1.0, sampleRate)
                         // Read live thread-safe ReplayGain settings at exact transition time (never stale!)
                         let (liveRGSettings, liveSeqAlbum) = liveRGBox.snapshot()
                         let nextRG = ReplayGainProcessor.compute(
@@ -4876,12 +5210,13 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                             ringFrame: evRingFrame,
                             track: ev.nextTrack,
                             format: ev.nextFormat,
-                            replayGain: ev.nextFormat.isDoP ? .unity : nextRG,
-                            preventClipping: !ev.nextFormat.isDoP && liveRGSettings.preventClipping,
+                            replayGain: (ev.nextFormat.isDoP || spdSnap.bypassed) ? .unity : nextRG,
+                            preventClipping: !ev.nextFormat.isDoP && !spdSnap.bypassed && liveRGSettings.preventClipping,
                             isDoP: ev.nextFormat.isDoP,
                             wasCrossfaded: ev.wasCrossfaded,
                             finishedTrack: ev.finishedTrack,
-                            generation: generation
+                            generation: generation,
+                            startSeconds: ev.nextStartSeconds
                         )
                         rState.enqueueSegmentMarker(marker, mediaSpeedRate: nextEffectiveRate)
                     }
@@ -5008,6 +5343,12 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
     private func handleSegmentAdvanced(_ marker: AudioRenderState.SegmentMarker) {
         guard marker.generation == playbackGeneration else { return }
+        if let finished = marker.finishedTrack, shouldStopAtBoundary(from: finished, to: marker.track) {
+            // Stop After Current or a sleep timer was switched on after this transition had already been buffered.
+            nextTrack = marker.track
+            finishCompletedStream(finishedTrack: finished)
+            return
+        }
         if let finished = marker.finishedTrack {
             onTrackFinished?(finished)
         }
@@ -5023,7 +5364,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         durationSeconds = marker.format.durationSeconds > 0
             ? marker.format.durationSeconds
             : marker.track.effectiveDurationSeconds
-        currentTimeSeconds = 0.0
+        currentTimeSeconds = max(0.0, marker.startSeconds)
         clippingDetector.reset()
         clippingMetrics = .zero
         benchProbe.reset(track: marker.track.id, generation: playbackGeneration)
@@ -5033,8 +5374,33 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         refreshBitPerfectAndSignalPath()
     }
 
+    private func shouldStopAtBoundary(from finished: Track, to next: Track) -> Bool {
+        if stopAfterCurrent || sleepTimer.mode == .endOfTrack { return true }
+        return sleepTimer.mode == .endOfAlbum && !Self.isSameAlbum(finished, next)
+    }
+
     private func handleStreamCompleted(finishedTrack: Track?, generation: UInt64) {
         guard generation == playbackGeneration else { return }
+        // The ring buffer is empty, but the last samples are still on their way through the DSP and the device
+        // (about 20 ms on built-in speakers, hundreds on Bluetooth). Closing now would clip the final note.
+        let convolutionTail = convolutionEngine.isAudioThreadActive ? convolutionEngine.latencyMilliseconds / 1000.0 : 0.0
+        let audibleTail = min(2.5, currentOutputLatencySeconds + convolutionTail)
+        guard audibleTail > 0.002, status == .playing, !isPrivateABXAuditionActive else {
+            finishCompletedStream(finishedTrack: finishedTrack)
+            return
+        }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(audibleTail * 1_000_000_000.0))
+            guard let self, generation == self.playbackGeneration else { return }
+            if self.status == .paused {
+                self.pendingStreamCompletion = (finishedTrack, generation)
+            } else {
+                self.finishCompletedStream(finishedTrack: finishedTrack)
+            }
+        }
+    }
+
+    private func finishCompletedStream(finishedTrack: Track?) {
         let shouldExpireSleep: Bool = {
             switch sleepTimer.mode {
             case .endOfTrack:
@@ -5071,17 +5437,21 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                 didTemporarilyResumeMainOutputForPrivateReplay = true
                 return
             }
-            halOutputStream?.pause()
-            avEngine?.pause()
-            stopRenderEventTimer()
-            deviceManager.releaseAllHogModes()
-            isExclusiveModeActive = false
-            refreshBitPerfectAndSignalPath()
+            finishPauseTeardown()
         case .stopWhenSilent:
             stop()
         case .none:
             break
         }
+    }
+
+    private func finishPauseTeardown() {
+        halOutputStream?.pause()
+        avEngine?.pause()
+        stopRenderEventTimer()
+        deviceManager.releaseAllHogModes()
+        isExclusiveModeActive = false
+        refreshBitPerfectAndSignalPath()
     }
 
     private func handleSleepFadeFinished(generation: UInt64) {
@@ -5095,11 +5465,20 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     private func wireDeviceHotPlug() {
         deviceManager.onDefaultDeviceChanged = { [weak self] newDefault in
             Task { @MainActor in
-                guard let self else { return }
-                // Automatically follow system default whenever the user has NOT pinned a specific output device
-                if self.pinnedOutputDeviceUID == nil {
-                    self.applyResolvedOutputDeviceChange(newDefault)
+                guard let self, self.pinnedOutputDeviceUID == nil else { return }
+                let isActive = (self.status == .playing || self.status == .loading)
+                // Taking exclusive access can make macOS move the system default elsewhere. That is not a request to switch.
+                if isActive, self.isExclusiveModeActive, !self.activeOutputDeviceHasDisappeared { return }
+                var target = newDefault
+                if isActive, self.pauseOnOutputDeviceDisconnect, !self.activeOutputDeviceHasDisappeared,
+                   newDefault?.uid != self.activeOutputDeviceUID {
+                    // Unplugged headphones move the default a moment before they vanish from the device list.
+                    // Wait for that, so music is paused rather than carried on through the speakers.
+                    try? await Task.sleep(nanoseconds: 250_000_000)
+                    guard self.pinnedOutputDeviceUID == nil else { return }
+                    target = self.deviceManager.defaultOutputDevice()
                 }
+                self.applyResolvedOutputDeviceChange(target)
             }
         }
 
@@ -5115,11 +5494,32 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         deviceManager.onNominalSampleRateChanged = { [weak self] deviceID, newRate in
             Task { @MainActor in
                 guard let self, self.activeOutputDevice?.deviceID == deviceID else { return }
+                let differsFromStream = abs(newRate - self.currentOutputSampleRate) >= 1.0
+                switch self.status {
+                case .loading:
+                    // `playInternal` is choosing the rate right now and reads the result back itself.
+                    return
+                case .playing where differsFromStream:
+                    // Another app changed the device. The open stream, feeder and DSP all still run at the old rate.
+                    // Reopen at most once every few seconds, so two apps can never fight over the rate in a loop.
+                    if let last = self.lastExternalRateRestart, Date().timeIntervalSince(last) < 5.0 { break }
+                    self.lastExternalRateRestart = Date()
+                    if let track = self.currentTrack {
+                        self.restartPlayback(track: track, at: self.liveCurrentTimeSeconds)
+                    }
+                    return
+                case .paused where differsFromStream:
+                    self.teardownOutputStreamsOnly(releaseHog: true)
+                    self.needsOutputRebuildOnResume = true
+                default:
+                    break
+                }
                 self.currentOutputSampleRate = max(8000.0, newRate)
                 self.currentOutputLatencySeconds = self.deviceManager.totalOutputLatencySeconds(
                     deviceID: deviceID,
                     sampleRate: self.currentOutputSampleRate
                 )
+                self.syncDSPSampleRates(to: self.currentOutputSampleRate)
                 self.benchProbe.reset(track: self.currentTrack?.id, generation: self.playbackGeneration)
                 self.refreshBitPerfectAndSignalPath()
             }
@@ -5142,12 +5542,25 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         }
     }
 
+    /// True once the device being played to has been unplugged, whichever notification noticed first.
+    private var activeOutputDeviceHasDisappeared: Bool {
+        guard let device = activeOutputDevice else { return false }
+        return !deviceManager.isDeviceAlive(deviceID: device.deviceID)
+            || deviceManager.device(forUID: device.uid) == nil
+    }
+
     private func applyResolvedOutputDeviceChange(_ newDevice: AudioDeviceInfo?) {
         let changed = (newDevice?.uid != activeOutputDeviceUID || newDevice?.deviceID != activeOutputDevice?.deviceID)
         guard changed else { return }
 
+        if status == .playing || status == .loading, activeOutputDeviceHasDisappeared {
+            handleActiveDeviceLost()
+            return
+        }
+
         let wasPlaying = (status == .playing)
         let wasPaused = (status == .paused)
+        let interruptedLoad = (status == .loading) ? loadingRequest : nil
         let savedTrack = currentTrack
         let savedPos = currentTimeSeconds
 
@@ -5156,26 +5569,24 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
         activeOutputDevice = newDevice
         activeOutputDeviceUID = newDevice?.uid
-        currentOutputSampleRate = newDevice?.nominalSampleRate ?? 44_100.0
+        currentOutputSampleRate = max(8000.0, newDevice?.nominalSampleRate ?? 44_100.0)
         directHALRejectedForCurrentTrack = false
         clippingDetector.reset()
         clippingMetrics = .zero
+        benchProbe.stopListening()
         benchProbe.reset(track: savedTrack?.id, generation: playbackGeneration)
+        syncDSPSampleRates(to: currentOutputSampleRate)
 
         if let dev = newDevice {
             deviceManager.monitorDeviceAlive(deviceID: dev.deviceID)
-            if let devSettings = perDeviceSettings[dev.uid] {
-                isApplyingInternalEQUpdate = true
-                if let hpID = devSettings.preferredHeadphoneProfileID {
-                    equalizer.headphoneProfile = resolveHeadphoneProfile(id: hpID)
-                } else {
-                    equalizer.headphoneProfile = globalHeadphoneProfileID.flatMap { resolveHeadphoneProfile(id: $0) }
-                }
-                isApplyingInternalEQUpdate = false
-                crossfeedPreset = devSettings.crossfeedPreset
-            }
+            isApplyingInternalEQUpdate = true
+            applyEffectiveDeviceAudioOverrides(forUID: dev.uid)
+            isApplyingInternalEQUpdate = false
         } else {
             deviceManager.stopMonitoringDeviceAlive()
+            isApplyingInternalEQUpdate = true
+            applyEffectiveDeviceAudioOverrides(forUID: nil)
+            isApplyingInternalEQUpdate = false
         }
 
         if wasPlaying, let track = savedTrack {
@@ -5183,14 +5594,13 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                 stop()
                 return
             }
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                do {
-                    try await self.play(track: track, startAt: savedPos)
-                } catch {
-                    self.stop()
-                }
+            restartPlayback(track: track, at: savedPos)
+        } else if let interruptedLoad {
+            guard newDevice != nil else {
+                stop()
+                return
             }
+            restartInterruptedLoad(interruptedLoad)
         } else if wasPaused {
             teardownOutputStreamsOnly(releaseHog: true)
             needsOutputRebuildOnResume = true
@@ -5214,10 +5624,18 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     }
 
     internal func handleActiveDeviceLost() {
-        let wasPlaying = (status == .playing)
+        let interruptedLoad = (status == .loading) ? loadingRequest : nil
+        let wasPlaying = (status == .playing) || interruptedLoad != nil
         let wasPaused = (status == .paused)
-        let savedTrack = currentTrack
-        let savedPos = currentTimeSeconds
+        let savedTrack = interruptedLoad?.track ?? currentTrack
+        let savedPos = interruptedLoad.map { pendingLoadSeekSeconds ?? $0.startSeconds } ?? currentTimeSeconds
+        if interruptedLoad != nil {
+            // Invalidate the load still opening the lost device.
+            playbackGeneration &+= 1
+            loadingRequest = nil
+            pendingLoadSeekSeconds = nil
+            isPauseRequestedWhileLoading = false
+        }
         let lostDeviceID = activeOutputDevice?.deviceID
         let lostDeviceName = activeOutputDevice?.name
 
@@ -5264,14 +5682,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                 refreshBitPerfectAndSignalPath()
                 onOutputDeviceDisconnectedPause?(lostDeviceName)
             } else {
-                Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    do {
-                        try await self.play(track: track, startAt: savedPos)
-                    } catch {
-                        self.stop()
-                    }
-                }
+                restartPlayback(track: track, at: savedPos)
             }
         } else if wasPaused {
             needsOutputRebuildOnResume = true
@@ -5284,17 +5695,14 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     private func handleAVAudioEngineConfigurationChange(engineID: ObjectIdentifier) {
         guard let engine = avEngine, ObjectIdentifier(engine) == engineID else { return }
 
+        if status == .playing, activeOutputDeviceHasDisappeared {
+            handleActiveDeviceLost()
+            return
+        }
         if status == .playing, let track = currentTrack {
             let savedPos = currentTimeSeconds
             if !engine.isRunning {
-                Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    do {
-                        try await self.play(track: track, startAt: savedPos)
-                    } catch {
-                        self.stop()
-                    }
-                }
+                restartPlayback(track: track, at: savedPos)
             } else {
                 refreshBitPerfectAndSignalPath()
             }
@@ -5303,6 +5711,53 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             needsOutputRebuildOnResume = true
             refreshBitPerfectAndSignalPath()
         }
+    }
+
+    /// A DAC can lose power during sleep and leave a stream that looks open but never asks for audio again.
+    private func wireSystemWake() {
+        #if os(macOS)
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                // USB and Bluetooth outputs take a moment to come back.
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                self?.recoverOutputAfterWake()
+            }
+        }
+        #endif
+    }
+
+    private func recoverOutputAfterWake() {
+        switch status {
+        case .playing:
+            guard let track = currentTrack else { return }
+            let position = liveCurrentTimeSeconds
+            let generation = playbackGeneration
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 700_000_000)
+                guard let self, self.status == .playing, self.playbackGeneration == generation else { return }
+                if abs(self.liveCurrentTimeSeconds - position) < 0.05 {
+                    self.restartPlayback(track: track, at: position)
+                }
+            }
+        case .paused:
+            teardownOutputStreamsOnly(releaseHog: true)
+            needsOutputRebuildOnResume = true
+            invalidateHardwareProbeCache()
+            refreshBitPerfectAndSignalPath()
+        case .loading, .stopped:
+            invalidateHardwareProbeCache()
+        }
+    }
+
+    /// Stops playback and hands every device back the way the app found it. Call once, on quit.
+    public func shutDownForTermination() {
+        stop()
+        deviceManager.releaseAllHogModes()
+        deviceManager.restoreOriginalSampleRates()
     }
 
     private static func isSameAlbum(_ lhs: Track, _ rhs: Track) -> Bool {
@@ -5338,6 +5793,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
     private func recomputeCurrentReplayGain() {
         guard let track = currentTrack else { return }
+        let bypassRG = isDoPActive || isProtectedOutputBypassingDSP || isPrivateABXAuditionActive
         let rg = ReplayGainProcessor.compute(
             track: track,
             settings: replayGainSettings,
@@ -5345,8 +5801,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         )
         currentReplayGain = rg
         replayGainProcessor.configure(
-            computation: isDoPActive ? .unity : rg,
-            preventClipping: !isDoPActive && replayGainSettings.preventClipping,
+            computation: bypassRG ? .unity : rg,
+            preventClipping: !bypassRG && replayGainSettings.preventClipping,
             sampleRate: currentOutputSampleRate
         )
     }
@@ -5355,19 +5811,27 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         // Synchronize live speed & Audio Unit protected-output bypass FIRST so `auActive` never reads stale state!
         syncLiveSpeedConfig()
 
+        let protectedStatus = protectedOutputDSPStatus
         let devSettings = activeOutputDevice.flatMap { perDeviceSettings[$0.uid] }
-        let eqActive = equalizer.isEffectivelyActive
-        let nightActive = nightContourDSP.isAudioThreadActive
-        let convActive = convolutionEngine.isAudioThreadActive
-        let matrixActive = stereoMatrixDSP.isAudioThreadActive
-        let auActive = audioUnitHost.isEffectivelyActive
-        let rgActive = !isDoPActive && currentReplayGain.isActive
+        let eqActive = !protectedStatus.isBypassed && equalizer.isEffectivelyActive
+        let nightActive = !protectedStatus.isBypassed && nightContourDSP.isAudioThreadActive
+        let convActive = !protectedStatus.isBypassed && convolutionEngine.isAudioThreadActive
+        let matrixActive = !protectedStatus.isBypassed && stereoMatrixDSP.isAudioThreadActive
+        let auActive = !protectedStatus.isBypassed && audioUnitHost.isEffectivelyActive
+        let effectiveReplayGain: ReplayGainComputation = (isDoPActive || protectedStatus.isBypassed || isPrivateABXAuditionActive)
+            ? .unity
+            : currentReplayGain
+        let rgActive = effectiveReplayGain.isActive
+        let effectiveCrossfeed: CrossfeedPreset = protectedStatus.isBypassed ? .off : crossfeedPreset
         let decodedRate = activeDecoderFormat?.sampleRate ?? Double(currentTrack?.sampleRate ?? 44_100)
         let rateMatches = abs(decodedRate - currentOutputSampleRate) < 1.0
-        let isLosslessSource = (currentTrack?.format.isLossless ?? false) || (currentTrack?.isLossless ?? false)
-        let linearVol = isMuted ? 0.0 : Self.perceptualVolumeToLinear(volume)
+        let isLosslessSource = currentTrack?.isLosslessSource ?? false
+        // DoP words cannot be scaled, so only mute applies there. Every PCM path follows the real slider.
+        let effectiveMuted = isMuted
+        let linearVol: Float = effectiveMuted
+            ? 0.0
+            : (isDoPActive ? 1.0 : Self.perceptualVolumeToLinear(volume))
 
-        let protectedStatus = protectedOutputDSPStatus
         let effectiveFineTrimDb = protectedStatus.isBypassed ? 0.0 : fineDigitalTrimDb
         let fineTrimActive = effectiveFineTrimDb < -0.005
         let practiceActive = practiceController.session.active
@@ -5401,9 +5865,9 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             !matrixActive &&
             !auActive &&
             !fineTrimActive &&
-            crossfeedPreset == .off &&
+            effectiveCrossfeed == .off &&
             !rgActive &&
-            !isMuted &&
+            !effectiveMuted &&
             linearVol >= 0.9999 &&
             !isCurrentlyCrossfading &&
             abs(abxGainTrimDb) < 0.005 &&
@@ -5412,7 +5876,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         )
         let totalAlgorithmicDelayMs = (convActive ? convolutionEngine.latencyMilliseconds : 0.0)
             + (auActive ? audioUnitHost.totalLatencyMilliseconds : 0.0)
-        renderState.setAlgorithmicDelayFrames(Int((totalAlgorithmicDelayMs * currentOutputSampleRate / 1000.0).rounded()))
+        renderState.setAlgorithmicDelayFrames(Int(clamped: (totalAlgorithmicDelayMs * currentOutputSampleRate / 1000.0).rounded()))
         renderState.setCrossfadingForProbe(isCurrentlyCrossfading)
         renderState.setAudioUnitsActive(auActive)
         // Toggle bit-perfect bypass cleanly without closing or reopening the active HAL device mid-track!
@@ -5470,18 +5934,18 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             outputDevice: activeOutputDevice,
             deviceSettings: devSettings,
             outputSampleRate: currentOutputSampleRate,
-            replayGain: currentReplayGain,
-            eqActive: equalizer.isEnabled && eqActive,
+            replayGain: effectiveReplayGain,
+            eqActive: !protectedStatus.isBypassed && equalizer.isEnabled && eqActive,
             eqDescription: equalizer.activePresetName ?? activeEQPresetName,
             autoEQRouteSummary: activeAutoEQRouteSummary,
-            headphoneProfileName: equalizer.headphoneProfile?.name,
+            headphoneProfileName: protectedStatus.isBypassed ? nil : equalizer.headphoneProfile?.name,
             audioUnitsActiveCount: activeAUCount,
             audioUnitsLatencyMs: audioUnitHost.totalLatencyMilliseconds,
             audioUnitsBypassedReason: auBypassedReason,
             convolutionName: convActive ? convolutionEngine.currentSettings.effectiveDisplayName : nil,
             convolutionLatencyMs: convActive ? convolutionEngine.latencyMilliseconds : 0,
             stereoMatrixSummary: matrixActive ? stereoMatrixDSP.currentSettings.activeSummary : nil,
-            crossfeedPreset: crossfeedPreset,
+            crossfeedPreset: effectiveCrossfeed,
             volumeLinear: linearVol,
             isExclusiveModeActive: isExclusiveModeActive,
             isDoPActive: isDoPActive,
@@ -5517,28 +5981,29 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         let gen = hardwareProbeGeneration
         hardwareProbeTask?.cancel()
         let devManager = self.deviceManager
-        hardwareProbeTask = Task.detached(priority: .utility) { [weak self] in
-            let state = AudioHALOutputStream.readVerifiedHardwareState(
-                deviceID: deviceID,
-                expectedRate: expectedRate
-            )
-            let rate = state.verifiedNominalSampleRate ?? devManager.currentNominalSampleRate(deviceID: deviceID)
-            guard !Task.isCancelled else { return }
-            await MainActor.run {
-                guard let self,
-                      self.hardwareProbeGeneration == gen,
-                      self.activeOutputDevice?.deviceID == deviceID,
-                      abs(self.currentOutputSampleRate - expectedRate) < 1.0 else { return }
-                let probe = CachedHardwareProbe(
+        hardwareProbeTask = Task { @MainActor [weak self] in
+            let (state, rate) = await Task.detached(priority: .utility) {
+                let state = AudioHALOutputStream.readVerifiedHardwareState(
                     deviceID: deviceID,
-                    expectedRate: expectedRate,
-                    state: state,
-                    verifiedRate: rate
+                    expectedRate: expectedRate
                 )
-                guard self.cachedHardwareProbe != probe else { return }
-                self.cachedHardwareProbe = probe
-                self.refreshBitPerfectAndSignalPath()
-            }
+                let rate = state.verifiedNominalSampleRate ?? devManager.currentNominalSampleRate(deviceID: deviceID)
+                return (state, rate)
+            }.value
+            guard !Task.isCancelled,
+                  let self,
+                  self.hardwareProbeGeneration == gen,
+                  self.activeOutputDevice?.deviceID == deviceID,
+                  abs(self.currentOutputSampleRate - expectedRate) < 1.0 else { return }
+            let probe = CachedHardwareProbe(
+                deviceID: deviceID,
+                expectedRate: expectedRate,
+                state: state,
+                verifiedRate: rate
+            )
+            guard self.cachedHardwareProbe != probe else { return }
+            self.cachedHardwareProbe = probe
+            self.refreshBitPerfectAndSignalPath()
         }
     }
 
@@ -5570,7 +6035,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     private func startRenderEventTimer() {
         guard renderEventTimer == nil else { return }
         let state = renderState
-        let timer = Timer.scheduledTimer(withTimeInterval: 0.02, repeats: true) { [weak self, weak state] _ in
+        let timer = Timer(timeInterval: 0.02, repeats: true) { [weak self, weak state] _ in
             guard self != nil, let state else { return }
             let hasEvents = state.hasPendingRenderEvents
             let privateCompleted = state.privatePCMSource.consumeNaturalCompletion()
@@ -5580,6 +6045,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             }
         }
         timer.tolerance = 0.005
+        // Common modes: an open menu or a window drag must not hold up the next track.
+        RunLoop.main.add(timer, forMode: .common)
         renderEventTimer = timer
     }
 
@@ -5590,7 +6057,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
     private func startPositionTimer() {
         positionTimer?.invalidate()
-        let timer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self, self.status == .playing else { return }
                 let pos = self.liveCurrentTimeSeconds
@@ -5629,6 +6096,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             }
         }
         timer.tolerance = 0.05
+        RunLoop.main.add(timer, forMode: .common)
         positionTimer = timer
     }
 
@@ -5639,7 +6107,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
     private func startSleepCountdownMonitor() {
         sleepCountdownTimer?.invalidate()
-        sleepCountdownTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self, self.sleepTimer.mode == .countdown,
                       let target = self.sleepTimer.targetDate else {
@@ -5683,6 +6151,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                 }
             }
         }
+        RunLoop.main.add(timer, forMode: .common)
+        sleepCountdownTimer = timer
     }
 
     private func setStatus(_ newStatus: PlaybackStatus) {

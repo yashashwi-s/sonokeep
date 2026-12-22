@@ -537,9 +537,8 @@ public enum ITunesLibraryImporter {
 
             // "In the last N days/weeks/months"
             if logicCode == 0x000200 {
-                let rawCount = abs(fromDate)
-                let secondsTotal = rawCount * Int64(max(1, fromUnits))
-                let days = max(1, Int((Double(secondsTotal) / 86400.0).rounded()))
+                let secondsTotal = Double(fromDate.magnitude) * Double(max(1, fromUnits))
+                let days = min(100_000, max(1, Int(clamped: (secondsTotal / 86400.0).rounded())))
                 return SmartRulePredicate(
                     field: field,
                     op: isNegated ? .notInLastDays : .inLastDays,
@@ -568,10 +567,10 @@ public enum ITunesLibraryImporter {
             } else if isDateField {
                 // Convert Mac HFS+ epoch (1904-01-01) timestamps to Unix epoch (1970-01-01)
                 let hfsToUnixOffset: Int64 = 2_082_844_800
-                let fromUnix = Int64(bitPattern: fromVal) - hfsToUnixOffset
+                let fromUnix = Int64(bitPattern: fromVal) &- hfsToUnixOffset
                 primaryVal = "\(fromUnix)"
                 if secondary != nil {
-                    let toUnix = Int64(bitPattern: toVal) - hfsToUnixOffset
+                    let toUnix = Int64(bitPattern: toVal) &- hfsToUnixOffset
                     secondary = "\(toUnix)"
                 }
             } else {

@@ -288,7 +288,7 @@ public struct MenuBarMiniPlayerView: View {
             parts.append(key.camelotCode)
         }
         if let bpm = appState.resolvedBPM(for: track), bpm > 0 {
-            parts.append("\(Int(bpm.rounded())) BPM")
+            parts.append("\(Int(clamped: bpm.rounded())) BPM")
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
@@ -1383,6 +1383,8 @@ public final class FloatingMiniPlayerController: NSObject, NSWindowDelegate {
             if let saved = loadPersistedFloatingFrame() {
                 newPanel.setFrame(saved, display: false)
                 lastFloatingFrame = saved
+                // The saved frame belongs to this style, so a resized strip keeps its width after relaunch.
+                previousStyle = appState.studioListening.miniPlayerStyle
             } else if let screen = NSScreen.main ?? NSScreen.screens.first {
                 let vis = screen.visibleFrame
                 let origin = NSPoint(

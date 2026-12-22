@@ -126,6 +126,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         public static let lastFMSessionKey = "lastfm.sessionKey"
         public static let listenBrainzToken = "listenbrainz.token"
         public static let discogsPersonalToken = "discogs.personalToken"
+        public static let acoustIDAPIKey = "acoustid.apiKey"
     }
 
     internal struct CredentialStoreBridge {
@@ -389,6 +390,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     @Published public var openIntegrityVerifierNonce: UInt64 = 0
     @Published public var openListeningJournalNonce: UInt64 = 0
     @Published public var openLyricsSyncStudioNonce: UInt64 = 0
+    internal var handledLyricsSyncStudioNonce: UInt64 = 0
     @Published public var availableAudioUnits: [AudioUnitComponentDescriptor] = []
     @Published public var isDiscoveringAudioUnits: Bool = false
     @Published public var audioUnitSlots: [AudioUnitChainSlot] = []
@@ -432,6 +434,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     @Published public var isDiscogsImportSheetPresented: Bool = false
     internal var activeAlbumSessionSavedCrossfadeSeconds: Double? = nil
     internal var activeAlbumSessionSavedShuffleMode: ShuffleMode? = nil
+    /// `nil` until the running Album Session has been heard, then `true` only while every moment of it was bit-perfect.
+    internal var activeAlbumSessionWasBitPerfect: Bool? = nil
     @Published public var sonicEnergyByTrackID: [UUID: Double] = [:]
     @Published public internal(set) var waveLLibraryGeneration: UInt64 = 0
     internal let masterFingerprintCache = MasterFingerprintCache()
@@ -650,6 +654,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     public var onBeforeSwitchTeardownForTesting: (@MainActor () async -> Void)? = nil
     /// Optional deterministic test hook invoked inside `handleFileWatchEvent` after off-main disk parsing and before DB write/UI publish.
     internal var onBeforeFileWatchPublishForTesting: (@MainActor () async -> Void)? = nil
+    /// Sources being scanned now. Two scans of one folder would each add the files neither has saved yet.
+    private var scanningSourceIDs: Set<UUID> = []
+    /// Sources asked for again while their scan was running.
+    private var sourceIDsToRescan: Set<UUID> = []
     #if os(macOS)
     internal var audioUnitEditorWindows: [UUID: AnyObject] = [:]
     #endif
@@ -692,7 +700,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     var nextQueueHydrationBatchToken: UInt64 = 0
     internal var queueHydrationDBFetchCount: Int = 0
     @Published var extraFacetSelections: [String: Set<String>] = [:] {
-        didSet { if oldValue != extraFacetSelections { recomputeDisplayedTracks() } }
+        didSet {
+            syncActiveTab()
+            if oldValue != extraFacetSelections { recomputeDisplayedTracks() }
+        }
     }
 
     nonisolated static func extraValues(_ key: String, _ track: Track, _ tags: [VirtualTagDefinition]) -> [String] {
@@ -766,6 +777,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     @Published public var isSidebarCustomizationSheetPresented: Bool = false
     @Published public var hasUnsavedInspectorChanges: Bool = false
     internal let inspectorTagsDraftCoordinator = InspectorTagsDraftCoordinator()
+    /// Lyrics typed in the Inspector but not saved. Not published: it changes with every keystroke.
+    internal var inspectorLyricsDraft: InspectorLyricsDraft? = nil
     public var inspectorUnsavedTransitionHandler: ((@escaping @MainActor () -> Void) -> Void)? = nil
     public var pendingInspectorGuardedAction: (@MainActor () -> Void)? = nil
 
@@ -873,17 +886,55 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     internal func cacheResolvedTrack(_ track: Track) {
-        if resolvedTrackCache.count > 2_500 {
-            let keepIDs = Set(queueTrackIDs)
-                .union(selectedTrackIDs)
-                .union(currentTrack.map { [$0.id] } ?? [])
-            resolvedTrackCache = resolvedTrackCache.filter { keepIDs.contains($0.key) }
-        }
-        resolvedTrackCache[track.id] = track
+        cacheResolvedTracks([track])
     }
 
+    /// Evicts at most once per call. Evicting per track would rebuild the keep set and filter the whole
+    /// cache for every insert once a large selection pins more entries than the limit.
     internal func cacheResolvedTracks(_ tracks: [Track]) {
-        for t in tracks { cacheResolvedTrack(t) }
+        guard !tracks.isEmpty else { return }
+        if resolvedTrackCache.count > 2_500 {
+            var keepIDs = selectedTrackIDs
+            keepIDs.formUnion(queueTrackIDs)
+            if let currentTrack { keepIDs.insert(currentTrack.id) }
+            resolvedTrackCache = resolvedTrackCache.filter { keepIDs.contains($0.key) }
+        }
+        for track in tracks { resolvedTrackCache[track.id] = track }
+    }
+
+    /// Replaces tracks in place, optionally appending the ones not already present, in one pass.
+    nonisolated static func replaceTracks(
+        in tracks: inout [Track],
+        with replacements: [Track],
+        appendingMissing: Bool
+    ) {
+        var pending = Dictionary(replacements.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+        for index in tracks.indices {
+            guard !pending.isEmpty else { return }
+            if let replacement = pending.removeValue(forKey: tracks[index].id) {
+                tracks[index] = replacement
+            }
+        }
+        guard appendingMissing, !pending.isEmpty else { return }
+        for track in replacements {
+            if let added = pending.removeValue(forKey: track.id) {
+                tracks.append(added)
+            }
+        }
+    }
+
+    /// Changes `tracks` in every in-memory copy and returns the changed tracks. Starts from the latest
+    /// copy of each, so an edit made while the caller was waiting is not lost.
+    @discardableResult
+    internal func updateTracksInMemory(_ tracks: [Track], _ change: (inout Track) -> Void) -> [Track] {
+        let updated = tracks.map { track in
+            var latest = tracksByID[track.id] ?? resolvedTrackCache[track.id] ?? track
+            change(&latest)
+            return latest
+        }
+        cacheResolvedTracks(updated)
+        applyUpsertedTracks(updated)
+        return updated
     }
 
     /// Tracks an in-flight virtualized table row-index selection resolution (e.g. Shift-click across
@@ -996,27 +1047,26 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             if orderedIDs.isEmpty {
                 resolved = []
             } else {
-                // Check MainActor caches first, then fetch only missing rows from SQLite while preserving orderedIDs order
-                let (cachedMap, missingIDs): ([UUID: Track], [UUID]) = await MainActor.run { [weak self] in
-                    guard let self else { return ([:], orderedIDs) }
+                // Loaded copies first, then only the missing rows from the database, in on-screen order.
+                // Select All can cover a whole large library, so the lookups run off the main thread.
+                guard let loaded = self.map({ [$0.tracksByID, $0.queueTracksByID, $0.resolvedTrackCache] }) else { return }
+                let ids = orderedIDs
+                resolved = await Task.detached(priority: .userInitiated) {
                     var found: [UUID: Track] = [:]
-                    found.reserveCapacity(orderedIDs.count)
+                    found.reserveCapacity(ids.count)
                     var missing: [UUID] = []
-                    for id in orderedIDs {
-                        if let cached = self.tracksByID[id] ?? self.queueTracksByID[id] ?? self.resolvedTrackCache[id] {
-                            found[id] = cached
+                    for id in ids {
+                        if let track = loaded[0][id] ?? loaded[1][id] ?? loaded[2][id] {
+                            found[id] = track
                         } else {
                             missing.append(id)
                         }
                     }
-                    return (found, missing)
-                }
-                guard !Task.isCancelled else { return }
-                var combined = cachedMap
-                if !missingIDs.isEmpty, let fetched = try? await db.fetchTracks(ids: missingIDs) {
-                    for t in fetched { combined[t.id] = t }
-                }
-                resolved = orderedIDs.compactMap { combined[$0] }
+                    if !missing.isEmpty, let fetched = try? await db.fetchTracks(ids: missing) {
+                        for track in fetched { found[track.id] = track }
+                    }
+                    return ids.compactMap { found[$0] }
+                }.value
             }
 
             guard !Task.isCancelled else { return }
@@ -1671,6 +1721,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     internal var searchDebounceTask: Task<Void, Never>?
     internal var sessionStatePersistTask: Task<Void, Never>?
+    private var customAudioProfilesWriteTask: Task<Void, Never>?
     internal var studioPersistence: Task<Void, Never>?
     internal var preferencesPersistTask: Task<Void, Never>?
     internal var debouncedSavePreferencesTask: Task<Void, Never>?
@@ -1685,6 +1736,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     var lastSpotlightIndexingEnabled: Bool = true
     var scrobbleTrackedTrackID: UUID?
     var hasScrobbledCurrentPlay: Bool = false
+    /// When the current track started playing. Scrobbling services want this time, not the time of the report.
+    var currentPlayStartedAt: Date? = nil
     var hasRecordedCurrentPlayEvent: Bool = false
     var currentPlayEventRecordedAt: Date? = nil
     var lastObservedPlaybackTime: Double = 0
@@ -1785,6 +1838,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             resolvedDir = appDataDirectory
         } else if let overrideDir = resolvedOverrides.dataDirectory {
             resolvedDir = overrideDir
+        } else if NSClassFromString("XCTestCase") != nil {
+            // Tests must never read or change the library of the person who runs them.
+            resolvedDir = fm.temporaryDirectory.appendingPathComponent("SonoKeepTests-\(UUID().uuidString)", isDirectory: true)
         } else {
             let appSupport = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
                 ?? fm.temporaryDirectory
@@ -2704,7 +2760,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }.value
             if !persistedDiskTxs.isEmpty {
                 let dbTxs = (try? await database.fetchTagTransactions(limit: 200)) ?? []
-                let dbByID = Dictionary(uniqueKeysWithValues: dbTxs.map { ($0.id, $0) })
+                let dbByID = Dictionary(dbTxs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
                 for diskTx in persistedDiskTxs where !diskTx.snapshots.isEmpty {
                     if let existing = dbByID[diskTx.id] {
                         let existingHasBackups = existing.snapshots.contains { $0.rawTagBackupPath != nil }
@@ -2762,9 +2818,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             .store(in: &cancellables)
 
-        // Mirror AudioPlaybackEngine published properties cleanly
+        // Mirror AudioPlaybackEngine published properties cleanly. `RunLoop.main` would hold these back while a menu is
+        // open or a slider is dragged.
         playbackEngine.$status
-            .receive(on: RunLoop.main)
+            .receive(on: DispatchQueue.main)
             .sink { [weak self] status in
                 guard let self else { return }
                 self.playbackStatus = status
@@ -2787,7 +2844,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             .map { $0 != nil }
             .removeDuplicates()
             .dropFirst()
-            .receive(on: RunLoop.main)
+            .receive(on: DispatchQueue.main)
             .sink { [weak self] isArmed in
                 guard let self, !isArmed, self.playbackStatus != .stopped else { return }
                 self.preloadNextInEngine()
@@ -2795,11 +2852,21 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             .store(in: &cancellables)
 
         playbackEngine.$currentTimeSeconds
-            .receive(on: RunLoop.main)
+            .receive(on: DispatchQueue.main)
             .sink { [weak self] t in
-                guard let self else { return }
+                // The hidden track's time and length would give a blind test away, so the readouts keep the earlier values.
+                guard let self,
+                      !self.isABXBlindSessionActive,
+                      !self.playbackEngine.isPrivateABXAuditionActive else { return }
                 self.playbackProgress.currentTimeSeconds = t
-                guard !self.isABXBlindSessionActive && !self.playbackEngine.isPrivateABXAuditionActive else { return }
+                // Control Center counts on by itself, so it only needs telling about jumps such as a loop starting over.
+                if abs(t - self.lastObservedPlaybackTime) > 1.5 {
+                    self.nowPlayingController.updatePlaybackProgress(
+                        elapsedSeconds: t,
+                        status: self.playbackStatus,
+                        playbackRate: self.playbackEngine.effectivePlaybackSpeedRate
+                    )
+                }
                 self.checkScrobbleThresholdIfNeeded(elapsed: t)
                 if let activeTrack = self.currentTrack {
                     let dur = max(self.playbackProgress.durationSeconds, activeTrack.effectiveDurationSeconds)
@@ -2810,24 +2877,39 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             .store(in: &cancellables)
 
+        playbackEngine.$playbackSpeedRate
+            .removeDuplicates()
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.updateExternalNowPlaying() }
+            .store(in: &cancellables)
+
         playbackEngine.$durationSeconds
-            .receive(on: RunLoop.main)
-            .sink { [weak self] d in self?.playbackProgress.durationSeconds = d }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] d in
+                guard let self,
+                      !self.isABXBlindSessionActive,
+                      !self.playbackEngine.isPrivateABXAuditionActive else { return }
+                self.playbackProgress.durationSeconds = d
+            }
             .store(in: &cancellables)
 
         playbackEngine.$signalPath
             .removeDuplicates()
-            .receive(on: RunLoop.main)
+            .receive(on: DispatchQueue.main)
             .sink { [weak self] sp in
-                guard let self, self.signalPath != sp else { return }
+                guard let self,
+                      !self.isABXBlindSessionActive,
+                      !self.playbackEngine.isPrivateABXAuditionActive,
+                      self.signalPath != sp else { return }
                 self.signalPath = sp
             }
             .store(in: &cancellables)
 
         playbackEngine.$clippingMetrics
-            .receive(on: RunLoop.main)
+            .receive(on: DispatchQueue.main)
             .sink { [weak self] metrics in
-                guard let self else { return }
+                guard let self, !self.isBlindTestRunning else { return }
                 if self.playbackProgress.clippingMetrics != metrics {
                     self.playbackProgress.clippingMetrics = metrics
                 }
@@ -2877,12 +2959,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             .store(in: &cancellables)
 
         playbackEngine.$sleepTimer
-            .receive(on: RunLoop.main)
+            .receive(on: DispatchQueue.main)
             .sink { [weak self] st in self?.sleepTimer = st }
             .store(in: &cancellables)
 
         playbackEngine.$abLoop
-            .receive(on: RunLoop.main)
+            .receive(on: DispatchQueue.main)
             .sink { [weak self] loop in self?.abLoop = loop }
             .store(in: &cancellables)
 
@@ -2899,6 +2981,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 let detail = failedTrack.map { "\($0.displayTitle): \(error.localizedDescription)" }
                     ?? error.localizedDescription
                 self.showToast("Playback Error", detail: detail, isError: true)
+                if let failedTrack, failedTrack.id == self.queueManager.currentTrackID,
+                   !self.stopAfterCurrent, !self.isBlindTestRunning, !self.editionCompareState.isAuditioning {
+                    await self.advanceToNextPlayableTrack()
+                }
             }
         }
 
@@ -3009,8 +3095,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 self?.networkRenderers = renderers
             }
         }
-        // NOTE: Network renderer discovery starts lazily via beginOutputDiscovery() only while
-        // the output picker or audio settings are open, with zero idle Bonjour/SSDP sockets at rest.
+        // NOTE: Network renderer discovery starts only from a "Find Network Speakers" button (beginOutputDiscovery())
+        // and stops when that view closes, with zero idle Bonjour/SSDP sockets at rest.
 
         nowPlayingController.bind(
             to: playbackEngine,
@@ -3035,9 +3121,16 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 }
             }
         )
+        nowPlayingController.onSeek = { [weak self] seconds in self?.seek(to: seconds) }
+        nowPlayingController.onStop = { [weak self] in
+            Task { @MainActor in await self?.handleStop() }
+        }
     }
 
     // MARK: - Reload & Filtering
+    /// How often a full read is repeated when the library keeps changing under it, for example during a scan.
+    private static let libraryReadAttempts = 4
+
     public func reloadTracksFromDatabase() async {
         if let primary = primaryState {
             await primary.reloadTracksFromDatabase()
@@ -3075,7 +3168,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
             self.isVirtualizedLibraryMode = false
             self.virtualizedRowCount = 0
-            let tracks = try await database.fetchAllTracks(sort: sortSpec, limit: nil, offset: 0)
+            var tracks: [Track] = []
+            // A rating, edit or play that lands during the read is newer than these rows, so read them again.
+            for _ in 0..<Self.libraryReadAttempts {
+                let revision = libraryDataRevision
+                tracks = try await database.fetchAllTracks(sort: sortSpec, limit: nil, offset: 0)
+                if libraryDataRevision == revision { break }
+            }
             self.allTracks = tracks
             var dict: [UUID: Track] = [:]
             dict.reserveCapacity(tracks.count)
@@ -3102,24 +3201,30 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         virtualizedTrackStore.invalidate()
         // P0-B: Only skip patching in-memory arrays when unhydrated (`allTracks.isEmpty`).
         // Once a virtualized library is hydrated, keep `allTracks` & `tracksByID` strictly in sync with edits!
+        // `Published` has no in-place access: writing one element copies the whole collection. Every
+        // collection below is therefore changed in a local copy and assigned once.
+        let upsertedByID = Dictionary(upserted.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+        let updatedCurrent = currentTrack.flatMap { upsertedByID[$0.id] }
         if isVirtualizedLibraryMode && allTracks.isEmpty {
-            for track in upserted {
-                if currentTrack?.id == track.id {
-                    currentTrack = track
+            let queuedIDs = Set(queueTrackIDs)
+            let knownByID = tracksByID
+            if upsertedByID.keys.contains(where: { knownByID[$0] != nil }) {
+                var patchedByID = knownByID
+                for (id, track) in upsertedByID where patchedByID[id] != nil {
+                    patchedByID[id] = track
                 }
-                if tracksByID[track.id] != nil {
-                    tracksByID[track.id] = track
-                }
-                if resolvedTrackCache[track.id] != nil || selectedTrackIDs.contains(track.id) || queueTrackIDs.contains(track.id) {
-                    cacheResolvedTrack(track)
-                }
-                if queueTracksByID[track.id] != nil || queueTrackIDs.contains(track.id) {
-                    queueTracksByID[track.id] = track
-                }
-                if let idx = resolvedSelectedTracks.firstIndex(where: { $0.id == track.id }) {
-                    resolvedSelectedTracks[idx] = track
-                }
+                tracksByID = patchedByID
             }
+            cacheResolvedTracks(upsertedByID.values.filter {
+                resolvedTrackCache[$0.id] != nil || selectedTrackIDs.contains($0.id) || queuedIDs.contains($0.id)
+            })
+            patchQueueTracks(with: upsertedByID, queuedIDs: queuedIDs)
+            if !resolvedSelectedTracks.isEmpty {
+                var patchedSelection = resolvedSelectedTracks
+                Self.replaceTracks(in: &patchedSelection, with: upserted, appendingMissing: false)
+                resolvedSelectedTracks = patchedSelection
+            }
+            if let updatedCurrent { currentTrack = updatedCurrent }
             if let refreshedStats {
                 self.libraryStats = refreshedStats
             }
@@ -3128,49 +3233,28 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             recomputeDisplayedTracks()
             return
         }
-        if upserted.count <= 4 {
-            for track in upserted {
-                tracksByID[track.id] = track
-                if queueTracksByID[track.id] != nil {
-                    queueTracksByID[track.id] = track
-                }
-                if let idx = allTracks.firstIndex(where: { $0.id == track.id }) {
-                    allTracks[idx] = track
-                } else {
-                    allTracks.append(track)
-                }
-                if currentTrack?.id == track.id {
-                    currentTrack = track
-                }
-            }
-        } else {
-            var indexByID: [UUID: Int] = [:]
-            indexByID.reserveCapacity(allTracks.count)
-            for (idx, t) in allTracks.enumerated() {
-                indexByID[t.id] = idx
-            }
-            for track in upserted {
-                tracksByID[track.id] = track
-                if queueTracksByID[track.id] != nil {
-                    queueTracksByID[track.id] = track
-                }
-                if let idx = indexByID[track.id] {
-                    allTracks[idx] = track
-                } else {
-                    indexByID[track.id] = allTracks.count
-                    allTracks.append(track)
-                }
-                if currentTrack?.id == track.id {
-                    currentTrack = track
-                }
-            }
-        }
+        var patchedByID = tracksByID
+        for (id, track) in upsertedByID { patchedByID[id] = track }
+        tracksByID = patchedByID
+        patchQueueTracks(with: upsertedByID, queuedIDs: [])
+        var patchedTracks = allTracks
+        Self.replaceTracks(in: &patchedTracks, with: upserted, appendingMissing: true)
+        allTracks = patchedTracks
+        if let updatedCurrent { currentTrack = updatedCurrent }
         if let refreshedStats {
             self.libraryStats = refreshedStats
         }
         queueManager.updateTrackMetadata(upserted)
         self.libraryDataRevision &+= 1
         recomputeDisplayedTracks()
+    }
+
+    /// Updates queue rows already loaded, plus any track in `queuedIDs`.
+    private func patchQueueTracks(with upsertedByID: [UUID: Track], queuedIDs: Set<UUID>) {
+        let loaded = queueTracksByID
+        let changed = upsertedByID.filter { loaded[$0.key] != nil || queuedIDs.contains($0.key) }
+        guard !changed.isEmpty else { return }
+        queueTracksByID = loaded.merging(changed) { _, updated in updated }
     }
 
     /// Incrementally removes deleted track IDs from `allTracks` and `tracksByID` without a full database reload.
@@ -3181,32 +3265,23 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         guard !deletedIDs.isEmpty else { return }
         virtualizedTrackStore.invalidate()
-        // P0-B: Only skip patching in-memory arrays when unhydrated (`allTracks.isEmpty`).
-        if isVirtualizedLibraryMode && allTracks.isEmpty {
-            for id in deletedIDs {
-                tracksByID.removeValue(forKey: id)
-                resolvedTrackCache.removeValue(forKey: id)
-                queueTracksByID.removeValue(forKey: id)
-            }
-            resolvedSelectedTracks.removeAll { deletedIDs.contains($0.id) }
-            selectedTrackIDs.subtract(deletedIDs)
-            if let currentID = currentTrack?.id, deletedIDs.contains(currentID) {
-                currentTrack = nil
-            }
-            if let refreshedStats {
-                self.libraryStats = refreshedStats
-            }
-            self.libraryDataRevision &+= 1
-            recomputeDisplayedTracks()
-            return
-        }
+        // One assignment per published collection; see `applyUpsertedTracks`.
+        var remainingByID = tracksByID
+        var remainingQueueTracks = queueTracksByID
         for id in deletedIDs {
-            tracksByID.removeValue(forKey: id)
+            remainingByID.removeValue(forKey: id)
+            remainingQueueTracks.removeValue(forKey: id)
             resolvedTrackCache.removeValue(forKey: id)
-            queueTracksByID.removeValue(forKey: id)
         }
-        resolvedSelectedTracks.removeAll { deletedIDs.contains($0.id) }
-        allTracks.removeAll { deletedIDs.contains($0.id) }
+        if remainingByID.count != tracksByID.count { tracksByID = remainingByID }
+        if remainingQueueTracks.count != queueTracksByID.count { queueTracksByID = remainingQueueTracks }
+        if !resolvedSelectedTracks.isEmpty {
+            resolvedSelectedTracks = resolvedSelectedTracks.filter { !deletedIDs.contains($0.id) }
+        }
+        // Empty in a large library whose tracks have not been loaded (P0-B).
+        if !allTracks.isEmpty {
+            allTracks = allTracks.filter { !deletedIDs.contains($0.id) }
+        }
         selectedTrackIDs.subtract(deletedIDs)
         if let currentID = currentTrack?.id, deletedIDs.contains(currentID) {
             currentTrack = nil
@@ -3436,7 +3511,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
         }
 
-        let sourceNames = Dictionary(uniqueKeysWithValues: sources.map { ($0.id, $0.name) })
+        let sourceNames = Dictionary(sources.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         let inboxSourceIDs = Set(sources.filter(\.isInbox).map(\.id))
         let capturedFocus = focusFilter
         let capturedPivots = metadataPivotFilters
@@ -3460,9 +3535,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 filterTask = Task(priority: .userInitiated) { [weak self] in
                     let fetched = (try? await db.fetchTracks(ids: idsToLoad)) ?? []
                     guard !Task.isCancelled else { return }
-                    var byID: [UUID: Track] = [:]
-                    byID.reserveCapacity(fetched.count)
-                    for t in fetched { byID[t.id] = t }
+                    let byID = Dictionary(fetched.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
                     let computed = Self.computeFilteredTracks(
                         allTracks: fetched,
                         tracksByID: byID,
@@ -3483,7 +3556,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     guard !Task.isCancelled else { return }
                     await MainActor.run { [weak self] in
                         guard let self else { return }
-                        for t in fetched { self.tracksByID[t.id] = t }
+                        self.tracksByID = self.tracksByID.merging(byID) { _, fresh in fresh }
                         self.cachedDestinationUnfilteredCount = computed.unfilteredCount
                         self.displayedTracksRevision &+= 1
                         self.displayedTracks = computed.tracks
@@ -3834,7 +3907,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let panes = activeLayout.columnBrowserPanes
         guard paneIndex >= 0 && paneIndex < panes.count else { return [] }
         let targetField = panes[paneIndex]
-        let sourceNames = Dictionary(uniqueKeysWithValues: sources.map { ($0.id, $0.name) })
+        let sourceNames = Dictionary(sources.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         let vEngine = VirtualTagEngine.shared
 
         // Cascading filter: apply selections from earlier panes only
@@ -4531,7 +4604,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         syncQueueSnapshot()
         preloadNextInEngine()
         pushQueueMutationUndo(actionName: "Play Next", previous: previous)
-        showToast("Queued Play Next", detail: "\(online.count) track(s)")
+        showToast("Queued Play Next", detail: countText(online.count, "track"))
     }
 
     public func appendToQueue(_ tracks: [Track]) {
@@ -4547,7 +4620,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         syncQueueSnapshot()
         preloadNextInEngine()
         pushQueueMutationUndo(actionName: "Add to Queue", previous: previous)
-        showToast("Added to Queue", detail: "\(online.count) track(s)")
+        showToast("Added to Queue", detail: countText(online.count, "track"))
     }
 
     public func moveQueueItems(from source: IndexSet, to destination: Int) {
@@ -4724,6 +4797,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     public func togglePlayPause() {
+        if (primaryState ?? self).playbackStatus == .stopped, blockedByBlindTest() { return }
         if let primary = primaryState {
             if primary.internetRadioPlayer.activeStation != nil,
                primary.playbackStatus != .playing {
@@ -4782,26 +4856,18 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             await primary.nextTrack()
             return
         }
-        if let prev = currentTrack {
-            recordAlbumSessionSkip(trackID: prev.id)
-            let elapsed = currentTimeSeconds
-            let duration = max(durationSeconds, prev.effectiveDurationSeconds)
-            await persistResumePositionIfNeeded(for: prev, elapsedSeconds: elapsed, durationSeconds: duration)
-            await flushCurrentPlayDurationIfRecorded(for: prev)
+        if blockedByBlindTest() { return }
+        // Playback moves on first. Everything about the outgoing track is captured here and saved
+        // afterwards, because the database can be busy for seconds during a folder scan.
+        let outgoing = currentTrack
+        let elapsed = currentTimeSeconds
+        let duration = durationSeconds
+        var savingOutgoing: Task<Void, Never>?
+        if let outgoing {
+            recordAlbumSessionSkip(trackID: outgoing.id)
+            savingOutgoing = saveListeningState(of: outgoing)
         }
-        if let prev = currentTrack, currentTimeSeconds > 3.0 && durationSeconds > 10.0 && (currentTimeSeconds / durationSeconds) < 0.45 {
-            // Mark skip in DB & memory
-            try? await database.recordPlay(trackID: prev.id, completed: false, durationPlayed: currentTimeSeconds)
-            if var local = tracksByID[prev.id] {
-                local.skipCount += 1
-                tracksByID[prev.id] = local
-                if let idx = allTracks.firstIndex(where: { $0.id == prev.id }) { allTracks[idx] = local }
-                if preferences.writeRatingsAndPlayCountsToTags && preferences.tagWritePolicy == .canWriteTags {
-                    writeTrackStatsTagInBackground(local, operationName: "Update Skip Count")
-                }
-                self.libraryDataRevision &+= 1
-            }
-        }
+        cancelFadeOutAndStop(restoreVolume: true)
         if queueManager.nextTrack(manual: true) != nil {
             syncQueueSnapshot()
             await startPlaybackOfCurrentQueueTrack()
@@ -4811,6 +4877,42 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 _ = await endAlbumSession()
             }
         }
+        await savingOutgoing?.value
+        if let outgoing, elapsed > 3.0, duration > 10.0, elapsed / duration < 0.45 {
+            await recordSkip(of: outgoing, durationPlayed: elapsed)
+        }
+    }
+
+    private func recordSkip(of track: Track, durationPlayed: Double) async {
+        try? await database.recordPlay(trackID: track.id, completed: false, durationPlayed: durationPlayed)
+        guard var local = tracksByID[track.id] else { return }
+        local.skipCount += 1
+        tracksByID[track.id] = local
+        if let idx = allTracks.firstIndex(where: { $0.id == track.id }) { allTracks[idx] = local }
+        if currentTrack?.id == track.id { currentTrack?.skipCount = local.skipCount }
+        if preferences.writeRatingsAndPlayCountsToTags && preferences.tagWritePolicy == .canWriteTags {
+            writePlayStatsTagsInBackground([local])
+        }
+        self.libraryDataRevision &+= 1
+    }
+
+    /// Captures how far `track` got and how long it was heard, then saves both without holding up playback.
+    @discardableResult
+    func saveListeningState(of track: Track) -> Task<Void, Never> {
+        let elapsed = currentTimeSeconds
+        let duration = max(durationSeconds, track.effectiveDurationSeconds)
+        let recordedAt = hasRecordedCurrentPlayEvent ? currentPlayEventRecordedAt : nil
+        let listened = accumulatedListenSeconds
+        let generation = activeLibraryGeneration
+        let resume = rememberResumePosition(for: track, elapsedSeconds: elapsed, durationSeconds: duration)
+        return Task { @MainActor [weak self] in
+            guard let self, self.activeLibraryGeneration == generation else { return }
+            if let resume {
+                try? await self.database.updateResumePosition(trackID: resume.trackID, seconds: resume.seconds)
+            }
+            guard self.activeLibraryGeneration == generation, let recordedAt, listened > 0 else { return }
+            await self.savePlayDuration(trackID: track.id, recordedAt: recordedAt, seconds: listened)
+        }
     }
 
     public func previousTrack() async {
@@ -4818,7 +4920,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             await primary.previousTrack()
             return
         }
-        if currentTimeSeconds > 3.0 {
+        if blockedByBlindTest() { return }
+        cancelFadeOutAndStop(restoreVolume: true)
+        // While a track is still opening, the elapsed time belongs to the one before it.
+        if currentTimeSeconds > 3.0, playbackEngine.status != .loading {
             try? await playbackEngine.seek(to: 0)
             lastObservedPlaybackTime = 0
             updateExternalNowPlaying()
@@ -4838,6 +4943,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         if isNeedleDropActive {
             stopNeedleDrop()
         }
+        cancelFadeOutAndStop(restoreVolume: true)
         lastObservedPlaybackTime = seconds
         Task {
             try? await playbackEngine.seek(to: seconds)
@@ -4867,16 +4973,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         if let previousTrack = currentTrack,
            playbackStatus == .playing || playbackStatus == .paused {
-            await flushCurrentPlayDurationIfRecorded(for: previousTrack)
-            let prevElapsed = currentTimeSeconds
-            let prevDuration = max(durationSeconds, previousTrack.effectiveDurationSeconds)
-            await persistResumePositionIfNeeded(for: previousTrack, elapsedSeconds: prevElapsed, durationSeconds: prevDuration)
+            // Not awaited: the new track must not wait for the database.
+            saveListeningState(of: previousTrack)
         }
         guard let tid = queueManager.currentTrackID,
               let track = await resolveFullTrack(id: tid) else { return false }
         self.currentTrack = track
         self.scrobbleTrackedTrackID = track.id
         self.hasScrobbledCurrentPlay = false
+        self.currentPlayStartedAt = Date()
         self.hasRecordedCurrentPlayEvent = false
         self.currentPlayEventRecordedAt = nil
         self.lastObservedPlaybackTime = 0
@@ -4890,9 +4995,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         )
 
         do {
-            try await playbackEngine.play(track: track)
+            try await playbackEngine.play(track: track, startAt: shouldResume ? (savedResume ?? 0) : 0)
             if shouldResume, let pos = savedResume {
-                try? await playbackEngine.seek(to: pos)
                 self.lastObservedPlaybackTime = pos
                 let formatted = ResumePlaybackHelper.formattedTimestamp(pos)
                 let trackToRestart = track
@@ -4994,23 +5098,20 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
-    func writeTrackStatsTagInBackground(_ track: Track, operationName: String) {
-        guard beginWriteOperation() else { return }
+    /// Copies ratings and play counts into the files. Callers check `writeRatingsAndPlayCountsToTags` first.
+    func writePlayStatsTagsInBackground(_ tracks: [Track]) {
+        let writable = tracks.filter { $0.cueSheetPath == nil && $0.cueTrackNumber == nil }
+        guard !writable.isEmpty, beginWriteOperation() else { return }
         let writer = safeTagWriter
         let policy = preferences.tagWritePolicy
         let id3Version = Self.resolvedID3Version(from: preferences.id3WriteVersion)
-        let watcher = folderWatcher
-        watcher.suppressPath(track.filePath, duration: 5.0)
+        for track in writable { folderWatcher.suppressPath(track.filePath, duration: 5.0) }
         Task { @MainActor [weak self] in
             defer { self?.endWriteOperation() }
             await Task.detached(priority: .utility) {
-                _ = try? writer.writeTrack(
-                    track,
-                    artworks: nil,
-                    policy: policy,
-                    operationName: operationName,
-                    id3Version: id3Version
-                )
+                for track in writable {
+                    try? writer.writePlayStats(of: track, policy: policy, id3Version: id3Version)
+                }
             }.value
         }
     }
@@ -5058,6 +5159,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     func handleTrackDidFinish(_ finished: Track) async {
+        let playStartedAt = currentPlayStartedAt
         await clearResumePosition(for: finished.id)
         // P0-5: use genuinely accumulated listening time, never max(..., fullDuration),
         // so seeking to the end of a long track does not inflate listening hours or scrobbles.
@@ -5085,7 +5187,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
         if !hasScrobbledCurrentPlay && ScrobbleManager.shouldScrobble(durationSeconds: finished.effectiveDurationSeconds, listenedSeconds: effectivePlayed) {
             hasScrobbledCurrentPlay = true
-            _ = await scrobbleManager.handleTrackPlayback(track: finished, listenedSeconds: effectivePlayed)
+            _ = await scrobbleManager.handleTrackPlayback(track: finished, listenedSeconds: effectivePlayed, playedAt: playStartedAt)
             self.scrobbleQueue = (try? await database.fetchScrobbleQueue()) ?? self.scrobbleQueue
         }
 
@@ -5117,15 +5219,23 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         // CRITICAL: If AudioPlaybackEngine already performed a seamless gapless / crossfade
         // transition into the preloaded next track, DO NOT restart playbackEngine.play()!
         // Note: Allow both .playing and .paused so pausing during a gapless transition doesn't restart from 0.
+        // A track that really ended stops the engine first, so "not stopped" alone means it moved on. The IDs may match:
+        // Repeat One and a repeated queue entry both loop straight into the same track.
         if let engineTrack = playbackEngine.currentTrack,
-           engineTrack.id != finished.id,
            playbackEngine.status != .stopped {
+            // Next or a double-click may have advanced the queue while the play was being recorded.
+            // The finished track may also have been taken out of the queue while it was still playing.
+            let queueID = queueManager.currentTrackID
+            let finishedTrackLeftQueue = queueID != engineTrack.id
+                && queueManager.upcomingTrackIDs.first == engineTrack.id
+            guard queueID == finished.id || finishedTrackLeftQueue else { return }
             _ = queueManager.nextTrack(manual: false)
             syncQueueSnapshot()
             let freshNext = tracksByID[engineTrack.id] ?? engineTrack
             self.currentTrack = freshNext
             self.scrobbleTrackedTrackID = freshNext.id
             self.hasScrobbledCurrentPlay = false
+            self.currentPlayStartedAt = Date()
             self.hasRecordedCurrentPlayEvent = false
             self.currentPlayEventRecordedAt = nil
             self.lastObservedPlaybackTime = 0
@@ -5142,9 +5252,16 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
 
+        await advanceToNextPlayableTrack()
+    }
+
+    /// Starts the next queue entry. A damaged or missing file is skipped so the music goes on, but only a few in a row:
+    /// more than that means something else is wrong, such as an unplugged drive.
+    private func advanceToNextPlayableTrack() async {
         var skippedAttempts = 0
+        var failures = 0
         let maxSkipAttempts = max(1, queueTrackIDs.count)
-        while let nextID = queueManager.nextTrack(manual: false) {
+        while failures < 3, let nextID = queueManager.nextTrack(manual: false) {
             if let candidate = await resolveFullTrack(id: nextID),
                shouldAutoSkipInShuffle(candidate),
                skippedAttempts < maxSkipAttempts {
@@ -5152,9 +5269,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 continue
             }
             syncQueueSnapshot()
-            await startPlaybackOfCurrentQueueTrack()
-            scheduleAutoDJTopUpIfNeeded()
-            return
+            if await startPlaybackOfCurrentQueueTrack() {
+                scheduleAutoDJTopUpIfNeeded()
+                return
+            }
+            // Not a failure when the user picked something else in the meantime.
+            guard playbackEngine.status == .stopped, queueManager.currentTrackID == nextID else { return }
+            failures += 1
         }
         playbackEngine.stop()
         if activeAlbumSessionTracker != nil {
@@ -5174,7 +5295,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         if delta > 0 && delta <= 1.5 {
             accumulatedListenSeconds += delta
             totalListenSecondsForRatio += delta
-            if signalPath.badge == .bitPerfect || signalPath.isExclusiveMode {
+            if signalPath.badge == .bitPerfect {
                 bitPerfectListenSeconds += delta
             }
         }
@@ -5211,9 +5332,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         hasScrobbledCurrentPlay = true
         let listened = accumulatedListenSeconds
+        let playStartedAt = currentPlayStartedAt
         Task { [weak self] in
             guard let self else { return }
-            _ = await self.scrobbleManager.handleTrackPlayback(track: track, listenedSeconds: listened)
+            _ = await self.scrobbleManager.handleTrackPlayback(track: track, listenedSeconds: listened, playedAt: playStartedAt)
             self.scrobbleQueue = (try? await self.database.fetchScrobbleQueue()) ?? self.scrobbleQueue
         }
     }
@@ -5243,13 +5365,16 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         guard hasRecordedCurrentPlayEvent,
               let recordedAt = currentPlayEventRecordedAt,
               accumulatedListenSeconds > 0 else { return }
-        let finalDuration = accumulatedListenSeconds
+        await savePlayDuration(trackID: track.id, recordedAt: recordedAt, seconds: accumulatedListenSeconds)
+    }
+
+    private func savePlayDuration(trackID: UUID, recordedAt: Date, seconds finalDuration: Double) async {
         try? await database.updateLatestPlayDuration(
-            trackID: track.id,
+            trackID: trackID,
             playedAt: recordedAt,
             durationPlayed: finalDuration
         )
-        if let idx = playHistory.firstIndex(where: { $0.trackID == track.id && abs($0.playedAt.timeIntervalSince(recordedAt)) < 2.0 }) {
+        if let idx = playHistory.firstIndex(where: { $0.trackID == trackID && abs($0.playedAt.timeIntervalSince(recordedAt)) < 2.0 }) {
             let existing = playHistory[idx]
             if finalDuration > existing.durationPlayedSeconds {
                 playHistory[idx] = PlayHistoryEntry(
@@ -5284,7 +5409,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 currentTrack = local
             }
             if preferences.writeRatingsAndPlayCountsToTags && preferences.tagWritePolicy == .canWriteTags {
-                writeTrackStatsTagInBackground(local, operationName: completed ? "Update Play Count" : "Update Skip Count")
+                writePlayStatsTagsInBackground([local])
             }
             self.libraryDataRevision &+= 1
         }
@@ -5312,12 +5437,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             status: playbackStatus,
             elapsedSeconds: currentTimeSeconds,
             durationSeconds: durationSeconds,
-            artworkData: artData
+            artworkData: artData,
+            playbackRate: playbackEngine.effectivePlaybackSpeedRate
         )
         AppleScriptBridge.updateCachedSnapshot(makeCurrentNowPlayingSnapshot())
         let formatSummary: String
         if let t = currentTrack {
-            formatSummary = "\(t.format.displayName) \(t.bitDepth > 0 ? "\(t.bitDepth)-bit " : "")\(t.sampleRate > 0 ? String(format: "%.1f kHz", Double(t.sampleRate) / 1000.0) : "")"
+            formatSummary = "\(t.format.displayName) \(t.storedBitDepth.map { "\($0)-bit " } ?? "")\(t.sampleRate > 0 ? String(format: "%.1f kHz", Double(t.sampleRate) / 1000.0) : "")"
                 .trimmingCharacters(in: .whitespaces)
         } else {
             formatSummary = ""
@@ -5390,21 +5516,39 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         guard self.activeLibraryGeneration == startLibraryGen, !resolved.isEmpty else { return }
         let previousRatings: [(UUID, Int)] = resolved.map { ($0.id, $0.rating) }
         let resolvedIDs = resolved.map(\.id)
+        // Stars change at once; the database can be busy for seconds during a scan. The table of a large
+        // library reads its rows from the database, so there the rows can only refresh after the write.
+        let showsFirst = !isVirtualizedLibraryMode
+        let previousCurrentRating = currentTrack.flatMap { current in
+            resolvedIDs.contains(current.id) ? current.rating : nil
+        }
+        var patched: [Track] = []
+        if showsFirst {
+            patched = updateTracksInMemory(resolved) { $0.rating = clamped }
+        } else if previousCurrentRating != nil {
+            currentTrack?.rating = clamped
+        }
         do {
             try await database.setTracksRating(trackIDs: resolvedIDs, rating: clamped)
         } catch {
+            if self.activeLibraryGeneration == startLibraryGen {
+                if showsFirst {
+                    let previousByID = Dictionary(previousRatings, uniquingKeysWith: { first, _ in first })
+                    updateTracksInMemory(resolved) { track in
+                        // Leave a newer rating alone.
+                        if track.rating == clamped, let previous = previousByID[track.id] { track.rating = previous }
+                    }
+                } else if let previousCurrentRating, currentTrack.map({ resolvedIDs.contains($0.id) }) == true {
+                    currentTrack?.rating = previousCurrentRating
+                }
+            }
             showToast("Rating Failed", detail: error.localizedDescription, isError: true)
             return
         }
         guard self.activeLibraryGeneration == startLibraryGen else { return }
-        var patched: [Track] = []
-        patched.reserveCapacity(resolved.count)
-        for var t in resolved {
-            t.rating = clamped
-            patched.append(t)
+        if !showsFirst {
+            patched = updateTracksInMemory(resolved) { $0.rating = clamped }
         }
-        cacheResolvedTracks(patched)
-        applyUpsertedTracks(patched)
 
         if let undoManager {
             let newRatings = previousRatings.map { ($0.0, clamped) }
@@ -5412,28 +5556,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
 
         if preferences.writeRatingsAndPlayCountsToTags && preferences.tagWritePolicy == .canWriteTags {
-            let writer = safeTagWriter
-            let policy = preferences.tagWritePolicy
-            let id3Version = Self.resolvedID3Version(from: preferences.id3WriteVersion)
-            let watcher = folderWatcher
-            let diskWritable = patched.filter { $0.cueSheetPath == nil && $0.cueTrackNumber == nil }
-            for t in diskWritable { watcher.suppressPath(t.filePath, duration: 5.0) }
-            if beginWriteOperation() {
-                Task { @MainActor [weak self] in
-                    defer { self?.endWriteOperation() }
-                    await Task.detached(priority: .utility) {
-                        for t in diskWritable {
-                            _ = try? writer.writeTrack(
-                                t,
-                                artworks: nil,
-                                policy: policy,
-                                operationName: "Update Rating",
-                                id3Version: id3Version
-                            )
-                        }
-                    }.value
-                }
-            }
+            writePlayStatsTagsInBackground(patched)
         }
     }
 
@@ -5453,20 +5576,19 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     func applyIndividualRatings(_ pairs: [(UUID, Int)], expectedLibraryGen: UInt64) async {
         guard self.activeLibraryGeneration == expectedLibraryGen, beginWriteOperation() else { return }
         defer { endWriteOperation() }
-        var patched: [Track] = []
-        for (id, value) in pairs {
+        // One transaction per rating value instead of one per track.
+        for (value, members) in Dictionary(grouping: pairs, by: { $0.1 }) {
+            try? await database.setTracksRating(trackIDs: members.map { $0.0 }, rating: value)
             guard self.activeLibraryGeneration == expectedLibraryGen else { return }
-            try? await database.setTracksRating(trackIDs: [id], rating: value)
-            guard self.activeLibraryGeneration == expectedLibraryGen else { return }
-            if var t = await resolveFullTrack(id: id) {
-                t.rating = value
-                patched.append(t)
-            }
         }
-        guard self.activeLibraryGeneration == expectedLibraryGen else { return }
-        if !patched.isEmpty {
-            cacheResolvedTracks(patched)
-            applyUpsertedTracks(patched)
+        let ratingByID = Dictionary(pairs, uniquingKeysWith: { first, _ in first })
+        let resolved = await resolveFullTracks(ids: pairs.map { $0.0 })
+        guard self.activeLibraryGeneration == expectedLibraryGen, !resolved.isEmpty else { return }
+        let restored = updateTracksInMemory(resolved) { track in
+            if let value = ratingByID[track.id] { track.rating = value }
+        }
+        if preferences.writeRatingsAndPlayCountsToTags && preferences.tagWritePolicy == .canWriteTags {
+            writePlayStatsTagsInBackground(restored)
         }
     }
 
@@ -5492,21 +5614,36 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         guard self.activeLibraryGeneration == startLibraryGen, !resolved.isEmpty else { return }
         let previousLoved: [(UUID, Bool)] = resolved.map { ($0.id, $0.isLoved) }
         let resolvedIDs = resolved.map(\.id)
+        // Same order as `setTracksRatingInternal`: show the change, save it, take it back if saving fails.
+        let showsFirst = !isVirtualizedLibraryMode
+        let previousCurrentLoved = currentTrack.flatMap { current in
+            resolvedIDs.contains(current.id) ? current.isLoved : nil
+        }
+        if showsFirst {
+            updateTracksInMemory(resolved) { $0.isLoved = isLoved }
+        } else if previousCurrentLoved != nil {
+            currentTrack?.isLoved = isLoved
+        }
         do {
             try await database.setTracksLoved(trackIDs: resolvedIDs, isLoved: isLoved)
         } catch {
+            if self.activeLibraryGeneration == startLibraryGen {
+                if showsFirst {
+                    let previousByID = Dictionary(previousLoved, uniquingKeysWith: { first, _ in first })
+                    updateTracksInMemory(resolved) { track in
+                        if let previous = previousByID[track.id] { track.isLoved = previous }
+                    }
+                } else if let previousCurrentLoved, currentTrack.map({ resolvedIDs.contains($0.id) }) == true {
+                    currentTrack?.isLoved = previousCurrentLoved
+                }
+            }
             showToast("Update Failed", detail: error.localizedDescription, isError: true)
             return
         }
         guard self.activeLibraryGeneration == startLibraryGen else { return }
-        var patched: [Track] = []
-        patched.reserveCapacity(resolved.count)
-        for var t in resolved {
-            t.isLoved = isLoved
-            patched.append(t)
+        if !showsFirst {
+            updateTracksInMemory(resolved) { $0.isLoved = isLoved }
         }
-        cacheResolvedTracks(patched)
-        applyUpsertedTracks(patched)
         if let undoManager {
             let nextLoved = previousLoved.map { ($0.0, isLoved) }
             registerLovedUndo(previous: previousLoved, next: nextLoved, on: undoManager)
@@ -5522,20 +5659,17 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             Task { @MainActor in
                 guard target.activeLibraryGeneration == expectedLibraryGen, target.beginWriteOperation() else { return }
                 defer { target.endWriteOperation() }
-                var patched: [Track] = []
-                for (id, value) in previous {
+                for value in [true, false] {
+                    let ids = previous.filter { $0.1 == value }.map { $0.0 }
+                    guard !ids.isEmpty else { continue }
+                    try? await target.database.setTracksLoved(trackIDs: ids, isLoved: value)
                     guard target.activeLibraryGeneration == expectedLibraryGen else { return }
-                    try? await target.database.setTracksLoved(trackIDs: [id], isLoved: value)
-                    guard target.activeLibraryGeneration == expectedLibraryGen else { return }
-                    if var t = await target.resolveFullTrack(id: id) {
-                        t.isLoved = value
-                        patched.append(t)
-                    }
                 }
-                guard target.activeLibraryGeneration == expectedLibraryGen else { return }
-                if !patched.isEmpty {
-                    target.cacheResolvedTracks(patched)
-                    target.applyUpsertedTracks(patched)
+                let lovedByID = Dictionary(previous, uniquingKeysWith: { first, _ in first })
+                let resolved = await target.resolveFullTracks(ids: previous.map { $0.0 })
+                guard target.activeLibraryGeneration == expectedLibraryGen, !resolved.isEmpty else { return }
+                target.updateTracksInMemory(resolved) { track in
+                    if let value = lovedByID[track.id] { track.isLoved = value }
                 }
             }
         }
@@ -5611,8 +5745,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
-    internal func resolveSecurityScopedBookmarksForSources() async {
+    /// Returns true when a source folder was moved while the app was closed and its tracks' paths were updated.
+    @discardableResult
+    internal func resolveSecurityScopedBookmarksForSources() async -> Bool {
         var updatedAny = false
+        var movedAny = false
         for idx in sources.indices {
             var source = sources[idx]
             guard let data = source.bookmarkData, !data.isEmpty else { continue }
@@ -5631,8 +5768,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 }
             }
             let resolvedPath = resolvedURL.standardizedFileURL.path
+            let oldPath = source.rootPath
+            // A bookmark also follows a deleted folder into the Trash. That is a missing source, not a moved one.
+            let isInTrash = resolvedURL.pathComponents.contains { $0 == ".Trash" || $0 == ".Trashes" }
             var needsSave = false
-            if resolvedPath != source.rootPath {
+            if resolvedPath != oldPath, !isInTrash {
                 source.rootPath = resolvedPath
                 needsSave = true
             }
@@ -5647,13 +5787,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             if needsSave {
                 sources[idx] = source
-                try? await database.upsertSource(source)
+                let movedCount = (try? await database.relocateSource(source, from: oldPath)) ?? 0
+                if movedCount > 0 { movedAny = true }
                 updatedAny = true
             }
         }
         if updatedAny {
             self.sources = (try? await database.fetchSources()) ?? self.sources
         }
+        return movedAny
     }
 
     public func addSource(url: URL, name: String? = nil, mode: SourceManagementMode = .nonDestructive, filter: SourceFilter = SourceFilter(), isInbox: Bool = false) async {
@@ -5719,13 +5861,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         updated.isOnline = true
         updated.bookmarkData = bookmarkData
 
-        try? await database.upsertSource(updated)
-        if oldPrefix != newPrefix {
-            _ = try? await database.updateTrackPathsForDirectoryRename(
-                sourceID: source.id,
-                oldPrefix: oldPrefix,
-                newPrefix: newPrefix
-            )
+        do {
+            try await database.relocateSource(updated, from: oldPrefix)
+        } catch {
+            showToast("Reconnect Failed", detail: error.localizedDescription, isError: true)
+            return
         }
         try? await database.markSourceOffline(sourceID: source.id, isOffline: false)
         self.sources = (try? await database.fetchSources()) ?? self.sources
@@ -5839,7 +5979,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     ) async -> Bool {
         if let primary = primaryState {
             let ok = await primary.promoteInboxTracks(tracks, to: destinationSource, organizePattern: organizePattern)
-            if ok { showToast("Promoted to \(destinationSource.name)", detail: "\(tracks.filter { !$0.isOffline }.count) track(s) moved (undoable)") }
+            if ok { showToast("Promoted to \(destinationSource.name)", detail: "\(countText(tracks.filter { !$0.isOffline }.count, "track")) moved (undoable)") }
             return ok
         }
         guard preferences.tagWritePolicy != .neverModifyFiles else {
@@ -5859,17 +5999,19 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let policy = preferences.tagWritePolicy
 
         let txID = UUID()
-        let snapshots = online.map { prev in
-            TagSnapshot(
-                transactionID: txID,
-                trackID: prev.id,
-                filePath: prev.filePath,
-                operationName: "Promote from Inbox",
-                previousTrack: prev
-            )
-        }
+        var executedMoves: [FileMoveRecord] = []
 
         do {
+            let affectedRows = try await rowsSharingFiles(with: online)
+            let snapshots = affectedRows.map { prev in
+                TagSnapshot(
+                    transactionID: txID,
+                    trackID: prev.id,
+                    filePath: prev.filePath,
+                    operationName: "Promote from Inbox",
+                    previousTrack: prev
+                )
+            }
             let plan = await Task.detached(priority: .userInitiated) {
                 FileOrganizer.previewOrganizePlan(
                     tracks: online,
@@ -5884,7 +6026,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 folderWatcher.suppressPath(move.destinationPath, duration: 5.0)
             }
 
-            let executedMoves: [FileMoveRecord] = try await Task.detached(priority: .userInitiated) {
+            executedMoves = try await Task.detached(priority: .userInitiated) {
                 moves.isEmpty
                     ? []
                     : try FileOrganizer.executeMoves(
@@ -5894,40 +6036,43 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         policy: policy
                     )
             }.value
-            let destByID = Dictionary(
-                executedMoves.map { ($0.trackID, $0.destinationPath) },
-                uniquingKeysWith: { first, _ in first }
-            )
-
-            let updatedTracks: [Track] = online.map { track in
-                var copy = track
+            let destinations = Self.destinationsBySource(executedMoves)
+            // Plays and ratings can change while the files move, so take the rows as they are now.
+            let currentRows = try await database.fetchTracks(ids: affectedRows.map(\.id), includeBlobs: true)
+            let updatedTracks: [Track] = currentRows.map { track in
+                var copy = Self.movedTrack(track, to: destinations)
                 copy.sourceID = destinationSource.id
-                if let newPath = destByID[track.id] {
-                    copy.filePath = newPath
-                }
                 return copy
             }
 
             let tx = TagEditTransaction(
                 id: txID,
-                operationName: "Promote \(updatedTracks.count) Track(s) to \(destinationSource.name)",
+                operationName: "Promote \(countText(updatedTracks.count, "Track")) to \(destinationSource.name)",
                 snapshots: snapshots,
                 fileMoves: executedMoves,
                 writePolicyAtCommit: policy,
                 modifiedFilesOnDisk: !executedMoves.isEmpty
             )
 
-            try await database.upsertTracks(updatedTracks)
             try await database.saveTagTransaction(tx)
+            try await database.upsertTracks(updatedTracks)
             if preferences.spotlightIndexingEnabled {
                 try? await spotlightIndexer.indexTracks(updatedTracks)
             }
             self.tagTransactions = (try? await database.fetchTagTransactions(limit: 100)) ?? self.tagTransactions
             let stats = try? await database.fetchLibraryStats()
             applyUpsertedTracks(updatedTracks, refreshedStats: stats)
-            showToast("Tracks Promoted", detail: "Moved \(updatedTracks.count) track(s) to \(destinationSource.name)")
+            showToast("Tracks Promoted", detail: "Moved \(countText(updatedTracks.count, "track")) to \(destinationSource.name)")
             return true
         } catch {
+            if !executedMoves.isEmpty {
+                // The rows still have the old paths, so the files go back to them.
+                let toUndo = executedMoves
+                let movedBack = (try? await Task.detached(priority: .userInitiated) {
+                    try FileOrganizer.undoMoves(toUndo, policy: policy)
+                }.value) != nil
+                if movedBack { try? await database.markTagTransactionRestored(id: txID) }
+            }
             showToast("Inbox Promote Failed", detail: error.localizedDescription, isError: true)
             return false
         }
@@ -5965,6 +6110,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         focusFilter = tab.focusFilter
         columnBrowserSelections = tab.columnBrowserSelections
         metadataPivotFilters = tab.metadataPivotFilters
+        extraFacetSelections = tab.extraFacetSelections
         isSwitchingTabs = false
         recomputeDisplayedTracks()
     }
@@ -5988,6 +6134,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         tabs[idx].focusFilter = focusFilter
         tabs[idx].columnBrowserSelections = columnBrowserSelections
         tabs[idx].metadataPivotFilters = metadataPivotFilters
+        tabs[idx].extraFacetSelections = extraFacetSelections
         if destination != previousDestination {
             customTitledTabIDs.remove(tabs[idx].id)
         }
@@ -6015,15 +6162,32 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         focusFilter.clear()
     }
 
-    public func saveFocusAsSmartPlaylist(name: String) async {
+    /// Combines every filter that narrows the list on screen: Focus, Column Browser, metadata and search.
+    func smartPlaylistForActiveFilters(name: String) -> SmartPlaylist {
+        let rules = focusFilter.toSmartPlaylist(name: name).rootGroup.children + ActiveFilterRules.nodes(
+            columns: studioFilters ? columnBrowserSelections : [:],
+            extras: studioFilters ? extraFacetSelections : [:],
+            pivots: metadataPivotFilters,
+            virtualTags: virtualTags
+        )
+        var root = SmartRuleGroup(matchMode: .all, children: rules)
         let trimmedSearch = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        var sp = focusFilter.toSmartPlaylist(name: name)
         if !trimmedSearch.isEmpty {
-            let searchSP = SearchQueryParser.parse(trimmedSearch).toSmartPlaylist(name: name)
-            var mergedChildren = sp.rootGroup.children
-            mergedChildren.append(contentsOf: searchSP.rootGroup.children)
-            sp.rootGroup = SmartRuleGroup(matchMode: .all, children: mergedChildren)
+            let search = SearchQueryParser.parse(trimmedSearch).toSmartPlaylist(name: name).rootGroup
+            if rules.isEmpty {
+                root = search
+            } else if search.matchMode == .all {
+                root.children += search.children
+            } else {
+                // "jazz OR rock" stays a group, so it still means either one.
+                root.children.append(.group(search))
+            }
         }
+        return SmartPlaylist(name: name, rootGroup: root)
+    }
+
+    public func saveFocusAsSmartPlaylist(name: String) async {
+        let sp = smartPlaylistForActiveFilters(name: name)
         try? await database.upsertSmartPlaylist(sp)
         let refreshed = (try? await database.fetchSmartPlaylists()) ?? self.smartPlaylists
         if let primary = primaryState {
@@ -6384,6 +6548,30 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             await primary.scanSource(source, isMacAppStore: isMacAppStore, streamingConfig: streamingConfig)
             return
         }
+        guard scanningSourceIDs.insert(source.id).inserted else {
+            sourceIDsToRescan.insert(source.id)
+            return
+        }
+        await performScan(of: source, isMacAppStore: isMacAppStore, streamingConfig: streamingConfig)
+        scanningSourceIDs.remove(source.id)
+        if sourceIDsToRescan.remove(source.id) != nil,
+           let current = sources.first(where: { $0.id == source.id }) {
+            await scanSource(current, isMacAppStore: isMacAppStore, streamingConfig: streamingConfig)
+        }
+    }
+
+    /// Clears the scan status unless another source is still being scanned.
+    private func endScanStatus() {
+        guard scanningSourceIDs.count <= 1 else { return }
+        isScanning = false
+        scanStatusText = ""
+    }
+
+    private func performScan(
+        of source: LibrarySource,
+        isMacAppStore: Bool,
+        streamingConfig: ScanStreamingConfiguration
+    ) async {
         guard FolderWatcher.isSourceOnline(source) else {
             try? await database.markSourceOffline(sourceID: source.id, isOffline: true)
             await reloadTracksFromDatabase()
@@ -6391,7 +6579,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         isScanning = true
         scanStatusText = "Scanning \(source.name)…"
-        defer { isScanning = false; scanStatusText = "" }
+        defer { endScanStatus() }
 
         let db = self.database
         let policy = self.preferences.tagWritePolicy
@@ -6410,7 +6598,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             let urls = discovery.supportedURLs
             let skippedWMACount = discovery.skippedWMACount
 
-            let scanSummary = try await Task.detached(priority: .userInitiated) { [weak self] () -> (importedCount: Int, skippedUnchangedCount: Int, markedOfflineCount: Int, disconnectedMidScan: Bool) in
+            let scanSummary = try await Task.detached(priority: .userInitiated) { [weak self] () -> (importedCount: Int, skippedUnchangedCount: Int, markedOfflineCount: Int, disconnectedMidScan: Bool, replacedTrackIDs: Set<UUID>, movedFiles: Bool) in
                 let fm = FileManager.default
                 var manifestByKey: [String: [TrackScanFingerprint]] = [:]
                 manifestByKey.reserveCapacity(manifest.count)
@@ -6428,6 +6616,24 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 var skippedUnchangedCount = 0
                 var foundCanonicalPaths = Set<String>()
                 var disconnectedMidScan = false
+                // Rows for a file that another row now stands for (old ID → remaining ID).
+                var replacedRows: [UUID: UUID] = [:]
+                // "Organize by pattern" moves not yet in the undo history.
+                var pendingMoves: [FileMoveRecord] = []
+                var pendingMoveSnapshots: [TagSnapshot] = []
+                var moveTransactionID = UUID()
+                var movedFiles = false
+
+                /// Library rows for `url`, including rows from before a rename that only changed letter case or accent form.
+                func libraryRows(at url: URL, key: String) async -> [Track] {
+                    let rows = (try? await db.fetchTracks(filePath: url.path)) ?? []
+                    let knownIDs = Set(rows.map(\.id))
+                    let renamedIDs = (manifestByKey[key] ?? [])
+                        .filter { !knownIDs.contains($0.id) && Self.isSameFile($0.filePath, as: url) }
+                        .map(\.id)
+                    guard !renamedIDs.isEmpty else { return rows }
+                    return rows + ((try? await db.fetchTracks(ids: renamedIDs, includeBlobs: true)) ?? [])
+                }
 
                 func publishPendingUITracks(force: Bool) async {
                     guard !pendingUIPublishTracks.isEmpty else { return }
@@ -6449,6 +6655,28 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 }
 
                 func flushBatch(forceUIPublish: Bool = false) async throws {
+                    if !pendingMoves.isEmpty {
+                        let moves = pendingMoves
+                        let transaction = TagEditTransaction(
+                            id: moveTransactionID,
+                            operationName: "Organize by Pattern (\(moves.count))",
+                            snapshots: pendingMoveSnapshots,
+                            fileMoves: moves,
+                            writePolicyAtCommit: policy,
+                            modifiedFilesOnDisk: true
+                        )
+                        pendingMoves.removeAll()
+                        pendingMoveSnapshots.removeAll()
+                        moveTransactionID = UUID()
+                        do {
+                            try await db.saveTagTransaction(transaction)
+                        } catch {
+                            // Without an undo record the files go back to where they were.
+                            _ = try? FileOrganizer.undoMoves(moves, policy: policy)
+                            throw error
+                        }
+                        movedFiles = true
+                    }
                     if !pendingBatch.isEmpty {
                         let batch = pendingBatch
                         pendingBatch.removeAll(keepingCapacity: true)
@@ -6476,6 +6704,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
                 // Pass 1: Index CUE sheets first (single-file AND multi-file CUE sheets via referencedAudioFiles)
                 var cueBackingAudioKeys = Set<String>()
+                var separateTrackFileKeys = Set<String>()
                 let cueURLs = urls.filter { $0.pathExtension.lowercased() == "cue" }
                 let audioURLs = urls.filter { $0.pathExtension.lowercased() != "cue" }
 
@@ -6492,22 +6721,18 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         continue
                     }
                     let cueDir = cueURL.deletingLastPathComponent()
-                    let referencedNames = CueSheetEngine.referencedAudioFiles(in: sheet)
-                    let resolvedAudioURLs: [URL] = referencedNames.compactMap { name in
-                        let normalized = name.replacingOccurrences(of: "\\", with: "/")
-                        let direct = cueDir.appendingPathComponent(normalized).standardizedFileURL
-                        if fm.fileExists(atPath: direct.path) { return direct }
-                        let fallback = cueDir.appendingPathComponent(URL(fileURLWithPath: normalized).lastPathComponent).standardizedFileURL
-                        return fm.fileExists(atPath: fallback.path) ? fallback : nil
-                    }
+                    let resolvedAudioURLs = CueSheetEngine.existingAudioFiles(in: sheet, sheetURL: cueURL)
                     guard !resolvedAudioURLs.isEmpty else { continue }
+                    let audioKeys = resolvedAudioURLs.map { CanonicalPath.key($0.path) }
+                    if CueSheetEngine.listsSeparateTrackFiles(sheet, audioFiles: resolvedAudioURLs) {
+                        separateTrackFileKeys.formUnion(audioKeys)
+                        continue
+                    }
 
                     var latestDiskMod = Self.fileAttributes(at: cueURL)?.dateModified ?? .distantPast
                     var sizeByKey: [String: Int64] = [:]
                     for audioURL in resolvedAudioURLs {
                         let key = CanonicalPath.key(audioURL.path)
-                        cueBackingAudioKeys.insert(key)
-                        foundCanonicalPaths.insert(key)
                         if let attrs = Self.fileAttributes(at: audioURL) {
                             sizeByKey[key] = attrs.fileSize
                             if attrs.dateModified > latestDiskMod {
@@ -6516,8 +6741,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         }
                     }
 
-                    let existingFingerprints = resolvedAudioURLs.flatMap { manifestByKey[CanonicalPath.key($0.path)] ?? [] }
-                        .filter { $0.cueSheetPath != nil }
+                    let audioFingerprints = audioKeys.flatMap { manifestByKey[$0] ?? [] }
+                    let existingFingerprints = audioFingerprints.filter { $0.cueSheetPath != nil }
+                    // The album was imported as one track before its sheet was added.
+                    let wholeFileFingerprints = audioFingerprints.filter { $0.cueSheetPath == nil }
 
                     let isUnchanged = !existingFingerprints.isEmpty
                         && existingFingerprints.count >= sheet.tracks.count
@@ -6529,6 +6756,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         }
 
                     if isUnchanged {
+                        cueBackingAudioKeys.formUnion(audioKeys)
+                        foundCanonicalPaths.formUnion(audioKeys)
+                        for whole in wholeFileFingerprints {
+                            let key = CanonicalPath.key(whole.filePath)
+                            replacedRows[whole.id] = existingFingerprints.first(where: { CanonicalPath.key($0.filePath) == key })?.id
+                        }
                         let offlineIDs = existingFingerprints.filter { $0.isOffline || $0.sourceID != source.id }.map(\.id)
                         if !offlineIDs.isEmpty, let fetched = try? await db.fetchTracks(ids: offlineIDs) {
                             for var existing in fetched {
@@ -6543,21 +6776,31 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     }
 
                     let expandTarget = resolvedAudioURLs.count > 1 ? cueDir : resolvedAudioURLs[0]
+                    // If the sheet cannot be used, its audio files are imported as normal files in pass 2.
                     if let cueTracks = try? CueSheetEngine.expandToVirtualTracks(sheet, audioURL: expandTarget, sourceID: source.id) {
+                        cueBackingAudioKeys.formUnion(audioKeys)
+                        foundCanonicalPaths.formUnion(audioKeys)
                         var existingTracksByKey: [String: [Track]] = [:]
                         for audioURL in resolvedAudioURLs {
-                            let existingAtPath = (try? await db.fetchTracks(filePath: audioURL.path)) ?? []
-                            existingTracksByKey[CanonicalPath.key(audioURL.path)] = existingAtPath.filter { $0.cueSheetPath != nil }
+                            let key = CanonicalPath.key(audioURL.path)
+                            existingTracksByKey[key] = await libraryRows(at: audioURL, key: key)
                         }
                         for var ct in cueTracks {
                             ct.dateModified = latestDiskMod
-                            foundCanonicalPaths.insert(CanonicalPath.key(ct.filePath))
-                            let existingCueTracks = existingTracksByKey[CanonicalPath.key(ct.filePath)] ?? []
-                            if let existing = existingCueTracks.first(where: {
-                                $0.cueTrackNumber == ct.cueTrackNumber &&
+                            let ctKey = CanonicalPath.key(ct.filePath)
+                            foundCanonicalPaths.insert(ctKey)
+                            let existingRows = existingTracksByKey[ctKey] ?? []
+                            let existing = existingRows.first(where: {
+                                $0.cueSheetPath != nil && $0.cueTrackNumber == ct.cueTrackNumber &&
                                 ($0.cueSheetPath == ct.cueSheetPath || $0.cueStartSeconds == ct.cueStartSeconds)
-                            }) {
+                            })
+                            if let existing {
                                 Self.preserveDBMetadata(from: existing, into: &ct, readOnlyMode: policy == .neverModifyFiles)
+                            }
+                            // The first track of the file takes over the statistics and playlist places of the whole-file row.
+                            for whole in existingRows where whole.cueSheetPath == nil && replacedRows[whole.id] == nil {
+                                if existing == nil { Self.copyPlayStats(from: whole, into: &ct) }
+                                replacedRows[whole.id] = ct.id
                             }
                             pendingBatch.append(ct)
                             try await flushIfBatchThresholdReached()
@@ -6585,12 +6828,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     }
 
                     let existingFPs = manifestByKey[pathKey] ?? []
-                    if existingFPs.contains(where: { $0.cueSheetPath != nil }) {
+                    let hasCueRows = existingFPs.contains(where: { $0.cueSheetPath != nil })
+                    if hasCueRows && !separateTrackFileKeys.contains(pathKey) {
                         foundCanonicalPaths.insert(pathKey)
                         continue
                     }
 
-                    if let fp = existingFPs.first(where: { $0.cueSheetPath == nil }),
+                    if !hasCueRows,
+                       let fp = existingFPs.first(where: { $0.filePath == stdURL.path }),
                        !fp.hasLegacyMetadataGuard,
                        let attrs = Self.fileAttributes(at: stdURL),
                        fp.fileSize == attrs.fileSize,
@@ -6612,6 +6857,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         if let minBitrate = source.filter.minBitrateKbps, minBitrate > 0, !t.isLossless, t.bitrateKbps > 0, t.bitrateKbps < minBitrate {
                             continue
                         }
+                        let previousRows = await libraryRows(at: stdURL, key: pathKey)
+                        // Rows a sheet once made for this separate track file become the file's own row.
+                        var existingTrack = previousRows.first(where: { $0.cueSheetPath == nil })
+                            ?? (separateTrackFileKeys.contains(pathKey) ? previousRows.first : nil)
+                        var executedMove: FileMoveRecord?
                         if source.managementMode == .managed &&
                            !source.managedPattern.isEmpty &&
                            policy != .neverModifyFiles {
@@ -6631,6 +6881,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                                     preserveAlbumSidecars: false
                                 ),
                                    let done = executed.first {
+                                    executedMove = done
                                     t.filePath = done.destinationPath
                                 }
                             }
@@ -6645,10 +6896,33 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                             t.artworkHeight = info.height
                             t.hasFrontCover = true
                         }
-                        let existingAtPath = (try? await db.fetchTracks(filePath: t.filePath)) ?? []
-                        let existingTrack = existingAtPath.first(where: { $0.cueSheetPath == nil })
+                        if existingTrack == nil, executedMove != nil {
+                            existingTrack = ((try? await db.fetchTracks(filePath: t.filePath)) ?? [])
+                                .first(where: { $0.cueSheetPath == nil })
+                        }
                         if let existing = existingTrack {
                             Self.preserveDBMetadata(from: existing, into: &t, readOnlyMode: policy == .neverModifyFiles)
+                        }
+                        if separateTrackFileKeys.contains(pathKey) {
+                            for row in previousRows where row.cueSheetPath != nil && row.id != t.id {
+                                replacedRows[row.id] = t.id
+                            }
+                        }
+                        if let executedMove {
+                            var trackBeforeMove = existingTrack ?? t
+                            trackBeforeMove.filePath = executedMove.sourcePath
+                            pendingMoveSnapshots.append(TagSnapshot(
+                                transactionID: moveTransactionID,
+                                trackID: t.id,
+                                filePath: executedMove.sourcePath,
+                                operationName: "Organize by Pattern",
+                                previousTrack: trackBeforeMove
+                            ))
+                            pendingMoves.append(FileMoveRecord(
+                                trackID: t.id,
+                                sourcePath: executedMove.sourcePath,
+                                destinationPath: executedMove.destinationPath
+                            ))
                         }
                         let shouldSaveDiskArtwork =
                             !t.userEditedFields.contains(TrackMetadataField.artwork.rawValue) &&
@@ -6674,6 +6948,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 }
 
                 try await flushBatch(forceUIPublish: true)
+                if !replacedRows.isEmpty {
+                    try await db.replaceTracks(replacedRows)
+                    if spotlightEnabled {
+                        try? await spotlight.deleteTracks(ids: Array(replacedRows.keys))
+                    }
+                }
 
                 // H2: Re-verify source is still online BEFORE marking missing tracks offline so a drive
                 // unplugged mid-scan never erroneously marks existing tracks offline.
@@ -6686,7 +6966,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         let key = CanonicalPath.key(manifestPath)
                         if foundCanonicalPaths.contains(key) { continue }
                         if fm.fileExists(atPath: manifestPath) { continue }
-                        for fp in fps where !fp.isOffline {
+                        for fp in fps where !fp.isOffline && replacedRows[fp.id] == nil {
                             missingIDs.append(fp.id)
                         }
                     }
@@ -6709,8 +6989,17 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     }
                 }
 
-                return (importedCount, skippedUnchangedCount, markedOfflineCount, !sourceStillOnline)
+                return (importedCount, skippedUnchangedCount, markedOfflineCount, !sourceStillOnline, Set(replacedRows.keys), movedFiles)
             }.value
+
+            if !scanSummary.replacedTrackIDs.isEmpty {
+                let stats = try? await db.fetchLibraryStats()
+                applyDeletedTrackIDs(scanSummary.replacedTrackIDs, refreshedStats: stats)
+                self.manualPlaylists = (try? await db.fetchManualPlaylists()) ?? self.manualPlaylists
+            }
+            if scanSummary.movedFiles {
+                self.tagTransactions = (try? await db.fetchTagTransactions(limit: 100)) ?? self.tagTransactions
+            }
 
             // H2: Re-check source reachability BEFORE saving `isOnline = true` or reporting "Scan Complete".
             if scanSummary.disconnectedMidScan || !FolderWatcher.isSourceOnline(source) {
@@ -6719,8 +7008,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 try await database.upsertSource(offlineSource)
                 self.sources = try await database.fetchSources()
                 self.libraryStats = try await database.fetchLibraryStats()
-                isScanning = false
-                scanStatusText = ""
+                endScanStatus()
                 showToast(
                     "Drive Disconnected",
                     detail: "Scan stopped because \(source.name) was removed. Existing tracks were preserved.",
@@ -6729,7 +7017,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 return
             }
 
-            var updatedSource = source
+            // The source's settings may have changed while the scan was running.
+            var updatedSource = (try? await database.fetchSource(id: source.id)) ?? source
             updatedSource.lastScanDate = Date()
             updatedSource.isOnline = true
             try await database.upsertSource(updatedSource)
@@ -6746,8 +7035,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
 
             let totalScanned = scanSummary.importedCount + scanSummary.skippedUnchangedCount
-            isScanning = false
-            scanStatusText = ""
+            endScanStatus()
             if pendingStartingViewPickerAfterSheetDismissal && activeSheet == nil {
                 pendingStartingViewPickerAfterSheetDismissal = false
                 _ = presentStartingViewPickerIfNeeded()
@@ -7070,6 +7358,27 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         return (Int64(size), mod)
     }
 
+    /// `false` only when `oldPath` still leads to another file, as on a case-sensitive volume that holds
+    /// both "Song.mp3" and "song.mp3".
+    nonisolated static func isSameFile(_ oldPath: String, as url: URL) -> Bool {
+        let keys: Set<URLResourceKey> = [.fileResourceIdentifierKey]
+        guard let old = (try? URL(fileURLWithPath: oldPath).resourceValues(forKeys: keys))?.fileResourceIdentifier,
+              let new = (try? url.resourceValues(forKeys: keys))?.fileResourceIdentifier else { return true }
+        return old.isEqual(new)
+    }
+
+    /// Carries what the user did with the row over to another row for the same audio, but no tags.
+    nonisolated static func copyPlayStats(from existing: Track, into target: inout Track) {
+        target.dateAdded = existing.dateAdded
+        target.playCount = max(existing.playCount, target.playCount)
+        target.skipCount = existing.skipCount
+        target.lastPlayed = existing.lastPlayed
+        target.rating = existing.rating > 0 ? existing.rating : target.rating
+        target.ratingUpdatedAt = existing.ratingUpdatedAt
+        target.isLoved = existing.isLoved
+        target.lovedUpdatedAt = existing.lovedUpdatedAt
+    }
+
     internal nonisolated static func preserveDBMetadata(
         from existing: Track,
         into target: inout Track,
@@ -7081,9 +7390,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         target.dateAdded = existing.dateAdded
         target.playCount = max(existing.playCount, target.playCount)
         target.skipCount = existing.skipCount
-        target.rating = existing.rating > 0 ? existing.rating : target.rating
+        // A rating the user cleared has a change date and must not come back from the file.
+        target.rating = existing.rating > 0 || existing.ratingUpdatedAt != nil ? existing.rating : target.rating
         target.lastPlayed = existing.lastPlayed
         target.isLoved = existing.isLoved
+        // Sync compares these to decide which device's change is newer.
+        target.ratingUpdatedAt = existing.ratingUpdatedAt
+        target.lovedUpdatedAt = existing.lovedUpdatedAt
+        target.tagsUpdatedAt = existing.tagsUpdatedAt
         target.isSkippedInAutomation = existing.isSkippedInAutomation
         if target.waveformPeaks.isEmpty && !existing.waveformPeaks.isEmpty {
             target.waveformPeaks = existing.waveformPeaks
@@ -7333,29 +7647,29 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
-    private nonisolated static func isBackingAudioForCueSheetInSameFolder(_ audioURL: URL) -> Bool {
+    /// The CUE sheet beside `audioURL` that turns it into virtual tracks. `nil` when no sheet lists the file,
+    /// when the sheet cannot be used, or when it only lists separate track files.
+    private nonisolated static func cueSheetExpanding(_ audioURL: URL) -> URL? {
         let dir = audioURL.deletingLastPathComponent()
         guard let entries = try? FileManager.default.contentsOfDirectory(
             at: dir,
             includingPropertiesForKeys: nil,
             options: [.skipsHiddenFiles]
         ) else {
-            return false
+            return nil
         }
         let targetKey = CanonicalPath.key(audioURL.path)
         for entry in entries where entry.pathExtension.lowercased() == "cue" {
-            if let sheet = try? CueSheetEngine.parse(url: entry) {
-                for fileName in CueSheetEngine.referencedAudioFiles(in: sheet) {
-                    let normalized = fileName.replacingOccurrences(of: "\\", with: "/")
-                    let direct = dir.appendingPathComponent(normalized).standardizedFileURL
-                    let fallback = dir.appendingPathComponent(URL(fileURLWithPath: normalized).lastPathComponent).standardizedFileURL
-                    if CanonicalPath.key(direct.path) == targetKey || CanonicalPath.key(fallback.path) == targetKey {
-                        return true
-                    }
-                }
+            guard let sheet = try? CueSheetEngine.parse(url: entry) else { continue }
+            let audioFiles = CueSheetEngine.existingAudioFiles(in: sheet, sheetURL: entry)
+            guard audioFiles.contains(where: { CanonicalPath.key($0.path) == targetKey }),
+                  !CueSheetEngine.listsSeparateTrackFiles(sheet, audioFiles: audioFiles) else { continue }
+            let expandTarget = audioFiles.count > 1 ? dir : audioFiles[0]
+            if (try? CueSheetEngine.expandToVirtualTracks(sheet, audioURL: expandTarget)) != nil {
+                return entry
             }
         }
-        return false
+        return nil
     }
 
     private nonisolated static func path(_ rootPath: String, isWithinMount mountPath: String) -> Bool {
@@ -7431,18 +7745,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     let sheetTrackCount: Int
                 }
                 let parsedCue: ParsedCuePayload? = await Task.detached(priority: .utility) { () -> ParsedCuePayload? in
-                    let fm = FileManager.default
                     guard let sheet = try? CueSheetEngine.parse(url: stdURL) else { return nil }
                     let cueDir = stdURL.deletingLastPathComponent()
-                    let referencedNames = CueSheetEngine.referencedAudioFiles(in: sheet)
-                    let resolvedAudioURLs: [URL] = referencedNames.compactMap { name in
-                        let normalized = name.replacingOccurrences(of: "\\", with: "/")
-                        let direct = cueDir.appendingPathComponent(normalized).standardizedFileURL
-                        if fm.fileExists(atPath: direct.path) { return direct }
-                        let fallback = cueDir.appendingPathComponent(URL(fileURLWithPath: normalized).lastPathComponent).standardizedFileURL
-                        return fm.fileExists(atPath: fallback.path) ? fallback : nil
-                    }
-                    guard !resolvedAudioURLs.isEmpty else { return nil }
+                    let resolvedAudioURLs = CueSheetEngine.existingAudioFiles(in: sheet, sheetURL: stdURL)
+                    guard !resolvedAudioURLs.isEmpty,
+                          !CueSheetEngine.listsSeparateTrackFiles(sheet, audioFiles: resolvedAudioURLs) else { return nil }
                     var latestDiskMod = Self.fileAttributes(at: stdURL)?.dateModified ?? .distantPast
                     var sizeByKey: [String: Int64] = [:]
                     for audioURL in resolvedAudioURLs {
@@ -7476,16 +7783,19 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
                 var existingByKey: [String: [Track]] = [:]
                 var allExistingCue: [Track] = []
+                var wholeFileRows: [Track] = []
                 for audioPath in parsedCue.audioPaths {
                     guard isStillBoundLibrary() else { return }
                     let key = CanonicalPath.key(audioPath)
-                    let existingAtPath = ((try? await db.fetchTracks(filePath: audioPath)) ?? []).filter { $0.cueSheetPath != nil }
-                    existingByKey[key] = existingAtPath
-                    allExistingCue.append(contentsOf: existingAtPath)
+                    let existingAtPath = (try? await db.fetchTracks(canonicalFilePath: audioPath)) ?? []
+                    existingByKey[key] = existingAtPath.filter { $0.cueSheetPath != nil }
+                    allExistingCue.append(contentsOf: existingAtPath.filter { $0.cueSheetPath != nil })
+                    wholeFileRows.append(contentsOf: existingAtPath.filter { $0.cueSheetPath == nil })
                 }
                 guard isStillBoundLibrary() else { return }
 
                 if !allExistingCue.isEmpty,
+                   wholeFileRows.isEmpty,
                    allExistingCue.count >= parsedCue.sheetTrackCount,
                    allExistingCue.allSatisfy({ tr in
                        guard let expectedSize = parsedCue.sizeByKey[CanonicalPath.key(tr.filePath)] else { return false }
@@ -7498,31 +7808,60 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 }
 
                 var toSave: [Track] = []
+                // The album was imported as one track before its sheet was added.
+                var replacedRows: [UUID: UUID] = [:]
                 for var ct in parsedCue.cueTracks {
                     ct.dateModified = parsedCue.latestDiskMod
-                    let existingCueTracks = existingByKey[CanonicalPath.key(ct.filePath)] ?? []
-                    if let existing = existingCueTracks.first(where: {
+                    let ctKey = CanonicalPath.key(ct.filePath)
+                    let existingCueTracks = existingByKey[ctKey] ?? []
+                    let existing = existingCueTracks.first(where: {
                         $0.cueTrackNumber == ct.cueTrackNumber &&
                         ($0.cueSheetPath == ct.cueSheetPath || $0.cueStartSeconds == ct.cueStartSeconds)
-                    }) {
+                    })
+                    if let existing {
                         Self.preserveDBMetadata(from: existing, into: &ct, readOnlyMode: readOnlyMode)
+                    }
+                    for whole in wholeFileRows where replacedRows[whole.id] == nil && CanonicalPath.key(whole.filePath) == ctKey {
+                        if existing == nil { Self.copyPlayStats(from: whole, into: &ct) }
+                        replacedRows[whole.id] = ct.id
                     }
                     toSave.append(ct)
                 }
                 guard !toSave.isEmpty, isStillBoundLibrary() else { return }
                 do {
                     try await db.upsertTracks(toSave)
+                    try await db.replaceTracks(replacedRows)
                 } catch {
                     return
                 }
                 guard isStillBoundLibrary() else { return }
                 if spotlightEnabled {
                     try? await spotlight.indexTracks(toSave)
+                    if !replacedRows.isEmpty {
+                        try? await spotlight.deleteTracks(ids: Array(replacedRows.keys))
+                    }
                 }
                 guard isStillBoundLibrary() else { return }
                 let stats = try? await db.fetchLibraryStats()
                 guard isStillBoundLibrary() else { return }
                 applyUpsertedTracks(toSave, refreshedStats: stats)
+                if !replacedRows.isEmpty {
+                    let playlists = try? await db.fetchManualPlaylists()
+                    guard isStillBoundLibrary() else { return }
+                    applyDeletedTrackIDs(Set(replacedRows.keys), refreshedStats: stats)
+                    self.manualPlaylists = playlists ?? self.manualPlaylists
+                }
+                return
+            }
+
+            // An album image can arrive after its sheet, so its virtual tracks come from the sheet at that point.
+            let backingSheetURL = await Task.detached(priority: .utility) { Self.cueSheetExpanding(stdURL) }.value
+            if let backingSheetURL {
+                await handleFileWatchEvent(
+                    .modified(url: backingSheetURL, sourceID: sourceID),
+                    expectedGeneration: startGen,
+                    targetDatabase: db
+                )
                 return
             }
 
@@ -7535,9 +7874,6 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 let frontCoverInfo: ArtworkDimensions?
             }
             let parsedAudio: ParsedAudioPayload? = await Task.detached(priority: .utility) { () -> ParsedAudioPayload? in
-                if Self.isBackingAudioForCueSheetInSameFolder(stdURL) {
-                    return nil
-                }
                 let attrs = Self.fileAttributes(at: stdURL)
                 guard let (track, artworks) = try? MetadataIO.readTrack(at: stdURL, sourceID: sourceID) else {
                     return nil
@@ -7565,7 +7901,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                   beginWriteOperation() else { return }
             defer { endWriteOperation() }
 
-            let existingAtPath = (try? await db.fetchTracks(filePath: stdURL.path)) ?? []
+            let existingAtPath = ((try? await db.fetchTracks(canonicalFilePath: stdURL.path)) ?? [])
+                .filter { $0.filePath == stdURL.path || Self.isSameFile($0.filePath, as: stdURL) }
             guard isStillBoundLibrary() else { return }
             if existingAtPath.contains(where: { $0.cueSheetPath != nil }) {
                 return
@@ -7577,9 +7914,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                let expectedMod = parsedAudio.dateModified,
                existing.fileSize == expectedSize,
                abs(existing.dateModified.timeIntervalSince(expectedMod)) < 1.0 {
-                if existing.isOffline {
+                if existing.isOffline || existing.filePath != stdURL.path {
                     var restored = existing
                     restored.isOffline = false
+                    restored.filePath = stdURL.path
                     do {
                         try await db.upsertTrack(restored)
                     } catch {
@@ -7737,14 +8075,16 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
 
         case .rescanRequired(_, let sourceID):
-            if !isScanning, isStillBoundLibrary(), let source = sources.first(where: { $0.id == sourceID }) {
+            if isStillBoundLibrary(), let source = sources.first(where: { $0.id == sourceID }) {
                 await scanSource(source)
             }
 
         case .volumeUnmounted(let volumeUUID, let mountPath):
-            guard beginWriteOperation() else { return }
+            // Every disk image and USB stick reports here, not only the drives with music on them.
+            let affected = sources.filter { $0.volumeUUID == volumeUUID || Self.path($0.rootPath, isWithinMount: mountPath) }
+            guard !affected.isEmpty, beginWriteOperation() else { return }
             defer { endWriteOperation() }
-            for s in sources where s.volumeUUID == volumeUUID || Self.path(s.rootPath, isWithinMount: mountPath) {
+            for s in affected {
                 guard isStillBoundLibrary() else { return }
                 try? await db.markSourceOffline(sourceID: s.id, isOffline: true)
             }
@@ -7756,9 +8096,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             showToast("Drive Disconnected", detail: "\(URL(fileURLWithPath: mountPath).lastPathComponent) tracks marked offline (not deleted)")
 
         case .volumeMounted(let volumeUUID, let mountPath):
-            guard beginWriteOperation() else { return }
+            let affected = sources.filter { $0.volumeUUID == volumeUUID || Self.path($0.rootPath, isWithinMount: mountPath) }
+            guard !affected.isEmpty, beginWriteOperation() else { return }
             defer { endWriteOperation() }
-            for s in sources where s.volumeUUID == volumeUUID || Self.path(s.rootPath, isWithinMount: mountPath) {
+            for s in affected {
                 guard isStillBoundLibrary() else { return }
                 try? await db.markSourceOffline(sourceID: s.id, isOffline: false)
                 guard isStillBoundLibrary() else { return }
@@ -7791,6 +8132,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             let builtInIDs = Set(HeadphoneProfile.builtIns.map(\.id))
             self.headphoneProfiles = HeadphoneProfile.builtIns + custom.filter { !builtInIDs.contains($0.id) }
         }
+        playbackEngine.registerHeadphoneProfiles(self.headphoneProfiles)
     }
 
     /// Scoped undo/redo delta targeting ONLY the single affected preset and owning routing rule so
@@ -8016,12 +8358,36 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             eqPresets.append(preset)
         }
         activeEQPreset = preset
-        preferences.selectedEQPresetID = preset.id
-        preferences.autoEQRouting.manualFallbackPresetID = preset.id
+        assignPresetToActiveEQRoute(preset.id)
         playbackEngine.equalizer.apply(preset: preset)
         persistCustomAudioProfiles()
         recomputeAutoEQRouting()
         savePreferences()
+    }
+
+    /// Points whatever is choosing the EQ right now (device rule, genre rule or the manual preset) at `presetID`,
+    /// so picking a preset always changes what is heard, the same way slider edits do.
+    private func assignPresetToActiveEQRoute(_ presetID: String) {
+        switch activeAutoEQRoute.source {
+        case .devicePreset:
+            if let uid = activeOutputDevice?.uid ?? playbackEngine.activeOutputDevice?.uid,
+               let idx = preferences.autoEQRouting.deviceRules.firstIndex(where: { $0.deviceUID == uid }) {
+                preferences.autoEQRouting.deviceRules[idx].action = .usePreset(presetID)
+                return
+            }
+        case .genre(let genreName, _, _):
+            let wanted = genreName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if let idx = preferences.autoEQRouting.genreRules.firstIndex(where: {
+                $0.isEnabled && $0.genreName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == wanted
+            }) {
+                preferences.autoEQRouting.genreRules[idx].presetID = presetID
+                return
+            }
+        case .manual, .deviceDisabled, .bypassed:
+            break
+        }
+        preferences.selectedEQPresetID = presetID
+        preferences.autoEQRouting.manualFallbackPresetID = presetID
     }
 
     public func deleteEQPreset(id: String) {
@@ -8031,11 +8397,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         guard let target = eqPresets.first(where: { $0.id == id }), !target.isBuiltIn else { return }
         eqPresets.removeAll { $0.id == id }
-        if activeEQPreset.id == id, let flat = eqPresets.first {
-            activeEQPreset = flat
-            preferences.selectedEQPresetID = flat.id
-            preferences.autoEQRouting.manualFallbackPresetID = flat.id
-            playbackEngine.equalizer.apply(preset: flat)
+        // Only what pointed at the deleted preset falls back to Flat. A preset used by one device rule
+        // must not reset the manual choice. `recomputeAutoEQRouting` below picks the new active preset.
+        if let flat = eqPresets.first(where: { $0.id == "flat" }) ?? eqPresets.first {
+            if preferences.selectedEQPresetID == id { preferences.selectedEQPresetID = flat.id }
+            if preferences.autoEQRouting.manualFallbackPresetID == id {
+                preferences.autoEQRouting.manualFallbackPresetID = flat.id
+            }
         }
         // Clean up any Auto-EQ routing references pointing to the deleted preset
         preferences.autoEQRouting.genreRules.removeAll { $0.presetID == id }
@@ -8059,10 +8427,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         } else {
             headphoneProfiles.append(profile)
         }
-        preferences.activeHeadphoneProfileID = profile.id
-        playbackEngine.equalizer.headphoneProfile = profile
+        playbackEngine.registerHeadphoneProfiles(headphoneProfiles)
         persistCustomAudioProfiles()
-        savePreferences()
+        selectHeadphoneProfile(profile)
     }
 
     func persistCustomAudioProfiles() {
@@ -8071,13 +8438,20 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             if let orig = EQPreset.builtIn(id: preset.id), orig != preset { return true }
             return false
         }
-        if let data = try? JSONEncoder().encode(customPresets) {
-            try? data.write(to: customEQPresetsURL, options: .atomic)
-        }
         let builtInHPIDs = Set(HeadphoneProfile.builtIns.map(\.id))
         let customHP = headphoneProfiles.filter { !builtInHPIDs.contains($0.id) }
-        if let data = try? JSONEncoder().encode(customHP) {
-            try? data.write(to: customHeadphoneProfilesURL, options: .atomic)
+        let presetsURL = customEQPresetsURL
+        let hpURL = customHeadphoneProfilesURL
+        // Each write waits for the one before it, so an older snapshot can never land last.
+        let previousWrite = customAudioProfilesWriteTask
+        customAudioProfilesWriteTask = Task.detached(priority: .utility) {
+            await previousWrite?.value
+            if let data = try? JSONEncoder().encode(customPresets) {
+                try? data.write(to: presetsURL, options: .atomic)
+            }
+            if let data = try? JSONEncoder().encode(customHP) {
+                try? data.write(to: hpURL, options: .atomic)
+            }
         }
     }
 
@@ -8109,6 +8483,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 let activeChanged = self.activeOutputDevice != resolvedActive
                 if activeChanged {
                     self.activeOutputDevice = resolvedActive
+                    self.loadFineTrimForActiveOutputDeviceIfStored()
                 }
                 if devicesChanged || activeChanged {
                     self.recomputeAutoEQRouting()
@@ -8172,15 +8547,30 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         let db = database
         let currentSort = sortSpec
+        let queue = queueManager
         do {
-            let tracks = try await db.fetchAllTracks(sort: currentSort, limit: nil, offset: 0)
-            guard !Task.isCancelled, self.hydrationGeneration == gen else { return }
+            // Indexing 500k rows takes seconds, so the main thread only publishes the result.
+            var tracks: [Track] = []
             var dict: [UUID: Track] = [:]
-            dict.reserveCapacity(tracks.count)
-            for t in tracks { dict[t.id] = t }
+            for _ in 0..<Self.libraryReadAttempts {
+                let revision = libraryDataRevision
+                (tracks, dict) = try await Task.detached(priority: .userInitiated) { () -> ([Track], [UUID: Track]) in
+                    let tracks = try await db.fetchAllTracks(sort: currentSort, limit: nil, offset: 0)
+                    var dict: [UUID: Track] = [:]
+                    dict.reserveCapacity(tracks.count)
+                    for t in tracks { dict[t.id] = t }
+                    // In parts, because the queue is locked during each call.
+                    for start in stride(from: 0, to: tracks.count, by: 2_000) {
+                        queue.updateTrackMetadata(Array(tracks[start..<min(start + 2_000, tracks.count)]))
+                    }
+                    return (tracks, dict)
+                }.value
+                guard !Task.isCancelled, self.hydrationGeneration == gen else { return }
+                // See `reloadTracksFromDatabase`: changes made during the read are newer than these rows.
+                if libraryDataRevision == revision { break }
+            }
             self.allTracks = tracks
             self.tracksByID = dict
-            queueManager.updateTrackMetadata(tracks)
             self.libraryDataRevision &+= 1
             recomputeDisplayedTracks()
         } catch {
@@ -8294,6 +8684,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         legacyFallbackOverride: [String: String]? = nil
     ) -> AppPreferences {
         var diskPrefs = source
+        // A running Album Session turns crossfade and Skip Silence off for a while. Save the listener's own values,
+        // so quitting or crashing mid-session never loses them.
+        restorePreSessionPlaybackSettings(in: &diskPrefs)
         // Never persist transient or unentitled Theater preview destinations to disk.
         if diskPrefs.lastDestinationKey == SidebarDestination.theater.persistenceKey, !hasStudioPassEntitlement {
             diskPrefs.lastDestinationKey = SidebarDestination.allTracks.persistenceKey
@@ -8404,9 +8797,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         _ = syncSessionViewStateIntoPreferences()
         let prefsToPersist = makeDiskSafePreferences(preferences)
         let db = database
+        let pendingProfileWrite = customAudioProfilesWriteTask
         let sem = DispatchSemaphore(value: 0)
         Task.detached(priority: .userInitiated) {
             try? await db.savePreferences(prefsToPersist)
+            await pendingProfileWrite?.value
             sem.signal()
         }
         _ = sem.wait(timeout: .now() + .milliseconds(350))
@@ -8541,6 +8936,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
+    /// The headphone profile that applies to the active output: its own choice first, then the global one.
+    func effectiveHeadphoneProfileID(in prefs: AppPreferences) -> String? {
+        guard let uid = activeOutputDevice?.uid, let device = prefs.perDeviceAudioSettings[uid] else {
+            return prefs.activeHeadphoneProfileID
+        }
+        return device.resolvedHeadphoneProfileID(global: prefs.activeHeadphoneProfileID)
+    }
+
     public func applyPreferencesToEngines() async {
         let prev = lastAppliedEnginePreferences
         let current = preferences
@@ -8553,11 +8956,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             || prev?.replayGain != current.replayGain
             || prev?.perDeviceAudioSettings != current.perDeviceAudioSettings
             || prev?.activeHeadphoneProfileID != current.activeHeadphoneProfileID
-            || prev?.selectedEQPresetID != current.selectedEQPresetID
-            || prev?.eqEnabled != current.eqEnabled
             || prev?.crossfeedPreset != current.crossfeedPreset
         if audioEngineChanged {
-            playbackEngine.applyPreferences(current)
+            playbackEngine.applyPreferences(current, applyEQ: false)
         }
 
         if prev == nil || prev?.playbackGestures.skipCrossfadeOnConsecutiveAlbumTracks != current.playbackGestures.skipCrossfadeOnConsecutiveAlbumTracks {
@@ -8580,15 +8981,28 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             || prev?.activeHeadphoneProfileID != current.activeHeadphoneProfileID
             || prev?.perDeviceAudioSettings != current.perDeviceAudioSettings {
             // Respect device-specific Headphone Correction override BEFORE falling back to global headphone profile!
-            let activeDevHPID = activeOutputDevice.flatMap {
-                current.perDeviceAudioSettings[$0.uid]?.preferredHeadphoneProfileID
-            }
-            let effectiveHPID = activeDevHPID ?? current.activeHeadphoneProfileID
-            let resolvedHP: HeadphoneProfile? = effectiveHPID.flatMap { hpID in
-                headphoneProfiles.first(where: { $0.id == hpID })
-            }
-            if playbackEngine.equalizer.headphoneProfile != resolvedHP {
-                playbackEngine.equalizer.headphoneProfile = resolvedHP
+            // Supports built-in, custom imported, and 8,850+ AutoEQ catalog (`autoeq:...`) profiles.
+            let effectiveHPID = effectiveHeadphoneProfileID(in: current)
+            if let hpID = effectiveHPID, !hpID.isEmpty {
+                if let local = headphoneProfiles.first(where: { $0.id == hpID }) {
+                    if playbackEngine.equalizer.headphoneProfile != local {
+                        playbackEngine.equalizer.headphoneProfile = local
+                    }
+                } else {
+                    let targetID = hpID
+                    Task { @MainActor [weak self] in
+                        let resolved = await Task.detached(priority: .utility) {
+                            HeadphoneProfile.resolve(id: targetID)
+                        }.value
+                        guard let self, let resolved else { return }
+                        guard self.effectiveHeadphoneProfileID(in: self.preferences) == targetID else { return }
+                        if self.playbackEngine.equalizer.headphoneProfile != resolved {
+                            self.playbackEngine.equalizer.headphoneProfile = resolved
+                        }
+                    }
+                }
+            } else if playbackEngine.equalizer.headphoneProfile != nil {
+                playbackEngine.equalizer.headphoneProfile = nil
             }
         }
 
@@ -8611,7 +9025,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             applyWaveNPreferencesToEngine()
         }
 
-        if current.remoteControlAutoStartEnabled,
+        if prev == nil,
+           current.remoteControlAutoStartEnabled,
            !isUsingInMemoryDatabase,
            !isSecondaryWindow,
            !MacRemoteControlCoordinator.shared.isRunning {

@@ -807,16 +807,7 @@ public struct SidebarView: View {
     }
 
     private func resolveSmartPlaylistTracks(_ sp: SmartPlaylist) async -> [Track] {
-        await appState.ensureAllTracksHydratedIfNeeded()
-        let sourceNames = Dictionary(uniqueKeysWithValues: appState.sources.map { ($0.id, $0.name) })
-        return appState.smartPlaylistEvaluator.evaluate(
-            sp,
-            tracks: appState.allTracks,
-            virtualTagDefinitions: appState.virtualTags,
-            sourceNames: sourceNames,
-            manualPlaylists: appState.manualPlaylists,
-            smartPlaylists: appState.smartPlaylists
-        )
+        await appState.smartPlaylistTracks(sp)
     }
 
     private func playSmartPlaylist(_ sp: SmartPlaylist) async {
@@ -837,11 +828,7 @@ public struct SidebarView: View {
     private func commitPlaylistRename(_ playlist: ManualPlaylist, to newName: String) async {
         let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        var updated = playlist
-        updated.name = trimmed
-        updated.dateModified = Date()
-        try? await appState.database.upsertManualPlaylist(updated)
-        appState.manualPlaylists = (try? await appState.database.fetchManualPlaylists()) ?? appState.manualPlaylists
+        await appState.renameManualPlaylist(id: playlist.id, to: trimmed)
         appState.showToast("Playlist Renamed", detail: trimmed)
     }
 
@@ -910,10 +897,7 @@ public struct SidebarView: View {
     private func commitFolderRename(_ folder: PlaylistFolder, to newName: String) async {
         let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        var updated = folder
-        updated.name = trimmed
-        try? await appState.database.upsertPlaylistFolder(updated)
-        appState.playlistFolders = (try? await appState.database.fetchPlaylistFolders()) ?? appState.playlistFolders
+        await appState.renamePlaylistFolder(id: folder.id, to: trimmed)
     }
 
     private func executeDestructiveAction(_ action: PendingDestructiveAction) {
@@ -923,16 +907,10 @@ public struct SidebarView: View {
         case .deleteSmartPlaylist(let sp):
             Task { await appState.deleteSmartPlaylist(id: sp.id) }
         case .deletePlaylistFolder(let folder):
-            Task { await deletePlaylistFolder(folder) }
+            Task { await appState.deletePlaylistFolder(id: folder.id) }
         case .removeSourceAndDeleteTracks(let source):
             Task { await appState.removeSource(source, deleteTracks: true) }
         }
-    }
-
-    private func deletePlaylistFolder(_ folder: PlaylistFolder) async {
-        try? await appState.database.deletePlaylistFolder(id: folder.id)
-        appState.playlistFolders = (try? await appState.database.fetchPlaylistFolders()) ?? appState.playlistFolders
-        appState.manualPlaylists = (try? await appState.database.fetchManualPlaylists()) ?? appState.manualPlaylists
     }
 
     private func exportPlaylistM3U8(_ playlist: ManualPlaylist) {
@@ -1155,6 +1133,11 @@ private struct ManualPlaylistSidebarRow: View {
                 }
                 if provider.hasItemConformingToTypeIdentifier(UTType.utf8PlainText.identifier) {
                     if let str = await loadString(from: provider, typeID: UTType.utf8PlainText.identifier) {
+                        if let album = AlbumDragPayload.album(in: str) {
+                            let albumTracks = await appState.fetchTracksForAlbum(album: album.title, albumArtist: album.artist)
+                            resolvedIDs.append(contentsOf: albumTracks.map(\.id))
+                            continue
+                        }
                         let lines = str.components(separatedBy: .newlines)
                         var matchedAny = false
                         for line in lines {

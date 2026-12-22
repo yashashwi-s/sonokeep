@@ -44,6 +44,8 @@ public struct SmartPlaylistEditorSheet: View {
     @State private var isEvaluating: Bool = false
     @State private var evaluationTask: Task<Void, Never>?
     @State private var cachedCustomKeys: [String] = []
+    /// The whole library, read once when it is too large to be kept in `AppState.allTracks`.
+    @State private var largeLibraryTracks: [Track] = []
 
     private struct EvaluationKey: Equatable {
         let rootGroup: SmartRuleGroup
@@ -186,7 +188,7 @@ public struct SmartPlaylistEditorSheet: View {
             limitUnit: limitUnit,
             wholeAlbumsMode: wholeAlbumsMode,
             excludeOffline: excludeOffline,
-            trackCount: appState.allTracks.count
+            trackCount: max(appState.libraryStats.totalTracks, appState.allTracks.count)
         )
     }
 
@@ -443,14 +445,17 @@ public struct SmartPlaylistEditorSheet: View {
     }
 
     private func loadCustomKeys() {
-        let tracks = appState.allTracks
+        let loadedTracks = appState.allTracks
+        let database = appState.database
         Task.detached(priority: .utility) {
+            let tracks = loadedTracks.isEmpty ? ((try? await database.fetchAllTracks()) ?? []) : loadedTracks
             var keys = Set<String>()
             for track in tracks {
                 for k in track.customFields.keys { keys.insert(k) }
             }
             let sorted = keys.sorted()
             await MainActor.run {
+                if loadedTracks.isEmpty { largeLibraryTracks = tracks }
                 cachedCustomKeys = sorted
             }
         }
@@ -459,7 +464,8 @@ public struct SmartPlaylistEditorSheet: View {
     private func scheduleDebouncedEvaluation(delayMs: UInt64) {
         evaluationTask?.cancel()
         let playlist = draftPlaylist
-        let tracks = appState.allTracks
+        let loadedTracks = appState.allTracks.isEmpty ? largeLibraryTracks : appState.allTracks
+        let database = appState.database
         let vTags = appState.virtualTags
         let evaluator = appState.smartPlaylistEvaluator
         let sourceNames = Dictionary(appState.sources.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
@@ -471,6 +477,8 @@ public struct SmartPlaylistEditorSheet: View {
             if delayMs > 0 {
                 try? await Task.sleep(nanoseconds: delayMs * 1_000_000)
             }
+            guard !Task.isCancelled else { return }
+            let tracks = loadedTracks.isEmpty ? ((try? await database.fetchAllTracks()) ?? []) : loadedTracks
             guard !Task.isCancelled else { return }
 
             let matches = evaluator.evaluate(
@@ -855,7 +863,7 @@ private struct PredicateRowEditor: View {
     }
 
     private func ratingStarPicker(label: String, rawValue: Binding<String>) -> some View {
-        let currentStars = min(5, max(0, Int(((Double(rawValue.wrappedValue) ?? 0) / 20.0).rounded())))
+        let currentStars = min(5, max(0, Int(clamped: ((Double(rawValue.wrappedValue) ?? 0) / 20.0).rounded())))
         return Picker(label, selection: Binding<Int>(
             get: { currentStars },
             set: { stars in rawValue.wrappedValue = "\(stars * 20)" }

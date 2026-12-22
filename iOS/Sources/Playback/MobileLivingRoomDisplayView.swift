@@ -562,7 +562,7 @@ public struct MobileLivingRoomDisplayView: View {
         let codec = telemetry.codecName.trimmingCharacters(in: .whitespacesAndNewlines)
         let formatName = codec.isEmpty ? track.format.displayName : codec
         if !formatName.isEmpty { parts.append(formatName) }
-        let bits = telemetry.bitDepth > 0 ? telemetry.bitDepth : track.bitDepth
+        let bits = telemetry.bitDepth > 0 ? telemetry.bitDepth : (track.storedBitDepth ?? 0)
         let rate = telemetry.sampleRateHz > 0 ? telemetry.sampleRateHz : track.sampleRate
         if telemetry.isDSDSource, let dsd = telemetry.dsdRateLabel, !dsd.isEmpty {
             parts.append(dsd)
@@ -1142,7 +1142,7 @@ private struct LivingRoomProgressBar: View {
     }
 
     private func formatTabularTime(_ seconds: Double) -> String {
-        let total = max(0, Int(seconds.rounded(.down)))
+        let total = max(0, Int(clamped: seconds.rounded(.down)))
         return String(format: "%d:%02d", total / 60, total % 60)
     }
 }
@@ -1388,7 +1388,7 @@ private struct LivingRoomTechnicalColophon: View {
 
         let codec = telemetry.codecName.trimmingCharacters(in: .whitespacesAndNewlines)
         let formatName = codec.isEmpty ? track.format.displayName : codec
-        let bits = telemetry.bitDepth > 0 ? telemetry.bitDepth : track.bitDepth
+        let bits = telemetry.bitDepth > 0 ? telemetry.bitDepth : (track.storedBitDepth ?? 0)
         let rate = telemetry.sampleRateHz > 0 ? telemetry.sampleRateHz : track.sampleRate
 
         var masterParts: [String] = []
@@ -1406,7 +1406,7 @@ private struct LivingRoomTechnicalColophon: View {
         let route = telemetry.outputRouteName.trimmingCharacters(in: .whitespacesAndNewlines)
         if !route.isEmpty {
             let outRate = telemetry.outputSampleRateHz > 0
-                ? " · \(MobileDesignTokens.formatSampleRate(hz: Int(telemetry.outputSampleRateHz.rounded())))"
+                ? " · \(MobileDesignTokens.formatSampleRate(hz: Int(clamped: telemetry.outputSampleRateHz.rounded())))"
                 : ""
             entries.append(SpecEntry(id: "route", label: "OUTPUT", value: route + outRate))
         }

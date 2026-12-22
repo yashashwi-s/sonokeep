@@ -18,6 +18,7 @@ public final class MacRemoteControlCoordinator: ObservableObject {
     @Published public private(set) var lastStatusMessage: String?
 
     private let userDefaults: UserDefaults
+    private let credentialStore: AppState.CredentialStoreBridge
     private var server: MacRemoteControlServer?
     private var pendingServer: MacRemoteControlServer?
     private var serverGeneration: UInt64 = 0
@@ -28,36 +29,58 @@ public final class MacRemoteControlCoordinator: ObservableObject {
     internal var currentServerGeneration: UInt64 { serverGeneration }
     internal var onAfterServerStartAwaitForTesting: (@MainActor () async -> Void)?
 
-    public init(userDefaults: UserDefaults = .standard) {
-        self.userDefaults = userDefaults
-        let savedControl = userDefaults.string(forKey: Self.tokenDefaultsKey)
-        let savedDisplay = userDefaults.string(forKey: Self.displayTokenDefaultsKey)
-        let hasControl = !(savedControl?.isEmpty ?? true)
-        let hasDisplay = !(savedDisplay?.isEmpty ?? true)
+    public convenience init(userDefaults: UserDefaults = .standard) {
+        self.init(userDefaults: userDefaults, credentialStore: .keychain)
+    }
 
-        if hasControl && !hasDisplay {
+    internal init(userDefaults: UserDefaults, credentialStore: AppState.CredentialStoreBridge) {
+        self.userDefaults = userDefaults
+        self.credentialStore = credentialStore
+    }
+
+    /// Loads the saved tokens, or creates them, the first time they are needed. Not done in `init`, so that opening
+    /// Settings alone never touches the Keychain.
+    internal func loadTokensIfNeeded() {
+        guard activeToken.isEmpty else { return }
+        let savedControl = savedToken(forKey: Self.tokenDefaultsKey)
+        let savedDisplay = savedToken(forKey: Self.displayTokenDefaultsKey)
+
+        let control: String
+        if let savedControl, savedDisplay == nil {
             // One-time upgrade rotation: pre-split installations shared the control token inside
             // Living-Room Display launch URLs, so rotate BOTH credentials to revoke `/api/*` access
             // from any previously distributed display URL or QR code.
-            let rotatedControl = Self.generateDistinctToken(excluding: savedControl!)
-            let freshDisplay = Self.generateDistinctToken(excluding: rotatedControl)
-            self.activeToken = rotatedControl
-            self.activeDisplayToken = freshDisplay
-            userDefaults.set(rotatedControl, forKey: Self.tokenDefaultsKey)
-            userDefaults.set(freshDisplay, forKey: Self.displayTokenDefaultsKey)
+            control = Self.generateDistinctToken(excluding: savedControl)
         } else {
-            let control = hasControl ? savedControl! : Self.generateToken()
-            if !hasControl {
-                userDefaults.set(control, forKey: Self.tokenDefaultsKey)
-            }
-            self.activeToken = control
+            control = savedControl ?? Self.generateToken()
+        }
+        let display = savedDisplay.flatMap { $0 == control ? nil : $0 } ?? Self.generateDistinctToken(excluding: control)
 
-            if hasDisplay, savedDisplay! != control {
-                self.activeDisplayToken = savedDisplay!
-            } else {
-                let freshDisplay = Self.generateDistinctToken(excluding: control)
-                self.activeDisplayToken = freshDisplay
-                userDefaults.set(freshDisplay, forKey: Self.displayTokenDefaultsKey)
+        activeToken = control
+        activeDisplayToken = display
+        let hasPlaintextCopy = userDefaults.object(forKey: Self.tokenDefaultsKey) != nil
+            || userDefaults.object(forKey: Self.displayTokenDefaultsKey) != nil
+        if control != savedControl || display != savedDisplay || hasPlaintextCopy {
+            saveTokens()
+        }
+    }
+
+    /// The Keychain copy, or the one earlier versions kept in preferences.
+    private func savedToken(forKey key: String) -> String? {
+        for candidate in [credentialStore.load(key), userDefaults.string(forKey: key)] {
+            if let candidate, !candidate.isEmpty { return candidate }
+        }
+        return nil
+    }
+
+    /// Saves both tokens in the Keychain, then removes the copies earlier versions kept in preferences.
+    private func saveTokens() {
+        for (key, token) in [(Self.tokenDefaultsKey, activeToken), (Self.displayTokenDefaultsKey, activeDisplayToken)] {
+            do {
+                try credentialStore.save(key, token)
+                userDefaults.removeObject(forKey: key)
+            } catch {
+                // Never write the token to preferences instead: it still works until SonoKeep quits.
             }
         }
     }
@@ -100,8 +123,7 @@ public final class MacRemoteControlCoordinator: ObservableObject {
         let freshDisplay = Self.generateDistinctToken(excluding: fresh)
         activeToken = fresh
         activeDisplayToken = freshDisplay
-        userDefaults.set(fresh, forKey: Self.tokenDefaultsKey)
-        userDefaults.set(freshDisplay, forKey: Self.displayTokenDefaultsKey)
+        saveTokens()
     }
 
     /// Registers a lightweight telemetry observer while authenticated Living-Room Display clients are polling,
@@ -146,14 +168,9 @@ public final class MacRemoteControlCoordinator: ObservableObject {
         stop()
         serverGeneration &+= 1
         let activeGeneration = serverGeneration
-        let token = activeToken.isEmpty ? Self.generateToken() : activeToken
-        activeToken = token
-        let displayToken = (activeDisplayToken.isEmpty || activeDisplayToken == token)
-            ? Self.generateDistinctToken(excluding: token)
-            : activeDisplayToken
-        activeDisplayToken = displayToken
-        userDefaults.set(token, forKey: Self.tokenDefaultsKey)
-        userDefaults.set(displayToken, forKey: Self.displayTokenDefaultsKey)
+        loadTokensIfNeeded()
+        let token = activeToken
+        let displayToken = activeDisplayToken
         let appStateBox = WeakAppStateBox(appState)
 
         let handlers = MacRemoteControlHandlers(
@@ -319,7 +336,7 @@ public final class MacRemoteControlCoordinator: ObservableObject {
         }()
 
         let telemetry = appState.playbackEngine.telemetryTap.distributor.latestSnapshot
-        let hasLiveTelemetry = (track != nil && appState.playbackStatus != .stopped && telemetry.isAvailable)
+        let hasLiveTelemetry = (track != nil && appState.playbackStatus != .stopped && telemetry.isAvailable && !appState.isBlindTestRunning)
         let shortTermLUFS: Double? = (hasLiveTelemetry && telemetry.shortTermLUFS > -69.5)
             ? Double(telemetry.shortTermLUFS)
             : nil

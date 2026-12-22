@@ -430,7 +430,7 @@ public struct OnboardingSheetView: View {
         if preview.needsSandboxFolderAccess() {
             let panel = NSOpenPanel()
             panel.title = "Grant Music Folder Access"
-            panel.message = "Choose your music folder(s) so SonoKeep can read and play your local audio files."
+            panel.message = "Choose one or more music folders so SonoKeep can read and play your local audio files."
             panel.prompt = "Grant Access"
             panel.canChooseDirectories = true
             panel.canChooseFiles = false

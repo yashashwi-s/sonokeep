@@ -456,7 +456,7 @@ public enum LibraryHealthScanner {
             }
             penalty += weight * max(0.08, ratio)
         }
-        return max(0, min(100, Int((100.0 - penalty).rounded())))
+        return max(0, min(100, Int(clamped: (100.0 - penalty).rounded())))
     }
 
     private static func cleanAlbumKey(_ raw: String) -> String {
@@ -583,7 +583,7 @@ public enum FileRelinker {
                         let sim = AudioFingerprinter.similarity(between: wantedFP, and: candFP)
                         if sim >= fingerprintThreshold {
                             if bestMatch == nil || sim > bestMatch!.confidence {
-                                bestMatch = (idx, sim, "Acoustic fingerprint match (\(Int((sim * 100).rounded()))%)")
+                                bestMatch = (idx, sim, "Acoustic fingerprint match (\(Int(clamped: (sim * 100).rounded()))%)")
                             }
                         }
                     }

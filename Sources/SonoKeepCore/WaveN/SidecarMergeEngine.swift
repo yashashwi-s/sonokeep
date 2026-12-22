@@ -535,7 +535,7 @@ public enum SidecarMergeEngine: Sendable {
             .filter { !isSuppressed(kind: EntityKind.hearingDose, id: $0.dayKey, updatedAt: $0.updatedAt) }
             .sorted { $0.dayKey > $1.dayKey }
 
-        // 7. Bookmarks: union-merge by id AND (trackID, Int((positionSeconds * 10).rounded())) preserving unversioned existing bookmarks.
+        // 7. Bookmarks: union-merge by id AND (trackID, Int(clamped: (positionSeconds * 10).rounded())) preserving unversioned existing bookmarks.
         struct BookmarkSemanticKey: Hashable {
             let trackID: UUID
             let tenthSecondBucket: Int

@@ -130,7 +130,7 @@ final class MobileMusicWorkspace: ObservableObject, MusicRouting {
         stopListening()
         await player.privateListen.waitForRestoration()
         let rows = try await store.database.fetchTracks(ids: Array(Set(draft.orderedIDs)), includeBlobs: false)
-        let byID = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) })
+        let byID = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let ordered = draft.orderedIDs.compactMap { byID[$0] }
         guard !ordered.isEmpty, ordered.count == draft.orderedIDs.count,
               ordered.allSatisfy({ $0.canListenLocally && !$0.isSkippedInAutomation }) else {

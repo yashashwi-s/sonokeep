@@ -274,8 +274,9 @@ struct ListeningFlightView: View {
         return VStack {
             ZStack {
                 ForEach(0..<24,id: \.self) { i in
-                    let code = "\(i%12+1)" + (i < 12 ? "A" : "B")
-                    let angle = Double(i%12)*Double.pi/6
+                    let num = (i % 12) + 1
+                    let code = "\(num)" + (i < 12 ? "A" : "B")
+                    let angle = Double(num % 12) * Double.pi / 6
                     let radius = i < 12 ? 86.0 : 130.0
                     Button(code) { selectedKey = code }.buttonStyle(.plain)
                         .foregroundStyle(key == code ? ink.terracottaLow.color : ink.primaryInk.color)

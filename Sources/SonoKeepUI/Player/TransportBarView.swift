@@ -521,7 +521,7 @@ public struct TransportBarView: View {
 
             TransportTimelineView(
                 progress: appState.playbackProgress,
-                isIdle: appState.currentTrack == nil || isRadioLive,
+                isIdle: appState.currentTrack == nil || isRadioLive || appState.isABXBlindSessionActive,
                 fallbackDurationSeconds: appState.currentTrack?.effectiveDurationSeconds ?? 0,
                 cueMarkers: cueMarkers,
                 abLoop: appState.abLoop
@@ -896,7 +896,8 @@ public struct TransportBarView: View {
 
             // 1. Output (Merged Signal Path + Audio Device Picker — fixed slot so dot never shifts layout)
             let isPlaying = (appState.currentTrack != nil && appState.playbackStatus == .playing)
-            let spStyle = SignalQualityStyle.forBadge(isPlaying ? appState.signalPath.badge : nil, accent: palette.playerAccent)
+            let showSignalIndicator = isPlaying && !appState.isABXBlindSessionActive
+            let spStyle = SignalQualityStyle.forBadge(showSignalIndicator ? appState.signalPath.badge : nil, accent: palette.playerAccent)
             let deviceIcon = appState.activeOutputDevice.map { PlayerIcons.symbol(for: $0.transportType) } ?? "hifispeaker"
             Button {
                 appState.refreshAudioDevices()
@@ -921,18 +922,18 @@ public struct TransportBarView: View {
                         Circle()
                             .fill(spStyle.dotColor)
                             .frame(width: 6, height: 6)
-                            .opacity(isPlaying ? 1 : 0)
+                            .opacity(showSignalIndicator ? 1 : 0)
                             .accessibilityHidden(true)
                     }
                     Image(systemName: deviceIcon)
                         .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(isPlaying && appState.signalPath.isExclusiveMode ? palette.playerAccent : palette.secondaryInk)
+                        .foregroundStyle(showSignalIndicator && appState.signalPath.isExclusiveMode ? palette.playerAccent : palette.secondaryInk)
                 }
                 .frame(height: 22)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("\(outputHelpText(style: spStyle, isPlaying: isPlaying)) (⌥⌘O)")
+            .help(appState.isABXBlindSessionActive ? "Signal path hidden during Double-Blind ABX (⌥⌘O)" : "\(outputHelpText(style: spStyle, isPlaying: isPlaying)) (⌥⌘O)")
             .accessibilityLabel("Audio Output and AirPlay")
             .accessibilityValue(appState.activeOutputDevice?.name ?? "System Default")
             .popover(isPresented: popoverBinding(for: .output), arrowEdge: popoverArrowEdge) {
@@ -943,8 +944,8 @@ public struct TransportBarView: View {
             if shows(.eq) && !narrow {
                 // 2. EQ & Audio DSP + Isolated Fixed-Slot Vermilion Headroom Clipping Indicator
                 let dspActive = appState.preferences.eqEnabled
-                    || appState.preferences.activeHeadphoneProfileID != nil
-                    || appState.preferences.crossfeedPreset != .off
+                    || appState.effectiveHeadphoneProfileID(in: appState.preferences) != nil
+                    || appState.effectiveCrossfeedPreset != .off
                     || appState.nightContourSettings.isEffectivelyActive
                 HStack(spacing: 4) {
                     TransportClippingIndicatorView(
@@ -1000,10 +1001,9 @@ public struct TransportBarView: View {
                 }
             }
 
-            // 4. Dedicated In-App Volume (Opus Spec §9.6; lock glyph in exclusive bit-perfect mode)
+            // 4. Dedicated In-App Volume (Opus Spec §9.6; the slider locks only for DSD over PCM)
             if shows(.volume) {
                 if narrow {
-                    let isExclusive = appState.signalPath.isExclusiveMode || appState.playbackEngine.isExclusiveModeActive
                     Button { togglePopover(.volume) } label: {
                         Image(systemName: appState.isMuted ? "speaker.slash" : "speaker.wave.2")
                             .font(.system(size: 13, weight: .medium))
@@ -1018,7 +1018,7 @@ public struct TransportBarView: View {
                         AppVolumeFormatter.accessibilityValue(
                             for: appState.volume,
                             isMuted: appState.isMuted,
-                            isExclusiveBitPerfect: isExclusive
+                            isVolumeLocked: appState.playbackEngine.isDoPActive
                         )
                     )
                     .popover(isPresented: popoverBinding(for: .volume), arrowEdge: popoverArrowEdge) {
@@ -1240,14 +1240,14 @@ public struct TransportBarView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Text("\(Int(sleepFadeSeconds.rounded()))s")
+                    Text("\(Int(clamped: sleepFadeSeconds.rounded()))s")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
                 Slider(value: $sleepFadeSeconds, in: 1...30, step: 1)
                     .controlSize(.small)
                     .accessibilityLabel("Sleep timer fade-out duration")
-                    .accessibilityValue("\(Int(sleepFadeSeconds.rounded())) seconds")
+                    .accessibilityValue("\(Int(clamped: sleepFadeSeconds.rounded())) seconds")
             }
 
             if appState.sleepTimer.isActive {
@@ -1987,9 +1987,9 @@ private struct SleepTimerButtonLabel: View {
     private func formattedCountdown(_ remaining: Double?) -> String? {
         guard let rem = remaining else { return nil }
         if rem < 60 {
-            return "\(Int(rem.rounded()))s"
+            return "\(Int(clamped: rem.rounded()))s"
         }
-        return "\(Int(ceil(rem / 60.0)))m"
+        return "\(Int(clamped: ceil(rem / 60.0)))m"
     }
 }
 

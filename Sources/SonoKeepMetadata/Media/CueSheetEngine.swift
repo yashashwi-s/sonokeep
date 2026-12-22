@@ -202,6 +202,29 @@ public enum CueSheetEngine {
         return files
     }
 
+    /// The audio files listed by the sheet at `sheetURL` that exist on disk, in sheet order.
+    public static func existingAudioFiles(in sheet: CueSheet, sheetURL: URL) -> [URL] {
+        let fm = FileManager.default
+        let sheetDir = sheetURL.deletingLastPathComponent()
+        return referencedAudioFiles(in: sheet).compactMap { name in
+            let normalized = name.replacingOccurrences(of: "\\", with: "/")
+            let direct = sheetDir.appendingPathComponent(normalized).standardizedFileURL
+            if fm.fileExists(atPath: direct.path) { return direct }
+            let fallback = sheetDir.appendingPathComponent(URL(fileURLWithPath: normalized).lastPathComponent).standardizedFileURL
+            return fm.fileExists(atPath: fallback.path) ? fallback : nil
+        }
+    }
+
+    /// `true` for a sheet kept beside finished track files: several files, one track in each, with their
+    /// own tags. Those files are normal tracks, so the sheet must not take over their tags.
+    public static func listsSeparateTrackFiles(_ sheet: CueSheet, audioFiles: [URL]) -> Bool {
+        let names = sheet.tracks.map { audioFileName(for: $0, in: sheet).lowercased() }
+        guard names.count > 1, Set(names).count == names.count,
+              let first = audioFiles.first,
+              let (track, _) = try? MetadataIO.readTrack(at: first, sourceID: nil) else { return false }
+        return !track.artists.isEmpty || !track.album.isEmpty
+    }
+
     /// Parses CUE sheet text into a structured `CueSheet` (supporting both single-file and multi-file CUE sheets).
     public static func parse(text: String, sheetPath: String? = nil) throws -> CueSheet {
         var sheet = CueSheet(sheetPath: sheetPath, audioFileName: "")
@@ -689,7 +712,7 @@ public enum CueSheetEngine {
 
     /// Formats seconds into standard CUE `MM:SS:FF` (75 frames/sec).
     public static func formatCueTimestamp(_ seconds: Double) -> String {
-        let totalFrames = max(0, Int((seconds * 75.0).rounded()))
+        let totalFrames = max(0, Int(clamped: (seconds * 75.0).rounded()))
         let frames = totalFrames % 75
         let totalSecs = totalFrames / 75
         let secs = totalSecs % 60

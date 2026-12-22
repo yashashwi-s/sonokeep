@@ -54,6 +54,20 @@ extension LibraryDatabase {
         }
     }
 
+    /// Saves `source` at its new root and moves its tracks' paths along, so a source can never point to one
+    /// folder and its tracks to another. Returns the number of updated tracks.
+    @discardableResult
+    public func relocateSource(_ source: LibrarySource, from oldRootPath: String) throws -> Int {
+        try withTransaction {
+            try upsertSource(source)
+            return try updateTrackPathsForDirectoryRename(
+                sourceID: source.id,
+                oldPrefix: oldRootPath,
+                newPrefix: source.rootPath
+            )
+        }
+    }
+
     public func deleteSource(id: UUID, deleteTracks: Bool = false) throws {
         let handle = try requireHandle()
         try withTransaction {
@@ -256,7 +270,7 @@ extension LibraryDatabase {
         Self.bindText(stmt, 1, folder.id.uuidString)
         Self.bindText(stmt, 2, folder.name)
         Self.bindOptionalText(stmt, 3, folder.parentFolderID?.uuidString)
-        sqlite3_bind_int(stmt, 4, Int32(folder.sortOrder))
+        sqlite3_bind_int(stmt, 4, Int32(clamping: folder.sortOrder))
         guard sqlite3_step(stmt) == SQLITE_DONE else {
             throw SonoKeepError.databaseError(Self.errorMessage(handle))
         }
@@ -332,7 +346,7 @@ extension LibraryDatabase {
                     sqlite3_reset(insStmt)
                     sqlite3_clear_bindings(insStmt)
                     Self.bindText(insStmt, 1, idStr)
-                    sqlite3_bind_int(insStmt, 2, Int32(pos))
+                    sqlite3_bind_int(insStmt, 2, Int32(clamping: pos))
                     Self.bindText(insStmt, 3, trackID.uuidString)
                     guard sqlite3_step(insStmt) == SQLITE_DONE else {
                         throw SonoKeepError.databaseError(Self.errorMessage(handle))
@@ -675,7 +689,7 @@ extension LibraryDatabase {
         LIMIT ?;
         """)
         defer { sqlite3_finalize(stmt) }
-        sqlite3_bind_int(stmt, 1, Int32(max(1, limit)))
+        sqlite3_bind_int(stmt, 1, Int32(clamping: max(1, limit)))
 
         let decoder = JSONDecoder()
         var transactions: [TagEditTransaction] = []
@@ -825,7 +839,7 @@ extension LibraryDatabase {
         sqlite3_bind_double(stmt, 8, item.durationSeconds)
         sqlite3_bind_double(stmt, 9, item.playedAt.timeIntervalSince1970)
         Self.bindOptionalText(stmt, 10, item.musicBrainzRecordingID)
-        sqlite3_bind_int(stmt, 11, Int32(item.retryCount))
+        sqlite3_bind_int(stmt, 11, Int32(clamping: item.retryCount))
         Self.bindOptionalText(stmt, 12, item.lastError)
         guard sqlite3_step(stmt) == SQLITE_DONE else {
             throw SonoKeepError.databaseError(Self.errorMessage(handle))
@@ -898,7 +912,7 @@ extension LibraryDatabase {
         LIMIT ?;
         """)
         defer { sqlite3_finalize(stmt) }
-        sqlite3_bind_int(stmt, 1, Int32(max(1, limit)))
+        sqlite3_bind_int(stmt, 1, Int32(clamping: max(1, limit)))
 
         var entries: [PlayHistoryEntry] = []
         while sqlite3_step(stmt) == SQLITE_ROW {
@@ -1014,8 +1028,8 @@ extension LibraryDatabase {
         defer { sqlite3_finalize(stmt) }
         Self.bindText(stmt, 1, hash)
         Self.bindText(stmt, 2, mimeType)
-        sqlite3_bind_int(stmt, 3, Int32(width))
-        sqlite3_bind_int(stmt, 4, Int32(height))
+        sqlite3_bind_int(stmt, 3, Int32(clamping: width))
+        sqlite3_bind_int(stmt, 4, Int32(clamping: height))
         Self.bindBlob(stmt, 5, data)
         sqlite3_bind_double(stmt, 6, Date().timeIntervalSince1970)
         guard sqlite3_step(stmt) == SQLITE_DONE else {
@@ -1146,7 +1160,7 @@ extension LibraryDatabase {
         Self.bindText(stmt, 2, layout.name)
         Self.bindText(stmt, 3, json)
         sqlite3_bind_int(stmt, 4, layout.isBuiltIn ? 1 : 0)
-        sqlite3_bind_int(stmt, 5, Int32(layout.sortOrder))
+        sqlite3_bind_int(stmt, 5, Int32(clamping: layout.sortOrder))
         Self.bindOptionalText(stmt, 6, layout.builtInKind?.rawValue)
         guard sqlite3_step(stmt) == SQLITE_DONE else {
             throw SonoKeepError.databaseError(Self.errorMessage(handle))
@@ -1537,7 +1551,7 @@ extension LibraryDatabase {
         """)
         defer { sqlite3_finalize(stmt) }
         Self.bindText(stmt, 1, ftsMatchExpr)
-        sqlite3_bind_int(stmt, 2, Int32(sqlLimit))
+        sqlite3_bind_int(stmt, 2, Int32(clamping: sqlLimit))
 
         var candidates: [FuzzyTrackRecord] = []
         var seen = Set<UUID>()
@@ -1749,7 +1763,7 @@ extension LibraryDatabase {
             Self.bindText(stmt, 2, trackPath)
             if let cueSheetPath, !cueSheetPath.isEmpty, let cueNum = cueTrackNumber {
                 Self.bindText(stmt, 3, cueSheetPath)
-                sqlite3_bind_int(stmt, 4, Int32(cueNum))
+                sqlite3_bind_int(stmt, 4, Int32(clamping: cueNum))
             }
         }
         return readBookmarks(from: stmt)
@@ -1866,7 +1880,7 @@ extension LibraryDatabase {
             Self.bindText(stmt, 2, trackPath)
             if let cueSheetPath, !cueSheetPath.isEmpty, let cueNum = cueTrackNumber {
                 Self.bindText(stmt, 3, cueSheetPath)
-                sqlite3_bind_int(stmt, 4, Int32(cueNum))
+                sqlite3_bind_int(stmt, 4, Int32(clamping: cueNum))
             }
         }
         return readPracticeLoops(from: stmt)

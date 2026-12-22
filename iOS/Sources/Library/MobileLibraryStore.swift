@@ -164,7 +164,7 @@ public enum MobileEmptyStateAction: String, CaseIterable, Identifiable, Sendable
 public enum MobileLibraryFormatting {
     public static func trackDuration(_ seconds: Double) -> String {
         guard seconds.isFinite, seconds > 0 else { return "0:00" }
-        let total = Int(seconds.rounded())
+        let total = Int(clamped: seconds.rounded())
         let hours = total / 3600
         let minutes = (total % 3600) / 60
         let secs = total % 60
@@ -178,7 +178,7 @@ public enum MobileLibraryFormatting {
 
     public static func totalDurationSummary(_ seconds: Double) -> String {
         guard seconds.isFinite, seconds > 0 else { return "0 min" }
-        let totalMinutes = max(1, Int((seconds / 60.0).rounded()))
+        let totalMinutes = max(1, Int(clamped: (seconds / 60.0).rounded()))
         let hours = totalMinutes / 60
         let minutes = totalMinutes % 60
         if hours > 0 && minutes > 0 {
@@ -584,6 +584,10 @@ public final class MobileLibraryStore: ObservableObject {
     private var notificationCancellable: AnyCancellable?
     private var trackDeltaCancellable: AnyCancellable?
     private var activeReloadGeneration: UInt64 = 0
+    private var libraryChangeReloadTask: Task<Void, Never>?
+    private var hasUnseenLibraryChange = false
+    /// Songs rated, loved or played while a reload was reading the library.
+    private var trackIDsPatchedDuringReload: Set<UUID> = []
     private var hasCheckedRelocatedContainerPaths = false
 
     public init(
@@ -632,9 +636,7 @@ public final class MobileLibraryStore: ObservableObject {
             .receive(on: RunLoop.main)
             .sink { [weak self] notification in
                 guard let self, (notification.object as? MobileLibraryStore) !== self else { return }
-                Task { [weak self] in
-                    await self?.reload()
-                }
+                self.reloadAfterLibraryChange()
             }
 
         trackDeltaCancellable = NotificationCenter.default
@@ -776,8 +778,25 @@ public final class MobileLibraryStore: ObservableObject {
         let fuzzyIndex: FuzzyLibrarySearchIndex
     }
 
+    /// Refreshes once for a burst of library changes. During a Wi-Fi transfer every song reports a change; restarting
+    /// the refresh each time kept the phone busy and could leave new songs unseen until the transfer ended.
+    private func reloadAfterLibraryChange() {
+        hasUnseenLibraryChange = true
+        guard libraryChangeReloadTask == nil else { return }
+        libraryChangeReloadTask = Task { [weak self] in
+            while let self, self.hasUnseenLibraryChange {
+                self.hasUnseenLibraryChange = false
+                await self.reload()
+                guard self.hasUnseenLibraryChange else { break }
+                try? await Task.sleep(for: .milliseconds(750))
+            }
+            self?.libraryChangeReloadTask = nil
+        }
+    }
+
     public func reload() async {
         reloadTask?.cancel()
+        trackIDsPatchedDuringReload.removeAll()
         rebuildArtistsTask?.cancel()
         rebuildArtistsGeneration &+= 1
         statsRefreshTask?.cancel()
@@ -996,6 +1015,7 @@ public final class MobileLibraryStore: ObservableObject {
             self.backgroundSmartRefreshTask?.cancel()
             self.backgroundSmartRefreshGeneration &+= 1
             self.flightReceipt = intact ? receipt : nil
+            let changedDuringReload = self.trackIDsPatchedDuringReload.compactMap { self.tracksByID[$0] }
             self.tracks = snapshot.tracks
             self.tracksByID = snapshot.tracksByID
             self.trackIndexByID = snapshot.trackIndexByID
@@ -1043,6 +1063,7 @@ public final class MobileLibraryStore: ObservableObject {
             self.cachedAlbumGridResult = nil
             self.hasCompletedInitialLoad = true
             self.isLoading = false
+            self.reapplyListeningChanges(changedDuringReload)
             self.publishControlPlaylistsToSharedGroup()
         } catch is CancellationError {
             guard generation == activeReloadGeneration else { return }
@@ -2247,6 +2268,29 @@ public final class MobileLibraryStore: ObservableObject {
         }
     }
 
+    /// A reload reads the library first and shows it a moment later. Keeps ratings, loves and plays made in between, so
+    /// a star does not jump back to its old value.
+    private func reapplyListeningChanges(_ changed: [Track]) {
+        guard !changed.isEmpty else { return }
+        let newest = Dictionary(changed.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+        applySurgicalTrackPatches(trackIDs: Array(newest.keys)) { track in
+            guard let mine = newest[track.id] else { return }
+            if (mine.ratingUpdatedAt ?? .distantPast) > (track.ratingUpdatedAt ?? .distantPast) {
+                track.rating = mine.rating
+                track.ratingUpdatedAt = mine.ratingUpdatedAt
+            }
+            if (mine.lovedUpdatedAt ?? .distantPast) > (track.lovedUpdatedAt ?? .distantPast) {
+                track.isLoved = mine.isLoved
+                track.lovedUpdatedAt = mine.lovedUpdatedAt
+            }
+            if (mine.lastPlayed ?? .distantPast) > (track.lastPlayed ?? .distantPast) {
+                track.playCount = max(track.playCount, mine.playCount)
+                track.lastPlayed = mine.lastPlayed
+                track.resumePositionSeconds = mine.resumePositionSeconds
+            }
+        }
+    }
+
     public func applySurgicalTrackPatches(
         trackIDs: [UUID],
         refreshSmartPlaylists: Bool = true,
@@ -2292,6 +2336,7 @@ public final class MobileLibraryStore: ObservableObject {
             didMutate = true
         }
         guard didMutate else { return }
+        if isLoading { trackIDsPatchedDuringReload.formUnion(touchedTrackIDSet) }
         homeShelfMutationRevision &+= 1
         invalidateHomeShelfCache()
         cachedSongListResult = nil
@@ -2475,6 +2520,12 @@ public final class MobileLibraryStore: ObservableObject {
         TrackMetadataField.genre.rawValue,
         TrackMetadataField.genres.rawValue,
         TrackMetadataField.composer.rawValue,
+        TrackMetadataField.work.rawValue,
+        TrackMetadataField.movement.rawValue,
+        TrackMetadataField.movementNumber.rawValue,
+        TrackMetadataField.movementTotal.rawValue,
+        TrackMetadataField.conductor.rawValue,
+        TrackMetadataField.orchestra.rawValue,
         TrackMetadataField.year.rawValue,
         TrackMetadataField.trackNumber.rawValue,
         TrackMetadataField.trackTotal.rawValue,
@@ -2721,6 +2772,12 @@ public final class MobileLibraryStore: ObservableObject {
                         lyricsPlain: syncableDiff.contains(TrackMetadataField.lyrics.rawValue) ? edited.lyricsPlain : nil,
                         lyricsSyncedLRC: syncableDiff.contains(TrackMetadataField.lyrics.rawValue) ? edited.lyricsSyncedLRC : nil,
                         isCompilation: syncableDiff.contains(TrackMetadataField.isCompilation.rawValue) ? edited.isCompilation : nil,
+                        work: edited.work,
+                        movement: edited.movement,
+                        movementNumber: edited.movementNumber,
+                        movementTotal: edited.movementTotal,
+                        conductors: edited.conductors,
+                        orchestra: edited.orchestra,
                         artworkHash: syncableDiff.contains(TrackMetadataField.artwork.rawValue) ? edited.artworkHash : nil,
                         artworkRemoved: isArtworkRemoval ? true : nil
                     ))
@@ -3054,7 +3111,7 @@ public final class MobileLibraryStore: ObservableObject {
         let playlistTracks = tracks(for: playlist)
         var lines: [String] = ["#EXTM3U", "#PLAYLIST:\(playlist.name)"]
         for track in playlistTracks {
-            let duration = Int(track.effectiveDurationSeconds.rounded())
+            let duration = Int(clamped: track.effectiveDurationSeconds.rounded())
             let artist = track.artistDisplay
             let label = artist.isEmpty ? track.displayTitle : "\(artist) - \(track.displayTitle)"
             lines.append("#EXTINF:\(duration),\(label)")

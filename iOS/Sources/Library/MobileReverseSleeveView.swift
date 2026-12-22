@@ -305,12 +305,12 @@ private extension SpectralVerdict {
     var sleeveDescription: String {
         switch self {
         case .unscanned: return String(localized: "Unscanned")
-        case .fakeHiRes: return String(localized: "Suspect high resolution")
-        case .fakeLossless: return String(localized: "Lossy source")
-        case .upsampled44to48: return String(localized: "Upsampled from 44.1 kHz")
+        case .fakeHiRes: return String(localized: "Possibly upsampled")
+        case .fakeLossless: return String(localized: "Possibly lossy source")
+        case .upsampled44to48: return String(localized: "Possibly upsampled")
         case .inconclusive: return String(localized: "Inconclusive")
-        case .verifiedHiRes: return String(localized: "Verified hi-res")
-        case .verifiedLossless: return String(localized: "Verified lossless")
+        case .verifiedHiRes: return String(localized: "Hi-res content found")
+        case .verifiedLossless: return String(localized: "No sign of lossy encoding")
         case .lossy: return String(localized: "Lossy")
         }
     }

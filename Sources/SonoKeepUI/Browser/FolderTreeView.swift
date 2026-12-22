@@ -52,6 +52,7 @@ public struct FolderTreeView: View {
     @State private var activeFolderTracksRevision: Int = 0
     @State private var activeFolderDuration: Double = 0
     @State private var filterTask: Task<Void, Never>?
+    @State private var treeTask: Task<Void, Never>?
     @State private var playTask: Task<Void, Never>?
 
     public init() {}
@@ -145,7 +146,7 @@ public struct FolderTreeView: View {
                     )) {
                         OutlineGroup(filteredOutlineRoots, children: \.children) { node in
                             let isSelected = activePath == node.path
-                            let useCustomSelection = !(palette.preset == .studio && palette.accentColor == .system)
+                            let useCustomSelection = !(palette.resolved == nil && palette.preset == .studio && palette.accentColor == .system)
                             HStack(spacing: 6) {
                                 Image(systemName: node.isOffline ? "externaldrive.badge.xmark" : "folder")
                                     .font(SKTokens.bodyFont(textSize))
@@ -289,6 +290,8 @@ public struct FolderTreeView: View {
         .onDisappear {
             filterTask?.cancel()
             filterTask = nil
+            treeTask?.cancel()
+            treeTask = nil
             playTask?.cancel()
             playTask = nil
         }
@@ -378,9 +381,28 @@ public struct FolderTreeView: View {
     // MARK: - Cached Tree & Track Filtering
 
     private func rebuildFolderTree() {
-        baseOutlineRoots = appState.folderTree.map(FolderOutlineItem.init(from:))
-        hasLoadedOnce = true
-        applyFolderFilter()
+        treeTask?.cancel()
+        treeTask = nil
+
+        let tracks = appState.displayedTracks
+        if tracks.count <= 4_000 {
+            baseOutlineRoots = appState.folderTree.map(FolderOutlineItem.init(from:))
+            hasLoadedOnce = true
+            applyFolderFilter()
+            return
+        }
+
+        let sources = appState.sources
+        treeTask = Task.detached(priority: .userInitiated) {
+            let roots = LibraryDatabase.buildFolderTree(from: tracks, sources: sources).map(FolderOutlineItem.init(from:))
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                baseOutlineRoots = roots
+                hasLoadedOnce = true
+                applyFolderFilter()
+                rebuildActiveFolderTracks()
+            }
+        }
     }
 
     private func applyFolderFilter() {

@@ -80,7 +80,8 @@ private struct BenchHistory {
 
     mutating func append(_ h: ProbeSlabs.Header, pcm: UnsafePointer<Float>) {
         if h.hasDry && dryL.isEmpty {
-            dryL = .init(repeating: 0, count: Int(h.sampleRate * 2.05) + 1)
+            let dryCap = capacity + Int(ceil(h.sampleRate * 0.05)) + 1
+            dryL = .init(repeating: 0, count: dryCap)
             dryR = dryL
         }
         for j in 0..<h.count {
@@ -255,8 +256,13 @@ private final class BenchWorker: @unchecked Sendable {
             guard let result = channel.analyze(h, center: frame, id: frameID, library: library, track: track) else { continue }
             channel.held = h
             send?(token, result)
-            let n = min(Int(h.end - h.start), Int(h.timeline.sampleRate * 2))
-            let first = min(h.end - UInt64(n), max(h.start, frame - min(frame, UInt64(n / 2))))
+            let maxLen = min(Int(h.end - h.start), Int(h.timeline.sampleRate * 2))
+            var first = min(h.end - UInt64(maxLen), max(h.start, frame - min(frame, UInt64(maxLen / 2))))
+            let pre = UInt64(ceil(h.timeline.sampleRate * 0.05))
+            if h.dryStart + pre < h.end {
+                first = max(first, h.dryStart + pre)
+            }
+            let n = max(1, min(maxLen, Int(h.end - first)))
             return h.slice(at: first, count: n, track: track)
         }
         throw BenchError.stale

@@ -325,12 +325,12 @@ public final class MobileAlbumSessionController: ObservableObject {
         var sourcePart = ""
         if let track {
             var bits: [String] = [track.format.displayName]
-            if track.bitDepth > 0 && track.sampleRate > 0 {
+            if track.sampleRate > 0 {
                 let khz = Double(track.sampleRate) / 1000.0
                 let rateText = khz.truncatingRemainder(dividingBy: 1.0) < 0.05
-                    ? "\(Int(khz.rounded()))"
+                    ? "\(Int(clamped: khz.rounded()))"
                     : String(format: "%.1f", khz)
-                bits.append("\(track.bitDepth)/\(rateText)")
+                bits.append(track.storedBitDepth.map { "\($0)/\(rateText)" } ?? "\(rateText) kHz")
             }
             sourcePart = bits.joined(separator: " ")
         } else if !telemetry.formattedBadge.isEmpty {

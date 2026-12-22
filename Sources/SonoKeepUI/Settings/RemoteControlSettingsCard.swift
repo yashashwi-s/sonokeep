@@ -12,6 +12,10 @@ public struct RemoteControlSettingsCard: View {
 
     @State private var portText: String = "\(RemoteControlConstants.defaultPort)"
     @State private var errorMessage: String? = nil
+    @State private var cachedHostName: String = "This Mac"
+    @State private var cachedQRImage: NSImage? = nil
+
+    private static let sharedCIContext = CIContext(options: nil)
 
     public init() {}
 
@@ -80,24 +84,30 @@ public struct RemoteControlSettingsCard: View {
                     }
 
                     HStack(spacing: 6) {
-                        Text(coordinator.activeToken)
-                            .font(SKTokens.monoCaption(textSize, weight: .semibold))
-                            .foregroundStyle(palette.ink)
-                            .textSelection(.enabled)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(palette.background, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                    .strokeBorder(palette.hairline, lineWidth: 0.75)
-                            )
+                        if coordinator.activeToken.isEmpty {
+                            Text("The pairing token appears here once Remote Control is on.")
+                                .font(SKTokens.captionFont(textSize))
+                                .foregroundStyle(palette.secondaryInk)
+                        } else {
+                            Text(coordinator.activeToken)
+                                .font(SKTokens.monoCaption(textSize, weight: .semibold))
+                                .foregroundStyle(palette.ink)
+                                .textSelection(.enabled)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(palette.background, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                        .strokeBorder(palette.hairline, lineWidth: 0.75)
+                                )
 
-                        Button("Copy") {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(coordinator.activeToken, forType: .string)
-                            appState.showToast("Remote Token Copied", detail: coordinator.activeToken)
+                            Button("Copy") {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(coordinator.activeToken, forType: .string)
+                                appState.showToast("Remote Token Copied", detail: coordinator.activeToken)
+                            }
+                            .controlSize(.small)
                         }
-                        .controlSize(.small)
 
                         Button("Rotate") {
                             coordinator.regenerateToken()
@@ -125,13 +135,13 @@ public struct RemoteControlSettingsCard: View {
                     }
                 ))
                 .labelsHidden()
-                .toggleStyle(.switch)
+                .toggleStyle(SKSwitchToggleStyle(showsLabel: false))
             }
 
             if let status = coordinator.lastStatusMessage {
                 SettingsCardDivider()
                 HStack(spacing: 6) {
-                    Text("\(status) · Host: \(Host.current().localizedName ?? "This Mac")")
+                    Text("\(status) · Host: \(cachedHostName)")
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.secondaryInk)
                     Spacer(minLength: 0)
@@ -173,12 +183,30 @@ public struct RemoteControlSettingsCard: View {
                 portText = "\(coordinator.activePort)"
             }
         }
+        .task {
+            let resolved = await Task.detached(priority: .utility) {
+                Host.current().localizedName ?? ProcessInfo.processInfo.hostName
+            }.value
+            guard !Task.isCancelled, !resolved.isEmpty else { return }
+            cachedHostName = resolved
+        }
+        .task(id: coordinator.livingRoomDisplayURL) {
+            guard let launchURL = coordinator.livingRoomDisplayURL, !launchURL.isEmpty else {
+                cachedQRImage = nil
+                return
+            }
+            let image = await Task.detached(priority: .utility) {
+                Self.makeQRCodeImage(from: launchURL, size: 96)
+            }.value
+            guard !Task.isCancelled else { return }
+            cachedQRImage = image
+        }
     }
 
     @ViewBuilder
     private func livingRoomDisplayCard(launchURL: String, displayURL: String) -> some View {
         HStack(alignment: .top, spacing: 14) {
-            if let qr = Self.makeQRCodeImage(from: launchURL, size: 96) {
+            if let qr = cachedQRImage {
                 Image(nsImage: qr)
                     .interpolation(.none)
                     .resizable()
@@ -246,8 +274,7 @@ public struct RemoteControlSettingsCard: View {
         guard extent.width > 0, extent.height > 0 else { return nil }
         let scale = max(1, floor((size * 2) / extent.width))
         let scaled = output.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-        let context = CIContext(options: nil)
-        guard let cgImage = context.createCGImage(scaled, from: scaled.extent) else { return nil }
+        guard let cgImage = sharedCIContext.createCGImage(scaled, from: scaled.extent) else { return nil }
         return NSImage(cgImage: cgImage, size: NSSize(width: size, height: size))
     }
 }

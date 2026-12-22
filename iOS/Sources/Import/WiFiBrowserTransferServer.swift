@@ -675,6 +675,11 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
         let queryItems: [String: String]
         let headers: [String: String]
         let leftoverBody: Data
+
+        /// The body size the client announced. A negative or unreadable value counts as missing.
+        var declaredContentLength: Int64? {
+            headers["content-length"].flatMap { Int64($0) }.flatMap { $0 >= 0 ? $0 : nil }
+        }
     }
 
     private func handleConnection(_ connection: NWConnection) async {
@@ -761,7 +766,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
         case .authorized(let cookie):
             sessionCookieHeader = cookie
         case .lockedOut(let retryAfter):
-            if let len = head.headers["content-length"].flatMap({ Int64($0) }), len <= 262_144 {
+            if let len = head.declaredContentLength, len <= 262_144 {
                 let remaining = max(Int64(0), len - Int64(head.leftoverBody.count))
                 await drainBytes(remaining, on: connection)
             }
@@ -777,7 +782,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
             )
             return
         case .unauthorized:
-            if let len = head.headers["content-length"].flatMap({ Int64($0) }), len <= 262_144 {
+            if let len = head.declaredContentLength, len <= 262_144 {
                 let remaining = max(Int64(0), len - Int64(head.leftoverBody.count))
                 await drainBytes(remaining, on: connection)
             }
@@ -796,7 +801,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
         let authHeaders: [(String, String)] = sessionCookieHeader.map { [("Set-Cookie", $0)] } ?? []
         let uploadLimitBytes = maxUploadBytes()
         if let maxBytes = uploadLimitBytes,
-           let declaredLen = head.headers["content-length"].flatMap({ Int64($0) }),
+           let declaredLen = head.declaredContentLength,
            declaredLen > maxBytes {
             await sendJSONOutcome(
                 statusCode: 507,
@@ -847,7 +852,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
             ?? "upload.audio"
         let sanitizedFilename = Self.sanitizeFilename(rawFilename)
         let ext = URL(fileURLWithPath: sanitizedFilename).pathExtension.lowercased()
-        let contentLength = head.headers["content-length"].flatMap { Int64($0) }
+        let contentLength = head.declaredContentLength
         let isChunked = head.headers["transfer-encoding"]?.lowercased().contains("chunked") == true
 
         // Early extension refusal for unsupported formats (e.g. WMA) before writing to disk.
@@ -998,7 +1003,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
         extraHeaders: [(String, String)],
         connection: NWConnection
     ) async {
-        let contentLength = head.headers["content-length"].flatMap { Int64($0) }
+        let contentLength = head.declaredContentLength
         var totalBytesRead = Int64(head.leftoverBody.count)
         var buffer = head.leftoverBody
 

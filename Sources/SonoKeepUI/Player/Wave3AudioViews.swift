@@ -2,80 +2,9 @@ import SwiftUI
 import SonoKeepCore
 import SonoKeepAudio
 
-// MARK: - High-Contrast Accessible Switch Style (WCAG >= 4.5:1 in Light, Dark & Increase Contrast)
+// MARK: - High-Contrast Accessible Switch Style (Shared `SKSwitchToggleStyle`)
 
-private struct SKAccessibleSwitchToggleStyle: ToggleStyle {
-    @Environment(\.skPalette) private var palette
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        let isOn = configuration.isOn
-        let isHighContrast = (contrast == .increased)
-        let trackFill: Color = {
-            if !isEnabled {
-                return palette.ink.opacity(0.14)
-            }
-            if isOn {
-                return palette.accentText
-            }
-            return colorScheme == .dark
-                ? Color.white.opacity(isHighContrast ? 0.24 : 0.18)
-                : Color.black.opacity(isHighContrast ? 0.26 : 0.18)
-        }()
-        let trackStroke: Color = {
-            if !isEnabled {
-                return palette.ink.opacity(0.32)
-            }
-            if isOn {
-                return colorScheme == .dark ? Color.white.opacity(isHighContrast ? 0.90 : 0.35) : palette.accentText
-            }
-            return colorScheme == .dark
-                ? Color.white.opacity(isHighContrast ? 0.85 : 0.55)
-                : Color.black.opacity(isHighContrast ? 0.78 : 0.52)
-        }()
-        // Dark ON track uses bright `palette.accentText` (>7:1 vs dark card), so use a deep obsidian thumb (>7:1 vs track!)
-        // while Dark OFF and Light ON/OFF keep a crisp white thumb with >5.5:1 contrast.
-        let thumbFill: Color = (colorScheme == .dark && isOn && isEnabled)
-            ? Color(red: 0.06, green: 0.08, blue: 0.12)
-            : Color.white
-        let thumbStroke: Color = (colorScheme == .dark && isOn && isEnabled)
-            ? Color.black.opacity(0.65)
-            : (colorScheme == .dark ? Color.black.opacity(0.45) : Color.black.opacity(0.40))
-
-        HStack(spacing: 8) {
-            configuration.label
-            Button {
-                guard isEnabled else { return }
-                configuration.isOn.toggle()
-            } label: {
-                ZStack(alignment: isOn ? .trailing : .leading) {
-                    Capsule(style: .continuous)
-                        .fill(trackFill)
-                        .overlay(
-                            Capsule(style: .continuous)
-                                .strokeBorder(trackStroke, lineWidth: isHighContrast ? 1.5 : 1.0)
-                        )
-                        .frame(width: 30, height: 17)
-
-                    Circle()
-                        .fill(thumbFill)
-                        .overlay(
-                            Circle()
-                                .strokeBorder(thumbStroke, lineWidth: 0.75)
-                        )
-                        .frame(width: 13, height: 13)
-                        .padding(2)
-                }
-            }
-            .buttonStyle(.plain)
-            .opacity(isEnabled ? 1.0 : 0.55)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityValue(isOn ? "On" : "Off")
-        }
-    }
-}
+private typealias SKAccessibleSwitchToggleStyle = SKSwitchToggleStyle
 
 // MARK: - C2: Clickable Auto-EQ Status Pill & Explanation Popover
 
@@ -429,19 +358,19 @@ public struct AudioUnitsChainView: View {
 
     private var chainStatusSummary: String {
         if effectiveBypassReason != nil {
-            return "Chain paused · \(appState.audioUnitSlots.count) effect(s) saved"
+            return "Chain paused · \(countText(appState.audioUnitSlots.count, "effect")) saved"
         }
         if appState.audioUnitSlots.isEmpty {
             return "Empty chain · Zero DSP overhead"
         }
         if appState.audioUnitMasterBypass {
-            return "Master Bypass active · \(appState.audioUnitSlots.count) effect(s) paused"
+            return "Master Bypass active · \(countText(appState.audioUnitSlots.count, "effect")) paused"
         }
         let failed = appState.audioUnitSlots.filter { $0.status.isFailed }.count
         if failed > 0 {
             return "\(activeSlotCount) active · \(failed) isolated due to error"
         }
-        return "\(activeSlotCount) of \(appState.audioUnitSlots.count) effect(s) active"
+        return "\(activeSlotCount) of \(countText(appState.audioUnitSlots.count, "effect")) active"
     }
 
     private var emptyChainCard: some View {
@@ -508,7 +437,7 @@ public struct AudioUnitsChainView: View {
                     }
                 ))
                 .labelsHidden()
-                .toggleStyle(SKAccessibleSwitchToggleStyle())
+                .toggleStyle(SKAccessibleSwitchToggleStyle(showsLabel: false))
                 .disabled(slot.status.isFailed || effectiveBypassReason != nil || isABXLocked || isMutatingChain)
                 .accessibilityLabel("Enable \(slot.descriptor.name)")
 
@@ -855,7 +784,7 @@ public struct AudioUnitPickerSheetView: View {
             Divider()
 
             HStack {
-                Text("\(filteredComponents.count) Audio Unit(s)")
+                Text(countText(filteredComponents.count, "Audio Unit"))
                     .font(SKTokens.captionFont(textSize))
                     .foregroundStyle(palette.secondaryInk)
                 Spacer()
@@ -1156,7 +1085,7 @@ public struct AutoEQRoutingView: View {
                     }
                     .labelsHidden()
                     .controlSize(.small)
-                    .frame(width: 170)
+                    .frame(width: 170, alignment: .trailing)
                     .disabled(!routing.manualFallbackEQEnabled)
                 }
                 .padding(12)
@@ -1267,7 +1196,7 @@ public struct AutoEQRoutingView: View {
                 }
                 .labelsHidden()
                 .controlSize(.small)
-                .frame(width: 140)
+                .frame(width: 140, alignment: .trailing)
             }
 
             if let existingRule, !isConnected {
@@ -1312,7 +1241,7 @@ public struct AutoEQRoutingView: View {
                 }
             ))
             .labelsHidden()
-            .toggleStyle(SKAccessibleSwitchToggleStyle())
+            .toggleStyle(SKAccessibleSwitchToggleStyle(showsLabel: false))
             .accessibilityLabel("Enable \(rule.genreName) genre rule")
 
             Text(rule.genreName)
@@ -1336,7 +1265,7 @@ public struct AutoEQRoutingView: View {
             }
             .labelsHidden()
             .controlSize(.small)
-            .frame(width: 150)
+            .frame(width: 150, alignment: .trailing)
             .disabled(!rule.isEnabled)
 
             HStack(spacing: 2) {

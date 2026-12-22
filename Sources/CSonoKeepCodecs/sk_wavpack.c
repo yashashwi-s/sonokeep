@@ -72,6 +72,7 @@
 #define WP_ID_INT32_INFO           0x09u
 #define WP_ID_WV_BITSTREAM         0x0Au
 #define WP_ID_WVX_BITSTREAM        0x0Cu
+#define WP_ID_WVX_NEW_BITSTREAM    0x2Cu /* WavPack 5.5+: starts with extra 5-bit fields */
 #define WP_ID_CHANNEL_INFO         0x0Du
 #define WP_ID_SAMPLE_RATE          0x27u
 
@@ -206,6 +207,7 @@ static int32_t wp_log2(uint32_t value) {
     if (value == 0u) {
         return 0;
     }
+    value += value >> 9; /* round large values to the 9 bits the table looks at */
     uint32_t nbits = wp_count_bits(value);
     uint32_t idx;
     if (nbits < 9u) {
@@ -441,6 +443,7 @@ typedef struct {
     uint32_t wvx_crc;
     const uint8_t *wvx_data;
     size_t wvx_len;
+    bool wvx_is_new;
 
     bool has_channel_info;
     int32_t total_channels;
@@ -715,11 +718,13 @@ static SKCodecError wp_parse_subblocks(
                 break;
             }
 
-            case WP_ID_WVX_BITSTREAM: {
+            case WP_ID_WVX_BITSTREAM:
+            case WP_ID_WVX_NEW_BITSTREAM: {
                 if (actual_bytes < 4u) {
                     return SK_CODEC_ERR_CORRUPT;
                 }
                 meta->has_wvx = true;
+                meta->wvx_is_new = (meta_id == WP_ID_WVX_NEW_BITSTREAM);
                 meta->wvx_crc = wp_read_le32(sub);
                 meta->wvx_data = sub + 4u;
                 meta->wvx_len = actual_bytes - 4u;
@@ -857,7 +862,7 @@ static void wp_update_error_limit(SKWPEntropyState *e, uint32_t flags, bool is_m
 
     if (is_mono) {
         if (flags & WP_HYBRID_BITRATE) {
-            int32_t sl0 = wp_asr32(e->slow_level[0] + 0x80, 8u);
+            int32_t sl0 = wp_asr32(wp_add32_wrap(e->slow_level[0], 0x80), 8u);
             if (sl0 - br0 > -0x100) {
                 int32_t lim = wp_exp2s(sl0 - br0 + 0x100);
                 e->error_limit[0] = (lim > 0) ? (uint32_t)lim : 0u;
@@ -873,11 +878,11 @@ static void wp_update_error_limit(SKWPEntropyState *e, uint32_t flags, bool is_m
         int32_t br1 = (int32_t)(e->bitrate_acc[1] >> 16);
 
         if (flags & WP_HYBRID_BITRATE) {
-            int32_t sl0 = wp_asr32(e->slow_level[0] + 0x80, 8u);
-            int32_t sl1 = wp_asr32(e->slow_level[1] + 0x80, 8u);
+            int32_t sl0 = wp_asr32(wp_add32_wrap(e->slow_level[0], 0x80), 8u);
+            int32_t sl1 = wp_asr32(wp_add32_wrap(e->slow_level[1], 0x80), 8u);
 
             if (flags & WP_HYBRID_BALANCE) {
-                int32_t balance = wp_asr32(sl1 - sl0 + br0 + 1, 1u);
+                int32_t balance = wp_asr32(sl1 - sl0 + br1 + 1, 1u);
                 if (balance > br0) {
                     br1 = br0 * 2;
                     br0 = 0;
@@ -911,11 +916,18 @@ static void wp_update_error_limit(SKWPEntropyState *e, uint32_t flags, bool is_m
     }
 }
 
+/* Let the running loudness estimate of a hybrid channel fade by one sample */
+static inline void wp_decay_level(SKWPEntropyState *e, int ch) {
+    e->slow_level[ch] = wp_sub32_wrap(e->slow_level[ch],
+                                      wp_asr32(wp_add32_wrap(e->slow_level[ch], 0x80), 8u));
+}
+
 static bool wp_decode_word(
     SKWPBitReader *bs,
     SKWPEntropyState *e,
     uint32_t flags,
     int ch,
+    bool is_mono,
     int32_t *out_sample
 ) {
     /* Zero-run check when both channel-0 medians are < 2 and no bits held */
@@ -926,6 +938,7 @@ static bool wp_decode_word(
         if (e->zeros_acc > 0u) {
             e->zeros_acc--;
             if (e->zeros_acc > 0u) {
+                wp_decay_level(e, ch);
                 *out_sample = 0;
                 return true;
             }
@@ -936,6 +949,7 @@ static bool wp_decode_word(
             }
             if (zrun > 0u) {
                 e->zeros_acc = zrun;
+                wp_decay_level(e, ch);
                 memset(e->median, 0, sizeof(e->median));
                 *out_sample = 0;
                 return true;
@@ -973,6 +987,11 @@ static bool wp_decode_word(
             ones_count = next_ones >> 1;
         }
         e->holding_zero = !e->holding_one;
+    }
+
+    /* The hybrid bitrate only moves on for frames that carry data, not inside silent runs */
+    if ((flags & WP_HYBRID_FLAG) && ch == 0) {
+        wp_update_error_limit(e, flags, is_mono);
     }
 
     uint32_t low = 0;
@@ -1021,7 +1040,7 @@ static bool wp_decode_word(
         uint32_t lo = low;
         uint32_t hi = high;
         uint32_t mid = lo + ((hi - lo + 1u) >> 1);
-        while ((hi - lo) >= err_lim) {
+        while ((hi - lo) > err_lim) {
             if (wp_bs_read_bit(bs)) {
                 lo = mid;
             } else {
@@ -1036,8 +1055,8 @@ static bool wp_decode_word(
     }
 
     if ((flags & WP_HYBRID_FLAG) && (flags & WP_HYBRID_BITRATE)) {
-        e->slow_level[ch] -= wp_asr32(e->slow_level[ch] + 0x80, 8u);
-        e->slow_level[ch] += wp_log2(mag);
+        wp_decay_level(e, ch);
+        e->slow_level[ch] = wp_add32_wrap(e->slow_level[ch], wp_log2(mag));
     }
 
     uint32_t sign = wp_bs_read_bit(bs);
@@ -1068,22 +1087,16 @@ static SKCodecError wp_decode_entropy_block(
 
     if (is_mono) {
         for (size_t i = 0; i < n_frames; i++) {
-            if (hdr->flags & WP_HYBRID_FLAG) {
-                wp_update_error_limit(&meta->entropy, hdr->flags, true);
-            }
-            if (!wp_decode_word(&bs, &meta->entropy, hdr->flags, 0, &out_samples[i])) {
+            if (!wp_decode_word(&bs, &meta->entropy, hdr->flags, 0, true, &out_samples[i])) {
                 return SK_CODEC_ERR_CORRUPT;
             }
         }
     } else {
         for (size_t i = 0; i < n_frames; i++) {
-            if (hdr->flags & WP_HYBRID_FLAG) {
-                wp_update_error_limit(&meta->entropy, hdr->flags, false);
-            }
-            if (!wp_decode_word(&bs, &meta->entropy, hdr->flags, 0, &out_samples[i * 2u])) {
+            if (!wp_decode_word(&bs, &meta->entropy, hdr->flags, 0, false, &out_samples[i * 2u])) {
                 return SK_CODEC_ERR_CORRUPT;
             }
-            if (!wp_decode_word(&bs, &meta->entropy, hdr->flags, 1, &out_samples[i * 2u + 1u])) {
+            if (!wp_decode_word(&bs, &meta->entropy, hdr->flags, 1, false, &out_samples[i * 2u + 1u])) {
                 return SK_CODEC_ERR_CORRUPT;
             }
         }
@@ -1297,103 +1310,91 @@ static void wp_decorr_stereo_pass(SKWPDecorrPass *p, int32_t *samples, size_t n_
  * Float32 and Int32 reconstruction (including WVX_BITSTREAM)
  * ------------------------------------------------------------------------- */
 
+/* The 5-bit fields that start the extra-bits stream since WavPack 5.5 (zero in older files) */
+typedef struct {
+    uint32_t min_shifted_zeros;
+    uint32_t max_shifted_ones;
+    uint32_t int32_max_width;
+} SKWPExtraFields;
+
 static uint32_t wp_reconstruct_float_bits(
     int32_t outval,
     const SKWPBlockMeta *meta,
+    const SKWPExtraFields *extra,
     SKWPBitReader *wvx,
     bool has_wvx
 ) {
     uint8_t fflags = meta->float_flags;
-    uint8_t fshift = meta->float_shift;
-    uint32_t max_exp = meta->float_max_exp;
+    uint32_t exp = meta->float_max_exp;
 
     if (outval == 0) {
-        if ((fflags & WP_FLOAT_ZEROS_SENT) && has_wvx) {
-            if (wp_bs_read_bit(wvx)) {
-                uint32_t mantissa = wp_bs_read_bits(wvx, 23u);
-                uint32_t exp = wp_bs_read_bits(wvx, 8u);
-                uint32_t sign = wp_bs_read_bit(wvx);
-                return (sign << 31) | (exp << 23) | mantissa;
-            }
+        if (!has_wvx || (fflags & WP_FLOAT_ZEROS_SENT) == 0u) {
+            return 0u;
         }
-        if ((fflags & WP_FLOAT_NEG_ZEROS) && has_wvx) {
-            uint32_t sign = wp_bs_read_bit(wvx);
-            return sign << 31;
+        if (wp_bs_read_bit(wvx)) {
+            /* Too quiet for the shared scale: sent on its own */
+            uint32_t mantissa = wp_bs_read_bits(wvx, 23u);
+            uint32_t own_exp = (exp >= 25u) ? wp_bs_read_bits(wvx, 8u) : 0u;
+            return (wp_bs_read_bit(wvx) << 31) | (own_exp << 23) | mantissa;
         }
-        return 0u;
+        return (fflags & WP_FLOAT_NEG_ZEROS) ? (wp_bs_read_bit(wvx) << 31) : 0u;
     }
 
-    uint32_t sign = (outval < 0) ? 1u : 0u;
-    uint32_t mag = sign ? (uint32_t)(0u - (uint32_t)outval) : (uint32_t)outval;
-
-    /* Apply float_shift if present */
-    if (fshift > 0u) {
-        uint32_t orig_lsb = mag & 1u;
-        mag <<= fshift;
-        if (fflags & WP_FLOAT_SHIFT_ONES) {
-            mag |= (1u << fshift) - 1u;
-        } else if (fflags & WP_FLOAT_SHIFT_SAME) {
-            if (orig_lsb != 0u) {
-                mag |= (1u << fshift) - 1u;
-            }
-        } else if ((fflags & WP_FLOAT_SHIFT_SENT) && has_wvx) {
-            mag |= wp_bs_read_bits(wvx, fshift);
-        }
+    uint32_t mag = (uint32_t)outval << meta->float_shift;
+    uint32_t sign = mag >> 31;
+    if (sign) {
+        mag = 0u - mag;
     }
 
-    uint32_t exp = max_exp;
-    uint32_t mantissa = 0u;
-
+    if (has_wvx && mag == 0x01000000u) {
+        /* Infinity, or "not a number" with its own bits */
+        uint32_t mantissa = wp_bs_read_bit(wvx) ? wp_bs_read_bits(wvx, 23u) : 0u;
+        return (sign << 31) | (255u << 23) | mantissa;
+    }
     if (mag >= 0x01000000u) {
-        if ((fflags & WP_FLOAT_EXCEPTIONS) && has_wvx) {
-            if (wp_bs_read_bit(wvx)) {
-                exp = 255u;
-                mantissa = wp_bs_read_bit(wvx) ? wp_bs_read_bits(wvx, 23u) : 0u;
-            } else {
-                exp = 255u;
-                mantissa = 0u;
-            }
-            return (sign << 31) | (exp << 23) | mantissa;
-        }
-        while (mag >= 0x01000000u && exp < 255u) {
+        /* Lossy files can overshoot the shared scale */
+        while (mag >= 0x01000000u) {
             mag >>= 1;
             exp++;
         }
-        mantissa = mag & 0x007FFFFFu;
-        return (sign << 31) | (exp << 23) | mantissa;
+        if (exp > 254u) {
+            exp = 254u;
+            mag = 0x007FFFFFu;
+        }
+        return (sign << 31) | (exp << 23) | (mag & 0x007FFFFFu);
     }
 
-    /* Normalize up to [0x00800000, 0x00FFFFFF] */
-    uint32_t orig_lsb = mag & 1u;
+    /* Scale up until the top mantissa bit is set, or the exponent runs out (tiny values) */
     unsigned int shift_count = 0u;
-    while (mag < 0x00800000u && exp > 0u) {
-        exp--;
-        mag <<= 1;
-        shift_count++;
-    }
-
-    if (exp == 0u) {
-        /* Subnormal value */
-        if (shift_count > 0u) {
-            mag >>= 1;
-            shift_count--;
+    if (exp > 0u) {
+        while ((mag & 0x00800000u) == 0u && --exp > 0u) {
+            mag <<= 1;
+            shift_count++;
         }
     }
+    shift_count &= 31u;
 
     if (shift_count > 0u) {
+        uint32_t fill = (1u << shift_count) - 1u;
         if (fflags & WP_FLOAT_SHIFT_ONES) {
-            mag |= (1u << shift_count) - 1u;
-        } else if (fflags & WP_FLOAT_SHIFT_SAME) {
-            if (orig_lsb != 0u) {
-                mag |= (1u << shift_count) - 1u;
+            mag |= fill;
+        } else if (has_wvx && (fflags & WP_FLOAT_SHIFT_SAME) && wp_bs_read_bit(wvx)) {
+            mag |= fill;
+        } else if (has_wvx && (fflags & WP_FLOAT_SHIFT_SENT)) {
+            uint32_t zeros = 0u;
+            if (extra->max_shifted_ones > 0u && shift_count > extra->max_shifted_ones) {
+                zeros = shift_count - extra->max_shifted_ones;
             }
-        } else if ((fflags & WP_FLOAT_SHIFT_SENT) && has_wvx) {
-            mag |= wp_bs_read_bits(wvx, shift_count);
+            if (extra->min_shifted_zeros > zeros) {
+                zeros = (extra->min_shifted_zeros > shift_count) ? shift_count : extra->min_shifted_zeros;
+            }
+            if (shift_count > zeros) {
+                mag |= (wp_bs_read_bits(wvx, shift_count - zeros) << zeros) & fill;
+            }
         }
     }
 
-    mantissa = mag & 0x007FFFFFu;
-    return (sign << 31) | ((exp & 0xFFu) << 23) | mantissa;
+    return (sign << 31) | (exp << 23) | (mag & 0x007FFFFFu);
 }
 
 static inline float wp_bits_to_f32(uint32_t bits, uint8_t norm_exp) {
@@ -1526,8 +1527,18 @@ static SKCodecError wp_decode_single_block(
 
     /* 5. Reconstruct final Float32 PCM & verify WVX CRC if present */
     SKWPBitReader wvx;
+    SKWPExtraFields extra = { 0u, 0u, 0u };
+    memset(&wvx, 0, sizeof(wvx));
     if (meta.has_wvx) {
         wp_bs_init(&wvx, meta.wvx_data, meta.wvx_len);
+        if (meta.wvx_is_new) {
+            if (hdr->flags & WP_FLOAT_DATA) {
+                extra.min_shifted_zeros = wp_bs_read_bits(&wvx, 5u);
+                extra.max_shifted_ones = wp_bs_read_bits(&wvx, 5u);
+            } else if (hdr->flags & WP_INT32_DATA) {
+                extra.int32_max_width = wp_bs_read_bits(&wvx, 5u);
+            }
+        }
     }
 
     float *out = dec->pcm_buf;
@@ -1540,7 +1551,7 @@ static SKCodecError wp_decode_single_block(
         uint32_t crc_x = 0xFFFFFFFFu;
         if (is_encoded_mono) {
             for (size_t i = 0; i < n_frames; i++) {
-                uint32_t bits = wp_reconstruct_float_bits(buf[i], &meta, &wvx, meta.has_wvx);
+                uint32_t bits = wp_reconstruct_float_bits(buf[i], &meta, &extra, &wvx, meta.has_wvx);
                 crc_x = crc_x * 3u + (bits & 0x7FFFFFu);
                 crc_x = crc_x * 3u + ((bits >> 23) & 0xFFu);
                 crc_x = crc_x * 3u + (bits >> 31);
@@ -1552,8 +1563,8 @@ static SKCodecError wp_decode_single_block(
             }
         } else {
             for (size_t i = 0; i < n_frames; i++) {
-                uint32_t bits_l = wp_reconstruct_float_bits(buf[i * 2u], &meta, &wvx, meta.has_wvx);
-                uint32_t bits_r = wp_reconstruct_float_bits(buf[i * 2u + 1u], &meta, &wvx, meta.has_wvx);
+                uint32_t bits_l = wp_reconstruct_float_bits(buf[i * 2u], &meta, &extra, &wvx, meta.has_wvx);
+                uint32_t bits_r = wp_reconstruct_float_bits(buf[i * 2u + 1u], &meta, &extra, &wvx, meta.has_wvx);
                 crc_x = crc_x * 3u + (bits_l & 0x7FFFFFu);
                 crc_x = crc_x * 3u + ((bits_l >> 23) & 0xFFu);
                 crc_x = crc_x * 3u + (bits_l >> 31);
@@ -1581,35 +1592,77 @@ static SKCodecError wp_decode_single_block(
         default: scale = 1.0f / 2147483648.0f; break;
     }
 
-    if ((hdr->flags & WP_INT32_DATA) && meta.has_int32_info) {
-        uint32_t crc_x = 0xFFFFFFFFu;
-        uint8_t sbits = meta.int32_sent_bits;
-        uint8_t zeros = meta.int32_zeros;
-        uint8_t ones = meta.int32_ones;
-        uint8_t dups = meta.int32_dups;
+    /* Lossy means hybrid: the exact remainder lives in a separate .wvc file we don't read */
+    bool is_lossy = (hdr->flags & WP_HYBRID_FLAG) != 0u;
 
+    if ((hdr->flags & WP_INT32_DATA) && meta.has_int32_info) {
+        unsigned int sbits = meta.int32_sent_bits;
+        unsigned int zeros = meta.int32_zeros;
+        unsigned int ones = meta.int32_ones;
+        unsigned int dups = meta.int32_dups;
+
+        if (meta.has_wvx || (sbits == 0u && zeros + ones + dups > 0u)) {
+            /* Lossy 32-bit audio is limited to its range after at least 8 bits of plain shift */
+            while (!meta.has_wvx && is_lossy && bytes_stored == 4u && left_shift < 8u) {
+                if (zeros > 0u) {
+                    zeros--;
+                } else if (ones > 0u) {
+                    ones--;
+                } else if (dups > 0u) {
+                    dups--;
+                } else {
+                    break;
+                }
+                left_shift++;
+            }
+
+            uint32_t crc_x = 0xFFFFFFFFu;
+            for (size_t i = 0; i < n_words; i++) {
+                uint32_t u = (uint32_t)buf[i];
+                if (sbits > 0u) {
+                    unsigned int take = sbits;
+                    if (extra.int32_max_width > 0u) {
+                        unsigned int width = wp_count_bits((u >> 31) ? ~u : u) + sbits;
+                        unsigned int over = (width > extra.int32_max_width) ? (width - extra.int32_max_width) : 0u;
+                        take = (over < sbits) ? (sbits - over) : 0u;
+                    }
+                    u = ((u << take) | wp_bs_read_bits(&wvx, take)) << (sbits - take);
+                }
+                if (zeros > 0u) {
+                    u <<= zeros;
+                } else if (ones > 0u) {
+                    u = (u << ones) | ((1u << ones) - 1u);
+                } else if (dups > 0u) {
+                    uint32_t fill = (u & 1u) ? ((1u << dups) - 1u) : 0u;
+                    u = (u << dups) | fill;
+                }
+                buf[i] = (int32_t)u;
+                crc_x = crc_x * 3u + (u & 0xFFFFu);
+                crc_x = crc_x * 3u + ((u >> 16) & 0xFFFFu);
+            }
+            if (meta.has_wvx && (wvx.overflow || crc_x != meta.wvx_crc)) {
+                return SK_CODEC_ERR_CORRUPT;
+            }
+        } else {
+            left_shift += sbits + zeros + ones + dups;
+        }
+    }
+    left_shift &= 31u;
+
+    if (is_lossy) {
+        /* Lossy samples can overshoot full scale: hold them at the loudest value the format has */
+        unsigned int unused_bits = 32u - bytes_stored * 8u;
+        int32_t highest = (0x7FFFFFFF >> unused_bits) >> left_shift;
+        int32_t lowest = -highest - 1;
         for (size_t i = 0; i < n_words; i++) {
-            uint32_t u = (uint32_t)buf[i];
-            if (sbits > 0u) {
-                uint32_t extra = meta.has_wvx ? wp_bs_read_bits(&wvx, sbits) : 0u;
-                u = (u << sbits) | extra;
+            if (buf[i] > highest) {
+                buf[i] = highest;
+            } else if (buf[i] < lowest) {
+                buf[i] = lowest;
             }
-            if (zeros > 0u) {
-                u <<= zeros;
-            } else if (ones > 0u) {
-                u = (u << ones) | ((1u << ones) - 1u);
-            } else if (dups > 0u) {
-                uint32_t fill = (u & 1u) ? ((1u << dups) - 1u) : 0u;
-                u = (u << dups) | fill;
-            }
-            buf[i] = (int32_t)u;
-            crc_x = crc_x * 3u + (u & 0xFFFFu);
-            crc_x = crc_x * 3u + ((u >> 16) & 0xFFFFu);
         }
-        if (meta.has_wvx && (wvx.overflow || crc_x != meta.wvx_crc)) {
-            return SK_CODEC_ERR_CORRUPT;
-        }
-    } else if (left_shift > 0u && left_shift < 32u) {
+    }
+    if (left_shift > 0u) {
         for (size_t i = 0; i < n_words; i++) {
             buf[i] = (int32_t)((uint32_t)buf[i] << left_shift);
         }
@@ -1835,6 +1888,7 @@ static SKCodecError wp_build_index(SKWavPackDecoder *dec) {
     int32_t bit_depth = 0;
     int64_t header_total_samples = -1;
     bool in_first_group = false;
+    bool group_is_open = false;
 
     while (offset + (int64_t)SK_WP_HEADER_SIZE <= dec->file_size) {
         uint8_t hdr_bytes[SK_WP_HEADER_SIZE];
@@ -1863,8 +1917,8 @@ static SKCodecError wp_build_index(SKWavPackDecoder *dec) {
 
         int64_t next_offset = offset + 8 + (int64_t)hdr.ck_size;
         if (next_offset > dec->file_size) {
-            /* Truncated block */
-            return SK_CODEC_ERR_CORRUPT;
+            /* The file was cut off inside this block: play what came before it */
+            break;
         }
 
         if (hdr.block_samples > 0u) {
@@ -1928,11 +1982,16 @@ static SKCodecError wp_build_index(SKWavPackDecoder *dec) {
                     return err;
                 }
             }
+            group_is_open = !is_final;
         }
 
         offset = next_offset;
     }
 
+    if (group_is_open && dec->index_count > 0u) {
+        /* Surround audio spreads one stretch of time over several blocks, and the last ones are missing */
+        dec->index_count--;
+    }
     if (dec->index_count == 0u || !got_stream_info) {
         return SK_CODEC_ERR_CORRUPT;
     }

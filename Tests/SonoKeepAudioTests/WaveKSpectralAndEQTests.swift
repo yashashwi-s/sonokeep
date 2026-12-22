@@ -375,7 +375,7 @@ final class WaveKSpectralAndEQTests: XCTestCase {
         XCTAssertEqual(eq.preampGraphicVersion, g0)
 
         let v2 = eq.configurationVersion
-        eq.isEnabled = false
+        eq.isEnabled.toggle()
         XCTAssertGreaterThan(eq.configurationVersion, v2)
         XCTAssertEqual(eq.parametricVersion, p0)
         XCTAssertEqual(eq.preampGraphicVersion, g0)

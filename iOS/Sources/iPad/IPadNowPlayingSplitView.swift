@@ -1170,7 +1170,7 @@ public struct IPadNowPlayingSplitView<
         guard let track = state.currentTrack else { return "" }
         let codec = state.telemetry.codecName.trimmingCharacters(in: .whitespacesAndNewlines)
         let format = codec.isEmpty ? track.format.displayName : codec
-        let bits = state.telemetry.bitDepth > 0 ? state.telemetry.bitDepth : track.bitDepth
+        let bits = state.telemetry.bitDepth > 0 ? state.telemetry.bitDepth : (track.storedBitDepth ?? 0)
         let rate = state.telemetry.sampleRateHz > 0 ? state.telemetry.sampleRateHz : track.sampleRate
         var parts: [String] = []
         if !format.isEmpty { parts.append(format) }

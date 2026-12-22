@@ -13,6 +13,7 @@
  *   - Compression levels 1000 (Fast), 2000 (Normal), 3000 (High),
  *     4000 (Extra High), 5000 (Insane)
  *   - Frame-level CRC-32 verification and frame-accurate seeking
+ *   - Both roundings found in 24-bit files (see "24-bit rounding" below)
  */
 
 #define _POSIX_C_SOURCE 200809L
@@ -68,6 +69,7 @@
 #define APE_NN_WINDOW_ELEMS         1024
 #define APE_FRAME_TAIL_PAD          16U
 #define APE_SEEK_DISCARD_CHUNK      4096
+#define APE_ROUNDING_LOOK_AHEAD     16384U
 
 /* Cumulative frequency tables for overflow symbols (v3.97/v3.98 and v3.99+) */
 static const uint32_t k_counts_3970[22] = {
@@ -531,7 +533,16 @@ static void nn_reset(APENNFilter *nn) {
     nn->avg = 0;
 }
 
-static int32_t nn_decompress_sample(APENNFilter *nn, int32_t in, bool v3980_plus) {
+/*
+ * 24-bit rounding
+ *
+ * Loud 24-bit audio overflows the 32-bit sums of the format. Most encoders let them wrap around, and a decoder has
+ * to wrap in the same places. Some versions of Monkey's Audio computed the same sums in 64 bits instead. Nothing in
+ * the header tells the two apart, but the samples do: the wrong choice leaves the 24-bit range or fails the frame's
+ * CRC. `wide` selects the 64-bit sums, and `differs` is set where the two give different results.
+ */
+static inline int32_t nn_decompress_sample(APENNFilter *nn, int32_t in, bool v3980_plus,
+                                           bool wide, bool *differs) {
     const int order = nn->order;
     const int pos = nn->pos;
     int16_t *d = &nn->delay[pos];
@@ -543,7 +554,14 @@ static int32_t nn_decompress_sample(APENNFilter *nn, int32_t in, bool v3980_plus
         udot += (uint32_t)((int32_t)d[i] * (int32_t)c[i]);
     }
 
-    int32_t pred = (int32_t)(udot + (1U << (nn->fracbits - 1))) >> nn->fracbits;
+    const uint32_t half = 1U << (nn->fracbits - 1);
+    int32_t pred = (int32_t)(udot + half) >> nn->fracbits;
+    if ((int32_t)udot > INT32_MAX - (int32_t)half) {
+        *differs = true;
+        if (wide) {
+            pred = (int32_t)(((int64_t)(int32_t)udot + (int64_t)half) >> nn->fracbits);
+        }
+    }
     int32_t res = (int32_t)((uint32_t)in + (uint32_t)pred);
 
     if (in > 0) {
@@ -624,7 +642,19 @@ static void predictor_reset(APEPredictor *p) {
     }
 }
 
-static inline int32_t predictor_decode_mono(APEPredictor *p, int32_t in) {
+/* The scaled prediction, summed in 32 bits with wrap-around or in 64 bits. */
+static inline int32_t predictor_scale(int64_t predA, int64_t predB, bool wide, bool *differs) {
+    int32_t predA32 = (int32_t)(uint32_t)(uint64_t)predA;
+    int32_t predB32 = (int32_t)(uint32_t)(uint64_t)predB;
+    int32_t narrow = (int32_t)((uint32_t)predA32 + (uint32_t)(predB32 >> 1)) >> 10;
+    int32_t full = (int32_t)(uint32_t)(uint64_t)((predA + (predB >> 1)) >> 10);
+    if (narrow != full) {
+        *differs = true;
+    }
+    return wide ? full : narrow;
+}
+
+static inline int32_t predictor_decode_mono(APEPredictor *p, int32_t in, bool wide, bool *differs) {
     int32_t dA0 = p->lastA[0];
     int32_t dA1 = (int32_t)((uint32_t)dA0 - (uint32_t)p->delayA[0][0]);
     p->delayA[0][3] = p->delayA[0][2];
@@ -642,8 +672,7 @@ static inline int32_t predictor_decode_mono(APEPredictor *p, int32_t in) {
                   + (int64_t)p->delayA[0][2] * (int64_t)p->coeffsA[0][2]
                   + (int64_t)p->delayA[0][3] * (int64_t)p->coeffsA[0][3];
 
-    int32_t predA32 = (int32_t)(uint32_t)(uint64_t)predA;
-    int32_t curA = (int32_t)((uint32_t)in + (uint32_t)(predA32 >> 10));
+    int32_t curA = (int32_t)((uint32_t)in + (uint32_t)predictor_scale(predA, 0, wide, differs));
     p->lastA[0] = curA;
 
     int32_t out = (int32_t)((uint32_t)curA + (uint32_t)(int32_t)(((int64_t)p->filterA[0] * 31) >> 5));
@@ -664,7 +693,8 @@ static inline int32_t predictor_decode_mono(APEPredictor *p, int32_t in) {
 
 static inline void predictor_decode_stereo(APEPredictor *p,
                                            int32_t inX, int32_t inY,
-                                           int32_t *outX, int32_t *outY) {
+                                           int32_t *outX, int32_t *outY,
+                                           bool wide, bool *differs) {
     /* Channel 0: X (predicted first, using previous Y in filterA[1]) */
     int32_t dA0 = p->lastA[0];
     int32_t dA1 = (int32_t)((uint32_t)dA0 - (uint32_t)p->delayA[0][0]);
@@ -704,10 +734,7 @@ static inline void predictor_decode_stereo(APEPredictor *p,
                   + (int64_t)p->delayB[0][3] * (int64_t)p->coeffsB[0][3]
                   + (int64_t)p->delayB[0][4] * (int64_t)p->coeffsB[0][4];
 
-    int32_t predA32 = (int32_t)(uint32_t)(uint64_t)predA;
-    int32_t predB32 = (int32_t)(uint32_t)(uint64_t)predB;
-    int32_t predSum32 = (int32_t)((uint32_t)predA32 + (uint32_t)(predB32 >> 1));
-    int32_t curA0 = (int32_t)((uint32_t)inX + (uint32_t)(predSum32 >> 10));
+    int32_t curA0 = (int32_t)((uint32_t)inX + (uint32_t)predictor_scale(predA, predB, wide, differs));
     p->lastA[0] = curA0;
     int32_t x_val = (int32_t)((uint32_t)curA0 + (uint32_t)(int32_t)(((int64_t)p->filterA[0] * 31) >> 5));
     p->filterA[0] = x_val;
@@ -768,10 +795,7 @@ static inline void predictor_decode_stereo(APEPredictor *p,
           + (int64_t)p->delayB[1][3] * (int64_t)p->coeffsB[1][3]
           + (int64_t)p->delayB[1][4] * (int64_t)p->coeffsB[1][4];
 
-    predA32 = (int32_t)(uint32_t)(uint64_t)predA;
-    predB32 = (int32_t)(uint32_t)(uint64_t)predB;
-    predSum32 = (int32_t)((uint32_t)predA32 + (uint32_t)(predB32 >> 1));
-    int32_t curA1 = (int32_t)((uint32_t)inY + (uint32_t)(predSum32 >> 10));
+    int32_t curA1 = (int32_t)((uint32_t)inY + (uint32_t)predictor_scale(predA, predB, wide, differs));
     p->lastA[1] = curA1;
     int32_t y_val = (int32_t)((uint32_t)curA1 + (uint32_t)(int32_t)(((int64_t)p->filterA[1] * 31) >> 5));
     p->filterA[1] = y_val;
@@ -798,6 +822,15 @@ static inline void predictor_decode_stereo(APEPredictor *p,
 /* Decoder Structure                                                          */
 /* -------------------------------------------------------------------------- */
 
+/* Everything that decoding a block changes, so a passage can be decoded again with the other rounding. */
+typedef struct {
+    APERangeCoder rc;
+    APERiceState rice[2];
+    APEPredictor predictor;
+    APENNFilter nn[2][APE_MAX_NN_STAGES];
+    uint32_t crc;
+} APESnapshot;
+
 struct SKAPEDecoder {
     FILE *fp;
     uint64_t file_size;
@@ -814,6 +847,7 @@ struct SKAPEDecoder {
     uint32_t blocks_per_frame;
     uint32_t final_frame_blocks;
     uint32_t total_ape_frames;
+    int64_t readable_pcm_frames; /* less than the declared total when the file was cut off */
     int64_t total_pcm_frames;
     float pcm_scale;
 
@@ -842,6 +876,11 @@ struct SKAPEDecoder {
     APEPredictor predictor;
     int nn_stages;
     APENNFilter nn[2][APE_MAX_NN_STAGES];
+
+    /* 24-bit rounding: which one this file uses, once a loud passage has shown it */
+    bool wide_sums;
+    bool sums_known;
+    APESnapshot *snapshot;
 };
 
 /* -------------------------------------------------------------------------- */
@@ -1075,50 +1114,52 @@ static SKCodecError ape_start_frame(SKAPEDecoder *dec, uint32_t frame_idx) {
     return SK_CODEC_OK;
 }
 
-static SKCodecError ape_decode_blocks(SKAPEDecoder *dec,
-                                      float *interleaved_out,
-                                      uint32_t count,
-                                      bool discard) {
+typedef struct {
+    uint32_t crc;
+    bool differs;       /* the two 24-bit roundings gave different results */
+    bool out_of_range;  /* a sample did not fit the file's bit depth */
+} APEPass;
+
+/* Decodes `count` blocks of the current frame. `interleaved_out` may be NULL. Returns false on damaged data. */
+static inline bool ape_decode_pass(SKAPEDecoder *dec,
+                                   float *interleaved_out,
+                                   uint32_t count,
+                                   bool wide,
+                                   APEPass *pass) {
     const int bits = (int)dec->bits_per_sample;
-    const int channels = (int)dec->channels;
     const float scale = dec->pcm_scale;
     const bool use_pivot = (dec->file_version >= APE_PIVOT_CODING_VERSION);
     const bool nn_v3980 = (dec->file_version >= APE_NEW_FORMAT_VERSION);
     const int nn_stages = dec->nn_stages;
+    const int32_t top = (int32_t)((1U << (bits - 1)) - 1U);
+    const int32_t bottom = -top - 1;
 
-    uint32_t crc = dec->running_crc;
+    uint32_t crc = pass->crc;
+    bool differs = false;
+    bool out_of_range = false;
 
-    if (dec->frame_silence) {
-        if (!discard) {
-            memset(interleaved_out, 0, (size_t)count * (size_t)channels * sizeof(float));
-        }
-        uint8_t zero_byte = (bits == 8) ? 0x80U : 0x00U;
-        size_t total_bytes = (size_t)count * (size_t)channels * (size_t)(bits / 8);
-        for (size_t i = 0; i < total_bytes; i++) {
-            crc = crc32_byte(crc, zero_byte);
-        }
-    } else if (channels == 1 || dec->frame_pseudo_stereo) {
+    if (dec->channels == 1 || dec->frame_pseudo_stereo) {
         for (uint32_t i = 0; i < count; i++) {
             int32_t res = use_pivot
                         ? decode_value_3990(&dec->rc, &dec->rice[0])
                         : decode_value_3900(&dec->rc, &dec->rice[0]);
             if (dec->rc.error) {
-                dec->frame_active = false;
-                return SK_CODEC_ERR_CORRUPT;
+                return false;
             }
             for (int s = 0; s < nn_stages; s++) {
-                res = nn_decompress_sample(&dec->nn[0][s], res, nn_v3980);
+                res = nn_decompress_sample(&dec->nn[0][s], res, nn_v3980, wide, &differs);
             }
-            int32_t sample = predictor_decode_mono(&dec->predictor, res);
+            int32_t sample = predictor_decode_mono(&dec->predictor, res, wide, &differs);
+            out_of_range |= sample > top || sample < bottom;
             crc = crc32_sample(crc, sample, bits);
             if (dec->frame_pseudo_stereo) {
                 crc = crc32_sample(crc, sample, bits);
-                if (!discard) {
+                if (interleaved_out != NULL) {
                     float f = (float)sample * scale;
                     interleaved_out[i * 2U + 0U] = f;
                     interleaved_out[i * 2U + 1U] = f;
                 }
-            } else if (!discard) {
+            } else if (interleaved_out != NULL) {
                 interleaved_out[i] = (float)sample * scale;
             }
         }
@@ -1131,36 +1172,171 @@ static SKCodecError ape_decode_blocks(SKAPEDecoder *dec,
                          ? decode_value_3990(&dec->rc, &dec->rice[1])
                          : decode_value_3900(&dec->rc, &dec->rice[1]);
             if (dec->rc.error) {
-                dec->frame_active = false;
-                return SK_CODEC_ERR_CORRUPT;
+                return false;
             }
             for (int s = 0; s < nn_stages; s++) {
-                resX = nn_decompress_sample(&dec->nn[0][s], resX, nn_v3980);
-                resY = nn_decompress_sample(&dec->nn[1][s], resY, nn_v3980);
+                resX = nn_decompress_sample(&dec->nn[0][s], resX, nn_v3980, wide, &differs);
+                resY = nn_decompress_sample(&dec->nn[1][s], resY, nn_v3980, wide, &differs);
             }
             int32_t x_val = 0, y_val = 0;
-            predictor_decode_stereo(&dec->predictor, resX, resY, &x_val, &y_val);
+            predictor_decode_stereo(&dec->predictor, resX, resY, &x_val, &y_val, wide, &differs);
 
             /* Exact Monkey's Audio mid-side inverse reconstruction */
             int32_t left = (int32_t)((uint32_t)y_val - (uint32_t)(x_val / 2));
             int32_t right = (int32_t)((uint32_t)left + (uint32_t)x_val);
+            out_of_range |= left > top || left < bottom || right > top || right < bottom;
 
             crc = crc32_sample(crc, left, bits);
             crc = crc32_sample(crc, right, bits);
-            if (!discard) {
+            if (interleaved_out != NULL) {
                 interleaved_out[i * 2U + 0U] = (float)left * scale;
                 interleaved_out[i * 2U + 1U] = (float)right * scale;
             }
         }
     }
 
-    dec->running_crc = crc;
+    pass->crc = crc;
+    pass->differs |= differs;
+    pass->out_of_range |= out_of_range;
+    return true;
+}
+
+static void nn_copy(APENNFilter *to, const APENNFilter *from) {
+    size_t buf_elems = (size_t)from->order + APE_NN_WINDOW_ELEMS;
+    memcpy(to->coeffs, from->coeffs, (size_t)from->order * sizeof(int16_t));
+    memcpy(to->delay, from->delay, buf_elems * sizeof(int16_t));
+    memcpy(to->adapt, from->adapt, buf_elems * sizeof(int16_t));
+    to->pos = from->pos;
+    to->avg = from->avg;
+}
+
+static void ape_snapshot_free(APESnapshot *snapshot) {
+    if (snapshot == NULL) {
+        return;
+    }
+    for (int ch = 0; ch < 2; ch++) {
+        for (int s = 0; s < APE_MAX_NN_STAGES; s++) {
+            nn_free(&snapshot->nn[ch][s]);
+        }
+    }
+    free(snapshot);
+}
+
+static bool ape_snapshot_save(SKAPEDecoder *dec) {
+    if (dec->snapshot == NULL) {
+        APESnapshot *snapshot = (APESnapshot *)calloc(1, sizeof(APESnapshot));
+        if (snapshot == NULL) {
+            return false;
+        }
+        for (int ch = 0; ch < (int)dec->channels; ch++) {
+            for (int s = 0; s < dec->nn_stages; s++) {
+                if (!nn_alloc(&snapshot->nn[ch][s], dec->nn[ch][s].order, dec->nn[ch][s].fracbits)) {
+                    ape_snapshot_free(snapshot);
+                    return false;
+                }
+            }
+        }
+        dec->snapshot = snapshot;
+    }
+    APESnapshot *to = dec->snapshot;
+    to->rc = dec->rc;
+    to->rice[0] = dec->rice[0];
+    to->rice[1] = dec->rice[1];
+    to->predictor = dec->predictor;
+    to->crc = dec->running_crc;
+    for (int ch = 0; ch < (int)dec->channels; ch++) {
+        for (int s = 0; s < dec->nn_stages; s++) {
+            nn_copy(&to->nn[ch][s], &dec->nn[ch][s]);
+        }
+    }
+    return true;
+}
+
+static void ape_snapshot_restore(SKAPEDecoder *dec) {
+    const APESnapshot *from = dec->snapshot;
+    dec->rc = from->rc;
+    dec->rice[0] = from->rice[0];
+    dec->rice[1] = from->rice[1];
+    dec->predictor = from->predictor;
+    dec->running_crc = from->crc;
+    for (int ch = 0; ch < (int)dec->channels; ch++) {
+        for (int s = 0; s < dec->nn_stages; s++) {
+            nn_copy(&dec->nn[ch][s], &from->nn[ch][s]);
+        }
+    }
+}
+
+/*
+ * Finds the rounding of a 24-bit file. Called with a snapshot from just before the first block where the two differ.
+ * A short look ahead is almost always enough, because the wrong one soon leaves the 24-bit range, which the original
+ * samples never do. Otherwise the CRC of the whole frame decides.
+ */
+static void ape_find_rounding(SKAPEDecoder *dec) {
+    const uint32_t rest = dec->frame_blocks_total - dec->frame_blocks_decoded;
+    const uint32_t ahead = rest < APE_ROUNDING_LOOK_AHEAD ? rest : APE_ROUNDING_LOOK_AHEAD;
+    bool possible[2] = {false, false};
+    for (int wide = 0; wide < 2; wide++) {
+        ape_snapshot_restore(dec);
+        APEPass pass = { .crc = dec->running_crc };
+        possible[wide] = ape_decode_pass(dec, NULL, ahead, wide != 0, &pass) && !pass.out_of_range;
+        if (possible[wide] && ahead == rest) {
+            possible[wide] = ((pass.crc ^ 0xFFFFFFFFU) >> 1) == dec->expected_crc;
+        }
+    }
+    if (possible[0] && possible[1] && ahead < rest) {
+        for (int wide = 0; wide < 2; wide++) {
+            ape_snapshot_restore(dec);
+            APEPass pass = { .crc = dec->running_crc };
+            possible[wide] = ape_decode_pass(dec, NULL, rest, wide != 0, &pass)
+                          && ((pass.crc ^ 0xFFFFFFFFU) >> 1) == dec->expected_crc;
+        }
+    }
+    if (possible[0] != possible[1]) {
+        dec->wide_sums = possible[1];
+        dec->sums_known = true;
+    }
+    ape_snapshot_restore(dec);
+}
+
+static SKCodecError ape_decode_blocks(SKAPEDecoder *dec,
+                                      float *interleaved_out,
+                                      uint32_t count,
+                                      bool discard) {
+    const int bits = (int)dec->bits_per_sample;
+    const int channels = (int)dec->channels;
+    float *out = discard ? NULL : interleaved_out;
+    APEPass pass = { .crc = dec->running_crc };
+
+    if (dec->frame_silence) {
+        if (!discard) {
+            memset(interleaved_out, 0, (size_t)count * (size_t)channels * sizeof(float));
+        }
+        uint8_t zero_byte = (bits == 8) ? 0x80U : 0x00U;
+        size_t total_bytes = (size_t)count * (size_t)channels * (size_t)(bits / 8);
+        for (size_t i = 0; i < total_bytes; i++) {
+            pass.crc = crc32_byte(pass.crc, zero_byte);
+        }
+    } else {
+        const bool undecided = bits == 24 && !dec->sums_known && ape_snapshot_save(dec);
+        bool ok = ape_decode_pass(dec, out, count, dec->wide_sums, &pass);
+        if (undecided && pass.differs) {
+            ape_find_rounding(dec);
+            pass = (APEPass){ .crc = dec->running_crc };
+            ok = ape_decode_pass(dec, out, count, dec->wide_sums, &pass);
+        }
+        if (!ok) {
+            dec->frame_active = false;
+            return SK_CODEC_ERR_CORRUPT;
+        }
+    }
+
+    dec->running_crc = pass.crc;
     dec->frame_blocks_decoded += count;
     dec->current_pcm_frame += (int64_t)count;
 
     if (dec->frame_blocks_decoded >= dec->frame_blocks_total) {
         dec->frame_active = false;
-        uint32_t actual_crc = (crc ^ 0xFFFFFFFFU) >> 1;
+        uint32_t actual_crc = (pass.crc ^ 0xFFFFFFFFU) >> 1;
         bool skip_silence_zero_crc = (dec->frame_silence && dec->expected_crc == 0U);
         if (!skip_silence_zero_crc && actual_crc != dec->expected_crc) {
             return SK_CODEC_ERR_CORRUPT;
@@ -1480,17 +1656,23 @@ SKAPEDecoder *sk_ape_open_file(const char *path, SKCodecInfo *out_info, SKCodecE
         set_err(out_err, SK_CODEC_ERR_CORRUPT);
         return NULL;
     }
+    uint32_t whole_ape_frames = dec->total_ape_frames;
     for (uint32_t i = 1; i < dec->total_ape_frames; i++) {
         if (dec->seektable[i] < dec->seektable[i - 1U]) {
             sk_ape_close(dec);
             set_err(out_err, SK_CODEC_ERR_CORRUPT);
             return NULL;
         }
-        if (dec->seek_base + (uint64_t)dec->seektable[i] >= file_size) {
-            sk_ape_close(dec);
-            set_err(out_err, SK_CODEC_ERR_CORRUPT);
-            return NULL;
+        if (whole_ape_frames == dec->total_ape_frames &&
+            dec->seek_base + (uint64_t)dec->seektable[i] >= file_size) {
+            /* The file was cut off inside the frame before this one */
+            whole_ape_frames = i - 1U;
         }
+    }
+    if (whole_ape_frames == 0U) {
+        sk_ape_close(dec);
+        set_err(out_err, SK_CODEC_ERR_CORRUPT);
+        return NULL;
     }
 
     /* Compute end of audio data, stripping trailing ID3v1/APEv2 tags and wavtail */
@@ -1513,6 +1695,9 @@ SKAPEDecoder *sk_ape_open_file(const char *path, SKCodecInfo *out_info, SKCodecE
         return NULL;
     }
     dec->total_pcm_frames = (int64_t)total_pcm;
+    dec->readable_pcm_frames = (whole_ape_frames < dec->total_ape_frames)
+                             ? (int64_t)whole_ape_frames * (int64_t)dec->blocks_per_frame
+                             : dec->total_pcm_frames;
 
     if (dec->bits_per_sample == 8) {
         dec->pcm_scale = 1.0f / 128.0f;
@@ -1554,13 +1739,13 @@ int64_t sk_ape_read_f32(SKAPEDecoder *dec,
         set_err(out_err, SK_CODEC_ERR_INVALID_ARG);
         return -1;
     }
-    if (max_frames == 0 || dec->current_pcm_frame >= dec->total_pcm_frames) {
+    if (max_frames == 0 || dec->current_pcm_frame >= dec->readable_pcm_frames) {
         set_err(out_err, SK_CODEC_OK);
         return 0;
     }
 
     int64_t frames_written = 0;
-    while (frames_written < max_frames && dec->current_pcm_frame < dec->total_pcm_frames) {
+    while (frames_written < max_frames && dec->current_pcm_frame < dec->readable_pcm_frames) {
         if (!dec->frame_active) {
             uint32_t next_frame = (uint32_t)((uint64_t)dec->current_pcm_frame / (uint64_t)dec->blocks_per_frame);
             SKCodecError err = ape_start_frame(dec, next_frame);
@@ -1573,6 +1758,9 @@ int64_t sk_ape_read_f32(SKAPEDecoder *dec,
         uint32_t frame_rem = dec->frame_blocks_total - dec->frame_blocks_decoded;
         int64_t req_rem = max_frames - frames_written;
         uint32_t to_decode = (req_rem < (int64_t)frame_rem) ? (uint32_t)req_rem : frame_rem;
+        if (dec->bits_per_sample == 24 && !dec->sums_known && to_decode > APE_SEEK_DISCARD_CHUNK) {
+            to_decode = APE_SEEK_DISCARD_CHUNK;
+        }
 
         float *dst = interleaved_out + (size_t)frames_written * (size_t)dec->channels;
         SKCodecError err = ape_decode_blocks(dec, dst, to_decode, false);
@@ -1592,8 +1780,8 @@ SKCodecError sk_ape_seek(SKAPEDecoder *dec, int64_t target_frame) {
         return SK_CODEC_ERR_INVALID_ARG;
     }
 
-    if (target_frame == dec->total_pcm_frames) {
-        dec->current_pcm_frame = dec->total_pcm_frames;
+    if (target_frame >= dec->readable_pcm_frames) {
+        dec->current_pcm_frame = dec->readable_pcm_frames;
         dec->frame_active = false;
         return SK_CODEC_OK;
     }
@@ -1637,5 +1825,6 @@ void sk_ape_close(SKAPEDecoder *dec) {
             nn_free(&dec->nn[ch][s]);
         }
     }
+    ape_snapshot_free(dec->snapshot);
     free(dec);
 }

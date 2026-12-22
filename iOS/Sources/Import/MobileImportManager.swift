@@ -412,15 +412,18 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
 
             // Mark evicted iCloud Drive placeholders (`*.icloud` / `.notDownloaded`) offline instead of
             // deleting them from SQLite so play counts, ratings, playlists, and bookmarks are preserved.
+            // The same goes for a folder that could not be read completely: missing is not the same as deleted.
             var evictedTrackIDs: [UUID] = []
             var staleTrackIDs: [UUID] = []
             for (path, fingerprints) in existingManifest where !folderResult.discoveredPaths.contains(path) {
-                if folderResult.evictedPaths.contains(path) {
-                    evictedTrackIDs.append(contentsOf: fingerprints.map(\.id))
+                let ids = fingerprints.map(\.id).filter { !folderResult.refreshedTrackIDs.contains($0) }
+                if folderResult.isIncomplete || folderResult.evictedPaths.contains(path) {
+                    evictedTrackIDs.append(contentsOf: ids)
                 } else {
-                    staleTrackIDs.append(contentsOf: fingerprints.map(\.id))
+                    staleTrackIDs.append(contentsOf: ids)
                 }
             }
+            if !folderResult.refreshedTrackIDs.isEmpty { updatedOfflineState = true }
             if !evictedTrackIDs.isEmpty {
                 if let fetched = try? await database.fetchTracks(ids: evictedTrackIDs) {
                     var toMarkOffline: [Track] = []
@@ -439,9 +442,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 removedAnyTracks = true
             }
 
-            let remainingExisting = existingManifest.filter {
-                folderResult.discoveredPaths.contains($0.key) || folderResult.evictedPaths.contains($0.key)
-            }.values.reduce(0) { $0 + $1.count }
+            let knownCount = existingManifest.values.reduce(0) { $0 + $1.count }
+            let remainingExisting = knownCount - staleTrackIDs.count
             let updatedTotal = remainingExisting + folderResult.tracks.count
             linkedFoldersStore.updateScanStats(id: record.id, trackCount: updatedTotal, isAvailable: true)
             if let refreshed = linkedFoldersStore.record(id: record.id) {
@@ -1023,6 +1025,10 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         var discoveredPaths: Set<String>
         var evictedPaths: Set<String>
         var totalKnownTrackCount: Int
+        /// Songs already in the library whose file was edited, renamed or moved inside the folder.
+        var refreshedTrackIDs: Set<UUID>
+        /// Part of the folder could not be read, so a song that was not seen may still be there.
+        var isIncomplete: Bool
     }
 
     private func scanDirectory(
@@ -1034,17 +1040,20 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         existingManifest: [String: [TrackScanFingerprint]] = [:],
         seenHashes: inout Set<String>
     ) async -> DirectoryScanResult {
-        let scanEnumeration: (candidates: [URL], evictedPaths: Set<String>) = await Task.detached(priority: .userInitiated) {
+        let scanEnumeration: (candidates: [URL], evictedPaths: Set<String>, isIncomplete: Bool) = await Task.detached(priority: .userInitiated) {
             LinkedFoldersStore.withSecurityScopedAccess(to: rootURL) { scopedRoot in
                 Self.enumerateAudioCandidates(in: scopedRoot)
             }
         }.value
         let candidates = scanEnumeration.candidates
         let evictedPaths = scanEnumeration.evictedPaths
+        let presentPaths = Set(candidates.map { $0.resolvingSymlinksInPath().standardizedFileURL.path }).union(evictedPaths)
+        let knownIDs = Set(existingManifest.values.joined().map(\.id))
 
         var report = MobileImportReport()
         var tracks: [Track] = []
         var discoveredPaths = Set<String>()
+        var refreshedTrackIDs = Set<UUID>()
         var unchangedCount = 0
 
         for (idx, fileURL) in candidates.enumerated() {
@@ -1079,6 +1088,14 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                     seenHashes: &seenHashes
                 )
             }
+            if inPlace, let refreshedID = await refreshKnownTrack(
+                for: outcome, at: fileURL, path: standardizedPath, sourceID: sourceID, linkedRootURL: linkedRootURL,
+                priorEntries: existingManifest[standardizedPath] ?? [], knownIDs: knownIDs,
+                presentPaths: presentPaths, database: database
+            ) {
+                refreshedTrackIDs.insert(refreshedID)
+                continue
+            }
             applySingleOutcome(outcome, filename: fileURL.lastPathComponent, to: &report, newlyImported: &tracks)
         }
 
@@ -1087,8 +1104,58 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             tracks: tracks,
             discoveredPaths: discoveredPaths,
             evictedPaths: evictedPaths,
-            totalKnownTrackCount: unchangedCount + tracks.count
+            totalKnownTrackCount: unchangedCount + refreshedTrackIDs.count + tracks.count,
+            refreshedTrackIDs: refreshedTrackIDs,
+            isIncomplete: scanEnumeration.isIncomplete
+                || (candidates.isEmpty && evictedPaths.isEmpty && !existingManifest.isEmpty)
         )
+    }
+
+    /// Keeps a song's rating, plays, playlists and library-only edits when its linked file was edited, renamed or moved.
+    /// Returns nil when the file is new to the library and should be imported.
+    private func refreshKnownTrack(
+        for outcome: SingleFileImportOutcome,
+        at fileURL: URL,
+        path: String,
+        sourceID: UUID?,
+        linkedRootURL: URL?,
+        priorEntries: [TrackScanFingerprint],
+        knownIDs: Set<UUID>,
+        presentPaths: Set<String>,
+        database: LibraryDatabase
+    ) async -> UUID? {
+        switch outcome {
+        case .imported(let fromFile):
+            guard priorEntries.count == 1, let prior = priorEntries.first, prior.cueTrackNumber == nil,
+                  let existing = try? await database.fetchTrack(id: prior.id) else { return nil }
+            var updated = fromFile
+            updated.preserveUnrelatedLibraryOverrides(from: existing, clearedOnDiskFields: [])
+            updated.contentSHA256 = fromFile.contentSHA256
+            do { try await database.upsertTracks([updated]) } catch { return nil }
+            return updated.id
+
+        case .duplicate(let match):
+            guard knownIDs.contains(match.id), match.sourceID == sourceID, match.cueTrackNumber == nil,
+                  var existing = try? await database.fetchTrack(id: match.id) else { return nil }
+            let priorPath = URL(fileURLWithPath: existing.filePath).resolvingSymlinksInPath().standardizedFileURL.path
+            // A second copy of a song that is still in its old place stays a duplicate.
+            guard priorPath == path || !presentPaths.contains(priorPath) else { return nil }
+            existing.filePath = path
+            if let root = linkedRootURL?.resolvingSymlinksInPath().standardizedFileURL.path, path.hasPrefix(root + "/") {
+                existing.relativePath = String(path.dropFirst(root.count + 1))
+            }
+            let values = LinkedFoldersStore.withSecurityScopedAccess(to: linkedRootURL ?? fileURL) { _ in
+                try? fileURL.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+            }
+            if let size = values?.fileSize { existing.fileSize = Int64(size) }
+            if let modified = values?.contentModificationDate { existing.dateModified = modified }
+            existing.isOffline = false
+            do { try await database.upsertTracks([existing]) } catch { return nil }
+            return existing.id
+
+        case .refused, .failed:
+            return nil
+        }
     }
 
     private func importSingleFileWithSecurityScope(
@@ -1304,15 +1371,32 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         }
     }
 
+    /// Songs that may belong to the same albums as `imported`. A song or an album at a time (Wi-Fi transfer) reads
+    /// only those albums; reading the whole library once per song made long transfers slower with every song.
+    nonisolated static func libraryTracks(sharingAlbumsWith imported: [Track], in database: LibraryDatabase) async -> [Track] {
+        let albums = Set(imported.map(\.album))
+        let hasUntitledAlbum = albums.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        guard albums.count <= 8, !hasUntitledAlbum else {
+            return (try? await database.fetchAllTracks()) ?? []
+        }
+        var found: [UUID: Track] = [:]
+        for album in albums {
+            for track in (try? await database.fetchTracks(matchingAlbum: album)) ?? [] {
+                found[track.id] = track
+            }
+        }
+        return Array(found.values)
+    }
+
     private func finalizeImportedTracks(_ imported: [Track], in database: LibraryDatabase) async throws {
         guard !imported.isEmpty else { return }
 
         // Group newly imported tracks with any existing tracks belonging to the same albums so
         // `AlbumGrouper` classifies single/EP/album/compilation accurately.
         let affectedAlbumKeys = Set(imported.map { AlbumGrouper.canonicalAlbumKey(for: $0) })
-        let existingAll = (try? await database.fetchAllTracks()) ?? []
+        let existing = await Self.libraryTracks(sharingAlbumsWith: imported, in: database)
         let importedIDs = Set(imported.map(\.id))
-        let relatedExisting = existingAll.filter {
+        let relatedExisting = existing.filter {
             !importedIDs.contains($0.id) && affectedAlbumKeys.contains(AlbumGrouper.canonicalAlbumKey(for: $0))
         }
 
@@ -1433,8 +1517,11 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         return body(url)
     }
 
-    private nonisolated static func enumerateAudioCandidates(in rootURL: URL) -> (candidates: [URL], evictedPaths: Set<String>) {
+    private nonisolated static func enumerateAudioCandidates(
+        in rootURL: URL
+    ) -> (candidates: [URL], evictedPaths: Set<String>, isIncomplete: Bool) {
         let fm = FileManager.default
+        var isIncomplete = false
         guard let enumerator = fm.enumerator(
             at: rootURL,
             includingPropertiesForKeys: [
@@ -1443,9 +1530,13 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 .isUbiquitousItemKey,
                 .ubiquitousItemDownloadingStatusKey
             ],
-            options: [.skipsPackageDescendants]
+            options: [.skipsPackageDescendants],
+            errorHandler: { _, _ in
+                isIncomplete = true
+                return true
+            }
         ) else {
-            return ([], [])
+            return ([], [], true)
         }
 
         let knownAudioExtensions = SupportedMobileFormats.supportedExtensions
@@ -1500,7 +1591,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             results.append(itemURL)
         }
         let sorted = results.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
-        return (sorted, evictedPaths)
+        return (sorted, evictedPaths, isIncomplete)
     }
 
     private nonisolated static func copyIntoMusicDirectory(

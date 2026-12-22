@@ -785,7 +785,7 @@ public struct TrackBookmark: Codable, Sendable, Hashable, Identifiable {
     }
 
     public var formattedTimestamp: String {
-        let total = max(0, Int(positionSeconds.rounded(.down)))
+        let total = max(0, Int(clamped: positionSeconds.rounded(.down)))
         let h = total / 3600
         let m = (total % 3600) / 60
         let s = total % 60
@@ -893,7 +893,7 @@ public struct TrackPracticeLoop: Codable, Sendable, Hashable, Identifiable {
 
     public static func formatPreciseTime(_ seconds: Double) -> String {
         let clamped = seconds.isFinite ? max(0, seconds) : 0
-        let totalHundredths = Int((clamped * 100.0).rounded())
+        let totalHundredths = Int(clamped: (clamped * 100.0).rounded())
         let h = totalHundredths / 360_000
         let m = (totalHundredths % 360_000) / 6_000
         let s = (totalHundredths % 6_000) / 100
@@ -906,7 +906,7 @@ public struct TrackPracticeLoop: Codable, Sendable, Hashable, Identifiable {
 
     public var formattedRange: String {
         func shortTime(_ sec: Double) -> String {
-            let total = max(0, Int(sec.rounded(.down)))
+            let total = max(0, Int(clamped: sec.rounded(.down)))
             let m = total / 60
             let s = total % 60
             return String(format: "%d:%02d", m, s)

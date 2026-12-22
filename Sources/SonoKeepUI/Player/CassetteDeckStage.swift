@@ -267,7 +267,7 @@ private struct CassetteDeckMechanism: View {
             let rate = SonoKeepFormatters.sampleRate(track.sampleRate, isDSD: true)
             if !rate.isEmpty { parts.append(rate) }
         } else {
-            if track.bitDepth > 0 { parts.append("\(track.bitDepth)-bit") }
+            if let bitDepth = track.storedBitDepth { parts.append("\(bitDepth)-bit") }
             if track.sampleRate > 0 {
                 let khz = Double(track.sampleRate) / 1000.0
                 let formatted = khz.truncatingRemainder(dividingBy: 1) == 0

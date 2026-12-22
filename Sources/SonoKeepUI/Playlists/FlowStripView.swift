@@ -37,13 +37,14 @@ public struct FlowStripView: View {
         sourceTracks.map { track in
             let energy = appState.sonicEnergyByTrackID[track.id] ?? 0.5
             if let analysis = appState.harmonicAnalysis(for: track.id) {
+                let resolved = AppState.effectiveHarmonics(for: track, analysis: analysis)
                 return HarmonicTrackProfile(
                     trackID: track.id,
-                    key: analysis.key ?? track.musicalKey.flatMap(HarmonicKey.parse),
-                    keyConfidence: analysis.key != nil ? analysis.confidence : 1.0,
+                    key: resolved.key,
+                    keyConfidence: resolved.keyConfidence,
                     tuningCents: analysis.tuningCents,
-                    bpm: analysis.bpm ?? track.bpm.map(Double.init),
-                    bpmConfidence: analysis.bpm != nil ? analysis.bpmConfidence : 1.0,
+                    bpm: resolved.bpm,
+                    bpmConfidence: resolved.bpmConfidence,
                     energy: energy
                 )
             }
@@ -232,7 +233,7 @@ public struct FlowStripView: View {
                     .font(.system(size: 11, weight: .bold, design: .monospaced))
                     .foregroundStyle(isCurrent ? surface.accent : surface.primaryInk)
                 Spacer(minLength: 2)
-                Text(profile.bpm.map { "\(Int($0.rounded()))" } ?? "—")
+                Text(profile.bpm.map { "\(Int(clamped: $0.rounded()))" } ?? "—")
                     .font(.system(size: 10, design: .monospaced))
                     .monospacedDigit()
                     .foregroundStyle(surface.secondaryInk)
@@ -248,7 +249,7 @@ public struct FlowStripView: View {
         .background(isCurrent ? surface.panelFill : surface.paper)
         .overlay(Rectangle().strokeBorder(isCurrent ? surface.accent : surface.hairline, lineWidth: isCurrent ? 1.0 : px))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(track.displayTitle), key \(profile.key?.standardName ?? "unknown"), \(profile.bpm.map { "\(Int($0.rounded())) BPM" } ?? "BPM unknown")")
+        .accessibilityLabel("\(track.displayTitle), key \(profile.key?.standardName ?? "unknown"), \(profile.bpm.map { "\(Int(clamped: $0.rounded())) BPM" } ?? "BPM unknown")")
     }
 
     private func transitionMark(_ transition: HarmonicTransition, index: Int, width: CGFloat) -> some View {

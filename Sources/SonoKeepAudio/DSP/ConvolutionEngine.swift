@@ -73,281 +73,234 @@ public final class ConvolutionEngine: @unchecked Sendable {
     /// Maximum IR length supported in real-time (~3.0 seconds at 44.1 kHz, ~1.4 seconds at 96 kHz).
     public static let maxImpulseFrames: Int = 131_072
 
-    /// Immutable compiled kernel + pre-allocated audio-thread working state.
+    /// Compiled kernel plus the audio thread's working state. Everything lives in flat buffers allocated up front,
+    /// so processing touches no Swift arrays, does no reference counting and never allocates.
     private final class CompiledKernel {
-        let fftSetup: FFTSetup
-        let partitionCount: Int
-        let sampleRate: Double
-        // Pre-transformed frequency-domain IR partitions (each holds `halfFFT` floats for real & imag)
-        let irLeftReal: [[Float]]
-        let irLeftImag: [[Float]]
-        let irRightReal: [[Float]]
-        let irRightImag: [[Float]]
+        private let fftSetup: FFTSetup
+        private let partitionCount: Int
+        // `partitionCount * halfFFT` floats each: impulse spectra, and the spectra of recent input blocks.
+        private let impulse: StereoSpectra
+        private let history: StereoSpectra
+        private var historyWriteIndex: Int = 0
 
-        // Frequency-domain circular delay line (FDL) of recent input blocks
-        var fdlLeftReal: [[Float]]
-        var fdlLeftImag: [[Float]]
-        var fdlRightReal: [[Float]]
-        var fdlRightImag: [[Float]]
-        var fdlWriteIndex: Int = 0
+        private let inputLeft: UnsafeMutablePointer<Float>
+        private let inputRight: UnsafeMutablePointer<Float>
+        private let outputLeft: UnsafeMutablePointer<Float>
+        private let outputRight: UnsafeMutablePointer<Float>
+        private let tailLeft: UnsafeMutablePointer<Float>
+        private let tailRight: UnsafeMutablePointer<Float>
+        private let time: UnsafeMutablePointer<Float>
+        private let sumReal: UnsafeMutablePointer<Float>
+        private let sumImag: UnsafeMutablePointer<Float>
+        private var blockIndex: Int = 0
+        private var hasPrimedBlock: Bool = false
 
-        // Time-domain block accumulation & overlap-add output buffers (size = blockSize / fftSize)
-        var inAccumLeft: [Float]
-        var inAccumRight: [Float]
-        var inAccumCount: Int = 0
+        /// Fades processing in and out when convolution is switched while music plays (0 = untouched input, 1 = processed).
+        private(set) var engagement: Float
+        private static let engagementStep: Float = 1.0 / Float(ConvolutionEngine.blockSize)
 
-        var outReadyLeft: [Float]
-        var outReadyRight: [Float]
-        var overlapTailLeft: [Float]
-        var overlapTailRight: [Float]
-        var outReadIndex: Int = 0
-        var hasPrimedBlock: Bool = false
+        private struct StereoSpectra {
+            let leftReal, leftImag, rightReal, rightImag: UnsafeMutablePointer<Float>
+            let count: Int
 
-        // Pre-allocated FFT scratch buffers (zero allocations on audio thread)
-        var scratchTime: [Float]
-        var scratchReal: [Float]
-        var scratchImag: [Float]
-        var accumReal: [Float]
-        var accumImag: [Float]
+            init(count: Int) {
+                self.count = count
+                leftReal = CompiledKernel.zeros(count)
+                leftImag = CompiledKernel.zeros(count)
+                rightReal = CompiledKernel.zeros(count)
+                rightImag = CompiledKernel.zeros(count)
+            }
 
-        init?(leftIR: [Float], rightIR: [Float], sampleRate: Double) {
-            guard !leftIR.isEmpty, leftIR.count == rightIR.count else { return nil }
-            guard let setup = vDSP_create_fftsetup(ConvolutionEngine.fftLog2, FFTRadix(kFFTRadix2)) else {
+            func clear() {
+                for p in [leftReal, leftImag, rightReal, rightImag] { p.update(repeating: 0, count: count) }
+            }
+
+            func deallocate() {
+                for p in [leftReal, leftImag, rightReal, rightImag] { p.deallocate() }
+            }
+        }
+
+        private static func zeros(_ count: Int) -> UnsafeMutablePointer<Float> {
+            let p = UnsafeMutablePointer<Float>.allocate(capacity: count)
+            p.initialize(repeating: 0, count: count)
+            return p
+        }
+
+        init?(leftIR: [Float], rightIR: [Float], startsEngaged: Bool) {
+            guard !leftIR.isEmpty, leftIR.count == rightIR.count,
+                  let setup = vDSP_create_fftsetup(ConvolutionEngine.fftLog2, FFTRadix(kFFTRadix2)) else {
                 return nil
             }
-            self.fftSetup = setup
-            self.sampleRate = sampleRate
-
             let B = ConvolutionEngine.blockSize
             let N = ConvolutionEngine.fftSize
             let half = ConvolutionEngine.halfFFT
-            let cappedCount = min(leftIR.count, ConvolutionEngine.maxImpulseFrames)
-            let pCount = max(1, (cappedCount + B - 1) / B)
-            self.partitionCount = pCount
+            let frames = min(leftIR.count, ConvolutionEngine.maxImpulseFrames)
+            let partitions = max(1, (frames + B - 1) / B)
 
-            // Scale factor for vDSP_fft_zrip forward (2x) * IR forward (2x) * inverse (N) = 4*N.
-            // Pre-scaling IR spectra by 1 / (4*N) guarantees unity gain (unit impulse == exact identity).
-            let scale: Float = 1.0 / Float(4 * N)
+            fftSetup = setup
+            partitionCount = partitions
+            impulse = StereoSpectra(count: partitions * half)
+            history = StereoSpectra(count: partitions * half)
+            inputLeft = Self.zeros(B)
+            inputRight = Self.zeros(B)
+            outputLeft = Self.zeros(B)
+            outputRight = Self.zeros(B)
+            tailLeft = Self.zeros(B)
+            tailRight = Self.zeros(B)
+            time = Self.zeros(N)
+            sumReal = Self.zeros(half)
+            sumImag = Self.zeros(half)
+            engagement = startsEngaged ? 1 : 0
 
-            var irLR: [[Float]] = []
-            var irLI: [[Float]] = []
-            var irRR: [[Float]] = []
-            var irRI: [[Float]] = []
-            irLR.reserveCapacity(pCount)
-            irLI.reserveCapacity(pCount)
-            irRR.reserveCapacity(pCount)
-            irRI.reserveCapacity(pCount)
-
-            var padded = [Float](repeating: 0, count: N)
-            var realBuf = [Float](repeating: 0, count: half)
-            var imagBuf = [Float](repeating: 0, count: half)
-
-            for p in 0..<pCount {
+            // Forward FFT (2x) of the signal, forward FFT (2x) of the impulse and the inverse (N) leave a factor of 4N.
+            // Folding its inverse into the impulse spectra makes a unit impulse an exact identity.
+            var scale: Float = 1.0 / Float(4 * N)
+            for p in 0..<partitions {
                 let start = p * B
-                let end = min(start + B, cappedCount)
-
-                // Transform Left partition
-                padded.withUnsafeMutableBufferPointer { $0.initialize(repeating: 0) }
-                for i in start..<end { padded[i - start] = leftIR[i] }
-                Self.forwardRealFFT(setup: setup, timeIn: padded, realOut: &realBuf, imagOut: &imagBuf, scale: scale)
-                irLR.append(realBuf)
-                irLI.append(imagBuf)
-
-                // Transform Right partition
-                padded.withUnsafeMutableBufferPointer { $0.initialize(repeating: 0) }
-                for i in start..<end { padded[i - start] = rightIR[i] }
-                Self.forwardRealFFT(setup: setup, timeIn: padded, realOut: &realBuf, imagOut: &imagBuf, scale: scale)
-                irRR.append(realBuf)
-                irRI.append(imagBuf)
+                let count = min(B, frames - start)
+                leftIR.withUnsafeBufferPointer {
+                    transform($0.baseAddress! + start, count: count, real: impulse.leftReal + p * half, imag: impulse.leftImag + p * half)
+                }
+                rightIR.withUnsafeBufferPointer {
+                    transform($0.baseAddress! + start, count: count, real: impulse.rightReal + p * half, imag: impulse.rightImag + p * half)
+                }
             }
-
-            self.irLeftReal = irLR
-            self.irLeftImag = irLI
-            self.irRightReal = irRR
-            self.irRightImag = irRI
-
-            self.fdlLeftReal = Array(repeating: [Float](repeating: 0, count: half), count: pCount)
-            self.fdlLeftImag = Array(repeating: [Float](repeating: 0, count: half), count: pCount)
-            self.fdlRightReal = Array(repeating: [Float](repeating: 0, count: half), count: pCount)
-            self.fdlRightImag = Array(repeating: [Float](repeating: 0, count: half), count: pCount)
-
-            self.inAccumLeft = [Float](repeating: 0, count: B)
-            self.inAccumRight = [Float](repeating: 0, count: B)
-            self.outReadyLeft = [Float](repeating: 0, count: B)
-            self.outReadyRight = [Float](repeating: 0, count: B)
-            self.overlapTailLeft = [Float](repeating: 0, count: B)
-            self.overlapTailRight = [Float](repeating: 0, count: B)
-
-            self.scratchTime = [Float](repeating: 0, count: N)
-            self.scratchReal = [Float](repeating: 0, count: half)
-            self.scratchImag = [Float](repeating: 0, count: half)
-            self.accumReal = [Float](repeating: 0, count: half)
-            self.accumImag = [Float](repeating: 0, count: half)
+            for spectrum in [impulse.leftReal, impulse.leftImag, impulse.rightReal, impulse.rightImag] {
+                vDSP_vsmul(spectrum, 1, &scale, spectrum, 1, vDSP_Length(partitions * half))
+            }
         }
 
         deinit {
+            impulse.deallocate()
+            history.deallocate()
+            for p in [inputLeft, inputRight, outputLeft, outputRight, tailLeft, tailRight, time, sumReal, sumImag] {
+                p.deallocate()
+            }
             vDSP_destroy_fftsetup(fftSetup)
         }
 
-        func resetState() {
+        /// Clears all signal history. Pass `engaged: true` for a new stream or a seek, where nothing is audible yet, and
+        /// `false` when processing has just been switched off, so switching it on again fades in from silence.
+        func resetState(engaged: Bool) {
             let B = ConvolutionEngine.blockSize
-            let half = ConvolutionEngine.halfFFT
-            for p in 0..<partitionCount {
-                for i in 0..<half {
-                    fdlLeftReal[p][i] = 0
-                    fdlLeftImag[p][i] = 0
-                    fdlRightReal[p][i] = 0
-                    fdlRightImag[p][i] = 0
-                }
-            }
-            fdlWriteIndex = 0
-            inAccumCount = 0
-            outReadIndex = 0
+            history.clear()
+            historyWriteIndex = 0
+            blockIndex = 0
             hasPrimedBlock = false
-            for i in 0..<B {
-                inAccumLeft[i] = 0
-                inAccumRight[i] = 0
-                outReadyLeft[i] = 0
-                outReadyRight[i] = 0
-                overlapTailLeft[i] = 0
-                overlapTailRight[i] = 0
+            engagement = engaged ? 1 : 0
+            for p in [inputLeft, inputRight, outputLeft, outputRight, tailLeft, tailRight] {
+                p.update(repeating: 0, count: B)
             }
         }
 
-        private static func forwardRealFFT(
-            setup: FFTSetup,
-            timeIn: [Float],
-            realOut: inout [Float],
-            imagOut: inout [Float],
-            scale: Float
-        ) {
-            let half = ConvolutionEngine.halfFFT
-            timeIn.withUnsafeBufferPointer { timeBuf in
-                realOut.withUnsafeMutableBufferPointer { rBuf in
-                    imagOut.withUnsafeMutableBufferPointer { iBuf in
-                        var split = DSPSplitComplex(realp: rBuf.baseAddress!, imagp: iBuf.baseAddress!)
-                        timeBuf.baseAddress!.withMemoryRebound(to: DSPComplex.self, capacity: half) { complexPtr in
-                            vDSP_ctoz(complexPtr, 2, &split, 1, vDSP_Length(half))
-                        }
-                        vDSP_fft_zrip(setup, &split, 1, ConvolutionEngine.fftLog2, FFTDirection(FFT_FORWARD))
-                        if scale != 1.0 {
-                            var s = scale
-                            vDSP_vsmul(rBuf.baseAddress!, 1, &s, rBuf.baseAddress!, 1, vDSP_Length(half))
-                            vDSP_vsmul(iBuf.baseAddress!, 1, &s, iBuf.baseAddress!, 1, vDSP_Length(half))
-                        }
+        /// Runs the block in place. `isEngaged == false` fades back to the untouched input; returns `false` once that is done.
+        func process(
+            left: UnsafeMutablePointer<Float>,
+            right: UnsafeMutablePointer<Float>,
+            frameCount: Int,
+            wet: Float,
+            outputGain: Float,
+            isEngaged: Bool
+        ) -> Bool {
+            let B = ConvolutionEngine.blockSize
+            let dry = 1.0 - wet
+            let wetGain = wet * outputGain
+            for i in 0..<frameCount {
+                let inL = left[i]
+                let inR = right[i]
+                // The slot about to be overwritten holds the sample from one block ago: the dry signal, already lined up
+                // with the convolved signal. Mixing in the undelayed input instead would comb-filter the music.
+                let processedL = dry * inputLeft[blockIndex] + wetGain * outputLeft[blockIndex]
+                let processedR = dry * inputRight[blockIndex] + wetGain * outputRight[blockIndex]
+                inputLeft[blockIndex] = inL
+                inputRight[blockIndex] = inR
+                blockIndex += 1
+
+                if engagement >= 1, isEngaged {
+                    left[i] = processedL
+                    right[i] = processedR
+                } else {
+                    left[i] = inL + (processedL - inL) * engagement
+                    right[i] = inR + (processedR - inR) * engagement
+                    if !isEngaged {
+                        engagement = max(0, engagement - Self.engagementStep)
+                    } else if hasPrimedBlock {
+                        engagement = min(1, engagement + Self.engagementStep)
                     }
                 }
+
+                if blockIndex == B {
+                    blockIndex = 0
+                    transformBlock()
+                }
             }
+            if isEngaged || engagement > 0 { return true }
+            resetState(engaged: false)
+            return false
         }
 
-        /// Executes one partitioned overlap-add block (`blockSize` samples in -> `blockSize` samples out).
-        func processOneBlock() {
+        private func transform(
+            _ samples: UnsafePointer<Float>,
+            count: Int,
+            real: UnsafeMutablePointer<Float>,
+            imag: UnsafeMutablePointer<Float>
+        ) {
+            let half = ConvolutionEngine.halfFFT
+            time.update(from: samples, count: count)
+            (time + count).update(repeating: 0, count: ConvolutionEngine.fftSize - count)
+            var split = DSPSplitComplex(realp: real, imagp: imag)
+            time.withMemoryRebound(to: DSPComplex.self, capacity: half) {
+                vDSP_ctoz($0, 2, &split, 1, vDSP_Length(half))
+            }
+            vDSP_fft_zrip(fftSetup, &split, 1, ConvolutionEngine.fftLog2, FFTDirection(FFT_FORWARD))
+        }
+
+        private func transformBlock() {
             let B = ConvolutionEngine.blockSize
-            let N = ConvolutionEngine.fftSize
-
-            // 1. FFT current Left block into FDL[fdlWriteIndex]
-            for i in 0..<B { scratchTime[i] = inAccumLeft[i] }
-            for i in B..<N { scratchTime[i] = 0 }
-            Self.forwardRealFFT(
-                setup: fftSetup,
-                timeIn: scratchTime,
-                realOut: &fdlLeftReal[fdlWriteIndex],
-                imagOut: &fdlLeftImag[fdlWriteIndex],
-                scale: 1.0
-            )
-
-            // 2. FFT current Right block into FDL[fdlWriteIndex]
-            for i in 0..<B { scratchTime[i] = inAccumRight[i] }
-            for i in B..<N { scratchTime[i] = 0 }
-            Self.forwardRealFFT(
-                setup: fftSetup,
-                timeIn: scratchTime,
-                realOut: &fdlRightReal[fdlWriteIndex],
-                imagOut: &fdlRightImag[fdlWriteIndex],
-                scale: 1.0
-            )
-
-            // 3. Convolve Left channel in frequency domain & inverse FFT
-            convolveChannel(
-                fdlReal: fdlLeftReal,
-                fdlImag: fdlLeftImag,
-                irReal: irLeftReal,
-                irImag: irLeftImag,
-                outReady: &outReadyLeft,
-                overlapTail: &overlapTailLeft
-            )
-
-            // 4. Convolve Right channel in frequency domain & inverse FFT
-            convolveChannel(
-                fdlReal: fdlRightReal,
-                fdlImag: fdlRightImag,
-                irReal: irRightReal,
-                irImag: irRightImag,
-                outReady: &outReadyRight,
-                overlapTail: &overlapTailRight
-            )
-
-            fdlWriteIndex = (fdlWriteIndex + 1) % partitionCount
-            outReadIndex = 0
+            let offset = historyWriteIndex * ConvolutionEngine.halfFFT
+            transform(inputLeft, count: B, real: history.leftReal + offset, imag: history.leftImag + offset)
+            transform(inputRight, count: B, real: history.rightReal + offset, imag: history.rightImag + offset)
+            convolve(history.leftReal, history.leftImag, impulse.leftReal, impulse.leftImag, output: outputLeft, tail: tailLeft)
+            convolve(history.rightReal, history.rightImag, impulse.rightReal, impulse.rightImag, output: outputRight, tail: tailRight)
+            historyWriteIndex = (historyWriteIndex + 1) % partitionCount
             hasPrimedBlock = true
         }
 
-        private func convolveChannel(
-            fdlReal: [[Float]],
-            fdlImag: [[Float]],
-            irReal: [[Float]],
-            irImag: [[Float]],
-            outReady: inout [Float],
-            overlapTail: inout [Float]
+        private func convolve(
+            _ xReal: UnsafeMutablePointer<Float>,
+            _ xImag: UnsafeMutablePointer<Float>,
+            _ hReal: UnsafeMutablePointer<Float>,
+            _ hImag: UnsafeMutablePointer<Float>,
+            output: UnsafeMutablePointer<Float>,
+            tail: UnsafeMutablePointer<Float>
         ) {
             let B = ConvolutionEngine.blockSize
             let half = ConvolutionEngine.halfFFT
-
-            for k in 0..<half {
-                accumReal[k] = 0
-                accumImag[k] = 0
-            }
-
-            // Sum X[current - p] * H[p] across all partitions
+            sumReal.update(repeating: 0, count: half)
+            sumImag.update(repeating: 0, count: half)
+            // Bin 0 packs two purely real values, DC and Nyquist, so it cannot go through the complex multiply.
+            var dc: Float = 0
+            var nyquist: Float = 0
+            var sum = DSPSplitComplex(realp: sumReal, imagp: sumImag)
+            var accumulated = sum
             for p in 0..<partitionCount {
-                let idx = (fdlWriteIndex - p + partitionCount) % partitionCount
-                let xr = fdlReal[idx]
-                let xi = fdlImag[idx]
-                let hr = irReal[p]
-                let hi = irImag[p]
-
-                // Packed bin 0: DC (realp[0]) and Nyquist (imagp[0]) are purely real
-                accumReal[0] += xr[0] * hr[0]
-                accumImag[0] += xi[0] * hi[0]
-
-                for k in 1..<half {
-                    let a = xr[k]
-                    let b = xi[k]
-                    let c = hr[k]
-                    let d = hi[k]
-                    accumReal[k] += a * c - b * d
-                    accumImag[k] += a * d + b * c
-                }
+                let x = ((historyWriteIndex - p + partitionCount) % partitionCount) * half
+                let h = p * half
+                dc += xReal[x] * hReal[h]
+                nyquist += xImag[x] * hImag[h]
+                var a = DSPSplitComplex(realp: xReal + x, imagp: xImag + x)
+                var b = DSPSplitComplex(realp: hReal + h, imagp: hImag + h)
+                vDSP_zvma(&a, 1, &b, 1, &accumulated, 1, &sum, 1, vDSP_Length(half))
             }
+            sumReal[0] = dc
+            sumImag[0] = nyquist
 
-            // Inverse real FFT into scratchTime
-            accumReal.withUnsafeMutableBufferPointer { rBuf in
-                accumImag.withUnsafeMutableBufferPointer { iBuf in
-                    scratchTime.withUnsafeMutableBufferPointer { timeBuf in
-                        var split = DSPSplitComplex(realp: rBuf.baseAddress!, imagp: iBuf.baseAddress!)
-                        vDSP_fft_zrip(fftSetup, &split, 1, ConvolutionEngine.fftLog2, FFTDirection(FFT_INVERSE))
-                        timeBuf.baseAddress!.withMemoryRebound(to: DSPComplex.self, capacity: half) { complexPtr in
-                            vDSP_ztoc(&split, 1, complexPtr, 2, vDSP_Length(half))
-                        }
-                    }
-                }
+            vDSP_fft_zrip(fftSetup, &sum, 1, ConvolutionEngine.fftLog2, FFTDirection(FFT_INVERSE))
+            time.withMemoryRebound(to: DSPComplex.self, capacity: half) {
+                vDSP_ztoc(&sum, 1, $0, 2, vDSP_Length(half))
             }
-
-            // Overlap-add: first B samples + previous tail -> outReady; second B samples -> new tail
-            for i in 0..<B {
-                outReady[i] = scratchTime[i] + overlapTail[i]
-                overlapTail[i] = scratchTime[i + B]
-            }
+            vDSP_vadd(time, 1, tail, 1, output, 1, vDSP_Length(B))
+            tail.update(from: time + B, count: B)
         }
     }
 
@@ -363,6 +316,8 @@ public final class ConvolutionEngine: @unchecked Sendable {
 
     // Fast lock-free atomic flag for SignalPath / limiter checks
     private let activeFlag = CompatAtomicBool(false)
+    /// Set while the audio thread still has a fade-out to finish after convolution was switched off.
+    private let fadingOutFlag = CompatAtomicBool(false)
 
     public init(sampleRate: Double = 44_100) {
         self.currentSampleRate = max(8_000, sampleRate)
@@ -370,6 +325,11 @@ public final class ConvolutionEngine: @unchecked Sendable {
 
     public var isAudioThreadActive: Bool {
         activeFlag.load(ordering: .acquiring)
+    }
+
+    /// True while `processStereo` still changes the signal, including the short fade after switching off.
+    var isAudioThreadEngaged: Bool {
+        activeFlag.load(ordering: .acquiring) || fadingOutFlag.load(ordering: .acquiring)
     }
 
     public var currentSettings: ConvolutionSettings {
@@ -396,8 +356,15 @@ public final class ConvolutionEngine: @unchecked Sendable {
 
     public func setProtectedOutputBypass(_ bypassed: Bool) {
         os_unfair_lock_lock(&lock)
-        isProtectedBypassed = bypassed
-        updateActiveFlagLocked()
+        if isProtectedBypassed != bypassed {
+            isProtectedBypassed = bypassed
+            updateActiveFlagLocked()
+            if bypassed {
+                // Protected output must be untouched from the very next buffer.
+                fadingOutFlag.store(false, ordering: .releasing)
+                kernel?.resetState(engaged: false)
+            }
+        }
         os_unfair_lock_unlock(&lock)
     }
 
@@ -469,7 +436,7 @@ public final class ConvolutionEngine: @unchecked Sendable {
 
     public func reset() {
         os_unfair_lock_lock(&lock)
-        kernel?.resetState()
+        kernel?.resetState(engaged: true)
         os_unfair_lock_unlock(&lock)
     }
 
@@ -484,19 +451,15 @@ public final class ConvolutionEngine: @unchecked Sendable {
             throw ConvolutionError.unreadableFile(error.localizedDescription)
         }
 
-        let fileFormat = audioFile.processingFormat
+        let format = audioFile.processingFormat
         let sourceFrames = Int(audioFile.length)
         guard sourceFrames > 0 else {
             throw ConvolutionError.emptyImpulse
         }
 
+        // Read in the file's own channel layout: AVAudioFile refuses a buffer with any other channel count.
         let cappedReadFrames = min(sourceFrames, Self.maxImpulseFrames * 2)
-        guard let readFormat = AVAudioFormat(
-            commonFormat: .pcmFormatFloat32,
-            sampleRate: fileFormat.sampleRate,
-            channels: min(2, max(1, fileFormat.channelCount)),
-            interleaved: false
-        ), let buffer = AVAudioPCMBuffer(pcmFormat: readFormat, frameCapacity: AVAudioFrameCount(cappedReadFrames)) else {
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(cappedReadFrames)) else {
             throw ConvolutionError.invalidImpulseLength
         }
 
@@ -511,18 +474,18 @@ public final class ConvolutionEngine: @unchecked Sendable {
             throw ConvolutionError.emptyImpulse
         }
 
+        // A four-channel "true stereo" file is ordered LL, LR, RL, RR. The two same-side responses are 0 and 3.
+        let channels = Int(format.channelCount)
+        let rightIndex = channels == 4 ? 3 : 1
         let left = Array(UnsafeBufferPointer(start: channelData[0], count: framesRead))
-        let right: [Float]
-        if readFormat.channelCount >= 2 {
-            right = Array(UnsafeBufferPointer(start: channelData[1], count: framesRead))
-        } else {
-            right = left
-        }
+        let right: [Float]? = channels >= 2
+            ? Array(UnsafeBufferPointer(start: channelData[rightIndex], count: framesRead))
+            : nil
 
         return try loadRawImpulse(
             left: left,
             right: right,
-            sampleRate: fileFormat.sampleRate,
+            sampleRate: format.sampleRate,
             filePath: url.path,
             displayName: url.deletingPathExtension().lastPathComponent
         )
@@ -549,7 +512,7 @@ public final class ConvolutionEngine: @unchecked Sendable {
         sourceSampleRate = max(8_000, sampleRate)
         settings.impulseFilePath = filePath
         settings.impulseDisplayName = displayName
-        settings.sourceSampleRateHz = Int(sampleRate.rounded())
+        settings.sourceSampleRateHz = Int(clamped: sampleRate.rounded())
         settings.sourceChannelCount = right == nil ? 1 : 2
         settings.sourceFrameCount = left.count
         os_unfair_lock_unlock(&lock)
@@ -587,8 +550,8 @@ public final class ConvolutionEngine: @unchecked Sendable {
         targetSampleRate: Double,
         autoNormalize: Bool
     ) -> Float {
-        var resampledL = Self.resampleLinear(sourceLeft, from: sourceSampleRate, to: targetSampleRate)
-        var resampledR = Self.resampleLinear(sourceRight, from: sourceSampleRate, to: targetSampleRate)
+        var resampledL = Self.resample(sourceLeft, from: sourceSampleRate, to: targetSampleRate)
+        var resampledR = Self.resample(sourceRight, from: sourceSampleRate, to: targetSampleRate)
 
         if resampledL.count > Self.maxImpulseFrames {
             resampledL = Array(resampledL.prefix(Self.maxImpulseFrames))
@@ -604,32 +567,40 @@ public final class ConvolutionEngine: @unchecked Sendable {
             }
         }
 
-        // Auto-normalize using L2 energy norm (clamped so quiet/unit impulses aren't over-boosted)
+        // Auto-normalize on the impulse as supplied. Measuring the resampled copy would make the same file play at a
+        // different level for 44.1 and 96 kHz music.
         var normGain: Float = 1.0
         if autoNormalize {
             var energyL: Float = 0
             var energyR: Float = 0
-            vDSP_svesq(resampledL, 1, &energyL, vDSP_Length(resampledL.count))
-            vDSP_svesq(resampledR, 1, &energyR, vDSP_Length(resampledR.count))
+            vDSP_svesq(sourceLeft, 1, &energyL, vDSP_Length(sourceLeft.count))
+            vDSP_svesq(sourceRight, 1, &energyR, vDSP_Length(sourceRight.count))
             let maxL2 = sqrt(max(energyL, energyR))
             if maxL2 > 1.0001 {
                 normGain = 1.0 / maxL2
-                var g = normGain
-                vDSP_vsmul(resampledL, 1, &g, &resampledL, 1, vDSP_Length(resampledL.count))
-                vDSP_vsmul(resampledR, 1, &g, &resampledR, 1, vDSP_Length(resampledR.count))
+                for i in resampledL.indices {
+                    resampledL[i] *= normGain
+                    resampledR[i] *= normGain
+                }
             }
         }
 
-        let compiled = CompiledKernel(leftIR: resampledL, rightIR: resampledR, sampleRate: targetSampleRate)
+        let compiled = CompiledKernel(leftIR: resampledL, rightIR: resampledR, startsEngaged: false)
         os_unfair_lock_lock(&lock)
-        self.kernel = compiled
+        // Keep the old kernel alive past the unlock, so its buffers are never freed while the audio thread waits.
+        let previous = kernel
+        kernel = compiled
         updateActiveFlagLocked()
         os_unfair_lock_unlock(&lock)
+        withExtendedLifetime(previous) {}
         return normGain
     }
 
     private func updateActiveFlagLocked() {
         let active = !isProtectedBypassed && settings.isEffectivelyActive && kernel != nil
+        if !active, activeFlag.load(ordering: .acquiring), kernel != nil {
+            fadingOutFlag.store(true, ordering: .releasing)
+        }
         activeFlag.store(active, ordering: .releasing)
     }
 
@@ -639,70 +610,58 @@ public final class ConvolutionEngine: @unchecked Sendable {
         right: UnsafeMutablePointer<Float>,
         frameCount: Int
     ) {
-        guard frameCount > 0 else { return }
-        guard activeFlag.load(ordering: .acquiring) else { return }
+        guard frameCount > 0, isAudioThreadEngaged else { return }
         guard os_unfair_lock_trylock(&lock) else { return }
         defer { os_unfair_lock_unlock(&lock) }
 
-        guard !isProtectedBypassed,
-              settings.isEffectivelyActive,
-              let k = kernel else {
+        guard !isProtectedBypassed, let kernel else {
+            fadingOutFlag.store(false, ordering: .releasing)
             return
         }
 
-        let B = Self.blockSize
-        let wet = Float(min(1.0, max(0.0, settings.wetDryMix)))
-        let dry = 1.0 - wet
-        let outGain = powf(10.0, Float(settings.gainDb) / 20.0)
-
-        for i in 0..<frameCount {
-            let dryL = left[i]
-            let dryR = right[i]
-
-            k.inAccumLeft[k.inAccumCount] = dryL
-            k.inAccumRight[k.inAccumCount] = dryR
-            k.inAccumCount += 1
-
-            let wetL: Float
-            let wetR: Float
-            if k.hasPrimedBlock && k.outReadIndex < B {
-                wetL = k.outReadyLeft[k.outReadIndex] * outGain
-                wetR = k.outReadyRight[k.outReadIndex] * outGain
-                k.outReadIndex += 1
-            } else {
-                wetL = 0
-                wetR = 0
-            }
-
-            if k.inAccumCount == B {
-                k.processOneBlock()
-                k.inAccumCount = 0
-            }
-
-            left[i] = dry * dryL + wet * wetL
-            right[i] = dry * dryR + wet * wetR
+        let isStillProcessing = kernel.process(
+            left: left,
+            right: right,
+            frameCount: frameCount,
+            wet: Float(min(1.0, max(0.0, settings.wetDryMix))),
+            outputGain: powf(10.0, Float(settings.gainDb) / 20.0),
+            isEngaged: settings.isEffectivelyActive
+        )
+        if !isStillProcessing || settings.isEffectivelyActive {
+            fadingOutFlag.store(false, ordering: .releasing)
         }
     }
 
-    /// Linearly resamples an impulse response between sample rates (off-thread during IR load).
-    public static func resampleLinear(_ samples: [Float], from srcRate: Double, to dstRate: Double) -> [Float] {
-        guard !samples.isEmpty else { return [] }
-        guard abs(srcRate - dstRate) > 1.0 else { return samples }
-        let ratio = srcRate / max(1.0, dstRate)
-        let outCount = max(1, Int((Double(samples.count) / ratio).rounded()))
-        var out = [Float](repeating: 0, count: outCount)
-        let lastIdx = samples.count - 1
-        for i in 0..<outCount {
-            let srcPos = Double(i) * ratio
-            let idx = Int(srcPos)
-            if idx >= lastIdx {
-                out[i] = samples[lastIdx]
-            } else {
-                let frac = Float(srcPos - Double(idx))
-                out[i] = samples[idx] * (1.0 - frac) + samples[idx + 1] * frac
-            }
+    /// Converts an impulse response to the playback rate with the same mastering-grade converter used for music.
+    /// Runs off the audio thread, when a file is loaded or the output rate changes.
+    static func resample(_ samples: [Float], from sourceRate: Double, to targetRate: Double) -> [Float] {
+        guard !samples.isEmpty, abs(sourceRate - targetRate) > 1.0 else { return samples }
+        let outputCount = max(1, Int((Double(samples.count) * targetRate / sourceRate).rounded()))
+        guard let inputFormat = AVAudioFormat(standardFormatWithSampleRate: sourceRate, channels: 1),
+              let outputFormat = AVAudioFormat(standardFormatWithSampleRate: targetRate, channels: 1),
+              let converter = AVAudioConverter(from: inputFormat, to: outputFormat),
+              let input = AVAudioPCMBuffer(pcmFormat: inputFormat, frameCapacity: AVAudioFrameCount(samples.count)),
+              let output = AVAudioPCMBuffer(pcmFormat: outputFormat, frameCapacity: AVAudioFrameCount(outputCount)) else {
+            return samples
         }
-        return out
+        converter.sampleRateConverterQuality = AVAudioQuality.max.rawValue
+        converter.sampleRateConverterAlgorithm = AVSampleRateConverterAlgorithm_Mastering
+        input.frameLength = AVAudioFrameCount(samples.count)
+        input.floatChannelData![0].update(from: samples, count: samples.count)
+
+        var isConsumed = false
+        var error: NSError?
+        converter.convert(to: output, error: &error) { _, status in
+            if isConsumed {
+                status.pointee = .endOfStream
+                return nil
+            }
+            isConsumed = true
+            status.pointee = .haveData
+            return input
+        }
+        guard error == nil, output.frameLength > 0 else { return samples }
+        return Array(UnsafeBufferPointer(start: output.floatChannelData![0], count: Int(output.frameLength)))
     }
 
     /// Computes normalized peak magnitude buckets (`0...1`) for plotting an impulse response in SwiftUI.

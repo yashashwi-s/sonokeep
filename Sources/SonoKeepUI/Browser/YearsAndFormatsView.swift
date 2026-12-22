@@ -491,10 +491,12 @@ public struct FormatsAndHiResView: View {
 
         nonisolated static func bucket(for track: Track) -> BitDepthBucket? {
             if track.format.isDSD || track.bitDepth == 1 { return .bit1 }
-            if track.bitDepth == 16 { return .bit16 }
-            if track.bitDepth == 24 { return .bit24 }
-            if track.bitDepth >= 32 { return .bit32 }
-            return nil
+            switch track.storedBitDepth ?? 0 {
+            case 16: return .bit16
+            case 24: return .bit24
+            case 32...: return .bit32
+            default: return nil
+            }
         }
     }
 

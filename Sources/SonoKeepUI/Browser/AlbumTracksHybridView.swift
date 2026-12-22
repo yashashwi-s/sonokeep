@@ -138,7 +138,7 @@ private struct HybridAlbum: View {
             let source = state.virtualizedActiveSourceID
             let search = SearchQueryParser.parse(state.searchQuery)
             let tags = state.virtualTags
-            let names = Dictionary(uniqueKeysWithValues: state.sources.map { ($0.id, $0.name) })
+            let names = Dictionary(state.sources.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
             let filtered = tracks.filter { track in
                 guard source == nil || track.sourceID == source else { return false }
                 if !state.shouldUseSQLiteAlbumSummaries { return true }

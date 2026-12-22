@@ -140,9 +140,9 @@ final class WaveILoudnessTests: XCTestCase {
         XCTAssertEqual(bass.contralateralDB, -8.56, accuracy: 0.06)
         XCTAssertEqual(bass.ildDB, 4.50, accuracy: 0.08)
 
-        // Exact digital 1-pole CrossfeedDSP response at 10 kHz @ 48 kHz is ~-0.16 dB (approaching 0 dB asymptotically)
+        // Above the crossover the direct sound settles just under 2 dB down. That keeps a centred voice even in tone.
         let treblePoint = curve.min(by: { abs($0.frequencyHz - 10_000) < abs($1.frequencyHz - 10_000) })!
-        XCTAssertEqual(treblePoint.ipsilateralDB, -0.16, accuracy: 0.05)
+        XCTAssertEqual(treblePoint.ipsilateralDB, -1.95, accuracy: 0.02)
         XCTAssertGreaterThan(treblePoint.ildDB, 20.0)
         XCTAssertEqual(treblePoint.ildDB, treblePoint.ipsilateralDB - treblePoint.contralateralDB, accuracy: 1e-9)
 

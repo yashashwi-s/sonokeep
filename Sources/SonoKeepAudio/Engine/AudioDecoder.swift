@@ -63,7 +63,7 @@ public protocol PCMStreamDecoder: AnyObject, Sendable {
 
 public extension PCMStreamDecoder {
     func seek(toSeconds seconds: Double) throws {
-        let frame = Int64((max(0.0, seconds) * format.sampleRate).rounded())
+        let frame = Int64(clamped: (max(0.0, seconds) * format.sampleRate).rounded())
         try seek(toFrame: frame)
     }
 }
@@ -82,6 +82,7 @@ public final class ExtAudioFileDecoder: PCMStreamDecoder, @unchecked Sendable {
     private let fileFormatID: AudioFormatID
     private let fileTypeHint: AudioFileTypeID
     private let framesPerPacket: Int64
+    private let channelOrder: [Int]?
     private let cueStartFrame: Int64
     private let cueEndFrame: Int64?
     private var absoluteFrame: Int64
@@ -147,11 +148,11 @@ public final class ExtAudioFileDecoder: PCMStreamDecoder, @unchecked Sendable {
                 throw SonoKeepError.audioEngineError("Unable to configure PCM audio format for \(url.lastPathComponent).")
             }
 
-            let startFrame = max(0, Int64(((startSeconds ?? 0.0) * sampleRate).rounded()))
+            let startFrame = max(0, Int64(clamped: ((startSeconds ?? 0.0) * sampleRate).rounded()))
             let clampedStart = fileLengthFrames > 0 ? min(startFrame, fileLengthFrames) : startFrame
             let endFrame: Int64?
             if let endSec = endSeconds {
-                let rawEnd = Int64((endSec * sampleRate).rounded())
+                let rawEnd = Int64(clamped: (endSec * sampleRate).rounded())
                 let bounded = fileLengthFrames > 0 ? min(rawEnd, fileLengthFrames) : rawEnd
                 endFrame = max(clampedStart, bounded)
             } else {
@@ -178,6 +179,7 @@ public final class ExtAudioFileDecoder: PCMStreamDecoder, @unchecked Sendable {
             self.fileFormatID = fileASBD.mFormatID
             self.fileTypeHint = usedHint
             self.framesPerPacket = max(Int64(fileASBD.mFramesPerPacket), 1024)
+            self.channelOrder = SurroundChannelOrder.toStandard(for: ext, channels: channels)
             self.cueStartFrame = clampedStart
             self.cueEndFrame = endFrame
             self.absoluteFrame = clampedStart
@@ -275,6 +277,7 @@ public final class ExtAudioFileDecoder: PCMStreamDecoder, @unchecked Sendable {
 
         let readCount = Int(ioFrames)
         Self.sanitizeNonFiniteSamples(interleavedBuffer, sampleCount: readCount * channels)
+        if let channelOrder { SurroundChannelOrder.apply(channelOrder, to: interleavedBuffer, frames: readCount) }
         absoluteFrame += Int64(readCount)
         totalDecodedFrames += Int64(readCount)
         if let end = cueEndFrame, absoluteFrame >= end {
@@ -326,6 +329,9 @@ public final class ExtAudioFileDecoder: PCMStreamDecoder, @unchecked Sendable {
                     if readStatus == noErr && probeIOFrames > 0 {
                         let recovered = Int(probeIOFrames)
                         Self.sanitizeNonFiniteSamples(interleavedBuffer, sampleCount: recovered * channels)
+                        if let channelOrder {
+                            SurroundChannelOrder.apply(channelOrder, to: interleavedBuffer, frames: recovered)
+                        }
                         absoluteFrame = probeFrame + Int64(recovered)
                         totalDecodedFrames += Int64(recovered)
                         _recoveredCorruptSpanCount += 1
@@ -393,8 +399,8 @@ public final class ExtAudioFileDecoder: PCMStreamDecoder, @unchecked Sendable {
         defer { lock.unlock() }
 
         guard let ext = extFile else { return }
-        let targetRel = max(0, min(frame, format.totalFrames > 0 ? format.totalFrames : frame))
-        let targetAbs = cueStartFrame + targetRel
+        // Measured from the end of this song, so a song of unknown length cannot push the sum past the limit.
+        let targetAbs = cueStartFrame + max(0, min(frame, (cueEndFrame ?? .max) - cueStartFrame))
 
         let status = ExtAudioFileSeek(ext, targetAbs)
         guard status == noErr else {
@@ -601,10 +607,10 @@ public final class DSDStreamDecoder: PCMStreamDecoder, @unchecked Sendable {
         let decoder = try DSDDecoder(url: url, outputMode: mode)
 
         let outRate = Double(decoder.outputSampleRate)
-        let startFrame = max(0, min(decoder.totalOutputFrames, Int64(((startSeconds ?? 0.0) * outRate).rounded())))
+        let startFrame = max(0, min(decoder.totalOutputFrames, Int64(clamped: ((startSeconds ?? 0.0) * outRate).rounded())))
         let endFrame: Int64
         if let endSec = endSeconds {
-            endFrame = max(startFrame, min(decoder.totalOutputFrames, Int64((endSec * outRate).rounded())))
+            endFrame = max(startFrame, min(decoder.totalOutputFrames, Int64(clamped: (endSec * outRate).rounded())))
         } else {
             endFrame = decoder.totalOutputFrames
         }
@@ -835,7 +841,7 @@ public final class FFmpegPipeDecoder: PCMStreamDecoder, @unchecked Sendable {
             sampleRate: sampleRate,
             channels: channels,
             bitDepth: bitDepth,
-            totalFrames: Int64((effectiveDuration * sampleRate).rounded()),
+            totalFrames: Int64(clamped: (effectiveDuration * sampleRate).rounded()),
             codecName: codecName,
             decoderName: "FFmpeg PCM Pipe"
         )
@@ -882,7 +888,7 @@ public final class FFmpegPipeDecoder: PCMStreamDecoder, @unchecked Sendable {
 
         while collected.count < targetBytes {
             let remaining = targetBytes - collected.count
-            let chunk = try handle.read(upToCount: remaining) ?? Data()
+            let chunk = try handle.readChunk(upToCount: remaining)
             if chunk.isEmpty {
                 reachedEOF = true
                 try checkUnexpectedExitStatusLocked()
@@ -958,7 +964,7 @@ public final class FFmpegPipeDecoder: PCMStreamDecoder, @unchecked Sendable {
             "-dn",
             "-f", "f32le",
             "-acodec", "pcm_f32le",
-            "-ar", "\(Int(format.sampleRate.rounded()))",
+            "-ar", "\(Int(clamped: format.sampleRate.rounded()))",
             "-ac", "\(format.channels)",
             "pipe:1"
         ]
@@ -1155,6 +1161,40 @@ public enum AudioDecoderFactory {
         hintCodecName: String? = nil,
         preferDoP: Bool = false,
         decimationFactor: DSDDecimationFactor = .factor16
+    ) throws -> any PCMStreamDecoder {
+        let decoder = try openDecoder(
+            url: url,
+            startSeconds: startSeconds,
+            endSeconds: endSeconds,
+            hintSampleRate: hintSampleRate,
+            hintChannels: hintChannels,
+            hintBitDepth: hintBitDepth,
+            hintDurationSeconds: hintDurationSeconds,
+            hintCodecName: hintCodecName,
+            preferDoP: preferDoP,
+            decimationFactor: decimationFactor
+        )
+        // A damaged header can claim 65,535 channels or a rate of 4 GHz. Everything after this point sizes its
+        // buffers from these two numbers. The highest real rate is DSD1024 converted at 8:1.
+        let opened = decoder.format
+        guard (1_000...6_200_000).contains(opened.sampleRate), (1...32).contains(opened.channels) else {
+            decoder.close()
+            throw SonoKeepError.corruptFile("Invalid audio format in \(url.lastPathComponent)")
+        }
+        return decoder
+    }
+
+    private static func openDecoder(
+        url: URL,
+        startSeconds: Double?,
+        endSeconds: Double?,
+        hintSampleRate: Int?,
+        hintChannels: Int?,
+        hintBitDepth: Int?,
+        hintDurationSeconds: Double?,
+        hintCodecName: String?,
+        preferDoP: Bool,
+        decimationFactor: DSDDecimationFactor
     ) throws -> any PCMStreamDecoder {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw SonoKeepError.fileNotFound(url.path)

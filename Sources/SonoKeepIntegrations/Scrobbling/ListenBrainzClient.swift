@@ -84,7 +84,7 @@ public actor ListenBrainzClient {
                             mediaPlayer: "SonoKeep",
                             submissionClient: "SonoKeep",
                             submissionClientVersion: SonoKeepIntegrationsModule.version,
-                            durationMs: track.effectiveDurationSeconds > 0 ? Int((track.effectiveDurationSeconds * 1000).rounded()) : nil,
+                            durationMs: track.effectiveDurationSeconds > 0 ? Int(clamped: (track.effectiveDurationSeconds * 1000).rounded()) : nil,
                             recordingMBID: track.musicBrainzRecordingID,
                             releaseMBID: track.musicBrainzReleaseID,
                             artistMBIDs: track.musicBrainzArtistID.map { [$0] }
@@ -152,7 +152,7 @@ public actor ListenBrainzClient {
                     mediaPlayer: "SonoKeep",
                     submissionClient: "SonoKeep",
                     submissionClientVersion: SonoKeepIntegrationsModule.version,
-                    durationMs: item.durationSeconds > 0 ? Int((item.durationSeconds * 1000).rounded()) : nil,
+                    durationMs: item.durationSeconds > 0 ? Int(clamped: (item.durationSeconds * 1000).rounded()) : nil,
                     recordingMBID: item.musicBrainzRecordingID,
                     releaseMBID: nil,
                     artistMBIDs: nil

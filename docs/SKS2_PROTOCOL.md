@@ -88,7 +88,7 @@ Production sync sessions currently default to the multi-stream TLS 1.2 PSK TCP p
 The host opens a single-use pairing session with:
 - `code`: 6 cryptographically random ASCII digits (`000000` through `999999`)
 - `ttlSeconds`: `180` seconds (`SyncPairingManager.defaultTTLSeconds`)
-- `maxAttempts`: `5` failed proof attempts (`SyncPairingManager.maxAttempts`), after which the session locks out permanently
+- `maxAttempts`: `5` failed proof attempts (`SyncPairingManager.maxAttempts`), after which the session locks out permanently. A pairing connection whose TLS handshake fails counts as an attempt, because a wrong code derives the wrong pairing PSK and never gets as far as `pairInit`
 - `isConsumed`: flipped to `true` immediately on the first valid `pairInit`, invalidating the code and closing the pairing listener
 
 ### 4.1 Ephemeral Pairing PSK Derivation
@@ -330,6 +330,8 @@ Request (`0x20`):
 - `afterSeq == 0`: initial full scoped snapshot. Server returns all scoped `tracks` (with `contentSHA256` and deduplicated `artworkHash` populated), scoped `manualPlaylists`, scoped `smartPlaylists`, plus `change_log` entries and `latestSeq`.
 - `afterSeq > 0`: incremental delta query returning only `change_log` entries with `seq > afterSeq` (up to `limit`) and the corresponding updated `tracks`, `manualPlaylists`, and `smartPlaylists` in scope.
 - Clients page until `hasMore == false`, advancing `afterSeq` to the highest `entry.seq` received (or `latestSeq` once `hasMore == false`).
+- `limit` is clamped to `1...10000`. The server may return fewer entries than `limit`, with `hasMore: true`, to keep the response inside the 8 MiB frame.
+- `snapshotCursor` (optional string) asks for the full scoped snapshot in pages that fit the frame limit. Send `""` for the first page, then each response's `nextSnapshotCursor`, until it is `null` or omitted. The cursor is opaque. The first page also carries `entries` after `afterSeq`, the playlists, and `studioCustomisation`; later pages carry only `tracks` and `playlistSnapshots`. Clients should use it for the first sync and again whenever the scope changes, because the change log lists edits, not music that was already in the library.
 
 Response (`0x21`):
 ```json
@@ -350,6 +352,8 @@ Response (`0x21`):
   "tracks": [ "...Track objects..." ],
   "manualPlaylists": [ "...ManualPlaylist objects..." ],
   "smartPlaylists": [ "...SmartPlaylist objects..." ],
+  "playlistSnapshots": [ "...SyncPlaylistSnapshot objects (see 6.4)..." ],
+  "nextSnapshotCursor": null,
   "studioCustomisation": {
     "appearance": { "...StudioAppearancePreferences..." },
     "updatedAt": 1765341923000,
@@ -358,6 +362,7 @@ Response (`0x21`):
 }
 ```
 
+- `playlistSnapshots` is optional and holds the entry-level form (stable `entryID`s and tombstones) of the manual playlists being sent. Merge it instead of building entries from `manualPlaylists`, so removals and moves made on the host carry over.
 - `studioCustomisation` is optional (`null` or omitted on peers that do not advertise `"studio-sync"`). When present, peers merge it via deterministic Last-Write-Wins on `updatedAt` (millisecond precision, lexical `originDeviceID` tie-break). Free cosmetics apply immediately on all peers; Studio Pass cosmetics stay stored and dormant on unentitled peers.
 
 Valid `entityType` strings: `"track"`, `"manualPlaylist"`, `"smartPlaylist"`, `"artwork"`.
@@ -432,7 +437,7 @@ Request (`0x22`):
 }
 ```
 
-Optional metadata fields supported on each `SyncTrackTagEdit` item: `title`, `artists`, `album`, `albumArtists`, `genres`, `composers`, `year`, `trackNumber`, `trackTotal`, `discNumber`, `discTotal`, `comment`, `grouping`, `lyricsPlain`, `lyricsSyncedLRC`, `isCompilation`, `customFields` (`[String: [String]]`). Only fields named in `userEditedFields` are merged.
+Optional metadata fields supported on each `SyncTrackTagEdit` item: `title`, `artists`, `album`, `albumArtists`, `genres`, `composers`, `year`, `trackNumber`, `trackTotal`, `discNumber`, `discTotal`, `comment`, `grouping`, `lyricsPlain`, `lyricsSyncedLRC`, `isCompilation`, `customFields` (`[String: [String]]`), `work`, `movement`, `movementNumber`, `movementTotal`, `conductors`, `orchestra`. Only fields named in `userEditedFields` are merged.
 
 Ratings use the 0 to 100 scale (`0` = unrated, `20` = 1 star, `40` = 2 stars, `60` = 3 stars, `80` = 4 stars, `100` = 5 stars).
 

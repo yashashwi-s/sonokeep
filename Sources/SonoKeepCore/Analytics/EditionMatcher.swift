@@ -274,7 +274,7 @@ public enum EditionMatcher {
             }
         }
 
-        let orderIndexA = Dictionary(uniqueKeysWithValues: orderedA.enumerated().map { ($1.id, $0) })
+        let orderIndexA = Dictionary(orderedA.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
         rows.sort { (orderIndexA[$0.trackA] ?? Int.max) < (orderIndexA[$1.trackA] ?? Int.max) }
         return AlbumEditionPairing(
             rows: rows,

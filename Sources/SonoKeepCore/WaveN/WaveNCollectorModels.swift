@@ -169,13 +169,16 @@ public enum MarginaliaExporter: Sendable {
 
 /// Outcome recorded for an archival integrity check of a track on disk.
 public enum VaultVerificationStatus: String, Codable, CaseIterable, Sendable, Hashable {
+    /// The file decodes without errors and its audio matches the last good check, if there was one.
     case verified
+    /// The file does not decode cleanly, or its audio is not the audio recorded at the last good check.
     case mismatch
     case missing
     case unverified
 }
 
-/// Immutable audit row stored in `vault_integrity_ledger` tracking FLAC MD5, file SHA-256, and decoded PCM SHA-256.
+/// Immutable audit row stored in `vault_integrity_ledger` tracking file SHA-256 and decoded PCM SHA-256.
+/// `flacMD5Valid` stays nil in new rows: no check compares the FLAC MD5 yet.
 public struct VaultLedgerEntry: Codable, Sendable, Hashable, Identifiable {
     public var id: UUID
     public var trackID: UUID

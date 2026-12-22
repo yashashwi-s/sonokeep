@@ -293,7 +293,7 @@ public struct StatusBarView: View {
 
     private func formatDuration(_ seconds: Double) -> String? {
         guard seconds > 0 else { return nil }
-        let total = Int(seconds.rounded())
+        let total = Int(clamped: seconds.rounded())
         if total < 60 { return "<1 min" }
         let days = total / 86_400
         let hours = (total % 86_400) / 3600

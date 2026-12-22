@@ -1,0 +1,546 @@
+import XCTest
+@testable import SonoKeepCore
+@testable import SonoKeepMetadata
+@testable import SonoKeepUI
+
+/// Scans, imports, moves and undo must never lose or duplicate library data, or touch more than they were asked to.
+@MainActor
+final class DataSafetyRegressionTests: XCTestCase {
+
+    private var tempDir: URL!
+    private var musicDir: URL!
+    private var state: AppState!
+    private var source: LibrarySource!
+
+    override func setUp() async throws {
+        tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SonoKeepDataSafety-\(UUID().uuidString)", isDirectory: true)
+        musicDir = tempDir.appendingPathComponent("Music", isDirectory: true)
+        try FileManager.default.createDirectory(at: musicDir, withIntermediateDirectories: true)
+        let appData = tempDir.appendingPathComponent("AppData", isDirectory: true)
+        try FileManager.default.createDirectory(at: appData, withIntermediateDirectories: true)
+        state = AppState(
+            appDataDirectory: appData,
+            inMemory: false,
+            launchOverrides: LaunchOverrides(suppressOnboarding: true)
+        )
+        await state.bootstrap()
+        source = LibrarySource(name: "Music", rootPath: musicDir.path, watchEnabled: false)
+        try await state.database.upsertSource(source)
+        state.sources = [source]
+    }
+
+    override func tearDown() async throws {
+        await state?.database.close()
+        state = nil
+        if let tempDir { try? FileManager.default.removeItem(at: tempDir) }
+    }
+
+    // MARK: - Undo
+
+    func testUndoTakesBackOnlyWhatTheEditChanged() async throws {
+        let url = try writeSong("song.wav", title: "Original", artist: "Artist")
+        await state.scanSource(source)
+        let track = try await onlyRow()
+
+        try await commit(track, "Edit Title") { $0.title = "Edited" }
+        try await commit(track, "Edit Artist") { $0.artists = ["Another Artist"] }
+        await state.setTrackRating(trackID: track.id, rating: 80)
+        try await state.database.recordPlay(trackID: track.id)
+        await state.reloadTracksFromDatabase()
+
+        // The file is renamed in Finder after the edit.
+        let renamed = musicDir.appendingPathComponent("renamed.wav")
+        try FileManager.default.moveItem(at: url, to: renamed)
+        await state.handleFileWatchEvent(.renamed(from: url, to: renamed, sourceID: source.id))
+
+        let edit = try XCTUnwrap(state.tagTransactions.first { $0.operationName == "Edit Title" })
+        let restored = await state.restoreTagTransaction(edit)
+        XCTAssertTrue(restored)
+
+        let row = try await onlyRow()
+        XCTAssertEqual(row.title, "Original")
+        XCTAssertEqual(row.artists, ["Another Artist"])
+        XCTAssertEqual(row.rating, 80)
+        XCTAssertEqual(row.playCount, 1)
+        XCTAssertEqual(URL(fileURLWithPath: row.filePath).lastPathComponent, "renamed.wav")
+    }
+
+    func testRedoKeepsPlaysSinceTheEdit() async throws {
+        let undoManager = UndoManager()
+        state.undoManager = undoManager
+        try writeSong("song.wav", title: "Original")
+        await state.scanSource(source)
+        let track = try await onlyRow()
+
+        try await commit(track, "Edit Title") { $0.title = "Edited" }
+        undoManager.undo()
+        await waitForTitle("Original", of: track.id)
+        try await state.database.recordPlay(trackID: track.id)
+        await state.reloadTracksFromDatabase()
+        undoManager.redo()
+        await waitForTitle("Edited", of: track.id)
+
+        let row = try await onlyRow()
+        XCTAssertEqual(row.title, "Edited")
+        XCTAssertEqual(row.playCount, 1)
+    }
+
+    func testEditWritesOnlyTheChangedFieldToTheFile() async throws {
+        let url = try writeSong("song.wav", title: "Original", artist: "Artist", lyrics: "Words")
+        await state.scanSource(source)
+        state.preferences.tagWritePolicy = .canWriteTags
+        await state.reloadTracksFromDatabase()
+        let row = try XCTUnwrap(state.allTracks.first)
+
+        // Another app changes the artist; SonoKeep has not rescanned yet.
+        try writeSong("song.wav", title: "Original", artist: "Artist From Another App", lyrics: "Words")
+        try await commit(row, "Edit Title") { $0.title = "Edited" }
+
+        let file = try MetadataIO.readTrack(at: url).track
+        XCTAssertEqual(file.title, "Edited")
+        XCTAssertEqual(file.artists, ["Artist From Another App"])
+        XCTAssertEqual(file.lyricsPlain, "Words")
+    }
+
+    // MARK: - Large library
+
+    func testCoverCanBeSetWhileRowsStayInTheDatabase() async throws {
+        try writeSong("1.wav", title: "One")
+        try writeSong("2.wav", title: "Two")
+        await state.scanSource(source)
+        try await enterLargeLibraryMode()
+
+        let cover = try TestFixtures.makeSolidPNG(width: 32, height: 32, r: 200, g: 40, b: 40)
+        let info = try XCTUnwrap(ArtworkManager.inspectImage(cover))
+        let candidate = CoverMatchCandidate(
+            id: "cover",
+            source: .localFile,
+            albumTitle: "Album",
+            artistName: "Artist",
+            width: info.width,
+            height: info.height,
+            mimeType: info.mimeType,
+            imageData: cover,
+            sha256: info.sha256
+        )
+        let transaction = await state.applyCoverCandidate(
+            candidate,
+            scope: .album(album: "Album", albumArtist: "Artist"),
+            embedIntoFiles: false
+        )
+        XCTAssertNotNil(transaction)
+        let rows = try await allRows()
+        XCTAssertEqual(rows.map(\.artworkHash), [info.sha256, info.sha256])
+    }
+
+    func testImportMatchesExistingTracksWhileRowsStayInTheDatabase() async throws {
+        let first = try writeSong("1.wav", title: "One")
+        try writeSong("2.wav", title: "Two")
+        await state.scanSource(source)
+        try await enterLargeLibraryMode()
+
+        let existing = try await ImportWizardSheet.tracksToMatch(in: state)
+        let result = ImportWizardEngine.mergeNonAppleMusicImport(
+            incomingTracks: [Track(filePath: first.path, title: "One", playCount: 9)],
+            incomingManualPlaylists: [],
+            existingTracks: existing,
+            existingManualPlaylists: [],
+            options: AppleMusicIncrementalOptions()
+        )
+        XCTAssertTrue(result.addedTracks.isEmpty, "A file already in the library must not be added again")
+    }
+
+    func testSmartPlaylistFindsTracksWhileRowsStayInTheDatabase() async throws {
+        try writeSong("1.wav", title: "One")
+        try writeSong("2.wav", title: "Two")
+        await state.scanSource(source)
+        try await enterLargeLibraryMode()
+
+        let rule = SmartRulePredicate(field: .title, op: .equals, value: "Two")
+        let playlist = SmartPlaylist(name: "Rule", rootGroup: SmartRuleGroup(children: [.predicate(rule)]))
+        let tracks = await state.smartPlaylistTracks(playlist)
+        XCTAssertEqual(tracks.map(\.title), ["Two"])
+    }
+
+    // MARK: - Scans
+
+    func testFolderMovedWhileTheAppWasClosedKeepsItsTracks() async throws {
+        try writeSong("song.wav", title: "Song")
+        guard let bookmark = try? musicDir.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil) else {
+            throw XCTSkip("Bookmarks are not available here")
+        }
+        source.bookmarkData = bookmark
+        try await state.database.upsertSource(source)
+        state.sources = [source]
+        await state.scanSource(source)
+        let track = try await onlyRow()
+        await state.setTrackRating(trackID: track.id, rating: 60)
+
+        let moved = tempDir.appendingPathComponent("Music Moved", isDirectory: true)
+        try FileManager.default.moveItem(at: musicDir, to: moved)
+        let didMove = await state.resolveSecurityScopedBookmarksForSources()
+        XCTAssertTrue(didMove)
+
+        var row = try await onlyRow()
+        XCTAssertEqual(row.id, track.id)
+        XCTAssertTrue(row.filePath.hasSuffix("/Music Moved/song.wav"), row.filePath)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: row.filePath))
+
+        await state.scanSource(try XCTUnwrap(state.sources.first))
+        row = try await onlyRow()
+        XCTAssertEqual(row.id, track.id)
+        XCTAssertEqual(row.rating, 60)
+        XCTAssertFalse(row.isOffline)
+    }
+
+    func testClearedRatingDoesNotComeBackFromTheFile() async throws {
+        let url = try writeSong("song.wav", title: "Song", rating: 80)
+        await state.scanSource(source)
+        let track = try await onlyRow()
+        XCTAssertEqual(track.rating, 80)
+
+        await state.setTrackRating(trackID: track.id, rating: 0)
+        try TestFixtures.bumpModificationDate(at: url, bySeconds: 30)
+        await state.scanSource(source)
+
+        let row = try await onlyRow()
+        XCTAssertEqual(row.rating, 0)
+    }
+
+    func testTwoScansOfOneFolderAddEachFileOnce() async throws {
+        for number in 1...30 { try writeSong("\(number).wav", title: "Song \(number)") }
+        let state = try XCTUnwrap(self.state)
+        let source = try XCTUnwrap(self.source)
+        async let first: Void = state.scanSource(source)
+        async let second: Void = state.scanSource(source)
+        _ = await (first, second)
+
+        let rows = try await allRows()
+        XCTAssertEqual(rows.count, 30)
+        XCTAssertEqual(Set(rows.map(\.filePath)).count, 30)
+        XCTAssertFalse(state.isScanning)
+    }
+
+    func testRenameThatOnlyChangesLetterCaseKeepsTheRow() async throws {
+        let url = try writeSong("song.wav", title: "Song")
+        await state.scanSource(source)
+        let track = try await onlyRow()
+        await state.setTrackRating(trackID: track.id, rating: 100)
+
+        let renamed = musicDir.appendingPathComponent("Song.wav")
+        XCTAssertEqual(rename(url.path, renamed.path), 0)
+        try TestFixtures.bumpModificationDate(at: renamed, bySeconds: 30)
+        await state.scanSource(source)
+
+        let row = try await onlyRow()
+        XCTAssertEqual(row.id, track.id)
+        XCTAssertEqual(row.rating, 100)
+        XCTAssertEqual(URL(fileURLWithPath: row.filePath).lastPathComponent, "Song.wav")
+    }
+
+    // MARK: - CUE sheets
+
+    func testSheetAddedBesideAnImportedAlbumReplacesTheWholeFileRow() async throws {
+        try await checkSheetReplacesWholeFileRow { [self] _ in await state.scanSource(source) }
+    }
+
+    func testSheetFoundByTheFolderWatcherReplacesTheWholeFileRow() async throws {
+        try await checkSheetReplacesWholeFileRow { [self] sheet in
+            await state.handleFileWatchEvent(.added(url: sheet, sourceID: source.id))
+        }
+    }
+
+    private func checkSheetReplacesWholeFileRow(_ findSheet: (URL) async -> Void) async throws {
+        try writeSong("Image.wav", title: "Whole Album", seconds: 4)
+        await state.scanSource(source)
+        let whole = try await onlyRow()
+        await state.setTrackRating(trackID: whole.id, rating: 80)
+        let playlist = ManualPlaylist(name: "Mix", trackIDs: [whole.id])
+        try await state.database.upsertManualPlaylist(playlist)
+
+        let sheet = try writeSheet("Image.cue", files: [("Image.wav", ["One", "Two"])])
+        await findSheet(sheet)
+
+        let rows = try await allRows()
+        XCTAssertEqual(rows.compactMap(\.cueTrackNumber).sorted(), [1, 2])
+        XCTAssertEqual(rows.count, 2, "The whole-album row must not stay beside its tracks")
+        let first = try XCTUnwrap(rows.first { $0.cueTrackNumber == 1 })
+        XCTAssertEqual(first.rating, 80)
+        let stored = try await state.database.fetchManualPlaylist(id: playlist.id)
+        XCTAssertEqual(stored?.trackIDs, [first.id])
+    }
+
+    func testSheetWithAMissingFileDoesNotHideTheOthers() async throws {
+        try writeSong("1.wav", title: "", artist: "", album: "")
+        try writeSheet("Album.cue", files: [("1.wav", ["One"]), ("missing.wav", ["Two"])])
+        await state.scanSource(source)
+
+        let row = try await onlyRow()
+        XCTAssertEqual(URL(fileURLWithPath: row.filePath).lastPathComponent, "1.wav")
+        XCTAssertNil(row.cueSheetPath)
+    }
+
+    func testSheetBesideSeparateTrackFilesLeavesThemNormalTracks() async throws {
+        try writeSong("1.wav", title: "File One", artist: "File Artist")
+        try writeSong("2.wav", title: "File Two", artist: "File Artist")
+        try writeSheet("Album.cue", files: [("1.wav", ["Sheet One"]), ("2.wav", ["Sheet Two"])])
+        await state.scanSource(source)
+
+        let rows = try await allRows()
+        XCTAssertEqual(rows.map(\.title), ["File One", "File Two"])
+        XCTAssertTrue(rows.allSatisfy { $0.cueSheetPath == nil && $0.artists == ["File Artist"] })
+    }
+
+    // MARK: - File moves
+
+    func testOrganizingDuringAScanCanBeUndone() async throws {
+        let url = try writeSong("loose.wav", title: "Song", artist: "Artist", album: "Album")
+        let bytes = try Data(contentsOf: url)
+        source.managementMode = .managed
+        source.managedPattern = "%albumartist%/%album%/%title%"
+        try await state.database.upsertSource(source)
+        state.sources = [source]
+        state.preferences.tagWritePolicy = .canWriteTags
+        await state.scanSource(source)
+
+        let moved = musicDir.appendingPathComponent("Artist/Album/Song.wav")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: moved.path))
+        let transaction = try XCTUnwrap(state.tagTransactions.first { !$0.fileMoves.isEmpty })
+        let restored = await state.restoreTagTransaction(transaction)
+        XCTAssertTrue(restored)
+
+        XCTAssertEqual(try Data(contentsOf: url), bytes)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: moved.path))
+        let row = try await onlyRow()
+        XCTAssertEqual(URL(fileURLWithPath: row.filePath).lastPathComponent, "loose.wav")
+    }
+
+    func testMovingAnAlbumImageMovesAllItsTracksAndUndoBringsThemBack() async throws {
+        let audio = try writeSong("Image.wav", title: "Whole Album", seconds: 4)
+        try writeSheet("Image.cue", files: [("Image.wav", ["One", "Two"])])
+        await state.scanSource(source)
+        state.preferences.tagWritePolicy = .canWriteTags
+        let before = try await allRows()
+        XCTAssertEqual(before.count, 2)
+        let bytes = try Data(contentsOf: audio)
+
+        // Only the first track was selected.
+        let destination = musicDir.appendingPathComponent("Artist/Album/Image.wav")
+        let move = FileMoveRecord(trackID: before[0].id, sourcePath: before[0].filePath, destinationPath: destination.path)
+        let count = try await state.executeFileOrganization(moves: [move], removeEmptySourceDirs: false)
+        XCTAssertEqual(count, 2, "The audio file and its sheet")
+        var rows = try await allRows()
+        XCTAssertEqual(rows.map(\.filePath), [destination.path, destination.path])
+        XCTAssertTrue(rows.allSatisfy { $0.cueSheetPath?.hasSuffix("/Artist/Album/Image.cue") == true })
+
+        let transaction = try XCTUnwrap(state.tagTransactions.first { !$0.fileMoves.isEmpty })
+        let restored = await state.restoreTagTransaction(transaction)
+        XCTAssertTrue(restored)
+        rows = try await allRows()
+        XCTAssertEqual(rows.map(\.filePath), before.map(\.filePath))
+        XCTAssertEqual(rows.map(\.cueSheetPath), before.map(\.cueSheetPath))
+        XCTAssertEqual(try Data(contentsOf: audio), bytes)
+    }
+
+    func testNothingMovesWhenATrackIsNoLongerInTheLibrary() async throws {
+        let url = try writeSong("song.wav", title: "Song")
+        state.preferences.tagWritePolicy = .canWriteTags
+        let destination = musicDir.appendingPathComponent("Elsewhere/song.wav")
+        let move = FileMoveRecord(trackID: UUID(), sourcePath: url.path, destinationPath: destination.path)
+        do {
+            _ = try await state.executeFileOrganization(moves: [move], removeEmptySourceDirs: false)
+            XCTFail("A move without a library row must be refused")
+        } catch {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+        }
+    }
+
+    // MARK: - Duplicates and permanent gain
+
+    func testTrashPlanNeverTakesAFileThatHoldsOtherTracks() async throws {
+        let image = try writeSong("Image.wav", title: "Whole Album", seconds: 4)
+        try writeSheet("Image.cue", files: [("Image.wav", ["One", "Two"])])
+        await state.scanSource(source)
+        let cueRows = try await allRows()
+        let copy = try writeSong("Copies/One.wav", title: "One")
+        let secondCopy = try writeSong("Copies/One 2.wav", title: "One")
+        let kept = Track(filePath: copy.path, title: "One")
+        let duplicate = Track(filePath: secondCopy.path, title: "One")
+        try await state.database.upsertTracks([kept, duplicate])
+
+        let plan = await DuplicateTrashPlan.make(kept: [kept], duplicates: [cueRows[0], duplicate], database: state.database)
+
+        XCTAssertEqual(plan.fileURLs.map(\.path), [secondCopy.path])
+        XCTAssertEqual(plan.removedTracks.map(\.id), [duplicate.id])
+        XCTAssertEqual(plan.leftInPlace.map(\.id), [cueRows[0].id])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: image.path))
+    }
+
+    func testUndoOfTrashPutsPlaylistEntriesBackInPlace() {
+        let ids = (0..<4).map { _ in UUID() }
+        let added = UUID()
+        XCTAssertEqual(
+            DuplicateUndoSessionStore.restoringEntries([ids[1]], of: ids, into: [ids[0], ids[2], ids[3]]),
+            ids
+        )
+        // Changes made to the playlist since then stay.
+        XCTAssertEqual(
+            DuplicateUndoSessionStore.restoringEntries([ids[1]], of: ids, into: [ids[0], ids[3], added]),
+            [ids[0], ids[1], ids[3], added]
+        )
+    }
+
+    func testPermanentGainTouchesEachFileOnceAndNeverAnAlbumImage() {
+        let song = Track(filePath: "/music/song.flac", title: "Song")
+        let sameFile = Track(filePath: "/music/song.flac", title: "Song Again")
+        let cueTracks = (1...12).map {
+            Track(filePath: "/music/image.flac", cueSheetPath: "/music/image.cue", cueTrackNumber: $0, title: "Part \($0)")
+        }
+        XCTAssertEqual(TagWorkbenchView.permanentGainTargets(in: cueTracks + [song, sameFile]).map(\.id), [song.id])
+    }
+
+    func testRatingASongDuringADynamicRangeScanKeepsTheRating() async throws {
+        for index in 1...4 { try writeSong("\(index).wav", title: "Song \(index)", seconds: 12, bursts: true) }
+        await state.scanSource(source)
+        await state.reloadTracksFromDatabase()
+        let first = try XCTUnwrap(state.allTracks.first)
+
+        state.measureMissingMasteringAtlasTracks()
+        let deadline = Date().addingTimeInterval(60)
+        while (state.masteringAtlasMeasureProgress?.completed ?? 0) < 1, state.isMeasuringMasteringAtlas, Date() < deadline {
+            try await Task.sleep(nanoseconds: 2_000_000)
+        }
+        // The first song is measured but not saved yet.
+        XCTAssertTrue(state.isMeasuringMasteringAtlas)
+        await state.setTrackRating(trackID: first.id, rating: 80)
+        try await state.database.recordPlay(trackID: first.id)
+        while state.isMeasuringMasteringAtlas, Date() < deadline {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+
+        let rows = try await state.database.fetchAllTracks()
+        XCTAssertEqual(rows.compactMap(\.dynamicRangeDR).count, 4)
+        let row = try XCTUnwrap(rows.first { $0.id == first.id })
+        XCTAssertEqual(row.rating, 80)
+        XCTAssertEqual(row.playCount, 1)
+        XCTAssertEqual(state.tracksByID[first.id]?.rating, 80)
+        XCTAssertEqual(state.tracksByID[first.id]?.dynamicRangeDR, row.dynamicRangeDR)
+    }
+
+    func testDrivesWithoutMusicLeaveTheLibraryAlone() async throws {
+        try writeSong("1.wav", title: "One")
+        await state.scanSource(source)
+        await state.reloadTracksFromDatabase()
+        state.toast = nil
+        let revision = state.libraryDataRevision
+
+        await state.handleFileWatchEvent(.volumeMounted(volumeUUID: "OTHER", mountPath: "/Volumes/Installer"))
+        await state.handleFileWatchEvent(.volumeUnmounted(volumeUUID: "OTHER", mountPath: "/Volumes/Installer"))
+        XCTAssertNil(state.toast)
+        XCTAssertEqual(state.libraryDataRevision, revision)
+
+        await state.handleFileWatchEvent(.volumeUnmounted(volumeUUID: "MUSIC", mountPath: tempDir.path))
+        XCTAssertEqual(state.toast?.title, "Drive Disconnected")
+        XCTAssertEqual(state.allTracks.map(\.isOffline), [true])
+        await state.handleFileWatchEvent(.volumeMounted(volumeUUID: "MUSIC", mountPath: tempDir.path))
+        XCTAssertEqual(state.allTracks.map(\.isOffline), [false])
+    }
+
+    // MARK: - Helpers
+
+    @discardableResult
+    private func writeSong(
+        _ name: String,
+        title: String,
+        artist: String = "Artist",
+        album: String = "Album",
+        lyrics: String? = nil,
+        rating: Int = 0,
+        seconds: Double = 0.1,
+        bursts: Bool = false
+    ) throws -> URL {
+        let url = musicDir.appendingPathComponent(name)
+        let track = Track(
+            filePath: url.path,
+            format: .wav,
+            lyricsPlain: lyrics,
+            title: title,
+            artists: artist.isEmpty ? [] : [artist],
+            album: album,
+            albumArtists: artist.isEmpty ? [] : [artist],
+            rating: rating
+        )
+        let data = try MetadataIO.serializeUpdatedFile(
+            originalData: bursts ? burstWAV(seconds: seconds) : TestFixtures.buildRawWAVData(frameCount: Int(44_100 * seconds)),
+            fileExtension: "wav",
+            track: track,
+            artworks: []
+        )
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: url)
+        return url
+    }
+
+    /// A tone that is silent for three quarters of the time; silence and a steady tone have no dynamic range.
+    private func burstWAV(seconds: Double) -> Data {
+        var wav = TestFixtures.buildRawWAVData(frameCount: Int(44_100 * seconds), sineHz: 440)
+        let burst = 1_000 * 4 // 1,000 stereo 16-bit frames
+        for start in stride(from: 44, to: wav.count, by: burst * 4) {
+            let quiet = min(start + burst, wav.count)..<min(start + burst * 4, wav.count)
+            wav.replaceSubrange(quiet, with: Data(count: quiet.count))
+        }
+        return wav
+    }
+
+    /// Tracks of one file are placed two seconds apart.
+    @discardableResult
+    private func writeSheet(_ name: String, files: [(audio: String, titles: [String])]) throws -> URL {
+        var lines = ["PERFORMER \"Artist\"", "TITLE \"Album\""]
+        var number = 0
+        for file in files {
+            lines.append("FILE \"\(file.audio)\" WAVE")
+            for (index, title) in file.titles.enumerated() {
+                number += 1
+                lines.append("  TRACK \(String(format: "%02d", number)) AUDIO")
+                lines.append("    TITLE \"\(title)\"")
+                lines.append("    INDEX 01 00:\(String(format: "%02d", index * 2)):00")
+            }
+        }
+        let url = musicDir.appendingPathComponent(name)
+        try lines.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
+        return url
+    }
+
+    /// All rows with their lyrics, in file and CUE order.
+    private func allRows() async throws -> [Track] {
+        try await state.database.fetchAllTracks().sorted {
+            ($0.filePath, $0.cueTrackNumber ?? 0) < ($1.filePath, $1.cueTrackNumber ?? 0)
+        }
+    }
+
+    private func onlyRow(file: StaticString = #filePath, line: UInt = #line) async throws -> Track {
+        let rows = try await allRows()
+        XCTAssertEqual(rows.count, 1, file: file, line: line)
+        return try XCTUnwrap(rows.first, file: file, line: line)
+    }
+
+    /// Edits the current library row of `track`, as the editors in the app do.
+    private func commit(_ track: Track, _ name: String, change: (inout Track) -> Void) async throws {
+        var edited = try XCTUnwrap(state.tracksByID[track.id])
+        change(&edited)
+        let committed = await state.commitTagEdits(updatedTracks: [edited], operationName: name)
+        XCTAssertTrue(committed, name)
+    }
+
+    private func waitForTitle(_ title: String, of id: UUID) async {
+        await TestFixtures.waitUntil { [self] in state.tracksByID[id]?.title == title }
+    }
+
+    private func enterLargeLibraryMode() async throws {
+        state.virtualizationThreshold = 1
+        await state.reloadTracksFromDatabase()
+        XCTAssertTrue(state.isVirtualizedLibraryMode)
+        XCTAssertTrue(state.allTracks.isEmpty)
+    }
+}

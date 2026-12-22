@@ -8,7 +8,10 @@ import SonoKeepAudio
 
 /// Pure formatting and stepping helpers for the dedicated in-app volume control (Opus Spec 9.6).
 public enum AppVolumeFormatter {
-    public static let bitPerfectBypassLabel = "Device volume (digital volume bypassed)"
+    /// Shown while a DSD stream is sent untouched to the DAC, the only case where the app cannot change the level.
+    public static let dsdVolumeLockedLabel = "DSD: set the volume on your DAC"
+    /// Shown for exclusive PCM output while the slider is below 100%.
+    public static let bitPerfectVolumeHint = "Set to 100% for bit-perfect"
     public static let defaultStepDelta: Float = 0.05
 
     /// Clamps a raw volume scalar into `0.0...1.0`, mapping NaN/negative to `0.0`.
@@ -30,16 +33,23 @@ public enum AppVolumeFormatter {
         return Int((clamped(volume) * 100.0).rounded())
     }
 
-    /// Computes relative gain in decibels (`20 * log10(v)`), returning `-.infinity` when muted or silent.
+    /// The gain the engine really applies for this slider position, in decibels.
+    /// Uses the engine's own slider curve so the readout always matches Signal Path.
+    /// Returns `-.infinity` when muted or silent.
+    @MainActor
     public static func decibels(for volume: Float, isMuted: Bool) -> Double {
-        let v = Double(clamped(volume))
-        if isMuted || v <= 0.0001 {
+        let gain = Double(AudioPlaybackEngine.perceptualVolumeToLinear(clamped(volume)))
+        if isMuted || gain <= 0 {
             return -.infinity
         }
-        if v >= 0.9999 {
-            return 0.0
-        }
-        return 20.0 * log10(v)
+        return 20.0 * log10(gain)
+    }
+
+    /// The short line shown under the slider, or `nil` when there is nothing to explain.
+    public static func volumeNote(for volume: Float, isVolumeLocked: Bool, isExclusivePCM: Bool) -> String? {
+        if isVolumeLocked { return dsdVolumeLockedLabel }
+        if isExclusivePCM && clamped(volume) < 0.9999 { return bitPerfectVolumeHint }
+        return nil
     }
 
     /// Formats percentage text (e.g. `"100%"`, `"50%"`, `"0%"`).
@@ -47,7 +57,8 @@ public enum AppVolumeFormatter {
         "\(percentage(for: volume, isMuted: isMuted))%"
     }
 
-    /// Formats relative decibel readout using ASCII hyphen (never em/en dashes), e.g. `"0.0 dB"`, `"-6.0 dB"`, `"-inf dB"`.
+    /// Formats relative decibel readout using ASCII hyphen (never em/en dashes), e.g. `"0.0 dB"`, `"-30.0 dB"`, `"-inf dB"`.
+    @MainActor
     public static func formattedDecibels(for volume: Float, isMuted: Bool) -> String {
         let db = decibels(for: volume, isMuted: isMuted)
         guard db.isFinite else { return "-inf dB" }
@@ -57,32 +68,32 @@ public enum AppVolumeFormatter {
         return String(format: "%.1f dB", db)
     }
 
-    /// Formats the combined monospaced readout shown beside the in-app volume slider,
-    /// or the honest bypass label when exclusive bit-perfect mode is active.
+    /// Formats the combined monospaced readout shown beside the in-app volume slider.
+    /// While the level is locked for DSD the stream always plays at 100%.
+    @MainActor
     public static func formattedReadout(
         for volume: Float,
         isMuted: Bool,
-        isExclusiveBitPerfect: Bool
+        isVolumeLocked: Bool = false
     ) -> String {
-        if isExclusiveBitPerfect {
-            return bitPerfectBypassLabel
-        }
+        let volume: Float = isVolumeLocked ? 1.0 : volume
         let pct = formattedPercentage(for: volume, isMuted: isMuted)
         let db = formattedDecibels(for: volume, isMuted: isMuted)
         return "\(pct) · \(db)"
     }
 
     /// Accessibility value for VoiceOver on the volume control.
+    @MainActor
     public static func accessibilityValue(
         for volume: Float,
         isMuted: Bool,
-        isExclusiveBitPerfect: Bool
+        isVolumeLocked: Bool = false
     ) -> String {
-        if isExclusiveBitPerfect {
-            return bitPerfectBypassLabel
-        }
         if isMuted {
             return "Muted"
+        }
+        if isVolumeLocked {
+            return dsdVolumeLockedLabel
         }
         let pct = percentage(for: volume, isMuted: false)
         let db = formattedDecibels(for: volume, isMuted: false)
@@ -93,81 +104,105 @@ public enum AppVolumeFormatter {
 // MARK: - Dedicated In-App Volume Control (Opus Spec 9.6)
 
 /// Dedicated in-app volume control (`0.0...1.0`, Cmd+Up / Cmd+Down, independent of macOS system volume).
-/// When `isExclusiveBitPerfect` is active, locks the control and shows `"Device volume (digital volume bypassed)"`.
+/// The slider is locked only while DSD is sent untouched to the DAC. The mute button always works.
 public struct AppVolumeControlView: View {
     @Binding public var volume: Float
     @Binding public var isMuted: Bool
-    public let isExclusiveBitPerfect: Bool
+    public let isVolumeLocked: Bool
+    public let isExclusivePCM: Bool
     public let showReadout: Bool
     public let sliderWidth: CGFloat
+    /// Hears every slider step. `volume` follows a few times a second, because each change redraws much of the window.
+    private let onPreview: ((Float) -> Void)?
+
+    @State private var draft: Float?
+    @State private var isDragging = false
+    @State private var commitTask: Task<Void, Never>?
 
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
-    @Environment(\.colorSchemeContrast) private var contrast
 
     public init(
         volume: Binding<Float>,
         isMuted: Binding<Bool>,
-        isExclusiveBitPerfect: Bool = false,
+        isVolumeLocked: Bool = false,
+        isExclusivePCM: Bool = false,
         showReadout: Bool = true,
-        sliderWidth: CGFloat = 88
+        sliderWidth: CGFloat = 88,
+        onPreview: ((Float) -> Void)? = nil
     ) {
         self._volume = volume
         self._isMuted = isMuted
-        self.isExclusiveBitPerfect = isExclusiveBitPerfect
+        self.isVolumeLocked = isVolumeLocked
+        self.isExclusivePCM = isExclusivePCM
         self.showReadout = showReadout
         self.sliderWidth = sliderWidth
+        self.onPreview = onPreview
+    }
+
+    /// What the control shows: the slider's own value while it moves, the app's volume otherwise.
+    private var shownVolume: Float { draft ?? volume }
+
+    private func sliderMoved(to value: Float) {
+        guard let onPreview else {
+            volume = value
+            return
+        }
+        draft = value
+        onPreview(value)
+        guard commitTask == nil else { return }
+        commitTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(100))
+            guard !Task.isCancelled else { return }
+            commitDraft()
+        }
+    }
+
+    private func commitDraft() {
+        commitTask?.cancel()
+        commitTask = nil
+        if let draft, volume != draft { volume = draft }
+        if !isDragging { draft = nil }
+    }
+
+    private var note: String? {
+        AppVolumeFormatter.volumeNote(for: shownVolume, isVolumeLocked: isVolumeLocked, isExclusivePCM: isExclusivePCM)
+    }
+
+    private var sliderHelp: String {
+        if isVolumeLocked {
+            return "DSD plays untouched, so the app cannot change its level. Use the volume on your DAC or amplifier. Mute still works."
+        }
+        let readout = AppVolumeFormatter.formattedReadout(for: shownVolume, isMuted: isMuted)
+        let base = "In-app volume (⌘↑ / ⌘↓): \(readout)"
+        return note.map { "\(base). \($0)" } ?? base
     }
 
     public var body: some View {
-        Group {
-            if isExclusiveBitPerfect {
-                exclusiveBypassView
-            } else {
-                interactiveSliderView
+        VStack(alignment: .leading, spacing: 2) {
+            controlRow
+            // The line keeps its height while exclusive output is on, so dragging past 100% never moves anything.
+            if showReadout && (isVolumeLocked || isExclusivePCM) {
+                Text(note ?? AppVolumeFormatter.bitPerfectVolumeHint)
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
+                    .lineLimit(1)
+                    .opacity(note == nil ? 0 : 1)
+                    .accessibilityHidden(note == nil)
             }
         }
-        .accessibilityElement(children: isExclusiveBitPerfect ? .combine : .contain)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("In-app volume")
         .accessibilityValue(
             AppVolumeFormatter.accessibilityValue(
-                for: volume,
+                for: shownVolume,
                 isMuted: isMuted,
-                isExclusiveBitPerfect: isExclusiveBitPerfect
+                isVolumeLocked: isVolumeLocked
             )
         )
     }
 
-    private var exclusiveBypassView: some View {
-        HStack(spacing: SKTokens.space4) {
-            Image(systemName: "lock.fill")
-                .font(SKTokens.monoCaption(textSize, weight: .medium))
-                .foregroundStyle(palette.secondaryInk)
-                .frame(minWidth: showReadout ? 24 : 16, minHeight: showReadout ? 24 : 20)
-                .accessibilityHidden(true)
-
-            Text(showReadout ? AppVolumeFormatter.bitPerfectBypassLabel : "Device volume")
-                .font(SKTokens.monoCaption(textSize))
-                .foregroundStyle(palette.secondaryInk)
-                .lineLimit(1)
-                .fixedSize(horizontal: !showReadout, vertical: false)
-                .truncationMode(.tail)
-        }
-        .padding(.horizontal, showReadout ? SKTokens.space8 : 6)
-        .padding(.vertical, 2)
-        .background(palette.surface)
-        .clipShape(RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
-                .stroke(
-                    palette.hairline,
-                    lineWidth: SKTokens.hairlineWidth(increaseContrast: contrast == .increased)
-                )
-        )
-        .help("Exclusive bit-perfect output active. Adjust volume on your DAC or amplifier.")
-    }
-
-    private var interactiveSliderView: some View {
+    private var controlRow: some View {
         HStack(spacing: SKTokens.space4) {
             Button {
                 isMuted.toggle()
@@ -184,30 +219,41 @@ public struct AppVolumeControlView: View {
 
             Slider(
                 value: Binding<Double>(
-                    get: { Double(isMuted ? 0 : AppVolumeFormatter.clamped(volume)) },
+                    get: { isMuted ? 0 : (isVolumeLocked ? 1 : Double(AppVolumeFormatter.clamped(shownVolume))) },
                     set: { newValue in
+                        guard !isVolumeLocked else { return }
                         let clamped = AppVolumeFormatter.clamped(Float(newValue))
                         if isMuted && clamped > 0 {
                             isMuted = false
                         }
-                        volume = clamped
+                        sliderMoved(to: clamped)
                     }
                 ),
-                in: 0.0...1.0
+                in: 0.0...1.0,
+                onEditingChanged: { editing in
+                    isDragging = editing
+                    if !editing { commitDraft() }
+                }
             )
+            .onDisappear {
+                isDragging = false
+                commitDraft()
+            }
             .controlSize(.small)
             .tint(palette.accent)
             .frame(width: sliderWidth)
-            .help("In-app volume (⌘↑ / ⌘↓): \(AppVolumeFormatter.formattedReadout(for: volume, isMuted: isMuted, isExclusiveBitPerfect: false))")
+            .disabled(isVolumeLocked)
+            .help(sliderHelp)
             .accessibilityLabel("In-app volume slider")
             .accessibilityValue(
                 AppVolumeFormatter.accessibilityValue(
-                    for: volume,
+                    for: shownVolume,
                     isMuted: isMuted,
-                    isExclusiveBitPerfect: false
+                    isVolumeLocked: isVolumeLocked
                 )
             )
             .accessibilityAdjustableAction { direction in
+                guard !isVolumeLocked else { return }
                 let delta: Float = (direction == .increment)
                     ? AppVolumeFormatter.defaultStepDelta
                     : -AppVolumeFormatter.defaultStepDelta
@@ -218,22 +264,22 @@ public struct AppVolumeControlView: View {
             if showReadout {
                 Text(
                     AppVolumeFormatter.formattedReadout(
-                        for: volume,
+                        for: shownVolume,
                         isMuted: isMuted,
-                        isExclusiveBitPerfect: false
+                        isVolumeLocked: isVolumeLocked
                     )
                 )
                 .font(SKTokens.monoCaption(textSize))
                 .monospacedDigit()
                 .foregroundStyle(isMuted ? palette.tertiaryInk : palette.secondaryInk)
                 .lineLimit(1)
-                .frame(minWidth: 88, alignment: .trailing)
+                .frame(minWidth: 104, alignment: .trailing)
             }
         }
     }
 
     private var speakerSymbolName: String {
-        let effective = AppVolumeFormatter.clamped(volume)
+        let effective: Float = isVolumeLocked ? 1.0 : AppVolumeFormatter.clamped(shownVolume)
         if isMuted || effective <= 0.001 {
             return "speaker.slash.fill"
         } else if effective < 0.34 {
@@ -257,17 +303,16 @@ public struct TransportAppVolumeControlView: View {
         self.sliderWidth = sliderWidth
     }
 
-    private var isExclusiveBitPerfect: Bool {
-        appState.signalPath.isExclusiveMode || appState.playbackEngine.isExclusiveModeActive
-    }
-
     public var body: some View {
+        let engine = appState.playbackEngine
         AppVolumeControlView(
             volume: $appState.volume,
             isMuted: $appState.isMuted,
-            isExclusiveBitPerfect: isExclusiveBitPerfect,
+            isVolumeLocked: engine.isDoPActive,
+            isExclusivePCM: engine.isProtectedOutputBypassingDSP && !engine.isDoPActive,
             showReadout: showReadout,
-            sliderWidth: sliderWidth
+            sliderWidth: sliderWidth,
+            onPreview: { engine.previewVolume($0) }
         )
     }
 }
@@ -312,11 +357,12 @@ public struct MultiRoomTargetState: Codable, Sendable, Hashable, Identifiable {
 }
 
 /// Table-stakes Audio Output popover (Opus Spec 9.6, shortcut `⌥⌘O`):
-/// - **This Mac**: CoreAudio output devices with `BIT-PERFECT` monospaced label and active checkmark.
+/// - **This Mac**: CoreAudio output devices, with a `BIT-PERFECT` label on the active one while the sound really is.
 /// - **AirPlay**: native `AVRoutePickerView`, discovered network renderers with multi-room toggles &
 ///   per-target volume sliders, and the required honest note `"AirPlay · resampled, not bit-perfect"`.
 public struct AudioOutputPopoverView: View {
     public static let bitPerfectBadgeLabel = "BIT-PERFECT"
+    public static let bitPerfectCapableLabel = "Bit-perfect capable"
     public static let airPlayResampledNote = "AirPlay · resampled, not bit-perfect"
     public static let shortcutHint = "⌥⌘O"
 
@@ -326,33 +372,35 @@ public struct AudioOutputPopoverView: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var refreshRotationDegrees: Double = 0
+    @State private var isFindingSpeakers = false
 
     public init() {}
 
-    /// Determines whether a CoreAudio output device should display the `BIT-PERFECT` monospaced label.
-    /// AirPlay and Bluetooth outputs never qualify as bit-perfect.
-    public static func isBitPerfectEligible(
+    /// What the output list may say about a device.
+    public enum BitPerfectBadge: Sendable, Hashable {
+        /// The sound playing right now reaches this device unaltered.
+        case live
+        /// The device is set up for it, but that is not what is happening right now.
+        case capable
+    }
+
+    /// `BIT-PERFECT` describes the live signal, never a setting. AirPlay and Bluetooth never qualify.
+    public static func bitPerfectBadge(
         device: AudioDeviceInfo,
         settings: PerDeviceAudioSettings?,
         signalPath: SignalPathInfo?,
         isActiveDevice: Bool
-    ) -> Bool {
+    ) -> BitPerfectBadge? {
         guard device.transportType != .airPlay && device.transportType != .bluetooth else {
-            return false
+            return nil
         }
-        if isActiveDevice, let path = signalPath,
-           path.badge == .bitPerfect || path.isExclusiveMode {
-            return true
+        if isActiveDevice, signalPath?.badge == .bitPerfect {
+            return .live
         }
-        if let settings {
-            if settings.bitPerfectEnabled && (settings.exclusiveModeEnabled || settings.autoSampleRateSwitching) {
-                return true
-            }
-            if device.supportsHogMode && settings.exclusiveModeEnabled {
-                return true
-            }
+        if let settings, device.supportsHogMode, settings.bitPerfectEnabled, settings.exclusiveModeEnabled {
+            return .capable
         }
-        return false
+        return nil
     }
 
     private var localCoreAudioDevices: [AudioDeviceInfo] {
@@ -391,11 +439,13 @@ public struct AudioOutputPopoverView: View {
         .frame(width: 392)
         .background(palette.background)
         .onAppear {
-            appState.beginOutputDiscovery()
             appState.refreshAudioDevices()
         }
         .onDisappear {
-            appState.endOutputDiscovery()
+            if isFindingSpeakers {
+                isFindingSpeakers = false
+                appState.endOutputDiscovery()
+            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Audio Output, Signal Path, and AirPlay")
@@ -531,7 +581,7 @@ public struct AudioOutputPopoverView: View {
     private func coreAudioDeviceRow(_ device: AudioDeviceInfo) -> some View {
         let isActive = appState.activeOutputDevice?.uid == device.uid
         let settings = appState.preferences.perDeviceAudioSettings[device.uid]
-        let isBitPerfect = Self.isBitPerfectEligible(
+        let badge = Self.bitPerfectBadge(
             device: device,
             settings: settings,
             signalPath: appState.signalPath,
@@ -564,7 +614,8 @@ public struct AudioOutputPopoverView: View {
 
                         Spacer(minLength: 4)
 
-                        if isBitPerfect {
+                        switch badge {
+                        case .some(.live):
                             Text(Self.bitPerfectBadgeLabel)
                                 .font(SKTokens.monoCaption(textSize, weight: .semibold))
                                 .foregroundStyle(palette.ink)
@@ -578,6 +629,16 @@ public struct AudioOutputPopoverView: View {
                                             lineWidth: SKTokens.hairlineWidth(increaseContrast: contrast == .increased)
                                         )
                                 )
+                                .help("The music reaches this device exactly as it is in the file.")
+                        case .some(.capable):
+                            Text(Self.bitPerfectCapableLabel)
+                                .font(SKTokens.captionFont(textSize))
+                                .foregroundStyle(palette.tertiaryInk)
+                                .fixedSize()
+                                .padding(.vertical, 2)
+                                .help("Set up for unaltered playback, but the sound is being changed or nothing is playing. See Signal Path.")
+                        case .none:
+                            EmptyView()
                         }
                     }
 
@@ -611,7 +672,7 @@ public struct AudioOutputPopoverView: View {
             )
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(device.name), \(coreAudioDetailLine(device))\(isBitPerfect ? ", bit-perfect" : "")")
+        .accessibilityLabel("\(device.name), \(coreAudioDetailLine(device))\(badge == .live ? ", bit-perfect" : (badge == .capable ? ", bit-perfect capable" : ""))")
         .accessibilityValue(isActive ? "Active output device" : "Not selected")
         .accessibilityAddTraits(isActive ? .isSelected : [])
     }
@@ -626,6 +687,16 @@ public struct AudioOutputPopoverView: View {
             parts.append("Exclusive capable")
         }
         return parts.joined(separator: " · ")
+    }
+
+    private var exclusiveActiveText: String {
+        if appState.playbackEngine.isDoPActive {
+            return "Exclusive · set the volume on your DAC"
+        }
+        if AppVolumeFormatter.clamped(appState.volume) < 0.9999 {
+            return "Exclusive · set volume to 100% for bit-perfect"
+        }
+        return "Exclusive Mode active"
     }
 
     private func activeDeviceBitPerfectStrip(for device: AudioDeviceInfo) -> some View {
@@ -650,6 +721,7 @@ public struct AudioOutputPopoverView: View {
                 .toggleStyle(.checkbox)
                 .font(SKTokens.captionFont(textSize))
                 .foregroundStyle(palette.ink)
+                .help("Sends the file's audio unchanged. EQ, ReplayGain and other effects are skipped.")
 
                 if device.supportsHogMode {
                     Toggle("Exclusive Mode", isOn: Binding(
@@ -664,6 +736,7 @@ public struct AudioOutputPopoverView: View {
                     .toggleStyle(.checkbox)
                     .font(SKTokens.captionFont(textSize))
                     .foregroundStyle(palette.ink)
+                    .help("Other apps cannot use this device while SonoKeep is playing.")
                 }
 
                 Spacer()
@@ -676,7 +749,7 @@ public struct AudioOutputPopoverView: View {
                             .font(SKTokens.monoCaption(textSize))
                             .foregroundStyle(palette.accent)
                             .accessibilityHidden(true)
-                        Text("Exclusive Mode active · digital volume bypassed")
+                        Text(exclusiveActiveText)
                             .font(SKTokens.monoCaption(textSize))
                             .foregroundStyle(palette.ink)
                     } else if appState.playbackStatus == .playing {
@@ -766,23 +839,32 @@ public struct AudioOutputPopoverView: View {
                 }
             }
 
-            if appState.networkRenderers.isEmpty {
+            // The local network is searched only when the user asks for it here.
+            if !isFindingSpeakers || appState.networkRenderers.isEmpty {
                 HStack(spacing: SKTokens.space8) {
-                    Text("Scanning local network for AirPlay, OpenHome, and Cast speakers…")
+                    Text(isFindingSpeakers
+                        ? "Looking for speakers on your network… Only AirPlay speakers can play from SonoKeep. Others are listed for information."
+                        : "See which speakers are on your network.")
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.secondaryInk)
                         .fixedSize(horizontal: false, vertical: true)
 
                     Spacer(minLength: SKTokens.space4)
 
-                    Button("Rescan") {
-                        appState.networkRendererDiscovery.stopDiscovery()
-                        appState.networkRendererDiscovery.startDiscovery(includeSSDP: true)
+                    Button(isFindingSpeakers ? "Search Again" : "Find Network Speakers") {
+                        if isFindingSpeakers {
+                            appState.networkRendererDiscovery.stopDiscovery()
+                            appState.networkRendererDiscovery.startDiscovery(includeSSDP: true)
+                        } else {
+                            isFindingSpeakers = true
+                            appState.beginOutputDiscovery()
+                        }
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                 }
-            } else {
+            }
+            if !appState.networkRenderers.isEmpty {
                 VStack(spacing: SKTokens.space4) {
                     ForEach(appState.networkRenderers) { renderer in
                         networkRendererRow(renderer)

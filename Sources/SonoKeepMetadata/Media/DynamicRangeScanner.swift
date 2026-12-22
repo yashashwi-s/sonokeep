@@ -26,6 +26,19 @@ public struct DynamicRangeResult: Codable, Sendable, Hashable {
     }
 }
 
+extension DynamicRangeResult {
+    static func silent(channels: Int) -> DynamicRangeResult {
+        DynamicRangeResult(
+            drScore: 0,
+            channelDRs: Array(repeating: 0.0, count: channels),
+            peakDb: -120.0,
+            rmsDb: -120.0,
+            integratedLUFS: -70.0,
+            peakToLoudnessRatio: 0.0
+        )
+    }
+}
+
 public struct AlbumDynamicRangeResult: Codable, Sendable, Hashable {
     public var albumDR: Int
     public var trackResults: [UUID: DynamicRangeResult]
@@ -70,7 +83,7 @@ public enum DynamicRangeScanner {
             let chCount = max(1, channels)
             self.sampleRate = safeRate
             self.channels = chCount
-            self.blockFrames = max(1, Int((safeRate * DynamicRangeScanner.blockDurationSeconds).rounded()))
+            self.blockFrames = max(1, Int(clamped: (safeRate * DynamicRangeScanner.blockDurationSeconds).rounded()))
             self.blockRMSValues = Array(repeating: [], count: chCount)
             self.blockPeaks = Array(repeating: [], count: chCount)
             self.currentSumSq = Array(repeating: 0.0, count: chCount)
@@ -338,29 +351,17 @@ public enum DynamicRangeScanner {
     ) -> DynamicRangeResult {
         let chCount = max(1, channels)
         let frameCount = samples.count / chCount
-        guard frameCount > 0, sampleRate > 0 else {
-            return DynamicRangeResult(
-                drScore: 0,
-                channelDRs: Array(repeating: 0.0, count: chCount),
-                peakDb: silenceFloorDb,
-                rmsDb: silenceFloorDb,
-                integratedLUFS: -70.0,
-                peakToLoudnessRatio: 0.0
-            )
-        }
-
-        var planar = Array(repeating: [Float](repeating: 0, count: frameCount), count: chCount)
-        if chCount == 1 {
-            planar[0] = Array(samples.prefix(frameCount))
-        } else {
-            for f in 0..<frameCount {
-                let base = f * chCount
-                for ch in 0..<chCount {
-                    planar[ch][f] = samples[base + ch]
-                }
+        guard frameCount > 0, sampleRate > 0 else { return .silent(channels: chCount) }
+        var levels = LevelAccumulator(sampleRate: sampleRate, channels: chCount)
+        samples.withUnsafeBufferPointer { buffer in
+            var start = 0
+            while start < frameCount {
+                let count = min(16_384, frameCount - start)
+                levels.consume(buffer.baseAddress! + start * chCount, frameCount: count)
+                start += count
             }
         }
-        return analyzePCM(planarSamples: planar, sampleRate: sampleRate)
+        return levels.finish()
     }
 
     /// Analyzes planar Float32 PCM channels (`planarSamples[channel][frame]`) using the authentic
@@ -371,103 +372,70 @@ public enum DynamicRangeScanner {
     ) -> DynamicRangeResult {
         let chCount = planarSamples.count
         guard chCount > 0, let frameCount = planarSamples.first?.count, frameCount > 0, sampleRate > 0 else {
+            return .silent(channels: chCount)
+        }
+        var levels = LevelAccumulator(sampleRate: sampleRate, channels: chCount)
+        let chunkFrames = min(16_384, frameCount)
+        var interleaved = [Float](repeating: 0, count: chunkFrames * chCount)
+        var start = 0
+        while start < frameCount {
+            let count = min(chunkFrames, frameCount - start)
+            for ch in 0..<chCount {
+                let source = planarSamples[ch]
+                for f in 0..<count {
+                    interleaved[f * chCount + ch] = start + f < source.count ? source[start + f] : 0
+                }
+            }
+            interleaved.withUnsafeBufferPointer { levels.consume($0.baseAddress!, frameCount: count) }
+            start += count
+        }
+        return levels.finish()
+    }
+
+    /// Everything a dynamic-range result needs, measured as the audio is decoded.
+    private struct LevelAccumulator {
+        private var dynamics: StreamingAccumulator
+        private var loudness: ReplayGainScanner.LoudnessAccumulator
+        private let channels: Int
+        private var sumOfSquares = 0.0
+        private var peak = 0.0
+        private var sampleCount = 0
+
+        init(sampleRate: Double, channels: Int) {
+            self.channels = max(1, channels)
+            dynamics = StreamingAccumulator(sampleRate: sampleRate, channels: channels)
+            loudness = ReplayGainScanner.LoudnessAccumulator(sampleRate: sampleRate, channels: channels)
+        }
+
+        mutating func consume(_ samples: UnsafePointer<Float>, frameCount: Int) {
+            let count = frameCount * channels
+            dynamics.consumeInterleaved(UnsafeBufferPointer(start: samples, count: count), frameCount: frameCount)
+            loudness.consumeInterleaved(samples, frameCount: frameCount)
+            for i in 0..<count where samples[i].isFinite {
+                let x = Double(samples[i])
+                sumOfSquares += x * x
+                peak = max(peak, abs(x))
+            }
+            sampleCount += count
+        }
+
+        func finish() -> DynamicRangeResult {
+            guard sampleCount > 0 else { return .silent(channels: channels) }
+            let dynamicRange = dynamics.finalize()
+            let peakDb = linearToDb(peak)
+            // AES-17 RMS, sqrt(2 * mean(x^2)): a full-scale sine reads 0 dBFS.
+            let rmsDb = linearToDb(sqrt(2.0 * sumOfSquares / Double(sampleCount)))
+            let measured = loudness.finish().trackResult.integratedLUFS
+            let integratedLUFS = measured.isFinite ? measured : -70.0
             return DynamicRangeResult(
-                drScore: 0,
-                channelDRs: [],
-                peakDb: silenceFloorDb,
-                rmsDb: silenceFloorDb,
-                integratedLUFS: -70.0,
-                peakToLoudnessRatio: 0.0
+                drScore: max(0, Int(clamped: dynamicRange.dr.rounded())),
+                channelDRs: dynamicRange.perChannelDR.map(roundToTwoDecimals),
+                peakDb: roundToTwoDecimals(peakDb),
+                rmsDb: roundToTwoDecimals(rmsDb),
+                integratedLUFS: roundToTwoDecimals(integratedLUFS),
+                peakToLoudnessRatio: peak > silenceFloorLinear ? roundToTwoDecimals(peakDb - integratedLUFS) : 0.0
             )
         }
-
-        let blockFrames = max(1, Int((sampleRate * blockDurationSeconds).rounded()))
-        let fullBlocks = frameCount / blockFrames
-        let blockCount = fullBlocks > 0 ? fullBlocks : 1
-
-        var channelDRs: [Double] = []
-        channelDRs.reserveCapacity(chCount)
-
-        var overallMaxPeak: Double = 0.0
-        var overallSumSq: Double = 0.0
-        var overallSampleCount: Int = 0
-
-        for ch in 0..<chCount {
-            let chan = planarSamples[ch]
-            let chanLen = min(frameCount, chan.count)
-            guard chanLen > 0 else {
-                channelDRs.append(0.0)
-                continue
-            }
-
-            var blockRMSValues: [Double] = []
-            var blockPeaks: [Double] = []
-            blockRMSValues.reserveCapacity(blockCount)
-            blockPeaks.reserveCapacity(blockCount)
-
-            if fullBlocks > 0 {
-                for b in 0..<fullBlocks {
-                    let start = b * blockFrames
-                    let end = min(chanLen, start + blockFrames)
-                    guard end > start else { continue }
-                    let (rms, peak, sumSq) = measureBlock(chan, start: start, end: end)
-                    blockRMSValues.append(rms)
-                    blockPeaks.append(peak)
-                    overallSumSq += sumSq
-                    overallSampleCount += (end - start)
-                    if peak > overallMaxPeak { overallMaxPeak = peak }
-                }
-                // Include tail in overall track peak/RMS stats even when excluded from 3.0s DR blocks
-                let tailStart = fullBlocks * blockFrames
-                if tailStart < chanLen {
-                    let (_, tailPeak, tailSumSq) = measureBlock(chan, start: tailStart, end: chanLen)
-                    overallSumSq += tailSumSq
-                    overallSampleCount += (chanLen - tailStart)
-                    if tailPeak > overallMaxPeak { overallMaxPeak = tailPeak }
-                }
-            } else {
-                // Fallback to whole track when duration < 3.0s
-                let (rms, peak, sumSq) = measureBlock(chan, start: 0, end: chanLen)
-                blockRMSValues.append(rms)
-                blockPeaks.append(peak)
-                overallSumSq += sumSq
-                overallSampleCount += chanLen
-                if peak > overallMaxPeak { overallMaxPeak = peak }
-            }
-
-            let chDR = computeChannelDR(blockRMSValues: blockRMSValues, blockPeaks: blockPeaks)
-            channelDRs.append(chDR)
-        }
-
-        // Average channel DRs and round to nearest non-negative Int
-        let meanChannelDR = channelDRs.isEmpty ? 0.0 : (channelDRs.reduce(0.0, +) / Double(channelDRs.count))
-        let drScore = max(0, Int(meanChannelDR.rounded()))
-
-        // Overall peak dBFS and overall AES-17 RMS dBFS (sqrt(2 * mean(x^2)))
-        let peakDb = linearToDb(overallMaxPeak)
-        let overallRMSLinear = overallSampleCount > 0
-            ? sqrt(2.0 * (overallSumSq / Double(overallSampleCount)))
-            : 0.0
-        let rmsDb = linearToDb(overallRMSLinear)
-
-        // ITU-R BS.1770-4 Integrated LUFS & Peak-to-Loudness Ratio (PLR = peakDb - integratedLUFS)
-        let rg = ReplayGainScanner.analyzePCM(samples: planarSamples, sampleRate: sampleRate)
-        let integratedLUFS = rg.integratedLUFS.isFinite ? rg.integratedLUFS : -70.0
-        let plr: Double
-        if overallMaxPeak > silenceFloorLinear {
-            plr = peakDb - integratedLUFS
-        } else {
-            plr = 0.0
-        }
-
-        return DynamicRangeResult(
-            drScore: drScore,
-            channelDRs: channelDRs.map { roundToTwoDecimals($0) },
-            peakDb: roundToTwoDecimals(peakDb),
-            rmsDb: roundToTwoDecimals(rmsDb),
-            integratedLUFS: roundToTwoDecimals(integratedLUFS),
-            peakToLoudnessRatio: roundToTwoDecimals(plr)
-        )
     }
 
     // MARK: - File & Album Scanning
@@ -478,8 +446,12 @@ public enum DynamicRangeScanner {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw SonoKeepError.fileNotFound(url.path)
         }
-        let (channels, sampleRate) = try ReplayGainScanner.decodePlanarFloatPCM(from: url)
-        return analyzePCM(planarSamples: channels, sampleRate: sampleRate)
+        var levels: LevelAccumulator?
+        try ReplayGainScanner.streamInterleavedPCM(from: url) { samples, frameCount, channels, sampleRate in
+            if levels == nil { levels = LevelAccumulator(sampleRate: sampleRate, channels: channels) }
+            levels!.consume(samples, frameCount: frameCount)
+        }
+        return levels?.finish() ?? .silent(channels: 0)
     }
 
     /// Scans all tracks in an album and computes per-track DR14/PLR results, official album DR score
@@ -509,7 +481,7 @@ public enum DynamicRangeScanner {
             albumDR = 0
         } else {
             let meanDR = unroundedTrackDRs.reduce(0.0, +) / Double(unroundedTrackDRs.count)
-            albumDR = max(0, Int(meanDR.rounded()))
+            albumDR = max(0, Int(clamped: meanDR.rounded()))
         }
 
         let avgPLR: Double
@@ -528,38 +500,12 @@ public enum DynamicRangeScanner {
 
     // MARK: - Internal DR14 Computation Helpers
 
-    private static func measureBlock(
-        _ samples: [Float],
-        start: Int,
-        end: Int
-    ) -> (rms: Double, peak: Double, sumSq: Double) {
-        let count = end - start
-        guard count > 0 else { return (0.0, 0.0, 0.0) }
-
-        var sumSq: Double = 0.0
-        var peak: Double = 0.0
-
-        samples.withUnsafeBufferPointer { buf in
-            guard let ptr = buf.baseAddress else { return }
-            for i in start..<end {
-                let x = Double(ptr[i])
-                let ax = abs(x)
-                if ax > peak { peak = ax }
-                sumSq += x * x
-            }
-        }
-
-        // AES-17 / Pleasurize DR14 RMS: sqrt(2 * mean(x^2)) so a full-scale sine wave measures DR0
-        let rms = sqrt(2.0 * (sumSq / Double(count)))
-        return (rms, peak, sumSq)
-    }
-
     private static func computeChannelDR(blockRMSValues: [Double], blockPeaks: [Double]) -> Double {
         guard !blockRMSValues.isEmpty, !blockPeaks.isEmpty else { return 0.0 }
 
         // Sort block RMS values descending and take quadratic mean (RMS) of the loudest 20% blocks
         let sortedRMS = blockRMSValues.sorted(by: >)
-        let topCount = max(1, Int((Double(sortedRMS.count) * 0.20).rounded(.down)))
+        let topCount = max(1, Int(clamped: (Double(sortedRMS.count) * 0.20).rounded(.down)))
         var topSumSq: Double = 0.0
         for i in 0..<topCount {
             topSumSq += sortedRMS[i] * sortedRMS[i]

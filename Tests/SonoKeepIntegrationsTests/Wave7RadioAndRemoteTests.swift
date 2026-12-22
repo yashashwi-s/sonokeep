@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import XCTest
 @testable import SonoKeepCore
@@ -151,5 +152,105 @@ final class Wave7RadioAndRemoteTests: XCTestCase {
 
         player.clearError()
         XCTAssertNil(player.lastError)
+    }
+
+    // MARK: - Remote control request size
+
+    func testHugeContentLengthIsRefusedBeforeTheTokenCheckWithoutCrashing() async throws {
+        let server = MacRemoteControlServer(handlers: MacRemoteControlHandlers(
+            fetchStatus: { RemoteNowPlayingSnapshot(hostName: "Studio Mac", title: "", artist: "", isPlaying: false, elapsedSeconds: 0, volume: 1) },
+            searchLibrary: { _ in [] },
+            executeCommand: { _ in
+                RemoteNowPlayingSnapshot(hostName: "Studio Mac", title: "", artist: "", isPlaying: false, elapsedSeconds: 0, volume: 1)
+            }
+        ))
+        let token = "TEST-9876-WXYZ"
+        let port = try await server.start(configuration: .init(port: 0, sharedToken: token, advertiseBonjour: false))
+        defer { server.stop() }
+
+        for length in ["\(Int.max)", "262145"] {
+            let response = try Self.rawHTTPExchange(
+                port: port,
+                request: "POST /api/v1/command HTTP/1.1\r\nHost: mac\r\nContent-Length: \(length)\r\n\r\n{}"
+            )
+            XCTAssertTrue(response.hasPrefix("HTTP/1.1 413 "), "Content-Length \(length) got: \(response.prefix(40))")
+        }
+        let negative = try Self.rawHTTPExchange(
+            port: port,
+            request: "POST /api/v1/command HTTP/1.1\r\nHost: mac\r\nContent-Length: \(Int.min)\r\n\r\n{}"
+        )
+        XCTAssertTrue(negative.hasPrefix("HTTP/1.1 401 "), "Got: \(negative.prefix(40))")
+
+        // Still serving after all of that.
+        var statusReq = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/api/v1/status")!)
+        statusReq.setValue(token, forHTTPHeaderField: RemoteControlConstants.tokenHeaderName)
+        let (_, statusResp) = try await URLSession.shared.data(for: statusReq)
+        XCTAssertEqual((statusResp as? HTTPURLResponse)?.statusCode, 200)
+    }
+
+    /// Sends the request as written. `URLSession` would replace the Content-Length with a correct one.
+    private static func rawHTTPExchange(port: UInt16, request: String) throws -> String {
+        let fd = Darwin.socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else { throw POSIXError(.EIO) }
+        defer { Darwin.close(fd) }
+        var timeout = timeval(tv_sec: 5, tv_usec: 0)
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = port.bigEndian
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        let connected = withUnsafePointer(to: &address) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        guard connected == 0 else { throw POSIXError(.ECONNREFUSED) }
+
+        let bytes = Array(request.utf8)
+        guard Darwin.send(fd, bytes, bytes.count, 0) == bytes.count else { throw POSIXError(.EPIPE) }
+        // Closing only the write side is what used to reach the overflowing addition.
+        Darwin.shutdown(fd, SHUT_WR)
+        var response = [UInt8](repeating: 0, count: 4_096)
+        let received = Darwin.recv(fd, &response, 4_096, 0)
+        return String(decoding: response.prefix(max(0, received)), as: UTF8.self)
+    }
+
+    // MARK: - Radio stations macOS can play
+
+    #if os(macOS)
+    @MainActor
+    func testPlainHTTPStationIsRefusedWithAReason() {
+        let player = InternetRadioPlayer()
+        player.play(station: InternetRadioStation(name: "Old", streamURL: "http://radio.invalid/stream"))
+        XCTAssertNil(player.activeStation)
+        XCTAssertFalse(player.isBuffering)
+        XCTAssertEqual(player.lastError, InternetRadioParser.blockedStreamMessage)
+        XCTAssertFalse(InternetRadioParser.isBlockedStreamURL("https://radio.invalid/stream"))
+    }
+    #endif
+
+    func testBuiltInStationsAvoidStreamsMacOSCannotOpen() throws {
+        for station in InternetRadioStation.curatedDefaults {
+            XCTAssertTrue(station.streamURL.hasPrefix("https://"), station.name)
+            XCTAssertFalse(station.streamURL.contains("flac"), station.name)
+        }
+
+        let current = try XCTUnwrap(InternetRadioStation.curatedDefaults.first)
+        let savedBuiltIn = InternetRadioStation(
+            id: current.id,
+            name: "Radio Paradise — Main Mix (FLAC)",
+            streamURL: "https://stream.radioparadise.com/flac",
+            isLossless: true,
+            isFavorite: false,
+            isBuiltIn: true
+        )
+        let addedByUser = InternetRadioStation(name: "Mine", streamURL: "https://stream.radioparadise.com/flac")
+        let healed = InternetRadioStation.replacingUnplayableBuiltIns(in: [savedBuiltIn, addedByUser])
+        XCTAssertEqual(healed.count, 2)
+        XCTAssertEqual(healed[0].streamURL, current.streamURL)
+        XCTAssertFalse(healed[0].isFavorite, "The user's own favorite setting is kept")
+        XCTAssertEqual(healed[1], addedByUser)
     }
 }

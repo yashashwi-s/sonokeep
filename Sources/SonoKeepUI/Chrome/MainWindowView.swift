@@ -701,30 +701,31 @@ public struct MainWindowView: View {
 
         let isTableDestination: Bool
         switch appState.destination {
-        case .allTracks, .inbox, .recentlyAdded, .manualPlaylist, .smartPlaylist, .source:
+        case .allTracks, .recentlyAdded, .manualPlaylist, .smartPlaylist, .source:
             isTableDestination = true
         default:
             isTableDestination = false
         }
         let trackAlreadyVisibleInTable = isTableDestination
+            && appState.studioCenterMode == .tracks
             && !appState.isVirtualizedLibraryMode
             && appState.displayedTracks.contains(where: { $0.id == trackID })
 
-        if !isTableDestination {
-            appState.navigate(to: .allTracks)
-        }
         if !trackAlreadyVisibleInTable {
             let hasColumnFilter = appState.studioFilters && hasActiveColumnFilters
             let hasPivotFilters = !appState.metadataPivotFilters.isEmpty
             let hasFilters = !appState.searchQuery.isEmpty || appState.focusFilter.isActive || hasColumnFilter || hasPivotFilters
-            if !appState.isVirtualizedLibraryMode && hasFilters {
+            if hasFilters {
                 if !appState.searchQuery.isEmpty { appState.searchQuery = "" }
                 if appState.focusFilter.isActive { appState.clearFocusFilter() }
                 if hasColumnFilter { appState.clearColumnBrowserSelections() }
                 if hasPivotFilters { appState.clearAllMetadataPivotFilters() }
+            }
+            if appState.destination != .allTracks {
                 appState.navigate(to: .allTracks)
-            } else if !isTableDestination {
-                appState.navigate(to: .allTracks)
+            }
+            if appState.studioCenterMode != .tracks {
+                appState.setStudioCenterViewMode(.tracks)
             }
         }
         appState.selectedTrackIDs = [trackID]
@@ -808,7 +809,7 @@ public struct MainWindowView: View {
 
     private func formatCompactTotalDuration(_ seconds: Double) -> String? {
         guard seconds > 0 else { return nil }
-        let total = Int(seconds.rounded())
+        let total = Int(clamped: seconds.rounded())
         if total < 60 { return "<1 min" }
         let days = total / 86_400
         let hours = (total % 86_400) / 3600
@@ -912,6 +913,12 @@ public struct MainWindowView: View {
         }
         if !tab.columnBrowserSelections.isEmpty {
             appState.columnBrowserSelections = tab.columnBrowserSelections
+        }
+        if !tab.metadataPivotFilters.isEmpty {
+            appState.metadataPivotFilters = tab.metadataPivotFilters
+        }
+        if !tab.extraFacetSelections.isEmpty {
+            appState.extraFacetSelections = tab.extraFacetSelections
         }
     }
 
@@ -1316,9 +1323,7 @@ public struct MainWindowView: View {
                 DiagnosticsExporter.exportWithSavePanel(from: appState)
             })
         case .spectrogram(let track):
-            SpectrogramSheetView(track: track, onSeek: { seconds in
-                appState.seek(to: seconds)
-            })
+            SpectrogramSheetView(track: track)
         case .importWizard(let step, let source, let fileURL):
             ImportWizardSheet(
                 initialStep: step,
@@ -1800,7 +1805,7 @@ private struct NowPlayingAudioDetailsPopover: View {
                 )
                 detailRow(
                     label: "Bit Depth",
-                    value: track.bitDepth > 0 ? "\(track.bitDepth)-bit" : "-"
+                    value: track.storedBitDepth.map { "\($0)-bit" } ?? "None (lossy)"
                 )
                 if track.bitrateKbps > 0 {
                     detailRow(label: "Bitrate", value: "\(track.bitrateKbps) kbps")

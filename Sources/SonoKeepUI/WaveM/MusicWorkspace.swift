@@ -8,12 +8,13 @@ func musicText(_ key: String, _ fallback: String) -> String {
 }
 
 enum MusicWorkspaceError: LocalizedError {
-    case unavailable, busy, incomplete
+    case unavailable, busy, incomplete, protectedOutput
     var errorDescription: String? {
         switch self {
         case .unavailable: musicText("unavailable", "This selection is unavailable.")
-        case .busy: musicText("bench.bypass", "Private listening is unavailable on this output or already in use.")
+        case .busy: musicText("bench.bypass", "Another private listening session is running. Stop it and try again.")
         case .incomplete: musicText("map.incomplete", "Resolve the gaps before playing or saving.")
+        case .protectedOutput: musicText("output.protected", "This does not work with bit-perfect or DSD output. Turn that off in Audio settings and try again.")
         }
     }
 }
@@ -164,6 +165,7 @@ final class MusicWorkspace: MusicRouting {
         try await lease.replay(state: state.musicRoot, owner: owner, duration: end - start) {
             try await self.state.playbackEngine.preview(track: item, range: start..<end)
         }
+        try await Task.sleep(for: .seconds(end - start))
     }
 
     func commit(_ draft: RouteDraft, action: RouteCommit) async throws {
@@ -175,7 +177,7 @@ final class MusicWorkspace: MusicRouting {
             guard origin.drawing.canCommit, draft == origin.drawing.draft else { throw MusicWorkspaceError.incomplete }
         }
         let rows = try await root.database.fetchTracks(ids: draft.orderedIDs, includeBlobs: true)
-        let byID = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) })
+        let byID = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let tracks = try draft.orderedIDs.map { id -> Track in
             guard let track = byID[id], !track.isOffline, !track.isCorrupt, !track.isSkippedInAutomation else {
                 throw MusicWorkspaceError.unavailable

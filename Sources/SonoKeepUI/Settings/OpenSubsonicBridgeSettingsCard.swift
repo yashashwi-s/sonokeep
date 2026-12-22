@@ -25,7 +25,7 @@ struct OpenSubsonicBridgeSettingsCard: View {
             SettingsRow(
                 label: "Local LAN OpenSubsonic Server",
                 subtitle: bridge.isServerRunning
-                    ? "Running on port \(bridge.activeServerPort). Connect Symfonium (Android), Tempo, Feishin, or Sonos over local Wi-Fi."
+                    ? "Running on port \(bridge.activeServerPort). Connect a Subsonic app such as Symfonium, Tempo, or Feishin on the same network."
                     : "Off by default. Exposes this Mac library over OpenSubsonic 1.16.1 on your local network with salted MD5 auth."
             ) {
                 HStack(spacing: 8) {

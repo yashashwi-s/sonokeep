@@ -257,11 +257,12 @@ public enum EqualizerAPOCodec: Sendable {
         var qValue: Double? = nil
         var bwOctaves: Double? = nil
 
-        while idx < tokens.count {
+        // Labelled: a plain `break` leaves only the `switch`, and a line that ends in "Gain" would be read for ever.
+        values: while idx < tokens.count {
             let key = tokens[idx].lowercased()
             switch key {
             case "fc":
-                guard idx + 1 < tokens.count else { break }
+                guard idx + 1 < tokens.count else { break values }
                 if let val = parseDecimal(tokens[idx + 1]) {
                     var hz = val
                     if idx + 2 < tokens.count {
@@ -278,7 +279,7 @@ public enum EqualizerAPOCodec: Sendable {
                 idx += 2
 
             case "gain":
-                guard idx + 1 < tokens.count else { break }
+                guard idx + 1 < tokens.count else { break values }
                 if let val = parseDecimal(tokens[idx + 1]) {
                     gainDb = val
                     if idx + 2 < tokens.count && tokens[idx + 2].lowercased() == "db" {
@@ -288,7 +289,7 @@ public enum EqualizerAPOCodec: Sendable {
                 idx += 2
 
             case "q":
-                guard idx + 1 < tokens.count else { break }
+                guard idx + 1 < tokens.count else { break values }
                 if let val = parseDecimal(tokens[idx + 1]) {
                     qValue = val
                 }

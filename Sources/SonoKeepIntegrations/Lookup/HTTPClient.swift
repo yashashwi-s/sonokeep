@@ -191,13 +191,16 @@ public enum HTTPUtilities {
         return year
     }
 
+    /// A server that asks for days, or for a number no timer can hold, must not block every later lookup.
+    private static let longestRetryDelay: TimeInterval = 60 * 60
+
     /// Parses an HTTP `Retry-After` header value (delta-seconds or RFC 9110 HTTP-date) into a non-negative delay in seconds.
     public static func parseRetryAfter(_ headerValue: String?, now: Date = Date()) -> TimeInterval? {
         guard let trimmed = headerValue?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
             return nil
         }
         if let seconds = Double(trimmed), seconds.isFinite {
-            return max(0.0, seconds)
+            return min(longestRetryDelay, max(0.0, seconds))
         }
         let formats = [
             "EEE, dd MMM yyyy HH:mm:ss zzz",
@@ -210,7 +213,7 @@ public enum HTTPUtilities {
             formatter.timeZone = TimeZone(secondsFromGMT: 0)
             formatter.dateFormat = fmt
             if let date = formatter.date(from: trimmed) {
-                return max(0.0, date.timeIntervalSince(now))
+                return min(longestRetryDelay, max(0.0, date.timeIntervalSince(now)))
             }
         }
         return nil

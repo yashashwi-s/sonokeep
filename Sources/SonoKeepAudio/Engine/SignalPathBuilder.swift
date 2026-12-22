@@ -110,7 +110,7 @@ public enum SignalPathBuilder {
     public static func build(context: SignalPathContext) -> SignalPathInfo {
         let track = context.track
         let isSourceDSD = track.format.isDSD || context.decoderFormat?.sourceDSDRate != nil
-        let isSourceLossless = track.format.isLossless || track.isLossless
+        let isSourceLossless = track.isLosslessSource
 
         let decodedRate = context.decoderFormat?.sampleRate ?? Double(max(1, track.sampleRate))
         let effectiveBitDepth = context.decoderFormat?.bitDepth ?? max(16, track.bitDepth)
@@ -121,7 +121,8 @@ public enum SignalPathBuilder {
         let sourceSummary: String
         if isSourceDSD {
             let dsdRate = context.decoderFormat?.sourceDSDRate ?? max(2_822_400, track.sampleRate)
-            let dsdMult = max(64, dsdRate / 44_100)
+            let baseRate = (dsdRate % 48_000 == 0 && dsdRate % 44_100 != 0) ? 48_000 : 44_100
+            let dsdMult = max(64, dsdRate / baseRate)
             let mhz = String(format: "%.4f MHz", Double(dsdRate) / 1_000_000.0)
             sourceSummary = "DSD\(dsdMult) (\(mhz) / 1-bit \(channelLabel))"
         } else {
@@ -176,11 +177,12 @@ public enum SignalPathBuilder {
             let sign = context.replayGain.appliedGainDb >= 0 ? "+" : ""
             let clipText = context.replayGain.wasClippingPrevented ? " (Clipping Guard Active)" : ""
             let modeLabel = context.replayGain.sourceModeUsed.rawValue.capitalized
+            let gainText = String(format: "%@%.2f dB%@", sign, context.replayGain.appliedGainDb, clipText)
             nodes.append(
                 SignalPathNode(
                     stage: "ReplayGain",
-                    title: "ReplayGain (\(modeLabel))",
-                    detail: String(format: "%@%.2f dB%@", sign, context.replayGain.appliedGainDb, clipText),
+                    title: context.replayGain.usedNonReplayGainPreamp ? "No ReplayGain tag" : "ReplayGain (\(modeLabel))",
+                    detail: context.replayGain.usedNonReplayGainPreamp ? "Safety preamp \(gainText)" : gainText,
                     isLosslessStep: false
                 )
             )
@@ -549,7 +551,7 @@ public enum SignalPathBuilder {
         if rate >= 1_000_000 {
             return String(format: "%.4f MHz", rate / 1_000_000.0)
         }
-        let rounded = Int(rate.rounded())
+        let rounded = Int(clamped: rate.rounded())
         if rounded % 1000 == 0 {
             return "\(rounded / 1000) kHz"
         }
@@ -564,7 +566,7 @@ public enum SignalPathBuilder {
         case .flac, .alac, .mp3, .aac, .wav, .aiff:
             return "Apple CoreAudio (ExtAudioFile)"
         default:
-            return "FFmpeg PCM Pipe"
+            return "Built-in decoder"
         }
     }
 

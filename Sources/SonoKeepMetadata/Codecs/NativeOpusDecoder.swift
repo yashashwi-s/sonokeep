@@ -372,7 +372,7 @@ public final class NativeOpusDecoder: @unchecked Sendable {
         if info.totalFrames > 0 {
             clampedTarget = max(0, min(frame, info.totalFrames))
         } else {
-            clampedTarget = max(0, frame)
+            clampedTarget = max(0, min(frame, 1 << 53))
         }
 
         // Reset converter and buffers

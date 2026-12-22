@@ -380,6 +380,12 @@ public enum OnThisDayCalculator {
         "dec": 12, "december": 12
     ]
 
+    // Built once: these run up to four times for every track in the library.
+    private static let isoDateRegex = try? NSRegularExpression(pattern: #"^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:$|[\sT])"#)
+    private static let compactDateRegex = try? NSRegularExpression(pattern: #"^(\d{4})(\d{2})(\d{2})$"#)
+    private static let dayMonthYearRegex = try? NSRegularExpression(pattern: #"^(\d{1,2})\s+([A-Za-z]+)\.?\s+(\d{4})$"#)
+    private static let monthDayYearRegex = try? NSRegularExpression(pattern: #"^([A-Za-z]+)\.?\s+(\d{1,2}),?\s+(\d{4})$"#)
+
     /// Parses full `year/month/day` release dates from standard metadata strings:
     /// `YYYY-MM-DD`, `YYYY/MM/DD`, `YYYY.MM.DD`, `YYYYMMDD`, ISO-8601 (`YYYY-MM-DDT...`),
     /// `"6 Dec 2001"`, `"Dec 6, 2001"`. Returns `nil` when month or day is missing.
@@ -389,28 +395,28 @@ public enum OnThisDayCalculator {
         guard !trimmed.isEmpty else { return nil }
 
         // 1. ISO-like prefix: YYYY-MM-DD or YYYY/MM/DD or YYYY.MM.DD (optionally followed by T... or space)
-        if let match = firstRegexGroups(trimmed, pattern: #"^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:$|[\sT])"#),
+        if let match = firstRegexGroups(trimmed, regex: isoDateRegex),
            let y = Int(match[0]), let m = Int(match[1]), let d = Int(match[2]),
            isValidDate(year: y, month: m, day: d) {
             return ParsedReleaseDate(year: y, month: m, day: d)
         }
 
         // 2. Compact 8-digit YYYYMMDD
-        if let match = firstRegexGroups(trimmed, pattern: #"^(\d{4})(\d{2})(\d{2})$"#),
+        if let match = firstRegexGroups(trimmed, regex: compactDateRegex),
            let y = Int(match[0]), let m = Int(match[1]), let d = Int(match[2]),
            isValidDate(year: y, month: m, day: d) {
             return ParsedReleaseDate(year: y, month: m, day: d)
         }
 
         // 3. Day Month Year (e.g. "6 Dec 2001" or "06 December 2001")
-        if let match = firstRegexGroups(trimmed, pattern: #"^(\d{1,2})\s+([A-Za-z]+)\.?\s+(\d{4})$"#),
+        if let match = firstRegexGroups(trimmed, regex: dayMonthYearRegex),
            let d = Int(match[0]), let m = monthLookup[match[1].lowercased()], let y = Int(match[2]),
            isValidDate(year: y, month: m, day: d) {
             return ParsedReleaseDate(year: y, month: m, day: d)
         }
 
         // 4. Month Day, Year (e.g. "Dec 6, 2001" or "December 6 2001")
-        if let match = firstRegexGroups(trimmed, pattern: #"^([A-Za-z]+)\.?\s+(\d{1,2}),?\s+(\d{4})$"#),
+        if let match = firstRegexGroups(trimmed, regex: monthDayYearRegex),
            let m = monthLookup[match[0].lowercased()], let d = Int(match[1]), let y = Int(match[2]),
            isValidDate(year: y, month: m, day: d) {
             return ParsedReleaseDate(year: y, month: m, day: d)
@@ -550,8 +556,8 @@ public enum OnThisDayCalculator {
         return day <= maxDay
     }
 
-    private static func firstRegexGroups(_ text: String, pattern: String) -> [String]? {
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+    private static func firstRegexGroups(_ text: String, regex: NSRegularExpression?) -> [String]? {
+        guard let regex else { return nil }
         let ns = text as NSString
         guard let match = regex.firstMatch(in: text, range: NSRange(location: 0, length: ns.length)) else {
             return nil

@@ -358,7 +358,7 @@ public struct ControlPlaybackTargetQuery: EntityQuery, Sendable {
     public func entities(for identifiers: [String]) async throws -> [ControlPlaybackTargetEntity] {
         guard !identifiers.isEmpty else { return [] }
         let all = Self.loadSharedTargets()
-        let byID = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
+        let byID = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return identifiers.compactMap { byID[$0] }
     }
 

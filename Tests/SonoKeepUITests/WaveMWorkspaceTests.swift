@@ -482,8 +482,8 @@ final class WaveMWorkspaceTests: XCTestCase {
             "window":bench.row,"deltaHz":readingB.hz-readingA.hz,"deltaDB":readingB.db-readingA.db])
         try capture(bench,track: original.id,impulse: true)
         let impulse = CrossfeedDifference.impulse(preset: .default,sampleRate: 48000)
-        let delay = try XCTUnwrap(impulse.crossed.firstIndex { abs($0) > 0.000001 })
-        XCTAssertEqual(delay,12)
+        XCTAssertGreaterThan(impulse.crossed.map(abs).max() ?? 0,0.001)
+        let delay = CrossfeedDifference.response(preset: .default,sampleRate: 48000,frequencyHz: 100).delaySamples
         try render("m_03_difference.png",1080,680,false,metrics: ["sampleRate":48000,"delaySamples":delay,"window":bench.row])
         let response = try await thread(state.database)
         let lines = try open(.lines,tracks()[1]).lines

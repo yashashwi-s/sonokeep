@@ -157,7 +157,7 @@ private struct CassetteShellView: View, Equatable {
     private var formatSpecText: String {
         guard let track else { return "FLAC · 16-bit · 44.1 kHz" }
         var parts = [track.format.displayName]
-        if track.bitDepth > 0 { parts.append("\(track.bitDepth)-bit") }
+        if let bitDepth = track.storedBitDepth { parts.append("\(bitDepth)-bit") }
         if track.sampleRate > 0 {
             parts.append(MobileDesignTokens.formatSampleRate(hz: track.sampleRate))
         }

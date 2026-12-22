@@ -309,15 +309,18 @@ public struct SmartPlaylistEvaluator: Sendable {
             switch predicate.op {
             case .inLastDays, .notInLastDays:
                 if let days = numberTarget {
-                    inLastDaysCutoff = referenceDate.addingTimeInterval(-days * 86400.0)
+                    // Whole days follow the calendar, so a clock change does not shift the cutoff by an hour.
+                    let wholeDays = days == days.rounded() && abs(days) < 1_000_000
+                    inLastDaysCutoff = (wholeDays ? calendar.date(byAdding: .day, value: -Int(days), to: referenceDate) : nil)
+                        ?? referenceDate.addingTimeInterval(-days * 86400.0)
                     inLastDaysUpper = referenceDate.addingTimeInterval(60.0)
                 }
             case .equals, .notEquals, .greaterThan, .greaterThanOrEqual, .lessThan, .lessThanOrEqual:
-                dateTarget = parseDate(predicate.value)
+                dateTarget = parseDate(predicate.value, timeZone: calendar.timeZone)
             case .between:
-                let parsedTarget = parseDate(predicate.value)
+                let parsedTarget = parseDate(predicate.value, timeZone: calendar.timeZone)
                 dateTarget = parsedTarget
-                if let target = parsedTarget, let sec = predicate.secondaryValue, let upper = parseDate(sec) {
+                if let target = parsedTarget, let sec = predicate.secondaryValue, let upper = parseDate(sec, timeZone: calendar.timeZone) {
                     dateMin = min(target, upper)
                     dateMax = max(target, upper)
                 }
@@ -854,7 +857,8 @@ public struct SmartPlaylistEvaluator: Sendable {
             break
         }
 
-        guard let actual = fieldValue else { return false }
+        // "is not 1999" includes tracks without a year, as it does for text fields.
+        guard let actual = fieldValue else { return predicate.op == .notEquals && predicate.numberTarget != nil }
 
         switch predicate.op {
         case .contains:
@@ -929,7 +933,8 @@ public struct SmartPlaylistEvaluator: Sendable {
             break
         }
 
-        guard let actual = fieldDate, let target = predicate.dateTarget else { return false }
+        guard let target = predicate.dateTarget else { return false }
+        guard let actual = fieldDate else { return predicate.op == .notEquals }
         switch predicate.op {
         case .equals:
             return abs(actual.timeIntervalSince(target)) < 86400.0 && predicate.calendar.isDate(actual, inSameDayAs: target)
@@ -1006,8 +1011,13 @@ public struct SmartPlaylistEvaluator: Sendable {
         return regex.firstMatch(in: text, range: range) != nil
     }
 
-    private func parseDate(_ raw: String) -> Date? {
+    private func parseDate(_ raw: String, timeZone: TimeZone) -> Date? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.count == 4, let year = Int(trimmed) {
+            var gregorian = Calendar(identifier: .gregorian)
+            gregorian.timeZone = timeZone
+            return gregorian.date(from: DateComponents(year: year, month: 1, day: 1))
+        }
         if let epoch = Double(trimmed) {
             return Date(timeIntervalSince1970: epoch)
         }
@@ -1017,7 +1027,8 @@ public struct SmartPlaylistEvaluator: Sendable {
         }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        // The day is compared in local time, so it has to start at local midnight.
+        formatter.timeZone = timeZone
         formatter.dateFormat = "yyyy-MM-dd"
         return formatter.date(from: trimmed)
     }
@@ -1221,21 +1232,33 @@ public struct SmartPlaylistEvaluator: Sendable {
                 output.append(contentsOf: bucket.tracks)
                 albumCount += 1
             case .tracks:
-                if output.count + bucket.tracks.count > limit.amount { return output }
+                if output.count + bucket.tracks.count > limit.amount {
+                    if output.isEmpty { continue }
+                    return output
+                }
                 output.append(contentsOf: bucket.tracks)
             case .minutes:
                 let maxSec = Double(limit.amount) * 60.0
-                if totalDuration + bucket.totalDuration > maxSec { return output }
+                if totalDuration + bucket.totalDuration > maxSec {
+                    if output.isEmpty { continue }
+                    return output
+                }
                 output.append(contentsOf: bucket.tracks)
                 totalDuration += bucket.totalDuration
             case .megabytes:
-                let maxBytes = Int64(limit.amount) * 1_048_576
-                if totalBytes + bucket.totalBytes > maxBytes { return output }
+                let maxBytes = Self.byteLimit(limit.amount, unitBytes: 1_048_576)
+                if totalBytes + bucket.totalBytes > maxBytes {
+                    if output.isEmpty { continue }
+                    return output
+                }
                 output.append(contentsOf: bucket.tracks)
                 totalBytes += bucket.totalBytes
             case .gigabytes:
-                let maxBytes = Int64(limit.amount) * 1_073_741_824
-                if totalBytes + bucket.totalBytes > maxBytes { return output }
+                let maxBytes = Self.byteLimit(limit.amount, unitBytes: 1_073_741_824)
+                if totalBytes + bucket.totalBytes > maxBytes {
+                    if output.isEmpty { continue }
+                    return output
+                }
                 output.append(contentsOf: bucket.tracks)
                 totalBytes += bucket.totalBytes
             }
@@ -1273,6 +1296,12 @@ public struct SmartPlaylistEvaluator: Sendable {
         }
     }
 
+    /// A limit typed with too many digits means "no limit" instead of a number that does not fit.
+    private static func byteLimit(_ amount: Int, unitBytes: Int64) -> Int64 {
+        let (bytes, overflowed) = Int64(amount).multipliedReportingOverflow(by: unitBytes)
+        return overflowed ? .max : bytes
+    }
+
     private func applyTrackLimit(_ tracks: [Track], limit: SmartPlaylistLimit) -> [Track] {
         guard limit.amount > 0 else { return [] }
         switch limit.unit {
@@ -1306,7 +1335,7 @@ public struct SmartPlaylistEvaluator: Sendable {
             }
             return result
         case .megabytes:
-            let maxBytes = Int64(limit.amount) * 1_048_576
+            let maxBytes = Self.byteLimit(limit.amount, unitBytes: 1_048_576)
             var total: Int64 = 0
             var result: [Track] = []
             for track in tracks {
@@ -1318,7 +1347,7 @@ public struct SmartPlaylistEvaluator: Sendable {
             }
             return result
         case .gigabytes:
-            let maxBytes = Int64(limit.amount) * 1_073_741_824
+            let maxBytes = Self.byteLimit(limit.amount, unitBytes: 1_073_741_824)
             var total: Int64 = 0
             var result: [Track] = []
             for track in tracks {

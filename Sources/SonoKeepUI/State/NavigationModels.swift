@@ -219,6 +219,7 @@ public struct WorkspaceTab: Identifiable, Hashable, Sendable {
     public var focusFilter: FocusFilterState
     public var columnBrowserSelections: [BrowserPaneField: Set<String>]
     public var metadataPivotFilters: [MetadataPivotFilter]
+    public var extraFacetSelections: [String: Set<String>]
 
     public init(
         id: UUID = UUID(),
@@ -227,7 +228,8 @@ public struct WorkspaceTab: Identifiable, Hashable, Sendable {
         searchQuery: String = "",
         focusFilter: FocusFilterState = FocusFilterState(),
         columnBrowserSelections: [BrowserPaneField: Set<String>] = [:],
-        metadataPivotFilters: [MetadataPivotFilter] = []
+        metadataPivotFilters: [MetadataPivotFilter] = [],
+        extraFacetSelections: [String: Set<String>] = [:]
     ) {
         self.id = id
         self.title = title
@@ -236,6 +238,7 @@ public struct WorkspaceTab: Identifiable, Hashable, Sendable {
         self.focusFilter = focusFilter
         self.columnBrowserSelections = columnBrowserSelections
         self.metadataPivotFilters = metadataPivotFilters
+        self.extraFacetSelections = extraFacetSelections
     }
 }
 
@@ -356,6 +359,104 @@ public struct FocusFilterState: Hashable, Sendable, Codable {
             nodes.append(.predicate(SmartRulePredicate(field: .genre, op: .notEquals, value: ex)))
         }
         return SmartPlaylist(name: name, rootGroup: SmartRuleGroup(matchMode: .all, children: nodes))
+    }
+}
+
+/// Smart playlist rules for the Column Browser and metadata filters, so a saved list matches the one on screen.
+enum ActiveFilterRules {
+    static func nodes(
+        columns: [BrowserPaneField: Set<String>],
+        extras: [String: Set<String>],
+        pivots: [MetadataPivotFilter],
+        virtualTags: [VirtualTagDefinition]
+    ) -> [SmartRuleNode] {
+        var nodes: [SmartRuleNode] = []
+        for (field, values) in columns.sorted(by: { $0.key.rawValue < $1.key.rawValue }) where !values.isEmpty {
+            nodes.append(anyOf(values.sorted().map { column(field, value: $0, virtualTags: virtualTags) }))
+        }
+        for (key, values) in extras.sorted(by: { $0.key < $1.key }) where !values.isEmpty {
+            let name = String(key.split(separator: ":", maxSplits: 1).last ?? "")
+            let field: SmartRuleField = key.hasPrefix("virtual:") ? .virtualTag : .customField
+            nodes.append(anyOf(values.sorted().map { rule(field, key: name, equals: $0) }))
+        }
+        for pivot in pivots where !pivot.value.isEmpty {
+            nodes.append(metadata(pivot))
+        }
+        return nodes
+    }
+
+    private static func anyOf(_ nodes: [SmartRuleNode]) -> SmartRuleNode {
+        nodes.count == 1 ? nodes[0] : .group(SmartRuleGroup(matchMode: .any, children: nodes))
+    }
+
+    private static func allOf(_ nodes: [SmartRuleNode]) -> SmartRuleNode {
+        .group(SmartRuleGroup(matchMode: .all, children: nodes))
+    }
+
+    /// `missing` is the row the Column Browser shows for songs without a value, such as "(No Genre)".
+    private static func rule(
+        _ field: SmartRuleField,
+        key: String? = nil,
+        equals value: String,
+        missing: String = ""
+    ) -> SmartRuleNode {
+        let isMissing = value.isEmpty || value == missing
+        return .predicate(SmartRulePredicate(
+            field: field,
+            fieldKey: key,
+            op: isMissing ? .isEmpty : .equals,
+            value: isMissing ? "" : value
+        ))
+    }
+
+    /// The app shows the track artist when a song has no album artist, so the rule falls back the same way.
+    private static func albumArtist(_ value: String, missing: String = "") -> SmartRuleNode {
+        let fallback = allOf([rule(.albumArtist, equals: ""), rule(.artist, equals: value, missing: missing)])
+        return value == missing ? fallback : anyOf([rule(.albumArtist, equals: value), fallback])
+    }
+
+    private static func column(
+        _ field: BrowserPaneField,
+        value: String,
+        virtualTags: [VirtualTagDefinition]
+    ) -> SmartRuleNode {
+        switch field {
+        case .genre: return rule(.genre, equals: value, missing: "(No Genre)")
+        case .albumArtist: return albumArtist(value, missing: "(Unknown Artist)")
+        case .artist: return rule(.artist, equals: value, missing: "(Unknown Artist)")
+        case .album: return rule(.album, equals: value, missing: "(No Album)")
+        case .composer: return rule(.composer, equals: value, missing: "(No Composer)")
+        case .work: return rule(.work, equals: value, missing: "(No Work)")
+        case .conductor: return rule(.conductor, equals: value, missing: "(No Conductor)")
+        case .year: return rule(.year, equals: value, missing: "(Unknown Year)")
+        case .decade:
+            if let tag = virtualTags.first(where: { $0.key == "decade" }) {
+                return rule(.virtualTag, key: tag.key, equals: value)
+            }
+            guard let start = Int(value.dropLast()) else { return rule(.year, equals: "") }
+            return .predicate(SmartRulePredicate(field: .year, op: .between, value: "\(start)", secondaryValue: "\(start + 9)"))
+        case .format: return rule(.format, equals: value)
+        case .hiRes:
+            let hiRes = SmartRulePredicate(field: .isHiRes, op: value == "Hi-Res" ? .isTrue : .isFalse)
+            guard value != "Hi-Res" else { return .predicate(hiRes) }
+            let lossless = SmartRulePredicate(field: .isLossless, op: value == "CD Lossless" ? .isTrue : .isFalse)
+            return allOf([.predicate(hiRes), .predicate(lossless)])
+        case .recordLabel: return rule(.recordLabel, equals: value, missing: "(No Label)")
+        case .source: return rule(.sourceName, equals: value, missing: "(Unassigned)")
+        }
+    }
+
+    private static func metadata(_ pivot: MetadataPivotFilter) -> SmartRuleNode {
+        switch pivot.field {
+        case .artist: return rule(.artist, equals: pivot.value)
+        case .albumArtist: return albumArtist(pivot.value)
+        case .album: return rule(.album, equals: pivot.value)
+        case .genre: return rule(.genre, equals: pivot.value)
+        case .composer: return rule(.composer, equals: pivot.value)
+        case .year: return rule(.year, equals: pivot.value)
+        case .recordLabel: return rule(.recordLabel, equals: pivot.value)
+        case .grouping: return rule(.grouping, equals: pivot.value)
+        }
     }
 }
 

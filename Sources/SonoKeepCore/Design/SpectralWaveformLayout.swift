@@ -86,7 +86,7 @@ public struct SpectralWaveformBin: Codable, Sendable, Equatable, Hashable {
         guard !isSilent else { return (0, 0, 0) }
         let w = normalizedWeights
         let raw = [w.low * 100.0, w.mid * 100.0, w.high * 100.0]
-        var floors = raw.map { max(0, min(100, Int($0.rounded(.down)))) }
+        var floors = raw.map { max(0, min(100, Int(clamped: $0.rounded(.down)))) }
         let remainder = 100 - (floors[0] + floors[1] + floors[2])
         if remainder > 0 {
             let order = (0..<3).sorted { a, b in

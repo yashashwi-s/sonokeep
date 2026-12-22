@@ -153,7 +153,9 @@ struct HoldBenchView: View {
                 pins(frame)
             } else {
                 Spacer()
-                Text(musicText("bench.wait", "Waiting for engine PCM · Play a local track"))
+                Text(workspace.state.isBlindTestRunning
+                    ? musicText("bench.blind", "Hidden during a blind test")
+                    : musicText("bench.wait", "Play a track from this Mac to see its sound here"))
                     .frame(maxWidth: .infinity)
                 if let track = page.track {
                     Button(musicText("play", "Play")) { Task { await workspace.state.playTracks([track]) } }
@@ -197,7 +199,7 @@ struct HoldBenchView: View {
 
     private func diagnostics(_ frame: BenchFrame) -> some View {
         HStack {
-            Text(musicText("bench.pcm", "Engine PCM · post DSP"))
+            Text(musicText("bench.pcm", "Sound after EQ and effects"))
             Text(String(format: "%.0f Hz  /  N %d  /  Δf %.2f Hz", frame.sampleRate, frame.fftSize, frame.fftBinSpacingHz))
             Spacer()
             if frame.droppedGapCount > 0 || frame.isUncertainMapping {
@@ -272,7 +274,7 @@ struct HoldBenchView: View {
         @Bindable var model = model
         let hz = model.reading?.hz ?? BenchGeometry.frequencyHz(forX: model.cursor, width: 1)
         let impulseKey = "\(model.preset.rawValue)|\(Int(frame.sampleRate.rounded()))"
-        let responseKey = "\(impulseKey)|\(Int((hz * 10).rounded()))"
+        let responseKey = "\(impulseKey)|\(Int(clamped: (hz * 10).rounded()))"
         let response = (cachedResponseKey == responseKey ? cachedResponse : nil)
             ?? CrossfeedDifference.response(preset: model.preset, sampleRate: frame.sampleRate, frequencyHz: hz)
         let impulse = cachedImpulseKey == impulseKey
@@ -349,8 +351,13 @@ struct HoldBenchView: View {
         guard model.observer == nil else { return }
         let bench = model
         let pageRef = page
-        bench.observer = engine.observeBench(bench.settings) { [weak bench, weak pageRef] frame in
+        let state = workspace.state
+        bench.observer = engine.observeBench(bench.settings) { [weak bench, weak pageRef, weak state] frame in
             guard let bench else { return }
+            if state?.isBlindTestRunning == true {
+                if bench.frame != nil { bench.reset() }
+                return
+            }
             if let last = bench.frame, last.epoch != frame.epoch { bench.reset() }
             bench.frame = frame
             if let selection = frame.activeSelection, pageRef?.selection?.trackID != selection.trackID {

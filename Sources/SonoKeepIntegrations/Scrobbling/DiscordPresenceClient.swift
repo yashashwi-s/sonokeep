@@ -649,8 +649,8 @@ private final class DiscordSocketTransport: @unchecked Sendable {
 
     private static func makeTimeval(seconds: TimeInterval) -> timeval {
         let clamped = max(0.05, seconds)
-        let wholeSec = Int(floor(clamped))
-        let usec = Int32(((clamped - Double(wholeSec)) * 1_000_000.0).rounded())
+        let wholeSec = Int(clamped: floor(clamped))
+        let usec = Int32(clamped: ((clamped - Double(wholeSec)) * 1_000_000.0).rounded())
         return timeval(tv_sec: wholeSec, tv_usec: usec)
     }
 }

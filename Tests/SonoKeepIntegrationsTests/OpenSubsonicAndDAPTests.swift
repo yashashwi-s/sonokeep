@@ -12,7 +12,8 @@ final class OpenSubsonicAndDAPTests: XCTestCase {
 
         // Write a deterministic real audio file payload
         let audioURL = tmpDir.appendingPathComponent("01 So What.flac")
-        let audioPayload = Data("fLaC".utf8) + Data((0..<4096).map { UInt8($0 & 0xFF) })
+        // Larger than one network piece, so the test covers a song that is sent in several.
+        let audioPayload = Data((0..<700_000).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ $0 >> 8) })
         try audioPayload.write(to: audioURL)
 
         let db = try LibraryDatabase(inMemory: true)
@@ -118,6 +119,93 @@ final class OpenSubsonicAndDAPTests: XCTestCase {
         let httpResp = try XCTUnwrap(sliceResp as? HTTPURLResponse)
         XCTAssertEqual(httpResp.statusCode, 206)
         XCTAssertEqual(sliceData, audioPayload.subdata(in: 0..<16))
+
+        for (header, expected) in [("bytes=300000-", 300_000..<700_000), ("bytes=-100", 699_900..<700_000)] {
+            rangeReq.setValue(header, forHTTPHeaderField: "Range")
+            let (data, response) = try await URLSession.shared.data(for: rangeReq)
+            XCTAssertEqual(data, audioPayload.subdata(in: expected), header)
+            XCTAssertEqual((response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Range"),
+                           "bytes \(expected.lowerBound)-\(expected.upperBound - 1)/700000")
+        }
+    }
+
+    func testOpenSubsonicBrowsingEndpointsAndCoverArt() async throws {
+        let db = try LibraryDatabase(inMemory: true)
+        let cover = Data([0xFF, 0xD8, 0xFF, 0xE0, 0x01, 0x02, 0x03])
+        try await db.saveArtwork(hash: "cover-hash", mimeType: "image/jpeg", width: 10, height: 10, data: cover)
+        let track = Track(
+            filePath: "/Music/So What.flac",
+            format: .flac,
+            durationSeconds: 562,
+            artworkHash: "cover-hash",
+            title: "So What",
+            artists: ["Miles Davis"],
+            album: "Kind of Blue",
+            albumArtists: ["Miles Davis"],
+            isLoved: true
+        )
+        try await db.upsertTrack(track)
+
+        let server = MacOpenSubsonicServer(database: db)
+        let port = try await server.start(port: 0, username: "aud", password: "correct-horse-battery")
+        defer { server.stop() }
+        let client = OpenSubsonicClient(
+            baseURL: URL(string: "http://127.0.0.1:\(port)")!,
+            username: "aud",
+            password: "correct-horse-battery"
+        )
+
+        func call(_ endpoint: String, id: String? = nil) async throws -> [String: Any] {
+            var url = URLComponents(string: "http://127.0.0.1:\(port)/rest/\(endpoint)")!
+            url.queryItems = OpenSubsonicAuth.makeQueryItems(username: "aud", password: "correct-horse-battery")
+                + (id.map { [URLQueryItem(name: "id", value: $0)] } ?? [])
+            let (data, _) = try await URLSession.shared.data(from: url.url!)
+            let top = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            return try XCTUnwrap(top["subsonic-response"] as? [String: Any], endpoint)
+        }
+
+        // Cover art comes from the library, where SonoKeep keeps it.
+        let coverURL = try XCTUnwrap(client.coverArtURL(forID: "cover-hash"))
+        let (servedCover, coverResponse) = try await URLSession.shared.data(from: coverURL)
+        XCTAssertEqual((coverResponse as? HTTPURLResponse)?.statusCode, 200)
+        XCTAssertEqual((coverResponse as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Type"), "image/jpeg")
+        XCTAssertEqual(servedCover, cover)
+
+        // Only extensions that are really supported may be listed, and there are none.
+        let extensions = try await call("getOpenSubsonicExtensions")
+        XCTAssertEqual((extensions["openSubsonicExtensions"] as? [Any])?.count, 0)
+
+        let folders = try await call("getMusicFolders")
+        XCTAssertEqual(((folders["musicFolders"] as? [String: Any])?["musicFolder"] as? [Any])?.count, 1)
+
+        // Artist, then album, then song: the ID-based path and the folder-based path must both get there.
+        let artists = try await client.getArtists()
+        let artistID = try XCTUnwrap(artists.first?.id)
+        let artistResponse = try await call("getArtist", id: artistID)
+        let artist = try XCTUnwrap(artistResponse["artist"] as? [String: Any])
+        XCTAssertEqual(artist["name"] as? String, "Miles Davis")
+        let albumID = try XCTUnwrap((artist["album"] as? [[String: Any]])?.first?["id"] as? String)
+
+        let indexesResponse = try await call("getIndexes")
+        let letters = try XCTUnwrap((indexesResponse["indexes"] as? [String: Any])?["index"] as? [[String: Any]])
+        XCTAssertEqual((letters.first?["artist"] as? [[String: Any]])?.first?["id"] as? String, artistID)
+
+        let artistFolderResponse = try await call("getMusicDirectory", id: artistID)
+        let artistFolder = try XCTUnwrap(artistFolderResponse["directory"] as? [String: Any])
+        let albumEntry = try XCTUnwrap((artistFolder["child"] as? [[String: Any]])?.first)
+        XCTAssertEqual(albumEntry["id"] as? String, albumID)
+        XCTAssertEqual(albumEntry["isDir"] as? Bool, true)
+
+        let albumFolderResponse = try await call("getMusicDirectory", id: albumID)
+        let albumFolder = try XCTUnwrap(albumFolderResponse["directory"] as? [String: Any])
+        XCTAssertEqual((albumFolder["child"] as? [[String: Any]])?.first?["id"] as? String, track.id.uuidString)
+
+        let random = try await call("getRandomSongs")
+        XCTAssertEqual(((random["randomSongs"] as? [String: Any])?["song"] as? [Any])?.count, 1)
+        let starred = try await call("getStarred2")
+        XCTAssertEqual(((starred["starred2"] as? [String: Any])?["song"] as? [Any])?.count, 1)
+        let user = try await call("getUser")
+        XCTAssertEqual((user["user"] as? [String: Any])?["username"] as? String, "aud")
     }
 
     func testFirstClassHardwareDAPProfilesAndVolumeDetection() {

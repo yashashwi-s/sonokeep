@@ -80,12 +80,12 @@ public struct StudioCollectionGallery: View {
         let technicalLine: String = {
             if let track = sampleTrack {
                 let fmt = track.format.displayName
-                if track.bitDepth > 0 && track.sampleRate > 0 {
+                if track.sampleRate > 0 {
                     let khz = Double(track.sampleRate) / 1000.0
                     let rateStr = khz.truncatingRemainder(dividingBy: 1) == 0
                         ? "\(Int(khz))k"
                         : String(format: "%.1fk", khz)
-                    return "\(fmt) · \(track.bitDepth)/\(rateStr)"
+                    return track.storedBitDepth.map { "\(fmt) · \($0)/\(rateStr)" } ?? "\(fmt) · \(rateStr)"
                 }
                 return fmt
             }

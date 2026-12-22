@@ -193,7 +193,7 @@ public struct SyncPlaylistSnapshot: Codable, Sendable, Hashable, Identifiable {
 /// Mobile or desktop track metadata edit payload carrying `userEditedFields` and LWW timestamp.
 public struct SyncTrackTagEdit: Codable, Sendable, Hashable {
     public let trackID: UUID
-    public let userEditedFields: Set<String>
+    public private(set) var userEditedFields: Set<String>
     public let updatedAt: Date
     public let originDeviceID: String
 
@@ -214,6 +214,12 @@ public struct SyncTrackTagEdit: Codable, Sendable, Hashable {
     public var lyricsSyncedLRC: String?
     public var isCompilation: Bool?
     public var customFields: [String: [String]]?
+    public var work: String?
+    public var movement: String?
+    public var movementNumber: Int?
+    public var movementTotal: Int?
+    public var conductors: [String]?
+    public var orchestra: String?
     public var artworkHash: String?
     public var artworkRemoved: Bool?
     public var artworkData: Data?
@@ -243,6 +249,12 @@ public struct SyncTrackTagEdit: Codable, Sendable, Hashable {
         lyricsSyncedLRC: String? = nil,
         isCompilation: Bool? = nil,
         customFields: [String: [String]]? = nil,
+        work: String? = nil,
+        movement: String? = nil,
+        movementNumber: Int? = nil,
+        movementTotal: Int? = nil,
+        conductors: [String]? = nil,
+        orchestra: String? = nil,
         artworkHash: String? = nil,
         artworkRemoved: Bool? = nil,
         artworkData: Data? = nil,
@@ -271,12 +283,34 @@ public struct SyncTrackTagEdit: Codable, Sendable, Hashable {
         self.lyricsSyncedLRC = lyricsSyncedLRC
         self.isCompilation = isCompilation
         self.customFields = customFields
+        self.work = work
+        self.movement = movement
+        self.movementNumber = movementNumber
+        self.movementTotal = movementTotal
+        self.conductors = conductors
+        self.orchestra = orchestra
         self.artworkHash = artworkHash
         self.artworkRemoved = artworkRemoved
         self.artworkData = artworkData
         self.artworkMimeType = artworkMimeType
         self.artworkWidth = artworkWidth
         self.artworkHeight = artworkHeight
+    }
+
+    /// The same edit without the picture bytes. The picture's hash stays, so the Mac still knows which one is meant.
+    public func removingInlineArtwork() -> SyncTrackTagEdit {
+        var copy = self
+        copy.artworkData = nil
+        return copy
+    }
+
+    /// The same edit without its lyrics, which are then left as they are on the Mac.
+    public func removingLyrics() -> SyncTrackTagEdit {
+        var copy = self
+        copy.userEditedFields.remove(TrackMetadataField.lyrics.rawValue)
+        copy.lyricsPlain = nil
+        copy.lyricsSyncedLRC = nil
+        return copy
     }
 }
 
@@ -804,6 +838,50 @@ public enum SyncMergeEngine {
             case .grouping:
                 if merged.grouping != incoming.grouping {
                     merged.grouping = incoming.grouping
+                    applied.insert(rawField)
+                } else {
+                    merged.userEditedFields.insert(rawField)
+                }
+            case .work:
+                if merged.work != incoming.work {
+                    merged.work = incoming.work
+                    applied.insert(rawField)
+                } else {
+                    merged.userEditedFields.insert(rawField)
+                }
+            case .movement:
+                if merged.movement != incoming.movement {
+                    merged.movement = incoming.movement
+                    applied.insert(rawField)
+                } else {
+                    merged.userEditedFields.insert(rawField)
+                }
+            case .movementNumber:
+                if merged.movementNumber != incoming.movementNumber {
+                    merged.movementNumber = incoming.movementNumber
+                    applied.insert(rawField)
+                } else {
+                    merged.userEditedFields.insert(rawField)
+                }
+            case .movementTotal:
+                if merged.movementTotal != incoming.movementTotal {
+                    merged.movementTotal = incoming.movementTotal
+                    applied.insert(rawField)
+                } else {
+                    merged.userEditedFields.insert(rawField)
+                }
+            case .conductor:
+                if let val = incoming.conductors {
+                    if merged.conductors != val {
+                        merged.conductors = val
+                        applied.insert(rawField)
+                    } else {
+                        merged.userEditedFields.insert(rawField)
+                    }
+                }
+            case .orchestra:
+                if merged.orchestra != incoming.orchestra {
+                    merged.orchestra = incoming.orchestra
                     applied.insert(rawField)
                 } else {
                     merged.userEditedFields.insert(rawField)

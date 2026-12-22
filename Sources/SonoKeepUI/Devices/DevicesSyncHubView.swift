@@ -1614,6 +1614,12 @@ public struct DevicesSyncHubView: View {
 
     private func runPortableSyncNow(for device: PairedDeviceDescriptor) {
         guard let fallbackURL = portableDestinationURL ?? device.mountURL else { return }
+        // While a large library reloads, the track list is empty for a moment. A plan made then would treat every
+        // file on the device as removed.
+        guard !appState.allTracks.isEmpty else {
+            appState.showToast("Library Still Loading", detail: "Try the sync again in a moment.", isError: true)
+            return
+        }
         let profile = currentPortableProfile(for: fallbackURL, id: device.portableProfile?.id ?? device.id)
         let (tracks, playlists) = selectedTracksAndPlaylistsForPortableSync()
         guard appState.beginDeviceSyncOperation() else { return }
@@ -1660,8 +1666,20 @@ public struct DevicesSyncHubView: View {
                     portableProgressText = nil
                     portableSyncTask = nil
                     let detail = "\(report.copiedCount) copied · \(report.transcodedCount) transcoded · \(report.skippedCount) unchanged · \(report.playlistsWritten) \(report.playlistsWritten == 1 ? "playlist" : "playlists")"
-                    appendActivity(kind: .portableFolder, title: "Synced \(url.lastPathComponent)", detail: detail, isError: false)
-                    appState.showToast("Portable Sync Complete", detail: detail)
+                    for warning in report.warnings.prefix(6).reversed() {
+                        appendActivity(kind: .portableFolder, title: "Details", detail: warning, isError: report.failedCount > 0)
+                    }
+                    if report.wasCancelled {
+                        appendActivity(kind: .portableFolder, title: "Sync cancelled", detail: detail, isError: false)
+                        appState.showToast("Portable Sync Cancelled", detail: detail)
+                    } else if report.failedCount > 0 {
+                        let problems = "\(report.failedCount) \(report.failedCount == 1 ? "problem" : "problems")"
+                        appendActivity(kind: .portableFolder, title: "Finished with \(problems)", detail: detail, isError: true)
+                        appState.showToast("Portable Sync Finished with \(problems)", detail: report.warnings.first ?? detail, isError: true)
+                    } else {
+                        appendActivity(kind: .portableFolder, title: "Synced \(url.lastPathComponent)", detail: detail, isError: false)
+                        appState.showToast("Portable Sync Complete", detail: detail)
+                    }
                     schedulePortablePlanRecompute(immediate: true)
                 }
             } catch {
@@ -2358,7 +2376,9 @@ private struct YourIPhoneSyncPageView: View {
                             Image(systemName: controller.isServerRunning ? "checkmark.circle" : "wifi.slash")
                                 .font(SKTokens.bodyFont(textSize, weight: .medium))
                                 .foregroundStyle(controller.isServerRunning ? palette.ink : palette.secondaryInk)
-                            Text(controller.isServerRunning ? "Wi-Fi Sync ready on local network" : "Wi-Fi Sync offline")
+                            Text(controller.isServerRunning
+                                ? "Wi-Fi Sync ready on local network"
+                                : (controller.pairedPeers.isEmpty ? "Wi-Fi Sync starts when you pair a device" : "Wi-Fi Sync offline"))
                                 .font(SKTokens.bodyFont(textSize, weight: .medium))
                                 .foregroundStyle(palette.ink)
                         }
@@ -3165,7 +3185,7 @@ private struct YourIPhoneSyncPageView: View {
                             }
                         )
                     )
-                    .toggleStyle(.switch)
+                    .toggleStyle(SKSwitchToggleStyle(showsLabel: false))
                     .labelsHidden()
                     .accessibilityLabel("Enable Travel Vault Budget Planner")
                 }

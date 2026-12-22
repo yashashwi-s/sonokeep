@@ -3,7 +3,10 @@ import Foundation
 import PackageDescription
 
 let isMacAppStoreBuild = ProcessInfo.processInfo.environment["SONOKEEP_MAC_APP_STORE"] == "1"
-let sharedSwiftSettings: [SwiftSetting] = isMacAppStoreBuild ? [.define("MAC_APP_STORE")] : []
+// Optimised build for testing on this Mac with the local preview switch available. Never part of a store or public build.
+let isLocalPreviewBuild = !isMacAppStoreBuild && ProcessInfo.processInfo.environment["SONOKEEP_LOCAL_PREVIEW"] == "1"
+let sharedSwiftSettings: [SwiftSetting] = isMacAppStoreBuild ? [.define("MAC_APP_STORE")]
+    : isLocalPreviewBuild ? [.define("STUDIO_PREVIEW")] : []
 
 let package = Package(
     name: "SonoKeep",

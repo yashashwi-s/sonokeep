@@ -55,7 +55,7 @@ public struct CrossfeedCurveView: View {
 
     private var cutoffLabel: String {
         guard cutoffHz.isFinite, cutoffHz > 0 else { return "—" }
-        return "\(Int(cutoffHz.rounded())) Hz"
+        return "\(Int(clamped: cutoffHz.rounded())) Hz"
     }
 
     private var feedLabel: String {

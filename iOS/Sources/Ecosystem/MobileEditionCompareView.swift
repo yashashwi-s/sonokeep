@@ -384,10 +384,7 @@ public struct MobileEditionCompareView: View {
         if let year = track.originalYear ?? track.year, year > 0 { parts.append(String(year)) }
         if let label = track.recordLabel, !label.isEmpty { parts.append(label) }
         if let cat = track.catalogNumber, !cat.isEmpty { parts.append(cat) }
-        let bitRate = track.bitDepth > 0 && track.sampleRate > 0
-            ? "\(track.format.displayName) \(track.bitDepth)/\(Int((Double(track.sampleRate) / 1000.0).rounded()))"
-            : track.format.displayName
-        parts.append(bitRate)
+        parts.append(track.formatBadge)
         return parts.joined(separator: " · ")
     }
 
@@ -609,7 +606,7 @@ public struct MobileEditionCompareView: View {
 
         return panelCard(
             title: "DYNAMICS RULER",
-            trailing: "DR \(Int(fpA.dynamicRangeDR.rounded())) → \(Int(fpB.dynamicRangeDR.rounded()))"
+            trailing: "DR \(Int(clamped: fpA.dynamicRangeDR.rounded())) → \(Int(clamped: fpB.dynamicRangeDR.rounded()))"
         ) {
             VStack(spacing: 12) {
                 ForEach(EditionDynamicsMetric.allCases, id: \.self) { metric in

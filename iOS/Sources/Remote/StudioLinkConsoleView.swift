@@ -1008,7 +1008,7 @@ private struct StudioLinkLiveTelemetrySection: View {
                     Circle()
                         .fill(m.isBitPerfect ? palette.celadonHigh.color : palette.terracottaLow.color)
                         .frame(width: 8, height: 8)
-                    Text("\(m.bitDepth)-bit / \(rateStr) · \(activeOutputDisplayName.isEmpty ? "Mac Output" : activeOutputDisplayName)")
+                    Text("\(m.bitDepth > 0 ? "\(m.bitDepth)-bit / " : "")\(rateStr) · \(activeOutputDisplayName.isEmpty ? "Mac Output" : activeOutputDisplayName)")
                         .font(.system(.caption, design: .monospaced, weight: .semibold))
                         .lineLimit(1)
                     Spacer()

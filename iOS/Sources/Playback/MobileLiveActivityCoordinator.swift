@@ -319,14 +319,14 @@ public final class MobileLiveActivityCoordinator {
                 needsTimeResync = true
             }
         } else {
-            let pausedBucket = Int((payload.state.elapsedSeconds / 3.0).rounded())
+            let pausedBucket = Int(clamped: (payload.state.elapsedSeconds / 3.0).rounded())
             needsTimeResync = pausedBucket != lastPausedElapsedBucket
         }
 
         guard key != lastKey || needsTimeResync else { return }
 
         let content = ActivityContent(state: payload.state, staleDate: payload.staleDate)
-        let pausedBucket: Int? = isPlaying ? nil : Int((payload.state.elapsedSeconds / 3.0).rounded())
+        let pausedBucket: Int? = isPlaying ? nil : Int(clamped: (payload.state.elapsedSeconds / 3.0).rounded())
         let activities = Activity<SonoKeepPlaybackAttributes>.activities
 
         if let existing = activities.first {

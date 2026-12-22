@@ -692,7 +692,7 @@ public struct ImportExportView: View {
 
                     HStack {
                         Button("Export Playlist…") {
-                            exportSelectedPlaylist()
+                            Task { await exportSelectedPlaylist() }
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
@@ -973,7 +973,7 @@ public struct ImportExportView: View {
 
                     HStack(spacing: 8) {
                         Button {
-                            startExportDigitalMixtape()
+                            Task { await startExportDigitalMixtape() }
                         } label: {
                             if isExportingMixtape {
                                 ProgressView().controlSize(.small)
@@ -1068,7 +1068,7 @@ public struct ImportExportView: View {
             WorkbenchCard(title: "Metadata Export (CSV / JSON)") {
                 HStack(spacing: 10) {
                     Picker("Export Scope", selection: $exportEntireLibrary) {
-                        Text("Entire Library (\(appState.allTracks.count))").tag(true)
+                        Text("Entire Library (\(max(appState.libraryStats.totalTracks, appState.allTracks.count)))").tag(true)
                         Text("Current View (\(appState.displayedTracks.count))").tag(false)
                     }
                     .pickerStyle(.segmented)
@@ -1136,11 +1136,12 @@ public struct ImportExportView: View {
 
     private func mergeImportedTracks(
         _ importedTracks: [Track],
+        into libraryTracks: [Track],
         remapFrom: String,
         remapTo: String
     ) -> (mergedTracks: [Track], idRemap: [UUID: UUID]) {
         let existingByKey = Dictionary(
-            appState.allTracks.map { (CanonicalPath.key($0.filePath), $0) },
+            libraryTracks.map { (CanonicalPath.key($0.filePath), $0) },
             uniquingKeysWith: { first, _ in first }
         )
         var idRemap: [UUID: UUID] = [:]
@@ -1228,6 +1229,7 @@ public struct ImportExportView: View {
         do {
             let (mergedTracks, idRemap) = mergeImportedTracks(
                 parsed.tracks,
+                into: try await appState.wholeLibraryTracks(),
                 remapFrom: itunesRemapFrom,
                 remapTo: itunesRemapTo
             )
@@ -1301,6 +1303,7 @@ public struct ImportExportView: View {
         do {
             let (mergedTracks, idRemap) = mergeImportedTracks(
                 parsed.tracks,
+                into: try await appState.wholeLibraryTracks(),
                 remapFrom: swinsianRemapFrom,
                 remapTo: swinsianRemapTo
             )
@@ -1339,7 +1342,7 @@ public struct ImportExportView: View {
             lfmFetchedCount = stats.count
             let matches = appState.lastFMClient.matchPlayCounts(
                 stats: stats,
-                against: appState.allTracks,
+                against: try await appState.wholeLibraryTracks(),
                 strategy: lfmMergeStrategy
             )
             lfmMatches = matches
@@ -1358,10 +1361,10 @@ public struct ImportExportView: View {
         defer { isMergingLastFM = false }
 
         let matchedIDs = Set(lfmMatches.map(\.trackID))
-        let updatedAll = appState.lastFMClient.applyMatches(lfmMatches, to: appState.allTracks)
-        let changed = updatedAll.filter { matchedIDs.contains($0.id) }
 
         do {
+            let matched = try await appState.database.fetchTracks(ids: Array(matchedIDs))
+            let changed = appState.lastFMClient.applyMatches(lfmMatches, to: matched)
             try await appState.database.upsertTracks(changed)
             await appState.reloadTracksFromDatabase()
             statusBanner = "Merged Last.fm stats into \(changed.count) \(changed.count == 1 ? "track" : "tracks")."
@@ -1382,12 +1385,13 @@ public struct ImportExportView: View {
 
         do {
             let imported = try PlaylistFileIO.importPlaylist(from: url)
+            let libraryTracks = try await appState.wholeLibraryTracks()
             // Safe against CUE tracks sharing the same audio filePath
             let byPath = Dictionary(
-                appState.allTracks.map { ($0.filePath.lowercased(), $0.id) },
+                libraryTracks.map { ($0.filePath.lowercased(), $0.id) },
                 uniquingKeysWith: { first, _ in first }
             )
-            let byFilename = Dictionary(grouping: appState.allTracks) {
+            let byFilename = Dictionary(grouping: libraryTracks) {
                 URL(fileURLWithPath: $0.filePath).lastPathComponent.lowercased()
             }
 
@@ -1410,10 +1414,10 @@ public struct ImportExportView: View {
         }
     }
 
-    private func exportSelectedPlaylist() {
+    private func exportSelectedPlaylist() async {
         errorBanner = nil
         statusBanner = nil
-        let (name, tracks): (String, [Track]) = resolveExportPlaylist()
+        let (name, tracks): (String, [Track]) = await resolvePlaylist(for: exportPlaylistSelection)
         guard !tracks.isEmpty else {
             errorBanner = "Selected playlist has no tracks to export."
             return
@@ -1441,32 +1445,16 @@ public struct ImportExportView: View {
         }
     }
 
-    private func resolveExportPlaylist() -> (String, [Track]) {
-        resolvePlaylist(for: exportPlaylistSelection)
-    }
-
-    private func resolvePlaylist(for selection: String) -> (String, [Track]) {
+    private func resolvePlaylist(for selection: String) async -> (String, [Track]) {
         if selection.hasPrefix("manual:"),
            let id = UUID(uuidString: String(selection.dropFirst("manual:".count))),
            let mp = appState.manualPlaylists.first(where: { $0.id == id }) {
-            return (mp.name, mp.trackIDs.compactMap { appState.tracksByID[$0] })
+            return (mp.name, await appState.resolveFullTracks(ids: mp.trackIDs))
         }
         if selection.hasPrefix("smart:"),
            let id = UUID(uuidString: String(selection.dropFirst("smart:".count))),
            let sp = appState.smartPlaylists.first(where: { $0.id == id }) {
-            let sourceNames = Dictionary(
-                appState.sources.map { ($0.id, $0.name) },
-                uniquingKeysWith: { first, _ in first }
-            )
-            let tracks = appState.smartPlaylistEvaluator.evaluate(
-                sp,
-                tracks: appState.allTracks,
-                virtualTagDefinitions: appState.virtualTags,
-                sourceNames: sourceNames,
-                manualPlaylists: appState.manualPlaylists,
-                smartPlaylists: appState.smartPlaylists
-            )
-            return (sp.name, tracks)
+            return (sp.name, await appState.smartPlaylistTracks(sp))
         }
         return ("SonoKeep View", appState.displayedTracks)
     }
@@ -1482,8 +1470,8 @@ public struct ImportExportView: View {
         isMatchingStreaming = true
         defer { isMatchingStreaming = false }
 
-        let librarySnapshot = appState.allTracks
         do {
+            let librarySnapshot = try await appState.wholeLibraryTracks()
             let report = try await Task.detached(priority: .userInitiated) {
                 let parsed = try StreamingPlaylistMatcher.parse(url: url)
                 return StreamingPlaylistMatcher.match(
@@ -1538,11 +1526,11 @@ public struct ImportExportView: View {
         }
     }
 
-    private func startExportDigitalMixtape() {
+    private func startExportDigitalMixtape() async {
         errorBanner = nil
         statusBanner = nil
 
-        let (resolvedName, tracks) = resolvePlaylist(for: mixtapePlaylistSelection)
+        let (resolvedName, tracks) = await resolvePlaylist(for: mixtapePlaylistSelection)
         guard !tracks.isEmpty else {
             errorBanner = "Selected playlist has no tracks to export."
             return
@@ -1663,8 +1651,8 @@ public struct ImportExportView: View {
             allowedExtensions: ["csv"]
         ) else { return }
 
-        let tracksToExport = exportEntireLibrary ? appState.allTracks : appState.displayedTracks
         do {
+            let tracksToExport = exportEntireLibrary ? try await appState.wholeLibraryTracks() : appState.displayedTracks
             try await appState.database.exportTracksToCSV(url: dest, tracks: tracksToExport, includeUTF8BOM: true)
             statusBanner = "Exported \(tracksToExport.count) \(tracksToExport.count == 1 ? "track" : "tracks") to \(dest.lastPathComponent)."
             appState.showToast("CSV Export Complete", detail: dest.lastPathComponent)
@@ -1681,8 +1669,8 @@ public struct ImportExportView: View {
             allowedExtensions: ["json"]
         ) else { return }
 
-        let tracksToExport = exportEntireLibrary ? appState.allTracks : appState.displayedTracks
         do {
+            let tracksToExport = exportEntireLibrary ? try await appState.wholeLibraryTracks() : appState.displayedTracks
             try await appState.database.exportTracksToJSON(url: dest, tracks: tracksToExport)
             statusBanner = "Exported \(tracksToExport.count) \(tracksToExport.count == 1 ? "track" : "tracks") to \(dest.lastPathComponent)."
             appState.showToast("JSON Export Complete", detail: dest.lastPathComponent)

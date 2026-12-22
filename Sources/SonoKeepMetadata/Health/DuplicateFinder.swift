@@ -33,7 +33,7 @@ public enum DuplicateFinder {
             guard FileManager.default.fileExists(atPath: url.path) else { continue }
             if method == .exactHash && (enriched[i].fileHash?.isEmpty ?? true) {
                 enriched[i].fileHash = try? MetadataIO.computeFileSHA256(at: url)
-            } else if method == .audioFingerprint && (enriched[i].audioFingerprint?.isEmpty ?? true) {
+            } else if method == .audioFingerprint && enriched[i].cueSheetPath == nil && (enriched[i].audioFingerprint?.isEmpty ?? true) {
                 enriched[i].audioFingerprint = try? await AudioFingerprinter.fingerprint(for: url)
             }
         }
@@ -59,7 +59,7 @@ public enum DuplicateFinder {
         var score: Double = 0.0
 
         // 1. Lossless (+40)
-        if track.isLossless || track.format.isLossless {
+        if track.isLosslessSource {
             score += 40.0
         }
 
@@ -69,7 +69,7 @@ public enum DuplicateFinder {
         }
 
         // 3. Technical resolution & bitrate (up to +20)
-        if track.isLossless || track.format.isLossless {
+        if track.isLosslessSource {
             if track.format.isDSD {
                 score += 20.0
             } else {
@@ -199,7 +199,8 @@ public enum DuplicateFinder {
     }
 
     private static func findByAudioFingerprint(tracks: [Track], threshold: Double) -> [DuplicateGroup] {
-        let candidates = tracks.filter { !($0.audioFingerprint?.isEmpty ?? true) }
+        // A fingerprint covers the whole file, so all tracks of one CUE image would match each other.
+        let candidates = tracks.filter { $0.cueSheetPath == nil && !($0.audioFingerprint?.isEmpty ?? true) }
         guard candidates.count > 1 else { return [] }
 
         // Step 1: Collapse exact identical fingerprint strings in O(N) first
@@ -384,7 +385,7 @@ public enum DuplicateFinder {
         var groups: [DuplicateGroup] = []
         for (root, group) in clusters where group.count > 1 {
             let conf = maxSimPerRoot[root] ?? threshold
-            let pct = Int((conf * 100.0).rounded())
+            let pct = Int(clamped: (conf * 100.0).rounded())
             groups.append(makeGroup(
                 method: .audioFingerprint,
                 matchKey: "fp:\(group[0].displayTitle.lowercased())",

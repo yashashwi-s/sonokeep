@@ -366,11 +366,11 @@ public final class NowPlayingController {
         #if os(macOS)
         guard let image = NSImage(data: data) else { return nil }
         let size = image.size.width > 0 && image.size.height > 0 ? image.size : NSSize(width: 512, height: 512)
-        return MPMediaItemArtwork(boundsSize: size) { _ in image }
+        return MPMediaItemArtwork(boundsSize: size) { @Sendable _ in image }
         #elseif canImport(UIKit)
         guard let image = UIImage(data: data) else { return nil }
         let size = image.size.width > 0 && image.size.height > 0 ? image.size : CGSize(width: 512, height: 512)
-        return MPMediaItemArtwork(boundsSize: size) { _ in image }
+        return MPMediaItemArtwork(boundsSize: size) { @Sendable _ in image }
         #else
         return nil
         #endif

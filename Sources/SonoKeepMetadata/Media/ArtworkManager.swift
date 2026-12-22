@@ -87,8 +87,8 @@ public enum ArtworkManager {
         let longest = max(origW, origH)
         if longest > maxDimension {
             let scale = Double(maxDimension) / Double(longest)
-            targetW = max(1, Int((Double(origW) * scale).rounded()))
-            targetH = max(1, Int((Double(origH) * scale).rounded()))
+            targetW = max(1, Int(clamped: (Double(origW) * scale).rounded()))
+            targetH = max(1, Int(clamped: (Double(origH) * scale).rounded()))
         } else {
             targetW = origW
             targetH = origH
@@ -155,7 +155,7 @@ public enum ArtworkManager {
         replaceSameKind: Bool = true,
         writer: SafeTagWriter = SafeTagWriter()
     ) throws -> (track: Track, snapshot: TagSnapshot) {
-        var existing = (try? MetadataIO.extractArtworks(from: url)) ?? []
+        var existing = try MetadataIO.extractArtworks(from: url)
         var normalizedArt = artwork
         if normalizedArt.width == 0 || normalizedArt.height == 0 {
             let info = ImageInspectHelper.dimensionsAndMime(for: artwork.data, fallbackMime: artwork.mimeType)
@@ -194,7 +194,7 @@ public enum ArtworkManager {
         policy: TagWritePolicy,
         writer: SafeTagWriter = SafeTagWriter()
     ) throws -> (track: Track, snapshot: TagSnapshot) {
-        var existing = (try? MetadataIO.extractArtworks(from: url)) ?? []
+        var existing = try MetadataIO.extractArtworks(from: url)
         if let kind {
             existing.removeAll { $0.kind == kind }
         } else {
@@ -301,8 +301,9 @@ public enum ArtworkManager {
                 if modified {
                     var t = origTrack
                     ImageInspectHelper.applyArtworkSummary(artworks: resizedArtworks, to: &t)
-                    let snap = try writer.writeTrack(
-                        t,
+                    let snap = try writer.writeDiff(
+                        base: origTrack,
+                        updated: t,
                         artworks: resizedArtworks,
                         policy: policy,
                         operationName: operationName,

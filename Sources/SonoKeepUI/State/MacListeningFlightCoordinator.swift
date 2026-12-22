@@ -33,9 +33,11 @@ struct FlightPCM: Sendable {
             return FlightPCM(a: result,b: [])
         }
         if index != 0 && index != 4 { return FlightPCM(a: try samples(tracks[index]),b: []) }
-        let a = try samples(tracks[0])
+        let match = LevelMatch(gainForB: flight.diff.loudnessMatchGainDbForB)
+        let trimA = Float(pow(10,match.trimADb/20))
+        let a = try samples(tracks[0]).map { $0*trimA }
         let raw = try samples(tracks[4])
-        let trim = Float(pow(10,flight.diff.loudnessMatchGainDbForB/20))
+        let trim = Float(pow(10,match.trimBDb/20))
         var b = [Float](repeating: 0,count: a.count)
         for i in 0..<a.count/2 {
             let t = Double(i)/44100
@@ -89,7 +91,7 @@ private final class FlightOutput {
         graph.attach(eq)
         graph.connect(node,to: eq,format: format)
         graph.connect(eq,to: graph.mainMixerNode,format: format)
-        node.volume = state.isMuted ? 0 : state.volume
+        node.volume = state.isMuted ? 0 : AudioPlaybackEngine.perceptualVolumeToLinear(state.volume)
         let band = eq.bands[0]
         band.filterType = .parametric
         band.frequency = 1000
@@ -243,7 +245,7 @@ final class MacListeningFlightCoordinator {
     }
 
     private func tick(_ player: FlightOutput) throws {
-        player.node.volume = state.isMuted ? 0 : state.volume
+        player.node.volume = state.isMuted ? 0 : AudioPlaybackEngine.perceptualVolumeToLinear(state.volume)
         let value = try player.feed(remaster: index == 4,repeating: !album && repeating,
                                     gain: instrument == 2 && !bypass ? gain : 0)
         if let value { seconds = value } else { seconds = 0; pause() }

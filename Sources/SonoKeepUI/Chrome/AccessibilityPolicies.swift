@@ -48,6 +48,21 @@ public enum SKGlobalKeyMonitorPolicy {
         return false
     }
 
+    /// The text view that should get an arrow key pressed with Command, Option or Control while someone is typing.
+    /// AppKit offers those keys to the menu bar first, so "go to the start of the line" would skip a track instead.
+    @MainActor
+    public static func textViewForArrowKey(
+        keyCode: UInt16,
+        modifierFlags: NSEvent.ModifierFlags,
+        firstResponder: NSResponder?
+    ) -> NSTextView? {
+        guard (123...126).contains(keyCode),
+              !modifierFlags.isDisjoint(with: [.command, .option, .control]),
+              let textView = firstResponder as? NSTextView,
+              textView.isEditable else { return nil }
+        return textView
+    }
+
     /// Returns true when Spacebar should toggle playback rather than activate a focused interactive control:
     /// allows table views, sidebar lists (`NSOutlineView` unless a disclosure triangle/button is focused),
     /// window root, and content views, while never hijacking AppKit controls (`NSButton`, `NSSlider`,

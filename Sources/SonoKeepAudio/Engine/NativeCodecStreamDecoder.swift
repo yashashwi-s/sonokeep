@@ -27,12 +27,12 @@ public final class NativeCodecStreamDecoder: PCMStreamDecoder, @unchecked Sendab
         let info = nativeReader.format
         let sampleRate = info.sampleRate
 
-        let rawStart = max(0, Int64(((startSeconds ?? 0.0) * sampleRate).rounded()))
+        let rawStart = max(0, Int64(clamped: ((startSeconds ?? 0.0) * sampleRate).rounded()))
         let clampedStart = info.totalFrames > 0 ? min(rawStart, info.totalFrames) : rawStart
 
         let endFrame: Int64?
         if let endSec = endSeconds {
-            let rawEnd = Int64((endSec * sampleRate).rounded())
+            let rawEnd = Int64(clamped: (endSec * sampleRate).rounded())
             let bounded = info.totalFrames > 0 ? min(rawEnd, info.totalFrames) : rawEnd
             endFrame = max(clampedStart, bounded)
         } else {
@@ -121,8 +121,7 @@ public final class NativeCodecStreamDecoder: PCMStreamDecoder, @unchecked Sendab
         defer { lock.unlock() }
 
         guard !closed else { return }
-        let targetRel = max(0, format.totalFrames > 0 ? min(frame, format.totalFrames) : frame)
-        let targetAbs = cueStartFrame + targetRel
+        let targetAbs = cueStartFrame + max(0, min(frame, (cueEndFrame ?? .max) - cueStartFrame))
 
         try reader.seek(toFrame: targetAbs)
         absoluteFrame = targetAbs

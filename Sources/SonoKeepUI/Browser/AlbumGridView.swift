@@ -122,6 +122,14 @@ public struct AlbumGridNavigator: Sendable, Equatable {
         return ids[nextIndex]
     }
 
+    /// True when opening the clicked album leaves it where it is. Closing a detail panel in a row above would move it
+    /// from under the pointer, and the second click of a double-click could then land on another album.
+    public static func opensInPlace(clickedIndex: Int, expandedIndex: Int?, columnsCount: Int) -> Bool {
+        guard let expandedIndex else { return true }
+        let cols = max(1, columnsCount)
+        return expandedIndex != clickedIndex && expandedIndex / cols >= clickedIndex / cols
+    }
+
     /// Evaluates Return/Enter: opens detail when closed (or for a different album), plays focused album when detail is open.
     public static func handleReturn(
         focusedIndex: Int?,
@@ -1072,9 +1080,6 @@ public struct AlbumGridView: View {
                             )
                         }
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("ON THIS DAY")
-                                .font(SKTokens.monoCaption(textSize, weight: .semibold))
-                                .foregroundStyle(palette.tertiaryInk)
                             Text(item.album)
                                 .font(SKTokens.bodyFont(textSize, weight: .semibold))
                                 .foregroundStyle(palette.ink)
@@ -1124,9 +1129,6 @@ public struct AlbumGridView: View {
         } else {
             VStack(alignment: .leading, spacing: SKTokens.space8) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("On This Day")
-                        .font(SKTokens.bodyFont(textSize, weight: .semibold))
-                        .foregroundStyle(palette.ink)
                     Spacer()
                     Button("Dismiss") {
                         appState.preferences.dismissedOnThisDayDateKey = Self.todayDateKey
@@ -1317,6 +1319,19 @@ public struct AlbumGridView: View {
                 isGridFocused = true
                 focusedAlbumID = album.id
                 pendingSingleClickTask?.cancel()
+                pendingSingleClickTask = nil
+                let albums = viewModel.displayedAlbums
+                if let clickedIndex = albums.firstIndex(where: { $0.id == album.id }),
+                   AlbumGridNavigator.opensInPlace(
+                    clickedIndex: clickedIndex,
+                    expandedIndex: viewModel.expandedAlbumID.flatMap { id in albums.firstIndex(where: { $0.id == id }) },
+                    columnsCount: currentColumnCount
+                   ) {
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
+                        viewModel.scheduleExpandAlbum(album, appState: appState)
+                    }
+                    return
+                }
                 let delayNs = UInt64(min(0.20, max(0.14, NSEvent.doubleClickInterval * 0.42)) * 1_000_000_000)
                 pendingSingleClickTask = Task { @MainActor in
                     try? await Task.sleep(nanoseconds: delayNs)
@@ -1409,7 +1424,13 @@ public struct AlbumGridView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            SonoKeepUnavailableView("No Albums", systemImage: "square.stack")
+            SonoKeepUnavailableView(
+                "No Albums",
+                systemImage: "square.stack",
+                description: appState.libraryStats.totalTracks > 0
+                    ? Text("Songs without an album tag are in All Tracks. Add an album name in the Inspector to see them here.")
+                    : nil
+            )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
@@ -1695,10 +1716,12 @@ private struct AlbumGridCard: View {
             }
         }
         .onDrag {
-            let ids: [UUID] = !album.trackIDs.isEmpty
-                ? album.trackIDs
-                : (album.representativeTrackID.map { [$0] } ?? [])
-            let payload = ids.map(\.uuidString).joined(separator: "\n")
+            let payload = AlbumDragPayload.text(
+                title: album.album,
+                artist: album.albumArtist,
+                trackIDs: album.trackIDs,
+                representativeTrackID: album.representativeTrackID
+            )
             return NSItemProvider(object: payload as NSString)
         }
         .contextMenu {
@@ -1971,7 +1994,7 @@ private struct AlbumInlineDetailPanel: View {
     private var secondaryDetailButtons: some View {
         if hasBooklet, let firstTrack = tracks.first {
             Button {
-                _ = appState.openBooklet(for: firstTrack)
+                appState.openBooklet(for: firstTrack)
             } label: {
                 Label("Booklet", systemImage: "book")
             }

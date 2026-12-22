@@ -584,7 +584,7 @@ public final class FolderWatcher: @unchecked Sendable {
 
     private func scheduleNetworkTimer(_ timer: DispatchSourceTimer, interval: TimeInterval) {
         let toleranceSeconds = interval >= 25.0 ? 5.0 : max(0.02, interval * 0.2)
-        let leewayMs = Int((toleranceSeconds * 1000.0).rounded())
+        let leewayMs = Int(clamped: (toleranceSeconds * 1000.0).rounded())
         timer.schedule(
             deadline: .now() + interval,
             repeating: interval,

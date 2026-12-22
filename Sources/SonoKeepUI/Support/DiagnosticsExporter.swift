@@ -199,7 +199,7 @@ public enum DiagnosticsExporter {
 
         let exclusiveEnabled = appState.signalPath.isExclusiveMode || (deviceSettings?.exclusiveModeEnabled ?? false)
         let autoSampleRateEnabled = deviceSettings?.autoSampleRateSwitching ?? true
-        let activeCrossfeed = deviceSettings?.crossfeedPreset ?? appState.preferences.crossfeedPreset
+        let activeCrossfeed = deviceSettings?.crossfeedOverride ?? appState.preferences.crossfeedPreset
         let sanitizedDevice = sanitizeOutputDeviceName(
             activeDevice?.name,
             transportType: activeDevice?.transportType

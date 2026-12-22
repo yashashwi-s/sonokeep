@@ -305,6 +305,19 @@ public enum AudioIntegrityVerifier {
                 )
             }
             let decodedDuration = Double(decodedTotal) / info.sampleRate
+            if info.totalFrames > 0, info.durationSeconds - decodedDuration > 0.5 {
+                return AudioIntegrityResult(
+                    trackID: track.id,
+                    title: track.displayTitle,
+                    filePath: track.filePath,
+                    formatLabel: track.format.displayName,
+                    status: .warning,
+                    decodedFrames: decodedTotal,
+                    expectedDurationSeconds: track.durationSeconds > 0 ? track.durationSeconds : info.durationSeconds,
+                    decodedDurationSeconds: decodedDuration,
+                    detail: String(format: "Truncated stream: decoded %.1fs vs header %.1fs", decodedDuration, info.durationSeconds)
+                )
+            }
             return AudioIntegrityResult(
                 trackID: track.id,
                 title: track.displayTitle,

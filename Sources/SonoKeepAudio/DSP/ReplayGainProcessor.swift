@@ -58,6 +58,8 @@ public final class ReplayGainProcessor: @unchecked Sendable {
     private var limiterEnabled: Bool = true
     private var isBypassed: Bool = true
     private var limiterGainReduction: Float = 1.0
+    private var limiterHoldRemaining: Int = 0
+    private var limiterHoldFrames: Int = 1323
     private var releaseCoeff: Float = 0.9995
 
     /// Soft-knee onset threshold (-0.5 dBFS ≈ 0.944) and hard ceiling (1.0).
@@ -66,12 +68,30 @@ public final class ReplayGainProcessor: @unchecked Sendable {
 
     public init(sampleRate: Double = 44100.0) {
         self.stagedSampleRate = max(8000.0, sampleRate)
-        self.releaseCoeff = Self.computeReleaseCoefficient(sampleRate: self.stagedSampleRate)
+        setLimiterTiming(sampleRate: self.stagedSampleRate)
     }
 
-    private static func computeReleaseCoefficient(sampleRate: Double) -> Float {
-        // 50 ms release time constant
-        Float(exp(-1.0 / max(1.0, 0.050 * sampleRate)))
+    /// 80 ms release after a 30 ms hold. The hold outlasts half a cycle at 20 Hz, so on a loud bass note the gain stays
+    /// put between peaks instead of rising and falling with the waveform, which would be heard as distortion.
+    private func setLimiterTiming(sampleRate: Double) {
+        releaseCoeff = Float(exp(-1.0 / max(1.0, 0.080 * sampleRate)))
+        limiterHoldFrames = Int((0.030 * sampleRate).rounded())
+    }
+
+    /// Next limiter gain for one frame: instant attack, hold, then smooth release.
+    @inline(__always)
+    private func advanceLimiter(peak: Float, gain: Float, hold: inout Int) -> Float {
+        let desired = Self.softKneeTargetGain(forPeak: peak)
+        // Peaks within 0.1 dB of the current reduction belong to the same loud passage and renew the hold.
+        if desired <= gain * 1.0116, desired < 1 {
+            hold = limiterHoldFrames
+            return min(gain, desired)
+        }
+        if hold > 0 {
+            hold -= 1
+            return gain
+        }
+        return releaseCoeff * gain + (1.0 - releaseCoeff) * desired
     }
 
     /// Computes effective ReplayGain linear multiplier, dB value, and peak-based clipping clamp.
@@ -189,8 +209,9 @@ public final class ReplayGainProcessor: @unchecked Sendable {
             targetGain = target
             limiterEnabled = preventClipping
             isBypassed = bypassGain
-            releaseCoeff = Self.computeReleaseCoefficient(sampleRate: stagedSampleRate)
+            setLimiterTiming(sampleRate: stagedSampleRate)
             limiterGainReduction = 1.0
+            limiterHoldRemaining = 0
             audioVersion = stagedVersion
         }
     }
@@ -208,6 +229,7 @@ public final class ReplayGainProcessor: @unchecked Sendable {
 
     public func resetImmediate() {
         limiterGainReduction = 1.0
+        limiterHoldRemaining = 0
         os_unfair_lock_lock(&lock)
         currentGain = stagedTargetGain
         targetGain = stagedTargetGain
@@ -229,7 +251,7 @@ public final class ReplayGainProcessor: @unchecked Sendable {
         self.isBypassed = bypassed
         self.targetGain = bypassed ? 1.0 : max(0.0, linearGain)
         self.limiterEnabled = preventClipping
-        self.releaseCoeff = Self.computeReleaseCoefficient(sampleRate: clampedRate)
+        setLimiterTiming(sampleRate: clampedRate)
     }
 
     @inline(__always)
@@ -240,7 +262,7 @@ public final class ReplayGainProcessor: @unchecked Sendable {
             targetGain = stagedTargetGain
             limiterEnabled = stagedLimiterEnabled
             isBypassed = stagedBypassed
-            releaseCoeff = Self.computeReleaseCoefficient(sampleRate: stagedSampleRate)
+            setLimiterTiming(sampleRate: stagedSampleRate)
             audioVersion = stagedVersion
         }
     }
@@ -303,24 +325,17 @@ public final class ReplayGainProcessor: @unchecked Sendable {
         let hasPositiveNetGain = (!isBypassed && targetGain > 1.0001) || (currentGain > 1.0001)
         guard limiterEnabled && (hasPositiveNetGain || dspActive) else {
             limiterGainReduction = 1.0
+            limiterHoldRemaining = 0
             return
         }
 
         var lim = limiterGainReduction
-        let rel = releaseCoeff
+        var hold = limiterHoldRemaining
 
         for i in 0..<frameCount {
             var sL = left[i]
             var sR = right[i]
-            let peak = max(abs(sL), abs(sR))
-            let desiredLim = Self.softKneeTargetGain(forPeak: peak)
-            if desiredLim < lim {
-                // Instant attack to prevent any inter-sample/sample overshoot
-                lim = desiredLim
-            } else {
-                // Smooth exponential release
-                lim = rel * lim + (1.0 - rel) * desiredLim
-            }
+            lim = advanceLimiter(peak: max(abs(sL), abs(sR)), gain: lim, hold: &hold)
             sL *= lim
             sR *= lim
             // Final absolute brickwall guard
@@ -332,6 +347,7 @@ public final class ReplayGainProcessor: @unchecked Sendable {
         }
 
         limiterGainReduction = lim
+        limiterHoldRemaining = hold
     }
 
     /// Processes stereo de-interleaved audio in-place on the real-time audio thread
@@ -364,7 +380,7 @@ public final class ReplayGainProcessor: @unchecked Sendable {
         let step = abs(currentGain - target) > 1e-6 ? (target - currentGain) / Float(rampFrames) : 0.0
         var g = currentGain
         var lim = limiterGainReduction
-        let rel = releaseCoeff
+        var hold = limiterHoldRemaining
         let useLimiter = limiterEnabled && ((!isBypassed && targetGain > 1.0001) || currentGain > 1.0001)
 
         for i in 0..<frameCount {
@@ -384,12 +400,7 @@ public final class ReplayGainProcessor: @unchecked Sendable {
             }
 
             if useLimiter {
-                let desiredLim = Self.softKneeTargetGain(forPeak: peak)
-                if desiredLim < lim {
-                    lim = desiredLim
-                } else {
-                    lim = rel * lim + (1.0 - rel) * desiredLim
-                }
+                lim = advanceLimiter(peak: peak, gain: lim, hold: &hold)
                 for c in 0..<channels {
                     var v = buffer[base + c] * lim
                     if v > Self.ceiling { v = Self.ceiling } else if v < -Self.ceiling { v = -Self.ceiling }
@@ -400,5 +411,6 @@ public final class ReplayGainProcessor: @unchecked Sendable {
 
         currentGain = g
         limiterGainReduction = useLimiter ? lim : 1.0
+        limiterHoldRemaining = useLimiter ? hold : 0
     }
 }

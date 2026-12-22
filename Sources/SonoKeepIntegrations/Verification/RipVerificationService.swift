@@ -443,7 +443,7 @@ public final class RipVerificationService: Sendable {
             )
         }
 
-        let isRedBook = Int(fileASBD.mSampleRate.rounded()) == Int(Self.redBookSampleRate)
+        let isRedBook = Int(clamped: fileASBD.mSampleRate.rounded()) == Int(Self.redBookSampleRate)
             && Int(fileASBD.mChannelsPerFrame) == Self.redBookChannels
             && (fileASBD.mBitsPerChannel == 0 || fileASBD.mBitsPerChannel == 16)
 

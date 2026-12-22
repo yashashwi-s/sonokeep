@@ -222,8 +222,22 @@ public struct PerDeviceAudioSettings: Codable, Sendable, Hashable {
     public var autoSampleRateSwitching: Bool
     public var dsdOverPCM: Bool
     public var maxSampleRateHz: Double?
-    public var preferredHeadphoneProfileID: String?
-    public var crossfeedPreset: CrossfeedPreset
+    /// A specific headphone profile for this device. `nil` means "use the global profile",
+    /// unless `headphoneOverrideIsNone` is set.
+    public var preferredHeadphoneProfileID: String? {
+        didSet {
+            if preferredHeadphoneProfileID != nil, headphoneOverrideIsNone { headphoneOverrideIsNone = false }
+        }
+    }
+    /// `true` means this device plays without any headphone profile, even when a global one is selected.
+    public var headphoneOverrideIsNone: Bool {
+        didSet {
+            if headphoneOverrideIsNone, preferredHeadphoneProfileID != nil { preferredHeadphoneProfileID = nil }
+        }
+    }
+    /// `nil` uses the global crossfeed setting, `.off` keeps crossfeed off on this device,
+    /// any other value is a preset for this device only.
+    public var crossfeedOverride: CrossfeedPreset?
 
     public init(
         deviceUID: String,
@@ -233,7 +247,8 @@ public struct PerDeviceAudioSettings: Codable, Sendable, Hashable {
         dsdOverPCM: Bool = false,
         maxSampleRateHz: Double? = nil,
         preferredHeadphoneProfileID: String? = nil,
-        crossfeedPreset: CrossfeedPreset = .off
+        headphoneOverrideIsNone: Bool = false,
+        crossfeedOverride: CrossfeedPreset? = nil
     ) {
         self.deviceUID = deviceUID
         self.bitPerfectEnabled = bitPerfectEnabled
@@ -242,7 +257,70 @@ public struct PerDeviceAudioSettings: Codable, Sendable, Hashable {
         self.dsdOverPCM = dsdOverPCM
         self.maxSampleRateHz = maxSampleRateHz
         self.preferredHeadphoneProfileID = preferredHeadphoneProfileID
-        self.crossfeedPreset = crossfeedPreset
+        self.headphoneOverrideIsNone = headphoneOverrideIsNone && preferredHeadphoneProfileID == nil
+        self.crossfeedOverride = crossfeedOverride
+    }
+
+    /// The headphone profile that applies on this device, given the global choice.
+    public func resolvedHeadphoneProfileID(global: String?) -> String? {
+        if headphoneOverrideIsNone { return nil }
+        return preferredHeadphoneProfileID ?? global
+    }
+
+    /// The crossfeed preset that applies on this device, given the global choice.
+    public func resolvedCrossfeedPreset(global: CrossfeedPreset) -> CrossfeedPreset {
+        crossfeedOverride ?? global
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case deviceUID
+        case bitPerfectEnabled
+        case exclusiveModeEnabled
+        case autoSampleRateSwitching
+        case dsdOverPCM
+        case maxSampleRateHz
+        case preferredHeadphoneProfileID
+        case headphoneOverrideIsNone
+        case crossfeedOverride
+        /// Written by versions that had no "use global" choice. There `.off` meant "use global".
+        case legacyCrossfeedPreset = "crossfeedPreset"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let storedCrossfeed: CrossfeedPreset?
+        if let stored = try c.decodeIfPresent(CrossfeedPreset.self, forKey: .crossfeedOverride) {
+            storedCrossfeed = stored
+        } else {
+            let legacy = try c.decodeIfPresent(CrossfeedPreset.self, forKey: .legacyCrossfeedPreset) ?? .off
+            storedCrossfeed = legacy == .off ? nil : legacy
+        }
+        self.init(
+            deviceUID: try c.decode(String.self, forKey: .deviceUID),
+            bitPerfectEnabled: try c.decodeIfPresent(Bool.self, forKey: .bitPerfectEnabled) ?? false,
+            exclusiveModeEnabled: try c.decodeIfPresent(Bool.self, forKey: .exclusiveModeEnabled) ?? false,
+            autoSampleRateSwitching: try c.decodeIfPresent(Bool.self, forKey: .autoSampleRateSwitching) ?? true,
+            dsdOverPCM: try c.decodeIfPresent(Bool.self, forKey: .dsdOverPCM) ?? false,
+            maxSampleRateHz: try c.decodeIfPresent(Double.self, forKey: .maxSampleRateHz),
+            preferredHeadphoneProfileID: try c.decodeIfPresent(String.self, forKey: .preferredHeadphoneProfileID),
+            headphoneOverrideIsNone: try c.decodeIfPresent(Bool.self, forKey: .headphoneOverrideIsNone) ?? false,
+            crossfeedOverride: storedCrossfeed
+        )
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(deviceUID, forKey: .deviceUID)
+        try c.encode(bitPerfectEnabled, forKey: .bitPerfectEnabled)
+        try c.encode(exclusiveModeEnabled, forKey: .exclusiveModeEnabled)
+        try c.encode(autoSampleRateSwitching, forKey: .autoSampleRateSwitching)
+        try c.encode(dsdOverPCM, forKey: .dsdOverPCM)
+        try c.encodeIfPresent(maxSampleRateHz, forKey: .maxSampleRateHz)
+        try c.encodeIfPresent(preferredHeadphoneProfileID, forKey: .preferredHeadphoneProfileID)
+        try c.encode(headphoneOverrideIsNone, forKey: .headphoneOverrideIsNone)
+        try c.encodeIfPresent(crossfeedOverride, forKey: .crossfeedOverride)
+        // Older versions require this key, so keep writing it.
+        try c.encode(crossfeedOverride ?? .off, forKey: .legacyCrossfeedPreset)
     }
 }
 

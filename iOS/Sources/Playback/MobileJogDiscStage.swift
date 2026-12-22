@@ -147,11 +147,11 @@ private struct JogDiscDeckView: View, Equatable {
     private var formatTag: String {
         guard let track else { return "PCM" }
         var parts = [track.format.displayName]
-        if track.bitDepth > 0 && track.sampleRate > 0 {
+        if track.sampleRate > 0 {
             let khz = track.sampleRate >= 1000
                 ? String(format: "%g", Double(track.sampleRate) / 1000.0)
                 : "\(track.sampleRate)"
-            parts.append("\(track.bitDepth)/\(khz)")
+            parts.append(track.storedBitDepth.map { "\($0)/\(khz)" } ?? "\(khz)k")
         }
         return parts.joined(separator: " ")
     }

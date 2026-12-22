@@ -41,13 +41,16 @@ CONTENTS_DIR="$APP_BUNDLE/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
 RESOURCES_DIR="$CONTENTS_DIR/Resources"
 
-if [ -d "/Applications/Xcode.app/Contents/Developer" ]; then
+if [ -z "${DEVELOPER_DIR:-}" ] && [ -d "/Applications/Xcode.app/Contents/Developer" ]; then
     export DEVELOPER_DIR="/Applications/Xcode.app/Contents/Developer"
 fi
 
 if ! SDK_VER="$(xcrun --sdk macosx --show-sdk-version 2>/dev/null)" || [ -z "$SDK_VER" ]; then
     echo "ERROR: Could not determine macOS SDK version via xcrun --sdk macosx --show-sdk-version" >&2
     exit 1
+fi
+if [ "${SONOKEEP_LOCAL_PREVIEW:-0}" = "1" ]; then
+    echo "==> LOCAL TEST BUILD: preview features can be switched on. Do not distribute."
 fi
 echo "==> Building ${APP_NAME} ($CONFIG, version=${APP_VERSION}, archs=${ARCHS}, build=${BUILD_NUMBER}, mas=${SONOKEEP_MAC_APP_STORE}, sdk=${SDK_VER})..."
 cd "$ROOT_DIR"
@@ -58,6 +61,14 @@ BIN_DIR="$(SONOKEEP_MAC_APP_STORE="$SONOKEEP_MAC_APP_STORE" swift build -c "$CON
 BIN_PATH="$BIN_DIR/SonoKeepApp"
 if [ ! -f "$BIN_PATH" ]; then
     echo "ERROR: Built executable not found at $BIN_PATH" >&2
+    exit 1
+fi
+
+# SwiftUI types newer than the oldest macOS we support crash there as soon as a window that mentions them opens.
+# The compiler only warns, and a Mac with the newest system can't show the crash, so refuse such a build here.
+if nm -um "$BIN_PATH" | grep -q '12TupleContentV'; then
+    echo "ERROR: This build uses SwiftUI's TupleContent, which macOS 14 and 15 don't have. The app would crash there." >&2
+    echo "Look for 'buildLimitedAvailability' or 'only available in macOS 26' warnings in the build output." >&2
     exit 1
 fi
 
@@ -731,6 +742,7 @@ ${AUDIO_DOC_EXTENSIONS}
 PLIST
 
 echo "==> Ad-hoc code signing $APP_BUNDLE..."
-codesign --force --deep --sign - "$APP_BUNDLE" >/dev/null 2>&1 || true
+codesign --force --deep --sign - "$APP_BUNDLE"
+codesign --verify --deep --strict "$APP_BUNDLE"
 
 echo "==> Done! Launch with: open \"$APP_BUNDLE\""

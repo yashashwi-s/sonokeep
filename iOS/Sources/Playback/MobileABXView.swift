@@ -302,7 +302,7 @@ public struct MobileABXView: View {
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
                     if let track {
-                        Text("\(track.album) · \(track.format.displayName) \(track.bitDepth)/\(Int((Double(track.sampleRate) / 1000.0).rounded()))")
+                        Text("\(track.album) · \(track.formatBadge)")
                             .font(.system(.caption2, design: .monospaced))
                             .foregroundStyle(palette.secondaryInk.color)
                             .lineLimit(1)

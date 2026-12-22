@@ -2044,8 +2044,10 @@ public struct TagWorkbenchView: View {
         defer { isApplying = false }
 
         var updated: [Track] = []
-        for (tid, row) in rgScannedByTrackID {
-            if var track = appState.tracksByID[tid] {
+        // `tracksByID` is empty in a large library.
+        let rowsNow = await appState.resolveFullTracks(ids: Array(rgScannedByTrackID.keys), includeBlobs: true)
+        for var track in rowsNow {
+            if let row = rgScannedByTrackID[track.id] {
                 track.replayGainTrackDb = row.trackGainDb
                 track.replayGainTrackPeak = row.trackPeak
                 if let albGain = row.albumGainDb { track.replayGainAlbumDb = albGain }
@@ -2069,6 +2071,12 @@ public struct TagWorkbenchView: View {
         }
     }
 
+    /// The gain is added to the audio itself: each file once, and never for one track of a shared CUE image.
+    nonisolated static func permanentGainTargets(in tracks: [Track]) -> [Track] {
+        var seenPaths = Set<String>()
+        return tracks.filter { $0.cueSheetPath == nil && seenPaths.insert(CanonicalPath.key($0.filePath)).inserted }
+    }
+
     private func runPermanentGainAdjustment() async {
         #if MAC_APP_STORE
         return
@@ -2082,7 +2090,7 @@ public struct TagWorkbenchView: View {
         isApplyingPermanentGain = true
         errorMessage = nil
         permanentGainCompleted = 0
-        permanentGainTotal = rgRows.count
+        permanentGainTotal = 0
         permanentGainStatusText = ""
         defer {
             isApplyingPermanentGain = false
@@ -2099,14 +2107,19 @@ public struct TagWorkbenchView: View {
         let startLibraryGen = appState.activeLibraryGeneration
 
         var succeeded = 0
-        var updatedTracks: [Track] = []
+        let scannedRows = Dictionary(rgRows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let targets = Self.permanentGainTargets(
+            in: await appState.resolveFullTracks(ids: rgRows.map(\.id), includeBlobs: true)
+        )
+        permanentGainTotal = targets.count
+        if targets.isEmpty {
+            errorMessage = "Permanent Gain changes whole files, so it cannot be used on tracks of a CUE album."
+        }
 
-        for (idx, row) in rgRows.enumerated() {
+        for (idx, target) in targets.enumerated() {
             if Task.isCancelled || appState.activeLibraryGeneration != startLibraryGen { break }
-            guard var track = appState.tracksByID[row.id] else {
-                permanentGainCompleted = idx + 1
-                continue
-            }
+            let track = target
+            guard let row = scannedRows[track.id] else { continue }
             permanentGainStatusText = "Adjusting \(track.displayTitle)…"
             let url = URL(fileURLWithPath: track.filePath)
             let gain = (rgScanMode == .album && rgUseAlbumGainForPermanent)
@@ -2114,6 +2127,8 @@ public struct TagWorkbenchView: View {
                 : row.trackGainDb
             appState.folderWatcher.suppressPath(url.path, duration: 5.0)
             do {
+                // The rewritten file gets the tags read here, so a file that cannot be read stays as it is.
+                _ = try await Task.detached(priority: .userInitiated) { try MetadataIO.readTrack(at: url) }.value
                 _ = try await ReplayGainScanner.applyPermanentGainAdjustment(
                     url: url,
                     gainDb: gain,
@@ -2121,13 +2136,17 @@ public struct TagWorkbenchView: View {
                     createBackup: rgCreateBackupForPermanent,
                     policy: appState.preferences.tagWritePolicy
                 )
-                track.replayGainTrackDb = nil
-                track.replayGainTrackPeak = nil
-                track.replayGainAlbumDb = nil
-                track.replayGainAlbumPeak = nil
-                // Invalidate cached whole-file SHA-256 because audio bytes were permanently modified on disk
-                track.contentSHA256 = nil
-                updatedTracks.append(track)
+                // The scanned gain is now in the audio, so it must not be applied again during playback. Saved per file,
+                // from the row as it is now, so a quit or a rating during a long run loses nothing.
+                if var current = try await appState.database.fetchTracks(ids: [track.id], includeBlobs: true).first {
+                    current.replayGainTrackDb = nil
+                    current.replayGainTrackPeak = nil
+                    current.replayGainAlbumDb = nil
+                    current.replayGainAlbumPeak = nil
+                    // The audio bytes changed, so the stored whole-file hash is no longer true.
+                    current.contentSHA256 = nil
+                    try await appState.database.upsertTrack(current)
+                }
                 succeeded += 1
             } catch {
                 errorMessage = "Permanent gain failed on \(track.displayTitle): \(UserFacingErrorFormatter.format(error, fallback: "Could not rewrite audio gain."))"
@@ -2138,8 +2157,7 @@ public struct TagWorkbenchView: View {
         // H6: Never upsert accumulated tracks into a different library if generation changed!
         guard appState.activeLibraryGeneration == startLibraryGen else { return }
 
-        if !updatedTracks.isEmpty {
-            try? await appState.database.upsertTracks(updatedTracks)
+        if succeeded > 0 {
             await appState.reloadTracksFromDatabase()
             if Task.isCancelled {
                 appState.showToast("Permanent Gain Cancelled", detail: "Adjusted \(succeeded) \(succeeded == 1 ? "file" : "files") before stopping.")

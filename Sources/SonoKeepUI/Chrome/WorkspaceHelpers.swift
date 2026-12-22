@@ -14,6 +14,38 @@ extension NSPasteboard.PasteboardType {
     static let sonoKeepTrackID = NSPasteboard.PasteboardType("audio.sonokeep.track-id")
 }
 
+/// What an album cover puts on the pasteboard. In a large library a cover knows its album only by name,
+/// so the payload names the album and the drop target looks the tracks up. The first line is always a
+/// track id, for drop targets that want a single song.
+enum AlbumDragPayload {
+    private static let marker = "sonokeep-album:"
+
+    private struct Album: Codable {
+        let title: String
+        let artist: String
+    }
+
+    static func text(title: String, artist: String, trackIDs: [UUID], representativeTrackID: UUID?) -> String {
+        guard trackIDs.isEmpty else {
+            return trackIDs.map(\.uuidString).joined(separator: "\n")
+        }
+        // JSON escapes line breaks, so the album always stays on one line.
+        let album = (try? JSONEncoder().encode(Album(title: title, artist: artist)))
+            .map { marker + String(decoding: $0, as: UTF8.self) }
+        return [representativeTrackID?.uuidString, album].compactMap { $0 }.joined(separator: "\n")
+    }
+
+    static func album(in text: String) -> (title: String, artist: String)? {
+        for line in text.components(separatedBy: .newlines) where line.hasPrefix(marker) {
+            let json = Data(line.dropFirst(marker.count).utf8)
+            if let album = try? JSONDecoder().decode(Album.self, from: json) {
+                return (album.title, album.artist)
+            }
+        }
+        return nil
+    }
+}
+
 // MARK: - O(1) Track Collection Change Token
 
 /// Constant-time identity token for detecting changes in a large `[Track]` array without
@@ -52,7 +84,7 @@ enum SonoKeepFormatters {
 
     static func duration(_ seconds: Double) -> String {
         guard seconds.isFinite && seconds > 0 else { return "0:00" }
-        let total = Int(seconds.rounded())
+        let total = Int(clamped: seconds.rounded())
         let h = total / 3600
         let m = (total % 3600) / 60
         let s = total % 60
@@ -64,7 +96,7 @@ enum SonoKeepFormatters {
 
     static func longDuration(_ seconds: Double) -> String {
         guard seconds.isFinite && seconds > 0 else { return "0m" }
-        let totalMinutes = Int((seconds / 60.0).rounded())
+        let totalMinutes = Int(clamped: (seconds / 60.0).rounded())
         let days = totalMinutes / (60 * 24)
         let hours = (totalMinutes % (60 * 24)) / 60
         let mins = totalMinutes % 60

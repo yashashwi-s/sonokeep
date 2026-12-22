@@ -336,7 +336,7 @@ public struct MobileHarmonicDial: View {
                 if let analysis = currentAnalysis {
                     Text(String(format: "A = %.0f Hz", analysis.referencePitchHz))
                     if let bpm = analysis.bpm {
-                        Text("\(Int(bpm.rounded())) BPM")
+                        Text("\(Int(clamped: bpm.rounded())) BPM")
                     }
                     Text("Conf. \(confidenceDescription(analysis.confidence))")
                     if analysis.confidence < 0.45, let runnerUp = analysis.secondKey {

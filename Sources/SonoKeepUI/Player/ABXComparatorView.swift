@@ -26,6 +26,10 @@ public struct ABXComparatorView: View {
     @State private var engine = ABXComparatorEngine()
     @State private var tick: Int = 0
     @State private var auditionTask: Task<Void, Never>? = nil
+    @State private var activeAuditionSlot: ABXAuditionSlot? = nil
+    @State private var lastAuditionedTrackID: UUID? = nil
+    @State private var hasHeardUnknown: Bool = false
+    @State private var isExportingReport: Bool = false
 
     private var draftSessionConfig: ABXSessionConfig? {
         guard let a = trackA, let b = trackB else { return nil }
@@ -65,7 +69,7 @@ public struct ABXComparatorView: View {
                     .foregroundStyle(palette.ink)
                 InfoPopoverButton(
                     title: "ABX Comparator",
-                    message: "Statistically test whether you can audibly distinguish two masters or encodings with randomized blind trials and exact binomial p-values."
+                    message: "Find out whether you can really hear a difference between two versions. X is secretly A or B, and you guess which. At the end you see your score and how likely it was to be luck."
                 )
             }
 
@@ -96,9 +100,25 @@ public struct ABXComparatorView: View {
         .onChange(of: appState.pendingABXSessionConfig) { _, _ in
             _ = applyPendingEditionCompareConfigIfPresent()
         }
+        .onChange(of: appState.activeLibraryGeneration) { _, _ in
+            auditionTask?.cancel()
+            auditionTask = nil
+            activeAuditionSlot = nil
+            lastAuditionedTrackID = nil
+            if appState.isABXBlindSessionActive {
+                appState.endABXBlindSession()
+            }
+            engine.reset()
+            trackAID = nil
+            trackBID = nil
+            resetComparisonOverrides()
+            tick &+= 1
+        }
         .onDisappear {
             auditionTask?.cancel()
             auditionTask = nil
+            activeAuditionSlot = nil
+            lastAuditionedTrackID = nil
             if appState.isABXBlindSessionActive {
                 appState.endABXBlindSession()
             }
@@ -214,6 +234,7 @@ public struct ABXComparatorView: View {
                 Button("Start Blind ABX Session") {
                     guard let a = trackA, let b = trackB else { return }
                     appState.startABXBlindSession()
+                    hasHeardUnknown = false
                     engine.startSession(config: ABXSessionConfig(
                         trackA: a,
                         trackB: b,
@@ -233,7 +254,7 @@ public struct ABXComparatorView: View {
                 HStack(spacing: 12) {
                     if let overrideDb = loudnessMatchOverrideDb {
                         Label(
-                            String(format: "Measured Fingerprint Trim on B: %+.2f dB", overrideDb),
+                            "Measured loudness match: \(LevelMatch(gainForB: overrideDb).label)",
                             systemImage: "checkmark.seal"
                         )
                         .font(SKTokens.monoCaption(textSize, weight: .semibold))
@@ -260,6 +281,9 @@ public struct ABXComparatorView: View {
             if let warning = draftSessionConfig?.missingLoudnessMatchWarning {
                 loudnessWarningBanner(warning)
             }
+            if let config = draftSessionConfig, let warning = Self.formatSwitchWarning(config) {
+                loudnessWarningBanner(warning)
+            }
         }
         .padding(14)
         .background(palette.surface.opacity(0.6), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -279,8 +303,8 @@ public struct ABXComparatorView: View {
                     .foregroundStyle(palette.ink)
                 Spacer()
                 if loudnessMatchEnabled {
-                    let sourceTag = engine.config?.loudnessMatchOverrideDb != nil ? "Measured" : "RG"
-                    Text(String(format: "Loudness match B (%@): %+.2f dB", sourceTag, engine.loudnessMatchGainDbForB))
+                    let sourceTag = engine.config?.loudnessMatchOverrideDb != nil ? "measured" : "ReplayGain"
+                    Text("Loudness match (\(sourceTag)): \(engine.levelMatch.label)")
                         .font(SKTokens.monoCaption(textSize))
                         .monospacedDigit()
                         .foregroundStyle(palette.secondaryInk)
@@ -294,6 +318,9 @@ public struct ABXComparatorView: View {
                 Button("Finish Early") {
                     auditionTask?.cancel()
                     auditionTask = nil
+                    activeAuditionSlot = nil
+                    lastAuditionedTrackID = nil
+                    appState.playbackEngine.stop()
                     engine.finishEarly()
                     appState.endABXBlindSession()
                     tick &+= 1
@@ -315,7 +342,7 @@ public struct ABXComparatorView: View {
 
             HStack(spacing: 10) {
                 ForEach(ABXAuditionSlot.allCases) { slot in
-                    let isSelected = engine.activeSlot == slot
+                    let isSelected = activeAuditionSlot == slot
                     Button {
                         audition(slot)
                     } label: {
@@ -343,29 +370,21 @@ public struct ABXComparatorView: View {
                     .foregroundStyle(palette.ink)
 
                 Button("X is A") {
-                    engine.submitGuess(.a)
-                    if engine.phase == .completed {
-                        auditionTask?.cancel()
-                        auditionTask = nil
-                        appState.endABXBlindSession()
-                    }
-                    tick &+= 1
+                    submitABXGuess(.a)
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.regular)
+                .disabled(!hasHeardUnknown)
+                .help(hasHeardUnknown ? "" : "Play X or Y first.")
                 .accessibilityLabel("Submit guess: X is Reference A")
 
                 Button("X is B") {
-                    engine.submitGuess(.b)
-                    if engine.phase == .completed {
-                        auditionTask?.cancel()
-                        auditionTask = nil
-                        appState.endABXBlindSession()
-                    }
-                    tick &+= 1
+                    submitABXGuess(.b)
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.regular)
+                .disabled(!hasHeardUnknown)
+                .help(hasHeardUnknown ? "" : "Play X or Y first.")
                 .accessibilityLabel("Submit guess: X is Reference B")
 
                 Spacer(minLength: 6)
@@ -406,16 +425,20 @@ public struct ABXComparatorView: View {
                         Text("One-tailed binomial p = \(String(format: "%.5f", stats.pValue)) · \(stats.verdict)")
                             .font(SKTokens.monoCaption(textSize))
                             .foregroundStyle(stats.pValue < 0.05 ? palette.accent : palette.secondaryInk)
+                            .help("p is the chance of scoring this well by guessing. Below 0.05 usually means you heard a real difference.")
                     }
                 }
                 Spacer()
-                Button("Export Verifiable Log…") {
+                Button(isExportingReport ? "Exporting…" : "Export Verifiable Log…") {
                     exportReport()
                 }
                 .controlSize(.small)
+                .disabled(isExportingReport)
                 Button("New ABX Session") {
                     auditionTask?.cancel()
                     auditionTask = nil
+                    activeAuditionSlot = nil
+                    lastAuditionedTrackID = nil
                     appState.endABXBlindSession()
                     engine.reset()
                     tick &+= 1
@@ -460,32 +483,78 @@ public struct ABXComparatorView: View {
         alignmentDriftPPM = 0.0
     }
 
+    private func submitABXGuess(_ guess: ABXSource) {
+        auditionTask?.cancel()
+        auditionTask = nil
+        activeAuditionSlot = nil
+        lastAuditionedTrackID = nil
+        appState.playbackEngine.stop()
+        engine.submitGuess(guess)
+        hasHeardUnknown = false
+        if engine.phase == .completed {
+            appState.endABXBlindSession()
+        }
+        tick &+= 1
+    }
+
     private func audition(_ slot: ABXAuditionSlot) {
         guard let config = engine.config else { return }
-        let prevSlot = engine.activeSlot
-        let rawCurrent = max(0.0, appState.playbackProgress.currentTimeSeconds)
-        // Map previous playback time back to Track A's timeline when switching out of a Track B slot
+        // Only inherit live position when an audition track from THIS session was actually playing,
+        // and use `lastAuditionedTrackID` so Trial N+1 never evaluates the previous slot against the new trial's hidden X.
         let prevPosA: Double
-        if let prevTrack = engine.trackForAuditionSlot(prevSlot), prevTrack.id == config.trackB.id {
-            let scale = 1.0 + config.alignmentDriftPPM * 1e-6
-            prevPosA = scale > 0 ? max(0.0, (rawCurrent - config.alignmentOffsetSeconds) / scale) : max(0.0, rawCurrent - config.alignmentOffsetSeconds)
+        if let prevTrackID = lastAuditionedTrackID {
+            // `playbackProgress` is frozen during a blind test.
+            let rawCurrent = max(0.0, appState.playbackEngine.currentTimeSeconds)
+            if prevTrackID == config.trackB.id {
+                let scale = 1.0 + config.alignmentDriftPPM * 1e-6
+                prevPosA = scale > 0 ? max(0.0, (rawCurrent - config.alignmentOffsetSeconds) / scale) : max(0.0, rawCurrent - config.alignmentOffsetSeconds)
+            } else {
+                prevPosA = rawCurrent
+            }
         } else {
-            prevPosA = rawCurrent
+            prevPosA = 0.0
         }
 
         guard let target = engine.trackForAuditionSlot(slot) else { return }
-        let basePosA = prevPosA > 0.25 && prevPosA + 2.0 < config.trackA.effectiveDurationSeconds ? prevPosA : 0.0
+        activeAuditionSlot = slot
+        lastAuditionedTrackID = target.id
+        if slot == .x || slot == .y { hasHeardUnknown = true }
+        let basePosA = Self.sharedStartInA(requested: prevPosA, config: config)
         let alignedStart = engine.alignedStartPosition(for: slot, fromPositionA: basePosA)
         let clampedStart = target.effectiveDurationSeconds > 1.0
             ? min(max(0.0, alignedStart), max(0.0, target.effectiveDurationSeconds - 0.5))
             : max(0.0, alignedStart)
-        let gainTrimDb: Double = (target.id == config.trackB.id) ? engine.loudnessMatchGainDbForB : 0.0
+        let gainTrimDb = target.id == config.trackB.id ? engine.levelMatch.trimBDb : engine.levelMatch.trimADb
         tick &+= 1
         auditionTask?.cancel()
         auditionTask = Task {
             guard !Task.isCancelled else { return }
             await appState.auditionABXTrack(target, startAt: clampedStart, gainTrimDb: gainTrimDb)
         }
+    }
+
+    /// Where A starts so that A and B both have audio there. A, B, X and Y all use this point,
+    /// so a late or misaligned start can't give X away.
+    nonisolated static func sharedStartInA(requested: Double, config: ABXSessionConfig) -> Double {
+        let offset = config.alignmentOffsetSeconds
+        let scale = max(0.5, 1.0 + config.alignmentDriftPPM * 1e-6)
+        let first = max(0.0, -offset / scale)
+        let endA = config.trackA.effectiveDurationSeconds
+        let endB = config.trackB.effectiveDurationSeconds
+        let last = min(
+            endA > 0 ? endA : .infinity,
+            endB > 0 ? (endB - offset) / scale : .infinity
+        ) - 2.0
+        guard requested > 0.25, requested < last else { return first }
+        return max(first, requested)
+    }
+
+    /// Nothing in software can hide a DAC changing sample rate, so say so before the test.
+    nonisolated static func formatSwitchWarning(_ config: ABXSessionConfig) -> String? {
+        let a = config.trackA
+        let b = config.trackB
+        guard a.sampleRate != b.sampleRate || a.format.isDSD != b.format.isDSD else { return nil }
+        return "These files use different sample rates. Some DACs click or pause when the rate changes, which can give the answer away."
     }
 
     private func applyPendingEditionCompareConfigIfPresent() -> Bool {
@@ -539,22 +608,32 @@ public struct ABXComparatorView: View {
     }
 
     private func trackOptionLabel(_ track: Track) -> String {
-        let rateKHz = String(format: "%.1fk", Double(track.sampleRate) / 1000.0)
-        return "\(track.displayTitle) — \(track.format.displayName) \(rateKHz)/\(track.bitDepth)b"
+        "\(track.displayTitle) — \(track.formatBadge)"
     }
 
     private func exportReport() {
-        guard let report = engine.generateVerificationReport() else { return }
+        guard !isExportingReport else { return }
         let panel = NSSavePanel()
         panel.title = "Export Verifiable ABX Comparator Log"
         panel.nameFieldStringValue = "SonoKeep-ABX-Report.txt"
         panel.allowedContentTypes = [.plainText]
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            try Data(report.utf8).write(to: url, options: .atomic)
-            appState.showToast("ABX Report Exported", detail: url.lastPathComponent)
-        } catch {
-            appState.showToast("Export Failed", detail: error.localizedDescription, isError: true)
+        isExportingReport = true
+        let engineRef = engine
+        Task {
+            let report = await Task.detached(priority: .userInitiated) {
+                engineRef.generateVerificationReport()
+            }.value
+            await MainActor.run {
+                isExportingReport = false
+                guard let report else { return }
+                do {
+                    try Data(report.utf8).write(to: url, options: .atomic)
+                    appState.showToast("ABX Report Exported", detail: url.lastPathComponent)
+                } catch {
+                    appState.showToast("Export Failed", detail: error.localizedDescription, isError: true)
+                }
+            }
         }
     }
 }
@@ -616,7 +695,7 @@ private struct ABXSearchableTrackPickerPopover: View {
                                             .lineLimit(1)
                                     }
                                     Spacer()
-                                    Text("\(track.format.displayName) \(String(format: "%.1fk", Double(track.sampleRate) / 1000.0))/\(track.bitDepth)b")
+                                    Text(track.formatBadge)
                                         .font(SKTokens.monoCaption(textSize))
                                         .foregroundStyle(palette.tertiaryInk)
                                 }

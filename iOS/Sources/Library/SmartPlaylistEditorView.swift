@@ -750,7 +750,7 @@ struct SmartRuleRows: View {
         let parsedStars: Int = {
             let trimmed = selection.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty, let numeric = Double(trimmed), numeric.isFinite else { return -1 }
-            return MobileLibraryFormatting.stars(fromRating: Int(numeric.rounded()))
+            return MobileLibraryFormatting.stars(fromRating: Int(clamped: numeric.rounded()))
         }()
         return Picker(label, selection: Binding(
             get: { parsedStars },

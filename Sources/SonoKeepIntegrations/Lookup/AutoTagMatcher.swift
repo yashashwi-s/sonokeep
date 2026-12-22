@@ -91,7 +91,7 @@ public struct AutoTagDiffPlan: Codable, Sendable, Hashable {
         let chosen = onlySelected ? selectedItems.map(\.entry) : items.map(\.entry)
         var warnings: [String] = []
         if candidate.confidence < 0.65 {
-            warnings.append("Low confidence match (\(Int((candidate.confidence * 100).rounded()))%). Review fields carefully.")
+            warnings.append("Low confidence match (\(Int(clamped: (candidate.confidence * 100).rounded()))%). Review fields carefully.")
         }
         return TagDiffPreview(
             operationName: "Auto-Tag from \(candidate.sourceName)",
@@ -397,7 +397,7 @@ public final class AutoTagMatcher: Sendable {
                 if let fp = track.audioFingerprint, !fp.isEmpty,
                    let key = acoustIDAPIKey, !key.isEmpty,
                    track.effectiveDurationSeconds > 0 {
-                    let durationInt = Int(track.effectiveDurationSeconds.rounded())
+                    let durationInt = Int(clamped: track.effectiveDurationSeconds.rounded())
                     group.addTask {
                         (try? await mb.lookupAcoustID(
                             fingerprint: fp,

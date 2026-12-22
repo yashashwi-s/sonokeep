@@ -327,7 +327,7 @@ public enum StreamingPlaylistMatcher {
                 if let parsed = Int(raw) {
                     durationMs = parsed
                 } else if let dbl = Double(raw) {
-                    durationMs = Int(dbl.rounded())
+                    durationMs = Int(clamped: dbl.rounded())
                 }
             } else if let sCol = durationSecCol {
                 let raw = fieldValue(in: row, at: sCol)
@@ -390,7 +390,7 @@ public enum StreamingPlaylistMatcher {
                         .first
                         .map(String.init) ?? ""
                     if let secs = Double(durationToken), secs > 0 {
-                        pendingDurationMs = Int((secs * 1000.0).rounded())
+                        pendingDurationMs = Int(clamped: (secs * 1000.0).rounded())
                     }
                     let label = afterPrefix[afterPrefix.index(after: commaIdx)...]
                         .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -897,7 +897,7 @@ public enum StreamingPlaylistMatcher {
             let maxLen = max(a.count, b.count)
             guard maxLen > 0 else { return 0.0 }
             if a == b { return 1.0 }
-            let maxDist = max(1, min(6, Int(ceil(Double(maxLen) * 0.30))))
+            let maxDist = max(1, min(6, Int(clamped: ceil(Double(maxLen) * 0.30))))
             guard let dist = FuzzySearchMatcher.damerauLevenshtein(a, b, maxDistance: maxDist) else {
                 return 0.0
             }
@@ -1006,18 +1006,18 @@ public enum StreamingPlaylistMatcher {
         if trimmed.contains(":") {
             let parts = trimmed.split(separator: ":").compactMap { Double($0) }
             if parts.count == 2 {
-                return Int(((parts[0] * 60.0 + parts[1]) * 1000.0).rounded())
+                return Int(clamped: ((parts[0] * 60.0 + parts[1]) * 1000.0).rounded())
             } else if parts.count == 3 {
-                return Int(((parts[0] * 3600.0 + parts[1] * 60.0 + parts[2]) * 1000.0).rounded())
+                return Int(clamped: ((parts[0] * 3600.0 + parts[1] * 60.0 + parts[2]) * 1000.0).rounded())
             }
             return nil
         }
         if let val = Double(trimmed), val > 0 {
             // Heuristic: values >= 10_000 are likely already milliseconds
             if val >= 10_000 {
-                return Int(val.rounded())
+                return Int(clamped: val.rounded())
             }
-            return Int((val * 1000.0).rounded())
+            return Int(clamped: (val * 1000.0).rounded())
         }
         return nil
     }

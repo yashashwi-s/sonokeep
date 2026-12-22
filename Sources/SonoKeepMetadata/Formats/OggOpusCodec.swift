@@ -251,7 +251,7 @@ public enum OggOpusCodec {
                     ? serializedByteSize(of: pages[afterTwoPacketsIdx..<pages.count])
                     : 0
                 let bitrateSourceBytes = audioPageBytes > 0 ? audioPageBytes : data.count
-                track.bitrateKbps = Int((Double(bitrateSourceBytes) * 8.0 / track.durationSeconds / 1000.0).rounded())
+                track.bitrateKbps = Int(clamped: (Double(bitrateSourceBytes) * 8.0 / track.durationSeconds / 1000.0).rounded())
             }
 
             if headerPackets.count >= 2 {
@@ -289,7 +289,7 @@ public enum OggOpusCodec {
                     ? serializedByteSize(of: pages[afterThreePacketsIdx..<pages.count])
                     : 0
                 let bitrateSourceBytes = audioPageBytes > 0 ? audioPageBytes : data.count
-                track.bitrateKbps = Int((Double(bitrateSourceBytes) * 8.0 / track.durationSeconds / 1000.0).rounded())
+                track.bitrateKbps = Int(clamped: (Double(bitrateSourceBytes) * 8.0 / track.durationSeconds / 1000.0).rounded())
             }
 
             if headerPackets.count >= 2 {
@@ -440,8 +440,10 @@ public enum OggOpusCodec {
             let existingVendor = allHeaderPackets.count >= 2
                 ? extractVendorString(from: allHeaderPackets[1], prefixLength: 8)
                 : nil
-            let vcPayload = VorbisCommentCodec.build(
-                from: track,
+            let existingComments = allHeaderPackets.count >= 2 ? Data(allHeaderPackets[1].dropFirst(8)) : Data()
+            let vcPayload = VorbisCommentCodec.update(
+                existing: [existingComments],
+                track: track,
                 artworks: artworks,
                 embedArtworksAsMetadataBlockPicture: true,
                 vendor: existingVendor ?? VorbisCommentCodec.defaultVendor
@@ -449,6 +451,7 @@ public enum OggOpusCodec {
 
             var opusTagsPacket = Data("OpusTags".utf8)
             opusTagsPacket.append(vcPayload)
+            opusTagsPacket.append(VorbisCommentCodec.opusTrailingData(in: existingComments))
 
             // Header pages MUST end with granulePosition = 0
             let commentPages = segmentPacketsIntoPages(
@@ -500,8 +503,9 @@ public enum OggOpusCodec {
             }
 
             let existingVendor = extractVendorString(from: allHeaderPackets[1], prefixLength: 7)
-            let vcPayload = VorbisCommentCodec.build(
-                from: track,
+            let vcPayload = VorbisCommentCodec.update(
+                existing: [Data(allHeaderPackets[1].dropFirst(7))],
+                track: track,
                 artworks: artworks,
                 embedArtworksAsMetadataBlockPicture: true,
                 vendor: existingVendor ?? VorbisCommentCodec.defaultVendor

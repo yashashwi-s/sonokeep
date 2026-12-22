@@ -63,9 +63,11 @@ extension LibraryDatabase {
         }
 
         if FileManager.default.fileExists(atPath: destinationURL.path) {
-            try FileManager.default.removeItem(at: destinationURL)
+            // Keeps the old backup until the new one is in place.
+            _ = try FileManager.default.replaceItemAt(destinationURL, withItemAt: tempURL)
+        } else {
+            try FileManager.default.moveItem(at: tempURL, to: destinationURL)
         }
-        try FileManager.default.moveItem(at: tempURL, to: destinationURL)
     }
 
     /// Runs a WAL checkpoint (for file-backed DBs) and verifies database consistency via
@@ -108,7 +110,20 @@ extension LibraryDatabase {
 
     /// Exports tracks to a pretty-printed ISO-8601 JSON file.
     public func exportTracksToJSON(url: URL, tracks: [Track]? = nil) throws {
-        let list = try tracks ?? fetchAllTracks(sort: TrackSortSpec(field: "albumArtist", ascending: true))
+        let rows = try tracks ?? fetchAllTracks(sort: TrackSortSpec(field: "albumArtist", ascending: true))
+        // List rows leave out lyrics to save memory. Read them back so the export is complete.
+        let missingLyrics = rows.filter { $0.hasLyricsFlag == true && $0.lyricsPlain == nil && $0.lyricsSyncedLRC == nil }
+        let full = Dictionary(
+            try fetchTracks(ids: missingLyrics.map(\.id), includeBlobs: true).map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let list = rows.map { row in
+            guard let stored = full[row.id] else { return row }
+            var complete = row
+            complete.lyricsPlain = stored.lyricsPlain
+            complete.lyricsSyncedLRC = stored.lyricsSyncedLRC
+            return complete
+        }
         let parent = url.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
 

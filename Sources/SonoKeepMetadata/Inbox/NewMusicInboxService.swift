@@ -1212,7 +1212,7 @@ public final class NewMusicInboxService: @unchecked Sendable {
                     issues.append(InboxIssue(
                         kind: .corruptFile,
                         severity: .critical,
-                        message: "\(corruptCount) audio file(s) failed integrity/header parsing"
+                        message: "\(countText(corruptCount, "audio file")) could not be read and may be damaged"
                     ))
                 }
 
@@ -1221,7 +1221,7 @@ public final class NewMusicInboxService: @unchecked Sendable {
                     issues.append(InboxIssue(
                         kind: .messyBandcampFilename,
                         severity: .info,
-                        message: "Cleaned Bandcamp naming on \(bandcampNamedCount) track(s)"
+                        message: "Cleaned Bandcamp naming on \(countText(bandcampNamedCount, "track"))"
                     ))
                 }
 
@@ -1261,7 +1261,7 @@ public final class NewMusicInboxService: @unchecked Sendable {
                     issues.append(InboxIssue(
                         kind: .missingTags,
                         severity: .warning,
-                        message: "\(missingTagTracks.count) track(s) missing core title/artist/album tags"
+                        message: "\(countText(missingTagTracks.count, "track")) missing title, artist or album tags"
                     ))
                 }
 
@@ -1446,7 +1446,7 @@ public final class NewMusicInboxService: @unchecked Sendable {
                 }
 
                 // Update Track.filePath to the newly filed destinations
-                let destByTrackID = Dictionary(uniqueKeysWithValues: preview.organizePlan.map { ($0.trackID, $0.destinationPath) })
+                let destByTrackID = Dictionary(preview.organizePlan.map { ($0.trackID, $0.destinationPath) }, uniquingKeysWith: { first, _ in first })
                 let filedTracks: [Track] = group.tracks.map { item in
                     var updated = item.track
                     if let newPath = destByTrackID[item.track.id] {

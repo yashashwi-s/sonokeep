@@ -629,7 +629,6 @@ public actor LibraryDatabase {
         );
 
         CREATE INDEX IF NOT EXISTS idx_tracks_file_path ON tracks(file_path);
-        CREATE INDEX IF NOT EXISTS idx_tracks_source_id ON tracks(source_id);
         CREATE INDEX IF NOT EXISTS idx_tracks_sort_album ON tracks(effective_sort_album COLLATE MAC_LOCALIZED, disc_number, track_number);
         CREATE INDEX IF NOT EXISTS idx_tracks_sort_album_artist ON tracks(effective_sort_album_artist COLLATE MAC_LOCALIZED, effective_sort_album COLLATE MAC_LOCALIZED);
         CREATE INDEX IF NOT EXISTS idx_tracks_sort_title ON tracks(effective_sort_title COLLATE MAC_LOCALIZED);
@@ -968,6 +967,9 @@ public actor LibraryDatabase {
             CREATE INDEX IF NOT EXISTS idx_tracks_dynamic_range ON tracks(dynamic_range_dr);
             CREATE INDEX IF NOT EXISTS idx_tracks_source_offline ON tracks(source_id, is_offline);
             CREATE INDEX IF NOT EXISTS idx_tracks_source_path ON tracks(source_id, file_path);
+            -- Totals for the status bar come from this index alone. It also covers the old index on source_id.
+            CREATE INDEX IF NOT EXISTS idx_tracks_source_totals ON tracks(source_id, duration_seconds, file_size);
+            DROP INDEX IF EXISTS idx_tracks_source_id;
             CREATE INDEX IF NOT EXISTS idx_tracks_genre_display ON tracks(genre_display);
             CREATE INDEX IF NOT EXISTS idx_tracks_genre_localized ON tracks(genre_display COLLATE MAC_LOCALIZED);
             CREATE INDEX IF NOT EXISTS idx_tracks_duration ON tracks(duration_seconds);
@@ -1404,7 +1406,7 @@ public actor LibraryDatabase {
             bindText(us, 1, layout.name)
             bindText(us, 2, json)
             sqlite3_bind_int(us, 3, layout.isBuiltIn ? 1 : 0)
-            sqlite3_bind_int(us, 4, Int32(layout.sortOrder))
+            sqlite3_bind_int(us, 4, Int32(clamping: layout.sortOrder))
             bindOptionalText(us, 5, layout.builtInKind?.rawValue)
             bindText(us, 6, layout.id.uuidString)
             guard sqlite3_step(us) == SQLITE_DONE else {
@@ -1523,7 +1525,7 @@ public actor LibraryDatabase {
             bindText(isStmt, 2, builtIn.name)
             bindText(isStmt, 3, json)
             sqlite3_bind_int(isStmt, 4, 1)
-            sqlite3_bind_int(isStmt, 5, Int32(builtIn.sortOrder))
+            sqlite3_bind_int(isStmt, 5, Int32(clamping: builtIn.sortOrder))
             bindOptionalText(isStmt, 6, builtIn.builtInKind?.rawValue)
             guard sqlite3_step(isStmt) == SQLITE_DONE else {
                 throw SonoKeepError.databaseError(errorMessage(handle))
@@ -1814,7 +1816,7 @@ public actor LibraryDatabase {
             bindText(ls, 2, layout.name)
             bindText(ls, 3, json)
             sqlite3_bind_int(ls, 4, layout.isBuiltIn ? 1 : 0)
-            sqlite3_bind_int(ls, 5, Int32(layout.sortOrder))
+            sqlite3_bind_int(ls, 5, Int32(clamping: layout.sortOrder))
             bindOptionalText(ls, 6, layout.builtInKind?.rawValue)
             guard sqlite3_step(ls) == SQLITE_DONE else {
                 throw SonoKeepError.databaseError(errorMessage(handle))

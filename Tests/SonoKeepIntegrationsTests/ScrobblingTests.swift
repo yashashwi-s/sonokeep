@@ -786,6 +786,108 @@ final class ScrobblingTests: XCTestCase {
         XCTAssertEqual(partialSummary.remainingQueueCount, 25, "First 50 accepted items must be removed so they are never double-scrobbled")
     }
 
+    // MARK: - Scrobble queue regressions
+
+    private static let lastFMConfiguration = ScrobbleConfiguration(
+        lastFMEnabled: true,
+        lastFMAPIKey: "k",
+        lastFMAPISecret: "s",
+        lastFMSessionKey: "sk",
+        maxRetryCount: 2
+    )
+
+    func testBeingOfflineDoesNotUseUpScrobbleAttempts() async {
+        let clock = LockedBox<Date>(Date(timeIntervalSince1970: 1_700_000_000))
+        let http = MockHTTPClient { _ in throw SonoKeepError.networkError("The Internet connection appears to be offline.") }
+        let manager = ScrobbleManager(
+            lastFMClient: LastFMClient(httpClient: http),
+            configuration: Self.lastFMConfiguration,
+            nowProvider: { clock.withValue { $0 } }
+        )
+        await manager.enqueue(ScrobbleQueueItem(service: .lastFM, artist: "Miles Davis", title: "So What", durationSeconds: 300))
+
+        for _ in 0..<6 {
+            let summary = await manager.flushQueue()
+            XCTAssertEqual(summary.failedCount, 1, "Every try must really be made, long after the attempt limit of 2")
+            clock.withValue { $0 = $0.addingTimeInterval(301) }
+        }
+        let waiting = await manager.pendingItems()
+        XCTAssertEqual(waiting.map(\.retryCount), [0])
+
+        http.updateHandler { req in
+            MockHTTPClient.jsonResponse(#"{"scrobbles":{"@attr":{"accepted":1,"ignored":0}}}"#, url: req.url)
+        }
+        let recovered = await manager.flushQueue()
+        XCTAssertEqual(recovered.submittedCount, 1)
+        XCTAssertEqual(recovered.remainingQueueCount, 0)
+    }
+
+    func testOneRejectedScrobbleDoesNotHoldBackTheRest() async {
+        let http = MockHTTPClient { req in
+            let form = HTTPUtilities.decodeFormBody(req.httpBody ?? Data())
+            let artists = form.filter { $0.key.hasPrefix("artist[") }.map(\.value)
+            if artists.contains("Bad Entry") {
+                return MockHTTPClient.jsonResponse(#"{"error":6,"message":"Invalid parameters"}"#, statusCode: 400, url: req.url)
+            }
+            return MockHTTPClient.jsonResponse(
+                #"{"scrobbles":{"@attr":{"accepted":\#(artists.count),"ignored":0}}}"#,
+                url: req.url
+            )
+        }
+        let manager = ScrobbleManager(lastFMClient: LastFMClient(httpClient: http), configuration: Self.lastFMConfiguration)
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        for index in 0..<7 {
+            await manager.enqueue(ScrobbleQueueItem(
+                service: .lastFM,
+                artist: index == 3 ? "Bad Entry" : "Artist \(index)",
+                title: "Track \(index)",
+                durationSeconds: 200,
+                playedAt: start.addingTimeInterval(Double(index * 200))
+            ))
+        }
+
+        let summary = await manager.flushQueue()
+        XCTAssertEqual(summary.submittedCount, 6)
+        XCTAssertEqual(summary.failedCount, 1)
+        let left = await manager.pendingItems()
+        XCTAssertEqual(left.map(\.artist), ["Bad Entry"])
+    }
+
+    func testRelaunchAndNewSignInGiveStoppedScrobblesFreshAttempts() async throws {
+        let stopped = ScrobbleQueueItem(
+            service: .lastFM,
+            artist: "Miles Davis",
+            title: "So What",
+            durationSeconds: 300,
+            retryCount: 2
+        )
+        let http = MockHTTPClient { req in
+            MockHTTPClient.jsonResponse(#"{"error":9,"message":"Invalid session key"}"#, statusCode: 403, url: req.url)
+        }
+        let manager = ScrobbleManager(
+            lastFMClient: LastFMClient(httpClient: http),
+            configuration: Self.lastFMConfiguration,
+            persistence: ScrobbleQueuePersistence(loadAll: { [stopped] }, save: { _ in }, delete: { _ in })
+        )
+
+        try await manager.loadPersistedQueue()
+        let afterLaunch = await manager.pendingItems()
+        XCTAssertEqual(afterLaunch.map(\.retryCount), [0])
+
+        _ = await manager.flushQueue()
+        let afterRejectedSignIn = await manager.pendingItems()
+        XCTAssertEqual(afterRejectedSignIn.map(\.retryCount), [2], "A rejected sign-in stops automatic retries")
+
+        http.updateHandler { req in
+            MockHTTPClient.jsonResponse(#"{"scrobbles":{"@attr":{"accepted":1,"ignored":0}}}"#, url: req.url)
+        }
+        var signedInAgain = Self.lastFMConfiguration
+        signedInAgain.lastFMSessionKey = "new-sk"
+        await manager.updateConfiguration(signedInAgain)
+        let summary = await manager.flushQueue()
+        XCTAssertEqual(summary.submittedCount, 1)
+    }
+
     func testDiscordIPCHandlesPingWithPong() async throws {
         #if MAC_APP_STORE
         throw XCTSkip("Discord IPC Unix sockets are disabled in Mac App Store builds")

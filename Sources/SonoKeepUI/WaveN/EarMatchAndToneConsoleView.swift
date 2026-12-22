@@ -55,29 +55,14 @@ public struct EarMatchAndToneConsoleView: View {
         .frame(width: 260)
     }
 
-    private var apoToolbarButtons: some View {
-        HStack(spacing: 8) {
-            Button("Import APO .txt…") {
-                appState.presentImportEqualizerAPOPanel()
-            }
-            .controlSize(.small)
-            .disabled(isProtectedOrBlind)
-
-            Button("Paste APO…") {
-                pastedAPOText = NSPasteboard.general.string(forType: .string) ?? ""
-                showPasteAPOSheet = true
-            }
-            .controlSize(.small)
-            .disabled(isProtectedOrBlind)
-
-            Button("Export APO .txt…") {
-                exportAPOFile(
-                    text: appState.exportCurrentEQAsEqualizerAPOCodecText(),
-                    suggestedName: "\(appState.activeEQPreset.name) ParametricEQ.txt"
-                )
-            }
-            .controlSize(.small)
+    private var pasteAPOButton: some View {
+        Button("Paste APO…") {
+            pastedAPOText = NSPasteboard.general.string(forType: .string) ?? ""
+            showPasteAPOSheet = true
         }
+        .controlSize(.small)
+        .disabled(isProtectedOrBlind)
+        .help("Paste an EqualizerAPO, Peace, AutoEQ, or Squiglink profile")
     }
 
     public var body: some View {
@@ -85,13 +70,13 @@ public struct EarMatchAndToneConsoleView: View {
             if containerWidth < 680 {
                 VStack(alignment: .leading, spacing: 8) {
                     sectionPicker
-                    apoToolbarButtons
+                    pasteAPOButton
                 }
             } else {
                 HStack(spacing: 10) {
                     sectionPicker
                     Spacer()
-                    apoToolbarButtons
+                    pasteAPOButton
                 }
             }
 
@@ -151,14 +136,14 @@ public struct EarMatchAndToneConsoleView: View {
                     .foregroundStyle(palette.ink)
                 InfoPopoverButton(
                     title: "Tone Console",
-                    message: "Six perceptual mastering macros mapped transparently to 64-bit shelves and peaking biquads with automatic peak headroom protection."
+                    message: "Six everyday tone controls. Press Apply to EQ to hear them: each one adds a filter to your EQ, and the level drops a little if needed so boosts don't distort. Reset Flat takes them out again."
                 )
                 Spacer()
                 Button("Reset Flat") {
                     guard !isLocked else { return }
                     draftToneSettings = nil
                     activeToneSliderID = nil
-                    appState.updateToneConsoleSettings(.flat)
+                    appState.resetToneConsole()
                 }
                 .controlSize(.small)
                 .disabled(isLocked)
@@ -255,7 +240,7 @@ public struct EarMatchAndToneConsoleView: View {
                     .font(.system(size: 10, weight: .bold, design: .monospaced))
                     .foregroundStyle(palette.tertiaryInk)
                 if previewBands.isEmpty {
-                    Text("Flat neutral (0 biquad stages · 0.0 dB preamp)")
+                    Text("Flat (no change)")
                         .font(SKTokens.monoCaption(textSize))
                         .foregroundStyle(palette.secondaryInk)
                 } else {
@@ -271,7 +256,7 @@ public struct EarMatchAndToneConsoleView: View {
                     .foregroundStyle(palette.ink)
                     .lineLimit(1)
                     Spacer()
-                    Text(String(format: "Rec. Preamp %.1f dB", recPreamp))
+                    Text(String(format: "Preamp %.1f dB", recPreamp))
                         .font(SKTokens.monoCaption(textSize, weight: .semibold))
                         .foregroundStyle(recPreamp < -0.05 ? palette.accentText : palette.secondaryInk)
                 }
@@ -588,9 +573,9 @@ public struct EarMatchBenchView: View {
                     )
                     .controlSize(.small)
                     .accessibilityLabel("EarMatch probe frequency")
-                    .accessibilityValue("\(Int(freqHz.rounded())) Hertz")
+                    .accessibilityValue("\(Int(clamped: freqHz.rounded())) Hertz")
 
-                    Text("\(Int(freqHz.rounded())) Hz")
+                    Text("\(Int(clamped: freqHz.rounded())) Hz")
                         .font(SKTokens.monoCaption(textSize, weight: .semibold))
                         .monospacedDigit()
                         .frame(width: 72, alignment: .trailing)
@@ -737,7 +722,7 @@ public struct EarMatchBenchView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(appState.earMatchNotchPins) { pin in
                         HStack(spacing: 10) {
-                            Text("\(Int(pin.frequencyHz.rounded())) Hz")
+                            Text("\(Int(clamped: pin.frequencyHz.rounded())) Hz")
                                 .font(SKTokens.monoCaption(textSize, weight: .semibold))
                                 .frame(width: 68, alignment: .leading)
                             Text(String(format: "%+.1f dB · Q %.1f", pin.gainDb, pin.q))
@@ -757,7 +742,7 @@ public struct EarMatchBenchView: View {
                                     .font(.caption)
                             }
                             .buttonStyle(.borderless)
-                            .accessibilityLabel("Remove notch pin at \(Int(pin.frequencyHz.rounded())) Hertz")
+                            .accessibilityLabel("Remove notch pin at \(Int(clamped: pin.frequencyHz.rounded())) Hertz")
                         }
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)

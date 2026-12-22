@@ -228,7 +228,7 @@ struct SoundMapView: View {
             let ids = model.draft.orderedIDs
             guard !ids.isEmpty, let rows = try? await workspace.state.database.fetchTracks(ids: ids),
                   !Task.isCancelled else { return }
-            model.titles = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0.displayTitle) })
+            model.titles = Dictionary(rows.map { ($0.id, $0.displayTitle) }, uniquingKeysWith: { first, _ in first })
         }
     }
 
@@ -236,7 +236,9 @@ struct SoundMapView: View {
         let state = workspace.state.musicRoot
         return Group {
             if state.isAnalyzingSonicLibrary {
-                Button("\(musicText("cancel", "Cancel")) · \(state.sonicAnalysisCompleted)") { state.cancelSonicLibraryAnalysis() }
+                Button("\(musicText("cancel", "Cancel")) · \(state.sonicAnalysisCompleted)/\(max(state.sonicAnalysisTotal, state.sonicAnalysisCompleted))") {
+                    state.cancelSonicLibraryAnalysis()
+                }.monospacedDigit()
             } else {
                 Button(musicText("map.analyze", "Analyze missing tracks")) { state.scanMusicMap() }
             }
@@ -288,7 +290,8 @@ struct SoundMapView: View {
 
     private func legend(_ map: SoundMap) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text("\(map.basis.isLiteralBrightnessEnergy ? musicText("map.literal", "Brightness × Energy") : "PC1 × PC2")   \(map.basis.totalVarianceRetained.formatted(.percent.precision(.fractionLength(1))))")
+            Text("\(map.basis.isLiteralBrightnessEnergy ? musicText("map.literal", "Brightness × Energy") : musicText("map.axes", "Close together = sounds alike"))   \(map.basis.totalVarianceRetained.formatted(.percent.precision(.fractionLength(1))))")
+                .help(musicText("map.axes.help", "The map squeezes many measurements of each track into two directions. The percentage shows how much of the difference between tracks it keeps."))
             Text("\(musicText("map.measured", "Measured"))  \(map.coverage.measuredCount)")
             Text("\(musicText("map.provisional", "Provisional"))  \(map.coverage.provisionalCount)")
             Text("\(musicText("map.unmapped", "Unmapped"))  \(map.coverage.unmappedCount + map.coverage.staleCount)")
@@ -315,9 +318,12 @@ struct SoundMapView: View {
         return ZStack(alignment: .topLeading) {
             Path { p in p.move(to: point); p.addLine(to: center) }.stroke(ink.terracottaLow.color, lineWidth: 1)
             HStack(spacing: 10) {
-                if let image = page.art { Image(nsImage: image).resizable().frame(width: 92, height: 92) }
+                let hydratedMatchesRow = (page.track?.id == row.id)
+                if hydratedMatchesRow, let image = page.art {
+                    Image(nsImage: image).resizable().frame(width: 92, height: 92)
+                }
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(page.track?.displayTitle ?? row.artistKey).fontWeight(.semibold).lineLimit(2)
+                    Text((hydratedMatchesRow ? page.track?.displayTitle : nil) ?? row.artistKey).fontWeight(.semibold).lineLimit(2)
                     if let bpm = row.harmonicProfile.bpm { Text(String(format: "%.1f BPM", bpm)) }
                     if let hz = row.centroidHz { Text(String(format: "%.0f Hz", hz)) }
                     if let dr = row.dynamicRangeDR { Text(String(format: "DR %.1f", dr)) }

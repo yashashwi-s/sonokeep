@@ -57,7 +57,7 @@ public enum SyncSHA256 {
         defer { try? handle.close() }
         var hasher = SHA256()
         while true {
-            let chunk = try handle.read(upToCount: bufferSize) ?? Data()
+            let chunk = try handle.readChunk(upToCount: bufferSize)
             if chunk.isEmpty { break }
             hasher.update(data: chunk)
         }
@@ -103,7 +103,7 @@ public struct FileChunkReader: Sendable {
         let toRead = Int(min(Int64(max(1, maxLength)), remaining))
         let data: Data
         if toRead > 0 {
-            data = try handle.read(upToCount: toRead) ?? Data()
+            data = try handle.readChunk(upToCount: toRead)
         } else {
             data = Data()
         }

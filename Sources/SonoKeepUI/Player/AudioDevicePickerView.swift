@@ -28,7 +28,7 @@ public struct AirPlayRoutePickerButton: NSViewRepresentable {
 
 /// Native macOS CoreAudio output selector, AirPlay 2 picker, read-only LAN renderer availability list,
 /// and per-device hardware configuration.
-/// Starts Bonjour/SSDP discovery strictly on appear and stops it on disappear.
+/// Starts Bonjour/SSDP discovery only from the "Find Network Speakers" button and stops it on disappear.
 public struct AudioDevicePickerView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
@@ -40,7 +40,12 @@ public struct AudioDevicePickerView: View {
     public let embedded: Bool
     @State private var inspectedDeviceUID: String? = nil
     @State private var refreshRotationDegrees: Double = 0
+    @State private var isFindingSpeakers = false
     @State private var cachedAutoEQMatch: AutoEQCatalogEntry? = nil
+    @State private var cachedCatalogHeadphoneProfile: HeadphoneProfile? = nil
+
+    /// Picker tag for "no profile on this device", as opposed to "" which follows the global choice.
+    private static let noHeadphoneProfileTag = "sonokeep.no-headphone-profile"
 
     public init(embedded: Bool = false) {
         self.embedded = embedded
@@ -76,14 +81,16 @@ public struct AudioDevicePickerView: View {
             }
         }
         .onAppear {
-            appState.beginOutputDiscovery()
             appState.refreshAudioDevices()
             if inspectedDeviceUID == nil {
                 inspectedDeviceUID = appState.activeOutputDevice?.uid ?? appState.outputDevices.first?.uid
             }
         }
         .onDisappear {
-            appState.endOutputDiscovery()
+            if isFindingSpeakers {
+                isFindingSpeakers = false
+                appState.endOutputDiscovery()
+            }
         }
         .onChange(of: appState.activeOutputDevice?.uid) { _, newUID in
             if let newUID {
@@ -100,6 +107,18 @@ public struct AudioDevicePickerView: View {
             }.value
             guard !Task.isCancelled else { return }
             cachedAutoEQMatch = match
+        }
+        .task(id: selectedDevice.flatMap { appState.preferences.perDeviceAudioSettings[$0.uid]?.preferredHeadphoneProfileID }) {
+            let hpID = selectedDevice.flatMap { appState.preferences.perDeviceAudioSettings[$0.uid]?.preferredHeadphoneProfileID } ?? ""
+            guard !hpID.isEmpty, !appState.headphoneProfiles.contains(where: { $0.id == hpID }) else {
+                cachedCatalogHeadphoneProfile = nil
+                return
+            }
+            let resolved = await Task.detached(priority: .utility) {
+                HeadphoneProfile.resolve(id: hpID)
+            }.value
+            guard !Task.isCancelled else { return }
+            cachedCatalogHeadphoneProfile = resolved
         }
     }
 
@@ -199,20 +218,27 @@ public struct AudioDevicePickerView: View {
                     }
                 }
 
-                if appState.networkRenderers.isEmpty {
+                // The local network is searched only when the user asks for it here.
+                if !isFindingSpeakers || appState.networkRenderers.isEmpty {
                     HStack(spacing: 6) {
-                        Text("Scanning local network for AirPlay and UPnP/OpenHome renderers…")
+                        Text(isFindingSpeakers ? "Looking for speakers on your network…" : "See which speakers are on your network.")
                             .font(SKTokens.captionFont(textSize))
                             .foregroundStyle(palette.secondaryInk)
                         Spacer(minLength: 4)
-                        Button("Rescan") {
-                            appState.networkRendererDiscovery.stopDiscovery()
-                            appState.networkRendererDiscovery.startDiscovery(includeSSDP: true)
+                        Button(isFindingSpeakers ? "Search Again" : "Find Network Speakers") {
+                            if isFindingSpeakers {
+                                appState.networkRendererDiscovery.stopDiscovery()
+                                appState.networkRendererDiscovery.startDiscovery(includeSSDP: true)
+                            } else {
+                                isFindingSpeakers = true
+                                appState.beginOutputDiscovery()
+                            }
                         }
                         .buttonStyle(.link)
                         .font(SKTokens.captionFont(textSize))
                     }
-                } else {
+                }
+                if !appState.networkRenderers.isEmpty {
                     VStack(spacing: 2) {
                         ForEach(appState.networkRenderers) { renderer in
                             networkRendererRow(renderer)
@@ -428,7 +454,7 @@ public struct AudioDevicePickerView: View {
             VStack(alignment: .leading, spacing: 9) {
                 trailingToggleRow(
                     title: "Bit-Perfect Mode",
-                    subtitle: nil,
+                    subtitle: "Sends the file's audio unchanged. EQ and effects are skipped.",
                     isOn: Binding(
                         get: { settingsBinding.wrappedValue.bitPerfectEnabled },
                         set: { val in
@@ -464,7 +490,7 @@ public struct AudioDevicePickerView: View {
 
                 trailingToggleRow(
                     title: "Auto Sample-Rate Switching",
-                    subtitle: nil,
+                    subtitle: "Matches the device to each track. Applies from the next track.",
                     isOn: Binding(
                         get: { settingsBinding.wrappedValue.autoSampleRateSwitching },
                         set: { val in
@@ -477,7 +503,7 @@ public struct AudioDevicePickerView: View {
 
                 trailingToggleRow(
                     title: "DSD over PCM (DoP v1.1)",
-                    subtitle: nil,
+                    subtitle: "Only for DACs that play DSD. Volume is then set on the DAC.",
                     isOn: Binding(
                         get: { settingsBinding.wrappedValue.dsdOverPCM },
                         set: { val in
@@ -493,9 +519,14 @@ public struct AudioDevicePickerView: View {
                     .padding(.vertical, 2)
 
                 HStack(alignment: .center, spacing: 12) {
-                    Text("Max Sample Rate")
-                        .font(SKTokens.bodyFont(textSize))
-                        .foregroundStyle(palette.ink)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Max Sample Rate")
+                            .font(SKTokens.bodyFont(textSize))
+                            .foregroundStyle(palette.ink)
+                        Text("Applies from the next track.")
+                            .font(SKTokens.captionFont(textSize))
+                            .foregroundStyle(palette.secondaryInk)
+                    }
                     Spacer()
                     Picker("Max Sample Rate", selection: Binding<Double>(
                         get: { settingsBinding.wrappedValue.maxSampleRateHz ?? 0 },
@@ -520,17 +551,20 @@ public struct AudioDevicePickerView: View {
                     Text("Crossfeed")
                         .font(SKTokens.bodyFont(textSize))
                         .foregroundStyle(palette.ink)
+                        .help("For headphones. Lets each ear hear a little of the other channel, as it would with speakers.")
                     Spacer()
-                    Picker("Crossfeed", selection: Binding(
-                        get: { settingsBinding.wrappedValue.crossfeedPreset },
+                    Picker("Crossfeed", selection: Binding<CrossfeedPreset?>(
+                        get: { settingsBinding.wrappedValue.crossfeedOverride },
                         set: { newPreset in
                             var s = settingsBinding.wrappedValue
-                            s.crossfeedPreset = newPreset
+                            s.crossfeedOverride = newPreset
                             settingsBinding.wrappedValue = s
                         }
                     )) {
+                        Text("Use Global (\(shortCrossfeedLabel(appState.preferences.crossfeedPreset)))")
+                            .tag(CrossfeedPreset?.none)
                         ForEach(CrossfeedPreset.allCases, id: \.self) { preset in
-                            Text(shortCrossfeedLabel(preset)).tag(preset)
+                            Text(shortCrossfeedLabel(preset)).tag(CrossfeedPreset?.some(preset))
                         }
                     }
                     .pickerStyle(.menu)
@@ -544,20 +578,28 @@ public struct AudioDevicePickerView: View {
                         .foregroundStyle(palette.ink)
                     Spacer()
                     let currentHPID = settingsBinding.wrappedValue.preferredHeadphoneProfileID ?? ""
-                    let resolvedCatalogHP: HeadphoneProfile? = currentHPID.isEmpty ? nil : (
-                        appState.headphoneProfiles.contains(where: { $0.id == currentHPID })
-                            ? nil
-                            : HeadphoneProfile.resolve(id: currentHPID)
-                    )
+                    let resolvedCatalogHP: HeadphoneProfile? = (!currentHPID.isEmpty && cachedCatalogHeadphoneProfile?.id == currentHPID)
+                        ? cachedCatalogHeadphoneProfile
+                        : nil
                     Picker("Headphone Profile", selection: Binding<String>(
-                        get: { settingsBinding.wrappedValue.preferredHeadphoneProfileID ?? "" },
+                        get: {
+                            settingsBinding.wrappedValue.headphoneOverrideIsNone
+                                ? Self.noHeadphoneProfileTag
+                                : (settingsBinding.wrappedValue.preferredHeadphoneProfileID ?? "")
+                        },
                         set: { newID in
                             var s = settingsBinding.wrappedValue
-                            s.preferredHeadphoneProfileID = newID.isEmpty ? nil : newID
+                            if newID == Self.noHeadphoneProfileTag {
+                                s.headphoneOverrideIsNone = true
+                            } else {
+                                s.headphoneOverrideIsNone = false
+                                s.preferredHeadphoneProfileID = newID.isEmpty ? nil : newID
+                            }
                             settingsBinding.wrappedValue = s
                         }
                     )) {
-                        Text("None").tag("")
+                        Text("Use Global").tag("")
+                        Text("None").tag(Self.noHeadphoneProfileTag)
                         if let resolvedCatalogHP {
                             Text(resolvedCatalogHP.name).tag(resolvedCatalogHP.id)
                         }
@@ -625,7 +667,7 @@ public struct AudioDevicePickerView: View {
             Spacer(minLength: 12)
             Toggle(title, isOn: isOn)
                 .labelsHidden()
-                .toggleStyle(.switch)
+                .toggleStyle(SKSwitchToggleStyle(showsLabel: false))
                 .controlSize(.small)
                 .disabled(disabled)
         }
@@ -634,7 +676,12 @@ public struct AudioDevicePickerView: View {
     private func exclusiveStatusSubtitle(device: AudioDeviceInfo, enabled: Bool, isExclusiveLive: Bool) -> String? {
         guard device.supportsHogMode, enabled || isExclusiveLive else { return nil }
         if isExclusiveLive {
-            return "Active: digital volume bypassed."
+            if appState.playbackEngine.isDoPActive {
+                return "Active: set the volume on your DAC."
+            }
+            return AppVolumeFormatter.clamped(appState.volume) < 0.9999
+                ? "Active: set the volume to 100% for bit-perfect."
+                : "Active: other apps cannot use this device."
         }
         if appState.activeOutputDevice?.uid == device.uid && appState.playbackStatus == .playing {
             return "Device busy: playing in shared output mode."
@@ -651,14 +698,12 @@ public struct AudioDevicePickerView: View {
     private func applyUpdatedDeviceSettings(_ settings: PerDeviceAudioSettings, device: AudioDeviceInfo) {
         appState.updatePerDeviceSettings(settings)
         if appState.activeOutputDevice?.uid == device.uid {
-            if let hpID = settings.preferredHeadphoneProfileID,
-               let profile = appState.headphoneProfiles.first(where: { $0.id == hpID }) ?? HeadphoneProfile.resolve(id: hpID) {
-                appState.playbackEngine.equalizer.headphoneProfile = profile
-            } else if settings.preferredHeadphoneProfileID == nil {
-                let globalHP = appState.preferences.activeHeadphoneProfileID.flatMap { id in
-                    appState.headphoneProfiles.first(where: { $0.id == id }) ?? HeadphoneProfile.resolve(id: id)
+            if let hpID = settings.resolvedHeadphoneProfileID(global: appState.preferences.activeHeadphoneProfileID) {
+                if let profile = appState.headphoneProfiles.first(where: { $0.id == hpID }) ?? HeadphoneProfile.resolve(id: hpID) {
+                    appState.playbackEngine.equalizer.headphoneProfile = profile
                 }
-                appState.playbackEngine.equalizer.headphoneProfile = globalHP
+            } else {
+                appState.playbackEngine.equalizer.headphoneProfile = nil
             }
         }
     }

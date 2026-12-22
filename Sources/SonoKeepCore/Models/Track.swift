@@ -569,6 +569,66 @@ public struct Track: Codable, Sendable, Hashable, Identifiable {
         self.playCountSyncedBaseline = source.playCountSyncedBaseline
     }
 
+    /// Takes over everything that describes the song from another copy of it: names, numbers, credits, lyrics,
+    /// artwork and IDs. Ratings, plays, analysis results and the audio file itself stay as they are.
+    public mutating func copyDescriptiveTags(from source: Track) {
+        title = source.title
+        artists = source.artists
+        album = source.album
+        albumArtists = source.albumArtists
+        genres = source.genres
+        trackNumber = source.trackNumber
+        trackTotal = source.trackTotal
+        discNumber = source.discNumber
+        discTotal = source.discTotal
+        year = source.year
+        originalYear = source.originalYear
+        releaseDate = source.releaseDate
+        comment = source.comment
+        grouping = source.grouping
+        copyright = source.copyright
+        isrc = source.isrc
+        barcode = source.barcode
+        catalogNumber = source.catalogNumber
+        recordLabel = source.recordLabel
+        bpm = source.bpm
+        musicalKey = source.musicalKey
+        isCompilation = source.isCompilation
+        isGapless = source.isGapless
+        sortTitle = source.sortTitle
+        sortArtist = source.sortArtist
+        sortAlbum = source.sortAlbum
+        sortAlbumArtist = source.sortAlbumArtist
+        sortComposer = source.sortComposer
+        composers = source.composers
+        work = source.work
+        movement = source.movement
+        movementNumber = source.movementNumber
+        movementTotal = source.movementTotal
+        conductors = source.conductors
+        performers = source.performers
+        orchestra = source.orchestra
+        moods = source.moods
+        styles = source.styles
+        customFields = source.customFields
+        musicBrainzTrackID = source.musicBrainzTrackID
+        musicBrainzRecordingID = source.musicBrainzRecordingID
+        musicBrainzReleaseID = source.musicBrainzReleaseID
+        musicBrainzArtistID = source.musicBrainzArtistID
+        discogsReleaseID = source.discogsReleaseID
+        lyricsPlain = source.lyricsPlain
+        lyricsSyncedLRC = source.lyricsSyncedLRC
+        hasLyricsFlag = source.hasLyricsFlag
+        artworkHash = source.artworkHash
+        artworkWidth = source.artworkWidth
+        artworkHeight = source.artworkHeight
+        hasFrontCover = source.hasFrontCover
+        hasBackCover = source.hasBackCover
+        hasBooklet = source.hasBooklet
+        albumType = source.albumType
+        albumReleaseType = source.albumReleaseType
+    }
+
     /// Preserves all DB-owned fields AND every unrelated library-only overridden value tracked in `source.userEditedFields`
     /// (such as read-only comments, lyrics, artwork, or individual custom fields) while clearing ONLY fields/keys rewritten on disk.
     public mutating func preserveUnrelatedLibraryOverrides(
@@ -1209,6 +1269,20 @@ public struct Track: Codable, Sendable, Hashable, Identifiable {
 
     public var starRating: Double {
         Double(max(0, min(100, rating))) / 20.0
+    }
+
+    /// The codec name of WavPack files that were saved in its smaller, lossy mode.
+    public static let lossyWavPackCodecName = "WavPack Hybrid (lossy)"
+
+    /// Whether the file really holds every sample. The format alone is not enough: WavPack is usually
+    /// lossless, but its hybrid files are not.
+    public var isLosslessSource: Bool {
+        isLossless || (format.isLossless && codecName != Self.lossyWavPackCodecName)
+    }
+
+    /// The bit depth to show for this file. MP3, AAC and similar formats store none, so it is `nil` for them.
+    public var storedBitDepth: Int? {
+        isLosslessSource && bitDepth > 0 ? bitDepth : nil
     }
 
     public var computedIsHiRes: Bool {

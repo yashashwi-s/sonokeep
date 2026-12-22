@@ -48,12 +48,12 @@ public struct InternetRadioStation: Codable, Sendable, Hashable, Identifiable {
     public static let curatedDefaults: [InternetRadioStation] = [
         InternetRadioStation(
             id: UUID(uuidString: "A1000001-0000-4000-8000-000000000001")!,
-            name: "Radio Paradise — Main Mix (FLAC)",
-            streamURL: "https://stream.radioparadise.com/flac",
+            name: "Radio Paradise — Main Mix",
+            streamURL: "https://stream.radioparadise.com/aac-320",
             genre: "Eclectic / Rock / Indie",
-            codecBadge: "FLAC",
-            bitrateKbps: 900,
-            isLossless: true,
+            codecBadge: "AAC",
+            bitrateKbps: 320,
+            isLossless: false,
             country: "US",
             homepageURL: "https://radioparadise.com",
             isFavorite: true,
@@ -61,24 +61,24 @@ public struct InternetRadioStation: Codable, Sendable, Hashable, Identifiable {
         ),
         InternetRadioStation(
             id: UUID(uuidString: "A1000001-0000-4000-8000-000000000002")!,
-            name: "Radio Paradise — Mellow Mix (FLAC)",
-            streamURL: "https://stream.radioparadise.com/mellow-flac",
+            name: "Radio Paradise — Mellow Mix",
+            streamURL: "https://stream.radioparadise.com/mellow-320",
             genre: "Acoustic / Chill / Folk",
-            codecBadge: "FLAC",
-            bitrateKbps: 900,
-            isLossless: true,
+            codecBadge: "AAC",
+            bitrateKbps: 320,
+            isLossless: false,
             country: "US",
             homepageURL: "https://radioparadise.com",
             isBuiltIn: true
         ),
         InternetRadioStation(
             id: UUID(uuidString: "A1000001-0000-4000-8000-000000000003")!,
-            name: "Radio Paradise — Global Mix (FLAC)",
-            streamURL: "https://stream.radioparadise.com/global-flac",
+            name: "Radio Paradise — Global Mix",
+            streamURL: "https://stream.radioparadise.com/global-320",
             genre: "World / Jazz / Fusion",
-            codecBadge: "FLAC",
-            bitrateKbps: 900,
-            isLossless: true,
+            codecBadge: "AAC",
+            bitrateKbps: 320,
+            isLossless: false,
             country: "US",
             homepageURL: "https://radioparadise.com",
             isBuiltIn: true
@@ -108,24 +108,12 @@ public struct InternetRadioStation: Codable, Sendable, Hashable, Identifiable {
             isBuiltIn: true
         ),
         InternetRadioStation(
-            id: UUID(uuidString: "A1000001-0000-4000-8000-000000000006")!,
-            name: "KEXP 90.3 FM Seattle",
-            streamURL: "https://kexp-mp3-128.streamguys1.com/kexp128.mp3",
-            genre: "Indie / Alternative / Live",
-            codecBadge: "MP3",
-            bitrateKbps: 128,
-            isLossless: false,
-            country: "US",
-            homepageURL: "https://kexp.org",
-            isBuiltIn: true
-        ),
-        InternetRadioStation(
             id: UUID(uuidString: "A1000001-0000-4000-8000-000000000007")!,
             name: "Classical KING FM 98.1",
             streamURL: "https://classicalking.streamguys1.com/king-fm-aac-128k",
             genre: "Classical / Orchestral",
             codecBadge: "AAC",
-            bitrateKbps: 128,
+            bitrateKbps: 256,
             isLossless: false,
             country: "US",
             homepageURL: "https://king.org",
@@ -137,13 +125,29 @@ public struct InternetRadioStation: Codable, Sendable, Hashable, Identifiable {
             streamURL: "https://stream-relay-geo.ntslive.net/stream",
             genre: "Underground / Electronic / Jazz",
             codecBadge: "MP3",
-            bitrateKbps: 128,
+            bitrateKbps: 256,
             isLossless: false,
             country: "UK",
             homepageURL: "https://nts.live",
             isBuiltIn: true
         )
     ]
+
+    /// Earlier versions listed Radio Paradise's Ogg FLAC streams, which macOS cannot open. Points saved copies of
+    /// those built-in stations at the streams that play, and keeps the user's favorites.
+    public static func replacingUnplayableBuiltIns(in saved: [InternetRadioStation]) -> [InternetRadioStation] {
+        let unplayable: Set<String> = [
+            "https://stream.radioparadise.com/flac",
+            "https://stream.radioparadise.com/mellow-flac",
+            "https://stream.radioparadise.com/global-flac"
+        ]
+        return saved.map { station in
+            guard station.isBuiltIn, unplayable.contains(station.streamURL),
+                  var current = curatedDefaults.first(where: { $0.id == station.id }) else { return station }
+            current.isFavorite = station.isFavorite
+            return current
+        }
+    }
 }
 
 /// Bookmarked track heard on a live Internet Radio stream.
@@ -244,6 +248,18 @@ public enum InternetRadioParser {
         return url.host?.isEmpty == false
     }
 
+    /// Shown for stations the system will not let the app open.
+    public static let blockedStreamMessage = "macOS blocks stations that use http://. Use the station's https:// address if it has one."
+
+    /// macOS refuses unencrypted `http://` streams in apps, so such a station could never play.
+    public static func isBlockedStreamURL(_ urlString: String) -> Bool {
+        #if os(macOS)
+        return URL(string: urlString)?.scheme?.lowercased() == "http"
+        #else
+        return false
+        #endif
+    }
+
     /// Splits an Icecast/Shoutcast `StreamTitle` string (e.g. `"Miles Davis - So What"`) into `(artist, title)`.
     public static func parseICYStreamTitle(_ raw: String) -> (artist: String, title: String) {
         let cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -300,6 +316,10 @@ public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItem
         guard InternetRadioParser.isValidStreamURL(station.streamURL),
               let url = URL(string: station.streamURL) else {
             lastError = "Invalid stream URL."
+            return
+        }
+        guard !InternetRadioParser.isBlockedStreamURL(station.streamURL) else {
+            lastError = InternetRadioParser.blockedStreamMessage
             return
         }
         stop()

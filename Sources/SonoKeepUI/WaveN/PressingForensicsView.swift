@@ -6,7 +6,7 @@ import SonoKeepCore
 
 /// Wave N Pressing Forensics Reference Instrument:
 /// 1. Bit-Exact PCM Binary Comparator (`foo_bitcompare`) with optional FFT sample-offset alignment & canonical PCM SHA-256.
-/// 2. Vault Integrity Ledger persisting FLAC MD5 & SHA-256 verification audits in `vault_integrity_ledger`.
+/// 2. Vault Integrity Ledger: decodes files, compares them with their last good check, and stores each result in `vault_integrity_ledger`.
 /// 3. Multi-Pressing Swiss-Grid Dossier comparing all local editions of an album (Format, DR14, LUFS, True Peak, Matrix Runout).
 public struct PressingForensicsView: View {
     @EnvironmentObject private var appState: AppState
@@ -76,7 +76,7 @@ public struct PressingForensicsView: View {
                         .foregroundStyle(palette.ink)
                     InfoPopoverButton(
                         title: "Pressing Forensics",
-                        message: "Bit-exact decoded PCM comparison, cryptographic SHA-256 decode ledger, and multi-pressing mastering dossier."
+                        message: "Bit Comparator checks whether two files hold exactly the same audio. Vault Ledger looks for damaged or changed files. Pressing Dossier puts the editions of an album you own side by side."
                     )
                 }
 
@@ -155,7 +155,7 @@ public struct PressingForensicsView: View {
     }
 
     private func bootstrapForensicsState() async {
-        await appState.refreshVaultLedgerEntries(limit: 500)
+        await appState.refreshVaultLedgerEntries()
         loadedPhysicalEditions = (try? await appState.database.fetchAllPhysicalEditions()) ?? appState.physicalEditions
         if trackAID == nil {
             let selected = appState.selectedTracks.filter { !$0.isOffline }
@@ -237,6 +237,8 @@ public struct PressingForensicsView: View {
         }
     }
 
+    private static let pickerTrackLimit = 500
+
     private func comparatorSourceBox(
         label: String,
         selectedTrackID: Binding<UUID?>,
@@ -274,7 +276,7 @@ public struct PressingForensicsView: View {
                     .truncationMode(.middle)
             } else {
                 let pickerTracks: [Track] = {
-                    var list = Array(onlineLocalTracks.prefix(500))
+                    var list = Array(onlineLocalTracks.prefix(Self.pickerTrackLimit))
                     if let selectedID = selectedTrackID.wrappedValue,
                        !list.contains(where: { $0.id == selectedID }),
                        let resolved = resolveTrack(id: selectedID) {
@@ -287,6 +289,11 @@ public struct PressingForensicsView: View {
                     ForEach(pickerTracks) { track in
                         Text("\(track.artistDisplay) — \(track.displayTitle) [\(track.formatBadge)]")
                             .tag(Optional(track.id))
+                    }
+                    if onlineLocalTracks.count > Self.pickerTrackLimit {
+                        Divider()
+                        Text("Showing \(Self.pickerTrackLimit) of \(onlineLocalTracks.count.formatted()) tracks. Select others in the library first, or use Choose File.")
+                            .selectionDisabled()
                     }
                 }
                 .labelsHidden()
@@ -303,27 +310,54 @@ public struct PressingForensicsView: View {
     }
 
     private func compareResultCard(_ result: BinaryPCMCompareResult) -> some View {
-        let isMatch = result.isBitExact
+        let isZeroDiffMatch = result.formatMismatchReason == nil && result.differingSamples == 0 && result.comparedFrames > 0
+        let isMatch = result.isBitExact || (isZeroDiffMatch && result.isWithinTolerance)
+        let channelDesc = result.channelsA == 1 ? "mono" : (result.channelsA == 2 ? "stereo" : "\(result.channelsA)-channel")
+        let headline: String = {
+            if result.formatMismatchReason != nil { return "NOT COMPARED" }
+            if result.isBitExact { return "BIT-EXACT MATCH" }
+            if isZeroDiffMatch && result.wasTruncated { return "BIT-EXACT MATCH (FIRST \(result.comparedFrames.formatted()) FRAMES)" }
+            if isZeroDiffMatch && result.offsetFrames != 0 { return "BIT-EXACT MATCH (OFFSET ALIGNED)" }
+            if isZeroDiffMatch { return "BIT-EXACT MATCH (LENGTH DIFFERS)" }
+            return "THE AUDIO DIFFERS"
+        }()
+        let detailLine: String = {
+            if let mismatch = result.formatMismatchReason {
+                return "\(mismatch). The two files can only be compared when both have the same format."
+            }
+            if result.isBitExact {
+                return "Decoded canonical PCM streams match identically within 24-bit precision."
+            }
+            if isZeroDiffMatch {
+                var notes: [String] = []
+                if result.offsetFrames != 0 {
+                    notes.append("aligned by \(result.offsetFrames >= 0 ? "+" : "")\(result.offsetFrames) samples")
+                }
+                if result.wasTruncated {
+                    notes.append("compared first \(result.comparedFrames.formatted()) \(channelDesc) frames")
+                } else {
+                    notes.append("all \(result.comparedFrames.formatted()) overlapping \(channelDesc) frames match identically")
+                }
+                return notes.joined(separator: " · ").prefix(1).uppercased() + notes.joined(separator: " · ").dropFirst() + "."
+            }
+            return "\(result.differingSamples.formatted()) differing samples across \(result.comparedFrames.formatted()) compared \(channelDesc) frames."
+        }()
+        let deltaText: String = result.formatMismatchReason != nil ? "—" : (!result.maxDeltaDB.isFinite || result.maxDeltaDB <= -199.0)
+            ? "−∞ dB"
+            : String(format: "%.2f dBFS", result.maxDeltaDB)
+
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 Image(systemName: isMatch ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
                     .font(.title3)
                     .foregroundStyle(isMatch ? palette.ink : SKTokens.braunSignalOrange)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(isMatch ? "BIT-EXACT MATCH" : "PCM DIFFERENCES DETECTED")
+                    Text(headline)
                         .font(.system(size: 13, weight: .bold, design: .monospaced))
                         .foregroundStyle(isMatch ? palette.ink : SKTokens.braunSignalOrange)
-                    if let mismatch = result.formatMismatchReason {
-                        Text(mismatch)
-                            .font(SKTokens.captionFont(textSize))
-                            .foregroundStyle(palette.secondaryInk)
-                    } else {
-                        Text(isMatch
-                             ? "Decoded canonical PCM streams match identically within 24-bit precision."
-                             : "\(result.differingSamples.formatted()) differing samples across \(result.comparedFrames.formatted()) compared stereo frames.")
-                            .font(SKTokens.captionFont(textSize))
-                            .foregroundStyle(palette.secondaryInk)
-                    }
+                    Text(detailLine)
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.secondaryInk)
                 }
                 Spacer()
             }
@@ -338,8 +372,8 @@ public struct PressingForensicsView: View {
                 spacing: 10
             ) {
                 metricBox("COMPARED FRAMES", result.comparedFrames.formatted())
-                metricBox("DIFFERING SAMPLES", result.differingSamples.formatted(), alert: !isMatch)
-                metricBox("MAX DELTA", result.maxDeltaDB <= -199.0 ? "−∞ dB" : String(format: "%.2f dBFS", result.maxDeltaDB))
+                metricBox("DIFFERING SAMPLES", result.formatMismatchReason != nil ? "—" : result.differingSamples.formatted(), alert: result.differingSamples > 0)
+                metricBox("MAX DELTA", deltaText)
                 metricBox("SAMPLE OFFSET", "\(result.offsetFrames >= 0 ? "+" : "")\(result.offsetFrames) smp")
             }
 
@@ -420,6 +454,18 @@ public struct PressingForensicsView: View {
 
     // MARK: - 2. Vault Integrity Ledger
 
+    private static let vaultScanSize = 100
+    private static let vaultRowLimit = 200
+
+    private func vaultStatusLabel(for entry: VaultLedgerEntry) -> String {
+        switch entry.status {
+        case .verified: return "DECODES OK"
+        case .mismatch: return AppState.isVaultChange(entry) ? "CHANGED" : "PROBLEM"
+        case .missing: return "MISSING"
+        case .unverified: return "NOT CHECKED"
+        }
+    }
+
     private var vaultLedgerTab: some View {
         let entries = appState.vaultLedgerEntries
         let verifiedCount = entries.filter { $0.status == .verified }.count
@@ -429,34 +475,35 @@ public struct PressingForensicsView: View {
 
         return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
-                metricBox("VERIFIED", "\(verifiedCount)")
-                metricBox("MISMATCH", "\(mismatchCount)", alert: mismatchCount > 0)
+                metricBox("DECODES OK", "\(verifiedCount)")
+                metricBox("PROBLEMS", "\(mismatchCount)", alert: mismatchCount > 0)
                 metricBox("MISSING", "\(missingCount)", alert: missingCount > 0)
-                metricBox("AUDITED", "\(entries.count)")
+                metricBox("TRACKS CHECKED", "\(entries.count)")
             }
 
             HStack(spacing: 10) {
                 Button {
-                    Task { _ = await appState.runVaultIntegrityScan(limit: 100) }
+                    Task { _ = await appState.runVaultIntegrityScan(limit: Self.vaultScanSize) }
                 } label: {
                     if appState.isRunningVaultIntegrityScan, let p = appState.vaultIntegrityScanProgress {
                         HStack(spacing: 6) {
                             ProgressView().controlSize(.small)
-                            Text("Verifying \(p.completed)/\(p.total)…")
+                            Text("Checking \(p.completed)/\(p.total)…")
                         }
                     } else {
-                        Label("Verify Vault", systemImage: "checkmark.shield")
+                        Label("Check Next \(Self.vaultScanSize) Tracks", systemImage: "checkmark.shield")
                     }
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(palette.buttonTint)
                 .controlSize(.small)
                 .disabled(appState.isRunningVaultIntegrityScan || onlineLocalTracks.isEmpty)
+                .help("Starts with tracks that were never checked, then the ones checked longest ago. Nothing is written to your files.")
 
                 Picker("Status Filter", selection: $ledgerStatusFilter) {
                     Text("All (\(entries.count))").tag(VaultVerificationStatus?.none)
-                    Text("Verified (\(verifiedCount))").tag(Optional(VaultVerificationStatus.verified))
-                    Text("Mismatch (\(mismatchCount))").tag(Optional(VaultVerificationStatus.mismatch))
+                    Text("Decodes OK (\(verifiedCount))").tag(Optional(VaultVerificationStatus.verified))
+                    Text("Problems (\(mismatchCount))").tag(Optional(VaultVerificationStatus.mismatch))
                     Text("Missing (\(missingCount))").tag(Optional(VaultVerificationStatus.missing))
                 }
                 .pickerStyle(.segmented)
@@ -465,14 +512,21 @@ public struct PressingForensicsView: View {
                 .fixedSize()
 
                 Spacer()
+
+                if filtered.count > Self.vaultRowLimit {
+                    Text("Showing the latest \(Self.vaultRowLimit)")
+                        .font(SKTokens.captionFont(textSize))
+                        .foregroundStyle(palette.tertiaryInk)
+                        .lineLimit(1)
+                }
             }
 
             if filtered.isEmpty {
                 VStack(spacing: 6) {
-                    Text(entries.isEmpty ? "No Vault Ledger Audits Yet" : "No Entries Match Filter")
+                    Text(entries.isEmpty ? "No Tracks Checked Yet" : "No Tracks Match This Filter")
                         .font(SKTokens.bodyFont(textSize, weight: .medium))
                         .foregroundStyle(palette.secondaryInk)
-                    Text("Run a read-only decode and cryptographic SHA-256 verification scan to seal entries in your local vault ledger.")
+                    Text("A check plays each file through silently to find damage, and remembers a fingerprint so a later check can tell if the audio has changed.")
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.tertiaryInk)
                 }
@@ -481,11 +535,12 @@ public struct PressingForensicsView: View {
             } else {
                 VStack(spacing: 0) {
                     HStack(spacing: 10) {
-                        Text("STATUS").frame(width: 74, alignment: .leading)
+                        Text("STATUS").frame(width: 78, alignment: .leading)
                         Text("TRACK / FILE").frame(maxWidth: .infinity, alignment: .leading)
-                        Text("FLAC MD5").frame(width: 78, alignment: .leading)
                         Text("FILE SHA-256").frame(width: 112, alignment: .leading)
-                        Text("PCM SHA-256").frame(width: 112, alignment: .leading)
+                            .help("A fingerprint of the whole file, tags and artwork included.")
+                        Text("AUDIO SHA-256").frame(width: 112, alignment: .leading)
+                            .help("A fingerprint of the sound only. It stays the same when you edit tags.")
                     }
                     .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                     .foregroundStyle(palette.tertiaryInk)
@@ -496,14 +551,15 @@ public struct PressingForensicsView: View {
                     hairline
 
                     LazyVStack(spacing: 0) {
-                        ForEach(filtered.prefix(200)) { entry in
+                        ForEach(filtered.prefix(Self.vaultRowLimit)) { entry in
+                            let isChange = AppState.isVaultChange(entry)
                             let trackTitle = appState.queuedTrack(for: entry.trackID)?.displayTitle
                                 ?? URL(fileURLWithPath: entry.filePath).lastPathComponent
                             HStack(spacing: 10) {
-                                Text(entry.status.rawValue.uppercased())
+                                Text(vaultStatusLabel(for: entry))
                                     .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                                     .foregroundStyle(entry.status == .verified ? palette.ink : SKTokens.braunSignalOrange)
-                                    .frame(width: 74, alignment: .leading)
+                                    .frame(width: 78, alignment: .leading)
 
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(trackTitle)
@@ -519,11 +575,6 @@ public struct PressingForensicsView: View {
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                                Text(flacMD5Badge(for: entry))
-                                    .font(.system(size: 10, design: .monospaced))
-                                    .foregroundStyle(entry.flacMD5Valid == false ? SKTokens.braunSignalOrange : palette.secondaryInk)
-                                    .frame(width: 78, alignment: .leading)
-
                                 Text(entry.sha256Hex.map { String($0.prefix(12)) + "…" } ?? "—")
                                     .font(.system(size: 10, design: .monospaced))
                                     .foregroundStyle(palette.secondaryInk)
@@ -536,6 +587,22 @@ public struct PressingForensicsView: View {
                             }
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
+                            .contentShape(Rectangle())
+                            .help(isChange ? "If you replaced this file yourself, right-click and choose Accept Current File." : "")
+                            .contextMenu {
+                                if isChange, let track = resolveTrack(id: entry.trackID) {
+                                    Button("Accept Current File") {
+                                        Task {
+                                            _ = await appState.runVaultIntegrityScan(
+                                                tracks: [track],
+                                                limit: 1,
+                                                acceptingCurrentFiles: true
+                                            )
+                                        }
+                                    }
+                                    .disabled(appState.isRunningVaultIntegrityScan)
+                                }
+                            }
                             hairline
                         }
                     }
@@ -686,8 +753,11 @@ public struct PressingForensicsView: View {
             dossierRow("FORMAT", rep?.formatBadge ?? "—")
             dossierRow("TRACKS", "\(edition.trackCount) · \(SonoKeepFormatters.duration(edition.totalDurationSeconds))")
             dossierRow("DR14", avgDR)
-            dossierRow("AVG LUFS", avgLUFS)
-            dossierRow("TRUE PEAK", maxPeakDBFS)
+                .help("Dynamic range: the gap between the loud and the average parts. Higher means less compressed.")
+            dossierRow("LOUDNESS (TAG)", avgLUFS)
+                .help("Average loudness, worked out from the ReplayGain tags in the files. Closer to zero is louder.")
+            dossierRow("PEAK (TAG)", maxPeakDBFS)
+                .help("The highest level, read from the ReplayGain tags in the files. It is not measured here.")
             dossierRow("MATRIX RUNOUT", matrixRunout.isEmpty ? "Unlinked" : matrixRunout)
 
             HStack {
@@ -740,15 +810,5 @@ public struct PressingForensicsView: View {
             RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
                 .strokeBorder(alert ? SKTokens.braunSignalOrange.opacity(0.6) : palette.hairline, lineWidth: hairlineHeight)
         )
-    }
-
-    private func flacMD5Badge(for entry: VaultLedgerEntry) -> String {
-        if let valid = entry.flacMD5Valid {
-            return valid ? "VALID" : "FAIL"
-        }
-        if entry.detail?.contains("STREAMINFO MD5 present") == true {
-            return "UNCHECKED"
-        }
-        return "—"
     }
 }

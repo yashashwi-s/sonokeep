@@ -11,7 +11,7 @@ private struct M3U8PlaylistExportDocument: Transferable {
             var lines: [String] = ["#EXTM3U", "#PLAYLIST:\(doc.playlistName)"]
             lines.reserveCapacity(doc.tracks.count * 2 + 2)
             for track in doc.tracks {
-                let duration = Int(track.effectiveDurationSeconds.rounded())
+                let duration = Int(clamped: track.effectiveDurationSeconds.rounded())
                 let artist = track.artistDisplay
                 let label = artist.isEmpty ? track.displayTitle : "\(artist) - \(track.displayTitle)"
                 lines.append("#EXTINF:\(duration),\(label)")

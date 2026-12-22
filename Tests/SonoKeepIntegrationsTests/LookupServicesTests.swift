@@ -767,6 +767,7 @@ final class LookupServicesTests: XCTestCase {
         let refNow = Date(timeIntervalSince1970: 1_700_000_000)
         XCTAssertEqual(HTTPUtilities.parseRetryAfter("42", now: refNow) ?? -1, 42.0, accuracy: 0.01)
         XCTAssertEqual(HTTPUtilities.parseRetryAfter("1.5", now: refNow) ?? -1, 1.5, accuracy: 0.01)
+        XCTAssertEqual(HTTPUtilities.parseRetryAfter("1e300", now: refNow), 3_600)
         XCTAssertNil(HTTPUtilities.parseRetryAfter("invalid-value", now: refNow))
 
         // Unified SonoKeepUserAgent

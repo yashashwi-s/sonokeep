@@ -66,8 +66,8 @@ public final class MasterFingerprintCache: @unchecked Sendable {
             self.trackID = trackID
             self.fileSize = fileSize
             self.fileMtimeMillis = fileMtimeMillis
-            self.cueStartMillis = cueStartSeconds.map { Int64(($0 * 1000.0).rounded()) } ?? -1
-            self.cueEndMillis = cueEndSeconds.map { Int64(($0 * 1000.0).rounded()) } ?? -1
+            self.cueStartMillis = cueStartSeconds.map { Int64(clamped: ($0 * 1000.0).rounded()) } ?? -1
+            self.cueEndMillis = cueEndSeconds.map { Int64(clamped: ($0 * 1000.0).rounded()) } ?? -1
             self.schemaVersion = schemaVersion
         }
 
@@ -78,7 +78,7 @@ public final class MasterFingerprintCache: @unchecked Sendable {
             let url = URL(fileURLWithPath: track.filePath)
             let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
             let size = (attrs?[.size] as? NSNumber)?.int64Value ?? track.fileSize
-            let mtime = Int64((((attrs?[.modificationDate] as? Date) ?? track.dateModified).timeIntervalSince1970 * 1000.0).rounded())
+            let mtime = Int64(clamped: (((attrs?[.modificationDate] as? Date) ?? track.dateModified).timeIntervalSince1970 * 1000.0).rounded())
             return CacheKey(
                 trackID: track.id,
                 fileSize: size,

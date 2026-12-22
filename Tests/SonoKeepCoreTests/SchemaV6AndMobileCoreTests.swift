@@ -759,4 +759,67 @@ final class SchemaV6AndMobileCoreTests: XCTestCase {
         XCTAssertEqual(Set(filtered.albums.map(\.albumKey)), eligibleAlbumKeys, "Pre-cap albumFilter must return all 6 eligible albums beyond the 150-album candidate cap")
         XCTAssertEqual(Set(filtered.lyricsMatches.map(\.trackID)), eligibleIDs, "Pre-cap songFilter must also preserve eligible lyric matches beyond the 150-lyric candidate cap")
     }
+
+    func testClassicalEditsFromThePhoneReachTheMac() throws {
+        let id = UUID()
+        var mac = Track(id: id, filePath: "/Music/a.flac", title: "Allegro")
+        mac.work = "Old work"
+        mac.orchestra = "Old orchestra"
+        let edit = SyncTrackTagEdit(
+            trackID: id,
+            userEditedFields: ["work", "movement", "movementNumber", "movementTotal", "conductor", "orchestra"],
+            updatedAt: Date(),
+            originDeviceID: "phone",
+            work: "Symphony No. 9",
+            movement: "Allegro ma non troppo",
+            movementNumber: 1,
+            movementTotal: 4,
+            conductors: ["Clara Hoffmann"],
+            orchestra: nil
+        )
+        let received = try JSONDecoder().decode(SyncTrackTagEdit.self, from: JSONEncoder().encode(edit))
+        let outcome = SyncMergeEngine.mergeTagEdit(
+            local: mac, localOriginDeviceID: "mac", incoming: received, writePolicy: .neverModifyFiles
+        )
+        XCTAssertEqual(outcome.mergedTrack.work, "Symphony No. 9")
+        XCTAssertEqual(outcome.mergedTrack.movement, "Allegro ma non troppo")
+        XCTAssertEqual(outcome.mergedTrack.movementNumber, 1)
+        XCTAssertEqual(outcome.mergedTrack.movementTotal, 4)
+        XCTAssertEqual(outcome.mergedTrack.conductors, ["Clara Hoffmann"])
+        XCTAssertNil(outcome.mergedTrack.orchestra, "Clearing a field is an edit too")
+        XCTAssertEqual(outcome.appliedFields, edit.userEditedFields)
+        XCTAssertEqual(edit.removingInlineArtwork().work, "Symphony No. 9")
+    }
+
+    /// Every tag the app can edit must arrive, so a field added later cannot be forgotten.
+    func testCopyingDescriptiveTagsLeavesNothingBehind() throws {
+        let plain = Track(filePath: "/Music/a.flac", title: "A")
+        var full = Track(filePath: "/Music/b.flac", title: "B")
+        full.artists = ["1"]; full.album = "2"; full.albumArtists = ["3"]; full.genres = ["4"]
+        full.trackNumber = 5; full.trackTotal = 6; full.discNumber = 7; full.discTotal = 8
+        full.year = 1999; full.originalYear = 1998; full.releaseDate = "1999-01-02"; full.comment = "9"
+        full.grouping = "10"; full.copyright = "11"; full.isrc = "12"; full.barcode = "13"
+        full.catalogNumber = "14"; full.recordLabel = "15"; full.bpm = 120; full.musicalKey = "Am"
+        full.isCompilation = true; full.isGapless.toggle()
+        full.sortTitle = "16"; full.sortArtist = "17"; full.sortAlbum = "18"; full.sortAlbumArtist = "19"; full.sortComposer = "20"
+        full.composers = ["21"]; full.work = "22"; full.movement = "23"; full.movementNumber = 1; full.movementTotal = 2
+        full.conductors = ["24"]; full.performers = ["25"]; full.orchestra = "26"
+        full.moods = ["27"]; full.styles = ["28"]; full.customFields = ["X": ["29"]]
+        full.musicBrainzTrackID = "30"; full.musicBrainzRecordingID = "31"; full.musicBrainzReleaseID = "32"
+        full.musicBrainzArtistID = "33"; full.discogsReleaseID = "34"
+        full.lyricsPlain = "35"; full.lyricsSyncedLRC = "[00:01.00]36"; full.artworkHash = "37"; full.hasFrontCover = true
+        full.albumType = "live"
+
+        let changeable = Track.diffEditableFields(from: plain, to: full)
+        XCTAssertGreaterThan(changeable.count, 40)
+
+        var received = plain
+        received.rating = 80
+        received.playCount = 12
+        received.copyDescriptiveTags(from: full)
+        XCTAssertEqual(Track.diffEditableFields(from: full, to: received), [])
+        XCTAssertEqual(received.rating, 80)
+        XCTAssertEqual(received.playCount, 12)
+        XCTAssertEqual(received.filePath, plain.filePath)
+    }
 }

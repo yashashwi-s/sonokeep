@@ -35,6 +35,9 @@ public struct AutoDJView: View {
     @State private var seedFilterQuery: String = ""
     @State private var mixLength: Int = 30
     @State private var previewTracks: [Track] = []
+    @State private var previewTask: Task<Void, Never>?
+    /// Songs matching the seed search, or nil while the search field is empty.
+    @State private var matchingTracks: [Track]?
 
     // Cached library aggregates (recomputed only when library count changes, never per render)
     @State private var neverPlayedCount: Int = 0
@@ -121,22 +124,51 @@ public struct AutoDJView: View {
         return results
     }
 
+    private struct TrackSearch: Hashable {
+        let query: String
+        let libraryRevision: Int
+    }
+
+    private var trackSearch: TrackSearch {
+        TrackSearch(
+            query: selectedCategory == .track
+                ? seedFilterQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                : "",
+            libraryRevision: appState.libraryDataRevision
+        )
+    }
+
     private var filteredTrackSuggestions: [Track] {
-        let q = seedFilterQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if q.isEmpty {
-            return Array(appState.allTracks.prefix(50))
+        matchingTracks ?? Array(appState.allTracks.prefix(50))
+    }
+
+    private func refreshMatchingTracks() async {
+        let query = trackSearch.query
+        guard !query.isEmpty else {
+            matchingTracks = nil
+            return
         }
-        var results: [Track] = []
-        results.reserveCapacity(50)
-        for track in appState.allTracks {
-            if track.displayTitle.lowercased().contains(q)
-                || track.artistDisplay.lowercased().contains(q)
-                || track.album.lowercased().contains(q) {
-                results.append(track)
-                if results.count >= 50 { break }
+        let library = appState.allTracks
+        let search = Task.detached(priority: .userInitiated) { () -> [Track] in
+            var results: [Track] = []
+            for track in library {
+                if Task.isCancelled { break }
+                if track.displayTitle.lowercased().contains(query)
+                    || track.artistDisplay.lowercased().contains(query)
+                    || track.album.lowercased().contains(query) {
+                    results.append(track)
+                    if results.count >= 50 { break }
+                }
             }
+            return results
         }
-        return results
+        let found = await withTaskCancellationHandler {
+            await search.value
+        } onCancel: {
+            search.cancel()
+        }
+        guard !Task.isCancelled else { return }
+        matchingTracks = found
     }
 
     public var body: some View {
@@ -188,8 +220,18 @@ public struct AutoDJView: View {
         .onChange(of: selectedCategory) { _ in
             seedFilterQuery = ""
         }
+        .onChange(of: activeSeed) { _ in
+            if !previewTracks.isEmpty || previewTask != nil {
+                regeneratePreview()
+            }
+        }
+        .task(id: trackSearch) {
+            await refreshMatchingTracks()
+        }
         .onDisappear {
             cacheTask?.cancel()
+            previewTask?.cancel()
+            previewTask = nil
         }
     }
 
@@ -345,7 +387,7 @@ public struct AutoDJView: View {
                 Slider(
                     value: Binding(
                         get: { Double(mixLength) },
-                        set: { mixLength = Int($0.rounded()) }
+                        set: { mixLength = Int(clamped: $0.rounded()) }
                     ),
                     in: 10...100,
                     step: 5
@@ -428,7 +470,12 @@ public struct AutoDJView: View {
                     .controlSize(.small)
 
                     Button("Queue Preview") {
-                        Task { await appState.playTracks(previewTracks, startAt: 0) }
+                        Task {
+                            // A mix for a newly picked seed may still be on its way.
+                            await previewTask?.value
+                            guard !previewTracks.isEmpty else { return }
+                            await appState.playTracks(previewTracks, startAt: 0)
+                        }
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(palette.buttonTint)
@@ -557,6 +604,8 @@ public struct AutoDJView: View {
     }
 
     private func regeneratePreview() {
+        previewTask?.cancel()
+        previewTask = nil
         guard let seed = activeSeed else {
             previewTracks = []
             return
@@ -565,16 +614,18 @@ public struct AutoDJView: View {
         let engine = appState.autoDJEngine
         let librarySnapshot = appState.allTracks
         let targetCount = mixLength
-        Task.detached(priority: .userInitiated) {
-            let generated = engine.generateMix(
-                seed: seed,
-                library: librarySnapshot,
-                count: targetCount,
-                recentHistoryTrackIDs: recent
-            )
-            await MainActor.run {
-                previewTracks = generated
-            }
+        previewTask = Task {
+            let generated = await Task.detached(priority: .userInitiated) {
+                engine.generateMix(
+                    seed: seed,
+                    library: librarySnapshot,
+                    count: targetCount,
+                    recentHistoryTrackIDs: recent
+                )
+            }.value
+            guard !Task.isCancelled else { return }
+            previewTracks = generated
+            previewTask = nil
         }
     }
 }

@@ -31,7 +31,7 @@ private struct FocusResults: Sendable {
         }
         if !filter.formats.isEmpty && !filter.formats.contains(track.format) { return false }
         if !filter.sampleRatesHz.isEmpty && !filter.sampleRatesHz.contains(track.sampleRate) { return false }
-        if !filter.bitDepths.isEmpty && !filter.bitDepths.contains(track.bitDepth) { return false }
+        if !filter.bitDepths.isEmpty && !filter.bitDepths.contains(track.storedBitDepth ?? 0) { return false }
         if filter.onlyLossless && !effectiveLossless(track) { return false }
         if filter.onlyHiRes && !effectiveHiRes(track) { return false }
         if filter.onlyDSD && !track.format.isDSD { return false }
@@ -89,7 +89,7 @@ private struct FocusResults: Sendable {
             }
             if matches || Self.matches(formats, track: track) { self.formats[track.format, default: 0] += 1 }
             if matches || Self.matches(rates, track: track) { self.rates[track.sampleRate, default: 0] += 1 }
-            if matches || Self.matches(depths, track: track) { self.depths[track.bitDepth, default: 0] += 1 }
+            if let bitDepth = track.storedBitDepth, matches || Self.matches(depths, track: track) { self.depths[bitDepth, default: 0] += 1 }
         }
         if !wholeLibrary {
             self.albums = albums.filter { album in album.tracks.contains { ids.contains($0.id) } }

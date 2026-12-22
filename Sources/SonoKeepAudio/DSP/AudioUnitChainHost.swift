@@ -787,7 +787,7 @@ public final class AudioUnitChainHost: @unchecked Sendable {
             let rawLatency = au.latency
             if rawLatency.isFinite && rawLatency >= 0.0 {
                 let latSec = rawLatency
-                let latSamples = Int((latSec * sampleRate).rounded())
+                let latSamples = Int(clamped: (latSec * sampleRate).rounded())
                 inst.slot.latencySeconds = latSec
                 inst.slot.latencySamples = latSamples
 

@@ -28,7 +28,7 @@ extension AppState {
     public func requestTagEditCommit(
         updatedTracks: [Track],
         operationName: String,
-        artworksByTrackID: [UUID: [EmbeddedArtwork]] = [:],
+        artworkEdits: [UUID: EmbeddedArtworkEdit] = [:],
         fileMoves: [FileMoveRecord] = [],
         onComplete: (@MainActor (Bool) -> Void)? = nil
     ) async -> TagEditCommitOutcome {
@@ -51,7 +51,7 @@ extension AppState {
             pendingFirstTagEditPrompt = PendingFirstTagEditPrompt(
                 updatedTracks: updatedTracks,
                 operationName: operationName,
-                artworksByTrackID: artworksByTrackID,
+                artworkEdits: artworkEdits,
                 fileMoves: fileMoves,
                 libraryGeneration: rootState.activeLibraryGeneration
             )
@@ -60,7 +60,7 @@ extension AppState {
         let ok = await commitTagEdits(
             updatedTracks: updatedTracks,
             operationName: operationName,
-            artworksByTrackID: artworksByTrackID,
+            artworkEdits: artworkEdits,
             fileMoves: fileMoves
         )
         onComplete?(ok)
@@ -110,7 +110,7 @@ extension AppState {
         let ok = await commitTagEdits(
             updatedTracks: pending.updatedTracks,
             operationName: pending.operationName,
-            artworksByTrackID: pending.artworksByTrackID,
+            artworkEdits: pending.artworkEdits,
             fileMoves: pending.fileMoves
         )
         completion?(ok)
@@ -120,7 +120,7 @@ extension AppState {
     public func commitTagEdits(
         updatedTracks: [Track],
         operationName: String,
-        artworksByTrackID: [UUID: [EmbeddedArtwork]] = [:],
+        artworkEdits: [UUID: EmbeddedArtworkEdit] = [:],
         fileMoves: [FileMoveRecord] = []
     ) async -> Bool {
         let initiatingUndo = self.undoManager
@@ -128,7 +128,7 @@ extension AppState {
             let result = await primary.commitTagEditsInternal(
                 updatedTracks: updatedTracks,
                 operationName: operationName,
-                artworksByTrackID: artworksByTrackID,
+                artworkEdits: artworkEdits,
                 fileMoves: fileMoves,
                 suppressToast: true,
                 undoManager: initiatingUndo
@@ -143,7 +143,7 @@ extension AppState {
         let result = await commitTagEditsInternal(
             updatedTracks: updatedTracks,
             operationName: operationName,
-            artworksByTrackID: artworksByTrackID,
+            artworkEdits: artworkEdits,
             fileMoves: fileMoves,
             suppressToast: false,
             undoManager: initiatingUndo
@@ -204,7 +204,17 @@ extension AppState {
         suppressToast: Bool,
         undoManager: UndoManager?
     ) async -> (transaction: TagEditTransaction?, toastTitle: String, toastDetail: String, errorMessage: String?) {
-        let targetIDs = CoverTargetResolver.resolveTrackIDs(for: scope, in: allTracks)
+        // `allTracks` is empty in a large library, so look the targets up in the database there.
+        let candidates: [Track]
+        switch scope {
+        case .tracks(let ids):
+            candidates = await resolveFullTracks(ids: ids)
+        case .album(let album, _, _):
+            candidates = allTracks.isEmpty
+                ? ((try? await database.fetchTracks(matchingAlbum: album)) ?? [])
+                : allTracks
+        }
+        let targetIDs = CoverTargetResolver.resolveTrackIDs(for: scope, in: candidates)
         guard !targetIDs.isEmpty else {
             let err = "No matching tracks found for this cover."
             if !suppressToast {
@@ -247,7 +257,7 @@ extension AppState {
             data: candidate.imageData
         )
         var updatedTracks: [Track] = []
-        var artworksByTrackID: [UUID: [EmbeddedArtwork]] = [:]
+        var artworkEdits: [UUID: EmbeddedArtworkEdit] = [:]
         updatedTracks.reserveCapacity(targetIDs.count)
 
         let resolvedTargets = await resolveFullTracks(ids: targetIDs)
@@ -265,7 +275,7 @@ extension AppState {
                 track.userEditedFields.insert(TrackMetadataField.artwork.rawValue)
             }
             updatedTracks.append(track)
-            artworksByTrackID[tid] = [embeddedArt]
+            artworkEdits[tid] = .replace(embeddedArt)
         }
 
         guard !updatedTracks.isEmpty else {
@@ -276,7 +286,7 @@ extension AppState {
         let commit = await commitTagEditsInternal(
             updatedTracks: updatedTracks,
             operationName: resolvedOpName,
-            artworksByTrackID: artworksByTrackID,
+            artworkEdits: artworkEdits,
             fileMoves: [],
             forceLibraryOnly: !shouldEmbedOnDisk,
             suppressToast: true,
@@ -310,7 +320,7 @@ extension AppState {
     func commitTagEditsInternal(
         updatedTracks: [Track],
         operationName: String,
-        artworksByTrackID: [UUID: [EmbeddedArtwork]],
+        artworkEdits: [UUID: EmbeddedArtworkEdit],
         fileMoves: [FileMoveRecord],
         forceLibraryOnly: Bool = false,
         suppressToast: Bool,
@@ -336,6 +346,31 @@ extension AppState {
             uniquingKeysWith: { first, _ in first }
         )
 
+        // The writer replaces every picture in a file, so read each file's own pictures first and change
+        // only the edited one. Nothing is written if a file cannot be read.
+        var updatedTracks = updatedTracks
+        var resolvedPictures: [UUID: [EmbeddedArtwork]] = [:]
+        if policy == .canWriteTags, !artworkEdits.isEmpty {
+            let targets = updatedTracks.filter {
+                artworkEdits[$0.id] != nil && $0.cueSheetPath == nil && $0.cueTrackNumber == nil
+            }
+            do {
+                let resolved = try await Task.detached(priority: .userInitiated) {
+                    try EmbeddedArtworkEdit.resolve(artworkEdits, for: targets)
+                }.value
+                resolvedPictures = resolved.pictures
+                updatedTracks = updatedTracks.map { resolved.tracks[$0.id] ?? $0 }
+            } catch {
+                if !suppressToast {
+                    showToast("Tag Write Failed", detail: error.localizedDescription, isError: true)
+                }
+                return (false, "", error.localizedDescription, nil)
+            }
+            guard self.activeLibraryGeneration == startLibraryGen else {
+                return (false, "", "Library changed while tag write was in progress.", nil)
+            }
+        }
+
         // Track artwork hashes touched by this commit so ArtworkImageCache invalidates cleanly.
         var artworkDidChange = false
         var affectedArtworkHashes: Set<String> = []
@@ -356,10 +391,12 @@ extension AppState {
         let diskEligibleTracks = updatedTracks.filter { $0.cueSheetPath == nil && $0.cueTrackNumber == nil }
         let cueLibraryOnlyTracks = updatedTracks.filter { $0.cueSheetPath != nil || $0.cueTrackNumber != nil }
         let modifiedDisk = (policy == .canWriteTags && !diskEligibleTracks.isEmpty) || !fileMoves.isEmpty
-        var writtenDiskTrackIDs = Set<UUID>()
+        // Tags each written file held before this commit.
+        var fileTagsBeforeWrite: [UUID: Track] = [:]
 
         if policy == .canWriteTags && !diskEligibleTracks.isEmpty {
             let writer = safeTagWriter
+            let picturesToWrite = resolvedPictures
             let id3Version = Self.resolvedID3Version(from: preferences.id3WriteVersion)
             for track in diskEligibleTracks {
                 folderWatcher.suppressPath(track.filePath, duration: 5.0)
@@ -396,7 +433,8 @@ extension AppState {
                 let tx = try await Task.detached(priority: .userInitiated) {
                     try writer.writeTracks(
                         diskEligibleTracks,
-                        artworksByTrackID: artworksByTrackID,
+                        baseTracksByID: previousTracksByID,
+                        artworksByTrackID: picturesToWrite,
                         policy: policy,
                         operationName: operationName,
                         transactionID: txID,
@@ -407,7 +445,10 @@ extension AppState {
                 guard self.activeLibraryGeneration == startLibraryGen else {
                     return (false, "", "Library changed while tag write was in progress.", nil)
                 }
-                writtenDiskTrackIDs = Set(tx.snapshots.map(\.trackID))
+                fileTagsBeforeWrite = Dictionary(
+                    tx.snapshots.map { ($0.trackID, $0.previousTrack) },
+                    uniquingKeysWith: { first, _ in first }
+                )
                 snapshots = tx.snapshots.map { snap in
                     guard let existing = previousTracksByID[snap.trackID] else { return snap }
                     var enrichedSnap = snap
@@ -417,6 +458,8 @@ extension AppState {
                         clearedOnDiskFields: [],
                         preserveContentSHA256: true
                     )
+                    // The library may show a folder or library-only cover instead of the one in the file.
+                    Self.copyArtworkFields(from: existing, to: &prev)
                     enrichedSnap.previousTrack = prev
                     return enrichedSnap
                 }
@@ -467,16 +510,35 @@ extension AppState {
 
         // Update `userEditedFields` & `hasLegacyMetadataGuard` cleanly per track:
         // - Tracks written to disk in Safe Tag Writing mode clear written fields and `hasLegacyMetadataGuard`
-        //   (preserving `"artwork"` only if artwork was not embedded in this write).
+        //   (preserving `"artwork"` unless the front cover was written, since a library-only cover is still not in the file).
+        //   Only changed fields are written, so earlier library-only values that are still not in the file stay protected.
         // - Library-only edits (read-only mode, CUE sub-tracks, or unwritten tracks) record exact changed fields
         //   into `userEditedFields` so rescans and folder-watcher events preserve them.
         let finalTracks: [Track] = updatedTracks.map { rawUpdated in
             var track = rawUpdated
             let prev = previousTracksByID[track.id]
-            if writtenDiskTrackIDs.contains(track.id) {
+            // Rows in memory do not carry the time of the latest rating.
+            track.ratingUpdatedAt = [track.ratingUpdatedAt, prev?.ratingUpdatedAt].compactMap { $0 }.max()
+            track.lovedUpdatedAt = [track.lovedUpdatedAt, prev?.lovedUpdatedAt].compactMap { $0 }.max()
+            if let fileTags = fileTagsBeforeWrite[track.id] {
                 var remainingEdited = (prev?.userEditedFields ?? []).union(track.userEditedFields)
-                remainingEdited.subtract(TrackMetadataField.nonArtworkRawValues)
-                if artworksByTrackID[track.id] != nil {
+                var libraryOnly: Set<String> = []
+                if let prev {
+                    let written = SafeTagWriter.overlayDiff(base: prev, updated: track, onto: fileTags)
+                    var row = track
+                    if row.hasLyricsFlag == true, row.lyricsPlain == nil, row.lyricsSyncedLRC == nil {
+                        row.lyricsPlain = prev.lyricsPlain
+                        row.lyricsSyncedLRC = prev.lyricsSyncedLRC
+                    }
+                    libraryOnly = Track.diffEditableFields(from: written, to: row)
+                        .intersection(TrackMetadataField.nonArtworkRawValues)
+                    if prev.hasLegacyMetadataGuard {
+                        // The guard protected every differing field without naming it.
+                        remainingEdited.formUnion(libraryOnly.subtracting([TrackMetadataField.albumType.rawValue]))
+                    }
+                }
+                remainingEdited.subtract(TrackMetadataField.nonArtworkRawValues.subtracting(libraryOnly))
+                if artworkEdits[track.id]?.kind == .frontCover {
                     remainingEdited.remove(TrackMetadataField.artwork.rawValue)
                 }
                 track.userEditedFields = remainingEdited
@@ -489,7 +551,7 @@ extension AppState {
                     edited.formUnion(Track.diffEditableFields(from: prev, to: track))
                     track.hasLegacyMetadataGuard = prev.hasLegacyMetadataGuard
                 }
-                if artworksByTrackID[track.id] != nil {
+                if artworkEdits[track.id] != nil {
                     edited.insert(TrackMetadataField.artwork.rawValue)
                 }
                 track.userEditedFields = edited
@@ -522,9 +584,10 @@ extension AppState {
             if artworkDidChange {
                 artworkCache.invalidate(hashes: affectedArtworkHashes)
                 for updated in finalTracks {
+                    guard let edit = artworkEdits[updated.id], edit.kind == .frontCover else { continue }
+                    let pictures = resolvedPictures[updated.id] ?? edit.picture.map { [$0] } ?? []
                     if let hash = updated.artworkHash, !hash.isEmpty,
-                       let arts = artworksByTrackID[updated.id],
-                       let front = arts.first(where: { $0.kind == .frontCover }) ?? arts.first {
+                       let front = pictures.first(where: { $0.kind == .frontCover }) ?? pictures.first {
                         artworkCache.store(hash: hash, data: front.data)
                     }
                 }
@@ -547,16 +610,16 @@ extension AppState {
                     transaction: transaction,
                     redoTracks: finalTracks,
                     operationName: operationName,
-                    artworksByTrackID: artworksByTrackID,
+                    artworkEdits: artworkEdits,
                     forceLibraryOnly: forceLibraryOnly,
                     on: undoManager
                 )
             }
             let detail: String
             if !cueLibraryOnlyTracks.isEmpty && diskEligibleTracks.isEmpty {
-                detail = "Updated \(finalTracks.count) CUE track(s) in library only"
+                detail = "Updated \(countText(finalTracks.count, "CUE track")) in library only"
             } else {
-                detail = "Updated \(finalTracks.count) track(s) (undo snapshot saved)"
+                detail = "Updated \(countText(finalTracks.count, "track")) (undo snapshot saved)"
             }
             if !suppressToast {
                 showToast(operationName, detail: detail)
@@ -611,7 +674,7 @@ extension AppState {
         transaction: TagEditTransaction,
         redoTracks: [Track],
         operationName: String,
-        artworksByTrackID: [UUID: [EmbeddedArtwork]],
+        artworkEdits: [UUID: EmbeddedArtworkEdit],
         forceLibraryOnly: Bool = false,
         on undoManager: UndoManager
     ) {
@@ -643,7 +706,7 @@ extension AppState {
                 transaction: transaction,
                 redoTracks: redoTracks,
                 operationName: operationName,
-                artworksByTrackID: artworksByTrackID,
+                artworkEdits: artworkEdits,
                 forceLibraryOnly: forceLibraryOnly,
                 on: undoManager
             )
@@ -665,7 +728,7 @@ extension AppState {
         transaction: TagEditTransaction,
         redoTracks: [Track],
         operationName: String,
-        artworksByTrackID: [UUID: [EmbeddedArtwork]],
+        artworkEdits: [UUID: EmbeddedArtworkEdit],
         forceLibraryOnly: Bool = false,
         on undoManager: UndoManager
     ) {
@@ -688,15 +751,28 @@ extension AppState {
                 transaction: transaction,
                 redoTracks: redoTracks,
                 operationName: operationName,
-                artworksByTrackID: artworksByTrackID,
+                artworkEdits: artworkEdits,
                 forceLibraryOnly: forceLibraryOnly,
                 on: undoManager
             )
             Task { @MainActor in
+                // Repeat the edit on the rows as they are now, so plays and ratings since then are kept.
+                let current = Dictionary(
+                    await target.resolveFullTracks(ids: redoTracks.map(\.id), includeBlobs: true).map { ($0.id, $0) },
+                    uniquingKeysWith: { first, _ in first }
+                )
+                let previous = Dictionary(
+                    transaction.snapshots.map { ($0.trackID, $0.previousTrack) },
+                    uniquingKeysWith: { first, _ in first }
+                )
+                let tracksToCommit = redoTracks.map { redo in
+                    guard let now = current[redo.id], let before = previous[redo.id] else { return redo }
+                    return AppState.applyingTagChange(from: before, to: redo, onto: now)
+                }
                 let result = await target.commitTagEditsInternal(
-                    updatedTracks: redoTracks,
+                    updatedTracks: tracksToCommit,
                     operationName: operationName,
-                    artworksByTrackID: artworksByTrackID,
+                    artworkEdits: artworkEdits,
                     fileMoves: [],
                     forceLibraryOnly: forceLibraryOnly,
                     suppressToast: false,
@@ -709,6 +785,57 @@ extension AppState {
             }
         }
         undoManager.setActionName(operationName)
+    }
+
+    nonisolated static func copyArtworkFields(from source: Track, to target: inout Track) {
+        target.artworkHash = source.artworkHash
+        target.artworkWidth = source.artworkWidth
+        target.artworkHeight = source.artworkHeight
+        target.hasFrontCover = source.hasFrontCover
+        target.hasBackCover = source.hasBackCover
+        target.hasBooklet = source.hasBooklet
+    }
+
+    /// Returns `current` with only the fields that differ between `old` and `new` set to their value in `new`.
+    /// The path, play counts and ratings changed since, and edits to other fields stay as they are.
+    nonisolated static func applyingTagChange(from old: Track, to new: Track, onto current: Track) -> Track {
+        func omitsLyrics(_ track: Track) -> Bool {
+            track.hasLyricsFlag == true && track.lyricsPlain == nil && track.lyricsSyncedLRC == nil
+        }
+        let changed = Track.diffEditableFields(from: old, to: new)
+        var result = SafeTagWriter.overlayDiff(base: old, updated: new, onto: current)
+        result.filePath = current.filePath
+        result.sourceID = current.sourceID
+        if omitsLyrics(old) || omitsLyrics(new) || !changed.contains(TrackMetadataField.lyrics.rawValue) {
+            result.lyricsPlain = current.lyricsPlain
+            result.lyricsSyncedLRC = current.lyricsSyncedLRC
+            result.hasLyricsFlag = current.hasLyricsFlag
+        } else {
+            result.hasLyricsFlag = result.lyricsPlain != nil || result.lyricsSyncedLRC != nil
+        }
+        if changed.contains(TrackMetadataField.artwork.rawValue) { copyArtworkFields(from: new, to: &result) }
+        if changed.contains(TrackMetadataField.albumType.rawValue) { result.albumType = new.albumType }
+        if current.rating != old.rating { result.rating = current.rating }
+        if current.playCount != old.playCount { result.playCount = current.playCount }
+        if current.skipCount != old.skipCount { result.skipCount = current.skipCount }
+        if current.isLoved != old.isLoved { result.isLoved = current.isLoved }
+        return result
+    }
+
+    /// Takes back only what the edit from `previous` to `updated` changed in the library row `current`.
+    nonisolated static func revertingTagEdit(from previous: Track, to updated: Track, in current: Track) -> Track {
+        var target = applyingTagChange(from: updated, to: previous, onto: current)
+        // M3: Earlier library-only edits & the legacy guard stay protected, also after undoing a pre-v5 snapshot.
+        let reverted = Track.diffEditableFields(from: previous, to: updated)
+        target.userEditedFields = current.userEditedFields
+            .subtracting(reverted)
+            .union(previous.userEditedFields.intersection(reverted))
+        if current.userEditedFields.contains(TrackMetadataField.customTags.rawValue),
+           target.customFields != previous.customFields {
+            target.userEditedFields.insert(TrackMetadataField.customTags.rawValue)
+        }
+        target.hasLegacyMetadataGuard = previous.hasLegacyMetadataGuard || current.hasLegacyMetadataGuard
+        return target
     }
 
     @discardableResult
@@ -735,22 +862,17 @@ extension AppState {
             guard self.activeLibraryGeneration == startLibraryGen else { return false }
             let requiresDiskRestore = transaction.modifiedFilesOnDisk || !transaction.fileMoves.isEmpty
             let restored: [Track]
+            var restoreErrors: [String] = []
 
             if !requiresDiskRestore {
                 // Transaction never touched audio files on disk -> safe DB-only restore under any policy.
-                // M3: Preserve earlier library-only edits & legacy guard when undoing a pre-v5 snapshot or
-                // one of multiple sequential edits on the same track.
                 restored = transaction.snapshots.map { snap in
-                    var target = snap.previousTrack
-                    if let current = currentTracksByID[snap.trackID] {
-                        let comparisonTarget = snapshotUpdatedByID[snap.trackID] ?? current
-                        let revertedFields = Track.diffEditableFields(from: snap.previousTrack, to: comparisonTarget)
-                        target.userEditedFields = current.userEditedFields
-                            .subtracting(revertedFields)
-                            .union(snap.previousTrack.userEditedFields)
-                        target.hasLegacyMetadataGuard = snap.previousTrack.hasLegacyMetadataGuard || current.hasLegacyMetadataGuard
-                    }
-                    return target
+                    guard let current = currentTracksByID[snap.trackID] else { return snap.previousTrack }
+                    return Self.revertingTagEdit(
+                        from: snap.previousTrack,
+                        to: snapshotUpdatedByID[snap.trackID] ?? current,
+                        in: current
+                    )
                 }
             } else if preferences.tagWritePolicy == .neverModifyFiles {
                 showToast(
@@ -769,19 +891,61 @@ extension AppState {
                 }
                 let writer = safeTagWriter
                 let policy = preferences.tagWritePolicy
-                let diskRestored = try await Task.detached(priority: .userInitiated) {
-                    try writer.restoreTransaction(transaction, policy: policy)
+                let currentPathsByID = currentTracksByID.mapValues(\.filePath)
+                let restoreResult = try await Task.detached(priority: .userInitiated) {
+                    var located = transaction
+                    if located.fileMoves.isEmpty {
+                        // The file may have been renamed or moved since the edit.
+                        for index in located.snapshots.indices {
+                            let snapshot = located.snapshots[index]
+                            if !FileManager.default.fileExists(atPath: snapshot.filePath),
+                               let currentPath = currentPathsByID[snapshot.trackID] {
+                                located.snapshots[index].filePath = currentPath
+                            }
+                        }
+                    }
+                    return try writer.restoreTransactionCollectingErrors(located, policy: policy)
                 }.value
                 guard self.activeLibraryGeneration == startLibraryGen else { return false }
+                restoreErrors = restoreResult.errors
+                let movedOnlyIDs: Set<UUID> = transaction.fileMoves.isEmpty
+                    ? []
+                    : Set(transaction.snapshots.filter { $0.rawTagBackupPath == nil }.map(\.trackID))
                 // H4: Preserve ALL DB-only metadata AND unrelated library-only overrides, while invalidating whole-file sync hash
-                restored = diskRestored.map { diskTrack in
-                    guard let snap = previousByID[diskTrack.id] else { return diskTrack }
+                restored = restoreResult.restoredTracks.map { diskTrack in
+                    guard let previous = previousByID[diskTrack.id] else { return diskTrack }
                     var merged = diskTrack
+                    guard let current = currentTracksByID[diskTrack.id] else {
+                        merged.preserveUnrelatedLibraryOverrides(
+                            from: previous,
+                            clearedOnDiskFields: [],
+                            preserveContentSHA256: false
+                        )
+                        return merged
+                    }
+                    if movedOnlyIDs.contains(diskTrack.id) {
+                        merged = current
+                        merged.filePath = diskTrack.filePath
+                        merged.sourceID = previous.sourceID
+                        merged.cueSheetPath = previous.cueSheetPath
+                        return merged
+                    }
+                    let row = Self.revertingTagEdit(
+                        from: previous,
+                        to: snapshotUpdatedByID[diskTrack.id] ?? current,
+                        in: current
+                    )
                     merged.preserveUnrelatedLibraryOverrides(
-                        from: snap,
+                        from: row,
                         clearedOnDiskFields: [],
                         preserveContentSHA256: false
                     )
+                    Self.copyArtworkFields(from: row, to: &merged)
+                    merged.relativePath = row.relativePath
+                    merged.replayGainTrackDb = merged.replayGainTrackDb ?? row.replayGainTrackDb
+                    merged.replayGainTrackPeak = merged.replayGainTrackPeak ?? row.replayGainTrackPeak
+                    merged.replayGainAlbumDb = merged.replayGainAlbumDb ?? row.replayGainAlbumDb
+                    merged.replayGainAlbumPeak = merged.replayGainAlbumPeak ?? row.replayGainAlbumPeak
                     return merged
                 }
             }
@@ -804,8 +968,10 @@ extension AppState {
             }
 
             try await database.upsertTracks(restored)
-            try await database.markTagTransactionRestored(id: transaction.id)
-            safeTagWriter.markTransactionRestored(transaction.id)
+            if restoreErrors.isEmpty {
+                try await database.markTagTransactionRestored(id: transaction.id)
+                safeTagWriter.markTransactionRestored(transaction.id)
+            }
             if preferences.spotlightIndexingEnabled {
                 try? await spotlightIndexer.indexTracks(restored)
             }
@@ -824,6 +990,14 @@ extension AppState {
                let currentID = currentTrack?.id,
                restored.contains(where: { $0.id == currentID }) {
                 updateExternalNowPlaying()
+            }
+            guard restoreErrors.isEmpty else {
+                showToast(
+                    "Restore Failed",
+                    detail: "Restored \(restored.count) of \(transaction.snapshots.count) tracks. \(restoreErrors.joined(separator: "; "))",
+                    isError: true
+                )
+                return false
             }
             showToast("Snapshot Restored", detail: "Reverted \"\(transaction.operationName)\" (\(restored.count) tracks)")
             return true

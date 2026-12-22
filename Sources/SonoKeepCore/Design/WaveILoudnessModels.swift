@@ -229,13 +229,80 @@ public struct CrossfeedFrequencyPoint: Sendable, Hashable {
     }
 }
 
-/// Exact digital Bode magnitude & ILD response matching `CrossfeedDSP`'s real-time filter topology (100% free).
+/// Filter coefficients of the bs2b crossfeed (Boris Mikhaylov's Bauer stereophonic-to-binaural design).
 ///
-/// Mirrors `CrossfeedDSP` exactly:
-/// - 1st-order digital low-pass: `p = exp(-2π·fc/fs)`, `LP(z) = (1 - p) / (1 - p·z⁻¹)`
-/// - Crossfeed gain & normalization: `gCross = 10^(-feedDb/20)`, `norm = 1 / (1 + gCross)`
-/// - Direct path: `H_dir(z) = norm · (1 + gCross · (1 - LP(z)))`
-/// - Contralateral path: `H_cross(z) = norm · gCross · LP(z) · z^(-D)` (`|z^(-D)| = 1`)
+/// Each ear receives its own channel through a gentle high boost plus the other channel through a one-pole low-pass.
+/// The low-pass supplies the interaural delay by itself (about 0.26 ms in the bass), so no separate delay line is
+/// needed and centred sound keeps an even tone instead of being thinned out around 1 kHz by comb filtering.
+/// The audio path, the on-screen curves and the crossfeed bench all read from this one definition.
+public struct BS2BFilter: Sendable, Equatable {
+    public let sampleRate: Double
+    /// Cross path: `y = crossInput * x + crossPole * y[-1]`
+    public let crossInput: Double
+    public let crossPole: Double
+    /// Direct path: `y = directInput * x + directPrevious * x[-1] + directPole * y[-1]`
+    public let directInput: Double
+    public let directPrevious: Double
+    public let directPole: Double
+    /// Common gain that keeps centred bass at exactly 0 dB.
+    public let gain: Double
+
+    public init(cutoffHz: Double, feedLevelDb: Double, sampleRate: Double) {
+        let fs = (sampleRate.isFinite && sampleRate >= 8_000) ? sampleRate : 48_000
+        let level = abs(feedLevelDb)
+        let crossLevelDb = level * -5.0 / 6.0 - 3.0
+        let crossGain = pow(10.0, crossLevelDb / 20.0)
+        let boost = 1.0 - pow(10.0, (level / 6.0 - 3.0) / 20.0)
+        let boostHz = cutoffHz * pow(2.0, (crossLevelDb - 20.0 * log10(boost)) / 12.0)
+
+        let low = exp(-2.0 * Double.pi * cutoffHz / fs)
+        let high = exp(-2.0 * Double.pi * boostHz / fs)
+        self.sampleRate = fs
+        crossInput = crossGain * (1.0 - low)
+        crossPole = low
+        directInput = 1.0 - boost * (1.0 - high)
+        directPrevious = -high
+        directPole = high
+        gain = 1.0 / (1.0 - boost + crossGain)
+    }
+
+    public init?(preset: CrossfeedPreset, sampleRate: Double) {
+        guard preset != .off else { return nil }
+        self.init(cutoffHz: preset.cutoffHz, feedLevelDb: preset.feedLevelDb, sampleRate: sampleRate)
+    }
+
+    /// Complex response of both paths at one frequency.
+    public func response(
+        frequencyHz: Double
+    ) -> (directReal: Double, directImaginary: Double, crossReal: Double, crossImaginary: Double) {
+        let w = 2.0 * Double.pi * frequencyHz / sampleRate
+        let c = cos(w), s = sin(w)
+        // 1 / (1 - pole * e^{-jw})
+        func inverse(_ pole: Double) -> (Double, Double) {
+            let re = 1.0 - pole * c, im = pole * s
+            let m = max(1e-24, re * re + im * im)
+            return (re / m, -im / m)
+        }
+        let low = inverse(crossPole)
+        let high = inverse(directPole)
+        let numRe = directInput + directPrevious * c, numIm = -directPrevious * s
+        return (
+            gain * (numRe * high.0 - numIm * high.1),
+            gain * (numRe * high.1 + numIm * high.0),
+            gain * crossInput * low.0,
+            gain * crossInput * low.1
+        )
+    }
+
+    /// How much later the crossed sound arrives than the direct sound at low frequencies.
+    public var interauralDelaySeconds: Double {
+        let crossDelay = crossPole / (1.0 - crossPole)
+        let directDelay = directPrevious / (directInput + directPrevious) + directPole / (1.0 - directPole)
+        return (crossDelay - directDelay) / sampleRate
+    }
+}
+
+/// Exact digital magnitude and interaural level difference of `BS2BFilter`, for plotting.
 public enum CrossfeedFrequencyCurve: Sendable {
     public static let minFrequencyHz: Double = 20.0
     public static let maxFrequencyHz: Double = 20_000.0
@@ -255,10 +322,7 @@ public enum CrossfeedFrequencyCurve: Sendable {
         let fs = (sampleRate.isFinite && sampleRate >= 8_000.0) ? sampleRate : defaultSampleRate
         let enabled = cutoffHz.isFinite && cutoffHz > 0.0 && feedLevelDb.isFinite
 
-        let p = enabled ? exp(-2.0 * Double.pi * cutoffHz / fs) : 0.0
-        let oneMinusP = 1.0 - p
-        let gCross = enabled ? pow(10.0, -abs(feedLevelDb) / 20.0) : 0.0
-        let norm = enabled ? 1.0 / (1.0 + gCross) : 1.0
+        let filter = BS2BFilter(cutoffHz: enabled ? cutoffHz : 700, feedLevelDb: enabled ? feedLevelDb : 0, sampleRate: fs)
 
         var points: [CrossfeedFrequencyPoint] = []
         points.reserveCapacity(count)
@@ -277,26 +341,9 @@ public enum CrossfeedFrequencyCurve: Sendable {
                 continue
             }
 
-            // Evaluate LP(e^{jω}) = (1 - p) / (1 - p·cos(ω) + j·p·sin(ω))
-            let omega = 2.0 * Double.pi * freq / fs
-            let cosW = cos(omega)
-            let sinW = sin(omega)
-            let denomRe = 1.0 - p * cosW
-            let denomIm = p * sinW
-            let denomMagSq = max(1e-24, denomRe * denomRe + denomIm * denomIm)
-
-            let lpRe = oneMinusP * denomRe / denomMagSq
-            let lpIm = -oneMinusP * denomIm / denomMagSq
-
-            // Direct ipsilateral path: H_dir = norm * (1 + gCross * (1 - LP))
-            let dirRe = norm * (1.0 + gCross * (1.0 - lpRe))
-            let dirIm = norm * (-gCross * lpIm)
-            let hDir = max(1e-6, hypot(dirRe, dirIm))
-            let ipsiDB = 20.0 * log10(hDir)
-
-            // Contralateral crossfeed path: |H_cross| = norm * gCross * |LP|
-            let hCross = max(1e-6, norm * gCross * hypot(lpRe, lpIm))
-            let contraDB = 20.0 * log10(hCross)
+            let h = filter.response(frequencyHz: freq)
+            let ipsiDB = 20.0 * log10(max(1e-6, hypot(h.directReal, h.directImaginary)))
+            let contraDB = 20.0 * log10(max(1e-6, hypot(h.crossReal, h.crossImaginary)))
 
             points.append(CrossfeedFrequencyPoint(
                 frequencyHz: freq,
@@ -405,6 +452,6 @@ public enum SpectrogramFrequencyAxis: Sendable {
             }
             return compact ? String(format: "%.1fk", khz) : String(format: "%.1f kHz", khz)
         }
-        return "\(Int(hz.rounded())) Hz"
+        return "\(Int(clamped: hz.rounded())) Hz"
     }
 }

@@ -367,6 +367,68 @@ extension AppState {
         savePreferences()
     }
 
+    /// Settings of the active output device, when it has any saved.
+    private var activeDeviceAudioSettings: PerDeviceAudioSettings? {
+        activeOutputDevice.flatMap { preferences.perDeviceAudioSettings[$0.uid] }
+    }
+
+    /// Name of the active output when it uses its own headphone profile (or its own "None") instead of the global one.
+    public var headphoneOverrideDeviceName: String? {
+        guard let settings = activeDeviceAudioSettings,
+              settings.headphoneOverrideIsNone || settings.preferredHeadphoneProfileID != nil else { return nil }
+        return activeOutputDevice?.name
+    }
+
+    /// Name of the active output when it uses its own crossfeed setting instead of the global one.
+    public var crossfeedOverrideDeviceName: String? {
+        guard activeDeviceAudioSettings?.crossfeedOverride != nil else { return nil }
+        return activeOutputDevice?.name
+    }
+
+    /// The crossfeed preset that applies to the active output.
+    public var effectiveCrossfeedPreset: CrossfeedPreset {
+        activeDeviceAudioSettings?.resolvedCrossfeedPreset(global: preferences.crossfeedPreset)
+            ?? preferences.crossfeedPreset
+    }
+
+    /// Chooses the headphone profile you hear now. Edits the active device's own setting when it has one,
+    /// otherwise the global setting. `nil` means no profile.
+    public func selectHeadphoneProfile(_ profile: HeadphoneProfile?) {
+        if let primary = primaryState {
+            primary.selectHeadphoneProfile(profile)
+            return
+        }
+        if headphoneOverrideDeviceName != nil, var settings = activeDeviceAudioSettings {
+            if let profile {
+                settings.preferredHeadphoneProfileID = profile.id
+            } else {
+                settings.headphoneOverrideIsNone = true
+            }
+            updatePerDeviceSettings(settings)
+        } else {
+            preferences.activeHeadphoneProfileID = profile?.id
+            savePreferences()
+        }
+        playbackEngine.equalizer.headphoneProfile = profile
+    }
+
+    /// Chooses the crossfeed you hear now. Edits the active device's own setting when it has one,
+    /// otherwise the global setting.
+    public func selectCrossfeedPreset(_ preset: CrossfeedPreset) {
+        if let primary = primaryState {
+            primary.selectCrossfeedPreset(preset)
+            return
+        }
+        if var settings = activeDeviceAudioSettings, settings.crossfeedOverride != nil {
+            settings.crossfeedOverride = preset
+            updatePerDeviceSettings(settings)
+        } else {
+            preferences.crossfeedPreset = preset
+            savePreferences()
+        }
+        playbackEngine.crossfeedPreset = preset
+    }
+
     /// Responsive main Equalizer switch handler: immediately turns EQ off or on independently of saved
     /// per-device and per-genre routing rules (never mutates saved device/genre rules or manual preset).
     public func setEqualizerMasterEnabled(_ enabled: Bool) {
@@ -400,6 +462,9 @@ extension AppState {
         }
         recomputeAutoEQRouting()
         savePreferences()
+        if enabled, case .deviceDisabled(let deviceName) = activeAutoEQRoute.source {
+            showToast("EQ Is Off for \(deviceName)", detail: "A rule turns it off. Change it under Equalizer > Routing.")
+        }
     }
 
     /// Upserts an explicit output-device EQ profile rule (Priority 1 unless set to `.deferToGenre`).
@@ -619,7 +684,7 @@ extension AppState {
             }
         }
         undoManager?.setActionName(operationName)
-        showToast("Raw Tags Updated", detail: "\(changes.count) frame change(s) verified on disk")
+        showToast("Raw Tags Updated", detail: "\(countText(changes.count, "frame change")) verified on disk")
         return result.updatedReport
     }
 
@@ -1125,13 +1190,7 @@ extension AppState {
 
             // H7 PHASE B: All fallible destination I/O succeeded! Stop playback, cancel tasks, close `previousDB`,
             // then commit DB identity AND `activeLibraryGeneration` TOGETHER synchronously before any further suspension!
-            if let activeSession = activeAlbumSessionTracker {
-                let restored = activeSession.restoredPlaybackState
-                destPrefs.crossfadeSeconds = restored.crossfadeEnabled
-                    ? (activeAlbumSessionSavedCrossfadeSeconds ?? 3.0)
-                    : 0.0
-                destPrefs.transitionIntelligence.skipSilenceEnabled = restored.skipSilenceEnabled
-            }
+            restorePreSessionPlaybackSettings(in: &destPrefs)
             resetWaveLStateForLibrarySwitch()
             resetWaveNStateForLibrarySwitch()
             stopPlayback()
@@ -1244,7 +1303,9 @@ extension AppState {
             persistLibraryCatalog()
 
             // Post-commit async hydration & services (all guarded by the already-committed new generation & DB!)
-            await resolveSecurityScopedBookmarksForSources()
+            if await resolveSecurityScopedBookmarksForSources() {
+                await reloadTracksFromDatabase()
+            }
             restoreSessionViewState(from: destPrefs)
             await restoreIsolatedLibrarySession(from: targetDir)
             recomputeDisplayedTracks()
@@ -1290,6 +1351,57 @@ extension AppState {
         }
     }
 
+    /// `tracks` plus every other row for the same audio files. CUE tracks share one file, so moving it moves all of them.
+    func rowsSharingFiles(with tracks: [Track]) async throws -> [Track] {
+        var rows = tracks
+        var knownIDs = Set(tracks.map(\.id))
+        var checkedPaths = Set<String>()
+        for track in tracks where checkedPaths.insert(track.filePath).inserted {
+            for row in try await database.fetchTracks(filePath: track.filePath) where knownIDs.insert(row.id).inserted {
+                rows.append(row)
+            }
+        }
+        return rows
+    }
+
+    /// `track` with its audio file and CUE sheet at the places `moves` put them.
+    nonisolated static func movedTrack(_ track: Track, to destinationBySource: [String: String]) -> Track {
+        func destination(of path: String) -> String? {
+            destinationBySource[CanonicalPath.spelling(path)]
+        }
+        var moved = track
+        moved.filePath = destination(of: track.filePath) ?? track.filePath
+        moved.cueSheetPath = track.cueSheetPath.map { destination(of: $0) ?? $0 }
+        return moved
+    }
+
+    nonisolated static func destinationsBySource(_ moves: [FileMoveRecord]) -> [String: String] {
+        Dictionary(
+            moves.map { (CanonicalPath.spelling($0.sourcePath), $0.destinationPath) },
+            uniquingKeysWith: { first, _ in first }
+        )
+    }
+
+    private func registerFileMoveUndo(_ transaction: TagEditTransaction, on undoManager: UndoManager) {
+        trackRegisteredUndoManager(undoManager)
+        let expectedLibraryGen = self.activeLibraryGeneration
+        let managerKey = ObjectIdentifier(undoManager)
+        undoTransactionStackByManager[managerKey, default: []].append(transaction.id)
+        undoManager.registerUndo(withTarget: self) { target in
+            guard target.activeLibraryGeneration == expectedLibraryGen else { return }
+            if target.undoTransactionStackByManager[managerKey]?.last == transaction.id {
+                target.undoTransactionStackByManager[managerKey]?.removeLast()
+            }
+            Task { @MainActor in
+                if await !target.restoreTagTransaction(transaction) {
+                    undoManager.removeAllActions(withTarget: target)
+                    target.undoTransactionStackByManager.removeValue(forKey: managerKey)
+                }
+            }
+        }
+        undoManager.setActionName("Rename / Move Files")
+    }
+
     /// Executes Tag Workbench file-organization moves under full H7 write exclusion and library-generation isolation
     /// so moves, pending transactions, final commits, and rollback records can NEVER cross into a destination library.
     @discardableResult
@@ -1318,17 +1430,26 @@ extension AppState {
         let targetDB = self.database
         let startLibraryGen = self.activeLibraryGeneration
         let txID = UUID()
-        var snapshots: [TagSnapshot] = []
-        for m in moves {
-            if let prev = tracksByID[m.trackID] {
-                snapshots.append(TagSnapshot(
-                    transactionID: txID,
-                    trackID: prev.id,
-                    filePath: prev.filePath,
-                    operationName: "Rename / Move Files",
-                    previousTrack: prev
-                ))
-            }
+        let namedRows = await resolveFullTracks(ids: moves.map(\.trackID), includeBlobs: true)
+        guard Set(namedRows.map(\.id)).isSuperset(of: moves.map(\.trackID)) else {
+            throw SonoKeepError.databaseError("Some of these tracks are no longer in the library. Nothing was moved.")
+        }
+        let affectedRows = try await rowsSharingFiles(with: namedRows)
+        let snapshots = affectedRows.map { prev in
+            TagSnapshot(
+                transactionID: txID,
+                trackID: prev.id,
+                filePath: prev.filePath,
+                operationName: "Rename / Move Files",
+                previousTrack: prev
+            )
+        }
+
+        // The watcher must not add a moved file as a new track before its row has the new path.
+        let suppressSeconds = max(5.0, Double(moves.count) * 0.5)
+        for move in moves {
+            folderWatcher.suppressPath(move.sourcePath, duration: suppressSeconds)
+            folderWatcher.suppressPath(move.destinationPath, duration: suppressSeconds)
         }
 
         let policy = preferences.tagWritePolicy
@@ -1356,17 +1477,10 @@ extension AppState {
                 )
             }.value
 
-            let destByID = Dictionary(
-                completed.map { ($0.trackID, $0.destinationPath) },
-                uniquingKeysWith: { first, _ in first }
-            )
-            var updatedTracks: [Track] = []
-            for (tid, newPath) in destByID {
-                if var track = tracksByID[tid] {
-                    track.filePath = newPath
-                    updatedTracks.append(track)
-                }
-            }
+            // Plays and ratings can change while the files move, so take the rows as they are now.
+            let destinations = Self.destinationsBySource(completed)
+            let updatedTracks = try await targetDB.fetchTracks(ids: affectedRows.map(\.id), includeBlobs: true)
+                .map { Self.movedTrack($0, to: destinations) }
 
             let finalTx = TagEditTransaction(
                 id: txID,
@@ -1376,28 +1490,33 @@ extension AppState {
                 writePolicyAtCommit: policy,
                 modifiedFilesOnDisk: !completed.isEmpty
             )
-            try await targetDB.upsertTracks(updatedTracks)
             try await targetDB.saveTagTransaction(finalTx)
+            try await targetDB.upsertTracks(updatedTracks)
             if self.activeLibraryGeneration == startLibraryGen {
                 self.tagTransactions = (try? await targetDB.fetchTagTransactions(limit: 100)) ?? self.tagTransactions
                 await self.reloadTracksFromDatabase()
+                if let undoManager = self.undoManager, !completed.isEmpty {
+                    registerFileMoveUndo(finalTx, on: undoManager)
+                }
             }
             return completed.count
         } catch {
+            // Files that could not be moved back keep their undo record.
+            var filesMovedBack = !(error is FileOrganizerRollbackError)
             if !completed.isEmpty {
                 let toUndo = completed
-                _ = try? await Task.detached(priority: .userInitiated) {
+                filesMovedBack = (try? await Task.detached(priority: .userInitiated) {
                     try FileOrganizer.undoMoves(toUndo, policy: policy)
-                }.value
+                }.value) != nil
             }
             let rolledBackTx = TagEditTransaction(
                 id: txID,
-                operationName: "Rename / Move Files (rolled back)",
+                operationName: filesMovedBack ? "Rename / Move Files (rolled back)" : "Rename / Move Files (incomplete)",
                 snapshots: snapshots,
-                fileMoves: [],
-                isRestored: true,
+                fileMoves: filesMovedBack ? [] : (completed.isEmpty ? moves : completed),
+                isRestored: filesMovedBack,
                 writePolicyAtCommit: policy,
-                modifiedFilesOnDisk: false
+                modifiedFilesOnDisk: !filesMovedBack
             )
             try? await targetDB.saveTagTransaction(rolledBackTx)
             if self.activeLibraryGeneration == startLibraryGen {

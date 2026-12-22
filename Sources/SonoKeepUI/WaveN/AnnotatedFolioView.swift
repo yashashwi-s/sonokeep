@@ -121,6 +121,7 @@ public struct AnnotatedFolioView: View {
                     HStack(spacing: 8) {
                         AnnotatedFolioTimestampToggle(
                             playbackProgress: appState.playbackProgress,
+                            isCurrentTrack: appState.currentTrack?.id == activeTrack.id,
                             useCurrentTime: $useCurrentTime,
                             manualTimeSeconds: $manualTimeSeconds
                         )
@@ -212,7 +213,7 @@ public struct AnnotatedFolioView: View {
                 } else {
                     jumpTask = Task {
                         await appState.playTrack(track)
-                        guard !Task.isCancelled else { return }
+                        guard !Task.isCancelled, appState.currentTrack?.id == track.id else { return }
                         appState.seek(to: item.timestampSeconds)
                     }
                 }
@@ -284,7 +285,8 @@ public struct AnnotatedFolioView: View {
     private func commitNote(for track: Track) {
         let trimmed = noteText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !isSavingNote, !trimmed.isEmpty else { return }
-        let ts = useCurrentTime ? appState.playbackProgress.currentTimeSeconds : max(0.0, manualTimeSeconds)
+        let isPlayingThisTrack = (appState.currentTrack?.id == track.id)
+        let ts = (useCurrentTime && isPlayingThisTrack) ? appState.playbackProgress.currentTimeSeconds : max(0.0, manualTimeSeconds)
         let pageIdx: Int? = {
             guard selectedCategory == .bookletAnchor,
                   let oneBased = Int(bookletPageText.trimmingCharacters(in: .whitespacesAndNewlines)),
@@ -363,18 +365,21 @@ public struct AnnotatedFolioView: View {
 private struct AnnotatedFolioTimestampToggle: View {
     @Environment(\.skTextSize) private var textSize
     @ObservedObject var playbackProgress: PlaybackProgressState
+    let isCurrentTrack: Bool
     @Binding var useCurrentTime: Bool
     @Binding var manualTimeSeconds: Double
 
     var body: some View {
-        let resolvedTS = useCurrentTime ? playbackProgress.currentTimeSeconds : manualTimeSeconds
+        let effectiveUseLive = useCurrentTime && isCurrentTrack
+        let resolvedTS = effectiveUseLive ? playbackProgress.currentTimeSeconds : manualTimeSeconds
         HStack(spacing: 8) {
             Toggle("At \(WaveformSeekbarView.formatTimestamp(resolvedTS))", isOn: $useCurrentTime)
                 .toggleStyle(.checkbox)
                 .font(SKTokens.monoCaption(textSize))
                 .monospacedDigit()
+                .disabled(!isCurrentTrack)
 
-            if !useCurrentTime {
+            if !effectiveUseLive {
                 TextField("sec", value: $manualTimeSeconds, format: .number)
                     .textFieldStyle(.roundedBorder)
                     .controlSize(.small)

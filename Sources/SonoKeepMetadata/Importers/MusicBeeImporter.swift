@@ -203,7 +203,7 @@ public enum MusicBeeImporter {
     public static func starsToRating(_ stars: Double) -> Int {
         guard stars.isFinite, stars > 0 else { return 0 }
         let clamped = min(5.0, max(0.0, stars))
-        return Int((clamped * 20.0).rounded())
+        return Int(clamped: (clamped * 20.0).rounded())
     }
 
     /// Parses MusicBee rating representations: 0...100 integer/float, 0...5 star values (with half-stars),
@@ -223,7 +223,7 @@ public enum MusicBeeImporter {
             if numeric <= 5.0 {
                 return (starsToRating(numeric), false)
             }
-            return (max(0, min(100, Int(numeric.rounded()))), false)
+            return (max(0, min(100, Int(clamped: numeric.rounded()))), false)
         }
         return (0, false)
     }
@@ -1008,7 +1008,7 @@ public enum MusicBeeImporter {
         if let s = v as? String {
             let trimmed = s.trimmingCharacters(in: .whitespacesAndNewlines)
             if let i = Int(trimmed) { return i }
-            if let d = Double(trimmed), d.isFinite { return Int(d.rounded()) }
+            if let d = Double(trimmed), d.isFinite { return Int(clamped: d.rounded()) }
         }
         return nil
     }

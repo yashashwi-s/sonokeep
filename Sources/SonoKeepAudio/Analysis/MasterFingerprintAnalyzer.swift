@@ -295,16 +295,12 @@ public struct MasterFingerprintAnalyzer: Sendable {
             while loudOffset < safeFrames {
                 let slice = min(safeFrames - loudOffset, framesUntilNextTimeline)
                 let sliceStart = loudOffset
-                if chCount == 1 {
-                    loudnessDetector.process(frameCount: slice, sampleRate: sampleRate) { i in
-                        (base[sliceStart + i], 0.0)
-                    }
-                } else {
-                    loudnessDetector.process(frameCount: slice, sampleRate: sampleRate) { i in
-                        let idx = (sliceStart + i) * chCount
-                        return (base[idx], base[idx + 1])
-                    }
-                }
+                loudnessDetector.processInterleaved(
+                    base + sliceStart * chCount,
+                    frameCount: slice,
+                    channels: chCount,
+                    sampleRate: sampleRate
+                )
                 loudOffset += slice
                 framesUntilNextTimeline -= slice
                 if framesUntilNextTimeline == 0 {

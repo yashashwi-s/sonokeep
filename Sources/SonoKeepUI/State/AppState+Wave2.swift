@@ -499,8 +499,7 @@ extension AppState {
 
     private func persistShortcutMap(_ map: [SonoKeepCommandID: ShortcutAssignment]) {
         preferences.shortcutAssignments = Dictionary(
-            uniqueKeysWithValues: map.map { ($0.key.rawValue, $0.value) }
-        )
+            map.map { ($0.key.rawValue, $0.value) }, uniquingKeysWith: { first, _ in first })
         syncGlobalShortcutsWithSystem()
         savePreferences()
     }
@@ -661,23 +660,22 @@ extension AppState {
     }
 
     private func applyIndividualSkipInAutomationStates(_ pairs: [(UUID, Bool)]) async {
-        var patched: [Track] = []
-        for (id, value) in pairs {
-            try? await database.updateTrackSkipInAutomation(trackIDs: [id], isSkipped: value)
+        for value in [true, false] {
+            let ids = pairs.filter { $0.1 == value }.map { $0.0 }
+            guard !ids.isEmpty else { continue }
+            try? await database.updateTrackSkipInAutomation(trackIDs: ids, isSkipped: value)
             if value {
-                skippedInAutomationTrackIDs.insert(id)
+                skippedInAutomationTrackIDs.formUnion(ids)
             } else {
-                skippedInAutomationTrackIDs.remove(id)
-            }
-            if var t = await resolveFullTrack(id: id) {
-                t.isSkippedInAutomation = value
-                patched.append(t)
+                skippedInAutomationTrackIDs.subtract(ids)
             }
         }
         queueManager.setSkippedInAutomationIDs(skippedInAutomationTrackIDs)
-        if !patched.isEmpty {
-            cacheResolvedTracks(patched)
-            applyUpsertedTracks(patched)
+        let skippedByID = Dictionary(pairs, uniquingKeysWith: { first, _ in first })
+        let resolved = await resolveFullTracks(ids: pairs.map { $0.0 })
+        guard !resolved.isEmpty else { return }
+        updateTracksInMemory(resolved) { track in
+            if let value = skippedByID[track.id] { track.isSkippedInAutomation = value }
         }
     }
 
@@ -781,7 +779,7 @@ extension AppState {
         let smarts = smartPlaylists
         let evaluator = smartPlaylistEvaluator
         let vTags = virtualTags
-        let sourceNames = Dictionary(uniqueKeysWithValues: sources.map { ($0.id, $0.name) })
+        let sourceNames = Dictionary(sources.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         let excluded = excludedTrackIDs ?? Set(queueManager.queue)
         let recentArtists = await resolveRecentQueueTailArtists()
         let engine = autoDJEngine

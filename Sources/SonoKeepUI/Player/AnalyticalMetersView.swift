@@ -68,6 +68,7 @@ public struct AnalyticalMetersView: View {
             && phase == .active
             && state.playbackStatus == .playing
             && !state.signalPath.isDoPActive
+            && !state.isBlindTestRunning
     }
     private var secondary: Color { p.resolved?.meterSecondary.color ?? p.secondaryInk }
 
@@ -115,6 +116,11 @@ public struct AnalyticalMetersView: View {
                 Text("Meters unavailable for DoP DSD passthrough output")
                     .font(SKTokens.captionFont(textSize))
                     .foregroundStyle(p.secondaryInk)
+            } else if state.isBlindTestRunning && capturedFrame == nil {
+                Text("Meters are hidden during a blind test, so they can't give the answer away.")
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(p.secondaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
             } else if state.currentTrack == nil && capturedFrame == nil {
                 Text("Play a track to inspect live 48-band spectrum, stereo goniometer, waterfall spectrogram, EBU R128 loudness, and dBFS levels.")
                     .font(SKTokens.captionFont(textSize))
@@ -162,10 +168,11 @@ public struct AnalyticalMetersView: View {
                     Text("0 VU = −18 dBFS RMS · sine reference")
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(p.ink)
-                        .help("RMS is relative to a unit sample. Sample Peak measures individual samples.")
+                        .help("RMS is the average level, close to what you hear. Peak is the single highest point.")
 
                 case .goniometer:
                     StereoGoniometerPanel(frame: frame, face: face, compact: compact)
+                        .help("Shows how left and right relate. A tall line is mono, a wide cloud is wide stereo. If it lies flat, the sound can vanish in mono.")
 
                 case .spectrogram:
                     WaterfallSpectrogramPanel(
@@ -199,9 +206,13 @@ public struct AnalyticalMetersView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Analytical meters")
-        .modifier(TelemetrySubscription(active: shouldObserveLive, interval: reduceMotion ? 0.25 : 0) { next in
+        .modifier(TelemetrySubscription(
+            active: shouldObserveLive,
+            interval: reduceMotion ? 0.25 : 0,
+            resetOnStop: state.playbackStatus == .stopped || state.signalPath.isDoPActive || state.isBlindTestRunning
+        ) { next in
             liveFrame = next
-            if next.isAvailable {
+            if next.isAvailable && state.playbackStatus == .playing {
                 if !next.spectrum48.isEmpty {
                     spectrogramHistory.append(bands: next.spectrum48)
                 }
@@ -245,17 +256,18 @@ struct TelemetrySubscription: ViewModifier {
     @State private var nextUpdate = 0.0
     let active: Bool
     let interval: Double
+    var resetOnStop: Bool = true
     let receive: @MainActor (AudioMeterSnapshot) -> Void
 
     func body(content: Content) -> some View {
         content
             .background(ListeningWindowVisibility(visible: $visible))
-            .onChange(of: active && visible, initial: true) { _, observing in
+            .onChange(of: active && visible && !state.isBlindTestRunning, initial: true) { _, observing in
                 if observing { start() } else { stop() }
             }
             .onChange(of: interval) { _, _ in
                 stop()
-                if active && visible { start() }
+                if active && visible && !state.isBlindTestRunning { start() }
             }
             .onDisappear { stop() }
     }
@@ -275,6 +287,8 @@ struct TelemetrySubscription: ViewModifier {
         guard let token else { return }
         state.playbackEngine.telemetryTap.distributor.removeObserver(token)
         self.token = nil
-        receive(.silent)
+        if resetOnStop {
+            receive(.silent)
+        }
     }
 }

@@ -65,14 +65,14 @@ public struct NightContourAndClippingPanel: View {
     // MARK: - 1. Night Contour (ISO 226:2023)
 
     private var nightContourCard: some View {
-        var nc = appState.nightContourSettings
+        var nc = appState.liveNightContourSettings
         if let v = draftRefSPL { nc.referenceSPLdB = v }
         if let v = draftMaxBass { nc.maxBassBoostDb = v }
         if let v = draftMaxTreble { nc.maxTrebleBoostDb = v }
-        let isFlat = !nc.isEffectivelyActive
-        let bassBoost = nc.computedBassBoostDb
-        let trebleBoost = nc.computedTrebleBoostDb
         let isLocked = isProtectedOrBlind
+        let isFlat = isLocked || !nc.isEffectivelyActive
+        let bassBoost = isLocked ? 0.0 : nc.computedBassBoostDb
+        let trebleBoost = isLocked ? 0.0 : nc.computedTrebleBoostDb
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
@@ -81,7 +81,7 @@ public struct NightContourAndClippingPanel: View {
                     .foregroundStyle(palette.ink)
                 InfoPopoverButton(
                     title: "Night Contour",
-                    message: "ISO 226:2023 80 Hz & 10 kHz shelving compensation for low-level listening. Exact 0.00 dB flat bypass at or above your calibrated Reference SPL."
+                    message: "Ears hear less bass and treble when music is quiet. Night Contour adds some back as you turn the volume down, following the ISO 226:2023 hearing curves. At or above the Reference Level you set, it changes nothing."
                 )
                 Spacer()
                 Toggle("Enable Night Contour", isOn: Binding(
@@ -95,7 +95,7 @@ public struct NightContourAndClippingPanel: View {
                     }
                 ))
                 .labelsHidden()
-                .toggleStyle(.switch)
+                .toggleStyle(SKSwitchToggleStyle(showsLabel: false))
                 .controlSize(.small)
                 .disabled(isLocked)
                 .accessibilityLabel("Enable Night Contour equal-loudness compensation")
@@ -122,7 +122,7 @@ public struct NightContourAndClippingPanel: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 sliderRow(
-                    title: "Reference SPL Anchor",
+                    title: "Reference Level",
                     valueText: String(format: "%.0f dB SPL", nc.referenceSPLdB),
                     value: Binding(
                         get: { nc.referenceSPLdB },
@@ -137,7 +137,7 @@ public struct NightContourAndClippingPanel: View {
                     ),
                     range: 65.0...90.0,
                     step: 1.0,
-                    accessibilityLabel: "Reference SPL Anchor",
+                    accessibilityLabel: "Reference Level",
                     onEditingChanged: { editing in
                         if editing {
                             activeDragSliderID = "ncRefSPL"
@@ -148,6 +148,7 @@ public struct NightContourAndClippingPanel: View {
                     }
                 )
                 .disabled(isLocked)
+                .help("How loud your system plays a typical track at full volume. SonoKeep can't measure this, so check with a sound level app or leave it at 78 dB.")
 
                 sliderRow(
                     title: "Max Bass (80 Hz)",
@@ -207,10 +208,11 @@ public struct NightContourAndClippingPanel: View {
             }
 
             HStack {
-                Text(String(format: "Anchor %.1f LUFS · Attenuation %.1f dB", nc.targetTrackLUFS, nc.attenuationBelowReferenceDb))
+                Text(String(format: "Track %.1f LUFS · %.1f dB below reference", nc.targetTrackLUFS, nc.attenuationBelowReferenceDb))
                     .font(SKTokens.monoCaption(textSize))
                     .foregroundStyle(palette.tertiaryInk)
                     .lineLimit(1)
+                    .help("LUFS is how loud the track sounds overall. Closer to 0 is louder.")
                 Spacer()
                 Button("Reset") {
                     guard !isLocked else { return }
@@ -249,7 +251,7 @@ public struct NightContourAndClippingPanel: View {
                         .foregroundStyle(palette.ink)
                     InfoPopoverButton(
                         title: "Fine Volume Trim",
-                        message: "Precision per-DAC digital attenuation (−24.0 to 0.0 dB) for sensitive IEMs or high-gain desktop amps. Bypassed automatically on DoP / bit-perfect streams."
+                        message: "Turns this output down by up to 24 dB, on top of the volume slider. Useful when earphones or an amplifier are too loud even at low volume. Not used for DSD or bit-perfect output."
                     )
                     Spacer()
                     Text(deviceName)
@@ -433,7 +435,7 @@ private struct HearingDoseObserverCard: View {
         let record = playbackProgress.todayHearingDose ?? fallbackRecord
         let nioshPct = record?.nioshDosePercent ?? 0.0
         let whoPct = record?.whoDosePercent ?? 0.0
-        let minutes = Int(((record?.listeningSeconds ?? 0.0) / 60.0).rounded())
+        let minutes = Int(clamped: ((record?.listeningSeconds ?? 0.0) / 60.0).rounded())
         let eqSPL = record?.estimatedEquivalentSPLdB ?? 0.0
 
         VStack(alignment: .leading, spacing: 10) {
@@ -443,10 +445,10 @@ private struct HearingDoseObserverCard: View {
                     .foregroundStyle(palette.ink)
                 InfoPopoverButton(
                     title: "Hearing Dose",
-                    message: "Zero-microphone offline NIOSH / WHO-ITU estimate computed strictly from your Reference SPL anchor, digital volume position, and track loudness. Not a medical dosimeter."
+                    message: "An estimate of how much of a safe day's listening you have used. 100% is the limit. It is worked out from the Reference Level you set, the volume, and how loud the track is. Nothing is measured, so it is only as good as that level. Not medical advice."
                 )
                 Spacer()
-                Text(minutes == 0 ? "0 min today" : "\(minutes) min · L_eq \(String(format: "%.1f dB", eqSPL))")
+                Text(minutes == 0 ? "0 min today" : "\(minutes) min · average \(String(format: "%.1f dB", eqSPL))")
                     .font(SKTokens.monoCaption(textSize))
                     .monospacedDigit()
                     .foregroundStyle(palette.secondaryInk)
@@ -454,13 +456,13 @@ private struct HearingDoseObserverCard: View {
 
             if panelWidth < 540 {
                 VStack(alignment: .leading, spacing: 10) {
-                    doseBar(title: "NIOSH (85 dB / 8h)", percent: nioshPct)
-                    doseBar(title: "WHO-ITU (80 dB / 40h)", percent: whoPct)
+                    doseBar(title: "NIOSH: 85 dB for 8 h a day", percent: nioshPct)
+                    doseBar(title: "WHO: one day of 80 dB for 40 h a week", percent: whoPct)
                 }
             } else {
                 HStack(spacing: 20) {
-                    doseBar(title: "NIOSH (85 dB / 8h)", percent: nioshPct)
-                    doseBar(title: "WHO-ITU (80 dB / 40h)", percent: whoPct)
+                    doseBar(title: "NIOSH: 85 dB for 8 h a day", percent: nioshPct)
+                    doseBar(title: "WHO: one day of 80 dB for 40 h a week", percent: whoPct)
                 }
             }
         }
@@ -537,7 +539,7 @@ private struct ClipGuardObserverSection: View {
 
                 InfoPopoverButton(
                     title: "Clip Guard",
-                    message: "Wait-free post-DSP peak observer measuring exact digital full-scale overshoots (≥ 0.0 dBFS) prior to the soft-knee limiter."
+                    message: "Lights up when EQ and other effects push the music past the digital maximum (0 dBFS), which can sound harsh. It counts before the limiter steps in. Turning the headroom down stops it."
                 )
 
                 Spacer()

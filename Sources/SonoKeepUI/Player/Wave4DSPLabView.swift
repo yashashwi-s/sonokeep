@@ -27,7 +27,6 @@ public struct Wave4DSPLabView: View {
     @State private var draftStereoWidth: Double? = nil
     @State private var draftMaxSweetFade: Double? = nil
     @State private var draftSilenceThresholdDb: Double? = nil
-    @State private var draftMinSilenceGap: Double? = nil
 
     public init() {}
 
@@ -92,7 +91,7 @@ public struct Wave4DSPLabView: View {
                     .foregroundStyle(palette.ink)
                 InfoPopoverButton(
                     title: "Frequency Response",
-                    message: "Combined 64-bit magnitude response across Graphic EQ, Parametric bands, and AutoEQ. Drag nodes to tune frequency and gain live."
+                    message: "What all your EQ settings do together, from deep bass (left) to high treble (right). Above the middle line is louder, below is quieter. Drag a dot to change it."
                 )
                 Spacer()
                 Button("Add Peak Band") {
@@ -154,10 +153,10 @@ public struct Wave4DSPLabView: View {
                                             flushPendingPersist()
                                         }
                                 )
-                                .help("\(Int(band.frequencyHz)) Hz · \(usesGain ? String(format: "%+.1f dB", band.gainDb) : "Gain locked") · Q \(String(format: "%.2f", band.q))")
+                                .help("\(Int(clamped: band.frequencyHz)) Hz · \(usesGain ? String(format: "%+.1f dB", band.gainDb) : "Gain locked") · Q \(String(format: "%.2f", band.q))")
                                 .accessibilityElement(children: .ignore)
                                 .accessibilityLabel("Parametric band \(index + 1), \(filterDisplayName(band.filterType))")
-                                .accessibilityValue("\(Int(band.frequencyHz.rounded())) Hertz, \(usesGain ? String(format: "%+.1f decibels", band.gainDb) : "gain locked"), Q \(String(format: "%.2f", band.q))")
+                                .accessibilityValue("\(Int(clamped: band.frequencyHz.rounded())) Hertz, \(usesGain ? String(format: "%+.1f decibels", band.gainDb) : "gain locked"), Q \(String(format: "%.2f", band.q))")
                                 .accessibilityHint("Select to edit frequency, gain, and Q below, or adjust gain with arrow keys")
                                 .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
                                 .accessibilityAction {
@@ -240,8 +239,8 @@ public struct Wave4DSPLabView: View {
                 .controlSize(.small)
                 .disabled(isProtectedOrBlind)
                 .accessibilityLabel("Band \(index + 1) frequency")
-                .accessibilityValue("\(Int(band.frequencyHz.rounded())) Hertz")
-                Text("\(Int(band.frequencyHz.rounded())) Hz")
+                .accessibilityValue("\(Int(clamped: band.frequencyHz.rounded())) Hertz")
+                Text("\(Int(clamped: band.frequencyHz.rounded())) Hz")
                     .font(SKTokens.monoCaption(textSize))
                     .foregroundStyle(palette.secondaryInk)
                     .frame(width: 58, alignment: .trailing)
@@ -280,6 +279,7 @@ public struct Wave4DSPLabView: View {
                 Text("Q")
                     .font(SKTokens.captionFont(textSize))
                     .foregroundStyle(palette.secondaryInk)
+                    .help("How narrow the band is. A higher Q affects fewer notes.")
                 Slider(
                     value: Binding(
                         get: { band.q },
@@ -402,6 +402,13 @@ public struct Wave4DSPLabView: View {
             p.move(to: CGPoint(x: padX, y: y))
             p.addLine(to: CGPoint(x: padX + plotW, y: y))
             context.stroke(p, with: .color(db == 0 ? palette.secondaryInk.opacity(0.35) : palette.hairline), lineWidth: db == 0 ? 1.2 : 0.75)
+            context.draw(
+                Text(db == 0 ? "0 dB" : String(format: "%+.0f", db))
+                    .font(.system(size: 8.5, design: .monospaced))
+                    .foregroundStyle(palette.secondaryInk),
+                at: CGPoint(x: padX - 4, y: y),
+                anchor: .trailing
+            )
         }
 
         for freq in [30.0, 60.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0] {
@@ -410,6 +417,13 @@ public struct Wave4DSPLabView: View {
             p.move(to: CGPoint(x: x, y: padY))
             p.addLine(to: CGPoint(x: x, y: padY + plotH))
             context.stroke(p, with: .color(palette.hairline), lineWidth: 0.75)
+            context.draw(
+                Text(freq >= 1000 ? "\(Int(freq / 1000))k" : (freq == 30 ? "30 Hz" : "\(Int(freq))"))
+                    .font(.system(size: 8.5, design: .monospaced))
+                    .foregroundStyle(palette.secondaryInk),
+                at: CGPoint(x: x, y: padY + plotH + padY / 2),
+                anchor: .center
+            )
         }
     }
 
@@ -423,10 +437,13 @@ public struct Wave4DSPLabView: View {
         let samples = 140
 
         var curve = Path()
+        let bypassedOrBlind = isProtectedOrBlind
         for i in 0...samples {
             let t = Double(i) / Double(samples)
             let freq = pow(10.0, minLog + t * (maxLog - minLog))
-            let db = max(-18.0, min(18.0, appState.playbackEngine.equalizer.combinedMagnitudeResponseDb(atFrequencyHz: freq)))
+            let db: Double = bypassedOrBlind
+                ? 0.0
+                : max(-18.0, min(18.0, appState.playbackEngine.equalizer.combinedMagnitudeResponseDb(atFrequencyHz: freq)))
             let x = padX + CGFloat(t) * plotW
             let y = padY + CGFloat((18.0 - db) / 36.0) * plotH
             if i == 0 {
@@ -435,7 +452,7 @@ public struct Wave4DSPLabView: View {
                 curve.addLine(to: CGPoint(x: x, y: y))
             }
         }
-        context.stroke(curve, with: .color(palette.accent), lineWidth: 2.0)
+        context.stroke(curve, with: .color(bypassedOrBlind ? palette.secondaryInk.opacity(0.55) : palette.accent), lineWidth: 2.0)
     }
 
     // MARK: - 2. Convolution Engine Card
@@ -445,7 +462,8 @@ public struct Wave4DSPLabView: View {
         let loaded = appState.playbackEngine.convolutionEngine.currentLoadedInfo
         let wetDry = draftConvWetDry ?? conv.wetDryMix
         let gainDb = draftConvGainDb ?? conv.gainDb
-        let convControlsDisabled = !conv.isEnabled || conv.impulseFilePath == nil || isProtectedOrBlind
+        let isImpulseMissing = conv.impulseFilePath != nil && loaded?.filePath != conv.impulseFilePath
+        let convControlsDisabled = !conv.isEnabled || conv.impulseFilePath == nil || isImpulseMissing || isProtectedOrBlind
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
@@ -454,11 +472,11 @@ public struct Wave4DSPLabView: View {
                     .foregroundStyle(palette.ink)
                 InfoPopoverButton(
                     title: "Convolution IR",
-                    message: "Partitioned FFT FIR convolution for REW room correction, AutoEQ convolution WAVs, and headphone binaural impulse responses."
+                    message: "Applies a correction file (an impulse response) to everything you play. Room-correction tools such as REW and some headphone profiles give you one as a .wav file."
                 )
                 Spacer()
                 Toggle("Enable Convolution IR", isOn: Binding(
-                    get: { conv.isEnabled },
+                    get: { conv.isEnabled && !isImpulseMissing },
                     set: { newValue in
                         var updated = conv
                         updated.isEnabled = newValue
@@ -466,7 +484,7 @@ public struct Wave4DSPLabView: View {
                     }
                 ))
                 .labelsHidden()
-                .toggleStyle(.switch)
+                .toggleStyle(SKSwitchToggleStyle(showsLabel: false))
                 .controlSize(.small)
                 .disabled(conv.impulseFilePath == nil || isProtectedOrBlind)
                 .accessibilityLabel("Enable Convolution IR")
@@ -490,10 +508,15 @@ public struct Wave4DSPLabView: View {
                 }
 
                 Spacer()
-                Text(conv.impulseFilePath != nil ? conv.effectiveDisplayName : "No IR loaded")
-                    .font(SKTokens.monoCaption(textSize))
-                    .foregroundStyle(palette.secondaryInk)
-                    .lineLimit(1)
+                Text(
+                    conv.impulseFilePath == nil
+                        ? "No IR loaded"
+                        : (isImpulseMissing ? "File not found: \(conv.effectiveDisplayName)" : conv.effectiveDisplayName)
+                )
+                .font(SKTokens.monoCaption(textSize))
+                .foregroundStyle(isImpulseMissing ? SKTokens.cautionColor : palette.secondaryInk)
+                .lineLimit(1)
+                .help(isImpulseMissing ? "Convolution is off because its file can't be opened. Reconnect the drive and switch it on again, or load the file again." : (conv.impulseFilePath ?? ""))
             }
 
             if let loaded, !loaded.waveformPreview.isEmpty {
@@ -509,9 +532,15 @@ public struct Wave4DSPLabView: View {
                 .frame(height: 44)
                 .background(palette.surface, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
 
-                Text("\(loaded.channelCount)ch · \(Int(loaded.originalSampleRate)) Hz · \(loaded.frameCount.formatted()) taps · \(String(format: "%.1f ms", appState.playbackEngine.convolutionEngine.latencyMilliseconds)) latency")
+                let maxTaps = ConvolutionEngine.maxImpulseFrames
+                let neededTaps = Double(loaded.frameCount) * loaded.targetSampleRate / max(1, loaded.originalSampleRate)
+                let isCut = neededTaps > Double(maxTaps)
+                Text("\(loaded.channelCount)ch · \(Int(loaded.originalSampleRate)) Hz · \(loaded.frameCount.formatted()) taps\(isCut ? " (end cut off)" : "") · \(String(format: "%.1f ms", appState.playbackEngine.convolutionEngine.latencyMilliseconds)) latency")
                     .font(SKTokens.monoCaption(textSize))
                     .foregroundStyle(palette.secondaryInk)
+                    .help(isCut
+                        ? "This file is too long. Only the first \(maxTaps.formatted()) samples are used, so the last part of its echo is missing."
+                        : "Taps are the length of the correction file in samples. Latency is the delay it adds.")
             }
 
             VStack(alignment: .leading, spacing: 6) {
@@ -625,9 +654,14 @@ public struct Wave4DSPLabView: View {
                     .foregroundStyle(palette.ink)
                 InfoPopoverButton(
                     title: "Stereo Matrix",
-                    message: "Adjust digital headroom, channel balance, Mid/Side stereo width, mono downmix, channel swap, and polarity inversion."
+                    message: "Headroom turns the music down a little so EQ boosts don't distort. You can also move the sound left or right, make it wider, play it in mono, swap the speakers, or flip one channel's polarity to correct wiring."
                 )
                 Spacer()
+                let hasNonNeutralMatrix = abs(m.headroomDb) > 0.01
+                    || abs(m.balance) > 0.005
+                    || abs(m.stereoWidth - 1.0) > 0.005
+                    || m.monoDownmix || m.swapChannels
+                    || m.invertPolarityLeft || m.invertPolarityRight
                 Button("Reset") {
                     draftHeadroomDb = nil
                     draftBalance = nil
@@ -635,7 +669,7 @@ public struct Wave4DSPLabView: View {
                     appState.resetStereoMatrix()
                 }
                 .controlSize(.mini)
-                .disabled(!m.isEffectivelyActive || matrixDisabled)
+                .disabled(!hasNonNeutralMatrix || matrixDisabled)
 
                 Toggle("Enable Stereo Matrix", isOn: Binding(
                     get: { m.isEnabled },
@@ -646,7 +680,7 @@ public struct Wave4DSPLabView: View {
                     }
                 ))
                 .labelsHidden()
-                .toggleStyle(.switch)
+                .toggleStyle(SKSwitchToggleStyle(showsLabel: false))
                 .controlSize(.small)
                 .disabled(matrixDisabled)
                 .accessibilityLabel("Enable Stereo Matrix")
@@ -762,7 +796,7 @@ public struct Wave4DSPLabView: View {
                     set: { v in
                         var updated = m
                         updated.monoDownmix = v
-                        updated.isEnabled = true
+                        if v { updated.isEnabled = true }
                         appState.updateStereoMatrixSettings(updated)
                     }
                 ))
@@ -771,7 +805,7 @@ public struct Wave4DSPLabView: View {
                     set: { v in
                         var updated = m
                         updated.swapChannels = v
-                        updated.isEnabled = true
+                        if v { updated.isEnabled = true }
                         appState.updateStereoMatrixSettings(updated)
                     }
                 ))
@@ -785,7 +819,7 @@ public struct Wave4DSPLabView: View {
                     set: { v in
                         var updated = m
                         updated.invertPolarityLeft = v
-                        updated.isEnabled = true
+                        if v { updated.isEnabled = true }
                         appState.updateStereoMatrixSettings(updated)
                     }
                 ))
@@ -794,7 +828,7 @@ public struct Wave4DSPLabView: View {
                     set: { v in
                         var updated = m
                         updated.invertPolarityRight = v
-                        updated.isEnabled = true
+                        if v { updated.isEnabled = true }
                         appState.updateStereoMatrixSettings(updated)
                     }
                 ))
@@ -818,7 +852,6 @@ public struct Wave4DSPLabView: View {
         let maxFadeBound = max(minFadeBound + 0.5, 10.0)
         let maxSweetFade = max(t.minSweetFadeSeconds, draftMaxSweetFade ?? t.maxSweetFadeSeconds)
         let silenceThresholdDb = draftSilenceThresholdDb ?? t.silenceThresholdDb
-        let minSilenceGap = draftMinSilenceGap ?? t.minSilenceGapSeconds
 
         let sweetFadeColumn = VStack(alignment: .leading, spacing: 8) {
             Toggle("Sweet Fades", isOn: Binding(
@@ -917,40 +950,6 @@ public struct Wave4DSPLabView: View {
             )
             .controlSize(.small)
             .disabled(!t.skipSilenceEnabled)
-
-            HStack {
-                Text("Min Silence Gap")
-                    .font(SKTokens.captionFont(textSize))
-                Spacer()
-                Text(String(format: "%.1f s", minSilenceGap))
-                    .font(SKTokens.monoCaption(textSize))
-                    .monospacedDigit()
-                    .foregroundStyle(palette.secondaryInk)
-            }
-            Slider(
-                value: Binding(
-                    get: { minSilenceGap },
-                    set: { v in
-                        let snapped = (v * 2).rounded() / 2
-                        draftMinSilenceGap = snapped
-                        applyLiveTransitionDraft()
-                        if activeDragSliderID != "minSilenceGap" {
-                            commitTransitionDraft()
-                        }
-                    }
-                ),
-                in: 0.5...6.0,
-                onEditingChanged: { editing in
-                    if editing {
-                        activeDragSliderID = "minSilenceGap"
-                    } else if activeDragSliderID == "minSilenceGap" {
-                        activeDragSliderID = nil
-                        commitTransitionDraft()
-                    }
-                }
-            )
-            .controlSize(.small)
-            .disabled(!t.skipSilenceEnabled)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -1033,19 +1032,16 @@ public struct Wave4DSPLabView: View {
         var live = appState.preferences.transitionIntelligence
         if let v = draftMaxSweetFade { live.maxSweetFadeSeconds = max(live.minSweetFadeSeconds, v) }
         if let v = draftSilenceThresholdDb { live.silenceThresholdDb = v }
-        if let v = draftMinSilenceGap { live.minSilenceGapSeconds = v }
         appState.playbackEngine.transitionIntelligence = live
     }
 
     private func commitTransitionDraft() {
-        guard draftMaxSweetFade != nil || draftSilenceThresholdDb != nil || draftMinSilenceGap != nil else { return }
+        guard draftMaxSweetFade != nil || draftSilenceThresholdDb != nil else { return }
         var updated = appState.preferences.transitionIntelligence
         if let v = draftMaxSweetFade { updated.maxSweetFadeSeconds = max(updated.minSweetFadeSeconds, v) }
         if let v = draftSilenceThresholdDb { updated.silenceThresholdDb = v }
-        if let v = draftMinSilenceGap { updated.minSilenceGapSeconds = v }
         draftMaxSweetFade = nil
         draftSilenceThresholdDb = nil
-        draftMinSilenceGap = nil
         appState.preferences.transitionIntelligence = updated
         appState.playbackEngine.transitionIntelligence = updated
         appState.scheduleSavePreferences()
@@ -1060,7 +1056,7 @@ public struct Wave4DSPLabView: View {
 
     private func balanceLabel(_ value: Double) -> String {
         if abs(value) < 0.02 { return "Center" }
-        let pct = Int((abs(value) * 100).rounded())
+        let pct = Int(clamped: (abs(value) * 100).rounded())
         return value < 0 ? "L \(pct)%" : "R \(pct)%"
     }
 }

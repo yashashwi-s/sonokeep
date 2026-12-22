@@ -233,7 +233,7 @@ public struct SleepTimerSheet: View {
     }
 
     public static func formatCountdown(_ seconds: Double) -> String {
-        let clamped = max(0, Int(seconds.rounded(.up)))
+        let clamped = max(0, Int(clamped: seconds.rounded(.up)))
         let hours = clamped / 3600
         let mins = (clamped % 3600) / 60
         let secs = clamped % 60
@@ -244,7 +244,7 @@ public struct SleepTimerSheet: View {
     }
 
     public static func spokenCountdown(_ seconds: Double) -> String {
-        let clamped = max(0, Int(seconds.rounded(.up)))
+        let clamped = max(0, Int(clamped: seconds.rounded(.up)))
         let hours = clamped / 3600
         let mins = (clamped % 3600) / 60
         let secs = clamped % 60

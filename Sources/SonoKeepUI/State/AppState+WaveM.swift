@@ -34,11 +34,19 @@ extension AppState {
         let excluded = Set(sources.filter { $0.isNetwork || !$0.isOnline }.map(\.id))
         isAnalyzingSonicLibrary = true
         sonicAnalysisCompleted = 0
-        sonicAnalysisTotal = libraryStats.totalTracks
+        sonicAnalysisTotal = 0
         sonicAnalysisTask = Task { [weak self] in
             do {
-                try await LocalMapScan.run(db, excluding: excluded) { [weak self] count in
-                    if self?.activeLibraryGeneration == generation { self?.sonicAnalysisCompleted = count }
+                let unread = try await LocalMapScan.run(db, excluding: excluded) { [weak self] checked, total in
+                    guard self?.activeLibraryGeneration == generation else { return }
+                    self?.sonicAnalysisCompleted = checked
+                    self?.sonicAnalysisTotal = total
+                }
+                if unread > 0, self?.activeLibraryGeneration == generation {
+                    self?.showToast(String(
+                        format: musicText("map.skipped", "Tracks that could not be read: %ld. They may be damaged, on another drive or not downloaded."),
+                        unread
+                    ))
                 }
             } catch {
                 if !Task.isCancelled, self?.activeLibraryGeneration == generation {
@@ -74,39 +82,65 @@ enum LocalMapScan {
         return try SoundMapBuilder.build(rows, basis: basis)
     }
 
+    private static func isMissing(_ row: MapRow) -> Bool {
+        row.isAvailable && row.provenance != .measured
+    }
+
+    /// Analyzes every track without a measurement. Reports tracks checked and the total, and returns how many could not be read.
+    @discardableResult
     static func run(_ db: LibraryDatabase, excluding: Set<UUID>,
-                    progress: @MainActor @Sendable (Int) -> Void) async throws {
+                    progress: @MainActor @Sendable (_ checked: Int, _ total: Int) -> Void) async throws -> Int {
         let analyzer = SonicAnalysisEngine()
         var cursor: UUID?
-        var completed = 0
+        var total = 0
         while true {
             try Task.checkCancellation()
             let page = try await db.mapRows(afterID: cursor, limit: 512)
-            let ids = page.filter { $0.isAvailable && $0.provenance != .measured }.map(\.id)
+            total += page.filter(isMissing).count
+            cursor = page.last?.id
+            if page.count < 512 { break }
+        }
+        cursor = nil
+        var checked = 0
+        var unread = 0
+        await progress(checked, total)
+        while true {
+            try Task.checkCancellation()
+            let page = try await db.mapRows(afterID: cursor, limit: 512)
+            let ids = page.filter(isMissing).map(\.id)
             let tracks = try await db.fetchTracks(ids: ids, includeBlobs: false)
             for track in tracks {
                 try Task.checkCancellation()
                 while ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue {
                     try await Task.sleep(for: .seconds(2))
                 }
-                guard !excluding.contains(where: { $0 == track.sourceID }), readable(track) else { continue }
+                checked += 1
+                guard !excluding.contains(where: { $0 == track.sourceID }), readable(track) else {
+                    unread += 1
+                    await progress(checked, total)
+                    continue
+                }
                 let revision = MapMeasurementWriter.TrackRevision.resolve(for: track)
                 guard let result = try? await analyzer.analyze(track: track), result.vector.isNonZero,
                       revision == MapMeasurementWriter.TrackRevision.resolve(for: track),
                       let current = try await db.fetchTrack(id: track.id), current.filePath == track.filePath,
-                      current.dateModified == track.dateModified, current.fileSize == track.fileSize else { continue }
+                      current.dateModified == track.dateModified, current.fileSize == track.fileSize else {
+                    unread += 1
+                    await progress(checked, total)
+                    continue
+                }
                 try Task.checkCancellation()
                 let prior = try await db.fetchMapMeasurement(trackID: track.id)
                 let measurement = MapMeasurementWriter.record(from: result, for: track, existing: prior)
                 try await db.upsertSonicFeatures(features(result, id: track.id))
                 _ = try await MapMeasurementWriter.persistIfRevisionMatches(measurement, for: track, to: db)
-                completed += 1
-                await progress(completed)
+                await progress(checked, total)
                 await Task.yield()
             }
             cursor = page.last?.id
             if page.count < 512 { break }
         }
+        return unread
     }
 
     static func features(_ result: SonicAnalysisResult, id: UUID) -> SonicFeaturesRecord {

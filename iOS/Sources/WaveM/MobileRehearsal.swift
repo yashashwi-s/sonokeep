@@ -476,7 +476,7 @@ struct MobileRehearsal: View {
         if ramp {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 4)], spacing: 4) {
                 ForEach([75,80,85,90,95,100], id: \.self) { speed in
-                    let selected = effective.map { Int(($0*100).rounded()) == speed } ?? false
+                    let selected = effective.map { Int(clamped: ($0*100).rounded()) == speed } ?? false
                     Text(String(speed)).font(.body.monospacedDigit())
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .foregroundStyle(selected ? ink.instrumentPaper.color : ink.primaryInk.color)

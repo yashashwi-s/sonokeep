@@ -56,6 +56,8 @@ public struct MobileSyncRunSummary: Sendable, Equatable {
     public let latestInSeq: Int64
     public let latestOutSeq: Int64
     public let sidecarSyncWarning: String?
+    /// Songs the Mac could not send this time. They are tried again on the next sync.
+    public let failedTrackCount: Int
 
     public init(
         peerID: String,
@@ -70,7 +72,8 @@ public struct MobileSyncRunSummary: Sendable, Equatable {
         bytesTransferred: Int64,
         latestInSeq: Int64,
         latestOutSeq: Int64,
-        sidecarSyncWarning: String? = nil
+        sidecarSyncWarning: String? = nil,
+        failedTrackCount: Int = 0
     ) {
         self.peerID = peerID
         self.pushedMutationsCount = pushedMutationsCount
@@ -85,6 +88,7 @@ public struct MobileSyncRunSummary: Sendable, Equatable {
         self.latestInSeq = latestInSeq
         self.latestOutSeq = latestOutSeq
         self.sidecarSyncWarning = sidecarSyncWarning
+        self.failedTrackCount = failedTrackCount
     }
 }
 
@@ -190,18 +194,23 @@ private struct MobilePeerSyncMetadata: Codable, Sendable {
     var hasUnpushedScopeChange: Bool = false
     var lastSyncedScope: SyncScopeConfiguration?
     var needsLosslessUpgrade: Bool = false
+    /// The scope grew or changed since the last complete sync. The change log only lists edits, so music that was
+    /// already on the Mac arrives only with a full pull.
+    var needsFullScopePull: Bool = false
     var pendingOutboundBatchID: UUID?
     var pendingOutboundBatch: MobilePendingOutboundBatch?
     var pendingOutboundQueue: [MobilePendingOutboundBatch] = []
     var syncedTrackIDs: Set<UUID> = []
     var lastSyncedStudioAppearanceAt: Date?
+    /// Songs the Mac could not send last time. The change log does not list them again, so they are kept here.
+    var tracksToRetry: [Track] = []
 
     init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case scopeUpdatedAt, hasUnpushedScopeChange, lastSyncedScope, needsLosslessUpgrade
+        case scopeUpdatedAt, hasUnpushedScopeChange, lastSyncedScope, needsLosslessUpgrade, needsFullScopePull
         case pendingOutboundBatchID, pendingOutboundBatch, pendingOutboundQueue
-        case syncedTrackIDs, lastSyncedStudioAppearanceAt
+        case syncedTrackIDs, lastSyncedStudioAppearanceAt, tracksToRetry
     }
 
     init(from decoder: Decoder) throws {
@@ -210,11 +219,14 @@ private struct MobilePeerSyncMetadata: Codable, Sendable {
         hasUnpushedScopeChange = try c.decodeIfPresent(Bool.self, forKey: .hasUnpushedScopeChange) ?? false
         lastSyncedScope = try c.decodeIfPresent(SyncScopeConfiguration.self, forKey: .lastSyncedScope)
         needsLosslessUpgrade = try c.decodeIfPresent(Bool.self, forKey: .needsLosslessUpgrade) ?? false
+        // Missing in state saved before this flag existed: pull everything in scope once to be sure.
+        needsFullScopePull = try c.decodeIfPresent(Bool.self, forKey: .needsFullScopePull) ?? true
         pendingOutboundBatchID = try c.decodeIfPresent(UUID.self, forKey: .pendingOutboundBatchID)
         pendingOutboundBatch = try c.decodeIfPresent(MobilePendingOutboundBatch.self, forKey: .pendingOutboundBatch)
         pendingOutboundQueue = try c.decodeIfPresent([MobilePendingOutboundBatch].self, forKey: .pendingOutboundQueue) ?? []
         syncedTrackIDs = try c.decodeIfPresent(Set<UUID>.self, forKey: .syncedTrackIDs) ?? []
         lastSyncedStudioAppearanceAt = try c.decodeIfPresent(Date.self, forKey: .lastSyncedStudioAppearanceAt)
+        tracksToRetry = (try? c.decodeIfPresent([Track].self, forKey: .tracksToRetry)) ?? []
     }
 }
 
@@ -272,6 +284,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     @Published public private(set) var pendingDeletions: [MobilePendingDeletion] = []
     @Published public private(set) var skippedUnsupportedSummary: String?
     @Published public private(set) var sidecarSyncWarning: String?
+    /// Names the songs the Mac could not send in the last sync.
+    @Published public private(set) var failedTransferSummary: String?
     @Published public private(set) var estimatedTransferBytes: Int64 = 0
     @Published public private(set) var lastSyncReceipt: MobileLastSyncReceipt?
     @Published public private(set) var matchedTrackCount: Int = 0
@@ -716,6 +730,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         activeSyncPeerID = peerID
         isBackgroundExpirationActive = false
         sidecarSyncWarning = nil
+        failedTransferSummary = nil
 
         let session = SyncClientSession(
             endpoint: endpoint,
@@ -775,17 +790,27 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             try Task.checkCancellation()
 
             // 4. Pull Mac change_log deltas since lastInSeq (or full scoped catalog when upgrading AAC-256 back to lossless)
+            let pullsFullScope = persistedState.peerMetadata[peer.peerID]?.needsFullScopePull == true
             let pullOutcome = try await pullRemoteChanges(
                 session: session,
                 peer: &peer,
-                forceFullCatalogSync: forceLosslessUpgradePull
+                forceFullCatalogSync: forceLosslessUpgradePull,
+                includeFullScope: pullsFullScope
             )
             try Task.checkCancellation()
+
+            // Songs that failed last time, unless the Mac just sent a newer version or removed them. A full pull lists
+            // everything that still belongs on this device, so nothing is carried over.
+            let tracksToRetry = pullsFullScope || forceLosslessUpgradePull
+                ? []
+                : (persistedState.peerMetadata[peer.peerID]?.tracksToRetry ?? [])
+                    .filter { !pullOutcome.replacedOrRemovedTrackIDs.contains($0.id) }
+            let retryRecordsAreOutdated = tracksToRetry.contains { pullOutcome.mentionedTrackIDs.contains($0.id) }
 
             // 5. Execute prioritized play-as-it-arrives audio & artwork transfer
             let effectivePriorityIDs = overridePriorityIDs ?? self.prioritizedTrackIDs
             let plan = try await scheduler.buildPlan(
-                incomingTracks: pullOutcome.tracksNeedingAudioOrCommit,
+                incomingTracks: pullOutcome.tracksNeedingAudioOrCommit + tracksToRetry,
                 preferAAC256: negotiatedScope.saveSpaceTranscodeAAC256,
                 prioritizedTrackIDs: effectivePriorityIDs
             )
@@ -834,9 +859,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 onTrackCommitted: { [weak self] track, _, _ in
                     guard let manager = self else { return }
                     await MainActor.run {
-                        var meta = manager.persistedState.peerMetadata[peerID] ?? MobilePeerSyncMetadata()
-                        meta.syncedTrackIDs.insert(track.id)
-                        manager.persistedState.peerMetadata[peerID] = meta
+                        // Changed in place: a copy of the whole set for every song is slow in a big library.
+                        manager.persistedState.peerMetadata[peerID, default: MobilePeerSyncMetadata()]
+                            .syncedTrackIDs.insert(track.id)
                     }
                 },
                 onCheckpoint: { [weak self] checkpoint in
@@ -899,6 +924,12 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             if persistedState.peerMetadata[peerID]?.needsLosslessUpgrade == true {
                 persistedState.peerMetadata[peerID]?.needsLosslessUpgrade = false
             }
+            // Keep the flag if the scope was edited while this sync was running.
+            if persistedState.peerMetadata[peerID]?.hasUnpushedScopeChange != true {
+                persistedState.peerMetadata[peerID]?.needsFullScopePull = retryRecordsAreOutdated
+            }
+            persistedState.peerMetadata[peerID, default: MobilePeerSyncMetadata()].tracksToRetry = execution.failedTracks
+            failedTransferSummary = Self.formatFailedSummary(tracks: execution.failedTracks)
             savePersistedState()
             try await reloadPairedPeers()
             await refreshScopeCatalog()
@@ -923,7 +954,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 bytesTransferred: execution.bytesTransferred,
                 latestInSeq: peer.lastInSeq,
                 latestOutSeq: peer.lastOutSeq,
-                sidecarSyncWarning: runSidecarWarning
+                sidecarSyncWarning: runSidecarWarning,
+                failedTrackCount: execution.failedTracks.count
             )
         } catch SyncTransferError.storageFull(let required, let available, let shortfall) {
             let needed = shortfall > 0 ? shortfall : max(1, required - available)
@@ -1122,10 +1154,11 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
         let checkpoint = activeCheckpoint ?? backgroundTasks.checkpointStore.load()
         let remaining: Int
-        if let cp = checkpoint, !cp.remainingTrackIDs.isEmpty {
-            remaining = cp.remainingTrackIDs.count
-        } else if case .syncing(let completed, let total, _, _) = phase {
+        // The running transfer knows best; the checkpoint can be a few seconds old.
+        if case .syncing(let completed, let total, _, _) = phase, total > 0 {
             remaining = max(0, total - completed)
+        } else if let cp = checkpoint {
+            remaining = cp.remainingTrackIDs.count
         } else {
             remaining = 0
         }
@@ -1234,6 +1267,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             if meta.lastSyncedScope?.saveSpaceTranscodeAAC256 == true && !resp.scope.saveSpaceTranscodeAAC256 {
                 meta.needsLosslessUpgrade = true
             }
+            if meta.lastSyncedScope.map({ Self.selectsSameMusic($0, resp.scope) }) != true {
+                meta.needsFullScopePull = true
+            }
             meta.hasUnpushedScopeChange = false
             meta.lastSyncedScope = resp.scope
             persistedState.peerMetadata[peerID] = meta
@@ -1245,6 +1281,13 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         Task { [weak self] in
             await self?.backgroundTasks.updateOvernightTopUpSchedule(enabled: anyOvernight)
         }
+    }
+
+    private static func selectsSameMusic(_ lhs: SyncScopeConfiguration, _ rhs: SyncScopeConfiguration) -> Bool {
+        var lhs = lhs
+        lhs.keepScreenAwakeWhileSyncing = rhs.keepScreenAwakeWhileSyncing
+        lhs.allowOvernightChargingTopUp = rhs.allowOvernightChargingTopUp
+        return lhs == rhs
     }
 
     private struct OutboundPushStats {
@@ -1283,35 +1326,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             if seenArtHashes.insert(hash).inserted {
                 return edit
             }
-            return SyncTrackTagEdit(
-                trackID: edit.trackID,
-                userEditedFields: edit.userEditedFields,
-                updatedAt: edit.updatedAt,
-                originDeviceID: edit.originDeviceID,
-                title: edit.title,
-                artists: edit.artists,
-                album: edit.album,
-                albumArtists: edit.albumArtists,
-                genres: edit.genres,
-                composers: edit.composers,
-                year: edit.year,
-                trackNumber: edit.trackNumber,
-                trackTotal: edit.trackTotal,
-                discNumber: edit.discNumber,
-                discTotal: edit.discTotal,
-                comment: edit.comment,
-                grouping: edit.grouping,
-                lyricsPlain: edit.lyricsPlain,
-                lyricsSyncedLRC: edit.lyricsSyncedLRC,
-                isCompilation: edit.isCompilation,
-                customFields: edit.customFields,
-                artworkHash: edit.artworkHash,
-                artworkRemoved: edit.artworkRemoved,
-                artworkData: nil,
-                artworkMimeType: edit.artworkMimeType,
-                artworkWidth: edit.artworkWidth,
-                artworkHeight: edit.artworkHeight
-            )
+            return edit.removingInlineArtwork()
         }
 
         let dedupedPayload = SyncMutationPushMessage(
@@ -1457,69 +1472,13 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 return edit
             }
             // Strip oversized inline artwork bytes while preserving artworkHash & all metadata/lyrics.
-            let withoutArt = SyncTrackTagEdit(
-                trackID: edit.trackID,
-                userEditedFields: edit.userEditedFields,
-                updatedAt: edit.updatedAt,
-                originDeviceID: edit.originDeviceID,
-                title: edit.title,
-                artists: edit.artists,
-                album: edit.album,
-                albumArtists: edit.albumArtists,
-                genres: edit.genres,
-                composers: edit.composers,
-                year: edit.year,
-                trackNumber: edit.trackNumber,
-                trackTotal: edit.trackTotal,
-                discNumber: edit.discNumber,
-                discTotal: edit.discTotal,
-                comment: edit.comment,
-                grouping: edit.grouping,
-                lyricsPlain: edit.lyricsPlain,
-                lyricsSyncedLRC: edit.lyricsSyncedLRC,
-                isCompilation: edit.isCompilation,
-                customFields: edit.customFields,
-                artworkHash: edit.artworkHash,
-                artworkRemoved: edit.artworkRemoved,
-                artworkData: nil,
-                artworkMimeType: edit.artworkMimeType,
-                artworkWidth: edit.artworkWidth,
-                artworkHeight: edit.artworkHeight
-            )
+            let withoutArt = edit.removingInlineArtwork()
             let probeNoArt = SyncMutationPushMessage(batchID: UUID(), originDeviceID: src.originDeviceID, tagEdits: [withoutArt])
             if encodedPayloadByteCount(probeNoArt) <= budget {
                 return withoutArt
             }
             // Pathological multi-megabyte lyrics fallback so a single corrupt blob can never permanently wedge sync.
-            return SyncTrackTagEdit(
-                trackID: edit.trackID,
-                userEditedFields: edit.userEditedFields.filter { $0 != TrackMetadataField.lyrics.rawValue },
-                updatedAt: edit.updatedAt,
-                originDeviceID: edit.originDeviceID,
-                title: edit.title,
-                artists: edit.artists,
-                album: edit.album,
-                albumArtists: edit.albumArtists,
-                genres: edit.genres,
-                composers: edit.composers,
-                year: edit.year,
-                trackNumber: edit.trackNumber,
-                trackTotal: edit.trackTotal,
-                discNumber: edit.discNumber,
-                discTotal: edit.discTotal,
-                comment: edit.comment,
-                grouping: edit.grouping,
-                lyricsPlain: nil,
-                lyricsSyncedLRC: nil,
-                isCompilation: edit.isCompilation,
-                customFields: edit.customFields,
-                artworkHash: edit.artworkHash,
-                artworkRemoved: edit.artworkRemoved,
-                artworkData: nil,
-                artworkMimeType: edit.artworkMimeType,
-                artworkWidth: edit.artworkWidth,
-                artworkHeight: edit.artworkHeight
-            )
+            return withoutArt.removingLyrics()
         }
 
         flushPlayDeltas(src.playDeltas)
@@ -1920,6 +1879,12 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 lyricsSyncedLRC: syncedLyrics,
                 isCompilation: t.isCompilation,
                 customFields: t.customFields,
+                work: t.work,
+                movement: t.movement,
+                movementNumber: t.movementNumber,
+                movementTotal: t.movementTotal,
+                conductors: t.conductors,
+                orchestra: t.orchestra,
                 artworkHash: artHash,
                 artworkRemoved: artRemoved,
                 artworkData: artData,
@@ -2018,6 +1983,10 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         let latestServerSeq: Int64
         let metadataUpdatedCount: Int
         let tracksNeedingAudioOrCommit: [Track]
+        /// Songs whose full record arrived, or that the Mac removed.
+        let replacedOrRemovedTrackIDs: Set<UUID>
+        /// Every song named in the change log, including rating-only changes.
+        let mentionedTrackIDs: Set<UUID>
         let newlyQueuedDeletionCount: Int
         let playlistsChangedCount: Int
         let studioApplied: Bool
@@ -2026,19 +1995,23 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     private func pullRemoteChanges(
         session: SyncClientSession,
         peer: inout SyncPeerRecord,
-        forceFullCatalogSync: Bool = false
+        forceFullCatalogSync: Bool = false,
+        includeFullScope: Bool = false
     ) async throws -> RemotePullOutcome {
         var cursor: Int64 = forceFullCatalogSync ? 0 : peer.lastInSeq
         var highestSeq = peer.lastInSeq
         var allEntries: [ChangeLogEntry] = []
         var remoteTracksByID: [UUID: Track] = [:]
         var remoteManualPlaylistsByID: [UUID: ManualPlaylist] = [:]
+        var remotePlaylistSnapshotsByID: [UUID: SyncPlaylistSnapshot] = [:]
+        var requestFullScope = includeFullScope
         var remoteSmartPlaylistsByID: [UUID: SmartPlaylist] = [:]
         var latestRemoteStudio: SyncedStudioCustomisation?
 
         while true {
             try Task.checkCancellation()
-            let resp = try await session.fetchChangeLog(afterSeq: cursor, limit: 2000)
+            let resp = try await session.fetchChangeLog(afterSeq: cursor, limit: 2000, fullSnapshot: requestFullScope)
+            requestFullScope = false
             allEntries.append(contentsOf: resp.entries)
             if let studio = resp.studioCustomisation {
                 if let existing = latestRemoteStudio {
@@ -2054,6 +2027,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             }
             for mp in resp.manualPlaylists {
                 remoteManualPlaylistsByID[mp.id] = mp
+            }
+            for snapshot in resp.playlistSnapshots {
+                remotePlaylistSnapshotsByID[snapshot.playlistID] = snapshot
             }
             for sp in resp.smartPlaylists {
                 remoteSmartPlaylistsByID[sp.id] = sp
@@ -2266,7 +2242,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
         for remotePlaylist in remoteManualPlaylistsByID.values {
             remoteDeletedManualIDs.remove(remotePlaylist.id)
-            let remoteSnapshot = makeSnapshot(from: remotePlaylist, originDeviceID: peer.peerID)
+            let remoteSnapshot = remotePlaylistSnapshotsByID[remotePlaylist.id]
+                ?? makeSnapshot(from: remotePlaylist, originDeviceID: peer.peerID)
             if let localPlaylist = try await database.fetchManualPlaylist(id: remotePlaylist.id) {
                 let localSnapshot = buildUpdatedPlaylistSnapshot(for: localPlaylist)
                 let mergedSnapshot = SyncMergeEngine.mergePlaylist(local: localSnapshot, remote: remoteSnapshot)
@@ -2315,6 +2292,10 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             latestServerSeq: highestSeq,
             metadataUpdatedCount: metadataUpdatesToUpsert.count,
             tracksNeedingAudioOrCommit: tracksNeedingTransfer,
+            replacedOrRemovedTrackIDs: Set(remoteTracksByID.keys).union(
+                allEntries.lazy.filter { $0.entityType == .track && $0.op == .delete }.compactMap { UUID(uuidString: $0.entityID) }
+            ),
+            mentionedTrackIDs: targetIDs,
             newlyQueuedDeletionCount: newlyQueuedCount,
             playlistsChangedCount: playlistsChangedCount,
             studioApplied: studioApplied
@@ -2554,32 +2535,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         }
 
         if shouldTakeRemoteTags {
-            merged.title = remote.title
-            merged.artists = remote.artists
-            merged.album = remote.album
-            merged.albumArtists = remote.albumArtists
-            merged.genres = remote.genres
-            merged.composers = remote.composers
-            merged.year = remote.year
-            merged.originalYear = remote.originalYear
-            merged.releaseDate = remote.releaseDate
-            merged.trackNumber = remote.trackNumber
-            merged.trackTotal = remote.trackTotal
-            merged.discNumber = remote.discNumber
-            merged.discTotal = remote.discTotal
-            merged.comment = remote.comment
-            merged.grouping = remote.grouping
-            merged.lyricsPlain = remote.lyricsPlain
-            merged.lyricsSyncedLRC = remote.lyricsSyncedLRC
-            merged.isCompilation = remote.isCompilation
-            merged.isGapless = remote.isGapless
-            merged.artworkHash = remote.artworkHash
-            merged.artworkWidth = remote.artworkWidth
-            merged.artworkHeight = remote.artworkHeight
-            merged.hasFrontCover = remote.hasFrontCover
-            merged.customFields = remote.customFields
-            merged.albumType = remote.albumType
-            merged.albumReleaseType = remote.albumReleaseType
+            merged.copyDescriptiveTags(from: remote)
             merged.replayGainTrackDb = remote.replayGainTrackDb ?? local.replayGainTrackDb
             merged.replayGainTrackPeak = remote.replayGainTrackPeak ?? local.replayGainTrackPeak
             merged.replayGainAlbumDb = remote.replayGainAlbumDb ?? local.replayGainAlbumDb
@@ -2597,64 +2553,14 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     }
 
     private func buildUpdatedPlaylistSnapshot(for playlist: ManualPlaylist) -> SyncPlaylistSnapshot {
-        let now = playlist.dateModified
-        let previous = persistedState.playlistSnapshots[playlist.id]
-        var remainingPreviousByTrack: [UUID: [SyncPlaylistEntry]] = [:]
-        if let previous {
-            for entry in previous.entries where !entry.isDeleted {
-                remainingPreviousByTrack[entry.trackID, default: []].append(entry)
-            }
-        }
-
-        var nextEntries: [SyncPlaylistEntry] = []
-        var keptEntryIDs = Set<UUID>()
-        for (idx, trackID) in playlist.trackIDs.enumerated() {
-            let orderKey = Double(idx + 1) * 1000.0
-            if var list = remainingPreviousByTrack[trackID], !list.isEmpty {
-                var reused = list.removeFirst()
-                remainingPreviousByTrack[trackID] = list
-                if reused.orderKey != orderKey {
-                    reused.orderKey = orderKey
-                    reused.updatedAt = max(reused.updatedAt, now)
-                    reused.originDeviceID = localPeerID
-                }
-                keptEntryIDs.insert(reused.entryID)
-                nextEntries.append(reused)
-            } else {
-                let fresh = SyncPlaylistEntry(
-                    entryID: UUID(),
-                    trackID: trackID,
-                    orderKey: orderKey,
-                    addedAt: now,
-                    updatedAt: now,
-                    deletedAt: nil,
-                    originDeviceID: localPeerID
-                )
-                keptEntryIDs.insert(fresh.entryID)
-                nextEntries.append(fresh)
-            }
-        }
-
-        // Preserve tombstones for removed entries so concurrent merges honor deletions cleanly.
-        if let previous {
-            for oldEntry in previous.entries where !keptEntryIDs.contains(oldEntry.entryID) {
-                var tomb = oldEntry
-                if !tomb.isDeleted {
-                    tomb.deletedAt = max(now, SyncMergeEngine.nextMonotonicTimestamp(after: tomb.updatedAt, now: now))
-                    tomb.originDeviceID = localPeerID
-                }
-                nextEntries.append(tomb)
-            }
-        }
-
-        return SyncPlaylistSnapshot(
+        let previous = persistedState.playlistSnapshots[playlist.id] ?? SyncPlaylistSnapshot(
             playlistID: playlist.id,
-            name: playlist.name,
-            description: playlist.description,
-            metadataUpdatedAt: now,
+            name: "",
+            metadataUpdatedAt: .distantPast,
             originDeviceID: localPeerID,
-            entries: nextEntries
+            entries: []
         )
+        return previous.reconciled(with: playlist, originDeviceID: localPeerID)
     }
 
     private func makeSnapshot(from playlist: ManualPlaylist, originDeviceID: String) -> SyncPlaylistSnapshot {
@@ -3177,7 +3083,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         }
         let duration = track.effectiveDurationSeconds
         if duration > 0 {
-            let estimated = Int64((duration * 32_000.0).rounded()) + 96_000
+            let estimated = Int64(clamped: (duration * 32_000.0 + 96_000).rounded())
             if originalSize > 0 {
                 return min(originalSize, max(16_384, estimated))
             }
@@ -3336,6 +3242,15 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         let count = tracks.count
         let noun = count == 1 ? "file" : "files"
         return "Skipped \(count) unsupported \(noun)."
+    }
+
+    private static func formatFailedSummary(tracks: [Track]) -> String? {
+        guard !tracks.isEmpty else { return nil }
+        let names = tracks.prefix(3).map(\.displayTitle).joined(separator: ", ")
+        let more = tracks.count > 3 ? " and \(tracks.count - 3) more" : ""
+        let songs = tracks.count == 1 ? "1 song" : "\(tracks.count) songs"
+        return "Your Mac could not send \(songs): \(names)\(more). SonoKeep tries again on the next sync. "
+            + "If this keeps happening, check that the files are still on your Mac."
     }
 
     private static func loadPersistedState(from url: URL) -> MobilePersistedSyncState? {

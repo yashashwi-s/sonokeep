@@ -60,7 +60,8 @@ public enum ThirdOctaveBands {
 /// One offline loudness and spectral fingerprint of a file ("one loudness truth").
 /// Produced by the streaming `MasterFingerprintAnalyzer` in SonoKeepAudio; pure data here.
 public struct MasterFingerprint: Codable, Sendable, Equatable {
-    public static let currentSchemaVersion: Int = 1
+    /// 2: true peak from a longer filter, and loudness from every channel of a surround file.
+    public static let currentSchemaVersion: Int = 2
 
     public static let histogramFloorDBFS: Double = -24.0
     public static let histogramCeilingDBFS: Double = 0.0
@@ -376,6 +377,11 @@ public struct EditionDiff: Codable, Sendable, Equatable {
         var lines: [EditionVerdict] = []
         let bands = diff.normalizedThirdOctaveDeltaDB
 
+        // Two silent files measure the same, which says nothing about their master.
+        if a.integratedLUFS <= MasterFingerprint.silenceFloorLUFS, b.integratedLUFS <= MasterFingerprint.silenceFloorLUFS {
+            return [EditionVerdict(kind: .alignmentUncertain, text: "Both files are silent, so there is nothing to compare")]
+        }
+
         let sameMaster = abs(diff.deltaIntegratedLU) < sameMasterLoudnessToleranceLU
             && abs(diff.deltaTruePeakDB) <= sameMasterTruePeakToleranceDB
             && abs(diff.deltaDynamicRangeDR) < sameMasterDRTolerance
@@ -383,7 +389,7 @@ public struct EditionDiff: Codable, Sendable, Equatable {
             && diff.maxAbsAudibleDeltaDB <= audibilityToleranceDB
 
         if sameMaster {
-            lines.append(EditionVerdict(kind: .sameMasterDifferentEncoding, text: "Same master, different encoding"))
+            lines.append(EditionVerdict(kind: .sameMasterDifferentEncoding, text: "No audible difference measured, probably the same master"))
         } else {
             var parts: [String] = []
             if abs(diff.deltaIntegratedLU) >= remasterLoudnessThresholdLU {
@@ -397,7 +403,7 @@ public struct EditionDiff: Codable, Sendable, Equatable {
                 parts.append("\(EditionVerdictFormat.signed(region.meanDB)) dB at \(EditionVerdictFormat.frequencyRange(lowerIndex: region.lower, upperIndex: region.upper))")
             }
             if !parts.isEmpty {
-                lines.append(EditionVerdict(kind: .remaster, text: "Remaster: " + parts.joined(separator: ", ")))
+                lines.append(EditionVerdict(kind: .remaster, text: "Measured difference: " + parts.joined(separator: ", ")))
             }
         }
 
@@ -420,11 +426,11 @@ public struct EditionDiff: Codable, Sendable, Equatable {
             shiftParts.append("\(EditionVerdictFormat.signed(alignment.speedDriftPercent))% speed")
         }
         if !shiftParts.isEmpty {
-            lines.append(EditionVerdict(kind: .speedOrSubBassShift, text: "Vinyl/analog speed or sub-bass shift: " + shiftParts.joined(separator: ", ")))
+            lines.append(EditionVerdict(kind: .speedOrSubBassShift, text: "Speed or deep bass difference: " + shiftParts.joined(separator: ", ")))
         }
 
         if let alignment = diff.alignment, !alignment.isReliable {
-            lines.append(EditionVerdict(kind: .alignmentUncertain, text: "Alignment uncertain"))
+            lines.append(EditionVerdict(kind: .alignmentUncertain, text: "The two could not be lined up, they may be different recordings"))
         }
         return lines
     }
@@ -494,7 +500,7 @@ public enum EditionVerdictFormat {
 
     private static func number(_ value: Double) -> String {
         if abs(value - value.rounded()) < 1e-9 {
-            return String(Int(value.rounded()))
+            return String(Int(clamped: value.rounded()))
         }
         var text = String(format: "%.2f", value)
         while text.hasSuffix("0") { text.removeLast() }

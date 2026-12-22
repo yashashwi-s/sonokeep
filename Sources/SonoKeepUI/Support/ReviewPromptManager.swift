@@ -126,16 +126,11 @@ public final class ReviewPromptManager: ObservableObject {
     /// window view controller was available on macOS 14+.
     @discardableResult
     public static func defaultRequestNativeReview() -> Bool {
-        if #available(macOS 14.0, *) {
-            guard let vc = NSApp.keyWindow?.contentViewController ?? NSApp.mainWindow?.contentViewController else {
-                return false
-            }
-            AppStore.requestReview(in: vc)
-            return true
-        } else {
-            SKStoreReviewController.requestReview()
-            return true
+        guard let vc = NSApp.keyWindow?.contentViewController ?? NSApp.mainWindow?.contentViewController else {
+            return false
         }
+        AppStore.requestReview(in: vc)
+        return true
     }
 
     /// Records the current calendar day as active.

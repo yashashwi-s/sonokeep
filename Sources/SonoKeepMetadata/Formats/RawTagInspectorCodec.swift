@@ -1559,7 +1559,7 @@ public enum RawTagInspectorCodec {
 
         let moovChildren = try MP4TagCodec.parseChildAtomsStrict(in: originalData, range: oldMoov.payloadStart..<oldMoov.end, allowSizeToEOF: false)
         let oldUdta = moovChildren.first(where: { $0.type == "udta" })
-        let udtaChildren = try oldUdta.map { try MP4TagCodec.parseChildAtomsStrict(in: originalData, range: $0.payloadStart..<$0.end, allowSizeToEOF: false) } ?? []
+        let udtaChildren = try oldUdta.map { try MP4TagCodec.parseChildAtomsStrict(in: originalData, range: $0.payloadStart..<$0.end, allowTerminator: true) } ?? []
         let oldMeta = udtaChildren.first(where: { $0.type == "meta" && $0.payloadSize >= 4 })
 
         var existingMetaOtherChildren: [Data] = []

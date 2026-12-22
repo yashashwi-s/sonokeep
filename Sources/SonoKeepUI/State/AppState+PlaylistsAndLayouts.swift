@@ -13,16 +13,7 @@ import SonoKeepSync
 extension AppState {
     // MARK: - Playlists & Virtual Tags & Layouts
     public func saveSearchAsSmartPlaylist(name: String) async {
-        let parsed = SearchQueryParser.parse(searchQuery)
-        let sp = parsed.toSmartPlaylist(name: name)
-        try? await database.upsertSmartPlaylist(sp)
-        let refreshed = (try? await database.fetchSmartPlaylists()) ?? self.smartPlaylists
-        if let primary = primaryState {
-            primary.smartPlaylists = refreshed
-        }
-        self.smartPlaylists = refreshed
-        destination = .smartPlaylist(sp.id)
-        showToast("Smart Playlist Created", detail: name)
+        await saveFocusAsSmartPlaylist(name: name)
     }
 
     public func upsertSmartPlaylist(_ playlist: SmartPlaylist) async {
@@ -295,6 +286,13 @@ extension AppState {
         }
     }
 
+    /// Every track in the library. `allTracks` is empty while a large library is paged from the database, so anything
+    /// that compares against or exports the whole library has to ask here instead of reading `allTracks`.
+    func wholeLibraryTracks() async throws -> [Track] {
+        if !allTracks.isEmpty || libraryStats.totalTracks == 0 { return allTracks }
+        return try await database.fetchAllTracks()
+    }
+
     /// Audit #1: Matches imported playlist entries against `allTracks` or directly against SQLite when virtualized.
     public func matchTrackIDsForImportedPlaylist(_ imported: ImportedPlaylist) async -> [UUID] {
         if !allTracks.isEmpty {
@@ -324,24 +322,53 @@ extension AppState {
             trackIDs: nextIDs,
             actionName: "Add to \(p.name)",
             toastTitle: "Added to \(p.name)",
-            toastDetail: "\(ids.count) track(s)",
+            toastDetail: countText(ids.count, "track"),
             undoManager: undoManager
         )
     }
 
+    /// Removes every copy of `ids` from the playlist.
     public func removeTracks(_ ids: Set<UUID>, fromManualPlaylist playlistID: UUID) async {
+        await removeTracks(ids, fromManualPlaylist: playlistID) { $0.filter { !ids.contains($0) } }
+    }
+
+    /// Removes only the given copies of each song. Copies count from 0 at the top of the playlist.
+    public func removeTracks(_ copies: [UUID: IndexSet], fromManualPlaylist playlistID: UUID) async {
+        await removeTracks(Set(copies.keys), fromManualPlaylist: playlistID) { Self.removing(copies, from: $0) }
+    }
+
+    nonisolated static func removing(_ copies: [UUID: IndexSet], from trackIDs: [UUID]) -> [UUID] {
+        var seen: [UUID: Int] = [:]
+        return trackIDs.filter { id in
+            guard let removed = copies[id] else { return true }
+            let copy = seen[id, default: 0]
+            seen[id] = copy + 1
+            return !removed.contains(copy)
+        }
+    }
+
+    private func removeTracks(
+        _ ids: Set<UUID>,
+        fromManualPlaylist playlistID: UUID,
+        remaining: ([UUID]) -> [UUID]
+    ) async {
         let initiatingUndo = self.undoManager
         if let primary = primaryState {
-            await primary.removeTracksInternal(ids, fromManualPlaylist: playlistID, undoManager: initiatingUndo)
+            await primary.removeTracksInternal(ids, fromManualPlaylist: playlistID, undoManager: initiatingUndo, remaining: remaining)
             selectedTrackIDs.subtract(ids)
             return
         }
-        await removeTracksInternal(ids, fromManualPlaylist: playlistID, undoManager: initiatingUndo)
+        await removeTracksInternal(ids, fromManualPlaylist: playlistID, undoManager: initiatingUndo, remaining: remaining)
     }
 
-    func removeTracksInternal(_ ids: Set<UUID>, fromManualPlaylist playlistID: UUID, undoManager: UndoManager?) async {
+    private func removeTracksInternal(
+        _ ids: Set<UUID>,
+        fromManualPlaylist playlistID: UUID,
+        undoManager: UndoManager?,
+        remaining: ([UUID]) -> [UUID]
+    ) async {
         guard !ids.isEmpty, let p = manualPlaylists.first(where: { $0.id == playlistID }) else { return }
-        let nextIDs = p.trackIDs.filter { !ids.contains($0) }
+        let nextIDs = remaining(p.trackIDs)
         let removedCount = p.trackIDs.count - nextIDs.count
         guard removedCount > 0 else { return }
         await setManualPlaylistTrackIDs(
@@ -356,6 +383,29 @@ extension AppState {
     }
 
     /// Removes tracks from SonoKeep's local database and playlists without deleting or modifying files on disk.
+    /// Evaluates a smart playlist off the main thread. Reads the rows from SQLite when a large library is not in memory.
+    public func smartPlaylistTracks(_ playlist: SmartPlaylist) async -> [Track] {
+        let loadedTracks = allTracks
+        let needsRows = loadedTracks.isEmpty && libraryStats.totalTracks > 0
+        let db = database
+        let evaluator = smartPlaylistEvaluator
+        let definitions = virtualTags
+        let sourceNames = Dictionary(sources.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        let manuals = manualPlaylists
+        let smarts = smartPlaylists
+        return await Task.detached(priority: .userInitiated) {
+            let tracks = needsRows ? ((try? await db.fetchAllTracks()) ?? []) : loadedTracks
+            return evaluator.evaluate(
+                playlist,
+                tracks: tracks,
+                virtualTagDefinitions: definitions,
+                sourceNames: sourceNames,
+                manualPlaylists: manuals,
+                smartPlaylists: smarts
+            )
+        }.value
+    }
+
     public func removeTracksFromLibrary(_ ids: Set<UUID>) async {
         if let primary = primaryState {
             await primary.removeTracksFromLibrary(ids)
@@ -408,6 +458,40 @@ extension AppState {
         try? await database.deleteManualPlaylist(id: id)
         self.manualPlaylists = (try? await database.fetchManualPlaylists()) ?? self.manualPlaylists
         if case .manualPlaylist(let cur) = destination, cur == id { destination = .allTracks }
+    }
+
+    public func renameManualPlaylist(id: UUID, to name: String) async {
+        if let primary = primaryState {
+            await primary.renameManualPlaylist(id: id, to: name)
+            return
+        }
+        // Start from the current playlist, not the caller's copy, so songs added since are kept.
+        guard var playlist = manualPlaylists.first(where: { $0.id == id }) else { return }
+        playlist.name = name
+        playlist.dateModified = Date()
+        try? await database.upsertManualPlaylist(playlist)
+        self.manualPlaylists = (try? await database.fetchManualPlaylists()) ?? self.manualPlaylists
+    }
+
+    public func renamePlaylistFolder(id: UUID, to name: String) async {
+        if let primary = primaryState {
+            await primary.renamePlaylistFolder(id: id, to: name)
+            return
+        }
+        guard var folder = playlistFolders.first(where: { $0.id == id }) else { return }
+        folder.name = name
+        try? await database.upsertPlaylistFolder(folder)
+        self.playlistFolders = (try? await database.fetchPlaylistFolders()) ?? self.playlistFolders
+    }
+
+    public func deletePlaylistFolder(id: UUID) async {
+        if let primary = primaryState {
+            await primary.deletePlaylistFolder(id: id)
+            return
+        }
+        try? await database.deletePlaylistFolder(id: id)
+        self.playlistFolders = (try? await database.fetchPlaylistFolders()) ?? self.playlistFolders
+        self.manualPlaylists = (try? await database.fetchManualPlaylists()) ?? self.manualPlaylists
     }
 
     public func createPlaylistFolder(name: String, parentID: UUID? = nil) async {
@@ -1183,10 +1267,14 @@ extension AppState {
         actionName: String = "Configure Columns",
         recordUndo: Bool = true
     ) {
-        // Guardrail: at least one column must remain visible and widths clamped to 40...480 pt
+        // Guardrail: at least one column must remain visible and widths clamped to 40...480 pt.
+        // Built-in widths pass as they are, so saving a layout never widens the 34 pt "#" column.
+        let builtInWidths = Dictionary(uniqueKeysWithValues: TableColumnConfig.defaults.map { ($0.id, $0.width) })
         var sanitized = columns.map { col -> TableColumnConfig in
             var c = col
-            c.width = max(40, min(480, c.width.rounded()))
+            if c.width != builtInWidths[c.id] {
+                c.width = max(40, min(480, c.width.rounded()))
+            }
             return c
         }
         if !sanitized.contains(where: \.isVisible), !sanitized.isEmpty {

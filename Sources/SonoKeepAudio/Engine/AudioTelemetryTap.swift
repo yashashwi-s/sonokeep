@@ -148,6 +148,8 @@ public final class AudioTelemetryTap: @unchecked Sendable {
     private let isDoPActive = CompatAtomicBool(false)
     private let flushRequested = CompatAtomicBool(false)
     private let flushBoundary = CompatAtomicUInt64(0)
+    private let programmeResetRequested = CompatAtomicBool(false)
+    private let programmeBoundary = CompatAtomicUInt64(0)
 
     // Off-RT analyzer state (accessed only on analyzerLock / consumer thread)
     private let analyzerLock = NSLock()
@@ -307,6 +309,13 @@ public final class AudioTelemetryTap: @unchecked Sendable {
         flushRequested.store(true, ordering: .releasing)
     }
 
+    /// Starts a new loudness, range and peak measurement at the current write position. Wait-free, so the audio
+    /// thread can call it at a gapless track boundary. Spectrum and needle ballistics carry straight on.
+    public func requestProgrammeReset() {
+        programmeBoundary.store(writeIndex.load(ordering: .acquiring), ordering: .releasing)
+        programmeResetRequested.store(true, ordering: .releasing)
+    }
+
     /// Real-time audio-thread push. Zero locks, zero allocations, zero waits.
     /// Drops overflow frames silently so playback is never affected.
     @inline(__always)
@@ -428,12 +437,20 @@ public final class AudioTelemetryTap: @unchecked Sendable {
         // is allowed to overwrite this range. No UI timer coefficients enter the detector.
         let start = r
         let left = leftRing, right = rightRing
+        var loudnessStart = start
+        if programmeResetRequested.exchange(false, ordering: .acquiringAndReleasing) {
+            // Only audio belonging to the new track may enter its figures.
+            let boundary = programmeBoundary.load(ordering: .acquiring)
+            loudness.reset()
+            meter.resetPeaks()
+            if boundary &- start <= UInt64(available) { loudnessStart = boundary }
+        }
         meter.process(frameCount: available, sampleRate: effectiveSR) { offset in
             let index = Int((start &+ UInt64(offset)) & Self.ringMask)
             return (left[index], right[index])
         }
-        loudness.process(frameCount: available, sampleRate: effectiveSR) { offset in
-            let index = Int((start &+ UInt64(offset)) & Self.ringMask)
+        loudness.process(frameCount: Int(w &- loudnessStart), sampleRate: effectiveSR) { offset in
+            let index = Int((loudnessStart &+ UInt64(offset)) & Self.ringMask)
             return (left[index], right[index])
         }
 

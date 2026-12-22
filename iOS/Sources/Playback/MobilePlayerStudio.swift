@@ -362,7 +362,7 @@ struct MobilePlayerBadges: View {
             parts.append(String(format: "A = %.0f", analysis.referencePitchHz))
         }
         if let bpm = harmonicAnalysis?.bpm ?? track.bpm.map(Double.init), bpm > 0 {
-            parts.append("\(Int(bpm.rounded())) BPM")
+            parts.append("\(Int(clamped: bpm.rounded())) BPM")
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
@@ -448,7 +448,7 @@ struct MobilePlayerBadges: View {
 private enum PlayerFormat {
     static func summary(_ track: Track) -> String {
         var fields = [track.format.displayName]
-        if track.bitDepth > 0 { fields.append("\(track.bitDepth) bit") }
+        if let bitDepth = track.storedBitDepth { fields.append("\(bitDepth) bit") }
         if track.sampleRate > 0 { fields.append(MobileDesignTokens.formatSampleRate(hz: track.sampleRate)) }
         return fields.joined(separator: " · ")
     }

@@ -24,7 +24,8 @@ public struct AutoTagWizardView: View {
     #else
     @State private var useAcoustID: Bool = true
     #endif
-    @AppStorage("sonokeep.acoustIDAPIKey") private var acoustIDAPIKey: String = ""
+    @State private var acoustIDAPIKey: String = ""
+    @State private var savedAcoustIDAPIKey: String = ""
     @State private var useManualQuery: Bool = false
     @State private var queryTitle: String = ""
     @State private var queryArtist: String = ""
@@ -128,12 +129,7 @@ public struct AutoTagWizardView: View {
         .frame(minWidth: 480, minHeight: 360)
         .background(palette.background)
         .onAppear {
-            if acoustIDAPIKey.isEmpty,
-               let legacyKey = UserDefaults.standard.string(forKey: "MusicBee.AcoustIDAPIKey"),
-               !legacyKey.isEmpty {
-                acoustIDAPIKey = legacyKey
-                UserDefaults.standard.removeObject(forKey: "MusicBee.AcoustIDAPIKey")
-            }
+            loadAcoustIDKey()
             if activeTrackID == nil {
                 activeTrackID = targetTracks.first?.id
             }
@@ -142,6 +138,7 @@ public struct AutoTagWizardView: View {
         .onDisappear {
             lookupTask?.cancel()
             lookupTask = nil
+            saveAcoustIDKeyIfChanged()
         }
         .onChange(of: activeTrackID) { _ in
             lookupTask?.cancel()
@@ -250,7 +247,8 @@ public struct AutoTagWizardView: View {
                             Text("AcoustID Key:")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
-                            SecureField("API key (persisted)", text: $acoustIDAPIKey)
+                            SecureField("API key (saved in your Keychain)", text: $acoustIDAPIKey)
+                                .onSubmit { saveAcoustIDKeyIfChanged() }
                                 .textFieldStyle(.roundedBorder)
                                 .controlSize(.small)
                             Text("Fingerprint ready")
@@ -412,7 +410,7 @@ public struct AutoTagWizardView: View {
 
                 ConfidenceScoreBar(score: bd.finalScore)
 
-                Text("Title \(Int((bd.titleSimilarity * 100).rounded()))% · Artist \(Int((bd.artistSimilarity * 100).rounded()))% · Album \(Int((bd.albumSimilarity * 100).rounded()))%\(bd.durationPenalty > 0.005 ? " · Dur -\(Int((bd.durationPenalty * 100).rounded()))%" : "")\(bd.trackNumberBonus > 0.005 ? " · # +\(Int((bd.trackNumberBonus * 100).rounded()))%" : "")")
+                Text("Title \(Int(clamped: (bd.titleSimilarity * 100).rounded()))% · Artist \(Int(clamped: (bd.artistSimilarity * 100).rounded()))% · Album \(Int(clamped: (bd.albumSimilarity * 100).rounded()))%\(bd.durationPenalty > 0.005 ? " · Dur -\(Int(clamped: (bd.durationPenalty * 100).rounded()))%" : "")\(bd.trackNumberBonus > 0.005 ? " · # +\(Int(clamped: (bd.trackNumberBonus * 100).rounded()))%" : "")")
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(.tertiary)
                     .lineLimit(1)
@@ -625,6 +623,37 @@ public struct AutoTagWizardView: View {
 
     // MARK: - Actions
 
+    /// The key lives in the Keychain. Earlier versions kept it in preferences, so move it once and remove that copy.
+    private func loadAcoustIDKey() {
+        guard acoustIDAPIKey.isEmpty else { return }
+        let defaults = UserDefaults.standard
+        let legacyNames = ["sonokeep.acoustIDAPIKey", "MusicBee.AcoustIDAPIKey"]
+        let legacyKey = legacyNames.compactMap { defaults.string(forKey: $0) }.first { !$0.isEmpty }
+        savedAcoustIDAPIKey = appState.credentialStore.load(AppState.CredentialKey.acoustIDAPIKey) ?? ""
+        acoustIDAPIKey = savedAcoustIDAPIKey.isEmpty ? (legacyKey ?? "") : savedAcoustIDAPIKey
+        saveAcoustIDKeyIfChanged()
+        // If the Keychain refused the key, leave the old copy so it is not lost.
+        guard acoustIDAPIKey == savedAcoustIDAPIKey else { return }
+        for name in legacyNames { defaults.removeObject(forKey: name) }
+    }
+
+    private func saveAcoustIDKeyIfChanged() {
+        let key = acoustIDAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard key != savedAcoustIDAPIKey else { return }
+        if key.isEmpty {
+            appState.credentialStore.delete(AppState.CredentialKey.acoustIDAPIKey)
+        } else {
+            do {
+                try appState.credentialStore.save(AppState.CredentialKey.acoustIDAPIKey, key)
+            } catch {
+                acoustIDNote = "The AcoustID key could not be saved. \(error.localizedDescription)"
+                return
+            }
+        }
+        savedAcoustIDAPIKey = key
+        acoustIDAPIKey = key
+    }
+
     private func syncQueryFieldsFromActiveTrack() {
         guard let track = activeTrack else { return }
         queryTitle = track.displayTitle
@@ -655,6 +684,7 @@ public struct AutoTagWizardView: View {
         }
 
         let token = appState.preferences.discogsPersonalToken.isEmpty ? nil : appState.preferences.discogsPersonalToken
+        saveAcoustIDKeyIfChanged()
         let key = acoustIDAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
 
         var queryTrack = track
@@ -798,7 +828,7 @@ public struct AutoTagWizardView: View {
             if let (code, data) = run(["-json", filePath]), code == 0,
                let parsed = try? JSONDecoder().decode(FpcalcJSON.self, from: data),
                !parsed.fingerprint.isEmpty, parsed.duration > 0 {
-                return (Int(parsed.duration.rounded()), parsed.fingerprint)
+                return (Int(clamped: parsed.duration.rounded()), parsed.fingerprint)
             }
 
             // Fallback: plain `fpcalc <path>` (without -raw)
@@ -863,9 +893,10 @@ public struct AutoTagWizardView: View {
         defer { isApplying = false }
 
         var updated = plan.applySelected(to: track)
-        var artworksMap: [UUID: [EmbeddedArtwork]] = [:]
+        var artworkEdits: [UUID: EmbeddedArtworkEdit] = [:]
 
-        if !isLibraryOnly, includeCoverArt, let art = fetchedCoverArt {
+        if !isLibraryOnly, includeCoverArt, var art = fetchedCoverArt {
+            art.kind = .frontCover
             if let info = ArtworkManager.inspectImage(art.data) {
                 updated.artworkHash = info.sha256
                 updated.artworkWidth = info.width
@@ -880,7 +911,7 @@ public struct AutoTagWizardView: View {
                 )
                 appState.artworkCache.store(hash: info.sha256, data: art.data)
             }
-            artworksMap[updated.id] = [art]
+            artworkEdits[updated.id] = .replace(art)
         }
 
         let candidate = plan.candidate
@@ -888,7 +919,7 @@ public struct AutoTagWizardView: View {
         _ = await appState.requestTagEditCommit(
             updatedTracks: [updated],
             operationName: "Auto-Tag from \(candidate.sourceName)",
-            artworksByTrackID: artworksMap
+            artworkEdits: artworkEdits
         ) { ok in
             if ok, let refreshed = appState.tracksByID[updatedID] {
                 diffPlan = appState.autoTagMatcher.buildDiffPlan(for: refreshed, candidate: candidate)

@@ -978,7 +978,7 @@ public final class CompanionSyncEngine: Sendable {
         tracks: [Track],
         deltas: [CompanionTrackStatsDelta]
     ) -> CompanionStatsMergeResult {
-        let deltaByID = Dictionary(uniqueKeysWithValues: deltas.map { ($0.trackID, $0) })
+        let deltaByID = Dictionary(deltas.map { ($0.trackID, $0) }, uniquingKeysWith: { first, _ in first })
         var mergedTracks: [Track] = []
         mergedTracks.reserveCapacity(tracks.count)
         var updatedIDs: [UUID] = []
@@ -1070,7 +1070,7 @@ public final class CompanionSyncEngine: Sendable {
         sourceTracksByID: [UUID: Track] = [:]
     ) -> SyncPlan {
         let fm = FileManager.default
-        let existingTracksByID = Dictionary(uniqueKeysWithValues: (existing?.tracks ?? []).map { ($0.trackID, $0) })
+        let existingTracksByID = Dictionary((existing?.tracks ?? []).map { ($0.trackID, $0) }, uniquingKeysWith: { first, _ in first })
         let existingArtworksByID = existing?.artworks ?? [:]
         let desiredTrackIDs = Set(desired.tracks.map(\.trackID))
 
@@ -1191,8 +1191,7 @@ public final class CompanionSyncEngine: Sendable {
 
         // Playlists diff (manual + smart playlists)
         let existingAllPlaylists = Dictionary(
-            uniqueKeysWithValues: ((existing?.playlists ?? []) + (existing?.smartPlaylists ?? [])).map { ($0.id, $0) }
-        )
+            ((existing?.playlists ?? []) + (existing?.smartPlaylists ?? [])).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let desiredAllPlaylists = desired.playlists + desired.smartPlaylists
         let desiredPlaylistIDs = Set(desiredAllPlaylists.map(\.id))
 
@@ -1234,7 +1233,7 @@ public final class CompanionSyncEngine: Sendable {
         let existingManifest = try? readManifest(at: manifestURL)
 
         // Materialize smart playlists deterministically
-        let trackByID = Dictionary(uniqueKeysWithValues: tracks.map { ($0.id, $0) })
+        let trackByID = Dictionary(tracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let syncedTrackIDSet = Set(tracks.map(\.id))
 
         let materializedManual: [CompanionSyncPlaylist] = manualPlaylists.map { pl in
@@ -1463,7 +1462,7 @@ public final class CompanionSyncEngine: Sendable {
         )
 
         let transferTrackIDs = Set(plan.tracksToTransfer.map(\.trackID))
-        let existingTracksByID = Dictionary(uniqueKeysWithValues: (existingManifest?.tracks ?? []).map { ($0.trackID, $0) })
+        let existingTracksByID = Dictionary((existingManifest?.tracks ?? []).map { ($0.trackID, $0) }, uniquingKeysWith: { first, _ in first })
 
         // Phase 2: Write standalone artwork payloads
         var artworkPayloadsWritten = 0

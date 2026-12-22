@@ -572,7 +572,7 @@ public struct CommandPaletteView: View {
             item: CommandPaletteItem(
                 id: "cmd-waven-pressing-forensics",
                 title: "Pressing Forensics & Bit Comparator",
-                subtitle: "Bit-exact PCM comparator, FLAC MD5 / SHA-256 Vault Ledger & multi-pressing Swiss grid",
+                subtitle: "Compare two files sample by sample, check files for damage, and compare editions of an album",
                 category: "Inspect",
                 systemImage: "checkmark.shield"
             ),
@@ -1010,7 +1010,7 @@ public struct CommandPaletteView: View {
                 ),
                 score: 0
             ) {
-                _ = appState.openBooklet()
+                appState.openBooklet()
             })
         }
 
@@ -1041,7 +1041,7 @@ public struct CommandPaletteView: View {
             score: 0
         ) {
             appState.isMuted = false
-            appState.volume = min(1.0, appState.volume + 0.05)
+            appState.setVolume(appState.volume + 0.05)
         })
 
         list.append(ResolvedEntry(
@@ -1056,7 +1056,7 @@ public struct CommandPaletteView: View {
             score: 0
         ) {
             appState.isMuted = false
-            appState.volume = max(0.0, appState.volume - 0.05)
+            appState.setVolume(appState.volume - 0.05)
         })
 
         list.append(ResolvedEntry(

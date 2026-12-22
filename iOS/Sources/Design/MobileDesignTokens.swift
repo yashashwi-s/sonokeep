@@ -846,7 +846,7 @@ public enum MobileDesignTokens {
     /// Formats playback timestamps as `m:ss` or `h:mm:ss`.
     public static func formatDuration(_ seconds: Double) -> String {
         guard seconds.isFinite, seconds >= 0 else { return "0:00" }
-        let total = Int(seconds.rounded(.down))
+        let total = Int(clamped: seconds.rounded(.down))
         let hours = total / 3600
         let minutes = (total % 3600) / 60
         let secs = total % 60

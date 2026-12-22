@@ -176,7 +176,7 @@ public enum ListeningFlightPack {
             }
             let fp = analysis.fingerprint
             track.contentSHA256 = hashes[audio]
-            track.dynamicRangeDR = Int(fp.dynamicRangeDR.rounded())
+            track.dynamicRangeDR = Int(clamped: fp.dynamicRangeDR.rounded())
             track.replayGainTrackDb = -18 - fp.integratedLUFS
             track.replayGainTrackPeak = pow(10, fp.samplePeakDBFS / 20)
             track.peakToLoudnessRatio = fp.peakToLoudnessRatioDB
@@ -240,7 +240,7 @@ public enum ListeningFlightPack {
         tag("TXXX", "CATALOGNUMBER\0" + track.catalogNumber!)
         tag("TXXX", "REPLAYGAIN_TRACK_GAIN\0\(-18 - fingerprint.integratedLUFS) dB")
         tag("TXXX", "REPLAYGAIN_TRACK_PEAK\0\(pow(10, fingerprint.samplePeakDBFS / 20))")
-        tag("TXXX", "DYNAMIC RANGE\0\(Int(fingerprint.dynamicRangeDR.rounded()))")
+        tag("TXXX", "DYNAMIC RANGE\0\(Int(clamped: fingerprint.dynamicRangeDR.rounded()))")
         tag("COMM", "eng\0" + (track.comment ?? ""))
         tag("USLT", "eng\0" + (track.lyricsSyncedLRC ?? ""))
         if let work = track.work {
@@ -417,7 +417,6 @@ public enum ListeningFlightPack {
         let chordCount = max(1, chords.count)
         let chordDuration = duration / Double(chordCount)
         let melodyCount = max(1, melody.count)
-        let noteDuration = duration / Double(melodyCount)
         let twoPi = 2.0 * Double.pi
         let anchorFreq = mastering.anchorFrequencyHz
 

@@ -5,6 +5,7 @@ import SonoKeepCore
 // MARK: - Built-in EQ Presets
 
 public extension EQPreset {
+    /// Neighbouring bands add up, so each preamp cancels the highest point of the combined curve, not of one slider.
     static let builtIns: [EQPreset] = [
         EQPreset(
             id: "flat",
@@ -16,63 +17,63 @@ public extension EQPreset {
         EQPreset(
             id: "acoustic",
             name: "Acoustic",
-            preampDb: -2.5,
+            preampDb: -3.4,
             graphicGainsDb: [2.5, 2.0, 1.5, 0.5, 1.0, 1.5, 2.0, 2.5, 2.0, 1.5],
             isBuiltIn: true
         ),
         EQPreset(
             id: "bass_boost",
             name: "Bass Boost",
-            preampDb: -6.0,
+            preampDb: -7.2,
             graphicGainsDb: [6.0, 5.0, 3.5, 1.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
             isBuiltIn: true
         ),
         EQPreset(
             id: "classical",
             name: "Classical",
-            preampDb: -3.0,
+            preampDb: -3.5,
             graphicGainsDb: [3.0, 2.0, 1.0, 0.0, -0.5, -0.5, 0.0, 1.5, 2.5, 3.0],
             isBuiltIn: true
         ),
         EQPreset(
             id: "electronic",
             name: "Electronic",
-            preampDb: -4.5,
+            preampDb: -5.4,
             graphicGainsDb: [4.5, 3.5, 1.5, 0.0, -1.5, 0.5, 1.5, 3.0, 4.0, 4.5],
             isBuiltIn: true
         ),
         EQPreset(
             id: "jazz",
             name: "Jazz",
-            preampDb: -2.5,
+            preampDb: -3.2,
             graphicGainsDb: [2.0, 1.5, 0.5, 1.5, -1.0, -1.0, 0.5, 1.5, 2.5, 2.0],
             isBuiltIn: true
         ),
         EQPreset(
             id: "late_night",
             name: "Late Night",
-            preampDb: -3.5,
+            preampDb: -4.1,
             graphicGainsDb: [3.5, 2.5, 1.5, 0.5, 0.0, 0.0, 0.5, 1.5, 2.5, 3.0],
             isBuiltIn: true
         ),
         EQPreset(
             id: "vocal_clarity",
             name: "Vocal Clarity",
-            preampDb: -3.5,
+            preampDb: -4.6,
             graphicGainsDb: [-2.0, -1.5, -0.5, 0.5, 2.0, 3.5, 3.5, 2.0, 0.5, -0.5],
             isBuiltIn: true
         ),
         EQPreset(
             id: "warm_studio",
             name: "Warm Studio",
-            preampDb: -2.5,
+            preampDb: -3.3,
             graphicGainsDb: [2.0, 2.5, 2.0, 1.0, 0.0, -0.5, -1.0, -1.5, -2.0, -2.5],
             isBuiltIn: true
         ),
         EQPreset(
             id: "treble_boost",
             name: "Treble Boost",
-            preampDb: -5.5,
+            preampDb: -6.9,
             graphicGainsDb: [0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 2.5, 4.0, 5.0, 5.5],
             isBuiltIn: true
         )
@@ -647,6 +648,7 @@ public final class EqualizerDSP: @unchecked Sendable {
     // Configuration state protected by configLock (for writers & queries)
     private var configLock = os_unfair_lock_s()
     private var _isEnabled: Bool = false
+    private var _isProtectedBypassed: Bool = false
     private var _sampleRate: Double = 44100.0
     private var _preampDb: Double = 0.0
     private var _graphicGainsDb: [Double] = Array(repeating: 0.0, count: 10)
@@ -725,6 +727,19 @@ public final class EqualizerDSP: @unchecked Sendable {
         defer { os_unfair_lock_unlock(&stagingLock) }
         guard index >= 0 && index < staged.bands.count else { return .identity }
         return staged.bands[index].coefficients
+    }
+
+    /// Bypasses all EQ bands AND headphone correction profiles during Protected Output (Bit-Perfect Exclusive / DoP)
+    /// without mutating the user's saved `isEnabled` or `headphoneProfile` settings.
+    public func setProtectedOutputBypass(_ bypassed: Bool) {
+        os_unfair_lock_lock(&configLock)
+        if _isProtectedBypassed == bypassed {
+            os_unfair_lock_unlock(&configLock)
+            return
+        }
+        _isProtectedBypassed = bypassed
+        rebuildAndPublishLocked()
+        os_unfair_lock_unlock(&configLock)
     }
 
     public var isEnabled: Bool {
@@ -1237,11 +1252,12 @@ public final class EqualizerDSP: @unchecked Sendable {
         var combinedPreampDb = 0.0
         var hasActiveProcessing = false
 
-        // Always keep stable slots 0..<10 for the 10 graphic bands (identity at 0 dB or when disabled)
+        // Always keep stable slots 0..<10 for the 10 graphic bands (identity at 0 dB or when disabled/protected-bypassed)
         // so crossing 0 dB on any band never shifts neighboring biquad delay lines.
+        let effectivelyEnabled = _isEnabled && !_isProtectedBypassed
         for i in 0..<Self.graphicBandCount {
-            let gain = (_isEnabled && i < _graphicGainsDb.count) ? _graphicGainsDb[i] : 0.0
-            if _isEnabled && abs(gain) > 1e-4 {
+            let gain = (effectivelyEnabled && i < _graphicGainsDb.count) ? _graphicGainsDb[i] : 0.0
+            if effectivelyEnabled && abs(gain) > 1e-4 {
                 let coeffs = BiquadCoefficients.design(
                     type: .peaking,
                     frequencyHz: EQPreset.graphicFrequenciesHz[i],
@@ -1258,7 +1274,7 @@ public final class EqualizerDSP: @unchecked Sendable {
             }
         }
 
-        if _isEnabled {
+        if effectivelyEnabled {
             combinedPreampDb += _preampDb
             if abs(_preampDb) > 1e-4 {
                 hasActiveProcessing = true
@@ -1284,7 +1300,7 @@ public final class EqualizerDSP: @unchecked Sendable {
             }
         }
 
-        if let profile = _headphoneProfile {
+        if !_isProtectedBypassed, let profile = _headphoneProfile {
             combinedPreampDb += profile.preampDb
             if abs(profile.preampDb) > 1e-4 {
                 hasActiveProcessing = true

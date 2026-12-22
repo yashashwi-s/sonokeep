@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import XCTest
+@testable import SonoKeepAudio
 @testable import SonoKeepCore
 @testable import SonoKeepUI
 
@@ -1607,13 +1608,23 @@ final class StudioWorkspaceTests: XCTestCase {
         let isolatedDefaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         defer { isolatedDefaults.removePersistentDomain(forName: suiteName) }
         isolatedDefaults.set("LEGC-CONT-ROL1", forKey: MacRemoteControlCoordinator.tokenDefaultsKey)
-        let upgradedCoord = MacRemoteControlCoordinator(userDefaults: isolatedDefaults)
+        var remoteTokenKC: [String: String] = [:]
+        let remoteTokenStore = AppState.CredentialStoreBridge(
+            load: { remoteTokenKC[$0] },
+            save: { remoteTokenKC[$0] = $1 },
+            delete: { remoteTokenKC.removeValue(forKey: $0) }
+        )
+        let upgradedCoord = MacRemoteControlCoordinator(userDefaults: isolatedDefaults, credentialStore: remoteTokenStore)
+        upgradedCoord.loadTokensIfNeeded()
+        XCTAssertNil(isolatedDefaults.string(forKey: MacRemoteControlCoordinator.tokenDefaultsKey), "The plaintext copy must be removed once the Keychain has the token")
+        XCTAssertEqual(remoteTokenKC[MacRemoteControlCoordinator.tokenDefaultsKey], upgradedCoord.activeToken)
         XCTAssertNotEqual(upgradedCoord.activeToken, "LEGC-CONT-ROL1", "Upgrading from legacy single-token mode must rotate control token to revoke old display URLs")
         XCTAssertFalse(upgradedCoord.activeDisplayToken.isEmpty)
         XCTAssertNotEqual(upgradedCoord.activeDisplayToken, upgradedCoord.activeToken)
         XCTAssertNotEqual(upgradedCoord.activeDisplayToken, "LEGC-CONT-ROL1")
         // Second launch with both tokens persisted must preserve both without re-rotating.
-        let relaunchedCoord = MacRemoteControlCoordinator(userDefaults: isolatedDefaults)
+        let relaunchedCoord = MacRemoteControlCoordinator(userDefaults: isolatedDefaults, credentialStore: remoteTokenStore)
+        relaunchedCoord.loadTokensIfNeeded()
         XCTAssertEqual(relaunchedCoord.activeToken, upgradedCoord.activeToken)
         XCTAssertEqual(relaunchedCoord.activeDisplayToken, upgradedCoord.activeDisplayToken)
 
@@ -1743,6 +1754,89 @@ final class StudioWorkspaceTests: XCTestCase {
         let stretched = controller.windowWillResize(panel, to: NSSize(width: 600, height: 700))
         XCTAssertEqual(stretched.width, minFrame.width, accuracy: 0.5)
         XCTAssertEqual(stretched.height, minFrame.height, accuracy: 0.5)
+
+        await state.database.close()
+    }
+
+    @MainActor
+    func testRatingCellDeselectionClearsHollowStarsAndProtectedOutputBypassesHeadphoneAndCrossfeed() async throws {
+        // 1. StarRatingCellView must clear hollow stars immediately on deselection & never leave ghost stars
+        let rowView = NSTableRowView(frame: NSRect(x: 0, y: 0, width: 400, height: 24))
+        let cell = StarRatingCellView(frame: NSRect(x: 0, y: 0, width: 90, height: 24))
+        rowView.addSubview(cell)
+        rowView.isSelected = true
+        cell.configure(rating: 0, isOffline: false, palette: SKTokens.palette(for: .braunGraphite))
+        XCTAssertTrue(cell.starButtons.allSatisfy { !$0.isHidden }, "Single selected unrated row shows hollow star affordance")
+
+        // Simulate deselecting under a Studio skin where interiorBackgroundStyle stays .normal
+        rowView.isSelected = false
+        cell.refreshSelectionAppearance()
+        XCTAssertTrue(cell.starButtons.allSatisfy { $0.isHidden }, "Deselected unrated row must immediately hide all hollow stars")
+
+        // Verify empty stars stay attached to stackView so hover-to-rate hit testing works on unselected rows
+        if let stack = cell.starButtons.first?.superview as? NSStackView {
+            XCTAssertFalse(stack.detachesHiddenViews, "StarRatingCellView stackView must not detach hidden star buttons")
+        }
+
+        // 2. Protected Output bypass must silence EqualizerDSP (including HeadphoneProfile) and CrossfeedDSP
+        let eq = EqualizerDSP(sampleRate: 48_000)
+        eq.isEnabled = true
+        eq.preampDb = 3.0
+        eq.headphoneProfile = HeadphoneProfile.builtIns.first
+        XCTAssertTrue(eq.isEffectivelyActive)
+        eq.setProtectedOutputBypass(true)
+        XCTAssertFalse(eq.isEffectivelyActive, "Protected Output bypass must disable EQ and Headphone Profile processing")
+        eq.setProtectedOutputBypass(false)
+        XCTAssertTrue(eq.isEffectivelyActive, "Clearing Protected Output bypass must restore saved EQ and Headphone Profile")
+
+        let cf = CrossfeedDSP(preset: .default, sampleRate: 48_000)
+        XCTAssertTrue(cf.isActive)
+        cf.setProtectedOutputBypass(true)
+        XCTAssertFalse(cf.isActive, "Protected Output bypass must silence BS2B Crossfeed")
+        cf.setProtectedOutputBypass(false)
+        XCTAssertTrue(cf.isActive)
+
+        // 3. Unrelated preference saves must not overwrite active Auto-EQ / custom EQ state
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("sk-dsp-audit-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+        let state = AppState(appDataDirectory: tmpDir, inMemory: true)
+        await state.applyPreferencesToEngines()
+        state.setEqualizerMasterEnabled(true)
+        let customPreset = EQPreset(
+            id: "custom-audit-test",
+            name: "Audit Warmth",
+            preampDb: -1.5,
+            graphicGainsDb: [3, 2, 1, 0, 0, 0, 0, 0, 1, 2],
+            parametricBands: [],
+            isBuiltIn: false
+        )
+        state.saveEQPreset(customPreset)
+        XCTAssertTrue(state.playbackEngine.equalizer.isEnabled)
+        XCTAssertEqual(state.playbackEngine.equalizer.graphicGainsDb.first, 3.0)
+
+        // Change unrelated preference (Crossfeed) and re-run applyPreferencesToEngines()
+        state.preferences.crossfeedPreset = .cmoy
+        await state.applyPreferencesToEngines()
+        XCTAssertTrue(state.playbackEngine.equalizer.isEnabled, "Unrelated Crossfeed change must not turn off EQ")
+        XCTAssertEqual(state.playbackEngine.equalizer.graphicGainsDb.first, 3.0, "Unrelated Crossfeed change must not overwrite custom EQ gains")
+
+        // 4. 48k-family DSD rate labels must report DSD64 / DSD128 rather than DSD69 / DSD139
+        var dsdTrack = Track(
+            id: UUID(),
+            filePath: "/tmp/test-48k.dsf",
+            format: .dsf,
+            sampleRate: 3_072_000,
+            bitDepth: 1,
+            channels: 2,
+            isLossless: true,
+            title: "48k DSD"
+        )
+        let dsdPath = SignalPathBuilder.build(context: SignalPathContext(track: dsdTrack, outputSampleRate: 176_400))
+        XCTAssertTrue(dsdPath.sourceSummary.hasPrefix("DSD64 "), "Expected DSD64 for 3.072 MHz 48k-family DSD, got \(dsdPath.sourceSummary)")
+        dsdTrack.sampleRate = 6_144_000
+        let dsd128Path = SignalPathBuilder.build(context: SignalPathContext(track: dsdTrack, outputSampleRate: 176_400))
+        XCTAssertTrue(dsd128Path.sourceSummary.hasPrefix("DSD128 "), "Expected DSD128 for 6.144 MHz 48k-family DSD, got \(dsd128Path.sourceSummary)")
 
         await state.database.close()
     }

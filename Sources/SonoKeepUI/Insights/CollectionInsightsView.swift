@@ -29,6 +29,8 @@ public struct FormatInsightBucket: Identifiable, Hashable, Sendable {
 }
 
 public enum ResolutionBucketKind: String, CaseIterable, Identifiable, Sendable, Hashable {
+    /// MP3, AAC and similar files have no bit depth, so they are not counted as CD quality.
+    case lossy = "Lossy"
     case cd16_44 = "16/44.1"
     case std16_48 = "16/48"
     case hiRes24_48 = "24/48"
@@ -41,11 +43,12 @@ public enum ResolutionBucketKind: String, CaseIterable, Identifiable, Sendable, 
     public var isHiResBucket: Bool {
         switch self {
         case .hiRes24_48, .hiRes24_96, .hiRes24_192Plus: return true
-        case .cd16_44, .std16_48: return false
+        case .lossy, .cd16_44, .std16_48: return false
         }
     }
 
     public static func classify(track: Track) -> ResolutionBucketKind {
+        guard track.isLosslessSource else { return .lossy }
         if track.format.isDSD || track.sampleRate >= 176_400 {
             return .hiRes24_192Plus
         }
@@ -96,10 +99,11 @@ public struct DynamicRangeInsightBucket: Identifiable, Hashable, Sendable {
 }
 
 public enum IntegritySegmentKind: String, CaseIterable, Identifiable, Sendable, Hashable {
-    case verifiedHiRes = "Verified Hi-Res"
+    case verifiedHiRes = "Hi-Res"
     case verifiedLossless = "Lossless"
     case lossy = "Lossy"
     case suspect = "Suspect"
+    case inconclusive = "No Clear Result"
     case unscanned = "Unscanned"
 
     public var id: String { rawValue }
@@ -138,6 +142,10 @@ public struct CollectionInsightsSnapshot: Sendable, Equatable {
     public let measuredDRTrackCount: Int
     public let integritySegments: [IntegrityInsightSegment]
     public let suspectFileCount: Int
+    /// Files that have been through the spectral check.
+    public var checkedFileCount: Int {
+        integritySegments.filter { $0.kind != .unscanned }.reduce(0) { $0 + $1.trackCount }
+    }
     public let storageBuckets: [FormatInsightBucket]
     public let totalLibraryBytes: Int64
     public let volumeFreeBytes: Int64?
@@ -212,7 +220,9 @@ public enum CollectionInsightsAggregator {
             case .upsampled44to48, .fakeHiRes, .fakeLossless:
                 integrityCounts[.suspect, default: 0] += 1
                 suspectCount += 1
-            case .unscanned, .inconclusive:
+            case .inconclusive:
+                integrityCounts[.inconclusive, default: 0] += 1
+            case .unscanned:
                 integrityCounts[.unscanned, default: 0] += 1
             }
 
@@ -325,25 +335,29 @@ public enum CollectionInsightsAggregator {
 
     public static func focusFilter(forResolution kind: ResolutionBucketKind) -> (title: String, filter: FocusFilterState) {
         var filter = FocusFilterState()
-        if kind.isHiResBucket {
-            filter.onlyHiRes = true
+        if kind == .lossy {
+            filter.formats = Set(AudioFormat.allCases.filter { !$0.isLossless })
+        } else {
             filter.onlyLossless = true
+            filter.onlyHiRes = kind.isHiResBucket
         }
         return ("Resolution: \(kind.displayLabel)", filter)
     }
 
     public static func searchQuery(forResolution kind: ResolutionBucketKind) -> String {
         switch kind {
+        case .lossy:
+            return "format:lossy"
         case .cd16_44:
-            return "samplerate:<48000 bitdepth:<=16"
+            return "is:lossless samplerate:<48000 bitdepth:<=16"
         case .std16_48:
-            return "samplerate:48000..88199 bitdepth:<=16"
+            return "is:lossless samplerate:48000..88199 bitdepth:<=16"
         case .hiRes24_48:
-            return "bitdepth:>=24 samplerate:<88200"
+            return "is:lossless bitdepth:>=24 samplerate:<88200"
         case .hiRes24_96:
-            return "samplerate:88200..176399"
+            return "is:lossless samplerate:88200..176399"
         case .hiRes24_192Plus:
-            return "samplerate:>=176400"
+            return "is:lossless samplerate:>=176400"
         }
     }
 
@@ -387,10 +401,22 @@ public enum CollectionInsightsAggregator {
             filter.formats = [.mp3, .aac, .ogg, .opus, .wma]
         case .suspect:
             filter.onlyLossless = true
-        case .unscanned:
+        case .inconclusive, .unscanned:
             break
         }
         return ("Integrity: \(kind.displayLabel)", filter)
+    }
+
+    /// Finds exactly the files counted in one segment. A focus filter only knows the file type, not the scan result.
+    public static func searchQuery(forIntegrity kind: IntegritySegmentKind) -> String {
+        switch kind {
+        case .verifiedHiRes: return "integrity:verifiedhires"
+        case .verifiedLossless: return "integrity:verifiedlossless"
+        case .lossy: return "integrity:lossy -integrity:suspect"
+        case .suspect: return "integrity:suspect"
+        case .inconclusive: return "integrity:inconclusive"
+        case .unscanned: return "integrity:unscanned"
+        }
     }
 
     public static func focusFilter(forStorageFormat format: AudioFormat) -> (title: String, filter: FocusFilterState) {
@@ -444,7 +470,7 @@ struct SKBarChartAXDescriptor: AXChartDescriptorRepresentable {
             if suffix == " GB" {
                 return String(format: "%.1f%@", value, suffix)
             }
-            return "\(Int(value.rounded()))\(suffix)"
+            return "\(Int(clamped: value.rounded()))\(suffix)"
         }
         let series = AXDataSeriesDescriptor(
             name: title,
@@ -636,6 +662,12 @@ public struct CollectionInsightsView: View {
         }
         .onChange(of: appState.allTracks.count) { _, _ in
             triggerRecompute()
+        }
+        .onChange(of: appState.isScanning) { _, isScanning in
+            if !isScanning { triggerRecompute() }
+        }
+        .onChange(of: appState.isMeasuringMasteringAtlas) { _, isMeasuring in
+            if !isMeasuring { triggerRecompute() }
         }
     }
 
@@ -856,7 +888,9 @@ public struct CollectionInsightsView: View {
         let nonZeroItems = items.filter { $0.trackCount > 0 }
         return insightCard(
             title: "Dynamic Range",
-            subtitle: "\(snapshot.measuredDRTrackCount) \(snapshot.measuredDRTrackCount == 1 ? "track" : "tracks") measured",
+            subtitle: snapshot.measuredDRTrackCount == 0
+                ? "Not measured yet"
+                : "\(snapshot.measuredDRTrackCount) \(snapshot.measuredDRTrackCount == 1 ? "track" : "tracks") measured",
             trailing: {
                 if !nonZeroItems.isEmpty {
                     Menu("Filter") {
@@ -873,69 +907,107 @@ public struct CollectionInsightsView: View {
                 }
             }
         ) {
-            Chart(Array(items.enumerated()), id: \.element.id) { index, bucket in
-                BarMark(
-                    x: .value("DR Bucket", bucket.kind.displayLabel),
-                    y: .value("Tracks", bucket.trackCount),
-                    width: .fixed(28)
-                )
-                .foregroundStyle(
-                    bucket.kind.isCaution
-                        ? SKTokens.cautionColor
-                        : (bucket.kind == .drHigh ? palette.chartStep(0) : palette.chartStep(min(4, index + 1)))
-                )
-                .cornerRadius(SKTokens.artworkRadius)
-                .annotation(position: .top, alignment: .center, spacing: 4) {
-                    if bucket.trackCount > 0 {
-                        HStack(spacing: 2) {
-                            if bucket.kind.isCaution {
-                                Image(systemName: "exclamationmark.triangle")
-                                    .font(.caption2)
+            if snapshot.measuredDRTrackCount == 0 {
+                dynamicRangeEmptyState
+            } else {
+                Chart(Array(items.enumerated()), id: \.element.id) { index, bucket in
+                    BarMark(
+                        x: .value("DR Bucket", bucket.kind.displayLabel),
+                        y: .value("Tracks", bucket.trackCount),
+                        width: .fixed(28)
+                    )
+                    .foregroundStyle(
+                        bucket.kind.isCaution
+                            ? SKTokens.cautionColor
+                            : (bucket.kind == .drHigh ? palette.chartStep(0) : palette.chartStep(min(4, index + 1)))
+                    )
+                    .cornerRadius(SKTokens.artworkRadius)
+                    .annotation(position: .top, alignment: .center, spacing: 4) {
+                        if bucket.trackCount > 0 {
+                            HStack(spacing: 2) {
+                                if bucket.kind.isCaution {
+                                    Image(systemName: "exclamationmark.triangle")
+                                        .font(.caption2)
+                                }
+                                Text("\(bucket.trackCount)")
                             }
-                            Text("\(bucket.trackCount)")
+                            .font(SKTokens.monoCaption(textSize))
+                            .foregroundStyle(bucket.kind.isCaution ? palette.cautionTextColor : palette.secondaryInk)
+                            .monospacedDigit()
                         }
-                        .font(SKTokens.monoCaption(textSize))
-                        .foregroundStyle(bucket.kind.isCaution ? palette.cautionTextColor : palette.secondaryInk)
-                        .monospacedDigit()
                     }
                 }
-            }
-            .chartYAxis(.hidden)
-            .chartXAxis {
-                AxisMarks { _ in
-                    AxisValueLabel()
-                        .font(SKTokens.monoCaption(textSize))
-                        .foregroundStyle(palette.ink)
+                .chartYAxis(.hidden)
+                .chartXAxis {
+                    AxisMarks { _ in
+                        AxisValueLabel()
+                            .font(SKTokens.monoCaption(textSize))
+                            .foregroundStyle(palette.ink)
+                    }
                 }
-            }
-            .chartOverlay { proxy in
-                GeometryReader { geo in
-                    Rectangle()
-                        .fill(Color.clear)
-                        .contentShape(Rectangle())
-                        .onTapGesture { location in
-                            guard let plotFrame = proxy.plotFrame else { return }
-                            let origin = geo[plotFrame].origin
-                            let xPos = location.x - origin.x
-                            if let label: String = proxy.value(atX: xPos),
-                               let kind = DynamicRangeBucketKind(rawValue: label) {
-                                openDynamicRangeDrillDown(kind)
+                .chartOverlay { proxy in
+                    GeometryReader { geo in
+                        Rectangle()
+                            .fill(Color.clear)
+                            .contentShape(Rectangle())
+                            .onTapGesture { location in
+                                guard let plotFrame = proxy.plotFrame else { return }
+                                let origin = geo[plotFrame].origin
+                                let xPos = location.x - origin.x
+                                if let label: String = proxy.value(atX: xPos),
+                                   let kind = DynamicRangeBucketKind(rawValue: label) {
+                                    openDynamicRangeDrillDown(kind)
+                                }
                             }
-                        }
+                    }
                 }
-            }
-            .frame(height: 220)
-            .accessibilityChartDescriptor(
-                SKBarChartAXDescriptor(
-                    title: "Dynamic Range histogram",
-                    summary: "Dynamic range distribution across \(snapshot.measuredDRTrackCount) measured tracks.",
-                    categoryAxisTitle: "DR Bucket",
-                    valueAxisTitle: "Tracks",
-                    valueUnitSuffix: " tracks",
-                    points: items.map { ($0.kind.displayLabel, Double($0.trackCount)) }
+                .frame(height: 220)
+                .accessibilityChartDescriptor(
+                    SKBarChartAXDescriptor(
+                        title: "Dynamic Range histogram",
+                        summary: "Dynamic range distribution across \(snapshot.measuredDRTrackCount) measured tracks.",
+                        categoryAxisTitle: "DR Bucket",
+                        valueAxisTitle: "Tracks",
+                        valueUnitSuffix: " tracks",
+                        points: items.map { ($0.kind.displayLabel, Double($0.trackCount)) }
+                    )
                 )
-            )
+            }
         }
+    }
+
+    @ViewBuilder
+    private var dynamicRangeEmptyState: some View {
+        VStack(spacing: SKTokens.space8) {
+            Text("Dynamic range is the gap between the loudest and the average parts of a recording. Low numbers mean heavily compressed music.")
+                .font(SKTokens.captionFont(textSize))
+                .foregroundStyle(palette.secondaryInk)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 320)
+            if appState.isMeasuringMasteringAtlas {
+                HStack(spacing: SKTokens.space8) {
+                    ProgressView().controlSize(.small)
+                    if let progress = appState.masteringAtlasMeasureProgress {
+                        Text("\(progress.completed) of \(progress.total)")
+                            .font(SKTokens.monoCaption(textSize))
+                            .foregroundStyle(palette.secondaryInk)
+                            .monospacedDigit()
+                    }
+                    Button("Cancel") { appState.cancelMasteringAtlasMeasurement() }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                }
+            } else {
+                Button("Measure \(snapshot.totalTrackCount) \(snapshot.totalTrackCount == 1 ? "Track" : "Tracks")") {
+                    appState.measureMissingMasteringAtlasTracks()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .help("Reads each file to find its dynamic range. Your files and playback volume stay the same.")
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 220)
     }
 
     // MARK: - Card 4: Spectral Integrity (100% stacked horizontal bar + Review N suspect files)
@@ -944,12 +1016,13 @@ public struct CollectionInsightsView: View {
         let segments = snapshot.integritySegments
         let suspectCount = snapshot.suspectFileCount
         let suspectNoun = suspectCount == 1 ? "suspect file" : "suspect files"
+        let checkedCount = snapshot.checkedFileCount
         return insightCard(
             title: "Spectral Integrity",
             subtitle: suspectCount > 0
                 ? "\(suspectCount) \(suspectNoun) detected"
-                : "0 suspect files",
-            subtitleIcon: suspectCount > 0 ? "exclamationmark.triangle" : "checkmark",
+                : (checkedCount > 0 ? "0 suspect files in \(checkedCount) checked" : "Not checked yet"),
+            subtitleIcon: suspectCount > 0 ? "exclamationmark.triangle" : (checkedCount > 0 ? "checkmark" : nil),
             subtitleIconColor: suspectCount > 0 ? palette.cautionTextColor : palette.tertiaryInk,
             trailing: {
                 if !segments.isEmpty {
@@ -1081,6 +1154,7 @@ public struct CollectionInsightsView: View {
         case .verifiedLossless: return palette.chartStep(1)
         case .lossy: return palette.chartStep(3)
         case .suspect: return SKTokens.cautionColor
+        case .inconclusive: return palette.chartStep(2)
         case .unscanned: return palette.chartStep(4)
         }
     }
@@ -1341,18 +1415,15 @@ public struct CollectionInsightsView: View {
     }
 
     private func openIntegrityDrillDown(_ kind: IntegritySegmentKind) {
-        switch kind {
-        case .suspect:
+        let query = CollectionInsightsAggregator.searchQuery(forIntegrity: kind)
+        if kind == .suspect {
             if let onReviewSuspectFiles {
                 onReviewSuspectFiles()
             } else {
-                openSearchFilter(title: "Suspect Files", query: "integrity:suspect")
+                openSearchFilter(title: "Suspect Files", query: query)
             }
-        case .unscanned:
-            openSearchFilter(title: "Integrity: Unscanned", query: "integrity:unscanned")
-        case .verifiedHiRes, .verifiedLossless, .lossy:
-            let target = CollectionInsightsAggregator.focusFilter(forIntegrity: kind)
-            dispatchFocusFilter(title: target.title, filter: target.filter)
+        } else {
+            openSearchFilter(title: "Integrity: \(kind.displayLabel)", query: query)
         }
     }
 

@@ -72,6 +72,7 @@ public struct ColumnBrowserView: View {
 
     @State private var cachedPaneItems: [[String]] = []
     @State private var cachedPaneArtwork: [[String: PaneArtworkRepresentative]] = []
+    @State private var cachedPaneFields: [BrowserPaneField] = []
     @State private var computeTask: Task<Void, Never>?
     @State private var actionTask: Task<Void, Never>?
 
@@ -273,7 +274,7 @@ public struct ColumnBrowserView: View {
         let selections = appState.columnBrowserSelections
         let extraSelections = appState.extraFacetSelections
         let dest = appState.destination
-        let sourceNames = Dictionary(uniqueKeysWithValues: appState.sources.map { ($0.id, $0.name) })
+        let sourceNames = Dictionary(appState.sources.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         let vTags = appState.virtualTags
         let tracksSnapshot = appState.allTracks
         let hasUpstreamSelections = selections.values.contains { !$0.isEmpty }
@@ -334,7 +335,8 @@ public struct ColumnBrowserView: View {
             return
         }
 
-        if tracksSnapshot.count <= 4_000 {
+        // Only a new set of panes may hold up the window. Other updates follow every rating, play and skip.
+        if tracksSnapshot.count <= 4_000, cachedPaneFields != currentPanes {
             let computed = Self.computeCascadingPanes(
                 tracks: tracksSnapshot,
                 keys: currentKeys,
@@ -347,6 +349,7 @@ public struct ColumnBrowserView: View {
             )
             cachedPaneItems = computed.items
             cachedPaneArtwork = computed.artwork
+            cachedPaneFields = currentPanes
             return
         }
 
@@ -361,10 +364,11 @@ public struct ColumnBrowserView: View {
                 sourceNames: sourceNames,
                 virtualTags: vTags
             )
-            guard !Task.isCancelled else { return }
             await MainActor.run {
+                guard !Task.isCancelled else { return }
                 cachedPaneItems = computed.items
                 cachedPaneArtwork = computed.artwork
+                cachedPaneFields = currentPanes
             }
         }
     }
@@ -1381,29 +1385,25 @@ private struct ColumnBrowserTypeToFilterModifier: ViewModifier {
     let onSelectAllFiltered: () -> Void
 
     func body(content: Content) -> some View {
-        if #available(macOS 14.0, *) {
-            content.onKeyPress(phases: .down) { press in
-                guard !isFilterFieldFocused else {
-                    return .ignored
-                }
-                if press.modifiers == .command, press.characters.lowercased() == "a" {
-                    onSelectAllFiltered()
-                    return .handled
-                }
-                guard press.modifiers.isEmpty || press.modifiers == .shift else {
-                    return .ignored
-                }
-                let chars = press.characters
-                guard chars.count == 1,
-                      let scalar = chars.unicodeScalars.first,
-                      CharacterSet.alphanumerics.contains(scalar) else {
-                    return .ignored
-                }
-                onCharacterTyped(chars)
+        content.onKeyPress(phases: .down) { press in
+            guard !isFilterFieldFocused else {
+                return .ignored
+            }
+            if press.modifiers == .command, press.characters.lowercased() == "a" {
+                onSelectAllFiltered()
                 return .handled
             }
-        } else {
-            content
+            guard press.modifiers.isEmpty || press.modifiers == .shift else {
+                return .ignored
+            }
+            let chars = press.characters
+            guard chars.count == 1,
+                  let scalar = chars.unicodeScalars.first,
+                  CharacterSet.alphanumerics.contains(scalar) else {
+                return .ignored
+            }
+            onCharacterTyped(chars)
+            return .handled
         }
     }
 }

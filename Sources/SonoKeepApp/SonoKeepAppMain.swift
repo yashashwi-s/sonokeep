@@ -132,7 +132,10 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
 
     func openOrFrontBrowserWindow() {
         NSApp.activateAppCompat()
-        if let win = NSApp.windows.first(where: { $0.canBecomeMain && isBrowserWindow($0) && $0.isVisible })
+        // A command from the second browser window must not bring the first one forward.
+        if isKeyWindowTrackedBrowser { return }
+        if let win = NSApp.mainWindow.flatMap({ isBrowserWindow($0) && $0.isVisible ? $0 : nil })
+            ?? NSApp.windows.first(where: { $0.canBecomeMain && isBrowserWindow($0) && $0.isVisible })
             ?? NSApp.windows.first(where: { $0.canBecomeMain && isBrowserWindow($0) }) {
             win.makeKeyAndOrderFront(nil)
             return
@@ -212,8 +215,7 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
             hotkeyRecordingObserver = nil
         }
         floatingMiniPlayerController?.close()
-        appState?.playbackEngine.stop()
-        appState?.playbackEngine.deviceManager.releaseAllHogModes()
+        appState?.playbackEngine.shutDownForTermination()
         appState?.folderWatcher.stopAll()
         appState?.networkRendererDiscovery.stopDiscovery()
         #if !MAC_APP_STORE
@@ -242,6 +244,7 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
     private func handleIncomingURLs(_ urls: [URL]) {
         guard let appState else { return }
         var skippedWMACount = 0
+        var audioURLs: [URL] = []
         for url in urls {
             if let scheme = url.scheme?.lowercased(), URLSchemeRouter.supportedSchemes.contains(scheme) {
                 Task { @MainActor in
@@ -267,16 +270,7 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
             if AudioFormat.isUnsupportedInMacAppStore(fileExtension: ext) {
                 skippedWMACount += 1
             } else if AudioFormat.isSupportedInCurrentBuild(fileExtension: ext) {
-                Task { @MainActor in
-                    await appState.ensureBootstrapped()
-                    if let existing = try? await appState.database.fetchTrack(filePath: url.path) {
-                        await appState.playTrack(existing)
-                    } else if let (track, _) = try? MetadataIO.readTrack(at: url, sourceID: nil) {
-                        try? await appState.database.upsertTrack(track)
-                        await appState.reloadTracksFromDatabase()
-                        await appState.playTrack(track)
-                    }
-                }
+                audioURLs.append(url)
             } else if ext == "cue" {
                 Task { @MainActor in
                     await appState.ensureBootstrapped()
@@ -301,6 +295,10 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
+        if !audioURLs.isEmpty {
+            let files = audioURLs
+            Task { @MainActor in await self.playOpenedFiles(files, appState: appState) }
+        }
         if skippedWMACount > 0 {
             let count = skippedWMACount
             Task { @MainActor in
@@ -312,6 +310,32 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
                     durationSeconds: 6.0
                 )
             }
+        }
+    }
+
+    /// Plays everything opened together as one queue, in the order Finder listed it.
+    private func playOpenedFiles(_ files: [URL], appState: AppState) async {
+        await appState.ensureBootstrapped()
+        var tracks: [Track] = []
+        var added: [Track] = []
+        for url in files {
+            if let existing = try? await appState.database.fetchTrack(filePath: url.path) {
+                tracks.append(existing)
+            } else if let track = await Task.detached(operation: {
+                try? MetadataIO.readTrack(at: url, sourceID: nil).track
+            }).value {
+                tracks.append(track)
+                added.append(track)
+            }
+        }
+        if !added.isEmpty {
+            try? await appState.database.upsertTracks(added)
+            await appState.reloadTracksFromDatabase()
+        }
+        if tracks.count == 1 {
+            await appState.playTrack(tracks[0])
+        } else if !tracks.isEmpty {
+            await appState.playTracks(tracks)
         }
     }
 
@@ -477,6 +501,15 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
             let handled = MainActor.assumeIsolated { () -> Bool in
                 guard let self, let appState = self.appState else { return false }
                 let keyWindow = NSApp.keyWindow
+                if !self.isRecordingHotkey,
+                   let textView = SKGlobalKeyMonitorPolicy.textViewForArrowKey(
+                       keyCode: event.keyCode,
+                       modifierFlags: event.modifierFlags,
+                       firstResponder: keyWindow?.firstResponder
+                   ) {
+                    textView.keyDown(with: event)
+                    return true
+                }
                 let isBlocked: Bool = {
                     if self.isRecordingHotkey { return true }
                     if NSApp.modalWindow != nil { return true }
@@ -533,11 +566,11 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
                     return true
                 case .volumeUp:
                     if appState.isMuted { appState.isMuted = false }
-                    appState.volume = min(1.0, max(0.0, appState.volume + 0.05))
+                    appState.setVolume(appState.volume + 0.05)
                     return true
                 case .volumeDown:
                     if appState.isMuted { appState.isMuted = false }
-                    appState.volume = min(1.0, max(0.0, appState.volume - 0.05))
+                    appState.setVolume(appState.volume - 0.05)
                     return true
                 case .setLoopPointA:
                     appState.setLoopPointA()
@@ -1140,7 +1173,7 @@ struct SonoKeepCommands: Commands {
             .disabled(inboxActions == nil && targetState.selectedTracks.isEmpty && targetState.currentTrack == nil)
 
             Button("Open Digital Booklet") {
-                _ = targetState.openBooklet()
+                targetState.openBooklet()
             }
             .keyboardShortcut("b", modifiers: [.command, .option])
             .disabled(!targetState.hasBookletForCurrentSelection)
@@ -1424,13 +1457,13 @@ struct SonoKeepCommands: Commands {
 
             Button("Volume Up") {
                 appState.isMuted = false
-                appState.volume = min(1.0, appState.volume + 0.05)
+                appState.setVolume(appState.volume + 0.05)
             }
             .commandShortcut(.volumeUp, appState: appState)
 
             Button("Volume Down") {
                 appState.isMuted = false
-                appState.volume = max(0.0, appState.volume - 0.05)
+                appState.setVolume(appState.volume - 0.05)
             }
             .commandShortcut(.volumeDown, appState: appState)
 

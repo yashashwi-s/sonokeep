@@ -27,7 +27,7 @@ struct MobileLookbookSample: Equatable {
         var parts: [String] = []
         let fmt = track.format.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
         if !fmt.isEmpty { parts.append(fmt) }
-        if track.bitDepth > 0 { parts.append("\(track.bitDepth)-bit") }
+        if let bitDepth = track.storedBitDepth { parts.append("\(bitDepth)-bit") }
         if track.sampleRate > 0 { parts.append(MobileDesignTokens.formatSampleRate(hz: track.sampleRate)) }
         if let dr = track.dynamicRangeDR, dr > 0 { parts.append("DR\(dr)") }
         return parts.isEmpty ? "Lossless Audio" : parts.joined(separator: " · ")

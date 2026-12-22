@@ -98,8 +98,8 @@ struct MobileSoundMap: View {
         .task {
             if let draft, slots.isEmpty {
                 slots = draft.orderedIDs.map(Optional.some)
-                pins = Dictionary(uniqueKeysWithValues: draft.pinnedIndices.filter { draft.orderedIDs.indices.contains($0) }
-                    .map { ($0, draft.orderedIDs[$0]) })
+                pins = Dictionary(draft.pinnedIndices.filter { draft.orderedIDs.indices.contains($0) }
+                    .map { ($0, draft.orderedIDs[$0]) }, uniquingKeysWith: { first, _ in first })
             }
             if map == nil { triggerLoad() }
         }

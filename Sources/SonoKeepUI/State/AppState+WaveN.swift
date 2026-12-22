@@ -47,6 +47,8 @@ public extension AppState {
         static let fineDigitalTrimByDeviceJSON = "sonokeep.waveN.fineDigitalTrimByDevice"
         static let travelVaultPolicyJSON = "sonokeep.waveN.travelVaultPolicy"
         static let earMatchPinsJSON = "sonokeep.waveN.earMatchNotchPins"
+        /// `[preamp before Tone Console, preamp Tone Console set]`
+        static let toneConsolePreampPair = "sonokeep.waveN.toneConsolePreampPair"
     }
 
     // MARK: - Bootstrap & Library Switch Lifecycle
@@ -120,7 +122,7 @@ public extension AppState {
         let expectedLedgerToken = vaultLedgerRefreshToken
         let todayKey = HearingDoseMath.dayKey(for: Date())
         let loadedDose = try? await db.fetchHearingDoseDaily(dayKey: todayKey)
-        let loadedLedger = (try? await db.fetchVaultLedgerEntries(limit: 500)) ?? []
+        let loadedLedger = (try? await db.fetchLatestVaultLedgerEntries()) ?? []
         guard !Task.isCancelled,
               waveNLibraryGeneration == expectedGen,
               ObjectIdentifier(database) == expectedDBID else { return }
@@ -308,7 +310,7 @@ public extension AppState {
                       self.isNeedleDropActive,
                       self.needleDropSessionID == expectedSessionID,
                       self.waveNLibraryGeneration == expectedGen else { return }
-                let nanos = UInt64((self.needleDropSecondsPerTrack * 1_000_000_000.0).rounded())
+                let nanos = UInt64(clamped: (self.needleDropSecondsPerTrack * 1_000_000_000.0).rounded())
                 do {
                     try await Task.sleep(nanoseconds: max(10_000_000, nanos))
                 } catch {
@@ -335,7 +337,7 @@ public extension AppState {
 
         showToast(
             "Needle Drop Active",
-            detail: "\(Int(clampedDuration.rounded()))s per track · starts at \(Int((clampedFraction * 100).rounded()))%"
+            detail: "\(Int(clamped: clampedDuration.rounded()))s per track · starts at \(Int((clampedFraction * 100).rounded()))%"
         )
     }
 
@@ -617,10 +619,9 @@ public extension AppState {
             return
         }
 
-        let startVolume = volume
-        let steps = max(4, Int((clampedDuration * 25.0).rounded()))
-        let stepNanos = UInt64((clampedDuration / Double(steps) * 1_000_000_000.0).rounded())
         let startGen = waveNLibraryGeneration
+        playbackEngine.startSmoothFadeOut(durationSeconds: clampedDuration)
+        let waitNanos = UInt64(clamped: (clampedDuration * 1_000_000_000.0).rounded())
 
         fadeOutStopTask = Task { @MainActor [weak self] in
             defer {
@@ -628,22 +629,13 @@ public extension AppState {
                     self.fadeOutStopTask = nil
                 }
             }
-            for step in 1...steps {
-                do {
-                    try await Task.sleep(nanoseconds: max(5_000_000, stepNanos))
-                } catch {
-                    return
-                }
-                guard !Task.isCancelled, let self, self.waveNLibraryGeneration == startGen else { return }
-                let t = Float(step) / Float(steps)
-                let ramped = startVolume * max(0.0, 1.0 - t)
-                self.playbackEngine.volume = ramped
+            do {
+                try await Task.sleep(nanoseconds: max(20_000_000, waitNanos))
+            } catch {
+                return
             }
             guard !Task.isCancelled, let self, self.waveNLibraryGeneration == startGen else { return }
             self.stopPlayback()
-            // Restore the user's pre-fade volume so the next Play starts cleanly at normal level
-            self.playbackEngine.volume = startVolume
-            self.volume = startVolume
         }
     }
 
@@ -652,7 +644,7 @@ public extension AppState {
         fadeOutStopTask?.cancel()
         fadeOutStopTask = nil
         if restoreVolume {
-            playbackEngine.volume = volume
+            playbackEngine.cancelSmoothFadeOut()
         }
     }
 
@@ -722,18 +714,35 @@ public extension AppState {
         var updated = nightContourSettings
         let linear = effectiveNightContourLinearVolume()
         let lufs = currentTrackEstimatedLUFS
-        if abs(updated.listeningVolumeLinear - linear) > 1e-4 || abs(updated.targetTrackLUFS - lufs) > 1e-2 {
+        let changed = abs(updated.listeningVolumeLinear - linear) > 1e-4 || abs(updated.targetTrackLUFS - lufs) > 1e-2
+        if changed {
             updated.listeningVolumeLinear = linear
             updated.targetTrackLUFS = lufs
-            nightContourSettings = updated
+            // Avoid publishing `nightContourSettings` on every volume slider pixel when Night Contour is OFF.
+            if updated.isEnabled {
+                nightContourSettings = updated
+            }
         }
-        if playbackEngine.nightContourSettings != nightContourSettings {
-            playbackEngine.nightContourSettings = nightContourSettings
+        if playbackEngine.nightContourSettings != updated {
+            playbackEngine.nightContourSettings = updated
         }
     }
 
+    /// Night Contour's inputs as they are right now. `nightContourSettings` keeps old volume and loudness values
+    /// while Night Contour is off, so level estimates must not read them from there.
+    internal var liveNightContourSettings: NightContourSettings {
+        if let primary = primaryState { return primary.liveNightContourSettings }
+        var live = nightContourSettings
+        live.listeningVolumeLinear = effectiveNightContourLinearVolume()
+        live.targetTrackLUFS = currentTrackEstimatedLUFS
+        return live
+    }
+
     private func effectiveNightContourLinearVolume() -> Double {
+        // DoP always leaves at full level; other protected output keeps the volume slider but skips the fine trim.
+        if playbackEngine.isDoPActive { return 1.0 }
         let volLinear = Double(AudioPlaybackEngine.perceptualVolumeToLinear(volume))
+        if playbackEngine.isProtectedOutputBypassingDSP { return max(0.001, min(1.0, volLinear)) }
         let trimLinear = pow(10.0, max(-24.0, min(0.0, fineDigitalTrimDb)) / 20.0)
         return max(0.001, min(1.0, volLinear * trimLinear))
     }
@@ -758,13 +767,12 @@ public extension AppState {
     internal func loadFineTrimForActiveOutputDeviceIfStored() {
         guard !isSecondaryWindow, let deviceUID = activeOutputDevice?.uid else { return }
         let map = loadFineTrimByDeviceMap()
-        if let stored = map[deviceUID] {
-            let clamped = max(-24.0, min(0.0, stored))
-            if abs(fineDigitalTrimDb - clamped) > 0.01 {
-                fineDigitalTrimDb = clamped
-                playbackEngine.fineDigitalTrimDb = clamped
-                syncNightContourInputsToEngine()
-            }
+        let stored = map[deviceUID] ?? 0.0
+        let clamped = max(-24.0, min(0.0, stored))
+        if abs(fineDigitalTrimDb - clamped) > 0.01 {
+            fineDigitalTrimDb = clamped
+            playbackEngine.fineDigitalTrimDb = clamped
+            syncNightContourInputsToEngine()
         }
     }
 
@@ -857,7 +865,7 @@ public extension AppState {
 
     private static func taggedToneConsoleBand(_ band: EQBand) -> EQBand {
         var tagged = band
-        switch (Int(band.frequencyHz.rounded()), band.filterType) {
+        switch (Int(clamped: band.frequencyHz.rounded()), band.filterType) {
         case (55, .lowShelf): tagged.id = toneConsoleSubBassBandID
         case (180, .peaking): tagged.id = toneConsoleWarmthBandID
         case (2_400, .peaking): tagged.id = toneConsoleVocalBandID
@@ -897,17 +905,66 @@ public extension AppState {
         let tonePreamp = ToneConsoleMapper.recommendedPreampDb(for: activeSettings)
         let preservedBands = playbackEngine.equalizer.parametricBands.filter { !Self.toneConsoleBandIDs.contains($0.id) }
         let mergedBands = preservedBands + toneBands
+        let basePreamp = preampBeforeToneConsole()
         let resolvedPreamp = preservedBands.isEmpty
             ? tonePreamp
-            : min(playbackEngine.equalizer.preampDb, tonePreamp)
+            : min(basePreamp, tonePreamp)
 
         playbackEngine.equalizer.parametricBands = mergedBands
         playbackEngine.equalizer.preampDb = resolvedPreamp
+        UserDefaults.standard.set([basePreamp, resolvedPreamp], forKey: WaveNDefaultsKey.toneConsolePreampPair)
         persistLiveEqualizerSettings(enableEQ: true)
+        if case .deviceDisabled(let deviceName) = activeAutoEQRoute.source {
+            showToast("Tone Console Saved", detail: "You won't hear it yet: a rule turns EQ off for \(deviceName).")
+            return
+        }
         showToast(
             "Tone Console Applied",
             detail: toneBands.isEmpty ? "Flat neutral response" : "\(toneBands.count) mastering bands · Preamp \(String(format: "%.1f dB", resolvedPreamp))"
         )
+    }
+
+    /// Sets the Tone Console sliders to zero and takes its bands and preamp back out of the EQ.
+    public func resetToneConsole() {
+        if let primary = primaryState {
+            primary.resetToneConsole()
+            return
+        }
+        guard !playbackEngine.protectedOutputDSPStatus.isBypassed, !isABXBlindSessionActive else { return }
+        updateToneConsoleSettings(.flat)
+        let bands = playbackEngine.equalizer.parametricBands
+        let remaining = bands.filter { !Self.toneConsoleBandIDs.contains($0.id) }
+        guard remaining.count != bands.count else { return }
+        let basePreamp = preampBeforeToneConsole()
+        playbackEngine.equalizer.parametricBands = remaining
+        playbackEngine.equalizer.preampDb = basePreamp
+        UserDefaults.standard.removeObject(forKey: WaveNDefaultsKey.toneConsolePreampPair)
+        persistLiveEqualizerSettings()
+    }
+
+    private func preampBeforeToneConsole() -> Double {
+        let equalizer = playbackEngine.equalizer
+        return Self.preampBeforeToneConsole(
+            currentPreampDb: equalizer.preampDb,
+            hasToneBands: equalizer.parametricBands.contains { Self.toneConsoleBandIDs.contains($0.id) },
+            hasOtherBands: equalizer.parametricBands.contains { !Self.toneConsoleBandIDs.contains($0.id) },
+            rememberedPair: UserDefaults.standard.array(forKey: WaveNDefaultsKey.toneConsolePreampPair) as? [Double]
+        )
+    }
+
+    /// The preamp to return to when Tone Console's bands change or go away.
+    /// If the preamp was moved by hand since the last Apply, the hand-set value stays.
+    nonisolated static func preampBeforeToneConsole(
+        currentPreampDb: Double,
+        hasToneBands: Bool,
+        hasOtherBands: Bool,
+        rememberedPair: [Double]?
+    ) -> Double {
+        guard hasToneBands else { return currentPreampDb }
+        if let pair = rememberedPair, pair.count == 2 {
+            return abs(pair[1] - currentPreampDb) < 0.05 ? pair[0] : currentPreampDb
+        }
+        return hasOtherBands ? currentPreampDb : 0.0
     }
 
     @discardableResult
@@ -935,6 +992,13 @@ public extension AppState {
             setEqualizerMasterEnabled(true)
         }
         saveEQPreset(preset)
+        if case .deviceDisabled(let deviceName) = activeAutoEQRoute.source {
+            showToast(
+                "Imported EqualizerAPO Profile",
+                detail: "\(preset.name) is saved, but a rule turns EQ off for \(deviceName)."
+            )
+            return parsed
+        }
         showToast(
             "Imported EqualizerAPO Profile",
             detail: "\(preset.name) (\(parsed.bands.count) bands · \(String(format: "%.1f dB", parsed.preampDb)))"
@@ -957,14 +1021,6 @@ public extension AppState {
         } catch {
             showToast("EqualizerAPO Import Failed", detail: error.localizedDescription, isError: true)
         }
-    }
-
-    public func exportCurrentEQAsEqualizerAPOCodecText() -> String {
-        EqualizerAPOCodec.export(
-            name: activeEQPreset.name,
-            preampDb: playbackEngine.equalizer.preampDb,
-            bands: playbackEngine.equalizer.parametricBands
-        )
     }
 
     public func previewEarMatchProbe() async {
@@ -1090,7 +1146,7 @@ public extension AppState {
             let now = Date()
             if let last = hearingDoseLastTickTime {
                 let delta = now.timeIntervalSince(last)
-                if delta > 0 && delta <= 5.0 {
+                if delta > 0 && delta <= 5.0 && !isMuted {
                     hearingDosePendingSeconds += delta
                 }
             }
@@ -1107,7 +1163,7 @@ public extension AppState {
         let slice = hearingDosePendingSeconds
         guard slice >= (force ? 0.5 : 10.0) else { return }
         hearingDosePendingSeconds = 0.0
-        let estimatedSPL = nightContourSettings.estimatedSPLdB
+        let estimatedSPL = liveNightContourSettings.estimatedSPLdB
         let db = database
         let expectedGen = waveNLibraryGeneration
         Task { @MainActor [weak self] in
@@ -1323,14 +1379,15 @@ public extension AppState {
 
     // MARK: - 12. Vault Integrity Ledger (Decode Integrity & SHA-256)
 
-    public func refreshVaultLedgerEntries(limit: Int = 500) async {
+    /// Loads the newest check of every track.
+    public func refreshVaultLedgerEntries() async {
         let expectedGen = waveNLibraryGeneration
         let db = database
         let expectedDBID = ObjectIdentifier(db)
         let expectedScanOp = vaultScanOperationID
         vaultLedgerRefreshToken &+= 1
         let expectedRefreshToken = vaultLedgerRefreshToken
-        let entries = (try? await db.fetchVaultLedgerEntries(limit: limit)) ?? []
+        let entries = (try? await db.fetchLatestVaultLedgerEntries()) ?? []
         guard !Task.isCancelled,
               waveNLibraryGeneration == expectedGen,
               ObjectIdentifier(database) == expectedDBID,
@@ -1339,18 +1396,27 @@ public extension AppState {
         self.vaultLedgerEntries = entries
     }
 
+    /// Checks up to `limit` tracks, starting with those never checked and then those checked longest ago.
+    /// With `acceptingCurrentFiles` the files as they are now become the new reference.
     @discardableResult
-    public func runVaultIntegrityScan(tracks targetTracks: [Track]? = nil, limit: Int = 200) async -> [VaultLedgerEntry] {
+    public func runVaultIntegrityScan(
+        tracks targetTracks: [Track]? = nil,
+        limit: Int = 200,
+        acceptingCurrentFiles: Bool = false
+    ) async -> [VaultLedgerEntry] {
         if let primary = primaryState {
-            return await primary.runVaultIntegrityScan(tracks: targetTracks, limit: limit)
+            return await primary.runVaultIntegrityScan(
+                tracks: targetTracks,
+                limit: limit,
+                acceptingCurrentFiles: acceptingCurrentFiles
+            )
         }
         vaultIntegrityScanTask?.cancel()
         vaultScanOperationID &+= 1
         vaultLedgerRefreshToken &+= 1
         let operationID = vaultScanOperationID
         let sourceTracks = targetTracks ?? (allTracks.isEmpty ? displayedTracks : allTracks)
-        let batch = Array(sourceTracks.prefix(max(1, limit)))
-        guard !batch.isEmpty else {
+        guard !sourceTracks.isEmpty else {
             isRunningVaultIntegrityScan = false
             vaultIntegrityScanProgress = nil
             vaultIntegrityScanTask = nil
@@ -1358,7 +1424,7 @@ public extension AppState {
         }
 
         isRunningVaultIntegrityScan = true
-        vaultIntegrityScanProgress = (0, batch.count)
+        vaultIntegrityScanProgress = (0, min(sourceTracks.count, max(1, limit)))
         let expectedGen = waveNLibraryGeneration
         let db = database
         let expectedDBID = ObjectIdentifier(db)
@@ -1374,6 +1440,10 @@ public extension AppState {
                     self.vaultIntegrityScanTask = nil
                 }
             }
+            let previousChecks = (try? await db.fetchLatestVaultLedgerEntries()) ?? []
+            let batch = await Task.detached(priority: .utility) {
+                Self.vaultScanBatch(from: sourceTracks, previousChecks: previousChecks, limit: limit)
+            }.value
             var recorded: [VaultLedgerEntry] = []
             recorded.reserveCapacity(batch.count)
 
@@ -1383,8 +1453,13 @@ public extension AppState {
                       self.waveNLibraryGeneration == expectedGen,
                       ObjectIdentifier(self.database) == expectedDBID,
                       self.vaultScanOperationID == operationID else { break }
+                var lastGood: VaultLedgerEntry?
+                if !acceptingCurrentFiles {
+                    lastGood = try? await db.fetchLastGoodVaultLedgerEntry(trackID: track.id)
+                }
+                let reference = lastGood
                 let entry = await Task.detached(priority: .utility) {
-                    Self.verifyTrackForVaultLedger(track)
+                    Self.verifyTrackForVaultLedger(track, lastGood: reference)
                 }.value
                 if Task.isCancelled { break }
                 guard self.waveNLibraryGeneration == expectedGen,
@@ -1405,7 +1480,7 @@ public extension AppState {
                self.waveNLibraryGeneration == expectedGen,
                ObjectIdentifier(self.database) == expectedDBID,
                self.vaultScanOperationID == operationID {
-                let refreshed = (try? await db.fetchVaultLedgerEntries(limit: 500)) ?? recorded
+                let refreshed = (try? await db.fetchLatestVaultLedgerEntries()) ?? recorded
                 if !Task.isCancelled,
                    self.waveNLibraryGeneration == expectedGen,
                    ObjectIdentifier(self.database) == expectedDBID,
@@ -1429,7 +1504,58 @@ public extension AppState {
         }
     }
 
-    private nonisolated static func verifyTrackForVaultLedger(_ track: Track) -> VaultLedgerEntry {
+    /// The tracks to check next: never checked first, then the ones checked longest ago.
+    nonisolated static func vaultScanBatch(
+        from tracks: [Track],
+        previousChecks: [VaultLedgerEntry],
+        limit: Int
+    ) -> [Track] {
+        var lastChecked: [UUID: Date] = [:]
+        for entry in previousChecks {
+            lastChecked[entry.trackID] = max(entry.verifiedAt, lastChecked[entry.trackID] ?? .distantPast)
+        }
+        let checkedAt: [Date] = tracks.map { lastChecked[$0.id] ?? .distantPast }
+        let order: [Int] = tracks.indices.sorted { lhs, rhs in
+            if checkedAt[lhs] != checkedAt[rhs] { return checkedAt[lhs] < checkedAt[rhs] }
+            return lhs < rhs
+        }
+        return order.prefix(max(1, limit)).map { tracks[$0] }
+    }
+
+    /// Compares a file that decodes cleanly with the last good check of the same track.
+    /// Editing tags or artwork changes the file but not its audio, so the decoded audio decides.
+    nonisolated static func compareWithLastGoodCheck(
+        filePath: String,
+        fileSHA256: String?,
+        decodedPCMSHA256: String?,
+        lastGood: VaultLedgerEntry?
+    ) -> (status: VaultVerificationStatus, detail: String)? {
+        guard let lastGood, let oldFile = lastGood.sha256Hex, let newFile = fileSHA256 else { return nil }
+        let date = lastGood.verifiedAt.formatted(date: .abbreviated, time: .omitted)
+        if oldFile == newFile {
+            return (.verified, "Decodes OK. The file is the same as on \(date).")
+        }
+        // A different file at a new location is a first check, not a change.
+        guard lastGood.filePath == filePath else { return nil }
+        guard let oldAudio = lastGood.decodedPCMSHA256, let newAudio = decodedPCMSHA256 else {
+            return (.mismatch, "\(vaultChangeDetailPrefix)\(date). The audio could not be compared.")
+        }
+        return oldAudio == newAudio
+            ? (.verified, "Decodes OK. Tags or artwork have changed since \(date), the audio has not.")
+            : (.mismatch, "\(vaultChangeDetailPrefix)\(date). The audio is different.")
+    }
+
+    private nonisolated static let vaultChangeDetailPrefix = "Changed since "
+
+    /// True when the file itself is fine but is not the file that was checked before.
+    nonisolated static func isVaultChange(_ entry: VaultLedgerEntry) -> Bool {
+        entry.status == .mismatch && entry.detail?.hasPrefix(vaultChangeDetailPrefix) == true
+    }
+
+    private nonisolated static func verifyTrackForVaultLedger(
+        _ track: Track,
+        lastGood: VaultLedgerEntry?
+    ) -> VaultLedgerEntry {
         let url = URL(fileURLWithPath: track.filePath)
         guard FileManager.default.fileExists(atPath: url.path) else {
             return VaultLedgerEntry(
@@ -1446,28 +1572,23 @@ public extension AppState {
 
         let fileSHA256 = computeFileSHA256(url: url)
         let integrity = AudioIntegrityVerifier.verify(track: track)
-        let flacMD5Valid: Bool? = nil
         var detail = integrity.detail
-
-        if track.format == .flac {
-            if let headerMD5 = extractFLACStreamInfoMD5Hex(url: url) {
-                let isZeroSignature = headerMD5.allSatisfy { $0 == "0" }
-                if isZeroSignature {
-                    detail = "\(integrity.detail) · STREAMINFO MD5 unset"
-                } else if integrity.status == .verified {
-                    // Never claim flacMD5Valid = true without computing a raw integer-PCM MD5 match.
-                    detail = "Decode integrity verified · STREAMINFO MD5 present (unchecked)"
-                } else {
-                    detail = "FLAC decode verify failed · \(integrity.detail)"
-                }
-            }
-        }
 
         let decodedPCMSHA256 = computeDecodedPCMSHA256(track: track)
         let status: VaultVerificationStatus
         switch integrity.status {
         case .verified:
-            status = .verified
+            if let comparison = compareWithLastGoodCheck(
+                filePath: track.filePath,
+                fileSHA256: fileSHA256,
+                decodedPCMSHA256: decodedPCMSHA256,
+                lastGood: lastGood
+            ) {
+                status = comparison.status
+                detail = comparison.detail
+            } else {
+                status = .verified
+            }
         case .warning, .corrupt:
             status = .mismatch
         case .missing:
@@ -1478,7 +1599,6 @@ public extension AppState {
             trackID: track.id,
             filePath: track.filePath,
             verifiedAt: Date(),
-            flacMD5Valid: flacMD5Valid,
             sha256Hex: fileSHA256,
             decodedPCMSHA256: decodedPCMSHA256,
             status: status,
@@ -1490,32 +1610,14 @@ public extension AppState {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
         var hasher = SHA256()
-        while autoreleasepool(invoking: {
-            let chunk = (try? handle.read(upToCount: 65_536)) ?? nil
-            if let chunk, !chunk.isEmpty {
-                hasher.update(data: chunk)
-                return true
-            }
-            return false
-        }) {}
+        while true {
+            // A read error must not produce the checksum of half a file.
+            guard let chunk = try? handle.readChunk(upToCount: 262_144) else { return nil }
+            if chunk.isEmpty { break }
+            hasher.update(data: chunk)
+        }
         let digest = hasher.finalize()
         return digest.map { String(format: "%02x", $0) }.joined()
-    }
-
-    private nonisolated static func extractFLACStreamInfoMD5Hex(url: URL) -> String? {
-        guard let handle = try? FileHandle(forReadingFrom: url),
-              let header = try? handle.read(upToCount: 42),
-              header.count >= 42 else {
-            return nil
-        }
-        try? handle.close()
-        // "fLaC" magic + metadata block type 0 (STREAMINFO) + 34 bytes payload (bytes 26..<42 = 16-byte MD5)
-        guard header[0] == 0x66, header[1] == 0x4C, header[2] == 0x61, header[3] == 0x43 else {
-            return nil
-        }
-        let blockType = header[4] & 0x7F
-        guard blockType == 0 else { return nil }
-        return header[26..<42].map { String(format: "%02x", $0) }.joined()
     }
 
     private nonisolated static func computeDecodedPCMSHA256(track: Track) -> String? {
@@ -1767,7 +1869,9 @@ public extension AppState {
             return primary.makeStudioLinkMeterPayload(controlAck: controlAck)
         }
         noteStudioLinkMeterActivity()
-        let telemetry = playbackEngine.telemetryTap.distributor.latestSnapshot
+        let telemetry = isBlindTestRunning
+            ? AudioTelemetryFrame.unavailable(reason: "Hidden during a blind test")
+            : playbackEngine.telemetryTap.distributor.latestSnapshot
         let track = currentTrack
         let liveDevices = playbackEngine.deviceManager.enumerateOutputDevices()
         let devices = liveDevices.isEmpty ? outputDevices : liveDevices
@@ -1799,7 +1903,7 @@ public extension AppState {
             correlation: telemetry.isAvailable ? Double(telemetry.phaseCorrelation) : 1.0,
             clippedSampleCount: Int(min(UInt64(Int.max), clippingMetrics.clippedSampleCount)),
             sampleRateHz: activeRate,
-            bitDepth: track?.bitDepth ?? 16,
+            bitDepth: track?.storedBitDepth ?? 0,
             outputDeviceName: resolvedActiveDevice?.name ?? "System Output",
             isBitPerfect: signalPath.badge == .bitPerfect,
             trackTitle: track?.displayTitle ?? "",
@@ -1859,7 +1963,7 @@ public extension AppState {
                 )
             }
             isMuted = false
-            volume = Float(max(0.0, min(1.0, vol)))
+            setVolume(Float(max(0.0, min(1.0, vol))))
         case .selectOutputDevice:
             guard let requestedUID = command.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
                   !requestedUID.isEmpty else {

@@ -17,7 +17,7 @@ public enum SpectrogramOverlayKind: String, Sendable, Hashable, CaseIterable {
 }
 
 public struct SpectrogramOverlayLine: Identifiable, Sendable, Hashable {
-    public var id: String { "\(kind.rawValue)-\(Int(frequencyHz.rounded()))" }
+    public var id: String { "\(kind.rawValue)-\(Int(clamped: frequencyHz.rounded()))" }
     public let kind: SpectrogramOverlayKind
     public let frequencyHz: Double
     public let leftLabel: String
@@ -175,11 +175,11 @@ public enum SpectrogramOverlayBuilder {
 
     public static func formatKHz(_ hz: Double) -> String {
         if hz < 1000.0 {
-            return "\(Int(hz.rounded())) Hz"
+            return "\(Int(clamped: hz.rounded())) Hz"
         }
         let khz = hz / 1000.0
         if abs(khz - khz.rounded()) < 0.04 {
-            return "\(Int(khz.rounded()))k"
+            return "\(Int(clamped: khz.rounded()))k"
         }
         if abs((khz * 100.0).rounded() - (khz * 10.0).rounded() * 10.0) >= 1.0 {
             return String(format: "%.2fk", khz)
@@ -191,6 +191,56 @@ public enum SpectrogramOverlayBuilder {
         if confidence >= 0.85 { return "high confidence" }
         if confidence >= 0.65 { return "moderate confidence" }
         return "low confidence"
+    }
+}
+
+/// Turns a horizontal position in the picture into track time and back.
+/// The picture is either the whole track, or a few excerpts of equal width side by side.
+public struct SpectrogramTimeMap: Sendable, Equatable {
+    /// Seconds from the start of the track, in order. Empty when the picture covers the whole track.
+    public let excerpts: [ClosedRange<Double>]
+    public let durationSeconds: Double
+
+    public init(excerpts: [ClosedRange<Double>], durationSeconds: Double) {
+        self.excerpts = excerpts
+        self.durationSeconds = max(1.0, durationSeconds)
+    }
+
+    public func seconds(atXFraction xFraction: Double) -> Double {
+        let x = max(0.0, min(1.0, xFraction))
+        guard !excerpts.isEmpty else { return x * durationSeconds }
+        let scaled = x * Double(excerpts.count)
+        let index = min(excerpts.count - 1, Int(scaled))
+        let range = excerpts[index]
+        return range.lowerBound + (scaled - Double(index)) * (range.upperBound - range.lowerBound)
+    }
+
+    /// `isInsideExcerpt` is false when the time falls between two excerpts. The position is then the join between them.
+    public func position(atSeconds seconds: Double) -> (xFraction: Double, isInsideExcerpt: Bool) {
+        guard !excerpts.isEmpty else {
+            return (max(0.0, min(1.0, seconds / durationSeconds)), true)
+        }
+        let count = Double(excerpts.count)
+        for (index, range) in excerpts.enumerated() {
+            if seconds < range.lowerBound { return (Double(index) / count, false) }
+            if seconds <= range.upperBound {
+                let length = max(1e-9, range.upperBound - range.lowerBound)
+                return ((Double(index) + (seconds - range.lowerBound) / length) / count, true)
+            }
+        }
+        return (1.0, false)
+    }
+
+    public var caption: String {
+        switch excerpts.count {
+        case 0:
+            return "The picture shows the whole track."
+        case 1:
+            let seconds = Int((excerpts[0].upperBound - excerpts[0].lowerBound).rounded())
+            return "The picture shows one \(seconds)-second excerpt, not the whole track. Point at it to see the time."
+        default:
+            return "The picture shows \(excerpts.count) short excerpts side by side, not the whole track. Point at it to see the time."
+        }
     }
 }
 
@@ -224,7 +274,9 @@ public struct SpectrogramSheetView: View {
     @State private var exportNotice: String?
     @State private var loadedWaveformPeaks: [Float] = []
     @State private var analysisTask: Task<Void, Never>?
+    @State private var seekTask: Task<Void, Never>?
     @State private var analysisGeneration: Int = 0
+    @State private var isDraggingPlayhead: Bool = false
 
     // Render at 2x Retina pixel density; plot margins match SpectralIntegrityAnalyzer proportions
     private let renderWidth: Int = 1760
@@ -257,7 +309,7 @@ public struct SpectrogramSheetView: View {
         if let raw = track.spectralVerdict, let parsed = SpectralVerdict(rawValue: raw) {
             return parsed
         }
-        return (track.isLossless || track.format.isLossless) ? .unscanned : .lossy
+        return track.isLosslessSource ? .unscanned : .lossy
     }
 
     private var effectiveCutoffHz: Double? {
@@ -287,6 +339,13 @@ public struct SpectrogramSheetView: View {
         max(1.0, track.effectiveDurationSeconds)
     }
 
+    private var timeMap: SpectrogramTimeMap {
+        SpectrogramTimeMap(
+            excerpts: analysisResult?.columnTimeRanges ?? [],
+            durationSeconds: activeDurationSeconds
+        )
+    }
+
     private var currentPlayheadFraction: Double {
         let seconds: Double
         if appState.playbackProgress.durationSeconds > 0,
@@ -306,6 +365,10 @@ public struct SpectrogramSheetView: View {
         VStack(alignment: .leading, spacing: SKTokens.space12) {
             headerBar
             spectrogramCanvasCard
+            Text(analysisResult == nil ? " " : timeMap.caption)
+                .font(SKTokens.captionFont(textSize))
+                .foregroundStyle(palette.secondaryInk)
+                .lineLimit(1)
             waveformScrubBar
             verdictSentenceRow
             MasteringDynamicsCardView(track: track)
@@ -325,7 +388,8 @@ public struct SpectrogramSheetView: View {
                 if initialResult.renderedOptions == desired {
                     analysisResult = initialResult
                 } else if !initialResult.cachedFramesDb.isEmpty {
-                    analysisResult = SpectralIntegrityAnalyzer.rerenderSpectrogram(from: initialResult, options: desired)
+                    analysisResult = initialResult
+                    rerenderOrAnalyze()
                 } else {
                     scheduleAnalysis()
                 }
@@ -348,6 +412,8 @@ public struct SpectrogramSheetView: View {
         .onDisappear {
             analysisTask?.cancel()
             analysisTask = nil
+            seekTask?.cancel()
+            seekTask = nil
         }
     }
 
@@ -401,7 +467,7 @@ public struct SpectrogramSheetView: View {
         let khz = Int(effectiveSampleRateHz) % 1000 == 0
             ? "\(Int(effectiveSampleRateHz) / 1000)"
             : String(format: "%.1f", effectiveSampleRateHz / 1000.0)
-        if track.isLossless || track.format.isLossless {
+        if track.isLosslessSource {
             return "\(track.format.displayName) \(track.bitDepth)/\(khz)"
         }
         if track.bitrateKbps > 0 {
@@ -461,13 +527,18 @@ public struct SpectrogramSheetView: View {
                 // Applicable reference overlays (crisp Retina SwiftUI labels, zero collision)
                 overlayLinesLayer(in: plotRect)
 
-                // Playhead line synced to playback
-                let playheadX = plotRect.minX + CGFloat(currentPlayheadFraction) * plotRect.width
-                Path { path in
-                    path.move(to: CGPoint(x: playheadX, y: plotRect.minY))
-                    path.addLine(to: CGPoint(x: playheadX, y: plotRect.maxY))
-                }
-                .stroke(canvasAccentColor, lineWidth: 1.5)
+                excerptDividersLayer(in: plotRect)
+
+                // Playhead line synced live to PlaybackProgressState (5 Hz updates without AppState redraws)
+                SpectrogramPlayheadLine(
+                    playbackProgress: appState.playbackProgress,
+                    isCurrentTrack: appState.currentTrack?.id == track.id,
+                    timeMap: timeMap,
+                    localPlayheadSeconds: localPlayheadSeconds,
+                    isDragging: isDraggingPlayhead,
+                    plotRect: plotRect,
+                    color: canvasAccentColor
+                )
 
                 // Hover crosshair
                 if let pt = hoverPoint, plotRect.contains(pt) {
@@ -513,7 +584,13 @@ public struct SpectrogramSheetView: View {
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in
-                        seekFromLocation(value.location, plotRect: plotRect)
+                        isDraggingPlayhead = true
+                        updateLocalPlayhead(location: value.location, plotRect: plotRect)
+                    }
+                    .onEnded { value in
+                        updateLocalPlayhead(location: value.location, plotRect: plotRect)
+                        isDraggingPlayhead = false
+                        seekPlayback(to: localPlayheadSeconds)
                     }
             )
         }
@@ -550,9 +627,46 @@ public struct SpectrogramSheetView: View {
             : SKTokens.accentDarkNSColor(for: palette.accentColor))
     }
 
+    /// Thin lines where one excerpt ends and the next begins.
+    private func excerptDividersLayer(in plotRect: CGRect) -> some View {
+        let count = timeMap.excerpts.count
+        return Path { path in
+            guard count > 1 else { return }
+            for index in 1..<count {
+                let x = plotRect.minX + plotRect.width * CGFloat(index) / CGFloat(count)
+                path.move(to: CGPoint(x: x, y: plotRect.minY))
+                path.addLine(to: CGPoint(x: x, y: plotRect.maxY))
+            }
+        }
+        .stroke(
+            spectrogramPalette == .grayscaleInk ? grayscaleCanvasInk.opacity(0.35) : Color.white.opacity(0.35),
+            lineWidth: 0.75
+        )
+        .allowsHitTesting(false)
+    }
+
     private func frequencyTicksLayer(in plotRect: CGRect, totalWidth: CGFloat) -> some View {
         let nyq = effectiveNyquistHz
         let ticks: [Double] = {
+            if frequencyScale == .logarithmic {
+                let candidates: [Double] = [50, 100, 250, 500, 1_000, 2_000, 4_000, 8_000, 16_000, 32_000, 64_000, nyq]
+                var kept: [Double] = []
+                var lastY: CGFloat = .infinity
+                for hz in candidates where hz <= nyq + 1.0 {
+                    let clampedHz = min(hz, nyq)
+                    let yFrac = SpectrogramOverlayBuilder.topDownYFraction(
+                        forFrequencyHz: clampedHz,
+                        nyquistHz: nyq,
+                        scale: .logarithmic
+                    )
+                    let y = plotRect.minY + CGFloat(yFrac) * plotRect.height
+                    if abs(lastY - y) >= 13 || kept.isEmpty {
+                        kept.append(clampedHz)
+                        lastY = y
+                    }
+                }
+                return kept
+            }
             if nyq <= 25_000 { return [0, 4_000, 8_000, 12_000, 16_000, 20_000, nyq] }
             if nyq <= 50_000 { return [0, 8_000, 16_000, 24_000, 32_000, 40_000, nyq] }
             return [0, 16_000, 32_000, 48_000, 64_000, 80_000, nyq]
@@ -566,7 +680,11 @@ public struct SpectrogramSheetView: View {
                     scale: frequencyScale
                 )
                 let y = plotRect.minY + CGFloat(yFrac) * plotRect.height
-                let label: String = hz <= 0 ? "0" : (Int(hz) % 1000 == 0 ? "\(Int(hz / 1000))k" : String(format: "%.1fk", hz / 1000.0))
+                let label: String = {
+                    if hz <= 0 { return "0" }
+                    if hz < 1_000 { return "\(Int(clamped: hz.rounded()))" }
+                    return Int(clamped: hz.rounded()) % 1000 == 0 ? "\(Int(clamped: (hz / 1000.0).rounded()))k" : String(format: "%.1fk", hz / 1000.0)
+                }()
                 Text(label)
                     .font(SKTokens.monoCaption(textSize).monospacedDigit())
                     .foregroundStyle(textColor)
@@ -683,18 +801,30 @@ public struct SpectrogramSheetView: View {
                         }
                     }
 
-                    Rectangle()
-                        .fill(palette.accent)
-                        .frame(width: 2, height: geo.size.height)
-                        .offset(x: CGFloat(currentPlayheadFraction) * max(0, geo.size.width - 2))
+                    SpectrogramMiniPlayheadBar(
+                        playbackProgress: appState.playbackProgress,
+                        isCurrentTrack: appState.currentTrack?.id == track.id,
+                        activeDurationSeconds: activeDurationSeconds,
+                        localPlayheadSeconds: localPlayheadSeconds,
+                        isDragging: isDraggingPlayhead,
+                        width: geo.size.width,
+                        height: geo.size.height,
+                        color: palette.accent
+                    )
                 }
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 0)
                         .onChanged { value in
+                            isDraggingPlayhead = true
+                            let frac = max(0.0, min(1.0, Double(value.location.x / max(1, geo.size.width))))
+                            localPlayheadSeconds = frac * activeDurationSeconds
+                        }
+                        .onEnded { value in
                             let frac = max(0.0, min(1.0, Double(value.location.x / max(1, geo.size.width))))
                             let targetSec = frac * activeDurationSeconds
                             localPlayheadSeconds = targetSec
+                            isDraggingPlayhead = false
                             seekPlayback(to: targetSec)
                         }
                 )
@@ -782,6 +912,7 @@ public struct SpectrogramSheetView: View {
             .controlSize(.small)
             .frame(width: 152)
             .accessibilityLabel("FFT window size")
+            .help("Higher numbers separate pitches better. Lower numbers show quick sounds better.")
 
             Picker("Frequency Scale", selection: $frequencyScale) {
                 Text("Linear").tag(SpectrogramFrequencyScale.linear)
@@ -852,10 +983,17 @@ public struct SpectrogramSheetView: View {
 
     private func rerenderOrAnalyze() {
         if let existing = analysisResult, !existing.cachedFramesDb.isEmpty {
-            analysisResult = SpectralIntegrityAnalyzer.rerenderSpectrogram(
-                from: existing,
-                options: currentRenderOptions()
-            )
+            analysisTask?.cancel()
+            analysisGeneration &+= 1
+            let generation = analysisGeneration
+            let opts = currentRenderOptions()
+            analysisTask = Task { @MainActor in
+                let updated = await Task.detached(priority: .userInitiated) {
+                    SpectralIntegrityAnalyzer.rerenderSpectrogram(from: existing, options: opts)
+                }.value
+                guard !Task.isCancelled, analysisGeneration == generation else { return }
+                analysisResult = updated
+            }
         } else {
             scheduleAnalysis()
         }
@@ -893,7 +1031,10 @@ public struct SpectrogramSheetView: View {
             )
             guard !Task.isCancelled, analysisGeneration == generation else { return }
             analysisResult = result
-            // P0-6: persist spectral verdict & detected cutoff into SQLite and AppState
+            // P0-6: persist spectral verdict & detected cutoff into SQLite and AppState.
+            // Looking at one channel or another FFT size must not change the verdict saved with the default settings.
+            let defaults = SpectrogramRenderOptions()
+            guard opts.channelMode == defaults.channelMode, opts.fftSize == defaults.fftSize else { return }
             await appState.recordSpectralAnalysisResult(
                 trackID: track.id,
                 verdict: result.verdict,
@@ -917,53 +1058,49 @@ public struct SpectrogramSheetView: View {
             nyquistHz: effectiveNyquistHz,
             scale: frequencyScale
         )
-        let seconds = xFrac * activeDurationSeconds
+        let seconds = timeMap.seconds(atXFraction: xFrac)
         let estDb = sampleEstimatedDb(atXFraction: xFrac, yFraction: yFrac)
         hoverReadout = String(format: "%.1f kHz · %@ · %d dB", hz / 1000.0, WorkbenchFormatters.duration(seconds), Int(estDb.rounded()))
     }
 
     private func sampleEstimatedDb(atXFraction xFrac: Double, yFraction yFrac: Double) -> Double {
-        guard let cgImage = analysisResult?.spectrogramImage else {
-            return -120.0 + (1.0 - yFrac) * 120.0
+        guard let result = analysisResult, !result.cachedFramesDb.isEmpty else {
+            return -120.0
         }
-        let px = Int(round((Double(leftMarginFrac) + xFrac * Double(1.0 - leftMarginFrac - rightMarginFrac)) * Double(cgImage.width)))
-        let py = Int(round((Double(topMarginFrac) + yFrac * Double(1.0 - topMarginFrac - bottomMarginFrac)) * Double(cgImage.height)))
-        let clampedX = max(0, min(cgImage.width - 1, px))
-        let clampedY = max(0, min(cgImage.height - 1, py))
-        guard let cropped = cgImage.cropping(to: CGRect(x: clampedX, y: clampedY, width: 1, height: 1)),
-              let provider = cropped.dataProvider,
-              let data = provider.data,
-              let bytes = CFDataGetBytePtr(data),
-              CFDataGetLength(data) >= 3 else {
-            return -96.0
-        }
-        let r = Double(bytes[0]) / 255.0
-        let g = Double(bytes[1]) / 255.0
-        let b = Double(bytes[2]) / 255.0
-        let luma = 0.299 * r + 0.587 * g + 0.114 * b
-        // In grayscaleInk, dark ink = high energy (0 dB); in magmaObsidian, bright = high energy
-        let energyNorm = spectrogramPalette == .grayscaleInk ? (1.0 - luma) : luma
-        return max(-120.0, min(0.0, -120.0 + energyNorm * 120.0))
+        let frames = result.cachedFramesDb
+        let frameIndex = max(0, min(frames.count - 1, Int((xFrac * Double(frames.count - 1)).rounded())))
+        let bins = frames[frameIndex]
+        guard !bins.isEmpty else { return -120.0 }
+        let hz = SpectrogramOverlayBuilder.frequencyHz(
+            forTopDownYFraction: yFrac,
+            nyquistHz: effectiveNyquistHz,
+            scale: frequencyScale
+        )
+        let normFreq = effectiveNyquistHz > 0 ? max(0.0, min(1.0, hz / effectiveNyquistHz)) : 0.0
+        let binIndex = max(0, min(bins.count - 1, Int((normFreq * Double(bins.count - 1)).rounded())))
+        let db = Double(bins[binIndex])
+        return db.isFinite ? max(-120.0, min(0.0, db)) : -120.0
     }
 
-    private func seekFromLocation(_ location: CGPoint, plotRect: CGRect) {
+    private func updateLocalPlayhead(location: CGPoint, plotRect: CGRect) {
         guard plotRect.width > 1 else { return }
         let xFrac = max(0.0, min(1.0, Double((location.x - plotRect.minX) / plotRect.width)))
-        let targetSeconds = xFrac * activeDurationSeconds
-        localPlayheadSeconds = targetSeconds
-        seekPlayback(to: targetSeconds)
+        localPlayheadSeconds = timeMap.seconds(atXFraction: xFrac)
     }
 
     private func seekPlayback(to seconds: Double) {
-        if let onSeek {
+        if let onSeek, appState.currentTrack?.id == track.id {
             onSeek(seconds)
             return
         }
         if appState.currentTrack?.id == track.id {
             appState.seek(to: seconds)
         } else {
-            Task {
-                await appState.playTrack(track)
+            seekTask?.cancel()
+            let targetTrack = track
+            seekTask = Task { @MainActor in
+                await appState.playTrack(targetTrack)
+                guard !Task.isCancelled, appState.currentTrack?.id == targetTrack.id else { return }
                 appState.seek(to: seconds)
             }
         }
@@ -972,14 +1109,6 @@ public struct SpectrogramSheetView: View {
     private func exportSpectrogramPNG() {
         guard let result = analysisResult else { return }
         let exportOptions = currentRenderOptions(drawLegendText: true, drawOverlayLabels: true)
-        let exportImage: CGImage?
-        if !result.cachedFramesDb.isEmpty {
-            exportImage = SpectralIntegrityAnalyzer.rerenderSpectrogram(from: result, options: exportOptions).spectrogramImage
-                ?? result.spectrogramImage
-        } else {
-            exportImage = result.spectrogramImage
-        }
-        guard let image = exportImage else { return }
         let safeName = track.displayTitle
             .replacingOccurrences(of: "/", with: "-")
             .replacingOccurrences(of: ":", with: "-")
@@ -990,15 +1119,78 @@ public struct SpectrogramSheetView: View {
             allowedContentTypes: [.png]
         ) else { return }
 
-        guard let pngData = SpectralIntegrityAnalyzer.pngData(from: image, description: verdictSentence) else {
-            exportNotice = "Export failed."
-            return
+        let description = verdictSentence
+        Task {
+            let pngData: Data? = await Task.detached(priority: .userInitiated) {
+                let image: CGImage?
+                if !result.cachedFramesDb.isEmpty {
+                    image = SpectralIntegrityAnalyzer.rerenderSpectrogram(from: result, options: exportOptions).spectrogramImage
+                        ?? result.spectrogramImage
+                } else {
+                    image = result.spectrogramImage
+                }
+                guard let image else { return nil }
+                return SpectralIntegrityAnalyzer.pngData(from: image, description: description)
+            }.value
+            await MainActor.run {
+                guard let pngData else {
+                    exportNotice = "Export failed."
+                    return
+                }
+                do {
+                    try pngData.write(to: destination, options: .atomic)
+                    exportNotice = "Exported \(destination.lastPathComponent)"
+                } catch {
+                    exportNotice = UserFacingErrorFormatter.format(error, fallback: "Could not export spectrogram image.")
+                }
+            }
         }
-        do {
-            try pngData.write(to: destination, options: .atomic)
-            exportNotice = "Exported \(destination.lastPathComponent)"
-        } catch {
-            exportNotice = UserFacingErrorFormatter.format(error, fallback: "Could not export spectrogram image.")
+    }
+}
+
+private struct SpectrogramPlayheadLine: View {
+    @ObservedObject var playbackProgress: PlaybackProgressState
+    let isCurrentTrack: Bool
+    let timeMap: SpectrogramTimeMap
+    let localPlayheadSeconds: Double
+    let isDragging: Bool
+    let plotRect: CGRect
+    let color: Color
+
+    var body: some View {
+        let seconds = (!isDragging && isCurrentTrack && playbackProgress.durationSeconds > 0)
+            ? playbackProgress.currentTimeSeconds
+            : localPlayheadSeconds
+        let position = timeMap.position(atSeconds: seconds)
+        let playheadX = plotRect.minX + CGFloat(position.xFraction) * plotRect.width
+        Path { path in
+            path.move(to: CGPoint(x: playheadX, y: plotRect.minY))
+            path.addLine(to: CGPoint(x: playheadX, y: plotRect.maxY))
         }
+        .stroke(color.opacity(position.isInsideExcerpt ? 1.0 : 0.4), lineWidth: 1.5)
+        .allowsHitTesting(false)
+    }
+}
+
+private struct SpectrogramMiniPlayheadBar: View {
+    @ObservedObject var playbackProgress: PlaybackProgressState
+    let isCurrentTrack: Bool
+    let activeDurationSeconds: Double
+    let localPlayheadSeconds: Double
+    let isDragging: Bool
+    let width: CGFloat
+    let height: CGFloat
+    let color: Color
+
+    var body: some View {
+        let seconds = (!isDragging && isCurrentTrack && playbackProgress.durationSeconds > 0)
+            ? playbackProgress.currentTimeSeconds
+            : localPlayheadSeconds
+        let frac = max(0.0, min(1.0, seconds / max(1.0, activeDurationSeconds)))
+        Rectangle()
+            .fill(color)
+            .frame(width: 2, height: height)
+            .offset(x: CGFloat(frac) * max(0, width - 2))
+            .allowsHitTesting(false)
     }
 }

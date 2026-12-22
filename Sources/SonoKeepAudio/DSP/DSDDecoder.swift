@@ -210,7 +210,7 @@ public final class DSDDecoder: @unchecked Sendable {
     }
 
     public func seek(toSeconds seconds: Double) throws {
-        let frame = Int64((max(0, seconds) * Double(outputSampleRate)).rounded(.down))
+        let frame = Int64(clamped: (max(0, seconds) * Double(outputSampleRate)).rounded(.down))
         try seek(toOutputFrame: frame)
     }
 
@@ -251,7 +251,7 @@ public final class DSDDecoder: @unchecked Sendable {
     /// Recovers the exact 24-bit unsigned DoP word from a Float32 encoded via `dopWord24ToFloat`.
     @inline(__always)
     public static func floatToDoPWord24(_ sample: Float) -> UInt32 {
-        let scaled = Int32((Double(sample) * 8_388_608.0).rounded())
+        let scaled = Int32(clamped: (Double(sample) * 8_388_608.0).rounded())
         return UInt32(bitPattern: scaled) & 0x00FF_FFFF
     }
 
@@ -416,7 +416,7 @@ public final class DSDDecoder: @unchecked Sendable {
                 if blockIdx != cachedDSFBlockIndex {
                     let filePos = header.dataOffset + UInt64(blockIdx) * frameStride
                     try fileHandle.seek(toOffset: filePos)
-                    let blockData = try fileHandle.read(upToCount: Int(frameStride)) ?? Data()
+                    let blockData = try fileHandle.readChunk(upToCount: Int(frameStride))
                     cachedDSFBlockData = blockData
                     cachedDSFBlockIndex = blockIdx
                 }
@@ -454,7 +454,7 @@ public final class DSDDecoder: @unchecked Sendable {
                 if chunkIdx != cachedDFFChunkIndex {
                     let filePos = header.dataOffset + UInt64(chunkIdx) * UInt64(chunkTotalBytes)
                     try fileHandle.seek(toOffset: filePos)
-                    cachedDFFChunkData = try fileHandle.read(upToCount: chunkTotalBytes) ?? Data()
+                    cachedDFFChunkData = try fileHandle.readChunk(upToCount: chunkTotalBytes)
                     cachedDFFChunkIndex = chunkIdx
                 }
 
@@ -577,6 +577,11 @@ public final class DSDDecoder: @unchecked Sendable {
         }
     }
 
+    /// Above DSD1024 (49.152 MHz); a higher rate means a damaged header.
+    private static let maxDSDSampleRate = 50_000_000
+    /// DSF files use 4,096 bytes; the limit keeps a damaged header from asking for gigabytes.
+    private static let maxBlockSizePerChannel = 1 << 22
+
     private static func parseDSFHeader(from handle: FileHandle, url: URL) throws -> DSDFileHeader {
         let actualFileSize = try handle.seekToEnd()
         try handle.seek(toOffset: 0)
@@ -586,7 +591,7 @@ public final class DSDDecoder: @unchecked Sendable {
         let dsdChunkSize = readUInt64LE(dsdChunk, offset: 4)
         let totalFileSize = readUInt64LE(dsdChunk, offset: 12)
         let metadataOffset = readUInt64LE(dsdChunk, offset: 20)
-        guard dsdChunkSize >= 28 else {
+        guard dsdChunkSize >= 28, dsdChunkSize < actualFileSize else {
             throw SonoKeepError.corruptFile("Invalid DSF 'DSD ' chunk size \(dsdChunkSize)")
         }
 
@@ -599,7 +604,7 @@ public final class DSDDecoder: @unchecked Sendable {
             throw SonoKeepError.corruptFile("Expected 'fmt ' chunk in DSF, got '\(fmtID)'")
         }
         let fmtChunkSize = readUInt64LE(fmtChunk, offset: 4)
-        guard fmtChunkSize >= 52 else {
+        guard fmtChunkSize >= 52, fmtChunkSize < actualFileSize else {
             throw SonoKeepError.corruptFile("Invalid DSF 'fmt ' chunk size \(fmtChunkSize)")
         }
 
@@ -616,10 +621,10 @@ public final class DSDDecoder: @unchecked Sendable {
         guard channelCount >= 1, channelCount <= 8 else {
             throw SonoKeepError.corruptFile("Invalid DSF channel count \(channelCount)")
         }
-        guard samplingFrequency >= 2_822_400 else {
+        guard samplingFrequency >= 2_822_400, samplingFrequency <= maxDSDSampleRate else {
             throw SonoKeepError.corruptFile("Invalid DSF sample rate \(samplingFrequency)")
         }
-        guard blockSizePerChannel > 0 else {
+        guard blockSizePerChannel > 0, blockSizePerChannel <= maxBlockSizePerChannel else {
             throw SonoKeepError.corruptFile("Invalid DSF block size \(blockSizePerChannel)")
         }
 
@@ -683,7 +688,9 @@ public final class DSDDecoder: @unchecked Sendable {
             throw SonoKeepError.unsupportedFormat("Invalid DFF form type '\(formType)'")
         }
 
-        let endOfForm = 12 + formSize
+        // Sizes in a damaged header can be close to the largest number there is. Nothing past the file's end matters,
+        // so they are cut there before any sum.
+        let endOfForm = 12 + min(formSize, actualFileSize)
         var cursor: UInt64 = 16
 
         var sampleRate = 0
@@ -696,7 +703,8 @@ public final class DSDDecoder: @unchecked Sendable {
             try handle.seek(toOffset: cursor)
             guard let chunkHeader = try handle.read(upToCount: 12), chunkHeader.count == 12 else { break }
             let chunkID = String(data: chunkHeader[0..<4], encoding: .ascii) ?? ""
-            let chunkSize = readUInt64BE(chunkHeader, offset: 4)
+            let declaredChunkSize = readUInt64BE(chunkHeader, offset: 4)
+            let chunkSize = min(declaredChunkSize, actualFileSize)
             let payloadStart = cursor + 12
 
             if chunkID == "PROP" {
@@ -712,7 +720,7 @@ public final class DSDDecoder: @unchecked Sendable {
                         try handle.seek(toOffset: propCursor)
                         guard let subHeader = try handle.read(upToCount: 12), subHeader.count == 12 else { break }
                         let subID = String(data: subHeader[0..<4], encoding: .ascii) ?? ""
-                        let subSize = readUInt64BE(subHeader, offset: 4)
+                        let subSize = min(readUInt64BE(subHeader, offset: 4), actualFileSize)
                         let subPayloadStart = propCursor + 12
 
                         if subID == "FS  ", subSize >= 4 {
@@ -737,7 +745,7 @@ public final class DSDDecoder: @unchecked Sendable {
                 }
             } else if chunkID == "DSD " {
                 dataOffset = payloadStart
-                dataLength = chunkSize
+                dataLength = declaredChunkSize
                 break
             } else if chunkID == "DST " {
                 throw SonoKeepError.unsupportedFormat("DST-compressed DSDIFF is not supported")
@@ -749,7 +757,8 @@ public final class DSDDecoder: @unchecked Sendable {
         guard compression == "DSD " else {
             throw SonoKeepError.unsupportedFormat("Unsupported DFF compression '\(compression)'")
         }
-        guard channelCount >= 1, channelCount <= 8, sampleRate >= 2_822_400, dataLength > 0 else {
+        guard channelCount >= 1, channelCount <= 8, sampleRate >= 2_822_400,
+              sampleRate <= maxDSDSampleRate, dataLength > 0 else {
             throw SonoKeepError.corruptFile("Incomplete DFF header in \(url.lastPathComponent)")
         }
 

@@ -426,8 +426,8 @@ public struct EQAndDSPView: View {
             guard !Task.isCancelled else { return }
             cachedDeviceAutoEQMatch = match
         }
-        .task(id: appState.preferences.activeHeadphoneProfileID) {
-            guard let id = appState.preferences.activeHeadphoneProfileID,
+        .task(id: appState.effectiveHeadphoneProfileID(in: appState.preferences)) {
+            guard let id = appState.effectiveHeadphoneProfileID(in: appState.preferences),
                   !id.isEmpty,
                   !appState.headphoneProfiles.contains(where: { $0.id == id }) else {
                 cachedCatalogHeadphoneProfile = nil
@@ -729,6 +729,7 @@ public struct EQAndDSPView: View {
                     .font(SKTokens.captionFont(textSize))
                     .foregroundStyle(palette.secondaryInk)
                     .frame(width: 48, alignment: .leading)
+                    .help("Overall level before the EQ. Lower it when you boost bands, so loud parts do not distort.")
 
                 Slider(
                     value: Binding(
@@ -853,8 +854,9 @@ public struct EQAndDSPView: View {
 
     private var equalizerToggleControl: some View {
         let protectedStatus = appState.playbackEngine.protectedOutputDSPStatus
-        let isLocked = protectedStatus.isBypassed || appState.isABXBlindSessionActive
+        let isLocked = protectedStatus.isBypassed || appState.isABXBlindSessionActive || isEQOffByDeviceRule
         let helpText: String = {
+            if isEQOffByDeviceRule { return presetRouteHelp }
             if appState.isABXBlindSessionActive {
                 return "Equalizer is locked during an active Double-Blind ABX session."
             }
@@ -867,15 +869,34 @@ public struct EQAndDSPView: View {
             get: { appState.activeAutoEQRoute.effectiveEQEnabled },
             set: { enabled in
                 appState.setEqualizerMasterEnabled(enabled)
-                curveRevision &+= 1
             }
         ))
-        .toggleStyle(.switch)
+        .toggleStyle(SKSwitchToggleStyle())
         .controlSize(.small)
         .disabled(isLocked)
         .help(helpText)
         .font(SKTokens.bodyFont(textSize, weight: .semibold))
         .foregroundStyle(palette.ink)
+    }
+
+    /// A device rule that turns EQ off wins over the controls here, so they are disabled instead of snapping back.
+    private var isEQOffByDeviceRule: Bool {
+        if case .deviceDisabled = appState.activeAutoEQRoute.source { return true }
+        return false
+    }
+
+    /// Says what a preset change will affect right now.
+    private var presetRouteHelp: String {
+        switch appState.activeAutoEQRoute.source {
+        case .devicePreset(let deviceName, _, _):
+            return "Changes the EQ preset for \(deviceName), set under Routing"
+        case .genre(let genreName, _, _):
+            return "Changes the EQ preset for \(genreName) tracks, set under Routing"
+        case .deviceDisabled(let deviceName):
+            return "A rule turns EQ off for \(deviceName). Change it under Routing."
+        case .manual, .bypassed:
+            return "Choose an EQ preset"
+        }
     }
 
     private var equalizerPresetPickerControl: some View {
@@ -895,7 +916,8 @@ public struct EQAndDSPView: View {
         .labelsHidden()
         .controlSize(.small)
         .frame(minWidth: 115, maxWidth: 170)
-        .disabled(isProtectedOrBlind)
+        .disabled(isProtectedOrBlind || isEQOffByDeviceRule)
+        .help(presetRouteHelp)
         .accessibilityLabel("Equalizer preset")
     }
 
@@ -922,14 +944,15 @@ public struct EQAndDSPView: View {
             resetEqualizerFlat()
         }
         .controlSize(.small)
-        .disabled(isProtectedOrBlind)
+        .disabled(isProtectedOrBlind || isEQOffByDeviceRule)
+        .help(isEQOffByDeviceRule ? presetRouteHelp : "Set every band back to 0 dB")
 
         if !isPopover {
             Button("Import APO…") {
                 appState.presentImportEqualizerAPOPanel()
             }
             .controlSize(.small)
-            .disabled(isProtectedOrBlind)
+            .disabled(isProtectedOrBlind || isEQOffByDeviceRule)
             .help("Import EqualizerAPO, Peace, AutoEQ, or Squiglink .txt profile")
 
             Button("Export APO…") {
@@ -1089,6 +1112,7 @@ public struct EQAndDSPView: View {
                 Text("Q")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
+                    .help("How narrow the band is. A higher Q affects fewer notes.")
                 TextField(
                     "Q",
                     value: Binding(
@@ -1171,7 +1195,7 @@ public struct EQAndDSPView: View {
 
     private func headphoneProfileSection(compact: Bool) -> some View {
         let isLocked = isProtectedOrBlind
-        let activeID = appState.preferences.activeHeadphoneProfileID
+        let activeID = appState.effectiveHeadphoneProfileID(in: appState.preferences)
         let activeProfile: HeadphoneProfile? = activeID.flatMap { id in
             appState.headphoneProfiles.first(where: { $0.id == id })
                 ?? (cachedCatalogHeadphoneProfile?.id == id ? cachedCatalogHeadphoneProfile : nil)
@@ -1186,6 +1210,10 @@ public struct EQAndDSPView: View {
             HStack(spacing: 6) {
                 Text("Headphone Profile")
                     .font(.subheadline.weight(.semibold))
+                    .help("Corrects the sound of a specific headphone model using published measurements.")
+                if let deviceName = appState.headphoneOverrideDeviceName {
+                    deviceOverrideNote(deviceName)
+                }
                 Spacer()
                 Button("Browse AutoEQ…") {
                     showAutoEQCatalogSheet = true
@@ -1200,18 +1228,17 @@ public struct EQAndDSPView: View {
             }
 
             Picker("Headphone Profile", selection: Binding<String>(
-                get: { appState.preferences.activeHeadphoneProfileID ?? "" },
+                get: { activeID ?? "" },
                 set: { selectedID in
                     guard !isLocked else { return }
                     let newID: String? = selectedID.isEmpty ? nil : selectedID
-                    appState.preferences.activeHeadphoneProfileID = newID
                     let profile = newID.flatMap { id in
                         appState.headphoneProfiles.first(where: { $0.id == id })
                             ?? HeadphoneProfile.resolve(id: id)
                     }
-                    appState.playbackEngine.equalizer.headphoneProfile = profile
+                    guard newID == nil || profile != nil else { return }
+                    appState.selectHeadphoneProfile(profile)
                     curveRevision &+= 1
-                    appState.savePreferences()
                 }
             )) {
                 Text("None").tag("")
@@ -1240,11 +1267,8 @@ public struct EQAndDSPView: View {
                     Spacer()
                     Button("Apply") {
                         guard !isLocked else { return }
-                        let profile = suggestion.toHeadphoneProfile()
-                        appState.preferences.activeHeadphoneProfileID = profile.id
-                        appState.playbackEngine.equalizer.headphoneProfile = profile
+                        appState.selectHeadphoneProfile(suggestion.toHeadphoneProfile())
                         curveRevision &+= 1
-                        appState.savePreferences()
                     }
                     .controlSize(.mini)
                     .disabled(isLocked)
@@ -1271,15 +1295,25 @@ public struct EQAndDSPView: View {
         }
         .sheet(isPresented: $showAutoEQCatalogSheet) {
             AutoEQBrowserSheet(
-                selectedProfileID: appState.preferences.activeHeadphoneProfileID,
+                selectedProfileID: activeID,
                 connectedDeviceName: appState.activeOutputDevice?.name
             ) { chosen in
-                appState.preferences.activeHeadphoneProfileID = chosen?.id
-                appState.playbackEngine.equalizer.headphoneProfile = chosen
+                guard !isProtectedOrBlind else { return }
+                appState.selectHeadphoneProfile(chosen)
                 curveRevision &+= 1
-                appState.savePreferences()
             }
+            .skThemedPresentation(appState: appState)
         }
+    }
+
+    /// Shown beside a title when the active output has its own setting, so a change here applies to it alone.
+    private func deviceOverrideNote(_ deviceName: String) -> some View {
+        Text("Only for \(deviceName)")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .help("\(deviceName) has its own setting, so changes here affect only this device. To share one setting, choose Use Global for the device in Settings > Audio.")
     }
 
     // MARK: - ReplayGain
@@ -1293,6 +1327,7 @@ public struct EQAndDSPView: View {
             Text("ReplayGain")
                 .font(SKTokens.bodyFont(textSize, weight: .semibold))
                 .foregroundStyle(palette.ink)
+                .help("Plays every track at a similar loudness, using values stored in the files. The files are not changed.")
 
             HStack {
                 Text("Mode")
@@ -1348,6 +1383,7 @@ public struct EQAndDSPView: View {
             )
             .disabled(isOff || isLocked)
             .opacity((isOff || isLocked) ? 0.55 : 1.0)
+            .help("Extra level for tracks that have a ReplayGain value")
 
             labeledSliderRow(
                 title: "Non-RG Preamp",
@@ -1377,7 +1413,9 @@ public struct EQAndDSPView: View {
             )
             .disabled(isOff || isLocked)
             .opacity((isOff || isLocked) ? 0.55 : 1.0)
+            .help("Level for tracks without a ReplayGain value, so they are not louder than the rest")
 
+            // Also drives the final peak limiter, so it stays available when ReplayGain is off.
             Toggle("Prevent Clipping", isOn: Binding(
                 get: { appState.preferences.replayGain.preventClipping },
                 set: { prevent in
@@ -1387,12 +1425,13 @@ public struct EQAndDSPView: View {
                     appState.savePreferences()
                 }
             ))
-            .toggleStyle(.switch)
+            .toggleStyle(SKSwitchToggleStyle())
             .controlSize(.small)
             .font(SKTokens.captionFont(textSize))
             .foregroundStyle(palette.ink)
-            .disabled(isOff || isLocked)
-            .opacity((isOff || isLocked) ? 0.55 : 1.0)
+            .disabled(isLocked)
+            .opacity(isLocked ? 0.55 : 1.0)
+            .help("Holds back peaks that would distort, from ReplayGain, EQ or other effects")
 
             if let track = appState.currentTrack {
                 let trackGain = track.replayGainTrackDb.map { String(format: "%+.2f dB", $0) } ?? "Not set"
@@ -1408,25 +1447,30 @@ public struct EQAndDSPView: View {
 
     private var crossfeedAndTransitionsSection: some View {
         let isLocked = isProtectedOrBlind
-        let activeCrossfeed = appState.preferences.crossfeedPreset
+        let activeCrossfeed = appState.effectiveCrossfeedPreset
         let pauseFadeMs = draftPauseFadeMs ?? appState.preferences.pauseFadeMilliseconds
         let crossfadeSec = draftCrossfadeSeconds ?? appState.preferences.crossfadeSeconds
         return VStack(alignment: .leading, spacing: 9) {
-            Text("Crossfeed & Transitions")
-                .font(.subheadline.weight(.semibold))
+            HStack(spacing: 6) {
+                Text("Crossfeed & Transitions")
+                    .font(.subheadline.weight(.semibold))
+                if let deviceName = appState.crossfeedOverrideDeviceName {
+                    deviceOverrideNote(deviceName)
+                }
+                Spacer(minLength: 0)
+            }
 
             HStack {
                 Text("BS2B Crossfeed")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .help("For headphones. Lets each ear hear a little of the other channel, as it would with speakers.")
                 Spacer()
                 Picker("Crossfeed Preset", selection: Binding(
-                    get: { appState.preferences.crossfeedPreset },
+                    get: { activeCrossfeed },
                     set: { preset in
                         guard !isLocked else { return }
-                        appState.preferences.crossfeedPreset = preset
-                        appState.playbackEngine.crossfeedPreset = preset
-                        appState.savePreferences()
+                        appState.selectCrossfeedPreset(preset)
                     }
                 )) {
                     Text("Off").tag(CrossfeedPreset.off)
@@ -1515,7 +1559,7 @@ public struct EQAndDSPView: View {
                 }
             ))
             .font(.caption)
-            .toggleStyle(.switch)
+            .toggleStyle(SKSwitchToggleStyle())
             .controlSize(.small)
             .disabled(isLocked)
 
@@ -1653,13 +1697,26 @@ public struct EQAndDSPView: View {
 
     // MARK: - Engine Sync & Full Persistence
 
-    private func syncLocalStateFromEngine() {
+    private func syncLocalStateFromEngine(forceCurveRefresh: Bool = false) {
         let eq = appState.playbackEngine.equalizer
         let gains = eq.graphicGainsDb
-        graphicGains = gains.count == 10 ? gains : Array(repeating: 0.0, count: 10)
-        preampDb = eq.preampDb
-        parametricBands = eq.parametricBands
-        curveRevision &+= 1
+        let normalizedGains = gains.count == 10 ? gains : Array(repeating: 0.0, count: 10)
+        var changed = false
+        if graphicGains != normalizedGains {
+            graphicGains = normalizedGains
+            changed = true
+        }
+        if preampDb != eq.preampDb {
+            preampDb = eq.preampDb
+            changed = true
+        }
+        if parametricBands != eq.parametricBands {
+            parametricBands = eq.parametricBands
+            changed = true
+        }
+        if changed || forceCurveRefresh {
+            curveRevision &+= 1
+        }
     }
 
     private func applySelectedPreset(_ preset: EQPreset) {

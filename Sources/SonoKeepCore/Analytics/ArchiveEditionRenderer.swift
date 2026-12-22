@@ -831,7 +831,7 @@ public struct HeardInFullIndexEntry: Codable, Sendable, Equatable, Hashable, Ide
 
     /// `"42:17"` or `"1:12:05"`.
     public static func formatDuration(_ seconds: Double) -> String {
-        let total = Int(max(0, seconds.isFinite ? seconds : 0).rounded())
+        let total = Int(clamped: max(0, seconds.isFinite ? seconds : 0).rounded())
         let h = total / 3600
         let m = (total % 3600) / 60
         let s = total % 60

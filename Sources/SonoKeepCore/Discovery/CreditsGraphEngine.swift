@@ -26,7 +26,7 @@ public struct AlbumEditionSummary: Sendable, Hashable, Identifiable {
         let khz = sampleRateHz >= 1_000_000
             ? String(format: "DSD%d", max(64, sampleRateHz / 44_100))
             : String(format: "%.1f kHz", Double(sampleRateHz) / 1000.0)
-        var parts = ["\(formatLabel) \(khz)/\(bitDepth)-bit"]
+        var parts = [bitDepth > 0 ? "\(formatLabel) \(khz)/\(bitDepth)-bit" : "\(formatLabel) \(khz)"]
         if let dr = averageDR {
             parts.append(String(format: "DR%.0f", dr.rounded()))
         }
@@ -172,7 +172,7 @@ public enum CreditsGraphEngine {
                 rawAlbum: track.album.trimmingCharacters(in: .whitespacesAndNewlines),
                 format: track.format.displayName,
                 sampleRate: track.sampleRate,
-                bitDepth: track.bitDepth
+                bitDepth: track.storedBitDepth ?? 0
             )
             buckets[key, default: []].append(track)
         }

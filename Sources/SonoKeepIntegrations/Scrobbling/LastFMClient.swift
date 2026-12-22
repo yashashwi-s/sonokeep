@@ -219,7 +219,7 @@ public actor LastFMClient {
             params["albumArtist"] = track.albumArtistDisplay
         }
         if track.effectiveDurationSeconds > 0 {
-            params["duration"] = String(Int(track.effectiveDurationSeconds.rounded()))
+            params["duration"] = String(Int(clamped: track.effectiveDurationSeconds.rounded()))
         }
         if let trackNum = track.trackNumber, trackNum > 0 {
             params["trackNumber"] = String(trackNum)
@@ -271,7 +271,7 @@ public actor LastFMClient {
                     params["albumArtist[\(idx)]"] = albumArtist
                 }
                 if item.durationSeconds > 0 {
-                    params["duration[\(idx)]"] = String(Int(item.durationSeconds.rounded()))
+                    params["duration[\(idx)]"] = String(Int(clamped: item.durationSeconds.rounded()))
                 }
                 if let mbid = item.musicBrainzRecordingID, !mbid.isEmpty {
                     params["mbid[\(idx)]"] = mbid
@@ -499,7 +499,7 @@ public actor LastFMClient {
         _ matches: [LastFMPlayCountMatch],
         to tracks: [Track]
     ) -> [Track] {
-        let lookup = Dictionary(uniqueKeysWithValues: matches.map { ($0.trackID, $0) })
+        let lookup = Dictionary(matches.map { ($0.trackID, $0) }, uniquingKeysWith: { first, _ in first })
         return tracks.map { track in
             guard let match = lookup[track.id] else { return track }
             var copy = track

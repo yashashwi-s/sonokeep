@@ -1,0 +1,240 @@
+import Darwin
+import Foundation
+import XCTest
+@testable import SonoKeepCore
+@testable import SonoKeepMetadata
+
+/// A damaged song must never crash, freeze or fill the memory of the app: one bad file in a music folder would
+/// otherwise stop SonoKeep on every launch. Takes good files in each format, damages them in repeatable ways, and
+/// runs every reader over the result.
+///
+/// `SONOKEEP_DAMAGE_ROUNDS` runs more rounds, and `SONOKEEP_DAMAGE_START` starts from another round.
+final class DamagedFileTests: XCTestCase {
+
+    private struct Random {
+        var state: UInt64
+        mutating func next() -> UInt64 {
+            state &+= 0x9E37_79B9_7F4A_7C15
+            var z = state
+            z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+            return z ^ (z >> 31)
+        }
+        mutating func below(_ limit: Int) -> Int { limit <= 0 ? 0 : Int(next() % UInt64(limit)) }
+    }
+
+    private var tempDir: URL!
+
+    override func setUpWithError() throws {
+        tempDir = try TestAudioFixtures.makeTempDirectory(prefix: "Damaged")
+    }
+
+    override func tearDownWithError() throws {
+        if let tempDir { try? FileManager.default.removeItem(at: tempDir) }
+        tempDir = nil
+    }
+
+    private func makeGoodFiles() throws -> [(name: String, data: Data)] {
+        let wav = tempDir.appendingPathComponent("good.wav")
+        try TestAudioFixtures.writeSineWAV(to: wav, durationSeconds: 0.35)
+        var urls = [wav]
+        if ExternalToolLocator.ffmpegURL != nil {
+            for (name, arguments) in [
+                ("good.flac", ["-c:a", "flac"]), ("good.mp3", ["-c:a", "libmp3lame", "-b:a", "128k"]),
+                ("good.m4a", ["-c:a", "aac", "-b:a", "96k"]), ("alac.m4a", ["-c:a", "alac"]),
+                ("good.ogg", ["-c:a", "vorbis", "-strict", "-2"]), ("good.opus", ["-c:a", "libopus"]),
+                ("good.aiff", ["-c:a", "pcm_s16be"]), ("good.wv", ["-c:a", "wavpack"])
+            ] {
+                let url = tempDir.appendingPathComponent(name)
+                // A build of ffmpeg without one encoder must not hide the other formats.
+                if (try? TestAudioFixtures.encodeWithFFmpeg(inputWAV: wav, outputURL: url, extraArgs: arguments)) != nil {
+                    urls.append(url)
+                }
+            }
+        }
+        let dsf = tempDir.appendingPathComponent("good.dsf")
+        try TestAudioFixtures.writeSyntheticDSF(to: dsf)
+        let dff = tempDir.appendingPathComponent("good.dff")
+        try TestAudioFixtures.writeSyntheticDFF(to: dff, title: "Title", artist: "Artist")
+        let ape = tempDir.appendingPathComponent("good.ape")
+        try TestAudioFixtures.writeSyntheticAPE(to: ape)
+        let cover = try TestAudioFixtures.makeTestImage(width: 24, height: 24)
+        let wma = tempDir.appendingPathComponent("good.wma")
+        try TestAudioFixtures.writeSyntheticWMA(to: wma, title: "Title", artist: "Artist", album: "Album", coverJPEG: cover)
+        urls += [dsf, dff, ape, wma]
+
+        return try urls.map { url in
+            let plain = try Data(contentsOf: url)
+            let tagged = try? MetadataIO.serializeUpdatedFile(
+                originalData: plain,
+                fileExtension: url.pathExtension,
+                track: TestAudioFixtures.makeRichTrack(filePath: url.path),
+                artworks: [EmbeddedArtwork(mimeType: "image/jpeg", width: 24, height: 24, data: cover)]
+            )
+            return (url.lastPathComponent, tagged ?? plain)
+        }
+    }
+
+    private static let extremes: [[UInt8]] = [
+        [0xFF, 0xFF, 0xFF, 0xFF], [0x7F, 0xFF, 0xFF, 0xFF], [0xFF, 0xFF, 0xFF, 0x7F], [0x80, 0, 0, 0],
+        [0, 0, 0, 0x80], [0, 0, 0, 0], [0, 0, 0, 1], [1, 0, 0, 0], [0x7F, 0x7F, 0x7F, 0x7F],
+        [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF], [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x7F],
+        [0x7F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]
+    ]
+
+    /// Tags and headers live at both ends of a file, so most of the damage lands there.
+    private static func damage(_ data: Data, random: inout Random) -> Data {
+        var bytes = [UInt8](data)
+        for _ in 0...random.below(4) {
+            guard bytes.count > 16 else { break }
+            let span = [256, 4_096, bytes.count][random.below(3)]
+            let distance = random.below(min(span, bytes.count - 9))
+            let position = random.below(4) == 0 ? bytes.count - 9 - distance : distance
+            switch random.below(6) {
+            case 0: bytes[position] = UInt8(truncatingIfNeeded: random.next())
+            case 1: bytes[position] ^= UInt8(1 << random.below(8))
+            case 2, 3:
+                let value = extremes[random.below(extremes.count)]
+                for (offset, byte) in value.enumerated() { bytes[position + offset] = byte }
+            case 4: bytes.removeSubrange(position..<min(bytes.count, position + 1 + random.below(64)))
+            default: bytes.removeSubrange((position + 1)...)
+            }
+        }
+        return Data(bytes)
+    }
+
+    private static func memoryInUse() -> Double {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let status = withUnsafeMutablePointer(to: &info) { pointer in
+            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        return status == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : 0
+    }
+
+    private func readEverything(_ url: URL, label: String) {
+        let result = try? MetadataIO.readTrack(at: url)
+        if let track = result?.track {
+            XCTAssertTrue(track.durationSeconds.isFinite && track.durationSeconds >= 0, "\(label): length \(track.durationSeconds)")
+            XCTAssertTrue(track.sampleRate >= 0 && track.bitrateKbps >= 0 && track.channels >= 0, "\(label): format")
+            _ = track.displayTitle + track.artistDisplay
+        }
+        _ = MetadataIO.detectFormat(at: url)
+        _ = MetadataIO.validateFileIntegrity(at: url)
+        _ = try? MetadataIO.inspectRawFrames(at: url)
+        _ = RawTagInspectorCodec.inspect(url: url, policy: .canWriteTags)
+        if let data = try? Data(contentsOf: url) {
+            var edited = result?.track ?? Track(filePath: url.path)
+            edited.title = "New title"
+            _ = try? MetadataIO.serializeUpdatedFile(
+                originalData: data, fileExtension: url.pathExtension, track: edited, artworks: result?.artworks ?? []
+            )
+        }
+        if NativeSandboxAudioReader.supports(MetadataIO.detectFormat(at: url)),
+           let reader = try? NativeSandboxAudioReader(url: url) {
+            var samples = [Float](repeating: 0, count: 2_048 * max(1, reader.format.channels))
+            func read(_ times: Int) {
+                for _ in 0..<times {
+                    let frames = samples.withUnsafeMutableBufferPointer {
+                        (try? reader.readFrames(into: $0.baseAddress!, maxFrames: 2_048)) ?? 0
+                    }
+                    guard frames > 0 else { return }
+                }
+            }
+            read(12)
+            try? reader.seek(toFrame: 5_000)
+            read(4)
+            try? reader.seek(toFrame: .max)
+            read(1)
+            reader.close()
+        }
+    }
+
+    /// Tags and headers can hold numbers that no song has and that the library, the tags and an iPod cannot store.
+    /// Each of these used to stop the app.
+    func testImpossibleNumbersAreDroppedInsteadOfCrashing() async throws {
+        func frame(_ id: String, _ payload: [UInt8]) -> [UInt8] {
+            Array(id.utf8) + [0, 0, 0, UInt8(payload.count), 0, 0] + payload
+        }
+        func mp3(bpm: String, count: [UInt8]) -> Data {
+            let frames = frame("TIT2", [3] + Array("Song".utf8)) + frame("TBPM", [3] + Array(bpm.utf8))
+                + frame("POPM", Array("a".utf8) + [0, 255] + count)
+            let audio = [UInt8](repeating: 0, count: 413)
+            return Data(Array("ID3".utf8) + [4, 0, 0, 0, 0, 0, UInt8(frames.count)] + frames
+                + (0..<20).flatMap { _ in [0xFF, 0xFB, 0x90, 0x64] + audio })
+        }
+        let database = try LibraryDatabase(inMemory: true)
+        for (index, bpm) in ["nan", "inf", "-inf", "1e99", "-5", "123.4"].enumerated() {
+            let url = tempDir.appendingPathComponent("numbers\(index).mp3")
+            try mp3(bpm: bpm, count: [0x7F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]).write(to: url)
+            var (track, _) = try MetadataIO.readTrack(at: url)
+            XCTAssertEqual(track.title, "Song")
+            XCTAssertEqual(track.bpm ?? 0, bpm == "123.4" ? 123 : 0, bpm)
+            XCTAssertEqual(track.playCount, Int(Int32.max))
+            try await database.upsertTracks([track])
+            let stored = try await database.fetchTrack(id: track.id)
+            XCTAssertEqual(stored?.playCount, Int(Int32.max))
+
+            // An edit made elsewhere in the app can go past the limit too.
+            track.playCount = .max
+            track.durationSeconds = .infinity
+            track.bitrateKbps = .max
+            try await database.upsertTracks([track])
+            let saved = try await database.fetchTrack(id: track.id)
+            XCTAssertEqual(saved?.playCount, Int(Int32.max))
+            XCTAssertEqual(saved?.durationSeconds, 0)
+            _ = try MetadataIO.serializeUpdatedFile(
+                originalData: try Data(contentsOf: url), fileExtension: "mp3", track: track, artworks: []
+            )
+        }
+
+        // An AIFF header whose sample rate is infinite, then one far beyond any real rate.
+        for rate: [UInt8] in [[0x7F, 0xFF, 0x80, 0, 0, 0, 0, 0, 0, 0], [0x60, 0, 0xFF, 0, 0, 0, 0, 0, 0, 0]] {
+            let common = Array("COMM".utf8) + [0, 0, 0, 18, 0, 2, 0, 1, 0, 0, 0, 16] + rate
+            let sound = Array("SSND".utf8) + [0, 0, 0, 16] + [UInt8](repeating: 0, count: 16)
+            let body = Array("AIFF".utf8) + common + sound
+            let url = tempDir.appendingPathComponent("rate.aiff")
+            try Data(Array("FORM".utf8) + [0, 0, 0, UInt8(body.count)] + body).write(to: url)
+            let track = try? MetadataIO.readTrack(at: url).track
+            XCTAssertLessThanOrEqual(track?.sampleRate ?? 0, 100_000_000)
+            XCTAssertTrue(track?.durationSeconds.isFinite ?? true)
+        }
+
+        XCTAssertEqual(Int(clamped: Double.nan), 0)
+        XCTAssertEqual(Int(clamped: Double.infinity), .max)
+        XCTAssertEqual(Int(clamped: -1e99), .min)
+        XCTAssertEqual(Int(clamped: 9_223_372_036_854_775_808.0), .max)
+        XCTAssertEqual(UInt32(clamped: -3.0), 0)
+        XCTAssertEqual(Int(clamped: 2.9), 2)
+        XCTAssertEqual(Int(clamped: -2.9), -2)
+        XCTAssertEqual(UInt32(clamped: Float(1e12)), .max)
+    }
+
+    func testDamagedFilesNeverCrashFreezeOrFillMemory() throws {
+        let environment = ProcessInfo.processInfo.environment
+        let rounds = environment["SONOKEEP_DAMAGE_ROUNDS"].flatMap(Int.init) ?? 25
+        let start = environment["SONOKEEP_DAMAGE_START"].flatMap(Int.init) ?? 0
+        let memoryBefore = Self.memoryInUse()
+        var slowest = (seconds: 0.0, label: "")
+        for (index, good) in try makeGoodFiles().enumerated() {
+            for round in start..<(start + rounds) {
+                var random = Random(state: UInt64(index) << 32 | UInt64(round))
+                let damaged = Self.damage(good.data, random: &random)
+                let url = tempDir.appendingPathComponent("damaged-\(good.name)")
+                try damaged.write(to: url)
+                let label = "\(good.name) round \(round)"
+                // Named in the log first, so a crash says which file caused it.
+                if environment["SONOKEEP_DAMAGE_LOG"] != nil { FileHandle.standardError.write(Data("damage: \(label)\n".utf8)) }
+                let began = Date()
+                autoreleasepool { readEverything(url, label: label) }
+                let seconds = Date().timeIntervalSince(began)
+                if seconds > slowest.seconds { slowest = (seconds, label) }
+                XCTAssertLessThan(Self.memoryInUse() - memoryBefore, 400, "\(label) left the memory full")
+            }
+        }
+        XCTAssertLessThan(slowest.seconds, 10, "\(slowest.label) took too long")
+        print("Damaged files: slowest \(slowest.label), \(slowest.seconds) s")
+    }
+}

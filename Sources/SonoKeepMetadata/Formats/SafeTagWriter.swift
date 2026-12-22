@@ -70,8 +70,11 @@ public final class SafeTagWriter: Sendable {
         if let snapshotDirectory {
             self.snapshotDirectory = snapshotDirectory
         } else {
-            let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-                ?? URL(fileURLWithPath: NSTemporaryDirectory())
+            let temporary = URL(fileURLWithPath: NSTemporaryDirectory())
+            // A test that names no folder must not add to the user's undo backups: pruning would drop real ones.
+            let isTestRun = NSClassFromString("XCTestCase") != nil
+            let appSupport = isTestRun ? temporary : FileManager.default
+                .urls(for: .applicationSupportDirectory, in: .userDomainMask).first ?? temporary
             self.snapshotDirectory = appSupport
                 .appendingPathComponent("SonoKeep", isDirectory: true)
                 .appendingPathComponent("TagSnapshots", isDirectory: true)
@@ -218,7 +221,8 @@ public final class SafeTagWriter: Sendable {
     }
 
     /// Writes updated tags (and optionally updated artworks) atomically to disk, capturing a rollback `TagSnapshot`.
-    /// When `artworks` is `nil`, existing embedded artwork in the file is preserved untouched.
+    /// When `artworks` is `nil`, existing embedded artwork in the file is preserved untouched. Lyrics that were
+    /// left out when the row was loaded (`hasLyricsFlag` without text) are kept as they are in the file.
     @discardableResult
     public func writeTrack(
         _ track: Track,
@@ -239,13 +243,50 @@ public final class SafeTagWriter: Sendable {
         )
     }
 
+    /// Copies the rating, play count, skip count and loved state of `track` into its file and leaves every other
+    /// tag alone. These values follow the library, which has its own undo, so no backup is kept here: one per
+    /// play would push the backups of real tag edits out of the snapshot store.
+    public func writePlayStats(
+        of track: Track,
+        policy: TagWritePolicy,
+        id3Version: ID3Version? = nil
+    ) throws {
+        guard policy == .canWriteTags else {
+            throw SonoKeepError.readOnlyPolicyViolation("Refused to write play statistics for '\(track.displayTitle)'")
+        }
+        guard track.cueSheetPath == nil && track.cueTrackNumber == nil else {
+            throw SonoKeepError.readOnlyPolicyViolation("CUE sub-tracks share one audio file on disk; edits for '\(track.displayTitle)' must remain library-only.")
+        }
+        let fileTags = try MetadataIO.readTrack(at: URL(fileURLWithPath: track.filePath), sourceID: track.sourceID).track
+        var updated = fileTags
+        updated.rating = track.rating
+        updated.playCount = track.playCount
+        updated.skipCount = track.skipCount
+        updated.isLoved = track.isLoved
+        guard updated != fileTags else { return }
+        _ = try writeTrackInternal(
+            updated,
+            base: fileTags,
+            artworks: nil,
+            policy: policy,
+            operationName: "Update Play Statistics",
+            transactionID: UUID(),
+            id3Version: id3Version,
+            keepsBackup: false,
+            beforeAudioFileMutation: nil
+        )
+    }
+
+    /// With `base`, only the fields that differ between `base` and `track` reach the file.
     private func writeTrackInternal(
         _ track: Track,
+        base: Track? = nil,
         artworks: [EmbeddedArtwork]?,
         policy: TagWritePolicy,
         operationName: String,
         transactionID: UUID,
         id3Version: ID3Version?,
+        keepsBackup: Bool = true,
         deferPrune: Bool = false,
         beforeAudioFileMutation: ((TagSnapshot) throws -> Void)?
     ) throws -> TagSnapshot {
@@ -268,12 +309,15 @@ public final class SafeTagWriter: Sendable {
         let (previousTrack, existingArtworks) = try MetadataIO.readTrack(at: url, sourceID: track.sourceID)
         var preservedPrevious = previousTrack
         preservedPrevious.id = track.id
-        let track = Self.reconcilingReleaseDateWithEditedYear(track, previous: previousTrack)
+        var edited = base.map { Self.overlayDiff(base: $0, updated: track, onto: previousTrack) } ?? track
+        Self.keepOmittedLyrics(in: &edited, from: previousTrack)
+        let track = Self.reconcilingReleaseDateWithEditedYear(edited, previous: previousTrack)
 
         let snapshotID = UUID()
         var backupPath: String? = nil
 
-        switch backupMode {
+        let mode: TagBackupMode = keepsBackup ? backupMode : .none
+        switch mode {
         case .fullFile:
             let txDir = snapshotDirectory.appendingPathComponent(transactionID.uuidString, isDirectory: true)
             try fm.createDirectory(at: txDir, withIntermediateDirectories: true)
@@ -325,7 +369,7 @@ public final class SafeTagWriter: Sendable {
                 artworks: finalArtworks
             )
         } else {
-            let originalData = try Data(contentsOf: url)
+            let originalData = try Data(contentsOf: url, options: .mappedIfSafe)
             let updatedData = try MetadataIO.serializeUpdatedFile(
                 originalData: originalData,
                 fileExtension: url.pathExtension,
@@ -357,32 +401,26 @@ public final class SafeTagWriter: Sendable {
         transactionID: UUID = UUID(),
         id3Version: ID3Version? = nil
     ) throws -> TagSnapshot {
-        guard policy == .canWriteTags else {
-            throw SonoKeepError.readOnlyPolicyViolation("Refused to write tag diff for '\(updated.displayTitle)' (\(operationName))")
-        }
-
-        let url = URL(fileURLWithPath: updated.filePath)
-        guard FileManager.default.fileExists(atPath: url.path) else {
-            throw SonoKeepError.fileNotFound(url.path)
-        }
-
-        let (diskTrack, _) = try MetadataIO.readTrack(at: url, sourceID: updated.sourceID)
-        let merged = Self.overlayDiff(base: base, updated: updated, onto: diskTrack)
-        return try writeTrack(
-            merged,
+        try writeTrackInternal(
+            updated,
+            base: base,
             artworks: artworks,
             policy: policy,
             operationName: operationName,
             transactionID: transactionID,
-            id3Version: id3Version
+            id3Version: id3Version,
+            beforeAudioFileMutation: nil
         )
     }
 
     /// Writes a batch of tracks under a single rollbackable `TagEditTransaction`.
     /// Persists the transaction manifest to disk BEFORE the batch write loop starts and durably updates
     /// per-file backup entries before each audio file is mutated so a crash mid-batch leaves a recoverable undo record.
+    /// `baseTracksByID` holds the values each edit started from. For those tracks only the changed fields are written,
+    /// so tags edited in another app and library-only edits are left alone.
     public func writeTracks(
         _ tracks: [Track],
+        baseTracksByID: [UUID: Track] = [:],
         artworksByTrackID: [UUID: [EmbeddedArtwork]] = [:],
         policy: TagWritePolicy,
         operationName: String,
@@ -414,6 +452,7 @@ public final class SafeTagWriter: Sendable {
             for track in tracks {
                 _ = try writeTrackInternal(
                     track,
+                    base: baseTracksByID[track.id],
                     artworks: artworksByTrackID[track.id],
                     policy: policy,
                     operationName: operationName,
@@ -618,6 +657,9 @@ public final class SafeTagWriter: Sendable {
                         try fm.moveItem(at: currentURL, to: originalURL)
                         remappedPaths[currentURL.path] = originalURL.path
                     }
+                } else if fm.fileExists(atPath: originalURL.path) {
+                    // Already moved back by an earlier attempt.
+                    remappedPaths[currentURL.path] = originalURL.path
                 }
             } catch {
                 collectedErrors.append("Move undo failed for \(currentURL.lastPathComponent): \(error.localizedDescription)")
@@ -661,13 +703,17 @@ public final class SafeTagWriter: Sendable {
                         }
                         try Self.atomicReplace(at: targetURL, with: backupBytes)
                     }
+                } else if snapshot.rawTagBackupPath == nil && !transaction.fileMoves.isEmpty {
+                    // The file was only moved, so its tags are already right.
                 } else {
-                    let (_, existingArtworks) = try MetadataIO.readTrack(at: targetURL)
-                    let currentData = try Data(contentsOf: targetURL)
+                    let (currentTrack, existingArtworks) = try MetadataIO.readTrack(at: targetURL)
+                    var previousTrack = snapshot.previousTrack
+                    Self.keepOmittedLyrics(in: &previousTrack, from: currentTrack)
+                    let currentData = try Data(contentsOf: targetURL, options: .mappedIfSafe)
                     let revertedData = try MetadataIO.serializeUpdatedFile(
                         originalData: currentData,
                         fileExtension: targetURL.pathExtension,
-                        track: snapshot.previousTrack,
+                        track: previousTrack,
                         artworks: existingArtworks
                     )
                     try Self.atomicReplace(at: targetURL, with: revertedData)
@@ -847,8 +893,7 @@ public final class SafeTagWriter: Sendable {
             if payload.leadingBytes.count == currentAudioStart {
                 // Fast APFS CoW in-place prefix splice without copying audio payload
                 let fm = FileManager.default
-                let tmpURL = targetURL.deletingLastPathComponent()
-                    .appendingPathComponent(".\(targetURL.lastPathComponent).sk-restore-\(UUID().uuidString).sktmp")
+                let tmpURL = temporarySiblingURL(for: targetURL, marker: "sk-restore")
                 defer { try? fm.removeItem(at: tmpURL) }
                 try fm.copyItem(at: targetURL, to: tmpURL)
                 let handle = try FileHandle(forUpdating: tmpURL)
@@ -942,7 +987,19 @@ public final class SafeTagWriter: Sendable {
 
     // MARK: - Diff Overlay Helper
 
-    internal static func overlayDiff(base: Track, updated: Track, onto diskTrack: Track) -> Track {
+    /// Lyrics text is left out of list rows, which only carry `hasLyricsFlag`. Missing text there does not mean "no lyrics".
+    private static func omitsLyrics(_ track: Track) -> Bool {
+        track.hasLyricsFlag == true && track.lyricsPlain == nil && track.lyricsSyncedLRC == nil
+    }
+
+    private static func keepOmittedLyrics(in track: inout Track, from diskTrack: Track) {
+        guard omitsLyrics(track) else { return }
+        track.lyricsPlain = diskTrack.lyricsPlain
+        track.lyricsSyncedLRC = diskTrack.lyricsSyncedLRC
+    }
+
+    /// Returns `diskTrack` with only the fields that differ between `base` and `updated` changed.
+    public static func overlayDiff(base: Track, updated: Track, onto diskTrack: Track) -> Track {
         var merged = diskTrack
         merged.id = updated.id
         merged.filePath = updated.filePath
@@ -1001,8 +1058,11 @@ public final class SafeTagWriter: Sendable {
             }
         }
 
-        if updated.lyricsPlain != base.lyricsPlain { merged.lyricsPlain = updated.lyricsPlain }
-        if updated.lyricsSyncedLRC != base.lyricsSyncedLRC { merged.lyricsSyncedLRC = updated.lyricsSyncedLRC }
+        if Track.diffEditableFields(from: base, to: updated).contains(TrackMetadataField.lyrics.rawValue) {
+            let replacesAll = omitsLyrics(base)
+            if replacesAll || updated.lyricsPlain != base.lyricsPlain { merged.lyricsPlain = updated.lyricsPlain }
+            if replacesAll || updated.lyricsSyncedLRC != base.lyricsSyncedLRC { merged.lyricsSyncedLRC = updated.lyricsSyncedLRC }
+        }
 
         if updated.replayGainTrackDb != base.replayGainTrackDb { merged.replayGainTrackDb = updated.replayGainTrackDb }
         if updated.replayGainTrackPeak != base.replayGainTrackPeak { merged.replayGainTrackPeak = updated.replayGainTrackPeak }
@@ -1219,11 +1279,17 @@ public final class SafeTagWriter: Sendable {
         )
     }
 
+    /// Hidden temporary file next to `targetURL`. Long names are shortened to stay within the 255-byte limit.
+    internal static func temporarySiblingURL(for targetURL: URL, marker: String = "sk-tmp") -> URL {
+        let name = String(decoding: targetURL.lastPathComponent.utf8.prefix(180), as: UTF8.self)
+        return targetURL.deletingLastPathComponent()
+            .appendingPathComponent(".\(name).\(marker)-\(UUID().uuidString).sktmp")
+    }
+
     /// Writes raw data atomically to an existing file path via a sibling temp file + `replaceItemAt`.
     public static func atomicReplace(at targetURL: URL, with data: Data) throws {
         let fm = FileManager.default
-        let dir = targetURL.deletingLastPathComponent()
-        let tempURL = dir.appendingPathComponent(".\(targetURL.lastPathComponent).sk-tmp-\(UUID().uuidString).sktmp")
+        let tempURL = temporarySiblingURL(for: targetURL)
         do {
             try data.write(to: tempURL, options: [.atomic])
             if fm.fileExists(atPath: targetURL.path) {

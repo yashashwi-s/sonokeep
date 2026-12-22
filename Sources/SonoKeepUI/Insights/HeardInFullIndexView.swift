@@ -184,7 +184,7 @@ public struct HeardInFullIndexView: View {
         .padding(16)
         .background(surface.paper)
         .overlay(Rectangle().strokeBorder(surface.hairline, lineWidth: px))
-        .task(id: selectedYear) {
+        .task(id: "\(appState.activeLibraryGeneration)|\(selectedYear)") {
             if overrideSessions == nil {
                 await appState.refreshHeardInFullSessions(year: selectedYear)
             }

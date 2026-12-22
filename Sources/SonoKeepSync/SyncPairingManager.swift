@@ -263,6 +263,17 @@ public final class SyncPairingManager: @unchecked Sendable {
         return session.ephemeralPSK
     }
 
+    /// Counts a pairing connection that failed its TLS handshake (a wrong code) as a failed attempt.
+    /// Returns `true` when that used up the last attempt.
+    public func recordFailedHandshake(sessionID: UUID) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard var current = session, current.sessionID == sessionID, !current.isConsumed else { return false }
+        current.failedAttempts += 1
+        session = current
+        return current.failedAttempts >= Self.maxAttempts
+    }
+
     public func cancelActiveSession() {
         lock.lock()
         session = nil

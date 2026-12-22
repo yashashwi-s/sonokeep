@@ -54,7 +54,7 @@ public struct TrackTableView: View {
                 at: insertIdx
             )
         }
-        if availableWidth > 0 {
+        if availableWidth > 0 && !Self.hasUserSizedColumns(cols) {
             let visibleIndices = cols.indices.filter { cols[$0].isVisible }
             let spacingBudget = CGFloat(visibleIndices.count) * 6 + 12
             let totalVisible = visibleIndices.reduce(CGFloat(0)) { $0 + CGFloat(cols[$1].width) } + spacingBudget
@@ -107,6 +107,20 @@ public struct TrackTableView: View {
             }
         }
         return cols
+    }
+
+    private static let builtInColumnWidths = Dictionary(
+        uniqueKeysWithValues: TableColumnConfig.defaults.map { ($0.id, $0.width) }
+    )
+
+    /// Auto-fit only applies to the widths the app ships with. Once someone sizes a column, the widths are theirs.
+    internal static func hasUserSizedColumns(_ columns: [TableColumnConfig]) -> Bool {
+        columns.contains { col in
+            guard col.isVisible else { return false }
+            let builtIn = builtInColumnWidths[col.id] ?? 110
+            // Saving a layout raises widths under 40 to 40, which is not a user choice.
+            return abs(col.width - builtIn) >= 1 && abs(col.width - max(40, builtIn)) >= 1
+        }
     }
 
     private func ensureIntegrityColumnPersistedIfMissing() {
@@ -821,27 +835,35 @@ public enum TrackContextMenuDescriptor {
 // MARK: - Drag-Out Pasteboard Writer (Finder / DAWs / Playlists)
 
 private final class TrackPasteboardWriter: NSObject, NSPasteboardWriting {
-    let track: Track
+    private let trackID: UUID
+    /// Nil when there is no file to hand over: the drive is offline, or only the row summary is loaded.
+    private let fileURL: URL?
 
     init(track: Track) {
-        self.track = track
+        trackID = track.id
+        fileURL = track.isOffline || track.filePath.isEmpty ? nil : URL(fileURLWithPath: track.filePath)
+        super.init()
+    }
+
+    init(trackID: UUID) {
+        self.trackID = trackID
+        fileURL = nil
         super.init()
     }
 
     func writableTypes(for pasteboard: NSPasteboard) -> [NSPasteboard.PasteboardType] {
-        if !track.isOffline && !track.filePath.isEmpty {
+        if fileURL != nil {
             return [.fileURL, .sonoKeepTrackID, .string]
         }
         return [.sonoKeepTrackID, .string]
     }
 
     func pasteboardPropertyList(forType type: NSPasteboard.PasteboardType) -> Any? {
-        if type == .fileURL && !track.isOffline && !track.filePath.isEmpty {
-            let url = URL(fileURLWithPath: track.filePath) as NSURL
-            return url.pasteboardPropertyList(forType: .fileURL)
+        if type == .fileURL, let fileURL {
+            return (fileURL as NSURL).pasteboardPropertyList(forType: .fileURL)
         }
         if type == .sonoKeepTrackID || type == .string {
-            return track.id.uuidString
+            return trackID.uuidString
         }
         return nil
     }
@@ -1022,6 +1044,28 @@ private final class SonoKeepTableRowView: NSTableRowView {
 
     private var usesNativeSystemSelection: Bool {
         palette.resolved == nil && palette.preset == .studio && palette.accentColor == .system
+    }
+
+    override var isSelected: Bool {
+        didSet {
+            guard oldValue != isSelected else { return }
+            refreshStarRatingCells()
+        }
+    }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        isPlayingTrackRow = false
+        striped = false
+        refreshStarRatingCells()
+    }
+
+    private func refreshStarRatingCells() {
+        for col in 0..<numberOfColumns {
+            if let ratingCell = view(atColumn: col) as? StarRatingCellView {
+                ratingCell.refreshSelectionAppearance()
+            }
+        }
     }
 
     override var interiorBackgroundStyle: NSView.BackgroundStyle {
@@ -1270,7 +1314,7 @@ internal final class StarRatingCellView: NSTableCellView {
         let displayRating: Int
         let isSkippedInAutomation: Bool
         let isEmphasized: Bool
-        let isSelected: Bool
+        let showHollowStars: Bool
         let isHovering: Bool
         let isVoiceOverEnabled: Bool
         let glyph: StudioRatingGlyph
@@ -1305,6 +1349,50 @@ internal final class StarRatingCellView: NSTableCellView {
         (superview as? NSTableRowView)?.isSelected ?? (backgroundStyle == .emphasized)
     }
 
+    private var enclosingTableView: NSTableView? {
+        var cursor = superview
+        while let current = cursor {
+            if let tv = current as? NSTableView { return tv }
+            cursor = current.superview
+        }
+        return nil
+    }
+
+    private var shouldShowSelectionHollowStars: Bool {
+        guard isRowSelected else { return false }
+        if let tv = enclosingTableView, tv.selectedRowIndexes.count > 1 {
+            return false
+        }
+        return true
+    }
+
+    func refreshSelectionAppearance() {
+        applyStarAppearance()
+    }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        hoveredRating = nil
+        lastAppearanceSignature = nil
+        onRatingSelected = nil
+    }
+
+    override func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        if superview == nil {
+            hoveredRating = nil
+        }
+        applyStarAppearance()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil && hoveredRating != nil {
+            hoveredRating = nil
+            applyStarAppearance()
+        }
+    }
+
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         setup()
@@ -1327,6 +1415,7 @@ internal final class StarRatingCellView: NSTableCellView {
         stackView.orientation = .horizontal
         stackView.spacing = 1
         stackView.alignment = .centerY
+        stackView.detachesHiddenViews = false
         stackView.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stackView)
 
@@ -1404,9 +1493,22 @@ internal final class StarRatingCellView: NSTableCellView {
         return nil
     }
 
+    private static weak var hoveredCell: StarRatingCellView?
+
+    /// Scrolling moves a row out from under a still pointer, and no exit event is certain to follow.
+    static func clearHoverIfPointerLeft() {
+        guard let cell = hoveredCell, cell.hoveredRating != nil else { return }
+        if let window = cell.window,
+           cell.bounds.contains(cell.convert(window.mouseLocationOutsideOfEventStream, from: nil)) { return }
+        cell.hoveredRating = nil
+        cell.applyStarAppearance()
+        hoveredCell = nil
+    }
+
     override func mouseMoved(with event: NSEvent) {
         let pt = convert(event.locationInWindow, from: nil)
         let matched = halfStarRating(at: pt)
+        if matched != nil { Self.hoveredCell = self }
         if hoveredRating != matched {
             hoveredRating = matched
             applyStarAppearance()
@@ -1588,10 +1690,9 @@ internal final class StarRatingCellView: NSTableCellView {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let displayRating = hoveredRating ?? max(0, min(100, currentRating))
             let isEmphasized = (backgroundStyle == .emphasized)
-            let isSelected = isRowSelected
             let isHovering = (hoveredRating != nil)
             let isVoiceOver = Self.cachedVoiceOverEnabled
-            let showHollowStars = isEmphasized || isSelected || isHovering || isVoiceOver
+            let showHollowStars = shouldShowSelectionHollowStars || isHovering || isVoiceOver
             let glyph = currentPalette.resolved?.ratingGlyph ?? .stars
 
             let fillColor: NSColor
@@ -1611,7 +1712,7 @@ internal final class StarRatingCellView: NSTableCellView {
                 displayRating: displayRating,
                 isSkippedInAutomation: isSkippedInAutomation,
                 isEmphasized: isEmphasized,
-                isSelected: isSelected,
+                showHollowStars: showHollowStars,
                 isHovering: isHovering,
                 isVoiceOverEnabled: isVoiceOver,
                 glyph: glyph,
@@ -1675,7 +1776,7 @@ internal final class StarRatingCellView: NSTableCellView {
         let currentEvent = NSApp?.currentEvent
         let currentEventType = currentEvent?.type
         let isPointerEvent = (currentEventType == .leftMouseDown || currentEventType == .leftMouseUp)
-        let hoveredStarTag = hoveredRating.map { Int(ceil(Double($0) / 20.0)) }
+        let hoveredStarTag = hoveredRating.map { Int(clamped: ceil(Double($0) / 20.0)) }
         guard Self.shouldAcceptStarClick(
             isRowSelected: isRowSelected,
             hoveredStar: hoveredStarTag,
@@ -2308,6 +2409,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         private var trackByID: [UUID: Track] = [:]
         private var rows: [TableRow] = []
         private var trackRowIndexByID: [UUID: Int] = [:]
+        private var hasRepeatedTracks = false
         private var isVirtualizedMode: Bool = false
         private var virtualizedRowCount: Int = 0
         private var lastVirtualizedRevision: Int = -1
@@ -2356,6 +2458,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         private var cachedVirtualizedRowIndex: Int = -1
         private var cachedVirtualizedRowRevision: Int = -1
         private var cachedVirtualizedRowSummary: TrackRowSummary?
+        private var virtualizedDragSelection: (rows: IndexSet, revision: Int, resolvedCount: Int, ids: [Int: UUID]?)?
 
         private var isSyncingSelection = false
         private var isUpdatingColumns = false
@@ -2488,6 +2591,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 // Notification is already delivered on the main thread (queue: .main); run inline with zero Task allocation.
                 MainActor.assumeIsolated {
                     guard let self, let scrollView, let tableView = self.tableView else { return }
+                    StarRatingCellView.clearHoverIfPointerLeft()
                     var visibleRect = scrollView.contentView.bounds
                     let insets = scrollView.contentView.contentInsets
                     visibleRect.origin.y += insets.top
@@ -2625,6 +2729,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                         forRowIndexes: IndexSet(integersIn: reloadStart..<reloadEnd),
                         columnIndexes: IndexSet(integersIn: 0..<tv.numberOfColumns)
                     )
+                    self.refreshVisibleRowViews(on: tv)
                 }
             }
         }
@@ -2710,7 +2815,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             let vtagsChanged = (newVirtualTags != self.virtualTags)
             if vtagsChanged {
                 self.virtualTags = newVirtualTags
-                self.virtualTagByKey = Dictionary(uniqueKeysWithValues: newVirtualTags.map { ($0.key, $0) })
+                self.virtualTagByKey = Dictionary(newVirtualTags.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
             }
 
             // 1. Update columns only if visibility / order / width changed (never mid-edit or mid-user-resize)
@@ -2918,9 +3023,34 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     }
                 }
                 self.trackRowIndexByID = rowMap
+                self.hasRepeatedTracks = rowMap.count < effectiveTracks.count
 
                 if editingNow {
                     pendingReloadAfterEdit = true
+                } else if !isInitialLoad, !destinationChanged, !sortChanged, !groupByChanged,
+                          !singleAlbumContextChanged, !vtagsChanged,
+                          Self.haveSameOrder(previousRows, rebuiltRows) {
+                    // A rating, love or play count change: redraw only the rows whose content differs.
+                    var dirtyRows = IndexSet()
+                    tableView.enumerateAvailableRowViews { _, row in
+                        guard rebuiltRows.indices.contains(row) else { return }
+                        switch (previousRows[row], rebuiltRows[row]) {
+                        case (.track(let old, _), .track(let new, _)):
+                            let playingMarkMoved = (oldCurrentTrackID != newCurrentTrackID || statusChanged)
+                                && (new.id == oldCurrentTrackID || new.id == newCurrentTrackID)
+                            if playingMarkMoved || old != new { dirtyRows.insert(row) }
+                        case (.groupHeader(_, let oldTitle, let oldSubtitle, _), .groupHeader(_, let newTitle, let newSubtitle, _)):
+                            if oldTitle != newTitle || oldSubtitle != newSubtitle { dirtyRows.insert(row) }
+                        default:
+                            dirtyRows.insert(row)
+                        }
+                    }
+                    if !dirtyRows.isEmpty && tableView.numberOfColumns > 0 {
+                        tableView.reloadData(
+                            forRowIndexes: dirtyRows,
+                            columnIndexes: IndexSet(integersIn: 0..<tableView.numberOfColumns)
+                        )
+                    }
                 } else {
                     let preserveScroll = !isInitialLoad && !destinationChanged && !sortChanged && !groupByChanged
                     isSyncingSelection = true
@@ -2969,6 +3099,17 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 }
                 if pendingJumpToRowIndex != nil {
                     attemptJumpToPendingRow(on: tableView)
+                }
+            }
+        }
+
+        private static func haveSameOrder(_ old: [TableRow], _ new: [TableRow]) -> Bool {
+            guard old.count == new.count else { return false }
+            return zip(old, new).allSatisfy { pair in
+                switch pair {
+                case (.track(let a, let oldIndex), .track(let b, let newIndex)): return a.id == b.id && oldIndex == newIndex
+                case (.groupHeader(let a, _, _, _), .groupHeader(let b, _, _, _)): return a == b
+                default: return false
                 }
             }
         }
@@ -3172,7 +3313,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     col.title = cfg.title
                     col.width = CGFloat(max(34.0, min(650.0, cfg.width)))
                     col.minWidth = 34
-                    col.maxWidth = 650
+                    col.maxWidth = CGFloat(max(480, cfg.width))
                     col.resizingMask = .userResizingMask
                     col.headerCell.alignment = cfg.id == "duration" ? .right : .left
                     if cfg.id == "trackNumber" {
@@ -3195,7 +3336,8 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     col.title = cfg.title
                 }
                 col.minWidth = 34
-                col.maxWidth = 650
+                // Saved widths stop at 480, so a wider drag would spring back on release.
+                col.maxWidth = CGFloat(max(480, cfg.width))
                 let clampedWidth = max(34.0, min(650.0, cfg.width))
                 if abs(Double(col.width) - clampedWidth) > 1.5 {
                     col.width = CGFloat(clampedWidth)
@@ -3218,6 +3360,8 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         }
 
         private func syncSelection(_ desiredIDs: Set<UUID>, on tableView: NSTableView) {
+            // A playlist can hold a song twice. The id alone can't say which copy was picked, so keep the user's rows.
+            if hasRepeatedTracks, Set(selectedTracksInTable().map(\.id)) == desiredIDs { return }
             var desiredIndexes = IndexSet()
             for id in desiredIDs {
                 if let idx = trackRowIndexByID[id] {
@@ -3320,9 +3464,57 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         }
 
         func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> (any NSPasteboardWriting)? {
-            if isVirtualizedMode { return nil }
+            if isVirtualizedMode { return virtualizedPasteboardWriter(forRow: row, in: tableView) }
             guard rows.indices.contains(row), case .track(let track, _) = rows[row] else { return nil }
             return TrackPasteboardWriter(track: track)
+        }
+
+        private func virtualizedPasteboardWriter(forRow row: Int, in tableView: NSTableView) -> TrackPasteboardWriter? {
+            let selected = tableView.selectedRowIndexes
+            let trackID: UUID?
+            if selected.count > 1, selected.contains(row) {
+                trackID = virtualizedDragIDs(for: selected)?[row]
+            } else {
+                trackID = cachedVirtualizedSummary(at: row)?.id
+            }
+            guard let trackID else { return nil }
+            if let track = appState.tracksByID[trackID] ?? appState.resolvedTrackCache[trackID] {
+                return TrackPasteboardWriter(track: track)
+            }
+            return TrackPasteboardWriter(trackID: trackID)
+        }
+
+        /// Track ids for every selected row, or nil if any row can't be identified yet, so a drag never
+        /// leaves songs behind without saying so. Past 10,000 rows, building the drag itself would stall the app.
+        private func virtualizedDragIDs(for selected: IndexSet) -> [Int: UUID]? {
+            let resolved = appState.resolvedSelectedTracks
+            if let cached = virtualizedDragSelection,
+               cached.rows == selected,
+               cached.revision == lastVirtualizedRevision,
+               cached.resolvedCount == resolved.count {
+                return cached.ids
+            }
+            var ids: [Int: UUID]?
+            if selected.count <= 10_000 {
+                // The resolved selection is in screen order, so it lines up with the selected rows.
+                let isAligned = resolved.count == selected.count
+                var found: [Int: UUID] = [:]
+                found.reserveCapacity(selected.count)
+                for (offset, row) in selected.enumerated() {
+                    let summary = appState.virtualizedTrackStore.cachedRow(
+                        at: row,
+                        sort: virtualizedSortSpec,
+                        query: virtualizedQuery,
+                        sourceID: virtualizedSourceID
+                    )
+                    guard let id = summary?.id ?? (isAligned ? resolved[offset].id : nil) else { break }
+                    found[row] = id
+                }
+                // Two rows with the same id means the resolved list no longer matches the table.
+                if found.count == selected.count, Set(found.values).count == found.count { ids = found }
+            }
+            virtualizedDragSelection = (selected, lastVirtualizedRevision, resolved.count, ids)
+            return ids
         }
 
         func tableView(
@@ -3853,7 +4045,20 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             }
         }
 
+        private func refreshVisibleRatingCells(in tableView: NSTableView) {
+            let ratingCol = tableView.column(withIdentifier: NSUserInterfaceItemIdentifier("rating"))
+            guard ratingCol >= 0 else { return }
+            // Includes the rows AppKit keeps ready just outside the visible area.
+            tableView.enumerateAvailableRowViews { rowView, _ in
+                guard ratingCol < rowView.numberOfColumns else { return }
+                (rowView.view(atColumn: ratingCol) as? StarRatingCellView)?.refreshSelectionAppearance()
+            }
+        }
+
         func tableViewSelectionDidChange(_ notification: Notification) {
+            if let tableView {
+                refreshVisibleRatingCells(in: tableView)
+            }
             guard !isSyncingSelection, let tableView else { return }
             if isVirtualizedMode {
                 let selectedIndexes = tableView.selectedRowIndexes
@@ -3959,7 +4164,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             guard !isUpdatingColumns, let tableView, appState.studioDraft == nil else { return }
             refreshFirstVisibleColID(on: tableView)
             let visibleIDs = tableView.tableColumns.map(\.identifier.rawValue)
-            var byID = Dictionary(uniqueKeysWithValues: appState.activeLayout.columns.map { ($0.id, $0) })
+            var byID = Dictionary(appState.activeLayout.columns.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for cfg in lastColumns where byID[cfg.id] == nil {
                 byID[cfg.id] = cfg
             }
@@ -3978,7 +4183,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             }
             // Keep lastColumns synced with tableView's actual displayed widths so next updateNSView doesn't mismatch
             var syncedLast = reordered
-            let widthByID = Dictionary(uniqueKeysWithValues: tableView.tableColumns.map { ($0.identifier.rawValue, Double($0.width)) })
+            let widthByID = Dictionary(tableView.tableColumns.map { ($0.identifier.rawValue, Double($0.width)) }, uniquingKeysWith: { first, _ in first })
             for i in syncedLast.indices {
                 if let w = widthByID[syncedLast[i].id] {
                     syncedLast[i].width = w
@@ -3995,7 +4200,9 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             var updated = pendingResizedColumns ?? appState.activeLayout.columns
             if let idx = updated.firstIndex(where: { $0.id == colID }) {
                 let newWidth = max(34, min(650, Double(col.width).rounded()))
-                if abs(updated[idx].width - newWidth) >= 1.0 {
+                // Compare with the width on screen: auto-fit can show a column narrower than its saved width.
+                let shownWidth = lastColumns.first(where: { $0.id == colID })?.width ?? updated[idx].width
+                if abs(shownWidth - newWidth) >= 1.0 {
                     updated[idx].width = newWidth
                     pendingResizedColumns = updated
                     if let lastIdx = lastColumns.firstIndex(where: { $0.id == colID }) {
@@ -4009,8 +4216,11 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         private func scheduleColumnResizePersist() {
             columnResizePersistTask?.cancel()
             columnResizePersistTask = Task { @MainActor [weak self] in
-                try? await Task.sleep(nanoseconds: 250_000_000)
-                guard !Task.isCancelled else { return }
+                repeat {
+                    try? await Task.sleep(nanoseconds: 250_000_000)
+                    guard !Task.isCancelled else { return }
+                    // Holding still mid-drag is not the end of the drag.
+                } while NSEvent.pressedMouseButtons & 1 != 0
                 self?.commitPendingColumnResize()
             }
         }
@@ -4018,10 +4228,18 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         internal func commitPendingColumnResize() {
             columnResizePersistTask?.cancel()
             columnResizePersistTask = nil
-            guard let resized = pendingResizedColumns else { return }
+            guard var resized = pendingResizedColumns else { return }
             pendingResizedColumns = nil
+            if let tableView {
+                // Save every visible column as shown, so columns that auto-fit had narrowed don't jump back.
+                let shownWidths = Dictionary(
+                    tableView.tableColumns.map { ($0.identifier.rawValue, Double($0.width).rounded()) }, uniquingKeysWith: { first, _ in first })
+                for i in resized.indices {
+                    if let shown = shownWidths[resized[i].id] { resized[i].width = shown }
+                }
+            }
             var syncedLast = lastColumns.isEmpty ? resized : lastColumns
-            let resizedByID = Dictionary(uniqueKeysWithValues: resized.map { ($0.id, $0) })
+            let resizedByID = Dictionary(resized.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for i in syncedLast.indices {
                 if let match = resizedByID[syncedLast[i].id] {
                     syncedLast[i].width = match.width
@@ -4221,8 +4439,22 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 appState.showToast("Couldn’t copy tracks", detail: "Your playlist is unchanged.", isError: true)
                 return
             }
-            let ids = Set(selected.map(\.id))
-            Task { await appState.removeTracks(ids, fromManualPlaylist: playlistID) }
+            removeSelectedCopies(fromManualPlaylist: playlistID)
+        }
+
+        /// Removes the selected rows only. Another copy of the same song elsewhere in the playlist stays.
+        private func removeSelectedCopies(fromManualPlaylist playlistID: UUID) {
+            guard let selectedRows = tableView?.selectedRowIndexes, !selectedRows.isEmpty else { return }
+            var seen: [UUID: Int] = [:]
+            var copies: [UUID: IndexSet] = [:]
+            for (index, row) in rows.enumerated() {
+                guard case .track(let track, _) = row else { continue }
+                let copy = seen[track.id, default: 0]
+                seen[track.id] = copy + 1
+                if selectedRows.contains(index) { copies[track.id, default: IndexSet()].insert(copy) }
+            }
+            guard !copies.isEmpty else { return }
+            Task { await appState.removeTracks(copies, fromManualPlaylist: playlistID) }
         }
 
         func pasteTracksFromPasteboard() {
@@ -4249,13 +4481,13 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
 
         func handleDeleteKey(commandHeld: Bool) {
             let destination = currentDestination
+            if case .manualPlaylist(let playlistID) = destination, !commandHeld {
+                removeSelectedCopies(fromManualPlaylist: playlistID)
+                return
+            }
             withTableSelection(idsOnly: true) { [weak self] orderedIDs, selected in
                 guard let self, currentDestination == destination else { return }
                 let ids = Set(orderedIDs)
-                if case .manualPlaylist(let playlistID) = destination, !commandHeld {
-                    Task { await self.appState.removeTracks(ids, fromManualPlaylist: playlistID) }
-                    return
-                }
                 confirmAndRemoveFromLibrary(ids, singleTitle: selected.first?.displayTitle)
             }
         }
@@ -4348,9 +4580,9 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             }
 
             let targetColumnIndex: Int?
-            if let preferredColumnID,
-               let idx = tableView.tableColumns.firstIndex(where: { $0.identifier.rawValue == preferredColumnID }) {
-                targetColumnIndex = idx
+            if let preferredColumnID {
+                // Never open a different field than the one asked for.
+                targetColumnIndex = tableView.tableColumns.firstIndex(where: { $0.identifier.rawValue == preferredColumnID })
             } else if let titleIdx = tableView.tableColumns.firstIndex(where: { $0.identifier.rawValue == "title" }) {
                 targetColumnIndex = titleIdx
             } else {
@@ -4453,6 +4685,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
 
             guard let trackID, let colID, var updated = appState.tracksByID[trackID] ?? snapshotTrack else {
                 if shouldReloadAll { tableView?.reloadData() }
+                if let tableView { tableView.window?.makeFirstResponder(tableView) }
                 return
             }
 
@@ -4480,7 +4713,17 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     updated.year = parsedYear
                 } else {
                     NSSound.beep()
-                    if shouldReloadAll { tableView?.reloadData() }
+                    if shouldReloadAll, let tableView {
+                        tableView.reloadData()
+                    } else if let tableView, tableView.numberOfColumns > 0,
+                              let row = trackRowIndexByID[trackID] ?? editedRow,
+                              row >= 0, row < tableView.numberOfRows {
+                        tableView.reloadData(
+                            forRowIndexes: IndexSet(integer: row),
+                            columnIndexes: IndexSet(integersIn: 0..<tableView.numberOfColumns)
+                        )
+                    }
+                    if let tableView { tableView.window?.makeFirstResponder(tableView) }
                     return
                 }
                 opLabel = "Edit Year"
@@ -4497,6 +4740,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 updated.conductors = splitMultiValue(newText)
                 opLabel = "Edit Conductor"
             default:
+                if let tableView { tableView.window?.makeFirstResponder(tableView) }
                 return
             }
 
@@ -4528,7 +4772,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             guard menu === tableView?.headerView?.menu else { return }
             menu.removeAllItems()
 
-            let existingByID = Dictionary(uniqueKeysWithValues: appState.activeLayout.columns.map { ($0.id, $0) })
+            let existingByID = Dictionary(appState.activeLayout.columns.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
             let standardIDs = TableColumnConfig.defaults.filter { !$0.isVirtualTag }
             let headerStandard = NSMenuItem(title: "Columns", action: nil, keyEquivalent: "")
@@ -4726,7 +4970,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 if case .track(let t, _) = rows[clickedRow] { return t }
                 return nil
             }()
-            guard let primary = targets.first ?? clickedTrack else {
+            guard let primary = clickedTrack ?? targets.first else {
                 return nil
             }
             let effectiveTargets = targets.isEmpty ? [primary] : targets
@@ -4757,6 +5001,8 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         ) -> NSMenu {
             let descriptor = TrackContextMenuDescriptor.build(context: context)
             let menu = NSMenu(title: "Track Actions")
+            // AppKit would otherwise re-enable every item that has a target and an action.
+            menu.autoenablesItems = false
 
             for entry in descriptor {
                 switch entry.action {
@@ -4956,6 +5202,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                         playlistItem.image = NSImage(systemSymbolName: sym, accessibilityDescription: nil)
                     }
                     let playlistMenu = NSMenu(title: entry.title)
+                    playlistMenu.autoenablesItems = false
                     if context.manualPlaylists.isEmpty {
                         let empty = NSMenuItem(title: "No Manual Playlists", action: nil, keyEquivalent: "")
                         empty.isEnabled = false
@@ -4993,6 +5240,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                         showInItem.image = NSImage(systemSymbolName: sym, accessibilityDescription: nil)
                     }
                     let showInMenu = NSMenu(title: entry.title)
+                    showInMenu.autoenablesItems = false
                     let targetID = context.primaryTrackID
                     let allManual = appState.manualPlaylists
                     if allManual.isEmpty {
@@ -5023,13 +5271,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 case .removeFromPlaylist:
                     if let playlistID = context.manualPlaylistDestinationID {
                         let removePlaylistItem = makeActionItem(entry.title, symbol: entry.symbolName) { [weak self] in
-                            guard let self else { return }
-                            Task {
-                                let orderedIDs = await resolver.resolveTargetIDs()
-                                if !orderedIDs.isEmpty {
-                                    await self.appState.removeTracks(Set(orderedIDs), fromManualPlaylist: playlistID)
-                                }
-                            }
+                            self?.removeSelectedCopies(fromManualPlaylist: playlistID)
                         }
                         removePlaylistItem.keyEquivalent = String(UnicodeScalar(NSBackspaceCharacter)!)
                         removePlaylistItem.keyEquivalentModifierMask = []
@@ -5058,6 +5300,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                         editItem.image = NSImage(systemSymbolName: sym, accessibilityDescription: nil)
                     }
                     let editMenu = NSMenu(title: entry.title)
+                    editMenu.autoenablesItems = false
                     let inlineFields: [(String, String)] = [
                         ("Title", "title"),
                         ("Artist", "artist"),
@@ -5152,47 +5395,12 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     }
                     openWithItem.isEnabled = entry.isEnabled
                     let openWithMenu = NSMenu(title: entry.title)
-                    let primaryTrack = appState.queuedTrack(for: context.primaryTrackID)
-                    if let path = primaryTrack?.filePath, !path.isEmpty {
-                        let fileURL = URL(fileURLWithPath: path)
-                        let appURLs = NSWorkspace.shared.urlsForApplications(toOpen: fileURL)
-                            .sorted {
-                                $0.deletingPathExtension().lastPathComponent
-                                    .localizedStandardCompare($1.deletingPathExtension().lastPathComponent) == .orderedAscending
-                            }
-                        if appURLs.isEmpty {
-                            let empty = NSMenuItem(title: "No compatible applications found", action: nil, keyEquivalent: "")
-                            empty.isEnabled = false
-                            openWithMenu.addItem(empty)
-                        } else {
-                            for appURL in appURLs.prefix(16) {
-                                let appName = appURL.deletingPathExtension().lastPathComponent
-                                let item = makeActionItem(appName, symbol: nil) {
-                                    Task {
-                                        let tracks = await resolver.resolveTargetTracks()
-                                        let urls = tracks.filter { !$0.isOffline }.map { URL(fileURLWithPath: $0.filePath) }
-                                        guard !urls.isEmpty else { return }
-                                        let config = NSWorkspace.OpenConfiguration()
-                                        try? await NSWorkspace.shared.open(urls, withApplicationAt: appURL, configuration: config)
-                                    }
-                                }
-                                let icon = NSWorkspace.shared.icon(forFile: appURL.path)
-                                icon.size = NSSize(width: 16, height: 16)
-                                item.image = icon
-                                openWithMenu.addItem(item)
-                            }
-                        }
-                    } else {
-                        openWithMenu.addItem(makeActionItem("Open in Default Application", symbol: "arrow.up.forward.app") {
-                            Task {
-                                let tracks = await resolver.resolveTargetTracks()
-                                let urls = tracks.filter { !$0.isOffline }.map { URL(fileURLWithPath: $0.filePath) }
-                                for u in urls {
-                                    NSWorkspace.shared.open(u)
-                                }
-                            }
-                        })
+                    openWithMenu.autoenablesItems = false
+                    let lazyMenu = LazySubmenu { [weak self] menu in
+                        self?.fillOpenWithMenu(menu, primaryTrackID: context.primaryTrackID, resolver: resolver)
                     }
+                    openWithMenu.delegate = lazyMenu
+                    openWithItem.representedObject = lazyMenu
                     openWithItem.submenu = openWithMenu
                     menu.addItem(openWithItem)
 
@@ -5255,6 +5463,51 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             }
 
             return menu
+        }
+
+        /// Asks the system for every app that opens the file and loads their icons, so it runs only when the submenu opens.
+        private func fillOpenWithMenu(_ menu: NSMenu, primaryTrackID: UUID, resolver: TrackContextMenuResolver) {
+            let primaryTrack = appState.queuedTrack(for: primaryTrackID)
+            if let path = primaryTrack?.filePath, !path.isEmpty {
+                let fileURL = URL(fileURLWithPath: path)
+                let appURLs = NSWorkspace.shared.urlsForApplications(toOpen: fileURL)
+                    .sorted {
+                        $0.deletingPathExtension().lastPathComponent
+                            .localizedStandardCompare($1.deletingPathExtension().lastPathComponent) == .orderedAscending
+                    }
+                if appURLs.isEmpty {
+                    let empty = NSMenuItem(title: "No compatible applications found", action: nil, keyEquivalent: "")
+                    empty.isEnabled = false
+                    menu.addItem(empty)
+                } else {
+                    for appURL in appURLs.prefix(16) {
+                        let appName = appURL.deletingPathExtension().lastPathComponent
+                        let item = makeActionItem(appName, symbol: nil) {
+                            Task {
+                                let tracks = await resolver.resolveTargetTracks()
+                                let urls = tracks.filter { !$0.isOffline }.map { URL(fileURLWithPath: $0.filePath) }
+                                guard !urls.isEmpty else { return }
+                                let config = NSWorkspace.OpenConfiguration()
+                                try? await NSWorkspace.shared.open(urls, withApplicationAt: appURL, configuration: config)
+                            }
+                        }
+                        let icon = NSWorkspace.shared.icon(forFile: appURL.path)
+                        icon.size = NSSize(width: 16, height: 16)
+                        item.image = icon
+                        menu.addItem(item)
+                    }
+                }
+            } else {
+                menu.addItem(makeActionItem("Open in Default Application", symbol: "arrow.up.forward.app") {
+                    Task {
+                        let tracks = await resolver.resolveTargetTracks()
+                        let urls = tracks.filter { !$0.isOffline }.map { URL(fileURLWithPath: $0.filePath) }
+                        for u in urls {
+                            NSWorkspace.shared.open(u)
+                        }
+                    }
+                })
+            }
         }
 
         private func makeActionItem(_ title: String, symbol: String?, action: @escaping @MainActor () -> Void) -> NSMenuItem {
@@ -5398,6 +5651,31 @@ private final class NotificationObserverToken {
     }
     deinit {
         NotificationCenter.default.removeObserver(token)
+    }
+}
+
+/// Fills a submenu the first time it opens, so the right-click itself never waits for its contents.
+@MainActor
+private final class LazySubmenu: NSObject, NSMenuDelegate {
+    private let fill: @MainActor (NSMenu) -> Void
+
+    init(fill: @escaping @MainActor (NSMenu) -> Void) {
+        self.fill = fill
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        guard menu.items.isEmpty else { return }
+        fill(menu)
+    }
+
+    // Without this, any key press while the menu is open would fill the submenu to look for shortcuts.
+    func menuHasKeyEquivalent(
+        _ menu: NSMenu,
+        for event: NSEvent,
+        target: AutoreleasingUnsafeMutablePointer<AnyObject?>,
+        action: UnsafeMutablePointer<Selector?>
+    ) -> Bool {
+        false
     }
 }
 

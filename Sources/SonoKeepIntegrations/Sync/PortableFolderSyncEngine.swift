@@ -4,6 +4,7 @@ import AudioToolbox
 import AVFoundation
 import Foundation
 import ImageIO
+import SonoKeepAudio
 import SonoKeepCore
 import SonoKeepMetadata
 import UniformTypeIdentifiers
@@ -399,7 +400,11 @@ public struct PortableSyncReport: Sendable {
     public let removedCount: Int
     public let playlistsWritten: Int
     public let bytesWritten: Int64
+    /// Everything worth telling the user, including files that were kept under another name.
     public let warnings: [String]
+    /// How many tracks or playlists did not reach the destination.
+    public let failedCount: Int
+    public let wasCancelled: Bool
     public let completedAt: Date
 }
 
@@ -713,7 +718,36 @@ public final class PortableFolderSyncEngine: Sendable {
         return s
     }
 
+    /// The part of the file a CUE track plays, or `nil` when the track is a whole file of its own.
+    private static func cueSection(of track: Track) -> (start: Double, end: Double?)? {
+        guard track.cueSheetPath != nil || track.cueTrackNumber != nil else { return nil }
+        let start = max(0, track.cueStartSeconds ?? 0)
+        let end = track.cueEndSeconds.flatMap { $0 > start ? $0 : nil }
+        if start == 0, end == nil { return nil }
+        return (start: start, end: end)
+    }
+
+    /// A CUE track has to be cut out of its album file, so "keep original" rules export it losslessly instead.
+    private static func effectiveRule(for track: Track, rule: PortableTranscodeRule) -> PortableTranscodeRule {
+        guard cueSection(of: track) != nil else { return rule }
+        switch rule {
+        case .transcodeLosslessToAAC:
+            return rule
+        case .transcodeHiResToALAC16_44 where track.sampleRate > 48_000 || track.bitDepth > 16:
+            return rule
+        default:
+            return .transcodeIncompatibleToALAC
+        }
+    }
+
+    /// Identifies how a file on the device was made, so it is made again when the rule or the CUE times change.
+    private static func manifestRuleKey(for track: Track, rule: PortableTranscodeRule) -> String {
+        guard let section = cueSection(of: track) else { return rule.ruleKey }
+        return "\(effectiveRule(for: track, rule: rule).ruleKey)_cue_\(section.start)-\(section.end ?? 0)"
+    }
+
     public static func shouldTranscode(track: Track, rule: PortableTranscodeRule) -> (transcode: Bool, targetExtension: String) {
+        if cueSection(of: track) != nil { return (true, "m4a") }
         let srcExt = URL(fileURLWithPath: track.filePath).pathExtension.lowercased()
         let fallbackExt = srcExt.isEmpty ? track.format.rawValue : srcExt
         let isLossless = track.isLossless || track.format.isLossless
@@ -801,7 +835,6 @@ public final class PortableFolderSyncEngine: Sendable {
     ) -> PortableSyncPlan {
         let fm = FileManager.default
         let existingManifest = readManifest(at: destinationURL)
-        let ruleKey = profile.transcodeRule.ruleKey
 
         var items: [PortableSyncItem] = []
         var usedLowerPaths = Set<String>()
@@ -831,7 +864,7 @@ public final class PortableFolderSyncEngine: Sendable {
             if let prev = existingManifest?.entries[key],
                prev.sourceFileSize == srcSize,
                abs(prev.sourceModifiedEpoch - srcMtime) < 1.5,
-               prev.transcodeRuleKey == ruleKey {
+               prev.transcodeRuleKey == Self.manifestRuleKey(for: track, rule: profile.transcodeRule) {
                 let prevIsSameOrDisambiguated: Bool = {
                     if prev.relativePath == plannedRelPath { return true }
                     let plannedURL = URL(fileURLWithPath: plannedRelPath)
@@ -867,9 +900,13 @@ public final class PortableFolderSyncEngine: Sendable {
             } else {
                 let estBytes: Int64
                 if willTranscode {
-                    switch profile.transcodeRule {
+                    switch Self.effectiveRule(for: track, rule: profile.transcodeRule) {
                     case .transcodeLosslessToAAC(let kbps):
                         estBytes = Int64(max(64_000, track.effectiveDurationSeconds * Double(kbps) * 125.0))
+                    case _ where Self.cueSection(of: track) != nil:
+                        // Only this track's share of the album file, at a typical lossless ratio.
+                        let pcmBytesPerSecond = Double(track.sampleRate) * Double(max(1, track.channels)) * Double(max(16, track.bitDepth)) / 8.0
+                        estBytes = Int64(max(128_000, track.effectiveDurationSeconds * pcmBytesPerSecond * 0.7))
                     case .transcodeHiResToALAC16_44:
                         estBytes = Int64(max(128_000, Double(srcSize) * 0.45))
                     default:
@@ -966,6 +1003,7 @@ public final class PortableFolderSyncEngine: Sendable {
             var removed = 0
             var bytesWritten: Int64 = 0
             var warnings: [String] = []
+            var failedCount = 0
             var writtenAlbumFolders = Set<String>()
             var writtenPlaylistPaths: [String] = plan.existingManifest?.playlistPaths ?? []
             var managedCoverPaths: Set<String> = Set(plan.existingManifest?.coverPaths ?? [])
@@ -1034,10 +1072,7 @@ public final class PortableFolderSyncEngine: Sendable {
             }
 
             for item in sortedItems {
-                if Task.isCancelled {
-                    warnings.append("Sync cancelled; partial progress saved to manifest.")
-                    break
-                }
+                if Task.isCancelled { break }
                 currentStep += 1
                 switch item.action {
                 case .skipUnchanged:
@@ -1086,6 +1121,7 @@ public final class PortableFolderSyncEngine: Sendable {
                     let sourceURL = URL(fileURLWithPath: track.filePath)
                     guard fm.fileExists(atPath: sourceURL.path) else {
                         warnings.append("Missing source file: \(track.displayTitle)")
+                        failedCount += 1
                         continue
                     }
 
@@ -1138,7 +1174,7 @@ public final class PortableFolderSyncEngine: Sendable {
                             try Self.transcodeSandboxNative(
                                 from: sourceURL,
                                 to: tmpURL,
-                                rule: profile.transcodeRule,
+                                rule: Self.effectiveRule(for: track, rule: profile.transcodeRule),
                                 track: track,
                                 artworkPolicy: profile.artworkPolicy
                             )
@@ -1202,7 +1238,7 @@ public final class PortableFolderSyncEngine: Sendable {
                             relativePath: effectiveRelPath,
                             sourceFileSize: srcSize,
                             sourceModifiedEpoch: srcMtime,
-                            transcodeRuleKey: profile.transcodeRule.ruleKey,
+                            transcodeRuleKey: Self.manifestRuleKey(for: track, rule: profile.transcodeRule),
                             artworkHash: track.artworkHash,
                             syncedByteSize: writtenSize
                         )
@@ -1257,6 +1293,8 @@ public final class PortableFolderSyncEngine: Sendable {
                         progress?(currentStep, totalSteps, "\(verb): \(track.displayTitle)")
                     } catch {
                         // P1-18: Continue past per-file failures instead of aborting the entire sync without saving manifest.
+                        if error is CancellationError { continue }
+                        failedCount += 1
                         warnings.append("Failed to sync \(track.displayTitle): \(error.localizedDescription)")
                     }
                 }
@@ -1270,10 +1308,10 @@ public final class PortableFolderSyncEngine: Sendable {
                     : destinationURL.appendingPathComponent(playlistDirTrimmed, isDirectory: true)
                 try? fm.createDirectory(at: playlistRootURL, withIntermediateDirectories: true)
 
-                let tracksByID = Dictionary(uniqueKeysWithValues: plan.items.compactMap { item -> (UUID, Track)? in
+                let tracksByID = Dictionary(plan.items.compactMap { item -> (UUID, Track)? in
                     guard let id = item.trackID, let track = item.track else { return nil }
                     return (id, track)
-                })
+                }, uniquingKeysWith: { first, _ in first })
                 let prefixToRoot = playlistDirTrimmed.isEmpty ? "" : "../"
                 let previousPlaylists = Set(plan.existingManifest?.playlistPaths ?? [])
                 let previousPlaylistsLower = Set(previousPlaylists.map { $0.precomposedStringWithCanonicalMapping.lowercased() })
@@ -1320,7 +1358,7 @@ public final class PortableFolderSyncEngine: Sendable {
                     for tid in pl.trackIDs {
                         guard let trackRel = updatedTrackPaths[tid] else { continue }
                         if let track = tracksByID[tid] {
-                            let secs = Int(track.effectiveDurationSeconds.rounded())
+                            let secs = Int(clamped: track.effectiveDurationSeconds.rounded())
                             lines.append("#EXTINF:\(secs),\(track.artistDisplay) - \(track.displayTitle)")
                         }
                         lines.append("\(prefixToRoot)\(trackRel)")
@@ -1340,6 +1378,7 @@ public final class PortableFolderSyncEngine: Sendable {
                         try? fm.removeItem(at: tmpPL)
                         failedPlaylistLowerPaths.insert(relPLPath.precomposedStringWithCanonicalMapping.lowercased())
                         warnings.append("Failed to write playlist \(pl.name): \(error.localizedDescription)")
+                        failedCount += 1
                     }
                 }
 
@@ -1366,6 +1405,9 @@ public final class PortableFolderSyncEngine: Sendable {
                 writtenPlaylistPaths = keptPlaylists
             }
 
+            if Task.isCancelled {
+                warnings.append("Sync cancelled. Files already synced stay on the device and are skipped next time.")
+            }
             return PortableSyncReport(
                 copiedCount: copied,
                 transcodedCount: transcoded,
@@ -1374,6 +1416,8 @@ public final class PortableFolderSyncEngine: Sendable {
                 playlistsWritten: writtenPlaylistPaths.count,
                 bytesWritten: bytesWritten,
                 warnings: warnings,
+                failedCount: failedCount,
+                wasCancelled: Task.isCancelled,
                 completedAt: Date()
             )
         }
@@ -1404,14 +1448,14 @@ public final class PortableFolderSyncEngine: Sendable {
         var sandboxReader: NativeSandboxAudioReader?
         var inputFile: ExtAudioFileRef?
         var sourceSampleRate: Double = Double(max(44_100, track.sampleRate))
-        var sourceChannels: UInt32 = UInt32(max(1, min(2, track.channels)))
+        var fileChannels = max(1, track.channels)
         var sourceBitDepth: Int = max(16, track.bitDepth)
 
         if useSandboxReader {
             let reader = try NativeSandboxAudioReader(url: sourceURL, format: track.format)
             sandboxReader = reader
             sourceSampleRate = max(8_000.0, reader.format.sampleRate)
-            sourceChannels = UInt32(max(1, min(2, reader.format.channels)))
+            fileChannels = max(1, reader.format.channels)
             sourceBitDepth = max(16, reader.format.bitDepth)
         } else {
             var status = ExtAudioFileOpenURL(sourceURL as CFURL, &inputFile)
@@ -1419,7 +1463,7 @@ public final class PortableFolderSyncEngine: Sendable {
                 if let reader = try? NativeSandboxAudioReader(url: sourceURL) {
                     sandboxReader = reader
                     sourceSampleRate = max(8_000.0, reader.format.sampleRate)
-                    sourceChannels = UInt32(max(1, min(2, reader.format.channels)))
+                    fileChannels = max(1, reader.format.channels)
                     sourceBitDepth = max(16, reader.format.bitDepth)
                 } else {
                     throw NSError(domain: "PortableFolderSyncEngine", code: Int(status), userInfo: [
@@ -1432,7 +1476,7 @@ public final class PortableFolderSyncEngine: Sendable {
                 status = ExtAudioFileGetProperty(inRef, kExtAudioFileProperty_FileDataFormat, &descSize, &srcDesc)
                 if status == noErr {
                     sourceSampleRate = max(8_000.0, srcDesc.mSampleRate)
-                    sourceChannels = max(UInt32(1), min(UInt32(2), srcDesc.mChannelsPerFrame))
+                    fileChannels = max(1, Int(srcDesc.mChannelsPerFrame))
                     if srcDesc.mBitsPerChannel >= 24 {
                         sourceBitDepth = 24
                     }
@@ -1442,6 +1486,12 @@ public final class PortableFolderSyncEngine: Sendable {
         defer {
             if let inRef = inputFile { ExtAudioFileDispose(inRef) }
         }
+        // Players and car stereos expect stereo, so surround files are mixed down.
+        let sourceChannels = UInt32(min(2, fileChannels))
+        let isSurround = fileChannels > 2
+
+        let cueSection = Self.cueSection(of: track)
+        let cueStartFrame = Int64(clamped: ((cueSection?.start ?? 0) * sourceSampleRate).rounded())
 
         let targetSampleRate: Double
         var outDesc = AudioStreamBasicDescription()
@@ -1526,14 +1576,18 @@ public final class PortableFolderSyncEngine: Sendable {
                 }
 
                 let framesPerChunk = 4096
-                let sampleCount = framesPerChunk * Int(sourceChannels)
-                var pcmBuffer = [Float](repeating: 0, count: sampleCount)
-                while true {
+                var pcmBuffer = [Float](repeating: 0, count: framesPerChunk * fileChannels)
+                if cueStartFrame > 0 { try reader.seek(toFrame: cueStartFrame) }
+                var framesLeft = Self.cueFrameCount(cueSection, sampleRate: sourceSampleRate)
+                while framesLeft > 0 {
                     if Task.isCancelled { throw CancellationError() }
+                    let framesWanted = Int(min(Int64(framesPerChunk), framesLeft))
                     let readFrames = try pcmBuffer.withUnsafeMutableBufferPointer { ptr in
-                        try reader.readFrames(into: ptr.baseAddress!, maxFrames: framesPerChunk)
+                        try reader.readFrames(into: ptr.baseAddress!, maxFrames: framesWanted)
                     }
                     if readFrames == 0 { break }
+                    framesLeft -= Int64(readFrames)
+                    if isSurround { StereoFoldDown.fold(&pcmBuffer, channels: fileChannels, frames: readFrames) }
                     let byteCount = UInt32(readFrames * Int(floatDesc.mBytesPerFrame))
                     status = pcmBuffer.withUnsafeMutableBytes { raw in
                         var abl = AudioBufferList(
@@ -1554,7 +1608,7 @@ public final class PortableFolderSyncEngine: Sendable {
                 }
             } else if let inRef = inputFile {
                 var clientDesc: AudioStreamBasicDescription
-                if useFloat32Client || use24BitALAC {
+                if useFloat32Client || use24BitALAC || isSurround {
                     clientDesc = AudioStreamBasicDescription(
                         mSampleRate: targetSampleRate,
                         mFormatID: kAudioFormatLinearPCM,
@@ -1580,7 +1634,14 @@ public final class PortableFolderSyncEngine: Sendable {
                     )
                 }
 
-                status = ExtAudioFileSetProperty(inRef, kExtAudioFileProperty_ClientDataFormat, clientSize, &clientDesc)
+                var readDesc = clientDesc
+                if isSurround {
+                    readDesc.mChannelsPerFrame = UInt32(fileChannels)
+                    readDesc.mBytesPerFrame = UInt32(4 * fileChannels)
+                    readDesc.mBytesPerPacket = readDesc.mBytesPerFrame
+                }
+                let channelOrder = SurroundChannelOrder.toStandard(for: inRef, channels: fileChannels)
+                status = ExtAudioFileSetProperty(inRef, kExtAudioFileProperty_ClientDataFormat, clientSize, &readDesc)
                 guard status == noErr else {
                     throw NSError(domain: "PortableFolderSyncEngine", code: Int(status), userInfo: [
                         NSLocalizedDescriptionKey: "Cannot set input client PCM format (\(status))"
@@ -1593,18 +1654,29 @@ public final class PortableFolderSyncEngine: Sendable {
                     ])
                 }
 
+                if cueStartFrame > 0 {
+                    status = ExtAudioFileSeek(inRef, cueStartFrame)
+                    guard status == noErr else {
+                        throw NSError(domain: "PortableFolderSyncEngine", code: Int(status), userInfo: [
+                            NSLocalizedDescriptionKey: "Cannot find the start of this track in the album file (\(status))"
+                        ])
+                    }
+                }
+                var framesLeft = Self.cueFrameCount(cueSection, sampleRate: targetSampleRate)
+
                 let framesPerChunk: UInt32 = 8192
-                let byteCount = Int(framesPerChunk * clientDesc.mBytesPerFrame)
+                let byteCount = Int(framesPerChunk * readDesc.mBytesPerFrame)
                 let rawBuffer = UnsafeMutableRawPointer.allocate(byteCount: byteCount, alignment: 16)
                 defer { rawBuffer.deallocate() }
+                var surround = [Float](repeating: 0, count: isSurround ? Int(framesPerChunk) * fileChannels : 0)
 
-                while true {
+                while framesLeft > 0 {
                     if Task.isCancelled { throw CancellationError() }
-                    var frameCount = framesPerChunk
+                    var frameCount = UInt32(min(Int64(framesPerChunk), framesLeft))
                     var bufferList = AudioBufferList(
                         mNumberBuffers: 1,
                         mBuffers: AudioBuffer(
-                            mNumberChannels: sourceChannels,
+                            mNumberChannels: readDesc.mChannelsPerFrame,
                             mDataByteSize: UInt32(byteCount),
                             mData: rawBuffer
                         )
@@ -1616,6 +1688,19 @@ public final class PortableFolderSyncEngine: Sendable {
                         ])
                     }
                     if frameCount == 0 { break }
+                    framesLeft -= Int64(frameCount)
+                    if isSurround {
+                        let frames = Int(frameCount)
+                        let samples = rawBuffer.assumingMemoryBound(to: Float.self)
+                        if let channelOrder { SurroundChannelOrder.apply(channelOrder, to: samples, frames: frames) }
+                        surround.withUnsafeMutableBufferPointer {
+                            $0.baseAddress!.update(from: samples, count: frames * fileChannels)
+                        }
+                        StereoFoldDown.fold(&surround, channels: fileChannels, frames: frames)
+                        surround.withUnsafeBufferPointer { samples.update(from: $0.baseAddress!, count: frames * 2) }
+                    }
+                    bufferList.mBuffers.mNumberChannels = sourceChannels
+                    bufferList.mBuffers.mDataByteSize = frameCount * clientDesc.mBytesPerFrame
                     status = ExtAudioFileWrite(outRef, frameCount, &bufferList)
                     guard status == noErr else {
                         throw NSError(domain: "PortableFolderSyncEngine", code: Int(status), userInfo: [
@@ -1638,6 +1723,12 @@ public final class PortableFolderSyncEngine: Sendable {
                 try? taggedM4A.write(to: destinationURL, options: .atomic)
             }
         }
+    }
+
+    /// Frames to export for a CUE track; everything up to the end of the file when there is no end time.
+    private static func cueFrameCount(_ section: (start: Double, end: Double?)?, sampleRate: Double) -> Int64 {
+        guard let section, let end = section.end else { return .max }
+        return Int64(clamped: ((end - section.start) * sampleRate).rounded())
     }
 
     private static func loadBaselineJPEGArtwork(from sourceTrackURL: URL, maxDimensionPx: Int) -> Data? {

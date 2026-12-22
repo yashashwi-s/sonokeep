@@ -12428,43 +12428,89 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Private listening is unavailable on this output or already in use."
+            "value": "Another private listening session is running. Stop it and try again."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Privates Hören ist an diesem Ausgang nicht verfügbar oder bereits aktiv."
+            "value": "Es läuft bereits eine andere private Wiedergabe. Diese zuerst beenden."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La escucha privada no está disponible en esta salida o ya está activa."
+            "value": "Ya hay otra escucha privada en curso. Detenla e inténtalo de nuevo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "L’écoute privée est indisponible sur cette sortie ou déjà active."
+            "value": "Une autre écoute privée est en cours. Arrêtez-la, puis réessayez."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "この出力での試聴は利用できないか、すでに使用中です。"
+            "value": "別の試聴が進行中です。停止してからもう一度お試しください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 출력에서 미리 듣기를 사용할 수 없거나 이미 사용 중입니다."
+            "value": "다른 미리 듣기가 진행 중입니다. 중지한 후 다시 시도하세요."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "当前输出不支持私密试听或已在使用中。"
+            "value": "另一个私密试听正在进行。请先停止，然后重试。"
+          }
+        }
+      }
+    },
+    "waveM.output.protected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This does not work with bit-perfect or DSD output. Turn that off in Audio settings and try again."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das funktioniert nicht mit Bit-Perfect- oder DSD-Ausgabe. In den Audioeinstellungen ausschalten und erneut versuchen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esto no funciona con salida bit-perfect o DSD. Desactívala en los ajustes de audio e inténtalo de nuevo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette fonction est indisponible avec une sortie bit-perfect ou DSD. Désactivez-la dans les réglages audio, puis réessayez."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ビットパーフェクトまたはDSD出力では使用できません。オーディオ設定でオフにしてからもう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비트 퍼펙트 또는 DSD 출력에서는 사용할 수 없습니다. 오디오 설정에서 끈 후 다시 시도하세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此功能不支持 Bit-Perfect 或 DSD 输出。请在音频设置中将其关闭后重试。"
           }
         }
       }
@@ -12842,43 +12888,43 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Engine PCM · post DSP"
+            "value": "Sound after EQ and effects"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Engine-PCM · nach DSP"
+            "value": "Klang nach EQ und Effekten"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "PCM del motor · tras DSP"
+            "value": "Sonido tras EQ y efectos"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "PCM du moteur · après DSP"
+            "value": "Son après EQ et effets"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "エンジンのPCM・DSP処理後"
+            "value": "EQとエフェクト適用後の音"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "엔진 PCM · DSP 처리 후"
+            "value": "EQ 및 효과 적용 후 사운드"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "引擎 PCM · DSP 处理后"
+            "value": "经过均衡器和效果处理后的声音"
           }
         }
       }
@@ -13026,43 +13072,89 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Waiting for engine PCM · Play a local track"
+            "value": "Play a track from this Mac to see its sound here"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Warten auf PCM · Lokalen Titel abspielen"
+            "value": "Titel von diesem Mac abspielen, um den Klang hier zu sehen"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esperando PCM · Reproduce una pista local"
+            "value": "Reproduce una pista de este Mac para ver aquí su sonido"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "En attente du PCM · Lancez un morceau local"
+            "value": "Lancez un morceau de ce Mac pour voir le son ici"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "PCMを待機中・ローカル曲を再生してください"
+            "value": "このMacの曲を再生すると、ここに音が表示されます"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "PCM 대기 중 · 로컬 트랙을 재생하세요"
+            "value": "이 Mac의 트랙을 재생하면 여기에 사운드가 표시됩니다"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在等待 PCM · 请播放本地曲目"
+            "value": "播放此 Mac 上的曲目，即可在此查看其声音"
+          }
+        }
+      }
+    },
+    "waveM.bench.blind": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hidden during a blind test"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Während eines Blindtests ausgeblendet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oculto durante una prueba a ciegas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masqué pendant un test en aveugle"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ブラインドテスト中は表示されません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "블라인드 테스트 중에는 숨겨집니다"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "盲听测试期间隐藏"
           }
         }
       }
@@ -16237,6 +16329,144 @@
           "stringUnit": {
             "state": "translated",
             "value": "分析缺失曲目"
+          }
+        }
+      }
+    },
+    "waveM.map.axes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close together = sounds alike"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nah beieinander = klingt ähnlich"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerca = suenan parecido"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proches = sonorités semblables"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "近いほど音が似ています"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가까울수록 비슷한 소리"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "距离越近，声音越相似"
+          }
+        }
+      }
+    },
+    "waveM.map.axes.help": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The map squeezes many measurements of each track into two directions. The percentage shows how much of the difference between tracks it keeps."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Karte fasst viele Messwerte jedes Titels in zwei Richtungen zusammen. Der Prozentwert zeigt, wie viel vom Unterschied zwischen den Titeln erhalten bleibt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El mapa resume muchas medidas de cada pista en dos direcciones. El porcentaje indica cuánta diferencia entre pistas se conserva."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La carte résume de nombreuses mesures de chaque piste en deux directions. Le pourcentage indique la part des différences entre pistes qui est conservée."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マップは各曲の多数の測定値を2つの方向にまとめています。割合は、曲同士の違いがどれだけ残っているかを示します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지도는 각 트랙의 여러 측정값을 두 방향으로 압축합니다. 백분율은 트랙 간 차이가 얼마나 유지되는지 보여줍니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "地图将每首曲目的多项测量值压缩为两个方向。百分比表示保留了多少曲目之间的差异。"
+          }
+        }
+      }
+    },
+    "waveM.map.skipped": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tracks that could not be read: %ld. They may be damaged, on another drive or not downloaded."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht lesbare Titel: %ld. Sie sind möglicherweise beschädigt, auf einem anderen Laufwerk oder nicht geladen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pistas que no se pudieron leer: %ld. Pueden estar dañadas, en otra unidad o sin descargar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pistes illisibles : %ld. Elles sont peut-être endommagées, sur un autre disque ou non téléchargées."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "読み取れなかった曲: %ld。破損しているか、別のドライブにあるか、未ダウンロードの可能性があります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "읽을 수 없는 트랙: %ld. 손상되었거나 다른 드라이브에 있거나 다운로드되지 않았을 수 있습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取的曲目：%ld。它们可能已损坏、位于其他磁盘或尚未下载。"
           }
         }
       }

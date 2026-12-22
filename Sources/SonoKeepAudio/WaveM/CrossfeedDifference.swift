@@ -3,6 +3,7 @@ import SonoKeepCore
 
 public struct CrossfeedResponse: Sendable, Equatable {
     public let directReal, directImaginary, crossReal, crossImaginary: Double
+    /// Low-frequency interaural delay produced by the filters, rounded to whole samples.
     public let delaySamples: Int
     public let delaySeconds: Double
     public var directMagnitude: Double { hypot(directReal, directImaginary) }
@@ -18,25 +19,15 @@ public struct CrossfeedResponse: Sendable, Equatable {
 
 public enum CrossfeedDifference {
     public static func response(preset: CrossfeedPreset, sampleRate: Double, frequencyHz: Double) -> CrossfeedResponse {
-        guard preset != .off else {
+        guard let filter = BS2BFilter(preset: preset, sampleRate: sampleRate) else {
             return CrossfeedResponse(directReal: 1, directImaginary: 0, crossReal: 0, crossImaginary: 0,
                                      delaySamples: 0, delaySeconds: 0)
         }
-        let validRate = sampleRate.isFinite ? sampleRate : 48_000.0
-        let validFreq = (frequencyHz.isFinite && frequencyHz >= 0) ? frequencyHz : 0.0
-        let fs = max(8000, validRate)
-        let p = exp(-2 * Double.pi * preset.cutoffHz / fs)
-        let g = pow(10, -preset.feedLevelDb / 20)
-        let a = 1 / (1 + g)
-        let d = Int(min(255, max(1, (0.00025 * fs).rounded())))
-        let w = 2 * Double.pi * validFreq / fs
-        let x = 1 - p * cos(w), y = p * sin(w)
-        let factor = (1 - p) / (x * x + y * y)
-        let re = factor * x, im = -factor * y
-        let c = cos(w * Double(d)), s = sin(w * Double(d))
-        return CrossfeedResponse(directReal: a * (1 + g * (1 - re)), directImaginary: -a * g * im,
-                                 crossReal: a * g * (re * c + im * s), crossImaginary: a * g * (im * c - re * s),
-                                 delaySamples: d, delaySeconds: Double(d) / fs)
+        let h = filter.response(frequencyHz: (frequencyHz.isFinite && frequencyHz >= 0) ? frequencyHz : 0.0)
+        let delay = filter.interauralDelaySeconds
+        return CrossfeedResponse(directReal: h.directReal, directImaginary: h.directImaginary,
+                                 crossReal: h.crossReal, crossImaginary: h.crossImaginary,
+                                 delaySamples: Int((delay * filter.sampleRate).rounded()), delaySeconds: delay)
     }
 
     public static func impulse(preset: CrossfeedPreset, sampleRate: Double, frameCount: Int = 1024)

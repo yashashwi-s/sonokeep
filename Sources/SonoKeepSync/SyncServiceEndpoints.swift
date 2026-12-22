@@ -235,6 +235,12 @@ public actor SyncServerListener {
     private var pairingListener: NWListener?
     private var advertiseBonjour: Bool = true
     private var activeConnections: [UUID: SyncFramedConnection] = [:]
+    /// Which peer each connection belongs to, once known (pairing connections use the pairing identity).
+    private var connectionPeerIDs: [UUID: String] = [:]
+    /// Pairing connections whose TLS handshake has not finished yet.
+    private var pendingPairingHandshakes: Set<UUID> = []
+    /// Bumped when a peer is unpaired, so a connection accepted under the old keys is refused.
+    private var credentialRevision: UInt64 = 0
 
     public private(set) var syncPort: UInt16?
     public private(set) var pairingPort: UInt16?
@@ -301,12 +307,33 @@ public actor SyncServerListener {
             )
         }
 
+        let revision = credentialRevision
         let port = try await SyncTransportBenchmark.startListenerAndGetPort(listener, queue: queue) { [weak self] conn in
-            Task { await self?.acceptAuthenticatedConnection(conn) }
+            Task { await self?.acceptAuthenticatedConnection(conn, revision: revision) }
         }
         self.syncListener = listener
         self.syncPort = port.rawValue
         return port.rawValue
+    }
+
+    /// Cuts off a peer whose key was just deleted: closes its open connections, then reloads the listener without it.
+    /// Connections that have not identified themselves yet are closed as well; a paired device simply reconnects.
+    @discardableResult
+    public func revokePeer(_ peerID: String, advertiseBonjour: Bool = true) async throws -> UInt16 {
+        credentialRevision &+= 1
+        syncListener?.cancel()
+        for (connID, conn) in activeConnections {
+            let owner = connectionPeerIDs[connID]
+            if owner == nil || owner == peerID {
+                conn.close()
+            }
+        }
+        return try await startSyncListener(advertiseBonjour: advertiseBonjour)
+    }
+
+    /// `true` while a 6-digit pairing window is accepting connections.
+    public var isPairingWindowOpen: Bool {
+        pairingListener != nil
     }
 
     /// Opens a temporary single-use 6-digit pairing window (180s expiry, 5-attempt lockout) and
@@ -316,6 +343,7 @@ public actor SyncServerListener {
         ttlSeconds: TimeInterval = SyncPairingManager.defaultTTLSeconds
     ) async throws -> (session: SyncPairingSessionSnapshot, pairingPort: UInt16) {
         stopPairingWindow()
+        pendingPairingHandshakes.removeAll()
 
         if syncListener == nil {
             _ = try await startSyncListener(advertiseBonjour: advertiseBonjour)
@@ -394,16 +422,36 @@ public actor SyncServerListener {
     // MARK: - Connection Loops
 
     private func acceptPairingConnection(_ nwConn: NWConnection) async {
+        // The 6-digit code is the TLS key, so a wrong guess already fails in the handshake. Unfinished handshakes
+        // count against the limit too, so a burst of parallel guesses cannot get past it.
+        guard let session = pairingManager.activeSessionSnapshot(),
+              pendingPairingHandshakes.count < session.remainingAttempts else {
+            nwConn.cancel()
+            return
+        }
         let framed = SyncFramedConnection(connection: nwConn, queue: queue)
         let connID = UUID()
         activeConnections[connID] = framed
+        connectionPeerIDs[connID] = SyncPairingManager.ephemeralPSKIdentity
+        pendingPairingHandshakes.insert(connID)
         defer {
             framed.close()
             activeConnections.removeValue(forKey: connID)
+            connectionPeerIDs.removeValue(forKey: connID)
         }
 
         do {
             try await framed.start()
+            pendingPairingHandshakes.remove(connID)
+        } catch {
+            pendingPairingHandshakes.remove(connID)
+            if pairingManager.recordFailedHandshake(sessionID: session.sessionID) {
+                stopPairingWindow()
+            }
+            return
+        }
+
+        do {
             let frame = try await framed.receiveFrame()
             guard frame.header.msgType == .pairInit else {
                 let err = SyncErrorMessage(code: .protocolViolation, message: "Expected pairInit on pairing listener.")
@@ -433,13 +481,14 @@ public actor SyncServerListener {
                 serverProof: response.serverProof,
                 syncPort: reloadedPort
             )
+            // The phone may start its first sync the moment it gets the reply, so its record must exist by then.
+            await handler.didPairPeer(result)
             try await framed.send(try SyncFrame.json(msgType: .pairComplete, body: finalResponse))
 
             // Invalidate pairing listener immediately (single-use 6-digit code)
             pairingListener?.cancel()
             pairingListener = nil
             pairingPort = nil
-            await handler.didPairPeer(result)
         } catch let pairErr as SyncPairingError {
             let code: SyncErrorCode
             switch pairErr {
@@ -457,13 +506,18 @@ public actor SyncServerListener {
         }
     }
 
-    private func acceptAuthenticatedConnection(_ nwConn: NWConnection) async {
+    private func acceptAuthenticatedConnection(_ nwConn: NWConnection, revision: UInt64) async {
+        guard revision == credentialRevision else {
+            nwConn.cancel()
+            return
+        }
         let framed = SyncFramedConnection(connection: nwConn, queue: queue)
         let connID = UUID()
         activeConnections[connID] = framed
         defer {
             framed.close()
             activeConnections.removeValue(forKey: connID)
+            connectionPeerIDs.removeValue(forKey: connID)
         }
 
         do {
@@ -475,6 +529,7 @@ public actor SyncServerListener {
                 tlsIdentities: tlsIdentities,
                 registeredCredentials: initialCredentials
             )
+            connectionPeerIDs[connID] = authenticatedPeerID
             var pendingSidecarResponsePages: [SKS3SidecarBundle] = []
 
             func requireAuthenticatedPeerID(validating payloadPeerID: String? = nil) throws -> String {
@@ -538,6 +593,7 @@ public actor SyncServerListener {
                                 )
                             }
                             authenticatedPeerID = verifiedPeerID
+                            connectionPeerIDs[connID] = verifiedPeerID
                             peerID = verifiedPeerID
                         }
                         let resp = try await handler.handleHello(msg, fromPeerID: peerID)
@@ -886,10 +942,51 @@ public actor SyncClientSession {
         return try resp.decodeJSON(SyncScopeResponseMessage.self)
     }
 
-    public func fetchChangeLog(afterSeq: Int64, limit: Int = 2000) async throws -> SyncChangeLogResponseMessage {
+    /// Fetches changes after `afterSeq`. The first sync (`afterSeq == 0`) and `fullSnapshot` also return everything
+    /// in scope; a large library arrives in several pages, which are joined into one response here.
+    public func fetchChangeLog(
+        afterSeq: Int64,
+        limit: Int = 2000,
+        fullSnapshot: Bool = false
+    ) async throws -> SyncChangeLogResponseMessage {
+        let first = try await requestChangeLog(SyncChangeLogRequestMessage(
+            afterSeq: afterSeq,
+            limit: limit,
+            snapshotCursor: (fullSnapshot || afterSeq == 0) ? "" : nil
+        ))
+        guard var cursor = first.nextSnapshotCursor else { return first }
+
+        var tracks = first.tracks
+        var playlistSnapshots = first.playlistSnapshots
+        while true {
+            try Task.checkCancellation()
+            let page = try await requestChangeLog(SyncChangeLogRequestMessage(
+                afterSeq: afterSeq,
+                limit: limit,
+                snapshotCursor: cursor
+            ))
+            tracks.append(contentsOf: page.tracks)
+            playlistSnapshots.append(contentsOf: page.playlistSnapshots)
+            guard let next = page.nextSnapshotCursor, next > cursor else { break }
+            cursor = next
+        }
+        // Keep the first page's position in the change log, so edits made on the Mac while the pages were
+        // arriving are picked up by the next request.
+        return SyncChangeLogResponseMessage(
+            entries: first.entries,
+            latestSeq: first.latestSeq,
+            hasMore: first.hasMore,
+            tracks: tracks,
+            manualPlaylists: first.manualPlaylists,
+            smartPlaylists: first.smartPlaylists,
+            studioCustomisation: first.studioCustomisation,
+            playlistSnapshots: playlistSnapshots
+        )
+    }
+
+    private func requestChangeLog(_ req: SyncChangeLogRequestMessage) async throws -> SyncChangeLogResponseMessage {
         try await ensureSessionPeerBoundIfNeeded()
         let conn = try requireControlConnection()
-        let req = SyncChangeLogRequestMessage(afterSeq: afterSeq, limit: limit)
         let resp = try await conn.request(try SyncFrame.json(msgType: .changeLogReq, body: req))
         guard resp.header.msgType == .changeLogResp else {
             throw SyncTransferError.unexpectedResponse(resp.header.msgType)

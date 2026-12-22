@@ -1195,4 +1195,28 @@ final class StudioDesignSystemTests: XCTestCase {
         )!
         return ctx.makeImage()!
     }
+
+    func testDefaultButtonsUseWhiteTextOnTheMacAccent() throws {
+        for isDark in [false, true] {
+            for hex in ["#3478F6", "#007AFF", "#953D96", "#E0383E", "#8C8C8C"] {
+                let accent = try XCTUnwrap(StudioSRGB(hex: hex))
+                let roles = StudioColorResolver.resolve(
+                    skin: .studio, isDark: isDark, accentSource: .system, hostSystemAccentFallback: accent
+                ).accent
+                XCTAssertEqual(roles.onFill, .white, hex)
+                XCTAssertGreaterThanOrEqual(roles.onFill.contrastRatio(against: roles.fill), 4.5, hex)
+            }
+            let yellow = try XCTUnwrap(StudioSRGB(hex: "#FFC726"))
+            let roles = StudioColorResolver.resolve(
+                skin: .studio, isDark: isDark, accentSource: .system, hostSystemAccentFallback: yellow
+            ).accent
+            XCTAssertEqual(roles.onFill, .black, "White on yellow cannot be read")
+        }
+    }
+
+    func testCountsReadNaturally() {
+        XCTAssertEqual(countText(0, "track"), "0 tracks")
+        XCTAssertEqual(countText(1, "track"), "1 track")
+        XCTAssertEqual(countText(2, "CUE track"), "2 CUE tracks")
+    }
 }

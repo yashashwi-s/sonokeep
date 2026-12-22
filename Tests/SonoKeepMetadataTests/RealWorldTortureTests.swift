@@ -252,7 +252,8 @@ final class RealWorldTortureTests: XCTestCase {
         _ = try writer.writeTrack(richFLAC, artworks: [cover], policy: .canWriteTags, operationName: "Tag FLAC")
 
         let flacFrames = try MetadataIO.inspectRawFrames(at: flacURL)
-        XCTAssertTrue(flacFrames.contains { $0.container == .vorbis && $0.frameID == "TITLE" && $0.value == richFLAC.title && $0.byteSize > 0 })
+        // Vorbis names ignore case, and a name the file already uses keeps its spelling.
+        XCTAssertTrue(flacFrames.contains { $0.container == .vorbis && $0.frameID.uppercased() == "TITLE" && $0.value == richFLAC.title && $0.byteSize > 0 })
         XCTAssertTrue(flacFrames.contains { $0.container == .vorbis && $0.frameID == "ARTIST" && $0.value == "Berlin Philharmonic" && $0.byteSize > 0 })
         XCTAssertTrue(flacFrames.contains { $0.container == .vorbis && $0.frameID == "EDITION" && $0.value == "SHM-SACD Remaster" && $0.byteSize > 0 })
         XCTAssertTrue(flacFrames.contains { $0.container == .vorbis && $0.frameID == "METADATA_BLOCK_PICTURE" && $0.byteSize > coverJPEG.count })

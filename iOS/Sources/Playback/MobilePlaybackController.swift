@@ -42,7 +42,7 @@ public struct MobileSleepTimerLiveSnapshot: Codable, Sendable, Equatable {
     }
 
     public var badgeKey: String {
-        let targetStamp = targetDate.map { String(Int($0.timeIntervalSince1970.rounded())) } ?? "none"
+        let targetStamp = targetDate.map { String(Int(clamped: $0.timeIntervalSince1970.rounded())) } ?? "none"
         let songsStamp = remainingSongs.map(String.init) ?? "none"
         return "\(modeRawValue)|\(targetStamp)|\(songsStamp)"
     }
@@ -2781,7 +2781,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         // Store container-relative path so iOS sandbox container UUID changes never break saved IRs.
         updated.impulseFilePath = "ImpulseResponses/\(safeName)"
         updated.impulseDisplayName = info.displayName
-        updated.sourceSampleRateHz = Int(info.originalSampleRate.rounded())
+        updated.sourceSampleRateHz = Int(clamped: info.originalSampleRate.rounded())
         updated.sourceChannelCount = info.channelCount
         updated.sourceFrameCount = info.frameCount
         convolutionSettings = updated
@@ -3564,8 +3564,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 guard !Task.isCancelled, let remainingAfter = self.currentSleepTimerRemainingSeconds() else { break }
 
                 if !self.isAppInBackground {
-                    let prevWhole = self.sleepTimerRemainingSeconds.map { Int($0.rounded(.up)) }
-                    let nextWhole = Int(remainingAfter.rounded(.up))
+                    let prevWhole = self.sleepTimerRemainingSeconds.map { Int(clamped: $0.rounded(.up)) }
+                    let nextWhole = Int(clamped: remainingAfter.rounded(.up))
                     if prevWhole != nextWhole || remainingAfter <= fadeWindow {
                         self.sleepTimerRemainingSeconds = remainingAfter
                     }
@@ -3770,8 +3770,12 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                     queue[queueIndex] = healed
                 }
                 if let database {
+                    let path = healed.filePath
                     Task.detached(priority: .utility) {
-                        try? await database.upsertTracks([healed])
+                        // The queued copy may be older than the library's, so only its path is new.
+                        guard var current = try? await database.fetchTrack(id: original.id) else { return }
+                        current.filePath = path
+                        try? await database.upsertTracks([current])
                     }
                 }
                 return (healed, true)
@@ -3805,6 +3809,17 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         autoSkipMissingCount: Int = 0
     ) async {
         guard queue.indices.contains(currentQueueIndex) else { return }
+        /// When music is moving on by itself, a missing, damaged or unsupported song is skipped so the music goes on.
+        func skippedToNextSong() async -> Bool {
+            guard autoSkipMissingCount > 0, currentQueueIndex + 1 < queue.count else { return false }
+            currentQueueIndex += 1
+            await startPlayingCurrentQueueIndex(
+                startAtSeconds: 0.0,
+                startPaused: startPaused,
+                autoSkipMissingCount: autoSkipMissingCount - 1
+            )
+            return true
+        }
         playbackGeneration += 1
         let generation = playbackGeneration
         let resolution = resolvePlayableTrack(queue[currentQueueIndex], queueIndex: currentQueueIndex)
@@ -3819,6 +3834,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         let decision = MobileAudioEngine.validateFormat(for: track)
         formatLease?()
         if case .refused(_, let reason) = decision {
+            if await skippedToNextSong() { return }
             engine.stop()
             currentTrack = track
             isCurrentTrackLoved = track.isLoved
@@ -3846,15 +3862,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
         if !resolution.existsOnDisk {
             logger.error("Missing audio file at \(track.filePath, privacy: .private) (relative: \(track.relativePath ?? "", privacy: .private))")
-            if autoSkipMissingCount > 0, currentQueueIndex + 1 < queue.count {
-                currentQueueIndex += 1
-                await startPlayingCurrentQueueIndex(
-                    startAtSeconds: 0.0,
-                    startPaused: startPaused,
-                    autoSkipMissingCount: autoSkipMissingCount - 1
-                )
-                return
-            }
+            if await skippedToNextSong() { return }
             engine.stop()
             lastPlaybackError = "This song's file can't be found."
             isPlaying = false
@@ -3915,6 +3923,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             persistActiveSavedQueueSnapshotAsync()
         } catch {
             guard generation == playbackGeneration else { return }
+            if !(error is CancellationError), await skippedToNextSong() { return }
             engine.stop()
             lastPlaybackError = sanitizedUserFacingPlaybackError(for: error, filePath: track.filePath)
             isPlaying = false
@@ -4891,7 +4900,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         guard !hasPrivateAudition && !engine.isPrivateAuditionActive else { return }
         var next = telemetry
         next.codecName = snapshot.codecName.isEmpty ? fallbackTrack.format.displayName : snapshot.codecName
-        next.bitDepth = snapshot.bitDepth > 0 ? snapshot.bitDepth : fallbackTrack.bitDepth
+        next.bitDepth = snapshot.bitDepth > 0 ? snapshot.bitDepth : (fallbackTrack.storedBitDepth ?? 0)
         next.sampleRateHz = snapshot.sampleRateHz > 0 ? snapshot.sampleRateHz : fallbackTrack.sampleRate
         next.channels = max(1, snapshot.channels)
         next.outputRouteKind = engine.currentRouteKind

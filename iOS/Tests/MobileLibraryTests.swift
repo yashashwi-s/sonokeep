@@ -308,6 +308,88 @@ final class MobileLibraryTests: XCTestCase {
         XCTAssertTrue(changes.contains(where: { $0.entityType == .artwork }))
     }
 
+    @MainActor
+    func testClassicalEditsAreSentToTheMac() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let cacheDir = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: cacheDir) }
+        let track = makeTrack(title: "Allegro", artists: ["Orchestra"], album: "Nine", trackNumber: 1)
+        try await db.upsertTracks([track])
+        let baseline = try await db.latestChangeLogSeq()
+        let store = MobileLibraryStore(
+            database: db,
+            artworkCache: MobileArtworkCache(cacheDirectory: cacheDir, database: db),
+            userDefaults: makeIsolatedDefaults()
+        )
+        await store.reload()
+        var draft = MobileTagEditDraft()
+        draft.work = .set("Symphony No. 9")
+        draft.conductors = .set(["Clara Hoffmann"])
+        try await store.applyTagEdits(draft, to: [track.id])
+
+        let logged = try await db.fetchChangeLog(afterSeq: baseline)
+        let entry = try XCTUnwrap(logged.first { $0.op == .tagEdit })
+        let edit = try JSONDecoder().decode(SyncTrackTagEdit.self, from: Data(entry.payloadJSON.utf8))
+        XCTAssertEqual(edit.userEditedFields, ["work", "conductor"])
+        XCTAssertEqual(edit.work, "Symphony No. 9")
+        XCTAssertEqual(edit.conductors, ["Clara Hoffmann"])
+    }
+
+    @MainActor
+    func testARatingGivenDuringADownloadIsKept() {
+        var fromMac = makeTrack(title: "Old title", artists: ["A"], album: "B", trackNumber: 1)
+        fromMac.rating = 40
+        fromMac.ratingUpdatedAt = Date(timeIntervalSince1970: 100)
+        fromMac.isLoved = true
+        fromMac.lovedUpdatedAt = Date(timeIntervalSince1970: 500)
+        var onPhone = fromMac
+        onPhone.rating = 100
+        onPhone.ratingUpdatedAt = Date(timeIntervalSince1970: 200)
+        onPhone.isLoved = false
+        onPhone.lovedUpdatedAt = Date(timeIntervalSince1970: 300)
+        onPhone.title = "Corrected title"
+        onPhone.userEditedFields = ["title"]
+        onPhone.tagsUpdatedAt = Date(timeIntervalSince1970: 400)
+
+        MobileSyncScheduler.keepNewerPhoneEdits(from: onPhone, in: &fromMac)
+        XCTAssertEqual(fromMac.rating, 100, "The newer rating wins")
+        XCTAssertTrue(fromMac.isLoved, "The Mac's love is newer")
+        XCTAssertEqual(fromMac.title, "Corrected title")
+        XCTAssertEqual(fromMac.userEditedFields, ["title"])
+    }
+
+    @MainActor
+    func testRatingsAndNewSongsSurviveRefreshes() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let cacheDir = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: cacheDir) }
+        let songs = (1...400).map { makeTrack(title: "Song \($0)", artists: ["A"], album: "B", trackNumber: $0) }
+        try await db.upsertTracks(songs)
+        let store = MobileLibraryStore(
+            database: db,
+            artworkCache: MobileArtworkCache(cacheDirectory: cacheDir, database: db),
+            userDefaults: makeIsolatedDefaults()
+        )
+        await store.reload()
+
+        for round in 1...5 {
+            let refresh = Task { await store.reload() }
+            try await Task.sleep(for: .milliseconds(Double(round) * 4))
+            await store.setRawRating(round * 20, for: [songs[round].id])
+            await refresh.value
+            XCTAssertEqual(store.tracksByID[songs[round].id]?.rating, round * 20)
+        }
+
+        // A burst of changes, one per song, still ends with every song visible.
+        for number in 401...420 {
+            try await db.upsertTrack(makeTrack(title: "Song \(number)", artists: ["A"], album: "B", trackNumber: number))
+            NotificationCenter.default.post(name: .sonoKeepMobileLibraryDidChange, object: nil)
+        }
+        let deadline = Date().addingTimeInterval(20)
+        while store.tracks.count < 420, Date() < deadline { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertEqual(store.tracks.count, 420)
+    }
+
     // MARK: - 4. Manual & Smart Playlists + Customizable Home + Folders + Listening Stats
 
     @MainActor
@@ -942,7 +1024,6 @@ final class MobileLibraryTests: XCTestCase {
         // Radio store curated defaults + custom station + M3U import + discovery bookmark
         let radio = MobileRadioStore(userDefaults: makeIsolatedDefaults())
         XCTAssertFalse(radio.stations.isEmpty)
-        XCTAssertFalse(radio.losslessStations.isEmpty)
         XCTAssertFalse(radio.isPlaying)
         XCTAssertTrue(radio.addCustomStation(name: "Studio Jazz FLAC", streamURL: "https://jazz.example.local/stream.flac", genre: "Jazz"))
         XCTAssertEqual(radio.stations.first?.codecBadge, "FLAC")

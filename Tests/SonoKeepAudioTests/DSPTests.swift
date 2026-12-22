@@ -271,8 +271,11 @@ final class DSPTests: XCTestCase {
             let leftPeak = left.map(abs).max() ?? 0.0
             XCTAssertGreaterThan(rightPeak, 0.001, "Preset \(preset) should produce contralateral bleed")
             XCTAssertLessThan(rightPeak, leftPeak, "Contralateral bleed must be attenuated vs direct signal")
-            // Confirm interaural delay (sample 0 on right should still be 0 before ITD elapses)
-            XCTAssertEqual(right[0], 0.0, accuracy: 1e-7)
+            // The far ear hears it later and more softly, as it would from a loudspeaker.
+            func centre(_ x: [Float]) -> Double {
+                zip(x.indices, x).reduce(0) { $0 + Double($1.0) * Double($1.1) } / x.reduce(0) { $0 + Double($1) }
+            }
+            XCTAssertGreaterThan(centre(right) - centre(left), 5, "Preset \(preset) should delay the far ear")
         }
 
         // 2. Low-pass verification: 150 Hz L-only sine bleeds much more into R than 8 kHz L-only sine

@@ -52,9 +52,8 @@ final class RehearsalDeck {
     }
 
     func rehearse(_ track: Track, engine: AudioPlaybackEngine) async throws {
-        guard engine.currentTrack?.id == track.id, !engine.isProtectedOutputBypassingDSP else {
-            throw MusicWorkspaceError.busy
-        }
+        guard engine.currentTrack?.id == track.id else { throw MusicWorkspaceError.unavailable }
+        guard !engine.isProtectedOutputBypassingDSP else { throw MusicWorkspaceError.protectedOutput }
         let plan = ramp && drive.mode == .lock ? training : nil
         var request = drive
         if let plan { request.rate = RehearsalMath.rate(pass: 0, plan: plan) }
@@ -169,6 +168,11 @@ struct RehearsalView: View {
                 scheduleReapplyDriveIfArmed(track)
             }
         }
+        .onChange(of: deck.ramp) { _, _ in
+            if let track = page.track, deck.armed {
+                scheduleReapplyRampIfArmed(track)
+            }
+        }
         .onDisappear {
             driveApplyTask?.cancel()
             driveApplyTask = nil
@@ -176,7 +180,11 @@ struct RehearsalView: View {
     }
 
     private func scheduleReapplyDriveIfArmed(_ track: Track) {
-        guard deck.armed, !deck.ramp, engine.currentTrack?.id == track.id, !engine.isProtectedOutputBypassingDSP else { return }
+        guard deck.armed, engine.currentTrack?.id == track.id, !engine.isProtectedOutputBypassingDSP else { return }
+        if deck.ramp {
+            scheduleReapplyRampIfArmed(track)
+            return
+        }
         let requested = deck.drive
         driveApplyTask?.cancel()
         driveApplyTask = Task {
@@ -186,6 +194,26 @@ struct RehearsalView: View {
                 let applied = try await engine.applyDrive(requested)
                 if !Task.isCancelled {
                     deck.applied = applied
+                    deck.pass = nil
+                }
+            } catch {
+                if !Task.isCancelled {
+                    page.message = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    private func scheduleReapplyRampIfArmed(_ track: Track) {
+        guard deck.armed, engine.currentTrack?.id == track.id, !engine.isProtectedOutputBypassingDSP else { return }
+        driveApplyTask?.cancel()
+        driveApplyTask = Task {
+            try? await Task.sleep(nanoseconds: 40_000_000)
+            guard !Task.isCancelled, deck.armed, engine.currentTrack?.id == track.id else { return }
+            do {
+                try await deck.rehearse(track, engine: engine)
+                if !Task.isCancelled && !deck.ramp {
+                    deck.pass = nil
                 }
             } catch {
                 if !Task.isCancelled {
@@ -386,14 +414,20 @@ struct RehearsalView: View {
             }
             .disabled(deck.loading)
             Button(musicText("deck.start", "Start loop")) {
-                guard !deck.loading else { return }
+                guard !deck.loading, !workspace.state.blockedByBlindTest() else { return }
                 Task {
                     deck.loading = true
                     defer { deck.loading = false }
                     do {
                         let library = workspace.libraryID
+                        if engine.isProtectedOutputBypassingDSP { throw MusicWorkspaceError.protectedOutput }
                         workspace.lease.stop(resume: false)
-                        if engine.currentTrack?.id != track.id { await workspace.state.playTracks([track]) }
+                        // Keep the queue: the rehearsed track plays now and the rest stays behind it.
+                        if engine.currentTrack?.id != track.id {
+                            guard await workspace.state.playTrackNowKeepingUpcoming(track) else {
+                                throw MusicWorkspaceError.unavailable
+                            }
+                        }
                         guard workspace.libraryID == library, page === workspace.page else { return }
                         try await deck.rehearse(track, engine: engine)
                     } catch { page.message = error.localizedDescription }

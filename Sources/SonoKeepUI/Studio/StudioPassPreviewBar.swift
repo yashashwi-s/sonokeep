@@ -14,7 +14,7 @@ final class StudioPassManager: ObservableObject {
     private var updates: Task<Void, Never>?
 
     private init() {
-        #if DEBUG
+        #if DEBUG || STUDIO_PREVIEW
         if ProcessInfo.processInfo.environment["SONOKEEP_STUDIO_PREVIEW_ALLOW"] == "1" {
             owned = true
             return
@@ -73,7 +73,9 @@ final class StudioPassManager: ObservableObject {
                 try await AppStore.sync()
                 await reconcile()
                 if !owned { message = "No Studio Pass purchase found." }
-            } else if let product, !pending {
+            } else if let product {
+                // StoreKit never reports a declined request, so a pending purchase must stay possible to ask for again.
+                pending = false
                 switch try await product.purchase() {
                 case .success(.verified(let t)) where t.productID == id && t.revocationDate == nil:
                     owned = true
@@ -184,13 +186,13 @@ struct StudioPassSheet: View {
                 .font(.callout)
             #if MAC_APP_STORE
             if let message = store.message { Text(message) }
-            if store.pending { Text("Purchase pending approval.") }
+            if store.pending { Text("Waiting for approval. If the request was declined, you can ask again.") }
             HStack {
                 Button("Restore Purchases") { Task { await store.transact(restore: true) } }
                 Spacer()
                 if let product = store.product {
                     Button("Buy Once · \(product.displayPrice)") { Task { await store.transact(restore: false) } }
-                        .disabled(store.pending).buttonStyle(StudioPrimaryButton())
+                        .buttonStyle(StudioPrimaryButton())
                 } else {
                     Button("Retry") { Task { await store.load() } }
                 }

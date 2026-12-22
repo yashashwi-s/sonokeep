@@ -77,14 +77,19 @@ public enum MP4TagCodec {
         return atoms
     }
 
+    /// `allowTerminator` accepts the 32-bit zero QuickTime may write after the last child of `udta`.
     internal static func parseChildAtomsStrict(
         in data: Data,
         range: Range<Int>,
-        allowSizeToEOF: Bool = false
+        allowSizeToEOF: Bool = false,
+        allowTerminator: Bool = false
     ) throws -> [AtomSpan] {
         var atoms: [AtomSpan] = []
         var pos = range.lowerBound
-        let end = min(range.upperBound, data.count)
+        var end = min(range.upperBound, data.count)
+        if allowTerminator, hasTerminator(in: data, range: pos..<max(pos, end)) {
+            end -= 4
+        }
 
         while pos < end {
             guard pos + 8 <= end else {
@@ -127,6 +132,12 @@ public enum MP4TagCodec {
             throw SonoKeepError.tagWriteFailure("Unparsed trailing MP4 container bytes (\(end - pos) byte(s))")
         }
         return atoms
+    }
+
+    /// True when a box's children are followed by a 32-bit zero instead of ending exactly at the box end.
+    private static func hasTerminator(in data: Data, range: Range<Int>) -> Bool {
+        let childrenEnd = parseChildAtoms(in: data, range: range).last?.end ?? range.lowerBound
+        return range.upperBound - childrenEnd == 4 && readUInt32BE(data, at: childrenEnd) == 0
     }
 
     /// Resolves the child atom start offset inside an MP4 `meta` box and whether it has a standard 4-byte FullBox header.
@@ -189,7 +200,7 @@ public enum MP4TagCodec {
         }
         let moovChildren = try parseChildAtomsStrict(in: data, range: moov.payloadStart..<moov.end, allowSizeToEOF: false)
         if let udta = moovChildren.first(where: { $0.type == "udta" }) {
-            _ = try parseChildAtomsStrict(in: data, range: udta.payloadStart..<udta.end, allowSizeToEOF: false)
+            _ = try parseChildAtomsStrict(in: data, range: udta.payloadStart..<udta.end, allowTerminator: true)
         }
         try validateChunkOffsets(in: data)
     }
@@ -371,7 +382,7 @@ public enum MP4TagCodec {
         if track.bitrateKbps == 0 && track.durationSeconds > 0 {
             let mdatBytes = topAtoms.filter { $0.type == "mdat" }.reduce(0) { $0 + $1.payloadSize }
             if mdatBytes > 0 {
-                track.bitrateKbps = Int((Double(mdatBytes) * 8.0 / track.durationSeconds / 1000.0).rounded())
+                track.bitrateKbps = Int(clamped: (Double(mdatBytes) * 8.0 / track.durationSeconds / 1000.0).rounded())
             }
         }
 
@@ -446,7 +457,7 @@ public enum MP4TagCodec {
                     let maxBitrate = readUInt32BE(data, at: j + 5)
                     let chosen = avgBitrate > 0 ? avgBitrate : maxBitrate
                     if chosen > 0 && chosen < 10_000_000 {
-                        track.bitrateKbps = Int((Double(chosen) / 1000.0).rounded())
+                        track.bitrateKbps = Int(clamped: (Double(chosen) / 1000.0).rounded())
                     }
                 }
                 break
@@ -706,49 +717,114 @@ public enum MP4TagCodec {
 
     // MARK: - Preserved ilst Atoms & Tag-Region Backup Helpers
 
-    private static let modeledILSTAtomTypes: Set<String> = [
-        "©nam", "©ART", "aART", "©alb", "©gen", "gnre", "©wrt", "©day",
-        "©cmt", "©grp", "cprt", "tmpo", "cpil", "pgap", "trkn", "disk",
-        "©lyr", "©wrk", "©mvn", "©mvi", "©mvc",
-        "sonm", "soar", "soal", "soaa", "soco", "covr"
-    ]
+    /// Names the Track field an `ilst` item belongs to, or nil for items the app does not model.
+    /// Items that share a field share a name.
+    private static func fieldGroup(ofItem item: Data) -> String? {
+        guard item.count >= 8 else { return nil }
+        let type = readFourCC(item, at: 4)
+        switch type {
+        case "gnre":
+            return "©gen"
+        case "©nam", "©ART", "aART", "©alb", "©gen", "©wrt", "©day", "©cmt", "©grp", "cprt", "tmpo", "cpil",
+             "pgap", "trkn", "disk", "©lyr", "©wrk", "©mvn", "©mvi", "©mvc",
+             "sonm", "soar", "soal", "soaa", "soco", "covr":
+            return type
+        case "----":
+            break
+        default:
+            return nil
+        }
 
-    private static func extractPreservedILSTAtoms(from data: Data, moov: AtomSpan) -> [Data] {
-        let moovChildren = parseChildAtoms(in: data, range: moov.payloadStart..<moov.end)
-        guard let udta = moovChildren.first(where: { $0.type == "udta" }) else { return [] }
-        let udtaChildren = parseChildAtoms(in: data, range: udta.payloadStart..<udta.end)
-        guard let meta = udtaChildren.first(where: { $0.type == "meta" }), meta.payloadSize >= 4 else { return [] }
-
-        let metaContentStart = resolveMetaContentStart(in: data, meta: meta).contentStart
-
-        let metaChildren = parseChildAtoms(in: data, range: metaContentStart..<meta.end)
-        guard let ilst = metaChildren.first(where: { $0.type == "ilst" }) else { return [] }
-        let items = parseChildAtoms(in: data, range: ilst.payloadStart..<ilst.end)
-
-        var preserved: [Data] = []
-        for item in items {
-            if item.type == "----" {
-                let subAtoms = parseChildAtoms(in: data, range: item.payloadStart..<item.end)
-                var mean = ""
-                var hasNonUTF8Data = false
-                for sub in subAtoms {
-                    if sub.type == "mean", sub.payloadSize > 4 {
-                        mean = String(decoding: data[(sub.payloadStart + 4)..<sub.end], as: UTF8.self)
-                    } else if sub.type == "data", sub.payloadSize >= 8 {
-                        if readUInt32BE(data, at: sub.payloadStart) != 1 {
-                            hasNonUTF8Data = true
-                        }
-                    }
-                }
-                let isForeignMean = !mean.isEmpty && mean != "com.apple.iTunes"
-                if isForeignMean || hasNonUTF8Data {
-                    preserved.append(Data(data[item.offset..<item.end]))
-                }
-            } else if !modeledILSTAtomTypes.contains(item.type) {
-                preserved.append(Data(data[item.offset..<item.end]))
+        var mean = ""
+        var name = ""
+        var hasText = false
+        guard let itemSpan = parseChildAtoms(in: item, range: 0..<item.count).first else { return nil }
+        for sub in parseChildAtoms(in: item, range: itemSpan.payloadStart..<itemSpan.end) {
+            if sub.type == "mean", sub.payloadSize > 4 {
+                mean = String(decoding: item[(sub.payloadStart + 4)..<sub.end], as: UTF8.self)
+            } else if sub.type == "name", sub.payloadSize > 4 {
+                name = String(decoding: item[(sub.payloadStart + 4)..<sub.end], as: UTF8.self)
+            } else if sub.type == "data", sub.payloadSize >= 8 {
+                // Binary values belong to another app.
+                guard readUInt32BE(item, at: sub.payloadStart) == 1 else { return nil }
+                if sub.payloadSize > 8 { hasText = true }
             }
         }
-        return preserved
+        guard mean.isEmpty || mean == "com.apple.iTunes", !name.isEmpty, hasText else { return nil }
+
+        let upperName = name.uppercased()
+        switch upperName {
+        case "ARTISTS": return "©ART"
+        case "ALBUMARTISTS": return "aART"
+        case "GENRES": return "©gen"
+        case "COMPOSERS": return "©wrt"
+        case "ARTWORK_KINDS": return "covr"
+        case "PUBLISHER": return "LABEL"
+        case "KEY": return "INITIALKEY"
+        case "CONDUCTOR", "PERFORMER", "ORCHESTRA", "MOOD", "STYLE", "ISRC", "BARCODE", "CATALOGNUMBER",
+             "LABEL", "INITIALKEY", "ORIGINALYEAR", "SYNCEDLYRICS",
+             "REPLAYGAIN_TRACK_GAIN", "REPLAYGAIN_TRACK_PEAK", "REPLAYGAIN_ALBUM_GAIN", "REPLAYGAIN_ALBUM_PEAK",
+             "MUSICBRAINZ RELEASE TRACK ID", "MUSICBRAINZ TRACK ID", "MUSICBRAINZ ALBUM ID", "MUSICBRAINZ ARTIST ID",
+             "DISCOGS_RELEASE_ID", "RATING", "PLAYCOUNT", "SKIPCOUNT", "LOVED":
+            return upperName
+        default:
+            return "CUSTOM:" + name
+        }
+    }
+
+    /// Builds the `meta` box for `track`, leaving every `ilst` item the edit did not change, and every other
+    /// child of the existing `meta`, as it was.
+    private static func updatedMetaBox(
+        in data: Data,
+        existing meta: AtomSpan?,
+        track: Track,
+        artworks: [EmbeddedArtwork]
+    ) -> Data {
+        // hdlr box: FullBox(4 zeros) + pre_defined(4 zeros) + "mdir" + "appl" + 8 zeros + 1 null byte
+        var hdlrPayload = Data(repeating: 0x00, count: 8)
+        hdlrPayload.append(Data("mdirappl".utf8))
+        hdlrPayload.append(Data(repeating: 0x00, count: 9))
+        var hdlrBox = buildBox(type: "hdlr", payload: hdlrPayload)
+
+        var children: [AtomSpan] = []
+        if let meta, meta.payloadSize >= 4 {
+            let contentStart = resolveMetaContentStart(in: data, meta: meta).contentStart
+            children = parseChildAtoms(in: data, range: contentStart..<meta.end)
+        }
+        if let hdlr = children.first(where: { $0.type == "hdlr" }), hdlr.payloadSize >= 12,
+           readFourCC(data, at: hdlr.payloadStart + 8) == "mdir" {
+            hdlrBox = Data(data[hdlr.offset..<hdlr.end])
+        }
+
+        var original: [TagEntry] = []
+        var beforeTrack = Track(filePath: "")
+        var beforeArtworks: [EmbeddedArtwork] = []
+        if let ilst = children.first(where: { $0.type == "ilst" }) {
+            parseILST(data: data, range: ilst.payloadStart..<ilst.end, into: &beforeTrack, artworks: &beforeArtworks)
+            for item in parseChildAtoms(in: data, range: ilst.payloadStart..<ilst.end) {
+                let bytes = Data(data[item.offset..<item.end])
+                original.append(TagEntry(group: fieldGroup(ofItem: bytes), bytes: bytes))
+            }
+        }
+        func entries(for source: Track, _ pictures: [EmbeddedArtwork]) -> [TagEntry] {
+            ilstItems(from: source, artworks: pictures).map { TagEntry(group: fieldGroup(ofItem: $0), bytes: $0) }
+        }
+        var ilstPayload = Data()
+        for item in TagEntryMerge.merge(
+            original: original,
+            before: entries(for: beforeTrack, beforeArtworks),
+            after: entries(for: track, artworks)
+        ) {
+            ilstPayload.append(item)
+        }
+
+        var metaPayload = Data([0, 0, 0, 0]) // FullBox version=0 flags=0
+        metaPayload.append(hdlrBox)
+        metaPayload.append(buildBox(type: "ilst", payload: ilstPayload))
+        for child in children where !["hdlr", "ilst", "free"].contains(child.type) {
+            metaPayload.append(data[child.offset..<child.end])
+        }
+        return buildBox(type: "meta", payload: metaPayload)
     }
 
     /// Extracts raw `moov -> udta` bytes for compact tag-region rollback snapshots.
@@ -824,19 +900,18 @@ public enum MP4TagCodec {
         guard let oldMoov = topAtoms.first(where: { $0.type == "moov" }) else {
             throw SonoKeepError.corruptFile("Cannot write MP4 tags: missing moov atom")
         }
-        let preservedILSTAtoms = extractPreservedILSTAtoms(from: originalData, moov: oldMoov)
-        let newMetaBox = buildMetaAtom(from: track, artworks: artworks, preservedILSTAtoms: preservedILSTAtoms)
-
         // Rebuild udta inside moov (preserving any non-meta, non-free children of udta)
         let moovChildren = try parseChildAtomsStrict(in: originalData, range: oldMoov.payloadStart..<oldMoov.end, allowSizeToEOF: false)
         var newUdtaPayload = Data()
+        var oldMeta: AtomSpan? = nil
         if let oldUdta = moovChildren.first(where: { $0.type == "udta" }) {
-            let udtaChildren = try parseChildAtomsStrict(in: originalData, range: oldUdta.payloadStart..<oldUdta.end, allowSizeToEOF: false)
+            let udtaChildren = try parseChildAtomsStrict(in: originalData, range: oldUdta.payloadStart..<oldUdta.end, allowTerminator: true)
+            oldMeta = udtaChildren.first(where: { $0.type == "meta" })
             for child in udtaChildren where child.type != "meta" && child.type != "free" {
                 newUdtaPayload.append(originalData[child.offset..<child.end])
             }
         }
-        newUdtaPayload.append(newMetaBox)
+        newUdtaPayload.append(updatedMetaBox(in: originalData, existing: oldMeta, track: track, artworks: artworks))
         let newUdtaBox = buildBox(type: "udta", payload: newUdtaPayload)
 
         return try replaceUdtaInMP4(originalData: originalData, newUdtaBox: newUdtaBox)
@@ -1052,26 +1127,7 @@ public enum MP4TagCodec {
         return boxData
     }
 
-    // MARK: - Building meta / hdlr / ilst Atoms
-
-    private static func buildMetaAtom(
-        from track: Track,
-        artworks: [EmbeddedArtwork],
-        preservedILSTAtoms: [Data] = []
-    ) -> Data {
-        // hdlr box: FullBox(4 zeros) + pre_defined(4 zeros) + "mdir" + "appl" + 8 zeros + 1 null byte
-        var hdlrPayload = Data(repeating: 0x00, count: 8)
-        hdlrPayload.append(Data("mdirappl".utf8))
-        hdlrPayload.append(Data(repeating: 0x00, count: 9))
-        let hdlrBox = buildBox(type: "hdlr", payload: hdlrPayload)
-
-        let ilstBox = buildILSTAtom(from: track, artworks: artworks, preservedILSTAtoms: preservedILSTAtoms)
-
-        var metaPayload = Data([0, 0, 0, 0]) // FullBox version=0 flags=0
-        metaPayload.append(hdlrBox)
-        metaPayload.append(ilstBox)
-        return buildBox(type: "meta", payload: metaPayload)
-    }
+    // MARK: - Building ilst Items
 
     internal static func buildDataSubAtom(typeIndicator: UInt32, value: Data) -> Data {
         var payload = Data(capacity: 8 + value.count)
@@ -1123,12 +1179,9 @@ public enum MP4TagCodec {
         return buildBox(type: "----", payload: payload)
     }
 
-    private static func buildILSTAtom(
-        from track: Track,
-        artworks: [EmbeddedArtwork],
-        preservedILSTAtoms: [Data] = []
-    ) -> Data {
-        var ilst = Data()
+    /// The `ilst` items this app writes for `track`, in order.
+    private static func ilstItems(from track: Track, artworks: [EmbeddedArtwork]) -> [Data] {
+        var ilst: [Data] = []
 
         func appendIfPresent(_ d: Data?) {
             if let d { ilst.append(d) }
@@ -1242,12 +1295,7 @@ public enum MP4TagCodec {
             appendIfPresent(buildFreeformAtom(name: "ARTWORK_KINDS", values: validArts.map { $0.kind.rawValue }))
         }
 
-        // Unmodeled ilst atoms, foreign ---- namespaces, and non-UTF8 freeform atoms preserved verbatim
-        for rawAtom in preservedILSTAtoms {
-            ilst.append(rawAtom)
-        }
-
-        return buildBox(type: "ilst", payload: ilst)
+        return ilst
     }
 
     // MARK: - Raw Extended Frame Inspection

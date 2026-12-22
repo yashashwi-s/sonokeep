@@ -90,12 +90,13 @@ public final class SyncKeychainStore: SyncPSKStore, @unchecked Sendable {
         }
     }
 
+    /// Lists the stored peers, then loads each key on its own. The macOS login Keychain rejects a query that
+    /// asks for the data of every match (`kSecReturnData` + `kSecMatchLimitAll`) with `errSecParam` (-50).
     public func allCredentials() throws -> [SyncPSKCredential] {
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecReturnAttributes as String: true,
-            kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitAll
         ]
         if let accessGroup {
@@ -112,9 +113,9 @@ public final class SyncKeychainStore: SyncPSKStore, @unchecked Sendable {
         guard let rows = result as? [[String: Any]] else {
             return []
         }
-        return rows.compactMap { row in
+        return try rows.compactMap { row in
             guard let account = row[kSecAttrAccount as String] as? String,
-                  let data = row[kSecValueData as String] as? Data else {
+                  let data = try loadPSK(forPeerID: account) else {
                 return nil
             }
             return SyncPSKCredential(identity: account, psk: data)

@@ -200,7 +200,7 @@ public enum Foobar2000Importer {
     public static func windowsFileTime(from date: Date) -> UInt64 {
         let unixSeconds = date.timeIntervalSince1970
         guard unixSeconds > 0 else { return 0 }
-        let unixTicks = UInt64((unixSeconds * 10_000_000.0).rounded())
+        let unixTicks = UInt64(clamped: (unixSeconds * 10_000_000.0).rounded())
         return windowsFileTimeToUnixTicks + unixTicks
     }
 
@@ -1012,7 +1012,7 @@ public enum Foobar2000Importer {
         if d <= 5.0 {
             return MusicBeeImporter.starsToRating(d)
         }
-        return max(0, min(100, Int(d.rounded())))
+        return max(0, min(100, Int(clamped: d.rounded())))
     }
 
     private static func parseFoobarTimestamp(_ raw: String) -> Date? {

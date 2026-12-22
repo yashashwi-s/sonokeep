@@ -314,6 +314,14 @@ public final class AlbumGridViewModel: ObservableObject {
     private var cachedTypeCountsKey: TypeCountsCacheKey?
     private var cachedUnfilteredTypeCounts: [AlbumTypeCount] = []
 
+    private struct AnniversariesKey: Equatable {
+        let day: Date
+        let libraryRevision: Int
+        let trackCount: Int
+    }
+    private var anniversariesKey: AnniversariesKey?
+    private var anniversariesTask: Task<[OnThisDayAnniversary], Never>?
+
     public init() {}
 
     deinit {
@@ -684,6 +692,7 @@ public final class AlbumGridViewModel: ObservableObject {
             }
 
             let db = appState.database
+            let pendingAnniversaries = anniversariesTask(for: appState)
             let filter = query.makeAlbumQueryFilter(includeReleaseTypes: true)
             let sortOrder = query.sortOption.albumSortOrder
             let search = query.trimmedSearch.isEmpty ? nil : query.trimmedSearch
@@ -733,13 +742,14 @@ public final class AlbumGridViewModel: ObservableObject {
                 cachedUnfilteredTypeCounts = typeCounts
             }
 
+            // Published together with the albums so the shelf never pushes the grid down later.
+            let foundAnniversaries = await pendingAnniversaries?.value ?? []
+            guard !Task.isCancelled, loadGeneration == gen else { return }
+
             albums = cards
             recomputeDisplayedAlbumEntries()
             presentTypeCounts = typeCounts
-            // Never scan 50k-200k full Track rows for On This Day in virtualized mode
-            anniversaries = (appState.isVirtualizedLibraryMode || appState.allTracks.isEmpty)
-                ? []
-                : OnThisDayCalculator.anniversaries(from: appState.allTracks, limit: 8)
+            anniversaries = foundAnniversaries
             renderedCount = min(cards.count, max(Self.defaultRenderBatchSize, min(renderedCount, cards.count)))
             isLoading = false
             hasLoadedOnce = true
@@ -760,11 +770,13 @@ public final class AlbumGridViewModel: ObservableObject {
         }
 
         // Small-library instant in-memory path
+        let foundAnniversaries = await anniversariesTask(for: appState)?.value ?? []
+        guard !Task.isCancelled, loadGeneration == gen else { return }
         let built = buildSmallLibraryAlbums(appState: appState, query: query)
         albums = built.albums
         recomputeDisplayedAlbumEntries()
         presentTypeCounts = built.typeCounts
-        anniversaries = OnThisDayCalculator.anniversaries(from: appState.allTracks, limit: 8)
+        anniversaries = foundAnniversaries
         renderedCount = built.albums.count
         isLoading = false
         hasLoadedOnce = true
@@ -781,6 +793,25 @@ public final class AlbumGridViewModel: ObservableObject {
                 isLoadingExpandedTracks = false
             }
         }
+    }
+
+    /// On This Day depends on the date and the library, not on search or sort, so one result serves them all.
+    private func anniversariesTask(for appState: AppState) -> Task<[OnThisDayAnniversary], Never>? {
+        let tracks = appState.allTracks
+        // Never scan 50k-200k full Track rows for On This Day in virtualized mode
+        guard !appState.isVirtualizedLibraryMode, !tracks.isEmpty else { return nil }
+        let key = AnniversariesKey(
+            day: Calendar.current.startOfDay(for: Date()),
+            libraryRevision: appState.libraryDataRevision,
+            trackCount: tracks.count
+        )
+        if key == anniversariesKey, let anniversariesTask { return anniversariesTask }
+        let task = Task.detached(priority: .userInitiated) {
+            OnThisDayCalculator.anniversaries(from: tracks, limit: 8)
+        }
+        anniversariesKey = key
+        anniversariesTask = task
+        return task
     }
 
     private func buildSmallLibraryAlbums(

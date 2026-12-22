@@ -95,117 +95,138 @@ public enum ReplayGainScanner {
         return (stage1, stage2)
     }
 
-    private static func channelWeight(channelIndex: Int, totalChannels: Int) -> Double {
-        if totalChannels <= 3 { return 1.0 }
-        // Standard 5.1 channel order: L(0), R(1), C(2), LFE(3), Ls(4), Rs(5)
-        switch channelIndex {
-        case 0, 1, 2: return 1.0
-        case 3: return 0.0 // LFE excluded per BS.1770-4
-        case 4, 5: return 1.4125375446227544 // +1.5 dB surround weighting
-        default: return 1.0
+    // MARK: - Core ITU-R BS.1770-4 / EBU R128 Analyzer
+
+    /// What one track contributes: enough for its own result and for pooling into an album.
+    internal struct BlockAnalysis: Sendable {
+        var blockEnergies: [Double] = [] // Weighted 400 ms block powers (z_sum)
+        var samplePeak = 0.0
+        var truePeak = 0.0
+
+        var trackResult: ReplayGainResult {
+            let lufs = integrateBlockEnergies(blockEnergies)
+            let gainDb = lufs.isFinite ? (referenceTargetLUFS - lufs) : 0.0
+            return ReplayGainResult(
+                trackGainDb: (gainDb * 100.0).rounded() / 100.0,
+                trackPeak: max(samplePeak, truePeak),
+                integratedLUFS: lufs,
+                truePeak: truePeak
+            )
         }
     }
 
-    // MARK: - Core ITU-R BS.1770-4 / EBU R128 Analyzer
+    /// Measures a track as it is decoded. Memory grows by one number per 100 ms, whatever the file's length.
+    internal struct LoudnessAccumulator {
+        private struct Channel {
+            let weight: Double
+            var stage1: Biquad
+            var stage2: Biquad
+            var truePeak = TruePeakFollower()
+            var hopEnergies: [Double] = []
+            var hopSum = 0.0
+        }
 
-    private struct BlockAnalysis {
-        let blockEnergies: [Double] // Weighted 400ms block powers (z_sum)
-        let samplePeak: Double
-        let truePeak: Double
+        private let channelCount: Int
+        private let hopFrames: Int
+        private var channels: [Channel]
+        private var framesInHop = 0
+        private var samplePeak = 0.0
+
+        init(sampleRate: Double, channels count: Int) {
+            channelCount = max(1, count)
+            hopFrames = max(1, Int(clamped: (sampleRate * 0.1).rounded()))
+            let filters = makeKWeightingFilters(sampleRate: sampleRate)
+            channels = (0..<channelCount).map {
+                Channel(
+                    weight: LoudnessChannelWeights.weight(channel: $0, of: count),
+                    stage1: filters.stage1,
+                    stage2: filters.stage2
+                )
+            }
+        }
+
+        mutating func consumeInterleaved(_ samples: UnsafePointer<Float>, frameCount: Int) {
+            let stride = channelCount
+            consume(frameCount: frameCount) { channel, block in
+                for frame in 0..<frameCount {
+                    block[frame] = Double(samples[frame * stride + channel])
+                }
+            }
+        }
+
+        /// `fill` writes one channel of the next `frameCount` frames into the buffer it is given.
+        mutating func consume(frameCount: Int, fill: (_ channel: Int, _ block: inout [Double]) -> Void) {
+            guard frameCount > 0 else { return }
+            var block = [Double](repeating: 0, count: frameCount)
+            for index in 0..<channelCount {
+                fill(index, &block)
+                var channel = channels[index]
+                for frame in 0..<frameCount {
+                    let x = block[frame]
+                    if !x.isFinite { block[frame] = 0 } else if abs(x) > samplePeak { samplePeak = abs(x) }
+                }
+                channel.truePeak.consume(block)
+                if channel.weight > 0 {
+                    var filled = framesInHop
+                    for x in block {
+                        let y = channel.stage2.process(channel.stage1.process(x))
+                        channel.hopSum += y * y
+                        filled += 1
+                        if filled == hopFrames {
+                            channel.hopEnergies.append(channel.hopSum)
+                            channel.hopSum = 0
+                            filled = 0
+                        }
+                    }
+                }
+                channels[index] = channel
+            }
+            framesInHop = (framesInHop + frameCount) % hopFrames
+        }
+
+        /// 400 ms blocks, one every 100 ms. A track shorter than 400 ms counts as a single block.
+        func finish() -> BlockAnalysis {
+            let hops = channels.map(\.hopEnergies.count).max() ?? 0
+            let energies = (0..<hops).map { hop in
+                channels.reduce(0.0) { $1.weight > 0 ? $0 + $1.weight * $1.hopEnergies[hop] : $0 }
+            }
+            var analysis = BlockAnalysis()
+            analysis.samplePeak = samplePeak
+            analysis.truePeak = max(samplePeak, channels.map(\.truePeak.peak).max() ?? 0)
+            if hops >= 4 {
+                analysis.blockEnergies = (0...(hops - 4)).map { start in
+                    energies[start..<(start + 4)].reduce(0, +) / Double(4 * hopFrames)
+                }
+            } else {
+                let frames = hops * hopFrames + framesInHop
+                let tail = channels.reduce(0.0) { $0 + $1.weight * $1.hopSum }
+                if frames > 0 {
+                    analysis.blockEnergies = [(energies.reduce(0, +) + tail) / Double(frames)]
+                }
+            }
+            return analysis
+        }
     }
 
     /// Analyzes planar Float32 PCM channels (`samples[channel][frame]`) at `sampleRate` Hz
     /// and returns ReplayGain 2.0 Track Gain, Sample/True Peak, and Integrated LUFS.
     public static func analyzePCM(samples: [[Float]], sampleRate: Double) -> ReplayGainResult {
-        let analysis = computeBlocks(samples: samples, sampleRate: sampleRate)
-        let lufs = integrateBlockEnergies(analysis.blockEnergies)
-        let gainDb = lufs.isFinite ? (referenceTargetLUFS - lufs) : 0.0
-        let peak = max(analysis.samplePeak, analysis.truePeak)
-        return ReplayGainResult(
-            trackGainDb: (gainDb * 100.0).rounded() / 100.0,
-            trackPeak: peak,
-            integratedLUFS: lufs,
-            truePeak: analysis.truePeak
-        )
-    }
-
-    private static func computeBlocks(samples: [[Float]], sampleRate: Double) -> BlockAnalysis {
-        let numChannels = samples.count
-        guard numChannels > 0, let frameCount = samples.first?.count, frameCount > 0, sampleRate > 0 else {
-            return BlockAnalysis(blockEnergies: [], samplePeak: 0, truePeak: 0)
+        guard let frameCount = samples.first?.count, frameCount > 0, sampleRate > 0 else {
+            return BlockAnalysis().trackResult
         }
-
-        var samplePeak: Double = 0.0
-        var truePeak: Double = 0.0
-
-        // 1. Measure sample peak + 4x Catmull-Rom cubic interpolated true peak per channel
-        // 2. Apply 2-stage K-weighting filter to each channel and store squared weighted samples
-        var weightedSumSq = [Double](repeating: 0.0, count: frameCount)
-
-        for ch in 0..<numChannels {
-            let chanData = samples[ch]
-            let count = min(frameCount, chanData.count)
-            let weight = channelWeight(channelIndex: ch, totalChannels: numChannels)
-            var (s1, s2) = makeKWeightingFilters(sampleRate: sampleRate)
-
-            var prev1: Double = 0
-            var prev2: Double = 0
-            var prev3: Double = 0
-
-            for n in 0..<count {
-                let x = Double(chanData[n])
-                let ax = abs(x)
-                if ax > samplePeak { samplePeak = ax }
-
-                // 4x cubic interpolation for inter-sample true peak (t = 0.25, 0.5, 0.75)
-                if n >= 3 {
-                    let p0 = prev3, p1 = prev2, p2 = prev1, p3 = x
-                    let c0 = p1
-                    let c1 = 0.5 * (p2 - p0)
-                    let c2 = p0 - 2.5 * p1 + 2.0 * p2 - 0.5 * p3
-                    let c3 = 0.5 * (p3 - p0) + 1.5 * (p1 - p2)
-                    for step in 1...3 {
-                        let t = Double(step) * 0.25
-                        let yInterp = abs(((c3 * t + c2) * t + c1) * t + c0)
-                        if yInterp > truePeak { truePeak = yInterp }
-                    }
-                }
-                prev3 = prev2
-                prev2 = prev1
-                prev1 = x
-
-                if weight > 0 {
-                    let y = s2.process(s1.process(x))
-                    weightedSumSq[n] += weight * y * y
+        var accumulator = LoudnessAccumulator(sampleRate: sampleRate, channels: samples.count)
+        var start = 0
+        while start < frameCount {
+            let count = min(65_536, frameCount - start)
+            accumulator.consume(frameCount: count) { channel, block in
+                let source = samples[channel]
+                for frame in 0..<count {
+                    block[frame] = start + frame < source.count ? Double(source[start + frame]) : 0
                 }
             }
+            start += count
         }
-        truePeak = max(truePeak, samplePeak)
-
-        // 3. 400 ms gating blocks with 75% overlap (100 ms hop)
-        let blockSize = max(1, Int((sampleRate * 0.400).rounded()))
-        let hopSize = max(1, Int((sampleRate * 0.100).rounded()))
-
-        // Prefix sum for O(1) window energy computation
-        var prefix = [Double](repeating: 0.0, count: frameCount + 1)
-        for i in 0..<frameCount {
-            prefix[i + 1] = prefix[i] + weightedSumSq[i]
-        }
-
-        var blockEnergies: [Double] = []
-        if frameCount >= blockSize {
-            var start = 0
-            while start + blockSize <= frameCount {
-                let sum = prefix[start + blockSize] - prefix[start]
-                blockEnergies.append(sum / Double(blockSize))
-                start += hopSize
-            }
-        } else {
-            // Audio shorter than 400ms: use single block over available frames
-            blockEnergies.append(prefix[frameCount] / Double(frameCount))
-        }
-
-        return BlockAnalysis(blockEnergies: blockEnergies, samplePeak: samplePeak, truePeak: truePeak)
+        return accumulator.finish().trackResult
     }
 
     private static func integrateBlockEnergies(_ blockEnergies: [Double]) -> Double {
@@ -237,8 +258,18 @@ public enum ReplayGainScanner {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw SonoKeepError.fileNotFound(url.path)
         }
-        let (channels, sampleRate) = try decodePlanarFloatPCM(from: url)
-        return analyzePCM(samples: channels, sampleRate: sampleRate)
+        return try measureBlocks(at: url).trackResult
+    }
+
+    private static func measureBlocks(at url: URL) throws -> BlockAnalysis {
+        var accumulator: LoudnessAccumulator?
+        try streamInterleavedPCM(from: url) { samples, frameCount, channels, sampleRate in
+            if accumulator == nil {
+                accumulator = LoudnessAccumulator(sampleRate: sampleRate, channels: channels)
+            }
+            accumulator!.consumeInterleaved(samples, frameCount: frameCount)
+        }
+        return accumulator?.finish() ?? BlockAnalysis()
     }
 
     /// Scans every track in an album, computing both per-track ReplayGain AND true block-pooled EBU R128 Album ReplayGain.
@@ -252,22 +283,13 @@ public enum ReplayGainScanner {
             guard FileManager.default.fileExists(atPath: url.path) else {
                 throw SonoKeepError.fileNotFound(track.filePath)
             }
-            let (channels, sampleRate) = try decodePlanarFloatPCM(from: url)
-            let analysis = computeBlocks(samples: channels, sampleRate: sampleRate)
-
-            let trackLUFS = integrateBlockEnergies(analysis.blockEnergies)
-            let trackGain = trackLUFS.isFinite ? (referenceTargetLUFS - trackLUFS) : 0.0
-            let peak = max(analysis.samplePeak, analysis.truePeak)
-
-            trackResults[track.id] = ReplayGainResult(
-                trackGainDb: (trackGain * 100.0).rounded() / 100.0,
-                trackPeak: peak,
-                integratedLUFS: trackLUFS,
-                truePeak: analysis.truePeak
-            )
+            try Task.checkCancellation()
+            let analysis = try measureBlocks(at: url)
+            let result = analysis.trackResult
+            trackResults[track.id] = result
 
             pooledBlocks.append(contentsOf: analysis.blockEnergies)
-            if peak > maxAlbumPeak { maxAlbumPeak = peak }
+            maxAlbumPeak = max(maxAlbumPeak, result.trackPeak)
         }
 
         let albumLUFS = integrateBlockEnergies(pooledBlocks)
@@ -312,7 +334,8 @@ public enum ReplayGainScanner {
             }
         }
 
-        let (origTrack, origArtworks) = (try? MetadataIO.readTrack(at: url)) ?? (Track(filePath: url.path), [])
+        // Without the original tags the new file would be written with none, so stop instead of carrying on.
+        let (origTrack, origArtworks) = try MetadataIO.readTrack(at: url)
 
         let tempOut = outputURL.deletingLastPathComponent()
             .appendingPathComponent(".gain-\(UUID().uuidString).\(outputURL.pathExtension)")
@@ -390,25 +413,57 @@ public enum ReplayGainScanner {
 
     // MARK: - Multi-Channel Float32 PCM Decoding (Native Built-in Codecs + ExtAudioFile + Non-MAS Fallback)
 
-    internal static func decodePlanarFloatPCM(from url: URL) throws -> (channels: [[Float]], sampleRate: Double) {
-        let detected = detectCodecFormat(for: url)
-        if NativeSandboxAudioReader.supports(detected) {
-            return try NativeSandboxAudioReader.decodePlanarFloatPCM(from: url)
+    /// Receives interleaved Float32 chunks in order.
+    internal typealias PCMConsumer = (
+        _ samples: UnsafePointer<Float>, _ frameCount: Int, _ channels: Int, _ sampleRate: Double
+    ) throws -> Void
+
+    /// Decodes a file chunk by chunk, so an hour-long mix needs no more memory than a short song.
+    internal static func streamInterleavedPCM(from url: URL, consume: PCMConsumer) throws {
+        if NativeSandboxAudioReader.supports(detectCodecFormat(for: url)) {
+            return try streamWithNativeReader(url: url, consume: consume)
+        }
+        // A decoder may only be swapped for the next one before it has delivered audio, or the audio would count twice.
+        var delivered = false
+        let once: PCMConsumer = { samples, frames, channels, rate in
+            delivered = true
+            try consume(samples, frames, channels, rate)
+        }
+        do {
+            try streamWithExtAudioFile(url: url, consume: once)
+            if delivered { return }
+        } catch {
+            if delivered { throw error }
         }
         #if MAC_APP_STORE
-        if let native = try? decodeWithExtAudioFile(url: url), !native.channels.isEmpty {
-            return native
-        }
-        return try NativeSandboxAudioReader.decodePlanarFloatPCM(from: url)
+        try streamWithNativeReader(url: url, consume: consume)
         #else
-        if let native = try? decodeWithExtAudioFile(url: url), !native.channels.isEmpty {
-            return native
+        do {
+            try streamWithNativeReader(url: url, consume: once)
+            if delivered { return }
+        } catch {
+            if delivered { throw error }
         }
-        if let builtin = try? NativeSandboxAudioReader.decodePlanarFloatPCM(from: url), !builtin.channels.isEmpty {
-            return builtin
-        }
-        return try decodeWithFFmpeg(url: url)
+        try streamWithFFmpeg(url: url, consume: consume)
         #endif
+    }
+
+    private static func streamWithNativeReader(url: URL, consume: PCMConsumer) throws {
+        let reader = try NativeSandboxAudioReader(url: url)
+        defer { reader.close() }
+        let channels = max(1, reader.format.channels)
+        let chunkFrames = 16_384
+        var interleaved = [Float](repeating: 0, count: chunkFrames * channels)
+        while true {
+            try Task.checkCancellation()
+            let read = try interleaved.withUnsafeMutableBufferPointer {
+                try reader.readFrames(into: $0.baseAddress!, maxFrames: chunkFrames)
+            }
+            guard read > 0 else { return }
+            try interleaved.withUnsafeBufferPointer {
+                try consume($0.baseAddress!, read, channels, reader.format.sampleRate)
+            }
+        }
     }
 
     private static func detectCodecFormat(for url: URL) -> AudioFormat {
@@ -421,7 +476,7 @@ public enum ReplayGainScanner {
         return AudioFormat.from(fileExtension: url.pathExtension)
     }
 
-    private static func decodeWithExtAudioFile(url: URL) throws -> (channels: [[Float]], sampleRate: Double) {
+    private static func streamWithExtAudioFile(url: URL, consume: PCMConsumer) throws {
         var extFile: ExtAudioFileRef?
         let openStatus = ExtAudioFileOpenURL(url as CFURL, &extFile)
         guard openStatus == noErr, let file = extFile else {
@@ -459,11 +514,12 @@ public enum ReplayGainScanner {
             throw SonoKeepError.audioEngineError("Failed to configure client PCM format")
         }
 
-        var planar = Array(repeating: [Float](), count: chCount)
-        let chunkFrames = 8192
+        let chunkFrames = 16_384
         var interleaved = [Float](repeating: 0, count: chunkFrames * chCount)
+        let channelOrder = SurroundChannelOrder.toStandard(for: file, channels: chCount)
 
         while true {
+            try Task.checkCancellation()
             var framesToRead = UInt32(chunkFrames)
             let status: OSStatus = interleaved.withUnsafeMutableBytes { rawBuf in
                 var bufferList = AudioBufferList(
@@ -479,24 +535,19 @@ public enum ReplayGainScanner {
             guard status == noErr else {
                 throw SonoKeepError.audioEngineError("ExtAudioFileRead failed (\(status))")
             }
-            if framesToRead == 0 { break }
-
-            let nFrames = Int(framesToRead)
-            for ch in 0..<chCount {
-                planar[ch].reserveCapacity(planar[ch].count + nFrames)
-            }
-            for f in 0..<nFrames {
-                let base = f * chCount
-                for ch in 0..<chCount {
-                    planar[ch].append(interleaved[base + ch])
+            guard framesToRead > 0 else { return }
+            if let channelOrder {
+                interleaved.withUnsafeMutableBufferPointer {
+                    SurroundChannelOrder.apply(channelOrder, to: $0.baseAddress!, frames: Int(framesToRead))
                 }
             }
+            try interleaved.withUnsafeBufferPointer {
+                try consume($0.baseAddress!, Int(framesToRead), chCount, sampleRate)
+            }
         }
-
-        return (planar, sampleRate)
     }
 
-    private static func decodeWithFFmpeg(url: URL) throws -> (channels: [[Float]], sampleRate: Double) {
+    private static func streamWithFFmpeg(url: URL, consume: PCMConsumer) throws {
         #if MAC_APP_STORE
         throw SonoKeepError.unsupportedFormat("Cannot decode \(url.lastPathComponent) for ReplayGain without native CoreAudio support.")
         #else
@@ -527,19 +578,10 @@ public enum ReplayGainScanner {
 
         let totalFloats = res.stdout.count / 4
         let frameCount = totalFloats / chCount
-        guard frameCount > 0 else { return ([], sr) }
-
-        var planar = Array(repeating: [Float](repeating: 0, count: frameCount), count: chCount)
-        res.stdout.withUnsafeBytes { rawBuf in
-            let ptr = rawBuf.bindMemory(to: Float.self)
-            for f in 0..<frameCount {
-                let base = f * chCount
-                for ch in 0..<chCount {
-                    planar[ch][f] = ptr[base + ch]
-                }
-            }
+        guard frameCount > 0 else { return }
+        try res.stdout.withUnsafeBytes {
+            try consume($0.bindMemory(to: Float.self).baseAddress!, frameCount, chCount, sr)
         }
-        return (planar, sr)
         #endif
     }
 }

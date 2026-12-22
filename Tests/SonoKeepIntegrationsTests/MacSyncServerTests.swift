@@ -1,4 +1,5 @@
 import AudioToolbox
+import AVFoundation
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -764,6 +765,309 @@ final class MacSyncServerTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    // MARK: - Wi-Fi Sync regressions
+
+    func testLargeFirstSyncArrivesInPagesAndIsJoined() async throws {
+        let tracks = (0..<40).map { index in
+            makeLibraryTrack(title: "Track \(index)", album: "Album \(index % 4)")
+        }
+        try await database.upsertTracks(tracks)
+        try await database.upsertManualPlaylist(ManualPlaylist(name: "Everything", trackIDs: tracks.map(\.id)))
+
+        let server = makeServer(peerID: "mac-paged-01")
+        defer { Task { await server.stop() } }
+        await server.setMaxChangeLogPageBytesForTesting(20_000)
+        let (session, _) = try await pairAndConnect(server: server, clientPeerID: "iphone-paged-01")
+        _ = try await session.updateScope(SyncScopeConfiguration(syncEntireLibrary: true))
+
+        let firstPage = try await server.handleChangeLog(
+            SyncChangeLogRequestMessage(afterSeq: 0, snapshotCursor: ""),
+            fromPeerID: "iphone-paged-01"
+        )
+        XCTAssertNotNil(firstPage.nextSnapshotCursor, "A library bigger than one page must be split")
+        XCTAssertLessThan(firstPage.tracks.count, tracks.count)
+
+        let joined = try await session.fetchChangeLog(afterSeq: 0)
+        XCTAssertNil(joined.nextSnapshotCursor)
+        XCTAssertEqual(joined.tracks.count, tracks.count, "No track may be skipped or sent twice")
+        XCTAssertEqual(Set(joined.tracks.map(\.id)), Set(tracks.map(\.id)))
+        XCTAssertEqual(joined.playlistSnapshots.count, 1)
+        XCTAssertEqual(joined.playlistSnapshots.first?.liveTrackIDs, tracks.map(\.id))
+
+        await session.disconnect()
+        await server.stop()
+    }
+
+    func testFullSnapshotAfterAScopeChangeIncludesMusicThatDidNotChange() async throws {
+        let first = makeLibraryTrack(title: "One", artist: "First Artist")
+        let second = makeLibraryTrack(title: "Two", artist: "Second Artist")
+        try await database.upsertTracks([first, second])
+
+        let server = makeServer(peerID: "mac-scope-01")
+        defer { Task { await server.stop() } }
+        let (session, _) = try await pairAndConnect(server: server, clientPeerID: "iphone-scope-01")
+        _ = try await session.updateScope(SyncScopeConfiguration(artistNames: ["First Artist"]))
+        let initial = try await session.fetchChangeLog(afterSeq: 0)
+        XCTAssertEqual(initial.tracks.map(\.id), [first.id])
+
+        _ = try await session.updateScope(SyncScopeConfiguration(artistNames: ["First Artist", "Second Artist"]))
+        let full = try await session.fetchChangeLog(afterSeq: initial.latestSeq, fullSnapshot: true)
+        XCTAssertEqual(Set(full.tracks.map(\.id)), [first.id, second.id])
+
+        await session.disconnect()
+        await server.stop()
+    }
+
+    func testPlaysAreCountedOnceWhenALaterStepFailsAndTheBatchIsSentAgain() async throws {
+        var track = makeLibraryTrack(title: "So What")
+        track.playCount = 5
+        try await database.upsertTrack(track)
+
+        let attempts = LockedBox<Int>(0)
+        let server = makeServer(peerID: "mac-retry-01", policy: .canWriteTags, onTagEditsMerged: { _ in
+            let attempt = attempts.withValue { count -> Int in
+                count += 1
+                return count
+            }
+            if attempt == 1 {
+                throw SyncErrorMessage(code: .internalError, message: "Library is switching", retryable: true)
+            }
+        })
+        defer { Task { await server.stop() } }
+        let (session, _) = try await pairAndConnect(server: server, clientPeerID: "iphone-retry-01")
+
+        let now = Date().addingTimeInterval(5)
+        let push = SyncMutationPushMessage(
+            batchID: UUID(),
+            originDeviceID: "iphone-retry-01",
+            playDeltas: [SyncPlayCountDelta(trackID: track.id, playCountDelta: 3, skipCountDelta: 0, lastPlayed: now)],
+            tagEdits: [makeTitleEdit(for: track, title: "So What (Edited)", at: now, from: "iphone-retry-01")]
+        )
+        do {
+            _ = try await server.handleMutationPush(push, fromPeerID: "iphone-retry-01")
+            XCTFail("The first delivery must fail so that the phone sends it again")
+        } catch {
+            // Expected
+        }
+        let ack = try await server.handleMutationPush(push, fromPeerID: "iphone-retry-01")
+        XCTAssertFalse(ack.alreadyApplied)
+
+        let stored = try await database.fetchTrack(id: track.id)
+        XCTAssertEqual(stored?.playCount, 8, "The plays were already saved by the first delivery")
+
+        await session.disconnect()
+        await server.stop()
+    }
+
+    func testTagsThatCannotBeWrittenAreKeptInTheLibraryAndReported() async throws {
+        let track = makeLibraryTrack(title: "Blue in Green")
+        try await database.upsertTrack(track)
+
+        let summaries = LockedBox<[MacSyncMutationSummary]>([])
+        let server = makeServer(
+            peerID: "mac-tagfail-01",
+            policy: .canWriteTags,
+            onTagEditsMerged: { _ in throw SonoKeepError.tagWriteFailure("The disk is read-only") },
+            onLibraryDidMutate: { summary in summaries.withValue { $0.append(summary) } }
+        )
+        defer { Task { await server.stop() } }
+        let (session, _) = try await pairAndConnect(server: server, clientPeerID: "iphone-tagfail-01")
+
+        // Goes over the real connection: an error here would make the phone retry the same batch forever.
+        let ack = try await session.pushMutations(SyncMutationPushMessage(
+            batchID: UUID(),
+            originDeviceID: "iphone-tagfail-01",
+            tagEdits: [makeTitleEdit(for: track, title: "Blue in Green (Edited)", at: Date().addingTimeInterval(5), from: "iphone-tagfail-01")]
+        ))
+        XCTAssertFalse(ack.alreadyApplied)
+
+        let stored = try await database.fetchTrack(id: track.id)
+        XCTAssertEqual(stored?.title, "Blue in Green (Edited)")
+        let summary = try XCTUnwrap(summaries.withValue { $0.last })
+        XCTAssertNotNil(summary.tagWriteError)
+        XCTAssertFalse(summary.wroteAudioFilesToDisk)
+
+        await session.disconnect()
+        await server.stop()
+    }
+
+    func testTrackRemovedOnTheMacStaysRemovedAfterThePhoneSyncsBack() async throws {
+        let tracks = ["A", "B", "C", "D"].map { makeLibraryTrack(title: $0) }
+        try await database.upsertTracks(tracks)
+        let created = Date(timeIntervalSince1970: 1_700_000_000)
+        var playlist = ManualPlaylist(
+            name: "Shared",
+            trackIDs: tracks.prefix(3).map(\.id),
+            dateCreated: created,
+            dateModified: created
+        )
+        try await database.upsertManualPlaylist(playlist)
+
+        let server = makeServer(peerID: "mac-playlist-01")
+        defer { Task { await server.stop() } }
+        let (session, _) = try await pairAndConnect(server: server, clientPeerID: "iphone-playlist-01")
+        _ = try await session.updateScope(SyncScopeConfiguration(syncEntireLibrary: true))
+        let initial = try await session.fetchChangeLog(afterSeq: 0)
+        var phoneCopy = try XCTUnwrap(initial.playlistSnapshots.first)
+        XCTAssertEqual(phoneCopy.liveTrackIDs, playlist.trackIDs)
+
+        // The Mac removes B.
+        playlist.trackIDs = [tracks[0].id, tracks[2].id]
+        playlist.dateModified = Date()
+        try await database.upsertManualPlaylist(playlist)
+
+        // The phone, whose clock is an hour ahead, adds D before it has heard about that.
+        let phoneNow = Date().addingTimeInterval(3_600)
+        phoneCopy.entries.append(SyncPlaylistEntry(
+            trackID: tracks[3].id,
+            orderKey: 9_000,
+            addedAt: phoneNow,
+            originDeviceID: "iphone-playlist-01"
+        ))
+        phoneCopy.metadataUpdatedAt = phoneNow
+        phoneCopy.originDeviceID = "iphone-playlist-01"
+        _ = try await session.pushMutations(SyncMutationPushMessage(
+            batchID: UUID(),
+            originDeviceID: "iphone-playlist-01",
+            playlistSnapshots: [phoneCopy]
+        ))
+
+        let expected = [tracks[0].id, tracks[2].id, tracks[3].id]
+        let merged = try await database.fetchManualPlaylist(id: playlist.id)
+        XCTAssertEqual(merged?.trackIDs, expected)
+
+        // The phone is told about the removal, not only about the tracks that are left.
+        let next = try await session.fetchChangeLog(afterSeq: initial.latestSeq)
+        let served = try XCTUnwrap(next.playlistSnapshots.first)
+        XCTAssertEqual(served.liveTrackIDs, expected)
+        XCTAssertTrue(served.entries.contains { $0.trackID == tracks[1].id && $0.isDeleted })
+
+        await session.disconnect()
+        await server.stop()
+    }
+
+    func testUnpairingClosesTheOpenConnection() async throws {
+        let server = makeServer(peerID: "mac-unpair-01")
+        defer { Task { await server.stop() } }
+        let (session, _) = try await pairAndConnect(server: server, clientPeerID: "iphone-unpair-01")
+        _ = try await session.fetchChangeLog(afterSeq: 0)
+
+        try await server.unpairPeer(peerID: "iphone-unpair-01")
+        do {
+            _ = try await session.fetchChangeLog(afterSeq: 0)
+            XCTFail("An unpaired phone must not keep reading over its open connection")
+        } catch {
+            // Expected
+        }
+
+        await session.disconnect()
+        await server.stop()
+    }
+
+    func testPairingStopsAfterFiveWrongCodes() async throws {
+        let server = makeServer(peerID: "mac-lockout-01")
+        defer { Task { await server.stop() } }
+        _ = try await server.start(advertiseBonjour: false)
+        let info = try await server.startPairingSession(ttlSeconds: 180)
+        let isOpenAtStart = await server.isPairingWindowOpen()
+        XCTAssertTrue(isOpenAtStart)
+
+        // Raw connections: the code is the TLS key, so a wrong one never gets as far as a pairing message.
+        let wrongKey = SyncPairingManager.deriveEphemeralPairingPSK(
+            fromSixDigitCode: info.code == "000000" ? "111111" : "000000"
+        )
+        let port = try XCTUnwrap(NWEndpoint.Port(rawValue: info.pairingPort))
+        let queue = DispatchQueue(label: "MacSyncServerTests.wrong-codes")
+        let guesses = (0..<5).map { _ in
+            NWConnection(
+                host: .ipv4(.loopback),
+                port: port,
+                using: SyncTLSConfiguration.makeTCPParameters(
+                    psk: wrongKey,
+                    identity: SyncPairingManager.ephemeralPSKIdentity
+                )
+            )
+        }
+        defer { guesses.forEach { $0.cancel() } }
+        for guess in guesses { guess.start(queue: queue) }
+
+        var isOpen = true
+        for _ in 0..<100 where isOpen {
+            try await Task.sleep(nanoseconds: 50_000_000)
+            isOpen = await server.isPairingWindowOpen()
+        }
+        XCTAssertFalse(isOpen, "Five wrong codes must close the pairing window")
+        await server.stop()
+    }
+
+    func testAACCopyOfACUETrackHoldsTheWholeAlbumFile() async throws {
+        let albumURL = tempDir.appendingPathComponent("album.flac")
+        var cueTrack = try Self.createRealTaggedFLAC(
+            at: albumURL,
+            title: "Second Track",
+            artist: "Miles Davis",
+            album: "Kind of Blue",
+            artworkJPEG: nil
+        )
+        cueTrack.cueSheetPath = tempDir.appendingPathComponent("album.cue").path
+        cueTrack.cueTrackNumber = 2
+        cueTrack.cueStartSeconds = 0.6
+        cueTrack.cueEndSeconds = 0.9
+
+        let sha = try SyncSHA256.hashFile(at: albumURL)
+        let cache = MacSyncTranscodeCache(cacheDirectory: transcodeCacheDir)
+        let prepared = try await cache.prepareFile(for: cueTrack, sourceContentSHA256: sha, preferAAC256: true)
+        XCTAssertTrue(prepared.isTranscodedAAC256)
+
+        let file = try AVAudioFile(forReading: URL(fileURLWithPath: prepared.servedFilePath))
+        XCTAssertEqual(
+            Double(file.length) / file.fileFormat.sampleRate, 1.2, accuracy: 0.1,
+            "The phone keeps one file for the album and plays each track by its position in it"
+        )
+    }
+
+    private func makeServer(
+        peerID: String,
+        policy: TagWritePolicy = .neverModifyFiles,
+        onTagEditsMerged: (@Sendable ([MacSyncedTagEditItem]) async throws -> Void)? = nil,
+        onLibraryDidMutate: (@Sendable (MacSyncMutationSummary) async -> Void)? = nil
+    ) -> MacCompanionSyncServer {
+        MacCompanionSyncServer(
+            database: database,
+            pskStore: serverPSKStore,
+            transcodeCache: MacSyncTranscodeCache(cacheDirectory: transcodeCacheDir),
+            stateDirectory: stateDir,
+            serverPeerID: peerID,
+            serverDisplayName: "Test Mac",
+            serverDeviceModel: "Mac15,10",
+            tagWritePolicyProvider: { policy },
+            onTagEditsMerged: onTagEditsMerged,
+            onLibraryDidMutate: onLibraryDidMutate
+        )
+    }
+
+    /// A library entry without a file on disk, for tests that never transfer audio.
+    private func makeLibraryTrack(title: String, artist: String = "Miles Davis", album: String = "Kind of Blue") -> Track {
+        Track(
+            filePath: tempDir.appendingPathComponent("\(artist)-\(title).flac").path,
+            format: .flac,
+            durationSeconds: 200,
+            title: title,
+            artists: [artist],
+            album: album
+        )
+    }
+
+    private func makeTitleEdit(for track: Track, title: String, at date: Date, from deviceID: String) -> SyncTrackTagEdit {
+        SyncTrackTagEdit(
+            trackID: track.id,
+            userEditedFields: [TrackMetadataField.title.rawValue],
+            updatedAt: date,
+            originDeviceID: deviceID,
+            title: title
+        )
+    }
 
     private func pairAndConnect(
         server: MacCompanionSyncServer,

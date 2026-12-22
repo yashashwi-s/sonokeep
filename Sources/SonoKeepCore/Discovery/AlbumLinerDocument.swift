@@ -48,7 +48,7 @@ public struct AlbumLinerSpec: Sendable, Hashable {
     fileprivate init(_ track: Track) {
         format = track.format
         sampleRateHz = track.sampleRate
-        bitDepth = track.bitDepth
+        bitDepth = track.storedBitDepth ?? 0
         channels = track.channels
     }
 

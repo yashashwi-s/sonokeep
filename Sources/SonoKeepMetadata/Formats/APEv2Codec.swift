@@ -60,6 +60,11 @@ public enum APEv2Codec {
     }
 
     public static func readTagBytes(in data: Data, range: Range<Int>) throws -> ParsedAPETag {
+        ParsedAPETag(items: try storedItems(in: data, range: range).map { $0.item }, range: range)
+    }
+
+    /// Items together with their stored bytes (size, flags, key and value).
+    private static func storedItems(in data: Data, range: Range<Int>) throws -> [(item: APEItem, bytes: Data)] {
         guard range.count >= 32 else {
             throw SonoKeepError.tagParseFailure("APEv2 tag shorter than 32 bytes")
         }
@@ -74,10 +79,11 @@ public enum APEv2Codec {
             data[range.lowerBound..<(range.lowerBound + 8)] == apePreamble
 
         var offset = hasHeader ? (range.lowerBound + 32) : range.lowerBound
-        var items: [APEItem] = []
+        var items: [(item: APEItem, bytes: Data)] = []
 
         for _ in 0..<min(itemCount, 10_000) {
             guard offset + 8 <= footerStart else { break }
+            let itemStart = offset
             let valueLen = Int(readUInt32LE(data, at: offset))
             let itemFlags = readUInt32LE(data, at: offset + 4)
             offset += 8
@@ -91,13 +97,48 @@ public enum APEv2Codec {
             offset += valueLen
 
             let isBinary = ((itemFlags >> 1) & 0x03) == 1
-            items.append(APEItem(key: key, isBinary: isBinary, rawValue: valData))
+            items.append((APEItem(key: key, isBinary: isBinary, rawValue: valData), Data(data[itemStart..<offset])))
         }
 
-        return ParsedAPETag(items: items, range: range)
+        return items
     }
 
     // MARK: - Read WavPack (.wv)
+
+    /// Rates outside WavPack's short list (176.4 kHz, for one) and surround channel counts are kept in
+    /// small records inside the first block instead of its header.
+    private static func wavpackBlockDetails(in data: Data) -> (sampleRate: Int?, channels: Int?) {
+        var sampleRate: Int?
+        var channels: Int?
+        let blockEnd = min(data.count, 8 + Int(readUInt32LE(data, at: 4)))
+        var position = 32
+        while position + 2 <= blockEnd {
+            let id = data[position]
+            let isLarge = (id & 0x80) != 0
+            guard position + (isLarge ? 4 : 2) <= blockEnd else { break }
+            var length = Int(data[position + 1])
+            position += 2
+            if isLarge {
+                length |= Int(data[position]) << 8 | Int(data[position + 1]) << 16
+                position += 2
+            }
+            length *= 2
+            guard length <= blockEnd - position else { break }
+            let used = (id & 0x40) != 0 && length > 0 ? length - 1 : length
+            switch id & 0x3F {
+            case 0x27 where (1...4).contains(used):
+                let rate = (0..<used).reduce(0) { $0 | Int(data[position + $1]) << (8 * $1) }
+                if (1...16_777_215).contains(rate) { sampleRate = rate }
+            case 0x0D where (1...7).contains(used):
+                let count = Int(data[position]) | (used >= 6 ? Int(data[position + 5] & 0x0F) << 8 : 0)
+                if (1...32).contains(count) { channels = count }
+            default:
+                break
+            }
+            position += length
+        }
+        return (sampleRate, channels)
+    }
 
     public static func readWavPack(data: Data, url: URL, sourceID: UUID? = nil) throws -> (track: Track, artworks: [EmbeddedArtwork]) {
         guard data.count >= 32, String(decoding: data[0..<4], as: UTF8.self) == "wvpk" else {
@@ -125,18 +166,22 @@ public enum APEv2Codec {
         let isHybrid = (flags & 0x08) != 0
         let srIdx = Int((flags >> 23) & 0x0F)
         let isDSD = (flags & 0x80000000) != 0
+        let isFloat = (flags & 0x80) != 0
+        let details = wavpackBlockDetails(in: data)
 
-        track.bitDepth = isDSD ? 1 : (bytesPerSample * 8)
-        track.channels = isMono ? 1 : 2
+        track.bitDepth = isDSD ? 1 : (isFloat ? 32 : bytesPerSample * 8)
+        track.channels = details.channels ?? (isMono ? 1 : 2)
         track.isLossless = !isHybrid
-        let baseSR = (srIdx < wavpackSampleRates.count && wavpackSampleRates[srIdx] > 0) ? wavpackSampleRates[srIdx] : 44100
+        if isHybrid { track.codecName = Track.lossyWavPackCodecName }
+        let listedRate = (srIdx < wavpackSampleRates.count && wavpackSampleRates[srIdx] > 0) ? wavpackSampleRates[srIdx] : 44100
+        let baseSR = details.sampleRate ?? listedRate
         track.sampleRate = isDSD ? (baseSR * 8) : baseSR
         track.isHiRes = track.isLossless && (track.sampleRate > 48000 || track.bitDepth > 16 || isDSD)
 
         if baseSR > 0 && totalSamples > 0 {
             track.durationSeconds = Double(totalSamples) / Double(baseSR)
             if track.durationSeconds > 0 {
-                track.bitrateKbps = Int((Double(data.count) * 8.0 / track.durationSeconds / 1000.0).rounded())
+                track.bitrateKbps = Int(clamped: (Double(data.count) * 8.0 / track.durationSeconds / 1000.0).rounded())
             }
         }
 
@@ -221,7 +266,7 @@ public enum APEv2Codec {
 
         track.isHiRes = track.sampleRate > 48000 || track.bitDepth > 16
         if track.durationSeconds > 0 {
-            track.bitrateKbps = Int((Double(data.count) * 8.0 / track.durationSeconds / 1000.0).rounded())
+            track.bitrateKbps = Int(clamped: (Double(data.count) * 8.0 / track.durationSeconds / 1000.0).rounded())
         }
 
         // Trailing APEv2
@@ -260,28 +305,153 @@ public enum APEv2Codec {
         track: Track,
         artworks: [EmbeddedArtwork]
     ) -> Data {
-        // Strip stale trailing ID3v1 so cleared/edited fields cannot resurrect on reread.
+        // A trailing ID3v1 tag follows the edit too, so cleared/edited fields cannot come back from it on reread.
         var audioEnd = originalData.count
+        var trailingID3v1 = Data()
+        var previous: (track: Track, artworks: [EmbeddedArtwork])? = nil
         if audioEnd >= 128 && originalData[audioEnd - 128] == 0x54 && originalData[audioEnd - 127] == 0x41 && originalData[audioEnd - 126] == 0x47 {
             audioEnd -= 128
+            let url = URL(fileURLWithPath: track.filePath)
+            previous = (try? readWavPack(data: originalData, url: url)) ?? (try? readMonkeysAudio(data: originalData, url: url))
+            trailingID3v1 = ID3TagCodec.updatedID3v1(
+                existing: Data(originalData[audioEnd...]),
+                previous: previous?.track,
+                track: track
+            )
         }
 
-        // Preserve any non-cover binary APE items before stripping the old APEv2 tag.
-        var preservedBinaryItems: [APEItem] = []
+        let newTag: Data
         if let existingSpan = findTagRange(in: originalData, searchEnd: audioEnd) {
-            if let parsed = try? readTagBytes(in: originalData, range: existingSpan) {
-                preservedBinaryItems = parsed.items.filter { item in
-                    item.isBinary && !item.key.uppercased().hasPrefix("COVER ART")
-                }
-            }
+            newTag = updateTag(
+                in: originalData,
+                range: existingSpan,
+                previous: previous,
+                track: track,
+                artworks: artworks
+            )
             audioEnd = existingSpan.lowerBound
+        } else {
+            newTag = buildAPEv2Tag(from: track, artworks: artworks)
         }
 
-        let newTag = buildAPEv2Tag(from: track, artworks: artworks, preservedBinaryItems: preservedBinaryItems)
-        var out = Data(capacity: audioEnd + newTag.count)
+        var out = Data(capacity: audioEnd + newTag.count + trailingID3v1.count)
         out.append(originalData[0..<audioEnd])
         out.append(newTag)
+        out.append(trailingID3v1)
         return out
+    }
+
+    // MARK: - Updating an Existing Tag
+
+    /// Names the Track field an item key belongs to. Keys that share a field share a name.
+    private static func fieldGroup(forKey key: String) -> String {
+        let upperKey = key.uppercased()
+        if upperKey.hasPrefix("COVER ART") { return "COVER ART" }
+        switch upperKey {
+        case "ALBUM ARTIST": return "ALBUMARTIST"
+        case "MOVEMENTNAME": return "MOVEMENT"
+        case "MOVEMENTTOTAL": return "MOVEMENTNUMBER"
+        case "DATE": return "YEAR"
+        case "CATALOG": return "CATALOGNUMBER"
+        case "PUBLISHER": return "LABEL"
+        case "KEY": return "INITIALKEY"
+        case "TITLE", "ARTIST", "ALBUM", "ALBUMARTIST", "GENRE", "COMPOSER", "CONDUCTOR", "PERFORMER",
+             "ORCHESTRA", "WORK", "MOVEMENT", "MOVEMENTNUMBER", "TRACK", "DISC", "YEAR", "ORIGINALYEAR",
+             "COMMENT", "GROUPING", "COPYRIGHT", "ISRC", "BARCODE", "CATALOGNUMBER", "LABEL", "BPM",
+             "INITIALKEY", "COMPILATION", "GAPLESS", "TITLESORT", "ARTISTSORT", "ALBUMSORT",
+             "ALBUMARTISTSORT", "COMPOSERSORT", "MOOD", "STYLE", "LYRICS", "SYNCEDLYRICS",
+             "REPLAYGAIN_TRACK_GAIN", "REPLAYGAIN_TRACK_PEAK", "REPLAYGAIN_ALBUM_GAIN", "REPLAYGAIN_ALBUM_PEAK",
+             "MUSICBRAINZ_RELEASETRACKID", "MUSICBRAINZ_TRACKID", "MUSICBRAINZ_ALBUMID", "MUSICBRAINZ_ARTISTID",
+             "DISCOGS_RELEASE_ID", "RATING", "PLAYCOUNT", "SKIPCOUNT", "LOVED":
+            return upperKey
+        default:
+            return "CUSTOM:" + key
+        }
+    }
+
+    /// Updates a stored APEv2 tag with `track`, leaving every item the edit did not change as it was.
+    /// Returns empty data when no item is left. Pass `addsMissing: false` for a tag that only accompanies
+    /// a main ID3v2 tag: it then follows the fields it already holds and gains no new ones. `previous` is what
+    /// the whole file held before the edit, for files that also store values in another kind of tag.
+    internal static func updateTag(
+        in data: Data,
+        range: Range<Int>,
+        previous: (track: Track, artworks: [EmbeddedArtwork])? = nil,
+        track: Track,
+        artworks: [EmbeddedArtwork],
+        addsMissing: Bool = true
+    ) -> Data {
+        guard let stored = try? storedItems(in: data, range: range) else {
+            return addsMissing ? buildAPEv2Tag(from: track, artworks: artworks) : Data()
+        }
+
+        var beforeTrack = Track(filePath: "")
+        var ignoredArtworks: [EmbeddedArtwork] = []
+        applyTagItems(stored.map { $0.item }, artworks: &ignoredArtworks, to: &beforeTrack)
+
+        var original: [TagEntry] = []
+        var pictures: [(art: EmbeddedArtwork, key: String, bytes: Data)] = []
+        for (item, bytes) in stored {
+            var group: String? = fieldGroup(forKey: item.key)
+            if group == "COVER ART" {
+                var parsed: [EmbeddedArtwork] = []
+                var ignoredTrack = Track(filePath: "")
+                applyTagItems([item], artworks: &parsed, to: &ignoredTrack)
+                if let art = parsed.first {
+                    pictures.append((art, item.key, bytes))
+                } else {
+                    group = nil
+                }
+            } else if item.isBinary {
+                group = nil
+            } else if group == "TRACK" || group == "DISC" {
+                // Vinyl-style "A1" has no number to show, so no edit can have changed it.
+                let newNumber = group == "TRACK" ? track.trackNumber : track.discNumber
+                if newNumber == nil, let raw = item.textValues.first, TagParseHelpers.isUnreadableNumber(raw) {
+                    group = nil
+                }
+            }
+            original.append(TagEntry(group: group, bytes: bytes))
+        }
+
+        func entries(for source: Track) -> [TagEntry] {
+            modeledItems(from: source).map { TagEntry(group: fieldGroup(forKey: $0.key), bytes: $0.bytes) }
+        }
+
+        // Item keys must stay unique, so new pictures avoid the keys of the ones that stay.
+        var kept: [Int: (key: String, bytes: Data)] = [:]
+        for (index, art) in artworks.enumerated() {
+            if let match = pictures.first(where: { picture in
+                picture.art == art && !kept.values.contains { $0.key == picture.key }
+            }) {
+                kept[index] = (match.key, match.bytes)
+            }
+        }
+        var usedKeys = Set(kept.values.map { $0.key })
+        var pictureEntries: [TagEntry] = []
+        for (index, art) in artworks.enumerated() {
+            if let bytes = kept[index]?.bytes {
+                pictureEntries.append(TagEntry(group: "COVER ART", bytes: bytes))
+            } else if !art.data.isEmpty {
+                let bytes = pictureItem(art, index: index, usedKeys: &usedKeys)
+                pictureEntries.append(TagEntry(group: "COVER ART", bytes: bytes))
+            }
+        }
+
+        let oldPictures = previous?.artworks == artworks
+            ? pictureEntries
+            : pictures.map { TagEntry(group: "COVER ART", bytes: $0.bytes) }
+
+        let items = TagEntryMerge.merge(
+            original: original,
+            before: entries(for: previous?.track ?? beforeTrack) + oldPictures,
+            after: entries(for: track) + pictureEntries,
+            addsMissing: addsMissing
+        )
+        if items == original.map(\.bytes) {
+            return Data(data[range])
+        }
+        return items.isEmpty ? Data() : assembleTag(items: items)
     }
 
     // MARK: - Apply & Build APEv2 Items
@@ -378,7 +548,7 @@ public enum APEv2Codec {
             case "CATALOGNUMBER", "CATALOG": track.catalogNumber = first
             case "LABEL", "PUBLISHER": track.recordLabel = first
             case "BPM":
-                if let d = Double(first) { track.bpm = Int(d.rounded()) }
+                if let d = Double(first) { track.bpm = Int(clamped: d.rounded()) }
             case "INITIALKEY", "KEY": track.musicalKey = first
             case "COMPILATION": track.isCompilation = TagParseHelpers.parseBoolFlag(first)
             case "GAPLESS": track.isGapless = TagParseHelpers.parseBoolFlag(first)
@@ -430,19 +600,63 @@ public enum APEv2Codec {
         artworks: [EmbeddedArtwork],
         preservedBinaryItems: [APEItem] = []
     ) -> Data {
-        var encodedItems: [Data] = []
+        var items = modeledItems(from: track).map { $0.bytes }
+        var usedKeys: Set<String> = []
+        for (index, art) in artworks.enumerated() where !art.data.isEmpty {
+            items.append(pictureItem(art, index: index, usedKeys: &usedKeys))
+        }
+        // Preserved non-cover binary APE items
+        for binItem in preservedBinaryItems {
+            items.append(encodeItem(key: binItem.key, value: binItem.rawValue, isBinary: true))
+        }
+        return assembleTag(items: items)
+    }
+
+    private static func encodeItem(key: String, value: Data, isBinary: Bool) -> Data {
+        var item = Data()
+        item.append(BinaryEncode.uint32LE(UInt32(value.count)))
+        item.append(BinaryEncode.uint32LE(isBinary ? 0x02 : 0)) // bits 1-2: 0 = UTF-8 text, 1 = binary
+        item.append(Data(key.utf8))
+        item.append(0x00)
+        item.append(value)
+        return item
+    }
+
+    private static func pictureItem(_ art: EmbeddedArtwork, index: Int, usedKeys: inout Set<String>) -> Data {
+        let baseKey: String
+        switch art.kind {
+        case .frontCover: baseKey = "Cover Art (Front)"
+        case .backCover: baseKey = "Cover Art (Back)"
+        case .booklet: baseKey = "Cover Art (Booklet)"
+        case .media: baseKey = "Cover Art (Media)"
+        case .artist: baseKey = "Cover Art (Artist)"
+        case .other: baseKey = "Cover Art (Other)"
+        }
+        var key = baseKey
+        var suffix = index + 1
+        while usedKeys.contains(key) {
+            key = "\(baseKey) \(suffix)"
+            suffix += 1
+        }
+        usedKeys.insert(key)
+
+        let ext = art.mimeType.lowercased().contains("png") ? "png" : "jpg"
+        let descName = art.description.isEmpty ? "cover.\(ext)" : art.description
+        var valData = Data(descName.utf8)
+        valData.append(0x00)
+        valData.append(art.data)
+        return encodeItem(key: key, value: valData, isBinary: true)
+    }
+
+    /// The text items this app writes for `track`, in order.
+    private static func modeledItems(from track: Track) -> [(key: String, bytes: Data)] {
+        var encodedItems: [(key: String, bytes: Data)] = []
 
         func addText(_ key: String, _ values: [String]) {
             let cleaned = values.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
             guard !cleaned.isEmpty else { return }
-            let valData = Data(cleaned.joined(separator: "\0").utf8)
-            var item = Data()
-            item.append(BinaryEncode.uint32LE(UInt32(valData.count)))
-            item.append(BinaryEncode.uint32LE(0)) // UTF-8 text item
-            item.append(Data(key.utf8))
-            item.append(0x00)
-            item.append(valData)
-            encodedItems.append(item)
+            let value = Data(cleaned.joined(separator: "\0").utf8)
+            encodedItems.append((key, encodeItem(key: key, value: value, isBinary: false)))
         }
 
         func addSingle(_ key: String, _ value: String?) {
@@ -520,47 +734,10 @@ public enum APEv2Codec {
             }
         }
 
-        // Binary cover art items
-        var usedArtKeys: Set<String> = []
-        for (idx, art) in artworks.enumerated() where !art.data.isEmpty {
-            let baseKey: String
-            switch art.kind {
-            case .frontCover: baseKey = "Cover Art (Front)"
-            case .backCover: baseKey = "Cover Art (Back)"
-            case .booklet: baseKey = "Cover Art (Booklet)"
-            case .media: baseKey = "Cover Art (Media)"
-            case .artist: baseKey = "Cover Art (Artist)"
-            case .other: baseKey = "Cover Art (Other)"
-            }
-            let key = usedArtKeys.contains(baseKey) ? "\(baseKey) \(idx + 1)" : baseKey
-            usedArtKeys.insert(key)
+        return encodedItems
+    }
 
-            let ext = art.mimeType.lowercased().contains("png") ? "png" : "jpg"
-            let descName = art.description.isEmpty ? "cover.\(ext)" : art.description
-            var valData = Data(descName.utf8)
-            valData.append(0x00)
-            valData.append(art.data)
-
-            var item = Data()
-            item.append(BinaryEncode.uint32LE(UInt32(valData.count)))
-            item.append(BinaryEncode.uint32LE(0x02)) // binary item (bit 1 = 1)
-            item.append(Data(key.utf8))
-            item.append(0x00)
-            item.append(valData)
-            encodedItems.append(item)
-        }
-
-        // Preserved non-cover binary APE items
-        for binItem in preservedBinaryItems {
-            var item = Data()
-            item.append(BinaryEncode.uint32LE(UInt32(binItem.rawValue.count)))
-            item.append(BinaryEncode.uint32LE(0x02)) // binary item (bit 1 = 1)
-            item.append(Data(binItem.key.utf8))
-            item.append(0x00)
-            item.append(binItem.rawValue)
-            encodedItems.append(item)
-        }
-
+    private static func assembleTag(items encodedItems: [Data]) -> Data {
         var itemsBlob = Data()
         for item in encodedItems {
             itemsBlob.append(item)

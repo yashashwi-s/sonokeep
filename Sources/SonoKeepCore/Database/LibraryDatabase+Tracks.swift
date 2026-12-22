@@ -177,7 +177,9 @@ extension LibraryDatabase {
 
             var statsDelta = LibraryStatsDelta()
 
-            for track in tracks {
+            for original in tracks {
+                var track = original
+                track.removeImpossibleNumbers()
                 let idStr = track.id.uuidString
 
                 // Check existing rowid so FTS5, multi-value tables, and materialized stats stay cleanly synchronized
@@ -445,6 +447,50 @@ extension LibraryDatabase {
         }
     }
 
+    /// Removes rows that another row for the same audio file now stands for (old ID → remaining ID).
+    /// Playlist entries and listening history move to the remaining row.
+    public func replaceTracks(_ replacements: [UUID: UUID], originDeviceID: String = "local") throws {
+        guard !replacements.isEmpty else { return }
+        let handle = try requireHandle()
+        try withTransaction {
+            let playlistStmt = try prepare("SELECT DISTINCT playlist_id FROM manual_playlist_tracks WHERE track_id = ?;")
+            defer { sqlite3_finalize(playlistStmt) }
+            var playlistIDs = Set<UUID>()
+            for oldID in replacements.keys {
+                sqlite3_reset(playlistStmt)
+                sqlite3_clear_bindings(playlistStmt)
+                Self.bindText(playlistStmt, 1, oldID.uuidString)
+                while sqlite3_step(playlistStmt) == SQLITE_ROW {
+                    if let id = UUID(uuidString: Self.columnString(playlistStmt, 0)) {
+                        playlistIDs.insert(id)
+                    }
+                }
+            }
+            for id in playlistIDs {
+                guard var playlist = try fetchManualPlaylist(id: id) else { continue }
+                playlist.trackIDs = playlist.trackIDs.map { replacements[$0] ?? $0 }
+                playlist.dateModified = Date()
+                try upsertManualPlaylist(playlist, originDeviceID: originDeviceID)
+            }
+
+            for table in ["play_history", "play_events"] {
+                let updStmt = try prepare("UPDATE \(table) SET track_id = ? WHERE track_id = ?;")
+                defer { sqlite3_finalize(updStmt) }
+                for (oldID, newID) in replacements {
+                    sqlite3_reset(updStmt)
+                    sqlite3_clear_bindings(updStmt)
+                    Self.bindText(updStmt, 1, newID.uuidString)
+                    Self.bindText(updStmt, 2, oldID.uuidString)
+                    guard sqlite3_step(updStmt) == SQLITE_DONE else {
+                        throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                    }
+                }
+            }
+
+            try deleteTracks(ids: Array(replacements.keys), originDeviceID: originDeviceID)
+        }
+    }
+
     // MARK: - Track Queries
 
     public func fetchTrack(id: UUID) throws -> Track? {
@@ -476,7 +522,7 @@ extension LibraryDatabase {
             defer { sqlite3_finalize(stmt) }
             Self.bindText(stmt, 1, filePath)
             Self.bindText(stmt, 2, cueSheetPath)
-            sqlite3_bind_int(stmt, 3, Int32(cueTrackNumber))
+            sqlite3_bind_int(stmt, 3, Int32(clamping: cueTrackNumber))
             if sqlite3_step(stmt) == SQLITE_ROW {
                 return Self.readTrack(from: stmt)
             }
@@ -491,7 +537,7 @@ extension LibraryDatabase {
             """)
             defer { sqlite3_finalize(stmt) }
             Self.bindText(stmt, 1, filePath)
-            sqlite3_bind_int(stmt, 2, Int32(cueTrackNumber))
+            sqlite3_bind_int(stmt, 2, Int32(clamping: cueTrackNumber))
             if sqlite3_step(stmt) == SQLITE_ROW {
                 return Self.readTrack(from: stmt)
             }
@@ -575,6 +621,58 @@ extension LibraryDatabase {
             results.append(Self.readTrack(from: stmt))
         }
         return results
+    }
+
+    /// Like `fetchTracks(filePath:)`, but also finds rows that stored the file name with other letter case
+    /// or another accent form. Only looks inside the file's folder, so the path index stays in use.
+    public func fetchTracks(canonicalFilePath filePath: String) throws -> [Track] {
+        let exact = try fetchTracks(filePath: filePath)
+        guard exact.isEmpty else { return exact }
+
+        let targetKey = CanonicalPath.key(filePath)
+        let folder = (filePath as NSString).deletingLastPathComponent
+        let prefix = folder.hasSuffix("/") ? folder : folder + "/"
+        let stmt = try prepare("SELECT id, file_path FROM tracks WHERE file_path >= ? AND file_path < ?;")
+        defer { sqlite3_finalize(stmt) }
+        // Swift compares both accent forms as equal, SQLite compares bytes.
+        var forms = [prefix.precomposedStringWithCanonicalMapping]
+        let decomposed = prefix.decomposedStringWithCanonicalMapping
+        if !decomposed.utf8.elementsEqual(forms[0].utf8) { forms.append(decomposed) }
+        var matchedIDs: [UUID] = []
+        for form in forms {
+            sqlite3_reset(stmt)
+            sqlite3_clear_bindings(stmt)
+            Self.bindText(stmt, 1, form)
+            Self.bindText(stmt, 2, String(form.dropLast()) + "0")
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                if CanonicalPath.key(Self.columnString(stmt, 1)) == targetKey,
+                   let id = UUID(uuidString: Self.columnString(stmt, 0)) {
+                    matchedIDs.append(id)
+                }
+            }
+        }
+        return try fetchTracks(ids: matchedIDs, includeBlobs: true)
+    }
+
+    /// Updates only the file hash and audio fingerprint, so a long duplicate scan keeps ratings, plays and
+    /// tag edits made while it ran.
+    public func updateContentIdentifiers(of tracks: [Track]) throws {
+        guard !tracks.isEmpty else { return }
+        let handle = try requireHandle()
+        try withTransaction {
+            let stmt = try prepare("UPDATE tracks SET file_hash = ?, audio_fingerprint = ? WHERE id = ?;")
+            defer { sqlite3_finalize(stmt) }
+            for track in tracks {
+                sqlite3_reset(stmt)
+                sqlite3_clear_bindings(stmt)
+                Self.bindOptionalText(stmt, 1, track.fileHash)
+                Self.bindOptionalText(stmt, 2, track.audioFingerprint)
+                Self.bindText(stmt, 3, track.id.uuidString)
+                guard sqlite3_step(stmt) == SQLITE_DONE else {
+                    throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                }
+            }
+        }
     }
 
     /// Updates ONLY the `waveform_blob` column for `trackID` so late waveform scans never overwrite user ratings/tags.
@@ -1768,7 +1866,7 @@ extension LibraryDatabase {
             Self.bindText(change, 1, UUID().uuidString)
             Self.bindText(change, 2, trackID.uuidString)
             Self.bindOptionalText(change, 3, track.fileHash)
-            sqlite3_bind_int(change, 4, Int32(track.rating))
+            sqlite3_bind_int(change, 4, Int32(clamping: track.rating))
             sqlite3_bind_int(change, 5, completed ? 1 : 0)
             sqlite3_bind_int(change, 6, completed ? 0 : 1)
             Self.bindOptionalDate(change, 7, completed ? playedAt : track.lastPlayed)
@@ -2018,6 +2116,26 @@ extension LibraryDatabase {
         Self.bindText(stmt, 3, trackID.uuidString)
         guard sqlite3_step(stmt) == SQLITE_DONE else {
             throw SonoKeepError.databaseError(Self.errorMessage(handle))
+        }
+    }
+
+    /// Updates only the measured loudness columns, so a long scan keeps ratings, plays and tag edits made while it ran.
+    public func updateDynamicRange(_ measurements: [UUID: (dynamicRangeDR: Int, peakToLoudnessRatio: Double?)]) throws {
+        guard !measurements.isEmpty else { return }
+        let handle = try requireHandle()
+        try withTransaction {
+            let stmt = try prepare("UPDATE tracks SET dynamic_range_dr = ?, peak_to_loudness_ratio = ? WHERE id = ?;")
+            defer { sqlite3_finalize(stmt) }
+            for (trackID, measured) in measurements {
+                sqlite3_reset(stmt)
+                sqlite3_clear_bindings(stmt)
+                Self.bindOptionalInt(stmt, 1, measured.dynamicRangeDR)
+                Self.bindOptionalDouble(stmt, 2, measured.peakToLoudnessRatio)
+                Self.bindText(stmt, 3, trackID.uuidString)
+                guard sqlite3_step(stmt) == SQLITE_DONE else {
+                    throw SonoKeepError.databaseError(Self.errorMessage(handle))
+                }
+            }
         }
     }
 
@@ -3367,10 +3485,10 @@ extension LibraryDatabase {
         bindText(stmt, 14, track.format.rawValue)
         bindText(stmt, 15, encodeStringArray(track.tagTypes.map(\.rawValue)))
         bindText(stmt, 16, track.codecName)
-        sqlite3_bind_int(stmt, 17, Int32(track.sampleRate))
-        sqlite3_bind_int(stmt, 18, Int32(track.bitDepth))
-        sqlite3_bind_int(stmt, 19, Int32(track.channels))
-        sqlite3_bind_int(stmt, 20, Int32(track.bitrateKbps))
+        sqlite3_bind_int(stmt, 17, Int32(clamping: track.sampleRate))
+        sqlite3_bind_int(stmt, 18, Int32(clamping: track.bitDepth))
+        sqlite3_bind_int(stmt, 19, Int32(clamping: track.channels))
+        sqlite3_bind_int(stmt, 20, Int32(clamping: track.bitrateKbps))
         sqlite3_bind_double(stmt, 21, track.durationSeconds)
         sqlite3_bind_int(stmt, 22, track.isLossless ? 1 : 0)
         sqlite3_bind_int(stmt, 23, track.isHiRes ? 1 : 0)
@@ -3387,8 +3505,8 @@ extension LibraryDatabase {
         bindBlob(stmt, 32, encodeWaveform(track.waveformPeaks))
 
         bindOptionalText(stmt, 33, track.artworkHash)
-        sqlite3_bind_int(stmt, 34, Int32(track.artworkWidth))
-        sqlite3_bind_int(stmt, 35, Int32(track.artworkHeight))
+        sqlite3_bind_int(stmt, 34, Int32(clamping: track.artworkWidth))
+        sqlite3_bind_int(stmt, 35, Int32(clamping: track.artworkHeight))
         sqlite3_bind_int(stmt, 36, track.hasFrontCover ? 1 : 0)
         sqlite3_bind_int(stmt, 37, track.hasBackCover ? 1 : 0)
         sqlite3_bind_int(stmt, 38, track.hasBooklet ? 1 : 0)
@@ -3444,9 +3562,9 @@ extension LibraryDatabase {
         bindOptionalText(stmt, 83, track.musicBrainzArtistID)
         bindOptionalText(stmt, 84, track.discogsReleaseID)
 
-        sqlite3_bind_int(stmt, 85, Int32(track.rating))
-        sqlite3_bind_int(stmt, 86, Int32(track.playCount))
-        sqlite3_bind_int(stmt, 87, Int32(track.skipCount))
+        sqlite3_bind_int(stmt, 85, Int32(clamping: track.rating))
+        sqlite3_bind_int(stmt, 86, Int32(clamping: track.playCount))
+        sqlite3_bind_int(stmt, 87, Int32(clamping: track.skipCount))
         bindOptionalDate(stmt, 88, track.lastPlayed)
         sqlite3_bind_int(stmt, 89, track.isLoved ? 1 : 0)
 
@@ -3482,7 +3600,7 @@ extension LibraryDatabase {
         bindOptionalDate(stmt, 109, track.ratingUpdatedAt)
         bindOptionalDate(stmt, 110, track.lovedUpdatedAt)
         bindOptionalDate(stmt, 111, track.tagsUpdatedAt)
-        sqlite3_bind_int(stmt, 112, Int32(track.playCountSyncedBaseline))
+        sqlite3_bind_int(stmt, 112, Int32(clamping: track.playCountSyncedBaseline))
         sqlite3_bind_int(stmt, 113, track.isSkippedInAutomation ? 1 : 0)
     }
 
@@ -3518,7 +3636,7 @@ extension LibraryDatabase {
             bitDepth: columnInt(stmt, 17),
             channels: columnInt(stmt, 18),
             bitrateKbps: columnInt(stmt, 19),
-            durationSeconds: columnDouble(stmt, 20),
+            durationSeconds: Track.believableSeconds(columnDouble(stmt, 20)) ?? 0,
             isLossless: columnBool(stmt, 21),
             isHiRes: columnBool(stmt, 22),
             cueSheetPath: columnOptionalString(stmt, 23),

@@ -506,7 +506,7 @@ public struct MobileMasteringAtlasView: View {
                    fp.dynamicRangeDR > 0 {
                     guard !Task.isCancelled else { return }
                     var updated = (try? await db.fetchTrack(id: track.id)) ?? track
-                    updated.dynamicRangeDR = max(1, Int(fp.dynamicRangeDR.rounded()))
+                    updated.dynamicRangeDR = max(1, Int(clamped: fp.dynamicRangeDR.rounded()))
                     updated.peakToLoudnessRatio = fp.peakToLoudnessRatioDB
                     try? await db.upsertTrack(updated)
                 }
