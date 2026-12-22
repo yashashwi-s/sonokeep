@@ -431,13 +431,11 @@ public final class MobileArtworkCache: @unchecked Sendable {
         }
 
         let sanitized = Self.sanitizeHash(effectiveHash)
-        let (isKnownMissing, startVersions): (Bool, (global: Int, hash: Int)) = stateQueue.sync {
-            (
-                missingHashes.contains(sanitized),
-                (globalEdgeInkVersion, edgeInkVersionBySanitizedHash[sanitized, default: 0])
-            )
+        let startVersions = stateQueue.sync { () -> (isMissing: Bool, global: Int, hash: Int) in
+            let hashVersion = edgeInkVersionBySanitizedHash[sanitized, default: 0]
+            return (isMissing: missingHashes.contains(sanitized), global: globalEdgeInkVersion, hash: hashVersion)
         }
-        if isKnownMissing {
+        if startVersions.isMissing {
             return nil
         }
 

@@ -4,8 +4,12 @@ import XCTest
 
 @MainActor
 final class ReviewPromptManagerTests: XCTestCase {
+    /// macOS keeps an empty file for every suite name ever used, so names are reused from run to run.
+    private static var suitesInUse = 0
+
     private func makeIsolatedDefaults() -> (UserDefaults, String) {
-        let suiteName = "audio.sonokeep.tests.review.\(UUID().uuidString)"
+        Self.suitesInUse += 1
+        let suiteName = "audio.sonokeep.tests.review.\(Self.suitesInUse)"
         let defaults = UserDefaults(suiteName: suiteName)!
         defaults.removePersistentDomain(forName: suiteName)
         return (defaults, suiteName)

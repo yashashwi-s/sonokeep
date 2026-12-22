@@ -129,8 +129,9 @@ final class Wave2WorkspaceTests: XCTestCase {
         let (state, dir, tracks) = try await makeTestState()
         defer { try? FileManager.default.removeItem(at: dir) }
 
-        let suiteName = "sk-w2-legacy-\(UUID().uuidString)"
+        let suiteName = "audio.sonokeep.tests.w2-legacy"
         let ud = UserDefaults(suiteName: suiteName)!
+        ud.removePersistentDomain(forName: suiteName)
         defer { ud.removePersistentDomain(forName: suiteName) }
 
         let customPlayCombo = KeyCombo(keyCode: 35, modifiers: [.command, .option]) // ⌥⌘P
@@ -291,8 +292,9 @@ final class Wave2WorkspaceTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: dir) }
 
         // 1. Valid empty legacy JSON "{}" must preserve cleared legacy global bindings instead of restoring defaults
-        let suiteName = "sk-w2-empty-\(UUID().uuidString)"
+        let suiteName = "audio.sonokeep.tests.w2-empty"
         let ud = UserDefaults(suiteName: suiteName)!
+        ud.removePersistentDomain(forName: suiteName)
         defer { ud.removePersistentDomain(forName: suiteName) }
         ud.set(Data("{}".utf8), forKey: GlobalHotkeyManager.userDefaultsKey)
 

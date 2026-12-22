@@ -203,7 +203,7 @@ final class WaveNSyncProtocolTests: XCTestCase {
         let trackID = UUID()
         let baseDate = Date(timeIntervalSince1970: 1_750_000_000)
 
-        let serverEvents = (0..<60).map { i in
+        let serverEvents = (0..<60).map { (i: Int) -> PlayEventRecord in
             PlayEventRecord(
                 id: Int64(i + 1),
                 trackID: trackID,
@@ -219,7 +219,7 @@ final class WaveNSyncProtocolTests: XCTestCase {
             createdAt: baseDate,
             updatedAt: baseDate
         )
-        let clientEvents = (60..<85).map { i in
+        let clientEvents = (60..<85).map { (i: Int) -> PlayEventRecord in
             PlayEventRecord(
                 id: Int64(i + 1),
                 trackID: trackID,

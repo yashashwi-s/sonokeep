@@ -126,17 +126,6 @@ public extension View {
         }
     }
 
-    /// Binds search-field focus via `.searchFocused` on macOS 15+ and leaves the view unchanged on macOS 14
-    /// (where AppKit `NSSearchToolbarItem.beginSearchInteraction()` handles programmatic focus).
-    @ViewBuilder
-    func searchFocusedIfAvailable(_ binding: FocusState<Bool>.Binding) -> some View {
-        if #available(macOS 15.0, *) {
-            self.searchFocused(binding)
-        } else {
-            self
-        }
-    }
-
     /// Suppresses the focus ring.
     func focusEffectDisabledIfAvailable() -> some View {
         focusEffectDisabled()
@@ -181,18 +170,5 @@ public extension NSApplication {
     @MainActor
     func activateAppCompat() {
         activate()
-    }
-}
-
-internal enum MacOS14SearchFocusFallback {
-    @MainActor
-    static func focusActiveWindowSearchField() {
-        guard let items = NSApp.keyWindow?.toolbar?.items else { return }
-        for item in items {
-            if let searchItem = item as? NSSearchToolbarItem {
-                searchItem.beginSearchInteraction()
-                return
-            }
-        }
     }
 }

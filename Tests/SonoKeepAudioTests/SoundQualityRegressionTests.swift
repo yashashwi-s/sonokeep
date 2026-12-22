@@ -148,8 +148,12 @@ final class SoundQualityRegressionTests: XCTestCase {
 
     /// Peaks between the samples: a sine at a quarter of the sample rate, sampled away from its crest.
     func testTruePeakFindsPeaksBetweenSamples() {
-        let tone = (0..<9_600).map { Float(sin(.pi / 2 * Double($0) + .pi / 4)) }
-        XCTAssertEqual(20 * log10(ReplayGainScanner.analyzePCM(samples: [tone], sampleRate: 48_000).truePeak), 0, accuracy: 0.1)
+        let tone = (0..<9_600).map { index -> Float in
+            let phase: Double = .pi / 2 * Double(index) + .pi / 4
+            return Float(sin(phase))
+        }
+        let truePeak = ReplayGainScanner.analyzePCM(samples: [tone], sampleRate: 48_000).truePeak
+        XCTAssertEqual(20 * log10(truePeak), 0, accuracy: 0.1)
     }
 
     // MARK: - A/B matching
@@ -234,7 +238,10 @@ final class SoundQualityRegressionTests: XCTestCase {
                 var centre = 0.0
                 try ReplayGainScanner.streamInterleavedPCM(from: output) { samples, frames, count, rate in
                     channels = count
-                    centre += (0..<frames).reduce(0) { $0 + Double(samples[$1 * count + 2]) * sin(2 * .pi * 700 * Double($1) / rate) }
+                    for frame in 0..<frames {
+                        let phase: Double = 2 * .pi * 700 * Double(frame) / rate
+                        centre += Double(samples[frame * count + 2]) * sin(phase)
+                    }
                 }
                 XCTAssertEqual(channels, tones.count)
                 XCTAssertGreaterThan(abs(centre), 1, "Loudness scans read the centre from the wrong channel")

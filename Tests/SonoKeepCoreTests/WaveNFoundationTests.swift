@@ -895,7 +895,7 @@ final class WaveNFoundationTests: XCTestCase {
         XCTAssertTrue(scoped.hearingDoseRecords.isEmpty)
 
         // 7) Pagination keeps every page strictly under maxEncodedBytes (both small cap and 4 MiB default)
-        let manyEvents = (0..<250).map { i in
+        let manyEvents = (0..<250).map { (i: Int) -> PlayEventRecord in
             PlayEventRecord(
                 id: Int64(i + 1),
                 trackID: track1,

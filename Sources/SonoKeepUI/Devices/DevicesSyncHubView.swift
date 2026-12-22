@@ -476,51 +476,6 @@ public enum SyncHubFormatters {
     }
 }
 
-/// Reusable context menu helper for album views: `Send Album to ▸ <Device>` (Opus Spec 9.2).
-public struct BrimdropSendAlbumMenuView: View {
-    public let albumTitle: String
-    public let albumArtist: String
-    public let tracks: [Track]
-    public let devices: [PairedDeviceDescriptor]
-    public let fallbackPreference: BrimdropFallbackPreference
-    public let onTransferCompleted: ((BrimdropTransferRecord) -> Void)?
-
-    public init(
-        albumTitle: String,
-        albumArtist: String,
-        tracks: [Track],
-        devices: [PairedDeviceDescriptor],
-        fallbackPreference: BrimdropFallbackPreference = .webAppAndFinder,
-        onTransferCompleted: ((BrimdropTransferRecord) -> Void)? = nil
-    ) {
-        self.albumTitle = albumTitle
-        self.albumArtist = albumArtist
-        self.tracks = tracks
-        self.devices = devices.filter { $0.kind == .brimdropAndroid }
-        self.fallbackPreference = fallbackPreference
-        self.onTransferCompleted = onTransferCompleted
-    }
-
-    public var body: some View {
-        if !devices.isEmpty && !tracks.isEmpty {
-            Menu("Send Album to") {
-                ForEach(devices) { device in
-                    Button(device.name) {
-                        let record = BrimdropAlbumHandoffHelper.sendAlbum(
-                            tracks: tracks,
-                            albumTitle: albumTitle,
-                            albumArtist: albumArtist,
-                            toDeviceName: device.name,
-                            fallbackPreference: fallbackPreference
-                        )
-                        onTransferCompleted?(record)
-                    }
-                }
-            }
-        }
-    }
-}
-
 /// Executes Brimdrop staging + macOS handoff and returns a structured transfer log record.
 public enum BrimdropAlbumHandoffHelper {
     @MainActor

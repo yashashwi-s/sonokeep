@@ -377,7 +377,7 @@ final class MobileLibraryTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(Double(round) * 4))
             await store.setRawRating(round * 20, for: [songs[round].id])
             await refresh.value
-            XCTAssertEqual(store.tracksByID[songs[round].id]?.rating, round * 20)
+            XCTAssertEqual(store.track(by: songs[round].id)?.rating, round * 20)
         }
 
         // A burst of changes, one per song, still ends with every song visible.

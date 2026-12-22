@@ -215,8 +215,9 @@ final class AppleMusicIncrementalImporterTests: XCTestCase {
         let dir = try TestAudioFixtures.makeTempDirectory(prefix: "AppleMusicBookmarkTests")
         defer { try? FileManager.default.removeItem(at: dir) }
 
-        let suiteName = "com.sonokeep.tests.applemusic.\(UUID().uuidString)"
+        let suiteName = "audio.sonokeep.tests.applemusic"
         let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         let store = AppleMusicImportBookmarkStore(defaults: defaults, keyPrefix: "test.am")

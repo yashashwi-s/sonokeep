@@ -624,7 +624,9 @@ final class AudioEngineSafetyAndDSPFixTests: XCTestCase {
             let b1Idx = b0Idx + 1
             let expectedMarker: UInt8 = (frameIdx & 1) != 0 ? 0xFA : 0x05
             let expL = DSDDecoder.packDoPSample24(marker: expectedMarker, firstByteMSB: UInt8(b0Idx & 0xFF), secondByteMSB: UInt8(b1Idx & 0xFF))
-            let expR = DSDDecoder.packDoPSample24(marker: expectedMarker, firstByteMSB: UInt8((255 - (b0Idx & 0xFF)) & 0xFF), secondByteMSB: UInt8((255 - (b1Idx & 0xFF)) & 0xFF))
+            let right0 = UInt8(255 - (b0Idx & 0xFF))
+            let right1 = UInt8(255 - (b1Idx & 0xFF))
+            let expR = DSDDecoder.packDoPSample24(marker: expectedMarker, firstByteMSB: right0, secondByteMSB: right1)
             XCTAssertEqual(words[f * 2], expL, "Left word mismatch across 64KB DFF boundary at frame \(f)")
             XCTAssertEqual(words[f * 2 + 1], expR, "Right word mismatch across 64KB DFF boundary at frame \(f)")
         }

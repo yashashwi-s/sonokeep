@@ -1604,8 +1604,9 @@ final class StudioWorkspaceTests: XCTestCase {
         XCTAssertEqual(memState.studioAppearance.spectrogramPalette, .analyticalMonochrome)
 
         // Blocker 2: Legacy single-token installation (control token present, display token absent) rotates BOTH credentials once.
-        let suiteName = "sk-remote-upgrade-\(UUID().uuidString)"
+        let suiteName = "audio.sonokeep.tests.remote-upgrade"
         let isolatedDefaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        isolatedDefaults.removePersistentDomain(forName: suiteName)
         defer { isolatedDefaults.removePersistentDomain(forName: suiteName) }
         isolatedDefaults.set("LEGC-CONT-ROL1", forKey: MacRemoteControlCoordinator.tokenDefaultsKey)
         var remoteTokenKC: [String: String] = [:]

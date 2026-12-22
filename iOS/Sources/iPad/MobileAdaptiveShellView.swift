@@ -284,8 +284,68 @@ public struct MobileAdaptiveShellView<
         }
     }
 
+    // Built from small parts: older compilers cannot check the whole screen in one piece.
+
     private func shell(tier: MobileLayoutTier) -> some View {
-        return Group {
+        shellWithSheets(tier: tier)
+            .onChange(of: sidebarDestination) { _, destination in
+                if case .library(let category) = destination {
+                    lastLibraryCategory = category
+                }
+            }
+            .onChange(of: tabConfiguration, initial: true) { _, configuration in
+                guard !configuration.tabs.contains(selectedTab) else { return }
+                selectedTab = .library
+                if tier == .compact {
+                    sidebarDestination = compactSource ?? .library(lastLibraryCategory)
+                }
+            }
+            .onAppear {
+                MobileDeepLinkSceneRegistry.shared.register(
+                    id: windowRouteID,
+                    isActive: scenePhase == .active
+                ) { destination in
+                    handleDeepLink(destination)
+                }
+                if let pending = MobileIntentRouter.shared.consumePendingDestination() {
+                    handleDeepLink(pending)
+                }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                MobileDeepLinkSceneRegistry.shared.setActive(phase == .active, for: windowRouteID)
+            }
+            .onDisappear {
+                MobileDeepLinkSceneRegistry.shared.unregister(id: windowRouteID)
+                if activeCompactSheet != nil {
+                    activeCompactSheet = nil
+                    onCompactSheetVisibilityChanged?(false)
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .sonoKeepMobileNavigateSidebarDestination)) { note in
+                guard MobileDeepLinkSceneRegistry.shared.shouldHandleCrossWindowNotification(for: windowRouteID) else { return }
+                if let destination = note.object as? IPadSidebarDestination {
+                    navigate(destination, tier: tier)
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .sonoKeepMobileNavigateAlbumRoute)) { note in
+                guard MobileDeepLinkSceneRegistry.shared.shouldHandleCrossWindowNotification(for: windowRouteID) else { return }
+                if let albumID = note.object as? String, !albumID.isEmpty {
+                    execute(.album(albumID), tier: tier)
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .sonoKeepMobileOpenImportSheet)) { _ in
+                guard MobileDeepLinkSceneRegistry.shared.shouldHandleCrossWindowNotification(for: windowRouteID) else { return }
+                if isPresentingNowPlaying {
+                    pendingActionAfterNowPlayingDismiss = .importFromFiles
+                    isPresentingNowPlaying = false
+                } else {
+                    onImportFromFiles()
+                }
+            }
+    }
+
+    private func shellWithSheets(tier: MobileLayoutTier) -> some View {
+        Group {
             if tier != .compact {
                 IPadWorkspaceView(
                     selection: $sidebarDestination,
@@ -328,42 +388,8 @@ public struct MobileAdaptiveShellView<
             }
         })
         .mobileKeyboardActions(keyboardCommandActions(tier: tier))
-        .sheet(item: $activeShellModal, onDismiss: {
-            if workspace.paletteVisible && pendingShellModal != .commandPalette {
-                workspace.paletteVisible = false
-            }
-            if tier == .compact && workspace.floatingInspector && pendingShellModal != .compactInspector {
-                workspace.floatingInspector = false
-            }
-            if let queued = pendingShellModal {
-                pendingShellModal = nil
-                activeShellModal = queued
-                return
-            }
-            // The next sheet or full-screen player can only present after the palette has left.
-            guard let command = pendingCommand else { return }
-            pendingCommand = nil
-            execute(command, tier: tier)
-        }) { modal in
-            switch modal {
-            case .commandPalette:
-                IPadCommandPaletteSheet(state: nowPlayingState) { command in
-                    pendingCommand = command
-                    activeShellModal = nil
-                }
-                .mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
-            case .signal:
-                if let playback {
-                    SignalPathSheet(controller: playback).mobileSheetTheme()
-                }
-            case .sound:
-                if let playback {
-                    PerRouteEQSheet(controller: playback, openAudioLab: true).mobileSheetTheme()
-                }
-            case .compactInspector:
-                IPadListeningInspector(workspace: workspace, state: nowPlayingState, actions: nowPlayingActions, clock: playbackClock)
-                    .mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
-            }
+        .sheet(item: $activeShellModal, onDismiss: { shellModalDismissed(tier: tier) }) { modal in
+            shellModalContent(modal)
         }
         .onChange(of: workspace.paletteVisible) { _, visible in
             if visible {
@@ -385,22 +411,7 @@ public struct MobileAdaptiveShellView<
         }
         .fullScreenCover(
             isPresented: $isPresentingNowPlaying,
-            onDismiss: {
-                compactPanel = nil
-                if let pending = pendingActionAfterNowPlayingDismiss {
-                    pendingActionAfterNowPlayingDismiss = nil
-                    switch pending {
-                    case .palette:
-                        workspace.paletteVisible = true
-                    case .command(let command):
-                        execute(command, tier: tier)
-                    case .openCompactSettings:
-                        activeCompactSheet = .settings
-                    case .importFromFiles:
-                        onImportFromFiles()
-                    }
-                }
-            }
+            onDismiss: { nowPlayingDismissed(tier: tier) }
         ) {
             Group {
                 if tier != .compact {
@@ -411,105 +422,111 @@ public struct MobileAdaptiveShellView<
             }
             .mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
         }
-        .onChange(of: tier) { old, next in
-            if next == .compact {
-                workspace.drawerVisible = false
-                if isPresentingNowPlaying {
-                    compactPanel = nowPlayingPanel
-                }
-                if workspace.floatingInspector {
-                    presentShellModal(.compactInspector)
-                }
-                selectCompactRoot(for: sidebarDestination)
-                switch sidebarDestination {
-                case .settings: activeCompactSheet = .settings
-                case .macSync: activeCompactSheet = .macSync
-                case .importMusic: activeCompactSheet = .importMusic
-                case .home, .search: break
-                default:
-                    if iPadDetailPath.isEmpty {
-                        pushCompactSource(sidebarDestination)
-                    } else {
-                        compactSource = nil
-                        compactLibraryPath = iPadDetailPath
-                    }
-                }
-            } else if old == .compact {
-                if isPresentingNowPlaying, let openCompactPanel = compactPanel {
-                    nowPlayingPanel = openCompactPanel
-                }
-                if activeShellModal == .compactInspector {
-                    activeShellModal = nil
-                }
-                if let sheet = activeCompactSheet {
-                    activeCompactSheet = nil
-                    onCompactSheetVisibilityChanged?(false)
-                    switch sheet {
-                    case .settings: sidebarDestination = .settings
-                    case .macSync: sidebarDestination = .macSync
-                    case .importMusic: sidebarDestination = .importMusic
-                    }
+        .onChange(of: tier) { old, next in layoutChanged(from: old, to: next) }
+    }
+
+    private func shellModalDismissed(tier: MobileLayoutTier) {
+        if workspace.paletteVisible && pendingShellModal != .commandPalette {
+            workspace.paletteVisible = false
+        }
+        if tier == .compact && workspace.floatingInspector && pendingShellModal != .compactInspector {
+            workspace.floatingInspector = false
+        }
+        if let queued = pendingShellModal {
+            pendingShellModal = nil
+            activeShellModal = queued
+            return
+        }
+        // The next sheet or full-screen player can only present after the palette has left.
+        guard let command = pendingCommand else { return }
+        pendingCommand = nil
+        execute(command, tier: tier)
+    }
+
+    @ViewBuilder
+    private func shellModalContent(_ modal: ActiveShellModal) -> some View {
+        switch modal {
+        case .commandPalette:
+            IPadCommandPaletteSheet(state: nowPlayingState) { command in
+                pendingCommand = command
+                activeShellModal = nil
+            }
+            .mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
+        case .signal:
+            if let playback {
+                SignalPathSheet(controller: playback).mobileSheetTheme()
+            }
+        case .sound:
+            if let playback {
+                PerRouteEQSheet(controller: playback, openAudioLab: true).mobileSheetTheme()
+            }
+        case .compactInspector:
+            IPadListeningInspector(workspace: workspace, state: nowPlayingState, actions: nowPlayingActions, clock: playbackClock)
+                .mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
+        }
+    }
+
+    private func nowPlayingDismissed(tier: MobileLayoutTier) {
+        compactPanel = nil
+        if let pending = pendingActionAfterNowPlayingDismiss {
+            pendingActionAfterNowPlayingDismiss = nil
+            switch pending {
+            case .palette:
+                workspace.paletteVisible = true
+            case .command(let command):
+                execute(command, tier: tier)
+            case .openCompactSettings:
+                activeCompactSheet = .settings
+            case .importFromFiles:
+                onImportFromFiles()
+            }
+        }
+    }
+
+    private func layoutChanged(from old: MobileLayoutTier, to next: MobileLayoutTier) {
+        if next == .compact {
+            workspace.drawerVisible = false
+            if isPresentingNowPlaying {
+                compactPanel = nowPlayingPanel
+            }
+            if workspace.floatingInspector {
+                presentShellModal(.compactInspector)
+            }
+            selectCompactRoot(for: sidebarDestination)
+            switch sidebarDestination {
+            case .settings: activeCompactSheet = .settings
+            case .macSync: activeCompactSheet = .macSync
+            case .importMusic: activeCompactSheet = .importMusic
+            case .home, .search: break
+            default:
+                if iPadDetailPath.isEmpty {
+                    pushCompactSource(sidebarDestination)
                 } else {
-                    onCompactSheetVisibilityChanged?(false)
-                }
-                if next == .workstation && workspace.floatingInspector {
-                    workspace.inspectorVisible = true
-                    workspace.floatingInspector = false
+                    compactSource = nil
+                    compactLibraryPath = iPadDetailPath
                 }
             }
-        }
-        .onChange(of: sidebarDestination) { _, destination in
-            if case .library(let category) = destination {
-                lastLibraryCategory = category
+        } else if old == .compact {
+            if isPresentingNowPlaying, let openCompactPanel = compactPanel {
+                nowPlayingPanel = openCompactPanel
             }
-        }
-        .onChange(of: tabConfiguration, initial: true) { _, configuration in
-            guard !configuration.tabs.contains(selectedTab) else { return }
-            selectedTab = .library
-            if tier == .compact {
-                sidebarDestination = compactSource ?? .library(lastLibraryCategory)
+            if activeShellModal == .compactInspector {
+                activeShellModal = nil
             }
-        }
-        .onAppear {
-            MobileDeepLinkSceneRegistry.shared.register(
-                id: windowRouteID,
-                isActive: scenePhase == .active
-            ) { destination in
-                handleDeepLink(destination)
-            }
-            if let pending = MobileIntentRouter.shared.consumePendingDestination() {
-                handleDeepLink(pending)
-            }
-        }
-        .onChange(of: scenePhase) { _, phase in
-            MobileDeepLinkSceneRegistry.shared.setActive(phase == .active, for: windowRouteID)
-        }
-        .onDisappear {
-            MobileDeepLinkSceneRegistry.shared.unregister(id: windowRouteID)
-            if activeCompactSheet != nil {
+            if let sheet = activeCompactSheet {
                 activeCompactSheet = nil
                 onCompactSheetVisibilityChanged?(false)
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .sonoKeepMobileNavigateSidebarDestination)) { note in
-            guard MobileDeepLinkSceneRegistry.shared.shouldHandleCrossWindowNotification(for: windowRouteID) else { return }
-            if let destination = note.object as? IPadSidebarDestination {
-                navigate(destination, tier: tier)
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .sonoKeepMobileNavigateAlbumRoute)) { note in
-            guard MobileDeepLinkSceneRegistry.shared.shouldHandleCrossWindowNotification(for: windowRouteID) else { return }
-            if let albumID = note.object as? String, !albumID.isEmpty {
-                execute(.album(albumID), tier: tier)
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .sonoKeepMobileOpenImportSheet)) { _ in
-            guard MobileDeepLinkSceneRegistry.shared.shouldHandleCrossWindowNotification(for: windowRouteID) else { return }
-            if isPresentingNowPlaying {
-                pendingActionAfterNowPlayingDismiss = .importFromFiles
-                isPresentingNowPlaying = false
+                switch sheet {
+                case .settings: sidebarDestination = .settings
+                case .macSync: sidebarDestination = .macSync
+                case .importMusic: sidebarDestination = .importMusic
+                }
             } else {
-                onImportFromFiles()
+                onCompactSheetVisibilityChanged?(false)
+            }
+            if next == .workstation && workspace.floatingInspector {
+                workspace.inspectorVisible = true
+                workspace.floatingInspector = false
             }
         }
     }

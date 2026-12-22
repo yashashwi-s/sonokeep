@@ -66,8 +66,12 @@ fi
 
 # SwiftUI types newer than the oldest macOS we support crash there as soon as a window that mentions them opens.
 # The compiler only warns, and a Mac with the newest system can't show the crash, so refuse such a build here.
-if nm -um "$BIN_PATH" | grep -q '12TupleContentV'; then
-    echo "ERROR: This build uses SwiftUI's TupleContent, which macOS 14 and 15 don't have. The app would crash there." >&2
+# Allowed: what SwiftUI itself chooses at run time (.task, .tag, .popover) and what SonoKeep uses behind a version check.
+SAFE_TYPES='_TaskModifier2|_TaskValueModifier2|_TagTraitWritingModifier|popoverCore|searchFocused|WritingToolsBehavior|writingToolsBehavior|toolbarBackgroundVisibility'
+NEWER_ONLY_TYPES="$(nm -arch all -um "$BIN_PATH" | grep -E 'weak external _\$s[^ ]*(Mn|Ma|N|Mp|WP|MQ|Mc) \(from SwiftUI' | grep -vE "$SAFE_TYPES" | sort -u || true)"
+if [ -n "$NEWER_ONLY_TYPES" ]; then
+    echo "ERROR: This build uses SwiftUI types that the oldest macOS we support doesn't have. The app would crash there:" >&2
+    echo "$NEWER_ONLY_TYPES" | xcrun swift-demangle | head -10 >&2
     echo "Look for 'buildLimitedAvailability' or 'only available in macOS 26' warnings in the build output." >&2
     exit 1
 fi

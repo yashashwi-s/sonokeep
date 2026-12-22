@@ -98,7 +98,7 @@ final class DiagnosticsExporterTests: XCTestCase {
     }
 
     func testExternalFFmpegBookmarkStoreRoundTripAndClear() throws {
-        let suiteName = "audio.sonokeep.tests.ffmpegbookmark.\(UUID().uuidString)"
+        let suiteName = "audio.sonokeep.tests.ffmpegbookmark"
         let defaults = UserDefaults(suiteName: suiteName)!
         defaults.removePersistentDomain(forName: suiteName)
         defer { defaults.removePersistentDomain(forName: suiteName) }
