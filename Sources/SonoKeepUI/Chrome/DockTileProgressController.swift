@@ -16,10 +16,38 @@ public final class DockTileProgressController {
         let accent: SKAccentColor
     }
 
+    private struct LastUpdateArgs {
+        let enabled: Bool
+        let status: PlaybackStatus
+        let elapsedSeconds: Double
+        let durationSeconds: Double
+        let accent: SKAccentColor
+    }
+
     private var lastSignature: RenderSignature?
+    private var lastUpdateArgs: LastUpdateArgs?
     private var baseAppIcon: NSImage?
 
     public init() {}
+
+    /// Updates the underlying Dock icon image (e.g. when the user selects an alternate macOS app icon)
+    /// and immediately re-renders the active progress ring badge when playback is running.
+    public func setBaseAppIcon(_ icon: NSImage?) {
+        baseAppIcon = icon
+        lastSignature = nil
+        if let args = lastUpdateArgs {
+            update(
+                enabled: args.enabled,
+                status: args.status,
+                elapsedSeconds: args.elapsedSeconds,
+                durationSeconds: args.durationSeconds,
+                accent: args.accent
+            )
+        } else if let app = NSApp, app.dockTile.contentView != nil {
+            app.dockTile.contentView = nil
+            app.dockTile.display()
+        }
+    }
 
     /// Updates the macOS Dock tile icon when playback status, quantized progress, or accent changes.
     /// Quantizes progress into 40 buckets (2.5% steps) so a 3-minute song triggers at most ~40 tiny redraws.
@@ -30,6 +58,13 @@ public final class DockTileProgressController {
         durationSeconds: Double,
         accent: SKAccentColor
     ) {
+        lastUpdateArgs = LastUpdateArgs(
+            enabled: enabled,
+            status: status,
+            elapsedSeconds: elapsedSeconds,
+            durationSeconds: durationSeconds,
+            accent: accent
+        )
         let isActive = (status == .playing || status == .paused)
         let isPlaying = (status == .playing)
         let progress: Double

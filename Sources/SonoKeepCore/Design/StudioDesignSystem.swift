@@ -1923,6 +1923,8 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
     public var spectrogramPalette: LiveSpectrogramPalette
     /// Free waveform presentation mode (`.monochrome` default for legacy upgrades; `.referenceSpectral` 100% free).
     public var waveformPresentation: WaveformPresentation
+    /// macOS Dock / App icon selection (`.standard` free; alternates are Studio Pass cosmetics).
+    public var appIcon: AlternateAppIcon
 
     public static let `default` = StudioAppearancePreferences()
 
@@ -1948,7 +1950,8 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
         linerTreatment: StudioLinerTreatment = .standard,
         lyricsTreatment: StudioLyricsTreatment = .standard,
         spectrogramPalette: LiveSpectrogramPalette = .analyticalMonochrome,
-        waveformPresentation: WaveformPresentation = .monochrome
+        waveformPresentation: WaveformPresentation = .monochrome,
+        appIcon: AlternateAppIcon = .standard
     ) {
         self.schemaVersion = schemaVersion
         self.skin = skin
@@ -1972,6 +1975,7 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
         self.lyricsTreatment = lyricsTreatment
         self.spectrogramPalette = spectrogramPalette
         self.waveformPresentation = waveformPresentation
+        self.appIcon = appIcon
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -1979,7 +1983,7 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
              typographyOverride, coverCornerOverride, chromeStyleOverride, zebraStyle,
              ratingGlyph, recentCustomHexes, lastFreeSkin, lastFreeAccent,
              customFonts, themeOverrides, stageStyle, meterFace, linerTreatment, lyricsTreatment,
-             spectrogramPalette, waveformPresentation
+             spectrogramPalette, waveformPresentation, appIcon
     }
 
     public init(from decoder: Decoder) throws {
@@ -2006,7 +2010,8 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
             linerTreatment: try c.decodeIfPresent(StudioLinerTreatment.self, forKey: .linerTreatment) ?? .standard,
             lyricsTreatment: try c.decodeIfPresent(StudioLyricsTreatment.self, forKey: .lyricsTreatment) ?? .standard,
             spectrogramPalette: try c.decodeIfPresent(LiveSpectrogramPalette.self, forKey: .spectrogramPalette) ?? .analyticalMonochrome,
-            waveformPresentation: try c.decodeIfPresent(WaveformPresentation.self, forKey: .waveformPresentation) ?? .monochrome
+            waveformPresentation: try c.decodeIfPresent(WaveformPresentation.self, forKey: .waveformPresentation) ?? .monochrome,
+            appIcon: try c.decodeIfPresent(AlternateAppIcon.self, forKey: .appIcon) ?? .standard
         )
     }
 
@@ -2031,6 +2036,7 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
         if meterFace.isStudioPass || spectrogramPalette.isStudioPass { used.append(.meterFace) }
         if linerTreatment.isStudioPass { used.append(.linerTreatment) }
         if lyricsTreatment.isStudioPass { used.append(.lyricsTreatment) }
+        if appIcon.isSupporterOnly { used.append(.alternateAppIcon) }
         return used
     }
 
@@ -2053,6 +2059,7 @@ public struct StudioAppearancePreferences: Codable, Sendable, Hashable {
         copy.linerTreatment = .standard
         copy.lyricsTreatment = .standard
         copy.spectrogramPalette = .analyticalMonochrome
+        copy.appIcon = .standard
         return copy
     }
 

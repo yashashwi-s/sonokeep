@@ -425,12 +425,14 @@ struct FloatingPlayerView: View {
                             }.labelStyle(.iconOnly)
                             more
                         }.padding(8)
-                    }.frame(height: 56)
+                    }
+                    .frame(minWidth: 260, maxWidth: 480, minHeight: 56, maxHeight: 56)
                 case .compactDeck:
                     deck
                     if mode.miniPlayerShowQueue {
                         Divider()
-                        ScrollView { StudioUpNext().padding(14) }.frame(minHeight: 119, maxHeight: 319)
+                        ScrollView { StudioUpNext().padding(14) }
+                            .frame(minHeight: 119, maxHeight: .infinity)
                     }
                 }
             }
@@ -443,10 +445,9 @@ struct FloatingPlayerView: View {
                 }.padding(.horizontal, 12).frame(height: 28).background(p.surface)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .clipped()
         .foregroundStyle(p.ink).buttonStyle(.plain).background(p.background)
-        .onAppear {
-            state.refreshAudioDevices()
-        }
         .sheet(isPresented: $unlock) {
             StudioPassSheet()
                 .skThemedPresentation(appState: state)
@@ -1077,15 +1078,44 @@ public final class MenuBarMiniPlayerController: NSObject, NSMenuDelegate {
 
 // MARK: - Floating Mini Player Panel Controller (⌘⌥M)
 
+/// `NSPanel` subclass whose `minSize`/`maxSize` cannot be wiped back to `(0, 0)..(∞, ∞)` by SwiftUI's
+/// `NSHostingController` on macOS 15–26 layout passes.
+private final class ConstrainedMiniPlayerPanel: NSPanel {
+    var lockedContentMinSize: NSSize?
+    var lockedContentMaxSize: NSSize?
+
+    override var minSize: NSSize {
+        get {
+            if let locked = lockedContentMinSize {
+                return frameRect(forContentRect: NSRect(origin: .zero, size: locked)).size
+            }
+            return super.minSize
+        }
+        set { super.minSize = newValue }
+    }
+
+    override var maxSize: NSSize {
+        get {
+            if let locked = lockedContentMaxSize {
+                return frameRect(forContentRect: NSRect(origin: .zero, size: locked)).size
+            }
+            return super.maxSize
+        }
+        set { super.maxSize = newValue }
+    }
+}
+
 /// Always-on-top non-activating floating NSPanel hosting `MenuBarMiniPlayerView`.
 @MainActor
 public final class FloatingMiniPlayerController: NSObject, NSWindowDelegate {
     private let appState: AppState
-    private var panel: NSPanel?
+    private var panel: ConstrainedMiniPlayerPanel?
     private var cancellables: Set<AnyCancellable> = []
     public var onOpenMainWindow: (() -> Void)?
     private static let floatingFrameKey = "SonoKeepFloatingMiniPlayer.floatingFrame.v2"
     private var isProgrammaticFrameUpdate = false
+    private var activeMinContentSize = NSSize(width: 280, height: 304)
+    private var activeMaxContentSize = NSSize(width: 280, height: 304)
 
     public init(appState: AppState) {
         self.appState = appState
@@ -1142,6 +1172,16 @@ public final class FloatingMiniPlayerController: NSObject, NSWindowDelegate {
         }
     }
 
+    public func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
+        guard !isProgrammaticFrameUpdate else { return frameSize }
+        let minFrame = sender.frameRect(forContentRect: NSRect(origin: .zero, size: activeMinContentSize)).size
+        let maxFrame = sender.frameRect(forContentRect: NSRect(origin: .zero, size: activeMaxContentSize)).size
+        return NSSize(
+            width: min(maxFrame.width, max(minFrame.width, frameSize.width)),
+            height: min(maxFrame.height, max(minFrame.height, frameSize.height))
+        )
+    }
+
     public func windowDidEndLiveResize(_ notification: Notification) {
         guard !isProgrammaticFrameUpdate, let panel, appState.studioListening.miniPlayerDock == .floating else { return }
         persistFloatingFrame(panel.frame)
@@ -1194,7 +1234,7 @@ public final class FloatingMiniPlayerController: NSObject, NSWindowDelegate {
             let baseWidth = undocking ? (savedContent?.width ?? width) : panel.contentLayoutRect.width
             let baseHeight = undocking ? (savedContent?.height ?? height) : panel.contentLayoutRect.height
             let requested = NSSize(
-                width: strip && sameStyle ? min(width, max(260, baseWidth)) : width,
+                width: strip && sameStyle ? min(maxSize.width, max(minSize.width, baseWidth)) : width,
                 height: height + (drawer ? min(320, max(120, baseHeight - height)) : 0)
             )
             var frame = panel.frameRect(forContentRect: NSRect(origin: .zero, size: requested))
@@ -1218,9 +1258,15 @@ public final class FloatingMiniPlayerController: NSObject, NSWindowDelegate {
                     persistFloatingFrame(panel.frame)
                 }
                 let dockedHeight: CGFloat = 52
+                let dockedMin = NSSize(width: 640, height: dockedHeight)
+                let dockedMax = NSSize(width: visible.width, height: dockedHeight)
+                activeMinContentSize = dockedMin
+                activeMaxContentSize = dockedMax
+                panel.lockedContentMinSize = dockedMin
+                panel.lockedContentMaxSize = dockedMax
                 panel.styleMask = [.borderless, .nonactivatingPanel]
-                panel.contentMinSize = NSSize(width: 640, height: dockedHeight)
-                panel.contentMaxSize = NSSize(width: visible.width, height: dockedHeight)
+                panel.contentMinSize = dockedMin
+                panel.contentMaxSize = dockedMax
                 let y = dock == .topEdge ? (visible.maxY - dockedHeight) : visible.minY
                 panel.setFrame(NSRect(x: visible.minX, y: y, width: visible.width, height: dockedHeight), display: true)
                 panel.level = settings.miniPlayerAlwaysOnTop ? .floating : .normal
@@ -1229,22 +1275,33 @@ public final class FloatingMiniPlayerController: NSObject, NSWindowDelegate {
                 return
             }
 
-            let undocking = previousDock != .floating
-            if undocking {
-                panel.styleMask = [.titled, .closable, .utilityWindow, .resizable, .nonactivatingPanel]
-                panel.title = "Mini Player"
-                panel.titlebarAppearsTransparent = true
-            }
-
             let style = settings.miniPlayerStyle
             let bar: CGFloat = appState.studioLocked && style.isStudioPass ? 28 : 0
             let drawer = style == .compactDeck && settings.miniPlayerShowQueue
             let width: CGFloat = style == .standard ? 280 : 320
             let contentHeight: CGFloat = (style == .standard ? 304 : style == .microStrip ? 56 : 232) + bar
             let strip = style == .microStrip
+            let allowResize = strip || drawer
             let minSize = NSSize(width: strip ? 260 : width, height: contentHeight + (drawer ? 120 : 0))
-            let maxSize = NSSize(width: width, height: contentHeight + (drawer ? 320 : 0))
+            let maxSize = NSSize(width: strip ? 480 : width, height: contentHeight + (drawer ? 320 : 0))
+
+            let undocking = previousDock != .floating
+            var desiredMask: NSWindow.StyleMask = [.titled, .closable, .utilityWindow, .nonactivatingPanel]
+            if allowResize {
+                desiredMask.insert(.resizable)
+            }
+            if undocking || panel.styleMask != desiredMask {
+                panel.styleMask = desiredMask
+                panel.title = "Mini Player"
+                panel.titlebarAppearsTransparent = true
+            }
+            panel.standardWindowButton(.zoomButton)?.isEnabled = false
+
             let savedFloating = lastFloatingFrame ?? loadPersistedFloatingFrame()
+            activeMinContentSize = minSize
+            activeMaxContentSize = maxSize
+            panel.lockedContentMinSize = minSize
+            panel.lockedContentMaxSize = maxSize
             panel.contentMinSize = .zero
             panel.contentMaxSize = maxSize
             panel.contentMinSize = minSize
@@ -1296,9 +1353,9 @@ public final class FloatingMiniPlayerController: NSObject, NSWindowDelegate {
         if let existing = panel {
             targetPanel = existing
         } else {
-            let newPanel = NSPanel(
+            let newPanel = ConstrainedMiniPlayerPanel(
                 contentRect: NSRect(x: 0, y: 0, width: 280, height: 304),
-                styleMask: [.titled, .closable, .utilityWindow, .resizable, .nonactivatingPanel],
+                styleMask: [.titled, .closable, .utilityWindow, .nonactivatingPanel],
                 backing: .buffered,
                 defer: false
             )
@@ -1310,6 +1367,7 @@ public final class FloatingMiniPlayerController: NSObject, NSWindowDelegate {
             newPanel.isMovableByWindowBackground = true
             newPanel.isReleasedWhenClosed = false
             newPanel.titlebarAppearsTransparent = true
+            newPanel.standardWindowButton(.zoomButton)?.isEnabled = false
             newPanel.delegate = self
 
             let hosting = NSHostingController(

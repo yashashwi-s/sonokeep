@@ -488,6 +488,18 @@ public final class GlobalHotkeyManager {
     /// Replaces legacy `GlobalHotkeyAction` registrations so no duplicate Carbon hotkeys collide.
     @discardableResult
     public func syncGlobalCommands(_ bindings: [SonoKeepCommandID: ShortcutKeyCombo]) -> [SonoKeepCommandID] {
+        // Fast path: avoid Carbon UnregisterEventHotKey / RegisterEventHotKey WindowServer IPC (~35 ms)
+        // when the effective global hotkey set is unchanged.
+        if configuredBindings.isEmpty {
+            if !isEnabled {
+                if commandHotKeyRefs.isEmpty && configuredCommandBindings == bindings {
+                    return []
+                }
+            } else if bindings == activeCommandBindings && commandHotKeyRefs.count == bindings.count {
+                configuredCommandBindings = bindings
+                return []
+            }
+        }
         unregisterAllCarbonHotkeys()
         configuredBindings.removeAll()
         unregisterAllCommandCarbonHotkeys()

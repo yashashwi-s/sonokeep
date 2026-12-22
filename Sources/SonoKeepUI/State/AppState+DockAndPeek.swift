@@ -18,6 +18,16 @@ public extension AppState {
         )
     }
 
+    /// Applies the active macOS Dock / App icon (`AlternateAppIcon`) and synchronizes the Dock progress controller.
+    func applyMacAppIcon(_ icon: AlternateAppIcon) {
+        let rendered = MacAppIconRenderer.dockIcon(for: icon)
+        if let app = NSApp {
+            app.applicationIconImage = rendered
+            app.dockTile.display()
+        }
+        DockTileProgressController.shared.setBaseAppIcon(rendered)
+    }
+
     /// Switches between Calm (Standard) and Studio & Power workspace complexity in one click.
     /// Calm mode hides Workbench/Browse/Smart Playlists clutter from the sidebar while keeping every tool
     /// reachable via Command Palette (`⌘K`) and the menu bar.

@@ -469,6 +469,7 @@ public struct MainWindowView: View {
     private func installWorkspace() {
         appState.undoManager = undoManager
         syncScheme(appState.studioAppearance.scheme)
+        appState.applyMacAppIcon(appState.studioAppearance.appIcon)
         if appState.isInNowPlaying && columnVisibility != .detailOnly {
             isSyncingColumnVisibility = true
             columnVisibility = .detailOnly
@@ -490,6 +491,9 @@ public struct MainWindowView: View {
         searchableLibrary
         .onAppear(perform: installWorkspace)
         .onChange(of: appState.studioAppearance.scheme, initial: true) { _, mode in syncScheme(mode) }
+        .onChange(of: appState.studioAppearance.appIcon, initial: true) { _, icon in
+            appState.applyMacAppIcon(icon)
+        }
         .onChange(of: undoManager) { _, newManager in
             appState.undoManager = newManager
         }
@@ -1220,7 +1224,7 @@ public struct MainWindowView: View {
                         }
                     }
                     .labelsHidden()
-                    .frame(maxWidth: 190)
+                    .frame(maxWidth: 190, alignment: .leading)
                     .controlSize(.small)
 
                     Button("Promote Selected to Main Library") {

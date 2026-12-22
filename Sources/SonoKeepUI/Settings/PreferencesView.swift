@@ -730,6 +730,7 @@ private struct AppearanceSettingsPane: View {
     private var isAppearanceHighlighted: Bool {
         highlightedSection == "Theme"
             || highlightedSection == "Accent Color"
+            || highlightedSection == "App Icon"
             || highlightedSection == "Text & Spacing"
     }
 
@@ -738,6 +739,7 @@ private struct AppearanceSettingsPane: View {
             ZStack(alignment: .topLeading) {
                 Color.clear.frame(width: 0, height: 0).id("Theme")
                 Color.clear.frame(width: 0, height: 0).id("Accent Color")
+                Color.clear.frame(width: 0, height: 0).id("App Icon")
                 Color.clear.frame(width: 0, height: 0).id("Text & Spacing")
                 StudioLook()
                     .skCard()

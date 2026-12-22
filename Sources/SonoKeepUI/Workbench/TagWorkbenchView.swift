@@ -306,7 +306,7 @@ public struct TagWorkbenchView: View {
             .labelsHidden()
             .accessibilityLabel("Target scope")
             .controlSize(.small)
-            .frame(maxWidth: 340)
+            .fixedSize()
 
             TagWritePolicyBadge()
         }
@@ -1137,7 +1137,7 @@ public struct TagWorkbenchView: View {
                     .pickerStyle(.segmented)
                     .labelsHidden()
                     .controlSize(.small)
-                    .frame(maxWidth: 420)
+                    .fixedSize()
 
                     Text(selectedCaseStyle.exampleOutput)
                         .font(.system(.caption2, design: .monospaced))
@@ -1716,7 +1716,7 @@ public struct TagWorkbenchView: View {
                     .labelsHidden()
                     .accessibilityLabel("Loudness scan mode")
                     .controlSize(.small)
-                    .frame(maxWidth: 300)
+                    .fixedSize()
                     .disabled(isScanningRG || isApplyingPermanentGain)
 
                     Spacer()

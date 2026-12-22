@@ -152,6 +152,8 @@ struct StudioLook: View {
                     Text(a.skin.galleryCaption).font(.caption).foregroundStyle(p.secondaryInk)
                     Divider()
                     accents
+                    Divider()
+                    appIconPicker
                 }
                 .padding(.top, 8)
             }
@@ -404,6 +406,57 @@ struct StudioLook: View {
             }
             if [false,true].contains(where: { roles(a.accentSource, $0).foregroundWasAdjustedForReadability }) {
                 Text("Text adjusted for readability").font(.caption).foregroundStyle(p.secondaryInk)
+            }
+        }
+    }
+
+    private var appIconPicker: some View {
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 5)
+        return VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 6) {
+                Text("App Icon")
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                if !state.hasStudioPassEntitlement {
+                    Text("Alternates · Studio Pass")
+                        .font(.caption)
+                        .foregroundStyle(p.secondaryInk)
+                }
+            }
+            LazyVGrid(columns: columns, spacing: 8) {
+                ForEach(AlternateAppIcon.allCases) { icon in
+                    let selected = a.appIcon == icon
+                    Button {
+                        state.editLook(previewLabel: icon.isSupporterOnly ? icon.displayName : nil) {
+                            $0.appIcon = icon
+                        }
+                        if !icon.isSupporterOnly, state.studioDraft?.additions.isEmpty == true {
+                            state.studioDraft?.previewLabel = nil
+                        }
+                    } label: {
+                        VStack(spacing: 4) {
+                            Image(nsImage: MacAppIconRenderer.thumbnail(for: icon))
+                                .resizable()
+                                .interpolation(.high)
+                                .aspectRatio(1, contentMode: .fit)
+                                .frame(width: 44, height: 44)
+                                .padding(2)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                        .strokeBorder(selected ? p.selectionBorder : .clear, lineWidth: 2)
+                                )
+                            Text(icon.displayName)
+                                .font(.caption2.weight(selected ? .semibold : .regular))
+                                .foregroundStyle(selected ? p.ink : p.secondaryInk)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .help(icon.displayName + (!state.hasStudioPassEntitlement && icon.isSupporterOnly ? " · Studio Pass" : ""))
+                    .accessibilityLabel("\(icon.displayName) app icon\(icon.isSupporterOnly && !state.hasStudioPassEntitlement ? ", Studio Pass preview" : "")")
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
             }
         }
     }

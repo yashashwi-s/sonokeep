@@ -735,6 +735,10 @@ public final class EqualizerDSP: @unchecked Sendable {
         }
         set {
             os_unfair_lock_lock(&configLock)
+            if _isEnabled == newValue {
+                os_unfair_lock_unlock(&configLock)
+                return
+            }
             _isEnabled = newValue
             rebuildAndPublishLocked()
             let cb = _onConfigurationChanged
@@ -928,17 +932,64 @@ public final class EqualizerDSP: @unchecked Sendable {
     }
 
     public func apply(preset: EQPreset) {
-        os_unfair_lock_lock(&configLock)
-        _activePresetName = preset.name
-        _preampDb = preset.preampDb
         var normalized = Array(repeating: 0.0, count: 10)
         for i in 0..<min(10, preset.graphicGainsDb.count) {
             normalized[i] = preset.graphicGainsDb[i]
         }
+        os_unfair_lock_lock(&configLock)
+        if _activePresetName == preset.name,
+           _preampDb == preset.preampDb,
+           _graphicGainsDb == normalized,
+           _parametricBands == preset.parametricBands {
+            os_unfair_lock_unlock(&configLock)
+            return
+        }
+        _activePresetName = preset.name
+        _preampDb = preset.preampDb
         _graphicGainsDb = normalized
         _parametricBands = preset.parametricBands
         _preampGraphicVersion &+= 1
         _parametricVersion &+= 1
+        rebuildAndPublishLocked()
+        let cb = _onConfigurationChanged
+        os_unfair_lock_unlock(&configLock)
+        cb?()
+    }
+
+    /// Atomically applies an optional preset and enabled flag under one lock and single biquad rebuild.
+    public func apply(preset: EQPreset?, enabled: Bool) {
+        var normalized: [Double]?
+        if let preset {
+            var arr = Array(repeating: 0.0, count: 10)
+            for i in 0..<min(10, preset.graphicGainsDb.count) {
+                arr[i] = preset.graphicGainsDb[i]
+            }
+            normalized = arr
+        }
+        os_unfair_lock_lock(&configLock)
+        var changed = false
+        if let preset, let normalized {
+            if _activePresetName != preset.name
+                || _preampDb != preset.preampDb
+                || _graphicGainsDb != normalized
+                || _parametricBands != preset.parametricBands {
+                _activePresetName = preset.name
+                _preampDb = preset.preampDb
+                _graphicGainsDb = normalized
+                _parametricBands = preset.parametricBands
+                _preampGraphicVersion &+= 1
+                _parametricVersion &+= 1
+                changed = true
+            }
+        }
+        if _isEnabled != enabled {
+            _isEnabled = enabled
+            changed = true
+        }
+        guard changed else {
+            os_unfair_lock_unlock(&configLock)
+            return
+        }
         rebuildAndPublishLocked()
         let cb = _onConfigurationChanged
         os_unfair_lock_unlock(&configLock)

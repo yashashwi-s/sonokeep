@@ -462,7 +462,7 @@ public struct PressingForensicsView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .controlSize(.small)
-                .frame(maxWidth: 380)
+                .fixedSize()
 
                 Spacer()
             }
@@ -624,7 +624,7 @@ public struct PressingForensicsView: View {
                 }
                 .labelsHidden()
                 .controlSize(.small)
-                .frame(maxWidth: 480)
+                .frame(maxWidth: 480, alignment: .leading)
 
                 Spacer()
             }

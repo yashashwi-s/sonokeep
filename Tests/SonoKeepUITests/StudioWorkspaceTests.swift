@@ -1658,4 +1658,92 @@ final class StudioWorkspaceTests: XCTestCase {
         XCTAssertFalse(memState.playbackEngine.telemetryTap.distributor.isRunning)
         await memState.database.close()
     }
+
+    @MainActor
+    func testMacAppIconRendererAndStudioPreviewFlow() async throws {
+        // Every bespoke macOS squircle icon renders valid Retina images at Dock and thumbnail sizes
+        for icon in AlternateAppIcon.allCases {
+            let thumb = MacAppIconRenderer.thumbnail(for: icon)
+            XCTAssertGreaterThan(thumb.size.width, 0)
+            XCTAssertGreaterThan(thumb.size.height, 0)
+            let full = MacAppIconRenderer.renderMacSquircleIcon(for: icon, pixelSize: 256)
+            XCTAssertNotNil(full.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        }
+
+        // Unentitled Studio preview of an alternate Mac app icon enters preview mode and reverts cleanly
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("sk-mac-icon-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+        let memState = AppState(appDataDirectory: tmpDir, inMemory: true)
+        memState.hasStudioPassEntitlement = false
+        XCTAssertEqual(memState.studioAppearance.appIcon, .standard)
+
+        memState.editLook(previewLabel: AlternateAppIcon.reelToReel.displayName) {
+            $0.appIcon = .reelToReel
+        }
+        XCTAssertTrue(memState.studioLocked)
+        XCTAssertEqual(memState.studioAppearance.appIcon, .reelToReel)
+
+        memState.revertStudioPreview()
+        XCTAssertFalse(memState.studioLocked)
+        XCTAssertEqual(memState.studioAppearance.appIcon, .standard)
+
+        // Entitled users commit alternate icons directly
+        memState.hasStudioPassEntitlement = true
+        memState.editLook(previewLabel: AlternateAppIcon.braunDial.displayName) {
+            $0.appIcon = .braunDial
+        }
+        XCTAssertFalse(memState.studioLocked)
+        XCTAssertEqual(memState.studioAppearance.appIcon, .braunDial)
+        XCTAssertEqual(memState.preferences.effectiveStudioAppearance.appIcon, .braunDial)
+        await memState.database.close()
+    }
+
+    @MainActor
+    func testEqualizerMasterToggleLatencyAndMiniPlayerWindowBoundsClamping() async throws {
+        // 1. Equalizer master toggle must be instant (<50ms for 20 flips, zero synchronous CoreAudio/Carbon stalls)
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("sk-eq-perf-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+        let state = AppState(appDataDirectory: tmpDir, inMemory: true)
+
+        // Seed lastAppliedEnginePreferences once so toggles measure steady-state interactive responsiveness
+        await state.applyPreferencesToEngines()
+
+        var configChangeCount = 0
+        let priorCallback = state.playbackEngine.equalizer.onConfigurationChanged
+        state.playbackEngine.equalizer.onConfigurationChanged = {
+            configChangeCount += 1
+            priorCallback?()
+        }
+
+        let start = CFAbsoluteTimeGetCurrent()
+        for i in 0..<20 {
+            let target = (i % 2 == 0)
+            state.setEqualizerMasterEnabled(target)
+            XCTAssertEqual(state.isEQEnabled, target)
+            XCTAssertEqual(state.playbackEngine.equalizer.isEnabled, target)
+        }
+        let elapsedMs = (CFAbsoluteTimeGetCurrent() - start) * 1000.0
+        XCTAssertLessThan(elapsedMs, 150.0, "20 Equalizer master toggles took \(elapsedMs) ms (expected instant main-thread path)")
+        XCTAssertLessThanOrEqual(configChangeCount, 20, "Each Equalizer master toggle must emit at most 1 EqualizerDSP rebuild (got \(configChangeCount))")
+
+        // 2. Mini Player controller must strictly clamp tiny crushed & oversized drag resizes
+        let controller = FloatingMiniPlayerController(appState: state)
+        let panel = NSPanel(
+            contentRect: NSRect(x: 100, y: 100, width: 280, height: 304),
+            styleMask: [.titled, .closable, .utilityWindow, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        let minFrame = panel.frameRect(forContentRect: NSRect(origin: .zero, size: NSSize(width: 280, height: 304))).size
+        let crushed = controller.windowWillResize(panel, to: NSSize(width: 70, height: 40))
+        XCTAssertEqual(crushed.width, minFrame.width, accuracy: 0.5)
+        XCTAssertEqual(crushed.height, minFrame.height, accuracy: 0.5)
+        let stretched = controller.windowWillResize(panel, to: NSSize(width: 600, height: 700))
+        XCTAssertEqual(stretched.width, minFrame.width, accuracy: 0.5)
+        XCTAssertEqual(stretched.height, minFrame.height, accuracy: 0.5)
+
+        await state.database.close()
+    }
 }

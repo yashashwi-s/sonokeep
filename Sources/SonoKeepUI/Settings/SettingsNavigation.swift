@@ -141,6 +141,7 @@ extension SettingsPane {
         case .appearance:
             return [("Theme", "dark light system studio mono paper graphite"),
                     ("Accent Color", "colour vermilion forest slate blue graphite"),
+                    ("App Icon", "app icon dock icon studio dial reel monochrome vermilion alternate"),
                     ("Text & Spacing", "size type font density rows compact standard comfortable large extra large reset")]
         case .workspace:
             return [("Sidebar Sections", "customize visibility hide reorder"),

@@ -91,7 +91,7 @@ struct ReverseSleeveSheet: View {
                     Spacer(minLength: 8)
                     if reversed {
                         ListeningRoomPicker(title: "Reverse Sleeve Print Style", key: \.linerTreatment)
-                            .labelsHidden().frame(maxWidth: 205)
+                            .labelsHidden().frame(maxWidth: 205, alignment: .leading)
                     }
                     Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
                 }

@@ -2811,10 +2811,31 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     /// Optional summary of the active Auto-EQ routing decision shown inside Signal Path (C2).
     @Published public var activeAutoEQRouteSummary: String? = nil {
         didSet {
-            if activeAutoEQRouteSummary != oldValue {
+            if activeAutoEQRouteSummary != oldValue && !isApplyingInternalEQUpdate {
                 refreshBitPerfectAndSignalPath()
             }
         }
+    }
+
+    /// Atomically applies Auto-EQ routing (preset, enabled flag, protected bypass, and route summary)
+    /// with at most one biquad rebuild and one signal-path refresh.
+    public func applyAutoEQRouting(
+        preset: EQPreset?,
+        enabled: Bool,
+        protectedBypass: Bool,
+        summary: String?
+    ) {
+        isApplyingInternalEQUpdate = true
+        if let preset {
+            activeEQPresetName = preset.name
+        }
+        equalizer.apply(preset: preset, enabled: enabled)
+        audioUnitHost.setProtectedOutputBypass(protectedBypass)
+        if activeAutoEQRouteSummary != summary {
+            activeAutoEQRouteSummary = summary
+        }
+        isApplyingInternalEQUpdate = false
+        refreshBitPerfectAndSignalPath()
     }
 
     /// Live overload warning surfaced from the Audio Units chain (C1).
@@ -2988,6 +3009,16 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     private var customHeadphoneProfiles: [String: HeadphoneProfile] = [:]
     private var globalHeadphoneProfileID: String?
     private var isApplyingInternalEQUpdate: Bool = false
+
+    private struct CachedHardwareProbe: Equatable {
+        let deviceID: AudioDeviceID
+        let expectedRate: Double
+        let state: AudioHALVerifiedHardwareState
+        let verifiedRate: Double?
+    }
+    private var cachedHardwareProbe: CachedHardwareProbe?
+    private var hardwareProbeTask: Task<Void, Never>?
+    private var hardwareProbeGeneration: UInt64 = 0
 
     // UID-based active device tracking & system-default following
     private var activeOutputDeviceUID: String?
@@ -3176,29 +3207,44 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     }
 
     public func applyPreferences(_ preferences: AppPreferences) {
-        crossfadeSeconds = preferences.crossfadeSeconds
-        pauseFadeMilliseconds = preferences.pauseFadeMilliseconds
-        pauseOnOutputDeviceDisconnect = preferences.pauseOnOutputDeviceDisconnect
-        replayGainSettings = preferences.replayGain
+        if crossfadeSeconds != preferences.crossfadeSeconds {
+            crossfadeSeconds = preferences.crossfadeSeconds
+        }
+        if pauseFadeMilliseconds != preferences.pauseFadeMilliseconds {
+            pauseFadeMilliseconds = preferences.pauseFadeMilliseconds
+        }
+        if pauseOnOutputDeviceDisconnect != preferences.pauseOnOutputDeviceDisconnect {
+            pauseOnOutputDeviceDisconnect = preferences.pauseOnOutputDeviceDisconnect
+        }
+        if replayGainSettings != preferences.replayGain {
+            replayGainSettings = preferences.replayGain
+        }
         perDeviceSettings = preferences.perDeviceAudioSettings
         globalHeadphoneProfileID = preferences.activeHeadphoneProfileID
 
         isApplyingInternalEQUpdate = true
-        if let preset = EQPreset.builtIn(id: preferences.selectedEQPresetID) {
+        let preset = EQPreset.builtIn(id: preferences.selectedEQPresetID)
+        if let preset {
             activeEQPresetName = preset.name
-            equalizer.apply(preset: preset)
         }
-        equalizer.isEnabled = preferences.eqEnabled
+        equalizer.apply(preset: preset, enabled: preferences.eqEnabled)
 
         let activeDevSettings = activeOutputDevice.flatMap { perDeviceSettings[$0.uid] }
         let hpID = activeDevSettings?.preferredHeadphoneProfileID ?? preferences.activeHeadphoneProfileID
-        equalizer.headphoneProfile = hpID.flatMap { resolveHeadphoneProfile(id: $0) }
+        let desiredHP = hpID.flatMap { resolveHeadphoneProfile(id: $0) }
+        if equalizer.headphoneProfile != desiredHP {
+            equalizer.headphoneProfile = desiredHP
+        }
         isApplyingInternalEQUpdate = false
 
+        let desiredCrossfeed: CrossfeedPreset
         if let devCrossfeed = activeDevSettings?.crossfeedPreset, devCrossfeed != .off {
-            crossfeedPreset = devCrossfeed
+            desiredCrossfeed = devCrossfeed
         } else {
-            crossfeedPreset = preferences.crossfeedPreset
+            desiredCrossfeed = preferences.crossfeedPreset
+        }
+        if crossfeedPreset != desiredCrossfeed {
+            crossfeedPreset = desiredCrossfeed
         }
 
         refreshBitPerfectAndSignalPath()
@@ -3235,6 +3281,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         if deviceChanged {
             deviceManager.releaseAllHogModes()
             isExclusiveModeActive = false
+            invalidateHardwareProbeCache()
         }
 
         pinnedOutputDeviceUID = target.uid
@@ -5381,18 +5428,28 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         }
 
         let verifiedHW: AudioHALVerifiedHardwareState?
+        let verifiedRate: Double?
         if let hal = halOutputStream {
             verifiedHW = hal.verifiedHardwareState
+            verifiedRate = verifiedHW?.verifiedNominalSampleRate ?? activeOutputDevice?.nominalSampleRate
         } else if let devID = activeOutputDevice?.deviceID {
-            verifiedHW = AudioHALOutputStream.readVerifiedHardwareState(
-                deviceID: devID,
-                expectedRate: currentOutputSampleRate
-            )
+            let expectedRate = currentOutputSampleRate
+            if let cached = cachedHardwareProbe,
+               cached.deviceID == devID,
+               abs(cached.expectedRate - expectedRate) < 1.0 {
+                verifiedHW = cached.state
+                verifiedRate = cached.verifiedRate ?? activeOutputDevice?.nominalSampleRate
+            } else {
+                // Never stall @MainActor with ~120ms synchronous CoreAudio HAL IPC during DSP/volume toggles.
+                // Use the known device rate immediately and refresh verified HAL state asynchronously.
+                verifiedHW = nil
+                verifiedRate = activeOutputDevice?.nominalSampleRate
+                scheduleBackgroundHardwareProbe(deviceID: devID, expectedRate: expectedRate)
+            }
         } else {
             verifiedHW = nil
+            verifiedRate = nil
         }
-        let verifiedRate = verifiedHW?.verifiedNominalSampleRate
-            ?? activeOutputDevice.flatMap { deviceManager.currentNominalSampleRate(deviceID: $0.deviceID) }
 
         let auSlots = audioUnitHost.currentSlots
         let activeAUCount = auActive ? auSlots.filter { !$0.isBypassed && !$0.status.isFailed }.count : 0
@@ -5445,6 +5502,43 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         if built != signalPath {
             signalPath = built
             notifySignalPathChanged(built)
+        }
+    }
+
+    private func invalidateHardwareProbeCache() {
+        cachedHardwareProbe = nil
+        hardwareProbeGeneration &+= 1
+        hardwareProbeTask?.cancel()
+        hardwareProbeTask = nil
+    }
+
+    private func scheduleBackgroundHardwareProbe(deviceID: AudioDeviceID, expectedRate: Double) {
+        hardwareProbeGeneration &+= 1
+        let gen = hardwareProbeGeneration
+        hardwareProbeTask?.cancel()
+        let devManager = self.deviceManager
+        hardwareProbeTask = Task.detached(priority: .utility) { [weak self] in
+            let state = AudioHALOutputStream.readVerifiedHardwareState(
+                deviceID: deviceID,
+                expectedRate: expectedRate
+            )
+            let rate = state.verifiedNominalSampleRate ?? devManager.currentNominalSampleRate(deviceID: deviceID)
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                guard let self,
+                      self.hardwareProbeGeneration == gen,
+                      self.activeOutputDevice?.deviceID == deviceID,
+                      abs(self.currentOutputSampleRate - expectedRate) < 1.0 else { return }
+                let probe = CachedHardwareProbe(
+                    deviceID: deviceID,
+                    expectedRate: expectedRate,
+                    state: state,
+                    verifiedRate: rate
+                )
+                guard self.cachedHardwareProbe != probe else { return }
+                self.cachedHardwareProbe = probe
+                self.refreshBitPerfectAndSignalPath()
+            }
         }
     }
 

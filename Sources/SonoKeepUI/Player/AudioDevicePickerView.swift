@@ -35,9 +35,12 @@ public struct AudioDevicePickerView: View {
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public let embedded: Bool
     @State private var inspectedDeviceUID: String? = nil
+    @State private var refreshRotationDegrees: Double = 0
+    @State private var cachedAutoEQMatch: AutoEQCatalogEntry? = nil
 
     public init(embedded: Bool = false) {
         self.embedded = embedded
@@ -82,10 +85,21 @@ public struct AudioDevicePickerView: View {
         .onDisappear {
             appState.endOutputDiscovery()
         }
-        .onChange(of: appState.activeOutputDevice?.uid) { newUID in
+        .onChange(of: appState.activeOutputDevice?.uid) { _, newUID in
             if let newUID {
                 inspectedDeviceUID = newUID
             }
+        }
+        .task(id: selectedDevice?.name) {
+            guard let name = selectedDevice?.name, !name.isEmpty else {
+                cachedAutoEQMatch = nil
+                return
+            }
+            let match = await Task.detached(priority: .utility) {
+                AutoEQCatalog.shared.bestMatch(forOutputDeviceName: name)
+            }.value
+            guard !Task.isCancelled else { return }
+            cachedAutoEQMatch = match
         }
     }
 
@@ -100,10 +114,16 @@ public struct AudioDevicePickerView: View {
                     Spacer()
                     Button {
                         appState.refreshAudioDevices()
+                        if !reduceMotion {
+                            withAnimation(.easeOut(duration: 0.35)) {
+                                refreshRotationDegrees += 360
+                            }
+                        }
                     } label: {
                         Image(systemName: "arrow.clockwise")
                             .font(SKTokens.captionFont(textSize))
                             .foregroundStyle(palette.secondaryInk)
+                            .rotationEffect(.degrees(refreshRotationDegrees))
                     }
                     .buttonStyle(.borderless)
                     .help("Refresh audio devices")
@@ -550,7 +570,7 @@ public struct AudioDevicePickerView: View {
                     .frame(width: embedded ? 180 : 150)
                 }
 
-                if let matched = AutoEQCatalog.shared.bestMatch(forOutputDeviceName: device.name),
+                if let matched = cachedAutoEQMatch,
                    settingsBinding.wrappedValue.preferredHeadphoneProfileID != matched.id {
                     HStack(spacing: 8) {
                         Image(systemName: "headphones")

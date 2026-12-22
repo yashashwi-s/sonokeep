@@ -333,17 +333,21 @@ extension AppState {
             isProtectedBypassed: protectedStatus.isBypassed,
             protectedShortReason: protectedStatus.protectedShortReason
         )
-        self.activeAutoEQRoute = resolved
-
-        if let effectivePreset = eqPresets.first(where: { $0.id == resolved.effectivePresetID }) {
-            if self.activeEQPreset.id != effectivePreset.id || self.activeEQPreset != effectivePreset {
-                self.activeEQPreset = effectivePreset
-            }
-            playbackEngine.equalizer.apply(preset: effectivePreset)
+        if self.activeAutoEQRoute != resolved {
+            self.activeAutoEQRoute = resolved
         }
-        playbackEngine.equalizer.isEnabled = resolved.effectiveEQEnabled
-        playbackEngine.audioUnitHost.setProtectedOutputBypass(protectedStatus.isBypassed)
-        playbackEngine.activeAutoEQRouteSummary = resolved.pillText
+
+        let effectivePreset = eqPresets.first(where: { $0.id == resolved.effectivePresetID })
+        if let effectivePreset,
+           (self.activeEQPreset.id != effectivePreset.id || self.activeEQPreset != effectivePreset) {
+            self.activeEQPreset = effectivePreset
+        }
+        playbackEngine.applyAutoEQRouting(
+            preset: effectivePreset,
+            enabled: resolved.effectiveEQEnabled,
+            protectedBypass: protectedStatus.isBypassed,
+            summary: resolved.pillText
+        )
     }
 
     /// Updates the preserved manual fallback EQ preset and enabled toggle (Priority 3).
@@ -371,24 +375,28 @@ extension AppState {
             return
         }
         guard !playbackEngine.protectedOutputDSPStatus.isBypassed else { return }
+        var nextPrefs = preferences
         if !enabled {
-            preferences.autoEQRouting.masterRoutingDisabled = true
-            preferences.eqEnabled = false
+            nextPrefs.autoEQRouting.masterRoutingDisabled = true
+            nextPrefs.eqEnabled = false
         } else {
-            preferences.autoEQRouting.masterRoutingDisabled = false
+            nextPrefs.autoEQRouting.masterRoutingDisabled = false
             // Never mutate saved device or genre rules! Only turn on manual fallback when no higher-priority rule matches.
             let probe = AutoEQRoutingResolver.resolve(
                 deviceUID: activeOutputDevice?.uid ?? playbackEngine.activeOutputDevice?.uid,
                 deviceName: activeOutputDevice?.name ?? playbackEngine.activeOutputDevice?.name,
                 trackGenres: currentTrack?.genres ?? [],
                 presets: eqPresets,
-                routing: preferences.autoEQRouting,
+                routing: nextPrefs.autoEQRouting,
                 isProtectedBypassed: false
             )
             if case .manual = probe.source, !probe.effectiveEQEnabled {
-                preferences.autoEQRouting.manualFallbackEQEnabled = true
+                nextPrefs.autoEQRouting.manualFallbackEQEnabled = true
             }
-            preferences.eqEnabled = true
+            nextPrefs.eqEnabled = true
+        }
+        if preferences != nextPrefs {
+            preferences = nextPrefs
         }
         recomputeAutoEQRouting()
         savePreferences()
@@ -1164,6 +1172,7 @@ extension AppState {
                 from: destPrefs,
                 excludingFailedKeys: Set(destLegacyCredentials.keys)
             )
+            self.lastAppliedEnginePreferences = nil
             self.bookletAvailabilityCache.removeAll()
             self.bookletAvailabilityOrder.removeAll()
             self.bookletProbeInFlightPaths.removeAll()

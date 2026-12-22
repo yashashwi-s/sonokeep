@@ -148,6 +148,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     internal var unmigratedLegacyCredentials: [String: String] = [:]
     /// Snapshot of credentials last synced to `credentialStore`, avoiding 5× Keychain IPC on every non-credential save.
     internal var lastSavedCredentialValues: [String: String]? = nil
+    /// Snapshot of preferences last applied to engines/integrations so single-setting saves never re-run
+    /// unrelated CoreAudio, Carbon hotkey, Discord, Discogs, or Scrobble reconfiguration on `@MainActor`.
+    internal var lastAppliedEnginePreferences: AppPreferences? = nil
+    private var audioDeviceRefreshTask: Task<Void, Never>? = nil
+    private var audioDeviceRefreshGeneration: UInt64 = 0
 
     internal final class ActiveDatabaseBox: @unchecked Sendable {
         private let lock = NSLock()
@@ -8082,13 +8087,34 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             primary.refreshAudioDevices()
             return
         }
-        self.outputDevices = playbackEngine.deviceManager.enumerateOutputDevices()
-        if let active = playbackEngine.activeOutputDevice {
-            self.activeOutputDevice = active
-        } else {
-            self.activeOutputDevice = outputDevices.first(where: \.isDefault) ?? outputDevices.first
+        audioDeviceRefreshGeneration &+= 1
+        let gen = audioDeviceRefreshGeneration
+        let devManager = playbackEngine.deviceManager
+        audioDeviceRefreshTask?.cancel()
+        audioDeviceRefreshTask = Task.detached(priority: .userInitiated) { [weak self] in
+            let enumerated = devManager.enumerateOutputDevices()
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                guard let self, self.audioDeviceRefreshGeneration == gen else { return }
+                let devicesChanged = self.outputDevices != enumerated
+                if devicesChanged {
+                    self.outputDevices = enumerated
+                }
+                let resolvedActive: AudioDeviceInfo?
+                if let active = self.playbackEngine.activeOutputDevice {
+                    resolvedActive = active
+                } else {
+                    resolvedActive = enumerated.first(where: \.isDefault) ?? enumerated.first
+                }
+                let activeChanged = self.activeOutputDevice != resolvedActive
+                if activeChanged {
+                    self.activeOutputDevice = resolvedActive
+                }
+                if devicesChanged || activeChanged {
+                    self.recomputeAutoEQRouting()
+                }
+            }
         }
-        recomputeAutoEQRouting()
     }
 
     public func selectOutputDevice(_ device: AudioDeviceInfo) {
@@ -8516,56 +8542,120 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     public func applyPreferencesToEngines() async {
-        playbackEngine.applyPreferences(preferences)
-        playbackEngine.skipCrossfadeOnConsecutiveAlbumTracks = preferences.playbackGestures.skipCrossfadeOnConsecutiveAlbumTracks
-        playbackEngine.playbackSpeedRate = preferences.playbackSpeedRate
-        playbackEngine.preservePitchOnSpeedChange = preferences.preservePitchOnSpeedChange
-        self.playbackSpeedRate = preferences.playbackSpeedRate
-        self.preservePitchOnSpeedChange = preferences.preservePitchOnSpeedChange
-        // Respect device-specific Headphone Correction override BEFORE falling back to global headphone profile!
-        let activeDevHPID = activeOutputDevice.flatMap {
-            preferences.perDeviceAudioSettings[$0.uid]?.preferredHeadphoneProfileID
-        }
-        let effectiveHPID = activeDevHPID ?? preferences.activeHeadphoneProfileID
-        if let hpID = effectiveHPID,
-           let hp = headphoneProfiles.first(where: { $0.id == hpID }) {
-            playbackEngine.equalizer.headphoneProfile = hp
-        } else {
-            playbackEngine.equalizer.headphoneProfile = nil
-        }
-        recomputeAutoEQRouting()
-        applyWave4DSPPreferences()
-        applyWaveNPreferencesToEngine()
+        let prev = lastAppliedEnginePreferences
+        let current = preferences
+        lastAppliedEnginePreferences = current
 
-        if preferences.remoteControlAutoStartEnabled,
+        let audioEngineChanged = prev == nil
+            || prev?.crossfadeSeconds != current.crossfadeSeconds
+            || prev?.pauseFadeMilliseconds != current.pauseFadeMilliseconds
+            || prev?.pauseOnOutputDeviceDisconnect != current.pauseOnOutputDeviceDisconnect
+            || prev?.replayGain != current.replayGain
+            || prev?.perDeviceAudioSettings != current.perDeviceAudioSettings
+            || prev?.activeHeadphoneProfileID != current.activeHeadphoneProfileID
+            || prev?.selectedEQPresetID != current.selectedEQPresetID
+            || prev?.eqEnabled != current.eqEnabled
+            || prev?.crossfeedPreset != current.crossfeedPreset
+        if audioEngineChanged {
+            playbackEngine.applyPreferences(current)
+        }
+
+        if prev == nil || prev?.playbackGestures.skipCrossfadeOnConsecutiveAlbumTracks != current.playbackGestures.skipCrossfadeOnConsecutiveAlbumTracks {
+            playbackEngine.skipCrossfadeOnConsecutiveAlbumTracks = current.playbackGestures.skipCrossfadeOnConsecutiveAlbumTracks
+        }
+        if prev == nil || prev?.playbackSpeedRate != current.playbackSpeedRate {
+            playbackEngine.playbackSpeedRate = current.playbackSpeedRate
+            if self.playbackSpeedRate != current.playbackSpeedRate {
+                self.playbackSpeedRate = current.playbackSpeedRate
+            }
+        }
+        if prev == nil || prev?.preservePitchOnSpeedChange != current.preservePitchOnSpeedChange {
+            playbackEngine.preservePitchOnSpeedChange = current.preservePitchOnSpeedChange
+            if self.preservePitchOnSpeedChange != current.preservePitchOnSpeedChange {
+                self.preservePitchOnSpeedChange = current.preservePitchOnSpeedChange
+            }
+        }
+
+        if prev == nil
+            || prev?.activeHeadphoneProfileID != current.activeHeadphoneProfileID
+            || prev?.perDeviceAudioSettings != current.perDeviceAudioSettings {
+            // Respect device-specific Headphone Correction override BEFORE falling back to global headphone profile!
+            let activeDevHPID = activeOutputDevice.flatMap {
+                current.perDeviceAudioSettings[$0.uid]?.preferredHeadphoneProfileID
+            }
+            let effectiveHPID = activeDevHPID ?? current.activeHeadphoneProfileID
+            let resolvedHP: HeadphoneProfile? = effectiveHPID.flatMap { hpID in
+                headphoneProfiles.first(where: { $0.id == hpID })
+            }
+            if playbackEngine.equalizer.headphoneProfile != resolvedHP {
+                playbackEngine.equalizer.headphoneProfile = resolvedHP
+            }
+        }
+
+        if prev == nil
+            || prev?.autoEQRouting != current.autoEQRouting
+            || prev?.eqEnabled != current.eqEnabled
+            || prev?.selectedEQPresetID != current.selectedEQPresetID
+            || prev?.perDeviceAudioSettings != current.perDeviceAudioSettings {
+            recomputeAutoEQRouting()
+        }
+
+        if prev == nil
+            || prev?.convolutionSettings != current.convolutionSettings
+            || prev?.stereoMatrixSettings != current.stereoMatrixSettings
+            || prev?.transitionIntelligence != current.transitionIntelligence {
+            applyWave4DSPPreferences()
+        }
+
+        if prev == nil {
+            applyWaveNPreferencesToEngine()
+        }
+
+        if current.remoteControlAutoStartEnabled,
            !isUsingInMemoryDatabase,
            !isSecondaryWindow,
            !MacRemoteControlCoordinator.shared.isRunning {
-            let port = preferences.remoteControlPort
+            let port = current.remoteControlPort
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 _ = try? await MacRemoteControlCoordinator.shared.start(appState: self, port: port)
             }
         }
 
-        await discogsClient.setPersonalToken(preferences.discogsPersonalToken.isEmpty ? nil : preferences.discogsPersonalToken)
-        await scrobbleManager.updateConfiguration(ScrobbleConfiguration(from: preferences))
-        if preferences.lastFMEnabled || preferences.listenBrainzEnabled {
-            await scrobbleManager.startAutoRetryLoop()
-        } else {
-            await scrobbleManager.stopAutoRetryLoop()
+        if prev == nil || prev?.discogsPersonalToken != current.discogsPersonalToken {
+            await discogsClient.setPersonalToken(current.discogsPersonalToken.isEmpty ? nil : current.discogsPersonalToken)
         }
+
+        let nextScrobble = ScrobbleConfiguration(from: current)
+        let prevScrobble = prev.map { ScrobbleConfiguration(from: $0) }
+        if prevScrobble != nextScrobble {
+            await scrobbleManager.updateConfiguration(nextScrobble)
+            if current.lastFMEnabled || current.listenBrainzEnabled {
+                await scrobbleManager.startAutoRetryLoop()
+            } else {
+                await scrobbleManager.stopAutoRetryLoop()
+            }
+        }
+
         #if !MAC_APP_STORE
-        await discordPresence.setApplicationID(preferences.discordApplicationID)
-        await discordPresence.setEnabled(preferences.discordPresenceEnabled)
+        if prev == nil
+            || prev?.discordApplicationID != current.discordApplicationID
+            || prev?.discordPresenceEnabled != current.discordPresenceEnabled {
+            await discordPresence.setApplicationID(current.discordApplicationID)
+            await discordPresence.setEnabled(current.discordPresenceEnabled)
+        }
         #endif
 
-        if !preferences.spotlightIndexingEnabled && lastSpotlightIndexingEnabled {
+        if !current.spotlightIndexingEnabled && lastSpotlightIndexingEnabled {
             try? await spotlightIndexer.deleteAllIndexedTracks()
         }
-        lastSpotlightIndexingEnabled = preferences.spotlightIndexingEnabled
+        lastSpotlightIndexingEnabled = current.spotlightIndexingEnabled
 
-        syncGlobalShortcutsWithSystem()
+        if prev == nil
+            || prev?.globalHotkeysEnabled != current.globalHotkeysEnabled
+            || prev?.shortcutAssignments != current.shortcutAssignments {
+            syncGlobalShortcutsWithSystem()
+        }
     }
 
     // MARK: - Backups & Health

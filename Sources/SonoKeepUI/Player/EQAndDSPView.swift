@@ -350,6 +350,7 @@ public struct EQAndDSPView: View {
     @FocusState private var isInlinePresetFieldFocused: Bool
     @State private var showAutoEQCatalogSheet: Bool = false
     @State private var cachedDeviceAutoEQMatch: AutoEQCatalogEntry? = nil
+    @State private var cachedCatalogHeadphoneProfile: HeadphoneProfile? = nil
     @State private var consoleWidth: CGFloat = 960
 
     // Local slider buffers for ReplayGain & Transitions (live engine push, persist on release)
@@ -424,6 +425,19 @@ public struct EQAndDSPView: View {
             }.value
             guard !Task.isCancelled else { return }
             cachedDeviceAutoEQMatch = match
+        }
+        .task(id: appState.preferences.activeHeadphoneProfileID) {
+            guard let id = appState.preferences.activeHeadphoneProfileID,
+                  !id.isEmpty,
+                  !appState.headphoneProfiles.contains(where: { $0.id == id }) else {
+                cachedCatalogHeadphoneProfile = nil
+                return
+            }
+            let resolved = await Task.detached(priority: .utility) {
+                HeadphoneProfile.resolve(id: id)
+            }.value
+            guard !Task.isCancelled else { return }
+            cachedCatalogHeadphoneProfile = resolved
         }
         .onDisappear {
             flushPendingEQPersist()
@@ -534,18 +548,32 @@ public struct EQAndDSPView: View {
                 Text("Equalizer & Effects")
                     .font(.headline)
                     .foregroundStyle(palette.ink)
+                    .fixedSize()
 
-                Picker("Audio Console Section", selection: $appState.eqConsoleTab) {
-                    ForEach(AppState.EQConsoleTab.allCases) { tab in
-                        Text(tab.displayName).tag(tab)
+                ViewThatFits(in: .horizontal) {
+                    Picker("Audio Console Section", selection: $appState.eqConsoleTab) {
+                        ForEach(AppState.EQConsoleTab.allCases) { tab in
+                            Text(tab.displayName).tag(tab)
+                        }
                     }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .fixedSize()
+
+                    Picker("Audio Console Section", selection: $appState.eqConsoleTab) {
+                        ForEach(AppState.EQConsoleTab.allCases) { tab in
+                            Text(tab.displayName).tag(tab)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .fixedSize()
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .controlSize(.small)
-                .frame(maxWidth: 470)
 
                 AutoEQStatusPillView()
+                    .fixedSize()
 
                 Spacer(minLength: 8)
 
@@ -1146,7 +1174,8 @@ public struct EQAndDSPView: View {
         let activeID = appState.preferences.activeHeadphoneProfileID
         let activeProfile: HeadphoneProfile? = activeID.flatMap { id in
             appState.headphoneProfiles.first(where: { $0.id == id })
-                ?? HeadphoneProfile.resolve(id: id)
+                ?? (cachedCatalogHeadphoneProfile?.id == id ? cachedCatalogHeadphoneProfile : nil)
+                ?? (!id.hasPrefix("autoeq:") ? HeadphoneProfile.resolve(id: id) : nil)
         }
         let deviceSuggestion: AutoEQCatalogEntry? = {
             guard let match = cachedDeviceAutoEQMatch, match.id != activeID else { return nil }
@@ -1287,7 +1316,7 @@ public struct EQAndDSPView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .controlSize(.small)
-                .frame(maxWidth: 220)
+                .fixedSize()
                 .disabled(isLocked)
             }
 
@@ -1408,7 +1437,7 @@ public struct EQAndDSPView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .controlSize(.small)
-                .frame(maxWidth: 240)
+                .fixedSize()
                 .disabled(isLocked)
             }
 

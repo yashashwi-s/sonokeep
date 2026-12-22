@@ -1137,6 +1137,39 @@ final class StudioDesignSystemTests: XCTestCase {
         await db.close()
     }
 
+    func testMacAppIconAppearancePersistenceAndEntitlementResolution() throws {
+        // Default is free
+        let freeDefault = StudioAppearancePreferences.default
+        XCTAssertEqual(freeDefault.appIcon, .standard)
+        XCTAssertTrue(freeDefault.usedStudioPassFeatures.isEmpty)
+
+        // Alternate app icons are strictly Studio Pass cosmetics and degrade to .standard when unentitled
+        for icon in AlternateAppIcon.allCases where icon != .standard {
+            let paid = StudioAppearancePreferences(appIcon: icon)
+            XCTAssertTrue(paid.usedStudioPassFeatures.contains(.alternateAppIcon))
+            XCTAssertEqual(paid.resolvedForEntitlement(hasStudioPass: true).appIcon, icon)
+            XCTAssertEqual(paid.resolvedForEntitlement(hasStudioPass: false).appIcon, .standard)
+
+            let encoded = try JSONEncoder().encode(paid)
+            let decoded = try JSONDecoder().decode(StudioAppearancePreferences.self, from: encoded)
+            XCTAssertEqual(decoded.appIcon, icon)
+        }
+
+        // Legacy JSON without appIcon key safely defaults to .standard
+        let legacyJSON = Data("{\"schemaVersion\":2,\"skin\":\"studio\"}".utf8)
+        let decodedLegacy = try JSONDecoder().decode(StudioAppearancePreferences.self, from: legacyJSON)
+        XCTAssertEqual(decodedLegacy.appIcon, .standard)
+
+        // Merging free changes preserves dormant paid appIcon
+        let storedPaid = StudioAppearancePreferences(skin: .studio, scheme: .light, appIcon: .reelToReel)
+        let baselineFree = storedPaid.resolvedForEntitlement(hasStudioPass: false)
+        var editedFree = baselineFree
+        editedFree.scheme = .dark
+        let merged = storedPaid.mergingFreeChanges(from: editedFree, baselineFree: baselineFree)
+        XCTAssertEqual(merged.scheme, .dark)
+        XCTAssertEqual(merged.appIcon, .reelToReel)
+    }
+
     private func makeSplitImage(leftRGB: (UInt8, UInt8, UInt8), rightRGB: (UInt8, UInt8, UInt8)) -> CGImage {
         let side = 64
         var bytes = [UInt8](repeating: 255, count: side * side * 4)

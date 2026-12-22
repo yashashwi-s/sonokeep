@@ -98,9 +98,16 @@ public extension AppState {
     func applyWaveNPreferencesToEngine() {
         guard !isSecondaryWindow else { return }
         syncNightContourInputsToEngine()
-        playbackEngine.fineDigitalTrimDb = fineDigitalTrimDb
-        playbackProgress.clippingMetrics = playbackEngine.clippingMetrics
-        clippingMetrics = playbackEngine.clippingMetrics
+        if abs(playbackEngine.fineDigitalTrimDb - fineDigitalTrimDb) > 1e-4 {
+            playbackEngine.fineDigitalTrimDb = fineDigitalTrimDb
+        }
+        let metrics = playbackEngine.clippingMetrics
+        if playbackProgress.clippingMetrics != metrics {
+            playbackProgress.clippingMetrics = metrics
+        }
+        if clippingMetrics != metrics {
+            clippingMetrics = metrics
+        }
     }
 
     func refreshWaveNDatabaseState() async {

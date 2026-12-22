@@ -325,6 +325,7 @@ public struct AudioOutputPopoverView: View {
     @Environment(\.skTextSize) private var textSize
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var refreshRotationDegrees: Double = 0
 
     public init() {}
 
@@ -387,7 +388,7 @@ public struct AudioOutputPopoverView: View {
             }
             .frame(maxHeight: 560)
         }
-        .frame(width: 360)
+        .frame(width: 392)
         .background(palette.background)
         .onAppear {
             appState.beginOutputDiscovery()
@@ -416,10 +417,16 @@ public struct AudioOutputPopoverView: View {
 
             Button {
                 appState.refreshAudioDevices()
+                if !reduceMotion {
+                    withAnimation(.easeOut(duration: 0.35)) {
+                        refreshRotationDegrees += 360
+                    }
+                }
             } label: {
                 Image(systemName: "arrow.clockwise")
                     .font(SKTokens.captionFont(textSize))
                     .foregroundStyle(palette.secondaryInk)
+                    .rotationEffect(.degrees(refreshRotationDegrees))
                     .frame(minWidth: 24, minHeight: 24)
                     .contentShape(Rectangle())
             }
@@ -546,11 +553,31 @@ public struct AudioOutputPopoverView: View {
                             .font(SKTokens.bodyFont(textSize, weight: isActive ? .semibold : .regular))
                             .foregroundStyle(palette.ink)
                             .lineLimit(1)
+                            .layoutPriority(1)
 
                         if device.isDefault {
                             Text("Default")
                                 .font(SKTokens.monoCaption(textSize))
                                 .foregroundStyle(palette.tertiaryInk)
+                                .fixedSize()
+                        }
+
+                        Spacer(minLength: 4)
+
+                        if isBitPerfect {
+                            Text(Self.bitPerfectBadgeLabel)
+                                .font(SKTokens.monoCaption(textSize, weight: .semibold))
+                                .foregroundStyle(palette.ink)
+                                .fixedSize()
+                                .padding(.horizontal, SKTokens.space4)
+                                .padding(.vertical, 2)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
+                                        .stroke(
+                                            palette.hairline,
+                                            lineWidth: SKTokens.hairlineWidth(increaseContrast: contrast == .increased)
+                                        )
+                                )
                         }
                     }
 
@@ -558,23 +585,6 @@ public struct AudioOutputPopoverView: View {
                         .font(SKTokens.monoCaption(textSize))
                         .foregroundStyle(palette.secondaryInk)
                         .lineLimit(1)
-                }
-
-                Spacer(minLength: SKTokens.space8)
-
-                if isBitPerfect {
-                    Text(Self.bitPerfectBadgeLabel)
-                        .font(SKTokens.monoCaption(textSize, weight: .semibold))
-                        .foregroundStyle(palette.ink)
-                        .padding(.horizontal, SKTokens.space4)
-                        .padding(.vertical, 2)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
-                                .stroke(
-                                    palette.hairline,
-                                    lineWidth: SKTokens.hairlineWidth(increaseContrast: contrast == .increased)
-                                )
-                        )
                 }
 
                 if isActive {

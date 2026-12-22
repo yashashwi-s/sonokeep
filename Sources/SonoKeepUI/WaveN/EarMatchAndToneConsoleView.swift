@@ -531,6 +531,7 @@ public struct EarMatchBenchView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .controlSize(.small)
+                .fixedSize()
 
                 Spacer(minLength: 8)
 
