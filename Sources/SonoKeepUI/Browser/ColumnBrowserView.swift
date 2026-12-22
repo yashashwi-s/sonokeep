@@ -839,26 +839,22 @@ private struct ColumnBrowserTypeToFilterModifier: ViewModifier {
     let onSelectAllFiltered: () -> Void
 
     func body(content: Content) -> some View {
-        if #available(macOS 14.0, *) {
-            content.onKeyPress(phases: .down) { press in
-                if press.modifiers == .command, press.characters.lowercased() == "a" {
-                    onSelectAllFiltered()
-                    return .handled
-                }
-                guard press.modifiers.isEmpty || press.modifiers == .shift else {
-                    return .ignored
-                }
-                let chars = press.characters
-                guard chars.count == 1,
-                      let scalar = chars.unicodeScalars.first,
-                      CharacterSet.alphanumerics.contains(scalar) else {
-                    return .ignored
-                }
-                onCharacterTyped(chars)
+        content.onKeyPress(phases: .down) { press in
+            if press.modifiers == .command, press.characters.lowercased() == "a" {
+                onSelectAllFiltered()
                 return .handled
             }
-        } else {
-            content
+            guard press.modifiers.isEmpty || press.modifiers == .shift else {
+                return .ignored
+            }
+            let chars = press.characters
+            guard chars.count == 1,
+                  let scalar = chars.unicodeScalars.first,
+                  CharacterSet.alphanumerics.contains(scalar) else {
+                return .ignored
+            }
+            onCharacterTyped(chars)
+            return .handled
         }
     }
 }

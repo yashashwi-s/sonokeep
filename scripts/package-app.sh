@@ -32,7 +32,7 @@ case "$ARCHS" in
 esac
 
 APP_NAME="SonoKeep"
-BUILD_NUMBER="${BUILD_NUMBER:-3}"
+BUILD_NUMBER="${BUILD_NUMBER:-7}"
 SONOKEEP_MAC_APP_STORE="${SONOKEEP_MAC_APP_STORE:-0}"
 export SONOKEEP_MAC_APP_STORE
 APP_BUNDLE="$ROOT_DIR/dist/${APP_NAME}.app"
@@ -57,6 +57,17 @@ BIN_DIR="$(SONOKEEP_MAC_APP_STORE="$SONOKEEP_MAC_APP_STORE" swift build -c "$CON
 BIN_PATH="$BIN_DIR/SonoKeepApp"
 if [ ! -f "$BIN_PATH" ]; then
     echo "ERROR: Built executable not found at $BIN_PATH" >&2
+    exit 1
+fi
+
+# SwiftUI types newer than the oldest macOS we support crash there as soon as a window that mentions them opens.
+# Allowed: what SwiftUI itself chooses at run time (.task, .tag, .popover) and what SonoKeep uses behind a version check.
+SAFE_TYPES='_TaskModifier2|_TaskValueModifier2|_TagTraitWritingModifier|popoverCore|searchFocused|WritingToolsBehavior|writingToolsBehavior|toolbarBackgroundVisibility'
+NEWER_ONLY_TYPES="$(nm -arch all -um "$BIN_PATH" | grep -E 'weak external _\$s[^ ]*(Mn|Ma|N|Mp|WP|MQ|Mc) \(from SwiftUI' | grep -vE "$SAFE_TYPES" | sort -u || true)"
+if [ -n "$NEWER_ONLY_TYPES" ]; then
+    echo "ERROR: This build uses SwiftUI types that the oldest macOS we support doesn't have. The app would crash there:" >&2
+    echo "$NEWER_ONLY_TYPES" | xcrun swift-demangle | head -10 >&2
+    echo "Look for 'buildLimitedAvailability' or 'only available in macOS 26' warnings in the build output." >&2
     exit 1
 fi
 
@@ -606,7 +617,7 @@ cat > "$CONTENTS_DIR/Info.plist" <<PLIST
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.0</string>
+    <string>1.0.1</string>
     <key>CFBundleVersion</key>
     <string>${BUILD_NUMBER}</string>
     <key>CFBundleSupportedPlatforms</key>
