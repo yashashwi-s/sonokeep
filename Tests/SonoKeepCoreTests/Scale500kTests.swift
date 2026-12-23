@@ -1,5 +1,6 @@
 import Darwin
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepCore
 
 final class Scale500kTests: XCTestCase {
@@ -214,7 +215,7 @@ final class Scale500kTests: XCTestCase {
         XCTAssertEqual(firstScreenRows.count, 100)
         XCTAssertLessThan(
             coldFirstScreenMs,
-            30.0,
+            timeLimit(30),
             "Expected cold DB open + first 100 rows at 500k tracks in < 30 ms, took \(String(format: "%.2f", coldFirstScreenMs)) ms"
         )
 
@@ -234,7 +235,7 @@ final class Scale500kTests: XCTestCase {
             let dt = (CFAbsoluteTimeGetCurrent() - t0) * 1000.0
             XCTAssertEqual(page.count, 250)
             browseMs.append(dt)
-            XCTAssertLessThan(dt, 30.0, "Expected first page for sort '\(sortSpec.field)' < 30 ms, took \(String(format: "%.2f", dt)) ms")
+            XCTAssertLessThan(dt, timeLimit(30), "Expected first page for sort '\(sortSpec.field)' < 30 ms, took \(String(format: "%.2f", dt)) ms")
         }
 
         // Phase 4: Broad search benchmark (matching tens to hundreds of thousands of rows — up to all 500,000!)
@@ -282,7 +283,7 @@ final class Scale500kTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(page.count, testCase.minExpectedRows, "Unexpected row count for '\(testCase.query)'")
             XCTAssertLessThan(
                 elapsedMs,
-                50.0,
+                timeLimit(50),
                 "Expected broad search '\(testCase.label)' at 500k tracks < 50 ms, took \(String(format: "%.2f", elapsedMs)) ms"
             )
         }
@@ -300,7 +301,7 @@ final class Scale500kTests: XCTestCase {
             let dt = (CFAbsoluteTimeGetCurrent() - t0) * 1000.0
             XCTAssertEqual(page.count, 250)
             scrollBroadMs.append(dt)
-            XCTAssertLessThan(dt, 50.0)
+            XCTAssertLessThan(dt, timeLimit(50))
         }
 
         let sortedSearch = searchLatenciesMs.sorted()
@@ -309,8 +310,8 @@ final class Scale500kTests: XCTestCase {
         let p95Ms = sortedSearch[p95Index]
         let maxSearchMs = sortedSearch.last ?? 0.0
 
-        XCTAssertLessThan(p50Ms, 50.0, "Broad search p50 must be < 50 ms at 500k tracks, got \(p50Ms)")
-        XCTAssertLessThan(p95Ms, 50.0, "Broad search p95 must be < 50 ms at 500k tracks, got \(p95Ms)")
+        XCTAssertLessThan(p50Ms, timeLimit(50), "Broad search p50 must be < 50 ms at 500k tracks, got \(p50Ms)")
+        XCTAssertLessThan(p95Ms, timeLimit(50), "Broad search p95 must be < 50 ms at 500k tracks, got \(p95Ms)")
 
         // Verify strictly bounded LRU page cache residency
         XCTAssertLessThanOrEqual(store.cachedPageCount, 16)

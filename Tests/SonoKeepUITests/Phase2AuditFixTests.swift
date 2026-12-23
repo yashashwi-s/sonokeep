@@ -5,6 +5,7 @@ import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepCore
 @testable import SonoKeepMetadata
 @testable import SonoKeepIntegrations
@@ -40,18 +41,6 @@ final class Phase2AuditFixTests: XCTestCase {
 
     private func makeSolidPNG(width: Int, height: Int, r: UInt8, g: UInt8, b: UInt8) throws -> Data {
         try TestFixtures.makeSolidPNG(width: width, height: height, r: r, g: g, b: b)
-    }
-
-    private func waitUntil(
-        timeoutSeconds: Double = 5.0,
-        pollIntervalNanoseconds: UInt64 = 10_000_000,
-        condition: @MainActor () -> Bool
-    ) async {
-        await TestFixtures.waitUntil(
-            timeoutSeconds: timeoutSeconds,
-            pollIntervalNanoseconds: pollIntervalNanoseconds,
-            condition: condition
-        )
     }
 
     // MARK: - H1: Setup must never close Starting View Picker or mark it answered
@@ -289,7 +278,7 @@ final class Phase2AuditFixTests: XCTestCase {
         }
         try await state.database.upsertTracks(extraTracks)
         await state.reloadTracksFromDatabase()
-        await waitUntil { state.virtualizedRowCount == 151 }
+        await eventually { state.virtualizedRowCount == 151 }
         XCTAssertTrue(state.isVirtualizedLibraryMode)
 
         coordinator.applyUpdate(
@@ -320,7 +309,7 @@ final class Phase2AuditFixTests: XCTestCase {
         XCTAssertFalse(tableView.selectedRowIndexes.contains(9), "Stale normal-mode row 9 must be cleared immediately on virtualized mode switch")
 
         // After async remap completes, selection MUST point at row 150 (ZZZ_Target_Track)
-        await waitUntil { tableView.selectedRowIndexes == IndexSet(integer: 150) }
+        await eventually { tableView.selectedRowIndexes == IndexSet(integer: 150) }
         XCTAssertEqual(tableView.selectedRowIndexes, IndexSet(integer: 150))
         let resolvedIDs = try await state.virtualizedTrackStore.trackIDs(
             atRowIndexes: tableView.selectedRowIndexes,
@@ -582,14 +571,14 @@ final class Phase2AuditFixTests: XCTestCase {
         XCTAssertFalse(undoManager.canRedo)
 
         state.triggerToastAction()
-        await waitUntil { state.tracksByID[track.id]?.artworkHash == nil }
+        await eventually { state.tracksByID[track.id]?.artworkHash == nil }
         XCTAssertNil(state.tracksByID[track.id]?.artworkHash)
         XCTAssertFalse(undoManager.canUndo, "Toast Undo must pop UndoManager so Edit ▸ Undo does not stay stale")
         XCTAssertTrue(undoManager.canRedo, "Toast Undo must register Edit ▸ Redo cleanly")
 
         // Redo via Edit menu re-applies the cover
         undoManager.redo()
-        await waitUntil { state.tracksByID[track.id]?.artworkHash == info.sha256 }
+        await eventually { state.tracksByID[track.id]?.artworkHash == info.sha256 }
         XCTAssertEqual(state.tracksByID[track.id]?.artworkHash, info.sha256)
 
         // Part B: Disk-modifying cover apply under .canWriteTags, then switch to .neverModifyFiles ->
@@ -648,7 +637,7 @@ final class Phase2AuditFixTests: XCTestCase {
 
         // Simulate quitting while still in Now Playing
         session1.flushPendingSessionViewStateSynchronously()
-        try await Task.sleep(nanoseconds: 120_000_000)
+        await session1.waitForPendingSavesForTesting()
         session1.database.closeSynchronously()
 
         // Relaunch must reopen to the user's real prior preset/destination/inspector, NOT stuck in .focus!

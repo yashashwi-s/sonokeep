@@ -1,5 +1,6 @@
 import CoreGraphics
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepCore
 
 final class StudioDesignSystemTests: XCTestCase {
@@ -820,7 +821,7 @@ final class StudioDesignSystemTests: XCTestCase {
         XCTAssertTrue(anchors.contains(where: { $0.letter == "S" }))
         XCTAssertTrue(anchors.contains(where: { $0.letter == "Z" }))
         XCTAssertTrue(anchors.contains(where: { $0.letter == "漢" }), "Non-Latin CJK must get distinct bucket instead of collapsing into #")
-        XCTAssertLessThan(coldMs, 500.0, "Cold 200k alphabet index took \(coldMs) ms")
+        XCTAssertLessThan(coldMs, timeLimit(500), "Cold 200k alphabet index took \(coldMs) ms")
 
         // 2. Warm cached hit
         let warmStart = ContinuousClock.now
@@ -828,7 +829,7 @@ final class StudioDesignSystemTests: XCTestCase {
         let warmElapsed = warmStart.duration(to: .now)
         let warmMs = Double(warmElapsed.components.seconds) * 1000.0 + Double(warmElapsed.components.attoseconds) / 1e15
         XCTAssertEqual(warmAnchors, anchors)
-        XCTAssertLessThan(warmMs, 25.0, "Warm cached 200k alphabet index took \(warmMs) ms")
+        XCTAssertLessThan(warmMs, timeLimit(25), "Warm cached 200k alphabet index took \(warmMs) ms")
 
         // 3. Direct jump to unloaded "S" and "Z" sections must fetch ONLY the destination page
         //    AND verify the EXACT row at firstRowIndex starts with "S" / "Z" (proving collation alignment, M8)!
@@ -849,7 +850,7 @@ final class StudioDesignSystemTests: XCTestCase {
         if sLocalIdx > 0 {
             XCTAssertNotEqual(LibraryDatabase.alphabetBucket(for: sPage[sLocalIdx - 1].title), "S", "Row immediately before S anchor must precede S")
         }
-        XCTAssertLessThan(jumpMs, 250.0, "Direct unloaded jumps at 200k took \(jumpMs) ms")
+        XCTAssertLessThan(jumpMs, timeLimit(250), "Direct unloaded jumps at 200k took \(jumpMs) ms")
 
         // 4. Single-scope SQLite Status Bar aggregate on 200k tracks
         let aggStart = ContinuousClock.now
@@ -864,7 +865,7 @@ final class StudioDesignSystemTests: XCTestCase {
         XCTAssertEqual(fullStats.count, totalCount)
         XCTAssertEqual(fullStats.durationSeconds, Double(totalCount) * 240.0, accuracy: 0.1)
         XCTAssertEqual(fullStats.totalBytes, Int64(totalCount) * 30_000_000)
-        XCTAssertLessThan(aggMs, 750.0, "200k scope aggregate took \(aggMs) ms")
+        XCTAssertLessThan(aggMs, timeLimit(750), "200k scope aggregate took \(aggMs) ms")
 
         // 5. H8 & M8 broadened 200k query benchmarks:
         //    (a) Broad pureSQLFilter ("year:1995" -> 40,000 matches, alphabetically sorted):
@@ -886,8 +887,7 @@ final class StudioDesignSystemTests: XCTestCase {
         if yearSLocal > 0 {
             XCTAssertNotEqual(LibraryDatabase.alphabetBucket(for: yearSPage[yearSLocal - 1].title), "S", "Row before broad filtered S anchor must precede S")
         }
-        let isCI = ProcessInfo.processInfo.environment["CI"] != nil
-        XCTAssertLessThan(yearMs, isCI ? 4000.0 : 1500.0, "200k broad pureSQLFilter year:1995 anchors + stats + jumps took \(yearMs) ms")
+        XCTAssertLessThan(yearMs, timeLimit(1_500), "200k broad pureSQLFilter year:1995 anchors + stats + jumps took \(yearMs) ms")
 
         //    (b) Broad FTS ("genre:Jazz" -> 100,000 matches): in the chosen order, with anchors and exact totals.
         let jazzStart = ContinuousClock.now
@@ -900,7 +900,7 @@ final class StudioDesignSystemTests: XCTestCase {
         XCTAssertEqual(LibraryDatabase.alphabetBucket(for: jazzPage[1].title), "T")
         XCTAssertNotEqual(LibraryDatabase.alphabetBucket(for: jazzPage[0].title), "T")
         XCTAssertEqual(jazzStats.count, totalCount / 2)
-        XCTAssertLessThan(jazzMs, 1500.0, "200k genre:Jazz stats took \(jazzMs) ms")
+        XCTAssertLessThan(jazzMs, timeLimit(1_500), "200k genre:Jazz stats took \(jazzMs) ms")
 
         let cjkStart = ContinuousClock.now
         let cjkAnchors = try await store.alphabetIndexAnchors(sort: sort, query: "夜明け", sourceID: nil)
@@ -909,7 +909,7 @@ final class StudioDesignSystemTests: XCTestCase {
         let cjkMs = Double(cjkElapsed.components.seconds) * 1000.0 + Double(cjkElapsed.components.attoseconds) / 1e15
         XCTAssertEqual(cjkAnchors.map(\.letter), ["漢"])
         XCTAssertGreaterThan(cjkStats.count, 7_000)
-        XCTAssertLessThan(cjkMs, 1500.0, "200k CJK free-text SQL fast-path took \(cjkMs) ms")
+        XCTAssertLessThan(cjkMs, timeLimit(1_500), "200k CJK free-text SQL fast-path took \(cjkMs) ms")
 
         let vtStart = ContinuousClock.now
         let vtAnchors = try await store.alphabetIndexAnchors(sort: sort, query: "virtual:decade:1990s", sourceID: nil)

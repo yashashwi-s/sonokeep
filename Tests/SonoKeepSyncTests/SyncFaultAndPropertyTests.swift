@@ -3,6 +3,7 @@ import Foundation
 import Network
 import SQLite3
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepCore
 @testable import SonoKeepMetadata
 @testable import SonoKeepSync
@@ -1050,8 +1051,8 @@ final class SyncFaultAndPropertyTests: XCTestCase {
             XCTAssertEqual(shortfall, exactShortfall)
         }
 
-        // Allow async control frame delivery to Mac server
-        try await Task.sleep(nanoseconds: 80_000_000)
+        // The Mac handles the control frame on its own time.
+        await eventually { await !handler.storageFullNotices.isEmpty }
 
         // Verify Mac received real `storageFull` notice reporting exact bytes needed
         let notices = await handler.storageFullNotices
@@ -1200,10 +1201,10 @@ final class SyncFaultAndPropertyTests: XCTestCase {
         let finalIOSCount = try await iosDB.fetchTrackCount()
         XCTAssertEqual(finalIOSCount, 50_000)
 
-        print(String(format: "[BENCH-METRIC] delta_sync_50k_1_rating_ms=%.2f budget_ms=2000.00 max_ci_ms=2200.00", elapsedMs))
+        print(String(format: "[BENCH-METRIC] delta_sync_50k_1_rating_ms=%.2f budget_ms=2000.00 fail_above_ms=%.2f", elapsedMs, timeLimit(2_000)))
         XCTAssertLessThan(
             elapsedMs,
-            2000.0,
+            timeLimit(2_000),
             "50,000-song 1-changed-rating TLS-PSK delta sync took \(String(format: "%.2f", elapsedMs)) ms (budget < 2000 ms)"
         )
     }

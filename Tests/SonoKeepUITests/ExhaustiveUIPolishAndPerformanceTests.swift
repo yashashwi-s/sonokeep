@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import SwiftUI
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepCore
 @testable import SonoKeepAudio
 @testable import SonoKeepUI
@@ -274,7 +275,7 @@ final class ExhaustiveUIPolishAndPerformanceTests: XCTestCase {
         let elapsedMs = (CFAbsoluteTimeGetCurrent() - start) * 1000.0
         XCTAssertNotNil(lastResult)
         XCTAssertTrue(lastResult?.anyEdgeNeedsRule ?? false, "Light cover on light canvas should need hairline rule")
-        XCTAssertLessThan(elapsedMs, 250.0, "25 edge-ink evaluations with 256-entry LUT must stay fast (took \(elapsedMs) ms)")
+        XCTAssertLessThan(elapsedMs, timeLimit(250), "25 edge-ink evaluations with 256-entry LUT must stay fast (took \(elapsedMs) ms)")
 
         // Verify SpectralWaveformLayout batch inkColors matches per-column inkColor
         let peaks = (0..<128).map { Float(0.2 + 0.7 * abs(sin(Double($0) * 0.1))) }
@@ -362,7 +363,7 @@ final class ExhaustiveUIPolishAndPerformanceTests: XCTestCase {
         // 3. AlbumGridViewModel off-body edition collapsing & hasLoadedOnce
         let vm = AlbumGridViewModel()
         vm.refresh(appState: state, query: AlbumGridQueryState(), debounce: false)
-        try await Task.sleep(nanoseconds: 150_000_000)
+        await eventually { vm.hasLoadedOnce }
         XCTAssertTrue(vm.hasLoadedOnce)
         XCTAssertEqual(vm.displayedAlbums.count, 3)
         vm.setCollapseEditions(true)

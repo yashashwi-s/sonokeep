@@ -4,6 +4,7 @@ import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepUI
 @testable import SonoKeepCore
 @testable import SonoKeepAudio
@@ -928,9 +929,9 @@ final class WaveLWorkspaceTests: XCTestCase {
         await state.startAlbumSession(albumKey: albumKey, title: "Kind of Blue", artist: "Miles Davis", tracks: albumTracks)
         XCTAssertNotNil(state.activeAlbumSessionTracker)
         state.playbackEngine.setStatusForTesting(.playing)
-        try await Task.sleep(for: .milliseconds(25))
+        await eventually { state.playbackStatus == .playing }
         state.playbackEngine.setStatusForTesting(.stopped)
-        try await Task.sleep(for: .milliseconds(35))
+        await eventually { state.playbackStatus == .stopped }
         XCTAssertEqual(state.playbackStatus, .stopped, "Combine $status sink must deliver .stopped to AppState")
         XCTAssertNotNil(state.activeAlbumSessionTracker, "Raw engine .stopped during non-gapless transition must not prematurely end Album Session")
         XCTAssertEqual(state.shuffleMode, .off, "Repeat/shuffle must remain suppressed until queue genuinely finishes or user explicitly stops")
@@ -947,21 +948,21 @@ final class WaveLWorkspaceTests: XCTestCase {
         await state.startAlbumSession(albumKey: albumKey, title: "Kind of Blue", artist: "Miles Davis", tracks: albumTracks)
         XCTAssertNotNil(state.activeAlbumSessionTracker)
         state.playbackEngine.onPlaybackError?(albumTracks[0], CocoaError(.fileReadCorruptFile))
-        try await Task.sleep(for: .milliseconds(25))
+        await eventually { state.activeAlbumSessionTracker == nil }
         assertPriorSettingsRestored("onPlaybackError")
 
         configurePriorSettings()
         await state.startAlbumSession(albumKey: albumKey, title: "Kind of Blue", artist: "Miles Davis", tracks: albumTracks)
         XCTAssertNotNil(state.activeAlbumSessionTracker)
         state.playbackEngine.onSleepTimerExpired?()
-        try await Task.sleep(for: .milliseconds(25))
+        await eventually { state.activeAlbumSessionTracker == nil }
         assertPriorSettingsRestored("onSleepTimerExpired")
 
         configurePriorSettings()
         await state.startAlbumSession(albumKey: albumKey, title: "Kind of Blue", artist: "Miles Davis", tracks: albumTracks)
         XCTAssertNotNil(state.activeAlbumSessionTracker)
         state.playbackEngine.onOutputDeviceLostStop?("Reference DAC")
-        try await Task.sleep(for: .milliseconds(25))
+        await eventually { state.activeAlbumSessionTracker == nil }
         assertPriorSettingsRestored("onOutputDeviceLostStop")
 
         // Removing the currently playing track from the library stops playback and must also end the Album Session.

@@ -3,6 +3,7 @@ import Foundation
 import SQLite3
 import SwiftUI
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepCore
 @testable import SonoKeepUI
 
@@ -391,7 +392,7 @@ final class CustomisationAndLayoutsTests: XCTestCase {
         XCTAssertEqual(session1.preferences.activeLayoutID, WorkspaceLayout.albumsID, "Entering Now Playing must never overwrite activeLayoutID with ...0206")
 
         session1.flushPendingSessionViewStateSynchronously()
-        try await Task.sleep(nanoseconds: 120_000_000)
+        await session1.waitForPendingSavesForTesting()
         session1.database.closeSynchronously()
 
         // Relaunch must reopen Albums (...0204), NEVER Now Playing!
@@ -470,7 +471,7 @@ final class CustomisationAndLayoutsTests: XCTestCase {
 
         // Editing a built-in marks isModifiedFromDefault, and resetBuiltInLayout restores canonical defaults
         state.setRightPanel(.artworkInspector)
-        try await Task.sleep(nanoseconds: 100_000_000)
+        await state.waitForPendingSavesForTesting()
         XCTAssertTrue(state.activeLayout.isModifiedFromDefault)
         await state.resetBuiltInLayout(id: WorkspaceLayout.songsID)
         XCTAssertFalse(state.activeLayout.isModifiedFromDefault)
@@ -529,7 +530,7 @@ final class CustomisationAndLayoutsTests: XCTestCase {
         session1.moveSidebarItems(in: .browse, fromOffsets: IndexSet(integer: 2), toOffset: 0)
         XCTAssertEqual(session1.preferences.sidebarConfig.orderedItems(in: .browse).first, .hiResAndFormats)
 
-        try await Task.sleep(nanoseconds: 150_000_000)
+        await session1.waitForPendingSavesForTesting()
         session1.database.closeSynchronously()
 
         // Relaunch persists sidebar customization
@@ -590,7 +591,7 @@ final class CustomisationAndLayoutsTests: XCTestCase {
         undoManager.redo()
         XCTAssertEqual(session1.preferences.rowDensity, .compact)
 
-        try await Task.sleep(nanoseconds: 150_000_000)
+        await session1.waitForPendingSavesForTesting()
         session1.database.closeSynchronously()
 
         let session2 = AppState(
@@ -691,7 +692,7 @@ final class CustomisationAndLayoutsTests: XCTestCase {
         undoManager.redo()
         XCTAssertEqual(session1.preferences.accentColor, .forest)
 
-        try await Task.sleep(nanoseconds: 150_000_000)
+        await session1.waitForPendingSavesForTesting()
         session1.database.closeSynchronously()
 
         let session2 = AppState(
@@ -800,7 +801,7 @@ final class CustomisationAndLayoutsTests: XCTestCase {
         undoManager.undo()
         XCTAssertEqual(session1.activeLayout.columns[1].width, 480)
 
-        try await Task.sleep(nanoseconds: 150_000_000)
+        await session1.waitForPendingSavesForTesting()
         session1.database.closeSynchronously()
 
         // Relaunch verifies per-layout column persistence
@@ -916,12 +917,9 @@ final class CustomisationAndLayoutsTests: XCTestCase {
             coordinator.tableViewColumnDidResize(note)
         }
 
-        // The app saves the width shortly after the drag stops. Slow machines need more than one fixed pause.
+        // The app saves the width shortly after the drag stops.
         let expectedResizedWidth = max(40, min(480, (originalWidth + 80).rounded()))
-        let deadline = Date().addingTimeInterval(10)
-        while state.activeLayout.columns[titleColIndex].width != expectedResizedWidth, Date() < deadline {
-            try await Task.sleep(nanoseconds: 50_000_000)
-        }
+        await eventually { state.activeLayout.columns[titleColIndex].width == expectedResizedWidth }
         XCTAssertEqual(state.activeLayout.columns[titleColIndex].width, expectedResizedWidth)
         XCTAssertTrue(undoManager.canUndo, "L1: Column drag-resize must register an Undo action")
         XCTAssertEqual(undoManager.undoActionName, "Resize Column")

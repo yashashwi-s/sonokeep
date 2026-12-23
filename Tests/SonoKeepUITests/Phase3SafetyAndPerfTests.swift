@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepCore
 @testable import SonoKeepMetadata
 @testable import SonoKeepIntegrations
@@ -511,7 +512,7 @@ final class Phase3SafetyAndPerfTests: XCTestCase {
             "fetchPage for exactFallback MUST populate cachedCount in the same pass to avoid a second table scan"
         )
         XCTAssertEqual(tokyoCount, 10)
-        XCTAssertLessThan(elapsedMs, 1500.0, "SQL LIKE pre-filtered CJK search + cached count across 2k tracks should be fast (got \(elapsedMs) ms)")
+        XCTAssertLessThan(elapsedMs, timeLimit(1_500), "SQL LIKE pre-filtered CJK search + cached count across 2k tracks should be fast (got \(elapsedMs) ms)")
         print(String(format: "[METRIC] M3 CJK 2k search+count ('東京'): %.2f ms (hits=%d)", elapsedMs, tokyoCount))
 
         // 2. Field-scoped CJK queries

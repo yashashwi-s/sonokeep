@@ -1,4 +1,5 @@
 import XCTest
+import SonoKeepTestSupport
 import AudioToolbox
 @testable import SonoKeepCore
 @testable import SonoKeepMetadata
@@ -553,12 +554,10 @@ final class RealWorldTortureTests: XCTestCase {
         for expected in plantedPairIDs {
             XCTAssertTrue(foundSets.contains(expected), "Missing planted duplicate pair \(expected)")
         }
-        #if DEBUG && arch(x86_64)
-        let maxElapsedMs = 750.0 // GitHub's Intel Macs are about three times slower.
-        #elseif DEBUG
-        let maxElapsedMs = 250.0
+        #if DEBUG
+        let maxElapsedMs = timeLimit(250)
         #else
-        let maxElapsedMs = 50.0
+        let maxElapsedMs = timeLimit(50)
         #endif
         XCTAssertLessThan(
             elapsedMs,

@@ -1,6 +1,7 @@
 import Foundation
 import Network
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepCore
 @testable import SonoKeepSync
 
@@ -641,8 +642,8 @@ final class SonoKeepSyncTests: XCTestCase {
         XCTAssertEqual(downloadedURL, destFile)
         XCTAssertEqual(try Data(contentsOf: destFile), audioData)
 
-        // Give server a moment to process the async storageFull frame
-        try await Task.sleep(nanoseconds: 50_000_000)
+        // The server handles the storageFull frame on its own time.
+        await eventually { await !mockHandler.recordedStorageFullNotices.isEmpty }
         let notices = await mockHandler.recordedStorageFullNotices
         XCTAssertEqual(notices.count, 1)
         XCTAssertEqual(notices.first?.pausedContentSHA256, audioSHA)
@@ -657,7 +658,7 @@ final class SonoKeepSyncTests: XCTestCase {
 
         let baseline = try await SyncTransportBenchmark.measureRawTCPBaseline(payloadBytes: 4 * 1024 * 1024)
         XCTAssertEqual(baseline.payloadBytes, 4 * 1024 * 1024)
-        XCTAssertGreaterThan(baseline.throughputMBps, 1.0)
+        XCTAssertGreaterThan(baseline.throughputMBps, speedLimit(1))
     }
 
     func testBonjourTXTRecordAndDiscoveredMacPairingEndpointResolution() {

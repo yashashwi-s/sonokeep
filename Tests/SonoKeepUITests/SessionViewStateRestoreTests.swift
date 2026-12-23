@@ -121,8 +121,8 @@ final class SessionViewStateRestoreTests: XCTestCase {
         session1.showInspector = true
         session1.sortSpec = TrackSortSpec(field: "year", ascending: false)
 
-        // Allow debounced persistence to write cleanly (and simulate quit).
-        try await Task.sleep(nanoseconds: 250_000_000)
+        // The delayed save runs, then the app quits.
+        await session1.waitForPendingSavesForTesting()
         session1.database.closeSynchronously()
 
         // Session 2: Fresh AppState on the same DB must restore exact session state.
@@ -324,8 +324,7 @@ final class SessionViewStateRestoreTests: XCTestCase {
         XCTAssertEqual(secondary.preferences.activeLayoutPreset, .gallery)
         XCTAssertEqual(secondary.preferences.textSize, .large)
 
-        try await Task.sleep(nanoseconds: 250_000_000)
-
+        await primary.waitForPendingSavesForTesting()
         primary.database.closeSynchronously()
 
         let relaunched = AppState(

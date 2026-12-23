@@ -1,4 +1,5 @@
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepCore
 @testable import SonoKeepMetadata
 
@@ -246,7 +247,7 @@ final class HealthAndDuplicatesTests: XCTestCase {
         let seconds = Double(start.duration(to: .now).components.seconds)
         XCTAssertGreaterThan(report.healthScore, 60)
         XCTAssertEqual(report.issues.filter { $0.kind == .numberingGaps }.count, 200)
-        XCTAssertLessThan(seconds, 30)
+        XCTAssertLessThan(seconds, timeLimit(30))
         print("[health] 20,000 songs in one folder: \(start.duration(to: .now))")
     }
 

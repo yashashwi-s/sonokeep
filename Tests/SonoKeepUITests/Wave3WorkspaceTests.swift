@@ -2,6 +2,7 @@ import AudioToolbox
 import CryptoKit
 import Foundation
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepCore
 @testable import SonoKeepAudio
 @testable import SonoKeepMetadata
@@ -161,7 +162,7 @@ final class Wave3WorkspaceTests: XCTestCase {
                 state.playbackEngine.audioUnitHost.processStereoInPlace(left: l.baseAddress!, right: r.baseAddress!, frameCount: 64, sampleRate: 44_100)
             }
         }
-        try? await Task.sleep(for: .milliseconds(80))
+        await eventually { state.audioUnitSlots[1].status.isFailed }
         XCTAssertTrue(state.audioUnitSlots[1].status.isFailed)
         XCTAssertTrue(state.audioUnitSlots[1].isBypassed)
 
@@ -979,14 +980,7 @@ final class Wave3WorkspaceTests: XCTestCase {
         }
 
         // Wait deterministically for initial network baseline snapshot to finish.
-        var baselineReady = false
-        for _ in 0..<100 {
-            if state.folderWatcher.isNetworkBaselineReadyForTesting(sourceID: sourceA.id) {
-                baselineReady = true
-                break
-            }
-            try? await Task.sleep(for: .milliseconds(15))
-        }
+        let baselineReady = await eventually { state.folderWatcher.isNetworkBaselineReadyForTesting(sourceID: sourceA.id) }
         XCTAssertTrue(baselineReady, "Network watcher baseline snapshot should become ready")
 
         // Create a brand-new FLAC on Library A's network share after baseline capture.
@@ -1121,7 +1115,7 @@ final class Wave3WorkspaceTests: XCTestCase {
         }
         state.updateActiveLibraryCatalogMetadata()
         let elapsedMs = (CFAbsoluteTimeGetCurrent() - t0) * 1000.0
-        XCTAssertLessThan(elapsedMs, 250.0, "200 Auto-EQ route evaluations + catalog metadata refresh took \(elapsedMs) ms")
+        XCTAssertLessThan(elapsedMs, timeLimit(250), "200 Auto-EQ route evaluations + catalog metadata refresh took \(elapsedMs) ms")
         XCTAssertEqual(state.activeLibraryEntry?.trackCount, 1_000)
         XCTAssertTrue(state.allTracks.isEmpty, "Wave 3 operations must NEVER hydrate a virtualized library")
     }

@@ -5,6 +5,7 @@ import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepCore
 @testable import SonoKeepMetadata
 @testable import SonoKeepIntegrations
@@ -470,9 +471,7 @@ final class ReadOnlyCoverTests: XCTestCase {
         // Trigger Undo via toast action
         state.triggerToastAction()
         // Wait for async restore triggered by toast button
-        for _ in 0..<50 where state.tracksByID[t1.id]?.artworkHash != nil {
-            try await Task.sleep(nanoseconds: 20_000_000)
-        }
+        await eventually { state.tracksByID[t1.id]?.artworkHash == nil }
 
         XCTAssertNil(state.tracksByID[t1.id]?.artworkHash, "Track 1 must revert to nil artworkHash")
         XCTAssertEqual(state.tracksByID[t1.id]?.hasFrontCover, false)
@@ -504,9 +503,7 @@ final class ReadOnlyCoverTests: XCTestCase {
         XCTAssertEqual(state.tracksByID[t1.id]?.artworkHash, newInfo.sha256)
         XCTAssertTrue(undoManager.canUndo)
         undoManager.undo()
-        for _ in 0..<50 where state.tracksByID[t1.id]?.artworkHash != nil {
-            try await Task.sleep(nanoseconds: 20_000_000)
-        }
+        await eventually { state.tracksByID[t1.id]?.artworkHash == nil }
         XCTAssertNil(state.tracksByID[t1.id]?.artworkHash)
         XCTAssertEqual(state.tracksByID[t2.id]?.artworkHash, oldInfo.sha256)
         XCTAssertEqual(state.tagTransactions.first(where: { $0.id == tx2.id })?.isRestored, true)

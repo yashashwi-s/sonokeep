@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepCore
 @testable import SonoKeepMetadata
 @testable import SonoKeepUI
@@ -9,10 +10,6 @@ import XCTest
 /// or v2 tools (Radio, Insights, Duplicates, Devices, Tag Workbench).
 @MainActor
 final class VirtualizedAllDestinationsTests: XCTestCase {
-
-    private func waitUntil(timeoutSeconds: Double = 5.0, condition: @escaping @MainActor () -> Bool) async {
-        await TestFixtures.waitUntil(timeoutSeconds: timeoutSeconds, condition: condition)
-    }
 
     func testVirtualizedLibraryAboveThresholdPopulatesEveryDestinationAndColumnFacets() async throws {
         let tmpDir = FileManager.default.temporaryDirectory
@@ -65,7 +62,7 @@ final class VirtualizedAllDestinationsTests: XCTestCase {
         XCTAssertTrue(appState.isVirtualizedLibraryMode, "Library > threshold must enter virtualized mode.")
         XCTAssertTrue(appState.allTracks.isEmpty, "Virtualized launch must not eagerly hydrate allTracks on All Tracks.")
         XCTAssertFalse(appState.shouldShowEmptyLibrary, "P0-A: Virtualized library with 250 tracks must NEVER show empty-library view.")
-        await waitUntil { appState.virtualizedRowCount == 250 }
+        await eventually { appState.virtualizedRowCount == 250 }
         XCTAssertEqual(appState.virtualizedRowCount, 250)
         XCTAssertEqual(appState.effectiveDisplayedTrackCount, 250)
 
@@ -80,7 +77,7 @@ final class VirtualizedAllDestinationsTests: XCTestCase {
 
         // 3. Manual Playlist loads directly via fetchTracks(ids:) WITHOUT forcing full-library hydration
         appState.destination = .manualPlaylist(playlist.id)
-        await waitUntil { appState.displayedTracks.count == 25 }
+        await eventually { appState.displayedTracks.count == 25 }
         XCTAssertEqual(appState.displayedTracks.count, 25, "Manual playlist must show all 25 tracks in virtualized mode.")
         XCTAssertTrue(appState.allTracks.isEmpty, "Manual playlist must not force full-library hydration.")
 
@@ -98,7 +95,7 @@ final class VirtualizedAllDestinationsTests: XCTestCase {
             .hiResAndFormats, .radio, .insights(.overview), .duplicateFinder, .libraryHealth, .tagWorkbench
         ] {
             appState.destination = dest
-            await waitUntil { !appState.allTracks.isEmpty }
+            await eventually { !appState.allTracks.isEmpty }
             XCTAssertEqual(appState.allTracks.count, 250, "Destination \(dest) lost tracks in virtualized mode.")
         }
 
@@ -107,7 +104,7 @@ final class VirtualizedAllDestinationsTests: XCTestCase {
         appState.showColumnBrowser = true
         appState.columnBrowserSelections = [.genre: ["Jazz"]]
         appState.recomputeDisplayedTracks()
-        await waitUntil { !appState.displayedTracks.isEmpty }
+        await eventually { !appState.displayedTracks.isEmpty }
         XCTAssertGreaterThan(appState.displayedTracks.count, 70, "Column Browser selection must return Jazz tracks, not 0.")
 
         // 7. P0-B: After hydration in virtualized mode, edits and deletes MUST patch allTracks & tracksByID
@@ -217,7 +214,7 @@ final class VirtualizedAllDestinationsTests: XCTestCase {
         // 3. Rating a selected row persists to SQLite and NEVER changes currentTrack (ordered[1])
         let row5ID = ordered[5]
         appState.selectedTrackIDs = [row5ID]
-        await waitUntil { !appState.selectedTracks.isEmpty }
+        await eventually { !appState.selectedTracks.isEmpty }
         XCTAssertEqual(appState.selectedTracks.first?.id, row5ID)
         await appState.setTracksRating(trackIDs: [row5ID], rating: 80)
         let fetchedRow5 = try await appState.database.fetchTrack(id: row5ID)

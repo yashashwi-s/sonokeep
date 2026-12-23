@@ -4,6 +4,7 @@ import Foundation
 import SQLite3
 import SwiftUI
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepCore
 @testable import SonoKeepMetadata
 @testable import SonoKeepUI
@@ -621,9 +622,8 @@ final class AlbumGridNavigationAndScaleTests: XCTestCase {
                 vm.albums.count, open50kMs, hiRes50kMs, lossless50kMs, search50kMs, page50kMs, expand50kMs, play50kMs, rssAfter, max(0, rssAfter - rssBefore)
             ))
 
-            let isCI = ProcessInfo.processInfo.environment["CI"] != nil
-            XCTAssertLessThan(open50kMs, isCI ? 1500.0 : 400.0, "50k AlbumGridViewModel open must stay fast")
-            XCTAssertLessThan(expand50kMs, isCI ? 250.0 : 50.0, "50k on-demand album expansion must stay fast")
+            XCTAssertLessThan(open50kMs, timeLimit(400), "50k AlbumGridViewModel open must stay fast")
+            XCTAssertLessThan(expand50kMs, timeLimit(50), "50k on-demand album expansion must stay fast")
 
             await state50k.database.close()
         }
@@ -722,9 +722,8 @@ final class AlbumGridNavigationAndScaleTests: XCTestCase {
                 vm.albums.count, open200kMs, hiRes200kMs, lossless200kMs, search200kMs, page200kMs, slice200kMs, expand200kMs, play200kMs, rssAfter, rssDelta
             ))
 
-            let isCI = ProcessInfo.processInfo.environment["CI"] != nil
-            XCTAssertLessThan(open200kMs, isCI ? 3000.0 : 500.0, "200k AlbumGridViewModel open must stay fast")
-            XCTAssertLessThan(expand200kMs, isCI ? 250.0 : 50.0, "200k on-demand album expansion must stay fast")
+            XCTAssertLessThan(open200kMs, timeLimit(500), "200k AlbumGridViewModel open must stay fast")
+            XCTAssertLessThan(expand200kMs, timeLimit(50), "200k on-demand album expansion must stay fast")
             XCTAssertLessThan(rssDelta, 80.0, "200k AlbumGridViewModel heap RSS growth must remain bounded")
 
             await state200k.database.close()

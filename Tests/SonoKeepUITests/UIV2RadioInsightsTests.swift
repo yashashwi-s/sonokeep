@@ -3,6 +3,7 @@ import CoreGraphics
 import ImageIO
 import PDFKit
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepCore
 @testable import SonoKeepMetadata
 @testable import SonoKeepUI
@@ -407,7 +408,7 @@ final class UIV2RadioInsightsTests: XCTestCase {
         let session = DigitalBookletSession(albumDirectoryURL: tempDir, albumTitle: "Album", artistName: "Artist")
         XCTAssertTrue(session.isLoading)
         XCTAssertTrue(session.jumpToPDFPageIndex(1))
-        await TestFixtures.waitUntil { !session.isLoading }
+        await eventually { !session.isLoading }
         XCTAssertEqual(session.items, items)
         XCTAssertEqual(session.selectedIndex, 1)
     }

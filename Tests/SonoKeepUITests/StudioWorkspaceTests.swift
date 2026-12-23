@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepAudio
 @testable import SonoKeepCore
 @testable import SonoKeepUI
@@ -677,10 +678,7 @@ final class StudioWorkspaceTests: XCTestCase {
         state.virtualizationThreshold = 2
         await state.reloadTracksFromDatabase()
         func waitStats(expectedCount: Int, expectedBytes: Int64) async {
-            for _ in 0..<60 {
-                if state.statusBarStats.count == expectedCount && state.statusBarStats.totalBytes == expectedBytes { return }
-                try? await Task.sleep(for: .milliseconds(25))
-            }
+            await eventually { state.statusBarStats.count == expectedCount && state.statusBarStats.totalBytes == expectedBytes }
         }
 
         // 1. Whole library scope (4 tracks)
@@ -765,10 +763,7 @@ final class StudioWorkspaceTests: XCTestCase {
 
         state.setGroupByField("album")
         XCTAssertFalse(state.supportsVirtualizedTableForCurrentDestination, "Grouping must disable virtualized table path in AppState to match TrackTableView")
-        for _ in 0..<40 {
-            if state.displayedTracks.count == 4 { break }
-            try? await Task.sleep(for: .milliseconds(25))
-        }
+        await eventually { state.displayedTracks.count == 4 }
         XCTAssertEqual(state.displayedTracks.count, 4, "Cold grouped library must hydrate displayedTracks")
         let anchors = TrackTableView.inMemoryAlphabetAnchors(tracks: state.displayedTracks, sortField: "album", groupByField: "album")
         XCTAssertEqual(anchors.map(\.letter), ["A", "Z"])
@@ -872,10 +867,7 @@ final class StudioWorkspaceTests: XCTestCase {
         }
         try await state.database.upsertTracks(tracks)
         await state.reloadTracksFromDatabase()
-        for _ in 0..<40 {
-            if state.virtualizedRowCount == 250 { break }
-            try? await Task.sleep(for: .milliseconds(25))
-        }
+        await eventually { state.virtualizedRowCount == 250 }
         XCTAssertTrue(state.isVirtualizedLibraryMode)
         XCTAssertTrue(state.allTracks.isEmpty)
 
@@ -1449,7 +1441,7 @@ final class StudioWorkspaceTests: XCTestCase {
         state2.preferences.lastFMSessionKey = "brand-new-secret-must-not-hit-sqlite"
         state2.preferences.lastFMAPIKey = "rotated-new-api-must-not-hit-sqlite"
         state2.savePreferences()
-        try await Task.sleep(nanoseconds: 150_000_000)
+        await state2.waitForPendingSavesForTesting()
         let afterNewSaveFailure = try await state2.database.fetchPreferences()
         XCTAssertTrue(afterNewSaveFailure.lastFMSessionKey.isEmpty, "Failed Keychain save for new credential must NEVER persist plaintext to SQLite")
         XCTAssertEqual(afterNewSaveFailure.lastFMAPIKey, "must-not-lose-api", "Only the original legacy SQLite value may remain preserved, never a newly edited value")
@@ -1469,7 +1461,7 @@ final class StudioWorkspaceTests: XCTestCase {
         XCTAssertTrue(switchAfterFail.succeeded, switchAfterFail.errorMessage ?? "switch after failed migration failed")
         XCTAssertTrue(state2.unmigratedLegacyCredentials.isEmpty, "Switching libraries must clear unmigrated legacy credential state")
         state2.savePreferences()
-        try await Task.sleep(nanoseconds: 150_000_000)
+        await state2.waitForPendingSavesForTesting()
         let destPostSave = try await state2.database.fetchPreferences()
         XCTAssertTrue(destPostSave.lastFMAPIKey.isEmpty, "Post-switch save on destination library must NEVER reintroduce plaintext secrets")
         XCTAssertTrue(destPostSave.lastFMSessionKey.isEmpty)
@@ -1590,7 +1582,7 @@ final class StudioWorkspaceTests: XCTestCase {
         let scrubbedConflictDB = try await memState.database.fetchPreferences()
         XCTAssertTrue(scrubbedConflictDB.lastFMAPIKey.isEmpty, "Stale destination SQLite credential must be scrubbed after successful switch")
         memState.savePreferences()
-        try await Task.sleep(nanoseconds: 150_000_000)
+        await memState.waitForPendingSavesForTesting()
         XCTAssertEqual(conflictKC[AppState.CredentialKey.lastFMAPIKey], "newer-keychain-api", "Post-switch savePreferences() must never overwrite newer Keychain with stale SQLite value")
 
         // 5. Astra M4, H1 upgrade rotation & H3 shutdown/timeout regressions
@@ -1635,7 +1627,7 @@ final class StudioWorkspaceTests: XCTestCase {
         XCTAssertFalse(memState.playbackEngine.telemetryTap.distributor.isRunning)
         upgradedCoord.noteDisplayActivity(for: memState, generation: gen1, idleTimeoutNanoseconds: 60_000_000)
         XCTAssertTrue(memState.playbackEngine.telemetryTap.distributor.isRunning, "Authenticated display activity must start standalone telemetry observer")
-        try await Task.sleep(nanoseconds: 140_000_000)
+        await eventually { !memState.playbackEngine.telemetryTap.distributor.isRunning }
         XCTAssertFalse(memState.playbackEngine.telemetryTap.distributor.isRunning, "Inactivity timer expiration must automatically stop telemetry observer")
 
         upgradedCoord.noteDisplayActivity(for: memState, generation: gen1, idleTimeoutNanoseconds: 60_000_000_000)
@@ -1753,7 +1745,7 @@ final class StudioWorkspaceTests: XCTestCase {
             XCTAssertEqual(state.playbackEngine.equalizer.isEnabled, target)
         }
         let elapsedMs = (CFAbsoluteTimeGetCurrent() - start) * 1000.0
-        XCTAssertLessThan(elapsedMs, 150.0, "20 Equalizer master toggles took \(elapsedMs) ms (expected instant main-thread path)")
+        XCTAssertLessThan(elapsedMs, timeLimit(150), "20 Equalizer master toggles took \(elapsedMs) ms (expected instant main-thread path)")
         XCTAssertLessThanOrEqual(configChangeCount, 20, "Each Equalizer master toggle must emit at most 1 EqualizerDSP rebuild (got \(configChangeCount))")
 
         // 2. Mini Player controller must strictly clamp tiny crushed & oversized drag resizes

@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepAudio
 @testable import SonoKeepCore
 @testable import SonoKeepIntegrations
@@ -90,7 +91,7 @@ final class HostileInputTests: XCTestCase {
                 }
                 let began = Date()
                 autoreleasepool { try? body(text) }
-                XCTAssertLessThan(Date().timeIntervalSince(began), 5, "\(name) \(index) round \(round) took too long:\n\(text)")
+                XCTAssertLessThan(Date().timeIntervalSince(began), timeLimit(5), "\(name) \(index) round \(round) took too long:\n\(text)")
             }
         }
     }

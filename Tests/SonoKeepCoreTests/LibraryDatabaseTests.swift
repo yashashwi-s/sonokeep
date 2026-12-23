@@ -1,4 +1,5 @@
 import XCTest
+import SonoKeepTestSupport
 import SQLite3
 @testable import SonoKeepCore
 
@@ -605,7 +606,7 @@ final class LibraryDatabaseTests: XCTestCase {
         XCTAssertEqual(hits.first?.title, "Nocturne in Quasar Minor")
         XCTAssertLessThan(
             searchElapsedMs,
-            50.0,
+            timeLimit(50),
             "Expected FTS5 instant search across \(totalCount) tracks in <50ms, took \(String(format: "%.2f", searchElapsedMs))ms (bulk insert took \(String(format: "%.0f", insertElapsedMs))ms)"
         )
 
@@ -614,7 +615,7 @@ final class LibraryDatabaseTests: XCTestCase {
         let broadHits = try await db.searchTracks(query: "\"Anthology Volume 500\"", limit: 25)
         let broadElapsedMs = (CFAbsoluteTimeGetCurrent() - broadStart) * 1000.0
         XCTAssertEqual(broadHits.count, 12)
-        XCTAssertLessThan(broadElapsedMs, 50.0)
+        XCTAssertLessThan(broadElapsedMs, timeLimit(50))
         print("[Benchmark 25k tracks] insert=\(String(format: "%.0f", insertElapsedMs))ms, needleFTS=\(String(format: "%.2f", searchElapsedMs))ms, phraseFTS=\(String(format: "%.2f", broadElapsedMs))ms")
 
         await db.close()
@@ -1428,14 +1429,14 @@ final class LibraryDatabaseTests: XCTestCase {
         let prefixHits = try await db.searchTracks(query: "sol hal")
         let prefixElapsedMs = (CFAbsoluteTimeGetCurrent() - prefixStart) * 1000.0
         XCTAssertEqual(prefixHits.map(\.id), [needleID])
-        XCTAssertLessThan(prefixElapsedMs, 50.0)
+        XCTAssertLessThan(prefixElapsedMs, timeLimit(50))
 
         let scopedStart = CFAbsoluteTimeGetCurrent()
         let scopedHits = try await db.searchTracks(query: "album:\"Studio Archive 42\" -title:\"Etude Number 425\"")
         let scopedElapsedMs = (CFAbsoluteTimeGetCurrent() - scopedStart) * 1000.0
         XCTAssertEqual(scopedHits.count, 9)
         XCTAssertFalse(scopedHits.contains { $0.title == "Etude Number 425" })
-        XCTAssertLessThan(scopedElapsedMs, 50.0)
+        XCTAssertLessThan(scopedElapsedMs, timeLimit(50))
 
         await db.close()
     }

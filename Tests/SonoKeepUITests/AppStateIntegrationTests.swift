@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepCore
 @testable import SonoKeepMetadata
 @testable import SonoKeepAudio
@@ -53,9 +54,7 @@ final class AppStateIntegrationTests: XCTestCase {
 
         // Verify async off-main-thread health scan detects intentional demo issues
         state.runHealthScan()
-        for _ in 0..<100 where state.isHealthScanning {
-            try await Task.sleep(nanoseconds: 10_000_000)
-        }
+        await eventually { !state.isHealthScanning }
         let report = try XCTUnwrap(state.latestHealthReport)
         XCTAssertFalse(report.issues.isEmpty)
         XCTAssertTrue(report.issues.contains { $0.kind == .missingAlbumArtist })
@@ -179,7 +178,7 @@ final class AppStateIntegrationTests: XCTestCase {
         // Shared playback / A-B loop state propagates from primary to secondary
         state.playbackProgress.currentTimeSeconds = 12.0
         state.setLoopPointA()
-        await TestFixtures.waitUntil { secondary.abLoop.pointASeconds == 12.0 }
+        await eventually { secondary.abLoop.pointASeconds == 12.0 }
         XCTAssertEqual(secondary.abLoop.pointASeconds, 12.0)
 
         // Closing active Tab 2 switches cleanly back to remaining Tab 1
@@ -467,14 +466,14 @@ final class AppStateIntegrationTests: XCTestCase {
         // AppState actions delegate to playbackEngine (mirrored via RunLoop.main Combine sink)
         state.playbackProgress.currentTimeSeconds = 10.0
         state.setLoopPointA()
-        await TestFixtures.waitUntil { state.abLoop.pointASeconds == 10.0 }
+        await eventually { state.abLoop.pointASeconds == 10.0 }
         XCTAssertEqual(state.abLoop.pointASeconds, 10.0)
         XCTAssertNil(state.abLoop.pointBSeconds)
         XCTAssertFalse(state.abLoop.isActive)
 
         state.playbackProgress.currentTimeSeconds = 25.0
         state.setLoopPointB()
-        await TestFixtures.waitUntil { state.abLoop.pointBSeconds == 25.0 }
+        await eventually { state.abLoop.pointBSeconds == 25.0 }
         XCTAssertEqual(state.abLoop.pointASeconds, 10.0)
         XCTAssertEqual(state.abLoop.pointBSeconds, 25.0)
         XCTAssertTrue(state.abLoop.isActive)
@@ -499,7 +498,7 @@ final class AppStateIntegrationTests: XCTestCase {
         XCTAssertFalse(state.playbackEngine.abLoop.isActive)
 
         state.clearABLoop()
-        await TestFixtures.waitUntil { state.abLoop.pointASeconds == nil && state.abLoop.pointBSeconds == nil }
+        await eventually { state.abLoop.pointASeconds == nil && state.abLoop.pointBSeconds == nil }
         XCTAssertNil(state.abLoop.pointASeconds)
         XCTAssertNil(state.abLoop.pointBSeconds)
         XCTAssertFalse(state.abLoop.isActive)
@@ -537,8 +536,7 @@ final class AppStateIntegrationTests: XCTestCase {
         // Group By layout persistence
         state.setGroupByField("composer")
         XCTAssertEqual(state.activeLayout.groupByField, "composer")
-        // Allow async layout persistence task to flush before reload
-        try await Task.sleep(nanoseconds: 60_000_000)
+        await state.waitForPendingSavesForTesting()
 
         let reloaded = AppState(appDataDirectory: tempDir, inMemory: false)
         await reloaded.bootstrap()
@@ -570,7 +568,7 @@ final class AppStateIntegrationTests: XCTestCase {
             name: Notification.Name("audio.sonokeep.revealCurrentTrack"),
             object: t1.id
         )
-        await TestFixtures.waitUntil(timeoutSeconds: 1.5) {
+        await eventually {
             reloaded.destination == .allTracks && reloaded.selectedTrackIDs == [t1.id]
         }
 
@@ -696,7 +694,7 @@ final class AppStateIntegrationTests: XCTestCase {
             ]
         )
 
-        await TestFixtures.waitUntil(timeoutSeconds: 1.5) {
+        await eventually {
             primary.destination == .allTracks && primary.selectedTrackIDs == [t1.id] && primary.searchQuery.isEmpty
         }
 
@@ -1086,7 +1084,7 @@ final class AppStateIntegrationTests: XCTestCase {
         await relaunched.bootstrap()
 
         // Audit #5: Temp-file sweeping runs asynchronously at background priority after bootstrap returns.
-        await TestFixtures.waitUntil(timeoutSeconds: 3.0) {
+        await eventually {
             !FileManager.default.fileExists(atPath: staleTemp1.path) &&
             !FileManager.default.fileExists(atPath: staleTemp2.path) &&
             !FileManager.default.fileExists(atPath: snapTemp.path)

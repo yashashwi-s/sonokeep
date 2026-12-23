@@ -1,6 +1,7 @@
 import Darwin
 import Foundation
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepCore
 @testable import SonoKeepIntegrations
 
@@ -193,7 +194,7 @@ final class Wave7RadioAndRemoteTests: XCTestCase {
         let stopped = Date()
         server.stop()
         _ = try? await idle.value
-        XCTAssertLessThan(Date().timeIntervalSince(stopped), 2)
+        XCTAssertLessThan(Date().timeIntervalSince(stopped), timeLimit(2))
     }
 
     /// Sends the request as written. `URLSession` would replace the Content-Length with a correct one.

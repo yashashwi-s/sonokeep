@@ -1,4 +1,5 @@
 import XCTest
+import SonoKeepTestSupport
 import CoreAudio
 import SonoKeepCore
 @testable import SonoKeepAudio
@@ -496,7 +497,7 @@ final class AudioEngineSafetyAndDSPFixTests: XCTestCase {
 
         let exp = expectation(description: "Drain main queue")
         DispatchQueue.main.async { exp.fulfill() }
-        wait(for: [exp], timeout: 1.0)
+        wait(for: [exp], timeout: timeLimit(10))
         XCTAssertFalse(eofFired)
     }
 

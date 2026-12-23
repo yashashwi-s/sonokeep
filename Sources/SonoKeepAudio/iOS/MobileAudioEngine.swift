@@ -1537,6 +1537,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         qos: .utility
     )
     private nonisolated let activeStreamBox = MobileActiveStreamBox()
+    /// The song being decoded and the one opened after it. Tests wait on these.
+    internal nonisolated var decoderStream: MobileGaplessDecoderStream? { activeStreamBox.current() }
     private nonisolated let decodeLoopActive = CompatAtomicBool(false)
     private nonisolated let decodeCancelGeneration = CompatAtomicUInt64(0)
     private nonisolated let decodeWakeCondition = NSCondition()

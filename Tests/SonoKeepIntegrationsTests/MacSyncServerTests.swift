@@ -6,6 +6,7 @@ import ImageIO
 import Network
 import UniformTypeIdentifiers
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepCore
 @testable import SonoKeepIntegrations
 @testable import SonoKeepMetadata
@@ -992,12 +993,8 @@ final class MacSyncServerTests: XCTestCase {
         defer { guesses.forEach { $0.cancel() } }
         for guess in guesses { guess.start(queue: queue) }
 
-        var isOpen = true
-        for _ in 0..<100 where isOpen {
-            try await Task.sleep(nanoseconds: 50_000_000)
-            isOpen = await server.isPairingWindowOpen()
-        }
-        XCTAssertFalse(isOpen, "Five wrong codes must close the pairing window")
+        let isClosed = await eventually { await !server.isPairingWindowOpen() }
+        XCTAssertTrue(isClosed, "Five wrong codes must close the pairing window")
         await server.stop()
     }
 

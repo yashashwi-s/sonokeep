@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepCore
 @testable import SonoKeepUI
 
@@ -7,10 +8,6 @@ import XCTest
 /// (using the production default `virtualizationThreshold = 10_000`).
 @MainActor
 final class VirtualizedOrderAndQueueTests: XCTestCase {
-
-    private func waitUntil(timeoutSeconds: Double = 5.0, condition: @escaping @MainActor () -> Bool) async {
-        await TestFixtures.waitUntil(timeoutSeconds: timeoutSeconds, condition: condition)
-    }
 
     private func makeSilentWAV(at url: URL) throws -> Int64 {
         try TestFixtures.writeSilentWAV(to: url, durationSeconds: 5.0)
@@ -84,7 +81,7 @@ final class VirtualizedOrderAndQueueTests: XCTestCase {
         appState.destination = .allTracks
         appState.sortSpec = TrackSortSpec(field: "title", ascending: true)
         await appState.reloadTracksFromDatabase()
-        await waitUntil { appState.virtualizedRowCount == totalTracks }
+        await eventually { appState.virtualizedRowCount == totalTracks }
 
         XCTAssertTrue(appState.isVirtualizedLibraryMode, "1,201-track library above threshold must enter virtualized mode.")
         XCTAssertTrue(appState.tracksByID.isEmpty, "Fresh-launch virtualized library must keep tracksByID empty.")
@@ -107,7 +104,7 @@ final class VirtualizedOrderAndQueueTests: XCTestCase {
         // Test with descending album sort (different from rowid and title order)
         let sort = TrackSortSpec(field: "album", ascending: false)
         appState.sortSpec = sort
-        await waitUntil { appState.virtualizedRowCount == 1_201 }
+        await eventually { appState.virtualizedRowCount == 1_201 }
 
         // 12-track selection (rows 40..<52) and 600-track selection spanning 3+ pages (rows 200..<800)
         let screen12 = try await appState.virtualizedTrackStore.fetchPage(offset: 40, limit: 12, sort: sort)
@@ -137,7 +134,7 @@ final class VirtualizedOrderAndQueueTests: XCTestCase {
 
         // 1a. resolvedSelectedTracks / selectedTracks
         appState.selectedTrackIDs = Set(expected12)
-        await waitUntil { appState.resolvedSelectedTracks.count == 12 }
+        await eventually { appState.resolvedSelectedTracks.count == 12 }
         XCTAssertEqual(appState.resolvedSelectedTracks.map(\.id), expected12, "12 tracks: resolvedSelectedTracks must match exact screen order.")
         XCTAssertEqual(appState.selectedTracks.map(\.id), expected12, "12 tracks: selectedTracks must match exact screen order.")
 
@@ -185,7 +182,7 @@ final class VirtualizedOrderAndQueueTests: XCTestCase {
 
         // 2a. resolvedSelectedTracks / selectedTracks
         appState.selectedTrackIDs = Set(expected600)
-        await waitUntil { appState.resolvedSelectedTracks.count == 600 }
+        await eventually { appState.resolvedSelectedTracks.count == 600 }
         XCTAssertEqual(appState.resolvedSelectedTracks.map(\.id), expected600, "600 uncached tracks: resolvedSelectedTracks must match exact screen order.")
         XCTAssertEqual(appState.selectedTracks.map(\.id), expected600, "600 uncached tracks: selectedTracks must match exact screen order.")
 
@@ -230,7 +227,7 @@ final class VirtualizedOrderAndQueueTests: XCTestCase {
         // --- Verify sourceID + searchQuery + recentlyAdded screen-order resolution ---
         appState.destination = .source(env.sourceB.id)
         appState.sortSpec = TrackSortSpec(field: "title", ascending: false)
-        await waitUntil { appState.virtualizedRowCount == 201 }
+        await eventually { appState.virtualizedRowCount == 201 }
         let sourceBScreen = try await appState.virtualizedTrackStore.fetchPage(
             offset: 20,
             limit: 25,
@@ -248,7 +245,7 @@ final class VirtualizedOrderAndQueueTests: XCTestCase {
         appState.destination = .allTracks
         appState.sortSpec = TrackSortSpec(field: "year", ascending: false)
         appState.searchQuery = "year:>=2010"
-        await waitUntil { appState.virtualizedRowCount > 0 && appState.virtualizedRowCount < 1_201 }
+        await eventually { appState.virtualizedRowCount > 0 && appState.virtualizedRowCount < 1_201 }
         let searchScreen = try await appState.virtualizedTrackStore.fetchPage(
             offset: 10,
             limit: 30,
@@ -265,7 +262,7 @@ final class VirtualizedOrderAndQueueTests: XCTestCase {
         // Recently Added destination uses virtualizedActiveSortSpec (dateAdded DESC)
         appState.searchQuery = ""
         appState.destination = .recentlyAdded
-        await waitUntil { appState.virtualizedRowCount == 1_201 }
+        await eventually { appState.virtualizedRowCount == 1_201 }
         let recentScreen = try await appState.virtualizedTrackStore.fetchPage(
             offset: 5,
             limit: 15,
@@ -312,7 +309,7 @@ final class VirtualizedOrderAndQueueTests: XCTestCase {
         XCTAssertEqual(appState.queueCurrentIndex, 0)
 
         // Wait for background queue track hydration (or trigger explicitly)
-        await waitUntil { appState.upcomingQueueItems(limit: 12).count == 12 }
+        await eventually { appState.upcomingQueueItems(limit: 12).count == 12 }
 
         // (a) Gallery Up Next MUST slice strictly AFTER queueCurrentIndex (index 1...12, NOT 0...11!)
         let upcomingFrom0 = appState.upcomingQueueItems(limit: 12)
@@ -365,7 +362,7 @@ final class VirtualizedOrderAndQueueTests: XCTestCase {
         // Reloading DB while in virtualized mode keeps tracksByID empty AND re-hydrates queue tracks cleanly
         await appState.reloadTracksFromDatabase()
         XCTAssertTrue(appState.tracksByID.isEmpty)
-        await waitUntil { appState.upcomingQueueItems(limit: 12).count == 12 }
+        await eventually { appState.upcomingQueueItems(limit: 12).count == 12 }
         XCTAssertEqual(appState.upcomingQueueItems(limit: 12).map(\.queueIndex), Array(451...462))
 
         // At the very last track in the queue (index 1_200), Gallery Up Next must be empty when repeatMode == .off
@@ -433,7 +430,7 @@ final class VirtualizedOrderAndQueueTests: XCTestCase {
         let appState = env.appState
         let sort = TrackSortSpec(field: "title", ascending: false)
         appState.sortSpec = sort
-        await waitUntil { appState.virtualizedRowCount == 1_201 }
+        await eventually { appState.virtualizedRowCount == 1_201 }
 
         // Bug #1a: Context menu target resolution from tableView.selectedRowIndexes works even while appState.selectedTrackIDs is stale
         let shiftRows = IndexSet(integersIn: 300..<350)
@@ -481,7 +478,7 @@ final class VirtualizedOrderAndQueueTests: XCTestCase {
         // Bug #2: Selected tracks outside active search/source filter are appended in plain sort order instead of dropped!
         appState.destination = .allTracks
         appState.searchQuery = "year:>=2020"
-        await waitUntil { appState.virtualizedRowCount > 0 && appState.virtualizedRowCount < 1_201 }
+        await eventually { appState.virtualizedRowCount > 0 && appState.virtualizedRowCount < 1_201 }
 
         // Find tracks strictly OUTSIDE active search (`year:<1970`) and tracks INSIDE active search (`year:>=2020`)
         let inFilterIDs = try await appState.virtualizedTrackStore.fetchPage(
@@ -518,7 +515,7 @@ final class VirtualizedOrderAndQueueTests: XCTestCase {
 
         // Bug #4: Double-click / Return during a broad FTS search ("Jazz") builds queue in EXACT same order as screen!
         appState.searchQuery = "Jazz"
-        await waitUntil { appState.virtualizedRowCount > 250 && appState.virtualizedRowCount < 1_201 }
+        await eventually { appState.virtualizedRowCount > 250 && appState.virtualizedRowCount < 1_201 }
         let jazzScreenPage = try await appState.virtualizedTrackStore.fetchPage(
             offset: 0,
             limit: 250,

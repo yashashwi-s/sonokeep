@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepCore
 @testable import SonoKeepMetadata
 @testable import SonoKeepUI
@@ -214,7 +215,7 @@ final class MacUIRegressionTests: XCTestCase {
         var result = library
         let start = Date()
         AppState.replaceTracks(in: &result, with: changed + [added], appendingMissing: true)
-        XCTAssertLessThan(seconds(since: start), 3, "Replacing tracks must not search the library once per track")
+        XCTAssertLessThan(seconds(since: start), timeLimit(3), "Replacing tracks must not search the library once per track")
 
         XCTAssertEqual(result.count, library.count + 1)
         XCTAssertEqual(result.prefix(library.count).map(\.id), library.map(\.id), "Order must not change")
@@ -240,7 +241,7 @@ final class MacUIRegressionTests: XCTestCase {
         var revision = state.libraryDataRevision
         var start = Date()
         await state.setTracksRating(trackIDs: ids, rating: 100)
-        XCTAssertLessThan(seconds(since: start), 15)
+        XCTAssertLessThan(seconds(since: start), timeLimit(15))
         XCTAssertTrue(state.allTracks.allSatisfy { $0.rating == 100 })
         XCTAssertEqual(state.tracksByID[ids[0]]?.rating, 100)
         XCTAssertEqual(state.libraryDataRevision, revision + 1, "One rating action must refresh the window once")
@@ -248,7 +249,7 @@ final class MacUIRegressionTests: XCTestCase {
         revision = state.libraryDataRevision
         start = Date()
         await state.setTracksLoved(trackIDs: ids, isLoved: true)
-        XCTAssertLessThan(seconds(since: start), 15)
+        XCTAssertLessThan(seconds(since: start), timeLimit(15))
         XCTAssertTrue(state.allTracks.allSatisfy(\.isLoved))
         XCTAssertEqual(state.libraryDataRevision, revision + 1)
 
@@ -258,7 +259,7 @@ final class MacUIRegressionTests: XCTestCase {
             library.map { ($0.id, $0.rating) },
             expectedLibraryGen: state.activeLibraryGeneration
         )
-        XCTAssertLessThan(seconds(since: start), 15)
+        XCTAssertLessThan(seconds(since: start), timeLimit(15))
         XCTAssertEqual(state.tracksByID[ids[0]]?.rating, 20)
         XCTAssertEqual(state.tracksByID[ids[1]]?.rating, 60)
         XCTAssertEqual(state.tracksByID[ids[1]]?.isLoved, true, "Undoing a rating must not undo Love")
@@ -267,7 +268,7 @@ final class MacUIRegressionTests: XCTestCase {
 
         start = Date()
         await state.removeTracksFromLibrary(Set(ids.dropLast()))
-        XCTAssertLessThan(seconds(since: start), 15)
+        XCTAssertLessThan(seconds(since: start), timeLimit(15))
         XCTAssertEqual(state.allTracks.map(\.id), [ids[ids.count - 1]])
         XCTAssertEqual(state.tracksByID.count, 1)
     }
@@ -313,11 +314,11 @@ final class MacUIRegressionTests: XCTestCase {
         let library = makeTracks(3_000)
         try await state.database.upsertTracks(library.shuffled())
         await state.reloadTracksFromDatabase()
-        await TestFixtures.waitUntil { state.virtualizedRowCount == library.count }
+        await eventually { state.virtualizedRowCount == library.count }
         XCTAssertTrue(state.isVirtualizedLibraryMode)
 
         state.selectedTrackIDs = Set(library.map(\.id))
-        await TestFixtures.waitUntil(timeoutSeconds: 15) { state.resolvedSelectedTracks.count == library.count }
+        await eventually { state.resolvedSelectedTracks.count == library.count }
         XCTAssertEqual(state.resolvedSelectedTracks.map(\.id), library.map(\.id))
     }
 

@@ -1,6 +1,7 @@
 import Foundation
 import SQLite3
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepCore
 
 final class WaveLFoundationTests: XCTestCase {
@@ -322,7 +323,7 @@ final class WaveLFoundationTests: XCTestCase {
         XCTAssertEqual(plan1.orderedTrackIDs, plan1.orderedIndices.map { profiles[$0].trackID })
         XCTAssertEqual(plan1.orderedIndices.first, 0)
         XCTAssertEqual(plan1.transitions.count, count - 1)
-        XCTAssertLessThan(elapsed, 5.0, "O(N)-memory bounded planner should plan 2,000 tracks quickly")
+        XCTAssertLessThan(elapsed, timeLimit(5), "O(N)-memory bounded planner should plan 2,000 tracks quickly")
     }
 
     // MARK: - L3: AlbumSessionPlanner, Heard in Full & ArchiveEditionRenderer

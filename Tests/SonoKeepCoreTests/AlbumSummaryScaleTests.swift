@@ -2,6 +2,7 @@ import Darwin
 import Foundation
 import SQLite3
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepCore
 
 final class AlbumSummaryScaleTests: XCTestCase {
@@ -365,9 +366,8 @@ final class AlbumSummaryScaleTests: XCTestCase {
             XCTAssertEqual(albums50k.count, 5_000)
             XCTAssertEqual(page50k.count, 100)
             XCTAssertEqual(oneAlbum50k.count, 10)
-            let isCI = ProcessInfo.processInfo.environment["CI"] != nil
-            XCTAssertLessThan(elapsed50kAllMs, isCI ? 1500.0 : 500.0, "50k fetchAlbumSummaries must stay fast")
-            XCTAssertLessThan(elapsed50kTracksMs, isCI ? 150.0 : 25.0, "Indexed fetchTracksForAlbum at 50k must stay fast")
+            XCTAssertLessThan(elapsed50kAllMs, timeLimit(500), "50k fetchAlbumSummaries must stay fast")
+            XCTAssertLessThan(elapsed50kTracksMs, timeLimit(25), "Indexed fetchTracksForAlbum at 50k must stay fast")
             await db50k.close()
         }
 
@@ -418,10 +418,9 @@ final class AlbumSummaryScaleTests: XCTestCase {
             XCTAssertEqual(hiRes200k.count, 100)
             XCTAssertEqual(search200k.count, 10)
             XCTAssertEqual(oneAlbum200k.count, 10)
-            let isCI = ProcessInfo.processInfo.environment["CI"] != nil
-            XCTAssertLessThan(elapsed200kAllMs, isCI ? 3000.0 : 500.0, "200k fetchAlbumSummaries must stay fast")
-            XCTAssertLessThan(elapsed200kPageMs, isCI ? 3000.0 : 500.0, "200k paginated fetchAlbumSummaries must stay fast")
-            XCTAssertLessThan(elapsed200kTracksMs, isCI ? 150.0 : 25.0, "Indexed fetchTracksForAlbum at 200k must stay fast")
+            XCTAssertLessThan(elapsed200kAllMs, timeLimit(500), "200k fetchAlbumSummaries must stay fast")
+            XCTAssertLessThan(elapsed200kPageMs, timeLimit(500), "200k paginated fetchAlbumSummaries must stay fast")
+            XCTAssertLessThan(elapsed200kTracksMs, timeLimit(25), "Indexed fetchTracksForAlbum at 200k must stay fast")
             XCTAssertLessThan(rssQueryDelta200k, 64.0, "200k album summary query heap RSS growth must remain bounded")
             // The total also holds whatever earlier tests in this process left behind, so only the growth says something.
             XCTAssertLessThan(ownMemoryGrowth200k, 64.0, "Opening and querying 200k tracks must not need much memory of its own")

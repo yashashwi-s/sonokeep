@@ -9,23 +9,8 @@ import XCTest
 @testable import SonoKeepMetadata
 @testable import SonoKeepUI
 
-/// Shared fixture generators, async wait helpers, and raw SQLite/v4 schema utilities for `SonoKeepUITests`.
+/// Shared fixture generators and raw SQLite/v4 schema utilities for `SonoKeepUITests`.
 enum TestFixtures {
-
-    // MARK: - Async Polling
-
-    @MainActor
-    static func waitUntil(
-        timeoutSeconds: Double = 5.0,
-        pollIntervalNanoseconds: UInt64 = 10_000_000,
-        condition: @MainActor () -> Bool
-    ) async {
-        let deadline = Date().addingTimeInterval(timeoutSeconds)
-        while Date() < deadline {
-            if condition() { return }
-            try? await Task.sleep(nanoseconds: pollIntervalNanoseconds)
-        }
-    }
 
     // MARK: - PNG Artwork Generation
 

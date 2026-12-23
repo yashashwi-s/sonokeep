@@ -638,7 +638,7 @@ final class MobileSyncClientTests: XCTestCase {
             return try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: syncEndpoint)
         }
 
-        let track1CommittedMidSync = await waitUntil(timeout: 5.0, pollInterval: 0.01) {
+        let track1CommittedMidSync = await eventually {
             firstCommittedTrackID != nil || syncState.finished
         }
         XCTAssertTrue(track1CommittedMidSync, "Timed out waiting for first track commit notification")
@@ -991,7 +991,7 @@ final class MobileSyncClientTests: XCTestCase {
         XCTAssertFalse(idleTimer.isIdleTimerDisabled, "Idle timer must always reset to false on storage full")
 
         // Wait deterministically for the server actor to record the storageFull frame
-        let recordedNotice = await waitUntil(timeout: 3.0, pollInterval: 0.01) {
+        let recordedNotice = await eventually {
             await !handler.recordedStorageFullNotices.isEmpty
         }
         XCTAssertTrue(recordedNotice, "Timed out waiting for Mac server to record storageFull notice")
@@ -1206,7 +1206,7 @@ final class MobileSyncClientTests: XCTestCase {
 
         // Simulate iOS background expiration -> must pause cleanly with exact status copy and restore idle timer
         mockContinued.simulateExpiration()
-        let pausedForBackground = await waitUntil(timeout: 3.0, pollInterval: 0.01) {
+        let pausedForBackground = await eventually {
             guard mockContinued.finishedSuccess != nil else { return false }
             if case .pausedBackground = manager.phase {
                 return true
@@ -1331,7 +1331,7 @@ final class MobileSyncClientTests: XCTestCase {
         await manager.updateScope(SyncScopeConfiguration(syncEntireLibrary: true, spaceLimitBytes: nil))
 
         // Wait deterministically for debounced auto-sync to complete
-        let autoSyncCompleted = await waitUntil(timeout: 5.0, pollInterval: 0.02) {
+        let autoSyncCompleted = await eventually {
             let fetched = try? await db.fetchTrack(id: track.id)
             return fetched != nil && manager.phase == .idle
         }

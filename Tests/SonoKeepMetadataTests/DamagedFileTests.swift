@@ -1,6 +1,7 @@
 import Darwin
 import Foundation
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepCore
 @testable import SonoKeepMetadata
 
@@ -241,7 +242,7 @@ final class DamagedFileTests: XCTestCase {
                 XCTAssertLessThan(Self.memoryInUse() - memoryBefore, 400, "\(label) left the memory full")
             }
         }
-        XCTAssertLessThan(slowest.seconds, 10, "\(slowest.label) took too long")
+        XCTAssertLessThan(slowest.seconds, timeLimit(10), "\(slowest.label) took too long")
         print("Damaged files: slowest \(slowest.label), \(slowest.seconds) s")
     }
 }

@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepCore
 @testable import SonoKeepIntegrations
 @testable import SonoKeepUI
@@ -197,7 +198,7 @@ final class Wave2WorkspaceTests: XCTestCase {
 
         // Verify Undo reverts it
         um.undo()
-        try await Task.sleep(for: .milliseconds(80))
+        await eventually { state.tracksByID[tracks[0].id]?.isSkippedInAutomation != true }
         XCTAssertFalse(state.tracksByID[tracks[0].id]?.isSkippedInAutomation == true)
     }
 
@@ -347,7 +348,7 @@ final class Wave2WorkspaceTests: XCTestCase {
         secondary.selectedTrackIDs = [tracks[4].id]
         secondary.performCommand(.rate3Half, triggeredGlobally: false)
         secondary.performCommand(.toggleSkipInAutomation, triggeredGlobally: false)
-        try await Task.sleep(for: .milliseconds(80))
+        await eventually { state.tracksByID[tracks[4].id].map { $0.rating == 70 && $0.isSkippedInAutomation } ?? false }
         XCTAssertEqual(state.tracksByID[tracks[4].id]?.rating, 70, "Secondary window shortcut must rate secondary selection")
         XCTAssertEqual(state.tracksByID[tracks[4].id]?.isSkippedInAutomation, true)
         XCTAssertEqual(state.tracksByID[tracks[0].id]?.rating, 100, "Primary window selection must remain untouched")

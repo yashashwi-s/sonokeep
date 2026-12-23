@@ -20,8 +20,8 @@ public final class PlaybackProgressState: ObservableObject {
     private let spectralCache = SpectralWaveformCache()
     private var analysisTask: Task<Void, Never>?
 
-    /// Configurable debounce before spawning a disk decoder on track change (120 ms in production).
-    var decodeDebounce: Duration = .milliseconds(120)
+    /// Runs before a song is decoded, so skipping through songs reads none of them. Tests replace it.
+    var waitBeforeDecoding: @Sendable () async throws -> Void = { try await Task.sleep(for: .milliseconds(120)) }
 
     public init() {}
 
@@ -74,7 +74,7 @@ public final class PlaybackProgressState: ObservableObject {
 
         let revision = spectralRevision
         let cache = spectralCache
-        let debounce = decodeDebounce
+        let waitBeforeDecoding = waitBeforeDecoding
         let hasInlineLegacyPeaks = !track.waveformPeaks.isEmpty
 
         analysisTask = Task(priority: .utility) { [weak self] in
@@ -98,9 +98,7 @@ public final class PlaybackProgressState: ObservableObject {
             guard track.filePath.hasPrefix("/") else { return }
 
             do {
-                if debounce > .zero {
-                    try await Task.sleep(for: debounce)
-                }
+                try await waitBeforeDecoding()
                 guard !Task.isCancelled else { return }
 
                 let unified = try await WaveformAnalyzer().analyzeUnified(

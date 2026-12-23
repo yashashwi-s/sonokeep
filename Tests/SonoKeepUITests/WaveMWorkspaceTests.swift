@@ -4,6 +4,7 @@ import PDFKit
 import SwiftUI
 import UniformTypeIdentifiers
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepAudio
 @testable import SonoKeepCore
 @testable import SonoKeepUI
@@ -67,12 +68,12 @@ final class WaveMWorkspaceTests: XCTestCase {
         drawing.stroke = map.positions
         drawing.resize(4)
         drawing.solve(on: page)
-        for _ in 0..<200 where drawing.solving { try await Task.sleep(for: .milliseconds(5)) }
+        await eventually { !drawing.solving }
         XCTAssertTrue(drawing.canCommit)
         drawing.toggle(0)
         drawing.toggle(3)
         drawing.solve(on: page)
-        for _ in 0..<200 where drawing.solving { try await Task.sleep(for: .milliseconds(5)) }
+        await eventually { !drawing.solving }
         let draft = drawing.draft
         XCTAssertEqual(draft.pinnedIndices,[0,3])
         XCTAssertEqual(draft.orderedIDs,items.map(\.id))
@@ -245,9 +246,7 @@ final class WaveMWorkspaceTests: XCTestCase {
         _ = try await state.playbackEngine.applyDrive(.init(mode: .lock, rate: 0.75, targetReferenceHz: 432))
         XCTAssertFalse(state.playbackEngine.effectivePracticeRatios.isUnity)
         workspace.close()
-        for _ in 0..<50 where state.playbackEngine.practiceDrive != .unity {
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        await eventually { state.playbackEngine.practiceDrive == .unity }
         XCTAssertEqual(state.playbackEngine.practiceDrive, .unity)
         XCTAssertTrue(state.playbackEngine.effectivePracticeRatios.isUnity)
     }

@@ -1,5 +1,7 @@
 import XCTest
+import SonoKeepTestSupport
 import Foundation
+import os
 @testable import SonoKeepUI
 @testable import SonoKeepCore
 @testable import SonoKeepAudio
@@ -78,8 +80,11 @@ final class WaveKWorkspaceTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: dir) }
 
         let state = AppState(appDataDirectory: dir, inMemory: true)
-        // Longer than the pauses between the songs, also when a busy machine stretches them.
-        state.playbackProgress.decodeDebounce = .milliseconds(400)
+        // The pause before decoding ends when the test says so, not when a clock does.
+        let isSettled = OSAllocatedUnfairLock(initialState: false)
+        state.playbackProgress.waitBeforeDecoding = {
+            while !isSettled.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(5)) }
+        }
 
         var tracks: [Track] = []
         for idx in 0..<4 {
@@ -132,6 +137,8 @@ final class WaveKWorkspaceTests: XCTestCase {
             state.currentTrack = t
             try await Task.sleep(for: .milliseconds(5))
         }
+        XCTAssertEqual(statsBox.snapshot.total, 0, "Songs that are skipped must not be decoded")
+        isSettled.withLock { $0 = true }
         await state.playbackProgress.waitForActiveAnalysisForTesting()
 
         let stats = statsBox.snapshot
@@ -517,10 +524,7 @@ final class WaveKWorkspaceTests: XCTestCase {
         ))
 
         // Wait deterministically for the real first debounce to promote built-in "jazz" -> "custom-genre-<uuid>"
-        let promoDeadline = ContinuousClock.now + .seconds(2)
-        while !liveTx().presetID.hasPrefix("custom-genre-"), ContinuousClock.now < promoDeadline {
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        await eventually { liveTx().presetID.hasPrefix("custom-genre-") }
         let txJazzPromoted = liveTx()
         XCTAssertTrue(txJazzPromoted.presetID.hasPrefix("custom-genre-"), "Real debounce must promote built-in jazz to custom genre preset")
         XCTAssertNotEqual(txJazzPromoted, txJazzInitial)
@@ -577,10 +581,7 @@ final class WaveKWorkspaceTests: XCTestCase {
                 state.commitRoutedEQEdit(preampDb: preamp, graphicGainsDb: gains, parametricBands: [], undoManager: nil)?.id
             }
         ))
-        let secondCommitDeadline = ContinuousClock.now + .seconds(2)
-        while abs(state.activeEQPreset.preampDb - (-2.0)) > 1e-6, ContinuousClock.now < secondCommitDeadline {
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        await eventually { abs(state.activeEQPreset.preampDb - (-2.0)) <= 1e-6 }
         XCTAssertEqual(state.activeEQPreset.preampDb, -2.0, accuracy: 1e-6,
                        "Second drag debounce must have actually committed before external route switch")
 
@@ -648,7 +649,7 @@ final class WaveKWorkspaceTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: dir) }
 
         let state = AppState(appDataDirectory: dir, inMemory: true)
-        state.playbackProgress.decodeDebounce = .zero
+        state.playbackProgress.waitBeforeDecoding = {}
 
         // Make track A long enough (2.5 s) that decoder A is genuinely in flight when nil + track B arrive
         let wavA = dir.appendingPathComponent("track_A.wav")

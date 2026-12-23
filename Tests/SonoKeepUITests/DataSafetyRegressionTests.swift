@@ -1,4 +1,6 @@
+import Combine
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepCore
 @testable import SonoKeepMetadata
 @testable import SonoKeepUI
@@ -486,26 +488,29 @@ final class DataSafetyRegressionTests: XCTestCase {
     }
 
     func testRatingASongDuringADynamicRangeScanKeepsTheRating() async throws {
-        for index in 1...4 { try writeSong("\(index).wav", title: "Song \(index)", seconds: 12, bursts: true) }
+        for index in 1...8 { try writeSong("\(index).wav", title: "Song \(index)", seconds: 12, bursts: true) }
         await state.scanSource(source)
         await state.reloadTracksFromDatabase()
         let first = try XCTUnwrap(state.allTracks.first)
 
+        // Rate the first song as soon as it is measured. The scan saves nothing before all eight are.
+        var rating: Task<Bool, Error>?
+        let progress = state.$masteringAtlasMeasureProgress.sink { [state = state!] value in
+            guard rating == nil, let value, value.completed >= 1 else { return }
+            rating = Task { @MainActor in
+                await state.setTrackRating(trackID: first.id, rating: 80)
+                try await state.database.recordPlay(trackID: first.id)
+                return state.isMeasuringMasteringAtlas
+            }
+        }
+        defer { progress.cancel() }
         state.measureMissingMasteringAtlasTracks()
-        let deadline = Date().addingTimeInterval(60)
-        while (state.masteringAtlasMeasureProgress?.completed ?? 0) < 1, state.isMeasuringMasteringAtlas, Date() < deadline {
-            try await Task.sleep(nanoseconds: 2_000_000)
-        }
-        // The first song is measured but not saved yet.
-        XCTAssertTrue(state.isMeasuringMasteringAtlas)
-        await state.setTrackRating(trackID: first.id, rating: 80)
-        try await state.database.recordPlay(trackID: first.id)
-        while state.isMeasuringMasteringAtlas, Date() < deadline {
-            try await Task.sleep(nanoseconds: 10_000_000)
-        }
+        await eventually(within: 60) { [self] in !state.isMeasuringMasteringAtlas }
+        let wasStillMeasuring = try await XCTUnwrap(rating).value
+        XCTAssertTrue(wasStillMeasuring)
 
         let rows = try await state.database.fetchAllTracks()
-        XCTAssertEqual(rows.compactMap(\.dynamicRangeDR).count, 4)
+        XCTAssertEqual(rows.compactMap(\.dynamicRangeDR).count, 8)
         let row = try XCTUnwrap(rows.first { $0.id == first.id })
         XCTAssertEqual(row.rating, 80)
         XCTAssertEqual(row.playCount, 1)
@@ -597,7 +602,7 @@ final class DataSafetyRegressionTests: XCTestCase {
         try writeSong("2.wav", title: "Two", seconds: 0.2)
         await state.handleFileWatchEvent(.volumeMounted(volumeUUID: "MUSIC", mountPath: tempDir.path))
 
-        await TestFixtures.waitUntil { [self] in
+        await eventually { [self] in
             state.allTracks.filter { !$0.isOffline }.map(\.title) == ["Two"]
         }
         XCTAssertEqual(state.allTracks.filter { !$0.isOffline }.map(\.title), ["Two"])
@@ -723,7 +728,7 @@ final class DataSafetyRegressionTests: XCTestCase {
     }
 
     private func waitForTitle(_ title: String, of id: UUID) async {
-        await TestFixtures.waitUntil { [self] in state.tracksByID[id]?.title == title }
+        await eventually { [self] in state.tracksByID[id]?.title == title }
     }
 
     private func enterLargeLibraryMode() async throws {

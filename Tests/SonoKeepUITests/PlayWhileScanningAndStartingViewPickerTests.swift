@@ -449,8 +449,7 @@ final class PlayWhileScanningAndStartingViewPickerTests: XCTestCase {
         XCTAssertFalse(session1.presentStartingViewPickerIfNeeded())
         XCTAssertNil(session1.activeSheet)
 
-        // Allow async preference save to flush to SQLite before closing
-        try await Task.sleep(nanoseconds: 150_000_000)
+        await session1.waitForPendingSavesForTesting()
         session1.database.closeSynchronously()
 
         // Relaunch on same DB: must never ask twice!

@@ -1,4 +1,5 @@
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepCore
 
 final class Scale200kBenchmarkTests: XCTestCase {
@@ -405,7 +406,7 @@ final class Scale200kBenchmarkTests: XCTestCase {
 
             XCTAssertLessThan(
                 elapsedMs,
-                60.0,
+                timeLimit(60),
                 "Expected FTS5 scoped search '\(testCase.label)' across 200k tracks in < 60 ms, took \(String(format: "%.2f", elapsedMs)) ms"
             )
         }
@@ -413,7 +414,7 @@ final class Scale200kBenchmarkTests: XCTestCase {
         let sortedLatencies = latenciesMs.sorted()
         let p50Ms = sortedLatencies[sortedLatencies.count / 2]
         let maxSearchMs = sortedLatencies.last ?? 0.0
-        XCTAssertLessThan(p50Ms, 60.0, "Expected FTS5 scoped search p50 < 60 ms across 200k tracks, got \(String(format: "%.2f", p50Ms)) ms")
+        XCTAssertLessThan(p50Ms, timeLimit(60), "Expected FTS5 scoped search p50 < 60 ms across 200k tracks, got \(String(format: "%.2f", p50Ms)) ms")
 
         // 3. Measure fetchLibraryStats() across 200,000 tracks
         let statsStart = CFAbsoluteTimeGetCurrent()
@@ -428,7 +429,7 @@ final class Scale200kBenchmarkTests: XCTestCase {
         XCTAssertGreaterThan(stats.losslessTrackCount, 90_000)
         XCTAssertLessThan(
             statsElapsedMs,
-            150.0,
+            timeLimit(150),
             "Expected fetchLibraryStats() across 200k tracks in < 150 ms, took \(String(format: "%.2f", statsElapsedMs)) ms"
         )
 

@@ -359,17 +359,14 @@ final class MobileWaveNTests: XCTestCase {
         defer { playback.stopPlayback() }
         await store.playSongs(songs, via: playback)
         playback.pausePlayback()
-        func waitForQueue(_ count: Int) async throws {
-            for _ in 0..<150 where playback.queue.count < count { try await Task.sleep(for: .milliseconds(100)) }
-        }
-        try await waitForQueue(13)
+        await eventually(within: 15) { playback.queue.count >= 13 }
         XCTAssertEqual(playback.queue.count, 13, "Twelve songs ahead are enough for now")
         // Even without any room in the cache, files still needed by the queue stay.
         store.enforceOfflineCacheBudget(maxBytesOverride: 1)
         XCTAssertTrue(playback.queue.dropFirst(playback.currentQueueIndex).allSatisfy { FileManager.default.fileExists(atPath: $0.filePath) })
         await playback.playQueueIndex(10)
         playback.pausePlayback()
-        try await waitForQueue(20)
+        await eventually(within: 15) { playback.queue.count >= 20 }
         XCTAssertEqual(playback.queue.count, 20)
     }
 

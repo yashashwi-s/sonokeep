@@ -1,4 +1,5 @@
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepCore
 @testable import SonoKeepMetadata
 
@@ -526,34 +527,35 @@ final class MediaToolsAndWatcherTests: XCTestCase {
         // 1. Add a new audio file
         let addedURL = watchDir.appendingPathComponent("live_new.wav")
         try TestAudioFixtures.writeSineWAV(to: addedURL, durationSeconds: 0.2)
-        try await Task.sleep(nanoseconds: 450_000_000)
+        let sawAdd = await eventually {
+            collector.snapshot().contains { ev in
+                if case .added(let u, let sid) = ev { return u.lastPathComponent == "live_new.wav" && sid == source.id }
+                return false
+            }
+        }
 
         // 2. Rename the file
         let renamedURL = watchDir.appendingPathComponent("live_renamed.wav")
         try FileManager.default.moveItem(at: addedURL, to: renamedURL)
-        try await Task.sleep(nanoseconds: 450_000_000)
+        let sawRename = await eventually {
+            collector.snapshot().contains { ev in
+                if case .renamed(let from, let to, let sid) = ev {
+                    return from.lastPathComponent == "live_new.wav" && to.lastPathComponent == "live_renamed.wav" && sid == source.id
+                }
+                return false
+            }
+        }
 
         // 3. Delete the file
         try FileManager.default.removeItem(at: renamedURL)
-        try await Task.sleep(nanoseconds: 450_000_000)
+        let sawRemove = await eventually {
+            collector.snapshot().contains { ev in
+                if case .removed(let u, let sid) = ev { return u.lastPathComponent == "live_renamed.wav" && sid == source.id }
+                return false
+            }
+        }
 
         let snapshot = collector.snapshot()
-
-        let sawAdd = snapshot.contains { ev in
-            if case .added(let u, let sid) = ev { return u.lastPathComponent == "live_new.wav" && sid == source.id }
-            return false
-        }
-        let sawRename = snapshot.contains { ev in
-            if case .renamed(let from, let to, let sid) = ev {
-                return from.lastPathComponent == "live_new.wav" && to.lastPathComponent == "live_renamed.wav" && sid == source.id
-            }
-            return false
-        }
-        let sawRemove = snapshot.contains { ev in
-            if case .removed(let u, let sid) = ev { return u.lastPathComponent == "live_renamed.wav" && sid == source.id }
-            return false
-        }
-
         XCTAssertTrue(sawAdd, "Expected live FSEvents .added for live_new.wav; got: \(snapshot)")
         XCTAssertTrue(sawRename, "Expected live FSEvents .renamed from live_new.wav -> live_renamed.wav; got: \(snapshot)")
         XCTAssertTrue(sawRemove, "Expected live FSEvents .removed for live_renamed.wav; got: \(snapshot)")

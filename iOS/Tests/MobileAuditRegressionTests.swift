@@ -10,33 +10,6 @@ import SonoKeepCore
 import SonoKeepSync
 @testable import SonoKeep
 
-// MARK: - Shared Bounded Polling Helper
-
-extension XCTestCase {
-    /// Polls `condition` on the main actor with a monotonic deadline until it returns `true`
-    /// or `timeout` elapses, avoiding brittle fixed-duration `Task.sleep` timing assertions.
-    @MainActor
-    func waitUntil(
-        timeout: TimeInterval = 2.0,
-        pollInterval: TimeInterval = 0.01,
-        condition: @MainActor () async -> Bool
-    ) async -> Bool {
-        let clock = ContinuousClock()
-        let deadline = clock.now.advanced(by: .seconds(max(0.05, timeout)))
-        let interval = Duration.seconds(max(0.001, pollInterval))
-        while !Task.isCancelled {
-            if await condition() {
-                return true
-            }
-            if clock.now >= deadline {
-                return false
-            }
-            try? await Task.sleep(for: interval)
-        }
-        return false
-    }
-}
-
 // MARK: - Loopback Remote HTTP Stub (For Background Polling Suspend/Resume Tests)
 
 private final class OnceFlag: @unchecked Sendable {
@@ -514,7 +487,7 @@ final class MobileAuditRegressionTests: XCTestCase {
         XCTAssertEqual(counter.acquired - counter.released, 1, "Active decoder stream must hold exactly 1 live lease")
 
         engine.stop()
-        let allReleased = await waitUntil(timeout: 2.0, pollInterval: 0.01) {
+        let allReleased = await eventually {
             counter.acquired == counter.released
         }
         XCTAssertTrue(allReleased, "Stopping engine must release all security-scoped leases (acquired=\(counter.acquired), released=\(counter.released))")
@@ -939,7 +912,7 @@ final class MobileAuditRegressionTests: XCTestCase {
         XCTAssertTrue(router.setEQBypass(true))
         XCTAssertEqual(router.queuedCommandCount, 1)
         router.attach(playbackController: controller, database: db)
-        let bypassedAfterAttach = await waitUntil(timeout: 2.0) {
+        let bypassedAfterAttach = await eventually {
             controller.isEQBypassedForCompare == true
         }
         XCTAssertTrue(bypassedAfterAttach, "Cold setEQBypass(true) must apply upon controller attach")
@@ -958,7 +931,7 @@ final class MobileAuditRegressionTests: XCTestCase {
         router.detachPlaybackController()
         XCTAssertFalse(router.setEQBypass(false))
         router.attach(playbackController: controller, database: db)
-        let unbypassedAfterAttach = await waitUntil(timeout: 2.0) {
+        let unbypassedAfterAttach = await eventually {
             controller.isEQBypassedForCompare == false
         }
         XCTAssertTrue(unbypassedAfterAttach, "Cold setEQBypass(false) must re-enable EQ upon attach")
@@ -1004,7 +977,7 @@ final class MobileAuditRegressionTests: XCTestCase {
         XCTAssertFalse(redactedPlayingSummary.contains("Private Vault"))
 
         controller.togglePlayPause()
-        let isPaused = await waitUntil(timeout: 2.0) { !controller.isPlaying }
+        let isPaused = await eventually { !controller.isPlaying }
         XCTAssertTrue(isPaused)
         let redactedPausedSummary = try XCTUnwrap(router.currentTrackInfoSummary())
         XCTAssertTrue(redactedPausedSummary.contains("SonoKeep"))
@@ -1142,7 +1115,7 @@ final class MobileAuditRegressionTests: XCTestCase {
         client.pairingToken = "audit-loopback-token"
         client.connectAndStartPolling()
 
-        let connected = await waitUntil(timeout: 3.0, pollInterval: 0.02) {
+        let connected = await eventually {
             client.isConnected && server.requestCount >= 1
         }
         XCTAssertTrue(connected, "Remote client should connect and complete initial status poll against loopback server")
@@ -1162,7 +1135,7 @@ final class MobileAuditRegressionTests: XCTestCase {
 
         // Resuming from background restarts polling immediately and fetches fresh state.
         client.resumePollingFromBackground()
-        let resumed = await waitUntil(timeout: 3.0, pollInterval: 0.02) {
+        let resumed = await eventually {
             server.requestCount > countAfterSuspend
         }
         XCTAssertTrue(resumed, "Resuming from background must immediately restart status polling")

@@ -1,5 +1,6 @@
 import SQLite3
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepCore
 
 final class SchemaV6AndMobileCoreTests: XCTestCase {
@@ -436,15 +437,14 @@ final class SchemaV6AndMobileCoreTests: XCTestCase {
                     || res.lyricsMatches.contains(where: { $0.trackID == needleID }),
                 "Expected needle hit for fuzzy query '\(q)'"
             )
-            // Another program can slow one run down, so the fastest of five counts. GitHub's Intel Macs are older and slower.
+            // Another program can slow one run down, so the fastest of five counts.
             var fastest = res.elapsedMilliseconds
             for _ in 0..<4 {
                 fastest = min(fastest, index.search(query: q, limitPerCategory: 20).elapsedMilliseconds)
             }
-            let isCI = ProcessInfo.processInfo.environment["CI"] != nil
             XCTAssertLessThan(
                 fastest,
-                isCI ? 32.0 : 16.0,
+                timeLimit(16),
                 "50,000-track fuzzy search for '\(q)' took \(fastest) ms (target < 16 ms)"
             )
         }

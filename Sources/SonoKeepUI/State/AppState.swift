@@ -9005,6 +9005,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         _ = sem.wait(timeout: .now() + .milliseconds(350))
     }
 
+    /// Waits until every scheduled save of settings, layout and session has been written.
+    func waitForPendingSavesForTesting() async {
+        while let scheduled = sessionStatePersistTask ?? debouncedSavePreferencesTask { await scheduled.value }
+        await studioPersistence?.value
+        await preferencesPersistTask?.value
+        await activeLayoutPersistTask?.value
+    }
+
     /// A visual change must not reconfigure audio or touch credential storage.
     func saveStudioPreferences() {
         if let primary = primaryState {

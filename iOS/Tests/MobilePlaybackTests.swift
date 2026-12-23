@@ -1108,7 +1108,7 @@ final class MobilePlaybackTests: XCTestCase {
 
         // Calling router.togglePlayPause() must pause ONCE (not pause then resume via duplicate notification).
         await router.togglePlayPause()
-        let paused = await waitUntil(timeout: 2.0, pollInterval: 0.01) {
+        let paused = await eventually {
             !controller.isPlaying
         }
         XCTAssertTrue(paused, "Router toggle should pause playback")
@@ -1120,7 +1120,7 @@ final class MobilePlaybackTests: XCTestCase {
         XCTAssertFalse(controller.isPlaying, "Router toggle must not double-execute via notification echo")
 
         await router.togglePlayPause()
-        let resumed = await waitUntil(timeout: 2.0, pollInterval: 0.01) {
+        let resumed = await eventually {
             controller.isPlaying
         }
         XCTAssertTrue(resumed, "Router toggle should resume playback")
@@ -1372,11 +1372,23 @@ final class MobilePlaybackTests: XCTestCase {
         let a = makeTrack(url: u1, title: "A", album: "One", albumArtist: "X", trackNumber: 1, durationSeconds: 1.0)
         let b = makeTrack(url: u2, title: "B", album: "One", albumArtist: "X", trackNumber: 2, durationSeconds: 1.0)
         let engine = MobileAudioEngine(enableAudioSession: false)
-        try await engine.play(track: a, nextTrack: b, startAtSeconds: 0, startPaused: true)
-        // One second of song A is less than the decoder reads ahead, so the decoder is already inside song B.
-        try await Task.sleep(for: .milliseconds(600))
+        try await engine.play(track: a, startAtSeconds: 0, startPaused: true)
+        let context = try XCTUnwrap(engine.renderContext)
+        let isADecoded = await eventually { context.decoderFinishedFlag.load(ordering: .acquiring) }
+        XCTAssertTrue(isADecoded)
+        engine.preloadNextTrack(b)
+        let isBOpen = await eventually { engine.decoderStream?.preloadedNextTrack?.id == b.id }
+        XCTAssertTrue(isBOpen)
+        // One second of song A is less than the decoder reads ahead, so with song B open it goes on into that.
+        engine.seek(to: 0)
+        let isInSongB = await eventually { engine.decoderStream?.currentTrack.id == b.id }
+        XCTAssertTrue(isInSongB)
+        let generation = context.activeGeneration.load(ordering: .acquiring)
         engine.seek(to: 0.25)
-        try await Task.sleep(for: .milliseconds(600))
+        await eventually {
+            guard let context = engine.renderContext else { return false }
+            return context.activeGeneration.load(ordering: .acquiring) != generation && context.ringBuffer.availableToRead >= 4096
+        }
         let ring = try XCTUnwrap(engine.renderContext).ringBuffer
         var l = [Float](repeating: 0, count: 4096)
         var r = l

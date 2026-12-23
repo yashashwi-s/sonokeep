@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepAudio
 @testable import SonoKeepCore
 @testable import SonoKeepUI
@@ -69,7 +70,7 @@ final class InteractionSpeedTests: XCTestCase {
         let sorted = samples.sorted()
         let median = sorted[sorted.count / 2]
         print(String(format: "SPEED %@: median %.0f ms, worst %.0f ms", name, median, sorted.last ?? 0))
-        XCTAssertLessThan(median, limit, name)
+        XCTAssertLessThan(median, timeLimit(limit), name)
     }
 
     func testEqualizerAnswersAtOnce() async throws {

@@ -1,6 +1,7 @@
 import Foundation
 import SQLite3
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepCore
 @testable import SonoKeepMetadata
 @testable import SonoKeepIntegrations
@@ -355,10 +356,7 @@ final class ReadOnlyEditPreservationTests: XCTestCase {
         // Undo via UndoManager
         XCTAssertTrue(undoManager.canUndo)
         undoManager.undo()
-        for _ in 0..<50 {
-            if state.tracksByID[scanned.id]?.title == "Original Title" { break }
-            try await Task.sleep(nanoseconds: 20_000_000)
-        }
+        await eventually { state.tracksByID[scanned.id]?.title == "Original Title" }
 
         let afterUndo = try await fetchTrackOrFail(state.database, id: scanned.id)
         XCTAssertEqual(afterUndo.title, "Original Title")
@@ -367,10 +365,7 @@ final class ReadOnlyEditPreservationTests: XCTestCase {
         // Redo via UndoManager -> restores edited title AND userEditedFields so rescan preserves it again
         XCTAssertTrue(undoManager.canRedo)
         undoManager.redo()
-        for _ in 0..<50 {
-            if state.tracksByID[scanned.id]?.title == "Edited In Read-Only" { break }
-            try await Task.sleep(nanoseconds: 20_000_000)
-        }
+        await eventually { state.tracksByID[scanned.id]?.title == "Edited In Read-Only" }
         let afterRedo = try await fetchTrackOrFail(state.database, id: scanned.id)
         XCTAssertEqual(afterRedo.title, "Edited In Read-Only")
         XCTAssertTrue(afterRedo.userEditedFields.contains(TrackMetadataField.title.rawValue), "Redo must restore title in userEditedFields")

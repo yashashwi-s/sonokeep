@@ -1,4 +1,5 @@
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepCore
 @testable import SonoKeepUI
 
@@ -44,11 +45,8 @@ final class VirtualizedAppStateTests: XCTestCase {
         try await state.database.upsertTracks(tracks)
         await state.reloadTracksFromDatabase()
 
-        // Wait briefly for the async virtualized window refresh to populate page 0 + count
-        for _ in 0..<40 {
-            if state.virtualizedRowCount == 600 { break }
-            try? await Task.sleep(nanoseconds: 25_000_000)
-        }
+        // Wait for the async virtualized window refresh to populate page 0 + count
+        await eventually { state.virtualizedRowCount == 600 }
 
         XCTAssertTrue(state.isVirtualizedLibraryMode)
         XCTAssertTrue(state.allTracks.isEmpty, "Virtualized mode must NOT hydrate allTracks into RAM")
@@ -75,10 +73,7 @@ final class VirtualizedAppStateTests: XCTestCase {
 
         // Virtualized search updates virtualizedRowCount without hydrating allTracks
         state.searchQuery = "Jazz"
-        for _ in 0..<40 {
-            if state.virtualizedRowCount == 300 { break }
-            try? await Task.sleep(nanoseconds: 25_000_000)
-        }
+        await eventually { state.virtualizedRowCount == 300 }
         XCTAssertEqual(state.virtualizedRowCount, 300)
         XCTAssertTrue(state.allTracks.isEmpty)
 

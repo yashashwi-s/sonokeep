@@ -1,4 +1,5 @@
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepAudio
 @testable import SonoKeepCore
 @testable import SonoKeepUI
@@ -43,14 +44,10 @@ final class EndOfTrackTests: XCTestCase {
         }
         try await state.database.upsertTracks(songs)
         await state.playTrack(songs[0], inContext: songs)
-        await wait { self.state.playbackEngine.status == .playing }
+        await eventually { self.state.playbackEngine.status == .playing }
         XCTAssertEqual(state.playbackEngine.status, .playing)
         XCTAssertEqual(state.playbackEngine.currentTrack?.id, songs[0].id)
         return songs
-    }
-
-    private func wait(_ seconds: Double = 8, until condition: @escaping @MainActor () -> Bool) async {
-        await TestFixtures.waitUntil(timeoutSeconds: seconds, condition: condition)
     }
 
     private func pause(_ seconds: Double) async {
@@ -59,7 +56,7 @@ final class EndOfTrackTests: XCTestCase {
 
     func testTheNextSongFollows() async throws {
         let songs = try await play(seconds: [1, 20])
-        await wait { self.state.currentTrack?.id == songs[1].id && self.state.playbackEngine.status == .playing }
+        await eventually { self.state.currentTrack?.id == songs[1].id && self.state.playbackEngine.status == .playing }
         XCTAssertEqual(state.currentTrack?.id, songs[1].id)
         XCTAssertEqual(state.queueManager.currentTrackID, songs[1].id)
         XCTAssertEqual(state.playbackEngine.status, .playing)
@@ -68,7 +65,7 @@ final class EndOfTrackTests: XCTestCase {
     func testSleepAtTheEndOfTheTrackStopsTheMusic() async throws {
         let songs = try await play(seconds: [2, 20])
         state.playbackEngine.setSleepTimerEndOfTrack()
-        await wait { self.state.playbackEngine.status == .stopped }
+        await eventually { self.state.playbackEngine.status == .stopped }
         await pause(1)
         XCTAssertEqual(state.playbackEngine.status, .stopped, "Nothing may start after the sleep timer has stopped the music")
         XCTAssertEqual(state.currentTrack?.id, songs[0].id)
@@ -78,7 +75,7 @@ final class EndOfTrackTests: XCTestCase {
     func testSleepAtTheEndOfTheAlbumStopsTheMusic() async throws {
         let songs = try await play(seconds: [2, 20])
         state.playbackEngine.setSleepTimerEndOfAlbum()
-        await wait { self.state.playbackEngine.status == .stopped }
+        await eventually { self.state.playbackEngine.status == .stopped }
         await pause(1)
         XCTAssertEqual(state.playbackEngine.status, .stopped)
         XCTAssertEqual(state.currentTrack?.id, songs[0].id)
@@ -87,10 +84,10 @@ final class EndOfTrackTests: XCTestCase {
     /// The next song is buffered about two seconds ahead.
     func testStopAfterThisSongWorksInItsLastSecond() async throws {
         let songs = try await play(seconds: [3, 20])
-        await wait { self.state.playbackEngine.liveCurrentTimeSeconds > 2 }
+        await eventually { self.state.playbackEngine.liveCurrentTimeSeconds > 2 }
         state.stopAfterCurrent = true
         var played: Set<UUID> = []
-        await wait {
+        await eventually {
             if let id = self.state.playbackEngine.currentTrack?.id { played.insert(id) }
             return self.state.playbackEngine.status == .stopped
         }
@@ -102,9 +99,9 @@ final class EndOfTrackTests: XCTestCase {
 
     func testAQueueChangedInTheLastSecondIsFollowed() async throws {
         let songs = try await play(seconds: [3, 20, 20])
-        await wait { self.state.playbackEngine.liveCurrentTimeSeconds > 2 }
+        await eventually { self.state.playbackEngine.liveCurrentTimeSeconds > 2 }
         state.moveQueueItems(from: IndexSet(integer: 2), to: 1)
-        await wait { self.state.currentTrack?.id != songs[0].id }
+        await eventually { self.state.currentTrack?.id != songs[0].id }
         await pause(0.7)
         XCTAssertEqual(state.currentTrack?.id, songs[2].id)
         XCTAssertEqual(state.playbackEngine.currentTrack?.id, songs[2].id, "The queue and the music must agree")
@@ -137,7 +134,7 @@ final class EndOfTrackTests: XCTestCase {
         // Songs that do not follow on without a gap, such as ones with another sample rate.
         state.playbackEngine.preloadNext(track: nil)
         state.fadeOutAndStop(seconds: 6)
-        await wait { self.state.playbackEngine.status == .stopped }
+        await eventually { self.state.playbackEngine.status == .stopped }
         await pause(0.7)
         XCTAssertEqual(state.playbackEngine.status, .stopped)
         XCTAssertEqual(state.currentTrack?.id, songs[0].id)

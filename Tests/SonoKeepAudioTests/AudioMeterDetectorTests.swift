@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepAudio
 import SonoKeepCore
 
@@ -128,7 +129,7 @@ final class AudioMeterDetectorTests: XCTestCase {
                 initial.fulfill()
             }
         }
-        await fulfillment(of: [initial], timeout: 2)
+        await fulfillment(of: [initial], timeout: timeLimit(10))
         let late = expectation(description: "Late subscriber receives DoP status")
         let b = distributor.addObserver { frame in
             XCTAssertFalse(frame.isAvailable)
@@ -136,7 +137,7 @@ final class AudioMeterDetectorTests: XCTestCase {
             XCTAssertNotNil(frame.unavailableReason)
             late.fulfill()
         }
-        await fulfillment(of: [late], timeout: 2)
+        await fulfillment(of: [late], timeout: timeLimit(10))
         distributor.removeObserver(a)
         distributor.removeObserver(b)
     }
@@ -169,7 +170,7 @@ final class AudioMeterDetectorTests: XCTestCase {
         push([1], to: tap)
         // A legacy polling view cannot steal the impulse from subscribers.
         _ = tap.pollFrame(isPlaying: true)
-        await fulfillment(of: [both], timeout: 2)
+        await fulfillment(of: [both], timeout: timeLimit(10))
         XCTAssertEqual(first, second)
         XCTAssertEqual(first?.leftSamplePeakDB, 0)
         distributor.removeObserver(a)

@@ -28,34 +28,31 @@ final class PerformanceBudgetTests: XCTestCase {
         static let seed: UInt64 = 0x534F_4E4F // "SONO"
         static let trackCount: Int = 50_000
 
-        #if DEBUG
-        /// Debug (`-Onone`) test plans run unoptimized Swift loops on shared CI simulators.
-        /// Scale wall-clock CI ceilings while keeping Release budgets strict.
-        static let budgetScale: Double = 5.0
-        #else
-        static let budgetScale: Double = 1.0
-        #endif
-
         static let coldOpenBudgetMs: Double = 1000.0
-        static let coldOpenFailMs: Double = 1100.0 * budgetScale
+        static let coldOpenFailMs: Double = timeLimit(1_100)
 
         static let warmReloadBudgetMs: Double = 500.0
-        static let warmReloadFailMs: Double = 550.0 * budgetScale
+        static let warmReloadFailMs: Double = timeLimit(550)
 
         static let fuzzySearchP95BudgetMs: Double = 16.0
-        static let fuzzySearchP95FailMs: Double = 17.6 * budgetScale
+        #if DEBUG
+        /// The goal is for the released app. Unoptimised Swift loops take about twice as long.
+        static let fuzzySearchP95FailMs: Double = timeLimit(40)
+        #else
+        static let fuzzySearchP95FailMs: Double = timeLimit(17.6)
+        #endif
 
         static let tapToFirstPCMBudgetMs: Double = 150.0
-        static let tapToFirstPCMFailMs: Double = 165.0 * budgetScale
+        static let tapToFirstPCMFailMs: Double = timeLimit(165)
 
         static let browsingMemoryBudgetMB: Double = 200.0
         static let browsingMemoryFailMB: Double = 220.0
 
         static let deltaSyncBudgetMs: Double = 2000.0
-        static let deltaSyncFailMs: Double = 2200.0 * budgetScale
+        static let deltaSyncFailMs: Double = timeLimit(2_200)
 
         static let targetedQueryBudgetMs: Double = 50.0
-        static let targetedQueryFailMs: Double = 120.0 * budgetScale
+        static let targetedQueryFailMs: Double = timeLimit(120)
     }
 
     private struct SeededCorpus {

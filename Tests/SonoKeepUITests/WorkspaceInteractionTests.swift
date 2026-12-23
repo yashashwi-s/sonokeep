@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepCore
 @testable import SonoKeepUI
 
@@ -43,7 +44,7 @@ final class WorkspaceInteractionTests: XCTestCase {
         }
         try await state.database.upsertTracks(tracks)
         await state.reloadTracksFromDatabase()
-        await TestFixtures.waitUntil { state.virtualizedRowCount == tracks.count }
+        await eventually { state.virtualizedRowCount == tracks.count }
         XCTAssertTrue(state.isVirtualizedLibraryMode)
         XCTAssertEqual(state.virtualizedRowCount, tracks.count)
 
@@ -77,7 +78,7 @@ final class WorkspaceInteractionTests: XCTestCase {
             removalIDs = ids
             XCTAssertTrue(resolved.isEmpty, "Bulk removal should fetch identifiers only")
         }
-        await TestFixtures.waitUntil { board.pasteboardItems?.count == indexes.count && removalIDs != nil }
+        await eventually { board.pasteboardItems?.count == indexes.count && removalIDs != nil }
         XCTAssertEqual(removalIDs, expectedIDs)
         let entries = try XCTUnwrap(board.pasteboardItems)
         XCTAssertEqual(entries.compactMap { $0.string(forType: .sonoKeepTrackID) }, expectedIDs.map(\.uuidString))
@@ -89,7 +90,7 @@ final class WorkspaceInteractionTests: XCTestCase {
         table.selectRowIndexes([1], byExtendingSelection: false)
         var singleTitle: String?
         coordinator.withTableSelection(idsOnly: true) { _, rows in singleTitle = rows.first?.title }
-        await TestFixtures.waitUntil { singleTitle != nil }
+        await eventually { singleTitle != nil }
         XCTAssertFalse(staleActionPerformed)
         XCTAssertEqual(singleTitle, tracks[1].title)
         withExtendedLifetime(scroll) {}

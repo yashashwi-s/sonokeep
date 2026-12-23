@@ -403,8 +403,7 @@ final class MobileLibraryTests: XCTestCase {
             try await db.upsertTrack(makeTrack(title: "Song \(number)", artists: ["A"], album: "B", trackNumber: number))
             NotificationCenter.default.post(name: .sonoKeepMobileLibraryDidChange, object: nil)
         }
-        let deadline = Date().addingTimeInterval(20)
-        while store.tracks.count < 420, Date() < deadline { try await Task.sleep(for: .milliseconds(50)) }
+        await eventually(within: 20) { store.tracks.count >= 420 }
         XCTAssertEqual(store.tracks.count, 420)
     }
 
@@ -622,7 +621,7 @@ final class MobileLibraryTests: XCTestCase {
         let index = FuzzyLibrarySearchIndex(tracks: records)
         let results = index.search(query: "bohemien rapsody")
         XCTAssertEqual(results.songs.first?.title, "Bohemian Rhapsody")
-        XCTAssertLessThan(results.elapsedMilliseconds, 50.0, "Expected fast fuzzy search on 50k tracks (got \(results.elapsedMilliseconds) ms)")
+        XCTAssertLessThan(results.elapsedMilliseconds, timeLimit(50), "Expected fast fuzzy search on 50k tracks (got \(results.elapsedMilliseconds) ms)")
     }
 
     // MARK: - 6. Supporter Store & Zero Functional Feature Gating
@@ -902,7 +901,7 @@ final class MobileLibraryTests: XCTestCase {
         )
 
         // Allow MainActor notification task to settle deterministically.
-        let deltaApplied = await waitUntil(timeout: 2.0, pollInterval: 0.01) {
+        let deltaApplied = await eventually {
             store.tracks.first?.isLoved == true
         }
         XCTAssertTrue(deltaApplied, "Timed out waiting for surgical track metadata delta to apply")

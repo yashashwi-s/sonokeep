@@ -76,7 +76,7 @@ final class NativeCraftAndPortableSetupTests: XCTestCase {
             try? FileManager.default.removeItem(at: dirB)
         }
         let source = AppState(appDataDirectory: dirA, inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
-        try await Task.sleep(for: .milliseconds(150))
+        await source.ensureBootstrapped()
         source.preferences.lastFMAPIKey = "SECRET-API-KEY-DO-NOT-EXPORT"
         source.preferences.listenBrainzToken = "SECRET-LB-TOKEN-DO-NOT-EXPORT"
         source.preferences.discogsPersonalToken = "SECRET-DISCOGS-TOKEN"
@@ -96,7 +96,7 @@ final class NativeCraftAndPortableSetupTests: XCTestCase {
         XCTAssertFalse(exportedText.contains("SECRET-DISCOGS-TOKEN"))
 
         let target = AppState(appDataDirectory: dirB, inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
-        try await Task.sleep(for: .milliseconds(150))
+        await target.ensureBootstrapped()
         let summary = try await target.importPortableSetupData(exportedData)
         XCTAssertGreaterThanOrEqual(summary.layoutsImported, 1)
         XCTAssertTrue(target.smartPlaylists.contains(where: { $0.name == "Late Night Hi-Res" }))

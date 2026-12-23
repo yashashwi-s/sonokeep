@@ -3,6 +3,7 @@ import Foundation
 import Network
 import Security
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepCore
 @testable import SonoKeepSync
 
@@ -680,8 +681,9 @@ final class SyncThroughputBenchmarkTests: XCTestCase {
         let bestRawTCPBaselineMBps = max(rawTCP1.throughputMBps, rawTCP4.throughputMBps)
         var winnerVsRawTLSRatio = winner.throughputMBps / bestTLSBaselineMBps
         // The two speeds above are measured seconds apart, so another program can slow only one of them.
-        // Measure both again right after each other before calling the protocol too slow.
-        for _ in 0..<3 where winnerVsRawTLSRatio < 0.80 {
+        // Measure both again right after each other before calling the protocol too slow. The share itself is the same
+        // on every Mac, so slow machines get more tries and no lower limit.
+        for _ in 0..<(TestMachine.isCI ? 10 : 3) where winnerVsRawTLSRatio < 0.80 {
             let raw = try await Self.measureRawStreamThroughput(
                 label: "Raw TLS 1.2 PSK Baseline (4 streams, again)",
                 payload: payload,
@@ -733,10 +735,10 @@ final class SyncThroughputBenchmarkTests: XCTestCase {
         print("================================================================================")
 
         // Verify all modes transferred at meaningful speed and best protocol mode hits >= 80% of raw TLS 1.2 PSK capacity
-        XCTAssertGreaterThan(rawTCP1.throughputMBps, 100.0)
-        XCTAssertGreaterThan(rawTLS1.throughputMBps, 50.0)
-        XCTAssertGreaterThan(quicResult.throughputMBps, 15.0, "QUIC loopback transfer must complete cleanly at real speed")
-        XCTAssertGreaterThan(pool4Measurement.throughputMBps, 10.0, "End-to-end SyncParallelTCPPool 4-lane download (with disk write + triple SHA-256) must sustain > 10 MB/s even in Debug builds")
+        XCTAssertGreaterThan(rawTCP1.throughputMBps, speedLimit(100))
+        XCTAssertGreaterThan(rawTLS1.throughputMBps, speedLimit(50))
+        XCTAssertGreaterThan(quicResult.throughputMBps, speedLimit(15), "QUIC loopback transfer must complete cleanly at real speed")
+        XCTAssertGreaterThan(pool4Measurement.throughputMBps, speedLimit(10), "End-to-end SyncParallelTCPPool 4-lane download (with disk write + triple SHA-256) must sustain > 10 MB/s even in Debug builds")
         XCTAssertGreaterThanOrEqual(
             winnerVsRawTLSRatio,
             0.80,

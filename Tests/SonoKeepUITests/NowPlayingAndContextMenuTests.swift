@@ -1,4 +1,5 @@
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepCore
 @testable import SonoKeepMetadata
 @testable import SonoKeepUI
@@ -20,18 +21,6 @@ final class NowPlayingAndContextMenuTests: XCTestCase {
         )
         await state.bootstrap()
         return (state, dir)
-    }
-
-    private func waitUntil(
-        timeoutSeconds: Double = 8.0,
-        pollIntervalNanoseconds: UInt64 = 20_000_000,
-        condition: @MainActor () -> Bool
-    ) async {
-        let deadline = Date().addingTimeInterval(timeoutSeconds)
-        while Date() < deadline {
-            if condition() { return }
-            try? await Task.sleep(nanoseconds: pollIntervalNanoseconds)
-        }
     }
 
     // MARK: - 1. Now Playing Snapshot & Exact Return Tests
@@ -269,7 +258,7 @@ final class NowPlayingAndContextMenuTests: XCTestCase {
         }
         try await appState.database.upsertTracks(seeded)
         await appState.reloadTracksFromDatabase()
-        await waitUntil { appState.virtualizedRowCount == 150 }
+        await eventually { appState.virtualizedRowCount == 150 }
 
         XCTAssertTrue(appState.isVirtualizedLibraryMode)
         XCTAssertEqual(appState.virtualizedRowCount, 150)
