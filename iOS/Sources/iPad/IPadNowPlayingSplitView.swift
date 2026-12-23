@@ -1121,7 +1121,7 @@ public struct IPadNowPlayingSplitView<
 
                         if !stackSpec && !spec.isEmpty {
                             Text(spec)
-                                .font(.system(size: 12, weight: .regular, design: .monospaced))
+                                .font(palette.technicalFont(.caption, baseSize: 12))
                                 .monospacedDigit()
                                 .foregroundStyle(palette.secondaryInk)
                                 .multilineTextAlignment(.trailing)
@@ -1132,7 +1132,7 @@ public struct IPadNowPlayingSplitView<
 
                     if stackSpec && !spec.isEmpty {
                         Text(spec)
-                            .font(.system(size: 12, weight: .regular, design: .monospaced))
+                            .font(palette.technicalFont(.caption, baseSize: 12))
                             .monospacedDigit()
                             .foregroundStyle(palette.secondaryInk)
                     }
@@ -1395,8 +1395,8 @@ public struct IPadNowPlayingSplitView<
         let rate = state.telemetry.sampleRateHz > 0 ? state.telemetry.sampleRateHz : (state.currentTrack?.sampleRate ?? 0)
         let resolution = [
             bits > 0 ? "\(bits)-bit" : nil,
-            rate > 0 ? MobileDesignTokens.formatSampleRate(hz: rate) : nil,
-        ].compactMap { $0 }.joined(separator: " / ")
+            rate > 0 ? MobileDesignTokens.formatSampleRate(hz: rate).replacingOccurrences(of: " ", with: "\u{00A0}") : nil,
+        ].compactMap { $0 }.joined(separator: "\u{00A0}/ ")
         let replayGain = state.telemetry.replayGainDB.map { String(format: "%+.1f dB", $0) } ?? String(localized: "Off")
 
         return LazyVGrid(
@@ -1425,7 +1425,7 @@ public struct IPadNowPlayingSplitView<
             Text(value)
                 .font(MobileDesignTokens.telemetryFont)
                 .foregroundStyle(palette.primaryInk)
-                .lineLimit(1)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
         }
         .accessibilityElement(children: .combine)
     }

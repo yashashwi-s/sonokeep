@@ -1498,7 +1498,7 @@ public struct SongsListView: View {
 
                 let subtitle = [track.artistDisplay, track.album]
                     .filter { !$0.isEmpty }
-                    .joined(separator: " · ")
+                    .joined(separator: "\u{00A0}· ")
                 Text(subtitle)
                     .font(palette.captionFont(.footnote, baseSize: 13))
                     .foregroundStyle(.secondary)
