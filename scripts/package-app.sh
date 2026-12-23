@@ -95,36 +95,14 @@ if [ "$CONFIG" = "release" ]; then
     strip -x "$MACOS_DIR/$APP_NAME"
 fi
 
-# Copy SwiftPM resource bundle if generated
+# Copy SwiftPM resource bundle if generated. The app's own one only holds the uncompiled word lists (8 MB)
+# and two files that are copied below.
 BIN_DIR="$(dirname "$BIN_PATH")"
 for bundle in "$BIN_DIR"/SonoKeep_*.bundle; do
-    if [ -d "$bundle" ]; then
+    if [ -d "$bundle" ] && [ "$(basename "$bundle")" != "SonoKeep_SonoKeepApp.bundle" ]; then
         cp -R "$bundle" "$RESOURCES_DIR/"
     fi
 done
-
-# Copy AppIntents Metadata.appintents directory from SwiftPM build products when present
-APPINTENTS_METADATA=""
-if [ -d "$BIN_DIR/Metadata.appintents" ]; then
-    APPINTENTS_METADATA="$BIN_DIR/Metadata.appintents"
-else
-    APPINTENTS_METADATA="$(find "$BIN_DIR" -maxdepth 3 -type d -name "Metadata.appintents" -print -quit 2>/dev/null || true)"
-fi
-if [ -n "$APPINTENTS_METADATA" ] && [ -d "$APPINTENTS_METADATA" ]; then
-    echo "==> Copying AppIntents metadata from $APPINTENTS_METADATA..."
-    rm -rf "$RESOURCES_DIR/Metadata.appintents"
-    cp -R "$APPINTENTS_METADATA" "$RESOURCES_DIR/Metadata.appintents"
-elif [ "$CONFIG" = "release" ] && [ "$ARCHS" = "universal" ]; then
-    # Universal xcbuild release builds always emit Metadata.appintents via appintentsmetadataprocessor
-    FALLBACK_INTENTS="$(find "$ROOT_DIR/.build" -maxdepth 5 -type d -name "Metadata.appintents" -print -quit 2>/dev/null || true)"
-    if [ -n "$FALLBACK_INTENTS" ] && [ -d "$FALLBACK_INTENTS" ]; then
-        echo "==> Copying AppIntents metadata from $FALLBACK_INTENTS..."
-        rm -rf "$RESOURCES_DIR/Metadata.appintents"
-        cp -R "$FALLBACK_INTENTS" "$RESOURCES_DIR/Metadata.appintents"
-    else
-        echo "WARNING: Metadata.appintents was not emitted by SwiftPM (Shortcuts actions may require Xcode app target)." >&2
-    fi
-fi
 
 # Copy AppleScript scripting definition and App Store Privacy Manifest into Contents/Resources
 cp "$ROOT_DIR/Sources/SonoKeepApp/Resources/${APP_NAME}.sdef" "$RESOURCES_DIR/${APP_NAME}.sdef"
@@ -748,6 +726,8 @@ ${AUDIO_DOC_EXTENSIONS}
 </dict>
 </plist>
 PLIST
+
+"$ROOT_DIR/scripts/shortcuts-metadata.sh" "$CONFIG" "$APP_BUNDLE"
 
 echo "==> Ad-hoc code signing $APP_BUNDLE..."
 codesign --force --deep --sign - "$APP_BUNDLE"

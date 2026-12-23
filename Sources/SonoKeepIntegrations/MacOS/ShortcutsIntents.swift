@@ -41,15 +41,19 @@ public struct NowPlayingSnapshot: Codable, Sendable, Equatable, Hashable {
 
     public var formattedSummary: String {
         guard status != .stopped, !title.isEmpty else {
-            return "Nothing is playing in SonoKeep right now."
+            return String(localized: "Nothing is playing in SonoKeep right now.")
         }
-        let prefix = (status == .paused) ? "Paused on" : "Now playing"
+        let isPaused = status == .paused
         if !artist.isEmpty && !album.isEmpty {
-            return "\(prefix) \(title) by \(artist) from \(album)."
+            return isPaused
+                ? String(localized: "Paused on \(title) by \(artist) from \(album).")
+                : String(localized: "Now playing \(title) by \(artist) from \(album).")
         } else if !artist.isEmpty {
-            return "\(prefix) \(title) by \(artist)."
+            return isPaused
+                ? String(localized: "Paused on \(title) by \(artist).")
+                : String(localized: "Now playing \(title) by \(artist).")
         }
-        return "\(prefix) \(title)."
+        return isPaused ? String(localized: "Paused on \(title).") : String(localized: "Now playing \(title).")
     }
 }
 
@@ -132,13 +136,13 @@ public enum AppCommandBridgeError: Error, LocalizedError, Sendable {
     public var errorDescription: String? {
         switch self {
         case .appDelegateUnavailable:
-            return "SonoKeep is not ready to accept automation commands yet."
+            return String(localized: "SonoKeep is still starting. Try again in a moment.")
         case .playlistNotFound(let name):
-            return "Could not find a playlist named \"\(name)\"."
+            return String(localized: "There is no playlist named “\(name)”.")
         case .noCurrentTrack:
-            return "No track is currently playing."
-        case .invalidRating(let value):
-            return "Rating must be between 0 and 5 stars (0 to 100 scale, received \(value))."
+            return String(localized: "Nothing is playing in SonoKeep right now.")
+        case .invalidRating:
+            return String(localized: "Choose a rating from 0 to 5 stars.")
         }
     }
 }
@@ -151,15 +155,22 @@ public final class AppCommandBridge {
 
     public weak var delegate: (any SonoKeepAppCommandDelegate)?
 
+    /// How long a command waits for the library to open. macOS starts SonoKeep in the background for a
+    /// shortcut or a script and hands the command over right away.
+    public var startupPatience: Duration = .seconds(10)
+
     public init(delegate: (any SonoKeepAppCommandDelegate)? = nil) {
         self.delegate = delegate
     }
 
-    private func requireDelegate() throws -> any SonoKeepAppCommandDelegate {
-        guard let delegate else {
-            throw AppCommandBridgeError.appDelegateUnavailable
+    private func requireDelegate() async throws -> any SonoKeepAppCommandDelegate {
+        let clock = ContinuousClock()
+        let deadline = clock.now + startupPatience
+        while true {
+            if let delegate { return delegate }
+            guard clock.now < deadline else { throw AppCommandBridgeError.appDelegateUnavailable }
+            try await Task.sleep(for: .milliseconds(50))
         }
-        return delegate
     }
 
     public func playPause() async throws {
@@ -348,9 +359,11 @@ public struct SearchLibrarySonoKeepIntent: AppIntent {
         let lines = results.map(\.displayLine)
         let dialogText: String
         if lines.isEmpty {
-            dialogText = "I couldn't find any tracks matching \(query)."
+            dialogText = String(localized: "No tracks match “\(query)”.")
+        } else if lines.count == 1 {
+            dialogText = String(localized: "One track matches “\(query)”.")
         } else {
-            dialogText = "Found \(lines.count) track\(lines.count == 1 ? "" : "s") matching \(query)."
+            dialogText = String(localized: "\(lines.count) tracks match “\(query)”.")
         }
         return .result(value: lines, dialog: IntentDialog(stringLiteral: dialogText))
     }
@@ -373,7 +386,7 @@ public struct PlayPlaylistSonoKeepIntent: AppIntent {
     @MainActor
     public func perform() async throws -> some IntentResult & ProvidesDialog {
         try await AppCommandBridge.shared.playPlaylist(named: playlistName)
-        return .result(dialog: IntentDialog(stringLiteral: "Playing your \(playlistName) playlist."))
+        return .result(dialog: IntentDialog(stringLiteral: String(localized: "Playing the playlist “\(playlistName)”.")))
     }
 }
 
@@ -398,7 +411,13 @@ public struct RateCurrentTrackSonoKeepIntent: AppIntent {
         }
         let rating100 = stars * 20
         try await AppCommandBridge.shared.rateTrack(id: nil, rating: rating100)
-        return .result(dialog: IntentDialog(stringLiteral: "Rated the current track \(stars) star\(stars == 1 ? "" : "s")."))
+        let answer: String
+        switch stars {
+        case 0: answer = String(localized: "Removed the rating.")
+        case 1: answer = String(localized: "Rated with one star.")
+        default: answer = String(localized: "Rated with \(stars) stars.")
+        }
+        return .result(dialog: IntentDialog(stringLiteral: answer))
     }
 }
 
@@ -412,7 +431,7 @@ public struct StartRadioSonoKeepIntent: AppIntent {
     @MainActor
     public func perform() async throws -> some IntentResult & ProvidesDialog {
         try await AppCommandBridge.shared.startRadio()
-        return .result(dialog: IntentDialog(stringLiteral: "Started SonoKeep Radio."))
+        return .result(dialog: IntentDialog(stringLiteral: String(localized: "Started Radio.")))
     }
 }
 
@@ -426,7 +445,7 @@ public struct OpenInboxSonoKeepIntent: AppIntent {
     @MainActor
     public func perform() async throws -> some IntentResult & ProvidesDialog {
         try await AppCommandBridge.shared.openInbox()
-        return .result(dialog: IntentDialog(stringLiteral: "Opened SonoKeep Inbox."))
+        return .result(dialog: IntentDialog(stringLiteral: String(localized: "Opened the Inbox.")))
     }
 }
 
@@ -440,7 +459,7 @@ public struct ShowYearInReviewSonoKeepIntent: AppIntent {
     @MainActor
     public func perform() async throws -> some IntentResult & ProvidesDialog {
         try await AppCommandBridge.shared.showYearInReview()
-        return .result(dialog: IntentDialog(stringLiteral: "Opened Year in Review in SonoKeep."))
+        return .result(dialog: IntentDialog(stringLiteral: String(localized: "Opened Year in Review.")))
     }
 }
 

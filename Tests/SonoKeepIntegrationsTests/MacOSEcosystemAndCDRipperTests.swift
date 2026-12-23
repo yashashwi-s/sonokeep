@@ -129,6 +129,61 @@ final class MacOSEcosystemAndCDRipperTests: XCTestCase {
         XCTAssertTrue(snap.formattedSummary.contains("So What"))
     }
 
+    @MainActor
+    func testACommandWaitsForTheLibraryToOpen() async throws {
+        // macOS starts the app in the background for a shortcut and hands the command over right away.
+        let bridge = AppCommandBridge()
+        let delegate = MockAppCommandDelegate()
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(200))
+            bridge.delegate = delegate
+        }
+        try await bridge.nextTrack()
+        XCTAssertEqual(delegate.nextTrackCount, 1)
+
+        let closed = AppCommandBridge()
+        closed.startupPatience = .milliseconds(100)
+        do {
+            try await closed.playPause()
+            XCTFail("Without the app there is nothing to control")
+        } catch {
+            XCTAssertEqual(error.localizedDescription, "SonoKeep is still starting. Try again in a moment.")
+        }
+    }
+
+    @MainActor
+    func testEveryShortcutPhraseIsTranslated() throws {
+        // Siri looks up the first phrase of each action in AppShortcuts.xcstrings, with the app's name as a placeholder.
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let places = [
+            ("Sources/SonoKeepIntegrations/MacOS/ShortcutsIntents.swift", "Sources/SonoKeepApp/Resources/AppShortcuts.xcstrings"),
+            ("iOS/Sources/Intents/SonoKeepShortcutsProvider.swift", "iOS/Sources/Resources/AppShortcuts.xcstrings")
+        ]
+        for (source, catalog) in places {
+            let code = try String(contentsOf: root.appendingPathComponent(source), encoding: .utf8)
+            let data = try Data(contentsOf: root.appendingPathComponent(catalog))
+            let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            let strings = try XCTUnwrap(json["strings"] as? [String: [String: Any]])
+            let groups = code.components(separatedBy: "phrases: [").dropFirst().map { $0.components(separatedBy: "],")[0] }
+            XCTAssertEqual(groups.count, 10, source)
+            XCTAssertEqual(strings.count, groups.count, catalog)
+            for group in groups {
+                let phrases = group.split(separator: "\n").compactMap { line -> String? in
+                    let text = line.trimmingCharacters(in: CharacterSet(charactersIn: " ,"))
+                    guard text.hasPrefix("\""), text.hasSuffix("\"") else { return nil }
+                    return String(text.dropFirst().dropLast())
+                        .replacingOccurrences(of: "\\(.applicationName)", with: "${applicationName}")
+                        .replacing(#/\\\(\\\.\$(\w+)\)/#) { "${\($0.1)}" }
+                }
+                let first = try XCTUnwrap(phrases.first)
+                let entry = try XCTUnwrap(strings[first], "\(catalog) has no entry for \(first)")
+                let languages = try XCTUnwrap(entry["localizations"] as? [String: [String: [String: Any]]])
+                XCTAssertEqual(Set(languages.keys), ["en", "de", "es", "fr", "ja", "ko", "zh-Hans"], first)
+                XCTAssertEqual(languages["en"]?["stringSet"]?["values"] as? [String], phrases)
+            }
+        }
+    }
+
     // MARK: - SpotlightIndexer Tests
 
     func testSpotlightIndexerAttributesActivityParsingAndBatching() async throws {
@@ -579,6 +634,13 @@ final class MacOSEcosystemAndCDRipperTests: XCTestCase {
         let prod = UInt64(sample32) &* 3001
         XCTAssertEqual(withMiddle.v1CRC, UInt32(truncatingIfNeeded: prod))
         XCTAssertEqual(withMiddle.v2CRC, UInt32(truncatingIfNeeded: prod & 0xFFFF_FFFF) &+ UInt32(truncatingIfNeeded: prod >> 32))
+
+        // The first track counts from its 2,940th sample on, as in the reference program (accuraterip-checksum.c).
+        var firstCounted = [Int16](repeating: 0, count: totalFrames * 2)
+        firstCounted[2938 * 2] = 7
+        XCTAssertEqual(CDRipperService.computeAccurateRipChecksums(pcmSamples: firstCounted, isFirstTrack: true, isLastTrack: false).v1CRC, 0)
+        firstCounted[2939 * 2] = 1
+        XCTAssertEqual(CDRipperService.computeAccurateRipChecksums(pcmSamples: firstCounted, isFirstTrack: true, isLastTrack: false).v1CRC, 2940)
 
         // 3. AccurateRip binary dBAR-*.bin encoding, HTTP query, parsing & verification
         let toc = CDTableOfContents(

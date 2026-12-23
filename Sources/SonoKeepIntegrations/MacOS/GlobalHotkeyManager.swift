@@ -261,7 +261,7 @@ public final class GlobalHotkeyManager {
     public static let userDefaultsKey = "sonokeep.customHotkeys"
     public static let legacyUserDefaultsKey = "MusicBee.CustomHotkeys"
 
-    /// Four-char signature `'MBHK'` identifying MusicBee global hotkeys.
+    /// Four-char signature `'MBHK'` of SonoKeep's global hotkeys.
     private static let hotkeySignature: OSType = 0x4D42_484B
 
     public var isEnabled: Bool = true {
@@ -447,7 +447,7 @@ public final class GlobalHotkeyManager {
         let hotKeyID = EventHotKeyID(signature: Self.hotkeySignature, id: numericID)
         var newRef: EventHotKeyRef?
         let status = RegisterEventHotKey(
-            combo.keyCode,
+            KeyboardLayoutKeys.current.pressedKey(forShortcutCode: combo.keyCode),
             hkModifiers.carbonFlags,
             hotKeyID,
             GetApplicationEventTarget(),
@@ -460,7 +460,8 @@ public final class GlobalHotkeyManager {
             if let prev = previousCombo {
                 var restoreRef: EventHotKeyRef?
                 let prevMods = HotkeyModifiers(rawValue: prev.modifierBits)
-                if RegisterEventHotKey(prev.keyCode, prevMods.carbonFlags, hotKeyID, GetApplicationEventTarget(), 0, &restoreRef) == noErr,
+                let prevKey = KeyboardLayoutKeys.current.pressedKey(forShortcutCode: prev.keyCode)
+                if RegisterEventHotKey(prevKey, prevMods.carbonFlags, hotKeyID, GetApplicationEventTarget(), 0, &restoreRef) == noErr,
                    let restored = restoreRef {
                     commandHotKeyRefs[commandID] = restored
                     activeCommandBindings[commandID] = prev
@@ -512,6 +513,13 @@ public final class GlobalHotkeyManager {
             }
         }
         return failed
+    }
+
+    /// Moves the shortcuts to the keys that carry their characters on the keyboard now in use.
+    public func keyboardDidChange() {
+        guard isEnabled, !configuredCommandBindings.isEmpty else { return }
+        unregisterAllCommandCarbonHotkeys()
+        reapplyActiveCommandBindings()
     }
 
     private func reapplyActiveCommandBindings() {

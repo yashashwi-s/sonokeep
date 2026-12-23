@@ -96,11 +96,8 @@ for nested_bundle in "$APP_BUNDLE"/Contents/Resources/*.bundle; do
     nested_plist="$nested_bundle/Contents/Info.plist"
     if [ -f "$nested_plist" ]; then
         # Every bundle needs an identifier of its own, or App Store Connect refuses the upload.
-        nested_id="audio.sonokeep.mac.resources"
         nested_name="$(basename "$nested_bundle" .bundle)"
-        if [ "$nested_name" != "SonoKeep_SonoKeepApp" ]; then
-            nested_id="$nested_id.$(printf '%s' "${nested_name#SonoKeep_SonoKeep}" | tr 'A-Z_' 'a-z-')"
-        fi
+        nested_id="audio.sonokeep.mac.resources.$(printf '%s' "${nested_name#SonoKeep_SonoKeep}" | tr 'A-Z_' 'a-z-')"
         /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $nested_id" "$nested_plist"
     fi
     codesign --force --timestamp --sign "$APP_SIGN_IDENTITY" "$nested_bundle"

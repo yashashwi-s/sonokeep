@@ -312,7 +312,7 @@ public enum SonoKeepCommandID: String, Codable, CaseIterable, Sendable, Hashable
         case .switchRightPanelNextTab: return "chevron.right.square"
         case .switchRightPanelPreviousTab: return "chevron.left.square"
         case .switchLayout1, .switchLayout2, .switchLayout3, .switchLayout4: return "rectangle.3.group"
-        case .toggleTheaterMode: return "sparkles.tv"
+        case .toggleTheaterMode: return "tv"
         case .toggleMiniPlayer: return "pip"
         case .toggleMiniPlayerPin: return "pin"
         case .toggleFocusNowPlaying: return "waveform"

@@ -382,7 +382,8 @@ public final class SonoKeepScriptPlaylist: NSObject {
     }
 
     public override var objectSpecifier: NSScriptObjectSpecifier? {
-        guard let appDescription = NSApplication.shared.classDescription as? NSScriptClassDescription else {
+        guard let appDescription = (NSApplication.shared.classDescription as? NSScriptClassDescription)
+            ?? NSScriptClassDescription(for: NSApplication.self) else {
             return nil
         }
         return NSUniqueIDSpecifier(
