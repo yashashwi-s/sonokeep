@@ -218,14 +218,10 @@ public final class OpenSubsonicClient: @unchecked Sendable {
         if !base.path.hasSuffix("/rest") && !base.path.hasSuffix("/rest/") {
             base = base.appendingPathComponent("rest")
         }
-        let endpointURL = base.appendingPathComponent(endpoint)
-        guard var components = URLComponents(url: endpointURL, resolvingAgainstBaseURL: false) else {
-            return nil
-        }
-        var items = OpenSubsonicAuth.makeQueryItems(username: username, password: password)
-        items.append(contentsOf: extraQuery)
-        components.queryItems = items
-        return components.url
+        return HTTPUtilities.url(
+            base.appendingPathComponent(endpoint),
+            query: OpenSubsonicAuth.makeQueryItems(username: username, password: password) + extraQuery
+        )
     }
 
     private func requestJSON(endpoint: String, extraQuery: [URLQueryItem] = []) async throws -> [String: Any] {

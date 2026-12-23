@@ -305,12 +305,7 @@ public actor DiscogsClient {
         }
         guard items.count > 2 else { return [] }
 
-        var components = URLComponents(
-            url: baseURL.appendingPathComponent("database/search"),
-            resolvingAgainstBaseURL: false
-        )!
-        components.queryItems = items
-        guard let url = components.url else {
+        guard let url = HTTPUtilities.url(baseURL.appendingPathComponent("database/search"), query: items) else {
             throw SonoKeepError.invalidQuery("Unable to build Discogs search URL")
         }
 
@@ -376,13 +371,18 @@ public actor DiscogsClient {
 
         var tracks: [DiscogsTrackItem] = []
         var sequentialTrack = 0
+        var tracksOnDisc: [Int: Int] = [:]
         for entry in decoded.tracklist ?? [] {
             // Discogs marks section headers with type_ == "heading"
             if let type = entry.type, type.lowercased() == "heading" {
                 continue
             }
             sequentialTrack += 1
-            let parsedPos = Self.parseTrackPosition(entry.position, fallbackTrack: sequentialTrack)
+            var parsedPos = Self.parseTrackPosition(entry.position, fallbackTrack: sequentialTrack)
+            let place = tracksOnDisc[parsedPos.disc ?? 1, default: 0] + 1
+            tracksOnDisc[parsedPos.disc ?? 1] = place
+            // A record begins again at 1 on its second side. As a tag, that would be two songs with one number.
+            if entry.position.first?.isLetter == true, !entry.position.uppercased().hasPrefix("CD") { parsedPos.track = place }
             let trackArtists = (entry.artists ?? []).map { Self.cleanArtistName($0.name) }.filter { !$0.isEmpty }
             tracks.append(DiscogsTrackItem(
                 position: entry.position,
@@ -399,7 +399,8 @@ public actor DiscogsClient {
             title: decoded.title,
             artists: artists,
             year: decoded.year.flatMap { $0 > 0 ? $0 : nil },
-            releaseDate: decoded.released,
+            // Discogs writes a day or month it doesn't know as "00"
+            releaseDate: decoded.released.map { $0.replacing(#/(-00)+$/#, with: "") },
             country: decoded.country,
             genres: decoded.genres ?? [],
             styles: decoded.styles ?? [],
@@ -481,16 +482,15 @@ public actor DiscogsClient {
             return (disc, track)
         }
 
-        // Vinyl side format: "A1", "B2", "C3"
-        if let regex = try? NSRegularExpression(pattern: #"^([A-Z])(\d+)$"#),
+        // Vinyl side format: "A1", "B2", or "D" for the only song on a side
+        if let regex = try? NSRegularExpression(pattern: #"^([A-Z])(\d*)$"#),
            let match = regex.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..<trimmed.endIndex, in: trimmed)),
            let sideRange = Range(match.range(at: 1), in: trimmed),
            let numRange = Range(match.range(at: 2), in: trimmed),
-           let sideScalar = trimmed[sideRange].unicodeScalars.first,
-           let trackNum = Int(trimmed[numRange]) {
+           let sideScalar = trimmed[sideRange].unicodeScalars.first {
             let sideIndex = Int(sideScalar.value) - Int(UnicodeScalar("A").value)
             let disc = (sideIndex / 2) + 1
-            return (disc, trackNum)
+            return (disc, Int(trimmed[numRange]) ?? 1)
         }
 
         return (1, fallbackTrack)

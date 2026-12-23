@@ -374,58 +374,51 @@ public final class AutoTagMatcher: Sendable {
         }
     }
 
-    /// Runs MusicBrainz, AcoustID (if fingerprint + API key exist), and Discogs concurrently and ranks all results.
-    public func lookupAndRank(
+    /// Asks the chosen services about `query` at the same time and ranks their answers against `track`.
+    /// Throws when nothing was found and a service couldn't be asked, so "no match" always means there is none.
+    public func lookUp(
+        _ query: Track,
         for track: Track,
-        acoustIDAPIKey: String? = nil,
+        useMusicBrainz: Bool = true,
+        useDiscogs: Bool = true,
+        chromaprint: (fingerprint: String, durationSeconds: Int)? = nil,
+        acoustIDAPIKey: String = "",
         discogsToken: String? = nil
-    ) async -> [ScoredAutoTagCandidate] {
-        var collected: [AutoTagCandidate] = []
+    ) async throws -> [ScoredAutoTagCandidate] {
+        let title = query.displayTitle
+        let artist = query.primaryArtist.isEmpty ? nil : query.primaryArtist
+        let album = query.album.isEmpty ? nil : query.album
+        let isrc = query.isrc
 
-        await withTaskGroup(of: [AutoTagCandidate].self) { group in
-            if let mb = musicBrainzClient {
+        var answers: [Result<[AutoTagCandidate], Error>] = []
+        await withTaskGroup(of: Result<[AutoTagCandidate], Error>.self) { group in
+            func ask(_ lookup: @escaping @Sendable () async throws -> [AutoTagCandidate]) {
                 group.addTask {
-                    (try? await mb.searchRecordings(
-                        title: track.displayTitle,
-                        artist: track.primaryArtist.isEmpty ? nil : track.primaryArtist,
-                        album: track.album.isEmpty ? nil : track.album,
-                        isrc: track.isrc,
-                        limit: 10
-                    )) ?? []
-                }
-
-                if let fp = track.audioFingerprint, !fp.isEmpty,
-                   let key = acoustIDAPIKey, !key.isEmpty,
-                   track.effectiveDurationSeconds > 0 {
-                    let durationInt = Int(clamped: track.effectiveDurationSeconds.rounded())
-                    group.addTask {
-                        (try? await mb.lookupAcoustID(
-                            fingerprint: fp,
-                            durationSeconds: durationInt,
-                            clientAPIKey: key
-                        )) ?? []
-                    }
+                    do { return .success(try await lookup()) } catch { return .failure(error) }
                 }
             }
-
-            if let dc = discogsClient {
-                group.addTask {
-                    (try? await dc.searchTrackCandidates(
-                        title: track.displayTitle,
-                        artist: track.primaryArtist.isEmpty ? nil : track.primaryArtist,
-                        album: track.album.isEmpty ? nil : track.album,
-                        maxReleaseExpansions: 2,
-                        token: discogsToken
-                    )) ?? []
+            if useMusicBrainz, let musicBrainzClient {
+                ask { try await musicBrainzClient.searchRecordings(title: title, artist: artist, album: album, isrc: isrc, limit: 10) }
+            }
+            if let chromaprint, chromaprint.durationSeconds > 0, !acoustIDAPIKey.isEmpty, let musicBrainzClient {
+                let (fingerprint, seconds) = chromaprint
+                ask { try await musicBrainzClient.lookupAcoustID(fingerprint: fingerprint, durationSeconds: seconds, clientAPIKey: acoustIDAPIKey) }
+            }
+            if useDiscogs, let discogsClient {
+                ask {
+                    try await discogsClient.searchTrackCandidates(
+                        title: title, artist: artist, album: album, maxReleaseExpansions: 2, token: discogsToken
+                    )
                 }
             }
-
-            for await batch in group {
-                collected.append(contentsOf: batch)
-            }
+            for await answer in group { answers.append(answer) }
         }
 
-        return combineAndRank(candidates: collected, for: track)
+        let found = answers.flatMap { (try? $0.get()) ?? [] }
+        if found.isEmpty {
+            for case .failure(let error) in answers { throw error }
+        }
+        return combineAndRank(candidates: found, for: track)
     }
 
     // MARK: - Field-Level Diff Generation

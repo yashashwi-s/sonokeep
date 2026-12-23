@@ -13,7 +13,7 @@ public enum CoverArtWorkflowNotice {
 public enum CoverTargetScope: Hashable, Sendable {
     /// Scopes cover application to tracks belonging to a non-empty album + album artist.
     /// Never matches tracks with an empty or whitespace-only album name.
-    case album(album: String, albumArtist: String, isCompilation: Bool = false)
+    case album(album: String, albumArtist: String)
     /// Scopes cover application to an explicit set of track IDs (e.g., an isolated single).
     case tracks([UUID])
 }
@@ -24,7 +24,7 @@ public enum CoverTargetResolver {
     /// Empty-album `.album(...)` scopes always return `[]` so untagged singles never share a cover.
     public static func resolveTrackIDs(for scope: CoverTargetScope, in tracks: [Track]) -> [UUID] {
         switch scope {
-        case .album(let album, let albumArtist, let isCompilation):
+        case .album(let album, let albumArtist):
             let trimmedAlbum = album.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmedAlbum.isEmpty else { return [] }
             let trimmedArtist = albumArtist.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -35,14 +35,7 @@ public enum CoverTargetResolver {
                       trackAlbum.caseInsensitiveCompare(trimmedAlbum) == .orderedSame else {
                     return nil
                 }
-                let trackArtist = (track.isCompilation ? "Various Artists" : track.albumArtistDisplay)
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                if isCompilation || trimmedArtist.caseInsensitiveCompare("Various Artists") == .orderedSame {
-                    guard track.isCompilation || trackArtist.caseInsensitiveCompare("Various Artists") == .orderedSame else {
-                        return nil
-                    }
-                    return track.id
-                }
+                let trackArtist = track.albumArtistDisplay.trimmingCharacters(in: .whitespacesAndNewlines)
                 if trimmedArtist.isEmpty {
                     guard trackArtist.isEmpty else { return nil }
                     return track.id
@@ -79,8 +72,7 @@ public enum CoverTargetResolver {
             if trimmedAlbum.isEmpty {
                 isolatedSingles.append(track)
             } else {
-                let effectiveArtist = (track.isCompilation ? "Various Artists" : track.albumArtistDisplay)
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                let effectiveArtist = track.albumArtistDisplay.trimmingCharacters(in: .whitespacesAndNewlines)
                 let key = "\(effectiveArtist.lowercased())|\(trimmedAlbum.lowercased())"
                 if albumGroups[key] == nil {
                     albumGroupOrder.append(key)
@@ -92,11 +84,10 @@ public enum CoverTargetResolver {
         var requests: [CoverLookupRequest] = []
         for key in albumGroupOrder {
             guard let group = albumGroups[key], let rep = group.first else { continue }
-            let isComp = group.contains(where: \.isCompilation)
-            let artist = isComp ? "Various Artists" : rep.albumArtistDisplay
+            let artist = rep.albumArtistDisplay
             let mbid = group.compactMap(\.musicBrainzReleaseID).first(where: { !$0.isEmpty })
             requests.append(CoverLookupRequest(
-                scope: .album(album: rep.album, albumArtist: artist, isCompilation: isComp),
+                scope: .album(album: rep.album, albumArtist: artist),
                 displayTitle: rep.album,
                 displayArtist: artist.isEmpty ? String(localized: "Unknown Artist") : artist,
                 searchAlbum: rep.album,
@@ -128,7 +119,7 @@ public enum CoverTargetResolver {
         let trimmedAlbum = album.album.trimmingCharacters(in: .whitespacesAndNewlines)
         let scope: CoverTargetScope = trimmedAlbum.isEmpty
             ? .tracks(album.trackIDs)
-            : .album(album: album.album, albumArtist: album.albumArtist, isCompilation: album.isCompilation)
+            : .album(album: album.album, albumArtist: album.albumArtist)
         return CoverLookupRequest(
             scope: scope,
             displayTitle: album.album,

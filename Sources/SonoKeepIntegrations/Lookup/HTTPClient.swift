@@ -142,6 +142,8 @@ public final class URLSessionHTTPClient: HTTPClientProtocol, @unchecked Sendable
             throw error
         } catch is CancellationError {
             throw SonoKeepError.operationCancelled
+        } catch let error as URLError where error.code == .cancelled {
+            throw SonoKeepError.operationCancelled
         } catch {
             throw SonoKeepError.networkError(error.localizedDescription)
         }
@@ -156,6 +158,15 @@ public enum HTTPUtilities {
         set.insert(charactersIn: "-._~")
         return set
     }()
+
+    /// An address with its query. Servers read "+" as a space, so "Florence + The Machine" needs it written out.
+    public static func url(_ base: URL, query: [URLQueryItem]) -> URL? {
+        guard var components = URLComponents(url: base, resolvingAgainstBaseURL: false) else { return nil }
+        components.queryItems = query
+        let written = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        components.percentEncodedQuery = written
+        return components.url
+    }
 
     public static func formURLEncode(_ value: String) -> String {
         value.addingPercentEncoding(withAllowedCharacters: formAllowedCharacters) ?? value

@@ -542,9 +542,8 @@ public actor LastFMClient {
     }
 
     private func sendPublicGet(parameters: [String: String]) async throws -> Data {
-        var components = URLComponents(url: Self.endpointURL, resolvingAgainstBaseURL: false)!
-        components.queryItems = parameters.keys.sorted().map { URLQueryItem(name: $0, value: parameters[$0]) }
-        guard let url = components.url else {
+        let items = parameters.keys.sorted().map { URLQueryItem(name: $0, value: parameters[$0]) }
+        guard let url = HTTPUtilities.url(Self.endpointURL, query: items) else {
             throw LastFMError.invalidResponse("Failed to construct Last.fm query URL")
         }
 

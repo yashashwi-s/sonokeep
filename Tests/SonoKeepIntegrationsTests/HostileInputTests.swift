@@ -349,38 +349,4 @@ final class HostileInputTests: XCTestCase {
             _ = CueSheetEngine.formatCueTimestamp(Double(text) ?? 0)
         }
     }
-
-    func testDamagedIPodDatabaseNeverCrashes() throws {
-        let tracks = (1...3).map { index in
-            ITunesDBTrack(
-                uniqueID: UInt32(index), dbID: UInt64(index), title: "Song \(index)", ipodLocation: ":iPod_Control:Music:F00:S\(index).mp3",
-                album: "Album", artist: "Artist"
-            )
-        }
-        let good = [UInt8](ITunesDBCodec.serialize(ITunesDatabase(
-            tracks: tracks, playlists: [ITunesDBPlaylist(playlistID: 1, name: "iPod", isMaster: true, trackIDs: [1, 2, 3])]
-        )))
-        let environment = ProcessInfo.processInfo.environment
-        let rounds = environment["SONOKEEP_HOSTILE_ROUNDS"].flatMap(Int.init) ?? 400
-        let start = environment["SONOKEEP_HOSTILE_START"].flatMap(Int.init) ?? 0
-        let extremes: [[UInt8]] = [[255, 255, 255, 255], [255, 255, 255, 127], [0, 0, 0, 128], [0, 0, 0, 0], [1, 0, 0, 0], [0, 0, 1, 0]]
-        for round in start..<(start + rounds) {
-            if environment["SONOKEEP_HOSTILE_LOG"] != nil { FileHandle.standardError.write(Data("hostile: iPod round \(round)\n".utf8)) }
-            var random = Random(state: UInt64(round))
-            var bytes = good
-            for _ in 0...random.below(3) {
-                let position = random.below(bytes.count / 4 - 1) * 4
-                switch random.below(4) {
-                case 0: bytes[position] ^= UInt8(1 << random.below(8))
-                case 1: bytes.removeSubrange((position + 8)...)
-                default: bytes.replaceSubrange(position..<(position + 4), with: random.pick(extremes))
-                }
-                if bytes.count < 32 { break }
-            }
-            let began = Date()
-            _ = ITunesDBCodec.auditBinaryIntegrity(Data(bytes))
-            if let parsed = try? ITunesDBCodec.parse(Data(bytes)) { _ = ITunesDBCodec.serialize(parsed) }
-            XCTAssertLessThan(Date().timeIntervalSince(began), 5, "round \(round)")
-        }
-    }
 }

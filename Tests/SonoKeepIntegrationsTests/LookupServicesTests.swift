@@ -521,6 +521,86 @@ final class LookupServicesTests: XCTestCase {
         XCTAssertEqual(fallbackLyrics.parsedSyncedLines.first?.text, "Overhead the albatross hangs motionless upon the air")
     }
 
+    private func lyricsClient(_ records: [LRCLibRecord]) throws -> LyricsLookupClient {
+        let data = try JSONEncoder().encode(records)
+        return LyricsLookupClient(httpClient: MockHTTPClient { request in
+            guard request.url?.path.hasSuffix("/search") == true else { return HTTPResponse(statusCode: 404, url: request.url) }
+            return HTTPResponse(statusCode: 200, data: data, url: request.url)
+        })
+    }
+
+    func testLyricsOfAnotherSongAreNeverTaken() async throws {
+        let song = Track(filePath: "/a.flac", durationSeconds: 200, title: "Home", artists: ["Low Tide"], album: "Shore")
+        let others = [
+            LRCLibRecord(id: 1, trackName: "Home", artistName: "Someone Else", duration: 200, plainLyrics: "a", syncedLyrics: "[00:01.00] a"),
+            LRCLibRecord(id: 2, trackName: "Home Again", artistName: "Low Tide", duration: 200, plainLyrics: "b", syncedLyrics: "[00:01.00] b")
+        ]
+        let none = try await lyricsClient(others).fetchLyrics(for: song)
+        XCTAssertNil(none)
+
+        let right = LRCLibRecord(id: 3, trackName: "Home", artistName: "Low Tide & Friend", duration: 201, plainLyrics: "c", syncedLyrics: "[00:01.00] c")
+        let found = try await lyricsClient(others + [right]).fetchLyrics(for: song)
+        XCTAssertEqual(found?.plainText, "c")
+        XCTAssertNotNil(found?.syncedLRC)
+
+        // Words of a longer recording are right, its times are not
+        let live = LRCLibRecord(id: 4, trackName: "Home (feat. Friend)", artistName: "Low Tide", duration: 260, syncedLyrics: "[00:09.00] d\n[00:12.00] e")
+        let words = try await lyricsClient([live]).fetchLyrics(for: song)
+        XCTAssertEqual(words?.plainText, "d\ne")
+        XCTAssertNil(words?.syncedLRC)
+
+        // Without an artist, "Home" could be any of a thousand songs
+        let untagged = Track(filePath: "/Home.flac", durationSeconds: 230, title: "Home")
+        let guess = try await lyricsClient(others).fetchLyrics(for: untagged)
+        XCTAssertNil(guess)
+    }
+
+    func testSongNamesWithoutGuestsAndReleaseNotes() {
+        let names = [
+            "Time (2011 Remastered Version)": "Time", "Time - 2011 Remaster": "Time", "Stay (feat. Mikky Ekko)": "Stay", "Stay ft. Mikky Ekko": "Stay",
+            "Heroes - Single Version; 2017 Remaster": "Heroes", "Song 2 [Explicit]": "Song 2", "Feather": "Feather", "Left Behind": "Left Behind",
+            "(Remastered)": "(Remastered)", "Wake Me Up (When September Ends)": "Wake Me Up (When September Ends)", "Stereo Hearts": "Stereo Hearts",
+            "Nude - Live": "Nude - Live"
+        ]
+        for (title, name) in names { XCTAssertEqual(LyricsLookupClient.songName(title), name) }
+    }
+
+    func testPlusSignsReachTheServer() throws {
+        let base = try XCTUnwrap(URL(string: "https://example.com/search"))
+        let url = HTTPUtilities.url(base, query: [URLQueryItem(name: "artist", value: "Florence + The Machine"), URLQueryItem(name: "n", value: "1")])
+        XCTAssertEqual(url?.absoluteString, "https://example.com/search?artist=Florence%20%2B%20The%20Machine&n=1")
+    }
+
+    func testVinylSidesAreNumberedAsOneAlbum() async throws {
+        let json = """
+        {"id": 5, "title": "Two Records", "released": "1973-03-00", "tracklist": [
+            {"position": "", "type_": "heading", "title": "Side One"},
+            {"position": "A1", "type_": "track", "title": "a"}, {"position": "A2", "type_": "track", "title": "b"},
+            {"position": "B1", "type_": "track", "title": "c"}, {"position": "B2", "type_": "track", "title": "d"},
+            {"position": "C1", "type_": "track", "title": "e"}, {"position": "D", "type_": "track", "title": "f"}
+        ]}
+        """
+        let client = DiscogsClient(httpClient: MockHTTPClient { MockHTTPClient.jsonResponse(json, url: $0.url) }, minRequestInterval: 0)
+        let release = try await client.fetchRelease(id: 5)
+        XCTAssertEqual(release.tracks.map { [$0.discNumber, $0.trackNumber] }, [[1, 1], [1, 2], [1, 3], [1, 4], [2, 1], [2, 2]])
+        XCTAssertEqual(release.releaseDate, "1973-03")
+    }
+
+    func testLookupSaysWhenAServiceCouldNotBeAsked() async throws {
+        let track = Track(filePath: "/a.flac", title: "Time", artists: ["Pink Floyd"])
+        let offline = MockHTTPClient { _ in throw SonoKeepError.networkError("offline") }
+        let matcher = AutoTagMatcher(musicBrainzClient: MusicBrainzClient(httpClient: offline, minRequestInterval: 0, acoustIDMinRequestInterval: 0))
+        do {
+            _ = try await matcher.lookUp(track, for: track)
+            XCTFail("An unreachable service is not an empty answer")
+        } catch SonoKeepError.networkError {}
+
+        let empty = MockHTTPClient { MockHTTPClient.jsonResponse(#"{"recordings":[]}"#, url: $0.url) }
+        let working = AutoTagMatcher(musicBrainzClient: MusicBrainzClient(httpClient: empty, minRequestInterval: 0, acoustIDMinRequestInterval: 0))
+        let none = try await working.lookUp(track, for: track)
+        XCTAssertEqual(none, [])
+    }
+
     // MARK: - AutoTagMatcher Confidence Scoring & Selectable Diff Tests
 
     func testAutoTagMatcherScoringAndSelectableFieldDiff() {
@@ -615,7 +695,7 @@ final class LookupServicesTests: XCTestCase {
         XCTAssertNil(applied.recordLabel, "Deselected recordLabel field must remain unchanged")
     }
 
-    func testAutoTagMatcherLookupAndRankAcrossProviders() async {
+    func testAutoTagMatcherLookupAndRankAcrossProviders() async throws {
         let mbJSON = """
         {
           "recordings": [{
@@ -699,7 +779,9 @@ final class LookupServicesTests: XCTestCase {
             trackNumber: 1
         )
 
-        let ranked = await matcher.lookupAndRank(for: track, acoustIDAPIKey: "ak", discogsToken: "dt")
+        let ranked = try await matcher.lookUp(
+            track, for: track, chromaprint: ("AQAA123", 562), acoustIDAPIKey: "ak", discogsToken: "dt"
+        )
         XCTAssertEqual(ranked.count, 2, "MusicBrainz and AcoustID with identical MB recording+release IDs should deduplicate, leaving MB/AcoustID + Discogs")
         XCTAssertGreaterThan(ranked[0].breakdown.finalScore, 0.95)
     }

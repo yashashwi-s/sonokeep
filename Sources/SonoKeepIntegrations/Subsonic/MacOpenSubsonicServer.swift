@@ -228,12 +228,14 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
             }
         }
 
-        guard let components = URLComponents(string: "http://localhost" + rawTarget) else {
+        guard var components = URLComponents(string: "http://localhost" + rawTarget) else {
             sendHTTPResponse(connection: connection, status: "400 Bad Request", contentType: "application/json", body: Data())
             return
         }
         var query: [String: String] = [:]
         var repeated: [String: [String]] = [:]
+        // Many apps write a space as "+"
+        components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%20")
         for item in components.queryItems ?? [] {
             query[item.name] = item.value ?? ""
             repeated[item.name, default: []].append(item.value ?? "")

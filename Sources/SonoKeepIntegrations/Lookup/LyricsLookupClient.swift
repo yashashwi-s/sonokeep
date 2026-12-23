@@ -99,9 +99,7 @@ public actor LyricsLookupClient {
             queryItems.append(URLQueryItem(name: "duration", value: String(Int(clamped: durationSeconds.rounded()))))
         }
 
-        var components = URLComponents(url: baseURL.appendingPathComponent("get"), resolvingAgainstBaseURL: false)!
-        components.queryItems = queryItems
-        guard let url = components.url else {
+        guard let url = HTTPUtilities.url(baseURL.appendingPathComponent("get"), query: queryItems) else {
             throw SonoKeepError.invalidQuery("Unable to build LRCLIB /api/get URL")
         }
 
@@ -148,9 +146,7 @@ public actor LyricsLookupClient {
             return []
         }
 
-        var components = URLComponents(url: baseURL.appendingPathComponent("search"), resolvingAgainstBaseURL: false)!
-        components.queryItems = queryItems
-        guard let url = components.url else {
+        guard let url = HTTPUtilities.url(baseURL.appendingPathComponent("search"), query: queryItems) else {
             throw SonoKeepError.invalidQuery("Unable to build LRCLIB /api/search URL")
         }
 
@@ -169,59 +165,66 @@ public actor LyricsLookupClient {
         }
     }
 
-    /// Convenience lookup for a `Track`: tries `/api/get` first, then falls back to `/api/search` selecting the best candidate.
+    /// Lyrics of a song: the exact entry when there is one, or else the best entry that is certainly the same song.
     public func fetchLyrics(for track: Track) async throws -> LyricsData? {
         let title = track.displayTitle
-        let artist = track.primaryArtist.isEmpty ? track.artistDisplay : track.primaryArtist
-        let album = track.album.isEmpty ? nil : track.album
+        let artist = AlbumGrouper.withoutGuests(track.primaryArtist)
         let duration = track.effectiveDurationSeconds > 0 ? track.effectiveDurationSeconds : nil
 
-        if let exact = try await getExactLyrics(
-            title: title,
-            artist: artist,
-            album: album,
-            durationSeconds: duration
-        ) {
+        if let exact = try await getExactLyrics(title: title, artist: artist, album: track.album, durationSeconds: duration) {
             return exact
         }
 
-        let candidates = try await searchLyrics(
-            title: title,
-            artist: artist.isEmpty ? nil : artist,
-            album: album
-        )
-        let valid = candidates.filter(\.hasAnyLyrics)
-        guard !valid.isEmpty else { return nil }
-
-        let ranked = valid.sorted { lhs, rhs in
-            scoreRecord(lhs, title: title, artist: artist, duration: duration) >
-            scoreRecord(rhs, title: title, artist: artist, duration: duration)
+        // Another edition of the album, a guest or "2011 Remaster" in the title must not hide the song.
+        let records = try await searchLyrics(title: Self.songName(title), artist: artist.isEmpty ? nil : artist)
+        let matches = records.filter(\.hasAnyLyrics).compactMap { record in
+            Self.matchQuality(record, title: title, artist: artist, album: track.album, duration: duration).map { (record, $0) }
         }
-        guard let best = ranked.first else { return nil }
-        let data = best.toLyricsData()
-        return data.isEmpty ? nil : data
+        guard let best = matches.max(by: { $0.1 < $1.1 })?.0 else { return nil }
+        var lyrics = best.toLyricsData()
+        if lyrics.syncedLRC != nil, !Self.hasSameTiming(best, duration) {
+            // The lines of another recording would run ahead of this one or behind it
+            if lyrics.plainText == nil { lyrics.plainText = lyrics.parsedSyncedLines.map(\.text).joined(separator: "\n") }
+            lyrics.syncedLRC = nil
+        }
+        return lyrics.isEmpty ? nil : lyrics
     }
 
-    private func scoreRecord(
-        _ record: LRCLibRecord,
-        title: String,
-        artist: String,
-        duration: Double?
-    ) -> Double {
-        let titleSim = AutoTagMatcher.normalizedLevenshteinSimilarity(record.trackName, title)
-        let artistSim = artist.isEmpty ? 0.5 : AutoTagMatcher.normalizedLevenshteinSimilarity(record.artistName, artist)
-        var score = titleSim * 0.5 + artistSim * 0.35
-        if record.hasSyncedLyrics {
-            score += 0.15
+    private static func hasSameTiming(_ record: LRCLibRecord, _ duration: Double?) -> Bool {
+        guard let duration, let other = record.duration, other > 0 else { return true }
+        return abs(duration - other) <= 4
+    }
+
+    /// Nil when the record is another song. The search also returns songs that only share a word.
+    static func matchQuality(_ record: LRCLibRecord, title: String, artist: String, album: String, duration: Double?) -> Double? {
+        let titleMatch = AutoTagMatcher.normalizedLevenshteinSimilarity(songName(record.trackName), songName(title))
+        guard titleMatch >= 0.8 else { return nil }
+        var artistMatch = 0.0
+        if artist.isEmpty {
+            // Without an artist, only the same name and the same length can tell
+            guard titleMatch == 1, duration != nil, record.duration != nil, hasSameTiming(record, duration) else { return nil }
+        } else {
+            let wanted = " \(AutoTagMatcher.normalizeForComparison(artist)) "
+            let found = " \(AutoTagMatcher.normalizeForComparison(record.artistName)) "
+            // "Queen" and "Queen & David Bowie"
+            let isPart = !wanted.allSatisfy(\.isWhitespace) && !found.allSatisfy(\.isWhitespace) && (found.contains(wanted) || wanted.contains(found))
+            artistMatch = isPart ? 1 : AutoTagMatcher.normalizedLevenshteinSimilarity(record.artistName, artist)
+            guard artistMatch >= 0.75 else { return nil }
         }
-        if let targetDur = duration, let recDur = record.duration, targetDur > 0, recDur > 0 {
-            let delta = abs(targetDur - recDur)
-            if delta <= 2.0 {
-                score += 0.10
-            } else if delta > 15.0 {
-                score -= min(0.25, (delta - 15.0) / 100.0)
-            }
-        }
-        return score
+        let sameTiming = hasSameTiming(record, duration)
+        return titleMatch + artistMatch
+            + (sameTiming ? 0.3 : 0)
+            + (sameTiming && record.hasSyncedLyrics ? 0.5 : 0)
+            + 0.1 * AutoTagMatcher.normalizedLevenshteinSimilarity(record.albumName ?? "", album)
+    }
+
+    /// The name of the song itself, without its guests and without the note which release it is from.
+    static func songName(_ title: String) -> String {
+        let name = title
+            .replacing(#/\s*[\(\[][^\)\]]*\b(feat|ft|featuring|remaster|remastered|mono|stereo|explicit|bonus track|(radio|single|album) (edit|version))\b[^\)\]]*[\)\]]/#.ignoresCase(), with: "")
+            .replacing(#/\s+-\s+[^-]*\b(remaster|remastered|mono|stereo|bonus track|(radio|single|album) (edit|version))\b.*$/#.ignoresCase(), with: "")
+            .replacing(#/\s+(feat\.|ft\.|featuring)\s.*$/#.ignoresCase(), with: "")
+            .trimmingCharacters(in: .whitespaces)
+        return name.isEmpty ? title : name
     }
 }

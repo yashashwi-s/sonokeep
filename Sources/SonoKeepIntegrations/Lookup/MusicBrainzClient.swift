@@ -292,13 +292,11 @@ public actor MusicBrainzClient {
         }
 
         let query = terms.joined(separator: " AND ")
-        var components = URLComponents(url: musicBrainzBaseURL.appendingPathComponent("recording"), resolvingAgainstBaseURL: false)!
-        components.queryItems = [
+        guard let url = HTTPUtilities.url(musicBrainzBaseURL.appendingPathComponent("recording"), query: [
             URLQueryItem(name: "query", value: query),
             URLQueryItem(name: "fmt", value: "json"),
             URLQueryItem(name: "limit", value: String(max(1, min(100, limit))))
-        ]
-        guard let url = components.url else {
+        ]) else {
             throw SonoKeepError.invalidQuery("Unable to build MusicBrainz recording search URL")
         }
 
@@ -398,13 +396,11 @@ public actor MusicBrainzClient {
         }
         guard !terms.isEmpty else { return [] }
 
-        var components = URLComponents(url: musicBrainzBaseURL.appendingPathComponent("release"), resolvingAgainstBaseURL: false)!
-        components.queryItems = [
+        guard let url = HTTPUtilities.url(musicBrainzBaseURL.appendingPathComponent("release"), query: [
             URLQueryItem(name: "query", value: terms.joined(separator: " AND ")),
             URLQueryItem(name: "fmt", value: "json"),
             URLQueryItem(name: "limit", value: String(max(1, min(100, limit))))
-        ]
-        guard let url = components.url else {
+        ]) else {
             throw SonoKeepError.invalidQuery("Unable to build MusicBrainz release search URL")
         }
 

@@ -224,21 +224,31 @@ public struct AutoTagWizardView: View {
 
     // MARK: - Lookup Controls
 
+    /// Discogs refuses every search without one.
+    private var hasDiscogsToken: Bool { !appState.preferences.discogsPersonalToken.isEmpty }
+
     private func lookupControlsCard(for track: Track) -> some View {
         WorkbenchCard(
             title: track.displayTitle,
-            subtitle: "\(track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay) · \(track.album.isEmpty ? "No Album" : track.album) · \(WorkbenchFormatters.duration(track.effectiveDurationSeconds))"
+            subtitle: "\(track.artistDisplay.isEmpty ? String(localized: "Unknown Artist") : track.artistDisplay) · \(track.album.isEmpty ? String(localized: "No Album") : track.album) · \(WorkbenchFormatters.duration(track.effectiveDurationSeconds))"
         ) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 12) {
                     Toggle("MusicBrainz", isOn: $useMusicBrainz)
-                    Toggle("Discogs", isOn: $useDiscogs)
+                    Toggle("Discogs", isOn: Binding(get: { useDiscogs && hasDiscogsToken }, set: { useDiscogs = $0 }))
+                        .disabled(!hasDiscogsToken)
                     #if !MAC_APP_STORE
                     Toggle("AcoustID", isOn: $useAcoustID)
                     #endif
                 }
                 .toggleStyle(.checkbox)
                 .font(.caption)
+
+                if !hasDiscogsToken {
+                    Text("Discogs needs a free personal token. You can add it in Settings ▸ Integrations.")
+                        .font(.caption2)
+                        .foregroundStyle(palette.secondaryInk)
+                }
 
                 #if !MAC_APP_STORE
                 if useAcoustID {
@@ -296,7 +306,7 @@ public struct AutoTagWizardView: View {
                     .buttonStyle(.borderedProminent)
                     .tint(palette.buttonTint)
                     .controlSize(.small)
-                    .disabled(isLookingUp || (!useMusicBrainz && !useDiscogs && (AppDistribution.isMacAppStore || !useAcoustID)))
+                    .disabled(isLookingUp || (!useMusicBrainz && !(useDiscogs && hasDiscogsToken) && (AppDistribution.isMacAppStore || !useAcoustID)))
 
                     if !candidates.isEmpty {
                         Text(countText(candidates.count, "match", plural: "matches"))
@@ -721,62 +731,26 @@ public struct AutoTagWizardView: View {
         }
         #endif
 
-        let mbClient = appState.musicBrainzClient
-        let dcClient = appState.discogsClient
-        let runMB = useMusicBrainz
-        let runDC = useDiscogs
-        let capturedQuery = queryTrack
-        let capturedChroma = chromaprintResult
-
-        let collected: [AutoTagCandidate] = await withTaskGroup(of: [AutoTagCandidate].self) { group in
-            if runMB {
-                group.addTask {
-                    (try? await mbClient.searchRecordings(
-                        title: capturedQuery.displayTitle,
-                        artist: capturedQuery.primaryArtist.isEmpty ? nil : capturedQuery.primaryArtist,
-                        album: capturedQuery.album.isEmpty ? nil : capturedQuery.album,
-                        isrc: capturedQuery.isrc,
-                        limit: 10
-                    )) ?? []
-                }
+        do {
+            let ranked = try await appState.autoTagMatcher.lookUp(
+                queryTrack,
+                for: track,
+                useMusicBrainz: useMusicBrainz,
+                useDiscogs: useDiscogs && token != nil,
+                chromaprint: chromaprintResult.map { ($0.fingerprint, $0.duration) },
+                acoustIDAPIKey: key,
+                discogsToken: token
+            )
+            guard !Task.isCancelled else { return }
+            candidates = ranked
+            if let top = ranked.first {
+                selectCandidate(top)
+            } else {
+                lookupError = String(localized: "No candidates returned. Refine the manual query or enable additional sources.")
             }
-
-            if let chroma = capturedChroma, !key.isEmpty, chroma.duration > 0, !chroma.fingerprint.hasPrefix("mbaf1:") {
-                group.addTask {
-                    (try? await mbClient.lookupAcoustID(
-                        fingerprint: chroma.fingerprint,
-                        durationSeconds: chroma.duration,
-                        clientAPIKey: key
-                    )) ?? []
-                }
-            }
-
-            if runDC {
-                group.addTask {
-                    (try? await dcClient.searchTrackCandidates(
-                        title: capturedQuery.displayTitle,
-                        artist: capturedQuery.primaryArtist.isEmpty ? nil : capturedQuery.primaryArtist,
-                        album: capturedQuery.album.isEmpty ? nil : capturedQuery.album,
-                        maxReleaseExpansions: 2,
-                        token: token
-                    )) ?? []
-                }
-            }
-
-            var all: [AutoTagCandidate] = []
-            for await batch in group {
-                all.append(contentsOf: batch)
-            }
-            return all
-        }
-
-        guard !Task.isCancelled else { return }
-        let ranked = appState.autoTagMatcher.combineAndRank(candidates: collected, for: track)
-        self.candidates = ranked
-        if let top = ranked.first {
-            selectCandidate(top)
-        } else {
-            lookupError = String(localized: "No candidates returned. Refine the manual query or enable additional sources.")
+        } catch {
+            guard !Task.isCancelled else { return }
+            lookupError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Couldn't look up this track. Try again."))
         }
     }
 
