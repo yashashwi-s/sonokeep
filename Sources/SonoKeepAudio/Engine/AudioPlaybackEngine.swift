@@ -1627,6 +1627,11 @@ internal final class AudioRenderState: @unchecked Sendable {
         Float(bitPattern: atomicSleepGainBits.load(ordering: .acquiring))
     }
 
+    /// Whether the last buffer handed to the device ended in silence.
+    internal var isFadedOut: Bool {
+        Float(bitPattern: atomicFadeGainBits.load(ordering: .acquiring)) <= 0.0005
+    }
+
     /// Wait-free linear gain applied for ABX loudness matching (1.0 when inactive).
     internal var currentABXLinearGain: Float {
         Float(bitPattern: atomicABXGainBits.load(ordering: .acquiring))
@@ -3038,6 +3043,12 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         refreshBitPerfectAndSignalPath()
     }
 
+    /// Stands in for the device output, so that tests can listen to what reaches it.
+    internal func setOutputForTesting(engine: AVAudioEngine, node: AVAudioSourceNode) {
+        avEngine = engine
+        sourceNode = node
+    }
+
     internal func setCurrentTrackForTesting(_ track: Track?, durationSeconds: Double) {
         self.currentTrack = track
         self.durationSeconds = durationSeconds
@@ -3151,6 +3162,26 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     private var sourceNode: AVAudioSourceNode?
     private var avEngineConfigObserver: NSObjectProtocol?
     private var halOutputStream: AudioHALOutputStream?
+
+    /// The output of a stopped song during its last few milliseconds. It keeps playing what is in the ring buffer while
+    /// it fades, so anything that reuses the render state has to close it first.
+    private struct FadingOutput {
+        let id = UUID()
+        let hal: AudioHALOutputStream?
+        let engine: AVAudioEngine?
+        let node: AVAudioSourceNode?
+        let startedAt = DispatchTime.now()
+
+        var isRunning: Bool { hal?.isRunning == true || engine?.isRunning == true }
+
+        func close() {
+            hal?.close()
+            engine?.stop()
+            if let node { engine?.detach(node) }
+        }
+    }
+    private var fadingOutput: FadingOutput?
+    private static let stopFadeMilliseconds = 8.0
     private var directHALRejectedForCurrentTrack: Bool = false
     private var ringBuffer: StereoPCMRingBuffer
     internal let renderState: AudioRenderState
@@ -3340,6 +3371,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         }
         halOutputStream?.close()
         avEngine?.stop()
+        fadingOutput?.close()
         deviceManager.stopMonitoringNominalSampleRate()
         deviceManager.stopMonitoringDeviceAlive()
         deviceManager.releaseAllHogModes()
@@ -3684,6 +3716,13 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             renderState.startFade(to: 0.0, durationMs: 12.0, actionOnComplete: .none)
             try? await Task.sleep(nanoseconds: 14_000_000)
             guard generation == playbackGeneration else { return }
+        } else if let fadingOutput {
+            // Play right after Stop: the fade gets the same few milliseconds as above, counted from its start.
+            let elapsed = DispatchTime.now().uptimeNanoseconds - fadingOutput.startedAt.uptimeNanoseconds
+            if elapsed < 14_000_000 {
+                try? await Task.sleep(nanoseconds: 14_000_000 - elapsed)
+                guard generation == playbackGeneration else { return }
+            }
         }
         await stopReaderAndEngineAsync(releaseHog: false)
         guard generation == playbackGeneration else { return }
@@ -4327,8 +4366,25 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         }
     }
 
-    /// Stops playback smoothly, cancels background reader, and releases Exclusive/Hog Mode cleanly.
+    /// Stops playback, cancels background reader, and releases Exclusive/Hog Mode cleanly.
+    ///
+    /// The engine counts as stopped at once. The output itself fades for a few milliseconds and then closes, because
+    /// music that is cut off in the middle of a wave clicks.
     public func stop() {
+        stop(fadingOut: true)
+    }
+
+    /// Samples that have to reach the device as they are, exclusive or DoP, are never faded.
+    private var canFadeOutOnStop: Bool {
+        status == .playing
+            && !isDoPActive && !isExclusiveModeActive && !isProtectedOutputBypassingDSP
+            && !renderState.privatePCMSource.isActive
+            && (halOutputStream?.isRunning == true || avEngine?.isRunning == true)
+    }
+
+    /// - Parameter fadingOut: `false` where the music has already ended, so that the next song does not wait.
+    private func stop(fadingOut: Bool) {
+        let fadesOut = fadingOut && canFadeOutOnStop
         playbackGeneration &+= 1
         let wasActive = (status != .stopped)
         loadingRequest = nil
@@ -4343,7 +4399,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         disarmPracticeInternal(resetDrive: false)
         stopPositionTimer()
         stopRenderEventTimer()
-        stopReaderAndEngine(releaseHog: true)
+        stopReaderAndEngine(releaseHog: true, fadingOut: fadesOut)
         deviceManager.stopMonitoringNominalSampleRate()
         deviceManager.stopMonitoringDeviceAlive()
         currentTimeSeconds = 0.0
@@ -4352,7 +4408,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         isDoPActive = false
         isPrivateABXAuditionActive = false
         abxGainTrimDb = 0.0
-        renderState.setABXGainTrimDb(0.0)
+        // A jump in level during the fade would be the click it is there to avoid; closing the output sets it.
+        if fadingOutput == nil { renderState.setABXGainTrimDb(0.0) }
         resetClippingCounter()
         if wasActive {
             setStatus(.stopped)
@@ -4839,6 +4896,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         sourceBitDepth: Int,
         isDoP: Bool
     ) throws {
+        closeFadingOutput()
         let capturedRenderState = renderState
         let stream = try AudioHALOutputStream(
             deviceID: deviceID,
@@ -4865,6 +4923,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     }
 
     private func startAVAudioEngine(sampleRate: Double, deviceID: AudioDeviceID?) throws {
+        closeFadingOutput()
         let engine = AVAudioEngine()
         #if os(macOS)
         if let devID = deviceID, let audioUnit = engine.outputNode.audioUnit {
@@ -4917,28 +4976,51 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         self.sourceNode = node
     }
 
-    private func teardownOutputStreamsOnly(releaseHog: Bool) {
+    private func teardownOutputStreamsOnly(releaseHog: Bool, fadingOut: Bool = false) {
+        closeFadingOutput()
         didTemporarilyResumeMainOutputForPrivateReplay = false
         isPrivateOnlyAVEngineRunning = false
         removeAVEngineConfigObserver()
 
-        halOutputStream?.close()
+        let output = FadingOutput(hal: halOutputStream, engine: avEngine, node: sourceNode)
         halOutputStream = nil
         isDirectHALOutputActive = false
-
-        if let engine = avEngine {
-            engine.stop()
-            if let node = sourceNode {
-                engine.detach(node)
-            }
-        }
         avEngine = nil
         sourceNode = nil
+        if fadingOut {
+            fadeOutAndClose(output)
+        } else {
+            output.close()
+        }
 
         if releaseHog {
             deviceManager.releaseAllHogModes()
             isExclusiveModeActive = false
         }
+    }
+
+    private func fadeOutAndClose(_ output: FadingOutput) {
+        fadingOutput = output
+        renderState.startFade(to: 0.0, durationMs: Self.stopFadeMilliseconds, actionOnComplete: .none)
+        Task { @MainActor [weak self] in
+            // The fade begins with the next buffer the device asks for, which may take a moment with large buffers.
+            for _ in 0..<25 {
+                try? await Task.sleep(nanoseconds: 10_000_000)
+                guard let self, self.fadingOutput?.id == output.id else { return }
+                if self.renderState.isFadedOut || !output.isRunning { break }
+            }
+            // What was just rendered still has to be played.
+            try? await Task.sleep(nanoseconds: 30_000_000)
+            guard let self, self.fadingOutput?.id == output.id else { return }
+            self.closeFadingOutput()
+        }
+    }
+
+    private func closeFadingOutput() {
+        guard let output = fadingOutput else { return }
+        fadingOutput = nil
+        output.close()
+        renderState.setABXGainTrimDb(abxGainTrimDb)
     }
 
     private func currentActiveFeeder() -> GaplessStreamFeeder? {
@@ -4991,11 +5073,11 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         }
     }
 
-    private func stopReaderAndEngine(releaseHog: Bool) {
+    private func stopReaderAndEngine(releaseHog: Bool, fadingOut: Bool = false) {
         activeReaderSession?.cancel()
         activeReaderSession = nil
 
-        teardownOutputStreamsOnly(releaseHog: releaseHog)
+        teardownOutputStreamsOnly(releaseHog: releaseHog, fadingOut: fadingOut)
 
         let oldFeeder: GaplessStreamFeeder? = feederLock.withLock {
             let existing = activeFeeder
@@ -5518,7 +5600,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             }
         }()
         let wasPrivateAudition = isPrivateABXAuditionActive
-        stop()
+        stop(fadingOut: false)
         didStopForSleepTimer = shouldExpireSleep
         if !wasPrivateAudition, let finished = finishedTrack {
             onTrackFinished?(finished)
@@ -5543,7 +5625,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             }
             finishPauseTeardown()
         case .stopWhenSilent:
-            stop()
+            stop(fadingOut: false)
         case .none:
             break
         }
@@ -5561,7 +5643,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     private func handleSleepFadeFinished(generation: UInt64) {
         guard generation == playbackGeneration else { return }
         isDoPSleepStopPending = false
-        stop()
+        stop(fadingOut: false)
         cancelSleepTimer()
         onSleepTimerExpired?()
     }
@@ -5896,6 +5978,12 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     /// Stops playback and hands every device back the way the app found it. Call once, on quit.
     public func shutDownForTermination() {
         stop()
+        // Nothing runs after this, so the fade is waited for here.
+        if let output = fadingOutput {
+            for _ in 0..<12 where output.isRunning && !renderState.isFadedOut { Thread.sleep(forTimeInterval: 0.005) }
+            if output.isRunning { Thread.sleep(forTimeInterval: 0.015) }
+            closeFadingOutput()
+        }
         deviceManager.releaseAllHogModes()
         deviceManager.restoreOriginalSampleRates()
     }

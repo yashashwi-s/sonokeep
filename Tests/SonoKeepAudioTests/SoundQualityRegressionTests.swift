@@ -1,5 +1,6 @@
 import Accelerate
 import AudioToolbox
+import AVFoundation
 import CoreAudio
 import XCTest
 @testable import SonoKeepAudio
@@ -86,24 +87,27 @@ final class SoundQualityRegressionTests: XCTestCase {
         let rate = 44_100.0
         let frames = 44_100
         // Every sample of this tone is at full scale or below, and the wave still rises 3 dB above it.
-        let hidden = (0..<frames).map { Float(2.0.squareRoot() * sin(.pi / 2 * Double($0) + .pi / 4)) }
+        let hidden = tone(hz: rate / 4, amplitude: 2.0.squareRoot(), phase: Double.pi / 4, rate: rate, frames: frames)
         XCTAssertLessThanOrEqual(hidden.map(abs).max() ?? 9, 1.0001)
         XCTAssertEqual(truePeak(hidden), 3.01, accuracy: 0.05)
         XCTAssertGreaterThan(standardTruePeak(hidden, rate: rate), 2.9)
 
         let hiss = lowPassed(noise(frames: frames, amplitude: 1), cutoff: 18_000, rate: rate, taps: 255)
-        let drums = lowPassed((0..<hiss.count).map { i in
+        let hits = hiss.indices.map { i -> Float in
             let hit = Double(i % 5_513)
-            return Float(exp(-hit / 400)) * (hiss[i] + Float(sin(2 * .pi * 60 * hit / rate)))
-        }, cutoff: 20_000, rate: rate, taps: 255)
-        let signals: [(String, [Float])] = [
-            ("hidden crest", hidden),
-            ("hidden crest, samples at -2.5 dB", hidden.map { $0 * 0.75 }),
-            ("tone near the top", (0..<frames).map { Float(1.41 * sin(2 * .pi * 0.45 * Double($0) + 0.3)) }),
-            ("hiss", hiss.map { $0 * 2 }),
-            ("drums +12 dB", drums.map { $0 * 4 }),
-            ("clipped master +3 dB", hiss.map { max(-1, min(1, $0 * 4)) * 1.41 }),
-        ]
+            let decay = Float(exp(-hit / 400))
+            let thud = Float(sin(2 * Double.pi * 60 * hit / rate))
+            return decay * (hiss[i] + thud)
+        }
+        let drums = lowPassed(hits, cutoff: 20_000, rate: rate, taps: 255)
+        let clipped = hiss.map { sample -> Float in max(-1, min(1, sample * 4)) * 1.41 }
+        var signals: [(name: String, samples: [Float])] = []
+        signals.append(("hidden crest", hidden))
+        signals.append(("hidden crest, samples at -2.5 dB", hidden.map { $0 * 0.75 }))
+        signals.append(("tone near the top", tone(hz: 0.45 * rate, amplitude: 1.41, phase: 0.3, rate: rate, frames: frames)))
+        signals.append(("hiss", hiss.map { $0 * 2 }))
+        signals.append(("drums +12 dB", drums.map { $0 * 4 }))
+        signals.append(("clipped master +3 dB", clipped))
         for (name, input) in signals {
             XCTAssertGreaterThan(truePeak(input), 0.4, "\(name) has to be too loud, or this proves nothing")
             // The first moment after switching on is still limited by the samples alone, so that nothing has to jump.
@@ -130,7 +134,7 @@ final class SoundQualityRegressionTests: XCTestCase {
     /// Turning an effect on or off in the middle of a song neither clicks nor skips.
     func testLimiterComesAndGoesWithoutAClick() {
         let rate = 48_000.0
-        let input = (0..<24_000).map { Float(0.8 * sin(2 * .pi * 200 * Double($0) / rate)) }
+        let input = tone(hz: 200, amplitude: 0.8, rate: rate, frames: 24_000)
         let output = limited(input, rate: rate) { frame in (4_800..<14_400).contains(frame) }
         XCTAssertEqual(Array(output[..<4_608]), Array(input[..<4_608]))
         XCTAssertEqual(Array(output[15_360...]), Array(input[15_360...]), "Back to the untouched samples")
@@ -147,7 +151,7 @@ final class SoundQualityRegressionTests: XCTestCase {
         state.setVolume(1, muted: false)
         state.replayGainProcessor.configure(computation: .unity, preventClipping: true, sampleRate: rate, immediate: true)
         state.resetForNewStream(track: track, startSeconds: 0, sampleRate: rate, isDoP: false, fadeInMs: 0)
-        let input = (0..<20_480).map { Float(0.5 * sin(2 * .pi * 200 * Double($0) / rate)) }
+        let input = tone(hz: 200, amplitude: 0.5, rate: rate, frames: 20_480)
         var output: [Float] = []
         for start in stride(from: 0, to: input.count, by: 512) {
             state.setAudioUnitsActive(start < 8_192)
@@ -159,6 +163,54 @@ final class SoundQualityRegressionTests: XCTestCase {
         }
         XCTAssertLessThan(largestStep(output), largestStep(input) * 1.5)
         XCTAssertEqual(Array(output[16_384...]), Array(input[16_384...]))
+    }
+
+    // MARK: - Stop
+
+    /// Stop counts at once. What still reaches the speakers glides to silence instead of breaking off in mid-wave.
+    @MainActor
+    func testStopFadesWithoutKeepingAnyoneWaiting() async throws {
+        let (engine, output) = try playingEngine()
+        let playing = try listen(to: output, frames: 1_000)
+        XCTAssertGreaterThan(playing.map(abs).max() ?? 0, 0.1)
+        engine.stop()
+        XCTAssertEqual(engine.status, .stopped)
+        XCTAssertTrue(output.isRunning)
+        let ending = try listen(to: output, frames: 1_000)
+        XCTAssertLessThan(largestStep(playing + ending), largestStep(playing) * 1.05)
+        XCTAssertGreaterThan(ending.prefix(100).map(abs).max() ?? 0, 0.1, "It breaks off")
+        XCTAssertEqual(ending.suffix(500).map(abs).max() ?? 9, 0)
+
+        for _ in 0..<100 where output.isRunning { try await Task.sleep(nanoseconds: 20_000_000) }
+        XCTAssertFalse(output.isRunning, "The output has to close after the fade")
+    }
+
+    /// Exclusive and DoP playback get no fade: their samples reach the device as they are or not at all.
+    @MainActor
+    func testStopDoesNotTouchExclusiveOrDoPSamples() throws {
+        let (exclusive, exclusiveOutput) = try playingEngine()
+        exclusive.setExclusiveModeForTesting(true)
+        exclusive.stop()
+        XCTAssertFalse(exclusiveOutput.isRunning)
+
+        let (dop, dopOutput) = try playingEngine()
+        dop.setDoPActiveForTesting(true)
+        dop.stop()
+        XCTAssertFalse(dopOutput.isRunning)
+    }
+
+    /// A second Stop, or quitting, closes the output for good.
+    @MainActor
+    func testQuittingClosesTheFadingOutput() throws {
+        let (engine, output) = try playingEngine()
+        engine.stop()
+        XCTAssertTrue(output.isRunning)
+        engine.stop()
+        XCTAssertFalse(output.isRunning)
+
+        let (quitting, lastOutput) = try playingEngine()
+        quitting.shutDownForTermination()
+        XCTAssertFalse(lastOutput.isRunning)
     }
 
     // MARK: - Volume and mute
@@ -389,6 +441,42 @@ final class SoundQualityRegressionTests: XCTestCase {
 
     // MARK: - Helpers
 
+    /// An engine in the middle of a tone, whose output is read by the test instead of a device.
+    @MainActor
+    private func playingEngine() throws -> (AudioPlaybackEngine, AVAudioEngine) {
+        let engine = AudioPlaybackEngine()
+        let track = Track(filePath: "/a.flac", format: .flac, sampleRate: 48_000, bitDepth: 24, channels: 2, durationSeconds: 60, isLossless: true)
+        engine.configureLiveRenderStateForTesting(
+            track: track, startSeconds: 0, sampleRate: 48_000, mediaSpeedRate: 1,
+            renderedOutputFrames: 0, outputLatencySeconds: 0, stalePublishedTimeSeconds: 0
+        )
+        engine.renderState.setVolume(1, muted: false)
+        let music = tone(hz: 300, amplitude: 0.5, rate: 48_000, frames: 8_192)
+        _ = music.withUnsafeBufferPointer {
+            engine.renderState.ringBuffer.write(left: $0.baseAddress!, right: $0.baseAddress!, frameCount: music.count)
+        }
+
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2))
+        let output = AVAudioEngine()
+        try output.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 1_024)
+        let state = engine.renderState
+        let node = AVAudioSourceNode(format: format) { _, _, frames, list -> OSStatus in
+            state.render(into: list, frameCount: Int(frames))
+            return noErr
+        }
+        output.attach(node)
+        output.connect(node, to: output.mainMixerNode, format: format)
+        try output.start()
+        engine.setOutputForTesting(engine: output, node: node)
+        return (engine, output)
+    }
+
+    private func listen(to output: AVAudioEngine, frames: AVAudioFrameCount) throws -> [Float] {
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: output.manualRenderingFormat, frameCapacity: frames))
+        XCTAssertEqual(try output.renderOffline(frames, to: buffer), .success)
+        return Array(UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength)))
+    }
+
     /// `input` on both sides through the limiter, in blocks of the given sizes.
     private func limited(
         _ input: [Float], rate: Double, blocks: [Int] = [512], active: (Int) -> Bool = { _ in true }
@@ -413,6 +501,11 @@ final class SoundQualityRegressionTests: XCTestCase {
         return left
     }
 
+    private func tone(hz: Double, amplitude: Double, phase: Double = 0, rate: Double, frames: Int) -> [Float] {
+        let step = 2 * Double.pi * hz / rate
+        return (0..<frames).map { Float(amplitude * sin(step * Double($0) + phase)) }
+    }
+
     private func largestStep(_ x: [Float]) -> Float {
         zip(x, x.dropFirst()).map { abs($1 - $0) }.max() ?? 0
     }
@@ -425,9 +518,10 @@ final class SoundQualityRegressionTests: XCTestCase {
             let fraction = Double(step) / 8
             let h = (0..<2 * half).map { tap -> Float in
                 let t = Double(tap - half + 1) - fraction
-                let sinc = t == 0 ? 1 : sin(.pi * t) / (.pi * t)
-                let w = (t + Double(half)) / Double(2 * half)
-                return Float(sinc * (0.42 - 0.5 * cos(2 * .pi * w) + 0.08 * cos(4 * .pi * w)))
+                let sinc: Double = t == 0 ? 1 : sin(Double.pi * t) / (Double.pi * t)
+                let turn: Double = 2 * Double.pi * (t + Double(half)) / Double(2 * half)
+                let window: Double = 0.42 - 0.5 * cos(turn) + 0.08 * cos(2 * turn)
+                return Float(sinc * window)
             }
             let count = x.count - h.count + 1
             var y = [Float](repeating: 0, count: count)
