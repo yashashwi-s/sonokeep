@@ -10,7 +10,7 @@ Built in native Swift, AppKit, SwiftUI, CoreAudio HAL, and SQLite FTS5 with zero
 
 SonoKeep 1.1 pairs your Mac directly with your iPhone and iPad over local Wi-Fi using the open `SKS2` TLS sync protocol (`docs/SKS2_PROTOCOL.md`). Choose entire libraries, albums, artists, or playlists, set a device space limit up to 512 GB, keep original lossless files or transcode to AAC 256/320 or 16-bit/44.1 kHz ALAC, and sync play counts, ratings, edits, and Studio customisations back and forth with zero cloud servers.
 
-On iPhone and iPad (`iOS/iPadOS 17.0+`), listeners get customizable Home shelves, saved queues, synced LRC lyrics, per-output 10-band EQ, typo-tolerant fuzzy search, Local Album Notes, CarPlay, Home Screen widgets, PIN-protected browser Wi-Fi transfer, and a dedicated iPad split workspace with persistent playback controls.
+On iPhone and iPad (`iOS/iPadOS 17.0+`), listeners get customizable Home shelves, saved queues, synced LRC lyrics, per-output 10-band EQ, typo-tolerant fuzzy search, Local Album Notes, Home Screen widgets, PIN-protected browser Wi-Fi transfer, and a dedicated iPad split workspace with persistent playback controls.
 
 ### Redesigned Mac Settings, Customisation Studio, Mixtapes & Album Notes
 

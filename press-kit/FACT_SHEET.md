@@ -19,7 +19,7 @@
 
 ## What's New in 1.1.0
 
-- **iPhone & iPad Apps (iOS/iPadOS 17.0+):** Native SwiftUI companion apps sharing the SQLite catalog and audio engine, with customizable Home shelves, saved queues, synced LRC lyrics, per-output 10-band EQ, typo-tolerant fuzzy search, tag editor, Local Album Notes, CarPlay, Home Screen widgets, and an adaptive iPad split layout with persistent playback controls.
+- **iPhone & iPad Apps (iOS/iPadOS 17.0+):** Native SwiftUI companion apps sharing the SQLite catalog and audio engine, with customizable Home shelves, saved queues, synced LRC lyrics, per-output 10-band EQ, typo-tolerant fuzzy search, tag editor, Local Album Notes, Home Screen widgets, and an adaptive iPad split layout with persistent playback controls.
 - **Direct Wi-Fi Sync (`SKS2` Open Protocol):** Local-network TLS pairing and incremental delta sync between Mac, iPhone, and iPad with zero cloud accounts, per-device transcoding (original lossless, AAC 256/320, or 16/44.1 ALAC), configurable space limits up to 512 GB, and bidirectional metadata, play count, and playlist updates (`docs/SKS2_PROTOCOL.md`).
 - **Redesigned Mac Settings & Appearance:** Searchable Settings window (`⌘F`) with keyboard navigation, unified color and theme tokens across all three platforms (Paper, Graphite Dark, Studio, Studio Mono; 5 free accents), adaptive WCAG AA Light/Dark button contrast, and SonoKeep Charter + Star on GitHub links.
 - **Digital Mixtape:** Package any playlist into a self-contained portable mixtape folder with cover art, liner notes, and relative playlists.

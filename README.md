@@ -64,7 +64,7 @@ Exclusive Mode for USB DACs, automatic sample-rate switching, DSD64/128, paramet
 
 Take your albums, playlists, ratings, and play counts with you without a streaming subscription or cloud locker.
 
-- **iPhone & iPad native apps (`iOS/iPadOS 17.0+`):** Built on the same SQLite catalog and audio engine, with customizable Home shelves, saved queues, synced LRC lyrics, per-output 10-band EQ, fuzzy typo-tolerant search, tag editing, Local Album Notes, CarPlay, Home Screen widgets, and a dedicated iPad split layout with persistent playback controls.
+- **iPhone & iPad native apps (`iOS/iPadOS 17.0+`):** Built on the same SQLite catalog and audio engine, with customizable Home shelves, saved queues, synced LRC lyrics, per-output 10-band EQ, fuzzy typo-tolerant search, tag editing, Local Album Notes, Home Screen widgets, and a dedicated iPad split layout with persistent playback controls.
 - **Direct Wi-Fi Sync over open `SKS2` protocol:** Local-network TLS pairing and fast incremental delta sync between Mac, iPhone, and iPad. Supports original lossless transfer or on-the-fly AAC 256/320 / 16-bit 44.1 kHz ALAC transcoding, configurable space limits up to 512 GB, and bidirectional play counts, ratings, playlists, tag edits, and Studio customisations. Read the full open protocol spec in [docs/SKS2_PROTOCOL.md](docs/SKS2_PROTOCOL.md).
 - **Portable & Folder Sync:** Sync directly to DAPs, SD cards, USB drives, car drives, and Rockbox iPods.
 
@@ -102,7 +102,7 @@ The workspace is organized into nine SwiftPM targets, a native iOS/iPadOS Xcode 
 - `Sources/SonoKeepIntegrations`: Keychain credential store, Spotlight, Now Playing, global hotkeys, AppleScript, Shortcuts intents, URL router, MusicBrainz/Discogs/Cover Art Archive/LRCLIB clients, and optional Last.fm/ListenBrainz scrobbling (plus source-build-only AcoustID/Discord helpers excluded from `SONOKEEP_MAC_APP_STORE=1` builds).
 - `Sources/SonoKeepUI`: AppKit `NSTableView` browser, SwiftUI window chrome, customizable sidebar, unified layouts, searchable Settings window, inspector, transport bar, EQ/DSP console, workbench tools, local-only diagnostics exporter, and searchable in-app Help window.
 - `Sources/SonoKeepApp`: `@main` macOS app entry point, menu bar commands, window lifecycle, `SonoKeep.sdef`, and `PrivacyInfo.xcprivacy`.
-- `iOS/`: Native iPhone and iPad app (`iOS/iPadOS 17.0+`), CarPlay integration, Home Screen & Control Center widgets, and PIN-protected browser Wi-Fi transfer (`iOS/project.yml`).
+- `iOS/`: Native iPhone and iPad app (`iOS/iPadOS 17.0+`), Home Screen & Control Center widgets, and PIN-protected browser Wi-Fi transfer (`iOS/project.yml`).
 - `docs/APP_INTERACTION_GRAPH.md`: Complete control-to-state architecture and interaction graph across every menu, button, shortcut, and view.
 - `website/`: Next.js 15 App Router static marketing, comparison, guides, changelog, press kit, FAQ, support, and privacy site (zero external scripts or external CDNs).
 
