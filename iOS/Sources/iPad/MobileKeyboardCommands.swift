@@ -509,7 +509,8 @@ public struct MobileKeyboardCommands: Commands {
                     actions?.practiceController?.undoLastQueueMutation()
                 }
             }
-            .keyboardShortcut("z", modifiers: .command)
+            // Command-Z belongs to text editing. iPadOS drops a menu item that claims it a second time.
+            .keyboardShortcut("z", modifiers: [.command, .option])
             .disabled(!canUndoQueueNow)
 
             Button("Redo Queue Change") {
@@ -520,7 +521,7 @@ public struct MobileKeyboardCommands: Commands {
                     actions?.practiceController?.redoLastQueueMutation()
                 }
             }
-            .keyboardShortcut("z", modifiers: [.command, .shift])
+            .keyboardShortcut("z", modifiers: [.command, .option, .shift])
             .disabled(!canRedoQueueNow)
 
             Divider()

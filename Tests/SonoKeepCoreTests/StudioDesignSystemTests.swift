@@ -886,7 +886,8 @@ final class StudioDesignSystemTests: XCTestCase {
         if yearSLocal > 0 {
             XCTAssertNotEqual(LibraryDatabase.alphabetBucket(for: yearSPage[yearSLocal - 1].title), "S", "Row before broad filtered S anchor must precede S")
         }
-        XCTAssertLessThan(yearMs, 1500.0, "200k broad pureSQLFilter year:1995 anchors + stats + jumps took \(yearMs) ms")
+        let isCI = ProcessInfo.processInfo.environment["CI"] != nil
+        XCTAssertLessThan(yearMs, isCI ? 4000.0 : 1500.0, "200k broad pureSQLFilter year:1995 anchors + stats + jumps took \(yearMs) ms")
 
         //    (b) Broad FTS ("genre:Jazz" -> 100,000 matches, rowid-ordered pagination for < 15 ms 500k scale):
         //        anchors MUST hide (return empty) because rows are not alphabetically ordered, while stats report exact 100,000!

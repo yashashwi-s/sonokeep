@@ -1,0 +1,47 @@
+# First start with an empty library
+launch
+sleep 4
+shot first start
+tree first start
+swipe up
+shot first start lower
+find Add music
+tree add music buttons
+launch
+sleep 2
+tap Settings
+sleep 1
+shot settings empty library
+tree settings
+swipe up
+shot settings 2
+swipe up
+shot settings 3
+launch
+sleep 2
+tap~ More Ways
+sleep 1
+shot import hub
+tree import hub
+tap~ Transfer from Web Browser
+sleep 2
+allow
+shot browser transfer
+upload all
+sleep 3
+shot browser transfer after
+tree browser transfer after
+launch
+sleep 4
+shot home
+tree home
+swipe up
+shot home 2
+tap Library
+sleep 1
+shot library
+tree library
+tap Search
+sleep 1
+shot search
+tree search

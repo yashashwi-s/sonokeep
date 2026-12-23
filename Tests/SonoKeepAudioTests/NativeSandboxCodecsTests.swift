@@ -30,7 +30,9 @@ final class NativeSandboxCodecsTests: XCTestCase {
     // MARK: - Fixture Generators (Test-only)
 
     private static func locateTestFFmpeg() throws -> URL {
-        let candidates = ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg"]
+        // Homebrew's ffmpeg cannot write surround Vorbis. SONOKEEP_TEST_FFMPEG points to one that can.
+        let chosen = ProcessInfo.processInfo.environment["SONOKEEP_TEST_FFMPEG"].map { [$0] } ?? []
+        let candidates = chosen + ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg"]
         let fm = FileManager.default
         for p in candidates where fm.isExecutableFile(atPath: p) {
             return URL(fileURLWithPath: p)
@@ -1040,7 +1042,11 @@ final class NativeSandboxCodecsTests: XCTestCase {
 
         // Verify each SMPTE channel index carries its exact frequency (not swapped L/C/R/LFE!)
         for (chIdx, expectedHz) in chFreqs.enumerated() {
-            let gotHz = dominantFrequencyHz(decoded, channel: chIdx, totalChannels: 6, sampleRate: Double(sampleRate), startFrame: 8192, windowFrames: 16384)
+            // The bass channel carries 80 Hz, below the default search range.
+            let gotHz = dominantFrequencyHz(
+                decoded, channel: chIdx, totalChannels: 6, sampleRate: Double(sampleRate),
+                startFrame: 8192, windowFrames: 16384, searchRange: 60...1200
+            )
             XCTAssertEqual(gotHz, expectedHz, accuracy: 8.0, "5.1 Vorbis SMPTE channel \(chIdx) frequency mismatch (got \(gotHz) Hz, expected \(expectedHz) Hz)")
         }
     }

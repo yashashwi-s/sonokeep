@@ -916,10 +916,12 @@ final class CustomisationAndLayoutsTests: XCTestCase {
             coordinator.tableViewColumnDidResize(note)
         }
 
-        // Wait for debounce settle so `updateActiveLayoutColumns(..., actionName: "Resize Column")` commits
-        try await Task.sleep(nanoseconds: 350_000_000)
-
+        // The app saves the width shortly after the drag stops. Slow machines need more than one fixed pause.
         let expectedResizedWidth = max(40, min(480, (originalWidth + 80).rounded()))
+        let deadline = Date().addingTimeInterval(10)
+        while state.activeLayout.columns[titleColIndex].width != expectedResizedWidth, Date() < deadline {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
         XCTAssertEqual(state.activeLayout.columns[titleColIndex].width, expectedResizedWidth)
         XCTAssertTrue(undoManager.canUndo, "L1: Column drag-resize must register an Undo action")
         XCTAssertEqual(undoManager.undoActionName, "Resize Column")

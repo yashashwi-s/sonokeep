@@ -1274,7 +1274,6 @@ final class MobileSyncClientTests: XCTestCase {
             scope: SyncScopeConfiguration(syncEntireLibrary: true, spaceLimitBytes: nil)
         )
         manager.cancelSync()
-        await manager.updateScope(SyncScopeConfiguration(syncEntireLibrary: true, spaceLimitBytes: nil))
 
         let discoveredForSync = SyncDiscoveredMac(
             peerID: handler.serverPeerID,
@@ -1282,9 +1281,11 @@ final class MobileSyncClientTests: XCTestCase {
             endpoint: syncEndpoint,
             txtRecords: ["ver": "2", "id": handler.serverPeerID, "name": handler.serverDisplayName, "pair": "0"]
         )
-        // Rapid duplicate discovery events debounce into a single clean auto-sync
+        // The Mac is in range the whole time, so nothing new is discovered after the choice changes.
+        // Raising the limit must fetch the missing song by itself.
         manager.handleDiscoveredMacsUpdate([discoveredForSync])
         manager.handleDiscoveredMacsUpdate([discoveredForSync])
+        await manager.updateScope(SyncScopeConfiguration(syncEntireLibrary: true, spaceLimitBytes: nil))
 
         // Wait deterministically for debounced auto-sync to complete
         let autoSyncCompleted = await waitUntil(timeout: 5.0, pollInterval: 0.02) {

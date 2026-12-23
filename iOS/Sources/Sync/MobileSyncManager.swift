@@ -616,6 +616,10 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         } catch {
             // Leave `hasUnpushedScopeChange = true` so the next sync pushes this scope via LWW.
         }
+        // Choosing different music should fetch it now, not the next time the Mac comes into range.
+        if hasPendingScopeChange(forPeerID: targetPeer.peerID) {
+            scheduleAutoSyncIfEligible(for: discoveredMacs)
+        }
     }
 
     private func refreshOvernightScheduleFromPairedPeers() async {
@@ -941,6 +945,10 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
             backgroundTasks.finishContinuedTask(success: true)
             phase = .idle
+            if persistedState.peerMetadata[peerID]?.hasUnpushedScopeChange == true {
+                // The user changed what to sync while this sync was running.
+                scheduleAutoSyncIfEligible(for: discoveredMacs)
+            }
 
             if pullOutcome.metadataUpdatedCount > 0 || !execution.committedTrackIDs.isEmpty {
                 notificationCenter.post(name: .sonoKeepMobileLibraryDidChange, object: nil)
@@ -3191,6 +3199,12 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         return cachedEndpointsByPeerID[peerID]
     }
 
+    /// The user chose different music, and the Mac does not know yet or its songs have not been fetched yet.
+    private func hasPendingScopeChange(forPeerID peerID: String) -> Bool {
+        let meta = persistedState.peerMetadata[peerID]
+        return meta?.hasUnpushedScopeChange == true || meta?.needsFullScopePull == true
+    }
+
     private func scheduleAutoSyncIfEligible(for macs: [SyncDiscoveredMac]) {
         guard autoSyncEnabled, isAppInForeground else { return }
         guard !isActivelySyncing else { return }
@@ -3202,9 +3216,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             guard macs.contains(where: { $0.peerID == peer.peerID }) else { return false }
             if let lastAuto = lastAutoSyncCompletedAtByPeer[peer.peerID],
                now.timeIntervalSince(lastAuto) < autoSyncCooldownSeconds {
-                let hasPendingScope = persistedState.peerMetadata[peer.peerID]?.hasUnpushedScopeChange == true
                 let hasCheckpoint = activeCheckpoint?.peerID == peer.peerID
-                return hasPendingScope || hasCheckpoint
+                return hasPendingScopeChange(forPeerID: peer.peerID) || hasCheckpoint
             }
             return true
         }) else {

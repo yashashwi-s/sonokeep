@@ -389,7 +389,7 @@ internal enum PlayerIcons {
         return String(format: "%.1f kHz", hz / 1000.0)
     }
 
-    /// Quiet compact inline format notation (e.g. `FLAC 96/24`, `ALAC 44.1/16`, `MP3 320`, `DSD64`).
+    /// Quiet compact inline format notation (e.g. `FLAC 24/96`, `ALAC 16/44.1`, `MP3 320`, `DSD64`).
     static func compactFormatSummary(for track: Track) -> String {
         if track.format.isDSD {
             let baseRate = (track.sampleRate % 48_000 == 0 && track.sampleRate % 44_100 != 0) ? 48_000 : 44_100
@@ -402,7 +402,7 @@ internal enum PlayerIcons {
                 ? "\(track.sampleRate / 1000)"
                 : String(format: "%.1f", Double(track.sampleRate) / 1000.0)
             if track.bitDepth > 0 {
-                return "\(name) \(sr)/\(track.bitDepth)"
+                return "\(name) \(track.bitDepth)/\(sr)"
             }
             return "\(name) \(sr)k"
         }

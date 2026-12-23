@@ -69,9 +69,9 @@ public final class CoreAudioDeviceManager: @unchecked Sendable {
         results.reserveCapacity(deviceCount)
 
         for deviceID in deviceIDs {
-            if let info = buildDeviceInfo(deviceID: deviceID, defaultDeviceID: defaultID) {
-                results.append(info)
-            }
+            guard let info = buildDeviceInfo(deviceID: deviceID, defaultDeviceID: defaultID) else { continue }
+            guard info.isDefault || !Self.isInternalSystemDevice(name: info.name, uid: info.uid, isHidden: isHidden(deviceID: deviceID)) else { continue }
+            results.append(info)
         }
 
         // Sort with default output first, then alphabetically by name
@@ -80,6 +80,22 @@ public final class CoreAudioDeviceManager: @unchecked Sendable {
             return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
         }
         return results
+    }
+
+    /// macOS makes helper devices for itself while an app plays. They are not outputs a person can pick.
+    static func isInternalSystemDevice(name: String, uid: String, isHidden: Bool) -> Bool {
+        isHidden || name.hasPrefix("CADefaultDeviceAggregate") || uid.hasPrefix("CADefaultDeviceAggregate")
+    }
+
+    private func isHidden(deviceID: AudioDeviceID) -> Bool {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyIsHidden,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var hidden: UInt32 = 0
+        var dataSize = UInt32(MemoryLayout<UInt32>.size)
+        return AudioObjectGetPropertyData(deviceID, &address, 0, nil, &dataSize, &hidden) == noErr && hidden != 0
     }
 
     public func defaultOutputDeviceID() -> AudioDeviceID? {

@@ -7,6 +7,14 @@ final class EngineSignalPathAndDeviceTests: XCTestCase {
 
     // MARK: - SignalPathBuilder Tests
 
+    func testInternalSystemDevicesStayOutOfTheOutputList() {
+        XCTAssertTrue(CoreAudioDeviceManager.isInternalSystemDevice(name: "CADefaultDeviceAggregate-27241-0", uid: "x", isHidden: false))
+        XCTAssertTrue(CoreAudioDeviceManager.isInternalSystemDevice(name: "Helper", uid: "y", isHidden: true))
+        XCTAssertFalse(CoreAudioDeviceManager.isInternalSystemDevice(name: "MacBook Air Speakers", uid: "BuiltInSpeakerDevice", isHidden: false))
+        XCTAssertFalse(CoreAudioDeviceManager.isInternalSystemDevice(name: "Desk and Kitchen", uid: "~:AMS2_StackedOutput:0", isHidden: false))
+        XCTAssertFalse(CoreAudioDeviceManager().enumerateOutputDevices().contains { !$0.isDefault && $0.name.hasPrefix("CADefaultDeviceAggregate") })
+    }
+
     func testSignalPathBadgesAndNodeChains() {
         let usbDAC = AudioDeviceInfo(
             deviceID: 42,
