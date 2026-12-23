@@ -445,7 +445,7 @@ public struct IPadWorkspaceView<
         } label: {
             label()
                 .lineLimit(2)
-                .foregroundStyle(selection == destination ? palette.accentColor : palette.primaryInk)
+                .foregroundStyle(palette.primaryInk) // the accent is only checked against the page, not against the fill
                 .padding(.horizontal, 12)
                 .padding(.vertical, 4)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)

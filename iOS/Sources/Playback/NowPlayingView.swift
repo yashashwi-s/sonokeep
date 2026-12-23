@@ -677,7 +677,7 @@ private struct NowPlayingStage: View {
     private func minimalistPrintStrip(for track: Track, width: CGFloat, hairline: CGFloat) -> some View {
         let meta = resolvedMetadata(for: track)
         let spec = audioSpecificationLine(for: track)
-        let stackSpec = width < 440 || typeSize.isAccessibilitySize
+        let stackSpec = width < 500 || typeSize.isAccessibilitySize
 
         return VStack(spacing: 0) {
             Rectangle()
