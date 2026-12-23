@@ -132,9 +132,7 @@ public enum AudioQuickLookPreviewRenderer {
 
     private static func renderCueSheetHTML(for url: URL) -> String {
         let title = url.deletingPathExtension().lastPathComponent
-        let raw = (try? String(contentsOf: url, encoding: .utf8))
-            ?? (try? String(contentsOf: url, encoding: .isoLatin1))
-            ?? ""
+        let raw = (try? TextEncodingDetector.text(of: url)) ?? ""
         let lines = raw.components(separatedBy: .newlines)
         var albumTitle = title
         var albumPerformer = ""

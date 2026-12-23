@@ -49,6 +49,13 @@ public struct ImportedPlaylist: Codable, Sendable, Hashable {
     }
 }
 
+/// Why a playlist file can't be read, in words for the person who chose it.
+public struct PlaylistFileError: LocalizedError {
+    public let errorDescription: String?
+
+    init(_ message: String) { errorDescription = message }
+}
+
 public enum PlaylistFileIO {
 
     // MARK: - Import (M3U, M3U8, PLS, XSPF, CUE)
@@ -58,7 +65,7 @@ public enum PlaylistFileIO {
             throw SonoKeepError.fileNotFound(url.path)
         }
         guard let format = PlaylistFileFormat.from(fileExtension: url.pathExtension) else {
-            throw SonoKeepError.unsupportedFormat(String(localized: "Unsupported playlist format: .\(url.pathExtension)"))
+            throw PlaylistFileError(String(localized: "Unsupported playlist format: .\(url.pathExtension)"))
         }
 
         let baseDir = url.deletingLastPathComponent()
@@ -447,13 +454,13 @@ public enum PlaylistFileIO {
 
     /// The library songs a playlist file means, in its order. A song that isn't found at its path is looked for by file
     /// name; among several with the same name, the one whose folders match best wins, then the one with the same title.
+    /// The songs of a CUE sheet all have the path of one audio file, so there the title decides.
     public static func matchTracks(_ entries: [PlaylistEntry], in library: [Track]) -> [UUID] {
-        let byPath = Dictionary(library.map { ($0.filePath.lowercased(), $0.id) }, uniquingKeysWith: { first, _ in first })
+        let byPath = Dictionary(grouping: library) { $0.filePath.lowercased() }
         lazy var byFilename = Dictionary(grouping: library) { ($0.filePath as NSString).lastPathComponent.lowercased() }
         return entries.compactMap { entry in
             let path = entry.filePath.lowercased()
-            if let exact = byPath[path] { return exact }
-            let candidates = byFilename[(path as NSString).lastPathComponent] ?? []
+            let candidates = byPath[path] ?? byFilename[(path as NSString).lastPathComponent] ?? []
             guard candidates.count > 1 else { return candidates.first?.id }
             let wanted = path.split(separator: "/").reversed()
             let title = entry.title?.lowercased()

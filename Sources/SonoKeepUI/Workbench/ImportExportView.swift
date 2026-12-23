@@ -1027,8 +1027,9 @@ public struct ImportExportView: View {
                     HStack(spacing: 8) {
                         Button("Quick Backup") {
                             Task {
-                                await appState.createDatabaseBackup()
-                                statusBanner = String(localized: "Saved library backup in SonoKeep Backups.")
+                                if await appState.createDatabaseBackup() {
+                                    statusBanner = String(localized: "Saved library backup in SonoKeep Backups.")
+                                }
                             }
                         }
                         .buttonStyle(.borderedProminent)

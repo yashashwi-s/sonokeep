@@ -1431,7 +1431,9 @@ public final class NewMusicInboxService: @unchecked Sendable {
                 )
                 allCompletedTrackMoves.append(contentsOf: executedTrackMoves)
 
+                // Lyrics already moved with their songs.
                 let plannedSidecarMoves = preview.sidecarMoves.map(\.moveRecord)
+                    .filter { move in !executedTrackMoves.contains { $0.sourcePath == move.sourcePath } }
                 let executedSidecarMoves = try FileOrganizer.executeMoves(
                     plannedSidecarMoves,
                     createDirectories: true,

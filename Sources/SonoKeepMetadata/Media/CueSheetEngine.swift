@@ -3,8 +3,13 @@ import CryptoKit
 import SonoKeepCore
 
 public enum TextEncodingDetector {
+    /// Reads a text file somebody else's program wrote: a CUE sheet, a playlist, lyrics, an equalizer preset.
+    public static func text(of url: URL) throws -> String {
+        decode(try Data(contentsOf: url))
+    }
+
     /// Decodes raw text bytes from CUE sheets and playlist files, handling UTF-8 BOM,
-    /// UTF-16 LE/BE (with BOM or NUL-byte heuristic), valid UTF-8, Shift-JIS, Windows-1251 (Cyrillic),
+    /// UTF-16 LE/BE (with BOM or NUL-byte heuristic), valid UTF-8, Chinese, Korean, Japanese, Windows-1251 (Cyrillic),
     /// Windows-1252, and ISO-8859-1 fallback.
     public static func decode(_ data: Data) -> String {
         guard !data.isEmpty else { return "" }
@@ -66,27 +71,85 @@ public enum TextEncodingDetector {
             return utf8.hasPrefix("\u{FEFF}") ? String(utf8.dropFirst()) : utf8
         }
 
-        // 5. Shift-JIS (Japanese CUE sheets / playlists)
+        // 5. Chinese, Korean and Japanese (EUC)
+        if let encoding = eastAsianEncoding(of: data), let text = String(data: data, encoding: encoding) {
+            return text
+        }
+
+        // 6. Shift-JIS (Japanese CUE sheets / playlists)
         if let sjis = String(data: data, encoding: .shiftJIS), looksLikeShiftJIS(data: data, decoded: sjis) {
             return sjis
         }
 
-        // 6. Windows-1251 (Cyrillic)
+        // 7. Windows-1251 (Cyrillic)
         if looksLikeCP1251(data: data), let cp1251 = String(data: data, encoding: .windowsCP1251) {
             return cp1251
         }
 
-        // 7. Windows-1252 (Western European)
+        // 8. Windows-1252 (Western European)
         if let cp1252 = String(data: data, encoding: .windowsCP1252) {
             return cp1252
         }
 
-        // 8. ISO-8859-1 fallback
+        // 9. ISO-8859-1 fallback
         if let latin1 = String(data: data, encoding: .isoLatin1) {
             return latin1
         }
 
         return String(decoding: data, as: UTF8.self)
+    }
+
+    /// The encodings in use before UTF-8 in China, Taiwan, Korea and on Japanese Unix systems. All of them write a
+    /// character as two bytes from the same range, so the bytes that come up most tell them apart.
+    private static func eastAsianEncoding(of data: Data) -> String.Encoding? {
+        var pairs = 0, shiftJISLeads = 0, lowTrails = 0, kana = 0, traditionalLeads = 0
+        var letters = 0, frequentLetters = 0, hangulLetters = 0, cyrillicTrails = 0
+        let bytes = [UInt8](data)
+        var i = 0
+        while i < bytes.count {
+            let lead = bytes[i]
+            guard lead >= 0x80 else { i += 1; continue }
+            // An accent before a space, a quote or the end of the line: not a two-byte character.
+            guard i + 1 < bytes.count, lead != 0x80, lead != 0xFF, bytes[i + 1] >= 0x40, bytes[i + 1] != 0x7F, bytes[i + 1] != 0xFF else {
+                return nil
+            }
+            let trail = bytes[i + 1]
+            pairs += 1
+            if lead <= 0xA0 { shiftJISLeads += 1 }
+            if trail < 0xA1 { lowTrails += 1 }
+            if (0xA4...0xA5).contains(lead), trail >= 0xA1 { kana += 1 }
+            if (0xA4...0xC6).contains(lead) { traditionalLeads += 1 }
+            if (0xB0...0xF7).contains(lead), trail >= 0xA1 {
+                letters += 1
+                if lead <= 0xD7 { frequentLetters += 1 }
+                if lead <= 0xC8 { hangulLetters += 1 }
+                if (0xC0...0xDF).contains(trail) { cyrillicTrails += 1 }
+            }
+            i += 2
+        }
+        guard pairs >= 2 else { return nil }
+        func share(_ count: Int, of total: Int) -> Double { Double(count) / Double(max(1, total)) }
+        guard share(shiftJISLeads, of: pairs) < 0.1 else { return nil }
+
+        if share(lowTrails, of: pairs) >= 0.15 {
+            // Western text has a plain letter after nearly every accent.
+            guard pairs >= 4, share(lowTrails, of: pairs) <= 0.7, share(traditionalLeads, of: pairs) >= 0.7 else { return nil }
+            return encoding(.dosChineseTrad)
+        }
+        if share(kana, of: pairs) >= 0.15 { return .japaneseEUC }
+        guard letters >= 2, share(letters, of: pairs) >= 0.5, share(frequentLetters, of: letters) >= 0.85 else { return nil }
+        // Words in Russian capitals keep to one part of the range.
+        if letters >= 4, share(cyrillicTrails, of: letters) > 0.75 { return nil }
+        if hangulLetters == letters {
+            // Chinese uses the characters after that part of the range all the time, but a few words may do without.
+            let readsKorean = Locale.preferredLanguages.contains { $0.hasPrefix("ko") }
+            if letters >= 8 || readsKorean { return encoding(.dosKorean) }
+        }
+        return encoding(.GB_18030_2000)
+    }
+
+    private static func encoding(_ encoding: CFStringEncodings) -> String.Encoding {
+        String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(encoding.rawValue)))
     }
 
     private static func looksLikeShiftJIS(data: Data, decoded: String) -> Bool {

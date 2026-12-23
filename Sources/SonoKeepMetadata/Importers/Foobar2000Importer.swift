@@ -197,13 +197,6 @@ public enum Foobar2000Importer {
         return Date(timeIntervalSince1970: seconds)
     }
 
-    public static func windowsFileTime(from date: Date) -> UInt64 {
-        let unixSeconds = date.timeIntervalSince1970
-        guard unixSeconds > 0 else { return 0 }
-        let unixTicks = UInt64(clamped: (unixSeconds * 10_000_000.0).rounded())
-        return windowsFileTimeToUnixTicks + unixTicks
-    }
-
     // MARK: - Native Binary `.fpl` Parser
 
     public static func parseFPL(
@@ -222,361 +215,233 @@ public enum Foobar2000Importer {
         )
     }
 
+    /// Reads the format of foobar2000 0.9 and later: the magic number, a table of texts, then one record per entry.
+    /// Checked against playlists saved by foobar2000 0.9.1 to 1.3.9.
     public static func parseFPL(
         data: Data,
         name: String = "foobar2000 Playlist",
         baseDirectory: URL? = nil,
         pathRemappings: [(from: String, to: String)] = []
     ) throws -> FPLPlaylist {
-        guard data.count >= 24 else {
-            throw SonoKeepError.tagParseFailure("FPL file is too small (\(data.count) bytes)")
+        var reader = BinaryReader(data: data)
+        guard data.count >= 24, try reader.readBytes(16) == fplMagic else {
+            throw PlaylistFileError(
+                String(localized: "This isn't a playlist that foobar2000 saved. In foobar2000, choose File > Save Playlist, then import that file.")
+            )
         }
+        let damaged = String(localized: "This foobar2000 playlist is damaged. Save it again in foobar2000, then import it.")
+        let textSize = Int(try reader.readUInt32LE())
+        guard textSize + 4 <= reader.remaining else { throw PlaylistFileError(damaged) }
+        var texts = FPLTexts(bytes: [UInt8](try reader.readBytes(textSize)))
+        let entryCount = Int(try reader.readUInt32LE())
 
         let rules = pathRemappings.map { PathRemappingRule(from: $0.from, to: $0.to) }
-        var reader = BinaryReader(data: data)
-
-        let headerMagic = try reader.readBytes(16)
-        guard headerMagic == fplMagic else {
-            throw SonoKeepError.tagParseFailure("Invalid foobar2000 .fpl magic signature")
-        }
-
-        let stringPoolSize = Int(try reader.readUInt32LE())
-        guard stringPoolSize >= 0, stringPoolSize <= reader.remaining else {
-            throw SonoKeepError.tagParseFailure("FPL string table size (\(stringPoolSize)) exceeds file length")
-        }
-        let stringPool = try reader.readBytes(stringPoolSize)
-
-        guard reader.remaining >= 4 else {
-            throw SonoKeepError.tagParseFailure("FPL missing track count")
-        }
-        let trackCount = Int(try reader.readUInt32LE())
-        guard trackCount <= 500_000 else {
-            throw SonoKeepError.tagParseFailure("FPL track count (\(trackCount)) exceeds safety limit")
-        }
-
         var entries: [FPLTrackEntry] = []
-        entries.reserveCapacity(min(trackCount, 4096))
+        entries.reserveCapacity(min(entryCount, reader.remaining / 12))
         var warnings: [String] = []
+        var otherPlaces = 0
 
-        for idx in 0..<trackCount {
-            guard reader.remaining >= 12 else {
-                warnings.append("FPL truncated at track index \(idx) of \(trackCount)")
+        for index in 0..<entryCount {
+            guard let entry = try readFPLEntry(&reader, texts: &texts) else {
+                if index == 0 { throw PlaylistFileError(damaged) }
+                warnings.append(String(localized: "The playlist file is damaged. Entries read: \(index) of \(entryCount)."))
                 break
             }
-
-            let flags = try reader.readUInt32LE()
-            let fileNameOffset = Int(try reader.readUInt32LE())
-            let subsong = Int(try reader.readUInt32LE())
-
-            let originalPath = readNullTerminatedUTF8(from: stringPool, at: fileNameOffset) ?? ""
-            let remappedPath = ImporterPathRemapper.remap(originalPath, rules: rules, baseDirectory: baseDirectory).path
-
-            var fileSize: Int64? = nil
-            var fileModifiedDate: Date? = nil
-            var durationSeconds: Double = 0
-            var rgAlbumDb: Double? = nil
-            var rgTrackDb: Double? = nil
-            var rgAlbumPeak: Double? = nil
-            var rgTrackPeak: Double? = nil
-            var metadata: [String: [String]] = [:]
-            var technicalInfo: [String: String] = [:]
-
-            // Bit 0 (0x01) marks cached track info + metadata key-value tables
-            if (flags & 0x01) != 0 {
-                // Fixed block: fileSize(8) + fileTime(8) + duration(8) + 4*float32(16) + 4*uint32(16) = 56 bytes
-                guard reader.remaining >= 56 else {
-                    warnings.append("FPL track \(idx) metadata block truncated")
-                    break
-                }
-
-                let rawSize = try reader.readUInt64LE()
-                if rawSize != UInt64.max && rawSize <= UInt64(Int64.max) {
-                    fileSize = Int64(rawSize)
-                }
-
-                let rawFileTime = try reader.readUInt64LE()
-                fileModifiedDate = dateFromWindowsFileTime(rawFileTime)
-
-                let durBits = try reader.readUInt64LE()
-                let dur = Double(bitPattern: durBits)
-                if dur.isFinite && dur >= 0 {
-                    durationSeconds = dur
-                }
-
-                let rawRgAlbum = Float(bitPattern: try reader.readUInt32LE())
-                let rawRgTrack = Float(bitPattern: try reader.readUInt32LE())
-                let rawRpkAlbum = Float(bitPattern: try reader.readUInt32LE())
-                let rawRpkTrack = Float(bitPattern: try reader.readUInt32LE())
-
-                if rawRgAlbum.isFinite && rawRgAlbum > -999.0 && rawRgAlbum < 999.0 {
-                    rgAlbumDb = Double(rawRgAlbum)
-                }
-                if rawRgTrack.isFinite && rawRgTrack > -999.0 && rawRgTrack < 999.0 {
-                    rgTrackDb = Double(rawRgTrack)
-                }
-                if rawRpkAlbum.isFinite && rawRpkAlbum >= 0.0 && rawRpkAlbum < 100.0 {
-                    rgAlbumPeak = Double(rawRpkAlbum)
-                }
-                if rawRpkTrack.isFinite && rawRpkTrack >= 0.0 && rawRpkTrack < 100.0 {
-                    rgTrackPeak = Double(rawRpkTrack)
-                }
-
-                let keysCount = Int(try reader.readUInt32LE())
-                let keyPrimaryCount = Int(try reader.readUInt32LE())
-                let keySecondaryCount = Int(try reader.readUInt32LE())
-                _ = try reader.readUInt32LE() // keySecondaryOffset
-
-                // Sanity clamp
-                guard keyPrimaryCount <= 10_000, keySecondaryCount <= 10_000, keysCount <= 20_000 else {
-                    throw SonoKeepError.tagParseFailure("FPL track \(idx) has invalid key table counts")
-                }
-
-                // Read primary metadata key-value pairs (e.g., artist, title, album, genre, date, tracknumber)
-                for _ in 0..<keyPrimaryCount {
-                    guard reader.remaining >= 8 else { break }
-                    let keyOff = Int(try reader.readUInt32LE())
-                    let valOff = Int(try reader.readUInt32LE())
-                    if let key = readNullTerminatedUTF8(from: stringPool, at: keyOff), !key.isEmpty,
-                       let val = readNullTerminatedUTF8(from: stringPool, at: valOff) {
-                        metadata[key.lowercased(), default: []].append(val)
-                    }
-                }
-
-                // Read any extra multi-value entries when keysCount > keyPrimaryCount + keySecondaryCount
-                // (standard primary/secondary layout stores keySecondaryCount pairs next)
-                for _ in 0..<keySecondaryCount {
-                    guard reader.remaining >= 8 else { break }
-                    let keyOff = Int(try reader.readUInt32LE())
-                    let valOff = Int(try reader.readUInt32LE())
-                    if let key = readNullTerminatedUTF8(from: stringPool, at: keyOff), !key.isEmpty,
-                       let val = readNullTerminatedUTF8(from: stringPool, at: valOff) {
-                        technicalInfo[key.lowercased()] = val
-                    }
-                }
-
-                // Bit 2 (0x04) in foobar2000 FPL adds 4 trailing uint32 fields (e.g. cuesheet/extended flags)
-                if (flags & 0x04) != 0, reader.remaining >= 16 {
-                    _ = try reader.readBytes(16)
-                }
-            }
-
-            if !remappedPath.isEmpty {
-                entries.append(FPLTrackEntry(
-                    filePath: remappedPath,
-                    originalPath: originalPath,
-                    subsong: subsong,
-                    fileSize: fileSize,
-                    fileModifiedDate: fileModifiedDate,
-                    durationSeconds: durationSeconds,
-                    replayGainAlbumDb: rgAlbumDb,
-                    replayGainTrackDb: rgTrackDb,
-                    replayGainAlbumPeak: rgAlbumPeak,
-                    replayGainTrackPeak: rgTrackPeak,
-                    metadata: metadata,
-                    technicalInfo: technicalInfo
-                ))
+            // foobar2000 writes paths as they are, so "100%25.flac" is a file name and nothing to decode.
+            let place = ["file://", "file-relative://"].first { entry.originalPath.lowercased().hasPrefix($0) }
+            let written = String(entry.originalPath.dropFirst(place?.count ?? 0))
+            var moved = entry
+            moved.filePath = ImporterPathRemapper.remap(written, rules: rules, baseDirectory: baseDirectory).path
+            if moved.filePath.isEmpty {
+                otherPlaces += 1
+            } else {
+                entries.append(moved)
             }
         }
-
+        if otherPlaces > 0 {
+            warnings.append(String(localized: "Radio streams and files inside archives were left out: \(otherPlaces)."))
+        }
         return FPLPlaylist(name: name, entries: entries, warnings: warnings)
     }
 
-    /// Serializes `FPLTrackEntry` records into a valid foobar2000 binary `.fpl` payload.
-    public static func serializeFPL(entries: [FPLTrackEntry], includeMetadata: Bool = true) -> Data {
-        var stringPool = Data()
-        var stringOffsets: [String: UInt32] = [:]
+    /// The texts of a playlist, each stored once and found by its position.
+    private struct FPLTexts {
+        let bytes: [UInt8]
+        private var known: [Int: String] = [:]
 
-        func intern(_ s: String) -> UInt32 {
-            if let existing = stringOffsets[s] { return existing }
-            let offset = UInt32(stringPool.count)
-            stringPool.append(Data(s.utf8))
-            stringPool.append(0x00)
-            stringOffsets[s] = offset
-            return offset
+        init(bytes: [UInt8]) { self.bytes = bytes }
+
+        mutating func text(at position: Int) -> String? {
+            if let text = known[position] { return text }
+            guard bytes.indices.contains(position) else { return nil }
+            let text = String(decoding: bytes[position...].prefix { $0 != 0 }, as: UTF8.self)
+            known[position] = text
+            return text
         }
+    }
 
-        // Pre-intern all strings to construct the unified string table first
-        struct EncodedEntry {
-            let entry: FPLTrackEntry
-            let pathOffset: UInt32
-            let primaryPairs: [(UInt32, UInt32)]
-            let secondaryPairs: [(UInt32, UInt32)]
+    /// Nil when the file ends in the middle of an entry.
+    private static func readFPLEntry(_ reader: inout BinaryReader, texts: inout FPLTexts) throws -> FPLTrackEntry? {
+        guard reader.remaining >= 12 else { return nil }
+        let flags = try reader.readUInt32LE()
+        let path = texts.text(at: Int(try reader.readUInt32LE())) ?? ""
+        var entry = FPLTrackEntry(filePath: path, subsong: Int(try reader.readUInt32LE()))
+        // An entry that was never opened, such as a radio stream, has no more than its address.
+        guard flags & 0x01 != 0 else { return entry }
+
+        guard reader.remaining >= 44 else { return nil }
+        let size = try reader.readUInt64LE()
+        entry.fileSize = size <= UInt64(Int64.max) ? Int64(size) : nil
+        entry.fileModifiedDate = dateFromWindowsFileTime(try reader.readUInt64LE())
+        let duration = Double(bitPattern: try reader.readUInt64LE())
+        entry.durationSeconds = duration.isFinite ? max(0, duration) : 0
+        // Without a value, foobar2000 writes -1000 for the gain and -1 for the peak.
+        func gain(_ value: Float) -> Double? { value.isFinite && abs(value) < 999 ? Double(value) : nil }
+        func peak(_ value: Float) -> Double? { value.isFinite && value >= 0 && value < 100 ? Double(value) : nil }
+        entry.replayGainAlbumDb = gain(Float(bitPattern: try reader.readUInt32LE()))
+        entry.replayGainTrackDb = gain(Float(bitPattern: try reader.readUInt32LE()))
+        entry.replayGainAlbumPeak = peak(Float(bitPattern: try reader.readUInt32LE()))
+        entry.replayGainTrackPeak = peak(Float(bitPattern: try reader.readUInt32LE()))
+
+        let count = Int(try reader.readUInt32LE())
+        guard count <= reader.remaining / 4 else { return nil }
+        var numbers: [Int] = []
+        numbers.reserveCapacity(count)
+        for _ in 0..<count { numbers.append(Int(try reader.readUInt32LE())) }
+        readFPLTags(numbers, texts: &texts, into: &entry)
+
+        if flags & 0x04 != 0 {
+            guard reader.remaining >= 64 else { return nil }
+            try reader.skip(64)
         }
+        return entry
+    }
 
-        var encodedEntries: [EncodedEntry] = []
-        for entry in entries {
-            let pathOff = intern(entry.originalPath)
-            var primaryPairs: [(UInt32, UInt32)] = []
-            var secondaryPairs: [(UInt32, UInt32)] = []
+    /// The tags of an entry: how many there are, how many facts about the file, and where those facts begin. Then a pair
+    /// (first value, name) for each tag, the number of values, the values, and a pair (name, value) for each fact.
+    /// A tag owns the values up to the first value of the next tag, which is how a song has two artists.
+    private static func readFPLTags(_ numbers: [Int], texts: inout FPLTexts, into entry: inout FPLTrackEntry) {
+        guard numbers.count >= 4 else { return }
+        let tagCount = numbers[0], factCount = numbers[1]
+        let firstFact = 3 + numbers[2], firstValue = 3 + 2 * tagCount + 1
+        guard firstValue <= numbers.count else { return }
+        let valueCount = min(numbers[firstValue - 1], numbers.count - firstValue)
 
-            if includeMetadata {
-                for key in entry.metadata.keys.sorted() {
-                    let vals = entry.metadata[key] ?? []
-                    for v in vals {
-                        primaryPairs.append((intern(key), intern(v)))
-                    }
-                }
-                for key in entry.technicalInfo.keys.sorted() {
-                    if let v = entry.technicalInfo[key] {
-                        secondaryPairs.append((intern(key), intern(v)))
-                    }
-                }
-            }
-
-            encodedEntries.append(EncodedEntry(
-                entry: entry,
-                pathOffset: pathOff,
-                primaryPairs: primaryPairs,
-                secondaryPairs: secondaryPairs
-            ))
-        }
-
-        var out = Data()
-        out.append(fplMagic)
-        out.append(BinaryEncode.uint32LE(UInt32(stringPool.count)))
-        out.append(stringPool)
-        out.append(BinaryEncode.uint32LE(UInt32(encodedEntries.count)))
-
-        for enc in encodedEntries {
-            let hasInfo = includeMetadata
-            let flags: UInt32 = hasInfo ? 0x01 : 0x00
-            out.append(BinaryEncode.uint32LE(flags))
-            out.append(BinaryEncode.uint32LE(enc.pathOffset))
-            out.append(BinaryEncode.uint32LE(UInt32(max(0, enc.entry.subsong))))
-
-            if hasInfo {
-                let sz = enc.entry.fileSize.map { UInt64(max(0, $0)) } ?? UInt64.max
-                out.append(BinaryEncode.uint64LE(sz))
-                let ft = enc.entry.fileModifiedDate.map { windowsFileTime(from: $0) } ?? 0
-                out.append(BinaryEncode.uint64LE(ft))
-                out.append(BinaryEncode.uint64LE(enc.entry.durationSeconds.bitPattern))
-
-                let rgAlbum = Float(enc.entry.replayGainAlbumDb ?? -1000.0)
-                let rgTrack = Float(enc.entry.replayGainTrackDb ?? -1000.0)
-                let rpkAlbum = Float(enc.entry.replayGainAlbumPeak ?? -1.0)
-                let rpkTrack = Float(enc.entry.replayGainTrackPeak ?? -1.0)
-                out.append(BinaryEncode.uint32LE(rgAlbum.bitPattern))
-                out.append(BinaryEncode.uint32LE(rgTrack.bitPattern))
-                out.append(BinaryEncode.uint32LE(rpkAlbum.bitPattern))
-                out.append(BinaryEncode.uint32LE(rpkTrack.bitPattern))
-
-                let primaryCount = UInt32(enc.primaryPairs.count)
-                let secondaryCount = UInt32(enc.secondaryPairs.count)
-                out.append(BinaryEncode.uint32LE(primaryCount + secondaryCount))
-                out.append(BinaryEncode.uint32LE(primaryCount))
-                out.append(BinaryEncode.uint32LE(secondaryCount))
-                out.append(BinaryEncode.uint32LE(primaryCount))
-
-                for (kOff, vOff) in enc.primaryPairs {
-                    out.append(BinaryEncode.uint32LE(kOff))
-                    out.append(BinaryEncode.uint32LE(vOff))
-                }
-                for (kOff, vOff) in enc.secondaryPairs {
-                    out.append(BinaryEncode.uint32LE(kOff))
-                    out.append(BinaryEncode.uint32LE(vOff))
-                }
+        for tag in 0..<tagCount {
+            let start = numbers[3 + 2 * tag]
+            let end = min(tag + 1 < tagCount ? numbers[3 + 2 * (tag + 1)] : valueCount, valueCount)
+            guard start < end, let name = texts.text(at: numbers[4 + 2 * tag])?.lowercased(), !name.isEmpty else { continue }
+            for value in start..<end {
+                if let text = texts.text(at: numbers[firstValue + value]) { entry.metadata[name, default: []].append(text) }
             }
         }
-
-        return out
+        for fact in 0..<factCount {
+            let place = firstFact + 2 * fact
+            guard place + 1 < numbers.count else { break }
+            guard let name = texts.text(at: numbers[place])?.lowercased(), !name.isEmpty else { continue }
+            entry.technicalInfo[name] = texts.text(at: numbers[place + 1])
+        }
     }
 
     // MARK: - Playlist Import (.fpl, .m3u8, .m3u, .xspf)
 
+    /// Reads a playlist. Songs of `library` keep their identity, the others are returned as new songs.
     public static func importPlaylist(
         from url: URL,
         sourceID: UUID? = nil,
         pathRemappings: [(from: String, to: String)] = [],
-        existingTracksByPath: [String: UUID] = [:]
+        library: [Track] = []
     ) throws -> FoobarImportResult {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw SonoKeepError.fileNotFound(url.path)
         }
-        let ext = url.pathExtension.lowercased()
-        let rules = pathRemappings.map { PathRemappingRule(from: $0.from, to: $0.to) }
+        var songs = FoobarSongIndex(library)
+        var newSongs: [Track] = []
+        var members: [UUID] = []
 
-        var canonicalLookup: [String: UUID] = [:]
-        for (p, id) in existingTracksByPath {
-            canonicalLookup[CanonicalPath.key(p)] = id
+        func add(_ song: Track) {
+            let known = songs.index(path: song.filePath, subsong: 0)
+            if known == nil {
+                songs.append(song)
+                newSongs.append(song)
+            }
+            members.append(known.map { songs.tracks[$0].id } ?? song.id)
         }
 
-        if ext == "fpl" {
-            let fpl = try parseFPL(from: url, pathRemappings: pathRemappings)
-            var tracks: [Track] = []
-            var memberIDs: [UUID] = []
-            var remappedCount = 0
-
-            for entry in fpl.entries {
-                if entry.filePath != entry.originalPath {
-                    remappedCount += 1
-                }
-                let key = CanonicalPath.key(entry.filePath)
-                if let existingID = canonicalLookup[key] {
-                    memberIDs.append(existingID)
+        switch url.pathExtension.lowercased() {
+        case "fpl":
+            let playlist = try parseFPL(from: url, pathRemappings: pathRemappings)
+            var warnings = playlist.warnings
+            var cueSongs = 0
+            for entry in playlist.entries {
+                if let known = songs.index(path: entry.filePath, subsong: entry.subsong) {
+                    members.append(songs.tracks[known].id)
+                } else if entry.subsong > 0 || entry.filePath.lowercased().hasSuffix(".cue") {
+                    // Where such a song begins and ends is only known once SonoKeep has read the CUE sheet itself.
+                    cueSongs += 1
                 } else {
-                    let track = trackFromFPLEntry(entry, sourceID: sourceID)
-                    canonicalLookup[key] = track.id
-                    tracks.append(track)
-                    memberIDs.append(track.id)
+                    add(trackFromFPLEntry(entry, sourceID: sourceID))
                 }
             }
-
-            let playlist = ManualPlaylist(name: fpl.name, trackIDs: memberIDs)
-            return FoobarImportResult(
-                tracks: tracks,
-                manualPlaylists: [playlist],
-                warnings: fpl.warnings,
-                remappedPathCount: remappedCount
-            )
-        }
-
-        if ext == "m3u8" || ext == "m3u" || ext == "xspf" {
-            let importedPair = try MusicBeeImporter.importPlaylist(
-                from: url,
-                pathRemappings: pathRemappings,
-                existingTracksByPath: existingTracksByPath
-            )
-
-            var tracks: [Track] = []
-            var memberIDs: [UUID] = []
-            var remappedCount = 0
-
-            for entry in importedPair.imported.entries {
-                let key = CanonicalPath.key(entry.filePath)
-                if let existingID = canonicalLookup[key] {
-                    memberIDs.append(existingID)
-                } else {
-                    let extLower = URL(fileURLWithPath: entry.filePath).pathExtension.lowercased()
-                    let format = AudioFormat.from(fileExtension: extLower)
-                    let track = Track(
-                        sourceID: sourceID,
-                        filePath: entry.filePath,
-                        format: format,
-                        codecName: format.displayName,
-                        durationSeconds: entry.durationSeconds ?? 0,
-                        isLossless: format.isLossless,
-                        title: entry.title ?? "",
-                        artists: entry.artist.map { TagParseHelpers.splitMultiValues($0) } ?? [],
-                        album: entry.album ?? ""
-                    )
-                    canonicalLookup[key] = track.id
-                    tracks.append(track)
-                    memberIDs.append(track.id)
-                }
-                if !rules.isEmpty {
-                    remappedCount += 1
-                }
+            if cueSongs > 0 {
+                warnings.append(String(localized: "Songs from CUE sheets that aren't in your library: \(cueSongs). Add their folder to SonoKeep, then import the playlist again."))
             }
-
-            let playlist = ManualPlaylist(name: importedPair.imported.name, trackIDs: memberIDs)
             return FoobarImportResult(
-                tracks: tracks,
-                manualPlaylists: [playlist],
-                remappedPathCount: remappedCount
+                tracks: newSongs,
+                manualPlaylists: [ManualPlaylist(name: playlist.name, trackIDs: members)],
+                warnings: warnings
             )
+
+        case "m3u8", "m3u", "xspf":
+            let playlist = try MusicBeeImporter.importPlaylist(from: url, pathRemappings: pathRemappings).imported
+            for entry in playlist.entries {
+                let format = AudioFormat.from(fileExtension: URL(fileURLWithPath: entry.filePath).pathExtension.lowercased())
+                add(Track(
+                    sourceID: sourceID,
+                    filePath: entry.filePath,
+                    format: format,
+                    codecName: format.displayName,
+                    durationSeconds: entry.durationSeconds ?? 0,
+                    isLossless: format.isLossless,
+                    title: entry.title ?? "",
+                    artists: entry.artist.map { TagParseHelpers.splitMultiValues($0) } ?? [],
+                    album: entry.album ?? ""
+                ))
+            }
+            return FoobarImportResult(tracks: newSongs, manualPlaylists: [ManualPlaylist(name: playlist.name, trackIDs: members)])
+
+        default:
+            throw PlaylistFileError(String(localized: "Unsupported playlist format: .\(url.pathExtension)"))
+        }
+    }
+
+    /// Finds songs the way foobar2000 names them: by file, and by number for the songs of a CUE sheet. foobar2000 names
+    /// the sheet there, SonoKeep the audio file.
+    private struct FoobarSongIndex {
+        private(set) var tracks: [Track] = []
+        private var places: [String: Int] = [:]
+
+        init(_ tracks: [Track]) {
+            for track in tracks { append(track) }
         }
 
-        throw SonoKeepError.unsupportedFormat("Foobar2000Importer supports .fpl, .m3u8, .m3u, and .xspf playlists (got .\(ext))")
+        mutating func append(_ track: Track) {
+            let index = tracks.count
+            tracks.append(track)
+            let file = CanonicalPath.key(track.filePath)
+            guard let number = track.cueTrackNumber else {
+                if places[file] == nil { places[file] = index }
+                return
+            }
+            for path in [file, track.cueSheetPath.map { CanonicalPath.key($0) }].compactMap({ $0 }) where places["\(path)#\(number)"] == nil {
+                places["\(path)#\(number)"] = index
+            }
+        }
+
+        func index(path: String, subsong: Int) -> Int? {
+            let file = CanonicalPath.key(path)
+            return places["\(file)#\(subsong)"] ?? places[file]
+        }
     }
 
     // MARK: - `foo_playcount` Playback Statistics XML (`playback_statistics.xml`)
@@ -747,7 +612,7 @@ public enum Foobar2000Importer {
         var stats: [FoobarPlaybackStatistic] = []
 
         for raw in delegate.entries {
-            let rating: Int? = raw.ratingRaw.flatMap { parseFoobarRating($0) }
+            let rating: Int? = raw.ratingRaw.flatMap { statisticsRating($0) }
             let playCount: Int? = raw.countRaw.flatMap { Int($0) }.map { max(0, $0) }
             let added = raw.addedRaw.flatMap { parseFoobarTimestamp($0) }
             let firstPlayed = raw.firstPlayedRaw.flatMap { parseFoobarTimestamp($0) }
@@ -780,16 +645,7 @@ public enum Foobar2000Importer {
         strategy: FoobarStatsMergeStrategy = .takeMaximum
     ) -> FoobarStatsMergeResult {
         var merged = tracks
-        // Index tracks by (canonicalPath, subsong) and canonicalPath
-        var indexByPathAndSubsong: [String: Int] = [:]
-        var indexByPath: [String: Int] = [:]
-
-        for (i, t) in merged.enumerated() {
-            let key = CanonicalPath.key(t.filePath)
-            indexByPath[key] = i
-            let sub = t.cueTrackNumber ?? 0
-            indexByPathAndSubsong["\(key)#\(sub)"] = i
-        }
+        let songs = FoobarSongIndex(tracks)
 
         let isoFormatter = ISO8601DateFormatter()
         isoFormatter.formatOptions = [.withInternetDateTime]
@@ -799,9 +655,7 @@ public enum Foobar2000Importer {
         var updatedCount = 0
 
         for stat in stats {
-            let key = CanonicalPath.key(stat.filePath)
-            let idx = indexByPathAndSubsong["\(key)#\(stat.subsong)"] ?? indexByPath[key]
-            guard let trackIdx = idx else {
+            guard let trackIdx = songs.index(path: stat.filePath, subsong: stat.subsong) else {
                 unmatchedPaths.append(stat.filePath)
                 continue
             }
@@ -884,63 +738,7 @@ public enum Foobar2000Importer {
         )
     }
 
-    /// Convenience combined import: imports one or more playlists (`.fpl`, `.m3u8`, `.xspf`)
-    /// and optionally applies a `foo_playcount` `playback_statistics.xml` file in one call.
-    public static func importLibrary(
-        playlistURLs: [URL],
-        playbackStatisticsURL: URL? = nil,
-        sourceID: UUID? = nil,
-        pathRemappings: [(from: String, to: String)] = []
-    ) throws -> FoobarImportResult {
-        var allTracks: [Track] = []
-        var trackIDByPath: [String: UUID] = [:]
-        var playlists: [ManualPlaylist] = []
-        var warnings: [String] = []
-        var remappedCount = 0
-
-        for url in playlistURLs {
-            let sub = try importPlaylist(
-                from: url,
-                sourceID: sourceID,
-                pathRemappings: pathRemappings,
-                existingTracksByPath: trackIDByPath
-            )
-            for t in sub.tracks {
-                trackIDByPath[CanonicalPath.key(t.filePath)] = t.id
-                allTracks.append(t)
-            }
-            playlists.append(contentsOf: sub.manualPlaylists)
-            warnings.append(contentsOf: sub.warnings)
-            remappedCount += sub.remappedPathCount
-        }
-
-        var stats: [FoobarPlaybackStatistic] = []
-        if let statsURL = playbackStatisticsURL {
-            stats = try importPlaybackStatistics(from: statsURL, pathRemappings: pathRemappings)
-            let merged = applyPlaybackStatistics(stats, to: allTracks, strategy: .preferFoobar)
-            allTracks = merged.updatedTracks
-        }
-
-        return FoobarImportResult(
-            tracks: allTracks,
-            manualPlaylists: playlists,
-            playbackStatistics: stats,
-            warnings: warnings,
-            remappedPathCount: remappedCount
-        )
-    }
-
     // MARK: - Internal Helpers
-
-    private static func readNullTerminatedUTF8(from pool: Data, at offset: Int) -> String? {
-        guard offset >= 0 && offset < pool.count else { return nil }
-        let startIdx = pool.startIndex + offset
-        var endIdx = startIdx
-        while endIdx < pool.endIndex && pool[endIdx] != 0 {
-            endIdx += 1
-        }
-        return String(decoding: pool[startIdx..<endIdx], as: UTF8.self)
-    }
 
     private static func trackFromFPLEntry(_ entry: FPLTrackEntry, sourceID: UUID?) -> Track {
         let ext = URL(fileURLWithPath: entry.filePath).pathExtension.lowercased()
@@ -949,7 +747,7 @@ public enum Foobar2000Importer {
         let title = entry.firstMetadataValue(forKeys: ["title"]) ?? ""
         let artists = entry.allMetadataValues(forKeys: ["artist"])
         let album = entry.firstMetadataValue(forKeys: ["album"]) ?? ""
-        let albumArtists = entry.allMetadataValues(forKeys: ["album artist", "albumartist"])
+        let albumArtists = entry.allMetadataValues(forKeys: ["album artist", "albumartist", "band"])
         let genres = entry.allMetadataValues(forKeys: ["genre"])
         let composers = entry.allMetadataValues(forKeys: ["composer"])
         let moods = entry.allMetadataValues(forKeys: ["mood"])
@@ -982,7 +780,6 @@ public enum Foobar2000Importer {
             durationSeconds: max(0, entry.durationSeconds),
             isLossless: isLossless,
             isHiRes: isLossless && (sampleRate > 48000 || bitDepth > 16),
-            cueTrackNumber: entry.subsong > 0 ? entry.subsong : nil,
             replayGainTrackDb: entry.replayGainTrackDb,
             replayGainTrackPeak: entry.replayGainTrackPeak,
             replayGainAlbumDb: entry.replayGainAlbumDb,
@@ -1013,6 +810,13 @@ public enum Foobar2000Importer {
             return MusicBeeImporter.starsToRating(d)
         }
         return max(0, min(100, Int(clamped: d.rounded())))
+    }
+
+    /// The statistics file stores a rating as 0 to 255, a fifth for each star. Files made by other tools have 1 to 5.
+    private static func statisticsRating(_ raw: String) -> Int? {
+        guard let value = Double(raw.trimmingCharacters(in: .whitespacesAndNewlines)), value.isFinite else { return nil }
+        guard value > 5 else { return parseFoobarRating(raw) }
+        return max(1, Int((min(value, 255) / 51).rounded())) * 20
     }
 
     private static func parseFoobarTimestamp(_ raw: String) -> Date? {

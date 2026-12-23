@@ -240,6 +240,14 @@ public enum FileOrganizer {
 
         var plannedSidecars: [FileMoveRecord] = []
         var claimedDestinations: Set<String> = []
+        let movingSources = Set(plan.filter(\.willChange).map { $0.sourcePath.lowercased() })
+        for item in plan where item.willChange {
+            for lyrics in lyricsMoves(with: item.moveRecord, leaving: movingSources)
+            where claimedDestinations.insert(lyrics.destinationPath.lowercased()).inserted {
+                plannedSidecars.append(lyrics)
+            }
+        }
+        let lyricsSources = Set(plannedSidecars.map { $0.sourcePath.lowercased() })
 
         for srcDirKey in sourceDirOrder {
             guard !stayingSourceDirs.contains(srcDirKey),
@@ -276,7 +284,8 @@ public enum FileOrganizer {
                 let vals = try? sidecarURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
                 guard vals?.isRegularFile == true, vals?.isSymbolicLink != true else { continue }
                 let ext = sidecarURL.pathExtension.lowercased()
-                guard albumSidecarExtensions.contains(ext) else { continue }
+                guard albumSidecarExtensions.contains(ext),
+                      !lyricsSources.contains(sidecarURL.standardizedFileURL.path.lowercased()) else { continue }
                 let targetURL = dstDir.appendingPathComponent(sidecarURL.lastPathComponent, isDirectory: false)
                 let targetLower = targetURL.standardizedFileURL.path.lowercased()
                 guard !fm.fileExists(atPath: targetURL.path), !claimedDestinations.contains(targetLower) else {
@@ -292,6 +301,34 @@ public enum FileOrganizer {
         }
 
         return plannedSidecars
+    }
+
+    /// Lyrics are found by the name of their song (`Song.flac`, `Song.lrc`), so they are renamed and moved with it.
+    /// They stay when another file of that name, like an MP3 copy, still needs them.
+    private static func lyricsMoves(with move: FileMoveRecord, leaving movingSources: Set<String> = []) -> [FileMoveRecord] {
+        let source = URL(fileURLWithPath: move.sourcePath)
+        let destination = URL(fileURLWithPath: move.destinationPath)
+        let songFormats = AudioFormat.directDistributionSupportedExtensions
+        guard songFormats.contains(source.pathExtension.lowercased()),
+              source.deletingPathExtension().path.lowercased() != destination.deletingPathExtension().path.lowercased() else { return [] }
+        let fm = FileManager.default
+        let base = source.deletingPathExtension()
+        let newBase = destination.deletingPathExtension()
+        var moves: [FileMoveRecord] = []
+        for ext in ["lrc", "txt"] {
+            let from = base.appendingPathExtension(ext)
+            let to = newBase.appendingPathExtension(ext)
+            guard fm.fileExists(atPath: from.path), !fm.fileExists(atPath: to.path) else { continue }
+            moves.append(FileMoveRecord(trackID: UUID(), sourcePath: from.path, destinationPath: to.path))
+        }
+        guard !moves.isEmpty else { return [] }
+        let isStillNeeded = songFormats.contains { ext in
+            let other = base.appendingPathExtension(ext).path
+            return other.lowercased() != move.sourcePath.lowercased()
+                && !movingSources.contains(other.lowercased())
+                && fm.fileExists(atPath: other)
+        }
+        return isStillNeeded ? [] : moves
     }
 
     /// Executes planned file moves, returning the actually completed `FileMoveRecord` list
@@ -351,6 +388,11 @@ public enum FileOrganizer {
                 }
 
                 completed.append(move)
+                for lyrics in lyricsMoves(with: move) {
+                    let from = URL(fileURLWithPath: lyrics.sourcePath)
+                    let to = URL(fileURLWithPath: lyrics.destinationPath)
+                    if (try? Self.moveItemSafely(from: from, to: to, fileManager: fm)) != nil { completed.append(lyrics) }
+                }
 
                 let srcDir = srcURL.deletingLastPathComponent().standardizedFileURL
                 let dstDir = dstURL.deletingLastPathComponent().standardizedFileURL

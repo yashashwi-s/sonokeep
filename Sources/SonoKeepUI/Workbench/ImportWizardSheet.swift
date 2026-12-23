@@ -306,31 +306,31 @@ public enum ImportWizardEngine {
                 warnings: library.warnings
             )
 
-        case .foobar2000 where primaryURL.pathExtension.lowercased() == "xml":
-            let stats = try Foobar2000Importer.importPlaybackStatistics(from: primaryURL, pathRemappings: pathRemappings)
-            let strategy: FoobarStatsMergeStrategy = options.playCountMergeMode == .preferIncoming ? .preferFoobar : .takeMaximum
-            let merged = Foobar2000Importer.applyPlaybackStatistics(stats, to: existingTracks, strategy: strategy)
-            var library = ITunesImportResult(tracks: merged.updatedTracks)
-            if !merged.unmatchedPaths.isEmpty {
-                library.warnings.append(String(localized: "\(merged.unmatchedPaths.count) foo_playcount entries did not match library paths."))
-            }
-            return library
-
         case .foobar2000:
-            let library = try Foobar2000Importer.importPlaylist(
-                from: primaryURL,
-                sourceID: options.sourceID,
-                pathRemappings: pathRemappings,
-                existingTracksByPath: Dictionary(
-                    existingTracks.map { (CanonicalPath.key($0.filePath), $0.id) }, uniquingKeysWith: { first, _ in first }
+            // Play counts belong to the songs that are already here as much as to the ones a playlist adds
+            var statisticsURLs = auxiliaryURLs.filter { $0.pathExtension.lowercased() == "xml" }
+            var playlist = FoobarImportResult()
+            if primaryURL.pathExtension.lowercased() == "xml" {
+                statisticsURLs.insert(primaryURL, at: 0)
+            } else {
+                playlist = try Foobar2000Importer.importPlaylist(
+                    from: primaryURL, sourceID: options.sourceID, pathRemappings: pathRemappings, library: existingTracks
                 )
-            )
-            var tracks = library.tracks
-            for url in auxiliaryURLs where url.pathExtension.lowercased() == "xml" {
-                let stats = try Foobar2000Importer.importPlaybackStatistics(from: url, pathRemappings: pathRemappings)
-                tracks = Foobar2000Importer.applyPlaybackStatistics(stats, to: tracks).updatedTracks
             }
-            return ITunesImportResult(tracks: tracks, manualPlaylists: library.manualPlaylists, warnings: library.warnings)
+            guard !statisticsURLs.isEmpty else {
+                return ITunesImportResult(tracks: playlist.tracks, manualPlaylists: playlist.manualPlaylists, warnings: playlist.warnings)
+            }
+            var songs = existingTracks + playlist.tracks
+            let strategy: FoobarStatsMergeStrategy = options.playCountMergeMode == .preferIncoming ? .preferFoobar : .takeMaximum
+            for url in statisticsURLs {
+                let statistics = try Foobar2000Importer.importPlaybackStatistics(from: url, pathRemappings: pathRemappings)
+                let merged = Foobar2000Importer.applyPlaybackStatistics(statistics, to: songs, strategy: strategy)
+                songs = merged.updatedTracks
+                if !merged.unmatchedPaths.isEmpty {
+                    playlist.warnings.append(String(localized: "\(merged.unmatchedPaths.count) foo_playcount entries did not match library paths."))
+                }
+            }
+            return ITunesImportResult(tracks: songs, manualPlaylists: playlist.manualPlaylists, warnings: playlist.warnings)
 
         case .swinsian:
             let library = try SwinsianImporter.importLibrary(from: primaryURL, sourceID: options.sourceID, pathRemappings: pathRemappings)

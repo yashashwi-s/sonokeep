@@ -57,7 +57,7 @@ public struct DSDFileHeader: Sendable, Equatable {
     }
 
     public var dsdMultiple: Int {
-        max(64, dsdSampleRate / 44100)
+        DSDRate.multiple(dsdSampleRate)
     }
 
     public var durationSeconds: Double {

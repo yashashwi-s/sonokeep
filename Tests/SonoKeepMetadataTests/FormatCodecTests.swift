@@ -478,4 +478,53 @@ final class FormatCodecTests: XCTestCase {
         XCTAssertEqual(artM4A.count, 1)
         try TestAudioFixtures.assertValidWithFFprobe(url: m4aStd)
     }
+
+    // MARK: DSD in all its containers
+
+    func testDSDRatesHaveTheirCommonNames() {
+        let names = [2_822_400: "DSD64", 5_644_800: "DSD128", 11_289_600: "DSD256", 22_579_200: "DSD512",
+                     3_072_000: "DSD64", 6_144_000: "DSD128", 12_288_000: "DSD256", 0: "DSD64"]
+        for (rate, name) in names { XCTAssertEqual(DSDRate.name(rate), name, "\(rate)") }
+    }
+
+    func testDFFWithOldTextAndBytesBehindItsEnd() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).dff")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try TestAudioFixtures.writeSyntheticDFF(to: url, title: "Jóga", artist: "Bj_rk")
+        var data = try Data(contentsOf: url)
+        let letter = try XCTUnwrap(data.range(of: Data("Bj_rk".utf8))).lowerBound + 2
+        data[letter] = 0xF6 // "ö" in the encoding of older software
+        let whole = data
+        data += Data(repeating: 0xEE, count: 21)
+        let track = try RIFFAndDSDCodec.readDFF(data: data, url: url).track
+        XCTAssertEqual(track.artists, ["Björk"])
+        XCTAssertEqual(track.title, "Jóga")
+        XCTAssertEqual(track.codecName, "DSD128 (DFF)")
+        XCTAssertEqual(track.durationSeconds, 16384 * 8 / 2 / 5_644_800, accuracy: 0.0001)
+        // Bytes missing inside are something else
+        XCTAssertThrowsError(try RIFFAndDSDCodec.readDFF(data: whole.dropLast(40), url: url))
+    }
+
+    func testCompressedDFFKnowsItsLength() throws {
+        func number(_ value: Int, _ bytes: Int) -> Data { Data((0..<bytes).reversed().map { UInt8(truncatingIfNeeded: value >> (8 * $0)) }) }
+        func chunk(_ id: String, _ payload: Data) -> Data { Data(id.utf8) + number(payload.count, 8) + payload }
+        let properties = Data("SND ".utf8) + chunk("FS  ", number(2_822_400, 4)) + chunk("CMPR", Data("DST ".utf8) + [0, 0])
+        let sound = chunk("FRTE", number(75 * 90, 4) + number(75, 2)) + chunk("DSTF", Data(repeating: 1, count: 8))
+        let file = chunk("FRM8", Data("DSD ".utf8) + chunk("PROP", properties) + chunk("DST ", sound))
+        let track = try RIFFAndDSDCodec.readDFF(data: file, url: URL(fileURLWithPath: "/a.dff")).track
+        XCTAssertEqual(track.durationSeconds, 90)
+        XCTAssertEqual(track.codecName, "DST (DFF)")
+    }
+
+    func testDSDInsideWavPack() throws {
+        func number(_ value: UInt32) -> Data { withUnsafeBytes(of: value.littleEndian) { Data($0) } }
+        // Ten seconds of DSD64: 352,800 bytes a second, written as 88,200 times four
+        var file = Data("wvpk".utf8) + number(28) + [0x10, 0x04, 0, 0] + number(3_528_000) + number(0) + number(4096)
+        file += number(0x8000_0000 | 12 << 23) + number(0)
+        file += [0x0E, 1, 2, 0]
+        let track = try APEv2Codec.readWavPack(data: file, url: URL(fileURLWithPath: "/a.wv")).track
+        XCTAssertEqual(track.sampleRate, 2_822_400)
+        XCTAssertEqual(track.durationSeconds, 10)
+        XCTAssertEqual(track.bitDepth, 1)
+    }
 }

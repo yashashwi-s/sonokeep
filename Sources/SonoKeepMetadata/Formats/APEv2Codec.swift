@@ -107,9 +107,11 @@ public enum APEv2Codec {
 
     /// Rates outside WavPack's short list (176.4 kHz, for one) and surround channel counts are kept in
     /// small records inside the first block instead of its header.
-    private static func wavpackBlockDetails(in data: Data) -> (sampleRate: Int?, channels: Int?) {
+    /// DSD music has a record too: the listed rate times this factor is its number of bytes in a second.
+    private static func wavpackBlockDetails(in data: Data) -> (sampleRate: Int?, channels: Int?, dsdFactor: Int) {
         var sampleRate: Int?
         var channels: Int?
+        var dsdFactor = 1
         let blockEnd = min(data.count, 8 + Int(readUInt32LE(data, at: 4)))
         var position = 32
         while position + 2 <= blockEnd {
@@ -132,12 +134,14 @@ public enum APEv2Codec {
             case 0x0D where (1...7).contains(used):
                 let count = Int(data[position]) | (used >= 6 ? Int(data[position + 5] & 0x0F) << 8 : 0)
                 if (1...32).contains(count) { channels = count }
+            case 0x0E where used >= 1 && data[position] < 8:
+                dsdFactor = 1 << Int(data[position])
             default:
                 break
             }
             position += length
         }
-        return (sampleRate, channels)
+        return (sampleRate, channels, dsdFactor)
     }
 
     public static func readWavPack(data: Data, url: URL, sourceID: UUID? = nil) throws -> (track: Track, artworks: [EmbeddedArtwork]) {
@@ -174,7 +178,7 @@ public enum APEv2Codec {
         track.isLossless = !isHybrid
         if isHybrid { track.codecName = Track.lossyWavPackCodecName }
         let listedRate = (srIdx < wavpackSampleRates.count && wavpackSampleRates[srIdx] > 0) ? wavpackSampleRates[srIdx] : 44100
-        let baseSR = details.sampleRate ?? listedRate
+        let baseSR = (details.sampleRate ?? listedRate) * (isDSD ? details.dsdFactor : 1)
         track.sampleRate = isDSD ? (baseSR * 8) : baseSR
         track.isHiRes = track.isLossless && (track.sampleRate > 48000 || track.bitDepth > 16 || isDSD)
 

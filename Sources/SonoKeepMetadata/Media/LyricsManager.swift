@@ -134,12 +134,12 @@ public enum LyricsManager {
         var plain: String?
 
         if fm.fileExists(atPath: lrcURL.path),
-           let content = try? String(contentsOf: lrcURL, encoding: .utf8),
+           let content = try? TextEncodingDetector.text(of: lrcURL),
            !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             synced = content
         }
         if fm.fileExists(atPath: txtURL.path),
-           let content = try? String(contentsOf: txtURL, encoding: .utf8),
+           let content = try? TextEncodingDetector.text(of: txtURL),
            !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             plain = content
         }

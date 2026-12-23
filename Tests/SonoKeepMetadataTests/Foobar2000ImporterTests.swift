@@ -5,129 +5,111 @@ import XCTest
 
 final class Foobar2000ImporterTests: XCTestCase {
 
-    func testNativeBinaryFPLRoundTripAndPathRemapping() throws {
-        let modDate = Date(timeIntervalSince1970: 1_710_000_000) // 2024-03-09
-        let entry1 = FPLTrackEntry(
-            filePath: "file://C:\\Music\\Autechre\\Amber\\01 Foil.flac",
-            originalPath: "file://C:\\Music\\Autechre\\Amber\\01 Foil.flac",
-            subsong: 0,
-            fileSize: 42_000_000,
-            fileModifiedDate: modDate,
-            durationSeconds: 364.25,
-            replayGainAlbumDb: -6.25,
-            replayGainTrackDb: -6.80,
-            replayGainAlbumPeak: 0.992,
-            replayGainTrackPeak: 0.975,
-            metadata: [
-                "title": ["Foil"],
-                "artist": ["Autechre"],
-                "album": ["Amber"],
-                "genre": ["IDM", "Electronic"],
-                "date": ["1994"],
-                "tracknumber": ["1/11"],
-                "rating": ["5"]
-            ],
-            technicalInfo: [
-                "samplerate": "44100",
-                "bitspersample": "16",
-                "channels": "2",
-                "bitrate": "920",
-                "codec": "FLAC",
-                "encoding": "lossless"
-            ]
-        )
-        let entry2 = FPLTrackEntry(
-            filePath: "file://C:\\Music\\Autechre\\Amber\\02 Montreal.flac",
-            originalPath: "file://C:\\Music\\Autechre\\Amber\\02 Montreal.flac",
-            subsong: 2,
-            fileSize: 48_500_000,
-            fileModifiedDate: modDate,
-            durationSeconds: 435.5,
-            replayGainAlbumDb: nil, // should encode sentinel -1000.0 and decode back as nil
-            replayGainTrackDb: nil,
-            replayGainAlbumPeak: nil,
-            replayGainTrackPeak: nil,
-            metadata: [
-                "title": ["Montreal"],
-                "artist": ["Autechre"],
-                "album": ["Amber"],
-                "tracknumber": ["2"],
-                "totaltracks": ["11"]
-            ],
-            technicalInfo: [
-                "samplerate": "96000",
-                "bitspersample": "24",
-                "codec": "FLAC"
-            ]
-        )
+    private let publicMusic = [(from: "C:\\Users\\Public\\Music", to: "/Users/alex/Music")]
 
-        let binaryFPL = Foobar2000Importer.serializeFPL(entries: [entry1, entry2], includeMetadata: true)
-
-        let dir = try TestAudioFixtures.makeTempDirectory(prefix: "FoobarFPLTests")
-        defer { try? FileManager.default.removeItem(at: dir) }
-        let fplURL = dir.appendingPathComponent("Warp Classics.fpl")
-        try binaryFPL.write(to: fplURL)
-
-        let parsed = try Foobar2000Importer.parseFPL(
-            from: fplURL,
-            pathRemappings: [("C:\\Music", "/Users/alex/Music")]
-        )
-
-        XCTAssertEqual(parsed.name, "Warp Classics")
-        XCTAssertEqual(parsed.entries.count, 2)
-        XCTAssertTrue(parsed.warnings.isEmpty)
-
-        let p1 = parsed.entries[0]
-        XCTAssertEqual(p1.filePath, "/Users/alex/Music/Autechre/Amber/01 Foil.flac")
-        XCTAssertEqual(p1.fileSize, 42_000_000)
-        XCTAssertEqual(p1.durationSeconds, 364.25, accuracy: 0.001)
-        XCTAssertEqual(p1.replayGainAlbumDb ?? 0, -6.25, accuracy: 0.01)
-        XCTAssertEqual(p1.replayGainTrackDb ?? 0, -6.80, accuracy: 0.01)
-        XCTAssertEqual(p1.replayGainAlbumPeak ?? 0, 0.992, accuracy: 0.001)
-        XCTAssertEqual(p1.replayGainTrackPeak ?? 0, 0.975, accuracy: 0.001)
-        XCTAssertEqual(p1.firstMetadataValue(forKeys: ["title"]), "Foil")
-        XCTAssertEqual(p1.allMetadataValues(forKeys: ["genre"]), ["IDM", "Electronic"])
-        XCTAssertEqual(p1.fileModifiedDate?.timeIntervalSince1970 ?? 0, modDate.timeIntervalSince1970, accuracy: 1.0)
-
-        let p2 = parsed.entries[1]
-        XCTAssertEqual(p2.filePath, "/Users/alex/Music/Autechre/Amber/02 Montreal.flac")
-        XCTAssertEqual(p2.subsong, 2)
-        XCTAssertNil(p2.replayGainAlbumDb)
-        XCTAssertNil(p2.replayGainTrackPeak)
-
-        // Import as SonoKeep Tracks + ManualPlaylist
-        let imported = try Foobar2000Importer.importPlaylist(
-            from: fplURL,
-            pathRemappings: [("C:\\Music", "/Users/alex/Music")]
-        )
-        XCTAssertEqual(imported.tracks.count, 2)
-        XCTAssertEqual(imported.manualPlaylists.count, 1)
-        XCTAssertEqual(imported.manualPlaylists[0].name, "Warp Classics")
-        XCTAssertEqual(imported.manualPlaylists[0].trackIDs, imported.tracks.map(\.id))
-        XCTAssertEqual(imported.tracks[0].rating, 100)
-        XCTAssertEqual(imported.tracks[0].trackNumber, 1)
-        XCTAssertEqual(imported.tracks[0].trackTotal, 11)
-        XCTAssertTrue(imported.tracks[1].isHiRes)
-        XCTAssertEqual(imported.tracks[1].cueTrackNumber, 2)
+    private func write(_ data: Data, _ name: String) throws -> URL {
+        let folder = try TestAudioFixtures.makeTempDirectory(prefix: "Foobar")
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent(name)
+        try data.write(to: url)
+        return url
     }
 
-    func testMinimalFPLFlagsZeroAndCorruptFPLRejection() throws {
-        let minimalEntry = FPLTrackEntry(
-            filePath: "D:\\Audio\\01 Minimal.mp3",
-            originalPath: "D:\\Audio\\01 Minimal.mp3"
-        )
-        let data = Foobar2000Importer.serializeFPL(entries: [minimalEntry], includeMetadata: false)
-        let parsed = try Foobar2000Importer.parseFPL(
-            data: data,
-            name: "Minimal",
-            pathRemappings: [("D:\\Audio", "/Volumes/Music")]
-        )
-        XCTAssertEqual(parsed.entries.count, 1)
-        XCTAssertEqual(parsed.entries[0].filePath, "/Volumes/Music/01 Minimal.mp3")
+    func testPlaylistSavedByFoobar2000() throws {
+        let url = try write(FoobarSamplePlaylists.threeSongs, "Samples.fpl")
+        let result = try Foobar2000Importer.importPlaylist(from: url, pathRemappings: publicMusic)
+        XCTAssertEqual(result.warnings, [])
+        XCTAssertEqual(result.manualPlaylists.map(\.name), ["Samples"])
+        XCTAssertEqual(result.manualPlaylists[0].trackIDs, result.tracks.map(\.id))
+        XCTAssertEqual(result.tracks.map(\.filePath), [
+            "/Users/alex/Music/Sample Music/Kalimba.mp3",
+            "/Users/alex/Music/Sample Music/Maid with the Flaxen Hair.mp3",
+            "/Users/alex/Music/Sample Music/Sleep Away.mp3"
+        ])
+        XCTAssertEqual(result.tracks.map(\.title), ["Kalimba", "Maid with the Flaxen Hair", "Sleep Away"])
+        let song = result.tracks[1]
+        XCTAssertEqual(song.artists, ["Richard Stoltzman", "Slovak Radio Symphony Orchestra"])
+        XCTAssertEqual(song.albumArtists, ["Richard Stoltzman"])
+        XCTAssertEqual(song.album, "Fine Music, Vol. 1")
+        XCTAssertEqual(song.composers, ["Claude Debussy"])
+        XCTAssertEqual(song.genres, ["Classical"])
+        XCTAssertEqual(song.year, 2008)
+        XCTAssertEqual(song.trackNumber, 2)
+        XCTAssertEqual(song.fileSize, 4_113_874)
+        XCTAssertEqual(song.durationSeconds, 169.65, accuracy: 0.01)
+        XCTAssertEqual(song.bitrateKbps, 192)
+        XCTAssertEqual(song.codecName, "MP3")
+        XCTAssertNil(song.replayGainTrackDb)
+        XCTAssertNil(song.replayGainAlbumPeak)
+    }
 
-        // Corrupt magic must throw
-        let badData = Data("NOT_AN_FPL_FILE_PAYLOAD_1234567890".utf8)
-        XCTAssertThrowsError(try Foobar2000Importer.parseFPL(data: badData))
+    func testStationsAreLeftOutAndSaidSo() throws {
+        let radio = try Foobar2000Importer.parseFPL(data: FoobarSamplePlaylists.radio)
+        XCTAssertEqual(radio.entries, [])
+        XCTAssertEqual(radio.warnings.count, 1)
+        XCTAssertTrue(radio.warnings[0].contains("8"), radio.warnings[0])
+
+        let mixed = try Foobar2000Importer.parseFPL(data: FoobarSamplePlaylists.neverPlayed, baseDirectory: URL(fileURLWithPath: "/Lists"))
+        XCTAssertEqual(mixed.entries.map(\.filePath), ["/Lists/src/vntools.other/HCA_decoder/hca_quality_samples/sample.wav"])
+        XCTAssertEqual(mixed.entries[0].technicalInfo["samplerate"], "48000")
+        XCTAssertEqual(mixed.entries[0].metadata, [:])
+        XCTAssertEqual(mixed.warnings.count, 1)
+    }
+
+    func testDamagedPlaylistsNeverCrash() throws {
+        XCTAssertThrowsError(try Foobar2000Importer.parseFPL(data: Data("NOT_AN_FPL_FILE_PAYLOAD_1234567890".utf8)))
+        XCTAssertThrowsError(try Foobar2000Importer.parseFPL(data: Data()))
+        let whole = FoobarSamplePlaylists.threeSongs
+        for length in stride(from: 16, to: whole.count, by: 7) {
+            guard let part = try? Foobar2000Importer.parseFPL(data: whole.prefix(length)) else { continue }
+            XCTAssertLessThan(part.entries.count, 3)
+            XCTAssertEqual(part.warnings.count, 1)
+        }
+        // Every place a number can be, with the largest number in it
+        for place in stride(from: 16, to: whole.count - 4, by: 4) {
+            var broken = whole
+            broken.replaceSubrange(place..<place + 4, with: [0xFF, 0xFF, 0xFF, 0xFF])
+            _ = try? Foobar2000Importer.parseFPL(data: broken)
+        }
+    }
+
+    /// A playlist with paths only, as foobar2000 writes it for entries it never opened.
+    private func pathsOnly(_ entries: [(path: String, subsong: UInt32)]) -> Data {
+        func number(_ value: Int) -> Data { withUnsafeBytes(of: UInt32(value).littleEndian) { Data($0) } }
+        var texts = Data(), records = Data()
+        for entry in entries {
+            records += number(0) + number(texts.count) + number(Int(entry.subsong))
+            texts += Data(entry.path.utf8) + [0]
+        }
+        return Foobar2000Importer.fplMagic + number(texts.count) + texts + number(entries.count) + records
+    }
+
+    func testSongsOfTheLibraryAndOfCueSheetsAreFound() throws {
+        func cueSong(_ number: Int) -> Track {
+            var track = Track(filePath: "/Users/alex/Music/Live/Live.flac", title: "Part \(number)")
+            track.cueSheetPath = "/Users/alex/Music/Live/Live.cue"
+            track.cueTrackNumber = number
+            return track
+        }
+        let library = [cueSong(1), cueSong(2), Track(filePath: "/Users/alex/Music/100%25.mp3", title: "Percent")]
+        let folder = "file://C:\\Users\\Public\\Music"
+        let url = try write(pathsOnly([
+            ("\(folder)\\Live\\Live.cue", 2), ("\(folder)\\100%25.mp3", 0), ("\(folder)\\Live\\Live.flac", 1), ("\(folder)\\New.mp3", 0),
+            ("\(folder)\\New.mp3", 0), ("\(folder)\\Other\\Other.cue", 1), ("\(folder)\\Live\\Live.cue", 3), ("unpack://zip|9|file://C:\\a.zip|a.mp3", 0)
+        ]), "Mix.fpl")
+        let result = try Foobar2000Importer.importPlaylist(from: url, pathRemappings: publicMusic, library: library)
+        let new = try XCTUnwrap(result.tracks.first)
+        XCTAssertEqual(result.tracks.map(\.filePath), ["/Users/alex/Music/New.mp3"])
+        XCTAssertEqual(result.manualPlaylists[0].trackIDs, [library[1].id, library[2].id, library[0].id, new.id, new.id])
+        XCTAssertEqual(result.warnings.count, 2)
+
+        // Play counts name the songs of a CUE sheet the same way. A count for the whole file belongs to none of its songs.
+        func plays(_ path: String, _ subsong: Int) -> FoobarPlaybackStatistic {
+            FoobarPlaybackStatistic(filePath: "/Users/alex/Music/Live/\(path)", subsong: subsong, playCount: 7)
+        }
+        let counted = Foobar2000Importer.applyPlaybackStatistics([plays("Live.cue", 2), plays("Live.flac", 0), plays("Live.cue", 9)], to: library)
+        XCTAssertEqual(counted.updatedTracks.map(\.playCount), [0, 7, 0])
+        XCTAssertEqual(counted.unmatchedPaths.count, 2)
     }
 
     func testFooPlaycountXMLParsingAndStatsMerge() throws {
@@ -135,9 +117,9 @@ final class Foobar2000ImporterTests: XCTestCase {
         let firstPlayedDate = Date(timeIntervalSince1970: 1_680_100_000)
         let lastPlayedDate = Date(timeIntervalSince1970: 1_720_000_000)  // 2024-07-03
 
-        let addedFT = Foobar2000Importer.windowsFileTime(from: addedDate)
-        let firstFT = Foobar2000Importer.windowsFileTime(from: firstPlayedDate)
-        let lastFT = Foobar2000Importer.windowsFileTime(from: lastPlayedDate)
+        // Windows counts tenths of a microsecond from the year 1601
+        func windowsTime(_ date: Date) -> UInt64 { (UInt64(date.timeIntervalSince1970) + 11_644_473_600) * 10_000_000 }
+        let addedFT = windowsTime(addedDate), firstFT = windowsTime(firstPlayedDate), lastFT = windowsTime(lastPlayedDate)
 
         // Tests BOTH official attribute-based FILETIME format AND child-element ISO format in one file!
         let xml = """
@@ -211,6 +193,14 @@ final class Foobar2000ImporterTests: XCTestCase {
         XCTAssertEqual(merged.updatedTracks[1].playCount, 20) // preserved higher local count
     }
 
+    func testStatisticsRatingsUseTheScaleOfTheFile() throws {
+        let expected = ["0": 0, "1": 20, "3": 60, "5": 100, "51": 20, "102": 40, "153": 60, "204": 80, "234": 100, "255": 100]
+        for (written, rating) in expected {
+            let xml = "<PlaybackStatistics><Entry ID=\"1\" Rating=\"\(written)\"><Item Path=\"C:\\Music\\a.mp3\"/></Entry></PlaybackStatistics>"
+            XCTAssertEqual(try Foobar2000Importer.importPlaybackStatistics(data: Data(xml.utf8)).map(\.rating), [rating], written)
+        }
+    }
+
     func testFoobarCombinedPlaylistM3U8AndXSPFWithPlaybackStats() throws {
         let dir = try TestAudioFixtures.makeTempDirectory(prefix: "FoobarCombined")
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -234,11 +224,10 @@ final class Foobar2000ImporterTests: XCTestCase {
         let statsURL = dir.appendingPathComponent("playback_statistics.xml")
         try statsXML.write(to: statsURL, atomically: true, encoding: .utf8)
 
-        let combined = try Foobar2000Importer.importLibrary(
-            playlistURLs: [m3u8URL],
-            playbackStatisticsURL: statsURL,
-            pathRemappings: [("C:\\Music", "/Users/alex/Music")]
-        )
+        let folders = [(from: "C:\\Music", to: "/Users/alex/Music")]
+        var combined = try Foobar2000Importer.importPlaylist(from: m3u8URL, pathRemappings: folders)
+        let statistics = try Foobar2000Importer.importPlaybackStatistics(from: statsURL, pathRemappings: folders)
+        combined.tracks = Foobar2000Importer.applyPlaybackStatistics(statistics, to: combined.tracks).updatedTracks
 
         XCTAssertEqual(combined.tracks.count, 1)
         XCTAssertEqual(combined.manualPlaylists.count, 1)

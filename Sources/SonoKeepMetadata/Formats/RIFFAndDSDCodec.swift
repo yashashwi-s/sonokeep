@@ -929,15 +929,12 @@ public enum RIFFAndDSDCodec {
         }
         let channelNum = Int(readUInt32LE(data, at: fmtOff + 24))
         let samplingFreq = Int(readUInt32LE(data, at: fmtOff + 28))
-        let bitsPerSample = Int(readUInt32LE(data, at: fmtOff + 32))
         let sampleCount = readUInt64LE(data, at: fmtOff + 36)
         let blockSizePerChannel = Int(readUInt32LE(data, at: fmtOff + 44))
 
         if channelNum > 0 { track.channels = channelNum }
         if samplingFreq > 0 { track.sampleRate = samplingFreq }
-        track.bitDepth = bitsPerSample > 0 ? bitsPerSample : 1
-        let dsdMult = max(64, track.sampleRate / 44100)
-        track.codecName = "DSD\(dsdMult) (DSF)"
+        track.codecName = "\(DSDRate.name(track.sampleRate)) (DSF)"
 
         var effectiveSampleCount = sampleCount
 
@@ -1166,10 +1163,10 @@ public enum RIFFAndDSDCodec {
             let payloadStart = offset + 12
             guard let chunkSize = Int(exactly: readUInt64BE(data, at: offset + 4)),
                   let payloadEnd = checkedAdd(payloadStart, chunkSize),
-                  let nextOffset = checkedAdd(payloadEnd, chunkSize & 1) else {
-                throw SonoKeepError.corruptFile("Invalid DFF file: chunk size overflow at offset \(offset)")
-            }
-            guard payloadEnd <= data.count else {
+                  let nextOffset = checkedAdd(payloadEnd, chunkSize & 1),
+                  payloadEnd <= data.count else {
+                // Some taggers leave a few bytes behind the last chunk. The song itself is complete by then.
+                if offset >= declaredEnd { break }
                 throw SonoKeepError.corruptFile("Invalid DFF file: chunk '\(chunkID)' extends past EOF")
             }
 
@@ -1203,6 +1200,13 @@ public enum RIFFAndDSDCodec {
                 }
             case "DSD ":
                 dsdAudioBytes = UInt64(chunkSize)
+            case "DST ":
+                // The compressed kind of an SACD begins with its number of frames and how many of them make a second
+                if chunkSize >= 18, String(decoding: data[payloadStart..<(payloadStart + 4)], as: UTF8.self) == "FRTE" {
+                    let frames = readUInt32BE(data, at: payloadStart + 12)
+                    let framesPerSecond = readUInt16BE(data, at: payloadStart + 16)
+                    if framesPerSecond > 0 { track.durationSeconds = Double(frames) / Double(framesPerSecond) }
+                }
             case "DIIN":
                 var dOff = payloadStart
                 while dOff + 12 <= payloadEnd {
@@ -1210,18 +1214,13 @@ public enum RIFFAndDSDCodec {
                     let subStart = dOff + 12
                     guard let subSize = Int(exactly: readUInt64BE(data, at: dOff + 4)),
                           let subEnd = checkedAdd(subStart, subSize),
-                          let nextDOff = checkedAdd(subEnd, subSize & 1) else {
-                        throw SonoKeepError.corruptFile("Invalid DFF file: DIIN subchunk size overflow")
-                    }
-                    guard subSize >= 4 && subEnd <= payloadEnd else {
-                        throw SonoKeepError.corruptFile("Invalid DFF file: DIIN subchunk '\(subID)' exceeds parent bounds")
-                    }
-                    if let strLen = Int(exactly: readUInt32BE(data, at: subStart)),
+                          let nextDOff = checkedAdd(subEnd, subSize & 1),
+                          subEnd <= payloadEnd else { break }
+                    if subSize >= 4, let strLen = Int(exactly: readUInt32BE(data, at: subStart)),
                        let strStart = checkedAdd(subStart, 4),
                        let strEnd = checkedAdd(strStart, strLen),
                        strEnd <= subEnd {
-                        let s = String(decoding: data[strStart..<strEnd], as: UTF8.self)
-                            .trimmingCharacters(in: .whitespacesAndNewlines)
+                        let s = decodeText(Data(data[strStart..<strEnd]), legacyEncoding: .isoLatin1)
                         if subID == "DIAR" && !s.isEmpty && track.artists.isEmpty { track.artists = [s] }
                         if subID == "DITI" && !s.isEmpty && track.title.isEmpty { track.title = s }
                     }
@@ -1241,9 +1240,8 @@ public enum RIFFAndDSDCodec {
             offset = nextOffset
         }
 
-        let mult = max(64, track.sampleRate / 44100)
         if track.codecName == "DSD (DFF)" {
-            track.codecName = "DSD\(mult) (DFF)"
+            track.codecName = "\(DSDRate.name(track.sampleRate)) (DFF)"
         }
         if dsdAudioBytes > 0 && track.sampleRate > 0 && track.channels > 0 {
             let totalBitsPerChannel = Double(dsdAudioBytes) * 8.0 / Double(track.channels)
@@ -1732,8 +1730,7 @@ public enum RIFFAndDSDCodec {
                        let strStart = checkedAdd(subStart, 4),
                        let strEnd = checkedAdd(strStart, strLen),
                        strEnd <= subEnd {
-                        let s = String(decoding: data[strStart..<strEnd], as: UTF8.self)
-                            .trimmingCharacters(in: .whitespacesAndNewlines)
+                        let s = decodeText(Data(data[strStart..<strEnd]), legacyEncoding: .isoLatin1)
                         frames.append(RawTagFrame(
                             container: .dff,
                             frameID: subID,

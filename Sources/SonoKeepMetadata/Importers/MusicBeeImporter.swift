@@ -31,17 +31,15 @@ public enum ImporterPathRemapper {
 
         guard !working.isEmpty else { return ("", false) }
 
-        // Strip file:// URI prefixes safely (handles file://localhost/C:/..., file:///C:/..., file://C:\...)
+        // file://localhost/C:/..., file:///C:/..., file://C:\...
         let lower = working.lowercased()
-        if lower.hasPrefix("file://localhost/") {
-            working = String(working.dropFirst("file://localhost".count))
-            working = working.removingPercentEncoding ?? working
-        } else if lower.hasPrefix("file:///") {
-            working = String(working.dropFirst("file://".count))
-            working = working.removingPercentEncoding ?? working
-        } else if lower.hasPrefix("file://") {
-            working = String(working.dropFirst("file://".count))
-            working = working.removingPercentEncoding ?? working
+        if lower.hasPrefix("file://") {
+            working = String(working.dropFirst(lower.hasPrefix("file://localhost/") ? "file://localhost".count : "file://".count))
+            // An address never has a backslash. A path with one is written as it is, and "100%25.flac" is its name.
+            if !working.contains("\\") { working = working.removingPercentEncoding ?? working }
+        } else if working.prefixMatch(of: #/[A-Za-z][A-Za-z0-9+.\-]+:\/\//#) != nil {
+            // A radio stream or a file inside an archive ("unpack://zip|...") is no file on this Mac
+            return ("", false)
         }
 
         // Convert Windows backslashes to forward slashes
@@ -858,12 +856,14 @@ public enum MusicBeeImporter {
             if line.hasPrefix("#") { continue }
 
             let resolved = ImporterPathRemapper.remap(line, rules: rules, baseDirectory: baseDirectory).path
-            entries.append(PlaylistEntry(
-                filePath: resolved,
-                title: pendingTitle,
-                artist: pendingArtist,
-                durationSeconds: pendingDuration
-            ))
+            if !resolved.isEmpty {
+                entries.append(PlaylistEntry(
+                    filePath: resolved,
+                    title: pendingTitle,
+                    artist: pendingArtist,
+                    durationSeconds: pendingDuration
+                ))
+            }
             pendingTitle = nil
             pendingArtist = nil
             pendingDuration = nil
@@ -930,8 +930,8 @@ public enum MusicBeeImporter {
                 case "album": if !text.isEmpty { curAlbum = text }
                 case "duration": if let ms = Double(text), ms >= 0 { curDurationSec = ms / 1000.0 }
                 case "track":
-                    if !curLocation.isEmpty {
-                        let resolved = ImporterPathRemapper.remap(curLocation, rules: rules, baseDirectory: baseDirectory).path
+                    let resolved = ImporterPathRemapper.remap(curLocation, rules: rules, baseDirectory: baseDirectory).path
+                    if !resolved.isEmpty {
                         entries.append(PlaylistEntry(
                             filePath: resolved,
                             title: curTitle,
