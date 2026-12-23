@@ -83,7 +83,7 @@ public struct MobileAppearanceSettingsView: View {
                 homeControls
             case .player:
                 MobileListeningRoomControls()
-                Section("Analytical Instruments · Included") {
+                Section("Analytical Instruments") {
                     Picker("Waterfall Palette", selection: studio.spectrogramPaletteChoice()) {
                         ForEach(LiveSpectrogramPalette.allCases) { item in
                             mobileChoiceLabel(item.displayName, paid: item.isStudioPass, owned: studio.owned).tag(item)
@@ -178,7 +178,7 @@ public struct MobileAppearanceSettingsView: View {
             }
         } header: {
             HStack(spacing: 6) {
-                Text("My Profiles · Included")
+                Text("My Profiles")
                 MobileInfoPopoverButton(
                     title: String(localized: "My Profiles"),
                     message: String(localized: "Profiles sync shared look, accents, typography, and frames with your paired Mac over local Wi-Fi. Preview drafts and local accessibility settings stay on this device.")
@@ -393,14 +393,14 @@ public struct MobileAppearanceSettingsView: View {
     @ViewBuilder private var homeControls: some View {
         Section("Home") {
             if let library {
-                Button("Home Section Builder & Presets · Included") { showingHomeBuilder = true }
+                Button("Home Section Builder & Presets") { showingHomeBuilder = true }
                     .sheet(isPresented: $showingHomeBuilder) {
                         HomeSectionEditorSheet(store: library).mobileSheetTheme()
                     }
             }
             Picker("Shelf Style", selection: studio.binding(\.shelf)) {
                 ForEach(StudioHomeShelfStyle.allCases) {
-                    Text($0.displayName + (studio.owned ? "" : ($0.isStudioPass ? " · Studio Pass" : " · " + String(localized: "Included")))).tag($0)
+                    Text($0.displayName + ($0.isStudioPass && !studio.owned ? " · Studio Pass" : "")).tag($0)
                 }
             }
             Picker("Smart Shelves", selection: studio.binding(\.smart)) {
@@ -448,7 +448,7 @@ public struct MobileAppearanceSettingsView: View {
         Section("Home Screen Widgets") {
             Picker("Widget Skin", selection: studio.binding(\.widgetSkin)) {
                 ForEach(StudioWidgetSkinStyle.allCases) {
-                    Text($0.displayName + (studio.owned ? "" : ($0.isStudioPass ? " · Studio Pass" : " · " + String(localized: "Included")))).tag($0)
+                    Text($0.displayName + ($0.isStudioPass && !studio.owned ? " · Studio Pass" : "")).tag($0)
                 }
             }
             Text(studio.value.widgetSkin.summary).font(.caption).foregroundStyle(.secondary)
@@ -745,7 +745,7 @@ public struct MobileAppearanceSettingsView: View {
     }
 
     private var metadata: some View {
-        Section("Two-Line Metadata · Included") {
+        Section("Two-Line Metadata") {
             Picker("Player Metadata", selection: Binding(
                 get: { studio.value.metadataTemplate.preset },
                 set: { preset in

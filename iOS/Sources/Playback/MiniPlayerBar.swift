@@ -87,6 +87,8 @@ struct PhoneMiniPlayerRow<Artwork: View>: View {
             Button(action: onPlayPause) {
                 Image(systemName: isPlaying ? "pause.fill" : "play.fill")
                     .font(.body.weight(.semibold))
+                    // Without its own colour, the glass bar can turn the icon white while the title stays dark.
+                    .foregroundStyle(palette.primaryInk)
                     .frame(minWidth: target, minHeight: target)
                     .contentShape(Rectangle())
             }
@@ -97,6 +99,7 @@ struct PhoneMiniPlayerRow<Artwork: View>: View {
             if !compact {
                 Button(action: onNext) {
                     Image(systemName: "forward.fill")
+                        .foregroundStyle(palette.primaryInk.opacity(canSkipForward ? 1 : 0.35))
                         .frame(minWidth: target, minHeight: target)
                         .contentShape(Rectangle())
                 }

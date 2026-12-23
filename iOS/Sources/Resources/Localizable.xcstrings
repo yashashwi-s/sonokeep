@@ -20427,48 +20427,48 @@
         }
       }
     },
-    "Analytical Instruments · Included": {
+    "Analytical Instruments": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Analyseinstrumente · Enthalten"
+            "value": "Analyseinstrumente"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Analytical Instruments · Included"
+            "value": "Analytical Instruments"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Instrumentos de análisis · Incluido"
+            "value": "Instrumentos de análisis"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Instruments d’analyse · Inclus"
+            "value": "Instruments d’analyse"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "解析インスツルメント · 標準搭載"
+            "value": "解析インスツルメント"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "분석 계측기 · 기본 포함"
+            "value": "분석 계측기"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "专业分析仪器 · 免费包含"
+            "value": "专业分析仪器"
           }
         }
       }
@@ -80717,48 +80717,48 @@
         }
       }
     },
-    "Home Section Builder & Presets · Included": {
+    "Home Section Builder & Presets": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Startbereich-Editor & Vorlagen · Enthalten"
+            "value": "Startbereich-Editor & Vorlagen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Home Section Builder & Presets · Included"
+            "value": "Home Section Builder & Presets"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Constructor de secciones de Inicio y preajustes · Incluido"
+            "value": "Constructor de secciones de Inicio y preajustes"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Éditeur de sections d’accueil et préréglages · Inclus"
+            "value": "Éditeur de sections d’accueil et préréglages"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ホームセクションビルダーとプリセット · 標準搭載"
+            "value": "ホームセクションビルダーとプリセット"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "홈 섹션 빌더 및 프리셋 · 기본 포함"
+            "value": "홈 섹션 빌더 및 프리셋"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "主页栏目构建器与预设 · 免费包含"
+            "value": "主页栏目构建器与预设"
           }
         }
       }
@@ -105993,52 +105993,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "我的配置方案"
-          }
-        }
-      }
-    },
-    "My Profiles · Included": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Meine Profile · Enthalten"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "My Profiles · Included"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mis perfiles · Incluido"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mes profils · Inclus"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "マイプロファイル · 標準搭載"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "내 프로필 · 기본 포함"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "我的配置文件 · 免费包含"
           }
         }
       }
@@ -189544,48 +189498,48 @@
         }
       }
     },
-    "Two-Line Metadata · Included": {
+    "Two-Line Metadata": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zweizeilige Metadaten · Enthalten"
+            "value": "Zweizeilige Metadaten"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Two-Line Metadata · Included"
+            "value": "Two-Line Metadata"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Metadatos en dos líneas · Incluido"
+            "value": "Metadatos en dos líneas"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Métadonnées sur deux lignes · Inclus"
+            "value": "Métadonnées sur deux lignes"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "2行メタデータ · 標準搭載"
+            "value": "2行メタデータ"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "2줄 메타데이터 · 기본 포함"
+            "value": "2줄 메타데이터"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "双行元数据展示 · 免费包含"
+            "value": "双行元数据展示"
           }
         }
       }

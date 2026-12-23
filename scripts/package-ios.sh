@@ -13,6 +13,7 @@ command -v xcodegen >/dev/null || { echo "ERROR: xcodegen is missing (brew insta
 # Xcode names the frameworks inside the app after the folder of the package, so the folder has to be called "sonokeep".
 git -C "$ROOT_DIR" worktree add --quiet --detach "$WORK/sonokeep" "$COMMIT"
 cleanup() {
+    cd "$ROOT_DIR"
     git -C "$ROOT_DIR" worktree remove --force "$WORK/sonokeep" 2>/dev/null || true
     rm -rf "$WORK"
 }

@@ -272,10 +272,10 @@ public struct MobileABXView: View {
             } label: {
                 Text("Start Blind Session")
                     .font(.headline)
-                    .foregroundStyle(palette.instrumentPaper.color)
+                    .foregroundStyle(currentConfig == nil ? palette.primaryInk.color : palette.instrumentPaper.color)
                     .frame(maxWidth: .infinity, minHeight: 50)
                     .background(
-                        currentConfig == nil ? palette.steelReference.color.opacity(0.4) : palette.primaryInk.color,
+                        currentConfig == nil ? palette.steelReference.color.opacity(0.2) : palette.primaryInk.color,
                         in: RoundedRectangle(cornerRadius: 6)
                     )
             }

@@ -434,6 +434,8 @@ public struct MobileEarMatchView: View {
 
     // MARK: - EqualizerAPO Export & Direct EQ Apply
 
+    private var isApplyDisabled: Bool { pins.isEmpty || isPrivateAuditionBlocking }
+
     private var exportAndApplyCard: some View {
         instrumentCard(
             title: String(localized: "ROUTE EQ & APO"),
@@ -447,16 +449,16 @@ public struct MobileEarMatchView: View {
                 } label: {
                     Label("Apply to Route EQ", systemImage: "slider.horizontal.3")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(palette.instrumentPaper.color)
+                        .foregroundStyle(isApplyDisabled ? palette.primaryInk.color : palette.instrumentPaper.color)
                         .frame(maxWidth: .infinity, minHeight: 46)
                         .contentShape(Rectangle())
                         .background(
-                            (pins.isEmpty || isPrivateAuditionBlocking) ? palette.steelReference.color.opacity(0.4) : palette.celadonHigh.color,
+                            isApplyDisabled ? palette.steelReference.color.opacity(0.2) : palette.celadonHigh.color,
                             in: RoundedRectangle(cornerRadius: 6)
                         )
                 }
                 .buttonStyle(.plain)
-                .disabled(pins.isEmpty || isPrivateAuditionBlocking)
+                .disabled(isApplyDisabled)
 
                 HStack(spacing: 10) {
                     ShareLink(

@@ -27,12 +27,20 @@ if [ ! -f "$ENTITLEMENTS" ]; then
 fi
 
 if [ ! -f "$PROFILE_PATH" ]; then
-    # Search Xcode provisioning profiles folder for audio.sonokeep.mac
+    # Take the newest App Store profile made for exactly this app. An older one stops being
+    # valid as soon as the app's capabilities change, and it can sit in the same folder.
+    newest=""
     for candidate in "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"/*.provisionprofile; do
         [ -f "$candidate" ] || continue
-        if security cms -D -i "$candidate" 2>/dev/null | grep -q "audio.sonokeep.mac"; then
+        details="$(security cms -D -i "$candidate" 2>/dev/null)" || continue
+        app_id="$(plutil -extract 'Entitlements.com\.apple\.application-identifier' raw - <<<"$details" 2>/dev/null)" || continue
+        [ "$app_id" = "${TEAM_ID}.audio.sonokeep.mac" ] || continue
+        # Development profiles list the Macs they work on. App Store profiles don't.
+        if plutil -extract ProvisionedDevices raw - <<<"$details" >/dev/null 2>&1; then continue; fi
+        created="$(plutil -extract CreationDate raw - <<<"$details")"
+        if [[ "$created" > "$newest" ]]; then
+            newest="$created"
             PROFILE_PATH="$candidate"
-            break
         fi
     done
 fi

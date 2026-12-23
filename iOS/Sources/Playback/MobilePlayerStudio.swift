@@ -87,10 +87,12 @@ struct MobileSkinSelector: View {
                             Text(skin.displayName).font(.headline)
                             Text(skin.summary).font(.caption).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
-                            Text(skin.isStudioPass ? "Studio Pass" : "Included")
-                                .font(.caption2.weight(.semibold)).foregroundStyle(palette.accentColor)
-                                .padding(.horizontal, 7).padding(.vertical, 3)
-                                .background(palette.selectionBackground, in: Capsule())
+                            if skin.isStudioPass {
+                                Text("Studio Pass")
+                                    .font(.caption2.weight(.semibold)).foregroundStyle(palette.accentColor)
+                                    .padding(.horizontal, 7).padding(.vertical, 3)
+                                    .background(palette.selectionBackground, in: Capsule())
+                            }
                         }
                         Spacer(minLength: 0)
                         if selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(palette.accentColor) }
@@ -112,8 +114,8 @@ struct MobileSkinSelector: View {
 
 func mobileChoiceLabel(_ name: String, paid: Bool, owned: Bool) -> Text {
     let label = Text(LocalizedStringKey(name))
-    guard !owned else { return label }
-    return label + Text(verbatim: " · ") + (paid ? Text("Studio Pass") : Text("Included"))
+    guard paid, !owned else { return label }
+    return label + Text(verbatim: " · ") + Text("Studio Pass")
 }
 
 private struct ListeningChoicePicker<Choice: MobileListeningChoice>: View {
