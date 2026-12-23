@@ -1,0 +1,23 @@
+name: Diag
+on:
+  push:
+    branches: ["walk/diag"]
+permissions:
+  contents: write
+jobs:
+  diag:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          (HOMEBREW_NO_AUTO_UPDATE=1 brew install ffmpeg flac > /dev/null 2>&1; echo brew $?) &
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq '.[]|select(.draft and .name=="film-assets")|.assets[]|select(.name=="mp3.tar")|.id'); gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$id" > mp3.tar; wait
+          tar -xf mp3.tar; ls mp3; ffmpeg -version | head -1; metaflac --version
+          sed -e 's/^/ /' /dev/null
+          m=$(ls mp3/1042__* | head -1); ffmpeg -v error -y -i "$m" -map 0:a -map_metadata -1 -ar 96000 -c:a flac -sample_fmt s32 -bits_per_raw_sample 24 k.flac; ffmpeg -v error -y -i "$m" -map 0:a -map_metadata -1 -c:a flac n.flac; cp k.flac k2.flac; metaflac --remove-all-tags --set-tag=TITLE=x k2.flac; for f in k k2 n; do xxd -l 48 $f.flac; metaflac --list --block-type=STREAMINFO $f.flac | grep -E "blocksize|total|rate"; done
+          swiftc -O t2.swift -o mac && echo MAC && PLAIN=1 ./mac k.flac k2.flac n.flac
+          xcrun -sdk iphonesimulator swiftc -O -target arm64-apple-ios17.0-simulator t2.swift -o sim
+          id=$(xcrun simctl list devices available | grep -F "iPhone 17 Pro" | grep -v Max | tail -1 | grep -oE '[0-9A-F-]{36}'); xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b > /dev/null
+          echo SIM PLAIN; SIMCTL_CHILD_PLAIN=1 xcrun simctl spawn "$id" "$PWD/sim" "$PWD/k.flac" "$PWD/k2.flac" "$PWD/n.flac"; echo SIM PATCHED; xcrun simctl spawn "$id" "$PWD/sim" "$PWD/k.flac" "$PWD/k2.flac" "$PWD/n.flac"
