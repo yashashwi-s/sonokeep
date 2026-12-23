@@ -1,5 +1,11 @@
 import Foundation
 
+/// The common name of a DSD rate: how many times the CD rate it is, or the 48 kHz rate for the few files of that family.
+public enum DSDRate {
+    public static func multiple(_ hz: Int) -> Int { max(64, hz / (hz % 48_000 == 0 ? 48_000 : 44_100)) }
+    public static func name(_ hz: Int) -> String { "DSD\(multiple(hz))" }
+}
+
 public enum AudioFormat: String, Codable, CaseIterable, Sendable, Hashable {
     case flac
     case alac
@@ -1236,11 +1242,13 @@ public struct Track: Codable, Sendable, Hashable, Identifiable {
         artists.joined(separator: "; ")
     }
 
+    /// The artist an album is filed under: its album artist tag when there is one. Without that tag, songs marked as
+    /// part of a compilation belong to "Various Artists", and a guest ("A feat. B") doesn't move a song to another album.
     public var albumArtistDisplay: String {
         if !albumArtists.isEmpty {
             return albumArtists.joined(separator: "; ")
         }
-        return artistDisplay
+        return isCompilation ? "Various Artists" : AlbumGrouper.withoutGuests(artistDisplay)
     }
 
     public var genreDisplay: String {
@@ -1290,8 +1298,7 @@ public struct Track: Codable, Sendable, Hashable, Identifiable {
 
     public var formatBadge: String {
         if format.isDSD {
-            let mult = max(64, sampleRate / 44100)
-            return "DSD\(mult)"
+            return DSDRate.name(sampleRate)
         }
         let khz = sampleRate % 1000 == 0 ? "\(sampleRate / 1000)" : String(format: "%.1f", Double(sampleRate) / 1000.0)
         if isLossless {
@@ -1507,8 +1514,7 @@ public struct TrackRowSummary: Codable, Sendable, Hashable, Identifiable {
 
     public var formatBadge: String {
         if format.isDSD {
-            let mult = max(64, sampleRate / 44100)
-            return "DSD\(mult)"
+            return DSDRate.name(sampleRate)
         }
         let khz = sampleRate % 1000 == 0 ? "\(sampleRate / 1000)" : String(format: "%.1f", Double(sampleRate) / 1000.0)
         if isLossless {

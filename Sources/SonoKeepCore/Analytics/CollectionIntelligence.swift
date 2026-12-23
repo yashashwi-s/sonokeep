@@ -502,8 +502,7 @@ public struct CollectionFormatSummary: Sendable, Hashable {
     public static func formatSampleRateLabel(_ hz: Int) -> String {
         guard hz > 0 else { return "Unknown" }
         if hz >= 2_822_400 {
-            let multiple = Int(clamped: (Double(hz) / 44_100.0).rounded())
-            return "DSD\(multiple)"
+            return DSDRate.name(hz)
         }
         if hz % 1000 == 0 {
             return "\(hz / 1000) kHz"

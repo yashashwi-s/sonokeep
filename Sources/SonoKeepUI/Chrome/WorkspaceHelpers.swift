@@ -117,8 +117,7 @@ enum SonoKeepFormatters {
     static func sampleRate(_ hz: Int, isDSD: Bool) -> String {
         guard hz > 0 else { return "" }
         if isDSD {
-            let mult = max(64, hz / 44100)
-            return "DSD\(mult)"
+            return DSDRate.name(hz)
         }
         if hz % 1000 == 0 {
             return "\(hz / 1000) kHz"

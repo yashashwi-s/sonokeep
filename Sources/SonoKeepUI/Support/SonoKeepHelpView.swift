@@ -394,7 +394,7 @@ public struct SonoKeepHelpView: View {
             helpSection(String(localized: "DSD over PCM (DoP v1.1)"), body: String(localized: "DSF and DFF files play natively via DoP v1.1 on stereo 24-bit+ exclusive DAC outputs matching the DSD/16 carrier rate, or fall back cleanly to high-precision PCM conversion."))
 
         case .troubleshooting:
-            helpSection(String(localized: "Database Integrity & Backups"), body: String(localized: "Open Settings ▸ Library & Backups to run a library integrity check, optimize the database, or create an immediate online backup."))
+            helpSection(String(localized: "Database Integrity & Backups"), body: String(localized: "SonoKeep backs up your library by itself. In Settings ▸ Library & Backups you can make a backup now, open an earlier one as its own library, check the library file or tidy it up."))
             helpSection(String(localized: "Missing or Offline Files"), body: String(localized: "Use Workbench ▸ Library Health to scan for moved files and relink them automatically by filename, duration, and fingerprint."))
             helpSection(String(localized: "Web Resources & Support"), body: String(localized: "Visit sonokeep.com/faq for detailed answers or sonokeep.com/support to report an issue or view troubleshooting guides."))
             HStack(spacing: 10) {

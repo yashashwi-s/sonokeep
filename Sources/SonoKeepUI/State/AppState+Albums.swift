@@ -1009,12 +1009,9 @@ public extension AppState {
     }
 
     /// Checks whether `currentTrack` belongs to the specified album card (used for Spacebar play/pause toggle).
-    func isAlbumCurrentlyLoaded(album: String, albumArtist: String, isCompilation: Bool) -> Bool {
+    func isAlbumCurrentlyLoaded(album: String, albumArtist: String) -> Bool {
         guard let current = currentTrack else { return false }
         guard current.album.caseInsensitiveCompare(album) == .orderedSame else { return false }
-        if isCompilation || albumArtist.caseInsensitiveCompare("Various Artists") == .orderedSame {
-            return current.isCompilation || current.albumArtistDisplay.caseInsensitiveCompare("Various Artists") == .orderedSame
-        }
         return current.albumArtistDisplay.caseInsensitiveCompare(albumArtist) == .orderedSame
     }
 

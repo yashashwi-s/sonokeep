@@ -3220,7 +3220,7 @@ public enum StudioMobilePlayerSkin: String, Codable, CaseIterable, Sendable, Has
         case .oledPureBlack: return "moon.stars.fill"
         case .vinylTurntable: return "opticaldisc"
         case .compactStudio: return "slider.horizontal.3"
-        case .ultraBlur: return "sparkles.rectangle.stack"
+        case .ultraBlur: return "camera.filters"
         case .daylightPaper: return "book.pages"
         }
     }

@@ -559,13 +559,6 @@ public struct SearchQuery: Sendable, Hashable {
         return buildFTS(root, allowPrefix: true)
     }
 
-    /// Extracts an exact-token FTS5 `MATCH` query (without trailing `*` wildcards) so broad single-word
-    /// queries stream lazily from FTS5 B-tree posting lists without materializing prefix merge buffers.
-    public func ftsExactMatchQuery() -> String? {
-        guard let root else { return nil }
-        return buildFTS(root, allowPrefix: false)
-    }
-
     /// Extracts top-level positive SQL column constraints for fast indexed pre-filtering in `LibraryDatabase`.
     public func sqlPrefilters() -> [SearchSQLPrefilter] {
         guard let root else { return [] }

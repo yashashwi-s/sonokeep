@@ -2379,7 +2379,7 @@ private struct IntegrationsSettingsPane: View {
             // MARK: Discogs & MusicBrainz
             SettingsSectionCard(
                 title: String(localized: "Discogs & MusicBrainz"),
-                footer: String(localized: "MusicBrainz metadata lookup works out of the box with no API key. Add a Discogs Personal Access Token for higher rate limits and cover matches.")
+                footer: String(localized: "MusicBrainz works without a key. Discogs needs a Personal Access Token, which is free.")
             ) {
                 SettingsRow(label: String(localized: "Discogs Personal Access Token")) {
                     SecureField("Personal Access Token", text: Binding(
@@ -2699,6 +2699,9 @@ private struct LibraryAndBackupsSettingsPane: View {
     @State private var isCheckingIntegrity: Bool = false
     @State private var isOptimizing: Bool = false
     @State private var maintenanceStatus: (ok: Bool, message: String)? = nil
+    @State private var backups: [LibraryBackupFile] = []
+    @State private var backupToRestore: LibraryBackupFile?
+    @State private var isRestoringBackup = false
     @State private var isBackingUp: Bool = false
     @State private var backupStatus: (ok: Bool, message: String)? = nil
     @State private var activeExportFormat: ExportFormat? = nil
@@ -2807,10 +2810,23 @@ private struct LibraryAndBackupsSettingsPane: View {
                     .controlSize(.small)
                     .disabled(isBackingUp)
 
-                    Button("Open Backups Folder") {
-                        let backupsDir = appState.activeLibraryDirectory.appendingPathComponent("Backups", isDirectory: true)
-                        try? FileManager.default.createDirectory(at: backupsDir, withIntermediateDirectories: true)
-                        NSWorkspace.shared.open(backupsDir)
+                    Menu("Open Backup") {
+                        ForEach(backups) { backup in
+                            Button("\(backup.date.formatted(date: .abbreviated, time: .shortened)) · \(fileSizeText(backup.size))") {
+                                backupToRestore = backup
+                            }
+                        }
+                        if !backups.isEmpty { Divider() }
+                        Button("Choose File…") { chooseBackupFile() }
+                    }
+                    .controlSize(.small)
+                    .fixedSize()
+                    .disabled(isRestoringBackup)
+
+                    Button("Show Backups in Finder") {
+                        let folder = appState.libraryBackupsFolder
+                        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                        NSWorkspace.shared.open(folder)
                     }
                     .controlSize(.small)
 
@@ -2823,6 +2839,17 @@ private struct LibraryAndBackupsSettingsPane: View {
                     SettingsCardDivider()
                     inlineStatusRow(status)
                 }
+            }
+            .task { backups = await appState.libraryBackups() }
+            .alert(
+                "Open the backup from \((backupToRestore?.date ?? Date()).formatted(date: .long, time: .shortened))?",
+                isPresented: Binding(get: { backupToRestore != nil }, set: { if !$0 { backupToRestore = nil } }),
+                presenting: backupToRestore
+            ) { backup in
+                Button("Open Backup") { Task { await openBackup(backup) } }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text("The backup opens as its own library. Your current library stays as it is, and you can go back to it with Manage Libraries. Your music files are not changed.")
             }
 
             SettingsSectionCard(title: String(localized: "Maintenance")) {
@@ -2938,18 +2965,36 @@ private struct LibraryAndBackupsSettingsPane: View {
         .padding(.vertical, 8)
     }
 
+    private func chooseBackupFile() {
+        guard let url = NativeFilePanels.chooseFile(
+            title: String(localized: "Open Backup"), allowedExtensions: ["sqlite"], initialURL: appState.libraryBackupsFolder
+        ) else { return }
+        let values = try? url.resourceValues(forKeys: [.creationDateKey, .fileSizeKey])
+        backupToRestore = LibraryBackupFile(url: url, date: values?.creationDate ?? Date(), size: Int64(values?.fileSize ?? 0))
+    }
+
+    private func openBackup(_ backup: LibraryBackupFile) async {
+        isRestoringBackup = true
+        defer { isRestoringBackup = false }
+        let outcome = await appState.restoreLibraryBackup(from: backup.url)
+        backupStatus = outcome.succeeded
+            ? (true, String(localized: "Opened \(outcome.activeLibrary.name)."))
+            : (false, outcome.errorMessage ?? String(localized: "Could not open the backup."))
+        backups = await appState.libraryBackups()
+    }
+
     private func runManualBackup() async {
         isBackingUp = true
         defer { isBackingUp = false }
-        await appState.createDatabaseBackup()
-        let time = Date().formatted(date: .omitted, time: .shortened)
-        if let toast = appState.toast {
-            let detail = toast.detail.map { ": \($0)" } ?? ""
-            backupStatus = (!toast.isError, "\(toast.title)\(detail) (\(time))")
+        let saved = await appState.createDatabaseBackup()
+        backups = await appState.libraryBackups()
+        if saved {
+            let time = Date().formatted(date: .omitted, time: .shortened)
+            backupStatus = (true, String(localized: "Backup created at \(time)."))
         } else if appState.isUsingInMemoryDatabase {
             backupStatus = (false, String(localized: "Backup unavailable in temporary in-memory database mode."))
         } else {
-            backupStatus = (true, String(localized: "Backup created at \(time)."))
+            backupStatus = (false, String(localized: "Backup Failed"))
         }
     }
 

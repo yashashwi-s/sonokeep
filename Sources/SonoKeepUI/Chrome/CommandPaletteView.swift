@@ -641,7 +641,7 @@ public struct CommandPaletteView: View {
                 title: String(localized: "Discovery Lab (Sonic Journeys & Credits)"),
                 subtitle: String(localized: "A → B musical bridges, Mood & Energy Quadrant, Album of the Day, and local credits graph"),
                 category: String(localized: "Listen"),
-                systemImage: "sparkles.rectangle.stack"
+                systemImage: "waveform.path"
             ),
             score: 0
         ) {
@@ -940,7 +940,7 @@ public struct CommandPaletteView: View {
                     title: String(localized: "Play Random Unheard Album"),
                     subtitle: String(localized: "Pick an unplayed album from the current view and play it front-to-back"),
                     category: String(localized: "Playback"),
-                    systemImage: "sparkles"
+                    systemImage: "dice"
                 ),
                 score: 0
             ) {

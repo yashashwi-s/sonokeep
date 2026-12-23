@@ -115,7 +115,7 @@ final class WaveG5ListeningRoomCoreTests: XCTestCase {
 
     func testArchiveBatchPersistenceAndVersionIsolation() async throws {
         let db = try LibraryDatabase(inMemory: true)
-        XCTAssertEqual(LibraryDatabase.currentSchemaVersion, 7)
+        XCTAssertEqual(LibraryDatabase.currentSchemaVersion, 8)
         let records = (0..<1001).map { signature(String($0), Double($0 % 360)) }
         try await db.upsertArtworkArchiveSignatures(records)
         try await db.upsertArtworkArchiveSignatures([signature("0", 90), signature("0", 180, version: 2)])

@@ -188,9 +188,7 @@ public final class PlayQueueManager: @unchecked Sendable {
         if albumTrimmed.isEmpty {
             key = "single|\(track.id.uuidString)"
         } else {
-            let artist = track.isCompilation
-                ? "various artists"
-                : track.albumArtistDisplay.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let artist = track.albumArtistDisplay.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             key = "\(artist)|\(albumTrimmed.lowercased())"
         }
         _albumMeta[track.id] = TrackAlbumMeta(

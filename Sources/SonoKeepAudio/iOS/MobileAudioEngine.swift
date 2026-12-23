@@ -2898,10 +2898,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     }
 
     private nonisolated static func dsdRateLabel(for track: Track) -> String {
-        let rate = track.sampleRate
-        if rate >= 11_289_600 { return "DSD256" }
-        if rate >= 5_644_800 { return "DSD128" }
-        return "DSD64"
+        DSDRate.name(track.sampleRate)
     }
 
     /// Configures whether playback stops cleanly (with gentle fade out) at the end of the current song.

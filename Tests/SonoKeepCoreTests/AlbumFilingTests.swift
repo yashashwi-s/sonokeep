@@ -1,0 +1,154 @@
+import SQLite3
+import XCTest
+@testable import SonoKeepCore
+
+/// Which album a song is filed under. The Mac's album page has one way for small libraries and one for large ones,
+/// and the iPhone has its own, so every case goes through all three.
+final class AlbumFilingTests: XCTestCase {
+    func testGuestsAreTakenOffTheArtist() {
+        let expected = [
+            "Kanye West feat. T-Pain": "Kanye West", "Kanye West ft. T-Pain": "Kanye West", "Kanye West Feat T-Pain": "Kanye West",
+            "Kanye West (feat. T-Pain)": "Kanye West", "Kanye West [ft T-Pain]": "Kanye West", "Kanye West featuring T-Pain": "Kanye West",
+            "DECO*27 feat.初音ミク": "DECO*27", "Beyoncé, FEAT. Jay-Z": "Beyoncé",
+            // The same letters, but no guests
+            "Little Feat": "Little Feat", "Little Feat & Friends": "Little Feat & Friends", "Little Feat and Friends": "Little Feat and Friends",
+            "Ft. Worth Symphony": "Ft. Worth Symphony", "Birds of a Feather": "Birds of a Feather", "Pink Floyd": "Pink Floyd",
+            "Fleet Foxes": "Fleet Foxes", "Daft Punk": "Daft Punk", "The Features Band": "The Features Band", "feat. Nobody": "feat. Nobody", "": ""
+        ]
+        for (artist, lead) in expected { XCTAssertEqual(AlbumGrouper.withoutGuests(artist), lead) }
+    }
+
+    func testDiscNumbersNeedAWordOfTheirOwn() {
+        let expected: [String: (String, Int?)] = [
+            "The Wall (Disc 1)": ("The Wall", 1), "The Wall CD2": ("The Wall", 2), "The Wall, Disc 2 of 2": ("The Wall", 2),
+            "The Wall [CD 2]": ("The Wall", 2), "ABCD 2": ("ABCD 2", nil), "Area 51": ("Area 51", nil), "1989 (Deluxe)": ("1989 (Deluxe)", nil)
+        ]
+        for (title, (base, disc)) in expected {
+            let result = AlbumGrouper.stripDiscSuffix(from: title)
+            XCTAssertEqual(result.baseTitle, base)
+            XCTAssertEqual(result.inferredDisc, disc, title)
+        }
+    }
+
+    func testAGuestDoesNotMakeAnAlbumOfItsOwn() async throws {
+        try await expectAlbums(["Kanye West|Graduation|3"], from: [
+            song("1", "Kanye West", "Graduation"),
+            song("2", "Kanye West feat. T-Pain", "Graduation"),
+            song("3", "Kanye West (ft. Mos Def)", "Graduation")
+        ])
+    }
+
+    func testGreatestHitsStayWithTheirArtistEvenWhenMarkedAsCompilation() async throws {
+        try await expectAlbums(["ABBA|Greatest Hits|1", "Queen|Greatest Hits|2"], from: [
+            song("1", "Queen", "Greatest Hits", albumArtist: "Queen", compilation: true),
+            song("2", "Queen feat. David Bowie", "Greatest Hits", albumArtist: "Queen", compilation: true),
+            song("3", "ABBA", "Greatest Hits", albumArtist: "ABBA", compilation: true)
+        ])
+    }
+
+    func testCompilationsWithoutAnAlbumArtistBelongToVariousArtists() async throws {
+        let songs = [
+            song("1", "Artist One", "Now 50", compilation: true), song("2", "Artist Two", "Now 50", compilation: true),
+            song("3", "Artist Three", "Now 51", albumArtist: "Various Artists")
+        ]
+        try await expectAlbums(["Various Artists|Now 50|2", "Various Artists|Now 51|1"], from: songs)
+    }
+
+    func testAnUnmarkedSongFollowsTheCompilationInItsFolderOnly() {
+        let songs = [
+            song("now/1", "Artist One", "Greatest Hits", compilation: true), song("now/2", "Artist Two", "Greatest Hits"),
+            song("abba/1", "ABBA", "Greatest Hits"), song("abba/2", "ABBA", "Greatest Hits")
+        ]
+        let albums = AlbumGrouper.group(tracks: songs).map { "\($0.albumArtist)|\($0.trackCount)" }
+        XCTAssertEqual(albums.sorted(), ["ABBA|2", "Various Artists|2"])
+    }
+
+    func testShortenedAndMissingNamesFindTheirSongs() async throws {
+        let db = try LibraryDatabase(inMemory: true)
+        let short = song("1", "Artist One", "Mix", albumArtist: "VA")
+        let nameless = song("2", "", "Demo")
+        try await db.upsertTracks([short, nameless])
+        for track in [short, nameless] {
+            let found = try await db.fetchTracksForAlbum(album: track.album, albumArtist: AlbumGrouper.resolvedAlbumArtist(for: track))
+            XCTAssertEqual(found.map(\.id), [track.id])
+        }
+    }
+
+    func testAnOlderLibraryIsRefiledOnce() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("sk-filing-\(UUID().uuidString)/library.sqlite")
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+
+        var own = song("4", "Queen", "Live", albumArtist: "Queen")
+        own.sortAlbumArtist = "Queen, The"
+        var sorted = song("3", "Prince ft. Eve", "Rave")
+        sorted.sortAlbumArtist = "Mine"
+        let songs = [song("1", "Kanye West", "Graduation"), song("2", "Kanye West feat. T-Pain", "Graduation"), sorted, own,
+                     song("5", "Artist One", "Now 50", compilation: true)]
+        do {
+            let db = try LibraryDatabase(url: url)
+            var hiRes = songs[0]
+            hiRes.sampleRate = 96_000
+            try await db.upsertTracks([hiRes] + songs.dropFirst())
+            for track in songs.prefix(2) {
+                try await db.upsertSonicFeatures(SonicFeaturesRecord(trackID: track.id, vector: Data([1, 2, 3])))
+            }
+            await db.close()
+        }
+        // What version 7 had written for the same songs
+        var raw: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(url.path, &raw), SQLITE_OK)
+        sqlite3_create_collation_v2(raw, "MAC_LOCALIZED", SQLITE_UTF8, nil, { _, leftCount, left, rightCount, right in
+            let order = memcmp(left!, right!, Int(min(leftCount, rightCount)))
+            return order != 0 ? order : leftCount - rightCount
+        }, nil)
+        XCTAssertEqual(sqlite3_exec(raw, """
+            UPDATE tracks SET album_artist_display = artist_display WHERE album_artists_json = '[]';
+            UPDATE tracks SET effective_sort_album_artist = album_artist_display WHERE COALESCE(sort_album_artist, '') = '';
+            DELETE FROM schema_version WHERE version = 8;
+            INSERT OR IGNORE INTO schema_version(version, applied_at) VALUES (7, 0);
+            UPDATE library_stats_totals SET total_albums = 5;
+            REINDEX;
+            """, nil, nil, nil), SQLITE_OK, String(cString: sqlite3_errmsg(raw)))
+        sqlite3_close(raw)
+
+        let db = try LibraryDatabase(url: url)
+        let albums = try await db.fetchAlbumSummaries(sort: .albumTitle).map { "\($0.albumArtist)|\($0.album)|\($0.trackCount)" }
+        XCTAssertEqual(albums, ["Kanye West|Graduation|2", "Queen|Live|1", "Various Artists|Now 50|1", "Prince|Rave|1"])
+        let stats = try await db.fetchLibraryStats()
+        XCTAssertEqual(stats.totalAlbums, 4)
+        let order = try await db.fetchOrderedTrackIDs(sort: TrackSortSpec(field: "albumArtist", ascending: true))
+        XCTAssertEqual(order.compactMap { id in songs.first { $0.id == id }?.filePath }, ["1", "2", "3", "4", "5"].map { "/Music/\($0).flac" })
+        XCTAssertTrue(FileManager.default.fileExists(atPath: LibraryDatabase.preMigrationBackupURL(for: url, targetVersion: 8).path))
+        // The sound of the 96 kHz file was measured on another scale. It is analyzed again.
+        let analyzed = try await db.fetchAllSonicFeatures()
+        XCTAssertEqual(Array(analyzed.keys), [songs[1].id])
+    }
+
+    private func song(
+        _ path: String, _ artist: String, _ album: String, albumArtist: String? = nil, compilation: Bool = false
+    ) -> Track {
+        var track = Track(filePath: "/Music/\(path).flac", durationSeconds: 200, title: path)
+        track.artists = artist.isEmpty ? [] : [artist]
+        track.album = album
+        track.albumArtists = albumArtist.map { [$0] } ?? []
+        track.isCompilation = compilation
+        return track
+    }
+
+    private func expectAlbums(_ expected: [String], from songs: [Track], line: UInt = #line) async throws {
+        XCTAssertEqual(AlbumGrouper.group(tracks: songs).map { "\($0.albumArtist)|\($0.title)|\($0.trackCount)" }.sorted(), expected, line: line)
+        XCTAssertEqual(LibraryDatabase.buildAlbums(from: songs).map { "\($0.albumArtist)|\($0.album)|\($0.trackCount)" }.sorted(), expected, line: line)
+
+        let db = try LibraryDatabase(inMemory: true)
+        try await db.upsertTracks(songs)
+        let rows = try await db.fetchAlbumSummaries()
+        XCTAssertEqual(rows.map { "\($0.albumArtist)|\($0.album)|\($0.trackCount)" }.sorted(), expected, line: line)
+        let stats = try await db.fetchLibraryStats()
+        XCTAssertEqual(stats.totalAlbums, expected.count, line: line)
+        for row in rows {
+            let found = try await db.fetchTracksForAlbum(album: row.album, albumArtist: row.albumArtist)
+            XCTAssertEqual(found.count, row.trackCount, line: line)
+        }
+    }
+}

@@ -1177,9 +1177,7 @@ public struct SmartPlaylistEvaluator: Sendable {
             // Do not merge unrelated singles with blank album names into one giant album
             return "single|\(track.id.uuidString)"
         }
-        let artist = track.isCompilation
-            ? "various artists"
-            : track.albumArtistDisplay.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let artist = track.albumArtistDisplay.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return "\(artist)|\(albumTrimmed.lowercased())"
     }
 
@@ -1216,7 +1214,7 @@ public struct SmartPlaylistEvaluator: Sendable {
             return AlbumBucket(
                 key: key,
                 albumName: first.album,
-                albumArtist: first.isCompilation ? "Various Artists" : first.albumArtistDisplay,
+                albumArtist: first.albumArtistDisplay,
                 tracks: ordered
             )
         }

@@ -889,14 +889,16 @@ final class StudioDesignSystemTests: XCTestCase {
         let isCI = ProcessInfo.processInfo.environment["CI"] != nil
         XCTAssertLessThan(yearMs, isCI ? 4000.0 : 1500.0, "200k broad pureSQLFilter year:1995 anchors + stats + jumps took \(yearMs) ms")
 
-        //    (b) Broad FTS ("genre:Jazz" -> 100,000 matches, rowid-ordered pagination for < 15 ms 500k scale):
-        //        anchors MUST hide (return empty) because rows are not alphabetically ordered, while stats report exact 100,000!
+        //    (b) Broad FTS ("genre:Jazz" -> 100,000 matches): in the chosen order, with anchors and exact totals.
         let jazzStart = ContinuousClock.now
         let jazzAnchors = try await store.alphabetIndexAnchors(sort: sort, query: "genre:Jazz", sourceID: nil)
         let jazzStats = try await store.scopeAggregateStats(query: "genre:Jazz", sourceID: nil, selectedTrackIDs: nil, virtualTags: VirtualTagDefinition.builtIns)
         let jazzElapsed = jazzStart.duration(to: .now)
         let jazzMs = Double(jazzElapsed.components.seconds) * 1000.0 + Double(jazzElapsed.components.attoseconds) / 1e15
-        XCTAssertTrue(jazzAnchors.isEmpty, "Broad FTS pages use FTS rowid order, so A-Z anchors must stay hidden rather than jumping to unrelated rows (M8)")
+        let jazzTango = try XCTUnwrap(jazzAnchors.first { $0.letter == "T" }).firstRowIndex
+        let jazzPage = try await store.fetchPage(offset: jazzTango - 1, limit: 2, sort: sort, query: "genre:Jazz")
+        XCTAssertEqual(LibraryDatabase.alphabetBucket(for: jazzPage[1].title), "T")
+        XCTAssertNotEqual(LibraryDatabase.alphabetBucket(for: jazzPage[0].title), "T")
         XCTAssertEqual(jazzStats.count, totalCount / 2)
         XCTAssertLessThan(jazzMs, 1500.0, "200k genre:Jazz stats took \(jazzMs) ms")
 

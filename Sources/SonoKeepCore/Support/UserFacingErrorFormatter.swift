@@ -94,7 +94,7 @@ public enum UserFacingErrorFormatter {
         case .audioEngineError:
             return String(localized: "Playback couldn't start on the current audio output. Try again.")
         case .networkError:
-            return String(localized: "Couldn't connect over the local network. Make sure both devices are on the same Wi-Fi network.")
+            return String(localized: "The service couldn't be reached. Check your internet connection, then try again.")
         case .invalidQuery:
             return String(localized: "Couldn't understand that search query.")
         case .invalidExpression:

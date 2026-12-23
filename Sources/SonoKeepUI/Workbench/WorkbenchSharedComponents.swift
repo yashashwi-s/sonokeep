@@ -86,7 +86,7 @@ extension CaseStyle {
     var exampleOutput: String {
         switch self {
         case .titleCase: return "Symphony No. 9 in D Minor (feat. DJ Shadow)"
-        case .sentenceCase: return "Symphony no. 9 in d minor (feat. dj shadow)"
+        case .sentenceCase: return "Symphony no. 9 in d minor (feat. DJ shadow)"
         case .upperCase: return String(localized: "SYMPHONY NO. 9 IN D MINOR (FEAT. DJ SHADOW)")
         case .lowerCase: return "symphony no. 9 in d minor (feat. dj shadow)"
         }

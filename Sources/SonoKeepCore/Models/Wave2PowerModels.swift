@@ -185,6 +185,7 @@ public enum ShortcutScope: String, Codable, CaseIterable, Sendable, Hashable, Id
 /// Portable Carbon virtual key code + modifier mask stored in `AppPreferences` for both App and Global shortcuts.
 /// Modifier bits match `HotkeyModifiers` (`command=1`, `option=2`, `control=4`, `shift=8`).
 public struct ShortcutKeyCombo: Codable, Sendable, Hashable {
+    /// The code the key's character has on a US keyboard. `KeyboardLayoutKeys` finds the key on the keyboard in use.
     public var keyCode: UInt32
     public var modifierBits: UInt32
 
@@ -193,9 +194,19 @@ public struct ShortcutKeyCombo: Codable, Sendable, Hashable {
     public static let controlBit: UInt32 = 1 << 2
     public static let shiftBit: UInt32 = 1 << 3
 
+    /// F1 to F20. The other keys in that range (Home, End, Page Up and Down, Forward Delete) scroll and edit.
+    public static let functionKeyCodes: Set<UInt32> = [
+        122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 106, 64, 79, 80, 90
+    ]
+
     public init(keyCode: UInt32, modifierBits: UInt32) {
         self.keyCode = keyCode
         self.modifierBits = modifierBits & 0x0F
+    }
+
+    /// The combination for a key that was pressed on the keyboard in use.
+    public init(pressedKey code: UInt32, modifierBits: UInt32) {
+        self.init(keyCode: KeyboardLayoutKeys.current.shortcutCode(forPressedKey: code), modifierBits: modifierBits)
     }
 
     public var hasCommand: Bool { (modifierBits & Self.commandBit) != 0 }
@@ -263,53 +274,6 @@ public struct ShortcutKeyCombo: Codable, Sendable, Hashable {
         case 119: return "↘"
         case 116: return "⇞"
         case 121: return "⇟"
-        case 29: return "0"
-        case 18: return "1"
-        case 19: return "2"
-        case 20: return "3"
-        case 21: return "4"
-        case 23: return "5"
-        case 22: return "6"
-        case 26: return "7"
-        case 28: return "8"
-        case 25: return "9"
-        case 0: return "A"
-        case 11: return "B"
-        case 8: return "C"
-        case 2: return "D"
-        case 14: return "E"
-        case 3: return "F"
-        case 5: return "G"
-        case 4: return "H"
-        case 34: return "I"
-        case 38: return "J"
-        case 40: return "K"
-        case 37: return "L"
-        case 46: return "M"
-        case 45: return "N"
-        case 31: return "O"
-        case 35: return "P"
-        case 12: return "Q"
-        case 15: return "R"
-        case 1: return "S"
-        case 17: return "T"
-        case 32: return "U"
-        case 9: return "V"
-        case 13: return "W"
-        case 7: return "X"
-        case 16: return "Y"
-        case 6: return "Z"
-        case 27: return "-"
-        case 24: return "="
-        case 33: return "["
-        case 30: return "]"
-        case 42: return "\\"
-        case 41: return ";"
-        case 39: return "'"
-        case 43: return ","
-        case 47: return "."
-        case 44: return "/"
-        case 50: return "`"
         case 122: return "F1"
         case 120: return "F2"
         case 99: return "F3"
@@ -322,7 +286,15 @@ public struct ShortcutKeyCombo: Codable, Sendable, Hashable {
         case 109: return "F10"
         case 103: return "F11"
         case 111: return "F12"
-        default: return "Key(\(code))"
+        case 105: return "F13"
+        case 107: return "F14"
+        case 113: return "F15"
+        case 106: return "F16"
+        case 64: return "F17"
+        case 79: return "F18"
+        case 80: return "F19"
+        case 90: return "F20"
+        default: return KeyboardLayoutKeys.current.label(forShortcutCode: code) ?? "Key(\(code))"
         }
     }
 }

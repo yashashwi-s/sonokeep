@@ -3,6 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import SonoKeepCore
 import SonoKeepAudio
+import SonoKeepMetadata
 
 /// Shared transaction-owned edit controller for Mac EQ console sliders, preamp, and 10-band graphic faders.
 /// Suppresses continued physical drag events after cancellation until lift, guards engine writes under
@@ -1893,7 +1894,7 @@ public struct EQAndDSPView: View {
 
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
-            let text = try String(contentsOf: url, encoding: .utf8)
+            let text = try TextEncodingDetector.text(of: url)
             let inferredName = url.deletingPathExtension().lastPathComponent
                 .replacingOccurrences(of: " ParametricEQ", with: "")
                 .replacingOccurrences(of: " GraphicEQ", with: "")

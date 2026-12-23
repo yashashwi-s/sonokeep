@@ -743,7 +743,7 @@ public struct ShortcutsSettingsView: View {
             if mods.contains(.control) { bits |= ShortcutKeyCombo.controlBit }
             if mods.contains(.shift) { bits |= ShortcutKeyCombo.shiftBit }
 
-            let isFunctionKey = (code >= 96 && code <= 122)
+            let isFunctionKey = ShortcutKeyCombo.functionKeyCodes.contains(code)
             let currentScope = appState.shortcutAssignment(for: cmd).scope
             if bits == 0 && !isFunctionKey {
                 appState.shortcutStatusError = String(localized: "Include at least one modifier key (⌘, ⌥, ⌃, or ⇧) or press a function key (F1 to F12).")
@@ -754,7 +754,7 @@ public struct ShortcutsSettingsView: View {
                 return nil
             }
 
-            let combo = ShortcutKeyCombo(keyCode: code, modifierBits: bits)
+            let combo = ShortcutKeyCombo(pressedKey: code, modifierBits: bits)
             let outcome = appState.assignShortcut(combo, scope: currentScope, for: cmd, replaceConflicts: false)
             switch outcome {
             case .assigned:

@@ -81,6 +81,16 @@ final class FileSafetyRegressionTests: XCTestCase {
         XCTAssertEqual(PlaylistFileIO.matchTracks(entries, in: library), [second.id, third.id, first.id])
     }
 
+    func testSongsOfOneCueSheetAreToldApartByTitle() {
+        let songs = ["Dawn", "Noon", "Dusk"].enumerated().map { place, title in
+            var track = Track(filePath: "/Music/Day/Day.flac", title: title)
+            track.cueTrackNumber = place + 1
+            return track
+        }
+        let entries = ["Dusk", "Dawn", "Noon"].map { PlaylistEntry(filePath: "/Music/Day/Day.flac", title: $0) }
+        XCTAssertEqual(PlaylistFileIO.matchTracks(entries, in: songs), [songs[2].id, songs[0].id, songs[1].id])
+    }
+
     func testMultiFileCueSurvivesParseAndSerialize() throws {
         let text = "REM DISCID 8A0B1C0D\nPERFORMER \"X\"\nTITLE \"Y\"\nFILE \"01.wav\" WAVE\n  TRACK 01 AUDIO\n    TITLE \"One\"\n    INDEX 01 00:00:00\nFILE \"02.wav\" WAVE\n  TRACK 02 AUDIO\n    TITLE \"Two\"\n    INDEX 00 00:00:00\n    INDEX 01 00:02:00\n"
         let url = dir.appendingPathComponent("a.cue")

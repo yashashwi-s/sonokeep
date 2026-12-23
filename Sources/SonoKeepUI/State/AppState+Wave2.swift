@@ -506,6 +506,10 @@ extension AppState {
     public func syncGlobalShortcutsWithSystem() {
         guard !isSecondaryWindow else { return }
         let manager = GlobalHotkeyManager.shared
+        KeyboardLayoutKeys.followKeyboardInUse { [weak self] in
+            GlobalHotkeyManager.shared.keyboardDidChange()
+            self?.objectWillChange.send()
+        }
         manager.onCommand = { [weak self] command in
             self?.performCommand(command, triggeredGlobally: true)
         }
@@ -536,7 +540,7 @@ extension AppState {
         if clean.contains(.option) { bits |= ShortcutKeyCombo.optionBit }
         if clean.contains(.control) { bits |= ShortcutKeyCombo.controlBit }
         if clean.contains(.shift) { bits |= ShortcutKeyCombo.shiftBit }
-        let combo = ShortcutKeyCombo(keyCode: keyCode, modifierBits: bits)
+        let combo = ShortcutKeyCombo(pressedKey: keyCode, modifierBits: bits)
         for cmd in SonoKeepCommandID.allCases {
             let assignment = shortcutAssignment(for: cmd)
             if assignment.scope == .app, assignment.combo == combo {

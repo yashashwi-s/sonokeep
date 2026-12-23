@@ -127,8 +127,8 @@ public struct GroupedAlbum: Codable, Sendable, Hashable, Identifiable {
 ///
 /// Guarantees:
 /// - Multi-disc albums never split into separate albums (including dirty `(Disc 1)` / `[CD 2]` suffixes).
-/// - `albumArtist` always takes precedence over track `artist` (falling back to track `artist` only when
-///   `albumArtist` is empty, and `"Various Artists"` for compilations).
+/// - `albumArtist` always takes precedence. Without it, compilations belong to `"Various Artists"` and other
+///   songs to their track `artist` without guests (`"A feat. B"` stays with the songs of `"A"`).
 /// - Whitespace and case differences are normalized so tracks of one album never split into two.
 /// - Releases classify cleanly into `.album`, `.ep`, `.single`, or `.compilation`.
 public enum AlbumGrouper {
@@ -142,7 +142,7 @@ public enum AlbumGrouper {
     ]
 
     private static let discSuffixRegex: NSRegularExpression? = try? NSRegularExpression(
-        pattern: #"(?i)(?:\s*[\(\[\-–,]?\s*(?:disc|disk|cd)\s*(\d+)(?:\s*(?:of|/)\s*\d+)?\s*[\)\]]?\s*)$"#,
+        pattern: #"(?i)(?:\s*[\(\[\-–,]?\s*(?<![\p{L}\p{N}])(?:disc|disk|cd)\s*(\d+)(?:\s*(?:of|/)\s*\d+)?\s*[\)\]]?\s*)$"#,
         options: []
     )
 
@@ -193,7 +193,8 @@ public enum AlbumGrouper {
     /// so multi-disc albums with per-disc album titles stay grouped together.
     public static func stripDiscSuffix(from albumTitle: String) -> (baseTitle: String, inferredDisc: Int?) {
         let cleaned = cleanDisplayString(albumTitle)
-        guard !cleaned.isEmpty, let regex = discSuffixRegex else {
+        // Most titles don't end like one, and asking the pattern costs far more than this look at the last letter.
+        guard let last = cleaned.last, last.isNumber || last == ")" || last == "]", let regex = discSuffixRegex else {
             return (cleaned, nil)
         }
         let ns = cleaned as NSString
@@ -216,12 +217,39 @@ public enum AlbumGrouper {
         return (base, discNumber)
     }
 
-    /// Resolves the canonical display album artist for `track`:
-    /// `"Various Artists"` for compilations, `albumArtists` when non-empty, otherwise `artists` fallback.
-    public static func resolvedAlbumArtist(for track: Track) -> String {
-        if track.isCompilation {
-            return "Various Artists"
+    /// The name in front of a guest credit: `"A feat. B"`, `"A (ft. B)"` and `"A featuring B"` are all `"A"`.
+    /// Looks at bytes first because sorting asks for this many thousands of times.
+    public static func withoutGuests(_ artist: String) -> String {
+        let bytes = artist.utf8
+        var index = bytes.startIndex
+        var previous: UInt8 = 0
+        while index < bytes.endIndex {
+            let byte = bytes[index]
+            let startsWord = previous == UInt8(ascii: " ") || previous == UInt8(ascii: "(") || previous == UInt8(ascii: "[")
+            if startsWord, byte | 0x20 == UInt8(ascii: "f"), startsGuestCredit(artist[index...]) {
+                let lead = artist[..<index].trimmingCharacters(in: CharacterSet(charactersIn: " ([,;-–"))
+                return lead.isEmpty ? artist : lead
+            }
+            previous = byte
+            index = bytes.index(after: index)
         }
+        return artist
+    }
+
+    /// "Little Feat & Friends" has the word but no guest credit, so the word after it has to be able to start a name.
+    private static func startsGuestCredit(_ rest: Substring) -> Bool {
+        let text = rest.prefix(24).lowercased()
+        guard let word = ["featuring", "feat", "ft"].first(where: text.hasPrefix) else { return false }
+        let after = text.dropFirst(word.count)
+        if after.first == ".", word != "featuring" { return true }
+        guard after.first == " " else { return false }
+        let next = after.dropFirst().prefix { $0 != " " }
+        return !["&", "and", "with", "feat", "feat.", "ft", "ft.", "featuring"].contains(String(next))
+    }
+
+    /// Resolves the canonical display album artist for `track`: the album artist tag when there is one, otherwise
+    /// `"Various Artists"` for compilations and the track artist without guests for everything else.
+    public static func resolvedAlbumArtist(for track: Track) -> String {
         let explicitAlbumArtists = track.albumArtists
             .map(cleanDisplayString)
             .filter { !$0.isEmpty }
@@ -232,11 +260,14 @@ public enum AlbumGrouper {
             }
             return joined
         }
+        if track.isCompilation {
+            return "Various Artists"
+        }
         let fallbackArtists = track.artists
             .map(cleanDisplayString)
             .filter { !$0.isEmpty }
         if !fallbackArtists.isEmpty {
-            return fallbackArtists.joined(separator: "; ")
+            return withoutGuests(fallbackArtists.joined(separator: "; "))
         }
         return "Unknown Artist"
     }
@@ -255,47 +286,36 @@ public enum AlbumGrouper {
     public static func group(tracks: [Track]) -> [GroupedAlbum] {
         guard !tracks.isEmpty else { return [] }
 
-        // Detect normalized album titles that have explicit compilation flags or Various Artists markers
-        // so tracks of a compilation album never split if one track lacked the compilation bit.
-        var compilationAlbumTitleKeys = Set<String>()
-        for track in tracks {
-            let (baseAlbum, _) = stripDiscSuffix(from: track.album)
-            let albumKey = normalizeGroupingToken(baseAlbum)
-            guard !albumKey.isEmpty else { continue }
-            if track.isCompilation {
-                compilationAlbumTitleKeys.insert(albumKey)
-            } else {
-                let explicitAlbumArtist = track.albumArtists.map(cleanDisplayString).filter { !$0.isEmpty }.joined(separator: "; ")
-                if !explicitAlbumArtist.isEmpty && variousArtistKeys.contains(normalizeGroupingToken(explicitAlbumArtist)) {
-                    compilationAlbumTitleKeys.insert(albumKey)
-                }
-            }
+        struct Place: Hashable { let album: String; let folder: String }
+        func place(_ track: Track, _ album: String) -> Place {
+            Place(album: album, folder: (track.filePath as NSString).deletingLastPathComponent)
+        }
+
+        // One song of a compilation often lacks the mark. The others in the same folder speak for it, but never for
+        // another artist's album that happens to have the same name ("Greatest Hits").
+        var compilations = Set<Place>()
+        let entries = tracks.map { track -> (track: Track, album: String, artist: String) in
+            let baseAlbum = stripDiscSuffix(from: track.album).baseTitle
+            let artist = normalizeGroupingToken(resolvedAlbumArtist(for: track))
+            return (track, normalizeGroupingToken(baseAlbum.isEmpty ? "Unknown Album" : baseAlbum),
+                    variousArtistKeys.contains(artist) ? "various artists" : artist)
+        }
+        for entry in entries where entry.artist == "various artists" && !entry.track.album.isEmpty {
+            compilations.insert(place(entry.track, entry.album))
         }
 
         var buckets: [String: [Track]] = [:]
         var bucketOrder: [String] = []
 
-        for track in tracks {
-            let (baseAlbum, _) = stripDiscSuffix(from: track.album)
-            let albumKey = normalizeGroupingToken(baseAlbum.isEmpty ? "Unknown Album" : baseAlbum)
-
-            let artistKey: String
-            let hasExplicitNonCompilationAlbumArtist: Bool = {
-                let joined = track.albumArtists.map(cleanDisplayString).filter { !$0.isEmpty }.joined(separator: "; ")
-                return !joined.isEmpty && !variousArtistKeys.contains(normalizeGroupingToken(joined))
-            }()
-
-            if track.isCompilation || (compilationAlbumTitleKeys.contains(albumKey) && !hasExplicitNonCompilationAlbumArtist) {
-                artistKey = "various artists"
-            } else {
-                artistKey = normalizeGroupingToken(resolvedAlbumArtist(for: track))
-            }
-
-            let key = "\(artistKey)|\(albumKey)"
+        for entry in entries {
+            let hasAlbumArtist = entry.track.albumArtists.contains { !cleanDisplayString($0).isEmpty }
+            let belongsToCompilation = !compilations.isEmpty && !hasAlbumArtist
+                && compilations.contains(place(entry.track, entry.album))
+            let key = "\(belongsToCompilation ? "various artists" : entry.artist)|\(entry.album)"
             if buckets[key] == nil {
                 bucketOrder.append(key)
             }
-            buckets[key, default: []].append(track)
+            buckets[key, default: []].append(entry.track)
         }
 
         var albums: [GroupedAlbum] = []
@@ -327,9 +347,10 @@ public enum AlbumGrouper {
                 return lhs.id.uuidString < rhs.id.uuidString
             }
 
-            let isCompilationBucket = key.hasPrefix("various artists|") || sortedTracks.contains(where: \.isCompilation)
+            let isVarious = key.hasPrefix("various artists|")
+            let isCompilationBucket = isVarious || sortedTracks.contains(where: \.isCompilation)
             let displayAlbumTitle = pickDisplayAlbumTitle(from: sortedTracks)
-            let displayArtist = isCompilationBucket
+            let displayArtist = isVarious
                 ? "Various Artists"
                 : pickDisplayAlbumArtist(from: sortedTracks)
 

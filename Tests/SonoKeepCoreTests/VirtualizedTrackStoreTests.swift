@@ -181,8 +181,8 @@ final class VirtualizedTrackStoreTests: XCTestCase {
         }
         sqlite3_close_v2(h)
 
-        // Open with LibraryDatabase -> runs idempotent v3 -> v7 migration
-        XCTAssertEqual(LibraryDatabase.currentSchemaVersion, 7)
+        // Open with LibraryDatabase -> runs idempotent migrations from v3 on
+        XCTAssertEqual(LibraryDatabase.currentSchemaVersion, 8)
         let db = try LibraryDatabase(url: dbURL)
 
         var migrated = try await db.fetchTrack(id: trackID)
@@ -346,7 +346,7 @@ final class VirtualizedTrackStoreTests: XCTestCase {
         try await db.upsertTracks(batch)
 
         // Use pageSize=100, maxCachedPages=6 (max 600 rows resident) to verify strict LRU eviction
-        let store = VirtualizedTrackStore(database: db, pageSize: 100, maxCachedPages: 6, broadQuerySortThreshold: 200)
+        let store = VirtualizedTrackStore(database: db, pageSize: 100, maxCachedPages: 6)
 
         // 1. Exact total count
         let totalCount = try await store.count()
@@ -375,23 +375,24 @@ final class VirtualizedTrackStoreTests: XCTestCase {
         XCTAssertEqual(crossPage.count, 150)
         XCTAssertEqual(Set(crossPage.map(\.id)).count, 150)
 
-        // 4. Broad search ("Jazz": 300 hits > broadQuerySortThreshold=200) -> exact count + zero duplicate pages via keyset cursor
+        // 4. Search with several pages ("Jazz": 300 hits) -> exact count, no song twice, in album order
         let jazzCount = try await store.count(matching: "Jazz")
         XCTAssertEqual(jazzCount, 300)
         var jazzIDs = Set<UUID>()
+        var jazzAlbums: [String] = []
         for pageIdx in 0..<3 {
             let page = try await store.fetchPage(offset: pageIdx * 100, limit: 100, sort: sortAlbum, query: "Jazz")
             XCTAssertEqual(page.count, 100)
             XCTAssertTrue(page.allSatisfy { $0.genre.contains("Jazz") })
+            jazzAlbums += page.map(\.album)
             for row in page {
                 XCTAssertTrue(jazzIDs.insert(row.id).inserted, "Duplicate in broad FTS pagination at page \(pageIdx)")
             }
         }
         XCTAssertEqual(jazzIDs.count, 300)
-        // M8: Because 300 > broadQuerySortThreshold (200), Jazz uses rowid-ordered broad FTS pagination;
-        // alphabetIndexAnchors MUST propagate broadQuerySortThreshold and stay empty instead of jumping to wrong rows!
+        XCTAssertEqual(jazzAlbums, jazzAlbums.sorted { $0.localizedStandardCompare($1) == .orderedAscending })
         let jazzAnchors = try await store.alphabetIndexAnchors(sort: sortAlbum, query: "Jazz")
-        XCTAssertTrue(jazzAnchors.isEmpty, "Broad FTS above custom broadQuerySortThreshold (200) must suppress A-Z anchors")
+        XCTAssertEqual(jazzAnchors.first?.firstRowIndex, 0)
         let jazzAgg = try await store.scopeAggregateStats(query: "Jazz")
         XCTAssertEqual(jazzAgg.count, 300)
 
@@ -410,7 +411,7 @@ final class VirtualizedTrackStoreTests: XCTestCase {
             sort: TrackSortSpec(field: "title", ascending: false),
             query: "album:\"Anthology 0042\""
         )
-        XCTAssertFalse(selectiveAnchors.isEmpty, "Selective FTS <= broadQuerySortThreshold (200) must emit sorted anchors")
+        XCTAssertFalse(selectiveAnchors.isEmpty, "A search with few results has anchors as well")
 
         // 6. Broad search matching ALL 2,400 rows ("Composition")
         let allCompCount = try await store.count(matching: "Composition")
@@ -458,7 +459,7 @@ final class VirtualizedTrackStoreTests: XCTestCase {
         }
         try await db.upsertTracks(tracks)
 
-        let store = VirtualizedTrackStore(database: db, pageSize: 250, maxCachedPages: 4, broadQuerySortThreshold: 500)
+        let store = VirtualizedTrackStore(database: db, pageSize: 250, maxCachedPages: 4)
         let sortDesc = TrackSortSpec(field: "title", ascending: false)
 
         // Fetch 1,200 consecutive on-screen rows (> 900 SQLite bind variables, > page cache capacity)
@@ -502,7 +503,7 @@ final class VirtualizedTrackStoreTests: XCTestCase {
         XCTAssertEqual(resolvedDisjoint, expectedDisjoint)
         XCTAssertEqual(store.cachedPageCount, 0)
 
-        // Broad FTS query ("Jazz" has ~668 hits > broadQuerySortThreshold=500) matches on-screen order
+        // Broad FTS query ("Jazz" has ~668 hits) matches on-screen order
         let jazzScreen = try await store.fetchPage(offset: 0, limit: 600, sort: sortDesc, query: "Jazz").map(\.id)
         XCTAssertEqual(jazzScreen.count, 600)
         store.invalidate()
@@ -526,7 +527,7 @@ final class VirtualizedTrackStoreTests: XCTestCase {
         await db.close()
     }
 
-    func testBug3And4_ExactFallbackTieBreakersAndBroadFTSSQLitePostFilterParity() async throws {
+    func testSelectionQueueAndCountAgreeWithTheScreen() async throws {
         let dir = try tempDirURL()
         defer { try? FileManager.default.removeItem(at: dir) }
 
@@ -585,7 +586,7 @@ final class VirtualizedTrackStoreTests: XCTestCase {
         tracks.append(jazzySubstringTrack)
         try await db.upsertTracks(tracks)
 
-        let store = VirtualizedTrackStore(database: db, pageSize: 250, maxCachedPages: 4, broadQuerySortThreshold: 1_000)
+        let store = VirtualizedTrackStore(database: db, pageSize: 250, maxCachedPages: 4)
 
         // Bug #3: Exact-fallback query (negation `-nonexistent`) with tied sort fields must produce identical
         // order across screen (`fetchPage`), selection (`orderedTrackIDs(matching:)`), and queue (`orderedTrackIDs(query:)`).
@@ -601,32 +602,21 @@ final class VirtualizedTrackStoreTests: XCTestCase {
             XCTAssertEqual(queueIDs, screenIDs, "Exact-fallback queue tie-break mismatch for sort field '\(field)'.")
         }
 
-        // Bug #4: Broad FTS5 post-filter uses SQLite `tracks_fts MATCH ?` with exact match string screen used.
-        // "Jazz" has 1,200 exact token hits (> threshold 1,000), so screen uses exact FTS match (`jazz`),
-        // which excludes `jazzySubstringTrack` ("Jazzy Vibes"). `orderedTrackIDs(matching:)` must also exclude it!
+        // A search finds words that begin with the text, however many songs match. The count, the rows, the selection and
+        // the queue agree, so the list has no blank rows at its end.
         store.invalidate()
-        let broadScreenFirst = try await store.fetchPage(offset: 0, limit: 250, sort: TrackSortSpec(field: "title", ascending: false), query: "Jazz").map(\.id)
-        XCTAssertEqual(broadScreenFirst.count, 250)
-        XCTAssertFalse(broadScreenFirst.contains(jazzySubstringTrack.id))
-
-        var candidateSet = Set(broadScreenFirst.prefix(20))
-        candidateSet.insert(jazzySubstringTrack.id)
-        let broadOrdered = try await store.orderedTrackIDs(
-            matching: candidateSet,
-            sort: TrackSortSpec(field: "title", ascending: false),
-            query: "Jazz"
-        )
-        XCTAssertFalse(
-            broadOrdered.contains(jazzySubstringTrack.id),
-            "Broad FTS5 SQLite post-filter must match the exact FTS5 query string used on screen and exclude substring-only 'Jazzy'."
-        )
-        XCTAssertEqual(broadOrdered, Array(broadScreenFirst.prefix(20)))
-
-        // And broad FTS queue order must match screen pages identically!
-        let broadQueue = try await store.orderedTrackIDs(query: "Jazz", sort: TrackSortSpec(field: "title", ascending: false), onlineOnly: true)
-        XCTAssertEqual(broadQueue.count, 1_200)
-        XCTAssertEqual(Array(broadQueue.prefix(250)), broadScreenFirst)
-        XCTAssertFalse(broadQueue.contains(jazzySubstringTrack.id))
+        let titleDown = TrackSortSpec(field: "title", ascending: false)
+        let count = try await store.count(matching: "Jazz")
+        XCTAssertEqual(count, 1_201)
+        let first = try await store.fetchPage(offset: 0, limit: 250, sort: titleDown, query: "Jazz").map(\.id)
+        XCTAssertEqual(first.count, 250)
+        let last = try await store.fetchPage(offset: 1_200, limit: 250, sort: titleDown, query: "Jazz").map(\.id)
+        XCTAssertEqual(last, [jazzySubstringTrack.id])
+        let selected = try await store.orderedTrackIDs(matching: Set(first.prefix(20) + last), sort: titleDown, query: "Jazz")
+        XCTAssertEqual(selected, first.prefix(20) + last)
+        let queue = try await store.orderedTrackIDs(query: "Jazz", sort: titleDown, onlineOnly: true)
+        XCTAssertEqual(queue.count, 1_201)
+        XCTAssertEqual(Array(queue.prefix(250)), first)
 
         await db.close()
     }

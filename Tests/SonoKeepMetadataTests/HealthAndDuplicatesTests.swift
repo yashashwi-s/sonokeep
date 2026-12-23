@@ -121,16 +121,133 @@ final class HealthAndDuplicatesTests: XCTestCase {
         XCTAssertGreaterThan(aaPreview.entries.count, 0)
         XCTAssertEqual(fixedAA.first(where: { $0.id == t1.id })?.albumArtists, ["Miles Davis"])
 
-        // Verify auto-fix for numbering gaps renumbers sequentially
+        // Songs 1, 3 and 5 of an album: probably an incomplete album, so the numbers stay
         let gapIssue = try XCTUnwrap(report.issues.first { $0.kind == .numberingGaps })
-        let (fixedGaps, _) = LibraryHealthScanner.previewAutoFix(issue: gapIssue, tracks: allTracks)
-        XCTAssertEqual(fixedGaps.compactMap(\.trackNumber), Array(1...fixedGaps.count))
+        XCTAssertFalse(gapIssue.canAutoFix)
+        XCTAssertEqual(gapIssue.severity, .info)
 
         // Verify auto-fix for inconsistent album names unifies album title
         let incIssue = try XCTUnwrap(report.issues.first { $0.kind == .inconsistentAlbumNames })
         let (fixedInc, incPreview) = LibraryHealthScanner.previewAutoFix(issue: incIssue, tracks: allTracks)
         XCTAssertEqual(Set(fixedInc.map(\.album)).count, 1)
         XCTAssertGreaterThan(incPreview.entries.count, 0)
+    }
+
+    // MARK: Fixes must never damage good tags
+
+    private func song(
+        _ path: String, _ artist: String, _ album: String, _ number: Int? = nil, title: String? = nil, albumArtist: String? = nil,
+        cover: Bool = true
+    ) -> Track {
+        var track = Track(filePath: "/Music/\(path).flac", title: title ?? path)
+        track.artists = [artist]
+        track.album = album
+        track.trackNumber = number
+        track.albumArtists = albumArtist.map { [$0] } ?? []
+        track.hasFrontCover = cover
+        return track
+    }
+
+    private func issues(_ kind: LibraryHealthIssueKind, _ songs: [Track]) -> [LibraryHealthIssue] {
+        LibraryHealthScanner.scan(tracks: songs, options: HealthScanOptions(checkDiskIntegrity: false, checkFileExistence: false))
+            .issues.filter { $0.kind == kind }
+    }
+
+    func testDifferentAlbumsInOneFolderAreNotCalledSpellings() {
+        let albums = ["Led Zeppelin", "Led Zeppelin II", "Led Zeppelin III", "Led Zeppelin IV", "Volume 1", "Volume 2", "Thriller", "Thriller Live",
+                      "Blue Train", "Blue Rain", "Best Of 1990", "Best Of 1991", "+", "÷", "=", "Greatest Hits", "Greatest Hits II"]
+        // All in one folder, once with full albums and once with a single song of each
+        for count in [3, 1] {
+            let songs = albums.enumerated().flatMap { place, album in
+                (0..<count).map { song("Rock/\(album) \($0)", "Artist", album, count == 1 ? place + 1 : $0 + 1) }
+            }
+            XCTAssertEqual(issues(.inconsistentAlbumNames, songs).map(\.detail), [])
+        }
+    }
+
+    func testSpellingsOfOneAlbumAreFoundAndOnlyTheirSongsChange() throws {
+        let songs = [
+            song("Mix/1", "Miles Davis", "Kind of Blue", 1), song("Mix/2", "Miles Davis", "Kind of Blue", 2),
+            song("Mix/3", "Miles Davis", "Kind of Bleu", 3), song("Mix/4", "Miles Davis", "Kind of Blue (2011 Remaster)", 4),
+            song("Mix/5", "Miles Davis", "KIND OF BLUE", 5),
+            song("Mix/6", "Miles Davis", "Bitches Brew", 1), song("Mix/7", "Nina Simone", "Pastel Blues", 1)
+        ]
+        let found = issues(.inconsistentAlbumNames, songs)
+        let wide = try XCTUnwrap(found.max { $0.trackIDs.count < $1.trackIDs.count })
+        XCTAssertEqual(Set(wide.trackIDs), Set(songs.prefix(5).map(\.id)))
+        let fixed = LibraryHealthScanner.previewAutoFix(issue: wide, tracks: songs).updatedTracks
+        XCTAssertEqual(Set(fixed.map(\.album)), ["Kind of Blue"])
+        XCTAssertEqual(fixed.count, 5)
+    }
+
+    func testMissingTrackNumbersAreFilledWithoutTouchingTheOthers() throws {
+        let songs = [song("A/a", "X", "Y", 1), song("A/b", "X", "Y"), song("A/c", "X", "Y", 3), song("A/d", "X", "Y"), song("A/07 e", "X", "Y")]
+        let issue = try XCTUnwrap(issues(.numberingGaps, songs).first)
+        XCTAssertTrue(issue.canAutoFix)
+        let fixed = LibraryHealthScanner.previewAutoFix(issue: issue, tracks: songs)
+        XCTAssertEqual(songs.map { song in fixed.updatedTracks.first { $0.id == song.id }?.trackNumber }, [1, 2, 3, 4, 7])
+        XCTAssertEqual(fixed.preview.entries.count, 3)
+    }
+
+    func testTwoDiscsWithoutDiscNumbersAreNotRenumbered() throws {
+        let twice = [song("D/1", "X", "Y", 1), song("D/2", "X", "Y", 2), song("E/1", "X", "Y", 1, title: "Other"), song("E/2", "X", "Y", 2, title: "More")]
+        let issue = try XCTUnwrap(issues(.numberingGaps, twice).first)
+        XCTAssertFalse(issue.canAutoFix)
+        // An MP3 next to the FLAC is no numbering fault
+        let copies = [song("D/1", "X", "Y", 1, title: "One"), song("D/2", "X", "Y", 2, title: "Two"), song("E/1", "X", "Y", 1, title: "One")]
+        XCTAssertEqual(issues(.numberingGaps, copies), [])
+    }
+
+    func testTrackNumbersInFileNames() {
+        let expected: [String: Int?] = [
+            "07 Title": 7, "7. Title": 7, "2-07 Title": 7, "07 - Title": 7, "07_Title": 7,
+            "99 Problems": 99, "1999": nil, "50ft Queenie": nil, "Title 07": nil, "2001 Odyssey": nil, "00 Intro": nil
+        ]
+        for (name, number) in expected { XCTAssertEqual(LibraryHealthScanner.numberInFileName("/Music/\(name).flac"), number, name) }
+    }
+
+    func testGuestsDoNotMakeAnAlbumVariousArtists() throws {
+        let songs = [
+            song("K/1", "Kanye West", "Graduation", 1), song("K/2", "Kanye West feat. T-Pain", "Graduation", 2),
+            song("F/1", "Queen", "Greatest Hits", 1), song("F/2", "Queen", "Greatest Hits", 2),
+            song("F/3", "ABBA", "Greatest Hits", 1), song("F/4", "ABBA", "Greatest Hits", 2, albumArtist: "ABBA"),
+            song("N/1", "One", "Now 50", 1), song("N/2", "Two", "Now 50", 2)
+        ]
+        let fixed = LibraryHealthScanner.previewFixMissingAlbumArtist(tracks: songs).updatedTracks
+        XCTAssertEqual(fixed.map { $0.albumArtists.first }, [
+            "Kanye West", "Kanye West", "Queen", "Queen", "ABBA", "ABBA", "Various Artists", "Various Artists"
+        ])
+        XCTAssertEqual(fixed.map(\.isCompilation), [false, false, false, false, false, false, true, true])
+    }
+
+    func testCoversComeFromTheSameAlbumOnly() {
+        let songs = [
+            song("Loose/1", "Queen", "Greatest Hits"), song("Loose/2", "ABBA", "Arrival", cover: false),
+            song("Loose/3", "Queen feat. Guest", "Greatest Hits", cover: false), song("Loose/4", "Someone Else", "Greatest Hits", cover: false)
+        ]
+        let found = issues(.missingArtwork, songs)
+        XCTAssertEqual(found.first { $0.canAutoFix }?.trackIDs, [songs[2].id, songs[3].id])
+        XCTAssertEqual(found.first { !$0.canAutoFix }?.trackIDs, [songs[1].id])
+        for issue in found where issue.canAutoFix {
+            XCTAssertEqual(LibraryHealthScanner.findSiblingArtworkCandidates(for: issue, tracks: songs)[songs[2].id], songs[0].filePath)
+        }
+    }
+
+    func testALargeLibraryWithIncompleteAlbumsStaysHealthyAndIsCheckedQuickly() {
+        // 20,000 songs in one folder: 2,000 albums, every tenth without its first song
+        let songs = (0..<20_000).map { index in
+            let album = index / 10
+            var track = song("All/\(index)", "Artist \(album % 700)", "Album \(album)", index % 10 + (album % 10 == 0 ? 2 : 1), albumArtist: "Artist \(album % 700)")
+            track.hasFrontCover = index % 3 == 0
+            return track
+        }
+        let start = ContinuousClock.now
+        let report = LibraryHealthScanner.scan(tracks: songs, options: HealthScanOptions(checkDiskIntegrity: false, checkFileExistence: false))
+        let seconds = Double(start.duration(to: .now).components.seconds)
+        XCTAssertGreaterThan(report.healthScore, 60)
+        XCTAssertEqual(report.issues.filter { $0.kind == .numberingGaps }.count, 200)
+        XCTAssertLessThan(seconds, 30)
+        print("[health] 20,000 songs in one folder: \(start.duration(to: .now))")
     }
 
     func testFileRelinkerMatchesByHashFingerprintAndMetadata() async throws {

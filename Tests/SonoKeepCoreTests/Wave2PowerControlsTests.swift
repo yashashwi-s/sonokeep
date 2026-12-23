@@ -185,14 +185,7 @@ final class Wave2PowerControlsTests: XCTestCase {
         XCTAssertEqual(skippedAfter, Set([t2.id]))
 
         // Verify TrackRowSummary also projects isSkippedInAutomation
-        let page = try await db.fetchTrackRowSummaryPage(
-            offset: 0,
-            limit: 10,
-            sort: TrackSortSpec(field: "title", ascending: true),
-            parsedQuery: SearchQueryParser.parse(""),
-            sourceID: nil,
-            virtualTags: []
-        )
+        let page = try await db.trackRows(TrackListRequest(sort: TrackSortSpec(field: "title", ascending: true)), offset: 0, limit: 10)
         let summary2 = page.rows.first { $0.id == t2.id }
         XCTAssertEqual(summary2?.isSkippedInAutomation, true)
 

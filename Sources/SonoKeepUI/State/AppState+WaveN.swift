@@ -1025,7 +1025,7 @@ public extension AppState {
         panel.allowedContentTypes = [.plainText]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
-            let text = try String(contentsOf: url, encoding: .utf8)
+            let text = try TextEncodingDetector.text(of: url)
             let baseName = url.deletingPathExtension().lastPathComponent
             _ = importEqualizerAPOText(text, defaultName: baseName)
         } catch {

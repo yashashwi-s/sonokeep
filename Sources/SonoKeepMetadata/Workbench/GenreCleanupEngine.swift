@@ -33,7 +33,6 @@ public enum GenreCleanupEngine {
 
     private static let canonicalAliases: [String: String] = [
         "electronica": "Electronic",
-        "electro": "Electronic",
         "hiphop": "Hip-Hop",
         "hip hop": "Hip-Hop",
         "hip-hop": "Hip-Hop",
@@ -89,7 +88,8 @@ public enum GenreCleanupEngine {
     /// Preserved compound genre names that must NOT be auto-split on "/" or "&".
     private static let atomicCompoundGenres: Set<String> = [
         "r&b", "drum & bass", "rock & roll", "rhythm & blues",
-        "singer-songwriter", "singer/songwriter", "hip-hop/rap"
+        "singer-songwriter", "singer/songwriter", "hip-hop/rap",
+        "folk, world, & country", "folk, world & country"
     ]
 
     public static func analyzeGenres(tracks: [Track]) -> [GenreStat] {
@@ -202,7 +202,7 @@ public enum GenreCleanupEngine {
             updated[i].genres = newGenres
         }
 
-        let preview = TagWorkbench.buildDiffPreview(before: tracks, after: updated, operationName: "Merge Genres")
+        let preview = TagWorkbench.buildDiffPreview(before: tracks, after: updated, operationName: String(localized: "Merge Genres"))
         return (updated, preview)
     }
 
@@ -232,7 +232,7 @@ public enum GenreCleanupEngine {
             updated[i].genres = newGenres
         }
 
-        let preview = TagWorkbench.buildDiffPreview(before: tracks, after: updated, operationName: "Split Compound Genres")
+        let preview = TagWorkbench.buildDiffPreview(before: tracks, after: updated, operationName: String(localized: "Split Compound Genres"))
         return (updated, preview)
     }
 

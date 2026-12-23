@@ -531,6 +531,7 @@ public struct MainWindowView: View {
 
     public var body: some View {
         filteredLibrary
+        .modifier(LibraryRecoveryAlert(appState: appState))
         .onExitCommand {
             if appState.isCommandPalettePresented {
                 appState.isCommandPalettePresented = false

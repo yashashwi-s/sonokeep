@@ -233,7 +233,7 @@ public enum TagWorkbench {
             tracks: tracks,
             fields: fields,
             customKey: customKey,
-            operationName: "Regex Replace '\(pattern)'"
+            operationName: String(localized: "Regex Replace '\(pattern)'")
         ) { value in
             let range = NSRange(location: 0, length: (value as NSString).length)
             return regex.stringByReplacingMatches(in: value, options: [], range: range, withTemplate: replacement)
@@ -272,27 +272,44 @@ public enum TagWorkbench {
         case .lowerCase:
             return input.localizedLowercase
         case .sentenceCase:
-            let lower = input.localizedLowercase
-            var result = ""
+            let isShouting = !input.contains(where: \.isLowercase)
             var capitalizeNext = true
-            for ch in lower {
-                if capitalizeNext && ch.isLetter {
-                    result.append(contentsOf: String(ch).localizedUppercase)
-                    capitalizeNext = false
-                } else {
-                    result.append(ch)
-                    if ch == "." || ch == "!" || ch == "?" {
-                        capitalizeNext = true
+            return input.split(separator: " ", omittingEmptySubsequences: false).map { word -> String in
+                if !isShouting, isSpelledOnPurpose(word) {
+                    capitalizeNext = word.last.map { ".!?".contains($0) } ?? false
+                    return String(word)
+                }
+                var result = ""
+                for ch in String(word).localizedLowercase {
+                    if capitalizeNext && ch.isLetter {
+                        result.append(contentsOf: String(ch).localizedUppercase)
+                        capitalizeNext = false
+                    } else {
+                        result.append(ch)
+                        if ch == "." || ch == "!" || ch == "?" { capitalizeNext = true }
                     }
                 }
-            }
-            return result
+                return result
+            }.joined(separator: " ")
         case .titleCase:
             return smartMusicTitleCase(input)
         }
     }
 
+    /// "McCartney", "AC/DC", "R.E.M.", "O'Brien" and "iPhone" have a capital inside. In a text that isn't written in
+    /// capitals throughout, somebody meant it.
+    private static func isSpelledOnPurpose(_ word: some StringProtocol) -> Bool {
+        var previous: Character?
+        for letter in word {
+            if letter.isUppercase, let previous, previous.isLetter || previous.isNumber || ".'’".contains(previous) { return true }
+            if letter == "/" || letter == "-", let previous, previous.isUppercase, word.count <= 5 { return true }
+            previous = letter
+        }
+        return false
+    }
+
     private static func smartMusicTitleCase(_ input: String) -> String {
+        let isShouting = !input.contains(where: \.isLowercase)
         // Split preserving whitespace sequences
         let rawTokens = input.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
         var nonEmptyIndices: [Int] = []
@@ -332,7 +349,9 @@ public enum TagWorkbench {
             let endsWithBoundary = trail.contains(":") || core == "-" || core == "–" || core == "—" || core == "/"
             if endsWithBoundary { forceCapNext = true }
 
-            let transformedCore = titleCaseCoreWord(core, forceCapitalize: isEdge || isStartOfBracket)
+            let transformedCore = !isShouting && isSpelledOnPurpose(core)
+                ? core
+                : titleCaseCoreWord(core, forceCapitalize: isEdge || isStartOfBracket)
             outTokens[i] = lead + transformedCore + trail
         }
 
@@ -414,10 +433,13 @@ public enum TagWorkbench {
     // MARK: - 4. Trim & Normalize Unicode (NFC, strip zero-width, collapse spaces)
 
     public static func cleanString(_ value: String) -> String {
-        let zeroWidthScalars: Set<UInt32> = [0x200B, 0x200C, 0x200D, 0xFEFF, 0x00AD, 0x2060]
+        let zeroWidthScalars: Set<UInt32> = [0x200B, 0xFEFF, 0x00AD, 0x2060]
         var filtered = String.UnicodeScalarView()
         for scalar in value.unicodeScalars {
             if zeroWidthScalars.contains(scalar.value) { continue }
+            // Joiners change how Hindi, Persian and other words are written, and hold emoji together. After a Latin
+            // letter they are only dirt.
+            if scalar.value == 0x200C || scalar.value == 0x200D, filtered.last.map({ $0.value < 0x0590 }) ?? true { continue }
             if scalar.value == 0x00A0 { // NBSP -> normal space
                 filtered.append(UnicodeScalar(0x20)!)
             } else {
@@ -442,7 +464,7 @@ public enum TagWorkbench {
             tracks: tracks,
             fields: fields,
             customKey: customKey,
-            operationName: "Trim & Normalize Unicode"
+            operationName: String(localized: "Trim & Normalize Unicode")
         ) { value in
             cleanString(value)
         }
@@ -501,7 +523,7 @@ public enum TagWorkbench {
             }
         }
 
-        let preview = buildDiffPreview(before: tracks, after: updated, operationName: "Auto-Number Tracks")
+        let preview = buildDiffPreview(before: tracks, after: updated, operationName: String(localized: "Auto-Number Tracks"))
         return (updated, preview)
     }
 
@@ -570,7 +592,7 @@ public enum TagWorkbench {
             }
         }
 
-        let preview = buildDiffPreview(before: tracks, after: updated, operationName: "Split Artist / Title")
+        let preview = buildDiffPreview(before: tracks, after: updated, operationName: String(localized: "Split Artist / Title"))
         return (updated, preview)
     }
 
@@ -848,7 +870,7 @@ public enum TagWorkbench {
             }
         }
 
-        let preview = buildDiffPreview(before: tracks, after: updated, operationName: "Generate Sort Tags")
+        let preview = buildDiffPreview(before: tracks, after: updated, operationName: String(localized: "Generate Sort Tags"))
         return (updated, preview)
     }
 

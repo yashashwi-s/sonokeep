@@ -397,9 +397,7 @@ internal enum PlayerIcons {
     /// Quiet compact inline format notation (e.g. `FLAC 24/96`, `ALAC 16/44.1`, `MP3 320`, `DSD64`).
     static func compactFormatSummary(for track: Track) -> String {
         if track.format.isDSD {
-            let baseRate = (track.sampleRate % 48_000 == 0 && track.sampleRate % 44_100 != 0) ? 48_000 : 44_100
-            let mult = max(64, track.sampleRate / baseRate)
-            return "DSD\(mult)"
+            return DSDRate.name(track.sampleRate)
         }
         let name = track.format.displayName
         if track.isLossless, track.sampleRate > 0 {

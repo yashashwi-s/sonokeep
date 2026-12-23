@@ -37,6 +37,8 @@ public struct LibraryHealthView: View {
     @State private var relinkCandidates: [RelinkCandidate] = []
     @State private var selectedRelinkTrackIDs: Set<UUID> = []
     @State private var isCommittingRelink: Bool = false
+    /// Folders outside the library that now hold songs of the library.
+    @State private var foldersToAdd: [URL] = []
 
     @State private var statusBanner: String?
     @State private var errorBanner: String?
@@ -458,6 +460,14 @@ public struct LibraryHealthView: View {
     @ViewBuilder
     private func issueActionButtons(for issue: LibraryHealthIssue, isBusy: Bool) -> some View {
         switch issue.kind {
+        case .numberingGaps where !issue.canAutoFix:
+            Button("Open Tracks in Tag Workbench") {
+                appState.selectedTrackIDs = Set(issue.trackIDs)
+                appState.destination = .tagWorkbench
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+
         case .missingAlbumArtist, .inconsistentAlbumNames, .numberingGaps:
             Button("Preview Fix") {
                 previewTagAutoFix(for: issue)
@@ -656,13 +666,35 @@ public struct LibraryHealthView: View {
                     .padding(.top, 8)
             }
 
+            if !foldersToAdd.isEmpty {
+                HStack(spacing: 10) {
+                    Text("\(ListFormatter.localizedString(byJoining: foldersToAdd.map(\.lastPathComponent))) is not in your library folders yet. Add it, so SonoKeep can keep reading these songs.")
+                        .font(.caption)
+                        .foregroundStyle(palette.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    Button("Not Now") { foldersToAdd = [] }
+                        .controlSize(.small)
+                    Button("Add to Library") {
+                        let folders = foldersToAdd
+                        foldersToAdd = []
+                        Task { for folder in folders { await appState.addSource(url: folder) } }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(palette.buttonTint)
+                    .controlSize(.small)
+                }
+                .padding(.horizontal, 12)
+                .padding(.top, 8)
+            }
+
             if relinkCandidates.isEmpty {
                 VStack(spacing: 6) {
                     Text(missingTracksForRelink.isEmpty ? "No missing or offline tracks." : "Ready to scan \(countText(missingTracksForRelink.count, "missing track")).")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                     if !missingTracksForRelink.isEmpty {
-                        Text("Matches relocated files by SHA-256, acoustic fingerprint, or size + duration.")
+                        Text("Finds files by size, length, title and sound, even after they were renamed.")
                             .font(.caption)
                             .foregroundStyle(.tertiary)
                     }
@@ -992,14 +1024,22 @@ public struct LibraryHealthView: View {
         let missing = missingTracksForRelink
         let folders = relinkSearchFolders
         let threshold = relinkFingerprintThreshold
-        let results = await FileRelinker.relinkMissingTracks(
-            missing: missing,
-            searchRoots: folders,
-            fingerprintThreshold: threshold
-        )
+        let library = appState.allTracks
+        let search = Task.detached(priority: .userInitiated) {
+            let missingIDs = Set(missing.map(\.id))
+            let libraryPaths = Set(library.lazy.filter { !missingIDs.contains($0.id) }.map { CanonicalPath.key($0.filePath) })
+            return await FileRelinker.relinkMissingTracks(
+                missing: missing,
+                searchRoots: folders,
+                libraryPaths: libraryPaths,
+                fingerprintThreshold: threshold
+            )
+        }
+        let results = await withTaskCancellationHandler { await search.value } onCancel: { search.cancel() }
         guard !Task.isCancelled else { return }
         relinkCandidates = results
-        selectedRelinkTrackIDs = Set(results.map(\.trackID))
+        // Guesses are shown, but the user has to pick them.
+        selectedRelinkTrackIDs = Set(results.lazy.filter { $0.confidence >= FileRelinker.safeConfidence }.map(\.trackID))
         if results.isEmpty {
             statusBanner = String(localized: "No relocated matches found in selected folders.")
         }
@@ -1013,43 +1053,15 @@ public struct LibraryHealthView: View {
         errorBanner = nil
         defer { isCommittingRelink = false }
 
-        var updated: [Track] = []
-        let txID = UUID()
-        var snapshots: [TagSnapshot] = []
-
-        for cand in chosen {
-            if var track = appState.tracksByID[cand.trackID] {
-                snapshots.append(TagSnapshot(
-                    transactionID: txID,
-                    trackID: track.id,
-                    filePath: track.filePath,
-                    operationName: String(localized: "Relink Moved Files"),
-                    previousTrack: track
-                ))
-                track.filePath = cand.candidatePath
-                track.isOffline = false
-                if let vals = try? URL(fileURLWithPath: cand.candidatePath).resourceValues(forKeys: [.volumeUUIDStringKey]) {
-                    track.volumeUUID = vals.volumeUUIDString
-                }
-                updated.append(track)
-            }
-        }
-
         do {
-            try await appState.database.upsertTracks(updated)
-            let tx = TagEditTransaction(
-                id: txID,
-                operationName: String(localized: "Relink Moved Files (\(updated.count))"),
-                snapshots: snapshots
-            )
-            try await appState.database.saveTagTransaction(tx)
-            appState.tagTransactions = (try? await appState.database.fetchTagTransactions(limit: 100)) ?? appState.tagTransactions
-            await appState.reloadTracksFromDatabase()
-            appState.runHealthScan()
+            let count = try await appState.relinkMovedFiles(chosen)
             relinkCandidates.removeAll { selectedRelinkTrackIDs.contains($0.trackID) }
             selectedRelinkTrackIDs.removeAll()
-            statusBanner = String(localized: "Relinked \(countText(updated.count, "track")).")
-            appState.showToast(String(localized: "Relink Complete"), detail: String(localized: "Restored \(countText(updated.count, "moved file"))"))
+            foldersToAdd = relinkSearchFolders.filter { folder in
+                chosen.contains { $0.candidatePath.hasPrefix(folder.path + "/") }
+                    && AppState.resolveMatchingSourceID(forFilePath: folder.path, sources: appState.sources) == nil
+            }
+            statusBanner = String(localized: "Relinked \(countText(count, "track")).")
         } catch {
             errorBanner = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not save relinked files."))
         }

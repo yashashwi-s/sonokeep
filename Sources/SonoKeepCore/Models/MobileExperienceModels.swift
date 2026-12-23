@@ -70,7 +70,7 @@ public enum HomeSectionKind: Codable, Sendable, Hashable, Identifiable {
         case .recentlyPlayed: return "clock.arrow.circlepath"
         case .mostPlayed: return "chart.bar"
         case .loved: return "heart"
-        case .unplayedAlbums: return "sparkles"
+        case .unplayedAlbums: return "square.stack"
         case .rediscover: return "arrow.counterclockwise"
         case .favoriteArtists: return "music.mic"
         case .hiResAudio: return "waveform"

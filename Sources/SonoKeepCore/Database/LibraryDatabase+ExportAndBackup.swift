@@ -1,6 +1,12 @@
 import Foundation
 import SQLite3
 
+/// The library file can't be read to the end.
+public struct LibraryFileDamagedError: LocalizedError {
+    public init() {}
+    public var errorDescription: String? { String(localized: "The library file is damaged.") }
+}
+
 extension LibraryDatabase {
 
     // MARK: - Live WAL Online Backup & Integrity Verification
@@ -68,6 +74,71 @@ extension LibraryDatabase {
         } else {
             try FileManager.default.moveItem(at: tempURL, to: destinationURL)
         }
+    }
+
+    /// Copies the library file at `source` through a connection of its own, so the app can keep using it meanwhile.
+    /// Nothing is put at `destination` when the copy turns out to be damaged.
+    public nonisolated static func copyLibraryFile(at source: URL, to destination: URL) throws {
+        let folder = destination.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let temporary = folder.appendingPathComponent(".\(UUID().uuidString).sqlite")
+        defer {
+            for ending in ["", "-wal", "-shm", "-journal"] {
+                try? FileManager.default.removeItem(atPath: temporary.path + ending)
+            }
+        }
+        do {
+            let from = try openFile(source, flags: SQLITE_OPEN_READWRITE)
+            defer { sqlite3_close_v2(from) }
+            let to = try openFile(temporary, flags: SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE)
+            defer { sqlite3_close_v2(to) }
+            guard let backup = sqlite3_backup_init(to, "main", from, "main") else {
+                throw SonoKeepError.databaseError(errorMessage(to))
+            }
+            // One step holds one state of the library. Several would start over after every change the app makes.
+            let result = sqlite3_backup_step(backup, -1)
+            sqlite3_backup_finish(backup)
+            if result == SQLITE_CORRUPT || result == SQLITE_NOTADB { throw LibraryFileDamagedError() }
+            guard result == SQLITE_DONE else { throw SonoKeepError.databaseError(errorMessage(to)) }
+        }
+        guard isIntactLibrary(at: temporary) else { throw LibraryFileDamagedError() }
+        if FileManager.default.fileExists(atPath: destination.path) {
+            _ = try FileManager.default.replaceItemAt(destination, withItemAt: temporary)
+        } else {
+            try FileManager.default.moveItem(at: temporary, to: destination)
+        }
+    }
+
+    /// Whether the file is a SonoKeep library that can be read to the end.
+    public nonisolated static func isIntactLibrary(at url: URL) -> Bool {
+        guard let handle = try? openFile(url, flags: SQLITE_OPEN_READWRITE) else { return false }
+        defer { sqlite3_close_v2(handle) }
+        func firstValues(_ sql: String) -> [String]? {
+            var statement: OpaquePointer?
+            guard sqlite3_prepare_v2(handle, sql, -1, &statement, nil) == SQLITE_OK, let statement else { return nil }
+            defer { sqlite3_finalize(statement) }
+            var values: [String] = []
+            while true {
+                switch sqlite3_step(statement) {
+                case SQLITE_ROW: values.append(columnString(statement, 0))
+                case SQLITE_DONE: return values
+                default: return nil
+                }
+            }
+        }
+        return firstValues("SELECT COUNT(*) FROM tracks;") != nil && firstValues("PRAGMA quick_check(1);") == ["ok"]
+    }
+
+    private nonisolated static func openFile(_ url: URL, flags: Int32) throws -> OpaquePointer {
+        var handle: OpaquePointer?
+        guard sqlite3_open_v2(url.path, &handle, flags | SQLITE_OPEN_FULLMUTEX, nil) == SQLITE_OK, let handle else {
+            let message = handle.map { errorMessage($0) } ?? url.lastPathComponent
+            if let handle { sqlite3_close_v2(handle) }
+            throw SonoKeepError.databaseError(message)
+        }
+        sqlite3_busy_timeout(handle, 10_000)
+        try registerMacLocalizedCollation(on: handle)
+        return handle
     }
 
     /// Runs a WAL checkpoint (for file-backed DBs) and verifies database consistency via

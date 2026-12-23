@@ -1016,9 +1016,9 @@ private extension SmartRuleField {
 private extension SmartRuleOperator {
     var displayLabel: String {
         switch self {
-        case .equals: return "is"
+        case .equals: return String(localized: "is")
         case .notEquals: return String(localized: "is not")
-        case .contains: return "contains"
+        case .contains: return String(localized: "contains")
         case .notContains: return String(localized: "does not contain")
         case .startsWith: return String(localized: "starts with")
         case .endsWith: return String(localized: "ends with")

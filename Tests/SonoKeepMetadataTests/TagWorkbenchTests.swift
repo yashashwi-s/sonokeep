@@ -70,6 +70,26 @@ final class TagWorkbenchTests: XCTestCase {
         XCTAssertEqual(lowered[0].title, titled[0].title.localizedLowercase)
     }
 
+    func testCapitalsInsideAWordStay() {
+        let title = [
+            "paul McCartney and AC/DC": "Paul McCartney and AC/DC", "losing my religion by R.E.M.": "Losing My Religion by R.E.M.",
+            "sinead O'Brien with an iPhone": "Sinead O'Brien with an iPhone", "OK computer": "OK Computer", "U2 live": "U2 Live",
+            // Written in capitals throughout: nothing to keep
+            "HIGHWAY TO HELL": "Highway to Hell", "don't stop": "Don't Stop", "lo-fi beats": "Lo-Fi Beats"
+        ]
+        for (input, expected) in title { XCTAssertEqual(TagWorkbench.normalizeStringCase(input, style: .titleCase), expected) }
+        let sentence = [
+            "Live With AC/DC In New York. Second Night": "Live with AC/DC in new york. Second night", "iPhone Song": "iPhone song",
+            "HIGHWAY TO HELL": "Highway to hell", "Lo-Fi Beats": "Lo-fi beats"
+        ]
+        for (input, expected) in sentence { XCTAssertEqual(TagWorkbench.normalizeStringCase(input, style: .sentenceCase), expected) }
+    }
+
+    func testJoinersOfOtherScriptsAreKept() {
+        for text in ["क्\u{200D}ष", "می\u{200C}خواهم", "👨\u{200D}👩\u{200D}👧 Songs"] { XCTAssertEqual(TagWorkbench.cleanString(" \(text)  "), text) }
+        XCTAssertEqual(TagWorkbench.cleanString("He\u{200D}llo\u{200C} World"), "Hello World")
+    }
+
     func testTrimAndUnicodeNFCNormalization() {
         // Decomposed e + combining acute accent (NFD) + zero-width space + multiple spaces + NBSP
         let decomposed = "  Caf\u{0065}\u{0301}\u{200B}   de\u{00A0}la  Lune \u{FEFF} "
@@ -256,5 +276,66 @@ final class TagWorkbenchTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: src1.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: src2.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: plan[0].destinationPath))
+    }
+
+    func testLyricsFollowTheirSongWhenItIsRenamedOrMoved() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("sk-lyrics-\(UUID().uuidString)").resolvingSymlinksInPath()
+        defer { try? fm.removeItem(at: root) }
+        let album = root.appendingPathComponent("Album")
+        try fm.createDirectory(at: album, withIntermediateDirectories: true)
+        for name in ["one.flac", "one.lrc", "two.flac", "two.mp3", "two.lrc", "three.flac", "notes.txt", "cover.jpg"] {
+            try Data(name.utf8).write(to: album.appendingPathComponent(name))
+        }
+        func names(_ folder: URL) -> [String] { ((try? fm.contentsOfDirectory(atPath: folder.path)) ?? []).sorted() }
+        func track(_ name: String, _ title: String) -> Track {
+            Track(filePath: album.appendingPathComponent(name).path, title: title, album: "Album")
+        }
+        let before = names(album)
+
+        // Renamed in place. The lyrics of "two" stay, because the MP3 still needs them.
+        let renaming = FileOrganizer.previewOrganizePlan(
+            tracks: [track("one.flac", "First"), track("two.flac", "Second")], rootDirectory: album, pattern: "%title%"
+        )
+        XCTAssertEqual(FileOrganizer.previewSidecarMoves(for: renaming).map { URL(fileURLWithPath: $0.destinationPath).lastPathComponent }, ["First.lrc"])
+        let renamed = try FileOrganizer.executeMoves(renaming.map(\.moveRecord))
+        XCTAssertEqual(names(album), ["First.flac", "First.lrc", "Second.flac", "cover.jpg", "notes.txt", "three.flac", "two.lrc", "two.mp3"])
+        _ = try FileOrganizer.undoMoves(renamed)
+        XCTAssertEqual(names(album), before)
+
+        // One song filed elsewhere under another name takes its lyrics along; the cover stays with the other songs.
+        let filing = FileOrganizer.previewOrganizePlan(tracks: [track("one.flac", "First")], rootDirectory: root, pattern: "Filed/%title%")
+        let filed = try FileOrganizer.executeMoves(filing.map(\.moveRecord))
+        XCTAssertEqual(names(root.appendingPathComponent("Filed")), ["First.flac", "First.lrc"])
+        XCTAssertEqual(filed.map(\.sourcePath), [album.appendingPathComponent("one.flac").path, album.appendingPathComponent("one.lrc").path])
+        _ = try FileOrganizer.undoMoves(filed)
+        XCTAssertEqual(names(album), before)
+    }
+
+    func testTextFilesFromBeforeUTF8AreReadInTheirLanguage() throws {
+        func encoding(_ encoding: CFStringEncodings) -> String.Encoding {
+            String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(encoding.rawValue)))
+        }
+        let simplified = "[00:12.50]月亮代表我的心\n[00:18.20]你问我爱你有多深，我爱你有几分\n"
+        let traditional = "[00:12.50]月亮代表我的心\n[00:18.20]你問我愛你有多深，我愛你有幾分\n"
+        let korean = "[00:12.50]아리랑 아리랑 아라리요\n[00:18.20]아리랑 고개로 넘어간다\n"
+        let japanese = "[00:12.50]上を向いて歩こう\n[00:18.20]涙がこぼれないように\n"
+        let kanjiOnly = "PERFORMER \"椎名林檎\"\nTITLE \"無罪悲喜劇\"\n"
+        let russian = "PERFORMER \"Кино\"\nTITLE \"ГРУППА КРОВИ\"\nTITLE \"Звезда по имени Солнце\"\n"
+        let western = "PERFORMER \"Sigur Rós\"\nTITLE \"Ágætis byrjun\"\nTITLE \"Björk Guðmundsdóttir – Jóga\"\n"
+        let german = "TITLE \"Über sieben Brücken mußt du gehn\"\nTITLE \"Für Elise\"\nPERFORMER \"Die Ärzte\"\n"
+        let french = "TITLE \"À la claire fontaine\"\nTITLE \"Été indien, forêt, Noël\"\n"
+        let cases: [(String, String.Encoding)] = [
+            (simplified, encoding(.GB_18030_2000)), ("TITLE \"王菲\"", encoding(.GB_18030_2000)),
+            (traditional, encoding(.dosChineseTrad)), (korean, encoding(.dosKorean)),
+            (japanese, .shiftJIS), (japanese, .japaneseEUC), (kanjiOnly, .shiftJIS), (russian, .windowsCP1251),
+            (western, .windowsCP1252), (german, .windowsCP1252), (french, .windowsCP1252),
+            (simplified, .utf8), (korean, .utf16LittleEndian)
+        ]
+        for (text, encoding) in cases {
+            var data = try XCTUnwrap(text.data(using: encoding), text)
+            if encoding == .utf16LittleEndian { data = Data([0xFF, 0xFE]) + data }
+            XCTAssertEqual(TextEncodingDetector.decode(data), text)
+        }
     }
 }

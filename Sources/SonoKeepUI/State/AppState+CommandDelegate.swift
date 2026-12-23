@@ -288,12 +288,15 @@ extension AppState {
             var done = 0
             var totalWithVectors = 0
             for track in tracksToScan {
+                while !Task.isCancelled, ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue {
+                    try? await Task.sleep(for: .seconds(2))
+                }
                 if Task.isCancelled { break }
                 if let existing = try? await db.fetchSonicFeatures(trackID: track.id),
                    let vec = SonicFeatureVector(bytes: existing.vector),
                    vec.isNonZero {
                     totalWithVectors += 1
-                } else if let res = try? await engine.analyze(track: track), res.vector.isNonZero {
+                } else if !LocalMapScan.needsDownload(track), let res = try? await engine.analyze(track: track), res.vector.isNonZero {
                     let record = SonicFeaturesRecord(
                         trackID: track.id,
                         vector: res.vector.toBytes(),
@@ -318,6 +321,8 @@ extension AppState {
                 }
             }
             let finalVecs = totalWithVectors
+            // Stopped by the person or by a library switch: another analysis may be running by now.
+            if Task.isCancelled { return }
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 self.sonicAnalyzedTrackCount = finalVecs
@@ -490,7 +495,7 @@ extension AppState {
     public func handlePreviousTrack() async { await previousTrack() }
 
     public func handlePlayTrack(id: UUID) async -> Bool {
-        guard let track = tracksByID[id] else { return false }
+        guard let track = await resolveFullTrack(id: id) else { return false }
         await playTrack(track)
         return true
     }
@@ -508,14 +513,21 @@ extension AppState {
     }
 
     public func handlePlayPlaylist(named name: String) async -> Bool {
-        let lower = name.lowercased()
-        if let mp = manualPlaylists.first(where: { $0.name.lowercased() == lower }) {
-            await playTracks(await resolveFullTracks(ids: mp.trackIDs))
-            return true
-        }
-        if let sp = smartPlaylists.first(where: { $0.name.lowercased() == lower }) {
-            await playTracks(await smartPlaylistTracks(sp))
-            return true
+        // Exact name first. A spoken name comes without the right capitals and accents.
+        let wanted = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matches: [(String) -> Bool] = [
+            { $0 == wanted },
+            { $0.compare(wanted, options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]) == .orderedSame }
+        ]
+        for isMatch in matches {
+            if let playlist = manualPlaylists.first(where: { isMatch($0.name) }) {
+                await playTracks(await resolveFullTracks(ids: playlist.trackIDs))
+                return true
+            }
+            if let playlist = smartPlaylists.first(where: { isMatch($0.name) }) {
+                await playTracks(await smartPlaylistTracks(playlist))
+                return true
+            }
         }
         return false
     }

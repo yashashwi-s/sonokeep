@@ -277,7 +277,7 @@ public enum TravelVaultPlanner: Sendable {
     public static func canonicalAlbumKey(for track: Track) -> String {
         let baseAlbum = AlbumGrouper.stripDiscSuffix(from: track.album).baseTitle
         let albumNorm = AlbumGrouper.normalizeGroupingToken(baseAlbum.isEmpty ? "Unknown Album" : baseAlbum)
-        let artistRaw = track.isCompilation ? "Various Artists" : track.albumArtistDisplay
+        let artistRaw = track.albumArtistDisplay
         let artistNorm = AlbumGrouper.normalizeGroupingToken(artistRaw.isEmpty ? "Unknown Artist" : artistRaw)
         return "\(artistNorm)|\(albumNorm)"
     }

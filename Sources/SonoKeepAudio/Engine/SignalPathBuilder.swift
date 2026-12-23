@@ -121,8 +121,7 @@ public enum SignalPathBuilder {
         let sourceSummary: String
         if isSourceDSD {
             let dsdRate = context.decoderFormat?.sourceDSDRate ?? max(2_822_400, track.sampleRate)
-            let baseRate = (dsdRate % 48_000 == 0 && dsdRate % 44_100 != 0) ? 48_000 : 44_100
-            let dsdMult = max(64, dsdRate / baseRate)
+            let dsdMult = DSDRate.multiple(dsdRate)
             let mhz = String(format: "%.4f MHz", Double(dsdRate) / 1_000_000.0)
             sourceSummary = String(localized: "DSD\(String(dsdMult)) (\(mhz) / 1-bit \(channelLabel))")
         } else {

@@ -209,7 +209,7 @@ extension AppState {
         switch scope {
         case .tracks(let ids):
             candidates = await resolveFullTracks(ids: ids)
-        case .album(let album, _, _):
+        case .album(let album, _):
             candidates = allTracks.isEmpty
                 ? ((try? await database.fetchTracks(matchingAlbum: album)) ?? [])
                 : allTracks
@@ -880,11 +880,14 @@ extension AppState {
                 // Transaction never touched audio files on disk -> safe DB-only restore under any policy.
                 restored = transaction.snapshots.map { snap in
                     guard let current = currentTracksByID[snap.trackID] else { return snap.previousTrack }
-                    return Self.revertingTagEdit(
-                        from: snap.previousTrack,
-                        to: snapshotUpdatedByID[snap.trackID] ?? current,
-                        in: current
-                    )
+                    let updated = snapshotUpdatedByID[snap.trackID] ?? current
+                    var target = Self.revertingTagEdit(from: snap.previousTrack, to: updated, in: current)
+                    // "Relink Moved Files" changes only where the song is.
+                    if updated.filePath != snap.previousTrack.filePath, current.filePath == updated.filePath {
+                        target.takeLocation(of: snap.previousTrack)
+                        target.isOffline = !FileManager.default.fileExists(atPath: target.filePath)
+                    }
+                    return target
                 }
             } else if preferences.tagWritePolicy == .neverModifyFiles {
                 showToast(

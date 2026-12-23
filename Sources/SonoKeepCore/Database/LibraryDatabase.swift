@@ -76,8 +76,10 @@ public actor LibraryDatabase {
     public nonisolated let databaseURL: URL?
     internal nonisolated let isInMemory: Bool
     private var transactionDepth: Int = 0
+    /// Row lists of the last searches in large libraries.
+    internal var rowCache = TrackRowCache()
 
-    public static let currentSchemaVersion: Int = 7
+    public static let currentSchemaVersion: Int = 8
 
     /// Canonical sibling path for the verified pre-migration SQLite backup created before upgrading an on-disk database.
     public static func preMigrationBackupURL(for dbURL: URL, targetVersion: Int) -> URL {
@@ -963,6 +965,10 @@ public actor LibraryDatabase {
                 try backfillV5UserEditedFieldsAndLegacyGuard(handle)
             }
             try migrateSavedLayoutsToUnifiedV5(handle, isUpgradingFromPreV5: isUpgradingFromPreV5)
+            if preState.hadTracksTable, preState.existingVersion ?? 0 < 8 {
+                try refileSongsWithoutAlbumArtist(handle)
+                try forgetHighRateAnalysis(handle)
+            }
             try populateLyricsFTSIfNeeded(handle)
 
             if isUpgradingFromPreV5 {
@@ -1101,6 +1107,51 @@ public actor LibraryDatabase {
         }
         if !layoutCols.contains("built_in_kind") {
             try executeRaw(handle, sql: "ALTER TABLE saved_layouts ADD COLUMN built_in_kind TEXT;")
+        }
+    }
+
+    /// Schema 8: songs without an album artist tag are filed under "Various Artists" (compilations) or the artist
+    /// without guests. Before, "A feat. B" became an album of its own. Also has the album count made again.
+    private static func refileSongsWithoutAlbumArtist(_ handle: OpaquePointer) throws {
+        func prepared(_ sql: String) throws -> OpaquePointer {
+            var stmt: OpaquePointer?
+            guard sqlite3_prepare_v2(handle, sql, -1, &stmt, nil) == SQLITE_OK, let stmt else {
+                throw SonoKeepError.databaseError(errorMessage(handle))
+            }
+            return stmt
+        }
+        var changes: [(row: Int64, artist: String)] = []
+        let select = try prepared("""
+        SELECT rowid, is_compilation, artist_display, album_artist_display FROM tracks
+        WHERE album_artists_json IN ('[]', '')
+          AND (is_compilation = 1 OR artist_display LIKE '% f%' OR artist_display LIKE '%(f%' OR artist_display LIKE '%[f%');
+        """)
+        while sqlite3_step(select) == SQLITE_ROW {
+            let artist = columnBool(select, 1) ? "Various Artists" : AlbumGrouper.withoutGuests(columnString(select, 2))
+            if artist != columnString(select, 3) { changes.append((columnInt64(select, 0), artist)) }
+        }
+        sqlite3_finalize(select)
+
+        let update = try prepared("""
+        UPDATE tracks SET album_artist_display = ?1,
+            effective_sort_album_artist = CASE WHEN COALESCE(sort_album_artist, '') = '' THEN ?1 ELSE effective_sort_album_artist END
+        WHERE rowid = ?2;
+        """)
+        defer { sqlite3_finalize(update) }
+        for change in changes {
+            sqlite3_reset(update)
+            bindText(update, 1, change.artist)
+            sqlite3_bind_int64(update, 2, change.row)
+            guard sqlite3_step(update) == SQLITE_DONE else { throw SonoKeepError.databaseError(errorMessage(handle)) }
+        }
+        try executeRaw(handle, sql: "UPDATE library_stats_totals SET initialized = 0;")
+    }
+
+    /// Schema 8: the sound of files above 48 kHz used to be measured on another scale than the rest of the library, so
+    /// a hi-res album never matched its CD version. Those files are analyzed again.
+    private static func forgetHighRateAnalysis(_ handle: OpaquePointer) throws {
+        for table in ["sonic_features", "map_measurements"] {
+            try executeRaw(handle, sql: "DELETE FROM \(table) WHERE track_id IN (SELECT id FROM tracks WHERE sample_rate > 50000);")
         }
     }
 

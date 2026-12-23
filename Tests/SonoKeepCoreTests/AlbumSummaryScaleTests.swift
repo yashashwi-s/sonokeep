@@ -209,13 +209,13 @@ final class AlbumSummaryScaleTests: XCTestCase {
                 sourceID: srcA.id, filePath: "/Music/Main/c1.flac", dateAdded: Date(timeIntervalSince1970: 300),
                 format: .flac, sampleRate: 44_100, bitDepth: 16, durationSeconds: 180, isLossless: true, isHiRes: false,
                 artworkHash: "art-comp", title: "Song A", artists: ["Artist One"], album: "Blue Note Essentials",
-                albumArtists: ["Artist One"], genres: ["Jazz"], trackNumber: 1, discNumber: 1, year: 2005, isCompilation: true
+                genres: ["Jazz"], trackNumber: 1, discNumber: 1, year: 2005, isCompilation: true
             ),
             Track(
                 sourceID: srcA.id, filePath: "/Music/Main/c2.flac", dateAdded: Date(timeIntervalSince1970: 301),
                 format: .flac, sampleRate: 44_100, bitDepth: 16, durationSeconds: 200, isLossless: true, isHiRes: false,
                 artworkHash: "art-comp", title: "Song B", artists: ["Artist Two"], album: "Blue Note Essentials",
-                albumArtists: ["Artist Two"], genres: ["Jazz"], trackNumber: 2, discNumber: 1, year: 2005, isCompilation: true
+                genres: ["Jazz"], trackNumber: 2, discNumber: 1, year: 2005, isCompilation: true
             ),
             // Album 4: Offline track (excluded by default)
             Track(

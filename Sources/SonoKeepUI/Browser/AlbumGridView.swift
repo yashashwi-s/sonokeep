@@ -833,8 +833,7 @@ public struct AlbumGridView: View {
         let isCurrent = focusedAlbum.map {
             appState.isAlbumCurrentlyLoaded(
                 album: $0.album,
-                albumArtist: $0.albumArtist,
-                isCompilation: $0.isCompilation
+                albumArtist: $0.albumArtist
             )
         } ?? false
 

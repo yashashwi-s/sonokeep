@@ -906,164 +906,6 @@ extension LibraryDatabase {
         return Self.columnInt(stmt, 0)
     }
 
-    /// Audit #1: Fetches ordered track IDs matching the active virtualized table query, source, and sort spec
-    /// so playback queues the full visible context without hydrating every `Track` struct into RAM.
-    /// Uses the shared `resolveTrackQueryPlan` helper so queue order matches on-screen table order across
-    /// empty, pure SQL filter, selective FTS, broad FTS, and exact-fallback queries.
-    public func fetchOrderedTrackIDs(
-        query: String = "",
-        sourceID: UUID? = nil,
-        sort: TrackSortSpec = TrackSortSpec(),
-        onlineOnly: Bool = true,
-        virtualTags: [VirtualTagDefinition] = VirtualTagDefinition.builtIns,
-        limit: Int? = nil,
-        knownBroadFTSMatch: String? = nil,
-        broadThreshold: Int = 1_000
-    ) throws -> [UUID] {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let parsed = SearchQueryParser.parse(trimmed)
-        let plan = resolveTrackQueryPlan(
-            parsedQuery: parsed,
-            sort: sort,
-            sourceID: sourceID,
-            knownBroadFTSMatch: knownBroadFTSMatch,
-            broadThreshold: broadThreshold
-        )
-        let safeLimit = limit.map { max(0, $0) }
-        if safeLimit == 0 { return [] }
-
-        func stepUUIDs(_ stmt: OpaquePointer) throws -> [UUID] {
-            let handle = try requireHandle()
-            var ids: [UUID] = []
-            if let safeLimit {
-                ids.reserveCapacity(min(safeLimit, 1024))
-            }
-            while true {
-                let rc = sqlite3_step(stmt)
-                if rc == SQLITE_ROW {
-                    if let uuid = UUID(uuidString: Self.columnString(stmt, 0)) {
-                        ids.append(uuid)
-                    }
-                } else if rc == SQLITE_DONE {
-                    break
-                } else {
-                    throw SonoKeepError.databaseError("Ordered track IDs query failed (code \(rc)): \(Self.errorMessage(handle))")
-                }
-            }
-            return ids
-        }
-
-        switch plan {
-        case .emptyQuery(let orderBy):
-            var clauses: [String] = []
-            var binds: [(OpaquePointer, Int32) -> Void] = []
-            if let sourceID {
-                clauses.append("t.source_id = ?")
-                let sid = sourceID.uuidString
-                binds.append { stmt, idx in Self.bindText(stmt, idx, sid) }
-            }
-            if onlineOnly {
-                clauses.append("t.is_offline = 0")
-            }
-            let whereSQL = clauses.isEmpty ? "" : "WHERE " + clauses.joined(separator: " AND ")
-            let limitSQL = safeLimit != nil ? " LIMIT ?" : ""
-            let sql = "SELECT t.id FROM tracks t \(whereSQL) ORDER BY \(orderBy)\(limitSQL);"
-            let stmt = try prepare(sql)
-            defer { sqlite3_finalize(stmt) }
-            var bindIdx: Int32 = 1
-            for bind in binds {
-                bind(stmt, bindIdx)
-                bindIdx += 1
-            }
-            if let safeLimit {
-                sqlite3_bind_int64(stmt, bindIdx, Int64(safeLimit))
-            }
-            return try stepUUIDs(stmt)
-
-        case .pureSQLFilter(let filterClauses, let filterBinds, let orderBy):
-            var clauses = filterClauses
-            if onlineOnly {
-                clauses.append("t.is_offline = 0")
-            }
-            let limitSQL = safeLimit != nil ? " LIMIT ?" : ""
-            let sql = "SELECT t.id FROM tracks t WHERE \(clauses.joined(separator: " AND ")) ORDER BY \(orderBy)\(limitSQL);"
-            let stmt = try prepare(sql)
-            defer { sqlite3_finalize(stmt) }
-            var bindIdx: Int32 = 1
-            for bind in filterBinds {
-                bind(stmt, bindIdx)
-                bindIdx += 1
-            }
-            if let safeLimit {
-                sqlite3_bind_int64(stmt, bindIdx, Int64(safeLimit))
-            }
-            return try stepUUIDs(stmt)
-
-        case .selectiveFTS(let rowIDs, let filterClauses, let filterBinds, let orderBy):
-            var extraClauses = filterClauses
-            if onlineOnly {
-                extraClauses.append("t.is_offline = 0")
-            }
-            return try queryTrackIDsInRowIDSet(
-                rowIDs,
-                extraClauses: extraClauses,
-                extraBinds: filterBinds,
-                orderBy: orderBy,
-                limit: safeLimit,
-                offset: nil
-            )
-
-        case .broadFTS(let ftsMatch, _, _, let filterClauses, let filterBinds):
-            var clauses = ["tracks_fts MATCH ?"]
-            var binds: [(OpaquePointer, Int32) -> Void] = [
-                { stmt, idx in Self.bindText(stmt, idx, ftsMatch) }
-            ]
-            clauses.append(contentsOf: filterClauses)
-            binds.append(contentsOf: filterBinds)
-            if onlineOnly {
-                clauses.append("t.is_offline = 0")
-            }
-            let limitSQL = safeLimit != nil ? " LIMIT ?" : ""
-            let sql = """
-            SELECT t.id
-            FROM tracks_fts f
-            CROSS JOIN tracks t ON t.rowid = f.rowid
-            WHERE \(clauses.joined(separator: " AND "))\(limitSQL);
-            """
-            let stmt = try prepare(sql)
-            defer { sqlite3_finalize(stmt) }
-            var bindIdx: Int32 = 1
-            for bind in binds {
-                bind(stmt, bindIdx)
-                bindIdx += 1
-            }
-            if let safeLimit {
-                sqlite3_bind_int64(stmt, bindIdx, Int64(safeLimit))
-            }
-            return try stepUUIDs(stmt)
-
-        case .emptyResult:
-            return []
-
-        case .exactFallback(let parsedQuery, _):
-            let matched = try searchTracks(
-                parsedQuery: parsedQuery,
-                virtualTags: virtualTags,
-                sort: sort,
-                limit: !onlineOnly ? safeLimit : nil,
-                sourceID: sourceID
-            )
-            let filtered = matched.compactMap { track -> UUID? in
-                if onlineOnly && track.isOffline { return nil }
-                return track.id
-            }
-            if let safeLimit, filtered.count > safeLimit {
-                return Array(filtered.prefix(safeLimit))
-            }
-            return filtered
-        }
-    }
-
     /// Audit #1: Resolves lowercased file paths to track IDs directly in SQLite so `.m3u8` imports
     /// work accurately in virtualized mode even when `allTracks` is empty.
     public func fetchTrackIDsByLowercasedPaths(_ lowercasedPaths: [String]) throws -> [String: UUID] {
@@ -1269,69 +1111,6 @@ extension LibraryDatabase {
             return try executeSearch(ftsMatch: nil)
         }
         return try executeSearch(ftsMatch: nil)
-    }
-
-    /// M3: Single-pass exact-fallback summary page + total match count for CJK / non-FTS queries.
-    /// Pushes SQL `LIKE` pre-filtering + `sourceID` + numeric/boolean prefilters into SQLite and
-    /// computes BOTH the requested page slice and the exact total count in one scan so callers
-    /// (like `VirtualizedTrackStore`) never scan the full table twice!
-    internal func searchTrackSummaryPageExactFallback(
-        parsedQuery: SearchQuery,
-        sourceID: UUID?,
-        virtualTags: [VirtualTagDefinition],
-        sort: TrackSortSpec,
-        offset: Int,
-        limit: Int
-    ) throws -> (rows: [TrackRowSummary], totalCount: Int) {
-        let handle = try requireHandle()
-        let sqlHints = parsedQuery.sqlPrefilters()
-        let likePrefilter = parsedQuery.sqlLikePrefilter()
-        let sourceNameMap: [UUID: String] = parsedQuery.referencesSourcesOrFreeText ? try fetchSourceNameMap() : [:]
-        let needsVirtualTags = parsedQuery.referencesVirtualTags
-        let compiledVirtualTags: [CompiledVirtualTag] = needsVirtualTags
-            ? virtualTags.compactMap { try? VirtualTagEngine.shared.compile($0) }
-            : []
-
-        let stmt = try prepareCandidateStatement(
-            ftsMatch: nil,
-            likePrefilter: likePrefilter,
-            hints: sqlHints,
-            sourceID: sourceID,
-            sourceNameMap: sourceNameMap,
-            sort: sort,
-            includeOrderBy: true
-        )
-        defer { sqlite3_finalize(stmt) }
-
-        var pageRows: [TrackRowSummary] = []
-        pageRows.reserveCapacity(min(max(0, limit), 256))
-        var totalMatches = 0
-
-        while true {
-            let stepRC = sqlite3_step(stmt)
-            if stepRC == SQLITE_ROW {
-                let track = Self.readTrack(from: stmt, hasOmittedBlobs: true)
-                var vtags: [String: String] = [:]
-                if needsVirtualTags {
-                    vtags.reserveCapacity(compiledVirtualTags.count)
-                    for compiled in compiledVirtualTags {
-                        vtags[compiled.key] = compiled.evaluate(for: track)
-                    }
-                }
-                let srcName = track.sourceID.flatMap { sourceNameMap[$0] }
-                if parsedQuery.matches(track: track, virtualTags: vtags, sourceName: srcName) {
-                    if totalMatches >= offset && pageRows.count < limit {
-                        pageRows.append(TrackRowSummary(track: track))
-                    }
-                    totalMatches += 1
-                }
-            } else if stepRC == SQLITE_DONE {
-                break
-            } else {
-                throw SonoKeepError.databaseError("Exact-fallback summary page step failed (code \(stepRC)): \(Self.errorMessage(handle))")
-            }
-        }
-        return (pageRows, totalMatches)
     }
 
     /// Returns the set of matching track IDs for `query`, optionally scoped to `sourceID`,
@@ -2467,8 +2246,7 @@ extension LibraryDatabase {
             if track.isOffline { offline += s }
             if track.isCorrupt { corrupt += s }
             if !track.album.isEmpty {
-                let artistPart = track.isCompilation ? "various artists" : track.albumArtistDisplay.lowercased()
-                let albumKey = "\(artistPart)|\(track.album.lowercased())"
+                let albumKey = "\(track.albumArtistDisplay.lowercased())|\(track.album.lowercased())"
                 albumRefs[albumKey, default: 0] += s
             }
             if track.artists.count == 1 {
@@ -2521,7 +2299,6 @@ extension LibraryDatabase {
             let isOffline = LibraryDatabase.columnBool(stmt, startCol + 9)
             let isCorrupt = LibraryDatabase.columnBool(stmt, startCol + 10)
             let album = LibraryDatabase.columnString(stmt, startCol + 11)
-            let isCompilation = LibraryDatabase.columnBool(stmt, startCol + 12)
             let albumArtistDisp = LibraryDatabase.columnString(stmt, startCol + 13)
             let artists = LibraryDatabase.decodeStringArray(LibraryDatabase.columnString(stmt, startCol + 14))
             let genres = LibraryDatabase.decodeStringArray(LibraryDatabase.columnString(stmt, startCol + 15))
@@ -2537,8 +2314,7 @@ extension LibraryDatabase {
             if isOffline { offline += s }
             if isCorrupt { corrupt += s }
             if !album.isEmpty {
-                let artistPart = isCompilation ? "various artists" : albumArtistDisp.lowercased()
-                let albumKey = "\(artistPart)|\(album.lowercased())"
+                let albumKey = "\(albumArtistDisp.lowercased())|\(album.lowercased())"
                 albumRefs[albumKey, default: 0] += s
             }
             if artists.count == 1 {
@@ -2860,9 +2636,7 @@ extension LibraryDatabase {
         for track in tracks {
             let albumName = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !albumName.isEmpty else { continue }
-            let artistName = track.isCompilation
-                ? "Various Artists"
-                : track.albumArtistDisplay.trimmingCharacters(in: .whitespacesAndNewlines)
+            let artistName = track.albumArtistDisplay.trimmingCharacters(in: .whitespacesAndNewlines)
             let key = "\(artistName.lowercased())|\(albumName.lowercased())"
             buckets[key, default: []].append(track)
         }
@@ -2882,7 +2656,6 @@ extension LibraryDatabase {
             }
             let first = ordered[0]
             let isCompilation = ordered.contains(where: \.isCompilation)
-            let displayArtist = isCompilation ? "Various Artists" : first.albumArtistDisplay
             let years = ordered.compactMap(\.year).filter { $0 > 0 }
             let totalDuration = ordered.reduce(0.0) { $0 + $1.effectiveDurationSeconds }
             let artHash = ordered.compactMap(\.artworkHash).first
@@ -2894,7 +2667,7 @@ extension LibraryDatabase {
 
             summaries.append(AlbumSummary(
                 album: first.album,
-                albumArtist: displayArtist,
+                albumArtist: first.albumArtistDisplay,
                 year: years.min(),
                 trackCount: ordered.count,
                 totalDurationSeconds: totalDuration,
@@ -3021,7 +2794,7 @@ extension LibraryDatabase {
         var sql = """
         SELECT
             t.album,
-            CASE WHEN t.is_compilation = 1 THEN 'Various Artists' ELSE t.album_artist_display END AS eff_artist,
+            t.album_artist_display AS eff_artist,
             MIN(CASE WHEN t.year > 0 THEN t.year END) AS album_year,
             COUNT(*) AS track_count,
             SUM(CASE WHEN t.cue_start_seconds IS NOT NULL AND t.cue_end_seconds IS NOT NULL AND t.cue_end_seconds > t.cue_start_seconds
@@ -3037,7 +2810,7 @@ extension LibraryDatabase {
             MIN(t.id) AS rep_track_id
         FROM tracks t
         WHERE \(whereClauses.joined(separator: " AND "))
-        GROUP BY t.album COLLATE NOCASE, CASE WHEN t.is_compilation = 1 THEN 'Various Artists' ELSE t.album_artist_display END COLLATE NOCASE
+        GROUP BY t.album COLLATE NOCASE, t.album_artist_display COLLATE NOCASE
         """
 
         if !havingClauses.isEmpty {
@@ -3136,42 +2909,29 @@ extension LibraryDatabase {
         includeOffline: Bool = true
     ) throws -> [Track] {
         let offlineClause = includeOffline ? "t.is_offline IN (0, 1)" : "t.is_offline = 0"
-        let isVarious = albumArtist.trimmingCharacters(in: .whitespacesAndNewlines)
-            .caseInsensitiveCompare("Various Artists") == .orderedSame
-
-        let sql: String
-        if isVarious {
-            sql = """
-            SELECT \(Self.trackListSelectColumnsSQL)
-            FROM tracks t
-            WHERE \(offlineClause)
-              AND t.album COLLATE NOCASE = ?
-              AND (t.is_compilation = 1 OR t.album_artist_display COLLATE NOCASE = 'Various Artists')
-            ORDER BY COALESCE(t.disc_number, 1) ASC,
-                     COALESCE(t.track_number, 999999) ASC,
-                     t.effective_sort_title COLLATE MAC_LOCALIZED ASC,
-                     t.rowid ASC;
-            """
-        } else {
-            sql = """
-            SELECT \(Self.trackListSelectColumnsSQL)
-            FROM tracks t
-            WHERE \(offlineClause)
-              AND t.album COLLATE NOCASE = ?
-              AND t.album_artist_display COLLATE NOCASE = ?
-              AND t.is_compilation = 0
-            ORDER BY COALESCE(t.disc_number, 1) ASC,
-                     COALESCE(t.track_number, 999999) ASC,
-                     t.effective_sort_title COLLATE MAC_LOCALIZED ASC,
-                     t.rowid ASC;
-            """
+        // `AlbumGrouper` writes these two names for tags that leave them out or shorten them.
+        let artists: [String]
+        switch albumArtist.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "various artists": artists = ["Various Artists", "Various", "VA", "V.A.", "V/A"]
+        case "unknown artist": artists = ["Unknown Artist", ""]
+        default: artists = [albumArtist]
         }
 
-        let stmt = try prepare(sql)
+        let stmt = try prepare("""
+        SELECT \(Self.trackListSelectColumnsSQL)
+        FROM tracks t
+        WHERE \(offlineClause)
+          AND t.album COLLATE NOCASE = ?
+          AND t.album_artist_display COLLATE NOCASE IN (\(artists.map { _ in "?" }.joined(separator: ", ")))
+        ORDER BY COALESCE(t.disc_number, 1) ASC,
+                 COALESCE(t.track_number, 999999) ASC,
+                 t.effective_sort_title COLLATE MAC_LOCALIZED ASC,
+                 t.rowid ASC;
+        """)
         defer { sqlite3_finalize(stmt) }
         Self.bindText(stmt, 1, album)
-        if !isVarious {
-            Self.bindText(stmt, 2, albumArtist)
+        for (index, artist) in artists.enumerated() {
+            Self.bindText(stmt, Int32(index + 2), artist)
         }
 
         var tracks: [Track] = []

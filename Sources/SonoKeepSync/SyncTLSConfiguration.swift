@@ -113,13 +113,21 @@ public final class SyncKeychainStore: SyncPSKStore, @unchecked Sendable {
         guard let rows = result as? [[String: Any]] else {
             return []
         }
-        return try rows.compactMap { row in
-            guard let account = row[kSecAttrAccount as String] as? String,
-                  let data = try loadPSK(forPeerID: account) else {
-                return nil
+        // One key that can't be read must not lock out the other paired devices.
+        var credentials: [SyncPSKCredential] = []
+        var firstFailure: Error?
+        for row in rows {
+            guard let account = row[kSecAttrAccount as String] as? String else { continue }
+            do {
+                if let data = try loadPSK(forPeerID: account) {
+                    credentials.append(SyncPSKCredential(identity: account, psk: data))
+                }
+            } catch {
+                firstFailure = firstFailure ?? error
             }
-            return SyncPSKCredential(identity: account, psk: data)
         }
+        if credentials.isEmpty, let firstFailure { throw firstFailure }
+        return credentials
     }
 
     private func baseQuery(forPeerID peerID: String) -> [String: Any] {

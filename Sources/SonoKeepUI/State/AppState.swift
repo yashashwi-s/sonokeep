@@ -1733,6 +1733,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     public let isSecondaryWindow: Bool
     public internal(set) var isUsingInMemoryDatabase: Bool
     @Published public internal(set) var databaseOpenError: String? = nil
+    /// Set when the library file can't be read, so the window can offer a backup.
+    @Published public var libraryRecoveryNotice: LibraryRecoveryNotice?
     var lastErrorTimestamp: Date? = nil
     internal weak var primaryState: AppState?
     var isSyncingFromPrimary: Bool = false
@@ -2832,15 +2834,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 startAutoBackupLoop()
             }
             nowPlayingController.activate()
-            if let dbErr = databaseOpenError {
-                showToast(
-                    String(localized: "Database Open Failed"),
-                    detail: String(localized: "Temporary in-memory mode active: \(dbErr)"),
-                    isError: true
-                )
+            if let databaseOpenError {
+                await offerLibraryBackup(.cannotOpen(databaseOpenError))
             }
         } catch {
-            showToast(String(localized: "Library Load Failed"), detail: error.localizedDescription, isError: true)
+            await offerLibraryBackup(.cannotOpen(error.localizedDescription))
         }
     }
 
@@ -4087,6 +4085,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 case "bitrate": cmp = a.bitrateKbps < b.bitrateKbps ? .orderedAscending : (a.bitrateKbps > b.bitrateKbps ? .orderedDescending : .orderedSame)
                 case "sampleRate": cmp = a.sampleRate < b.sampleRate ? .orderedAscending : (a.sampleRate > b.sampleRate ? .orderedDescending : .orderedSame)
                 case "dynamicRange": cmp = compareOptional(a.dynamicRangeDR, b.dynamicRangeDR)
+                case "replayGain": cmp = compareOptional(a.replayGainTrackDb, b.replayGainTrackDb)
                 case "integrity":
                     let ra = SpectralVerdict.resolved(from: a.spectralVerdict).severityRank
                     let rb = SpectralVerdict.resolved(from: b.spectralVerdict).severityRank
@@ -6211,7 +6210,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
             let tx = TagEditTransaction(
                 id: txID,
-                operationName: "Promote \(countText(updatedTracks.count, "Track")) to \(destinationSource.name)",
+                operationName: String(localized: "Promote \(countText(updatedTracks.count, "Track")) to \(destinationSource.name)"),
                 snapshots: snapshots,
                 fileMoves: executedMoves,
                 writePolicyAtCommit: policy,
@@ -9248,68 +9247,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
-    // MARK: - Backups & Health
-    public func startAutoBackupLoop() {
-        backupTask?.cancel()
-        guard !isUsingInMemoryDatabase else { return }
-        backupTask = Task { [weak self] in
-            while !Task.isCancelled {
-                let hours: Int
-                if let self {
-                    hours = max(1, self.preferences.autoBackupIntervalHours)
-                } else {
-                    return
-                }
-                try? await Task.sleep(nanoseconds: UInt64(hours) * 3_600_000_000_000)
-                guard !Task.isCancelled, let self else { return }
-                await self.createDatabaseBackup(silent: true)
-            }
-        }
-    }
-
-    public func createDatabaseBackup(silent: Bool = false) async {
-        guard !isUsingInMemoryDatabase else {
-            if !silent {
-                showToast(String(localized: "Backup Unavailable"), detail: String(localized: "Running in temporary in-memory database mode."), isError: true)
-            }
-            return
-        }
-        guard !isSwitchingLibrary, beginWriteOperation() else { return }
-        defer { endWriteOperation() }
-        let targetDB = self.database
-        let startGen = self.activeLibraryGeneration
-        let backupsDir = activeLibraryDirectory.appendingPathComponent("Backups", isDirectory: true)
-        let fm = FileManager.default
-        try? fm.createDirectory(at: backupsDir, withIntermediateDirectories: true)
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withFullDate, .withTime, .withDashSeparatorInDate]
-        let stamp = formatter.string(from: Date()).replacingOccurrences(of: ":", with: "-")
-        let dest = backupsDir.appendingPathComponent("library-backup-\(stamp).sqlite")
-        do {
-            try await targetDB.createBackup(to: dest)
-            guard self.activeLibraryGeneration == startGen else { return }
-            // Keep the 10 most recent backups to prevent unbounded disk growth
-            if let files = try? fm.contentsOfDirectory(at: backupsDir, includingPropertiesForKeys: [.creationDateKey]),
-               files.count > 10 {
-                let sorted = files.sorted { a, b in
-                    let da = (try? a.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
-                    let db = (try? b.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
-                    return da > db
-                }
-                for stale in sorted.dropFirst(10) {
-                    try? fm.removeItem(at: stale)
-                }
-            }
-            if !silent {
-                showToast(String(localized: "Backup Created"), detail: dest.lastPathComponent)
-            }
-        } catch {
-            if !silent {
-                showToast(String(localized: "Backup Failed"), detail: error.localizedDescription, isError: true)
-            }
-        }
-    }
-
+    // MARK: - Library Health
     public func runHealthScan() {
         guard !isHealthScanning else { return }
         isHealthScanning = true
