@@ -93,7 +93,7 @@ export function HeroStage() {
         <div className="wrap hero-layout">
           <div className="intro">
             <h1 id="hero-title">Your music.<br /><em>Yours to keep<span>.</span></em></h1>
-            <p>A free, open-source player for the music you own across Mac, iPhone, and iPad, with direct local Wi-Fi sync and zero cloud accounts.</p>
+            <p>Play your ripped CDs, Bandcamp downloads and old MP3s in one free Mac player. Preview direct Wi-Fi sync with the upcoming iPhone and iPad apps.</p>
             <div className="hero-actions">
               <a className="btn listen-button" href={APP_STORE_URL}>Download on the Mac App Store</a>
               <a className="browse-link" href="#listen" onClick={() => {

@@ -3,11 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 
 const chapters = [
-  ["Intro", 0], ["Mac", 4], ["EQ", 12], ["iPhone", 16],
-  ["Appearance", 22], ["iPad", 28], ["Finale", 34],
+  ["Intro", 0], ["Library", 6.7], ["Record Rack", 12.4], ["Sound Map", 15.05],
+  ["Sync", 17.9], ["iPhone", 22.9], ["iPad", 27.85], ["Audio", 32.65],
 ] as const;
 
-// Keep the high-bitrate, audible version out of the initial page load.
+// Keep the high-bitrate version out of the initial page load.
 function InlineFilm({ onWatch, expanded }: { onWatch: () => void; expanded: boolean }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -42,7 +42,7 @@ function InlineFilm({ onWatch, expanded }: { onWatch: () => void; expanded: bool
     const player = ref.current!;
     if (!player.hasAttribute("src") || player.error) {
       player.src = window.matchMedia("(max-width: 760px)").matches
-        ? "/film/inline-640.mp4" : "/film/inline-1024.mp4";
+        ? "/film/yours-640.mp4" : "/film/yours-1024.mp4";
     }
     if (at !== undefined) player.currentTime = at;
     void player.play().catch(error => {
@@ -66,9 +66,9 @@ function InlineFilm({ onWatch, expanded }: { onWatch: () => void; expanded: bool
   }
 
   return (
-    <div className="screening" role="group" aria-label="Needle Drop, the SonoKeep launch film">
-      <button className="film-screen" type="button" onClick={onWatch} aria-haspopup="dialog" aria-label="Watch the film with sound">
-        <video ref={ref} muted playsInline loop preload="none" poster="/film/still.webp" aria-hidden="true"
+    <div className="screening" role="group" aria-label="Yours, the SonoKeep launch film">
+      <button className="film-screen" type="button" onClick={onWatch} aria-haspopup="dialog" aria-label="Open the full film">
+        <video ref={ref} muted playsInline loop preload="none" poster="/film/yours-wide.webp" aria-hidden="true"
           onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
           onTimeUpdate={e => setTime(e.currentTarget.currentTime)} />
       </button>
@@ -78,10 +78,10 @@ function InlineFilm({ onWatch, expanded }: { onWatch: () => void; expanded: bool
             <path d={playing ? "M3 2h3.5v12H3zm6.5 0H13v12H9.5z" : "M3 1l11 7-11 7z"} />
           </svg>
         </button>
-        <span className="film-time">0:{String(Math.floor(time)).padStart(2, "0")} / 0:40</span>
+        <span className="film-time">0:{String(Math.floor(time)).padStart(2, "0")} / 0:46</span>
         <div className="film-cuts" role="group" aria-label="Jump to a scene">
           {chapters.map(([title, at], i) => {
-            const length = (chapters[i + 1]?.[1] ?? 40) - at;
+            const length = (chapters[i + 1]?.[1] ?? 46.5) - at;
             return (
               <button type="button" key={title} aria-label={title} title={title} style={{ flexGrow: length }}
                 onClick={() => { setManual(true); start(at); }}>
@@ -92,9 +92,9 @@ function InlineFilm({ onWatch, expanded }: { onWatch: () => void; expanded: bool
         </div>
         <button className="film-play" type="button" aria-haspopup="dialog" onClick={onWatch}>
           <svg width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M3 9h4l5-4v14l-5-4H3zM16 9q3 3 0 6M19 6q6 6 0 12"/>
+            <path d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6"/>
           </svg>
-          Watch with sound
+          Watch full film
         </button>
       </div>
     </div>
@@ -110,9 +110,10 @@ export function LaunchFilm({ onOpen }: { onOpen?: () => void }) {
   function playAt(seconds: number) {
     const player = video.current!;
     if (!player.hasAttribute("src")) {
-      player.poster = "/film/cover.webp";
-      player.src = window.matchMedia("(max-width: 760px)").matches
-        ? "/film/needle-drop-720.mp4" : "/film/needle-drop.mp4";
+      const portrait = window.matchMedia("(max-width: 760px) and (orientation: portrait)").matches;
+      player.classList.toggle("portrait", portrait);
+      player.poster = portrait ? "/film/yours-tall.webp" : "/film/yours-wide.webp";
+      player.src = portrait ? "/film/yours-portrait.mp4" : "/film/yours.mp4";
     }
     player.currentTime = seconds;
     // If autoplay is blocked the native controls remain available.
@@ -127,28 +128,28 @@ export function LaunchFilm({ onOpen }: { onOpen?: () => void }) {
         dialog.current?.showModal();
         playAt(0);
       }} />
-      <dialog ref={dialog} className="film-dialog" aria-label="Needle Drop, the SonoKeep launch film"
+      <dialog ref={dialog} className="film-dialog" aria-label="Yours, the SonoKeep launch film"
         onClose={() => { video.current?.pause(); setExpanded(false); }}
         onClick={e => { if (e.target === e.currentTarget) dialog.current?.close(); }}>
         <div className="cinema">
           <div className="film-head">
             <img src="/assets/sonokeep-icon-128.png" width="40" height="40" alt="" />
-            <strong>SonoKeep</strong> <em>Needle Drop</em>
+            <strong>SonoKeep</strong> <em>Yours</em>
             <button type="button" onClick={() => dialog.current?.close()} aria-label="Close film">×</button>
           </div>
           <video controls playsInline preload="none" ref={video}
-            aria-label="SonoKeep for Mac, iPhone and iPad. Instrumental music and on-screen text."
+            aria-label="SonoKeep for Mac, iPhone and iPad. Silent film with on-screen text."
             onTimeUpdate={e => {
               const time = e.currentTarget.currentTime;
               setCurrent(chapters.filter(([, start]) => start <= time).length - 1);
             }}>
-            <track kind="captions" src="/film/needle-drop.vtt" srcLang="en" label="English"/>
+            <track kind="captions" src="/film/yours.vtt" srcLang="en" label="English"/>
           </video>
           <div className="chapters" role="group" aria-label="Film chapters">
             {chapters.map(([title, time], index) => (
               <button key={title} type="button" aria-current={current === index ? "true" : undefined}
                 onClick={() => playAt(time)}>
-                <span>0:{String(time).padStart(2, "0")}</span> {title}
+                <span>0:{String(Math.floor(time)).padStart(2, "0")}</span> {title}
               </button>
             ))}
           </div>

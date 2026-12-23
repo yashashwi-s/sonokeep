@@ -117,7 +117,6 @@ export interface GraphOptions {
     datePublished: string;
     dateModified: string;
   };
-  softwareVersion?: string;
   includeSoftwareMedia?: boolean;
 }
 
@@ -129,7 +128,6 @@ export function buildJsonLdGraph({
   faqs,
   article,
   links,
-  softwareVersion,
   includeSoftwareMedia = false,
 }: GraphOptions) {
   const url = path === "/" ? `${SITE_URL}/` : `${SITE_URL}${path}`;
@@ -139,7 +137,8 @@ export function buildJsonLdGraph({
     name: "SonoKeep",
     url: `${SITE_URL}/`,
     applicationCategory: "MultimediaApplication",
-    operatingSystem: "macOS 14.0 or later, iOS 17.0 or later, iPadOS 17.0 or later",
+    operatingSystem: "macOS 14.0 or later",
+    softwareVersion: "1.0.0",
     author: { "@id": `${SITE_URL}/#author` },
     downloadUrl: APP_STORE_URL,
     installUrl: APP_STORE_URL,
@@ -152,9 +151,7 @@ export function buildJsonLdGraph({
     },
   };
 
-  if (softwareVersion) {
-    softwareNode.softwareVersion = softwareVersion;
-  }
+  // The linked offer is the Mac App Store build. Source previews have separate notes.
 
   if (includeSoftwareMedia) {
     softwareNode.image = `${SITE_URL}/assets/sonokeep-icon.png`;
@@ -166,15 +163,14 @@ export function buildJsonLdGraph({
     ];
     softwareNode.video = {
       "@type": "VideoObject",
-      name: "Needle Drop | SonoKeep",
-      description: "Explore SonoKeep for Mac, iPhone, and iPad with direct local Wi-Fi sync.",
-      thumbnailUrl: `${SITE_URL}/film/cover.webp`,
-      contentUrl: `${SITE_URL}/film/needle-drop.mp4`,
-      duration: "PT40S",
-      uploadDate: "2026-12-12",
+      name: "Yours | SonoKeep",
+      description: "Follow a local music collection from Mac to iPhone and iPad, with Record Rack, Sound Map, direct Wi-Fi sync and Edition Compare.",
+      thumbnailUrl: `${SITE_URL}/film/yours-wide.webp`,
+      contentUrl: `${SITE_URL}/film/yours.mp4`,
+      duration: "PT46.5S",
+      uploadDate: "2026-12-21",
     };
-    softwareNode.description =
-      "SonoKeep 1.1 for Mac, iPhone, and iPad. Free, open-source music player for macOS 14 Sonoma+ Universal (Apple Silicon and Intel) and iOS/iPadOS 17.0+ with direct Wi-Fi sync over the open SKS2 protocol, 12 built-in formats on Mac, 500,000-track scale, CoreAudio HAL Exclusive Mode, DoP v1.1 DSD64/128, Customisation Studio, searchable Mac Settings, Digital Mixtape, Streaming Playlist Matcher, Local Album Notes, and read-only default with Safe Tag Writing.";
+    softwareNode.description = "A free, open-source Mac music player for your local library. The latest source build adds Record Rack, Sound Map, Edition Compare and Wi-Fi sync with upcoming iPhone and iPad apps.";
   }
 
   const graph: Record<string, unknown>[] = [

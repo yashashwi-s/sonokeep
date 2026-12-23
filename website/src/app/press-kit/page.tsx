@@ -24,8 +24,7 @@ export const metadata = buildPageMetadata({
 const jsonLd = buildJsonLdGraph({
   path: "/press-kit",
   pageName: "SonoKeep Press Kit: App Icon, Screenshots & Fact Sheet",
-  dateModified: "2026-12-14",
-  softwareVersion: "1.1.0",
+  dateModified: "2026-12-21",
   includeSoftwareMedia: true,
   breadcrumbs: [
     { name: "Home", item: `${SITE_URL}/` },
@@ -55,18 +54,22 @@ export default function PressKitPage() {
       <section className="section section-surface" aria-labelledby="media-heading">
         <div className="wrap spread">
           <div>
-            <h2 id="media-heading">Needle <em>Drop.</em></h2>
-            <p>Our 40-second launch film features SonoKeep on Mac alongside iPhone and iPad captures from the iOS/iPadOS 17.0+ builds.</p>
+            <h2 id="media-heading"><em>Yours.</em></h2>
+            <p>A 46.5-second silent tour of SonoKeep on Mac, iPhone and iPad. Made with Mac screenshots, simulator captures and animated app renders. The album transfer illustrates Wi-Fi sync.</p>
+            <p>The latest source build includes Record Rack, Sound Map, Edition Compare, SKS3 sync and Studio Link for iPad. <Link href="/changelog#latest">Read the source notes</Link>.</p>
             <div className="cta-row">
-              <a href="/film/needle-drop.mp4" download className="btn btn-secondary">Download film</a>
+              <a href="/film/yours.mp4" download className="btn btn-secondary">Download film</a>
+              <a href="/film/yours-portrait.mp4" download className="btn btn-secondary">Vertical film</a>
+              <a href="/film/yours-teaser.mp4" download className="btn btn-secondary">15-second teaser</a>
+              <a href="/film/yours-wide.webp" download className="btn btn-secondary">Cover</a>
               <a href="/screens/phoneNow.webp" download className="btn btn-secondary">iPhone image</a>
               <a href="/screens/padAlbum.webp" download className="btn btn-secondary">iPad image</a>
             </div>
           </div>
-          <video aria-label="Needle Drop" controls playsInline preload="none" poster="/film/cover.webp" width="1920" height="1080">
-            <source src="/film/needle-drop-720.mp4" media="(max-width: 760px)" type="video/mp4" />
-            <source src="/film/needle-drop.mp4" type="video/mp4" />
-            <track kind="captions" src="/film/needle-drop.vtt" srcLang="en" label="English"/>
+          <video aria-label="Yours" controls playsInline preload="none" poster="/film/yours-wide.webp" width="1440" height="810">
+            <source src="/film/yours-1024.mp4" media="(max-width: 760px)" type="video/mp4" />
+            <source src="/film/yours.mp4" type="video/mp4" />
+            <track kind="captions" src="/film/yours.vtt" srcLang="en" label="English"/>
           </video>
         </div>
       </section>
@@ -154,7 +157,7 @@ export default function PressKitPage() {
           <div className="section-header">
             <h2 id="facts-h2">Verified fact sheet</h2>
             <p>
-              Verified specifications for SonoKeep 1.1.0 as of December 14, 2026.
+              These specifications describe the 1.1.0 source baseline. The Mac App Store lists 1.0.0. The iPhone and iPad apps are coming soon to the App Store.
             </p>
           </div>
 
@@ -328,14 +331,14 @@ export default function PressKitPage() {
             <div className="split-col">
               <h3>Short description</h3>
               <div className="quote-box">
-                SonoKeep is a free, open-source music player for Mac, iPhone, and iPad with direct local Wi-Fi sync over the open SKS2 protocol and zero cloud accounts.
+                SonoKeep is a free, open-source Mac player for the music you own. The upcoming iPhone and iPad apps sync directly over Wi-Fi without a cloud account.
               </div>
             </div>
 
             <div className="split-col">
               <h3>Long description</h3>
               <div className="quote-box">
-                SonoKeep 1.1 is a free, open-source (Apache-2.0) music player
+                The latest source build of SonoKeep is a free, open-source (Apache-2.0) music player
                 and library manager for Mac (macOS 14.0 Sonoma+ Universal),
                 iPhone, and iPad (iOS/iPadOS 17.0+) built for the music you
                 already own. Tell SonoKeep where your music is and start playing
@@ -354,7 +357,7 @@ export default function PressKitPage() {
                 EQ, and headphone profiles are ready when you want them, with 12
                 built-in formats and a 500,000-track SQLite catalog on Mac.
                 Every playback, library, navigation, and sync feature is free
-                across Mac, iPhone, and iPad. It&apos;s your music. Keep it.
+                across Mac, iPhone, and iPad. Browse Record Rack by spine, trace a playlist on Sound Map or control the Mac from iPad with Studio Link. The mobile apps are coming soon to the App Store.
               </div>
             </div>
           </div>

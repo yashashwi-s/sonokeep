@@ -1,8 +1,11 @@
+import { STUDIO } from "./studio";
+
 export interface Feature {
   id: string;
   title: string;
   benefit: string;
   details: string[];
+  image?: string;
   guide?: { label: string; href: string };
 }
 
@@ -156,6 +159,7 @@ export const FEATURES: { id: string; name: string; items: Feature[] }[] = [
       },
     ],
   },
+  ...STUDIO,
 ];
 
 export const GUIDES = [
@@ -164,5 +168,5 @@ export const GUIDES = [
   ["/guides/dsd-dop-mac", "DSD64 and DSD128 over DoP"],
   ["/guides/musicbee-alternatives-mac", "Switching from MusicBee to Mac"],
   ["/guides/sonokeep-vs-swinsian-doppler-colibri", "Swinsian, Doppler and Colibri compared"],
-  ["/changelog", "What changed in SonoKeep 1.1"],
+  ["/changelog", "What’s new in the source build"],
 ] as const;

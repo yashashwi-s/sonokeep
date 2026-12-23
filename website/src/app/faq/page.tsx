@@ -7,7 +7,7 @@ import { buildJsonLdGraph, buildPageMetadata, SITE_URL } from "@/lib/seo";
 export const metadata = buildPageMetadata({
   title: "SonoKeep FAQ | Mac, iPhone, iPad and the web player",
   description:
-    "Answers on SonoKeep 1.2 for Mac, iPhone, and iPad (iOS/iPadOS 17.0+), SKS2 Direct Wi-Fi Sync, browser playback, 12 built-in formats, USB DAC Hog Mode, Digital Mixtape, Safe Tag Writing, privacy, and pricing.",
+    "Answers on SonoKeep for Mac, iPhone, and iPad (iOS/iPadOS 17.0+), SKS2 Direct Wi-Fi Sync, browser playback, 12 built-in formats, USB DAC Hog Mode, Digital Mixtape, Safe Tag Writing, privacy, and pricing.",
   ogDescription:
     "Answers on browsing modes, library import, 12 built-in formats, CoreAudio HAL USB DACs, Safe Tag Writing, privacy, and Mac App Store availability.",
   twitterDescription:
@@ -18,7 +18,7 @@ export const metadata = buildPageMetadata({
 const jsonLd = buildJsonLdGraph({
   path: "/faq",
   pageName: "SonoKeep FAQ | Mac, iPhone, iPad and the web player",
-  dateModified: "2026-12-12",
+  dateModified: "2026-12-21",
   breadcrumbs: [
     { name: "Home", item: `${SITE_URL}/` },
     { name: "FAQ", item: `${SITE_URL}/faq` },
@@ -40,7 +40,7 @@ export default function FaqPage() {
           </nav>
           <h1 id="faq-h1">Frequently asked questions.</h1>
           <p className="lead">
-            Find out how to play a local file, sync directly with iPhone and iPad over SKS2 Wi-Fi, and move your library to SonoKeep on Mac.
+            Find out how to play a local file, sync directly with iPhone and iPad over local Wi-Fi, and move your library to SonoKeep on Mac.
           </p>
           <nav className="jump-rail" aria-label="FAQ sections">
             {FAQ_SECTIONS.map((sec) => (

@@ -2,7 +2,7 @@ import type { FaqEntry } from "@/lib/seo";
 
 const devices: FaqEntry = {
   question: "Can I get SonoKeep on iPhone or iPad?",
-  answer: "Yes. SonoKeep 1.1 includes native iPhone and iPad apps for iOS 17.0 and iPadOS 17.0 or later, with Direct Wi-Fi Sync from your Mac over the open SKS2 protocol and zero cloud accounts. SonoKeep for Mac is on the Mac App Store now. The iPhone and iPad apps are coming soon to the App Store, and their source code is on GitHub.",
+  answer: "SonoKeep for Mac is on the Mac App Store now. The iPhone and iPad apps are coming soon to the App Store. You can build them from GitHub for iOS 17.0 and iPadOS 17.0 or later. Direct Wi-Fi Sync uses the open SKS2 protocol for music and SKS3 for notes, bookmarks and practice loops.",
 };
 
 const browserPlayer: FaqEntry = {
@@ -12,7 +12,7 @@ const browserPlayer: FaqEntry = {
 
 const price: FaqEntry = {
   question: "Is SonoKeep free?",
-  answer: "Yes. Every playback, library, navigation, Audio Units/DSP, and Wi-Fi or DAP sync feature on Mac, iPhone, and iPad is free with no account or subscription, including all 5 accents and 4 themes.",
+  answer: "Yes. Playback, library tools, tagging, audio processing and sync are free. You don’t need an account or subscription.",
 };
 
 export const HOME_FAQS: FaqEntry[] = [
@@ -122,7 +122,7 @@ export const FAQ_SECTIONS: {
         question:
           "Does SonoKeep collect analytics, telemetry, or crash reports?",
         answer:
-          "No. SonoKeep is offline by default with zero third-party SwiftPM packages, zero analytics trackers, zero accounts, and zero idle network sockets. Network calls happen only when you manually trigger metadata, artwork, lyrics, or opt-in AccurateRip lookups, open the output picker for local-network renderer discovery, or opt into Last.fm or ListenBrainz scrobbling in Settings.",
+          "No. SonoKeep is offline by default with zero third-party SwiftPM packages, zero analytics trackers, zero accounts, and zero idle network sockets. Network access is optional. It includes metadata and artwork lookups, the output picker, Last.fm or ListenBrainz scrobbling, OpenSubsonic, paired displays and direct sync with your devices.",
       },
     ],
   },

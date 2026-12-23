@@ -611,3 +611,9 @@ body:has(.film-dialog[open]) { overflow: hidden; }
   .film-head button { background: #161615cf; }
   .cinema video { max-height: 97dvh; }
 }
+
+.cinema:has(video.portrait) { width: min(94vw, calc((100dvh - 142px) * .5625)); min-width: 0; }
+.cinema video.portrait { aspect-ratio: 9 / 16; }
+@media (max-height: 500px) and (orientation: landscape) {
+  .cinema:has(video.portrait) { width: 54dvh; }
+}

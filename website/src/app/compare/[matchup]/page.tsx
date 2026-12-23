@@ -14,7 +14,7 @@ export function generateStaticParams() {
   return RIVALS.map(({ id }) => ({ matchup: comparisonPath(id).split("/").pop()! }));
 }
 
-const updated = "2026-12-13";
+const updated = "2026-12-21";
 
 async function getComparison({ params }: Props) {
   const { matchup } = await params;
@@ -41,14 +41,14 @@ export default async function Comparison(props: Props) {
   const more = RIVALS.find(item => item.id === decision.related)!;
   const feature = FEATURES.flatMap(section => section.items).find(item => item.id === decision.link)!;
   const jsonLd = buildJsonLdGraph({
-    path, pageName: title, dateModified: updated, softwareVersion: "1.1.0",
+    path, pageName: title, dateModified: updated,
     breadcrumbs: [
       { name: "Home", item: SITE_URL + "/" },
       { name: "Compare", item: SITE_URL + "/compare" },
       { name: headline, item: SITE_URL + path },
     ],
     article: {
-      headline, description: decision.answer, datePublished: updated, dateModified: updated,
+      headline, description: decision.answer, datePublished: "2026-12-13", dateModified: updated,
       image, sources: [GITHUB_URL, source.href, ...(source.secondary ? [source.secondary.href] : [])],
     },
   });
@@ -98,8 +98,8 @@ export default async function Comparison(props: Props) {
       </section>
       <footer className="wrap decision-sources">
         <h2>About this comparison</h2>
-        <p>By <a href={AUTHOR_URL}>{AUTHOR_NAME}</a>, developer of SonoKeep. Updated <time dateTime={updated}>December 13, 2026</time>.</p>
-        <p>Based on the published documentation below. SonoKeep for Mac is free on the Mac App Store. Its iPhone and iPad apps and Wi-Fi pairing are in preview.</p>
+        <p>By <a href={AUTHOR_URL}>{AUTHOR_NAME}</a>, developer of SonoKeep. Updated <time dateTime={updated}>December 21, 2026</time>.</p>
+        <p>Based on the published documentation below. SonoKeep for Mac is free on the Mac App Store. The table includes mobile previews and features from the latest source build. <Link href="/changelog#latest">Check the latest features and store availability.</Link></p>
         <div className="source-links">
           <a href={APP_STORE_URL}>SonoKeep on the Mac App Store</a>
           <a href={GITHUB_URL}>SonoKeep on GitHub</a>

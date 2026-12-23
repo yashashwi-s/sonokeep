@@ -1,14 +1,16 @@
 #!/bin/sh
-# Produce inline, silent versions of the complete launch film. Keep the original
-# 30 fps and put the MP4 index first so playback can start on a partial response.
+# Source folder contains the Yours masters and covers. Keep the inline versions light.
 set -eu
 cd "$(dirname "$0")/.."
-for width in 640 1024; do
-  ffmpeg -hide_banner -loglevel error -y -i public/film/needle-drop.mp4 \
-    -an -vf "scale=$width:-2:flags=lanczos" -c:v libx264 -preset slow -crf 25 \
-    -pix_fmt yuv420p -g 60 -movflags +faststart "public/film/inline-$width.mp4"
+root=${1:-"$HOME/Movies/SonoKeep - Yours"}
+cp "$root/SonoKeep - Yours - web.mp4" public/film/yours.mp4
+encode() {
+  nice -n 15 ffmpeg -v error -y -threads 2 -i "$root/SonoKeep - Yours - $1.mp4" -an -vf "fps=30,scale=$2:-2:flags=lanczos" -c:v libx264 -preset fast -threads 3 -crf "$3" -pix_fmt yuv420p -g 60 -movflags +faststart "public/film/$4.mp4"
+}
+encode wide 640 25 yours-640
+encode wide 1024 25 yours-1024
+encode tall 720 21 yours-portrait
+encode teaser 720 21 yours-teaser
+for shape in wide tall; do
+  magick "$root/SonoKeep - Cover - $shape.png" -resize 1024x -quality 85 "public/film/yours-$shape.webp"
 done
-# A still with all three devices for motion preferences and blocked autoplay.
-ffmpeg -hide_banner -loglevel error -ss 36.8 -i public/film/needle-drop.mp4 \
-  -frames:v 1 -vf scale=1024:-2 -f image2pipe -vcodec png - | \
-  node -e 'process.stdin.pipe(require("sharp")().webp({quality:84})).pipe(process.stdout)' > public/film/still.webp

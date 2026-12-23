@@ -335,7 +335,7 @@ for (const page of HTML_PAGES) {
     }
   }
   if (page.file === "features.html") {
-    assert.equal((bodyWithoutScripts.match(/<article id=/g) || []).length, 16);
+    assert.equal((bodyWithoutScripts.match(/<article id=/g) || []).length, 35);
   }
   const person = parsedLd["@graph"].find((n) => n["@type"] === "Person");
   assert.equal(person.name, "Yashashwi Singhania");
@@ -346,7 +346,8 @@ for (const page of HTML_PAGES) {
   ]);
 
   const software = parsedLd["@graph"].find((n) => n["@type"] === "SoftwareApplication");
-  assert.equal(software.operatingSystem, "macOS 14.0 or later, iOS 17.0 or later, iPadOS 17.0 or later", `OperatingSystem mismatch in JSON-LD of ${page.file}`);
+  assert.equal(software.softwareVersion, "1.0.0");
+  assert.equal(software.operatingSystem, "macOS 14.0 or later", `OperatingSystem mismatch in JSON-LD of ${page.file}`);
   assert.equal(software.offers.price, "0", `Missing free offer in ${page.file}`);
   assert.equal(software.offers.availability, "https://schema.org/InStock", `Missing store availability in ${page.file}`);
   assert.equal(software.downloadUrl, "https://apps.apple.com/app/sonokeep/id6843581481", `Missing Mac App Store downloadUrl in ${page.file}`);
@@ -395,7 +396,7 @@ for (const id of ["iphone", "ipad", "mac", "availability", "listen"]) {
 }
 for (const text of [
   "open SKS2 protocol", "SonoKeep for Mac is on the Mac App Store now", "Download on the Mac App Store", "iOS & iPadOS 17.0+",
-  "Watch with sound", "Play your own file", "12 built-in formats", "macOS 14 Sonoma",
+  "Watch full film", "Play your own file", "12 built-in formats", "macOS 14 Sonoma",
   "20.1 ms", "0.55 ms", "18.8 MiB",
 ]) assert.ok(indexText.includes(text), `Missing homepage detail: ${text}`);
 assert.ok(indexHtml.includes('href="https://apps.apple.com/app/sonokeep/id6843581481"'), "Missing Mac App Store link on homepage");
@@ -403,8 +404,8 @@ assert.match(indexHtml, /class="brand-icon"[^>]*sonokeep-icon-128.png/);
 assert.match(indexHtml, /<video\b(?![^>]*\b(?:autoplay|src)=)[^>]*preload="none"/);
 assert.match(indexHtml, /<track[^>]*kind="captions"/);
 assert.match(indexHtml, /<input[^>]*type="file"[^>]*accept="audio/);
-assert.ok(indexHtml.includes('"@type":"VideoObject"') && indexHtml.includes('"duration":"PT40S"'));
-for (const file of ["still.webp", "inline-640.mp4", "inline-1024.mp4", "needle-drop.mp4", "needle-drop-720.mp4", "cover.webp", "needle-drop.vtt"]) {
+assert.ok(indexHtml.includes('"@type":"VideoObject"') && indexHtml.includes('"duration":"PT46.5S"'));
+for (const file of ["yours-wide.webp", "yours-640.mp4", "yours-1024.mp4", "yours.mp4", "yours-portrait.mp4", "yours-teaser.mp4", "yours-tall.webp", "yours.vtt"]) {
   referencedLocalAssets.add("/film/" + file);
 }
 for (const shot of ["phoneNow","phoneQueue","phoneAlbum","lyricA","home","pair","padAlbum","padSongs","padLyrics","padQueue","songs","tags","classical","electronic"]) {
@@ -428,7 +429,7 @@ for (const image of ["mac-dark", "mac-light", "vinyl", "dunes", "ocean"]) {
   referencedLocalAssets.add(`/previews/${image}.webp`);
 }
 assert.match(indexHtml, /<link[^>]+href="\/previews\/dunes.webp"[^>]+fetchpriority="high"/i);
-assert.match(indexHtml, /<video[^>]+muted[^>]+playsInline[^>]+loop[^>]+poster="\/film\/still.webp"/i, "Inline film needs a muted loop and a fallback still");
+assert.match(indexHtml, /<video[^>]+muted[^>]+playsInline[^>]+loop[^>]+poster="\/film\/yours-wide.webp"/i, "Inline film needs a muted loop and a fallback still");
 assert.match(indexHtml, /<video[^>]+controls[^>]+preload="none"/i, "Load the full film only on request");
 assert.match(indexHtml, /class="inline-play"/, "Inline film needs a play and pause control");
 for (const tag of indexHtml.match(/<img\b[^>]+>/g) ?? []) {
@@ -512,7 +513,7 @@ for (const term of [
   "Digital Mixtape",
   "Streaming Playlist Matcher",
   "Local Album Notes",
-  "/film/needle-drop.mp4", "/screens/phoneNow.webp", "/screens/padAlbum.webp",
+  "/film/yours.mp4", "/screens/phoneNow.webp", "/screens/padAlbum.webp",
   "Apache-2.0",
   "macOS 14.0 Sonoma",
   "12 built-in formats",
@@ -543,6 +544,12 @@ pass("privacy.html, faq.html, support.html (shortcuts + local diagnostics), chan
 // 9. Compare (all 17 players!) & Features honesty
 const compareHtml = fs.readFileSync(path.join(OUT_DIR, "compare.html"), "utf8");
 const featuresHtml = fs.readFileSync(path.join(OUT_DIR, "features.html"), "utf8");
+for (const term of ["Record Rack", "SKS3", "Studio Link", "Sound Map", "Reference Lab", "CarPlay", "OpenSubsonic", "Edition Compare"]) {
+  assert.ok(featuresHtml.includes(term), "Missing feature " + term);
+}
+for (const image of ["rack", "map", "lines", "flow", "reel", "meters", "scope", "eq", "compare", "rehearsal", "folio"]) {
+  referencedLocalAssets.add("/studio/" + image + ".webp");
+}
 assert.equal(
   compareHtml.includes('role="region" aria-label="Feature matrix, scrolls horizontally"'),
   true,
@@ -594,7 +601,7 @@ assert.equal(locMatches.length, HTML_PAGES.length, `Expected ${HTML_PAGES.length
 for (const page of HTML_PAGES) {
   assert.ok(sitemap.includes(`<loc>${page.canonical}</loc>`), `sitemap.xml missing URL ${page.canonical}`);
 }
-assert.ok(sitemap.includes("<lastmod>2026-12-12</lastmod>"), "sitemap.xml missing <lastmod>2026-12-12</lastmod>");
+assert.ok(sitemap.includes("<lastmod>2026-12-21</lastmod>"), "sitemap.xml missing <lastmod>2026-12-21</lastmod>");
 assert.equal(sitemap.includes("<lastmod>2026-12-06</lastmod>"), false, "sitemap.xml still contains stale 2026-12-06 lastmod");
 assert.ok(sitemap.includes("<image:image>"), "sitemap.xml missing image:image tags");
 

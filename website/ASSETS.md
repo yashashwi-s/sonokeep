@@ -13,7 +13,11 @@ The record sleeves combine custom typography, textures and color separations wit
 
 Inter and Instrument Serif Italic are self-hosted Latin WOFF2 builds from Fontsource. Their SIL Open Font Licenses are included in `public/fonts`.
 
-## Needle Drop
+## Yours
+
+The 46.5-second silent launch film combines app UI renders, Mac screenshots and iOS simulator captures. The album transfer is a motion graphic. Generate the streams and covers with `sh scripts/film.sh` (FFmpeg and ImageMagick). Run `node scripts/studio.mjs` to crop app captures for the site. Both scripts accept an optional source directory. Keep the English captions and chapter times in sync with the master. The widescreen preview plays when visible, subject to reduced-motion and data preferences. The full player opens the portrait cut on phones.
+
+## Needle Drop (archived links)
 
 The 40-second film uses the 1024px SonoKeep press icon, Mac app captures, and iPhone and iPad simulator captures. Mobile and desktop H.264 versions are served from `public/film` with a still and English sound captions. The original score uses CC0 percussion, piano, brass and strings from [VCSL](https://github.com/sgossner/VCSL) and [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE). The device galleries use WebP copies of the same app captures in `public/screens`. The demo player keeps the selected local file in the browser via an object URL.
 
@@ -21,7 +25,6 @@ The 40-second film uses the 1024px SonoKeep press icon, Mac app captures, and iP
 
 Run `node scripts/previews.mjs` from the website directory after updating screenshots or record artwork. It uses Sharp from the Next.js install to regenerate the small WebP files in `public/previews`. Keep the full-size captures for zoom and press downloads. The homepage loads nearby device previews ahead of selection. The Tags and Classical views use screenshots 03 and 05 from the Mac press kit. The Mac backdrop uses a 1440 × 800 crop of the same ocean photograph as Undertow, with no sleeve lettering.
 
-Run `sh scripts/film.sh` after replacing the launch master. This requires FFmpeg with libx264 and the website dependencies. It produces two silent streams of the full 40-second film and a WebP still. The homepage plays the appropriate stream while the film is visible. Reduced motion and Save-Data default to the still. Opening the player with sound loads the original captioned version on demand. Update the chapter times in `src/components/LaunchFilm.tsx` and the still timestamp in the script if the cut changes.
 
 ## Comparison pages
 

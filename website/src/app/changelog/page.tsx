@@ -21,8 +21,7 @@ export const metadata = buildPageMetadata({
 const jsonLd = buildJsonLdGraph({
   path: "/changelog",
   pageName: "SonoKeep Changelog: Release Notes & Version History",
-  dateModified: "2026-12-14",
-  softwareVersion: "1.1.0",
+  dateModified: "2026-12-21",
   breadcrumbs: [
     { name: "Home", item: `${SITE_URL}/` },
     { name: "Changelog", item: `${SITE_URL}/changelog` },
@@ -43,21 +42,42 @@ export default function ChangelogPage() {
           </nav>
           <h1 id="changelog-h1">SonoKeep Changelog.</h1>
           <p className="lead">
-            Verified version history for SonoKeep on macOS 14.0 Sonoma or later
+            Release history and current source changes for macOS 14.0 Sonoma or later
             (Universal: Apple Silicon &amp; Intel) and iOS/iPadOS 17.0 or later.
             Full source history is available on <a href={GITHUB_URL}>GitHub</a>.
           </p>
           <nav className="jump-rail" aria-label="Release versions">
-            <a href="#v1-1-0">Version 1.1.0</a>
+            <a href="#latest">Latest source</a>
+            <a href="#v1-1-0">1.1.0 source</a>
             <a href="#v1-0-0">Version 1.0.0</a>
           </nav>
         </div>
       </section>
 
+      <section className="section section-surface" id="latest" aria-labelledby="source-heading">
+        <div className="wrap">
+          <article className="prose">
+            <h2 id="source-heading">Latest source build · December 21, 2026</h2>
+            <p>These changes are in <a href={GITHUB_URL + "/tree/2ed828a"}>the source on GitHub</a>. The Mac App Store currently lists 1.0.0. The iPhone and iPad apps are coming soon to the App Store.</p>
+            <h3>A different way to find a record</h3>
+            <p>Browse <Link href="/features#record-rack">Record Rack</Link> by spine or color, flip a sleeve for the credits and trace the same session player across albums. Draw a route on <Link href="/features#sound-map">Sound Map</Link> or let Harmonic Flow reorder the queue by key. Import your Discogs collection, group editions and add notes to a moment in a track.</p>
+            <h3>Listening Room and rehearsal</h3>
+            <p>Choose a cassette, open reels, a jog disc or a vinyl stage. Follow word-level lyrics, set named practice loops, train at increasing speeds and link a timestamp to the score in a PDF booklet. Pair a TV browser as a read-only display.</p>
+            <h3>Compare recordings at the same volume</h3>
+            <p><Link href="/features#edition-compare">Edition Compare</Link> aligns two masters for an instant switch. Inspect differences with Mastering Atlas, Pressing Forensics and the Vault Integrity Ledger. Reference Lab adds stereo phase, waterfall and broadcast loudness meters. Freeze a frame in Hold Bench or adjust Mastering EQ, crossfeed, Night Contour and output trim.</p>
+            <h3>More control on Mac</h3>
+            <p>Try the new search operators, nested Smart Playlists, conditional filing rules and expanded tag writing. Batch conversion, AppleScript track IDs, random album playback, a stop fence, fade-out and a quick preview without import round out the <Link href="/features#workflow">desktop changes</Link>.</p>
+            <h3>iPhone, iPad and the car</h3>
+            <p>Resume a paused queue, retry a failed import or pin OpenSubsonic music offline. Mobile gains collector views, metering, practice tools, swipe actions, widgets, Control Center and broader CarPlay browsing. On iPad, <Link href="/features#studio-link">Studio Link</Link> controls the Mac and displays its meters. Dock a booklet, use Apple Pencil or connect a 4K screen.</p>
+            <h3>Sync beyond the audio files</h3>
+            <p>Travel Vault helps plan storage before a trip. SKS3 adds encrypted sync for notes, physical editions, saved queues, bookmarks, practice loops, hearing dose and listening history alongside SKS2 music transfers.</p>
+          </article>
+        </div>
+      </section>
       <section className="section" id="v1-1-0" aria-labelledby="v11-h2">
         <div className="wrap">
           <article className="prose">
-            <h2 id="v11-h2">Version 1.1.0 (December 2026, includes 1.0.1 fixes)</h2>
+            <h2 id="v11-h2">Version 1.1.0 source (December 2026, includes 1.0.1 fixes)</h2>
             <p>
               SonoKeep 1.1.0 extends your owned music library across Mac,
               iPhone, and iPad with direct local Wi-Fi sync over the open{" "}

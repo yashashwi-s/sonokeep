@@ -11,7 +11,7 @@ const pages = RIVALS.map(({ id, name }) => ({
 }));
 const sitemap = (await readFile("public/sitemap.xml", "utf8")).replace(/  <url>\s*<loc>https:\/\/sonokeep\.com\/compare\/sonokeep-vs-[^<]+<\/loc>[\s\S]*?<\/url>\n/g, "");
 await writeFile("public/sitemap.xml", sitemap.replace("</urlset>", pages.map(page =>
-  `  <url>\n    <loc>${page.url}</loc>\n    <lastmod>2026-12-13</lastmod>\n  </url>\n`
+  `  <url>\n    <loc>${page.url}</loc>\n    <lastmod>2026-12-21</lastmod>\n  </url>\n`
 ).join("") + "</urlset>"));
 const llms = (await readFile("public/llms.txt", "utf8")).replace(/## Individual comparisons\n[\s\S]*?## Author/, "## Author");
 await writeFile("public/llms.txt", llms.replace("## Author", "## Individual comparisons\n\n" +

@@ -6,13 +6,13 @@ import { useThemeDarkMedia } from "@/lib/useThemeDarkMedia";
 const screens = {
   iphone: [
     ["Now Playing", "phoneNow", "Check the format and sample rate as you listen. Set one EQ for your headphones and another for the car."],
-    ["Up Next", "phoneQueue", "Save tonight’s queue and bring it back on the train tomorrow."],
+    ["Up Next", "phoneQueue", "Undo a queue change, save tonight’s lineup or bring it back on the train tomorrow."],
     ["Lyrics", "lyricA", "Follow the words as each line lights up in time with the song."],
     ["Home", "home", "Move Loved to the top, hide a shelf or pin a playlist you keep coming back to."],
     ["Pairing", "pair", "Pair directly with your Mac over local Wi-Fi using the open SKS2 protocol, with zero cloud accounts."],
   ],
   ipad: [
-    ["Lyrics", "padLyrics", "Give the words half the screen and leave the playback controls in view."],
+    ["Lyrics", "padLyrics", "Read the lyrics beside the sleeve. With Studio Link, your iPad can also show the Mac’s meters and control its queue."],
     ["Albums", "padAlbum", "Browse from the sidebar while the player stays in reach at the bottom."],
     ["Songs", "padSongs", "Scan titles, artists and albums side by side. Pick the next song without losing your place."],
     ["Queue", "padQueue", "Open Now Playing to put the cover and the rest of your queue side by side."],
@@ -140,7 +140,7 @@ export function AppPreview({ device, tour = false }: { device: Device; tour?: bo
             <p>Start with a folder of music on your Mac. Play the first album while SonoKeep finds the rest.</p>
           </div>
         ) : <>
-        <p className="platform-name">{name}{device !== "mac" && <span>iOS 17+</span>}</p>
+        <p className="platform-name">{name}{device !== "mac" && <span>{device === "iphone" ? "iOS" : "iPadOS"} 17+ · Preview</span>}</p>
         {device === "iphone" && <h2 id="iphone-title">In your <em>pocket.</em></h2>}
         {device === "ipad" && <h2 id="ipad-title">Room for <em>lyrics.</em></h2>}
         {device === "mac" && <h2 id="mac-title">Your whole <em>collection.</em></h2>}

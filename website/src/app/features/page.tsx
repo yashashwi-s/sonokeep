@@ -8,14 +8,14 @@ import { buildJsonLdGraph, buildPageMetadata, SITE_URL } from "@/lib/seo";
 
 export const metadata = buildPageMetadata({
   title: "SonoKeep Features | Mac, iPhone and iPad",
-  description: "Explore SonoKeep 1.1 for Mac, iPhone, and iPad. Bring over playlists, match streaming exports, write local album notes, edit tags safely, play 12 formats on Mac, and sync over local Wi-Fi with SKS2.",
+  description: "Explore SonoKeep for Mac, iPhone and iPad. Browse Record Rack, draw playlists, compare masterings and control your Mac from an iPad with Studio Link.",
   path: "/features",
 });
 
 const jsonLd = buildJsonLdGraph({
   path: "/features",
   pageName: "SonoKeep Features | Mac, iPhone and iPad",
-  dateModified: "2026-12-13",
+  dateModified: "2026-12-21",
   breadcrumbs: [
     { name: "Home", item: `${SITE_URL}/` },
     { name: "Features", item: `${SITE_URL}/features` },
@@ -31,12 +31,16 @@ export default function FeaturesPage() {
         <div className="wrap">
           <AppPreview device="mac" tour />
           <nav className="tour-links" aria-label="Feature sections">
-            <a href="#feature-index">All Mac features</a>
+            <a href="#feature-index">Feature index</a>
             <a href="#mobile">iPhone &amp; iPad (iOS 17+)</a>
             <a href="#guides">In-depth guides</a>
           </nav>
         </div>
       </section>
+      <div className="wrap build-note">
+        <p>The Mac App Store has version 1.0.0. This tour also covers the latest open-source build, including the upcoming iPhone and iPad apps.</p>
+        <Link href="/changelog#latest">See what’s new ↗</Link>
+      </div>
       <FeatureIndex />
       <section id="mobile" aria-labelledby="mobile-title" className="mobile-tour">
         <div className="wrap">
@@ -46,11 +50,11 @@ export default function FeaturesPage() {
           </div>
           <div>
             <h2 id="mobile-title">Away from <em>your Mac.</em></h2>
-            <p>Native iPhone and iPad apps for iOS 17.0 and iPadOS 17.0 or later, with direct local Wi-Fi sync over the open SKS2 protocol and zero cloud accounts.</p>
+            <p>Choose what fits with Travel Vault, then sync music, playlists and notes over local Wi-Fi. No cloud account needed.</p>
             <Link href="/#iphone">Explore iPhone</Link>
-            <p>Reorder Home shelves, bring back a saved queue, read Local Album Notes, or keep different 10-band EQ settings for headphones and the car.</p>
+            <p>Pin an album for offline listening, set the EQ for your headphones and find it again in CarPlay.</p>
             <Link href="/#ipad">Explore iPad</Link>
-            <p>Browse albums from the sidebar with persistent playback controls below, or open split-screen Now Playing for synced lyrics and queue editing beside the artwork.</p>
+            <p>Keep the score open while you practice, use Studio Link to control the Mac or send Now Playing to a 4K display.</p>
           </div>
         </div>
       </section>

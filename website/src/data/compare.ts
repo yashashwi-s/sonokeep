@@ -62,7 +62,7 @@ export const COMPARE_ROWS = [
     explanation: "Check your Mac’s version under Apple menu > About This Mac. A phone companion may have fewer features than the desktop app.",
     capability: "Supported OS",
     values: {
-      sonokeep: "macOS 14+ (Intel & Apple silicon), iOS 17+, iPadOS 17+.",
+      sonokeep: "macOS 14+ (Intel & Apple silicon). Source previews for iOS 17+ and iPadOS 17+.",
       "apple-music": "Mac, iPhone, iPad, Windows and Android",
       swinsian: "macOS 10.13 or later",
       fidelia: "macOS 14+ with a separate iPhone remote",
@@ -322,7 +322,7 @@ export const COMPARE_ROWS = [
     explanation: "A subscription catalog gives you access to music you haven’t bought. Playing your own files from a network drive is a separate feature.",
     capability: "Streaming (Qobuz / Tidal)",
     values: {
-      sonokeep: "Local files only",
+      sonokeep: "Your own files. Optional OpenSubsonic server in the mobile source build.",
       "apple-music": "Apple Music subscription catalog",
       swinsian: "No",
       fidelia: "Qobuz with a separate account",
@@ -338,7 +338,7 @@ export const COMPARE_ROWS = [
       tonal: "No",
       vespertine: "No (local & SMB/NFS/WebDAV shares)",
       trove: "No (local + Pro SMB/WebDAV/Google Drive/MEGA)",
-      "sonora-hifi": "Local files only",
+      "sonora-hifi": "Your own files. Optional OpenSubsonic server in the mobile source build.",
     },
   },
   {
@@ -374,7 +374,7 @@ export const COMPARE_ROWS = [
     explanation: "A companion app, a cloud library and copying files to an SD card are different ways to listen away from the computer.",
     capability: "Portable / DAP Sync",
     values: {
-      sonokeep: "Direct Wi-Fi Sync (open SKS2 protocol) to iPhone and iPad, plus Portable Sync to DAPs, SD cards, USB drives, and Rockbox iPods.",
+      sonokeep: "Portable Sync for SD cards, USB players and Rockbox iPods. Mobile preview adds SKS2 music transfer and SKS3 notes and history sync.",
       "apple-music": "Apple devices",
       swinsian: "Not documented",
       fidelia: "Fidelia Remote for control over your local network",
@@ -400,7 +400,7 @@ export const COMPARE_ROWS = [
     explanation: "A spectrogram shows frequencies over time. A sharp cutoff can suggest that a file was converted from a lower-quality source, but it cannot prove the recording’s history.",
     capability: "Spectral analysis",
     values: {
-      sonokeep: "Yes (built-in FFT spectrogram)",
+      sonokeep: "FFT spectrogram. Latest source adds Reference Lab and Edition Compare.",
       "apple-music": "No",
       swinsian: "Not documented",
       fidelia: "Not documented",

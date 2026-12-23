@@ -1,6 +1,12 @@
 # SonoKeep
 
-> SonoKeep 1.1 is a free, open-source music player for Mac (macOS 14.0+), iPhone, and iPad (iOS/iPadOS 17.0+) with direct local Wi-Fi sync over the open SKS2 protocol and zero cloud accounts. Watch Needle Drop or play a local file in the browser at https://sonokeep.com/. No file is uploaded.
+> SonoKeep 1.1 is a free, open-source music player for Mac (macOS 14.0+), iPhone, and iPad (iOS/iPadOS 17.0+) with direct local Wi-Fi sync over the open SKS2 protocol and zero cloud accounts. Watch Yours or play a local file in the browser at https://sonokeep.com/. No file is uploaded.
+
+## Availability and newest features
+
+The US Mac App Store lists 1.0.0 as of December 21, 2026. Version 1.1.0 describes the source baseline. iPhone and iPad are available as source builds with App Store distribution coming soon. The latest source adds Record Rack, Sound Map, Session Lines, Listening Room, Rehearsal, Edition Compare, Reference Lab, Mastering EQ, SKS3 sync for companion data, iPad Studio Link and external displays, OpenSubsonic offline pinning and expanded CarPlay.
+- [Source changes](https://sonokeep.com/changelog#latest)
+- [Platform and audio details](https://sonokeep.com/features#feature-index)
 
 ## Overview & Architecture
 
@@ -47,7 +53,7 @@
 - Private local Year in Review & Collection Insights: 100% on-device annual report with PNG card export, plus interactive format, resolution, Dynamic Range, spectral integrity, and storage charts
 - On-device Sonic Radio: local 24-dim acoustic vectors engage at 10,000+ analyzed tracks, with honest Metadata Radio fallback for smaller libraries
 - Portable and Folder Sync: sync to portable players (DAPs), SD cards, USB drives, car drives, and Rockbox iPods with per-device sandbox-native AAC 256/320 or 16/44.1 ALAC transcoding, FAT32-safe filenames, relative `.m3u8` playlists, and `.sonokeep-sync-manifest.json` incremental sync (never deletes unrelated drive files).
-- [Launch film](https://sonokeep.com/film/needle-drop.mp4): Needle Drop, 40 seconds. Actual Mac screenshots and iPhone and iPad simulator captures.
+- [Launch film](https://sonokeep.com/film/yours.mp4): Yours, 46.5 seconds. Mac screenshots, mobile simulator captures and animated UI renders.
 
 ## Privacy & Offline-by-Default Truth
 

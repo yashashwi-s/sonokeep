@@ -23,7 +23,7 @@ export const metadata = buildPageMetadata({
 const jsonLd = buildJsonLdGraph({
   path: "/privacy",
   pageName: "SonoKeep Privacy Policy: Offline by Default on Mac",
-  dateModified: "2026-12-12",
+  dateModified: "2026-12-21",
   breadcrumbs: [
     { name: "Home", item: `${SITE_URL}/` },
     { name: "Privacy", item: `${SITE_URL}/privacy` },
@@ -42,9 +42,9 @@ export default function PrivacyPage() {
             <span aria-hidden="true">/</span>
             <span>Privacy</span>
           </nav>
-          <h1 id="privacy-h1">Your music stays on your Mac.</h1>
+          <h1 id="privacy-h1">Your library stays local.</h1>
           <p className="lead">
-            Effective December 6, 2026. SonoKeep is offline by default, collects
+            Updated December 21, 2026. SonoKeep is offline by default, collects
             no telemetry, ships with zero third-party packages, opens zero idle
             network sockets, and leaves audio files read-only by default.
           </p>
@@ -62,8 +62,7 @@ export default function PrivacyPage() {
               <h3>No telemetry, accounts, or tracking</h3>
               <p>
                 SonoKeep does not collect usage metrics, filenames, device
-                identifiers, IP addresses, or crash dumps. Play history stays
-                strictly local on your Mac unless you explicitly opt into
+                identifiers, IP addresses, or crash dumps. Play history stays on your devices unless you explicitly opt into
                 Last.fm or ListenBrainz scrobbling in Settings. The Mac App
                 Store build compiles with zero third-party SwiftPM packages,
                 zero analytics SDKs, and zero external binaries (no FFmpeg,{" "}
@@ -77,7 +76,7 @@ export default function PrivacyPage() {
                 Your catalog metadata, FTS5 search index, playlists, ratings,
                 play counts, waveform caches, and{" "}
                 <span className="mono">.sktagbak</span> rollback snapshots live
-                strictly inside your Mac&apos;s local app container.
+                inside your Mac&apos;s local app container. Enabling sync copies selected library data to paired devices.
               </p>
             </article>
 
@@ -96,11 +95,7 @@ export default function PrivacyPage() {
                 SonoKeep opens zero idle network sockets and never phones home
                 in the background. Sonic Radio, Collection Insights, Year in
                 Review, spectrogram analysis, the New Music Inbox, and Portable
-                Sync all compute 100% locally on your Mac. Network calls happen
-                only when you manually trigger metadata, artwork, lyrics, or
-                opt-in AccurateRip lookups, open the output picker for
-                local-network renderer discovery, or opt into Last.fm or
-                ListenBrainz scrobbling in Settings.
+                Sync all compute locally on your Mac. Network activity depends on the services, local displays and sync options you enable.
               </p>
             </article>
           </div>
@@ -123,6 +118,14 @@ export default function PrivacyPage() {
           </div>
 
           <div className="three-grid">
+            <article className="three-item">
+              <h3>Paired devices and displays</h3>
+              <p>Direct Wi-Fi Sync sends music and library changes to paired devices. In the latest source build, SKS3 can also transfer notes, bookmarks, loops, queues, hearing dose and listening history. Studio Link allows a paired iPad to control playback on Mac. A browser paired as a living-room display can see what is playing. Only share its QR code with people you trust.</p>
+            </article>
+            <article className="three-item">
+              <h3>OpenSubsonic</h3>
+              <p>If you connect a server, that server receives requests for the music you browse, stream or cache. Its operator controls server logs. Pinned music stays available offline until you remove it.</p>
+            </article>
             <article className="three-item">
               <h3>Last.fm and ListenBrainz</h3>
               <p>

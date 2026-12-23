@@ -158,3 +158,11 @@
   .tour-links a::after { display: none; }
   .tour-links { font-size: clamp(.69rem, 3.15vw, .92rem); }
 }
+
+.build-note { display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;padding-block:30px;border-bottom:1px solid var(--border);line-height:1.55 }
+.build-note p {max-width:70ch;color:var(--ink-muted)}
+.build-note a {color:var(--accent);font-weight:550}
+.feature-shot {display:block;max-width:100%;width:100%;height:auto;border-radius:6px;margin-bottom:20px}
+@media(min-width:801px) and (max-height:860px) { .index-tools {position:static} }
+
+.spec-notes p + .feature-shot {margin-top:20px}

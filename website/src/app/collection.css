@@ -1,0 +1,36 @@
+.stages {background:#eee8db;color:#161411}
+.stages .wrap,.collection-tour .wrap {display:grid;grid-template-columns:38% minmax(0,1fr);gap:7%;align-items:center;padding-block:clamp(54px,6vw,95px)}
+.stages h2,.collection-tour h2 {font-size:clamp(3rem,5.55vw,5.7rem);font-weight:535;line-height:1;letter-spacing:-.066em}
+.stages em,.collection-tour em {font:italic 1.13em/.99 var(--font-display);letter-spacing:-.026em;color:#b23b17}
+.stage-copy p,.collection-tour p {margin-top:20px;line-height:1.58;font-size:clamp(1rem,1.3vw,1.22rem);text-wrap:pretty}
+.stage-copy [role=group] {display:flex;gap:0 18px;flex-wrap:wrap;margin-top:10px;border-bottom:1px solid #18151135}
+.stage-copy button {cursor:pointer;font-weight:560;padding-block:13px;font-size:.93rem;letter-spacing:-.028em;border-bottom:2px solid transparent}
+.stage-copy button:is(:hover,[aria-pressed=true]) {color:#a93413;border-color:currentColor}
+.stage-copy p[aria-live] {min-height:4.75em;color:#473f35}
+.stage-copy a,.collection-tour a {display:inline-block;margin-top:21px;font-weight:580;text-underline-offset:5px}
+.stage-copy a:hover,.collection-tour a:hover {text-decoration:underline}
+.stage-art {aspect-ratio:1.48;display:grid;grid-template:100% / 100%;place-items:center}
+.stage-art img {grid-area:1/1;width:100%;min-height:0;object-fit:contain;align-self:center;height:auto;aspect-ratio:auto;border-radius:3%;filter:drop-shadow(0 18px 20px #27160336)}
+.stage-art img[aria-hidden=true] {visibility:hidden}
+.stage-art img[src*="disc"] {width:67%;height:auto;aspect-ratio:1;border-radius:5%}
+.stage-art img[src*="vinyl"] {clip-path:inset(0 round 10px)}
+.collection-tour {background:#142332;color:#fff9ed}
+.collection-tour .wrap {grid-template-columns:minmax(0,1.32fr) minmax(0,1fr)}
+.collection-tour em {color:#ff8058}
+.collection-tour p {color:#e1e6e8}
+.collection-tour img {width:100%;border-radius:8px;transform:rotate(-3deg);box-shadow:0 22px 44px #0004}
+.collection-tour a {margin-right:23px}
+.collection-tour .source-note {font-size:.92rem;color:#c0cbd5}
+@media(max-width:850px) {
+ .stages .wrap,.collection-tour .wrap {grid-template-columns:100%;gap:32px}
+ .stage-art {grid-row:1}
+ .stage-copy h2 br,.collection-tour h2 br {display:none}
+ .stage-copy [role=group] {gap:0 12px}
+ .stage-copy button {font-size:clamp(.77rem,3.45vw,.94rem)}
+ .stage-copy p[aria-live] {min-height:3.2em}
+}
+@media(prefers-reduced-motion:no-preference) {
+ .stage-art img[aria-hidden=false] {animation:stage-enter .25s ease-out}
+ @keyframes stage-enter {from {opacity:.25;transform:translateY(7px) scale(.98)}}
+}
+.cinema:has(video.portrait) .chapters {flex-wrap:nowrap;justify-content:start;gap:16px}

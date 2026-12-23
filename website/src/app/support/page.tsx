@@ -25,7 +25,7 @@ export const metadata = buildPageMetadata({
 const jsonLd = buildJsonLdGraph({
   path: "/support",
   pageName: "SonoKeep Support: Troubleshooting, Shortcuts & Bug Reports",
-  dateModified: "2026-12-12",
+  dateModified: "2026-12-21",
   breadcrumbs: [
     { name: "Home", item: `${SITE_URL}/` },
     { name: "Support", item: `${SITE_URL}/support` },
@@ -60,8 +60,10 @@ export default function SupportPage() {
             <p>Open the <Link href="/#listen">web player</Link>, choose Play your own file and pick one track. Try an MP3 if your browser can’t decode it. Use either track arrow to return to the samples.</p>
           </div>
           <div className="split-col">
-            <h2>iPhone, iPad, and SKS2 Wi-Fi Sync</h2>
+            <h2>iPhone, iPad and direct Wi-Fi sync</h2>
             <p>The <Link href="/#iphone">iPhone</Link> and <Link href="/#ipad">iPad</Link> apps run on iOS 17.0 / iPadOS 17.0 or later and pair directly with Mac over local Wi-Fi using the open <code>SKS2</code> protocol (with up to 512 GB custom limits). Portable Sync on Mac also handles SD cards, USB drives, and DAPs.</p>
+            <p>For the source builds, allow Local Network access on both devices and put them on the same Wi-Fi network. Open Devices on Mac, choose Pair iPhone or iPad and enter the pairing code. A guest network may block communication between devices.</p>
+            <p>If audio arrives without bookmarks or notes, check that both builds support <Link href="/features#direct-sync">SKS3</Link>. Use <Link href="/features#studio-link">Studio Link</Link> for iPad control of the Mac. The TV browser display is read-only.</p>
           </div>
         </div>
       </section>
