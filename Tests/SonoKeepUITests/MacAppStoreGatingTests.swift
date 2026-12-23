@@ -84,4 +84,18 @@ final class MacAppStoreGatingTests: XCTestCase {
         XCTAssertTrue(report.contains("FFmpeg Configured:"))
         #endif
     }
+
+    /// macOS ends an app that opens the Music library without this text, and the text is what people read before they allow it.
+    func testMusicLibraryPermissionTextIsPackagedInEveryLanguage() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let script = try String(contentsOf: root.appendingPathComponent("scripts/package-app.sh"), encoding: .utf8)
+        let data = try Data(contentsOf: root.appendingPathComponent("Packaging/InfoPlist.xcstrings"))
+        let catalog = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let strings = try XCTUnwrap(catalog["strings"] as? [String: [String: Any]])
+        for key in ["NSAppleMusicUsageDescription", "NSLocalNetworkUsageDescription"] {
+            XCTAssertTrue(script.contains("<key>\(key)</key>"), "\(key) is missing from Info.plist")
+            let languages = try XCTUnwrap(strings[key]?["localizations"] as? [String: Any])
+            XCTAssertEqual(Set(languages.keys), ["de", "en", "es", "fr", "ja", "ko", "zh-Hans"])
+        }
+    }
 }

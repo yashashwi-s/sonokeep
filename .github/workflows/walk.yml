@@ -52,7 +52,9 @@ jobs:
           - { device: "iPhone 17", steps: explore, os: macos-26 }
           - { device: "iPhone 17", steps: languages, os: macos-26 }
           - { device: "iPad Air 11-inch (M3)", steps: ipad-studio, os: macos-26 }
-    name: ${{ matrix.steps }} on ${{ matrix.os }}
+          # The oldest system and the smallest screen the app supports.
+          - { device: "Small iPhone on iOS 17", steps: iphone, os: macos-15, name: small }
+    name: ${{ matrix.name || matrix.steps }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -65,10 +67,14 @@ jobs:
           python3 -m pip install --quiet --break-system-packages imageio-ffmpeg
           iOS/Walk/make-music.py "$(python3 -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" walk-music
           xcrun simctl list devices available
+      - if: matrix.name == 'small'
+        run: |
+          xcodebuild -downloadPlatform iOS -buildVersion 17.5 | tail -2
+          xcrun simctl create "${{ matrix.device }}" "iPhone SE (3rd generation)" com.apple.CoreSimulator.SimRuntime.iOS-17-5
       - run: iOS/Walk/walk.sh "${{ matrix.device }}" walk-app/SonoKeep.app iOS/Walk/steps/${{ matrix.steps }}.txt walk-out walk-music
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: walk-${{ matrix.steps }}-${{ matrix.os }}
+          name: walk-${{ matrix.name || matrix.steps }}-${{ matrix.os }}
           path: walk-out
           retention-days: 3

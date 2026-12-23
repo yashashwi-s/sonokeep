@@ -45,7 +45,7 @@ fi
 
 export SONOKEEP_MAC_APP_STORE=1
 export APP_VERSION="${APP_VERSION:-1.1.0}"
-export BUILD_NUMBER="${BUILD_NUMBER:-7}"
+export BUILD_NUMBER="${BUILD_NUMBER:-8}"
 
 echo "==> Step 1: Building Mac App Store release bundle (${APP_VERSION} (${BUILD_NUMBER}))..."
 "$ROOT_DIR/scripts/package-app.sh" release
@@ -87,7 +87,13 @@ for nested_bundle in "$APP_BUNDLE"/Contents/Resources/*.bundle; do
     [ -d "$nested_bundle" ] || continue
     nested_plist="$nested_bundle/Contents/Info.plist"
     if [ -f "$nested_plist" ]; then
-        /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier audio.sonokeep.mac.resources" "$nested_plist" 2>/dev/null || true
+        # Every bundle needs an identifier of its own, or App Store Connect refuses the upload.
+        nested_id="audio.sonokeep.mac.resources"
+        nested_name="$(basename "$nested_bundle" .bundle)"
+        if [ "$nested_name" != "SonoKeep_SonoKeepApp" ]; then
+            nested_id="$nested_id.$(printf '%s' "${nested_name#SonoKeep_SonoKeep}" | tr 'A-Z_' 'a-z-')"
+        fi
+        /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $nested_id" "$nested_plist"
     fi
     codesign --force --timestamp --sign "$APP_SIGN_IDENTITY" "$nested_bundle"
 done

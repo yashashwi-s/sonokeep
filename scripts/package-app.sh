@@ -33,7 +33,7 @@ esac
 
 APP_NAME="SonoKeep"
 APP_VERSION="${APP_VERSION:-1.1.0}"
-BUILD_NUMBER="${BUILD_NUMBER:-7}"
+BUILD_NUMBER="${BUILD_NUMBER:-8}"
 SONOKEEP_MAC_APP_STORE="${SONOKEEP_MAC_APP_STORE:-0}"
 export SONOKEEP_MAC_APP_STORE
 APP_BUNDLE="$ROOT_DIR/dist/${APP_NAME}.app"
@@ -131,6 +131,8 @@ cp "$ROOT_DIR/Sources/SonoKeepApp/Resources/${APP_NAME}.sdef" "$RESOURCES_DIR/${
 if [ -f "$ROOT_DIR/Sources/SonoKeepApp/Resources/Localizable.xcstrings" ] && command -v xcrun >/dev/null 2>&1; then
     echo "==> Compiling Localizable.xcstrings String Catalog into Contents/Resources..."
     xcrun xcstringstool compile "$ROOT_DIR/Sources/SonoKeepApp/Resources/Localizable.xcstrings" --output-directory "$RESOURCES_DIR"
+    # The words macOS shows in its own permission questions.
+    xcrun xcstringstool compile "$ROOT_DIR/Packaging/InfoPlist.xcstrings" --output-directory "$RESOURCES_DIR"
 fi
 if [ -f "$ROOT_DIR/Sources/SonoKeepApp/Resources/PrivacyInfo.xcprivacy" ]; then
     cp "$ROOT_DIR/Sources/SonoKeepApp/Resources/PrivacyInfo.xcprivacy" "$RESOURCES_DIR/PrivacyInfo.xcprivacy"
@@ -674,6 +676,8 @@ cat > "$CONTENTS_DIR/Info.plist" <<PLIST
     <true/>
     <key>OSAScriptingDefinition</key>
     <string>SonoKeep.sdef</string>
+    <key>NSAppleMusicUsageDescription</key>
+    <string>SonoKeep reads your Music library to import your songs, playlists, ratings and play counts. This happens only on your Mac.</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>SonoKeep uses your local network only when you explicitly discover AirPlay, UPnP/DLNA, or Cast speakers, pair and sync with SonoKeep on iPhone or iPad, or enable SonoKeep Remote Control.</string>
     <key>NSBonjourServices</key>
