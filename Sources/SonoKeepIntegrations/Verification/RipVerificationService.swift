@@ -399,6 +399,12 @@ public final class RipVerificationService: Sendable {
 
     // MARK: - AccurateRip v1 & v2 CRC Calculation
 
+    /// FLAC and Apple Lossless report 0 bits and keep the depth of the source in the format flags.
+    private static func has16Bits(_ format: AudioStreamBasicDescription) -> Bool {
+        if format.mFormatID == kAudioFormatLinearPCM { return format.mBitsPerChannel == 16 }
+        return format.mFormatFlags == kAppleLosslessFormatFlag_16BitSourceData || format.mFormatFlags == 0
+    }
+
     /// Decodes a lossless audio file (FLAC/ALAC/WAV/AIFF) via native Apple `ExtAudioFile` into
     /// interleaved 16-bit 44.1kHz stereo PCM and computes both AccurateRip v1 and v2 CRCs.
     public func computeTrackChecksum(
@@ -445,7 +451,7 @@ public final class RipVerificationService: Sendable {
 
         let isRedBook = Int(clamped: fileASBD.mSampleRate.rounded()) == Int(Self.redBookSampleRate)
             && Int(fileASBD.mChannelsPerFrame) == Self.redBookChannels
-            && (fileASBD.mBitsPerChannel == 0 || fileASBD.mBitsPerChannel == 16)
+            && Self.has16Bits(fileASBD)
 
         // Configure client format as interleaved signed 16-bit little-endian stereo PCM
         var clientASBD = AudioStreamBasicDescription(

@@ -254,7 +254,7 @@ public enum FormatConverter {
         let outBits: Int
         if detectedBitDepth >= 32 {
             outBits = 32
-        } else if detectedBitDepth >= 24 {
+        } else if detectedBitDepth > 16 {
             outBits = 24
         } else {
             outBits = 16
@@ -382,9 +382,11 @@ public enum FormatConverter {
             throw SonoKeepError.audioEngineError("CoreAudio failed to set output client PCM format (\(outClientStatus))")
         }
 
-        // Configure AAC encoder quality & target bitrate on underlying AudioConverter
+        let isExactCopy = outRate == srcRate
+            && [kAudioFormatLinearPCM, kAudioFormatAppleLossless, kAudioFormatFLAC].contains(inASBD.mFormatID)
+        ConversionQuality.useBest(for: inFile, dither: clientASBD.mBitsPerChannel == 16 && !isExactCopy)
         if preset.targetFormat == .aac {
-            configureAACEncoder(outFile: outFile, bitrateKbps: preset.bitrateKbps ?? 256)
+            ConversionQuality.setAACBitrate(preset.bitrateKbps ?? 256, for: outFile)
         }
 
         // Optional start seek (in source file frames)
@@ -511,7 +513,7 @@ public enum FormatConverter {
         let outBits: Int
         if detectedBitDepth >= 32 {
             outBits = 32
-        } else if detectedBitDepth >= 24 {
+        } else if detectedBitDepth > 16 {
             outBits = 24
         } else {
             outBits = 16
@@ -626,8 +628,10 @@ public enum FormatConverter {
             throw SonoKeepError.audioEngineError("CoreAudio failed to set output client PCM format (\(outClientStatus))")
         }
 
+        let isExactCopy = outRate == srcRate && reader.audioFormat.isLossless
+        ConversionQuality.useBest(for: outFile, dither: preset.targetFormat != .aac && outBits == 16 && !isExactCopy)
         if preset.targetFormat == .aac {
-            configureAACEncoder(outFile: outFile, bitrateKbps: preset.bitrateKbps ?? 256)
+            ConversionQuality.setAACBitrate(preset.bitrateKbps ?? 256, for: outFile)
         }
 
         if let start = trimStartSeconds, start > 0 {
@@ -749,62 +753,6 @@ public enum FormatConverter {
             mChannelsPerFrame: UInt32(channels),
             mBitsPerChannel: bits,
             mReserved: 0
-        )
-    }
-
-    private static func configureAACEncoder(outFile: ExtAudioFileRef, bitrateKbps: Int) {
-        var converterRef: AudioConverterRef?
-        var size = UInt32(MemoryLayout<AudioConverterRef?>.size)
-        guard ExtAudioFileGetProperty(outFile, kExtAudioFileProperty_AudioConverter, &size, &converterRef) == noErr,
-              let converter = converterRef else {
-            return
-        }
-
-        var quality = kAudioConverterQuality_Max
-        _ = AudioConverterSetProperty(
-            converter,
-            kAudioConverterCodecQuality,
-            UInt32(MemoryLayout<UInt32>.size),
-            &quality
-        )
-
-        let desiredBps = UInt32(max(64, min(512, bitrateKbps)) * 1000)
-        var chosenBps = desiredBps
-
-        // Clamp desired bitrate into the converter's supported bitrate ranges so encoding never fails
-        var rangeSize: UInt32 = 0
-        var writable: DarwinBoolean = false
-        if AudioConverterGetPropertyInfo(converter, kAudioConverterApplicableEncodeBitRates, &rangeSize, &writable) == noErr,
-           rangeSize >= UInt32(MemoryLayout<AudioValueRange>.size) {
-            let count = Int(rangeSize) / MemoryLayout<AudioValueRange>.size
-            var ranges = [AudioValueRange](repeating: AudioValueRange(), count: count)
-            if AudioConverterGetProperty(converter, kAudioConverterApplicableEncodeBitRates, &rangeSize, &ranges) == noErr {
-                var bestDist = Double.greatestFiniteMagnitude
-                for r in ranges {
-                    let clamped = min(r.mMaximum, max(r.mMinimum, Double(desiredBps)))
-                    let dist = abs(clamped - Double(desiredBps))
-                    if dist < bestDist {
-                        bestDist = dist
-                        chosenBps = UInt32(clamped: clamped.rounded())
-                    }
-                }
-            }
-        }
-
-        _ = AudioConverterSetProperty(
-            converter,
-            kAudioConverterEncodeBitRate,
-            UInt32(MemoryLayout<UInt32>.size),
-            &chosenBps
-        )
-
-        // Resync ExtAudioFile converter configuration (Apple QA1479)
-        var nullConfigPtr: UnsafeRawPointer? = nil
-        _ = ExtAudioFileSetProperty(
-            outFile,
-            kExtAudioFileProperty_ConverterConfig,
-            UInt32(MemoryLayout<UnsafeRawPointer?>.size),
-            &nullConfigPtr
         )
     }
 

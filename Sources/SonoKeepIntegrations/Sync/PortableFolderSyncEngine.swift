@@ -433,13 +433,15 @@ public final class PortableFolderSyncEngine: Sendable {
             return .rockboxIPod
         }
         let lower = url.lastPathComponent.lowercased()
+        // Whole words only: "SSD" is not an SD card and "Oscar" is not a car.
+        let words = Set(lower.split { !$0.isLetter }.map(String.init))
         if lower.contains("rockbox") || lower.contains("ipod") {
             return .rockboxIPod
         }
-        if lower.contains("sd") || lower.contains("card") || lower.contains("microsd") {
+        if !words.isDisjoint(with: ["sd", "card", "sdcard", "microsd", "sdhc", "sdxc"]) {
             return .sdCard
         }
-        if lower.contains("car") || lower.contains("auto") || lower.contains("tesla") {
+        if !words.isDisjoint(with: ["car", "auto", "tesla"]) {
             return .carDrive
         }
         if lower.contains("walkman") || lower.contains("nw-a") || lower.contains("nw-wm") || lower.contains("nw-zx") {
@@ -538,7 +540,9 @@ public final class PortableFolderSyncEngine: Sendable {
         var removedCount = 0
         for case let itemURL as URL in enumerator {
             let name = itemURL.lastPathComponent
-            guard Self.staleTempPrefixes.contains(where: { name.hasPrefix($0) }) else {
+            // macOS keeps a "._" twin of each file on FAT32 and exFAT.
+            let ownName = name.hasPrefix("._") ? String(name.dropFirst(2)) : name
+            guard Self.staleTempPrefixes.contains(where: { ownName.hasPrefix($0) }) else {
                 continue
             }
             let vals = try? itemURL.resourceValues(forKeys: Set(keys))
@@ -746,8 +750,17 @@ public final class PortableFolderSyncEngine: Sendable {
         // Edits kept in the library only do not change the original file, so they need a mark of their own.
         let edits = track.userEditedFields.isEmpty
             ? "" : "_edits_\(Int(clamped: (track.tagsUpdatedAt?.timeIntervalSince1970 ?? 0).rounded()))"
-        guard let section = cueSection(of: track) else { return rule.ruleKey + edits }
-        return "\(effectiveRule(for: track, rule: rule).ruleKey)_cue_\(section.start)-\(section.end ?? 0)\(edits)"
+        let effective = effectiveRule(for: track, rule: rule)
+        // Files converted before 1.1 had a lower bitrate than chosen and a coarse change of sample rate.
+        let revision: String
+        switch effective {
+        case .transcodeLosslessToAAC, .transcodeHiResToALAC16_44:
+            revision = shouldTranscode(track: track, rule: rule).transcode ? "_r2" : ""
+        case .keepOriginal, .transcodeIncompatibleToALAC:
+            revision = ""
+        }
+        guard let section = cueSection(of: track) else { return rule.ruleKey + revision + edits }
+        return "\(effective.ruleKey)\(revision)_cue_\(section.start)-\(section.end ?? 0)\(edits)"
     }
 
     public static func shouldTranscode(track: Track, rule: PortableTranscodeRule) -> (transcode: Bool, targetExtension: String) {
@@ -841,7 +854,14 @@ public final class PortableFolderSyncEngine: Sendable {
         destinationURL: URL
     ) -> PortableSyncPlan {
         let fm = FileManager.default
-        let existingManifest = readManifest(at: destinationURL)
+        var existingManifest = readManifest(at: destinationURL)
+        let normalized: (String) -> String = { $0.precomposedStringWithCanonicalMapping.lowercased() }
+        // Songs added to the library again have new IDs. Their files on the device are recognized by path.
+        let wantedKeys = Set(tracks.map(\.id.uuidString))
+        var unclaimedByPath: [String: String] = [:]
+        for (key, record) in existingManifest?.entries ?? [:] where !wantedKeys.contains(key) {
+            unclaimedByPath[normalized(record.relativePath)] = key
+        }
 
         var items: [PortableSyncItem] = []
         var usedLowerPaths = Set<String>()
@@ -868,6 +888,15 @@ public final class PortableFolderSyncEngine: Sendable {
             // P2: Recognize an already-disambiguated " (N)" managed path from a prior sync so it is skipped instead of re-copied every run.
             var effectivePlanPath = plannedRelPath
             var matchedExistingPath = false
+            if existingManifest?.entries[key] == nil,
+               let oldKey = unclaimedByPath[normalized(plannedRelPath)],
+               var record = existingManifest?.entries[oldKey],
+               record.sourceFileSize == srcSize, abs(record.sourceModifiedEpoch - srcMtime) < 1.5 {
+                record.trackID = track.id
+                existingManifest?.entries[oldKey] = nil
+                existingManifest?.entries[key] = record
+                unclaimedByPath[normalized(plannedRelPath)] = nil
+            }
             if let prev = existingManifest?.entries[key],
                prev.sourceFileSize == srcSize,
                abs(prev.sourceModifiedEpoch - srcMtime) < 1.5,
@@ -923,6 +952,10 @@ public final class PortableFolderSyncEngine: Sendable {
                     estBytes = max(0, srcSize)
                 }
                 bytesToWrite += estBytes
+                if let previous = existingManifest?.entries[key],
+                   fm.fileExists(atPath: destinationURL.appendingPathComponent(previous.relativePath).path) {
+                    bytesToFree += max(0, previous.syncedByteSize)
+                }
                 items.append(PortableSyncItem(
                     trackID: track.id,
                     track: track,
@@ -992,6 +1025,7 @@ public final class PortableFolderSyncEngine: Sendable {
         let worker = Task.detached(priority: .utility) {
             let fm = FileManager.default
             try fm.createDirectory(at: destinationURL, withIntermediateDirectories: true)
+            let companions = CompanionFileCleaner(destination: destinationURL)
 
             // M1: Clean up any leftover `.sksync.tmp.*` temp files from a prior interrupted sync
             // before copying new files (never touches unrelated user files).
@@ -1065,6 +1099,9 @@ public final class PortableFolderSyncEngine: Sendable {
                     coverPaths: Array(managedCoverPaths).sorted()
                 )
                 try? self.writeManifest(updatedManifest, to: destinationURL)
+                for name in [PortableSyncManifest.filename, PortableSyncManifest.journalFilename] {
+                    companions.removeCompanion(of: destinationURL.appendingPathComponent(name))
+                }
             }
 
             let totalSteps = max(1, plan.items.count + plan.playlists.count)
@@ -1084,6 +1121,7 @@ public final class PortableFolderSyncEngine: Sendable {
                 switch item.action {
                 case .skipUnchanged:
                     skipped += 1
+                    companions.removeCompanion(of: destinationURL.appendingPathComponent(item.relativePath))
                     if let id = item.trackID {
                         updatedTrackPaths[id] = item.relativePath
                     }
@@ -1101,6 +1139,7 @@ public final class PortableFolderSyncEngine: Sendable {
                         let targetURL = destinationURL.appendingPathComponent(item.relativePath)
                         if fm.fileExists(atPath: targetURL.path) {
                             try? fm.removeItem(at: targetURL)
+                            companions.removeCompanion(of: targetURL)
                             removed += 1
                             pruneEmptyAncestorsAndOrphanCover(startingAt: targetURL.deletingLastPathComponent())
                         }
@@ -1170,10 +1209,14 @@ public final class PortableFolderSyncEngine: Sendable {
 
                     let parentDir = destURL.deletingLastPathComponent()
                     do {
-                        try fm.createDirectory(at: parentDir, withIntermediateDirectories: true)
+                        try companions.createFolder(parentDir)
 
                         let tmpURL = parentDir.appendingPathComponent(".sksync.tmp.\(UUID().uuidString).\(destURL.pathExtension)")
-                        defer { try? fm.removeItem(at: tmpURL) }
+                        defer {
+                            try? fm.removeItem(at: tmpURL)
+                            companions.removeCompanion(of: tmpURL)
+                            companions.removeCompanion(of: destURL)
+                        }
 
                         if item.action == .transcode {
                             // P1 #3: Never copy raw non-M4A source bytes into a .m4a target on transcode failure.
@@ -1240,6 +1283,7 @@ public final class PortableFolderSyncEngine: Sendable {
                                 let oldURL = destinationURL.appendingPathComponent(oldRel)
                                 if fm.fileExists(atPath: oldURL.path) {
                                     try? fm.removeItem(at: oldURL)
+                                    companions.removeCompanion(of: oldURL)
                                     removed += 1
                                     pruneEmptyAncestorsAndOrphanCover(startingAt: oldURL.deletingLastPathComponent())
                                 }
@@ -1251,12 +1295,16 @@ public final class PortableFolderSyncEngine: Sendable {
 
                         // Optionally write album cover.jpg once per album folder (Rockbox / DAP standard)
                         var newlyWrittenCoverRel: String?
+                        let coverChanged = manifestEntries[track.id.uuidString].map { $0.artworkHash != track.artworkHash } ?? false
                         if profile.artworkPolicy.writeFolderCoverJPG {
                             let folderKey = parentDir.path
                             if !writtenAlbumFolders.contains(folderKey) {
                                 writtenAlbumFolders.insert(folderKey)
                                 let coverDest = parentDir.appendingPathComponent("cover.jpg")
-                                if !fm.fileExists(atPath: coverDest.path) {
+                                let isOwnCover = relativePathFromRoot(for: coverDest).map {
+                                    managedCoverLowerPaths.contains($0.precomposedStringWithCanonicalMapping.lowercased())
+                                } ?? false
+                                if !fm.fileExists(atPath: coverDest.path) || (coverChanged && isOwnCover) {
                                     if Self.writeFolderCoverIfAvailable(
                                         sourceTrackURL: sourceURL,
                                         to: coverDest,
@@ -1266,6 +1314,7 @@ public final class PortableFolderSyncEngine: Sendable {
                                         managedCoverLowerPaths.insert(coverRel.precomposedStringWithCanonicalMapping.lowercased())
                                         newlyWrittenCoverRel = coverRel
                                     }
+                                    companions.removeCompanion(of: coverDest)
                                 }
                             }
                         }
@@ -1274,11 +1323,11 @@ public final class PortableFolderSyncEngine: Sendable {
                         knownManagedLowerPaths.insert(effectiveRelPath.precomposedStringWithCanonicalMapping.lowercased())
                         updatedTrackPaths[track.id] = effectiveRelPath
 
-                        // M1: Record every committed track immediately in the append-only recovery journal
-                        // AND checkpoint the full manifest every 5 tracks so a hard crash after any N files
-                        // never loses progress or duplicates already-synced files as " (2)" on resume.
+                        // Every finished track goes into the journal at once, so a crash or a pulled cable loses nothing.
+                        // The full list is only rewritten when the journal has grown: for a large library it is
+                        // several megabytes, and writing it after every few songs is slow and wears the card out.
                         filesSinceManifestCheckpoint += 1
-                        if filesSinceManifestCheckpoint >= 5 {
+                        if filesSinceManifestCheckpoint >= max(100, manifestEntries.count / 4) {
                             filesSinceManifestCheckpoint = 0
                             let checkpointManifest = PortableSyncManifest(
                                 profileID: profile.id,
@@ -1336,13 +1385,12 @@ public final class PortableFolderSyncEngine: Sendable {
                 let playlistRootURL = playlistDirTrimmed.isEmpty
                     ? destinationURL
                     : destinationURL.appendingPathComponent(playlistDirTrimmed, isDirectory: true)
-                try? fm.createDirectory(at: playlistRootURL, withIntermediateDirectories: true)
+                if !plan.playlists.isEmpty { try? companions.createFolder(playlistRootURL) }
 
                 let tracksByID = Dictionary(plan.items.compactMap { item -> (UUID, Track)? in
                     guard let id = item.trackID, let track = item.track else { return nil }
                     return (id, track)
                 }, uniquingKeysWith: { first, _ in first })
-                let prefixToRoot = playlistDirTrimmed.isEmpty ? "" : "../"
                 let previousPlaylists = Set(plan.existingManifest?.playlistPaths ?? [])
                 let previousPlaylistsLower = Set(previousPlaylists.map { $0.precomposedStringWithCanonicalMapping.lowercased() })
                 var claimedThisRunLower = Set<String>()
@@ -1389,9 +1437,11 @@ public final class PortableFolderSyncEngine: Sendable {
                         guard let trackRel = updatedTrackPaths[tid] else { continue }
                         if let track = tracksByID[tid] {
                             let secs = Int(clamped: track.effectiveDurationSeconds.rounded())
-                            lines.append("#EXTINF:\(secs),\(track.artistDisplay) - \(track.displayTitle)")
+                            let label = "\(track.artistDisplay) - \(track.displayTitle)"
+                                .components(separatedBy: .newlines).joined(separator: " ")
+                            lines.append("#EXTINF:\(secs),\(label)")
                         }
-                        lines.append("\(prefixToRoot)\(trackRel)")
+                        lines.append(Self.path(to: trackRel, fromFolder: playlistDirTrimmed))
                     }
                     let content = lines.joined(separator: "\n") + "\n"
                     let tmpPL = playlistRootURL.appendingPathComponent(".skpl.tmp.\(UUID().uuidString)")
@@ -1402,10 +1452,12 @@ public final class PortableFolderSyncEngine: Sendable {
                         } else {
                             try fm.moveItem(at: tmpPL, to: plURL)
                         }
+                        companions.removeCompanion(of: plURL)
                         newlyWrittenPlaylists.append(relPLPath)
                         progress?(currentStep, totalSteps, String(localized: "Playlist: \(pl.name)"))
                     } catch {
                         try? fm.removeItem(at: tmpPL)
+                        companions.removeCompanion(of: tmpPL)
                         failedPlaylistLowerPaths.insert(relPLPath.precomposedStringWithCanonicalMapping.lowercased())
                         warnings.append(String(localized: "Failed to write playlist \(pl.name): \(error.localizedDescription)"))
                         failedCount += 1
@@ -1430,6 +1482,7 @@ public final class PortableFolderSyncEngine: Sendable {
                     let staleURL = destinationURL.appendingPathComponent(stalePL)
                     if fm.fileExists(atPath: staleURL.path) {
                         try? fm.removeItem(at: staleURL)
+                        companions.removeCompanion(of: staleURL)
                     }
                 }
                 writtenPlaylistPaths = keptPlaylists
@@ -1456,6 +1509,14 @@ public final class PortableFolderSyncEngine: Sendable {
         } onCancel: {
             worker.cancel()
         }
+    }
+
+    /// The way from a playlist's folder to a song, both given from the top of the drive.
+    static func path(to song: String, fromFolder folder: String) -> String {
+        let folders = folder.split(separator: "/")
+        let steps = song.split(separator: "/")
+        let shared = zip(folders, steps.dropLast()).prefix { $0 == $1 }.count
+        return (Array(repeating: "..", count: folders.count - shared) + steps.dropFirst(shared).map(String.init)).joined(separator: "/")
     }
 
     // MARK: - Sandbox-Native CoreAudio & In-Process Codec Transcoding (AAC / ALAC + MP4 Tags & Artwork)
@@ -1569,20 +1630,10 @@ public final class PortableFolderSyncEngine: Sendable {
             }
             defer { ExtAudioFileDispose(outRef) }
 
-            if case .transcodeLosslessToAAC(let kbps) = rule {
-                var converter: AudioConverterRef?
-                var convSize = UInt32(MemoryLayout<AudioConverterRef?>.size)
-                if ExtAudioFileGetProperty(outRef, kExtAudioFileProperty_AudioConverter, &convSize, &converter) == noErr,
-                   let conv = converter {
-                    var bitrate = UInt32(max(96, min(320, kbps)) * 1000)
-                    _ = AudioConverterSetProperty(
-                        conv,
-                        kAudioConverterEncodeBitRate,
-                        UInt32(MemoryLayout<UInt32>.size),
-                        &bitrate
-                    )
-                }
-            }
+            // Samples that are only copied stay exactly the same. Everything else rounded to 16 bits gets dither.
+            let writes16Bit = outDesc.mFormatID == kAudioFormatAppleLossless && !use24BitALAC
+            let isExactCopy = targetSampleRate == sourceSampleRate && sourceBitDepth <= 16
+                && track.format.isLossless && !isSurround
 
             let clientSize = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
 
@@ -1604,6 +1655,9 @@ public final class PortableFolderSyncEngine: Sendable {
                         NSLocalizedDescriptionKey: String(localized: "Cannot set Float32 output client format (\(String(status)))")
                     ])
                 }
+
+                ConversionQuality.useBest(for: outRef, dither: writes16Bit && !isExactCopy)
+                if case .transcodeLosslessToAAC(let kbps) = rule { ConversionQuality.setAACBitrate(kbps, for: outRef) }
 
                 let framesPerChunk = 4096
                 var pcmBuffer = [Float](repeating: 0, count: framesPerChunk * fileChannels)
@@ -1683,6 +1737,11 @@ public final class PortableFolderSyncEngine: Sendable {
                         NSLocalizedDescriptionKey: String(localized: "Cannot set output client PCM format (\(String(status)))")
                     ])
                 }
+
+                let readsRounded = clientDesc.mBitsPerChannel == 16
+                ConversionQuality.useBest(for: inRef, dither: readsRounded && !isExactCopy)
+                if !readsRounded { ConversionQuality.useBest(for: outRef, dither: writes16Bit) }
+                if case .transcodeLosslessToAAC(let kbps) = rule { ConversionQuality.setAACBitrate(kbps, for: outRef) }
 
                 if cueStartFrame > 0 {
                     status = ExtAudioFileSeek(inRef, cueStartFrame)

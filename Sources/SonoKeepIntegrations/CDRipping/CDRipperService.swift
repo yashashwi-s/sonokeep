@@ -279,7 +279,6 @@ public actor CDRipperService {
     public static let cddaSampleRate: Double = 44_100.0
     public static let cddaChannels: UInt32 = 2
     public static let cddaFramesPerSector: Int = 588
-    public static let accurateRipEdgeSkipFrames: Int = 5 * 588 // 2,940 stereo frames (5 sectors)
     public static let standardLeadInSectors: Int = 150
 
     private let httpClient: any HTTPClientProtocol
@@ -405,29 +404,10 @@ public actor CDRipperService {
         isFirstTrack: Bool,
         isLastTrack: Bool
     ) -> AccurateRipChecksums {
-        let frameCount = pcmSamples.count / 2
-        let startFrame = isFirstTrack ? accurateRipEdgeSkipFrames : 0
-        let endFrame = isLastTrack ? max(startFrame, frameCount - accurateRipEdgeSkipFrames) : frameCount
-
-        var v1: UInt32 = 0
-        var v2: UInt32 = 0
-
-        if startFrame < endFrame {
-            for frameIndex in startFrame..<endFrame {
-                let left = UInt32(UInt16(bitPattern: pcmSamples[frameIndex * 2]))
-                let right = UInt32(UInt16(bitPattern: pcmSamples[frameIndex * 2 + 1]))
-                let sample32 = left | (right << 16)
-                let mult = UInt64(frameIndex + 1)
-                let product = UInt64(sample32) &* mult
-
-                v1 = v1 &+ UInt32(truncatingIfNeeded: product)
-                let low32 = UInt32(truncatingIfNeeded: product & 0xFFFF_FFFF)
-                let high32 = UInt32(truncatingIfNeeded: product >> 32)
-                v2 = v2 &+ low32 &+ high32
-            }
-        }
-
-        return AccurateRipChecksums(v1CRC: v1, v2CRC: v2)
+        let crcs = RipVerificationService.computeAccurateRipCRCs(
+            interleavedStereoInt16: pcmSamples, isFirstTrack: isFirstTrack, isLastTrack: isLastTrack
+        )
+        return AccurateRipChecksums(v1CRC: crcs.crcV1, v2CRC: crcs.crcV2)
     }
 
     /// Computes AccurateRip v1 and v2 checksums directly from raw little-endian 16-bit stereo PCM bytes.
@@ -436,35 +416,11 @@ public actor CDRipperService {
         isFirstTrack: Bool,
         isLastTrack: Bool
     ) -> AccurateRipChecksums {
-        let frameCount = pcmLittleEndianData.count / 4
-        let startFrame = isFirstTrack ? accurateRipEdgeSkipFrames : 0
-        let endFrame = isLastTrack ? max(startFrame, frameCount - accurateRipEdgeSkipFrames) : frameCount
-
-        var v1: UInt32 = 0
-        var v2: UInt32 = 0
-
-        pcmLittleEndianData.withUnsafeBytes { rawBuf in
-            guard let ptr = rawBuf.baseAddress?.assumingMemoryBound(to: UInt8.self), startFrame < endFrame else {
-                return
-            }
-            for frameIndex in startFrame..<endFrame {
-                let offset = frameIndex * 4
-                let b0 = UInt32(ptr[offset])
-                let b1 = UInt32(ptr[offset + 1]) << 8
-                let b2 = UInt32(ptr[offset + 2]) << 16
-                let b3 = UInt32(ptr[offset + 3]) << 24
-                let sample32 = b0 | b1 | b2 | b3
-                let mult = UInt64(frameIndex + 1)
-                let product = UInt64(sample32) &* mult
-
-                v1 = v1 &+ UInt32(truncatingIfNeeded: product)
-                let low32 = UInt32(truncatingIfNeeded: product & 0xFFFF_FFFF)
-                let high32 = UInt32(truncatingIfNeeded: product >> 32)
-                v2 = v2 &+ low32 &+ high32
-            }
-        }
-
-        return AccurateRipChecksums(v1CRC: v1, v2CRC: v2)
+        var samples = [Int16](repeating: 0, count: pcmLittleEndianData.count / 2)
+        _ = samples.withUnsafeMutableBytes { pcmLittleEndianData.copyBytes(to: $0) }
+        return computeAccurateRipChecksums(
+            pcmSamples: samples.map(Int16.init(littleEndian:)), isFirstTrack: isFirstTrack, isLastTrack: isLastTrack
+        )
     }
 
     /// Reads 44.1kHz 16-bit stereo PCM frames from a local audio file (e.g., Audio CD `.aiff`) via `ExtAudioFile`

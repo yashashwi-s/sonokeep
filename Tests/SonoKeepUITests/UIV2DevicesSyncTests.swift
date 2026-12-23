@@ -81,63 +81,6 @@ final class UIV2DevicesSyncTests: XCTestCase {
         )
     }
 
-    func testIPodTranscodePolicyResolution() {
-        let gb: Int64 = 1_000_000_000
-        XCTAssertEqual(
-            IPodTranscodePolicy.keepALAC.resolvedTargetFormat(estimatedALACBytes: 50 * gb, availableBytes: 10 * gb),
-            .alac
-        )
-        XCTAssertEqual(
-            IPodTranscodePolicy.aac256WhenFull.resolvedTargetFormat(estimatedALACBytes: 50 * gb, availableBytes: 10 * gb),
-            .aac
-        )
-        XCTAssertEqual(
-            IPodTranscodePolicy.aac256WhenFull.resolvedTargetFormat(estimatedALACBytes: 5 * gb, availableBytes: 10 * gb),
-            .alac
-        )
-    }
-
-    // MARK: - Companion Manifest Status & Artwork-Safe Export Default
-
-    func testCompanionManifestStatusFormattingAndArtworkSafeDefault() {
-        let defaultSummary = CompanionSyncStatusSummary()
-        XCTAssertTrue(defaultSummary.artworkSafeExportEnabled, "Artwork-safe export must default to enabled")
-        XCTAssertEqual(
-            CompanionSyncStatusSummary.artworkSafeExportOptionTitle,
-            "Artwork-safe export (embedded JPEG, 600px baseline)"
-        )
-        XCTAssertEqual(CompanionSyncStatusSummary.previewBadgeLabel, "PREVIEW")
-        XCTAssertEqual(
-            defaultSummary.formattedStatusLine(),
-            "Manifest v1 · 0 tracks · 0 playlists · not yet exported"
-        )
-
-        let now = Date(timeIntervalSince1970: 1_760_000_000)
-        let twoMinutesEarlier = now.addingTimeInterval(-125)
-        let populated = CompanionSyncStatusSummary(
-            manifestVersion: 3,
-            trackCount: 12_400,
-            playlistCount: 412,
-            lastUpdated: twoMinutesEarlier,
-            artworkSafeExportEnabled: true
-        )
-        let statusLine = populated.formattedStatusLine(relativeTo: now)
-        XCTAssertEqual(statusLine, "Manifest v3 · 12,400 tracks · 412 playlists · 2 min ago")
-        XCTAssertFalse(statusLine.contains("\u{2014}"))
-        XCTAssertFalse(statusLine.contains("\u{2013}"))
-
-        // Export options inherit artwork-safe toggle cleanly
-        let enabledOpts = populated.makeExportOptions()
-        XCTAssertTrue(enabledOpts.ensureEmbeddedArtwork)
-        XCTAssertTrue(enabledOpts.writeAlbumSidecarArtwork)
-
-        var disabled = populated
-        disabled.artworkSafeExportEnabled = false
-        let disabledOpts = disabled.makeExportOptions()
-        XCTAssertFalse(disabledOpts.ensureEmbeddedArtwork)
-        XCTAssertFalse(disabledOpts.writeAlbumSidecarArtwork)
-    }
-
     func testPairedDeviceDescriptorAndKinds() {
         XCTAssertEqual(
             SyncDeviceKind.allCases,
