@@ -14,49 +14,80 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  macos-15-x86_64-test:
-    name: macOS 15 Intel (x86_64) Test Matrix
-    runs-on: macos-15-intel
+  # Texts and the website change often and can't break the apps. Without anything else to check, the Macs stay free.
+  changes:
+    name: What Changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      code: ${{ steps.compare.outputs.code }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Compare with the last commit that passed
+        id: compare
+        # The previous push is not enough: a newer push may have cancelled its checks half way.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            range="origin/$GITHUB_BASE_REF...HEAD"
+          else
+            range="$(gh run list --workflow CI --branch "$GITHUB_REF_NAME" --status success --limit 1 --json headSha --jq '.[0].headSha // "none"')..HEAD"
+          fi
+          echo "Comparing $range"
+          code=true
+          if files="$(git diff --name-only --no-renames "$range")" && [ -n "$files" ]; then
+            if ! grep -vE '^(docs|website|press-kit|\.github/ISSUE_TEMPLATE)/|^(\.github/)?[^/]+\.md$|^(LICENSE|NOTICE|\.vercelignore)$' <<< "$files"; then
+              code=false
+            fi
+          fi
+          echo "Code to check: $code"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+  mac-tests:
+    name: ${{ matrix.name }}
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS 15 Intel (x86_64) Test Matrix
+            runner: macos-15-intel
+            # macos-15-intel GitHub runners lack a Metal GPU, so NSWindow / SwiftUI ImageRenderer triggers MTLLoader SIGABRT;
+            # the skipped Metal-backed UI tests (InteractionSpeedTests puts the whole window on screen) execute in full on the macos-15 Apple Silicon runner.
+            skip: --skip testCrossWindowRevealNotificationScoping --skip testR3RatingLoveGroupByAndRevealCurrentTrackNotification --skip testYearInReviewGatingAndExportPNGDimensions --skip testWave1NativeToolbarAllowsCustomizationAndOverflowsWhenNarrow --skip InteractionSpeedTests --skip testWaveLRetinaRenders --skip testWaveMRetinaRenders --skip WorkspaceRenderTests
+          - name: macOS 15 Apple Silicon Tests
+            runner: macos-15
+            skip: ""
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 75
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      # Keeps the log in order, so the last line before a crash is the last thing that happened.
+      NSUnbufferedIO: "YES"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Install ffmpeg for full codec test matrix
+      - name: Install ffmpeg for full codec test matrix (Intel)
+        if: runner.arch == 'X64'
         # Homebrew has no ready-made ffmpeg for Intel any more and takes over an hour to build it.
         run: |
           python3 -m pip install --quiet --break-system-packages imageio-ffmpeg
           sudo ln -sf "$(python3 -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" /usr/local/bin/ffmpeg
           ffmpeg -version | head -1
 
-      - name: Print toolchain info
-        run: |
-          uname -m
-          sw_vers
-          xcodebuild -version
-          swift --version
-
-      - name: Run Swift unit and integration tests on Intel (x86_64)
-        # macos-15-intel GitHub runners lack a Metal GPU, so NSWindow / SwiftUI ImageRenderer triggers MTLLoader SIGABRT;
-        # the skipped Metal-backed UI tests (InteractionSpeedTests puts the whole window on screen) execute in full on the macos-15 Apple Silicon runner.
-        run: swift test --skip Scale200kBenchmarkTests --skip Scale500kTests --skip testCrossWindowRevealNotificationScoping --skip testR3RatingLoveGroupByAndRevealCurrentTrackNotification --skip testYearInReviewGatingAndExportPNGDimensions --skip testWave1NativeToolbarAllowsCustomizationAndOverflowsWhenNarrow --skip InteractionSpeedTests --skip testWaveLRetinaRenders --skip testWaveMRetinaRenders --skip WorkspaceRenderTests
-
-      - name: Run Mac App Store gating tests on Intel (x86_64)
-        run: SONOKEEP_MAC_APP_STORE=1 swift test --filter "MacAppStoreGatingTests|ReviewPromptManagerTests|NativeSandboxCodecsTests"
-
-  macos-build-and-test:
-    name: macOS 15 Apple Silicon Tests
-    runs-on: macos-15
-    timeout-minutes: 60
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Install ffmpeg for full codec test matrix
+      - name: Install ffmpeg for full codec test matrix (Apple silicon)
+        if: runner.arch == 'ARM64'
         run: brew install ffmpeg
 
       - name: Print toolchain info
@@ -66,15 +97,58 @@ jobs:
           xcodebuild -version
           swift --version
 
+      # The build folder of the last run saves most of the compiling. A new week or a new runner image starts from nothing.
+      - name: Prepare the kept build folder
+        id: kept
+        run: |
+          scripts/set-file-times-by-content.py
+          echo "name=swift-$RUNNER_ARCH-$ImageVersion-$(date +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the kept build folder
+        id: restored
+        uses: actions/cache/restore@v6
+        with:
+          path: .build
+          key: ${{ steps.kept.outputs.name }}-${{ github.sha }}
+          restore-keys: ${{ steps.kept.outputs.name }}-
+
+      - name: Build the tests, for the website version and the App Store version
+        env:
+          RESTORED: ${{ steps.restored.outputs.cache-matched-key }}
+        run: |
+          build() {
+            swift build --build-tests &&
+              SONOKEEP_MAC_APP_STORE=1 swift build --build-tests --scratch-path .build/app-store
+          }
+          if ! build; then
+            if [ -z "$RESTORED" ]; then exit 1; fi
+            echo "The build with the kept folder failed. Building everything from nothing decides."
+            rm -rf .build
+            build
+          fi
+
+      - name: Keep the build folder for the next run
+        if: github.event_name == 'push' && steps.restored.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .build
+          key: ${{ steps.kept.outputs.name }}-${{ github.sha }}
+
       - name: Run Swift unit and integration tests
-        run: swift test --skip Scale200kBenchmarkTests --skip Scale500kTests
+        run: swift test --skip-build --skip Scale200kBenchmarkTests --skip Scale500kTests ${{ matrix.skip }}
 
       - name: Run Mac App Store gating tests
-        run: SONOKEEP_MAC_APP_STORE=1 swift test --filter "MacAppStoreGatingTests|ReviewPromptManagerTests|NativeSandboxCodecsTests"
+        run: SONOKEEP_MAC_APP_STORE=1 swift test --skip-build --scratch-path .build/app-store --filter "MacAppStoreGatingTests|ReviewPromptManagerTests|NativeSandboxCodecsTests"
+
+      - name: Print crash reports
+        if: failure()
+        run: scripts/print-crash-reports.py xctest swiftpm-xctest-helper
 
   # Building the full app takes about 40 minutes, so it runs beside the tests instead of after them.
   macos-bundle:
     name: macOS 15 Universal App Build & Launch
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: macos-15
     timeout-minutes: 75
     env:
@@ -105,6 +179,7 @@ jobs:
           if ! kill -0 "$pid" 2>/dev/null; then
             echo "The app quit or crashed within 25 seconds on $(sw_vers -productVersion):"
             tail -40 launch.log
+            scripts/print-crash-reports.py SonoKeep
             exit 1
           fi
           kill "$pid"
@@ -137,15 +212,20 @@ jobs:
         run: node verify.mjs
 
   ios-build-and-bench:
-    name: iPhone & iPad Tests, Sync Bench & Section 6 Gate
+    name: iPhone & iPad Tests & Section 6 Gate
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: macos-26
     timeout-minutes: 90
+    env:
+      # xcodebuild hands this to the tests in the simulator as CI.
+      TEST_RUNNER_CI: "true"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Install xcodegen and ffmpeg for full mobile codec and benchmark suite
-        run: brew install xcodegen ffmpeg
+      - name: Install xcodegen
+        run: brew install xcodegen
 
       - name: Print toolchain and available iOS Simulator runtimes
         run: |
@@ -212,8 +292,13 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-      - name: Run Sync, Fault-Injection, Throughput & Section 6 Performance Budget Gate (>10% slip fails CI)
+      # The Sync, fault-injection and throughput tests run in both Mac jobs, with the same limits.
+      - name: Run Section 6 Performance Budget Gate
         if: ${{ !cancelled() && steps.iosbuild.outcome == 'success' }}
         env:
           DERIVED_DATA: .build/ios-derived
-        run: ./scripts/ci-ios-bench.sh
+        run: ./scripts/ci-ios-bench.sh --skip-macos
+
+      - name: Print crash reports
+        if: failure()
+        run: scripts/print-crash-reports.py SonoKeep xctest

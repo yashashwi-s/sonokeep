@@ -18,7 +18,10 @@ jobs:
   build-macos-dmg:
     name: Build Universal macOS DMG & Checksums
     runs-on: macos-15
-    timeout-minutes: 30
+    # The universal build alone takes 35 minutes.
+    timeout-minutes: 75
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
