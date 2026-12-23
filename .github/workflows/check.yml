@@ -1,0 +1,87 @@
+name: Check
+on:
+  push:
+    branches: ["check/**"]
+permissions:
+  contents: read
+concurrency:
+  group: mobile-ui
+  cancel-in-progress: true
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { job: pictures, kind: iphone, film: "iPhone 17 Pro" }
+          - { job: pictures, kind: ipad, film: "iPad Pro 13-inch" }
+          - { job: pictures, kind: small }
+    name: ${{ matrix.job }} ${{ matrix.kind }}
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+      - run: HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen ffmpeg flac > /dev/null 2>&1; xcodegen --version
+      - name: Build the tests
+        if: matrix.job == 'tests'
+        run: |
+          xcodegen generate --spec iOS/project.yml
+          set -o pipefail
+          xcodebuild -project iOS/SonoKeepMobile.xcodeproj -scheme SonoKeepMobile -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/dd ARCHS=arm64 CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= build-for-testing > build.log 2>&1 || { grep -E "error:|warning: unre" build.log | sort -u | head -40; tail -5 build.log; exit 1; }
+          grep -E "iOS/Sources/.*warning:" build.log | sort -u | head -20 || true
+      - name: Run the tests
+        if: matrix.job == 'tests'
+        run: |
+          id=$(xcrun simctl list devices available | grep -F "${{ matrix.test }}" | grep -vE "Pro|Max|17e" | tail -1 | grep -oE '[0-9A-F-]{36}'); echo "$id"
+          set -o pipefail
+          xcodebuild -project iOS/SonoKeepMobile.xcodeproj -scheme SonoKeepMobile -destination "id=$id" -derivedDataPath .build/dd ARCHS=arm64 CODE_SIGN_IDENTITY=- -parallel-testing-enabled NO -only-testing:SonoKeepMobileTests -skip-testing:SonoKeepMobileTests/PerformanceBudgetTests test-without-building > test.log 2>&1; r=$?
+          grep -E "error:|Test Case.*failed|Executed .* tests|TEST EXECUTE|Apparently deadlocked" test.log | sort -u | head -60; exit $r
+      - name: Build the picture copy
+        if: matrix.job == 'pictures'
+        run: |
+          git apply film/film.patch && xcodegen generate --spec iOS/project.yml
+          (python3 -m venv venv && venv/bin/pip -q install pillow && mkdir -p w && cd w && ../venv/bin/python ../film/mklib.py) > lib.log 2>&1 &
+          xcodebuild -project iOS/SonoKeepMobile.xcodeproj -scheme SonoKeepMobile -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/dd ARCHS=arm64 CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= build > build2.log 2>&1 || { grep -E "error:" build2.log | sort -u | head -40; tail -5 build2.log; exit 1; }
+          wait; cat lib.log; du -sh w/lib
+      - name: Take the pictures on small phones
+        if: matrix.kind == 'small'
+        run: |
+          rt=$(xcrun simctl list runtimes available | grep -oE 'com.apple.CoreSimulator.SimRuntime.iOS-[0-9-]+' | sort -V | tail -1); echo "$rt"
+          app=$(find .build/dd/Build/Products -maxdepth 2 -name "SonoKeep*.app" | grep -v Tests | head -1); bid=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$app/Info.plist")
+          L=vinyl,cassette,reel,jog,editorial,print,blur,oled,daylight,jewel,turntable,console,lyrics,lyrics-light,lyrics-light-later,long-editorial,long-print,long-vinyl,long-cassette,long-jog,long-oled,long-blur,meters-editorial,meters-daylight,queue,eq,home,album,discover,atlas,insights
+          one() { # name, device type, passes
+            id=$(xcrun simctl create "film-$1" "com.apple.CoreSimulator.SimDeviceType.$2" "$rt") || return 1
+            xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b > /dev/null; xcrun simctl install "$id" "$app" && xcrun simctl launch "$id" "$bid"; sleep 15
+            BURST=0 TAG=$1- ONLY=$L python3 film/drive.py "$id" iphone "$PWD/w/lib" "$PWD/out" || bad=1
+          }
+          one se iPhone-SE-3rd-generation; xcrun simctl shutdown "$id"
+          one mini iPhone-13-mini
+          xcrun simctl terminate "$id" "$bid" || true
+          plutil -replace UISupportedInterfaceOrientations -json '["UIInterfaceOrientationLandscapeRight"]' "$app/Info.plist"
+          codesign -f -s - --preserve-metadata=entitlements,identifier "$app"; xcrun simctl install "$id" "$app" && xcrun simctl launch "$id" "$bid"; sleep 12
+          NOIMPORT=1 BURST=0 TAG=wide- ONLY=vinyl,cassette,jog,editorial,print,oled,turntable,lyrics,lyrics-light,long-editorial,home python3 film/drive.py "$id" iphone "$PWD/w/lib" "$PWD/out" || bad=1
+          cd out && for f in *.png; do sips -s format jpeg -s formatOptions 85 "$f" --out "${f%.png}.jpg" > /dev/null && rm "$f"; done; ls | wc -l; exit ${bad:-0}
+      - name: Take the pictures
+        if: matrix.job == 'pictures' && matrix.kind != 'small'
+        run: |
+          id=$(xcrun simctl list devices available | grep -F "${{ matrix.film }}" | grep -v "Max" | tail -1 | grep -oE '[0-9A-F-]{36}'); echo "$id"
+          xcrun simctl shutdown all; xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b > /dev/null
+          app=$(find .build/dd/Build/Products -maxdepth 2 -name "SonoKeep*.app" | grep -v Tests | head -1); echo "$app"; bid=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$app/Info.plist"); echo "$bid"
+          xcrun simctl install "$id" "$app" && xcrun simctl launch "$id" "$bid"; sleep 15
+          BURST=0 python3 film/drive.py "$id" ${{ matrix.kind }} "$PWD/w/lib" "$PWD/out" || bad=1
+          xcrun simctl io "$id" screenshot out/_screen.png
+          xcrun simctl terminate "$id" "$bid" || true; xcrun simctl launch "$id" "$bid" -AppleLanguages "(de)" -AppleLocale de_DE; sleep 10
+          NOIMPORT=1 BURST=0 TAG=de- ONLY=vinyl,cassette,print,console,queue,eq,signal,home,album,insights,discover,shelf,atlas,night,earmatch,link,sync,settings,workspace,pad-library python3 film/drive.py "$id" ${{ matrix.kind }} "$PWD/w/lib" "$PWD/out" || bad=1
+          xcrun simctl terminate "$id" "$bid" || true; xcrun simctl ui "$id" content_size accessibility-large; xcrun simctl launch "$id" "$bid"; sleep 10
+          NOIMPORT=1 BURST=0 TAG=big- ONLY=vinyl,cassette,editorial,print,console,queue,eq,home,album,songs,artists,insights,discover,shelf,atlas,night,link,workspace python3 film/drive.py "$id" ${{ matrix.kind }} "$PWD/w/lib" "$PWD/out" || bad=1
+          if [ "${{ matrix.kind }}" = ipad ]; then
+            xcrun simctl terminate "$id" "$bid" || true; xcrun simctl ui "$id" content_size large
+            plutil -replace "UISupportedInterfaceOrientations~ipad" -json '["UIInterfaceOrientationLandscapeRight"]' "$app/Info.plist"; plutil -replace UIRequiresFullScreen -bool YES "$app/Info.plist"
+            codesign -f -s - --preserve-metadata=entitlements,identifier "$app"; xcrun simctl install "$id" "$app" && xcrun simctl launch "$id" "$bid"; sleep 12
+            NOIMPORT=1 BURST=0 ORIENT=landscape TAG=wide- ONLY=vinyl,cassette,reel,jog,editorial,print,console,blur,queue,lyrics-light,home,home-dark,album,discover,night,pad-library,pad-player python3 film/drive.py "$id" ipad "$PWD/w/lib" "$PWD/out" || bad=1
+            xcrun simctl io "$id" screenshot out/_wide.png
+          fi
+          cd out && for f in *.png; do sips -s format jpeg -s formatOptions 85 "$f" --out "${f%.png}.jpg" > /dev/null && rm "$f"; done; ls | wc -l; du -sh .; exit ${bad:-0}
+      - if: always() && matrix.job == 'pictures'
+        uses: actions/upload-artifact@v4
+        with: { name: "ui-${{ matrix.kind }}", path: out, retention-days: 2 }

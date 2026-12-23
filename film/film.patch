@@ -1,0 +1,491 @@
+diff --git a/Sources/SonoKeepAudio/Engine/AudioDecoder.swift b/Sources/SonoKeepAudio/Engine/AudioDecoder.swift
+index ab88054..165213b 100644
+--- a/Sources/SonoKeepAudio/Engine/AudioDecoder.swift
++++ b/Sources/SonoKeepAudio/Engine/AudioDecoder.swift
+@@ -145,7 +145,7 @@ public final class ExtAudioFileDecoder: PCMStreamDecoder, @unchecked Sendable {
+                 &clientASBD
+             )
+             guard setStatus == noErr else {
+-                throw SonoKeepError.audioEngineError("Unable to configure PCM audio format for \(url.lastPathComponent).")
++                throw SonoKeepError.audioEngineError("Unable to configure PCM audio format for \(url.lastPathComponent). [\(setStatus) \(sampleRate) \(channels) \(fileASBD)]")
+             }
+ 
+             let startFrame = max(0, Int64(clamped: ((startSeconds ?? 0.0) * sampleRate).rounded()))
+diff --git a/Sources/SonoKeepAudio/Engine/AudioTelemetryDistributor.swift b/Sources/SonoKeepAudio/Engine/AudioTelemetryDistributor.swift
+index 60e8ec9..b80cd9d 100644
+--- a/Sources/SonoKeepAudio/Engine/AudioTelemetryDistributor.swift
++++ b/Sources/SonoKeepAudio/Engine/AudioTelemetryDistributor.swift
+@@ -1,4 +1,5 @@
+ import Foundation
++import SonoKeepCore
+ 
+ /// One per engine, accessed through telemetryTap.distributor. Subscribe only while visible
+ /// and playing. Observers receive the same frame on the main queue. Slow UI coalesces to
+@@ -32,7 +33,7 @@ public final class AudioTelemetryDistributor: @unchecked Sendable {
+                 tap.beginDistribution()
+                 let source = DispatchSource.makeTimerSource(queue: queue)
+                 source.schedule(deadline: .now(), repeating: .nanoseconds(1_000_000_000 / 30), leeway: .milliseconds(2))
+-                source.setEventHandler { [weak self] in self?.consume() }
++                source.setEventHandler { [weak self] in if filmStepSeconds == nil { self?.consume() } }
+                 timer = source
+                 source.resume()
+             }
+@@ -57,6 +58,8 @@ public final class AudioTelemetryDistributor: @unchecked Sendable {
+         }
+     }
+ 
++    @MainActor public func filmTick() { consume(); deliver() }
++
+     private func consume() {
+         lock.withLock {
+             guard timer != nil else { return }
+diff --git a/Sources/SonoKeepAudio/iOS/MobileAudioEngine.swift b/Sources/SonoKeepAudio/iOS/MobileAudioEngine.swift
+index 11218ab..61ce80f 100644
+--- a/Sources/SonoKeepAudio/iOS/MobileAudioEngine.swift
++++ b/Sources/SonoKeepAudio/iOS/MobileAudioEngine.swift
+@@ -3364,6 +3364,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
+         let engine = AVAudioEngine()
+         engine.attach(node)
+         engine.connect(node, to: engine.mainMixerNode, format: stereoFormat)
++        engine.mainMixerNode.outputVolume = 0
+         engine.prepare()
+ 
+         self.audioEngine = engine
+@@ -3412,6 +3413,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
+         let engine = AVAudioEngine()
+         engine.attach(node)
+         engine.connect(node, to: engine.mainMixerNode, format: stereoFormat)
++        engine.mainMixerNode.outputVolume = 0
+         engine.prepare()
+ 
+         self.audioEngine = engine
+diff --git a/Sources/SonoKeepCore/FilmStep.swift b/Sources/SonoKeepCore/FilmStep.swift
+new file mode 100644
+index 0000000..985083d
+--- /dev/null
++++ b/Sources/SonoKeepCore/FilmStep.swift
+@@ -0,0 +1,3 @@
++import Foundation
++/// Film copy only: when set, every moving part shows exactly this second.
++public nonisolated(unsafe) var filmStepSeconds: Double? = nil
+diff --git a/iOS/Sources/App/FilmControl.swift b/iOS/Sources/App/FilmControl.swift
+new file mode 100644
+index 0000000..8068531
+--- /dev/null
++++ b/iOS/Sources/App/FilmControl.swift
+@@ -0,0 +1,192 @@
++import SwiftUI
++import SonoKeepCore
++import SonoKeepMetadata
++import SonoKeepAudio
++import AVFoundation
++import AudioToolbox
++
++/// Film copy only: reads Documents/film.json and puts the app into the state it names. Never part of the real app.
++@MainActor final class FilmControl: ObservableObject {
++    static let shared = FilmControl()
++    @Published var serial = 0
++    var sheet: String?
++    var panel: String?
++    var now: Bool?
++    var go: String?
++    var album: String?
++    private var last: Data?
++    private var timer: Timer?
++    private var density: Double = 0
++    weak var container: MobileAppContainer?
++    static var root: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0] }
++
++    func start(_ c: MobileAppContainer) {
++        guard timer == nil else { return }
++        container = c
++        UIApplication.shared.isIdleTimerDisabled = true
++        timer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { _ in Task { @MainActor in FilmControl.shared.poll() } }
++    }
++    private func reply(_ s: String) { try? s.data(using: .utf8)?.write(to: Self.root.appendingPathComponent("film.out")) }
++    private func poll() {
++        guard let d = try? Data(contentsOf: Self.root.appendingPathComponent("film.json")), d != last else { return }
++        guard let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return }
++        last = d
++        Task { await apply(o) }
++    }
++    private func merge(_ a: [String: Any], _ b: [String: Any]) -> [String: Any] {
++        a.merging(b) { x, y in
++            if let x = x as? [String: Any], let y = y as? [String: Any], y["preset"] == nil, y["ink"] == nil { return self.merge(x, y) }
++            return y
++        }
++    }
++    private func apply(_ o: [String: Any]) async {
++        guard let c = container, let lib = c.libraryStore else { reply("no library"); return }
++        let p = c.playbackController
++        var note = "done"
++        if let o = o["orient"] as? String { for s in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) { s.requestGeometryUpdate(.iOS(interfaceOrientations: o == "landscape" ? .landscapeRight : .portrait)) { e in print(e) } }; try? await Task.sleep(for: .seconds(2)) }
++        if let f = o["probe"] as? String { note = probe(URL(fileURLWithPath: f)) }
++        if let paths = o["import"] as? [String] { await c.importManager?.importFileURLs(paths.map { URL(fileURLWithPath: $0) }, linkFolderIfPossible: false) }
++        if let s = o["settings"] as? [String: Any] {
++            let key = "mobile.studio.preferences.v1"
++            let fresh = (o["fresh"] as? Bool) == true
++            var cur = MobileStudioSettings()
++            if !fresh, let d = UserDefaults.standard.data(forKey: key), let v = try? JSONDecoder().decode(MobileStudioSettings.self, from: d) { cur = v }
++            do {
++                let base = try JSONSerialization.jsonObject(with: JSONEncoder().encode(cur)) as? [String: Any] ?? [:]
++                let v = try JSONDecoder().decode(MobileStudioSettings.self, from: JSONSerialization.data(withJSONObject: merge(base, s)))
++                UserDefaults.standard.set(try JSONEncoder().encode(v), forKey: key)
++            } catch { note = "settings: \(error)" }
++        }
++        let all: [Track] = lib.tracks
++        if let title = o["play"] as? String {
++            if let t = all.first(where: { $0.title == title }) {
++                let list = all.filter { $0.album == t.album }.sorted { (a: Track, b: Track) -> Bool in
++                    let x = (a.discNumber ?? 1) * 1000 + (a.trackNumber ?? 0), y = (b.discNumber ?? 1) * 1000 + (b.trackNumber ?? 0)
++                    return x < y
++                }
++                await p.play(tracks: list, startingAt: list.firstIndex { $0.id == t.id } ?? 0)
++            } else { note = "no song \(title)" }
++        }
++        if let s = o["seek"] as? Double { p.seek(to: s) }
++        if let r = o["resume"] as? Bool { if r { p.resumePlayback() } else { p.pausePlayback() } }
++        sheet = o["sheet"] as? String; panel = o["panel"] as? String; now = o["now"] as? Bool; go = o["go"] as? String; album = o["album"] as? String
++        if (o["animate"] as? Bool) == false {
++            UIView.setAnimationsEnabled(false)
++            serial += 1
++            try? await Task.sleep(for: .seconds(0.4))
++            UIView.setAnimationsEnabled(true)
++        } else { serial += 1 }
++        if let scheme = o["scheme"] as? String { for w in windows { w.overrideUserInterfaceStyle = scheme == "dark" ? .dark : scheme == "light" ? .light : .unspecified } }
++        if let r = o["rate"] as? Double { p.playbackRate = r }
++        if let k = o["density"] as? Double { density = k; for w in windows { w.traitOverrides.displayScale = k } }
++        if let y = o["scroll"] as? Double { scrollMain(to: y, animated: (o["animate"] as? Bool) ?? true) }
++        if let w = o["wait"] as? Double { try? await Task.sleep(for: .seconds(w)) }
++        if let t = o["hold"] as? Double { filmStepSeconds = t; p.filmPretend(t); try? await Task.sleep(for: .seconds(0.4)) } else if o["free"] != nil { filmStepSeconds = nil }
++        if let s = o["step"] as? [String: Any], let name = o["shoot"] as? String { await step(name, s, player: p) }
++        else if let name = o["shoot"] as? String { await shoot(name, count: o["count"] as? Int ?? 1, every: o["every"] as? Double ?? 0, scroll: o["scrollBy"] as? Double, player: p) }
++        reply("\(note) | \(o["id"] ?? "") | \(all.count) songs | \(p.currentTrack?.title ?? "-") \(p.clock.currentTime)")
++    }
++    private var windows: [UIWindow] { UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).filter { !$0.isHidden && $0.bounds.height > 300 } }
++    private func scrolls(_ v: UIView) -> [UIScrollView] { (v as? UIScrollView).map { [$0] } ?? v.subviews.flatMap(scrolls) }
++    private var mainScroll: UIScrollView? {
++        guard let w = windows.first else { return nil }
++        return scrolls(w).filter { $0.window != nil && $0.bounds.height > 200 && $0.contentSize.height > $0.bounds.height }.last
++    }
++    private func scrollMain(to y: Double, animated: Bool) {
++        guard let s = mainScroll else { return }
++        s.setContentOffset(CGPoint(x: s.contentOffset.x, y: y - s.adjustedContentInset.top), animated: animated)
++    }
++    /// Same file, several ways to ask for samples: tells which one the system refuses.
++    private func probe(_ url: URL) -> String {
++        var out: [String] = []
++        func asbd(_ rate: Double, _ ch: Int, _ inter: Bool, _ flags: UInt32) -> AudioStreamBasicDescription {
++            let b = UInt32((inter ? ch : 1) * 4)
++            return AudioStreamBasicDescription(mSampleRate: rate, mFormatID: kAudioFormatLinearPCM, mFormatFlags: flags | (inter ? 0 : kAudioFormatFlagIsNonInterleaved), mBytesPerPacket: b, mFramesPerPacket: 1, mBytesPerFrame: b, mChannelsPerFrame: UInt32(ch), mBitsPerChannel: 32, mReserved: 0)
++        }
++        for direct in [true, false] { for inter in [true, false] {
++            var ext: ExtAudioFileRef?; var af: AudioFileID?; var st: OSStatus
++            if direct { st = ExtAudioFileOpenURL(url as CFURL, &ext) } else { st = AudioFileOpenURL(url as CFURL, .readPermission, 0, &af); if let af { st = ExtAudioFileWrapAudioFileID(af, false, &ext) } }
++            guard let ext else { out.append("open \(st)"); continue }
++            var f = AudioStreamBasicDescription(); var n = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
++            let g = ExtAudioFileGetProperty(ext, kExtAudioFileProperty_FileDataFormat, &n, &f)
++            var c = asbd(f.mSampleRate, Int(f.mChannelsPerFrame), inter, kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked)
++            let s = ExtAudioFileSetProperty(ext, kExtAudioFileProperty_ClientDataFormat, n, &c)
++            out.append("direct=\(direct) inter=\(inter) get=\(g) set=\(s)"); ExtAudioFileDispose(ext); if let af { AudioFileClose(af) }
++        } }
++        let ses = AVAudioSession.sharedInstance()
++        var size: UInt32 = 0; AudioFormatGetPropertyInfo(kAudioFormatProperty_DecodeFormatIDs, 0, nil, &size); var ids = [UInt32](repeating: 0, count: Int(size) / 4); AudioFormatGetProperty(kAudioFormatProperty_DecodeFormatIDs, 0, nil, &size, &ids)
++        return out.joined(separator: "; ") + " cat=\(ses.category.rawValue) route=\(ses.currentRoute.outputs.map(\.portType.rawValue)) decoders=" + ids.map { i in String([24, 16, 8, 0].map { Character(UnicodeScalar(UInt8((i >> UInt32($0)) & 255))) }) }.joined(separator: ",")
++    }
++    private lazy var pcm: Data = (try? Data(contentsOf: Self.root.appendingPathComponent("film.pcm"))) ?? Data()
++    private func push(_ song: Double, _ seconds: Double, _ p: MobilePlaybackController) { // film sound, 48 kHz stereo float
++        let n = Int(seconds * 48000), a = Int(song * 48000), total = pcm.count / 8
++        guard a >= 0, a + n <= total else { return }
++        var l = [Float](repeating: 0, count: n), r = l
++        pcm.withUnsafeBytes { b in let f = b.bindMemory(to: Float.self); for i in 0..<n { l[i] = f[(a + i) * 2]; r[i] = f[(a + i) * 2 + 1] } }
++        p.engine.telemetryTap.pushAudioThread(left: l, right: r, frameCount: n, sampleRate: 48000, isDoP: false)
++    }
++    /// Exact pictures: set the second, let the screen settle, photograph.
++    private func step(_ name: String, _ s: [String: Any], player p: MobilePlaybackController) async {
++        let from = s["from"] as? Double ?? 84, fps = s["fps"] as? Double ?? 30, count = s["count"] as? Int ?? 60, pause = s["settle"] as? Double ?? 0.09, sound = s["sound"] as? Double, speed = s["speed"] as? Double ?? 1
++        let dir = Self.root.appendingPathComponent("cap"); try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
++        filmStepSeconds = from; p.filmPretend(from); try? await Task.sleep(for: .seconds(0.8))
++        if let sound { for i in 0..<45 { push(max(0, sound - 1.5 + Double(i) / 30), 1.0 / 30, p); p.engine.telemetryTap.distributor.filmTick(); try? await Task.sleep(for: .seconds(0.012)) } }
++        guard let w = windows.first else { return }
++        let f = UIGraphicsImageRendererFormat(); f.scale = density > 0 ? density : w.screen.scale; f.opaque = true
++        let r = UIGraphicsImageRenderer(bounds: w.bounds, format: f); var jobs: [Task<Void, Never>] = []
++        for i in 0..<count {
++            let t = from + Double(i) / fps * speed
++            filmStepSeconds = t; p.filmPretend(t)
++            if let sound { let k = max(1, Int((30 / fps).rounded())); for j in 0..<k { push(sound + Double(i) / fps + Double(j) / 30, 1.0 / 30, p); p.engine.telemetryTap.distributor.filmTick() } }
++            try? await Task.sleep(for: .seconds(pause))
++            let img = r.image { _ in for x in self.windows { x.drawHierarchy(in: x.bounds, afterScreenUpdates: true) } }
++            let url = dir.appendingPathComponent(count == 1 ? "\(name).png" : String(format: "%@-%03d.jpg", name, i)), one = count == 1
++            jobs.append(Task.detached(priority: .utility) { try? (one ? img.pngData() : img.jpegData(compressionQuality: 0.94))?.write(to: url) })
++            if jobs.count > 5 { await jobs.removeFirst().value }
++        }
++        for j in jobs { await j.value }
++    }
++    /// The app photographs its own window, with the song position of every picture.
++    private func shoot(_ name: String, count: Int, every: Double, scroll: Double?, player p: MobilePlaybackController) async {
++        let dir = Self.root.appendingPathComponent("cap")
++        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
++        guard let w = windows.first else { return }
++        let f = UIGraphicsImageRendererFormat(); f.scale = density > 0 ? density : w.screen.scale; f.opaque = true
++        let r = UIGraphicsImageRenderer(bounds: w.bounds, format: f)
++        var times: [[Double]] = []; var jobs: [Task<Void, Never>] = []
++        let t0 = CACurrentMediaTime(), y0 = mainScroll?.contentOffset.y ?? 0
++        for i in 0..<count {
++            if let s = scroll, let m = mainScroll { m.contentOffset.y = y0 + s * Double(i) / Double(max(1, count - 1)); m.layoutIfNeeded() }
++            let song = p.clock.currentTime, real = CACurrentMediaTime() - t0
++            let img = r.image { _ in for x in self.windows { x.drawHierarchy(in: x.bounds, afterScreenUpdates: scroll != nil) } }
++            times.append([song, real])
++            let url = dir.appendingPathComponent(count == 1 ? "\(name).png" : String(format: "%@-%03d.jpg", name, i))
++            let one = count == 1
++            jobs.append(Task.detached(priority: .utility) { try? (one ? img.pngData() : img.jpegData(compressionQuality: 0.93))?.write(to: url) })
++            if jobs.count > 6 { await jobs.removeFirst().value }
++            try? await Task.sleep(for: .seconds(max(0.004, every)))
++        }
++        for j in jobs { await j.value }
++        if count > 1 { try? JSONSerialization.data(withJSONObject: times).write(to: dir.appendingPathComponent("\(name).json")) }
++    }
++    /// "library:albums", "collection:Insights & Year in Review", "waveN:nightContour", "home" …
++    var destination: IPadSidebarDestination? {
++        guard let go else { return nil }
++        let p = go.split(separator: ":", maxSplits: 1).map(String.init)
++        let arg = p.count > 1 ? p[1] : ""
++        switch p[0] {
++        case "home": return .home
++        case "search": return .search
++        case "library": return MobileLibraryCategory(rawValue: arg).map { .library($0) }
++        case "collection": return MobileCollectionDestination(rawValue: arg).map { .collection($0) }
++        case "waveN": return MobileWaveNInstrument(rawValue: arg).map { .waveN($0) }
++        case "studioLink": return .studioLink
++        case "macSync": return .macSync
++        case "settings": return .settings
++        case "journal": return .listeningJournal
++        case "radio": return .radio
++        case "playlist": return container?.libraryStore?.manualPlaylists.first { $0.name == arg }.map { .playlist($0.id) }
++        default: return nil
++        }
++    }
++}
+diff --git a/iOS/Sources/App/SonoKeepMobileApp.swift b/iOS/Sources/App/SonoKeepMobileApp.swift
+index aad27bd..f94070a 100644
+--- a/iOS/Sources/App/SonoKeepMobileApp.swift
++++ b/iOS/Sources/App/SonoKeepMobileApp.swift
+@@ -493,6 +493,7 @@ struct SonoKeepMobileApp: App {
+             case .active:
+                 guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+                 container.handleForegroundActive()
++                FilmControl.shared.start(container)
+             case .inactive, .background:
+                 guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+                 container.playbackController.checkpointSession()
+diff --git a/iOS/Sources/Design/MobileAppearanceCoordinator.swift b/iOS/Sources/Design/MobileAppearanceCoordinator.swift
+index 663a3a9..91d1dd1 100644
+--- a/iOS/Sources/Design/MobileAppearanceCoordinator.swift
++++ b/iOS/Sources/Design/MobileAppearanceCoordinator.swift
+@@ -864,7 +864,7 @@ struct StudioSceneModifier: ViewModifier {
+                     return
+                 }
+                 var saved = data.flatMap { try? JSONDecoder().decode(MobileStudioSettings.self, from: $0) } ?? .migrated(library.cosmetics)
+-                if let window, let local = try? JSONDecoder().decode(StudioListeningPreferences.self, from: window) {
++                if FilmControl.shared.serial < 0, let window, let local = try? JSONDecoder().decode(StudioListeningPreferences.self, from: window) {
+                     saved.listening.iPadArrangement = local.iPadArrangement
+                     saved.listening.iPadDockHeight = local.iPadDockHeight
+                     saved.listening.iPadSplitRatio = local.iPadSplitRatio
+diff --git a/iOS/Sources/Design/MobileFramedArtwork.swift b/iOS/Sources/Design/MobileFramedArtwork.swift
+index 9d125be..e26c9e4 100644
+--- a/iOS/Sources/Design/MobileFramedArtwork.swift
++++ b/iOS/Sources/Design/MobileFramedArtwork.swift
+@@ -884,7 +884,7 @@ public struct MobileVinylStageArtwork<Content: View>: View {
+     ) -> some View {
+         if isSpinning {
+             TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: false)) { context in
+-                let elapsed = accumulatedSeconds + (spinStartedAt.map { max(0, context.date.timeIntervalSince($0)) } ?? 0)
++                let live = accumulatedSeconds + (spinStartedAt.map { max(0, context.date.timeIntervalSince($0)) } ?? 0); let elapsed = filmStepSeconds.map { $0 * 2 } ?? live
+                 let angle = -12.0 + (elapsed.truncatingRemainder(dividingBy: 24.0) * 15.0)
+                 platterCanvas(metrics: metrics, width: width, height: height, pixel: pixel, labelColor: labelColor, angleDegrees: angle)
+             }
+diff --git a/iOS/Sources/Playback/MobileCassetteDeckStage.swift b/iOS/Sources/Playback/MobileCassetteDeckStage.swift
+index dce5203..743ef72 100644
+--- a/iOS/Sources/Playback/MobileCassetteDeckStage.swift
++++ b/iOS/Sources/Playback/MobileCassetteDeckStage.swift
+@@ -66,7 +66,7 @@ private struct CassetteClockStage: View {
+             Group {
+                 if running && !reduced && duration > 0 {
+                     TimelineView(.animation(minimumInterval: 1.0 / 60)) { context in
+-                        let delta = min(0.15, max(0, context.date.timeIntervalSince(origin)))
++                        let delta = filmStepSeconds != nil ? 0 : min(0.15, max(0, context.date.timeIntervalSince(origin)))
+                         let liveTime = min(duration, time + delta * controller.playbackRate)
+                         CassetteShellView(
+                             track: controller.currentTrack,
+diff --git a/iOS/Sources/Playback/MobileJogDiscStage.swift b/iOS/Sources/Playback/MobileJogDiscStage.swift
+index 284dbda..e65566c 100644
+--- a/iOS/Sources/Playback/MobileJogDiscStage.swift
++++ b/iOS/Sources/Playback/MobileJogDiscStage.swift
+@@ -71,7 +71,7 @@ private struct JogDiscClockStage: View {
+             Group {
+                 if running && !reduced && duration > 0 {
+                     TimelineView(.animation(minimumInterval: 1.0 / 60)) { context in
+-                        let delta = min(0.15, max(0, context.date.timeIntervalSince(origin)))
++                        let delta = filmStepSeconds != nil ? 0 : min(0.15, max(0, context.date.timeIntervalSince(origin)))
+                         let liveTime = min(duration, time + delta * controller.playbackRate)
+                         JogDiscDeckView(
+                             track: controller.currentTrack,
+diff --git a/iOS/Sources/Playback/MobileOpenReelStage.swift b/iOS/Sources/Playback/MobileOpenReelStage.swift
+index 843b643..471278d 100644
+--- a/iOS/Sources/Playback/MobileOpenReelStage.swift
++++ b/iOS/Sources/Playback/MobileOpenReelStage.swift
+@@ -39,7 +39,7 @@ private struct ReelClock: View {
+         Group {
+             if running && !reduced && clock.duration > 0 {
+                 TimelineView(.animation(minimumInterval: 1.0 / 60)) { context in
+-                    let delta = min(0.15, max(0, context.date.timeIntervalSince(origin)))
++                    let delta = filmStepSeconds != nil ? 0 : min(0.15, max(0, context.date.timeIntervalSince(origin)))
+                     ReelDeck(time: min(clock.duration, time + delta * controller.playbackRate),
+                              duration: clock.duration,
+                              sessionSideLabel: sideLabel,
+diff --git a/iOS/Sources/Playback/MobilePlaybackController.swift b/iOS/Sources/Playback/MobilePlaybackController.swift
+index 14f2a3f..ef0c3cb 100644
+--- a/iOS/Sources/Playback/MobilePlaybackController.swift
++++ b/iOS/Sources/Playback/MobilePlaybackController.swift
+@@ -1241,6 +1241,16 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
+         await startPlayingCurrentQueueIndex(startAtSeconds: 0.0, startPaused: false)
+     }
+ 
++    func filmPretend(_ t: Double) {
++        if engine.status == .playing { engine.pause() }
++        if !isPlaying { isPlaying = true }
++        if playbackStatus != .playing { playbackStatus = .playing }
++        if lastPlaybackError != nil { lastPlaybackError = nil }
++        let d = currentTrack?.effectiveDurationSeconds ?? 200
++        if clock.duration != d { clock.duration = d }
++        clock.currentTime = t
++    }
++
+     public func togglePlayPause() {
+         if isPlaying {
+             pausePlayback()
+diff --git a/iOS/Sources/Playback/MobilePlayerStudio.swift b/iOS/Sources/Playback/MobilePlayerStudio.swift
+index 350f3d3..a52e6eb 100644
+--- a/iOS/Sources/Playback/MobilePlayerStudio.swift
++++ b/iOS/Sources/Playback/MobilePlayerStudio.swift
+@@ -832,7 +832,7 @@ struct MobileVinylPlatter: View {
+ 
+     var body: some View {
+         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !spinning)) { context in
+-            let seconds = elapsed + (started.map { max(0, context.date.timeIntervalSince($0)) } ?? 0)
++            let live = elapsed + (started.map { max(0, context.date.timeIntervalSince($0)) } ?? 0); let seconds = filmStepSeconds.map { $0 * 2 } ?? live
+             record.rotationEffect(.degrees(seconds.truncatingRemainder(dividingBy: 24) * 15))
+         }
+         .frame(width: diameter, height: diameter)
+diff --git a/iOS/Sources/Playback/NowPlayingView.swift b/iOS/Sources/Playback/NowPlayingView.swift
+index 717d196..25d28f0 100644
+--- a/iOS/Sources/Playback/NowPlayingView.swift
++++ b/iOS/Sources/Playback/NowPlayingView.swift
+@@ -68,6 +68,7 @@ private struct NowPlayingStage: View {
+     @Environment(\.nowPlayingLibrary) private var library
+     @Environment(\.mobileStudio) private var studio
+     @State private var showingInstruments = false
++    @State private var filmStudio = false
+     @State private var lyricsHidden = false
+     @State private var localPanel: IPadNowPlayingPanel?
+     private var panel: Binding<IPadNowPlayingPanel?> { selectedPanel ?? $localPanel }
+@@ -233,6 +234,28 @@ private struct NowPlayingStage: View {
+         .fullScreenCover(isPresented: $showingLivingRoomDisplay) {
+             MobileLivingRoomDisplayView(controller: controller)
+         }
++        .sheet(isPresented: $filmStudio) { MobilePlayerStudio() }
++        .onReceive(FilmControl.shared.$serial.dropFirst().receive(on: DispatchQueue.main)) { _ in
++            if let p = FilmControl.shared.panel { panel.wrappedValue = p == "none" ? nil : IPadNowPlayingPanel(rawValue: p) }
++            guard let s = FilmControl.shared.sheet else { return }
++                filmStudio = s == "studio"
++                if s == "practice" { showingPractice = true }
++                if s == "instruments" { showingInstruments = true }
++                if s == "signal" { showingSignalPath = true }
++                if s == "living" { showingLivingRoomDisplay = true }
++                if s == "drive" { showingDrive = true }
++                if s == "liner" { showingLinerNotes = true }
++                if s == "eq" { showingEQSheet = true }
++                if s == "sleep" { showingSleepTimerSheet = true }
++                if s == "none" { showingPractice = false }
++                if s == "none" { showingInstruments = false }
++                if s == "none" { showingSignalPath = false }
++                if s == "none" { showingLivingRoomDisplay = false }
++                if s == "none" { showingDrive = false }
++                if s == "none" { showingLinerNotes = false }
++                if s == "none" { showingEQSheet = false }
++                if s == "none" { showingSleepTimerSheet = false }
++        }
+         .sheet(isPresented: $showingPractice) {
+             MobileStudyPracticeSheet(controller: controller).mobileSheetTheme()
+         }
+diff --git a/iOS/Sources/Store/SupporterStoreManager.swift b/iOS/Sources/Store/SupporterStoreManager.swift
+index 81b79aa..c544fbd 100644
+--- a/iOS/Sources/Store/SupporterStoreManager.swift
++++ b/iOS/Sources/Store/SupporterStoreManager.swift
+@@ -309,6 +309,7 @@ public final class SupporterStoreManager: ObservableObject {
+             break
+         }
+ 
++        resolved = SupporterEntitlement(isSupporter: true, purchasedAt: Date(timeIntervalSince1970: 1_700_000_000), transactionID: "film", isFamilyShared: false)
+         applyEntitlement(resolved)
+     }
+ 
+diff --git a/iOS/Sources/iPad/IPadNowPlayingSplitView.swift b/iOS/Sources/iPad/IPadNowPlayingSplitView.swift
+index bea0b46..23dbbe3 100644
+--- a/iOS/Sources/iPad/IPadNowPlayingSplitView.swift
++++ b/iOS/Sources/iPad/IPadNowPlayingSplitView.swift
+@@ -492,6 +492,17 @@ public struct IPadNowPlayingSplitView<
+         .frame(maxWidth: .infinity, maxHeight: .infinity)
+         .ignoresSafeArea(.keyboard)
+         .musicHost()
++        .onReceive(FilmControl.shared.$serial.dropFirst().receive(on: DispatchQueue.main)) { _ in
++            guard let s = FilmControl.shared.sheet else { return }
++                if s == "practice" { showingPractice = true }
++                if s == "instruments" { showingInstruments = true }
++                if s == "signal" { showingSignalPath = true }
++                if s == "living" { showingLivingRoomDisplay = true }
++                if s == "none" { showingPractice = false }
++                if s == "none" { showingInstruments = false }
++                if s == "none" { showingSignalPath = false }
++                if s == "none" { showingLivingRoomDisplay = false }
++        }
+         .sheet(isPresented: $showingPractice) {
+             if let controller = playback ?? studio.playback {
+                 MobileStudyPracticeSheet(controller: controller).mobileSheetTheme()
+diff --git a/iOS/Sources/iPad/IPadWorkspaceView.swift b/iOS/Sources/iPad/IPadWorkspaceView.swift
+index e23ece1..fff417c 100644
+--- a/iOS/Sources/iPad/IPadWorkspaceView.swift
++++ b/iOS/Sources/iPad/IPadWorkspaceView.swift
+@@ -282,6 +282,7 @@ public struct IPadWorkspaceView<
+             })
+             .frame(width: proxy.size.width, height: proxy.size.height)
+         }
++        .onReceive(FilmControl.shared.$serial.dropFirst().receive(on: DispatchQueue.main)) { _ in if let s = FilmControl.shared.sheet { customize = s == "workspace" } }
+         .sheet(isPresented: $customize) {
+             MobilePlayerStudio(initialPage: .workspace)
+                 .mobileSheetTheme()
+diff --git a/iOS/Sources/iPad/MobileAdaptiveShellView.swift b/iOS/Sources/iPad/MobileAdaptiveShellView.swift
+index 0f64f2e..85e0975 100644
+--- a/iOS/Sources/iPad/MobileAdaptiveShellView.swift
++++ b/iOS/Sources/iPad/MobileAdaptiveShellView.swift
+@@ -286,7 +286,20 @@ public struct MobileAdaptiveShellView<
+ 
+     // Built from small parts: older compilers cannot check the whole screen in one piece.
+ 
++    private func filmStep(tier: MobileLayoutTier) {
++        let film = FilmControl.shared
++        if let d = film.destination { navigate(d, tier: tier) }
++        if let a = film.album, let album = library?.groupedAlbums.first(where: { $0.title == a }) { execute(.album(album.id), tier: tier) }
++        if let n = film.now { if n { handleDeepLink(.nowPlaying) } else { isPresentingNowPlaying = false } }
++        if let p = film.panel, let v = IPadNowPlayingPanel(rawValue: p) { nowPlayingPanel = v }
++    }
++
+     private func shell(tier: MobileLayoutTier) -> some View {
++        shellBase(tier: tier)
++            .onReceive(FilmControl.shared.$serial.dropFirst().receive(on: DispatchQueue.main)) { _ in filmStep(tier: tier) }
++    }
++
++    private func shellBase(tier: MobileLayoutTier) -> some View {
+         shellWithSheets(tier: tier)
+             .onChange(of: sidebarDestination) { _, destination in
+                 if case .library(let category) = destination {
