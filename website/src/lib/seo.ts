@@ -135,6 +135,7 @@ export function buildJsonLdGraph({
     "@type": "SoftwareApplication",
     "@id": `${SITE_URL}/#software`,
     name: "SonoKeep",
+    alternateName: "SonoKeep: Music Player",
     url: `${SITE_URL}/`,
     applicationCategory: "MultimediaApplication",
     operatingSystem: "macOS 14.0 or later",
@@ -170,7 +171,7 @@ export function buildJsonLdGraph({
       duration: "PT46.5S",
       uploadDate: "2026-12-21",
     };
-    softwareNode.description = "A free, open-source Mac music player for your local library. The latest source build adds Record Rack, Sound Map, Edition Compare and Wi-Fi sync with upcoming iPhone and iPad apps.";
+    softwareNode.description = "A free, open-source music player and music library organizer for Mac that works offline. The latest source build adds Record Rack, Sound Map, Edition Compare and Wi-Fi sync with upcoming iPhone and iPad apps.";
   }
 
   const graph: Record<string, unknown>[] = [

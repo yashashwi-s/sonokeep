@@ -1,5 +1,5 @@
 {
-  "name": "SonoKeep | Music for Mac, iPhone and iPad",
+  "name": "SonoKeep: Music Player",
   "short_name": "SonoKeep",
   "description": "A free, open-source local music player for macOS 14+, iOS 17+, and iPadOS 17+ with direct Wi-Fi sync over the open SKS2 protocol.",
   "start_url": "/",

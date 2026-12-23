@@ -389,7 +389,7 @@ assert.equal(indexHtml.includes("/assets/screenshot-light.webp"), true, "index.h
 assert.equal(indexHtml.includes("/assets/screenshot-light.png"), true, "index.html missing screenshot-light.png");
 assert.equal(/screenshot-dark[^"]*\.webp/.test(indexHtml), true, "index.html missing dark WebP hero");
 assert.equal(indexHtml.includes(".avif"), false, "index.html should not reference AVIF heroes");
-assert.match(indexHtml, /<title>SonoKeep .*Mac, iPhone and iPad<\/title>/);
+assert.match(indexHtml, /<title>SonoKeep: .*Mac, iPhone and iPad<\/title>/);
 for (const id of ["iphone", "ipad", "mac", "availability", "listen"]) {
   assert.ok(indexHtml.includes(`id="${id}"`), `Missing #${id} section`);
   assert.ok(indexHtml.includes(`href="/#${id}"`) || indexHtml.includes(`href="#${id}"`), `Missing #${id} link`);

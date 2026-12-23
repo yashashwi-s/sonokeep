@@ -8,14 +8,14 @@ import { JsonLd } from "@/components/JsonLd";
 import { HOME_FAQS } from "@/data/faqs";
 import { APP_STORE_URL, buildJsonLdGraph, buildPageMetadata, GITHUB_URL } from "@/lib/seo";
 
-const title = "SonoKeep | Local Music for Mac, iPhone and iPad";
+const title = "SonoKeep: Music Player for Mac, iPhone and iPad";
 export const metadata = buildPageMetadata({
   title,
-  description: "A free, open-source Mac music player for FLAC, MP3 and more. Explore Record Rack, Sound Map and direct Wi-Fi sync with the upcoming iPhone and iPad apps.",
+  description: "A free music player for the files you own. Search and tidy a huge music library offline, play FLAC and hi-res audio, and sync with the coming iPhone and iPad apps.",
   path: "/",
 });
 const jsonLd = buildJsonLdGraph({
-  path: "/", pageName: title, dateModified: "2026-12-21",
+  path: "/", pageName: title, dateModified: "2026-12-23",
   faqs: HOME_FAQS, includeSoftwareMedia: true,
 });
 
