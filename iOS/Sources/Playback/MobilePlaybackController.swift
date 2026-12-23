@@ -831,6 +831,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     // Async asset loading & lifecycle observers
     private var assetLoadTask: Task<Void, Never>?
+    private var lyricsLoadTask: Task<Void, Never>?
     private var loadedArtworkHash: String?
     private var lastLoadedLyricsTrackID: UUID?
     private var persistSavedQueueTask: Task<Void, Never>?
@@ -1034,6 +1035,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         scrobbleTransport?.session.invalidateAndCancel()
         sleepTimerTickTask?.cancel()
         assetLoadTask?.cancel()
+        lyricsLoadTask?.cancel()
         implicitSessionPersistWorkItem?.cancel()
         outputVolumeObservation?.invalidate()
         for obs in lifecycleObservers {
@@ -1999,6 +2001,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         persistSavedQueueTask?.cancel()
         persistSavedQueueTask = nil
         assetLoadTask?.cancel()
+        lyricsLoadTask?.cancel()
         loadedArtworkHash = nil
         lastLoadedLyricsTrackID = nil
         currentArtworkImage = nil
@@ -5011,27 +5014,29 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         let db = self.database
         let accessResolver = self.engine.securityScopedAccessResolver
 
-        assetLoadTask = Task { [weak self] in
-            // 1. Load local embedded + sidecar .lrc/.txt lyrics off main thread (ZERO network access)
-            let lyricsTask = Task.detached(priority: .utility) { () -> (LyricsData, [SyncedLyricLine]) in
+        // Embedded and sidecar .lrc/.txt lyrics, read off the main thread without any network. They appear as soon
+        // as they are read and never wait for the cover, its colours or the lock screen picture.
+        lyricsLoadTask?.cancel()
+        lyricsLoadTask = Task { [weak self] in
+            let (lyricsData, syncedLines) = await Task.detached(priority: .userInitiated) { () -> (LyricsData, [SyncedLyricLine]) in
                 let lease = accessResolver?(fileURL.path)
                 defer { lease?() }
                 let loaded = LyricsManager.loadLyrics(for: fileURL, track: track)
-                let parsed: [SyncedLyricLine]
-                if let lrc = loaded.syncedLRC, !lrc.isEmpty {
-                    parsed = LyricsManager.parseLRC(lrc).lines
-                } else {
-                    parsed = []
-                }
-                return (loaded, parsed)
-            }
+                guard let lrc = loaded.syncedLRC, !lrc.isEmpty else { return (loaded, []) }
+                return (loaded, LyricsManager.parseLRC(lrc).lines)
+            }.value
+            guard !Task.isCancelled, let self, self.currentTrack?.id == trackID else { return }
+            self.currentLyrics = lyricsData
+            self.parsedSyncedLyrics = syncedLines
+        }
 
-            // 2. Load artwork through the unified MobileArtworkCache (.img + thumb_<hash>_<px>.jpg)
+        assetLoadTask = Task { [weak self] in
+            // Load artwork through the unified MobileArtworkCache (.img + thumb_<hash>_<px>.jpg)
             // instead of bypassing disk cache with mismatched `.jpg` filenames.
             let artworkCache = MobileArtworkCache.shared
             if let db { artworkCache.configure(database: db) }
 
-            // Show the cover first. Colours, lyrics and the lock screen picture can take longer.
+            // Show the cover first. Colours and the lock screen picture can take longer.
             let uiImage = await artworkCache.loadImage(
                 artworkHash: artworkHash,
                 trackFilePath: fileURL.path,
@@ -5084,13 +5089,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 tint: tintColor
             )
 
-            let (lyricsData, syncedLines) = await lyricsTask.value
-
             guard !Task.isCancelled else { return }
             await MainActor.run { [weak self] in
                 guard let self, self.currentTrack?.id == trackID else { return }
-                self.currentLyrics = lyricsData
-                self.parsedSyncedLyrics = syncedLines
                 self.artworkSeed = seed
                 self.currentArtworkImage = processedArt.image
                 self.currentArtworkTintColor = processedArt.tint
