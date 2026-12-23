@@ -2,6 +2,7 @@ import Accelerate
 import AudioToolbox
 import AVFoundation
 import CoreAudio
+import SonoKeepTestSupport
 import XCTest
 @testable import SonoKeepAudio
 @testable import SonoKeepCore
@@ -181,8 +182,8 @@ final class SoundQualityRegressionTests: XCTestCase {
         XCTAssertGreaterThan(ending.prefix(100).map(abs).max() ?? 0, 0.1, "It breaks off")
         XCTAssertEqual(ending.suffix(500).map(abs).max() ?? 9, 0)
 
-        for _ in 0..<100 where output.isRunning { try await Task.sleep(nanoseconds: 20_000_000) }
-        XCTAssertFalse(output.isRunning, "The output has to close after the fade")
+        let isClosed = await eventually { !output.isRunning }
+        XCTAssertTrue(isClosed, "The output has to close after the fade")
     }
 
     /// Exclusive and DoP playback get no fade: their samples reach the device as they are or not at all.

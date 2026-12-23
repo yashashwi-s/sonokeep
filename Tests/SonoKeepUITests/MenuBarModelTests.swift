@@ -1,4 +1,5 @@
 import Combine
+import SonoKeepTestSupport
 import XCTest
 @testable import SonoKeepCore
 @testable import SonoKeepUI
@@ -108,9 +109,7 @@ final class MenuBarModelTests: XCTestCase {
         let model = second?.menuBarModel
         XCTAssertNotNil(model?.state)
         second = nil
-        for _ in 0..<50 where model?.state != nil {
-            try? await Task.sleep(nanoseconds: 20_000_000)
-        }
-        XCTAssertNil(model?.state)
+        let isGone = await eventually { model?.state == nil }
+        XCTAssertTrue(isGone)
     }
 }

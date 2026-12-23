@@ -1,4 +1,5 @@
 import Foundation
+import SonoKeepTestSupport
 import XCTest
 @testable import SonoKeepCore
 @testable import SonoKeepUI
@@ -72,8 +73,8 @@ final class TrackRemovalTests: XCTestCase {
     }
 
     private func wait(until condition: () -> Bool, _ message: String) async throws {
-        for _ in 0..<250 where !condition() { try await Task.sleep(nanoseconds: 20_000_000) }
-        XCTAssertTrue(condition(), message)
+        let isMet = await eventually { condition() }
+        XCTAssertTrue(isMet, message)
     }
 
     func testRemoveFromLibraryCanBeUndoneAndRedone() async throws {

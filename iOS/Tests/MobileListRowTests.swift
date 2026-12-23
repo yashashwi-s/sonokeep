@@ -19,7 +19,7 @@ final class MobileListRowTests: XCTestCase {
             Button("Two") {}
         }
         // Without a scene a window is never drawn, and its rows never learn that they are pressed.
-        let connected = await waitUntil(timeout: 10) { !UIApplication.shared.connectedScenes.isEmpty }
+        let connected = await eventually { !UIApplication.shared.connectedScenes.isEmpty }
         XCTAssertTrue(connected)
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
@@ -29,7 +29,7 @@ final class MobileListRowTests: XCTestCase {
         defer { window.isHidden = true }
 
         var rows: [(cell: UICollectionViewCell, feedback: MobileRowPressFeedback.PressView)] = []
-        let appeared = await waitUntil(timeout: 10) {
+        let appeared = await eventually {
             window.layoutIfNeeded()
             rows = self.descendants(of: window, as: UICollectionViewCell.self).compactMap { cell in
                 self.descendants(of: cell, as: MobileRowPressFeedback.PressView.self).first.map { (cell, $0) }
@@ -43,7 +43,7 @@ final class MobileListRowTests: XCTestCase {
         XCTAssertEqual(first.feedback.bounds.size, first.cell.bounds.size, "The whole row turns grey")
 
         first.cell.isHighlighted = true
-        let pressed = await waitUntil(timeout: 5) {
+        let pressed = await eventually {
             window.layoutIfNeeded()
             return first.feedback.alpha == 1
         }
@@ -53,7 +53,7 @@ final class MobileListRowTests: XCTestCase {
         XCTAssertEqual(second.feedback.alpha, 0, "Only the row under the finger")
 
         first.cell.isHighlighted = false
-        let released = await waitUntil(timeout: 5) {
+        let released = await eventually {
             window.layoutIfNeeded()
             return first.feedback.alpha == 0
         }
