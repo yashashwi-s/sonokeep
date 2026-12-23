@@ -1,3 +1,4 @@
+import Accelerate
 import AudioToolbox
 import CoreAudio
 import XCTest
@@ -78,6 +79,86 @@ final class SoundQualityRegressionTests: XCTestCase {
             XCTAssertLessThanOrEqual(settled.map(abs).max() ?? 9, 1.0001)
             XCTAssertLessThan(distortionDB(settled, hz: hz, rate: rate), -60, "\(hz) Hz")
         }
+    }
+
+    /// The converter plays the wave through the samples, not the samples. Reading at four times the rate finds its crests.
+    func testLimiterKeepsTheWaveBetweenTheSamplesBelowFullScale() {
+        let rate = 44_100.0
+        let frames = 44_100
+        // Every sample of this tone is at full scale or below, and the wave still rises 3 dB above it.
+        let hidden = (0..<frames).map { Float(2.0.squareRoot() * sin(.pi / 2 * Double($0) + .pi / 4)) }
+        XCTAssertLessThanOrEqual(hidden.map(abs).max() ?? 9, 1.0001)
+        XCTAssertEqual(truePeak(hidden), 3.01, accuracy: 0.05)
+        XCTAssertGreaterThan(standardTruePeak(hidden, rate: rate), 2.9)
+
+        let hiss = lowPassed(noise(frames: frames, amplitude: 1), cutoff: 18_000, rate: rate, taps: 255)
+        let drums = lowPassed((0..<hiss.count).map { i in
+            let hit = Double(i % 5_513)
+            return Float(exp(-hit / 400)) * (hiss[i] + Float(sin(2 * .pi * 60 * hit / rate)))
+        }, cutoff: 20_000, rate: rate, taps: 255)
+        let signals: [(String, [Float])] = [
+            ("hidden crest", hidden),
+            ("hidden crest, samples at -2.5 dB", hidden.map { $0 * 0.75 }),
+            ("tone near the top", (0..<frames).map { Float(1.41 * sin(2 * .pi * 0.45 * Double($0) + 0.3)) }),
+            ("hiss", hiss.map { $0 * 2 }),
+            ("drums +12 dB", drums.map { $0 * 4 }),
+            ("clipped master +3 dB", hiss.map { max(-1, min(1, $0 * 4)) * 1.41 }),
+        ]
+        for (name, input) in signals {
+            XCTAssertGreaterThan(truePeak(input), 0.4, "\(name) has to be too loud, or this proves nothing")
+            // The first moment after switching on is still limited by the samples alone, so that nothing has to jump.
+            let output = Array(limited(input, rate: rate)[256...])
+            let reading = truePeak(output)
+            print("Limiter, \(name): in \(truePeak(input)) dBTP, out \(reading) dBTP, BS.1770 \(standardTruePeak(output, rate: rate)) dBTP")
+            XCTAssertLessThan(reading, 0, name)
+            XCTAssertLessThan(standardTruePeak(output, rate: rate), 0, name)
+            XCTAssertGreaterThan(reading, -1, "\(name) is turned down further than needed")
+            let otherBlocks = Array(limited(input, rate: rate, blocks: [441, 1, 1_024, 37])[256...])
+            let difference = zip(output, otherBlocks).map { abs($0 - $1) }.max() ?? 9
+            XCTAssertLessThan(difference, 1e-4, "\(name) depends on the buffer size")
+        }
+    }
+
+    /// Below full scale the limiter only holds the sound back for a moment and changes no sample.
+    func testLimiterLeavesMusicBelowFullScaleAsItIs() {
+        let input = noise(frames: 12_000, amplitude: 0.35)
+        let output = limited(input, rate: 48_000)
+        let start = TruePeakLookahead.delay + TruePeakLookahead.blendFrames
+        XCTAssertEqual(Array(output[start...]), Array(input[(start - TruePeakLookahead.delay)..<(input.count - TruePeakLookahead.delay)]))
+    }
+
+    /// Turning an effect on or off in the middle of a song neither clicks nor skips.
+    func testLimiterComesAndGoesWithoutAClick() {
+        let rate = 48_000.0
+        let input = (0..<24_000).map { Float(0.8 * sin(2 * .pi * 200 * Double($0) / rate)) }
+        let output = limited(input, rate: rate) { frame in (4_800..<14_400).contains(frame) }
+        XCTAssertEqual(Array(output[..<4_608]), Array(input[..<4_608]))
+        XCTAssertEqual(Array(output[15_360...]), Array(input[15_360...]), "Back to the untouched samples")
+        XCTAssertLessThan(largestStep(output), largestStep(input) * 1.5)
+        XCTAssertNotEqual(output[10_000], input[10_000])
+    }
+
+    /// Bit-perfect playback skips the effects, but only after the limiter has given back what it was holding.
+    func testBitPerfectPlaybackWaitsForTheLimiter() {
+        let rate = 48_000.0
+        let state = renderState(rate: rate)
+        let track = Track(filePath: "/a.flac", format: .flac, sampleRate: 48_000, bitDepth: 24, channels: 2, isLossless: true)
+        state.setBitPerfectAllowed(true)
+        state.setVolume(1, muted: false)
+        state.replayGainProcessor.configure(computation: .unity, preventClipping: true, sampleRate: rate, immediate: true)
+        state.resetForNewStream(track: track, startSeconds: 0, sampleRate: rate, isDoP: false, fadeInMs: 0)
+        let input = (0..<20_480).map { Float(0.5 * sin(2 * .pi * 200 * Double($0) / rate)) }
+        var output: [Float] = []
+        for start in stride(from: 0, to: input.count, by: 512) {
+            state.setAudioUnitsActive(start < 8_192)
+            input.withUnsafeBufferPointer {
+                _ = state.ringBuffer.write(left: $0.baseAddress! + start, right: $0.baseAddress! + start, frameCount: 512)
+            }
+            state.setBitPerfectAllowed(start >= 8_192)
+            output += render(state, frames: 512)
+        }
+        XCTAssertLessThan(largestStep(output), largestStep(input) * 1.5)
+        XCTAssertEqual(Array(output[16_384...]), Array(input[16_384...]))
     }
 
     // MARK: - Volume and mute
@@ -307,6 +388,62 @@ final class SoundQualityRegressionTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    /// `input` on both sides through the limiter, in blocks of the given sizes.
+    private func limited(
+        _ input: [Float], rate: Double, blocks: [Int] = [512], active: (Int) -> Bool = { _ in true }
+    ) -> [Float] {
+        let processor = ReplayGainProcessor(sampleRate: rate)
+        processor.configure(computation: .unity, preventClipping: true, sampleRate: rate, immediate: true)
+        var left = input, right = input
+        var start = 0, turn = 0
+        while start < input.count {
+            let count = min(blocks[turn % blocks.count], input.count - start)
+            left.withUnsafeMutableBufferPointer { l in
+                right.withUnsafeMutableBufferPointer { r in
+                    processor.processLimiterStereo(
+                        left: l.baseAddress! + start, right: r.baseAddress! + start, frameCount: count, dspActive: active(start)
+                    )
+                }
+            }
+            start += count
+            turn += 1
+        }
+        XCTAssertEqual(left, right)
+        return left
+    }
+
+    private func largestStep(_ x: [Float]) -> Float {
+        zip(x, x.dropFirst()).map { abs($1 - $0) }.max() ?? 0
+    }
+
+    /// Level of the wave in dBTP, read at eight points per sample with a longer filter than the limiter's own.
+    private func truePeak(_ x: [Float]) -> Double {
+        let half = 32
+        var peak: Float = 0
+        for step in 0..<8 {
+            let fraction = Double(step) / 8
+            let h = (0..<2 * half).map { tap -> Float in
+                let t = Double(tap - half + 1) - fraction
+                let sinc = t == 0 ? 1 : sin(.pi * t) / (.pi * t)
+                let w = (t + Double(half)) / Double(2 * half)
+                return Float(sinc * (0.42 - 0.5 * cos(2 * .pi * w) + 0.08 * cos(4 * .pi * w)))
+            }
+            let count = x.count - h.count + 1
+            var y = [Float](repeating: 0, count: count)
+            vDSP_conv(x, 1, h, 1, &y, 1, vDSP_Length(count), vDSP_Length(h.count))
+            peak = max(peak, vDSP.maximumMagnitude(y))
+        }
+        return 20 * log10(Double(max(peak, 1e-9)))
+    }
+
+    /// The same reading from the app's own meter, which follows ITU-R BS.1770.
+    private func standardTruePeak(_ x: [Float], rate: Double) -> Double {
+        var meter = BroadcastLoudnessDetector(sampleRate: rate)
+        // Faded in: a wave that starts at full level would read higher than it is.
+        let settled = x.enumerated().map { $1 * min(1, Float($0) / 512) }
+        return Double(meter.process(left: settled, right: settled).truePeakLeftDBTP)
+    }
 
     private func distortionDB(_ x: [Double], hz: Double, rate: Double) -> Double {
         var s = 0.0, c = 0.0

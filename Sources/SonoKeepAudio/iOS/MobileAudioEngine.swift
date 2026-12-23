@@ -1100,7 +1100,7 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
         // Wait-free read-only Wave M bench probe at final post-DSP PCM handoff
         if probeActive {
             let reliable = chunkReliable && !atomicIsCrossfading.load(ordering: .relaxed)
-            let delayFrames = Int(atomicDelayFrames.load(ordering: .relaxed))
+            let delayFrames = Int(atomicDelayFrames.load(ordering: .relaxed)) + replayGainProcessor.limiterDelayFrames
             probeSlabs.push(
                 left,
                 right,

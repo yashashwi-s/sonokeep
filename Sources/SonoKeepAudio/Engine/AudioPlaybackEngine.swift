@@ -1957,7 +1957,7 @@ internal final class AudioRenderState: @unchecked Sendable {
             || convolution.isAudioThreadEngaged
             || stereoMatrix.isAudioThreadActive
             || crossfeed.isAudioThreadActive
-        if bp && !muted && !anyDSPAudioActive && abs(abx - 1.0) < 0.0001 && abs(fineTrim - 1.0) < 0.0001 && totalGain >= 0.9999 {
+        if bp && !muted && !anyDSPAudioActive && !replayGainProcessor.isDelayingAudio && abs(abx - 1.0) < 0.0001 && abs(fineTrim - 1.0) < 0.0001 && totalGain >= 0.9999 {
             return false
         }
 
@@ -2244,6 +2244,7 @@ internal final class AudioRenderState: @unchecked Sendable {
                     localBitPerfect &&
                     !localMuted &&
                     !anyDSPAudioActive &&
+                    !replayGainProcessor.isDelayingAudio &&
                     abs(abxGain - 1.0) < 0.0001 &&
                     abs(fineTrimGain - 1.0) < 0.0001 &&
                     effectiveTargetVol >= 0.9999 &&
@@ -2427,7 +2428,7 @@ internal final class AudioRenderState: @unchecked Sendable {
         // Wait-free read-only Wave M bench probe at final post-DSP PCM handoff (DoP returns untouched before payload read).
         if !localIsDoP && probeActive {
             let sr = Double(bitPattern: atomicSampleRateBits.load(ordering: .relaxed))
-            let delayFrames = Int(atomicDelayFrames.load(ordering: .relaxed))
+            let delayFrames = Int(atomicDelayFrames.load(ordering: .relaxed)) + replayGainProcessor.limiterDelayFrames
             tempLeft.withUnsafeBufferPointer { lSrc in
                 tempRight.withUnsafeBufferPointer { rSrc in
                     probeSlabs.push(

@@ -42,7 +42,7 @@ public struct ReplayGainComputation: Sendable, Equatable {
 }
 
 /// Real-time ReplayGain processor with peak-ceiling clipping prevention and a stereo-linked
-/// soft-knee brickwall limiter so audio output never exceeds `[-1.0, 1.0]`.
+/// soft-knee limiter that keeps the output below full scale, between the samples too (see `TruePeakLookahead`).
 public final class ReplayGainProcessor: @unchecked Sendable {
     private var lock = os_unfair_lock_s()
     private var stagedTargetGain: Float = 1.0
@@ -66,9 +66,22 @@ public final class ReplayGainProcessor: @unchecked Sendable {
     /// Set after a crossfade, where the incoming song was already mixed in at its own level (see `crossfadeScale`).
     private var stepsToNewGain = false
 
-    /// Soft-knee onset threshold (-0.5 dBFS ≈ 0.944) and hard ceiling (1.0).
+    /// The limiter starts at -0.5 dB and ends at -0.3 dB. The room above that is for what a reading at four times the
+    /// sample rate still misses, and for the gain moving while it is applied.
     private static let kneeThreshold: Float = 0.94406088
-    private static let ceiling: Float = 0.9999
+    private static let ceiling: Float = 0.9660509
+
+    private let lookahead = TruePeakLookahead()
+    /// Asks the audio thread to forget the delayed audio of an earlier stream.
+    private let lookaheadReset = CompatAtomicUInt64(0)
+
+    /// Audio-thread only: the limiter still holds back a few samples, so the next block has to go through it.
+    @inline(__always)
+    var isDelayingAudio: Bool { lookahead.isRunning }
+
+    /// Audio-thread only: how many frames the limiter puts the sound behind.
+    @inline(__always)
+    var limiterDelayFrames: Int { lookahead.blend > 0 ? TruePeakLookahead.delay : 0 }
 
     public init(sampleRate: Double = 44100.0) {
         self.stagedSampleRate = max(8000.0, sampleRate)
@@ -234,6 +247,7 @@ public final class ReplayGainProcessor: @unchecked Sendable {
             setLimiterTiming(sampleRate: stagedSampleRate)
             limiterGainReduction = 1.0
             limiterHoldRemaining = 0
+            lookaheadReset.store(1, ordering: .releasing)
             audioVersion = stagedVersion
         }
     }
@@ -252,6 +266,7 @@ public final class ReplayGainProcessor: @unchecked Sendable {
     public func resetImmediate() {
         limiterGainReduction = 1.0
         limiterHoldRemaining = 0
+        lookaheadReset.store(1, ordering: .releasing)
         os_unfair_lock_lock(&lock)
         currentGain = stagedTargetGain
         targetGain = stagedTargetGain
@@ -353,8 +368,12 @@ public final class ReplayGainProcessor: @unchecked Sendable {
         currentGain = g
     }
 
-    /// Runs the stereo-linked soft-knee brickwall limiter LAST in the DSP chain (after EQ and Crossfeed).
+    /// Runs the stereo-linked soft-knee limiter LAST in the DSP chain (after EQ and Crossfeed).
     /// Only engages when `preventClipping` is enabled AND (net ReplayGain gain > 0 dB OR `dspActive` is true).
+    ///
+    /// The gain comes from the true peak, which lies between the samples and is only known a few samples later. The sound
+    /// is therefore held back by `TruePeakLookahead.delay` frames (about 1 ms), which also lets the gain go down before a
+    /// peak instead of jumping. Going into and out of the delay is a short blend, so nothing clicks or is skipped.
     public func processLimiterStereo(
         left: UnsafeMutablePointer<Float>,
         right: UnsafeMutablePointer<Float>,
@@ -363,33 +382,79 @@ public final class ReplayGainProcessor: @unchecked Sendable {
     ) {
         guard frameCount > 0 else { return }
         syncNonBlocking()
+        if lookaheadReset.load(ordering: .acquiring) != 0 {
+            lookaheadReset.store(0, ordering: .releasing)
+            lookahead.stop()
+        }
 
         let hasPositiveNetGain = (!isBypassed && targetGain > 1.0001) || (currentGain > 1.0001)
-        guard limiterEnabled && (hasPositiveNetGain || dspActive) else {
+        let wanted = limiterEnabled && (hasPositiveNetGain || dspActive)
+        if !wanted {
             limiterGainReduction = 1.0
             limiterHoldRemaining = 0
-            return
+            guard lookahead.blend > 0 else {
+                lookahead.stop()
+                return
+            }
         }
 
-        var lim = limiterGainReduction
-        var hold = limiterHoldRemaining
+        var offset = 0
+        while offset < frameCount {
+            let count = min(TruePeakLookahead.blockSize, frameCount - offset)
+            limitBlock(left: left + offset, right: right + offset, count: count, wanted: wanted)
+            offset += count
+        }
+        if !wanted, lookahead.blend == 0 { lookahead.stop() }
+    }
 
-        for i in 0..<frameCount {
-            var sL = left[i]
-            var sR = right[i]
-            lim = advanceLimiter(peak: max(abs(sL), abs(sR)), gain: lim, hold: &hold)
-            sL *= lim
-            sR *= lim
-            // Final absolute brickwall guard
-            if sL > Self.ceiling { sL = Self.ceiling } else if sL < -Self.ceiling { sL = -Self.ceiling }
-            if sR > Self.ceiling { sR = Self.ceiling } else if sR < -Self.ceiling { sR = -Self.ceiling }
+    private func limitBlock(
+        left: UnsafeMutablePointer<Float>,
+        right: UnsafeMutablePointer<Float>,
+        count: Int,
+        wanted: Bool
+    ) {
+        let ahead = lookahead
+        ahead.load(left: left, right: right, count: count)
+        var envelope = ahead.envelope
+        var hold = ahead.hold
 
-            left[i] = sL
-            right[i] = sR
+        for i in 0..<count {
+            envelope = advanceLimiter(peak: ahead.peaks[i], gain: envelope, hold: &hold)
+            let gain = ahead.smoothedGain(envelope)
+            // The gain never exceeds what the loudest sample allows; the clamp is for rounding only.
+            let lateLeft = max(-Self.ceiling, min(Self.ceiling, ahead.left[i] * gain))
+            let lateRight = max(-Self.ceiling, min(Self.ceiling, ahead.right[i] * gain))
+            if wanted, ahead.blend == TruePeakLookahead.blendFrames {
+                left[i] = lateLeft
+                right[i] = lateRight
+                continue
+            }
+
+            // Going in or out of the delay: the undelayed sound, limited by its samples, fades to or from the delayed one.
+            var directLeft = left[i]
+            var directRight = right[i]
+            if wanted {
+                limiterGainReduction = advanceLimiter(
+                    peak: max(abs(directLeft), abs(directRight)),
+                    gain: limiterGainReduction,
+                    hold: &limiterHoldRemaining
+                )
+                directLeft = max(-Self.ceiling, min(Self.ceiling, directLeft * limiterGainReduction))
+                directRight = max(-Self.ceiling, min(Self.ceiling, directRight * limiterGainReduction))
+            }
+            ahead.advanceBlend(towardDelay: wanted)
+            let share = Float(ahead.blend) / Float(TruePeakLookahead.blendFrames)
+            left[i] = directLeft + (lateLeft - directLeft) * share
+            right[i] = directRight + (lateRight - directRight) * share
         }
 
-        limiterGainReduction = lim
-        limiterHoldRemaining = hold
+        ahead.envelope = envelope
+        ahead.hold = hold
+        ahead.finish(count: count)
+        if ahead.blend == TruePeakLookahead.blendFrames {
+            limiterGainReduction = 1.0
+            limiterHoldRemaining = 0
+        }
     }
 
     /// Processes stereo de-interleaved audio in-place on the real-time audio thread
