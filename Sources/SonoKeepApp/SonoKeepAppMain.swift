@@ -7,6 +7,12 @@ import SonoKeepAudio
 import SonoKeepIntegrations
 import SonoKeepUI
 
+/// Whether the window with the keyboard is a browser window. The tab commands need one.
+@MainActor
+final class KeyWindowKind: ObservableObject {
+    @Published var isBrowser = false
+}
+
 @MainActor
 final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
     var appState: AppState?
@@ -18,6 +24,7 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
     private var abLoopKeyMonitor: Any?
     private var hotkeyRecordingObserver: NSObjectProtocol?
     private var isRecordingHotkey: Bool = false
+    let keyWindowKind = KeyWindowKind()
     private let trackedWindowStates = NSHashTable<AppState>.weakObjects()
     private let trackedBrowserWindows = NSHashTable<NSWindow>.weakObjects()
     private let windowStateMap = NSMapTable<NSWindow, AppState>.weakToWeakObjects()
@@ -33,8 +40,24 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
         applyAppearanceOverrideIfNeeded()
         installGetURLEventHandler()
         installABLoopKeyMonitorIfNeeded()
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(keyWindowDidChange(_:)), name: name, object: nil
+            )
+        }
         DispatchQueue.main.async { [weak self] in
             self?.installGetURLEventHandler()
+        }
+    }
+
+    @objc private func keyWindowDidChange(_ notification: Notification) { lookUpKeyWindow() }
+
+    /// Waits a moment: a window that gives up the keyboard is still the key window during its notification.
+    private func lookUpKeyWindow() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            let isBrowser = self.isKeyWindowTrackedBrowser
+            if self.keyWindowKind.isBrowser != isBrowser { self.keyWindowKind.isBrowser = isBrowser }
         }
     }
 
@@ -68,6 +91,7 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
                 name: NSWindow.willCloseNotification,
                 object: window
             )
+            lookUpKeyWindow()
         }
         window.titlebarSeparatorStyle = .none
     }
@@ -610,19 +634,20 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
 @main
 struct SonoKeepMacApp: App {
     @NSApplicationDelegateAdaptor(SonoKeepAppDelegate.self) private var appDelegate
-    @StateObject private var appState: AppState
+    /// Kept, not observed: the windows observe it themselves, and the menus follow `MenuBarModel`.
+    @State private var appState: AppState
     @StateObject private var helpNavState = HelpWindowNavigationState()
 
     init() {
         let state = AppState()
-        _appState = StateObject(wrappedValue: state)
+        _appState = State(initialValue: state)
     }
 
     var body: some Scene {
         WindowGroup("SonoKeep", id: "primary-browser") {
             PrimaryBrowserHostView(appState: appState, appDelegate: appDelegate)
                 .environmentObject(appState)
-                .focusedSceneObject(appState)
+                .focusedSceneObject(appState.menuBarModel)
                 .onContinueUserActivity(CSSearchableItemActionType) { activity in
                     if let trackID = SpotlightIndexer.extractTrackID(from: activity) {
                         Task { @MainActor in
@@ -638,7 +663,13 @@ struct SonoKeepMacApp: App {
         .windowToolbarStyle(.unified)
         .commands {
             SidebarCommands()
-            SonoKeepCommands(appState: appState, appDelegate: appDelegate, helpNavState: helpNavState)
+            SonoKeepCommands(
+                appState: appState,
+                menuBar: appState.menuBarModel,
+                keyWindow: appDelegate.keyWindowKind,
+                appDelegate: appDelegate,
+                helpNavState: helpNavState
+            )
         }
 
         WindowGroup("SonoKeep Browser", id: "secondary-browser") {
@@ -747,7 +778,7 @@ private struct SecondaryBrowserWindowView: View {
         MainWindowView()
             .background(WindowStateBinderView(appState: windowState, appDelegate: appDelegate))
             .environmentObject(windowState)
-            .focusedSceneObject(windowState)
+            .focusedSceneObject(windowState.menuBarModel)
             .onAppear {
                 onAppearRegister(windowState)
             }
@@ -810,26 +841,25 @@ private extension View {
     }
 }
 
+/// Reads the state directly but does not observe it: `MenuBarModel` says when something shown here has changed.
 struct SonoKeepCommands: Commands {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openURL) private var openURL
-    @ObservedObject var appState: AppState
+    let appState: AppState
+    @ObservedObject var menuBar: MenuBarModel
+    @ObservedObject var keyWindow: KeyWindowKind
     let appDelegate: SonoKeepAppDelegate
     let helpNavState: HelpWindowNavigationState
-    @FocusedObject private var focusedAppState: AppState?
+    @FocusedObject private var focusedMenuBar: MenuBarModel?
     @FocusedValue(\.inboxActions) private var inboxActions: InboxFocusedActions?
     @AppStorage("sonokeep.sleepTimerFadeSeconds") private var sleepTimerFadeSeconds: Double = 5.0
     @State private var lastSelectedSleepMinutes: Int? = nil
 
     private var targetState: AppState {
-        focusedAppState ?? appState
+        focusedMenuBar?.state ?? appState
     }
 
-    private var isRadioPlaying: Bool {
-        !appState.isABXBlindSessionActive
-            && appState.internetRadioPlayer.activeStation != nil
-            && (appState.internetRadioPlayer.isPlaying || appState.internetRadioPlayer.isBuffering)
-    }
+    private var isRadioPlaying: Bool { appState.isRadioPlayingInMenuBar }
 
     private var shouldCloseActiveTab: Bool {
         appDelegate.isKeyWindowTrackedBrowser && targetState.tabs.count > 1
@@ -1345,10 +1375,9 @@ struct SonoKeepCommands: Commands {
             }
 
             // P0-15: scope Export Card strictly to Year in Review when unlocked (never shadow view Cmd+E globally)
-            if targetState.destination == .insights(.yearInReview),
-               let readyReport = targetState.latestYearInReviewReport,
-               YearInReviewGate.isUnlocked(report: readyReport) {
+            if targetState.exportableYearInReviewReport != nil {
                 Button("Export Year in Review Card…") {
+                    guard let readyReport = targetState.exportableYearInReviewReport else { return }
                     appDelegate.openOrFrontBrowserWindow()
                     targetState.activeSheet = .yearInReviewExport(report: readyReport)
                 }
@@ -1407,10 +1436,16 @@ struct SonoKeepCommands: Commands {
             .disabled(appState.currentTrack == nil)
 
             Menu("Stop Options") {
-                Toggle("Stop After Current Track", isOn: $appState.stopAfterCurrent)
+                Toggle("Stop After Current Track", isOn: Binding(
+                    get: { appState.stopAfterCurrent },
+                    set: { appState.stopAfterCurrent = $0 }
+                ))
                     .disabled(appState.currentTrack == nil)
 
-                Toggle("Stop After Current Album", isOn: $appState.stopAfterCurrentAlbum)
+                Toggle("Stop After Current Album", isOn: Binding(
+                    get: { appState.stopAfterCurrentAlbum },
+                    set: { appState.stopAfterCurrentAlbum = $0 }
+                ))
                     .disabled(appState.currentTrack == nil)
 
                 Divider()
@@ -1663,13 +1698,13 @@ struct SonoKeepCommands: Commands {
                 }
                 .disabled(targetState.selectedTracks.isEmpty && targetState.currentTrack == nil)
 
-                Button(loveTrackMenuTitle) {
+                Button(targetState.loveTrackMenuTitle) {
                     toggleLoveSelection()
                 }
                 .keyboardShortcut("l", modifiers: [.command, .shift])
                 .disabled(targetState.selectedTracks.isEmpty && targetState.currentTrack == nil)
 
-                Button(skipInAutomationMenuTitle) {
+                Button(targetState.skipInAutomationMenuTitle) {
                     toggleSkipInAutomationSelection()
                 }
                 .disabled(targetState.selectedTracks.isEmpty && targetState.currentTrack == nil)
@@ -1857,17 +1892,6 @@ struct SonoKeepCommands: Commands {
         }
     }
 
-    private var loveTrackMenuTitle: String {
-        let selected = targetState.selectedTracks
-        if !selected.isEmpty {
-            return selected.allSatisfy(\.isLoved) ? String(localized: "Unlove Track") : String(localized: "Love Track")
-        }
-        if let current = targetState.currentTrack, current.isLoved {
-            return String(localized: "Unlove Track")
-        }
-        return String(localized: "Love Track")
-    }
-
     private func revealCurrentTrack() {
         if let track = targetState.currentTrack {
             targetState.selectedTrackIDs = [track.id]
@@ -1887,17 +1911,6 @@ struct SonoKeepCommands: Commands {
         Task {
             await state.rateCurrentSelection(rating)
         }
-    }
-
-    private var skipInAutomationMenuTitle: String {
-        let targets = targetState.selectedTracks
-        if !targets.isEmpty {
-            return targets.allSatisfy(\.isSkippedInAutomation) ? String(localized: "Allow in Automation") : String(localized: "Skip in Automation")
-        }
-        if let current = targetState.currentTrack {
-            return current.isSkippedInAutomation ? String(localized: "Allow in Automation") : String(localized: "Skip in Automation")
-        }
-        return String(localized: "Skip in Automation")
     }
 
     private func toggleSkipInAutomationSelection() {

@@ -547,6 +547,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     internal let privateListen = PrivateListenCoordinator()
     internal lazy var musicWorkspace = MusicWorkspace(state: self)
     internal lazy var listeningFlight = MacListeningFlightCoordinator(state: self)
+    public private(set) lazy var menuBarModel = MenuBarModel(state: self)
     @Published internal var showsMusicWorkspace = false
     @Published internal var showsListeningFlight = false
 
