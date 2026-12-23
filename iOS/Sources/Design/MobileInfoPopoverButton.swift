@@ -29,6 +29,7 @@ public struct MobileInfoPopoverButton: View {
                 .foregroundStyle(tint ?? .secondary)
                 .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
                 .contentShape(Rectangle())
+                .padding(.vertical, -10) // the target stays 44 points high, the row it stands in does not
         }
         .buttonStyle(.plain)
         .mobilePointerHover(.highlight)

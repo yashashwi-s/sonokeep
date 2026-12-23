@@ -58,7 +58,6 @@ public struct SignalPathSheet: View {
                 }
                 Button { showingLab = true } label: {
                     Label("Open Audio Lab & EQ", systemImage: "slider.horizontal.3")
-                        .frame(minHeight: 44)
                 }
             }
             .mobileGroupedListSurface()

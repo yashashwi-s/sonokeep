@@ -513,11 +513,9 @@ private struct NowPlayingStage: View {
                             Button {
                                 jumpToArtist(for: track)
                             } label: {
-                                Text(line2)
+                                MobileCreditLine(text: line2, alignment: .center)
                                     .font(palette.bodyFont(.body, baseSize: 16))
                                     .foregroundStyle(palette.secondaryInk)
-                                    .lineLimit(2)
-                                    .multilineTextAlignment(.center)
                             }
                             .buttonStyle(.plain)
                             .disabled(library == nil)
@@ -652,10 +650,9 @@ private struct NowPlayingStage: View {
                         Button {
                             jumpToArtist(for: track)
                         } label: {
-                            Text(line2)
+                            MobileCreditLine(text: line2)
                                 .font(palette.bodyFont(.body, baseSize: 17))
                                 .foregroundStyle(palette.secondaryInk)
-                                .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                         }
                         .buttonStyle(.plain)
                         .disabled(library == nil)
@@ -680,7 +677,7 @@ private struct NowPlayingStage: View {
     private func minimalistPrintStrip(for track: Track, width: CGFloat, hairline: CGFloat) -> some View {
         let meta = resolvedMetadata(for: track)
         let spec = audioSpecificationLine(for: track)
-        let stackSpec = width < 360 || typeSize.isAccessibilitySize
+        let stackSpec = width < 440 || typeSize.isAccessibilitySize
 
         return VStack(spacing: 0) {
             Rectangle()
@@ -823,6 +820,17 @@ private struct NowPlayingStage: View {
     // MARK: - Top Bar & Error Banner
 
     private var topBar: some View {
+        HStack(spacing: 0) {
+            // Both sides take the same width, so the album title sits in the middle of the screen.
+            topBarLeading.frame(width: 90, alignment: .leading)
+            topBarTitle.frame(maxWidth: .infinity)
+            topBarTrailing.frame(width: 90, alignment: .trailing)
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 4)
+    }
+
+    private var topBarLeading: some View {
         HStack(spacing: 2) {
             Button {
                 if let onDismiss {
@@ -849,12 +857,19 @@ private struct NowPlayingStage: View {
                     Button("Signal Path", systemImage: "waveform.path") { showingSignalPath = true }
                     Button("Liner Notes", systemImage: "book") { showingLinerNotes = true }
                 } label: {
-                    Image(systemName: "speedometer").frame(width: 44, height: 44).contentShape(Rectangle())
+                    Image(systemName: "speedometer")
+                        .font(.headline)
+                        .foregroundStyle(palette.secondaryInk)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Listening modes and signal path")
             }
+        }
+    }
 
-            Spacer(minLength: 0)
+    private var topBarTitle: some View {
+        Group {
             if let track = controller.currentTrack, !track.album.isEmpty {
                 Button {
                     jumpToAlbum(for: track)
@@ -875,9 +890,11 @@ private struct NowPlayingStage: View {
                     .font(.caption.weight(.medium))
                     .foregroundStyle(palette.secondaryInk)
             }
+        }
+    }
 
-            Spacer()
-
+    private var topBarTrailing: some View {
+        Group {
             if let track = controller.currentTrack, let library {
                 NowPlayingSongMenu(track: track, store: library)
             } else if let track = controller.currentTrack, let onEditTags {
@@ -909,8 +926,6 @@ private struct NowPlayingStage: View {
                     .accessibilityHidden(true)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 4)
     }
 
     private func errorBanner(_ message: String) -> some View {
@@ -1066,7 +1081,7 @@ private struct NowPlayingStage: View {
         )
         .frame(maxWidth: maxDimension, maxHeight: maxDimension)
         .modifier(ArtworkGestures(preferences: controller.gesturePreferences, perform: performArtworkAction))
-        .mobileSleeveCorner(track: controller.currentTrack, store: library)
+        .mobileSleeveCorner(track: controller.currentTrack, store: library, compact: maxDimension <= 110)
     }
 
     private func compactHeaderForLyrics(track: Track) -> some View {
@@ -1121,11 +1136,9 @@ private struct NowPlayingStage: View {
                     Button {
                         jumpToArtist(for: track)
                     } label: {
-                        Text(artistLine)
+                        MobileCreditLine(text: artistLine)
                             .font(palette.bodyFont(.body, baseSize: 17))
                             .foregroundStyle(palette.secondaryInk)
-                            .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
-                            .multilineTextAlignment(.leading)
                     }
                     .buttonStyle(.plain)
                     .disabled(library == nil)
@@ -1693,6 +1706,33 @@ private struct NowPlayingLiveLyricsView: View {
             trackArtist: controller.currentTrack?.artistDisplay,
             trackID: controller.currentTrack?.id
         )
+    }
+}
+
+/// "Artist · Album" on one line, or one under the other when that is too long. Never a line that ends in the dot.
+struct MobileCreditLine: View {
+    let text: String
+    var alignment: HorizontalAlignment = .leading
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let parts = text.components(separatedBy: " · ")
+        let multiline: TextAlignment = alignment == .center ? .center : .leading
+        if parts.count == 2 && !typeSize.isAccessibilitySize {
+            ViewThatFits(in: .horizontal) {
+                Text(text).lineLimit(1)
+                VStack(alignment: alignment, spacing: 1) {
+                    Text(parts[0]).lineLimit(1)
+                    Text(parts[1]).lineLimit(1)
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(text)
+        } else {
+            Text(text)
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                .multilineTextAlignment(multiline)
+        }
     }
 }
 

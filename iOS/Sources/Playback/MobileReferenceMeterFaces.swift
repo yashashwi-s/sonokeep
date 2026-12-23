@@ -87,6 +87,7 @@ struct MobileReferenceMeterFaces: View {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 8) {
                             MobileMeterFacePicker()
+                                .padding(.leading, -12) // a menu button brings its own margin
                             Spacer(minLength: 4)
                             MobileInfoPopoverButton(
                                 title: String(localized: "Meter Calibration"),

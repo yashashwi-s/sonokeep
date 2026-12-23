@@ -480,12 +480,23 @@ public final class StudioLinkSessionController: ObservableObject {
 public struct StudioLinkConsoleView: View {
     @ObservedObject private var console: StudioLinkSessionController
     @Environment(\.mobileSyncManager) private var syncManager
+    @Environment(\.iPadSelectSidebarDestination) private var selectSidebar
     @Environment(\.mobilePlaybackController) private var playback
     @Environment(\.nowPlayingLibrary) private var library
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+
+    private var macSyncLinkLabel: some View {
+        Label("Mac Sync", systemImage: "laptopcomputer.and.iphone")
+            .mobileButtonLabel()
+            .font(.subheadline.weight(.semibold))
+            .padding(.horizontal, 14)
+            .frame(minHeight: 44)
+            .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.primaryInk.color, lineWidth: hairline))
+            .contentShape(Rectangle())
+    }
 
     @State private var viewerID = UUID()
 
@@ -563,6 +574,13 @@ public struct StudioLinkConsoleView: View {
                         Text("No paired Mac yet. Pair in Mac Sync first.")
                             .font(.caption)
                             .foregroundStyle(palette.secondaryInk.color)
+                        if let selectSidebar {
+                            Button { selectSidebar(.macSync) } label: { macSyncLinkLabel }
+                                .buttonStyle(.plain)
+                        } else {
+                            NavigationLink { MacSyncDetailView(syncManager: syncManager) } label: { macSyncLinkLabel }
+                                .buttonStyle(.plain)
+                        }
                     } else {
                         ForEach(syncManager.pairedPeers) { peer in
                             let inRange = syncManager.isPeerInRange(peer.peerID)

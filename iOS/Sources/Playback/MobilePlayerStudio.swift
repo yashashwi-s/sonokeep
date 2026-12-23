@@ -552,7 +552,7 @@ struct StudioTimeline: View {
                 let wave = studio.value.timeline == .waveformBar
                 Capsule()
                     .fill(wave ? paper.primaryInk.color : palette.primaryInk)
-                    .overlay(Capsule().stroke(wave ? paper.instrumentPaper.color : palette.canvasBackground, lineWidth: 1.5))
+                    .overlay(Capsule().stroke(palette.canvasBackground, lineWidth: 1.5))
                     .frame(width: 14, height: dragging ? 34 : 26)
                     .offset(x: x - 7)
             }

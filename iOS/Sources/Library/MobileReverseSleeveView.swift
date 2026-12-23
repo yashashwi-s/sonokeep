@@ -4,6 +4,8 @@ import SwiftUI
 private struct MobileSleeveCorner: ViewModifier {
     let store: MobileLibraryStore?
     let album: GroupedAlbum?
+    /// On a thumbnail the full-size badge would hide most of the cover.
+    let compact: Bool
     @State private var presented: GroupedAlbum?
 
     func body(content: Content) -> some View {
@@ -11,11 +13,13 @@ private struct MobileSleeveCorner: ViewModifier {
             if let album, let store {
                 Button { presented = album } label: {
                     Image(systemName: "arrow.triangle.2.circlepath")
-                        .font(.body.weight(.medium))
+                        .font(compact ? .system(size: 10, weight: .semibold) : .body.weight(.medium))
                         .foregroundStyle(.primary)
-                        .frame(width: 32, height: 32)
+                        .frame(width: compact ? 18 : 32, height: compact ? 18 : 32)
                         .background(.regularMaterial, in: Circle())
-                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                        .padding(compact ? 2 : 0)
+                        .frame(width: 44, height: 44, alignment: compact ? .bottomTrailing : .center)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Reverse Sleeve")
@@ -29,12 +33,12 @@ private struct MobileSleeveCorner: ViewModifier {
 }
 
 extension View {
-    func mobileSleeveCorner(album: GroupedAlbum?, store: MobileLibraryStore?) -> some View {
-        modifier(MobileSleeveCorner(store: store, album: album))
+    func mobileSleeveCorner(album: GroupedAlbum?, store: MobileLibraryStore?, compact: Bool = false) -> some View {
+        modifier(MobileSleeveCorner(store: store, album: album, compact: compact))
     }
 
-    func mobileSleeveCorner(track: Track?, store: MobileLibraryStore?) -> some View {
-        mobileSleeveCorner(album: track.flatMap { store?.album(containing: $0.id) }, store: store)
+    func mobileSleeveCorner(track: Track?, store: MobileLibraryStore?, compact: Bool = false) -> some View {
+        mobileSleeveCorner(album: track.flatMap { store?.album(containing: $0.id) }, store: store, compact: compact)
     }
 }
 

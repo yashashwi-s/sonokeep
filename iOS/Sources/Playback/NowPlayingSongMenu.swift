@@ -17,8 +17,11 @@ extension EnvironmentValues {
 struct NowPlayingSongMenu: View {
     let track: Track
     @ObservedObject var store: MobileLibraryStore
+    /// The colour of the icons beside it. Without one it takes the quieter text colour of the look.
+    var ink: Color? = nil
     @Environment(\.mobilePlaybackController) private var playback
     @Environment(\.mobileStudio) private var studio
+    @Environment(\.mobileThemePalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var customizing = false
     @State private var destination: Destination?
@@ -97,7 +100,7 @@ struct NowPlayingSongMenu: View {
         } label: {
             Image(systemName: "ellipsis.circle")
                 .font(.headline)
-                .foregroundStyle(Color.secondary)
+                .foregroundStyle(ink ?? palette.secondaryInk)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }

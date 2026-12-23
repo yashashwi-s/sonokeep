@@ -631,7 +631,7 @@ public struct AlbumsGridView: View {
                     if !secondaryLine.isEmpty {
                         Text(secondaryLine)
                             .font(.caption2)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(palette.secondaryInk)
                             .monospacedDigit()
                             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                     }

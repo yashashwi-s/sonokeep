@@ -103,6 +103,7 @@ public struct ArtistsListView: View {
                                                     .font(palette.headingFont(.subheadline, baseSize: 15))
                                                     .foregroundStyle(palette.primaryInk)
                                                     .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                                                    .multilineTextAlignment(.center)
                                                 Text("\(MobileLibraryFormatting.albumCountLabel(artist.albums.count)) · \(MobileLibraryFormatting.songCountLabel(artist.tracks.count))")
                                                     .font(palette.captionFont(.caption, baseSize: 12))
                                                     .foregroundStyle(palette.secondaryInk)
@@ -178,6 +179,7 @@ public struct ArtistsListView: View {
                                 }
                             }
                             .listRowBackground(MobileRowSurface(palette.canvasBackground))
+                            .listRowSeparator(index == 0 ? .hidden : .automatic, edges: .top)
                             .mobilePointerHover(.highlight)
                             .id(artist.id)
                             .onAppear {

@@ -426,6 +426,7 @@ public struct IPadWorkspaceView<
             }
         }
         .listStyle(.sidebar)
+        .contentMargins(.top, 4, for: .scrollContent)
         .mobileGroupedListSurface()
         .mobileAudioFileDropTarget(onDropAudioURLs: onDropAudioURLs)
     }
@@ -443,12 +444,19 @@ public struct IPadWorkspaceView<
             }
         } label: {
             label()
+                .lineLimit(2)
+                .foregroundStyle(selection == destination ? palette.accentColor : palette.primaryInk)
                 .padding(.horizontal, 12)
+                .padding(.vertical, 4)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .background(
-                    selection == destination ? palette.accentSoftFill : Color.clear,
-                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                )
+                .background {
+                    if selection == destination {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(palette.selectionBackground)
+                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .strokeBorder(palette.separator, lineWidth: palette.hairlineWidth))
+                    }
+                }
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -822,7 +830,7 @@ public struct IPadWorkspaceView<
             .accessibilityLabel("Window options")
         }
         .padding(.horizontal, 10)
-        .background(.regularMaterial)
+        .background(palette.canvasBackground) // the page starts right below, so a bar material would show as a band
     }
 }
 
@@ -1017,7 +1025,9 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
                             Button("Hide Mini Player", systemImage: "chevron.down.circle", action: onDismissMiniPlayer)
                         }
                     } label: {
-                        Image(systemName: "ellipsis.circle").frame(width: 44, height: 44)
+                        Image(systemName: "ellipsis.circle")
+                            .foregroundStyle(palette.primaryInk)
+                            .frame(width: 44, height: 44)
                     }.accessibilityLabel("More playback actions")
                 }
             }
@@ -1276,13 +1286,17 @@ struct IPadListeningInspector: View {
                                 guard state.queue.indices.contains(index) else { return }
                                 actions.onSelectQueueIndex(index)
                             } label: {
-                                HStack {
-                                    if index == state.currentQueueIndex {
-                                        Image(systemName: "waveform").foregroundStyle(palette.accentColor)
-                                            .accessibilityLabel("Current song")
-                                    } else {
-                                        Text("\(index + 1)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                HStack(spacing: 10) {
+                                    Group {
+                                        if index == state.currentQueueIndex {
+                                            Image(systemName: "waveform").foregroundStyle(palette.accentColor)
+                                                .accessibilityLabel("Current song")
+                                        } else {
+                                            Text("\(index + 1)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                                .lineLimit(1).minimumScaleFactor(0.6)
+                                        }
                                     }
+                                    .mobileIconColumn(22) // one column, so every title starts at the same place
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text(MobileDesignTokens.trackDisplayTitle(for: track)).font(.subheadline.weight(.medium))
                                         Text(MobileDesignTokens.artistDisplayName(for: track)).font(.caption).foregroundStyle(.secondary)
@@ -1294,6 +1308,7 @@ struct IPadListeningInspector: View {
                             }
                             .buttonStyle(.plain)
                             .mobileDraggableTrack(track)
+                            .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                             .listRowBackground(Color.clear)
                             .id(entry.id)
                         }
@@ -1313,7 +1328,7 @@ struct IPadListeningInspector: View {
                     }
                 }
                 if state.queue.count > 1 {
-                    Label("Drag \(state.queue.count) songs", systemImage: "rectangle.stack.fill")
+                    Label("Drag all \(state.queue.count) songs", systemImage: "rectangle.stack.fill")
                         .font(.footnote).frame(maxWidth: .infinity, minHeight: 44)
                         .mobileDraggableTracks(state.queue)
                         .accessibilityHint("Drag to a playlist to add the queue.")

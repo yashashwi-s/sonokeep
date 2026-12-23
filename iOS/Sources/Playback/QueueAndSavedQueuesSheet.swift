@@ -117,11 +117,18 @@ public struct QueueAndSavedQueuesSheet: View {
             if selectedTab == .upNext {
                 if !controller.savedQueues.isEmpty { sessionStrip }
                 if !controller.queue.isEmpty {
-                    TextField("Search upcoming songs", text: $queueSearch)
-                        .textFieldStyle(.roundedBorder)
-                        .autocorrectionDisabled()
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 4)
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass")
+                            .foregroundStyle(palette.secondaryInk)
+                            .accessibilityHidden(true)
+                        TextField("Search upcoming songs", text: $queueSearch)
+                            .autocorrectionDisabled()
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
+                    .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 4)
                 }
                 upNextList
             } else {
@@ -129,6 +136,7 @@ public struct QueueAndSavedQueuesSheet: View {
             }
         }
         .disabled(transferring)
+        .background(palette.groupedBackground.ignoresSafeArea())
         .sheet(item: $previewQueue) { queue in
             SavedQueuePreview(controller: controller, queue: queue)
                 .mobileSheetTheme()
@@ -278,7 +286,9 @@ public struct QueueAndSavedQueuesSheet: View {
                 }
             }
             .padding(.horizontal, 12)
-            .background(palette.accentColor.opacity(0.10))
+            .background(palette.accentSoftFill, in: Capsule())
+            .padding(.horizontal, 16)
+            .padding(.bottom, 6)
         }
     }
 
@@ -547,6 +557,7 @@ public struct QueueAndSavedQueuesSheet: View {
                                             }
                                         } label: {
                                             Label("Arrange by Flow", systemImage: "dial.medium")
+                                                .mobileButtonLabel()
                                                 .font(.caption.weight(.semibold))
                                                 .textCase(nil)
                                         }

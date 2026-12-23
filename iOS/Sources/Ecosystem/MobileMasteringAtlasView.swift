@@ -94,8 +94,6 @@ public struct MobileMasteringAtlasView: View {
 
     private var headerBlock: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Mastering Atlas")
-                .font(.system(.title2, design: .serif, weight: .semibold))
             HStack(spacing: 12) {
                 Text("\(summary.measuredAlbumCount) of \(summary.totalAlbumCount) albums measured")
                     .font(.system(.caption, design: .monospaced))
@@ -128,7 +126,7 @@ public struct MobileMasteringAtlasView: View {
                             .font(.caption)
                             .foregroundStyle(palette.terracottaLow.color)
                     } else {
-                        Text("Computed locally using streaming DR14 analysis. Automatically pauses on Low Power Mode or thermal load.")
+                        Text("Measured on this device. Pauses in Low Power Mode and when the device gets warm.")
                             .font(.caption)
                             .foregroundStyle(palette.secondaryInk.color)
                     }
@@ -154,9 +152,11 @@ public struct MobileMasteringAtlasView: View {
                         Text("Measure Missing (\(summary.missingTrackCount))")
                             .font(.system(.caption, design: .monospaced, weight: .semibold))
                             .monospacedDigit()
+                            .multilineTextAlignment(.center)
                             .padding(.horizontal, 12)
                             .frame(minHeight: 44)
                             .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.primaryInk.color, lineWidth: hairline))
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }

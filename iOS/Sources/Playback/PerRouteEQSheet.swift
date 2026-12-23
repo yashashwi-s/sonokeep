@@ -6,6 +6,7 @@ import SonoKeepMetadata
 
 public struct PerRouteEQSheet: View {
     @ObservedObject public var controller: MobilePlaybackController
+    @Environment(\.mobileThemePalette) private var palette
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -100,6 +101,7 @@ public struct PerRouteEQSheet: View {
                 }
                 .mobileGroupedListSurface()
             }
+            .background(palette.groupedBackground.ignoresSafeArea())
             .navigationTitle("Sound")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -197,6 +199,7 @@ public struct PerRouteEQSheet: View {
                 }
             }
             .pickerStyle(.navigationLink)
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             if selectedRoute == activeRoute, PerRouteEQStore.normalizedDeviceKey(outputName) != nil {
                 Toggle("Dedicated profile for \(outputName)", isOn: Binding(
                     get: { controller.hasDeviceEQOverride(for: outputName) },
@@ -222,7 +225,7 @@ public struct PerRouteEQSheet: View {
             ? EqualizerDSP.peakBoostAndRecommendedPreamp(for: effectiveForHeadroom, sampleRate: rate) : nil
         return Section {
             VStack(spacing: 6) {
-                comparison
+                comparison.padding(.horizontal, 8)
                 if tab == .parametric {
                     if !expanded { deck }
                     if UIDevice.current.userInterfaceIdiom == .pad {
@@ -273,6 +276,7 @@ public struct PerRouteEQSheet: View {
             } label: {
                 Label(bypassed ? "EQ Bypassed" : "Compare A/B",
                       systemImage: bypassed ? "pause.circle.fill" : "circle.lefthalf.filled")
+                    .mobileButtonLabel()
                     .padding(.horizontal, 12).padding(.vertical, 8)
                     .background(bypassed ? Color.orange.opacity(0.22) : Color.secondary.opacity(0.12), in: Capsule())
                     .frame(minHeight: 44)
@@ -285,7 +289,7 @@ public struct PerRouteEQSheet: View {
             Button {
                 controller.undoLastEQChange(for: selectedRoute, deviceName: activeDeviceName)
             } label: {
-                Label("Undo", systemImage: "arrow.uturn.backward").frame(minHeight: 44)
+                Label("Undo", systemImage: "arrow.uturn.backward").mobileButtonLabel().frame(minHeight: 44)
             }
             .disabled(!controller.canUndoEQChange(for: selectedRoute, deviceName: activeDeviceName) || editingProfile != nil)
         }

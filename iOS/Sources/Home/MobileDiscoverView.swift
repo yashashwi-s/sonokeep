@@ -56,22 +56,24 @@ public struct MobileDiscoverView: View {
 
     public var body: some View {
         MobileList {
-            Picker("Discovery", selection: $tab) {
-                Text("Mood Map").tag(Tab.mood)
-                Text("Journey").tag(Tab.journey)
-                Text("Mixes").tag(Tab.mixes)
+            Section {
+                Picker("Discovery", selection: $tab) {
+                    Text("Mood Map").tag(Tab.mood)
+                    Text("Journey").tag(Tab.journey)
+                    Text("Mixes").tag(Tab.mixes)
+                }
+                .pickerStyle(.segmented)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
             }
-            .pickerStyle(.segmented)
-            .listRowInsets(EdgeInsets())
-            .listRowBackground(Color.clear)
 
             if store.isEmpty {
                 ContentUnavailableView("No Music Yet", systemImage: "music.note",
                                        description: Text("Import songs or sync from your Mac to explore your library."))
             } else {
                 Section {
-                    MusicEntry(surface: .map)
-                    MusicEntry(surface: .lines)
+                    MusicEntry(surface: .map, rowIcon: "circle.grid.cross")
+                    MusicEntry(surface: .lines, rowIcon: "list.bullet.indent")
                 }
                 Section {
                     coverage
@@ -154,6 +156,7 @@ public struct MobileDiscoverView: View {
                 } else {
                     Label("\(profiles.vectors.count) of \(store.tracks.count) tracks acoustically analyzed",
                           systemImage: "waveform")
+                        .mobileButtonLabel()
                 }
                 if profiles.vectors.isEmpty {
                     Text("Using local metadata such as genre, tempo, era and mood. Sync acoustic profiles from your Mac for more detail.")
@@ -199,8 +202,11 @@ public struct MobileDiscoverView: View {
         VStack(spacing: 0) {
             LabeledContent(title, value: value.wrappedValue.formatted(.percent.precision(.fractionLength(0))))
                 .font(.subheadline.monospacedDigit()).accessibilityHidden(true)
-            Slider(value: value, in: 0...1, step: 0.01) { Text(title) }
+            // Whole percents without `step`: with one, iOS 26 draws a hundred tick marks under the slider.
+            Slider(value: Binding(get: { value.wrappedValue }, set: { value.wrappedValue = ($0 * 100).rounded() / 100 }),
+                   in: 0...1)
                 .frame(minHeight: 44)
+                .accessibilityLabel(Text(title))
         }
     }
 

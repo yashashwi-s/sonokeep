@@ -68,13 +68,15 @@ public struct MobileInsightsAndYearInReviewView: View {
 
     public var body: some View {
         MobileList {
-            Picker("Report", selection: $mode) {
-                Text("Insights").tag(Mode.insights)
-                Text("Year in Review").tag(Mode.review)
+            Section {
+                Picker("Report", selection: $mode) {
+                    Text("Insights").tag(Mode.insights)
+                    Text("Year in Review").tag(Mode.review)
+                }
+                .pickerStyle(.segmented)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
             }
-            .pickerStyle(.segmented)
-            .listRowInsets(EdgeInsets())
-            .listRowBackground(Color.clear)
 
             if let loadError {
                 Section {
@@ -84,7 +86,7 @@ public struct MobileInsightsAndYearInReviewView: View {
             } else if let insights {
                 if !hasPlays {
                     ContentUnavailableView("No Completed Plays", systemImage: "headphones",
-                        description: Text("Start listening on Mac, iPhone, or iPad — all insights stay 100% on your devices."))
+                        description: Text("Play music on your Mac, iPhone or iPad and it is counted here. Your listening history stays on your devices."))
                 } else if mode == .insights {
                     insightsContent(insights)
                 } else {

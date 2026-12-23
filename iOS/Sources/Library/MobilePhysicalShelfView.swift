@@ -79,8 +79,11 @@ public struct MobilePhysicalShelfView: View {
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                headerAndActions
-                formatFilterStrip
+                // An empty shelf has nothing to count or filter, and its own buttons to begin with.
+                if !editions.isEmpty {
+                    headerAndActions
+                    formatFilterStrip
+                }
 
                 if isImportingFile {
                     HStack(spacing: 10) {
@@ -260,10 +263,8 @@ public struct MobilePhysicalShelfView: View {
     // MARK: - Header & Format Chips
 
     private var headerAndActions: some View {
-        HStack(alignment: .firstTextBaseline) {
+        HStack {
             VStack(alignment: .leading, spacing: 3) {
-                Text("Physical Shelf")
-                    .font(.system(.title2, design: .serif, weight: .semibold))
                 Text("\(countText(editions.count, "copy", plural: "copies")) catalogued on device")
                     .font(.system(.caption, design: .monospaced))
                     .monospacedDigit()
@@ -331,7 +332,7 @@ public struct MobilePhysicalShelfView: View {
                 .font(.system(.title3, design: .serif, weight: .semibold))
             Text(
                 editions.isEmpty
-                    ? "Catalogue your vinyl LPs, CDs, cassettes, and reel tapes with matrix runouts and Goldmine grades—or import an offline Discogs collection CSV. Zero cloud accounts or camera permissions required."
+                    ? "Keep a catalogue of your records, CDs, cassettes and tapes, with matrix numbers and Goldmine grades. You can also import a collection file (CSV) from Discogs. No account needed."
                     : "Try clearing your search filter or format selection."
             )
             .font(.subheadline)
@@ -358,7 +359,7 @@ public struct MobilePhysicalShelfView: View {
         Button {
             showingNewCardSheet = true
         } label: {
-            Label("Add Accession Card", systemImage: "plus")
+            Label("Add Copy", systemImage: "plus")
                 .font(.subheadline.weight(.semibold))
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)

@@ -15743,52 +15743,6 @@
         }
       }
     },
-    "Add Accession Card": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Archivkarte hinzufügen"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add Accession Card"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Añadir ficha de adquisición"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ajouter une fiche d’acquisition"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "受入カードを追加"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "소장 카드 추가"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "添加馆藏登记卡"
-          }
-        }
-      }
-    },
     "Add Album to Playlist": {
       "localizations": {
         "de": {
@@ -34408,52 +34362,6 @@
         }
       }
     },
-    "Catalogue your vinyl LPs, CDs, cassettes, and reel tapes with matrix runouts and Goldmine grades—or import an offline Discogs collection CSV. Zero cloud accounts or camera permissions required.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Katalogisiere deine Vinyl-LPs, CDs, Kassetten und Tonbänder mit Matrix-Runouts und Goldmine-Zuständen – oder importiere eine Offline-Discogs-CSV. Ohne Cloud-Konto oder Kamerazugriff."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Catalogue your vinyl LPs, CDs, cassettes, and reel tapes with matrix runouts and Goldmine grades—or import an offline Discogs collection CSV. Zero cloud accounts or camera permissions required."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cataloga tus vinilos LP, CD, casetes y cintas de carrete con matrices de surco y clasificación Goldmine, o importa un CSV sin conexión de tu colección de Discogs. Sin cuentas en la nube ni permisos de cámara."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cataloguez vos vinyles, CD, cassettes et bandes magnétiques avec leurs gravures de matrice et états Goldmine, ou importez un fichier CSV Discogs hors ligne. Aucun compte cloud ni accès à l’appareil photo requis."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "アナログLP、CD、カセット、オープンリールをマトリクス番号やGoldmineグレードと共に記録できます。オフラインのDiscogsコレクションCSVの読み込みにも対応し、クラウドアカウントもカメラ権限も不要です。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "매트릭스 런아웃과 Goldmine 등급으로 바이닐 LP, CD, 카세트 및 릴 테이프를 분류하거나 오프라인 Discogs 컬렉션 CSV를 가져오세요. 클라우드 계정이나 카메라 권한이 전혀 필요하지 않습니다."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "为你的黑胶唱片、CD、磁带与开盘带编目，记录母盘刻号与 Goldmine 品相评级，或导入离线 Discogs 收藏 CSV。无需云端账号或相机权限。"
-          }
-        }
-      }
-    },
     "Categorizes listening state": {
       "extractionState": "manual",
       "localizations": {
@@ -41610,52 +41518,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "完全在 Mac 本地计算 · 任何内容都不会离开你的资料库"
-          }
-        }
-      }
-    },
-    "Computed locally using streaming DR14 analysis. Automatically pauses on Low Power Mode or thermal load.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lokal per Streaming-DR14-Analyse berechnet. Pausiert automatisch im Stromsparmodus oder bei thermischer Belastung."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Computed locally using streaming DR14 analysis. Automatically pauses on Low Power Mode or thermal load."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Calculado localmente mediante análisis DR14 en flujo. Se pausa automáticamente con el Modo de bajo consumo o carga térmica."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Calculé localement par analyse DR14 en continu. Se met automatiquement en pause en mode économie d’énergie ou en cas de chauffe."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ストリーミングDR14解析によりデバイス上で算出します。低電力モード時や発熱時は自動的に一時停止します。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "스트리밍 DR14 분석을 통해 기기에서 로컬로 계산합니다. 저전력 모드이거나 발열 부하가 높으면 자동으로 일시 중지됩니다."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "通过流式 DR14 算法在本地测算。开启低电量模式或设备发热时会自动暂停。"
           }
         }
       }
@@ -59539,53 +59401,6 @@
         }
       }
     },
-    "Drag %lld songs": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld Titel ziehen"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Drag %lld songs"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Arrastrar %lld canciones"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Déplacer %lld morceaux"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld曲をドラッグ"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "노래 %lld곡 드래그"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "拖移 %lld 首歌曲"
-          }
-        }
-      }
-    },
     "Drag a band up or down to adjust gain.": {
       "localizations": {
         "de": {
@@ -59628,6 +59443,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "上下拖动频段以调节增益。"
+          }
+        }
+      }
+    },
+    "Drag all %lld songs": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle %lld Titel ziehen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag all %lld songs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrastrar las %lld canciones"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Glisser les %lld morceaux"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld曲すべてをドラッグ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "노래 %lld곡 모두 드래그"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拖移全部 %lld 首歌曲"
           }
         }
       }
@@ -61628,49 +61490,49 @@
         }
       }
     },
-    "EQ. LEVEL (L_eq)": {
+    "EQ. LEVEL (Leq)": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "ÄQUIV. PEGEL (L_eq)"
+            "value": "ÄQUIV. PEGEL (Leq)"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "EQ. LEVEL (L_eq)"
+            "value": "EQ. LEVEL (Leq)"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "NIVEL EQUIV. (L_eq)"
+            "value": "NIVEL EQUIV. (Leq)"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "NIVEAU ÉQUIV. (L_eq)"
+            "value": "NIVEAU ÉQUIV. (Leq)"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "等価レベル（L_eq）"
+            "value": "等価レベル（Leq）"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "등가 레벨 (L_eq)"
+            "value": "등가 레벨 (Leq)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "等效电平（L_eq）"
+            "value": "等效电平（Leq）"
           }
         }
       }
@@ -67076,48 +66938,49 @@
         }
       }
     },
-    "Estimated Level (L_eq)": {
+    "Estimated Level (Leq)": {
+      "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Geschätzter Pegel (L_eq)"
+            "value": "Geschätzter Pegel (Leq)"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Estimated Level (L_eq)"
+            "value": "Estimated Level (Leq)"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nivel estimado (L_eq)"
+            "value": "Nivel estimado (Leq)"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Niveau estimé (L_eq)"
+            "value": "Niveau estimé (Leq)"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "推定音圧レベル（L_eq）"
+            "value": "推定音圧レベル（Leq）"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "추정 음압 레벨 (L_eq)"
+            "value": "추정 음압 레벨 (Leq)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "估算声压级 (L_eq)"
+            "value": "估算声压级 (Leq)"
           }
         }
       }
@@ -90336,6 +90199,53 @@
         }
       }
     },
+    "Keep a catalogue of your records, CDs, cassettes and tapes, with matrix numbers and Goldmine grades. You can also import a collection file (CSV) from Discogs. No account needed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Führe einen Katalog deiner Schallplatten, CDs, Kassetten und Tonbänder, mit Matrixnummern und Goldmine-Zuständen. Du kannst auch eine Sammlungsdatei (CSV) von Discogs importieren. Kein Konto nötig."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep a catalogue of your records, CDs, cassettes and tapes, with matrix numbers and Goldmine grades. You can also import a collection file (CSV) from Discogs. No account needed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lleva un catálogo de tus discos, CD, casetes y cintas, con números de matriz y clasificación Goldmine. También puedes importar un archivo de colección (CSV) de Discogs. No hace falta ninguna cuenta."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tenez le catalogue de vos disques, CD, cassettes et bandes, avec les numéros de matrice et les états Goldmine. Vous pouvez aussi importer un fichier de collection (CSV) de Discogs. Aucun compte requis."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "レコード、CD、カセット、オープンリールを、マトリクス番号やGoldmineグレードと一緒に記録できます。Discogsのコレクションファイル（CSV）も読み込めます。アカウントは不要です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "레코드, CD, 카세트, 릴 테이프를 매트릭스 번호와 Goldmine 등급과 함께 목록으로 관리하세요. Discogs의 컬렉션 파일(CSV)도 가져올 수 있습니다. 계정은 필요하지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "为你的唱片、CD、磁带和开盘带建立目录，记录母盘刻号与 Goldmine 品相评级。也可以导入 Discogs 的收藏文件（CSV）。无需账号。"
+          }
+        }
+      }
+    },
     "Keep existing %@": {
       "extractionState": "manual",
       "localizations": {
@@ -104248,6 +104158,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "测得差异："
+          }
+        }
+      }
+    },
+    "Measured on this device. Pauses in Low Power Mode and when the device gets warm.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird auf diesem Gerät gemessen. Pausiert im Stromsparmodus und wenn das Gerät warm wird."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measured on this device. Pauses in Low Power Mode and when the device gets warm."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se mide en este dispositivo. Se pausa en Modo de bajo consumo y cuando el dispositivo se calienta."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesuré sur cet appareil. S’interrompt en mode économie d’énergie et lorsque l’appareil chauffe."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このデバイス上で測定します。低電力モードのときやデバイスが熱くなったときは一時停止します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 기기에서 측정합니다. 저전력 모드이거나 기기가 뜨거워지면 일시 중지됩니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在此设备上测量。处于低电量模式或设备发热时会暂停。"
           }
         }
       }
@@ -131965,6 +131922,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "播放资料库中的音乐即可开启收听日志。"
+          }
+        }
+      }
+    },
+    "Play music on your Mac, iPhone or iPad and it is counted here. Your listening history stays on your devices.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spiele Musik auf deinem Mac, iPhone oder iPad ab, und sie wird hier gezählt. Dein Hörverlauf bleibt auf deinen Geräten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play music on your Mac, iPhone or iPad and it is counted here. Your listening history stays on your devices."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproduce música en tu Mac, iPhone o iPad y se contará aquí. Tu historial de escucha se queda en tus dispositivos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Écoutez de la musique sur votre Mac, iPhone ou iPad : elle est comptée ici. Votre historique d’écoute reste sur vos appareils."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac、iPhone、iPadで音楽を再生すると、ここに集計されます。再生履歴はお使いのデバイスから外に出ません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac, iPhone 또는 iPad에서 음악을 재생하면 여기에 집계됩니다. 감상 기록은 사용자의 기기에만 남습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在你的 Mac、iPhone 或 iPad 上播放音乐，这里就会开始统计。你的聆听记录只保存在你的设备上。"
           }
         }
       }
@@ -171993,52 +171997,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "从任意专辑详情页开始一次“专辑聆听”，按原曲序不跳过完整听完，即可在此留下典藏记录。"
-          }
-        }
-      }
-    },
-    "Start listening on Mac, iPhone, or iPad — all insights stay 100% on your devices.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Höre auf Mac, iPhone oder iPad Musik – alle Einblicke bleiben 100 % offline auf deinen Geräten."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Start listening on Mac, iPhone, or iPad — all insights stay 100% on your devices."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Empieza a escuchar en Mac, iPhone o iPad: todas las estadísticas permanecen al 100 % en tus dispositivos."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Commencez à écouter sur Mac, iPhone ou iPad — toutes vos statistiques restent à 100 % sur vos appareils."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mac、iPhone、またはiPadで再生を始めましょう。すべてのインサイトは100%あなたのデバイス内に留まります。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mac, iPhone 또는 iPad에서 감상을 시작하세요. 모든 인사이트는 100% 사용자의 기기에만 보관됩니다."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在 Mac、iPhone 或 iPad 上开始聆听——所有统计洞察 100% 留存于你的本地设备。"
           }
         }
       }

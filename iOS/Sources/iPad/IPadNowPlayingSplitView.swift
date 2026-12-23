@@ -390,8 +390,9 @@ public struct IPadNowPlayingSplitView<
         stageTheme.palette
     }
 
-    private var stageCanvasBackground: Color {
-        stageTheme.canvas
+    /// The page colour behind each pane. Clear when the look paints one wash behind the whole player.
+    private var paneBackground: Color {
+        stageTheme.gradient.isEmpty ? palette.canvasBackground : .clear
     }
 
     public var body: some View {
@@ -434,6 +435,8 @@ public struct IPadNowPlayingSplitView<
                 }
                 .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
                 .background(theme.gradient.isEmpty ? theme.canvas : Color.clear)
+                .foregroundStyle(theme.palette.primaryInk)
+                .tint(theme.palette.accentTint)
                 .environment(\.mobileLayoutMetrics, metrics)
                 .environment(\.mobileThemePalette, theme.palette)
                 .environment(\.colorScheme, theme.scheme)
@@ -581,7 +584,7 @@ public struct IPadNowPlayingSplitView<
                             .padding(.bottom, MobileDesignTokens.space24)
                     }
                     .scrollDisabled(isScrubbing)
-                    .background(palette.canvasBackground)
+                    .background(paneBackground)
                 case .upNext:
                     upNextBuilder()
                 case .savedQueues:
@@ -602,7 +605,7 @@ public struct IPadNowPlayingSplitView<
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(palette.canvasBackground)
+            .background(paneBackground)
         }
     }
 
@@ -628,7 +631,8 @@ public struct IPadNowPlayingSplitView<
                     onDismiss()
                 } label: {
                     adaptiveTopBarLabel("Done", systemImage: "chevron.down", showLabels: showLabels)
-                        .font(.body.weight(.semibold))
+                        .font(.body)
+                        .foregroundStyle(palette.accentColor)
                         .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
                 }
                 .buttonStyle(.plain)
@@ -671,7 +675,7 @@ public struct IPadNowPlayingSplitView<
 
             if isCompactTopBar {
                 if let track = state.currentTrack, let library {
-                    NowPlayingSongMenu(track: track, store: library)
+                    NowPlayingSongMenu(track: track, store: library, ink: palette.primaryInk)
                         .mobilePointerHover(.highlight)
                 }
 
@@ -741,7 +745,7 @@ public struct IPadNowPlayingSplitView<
                 }
 
                 if let track = state.currentTrack, let library {
-                    NowPlayingSongMenu(track: track, store: library)
+                    NowPlayingSongMenu(track: track, store: library, ink: palette.primaryInk)
                         .mobilePointerHover(.highlight)
                 }
 
@@ -765,7 +769,7 @@ public struct IPadNowPlayingSplitView<
         }
         .padding(.horizontal, metrics.horizontalMargin)
         .padding(.vertical, MobileDesignTokens.space12)
-        .background(palette.canvasBackground)
+        .background(paneBackground)
         .overlay(alignment: .bottom) {
             Divider()
         }
@@ -832,7 +836,7 @@ public struct IPadNowPlayingSplitView<
                 .padding(.vertical, verticalPadding)
                 .frame(maxWidth: .infinity, minHeight: area.size.height)
             }
-            .background(palette.canvasBackground)
+            .background(paneBackground)
             // A vertical move changes scrubbing precision. Keep the scroll view stationary
             // while the timeline owns a finger or Pencil drag.
             .scrollDisabled(isScrubbing)
@@ -859,17 +863,19 @@ public struct IPadNowPlayingSplitView<
             } else if usesBespokeStage {
                 bespokeIPadStageHeader(
                     available: available,
+                    paneHeight: metrics.containerHeight,
                     artworkEdge: artworkEdge,
                     liveImage: liveImage,
                     gesturePreferences: gesturePrefs
                 )
             } else {
-                styledArtwork(edge: artworkEdge, metrics: metrics)
+                styledArtwork(edge: artworkEdge, available: available, metrics: metrics)
                     .modifier(ArtworkGestures(
                         preferences: gesturePrefs,
                         perform: performIPadArtworkAction
                     ))
                     .mobileSleeveCorner(track: state.currentTrack, store: library)
+                if activePlayerSkin == .compactStudio { technicalTelemetryGrid }
                 trackMetadataHeader
             }
 
@@ -895,8 +901,7 @@ public struct IPadNowPlayingSplitView<
             }
 
             if playback != nil || studio.playback != nil {
-                // formattedBadge already includes the current output route.
-                let badge = state.telemetry.formattedBadge
+                let badge = signalBadge
                 Button { showingSignalPath = true } label: {
                     Label(badge.isEmpty ? String(localized: "Signal Path") : badge, systemImage: "waveform.path")
                         .font(.caption.weight(.semibold).monospacedDigit())
@@ -933,6 +938,13 @@ public struct IPadNowPlayingSplitView<
         }
     }
 
+    /// The format of the song. The output button below already names the output.
+    private var signalBadge: String {
+        var telemetry = state.telemetry
+        telemetry.outputRouteName = ""
+        return telemetry.formattedBadge
+    }
+
     private func performIPadArtworkAction(_ action: MobileArtworkGestureAction, previous: Bool) {
         switch action {
         case .none:
@@ -965,9 +977,27 @@ public struct IPadNowPlayingSplitView<
         }
     }
 
+    private func stageCover(edge: CGFloat, liveImage: UIImage?, gesturePreferences: MobileGesturePreferences) -> some View {
+        framedIPadArtwork(edge: edge, cornerRadius: palette.radius, liveImage: liveImage)
+            .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
+            .mobileSleeveCorner(track: state.currentTrack, store: library)
+    }
+
+    /// The width a machine and the cover share when they stand one above the other, or nil when side by side is larger.
+    /// A tall pane, as on an upright iPad, would otherwise stay half empty around two small pictures.
+    private func stackedStageWidth(available: CGFloat, paneHeight: CGFloat, stageRatio: CGFloat) -> CGFloat? {
+        guard !dynamicTypeSize.isAccessibilitySize else { return nil }
+        // Title, badges, timeline, buttons and the header above need about this much.
+        let reserved: CGFloat = studio.value.meters ? 790 : 620
+        let edge = min(available, (paneHeight - reserved) / (1 + stageRatio))
+        let sideBySide = (min(available, 860) - 16) * 0.62
+        return edge >= 240 && edge > sideBySide ? edge.rounded(.down) : nil
+    }
+
     @ViewBuilder
     private func bespokeIPadStageHeader(
         available: CGFloat,
+        paneHeight: CGFloat,
         artworkEdge: CGFloat,
         liveImage: UIImage?,
         gesturePreferences: MobileGesturePreferences
@@ -975,7 +1005,12 @@ public struct IPadNowPlayingSplitView<
         let hairline = 1.0 / max(1.0, displayScale)
         switch activeStageStyle {
         case .reelToReel:
-            if available >= 360 && !dynamicTypeSize.isAccessibilitySize {
+            if let edge = stackedStageWidth(available: available, paneHeight: paneHeight, stageRatio: 304.0 / 480) {
+                VStack(spacing: 16) {
+                    MobileOpenReelStage(controller: playback ?? studio.playback).frame(width: edge)
+                    stageCover(edge: edge, liveImage: liveImage, gesturePreferences: gesturePreferences)
+                }
+            } else if available >= 360 && !dynamicTypeSize.isAccessibilitySize {
                 let width = min(available, 860)
                 let side = (width - 16) * 0.38
                 HStack(spacing: 16) {
@@ -1036,11 +1071,9 @@ public struct IPadNowPlayingSplitView<
                     if let track = state.currentTrack {
                         let artist = MobileDesignTokens.artistDisplayName(for: track)
                         let album = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
-                        Text(album.isEmpty ? artist : "\(artist) · \(album)")
+                        MobileCreditLine(text: album.isEmpty ? artist : "\(artist) · \(album)", alignment: .center)
                             .font(palette.bodyFont(.subheadline, baseSize: 16))
                             .foregroundStyle(palette.secondaryInk)
-                            .multilineTextAlignment(.center)
-                            .lineLimit(2)
                     }
                 }
             }
@@ -1101,7 +1134,13 @@ public struct IPadNowPlayingSplitView<
 
         case .cassetteDeck:
             let albumDuration = state.currentTrack.flatMap { library?.album(containing: $0.id)?.totalDurationSeconds }
-            if available >= 360 && !dynamicTypeSize.isAccessibilitySize {
+            if let edge = stackedStageWidth(available: available, paneHeight: paneHeight, stageRatio: 318.0 / 500) {
+                VStack(spacing: 16) {
+                    MobileCassetteDeckStage(controller: playback ?? studio.playback, programSeconds: albumDuration)
+                        .frame(width: edge)
+                    stageCover(edge: edge, liveImage: liveImage, gesturePreferences: gesturePreferences)
+                }
+            } else if available >= 360 && !dynamicTypeSize.isAccessibilitySize {
                 let width = min(available, 860)
                 let side = (width - 16) * 0.36
                 HStack(spacing: 16) {
@@ -1130,7 +1169,20 @@ public struct IPadNowPlayingSplitView<
 
         case .jogDisc:
             let activeController = playback ?? studio.playback
-            if available >= 360 && !dynamicTypeSize.isAccessibilitySize {
+            if let edge = stackedStageWidth(available: available, paneHeight: paneHeight, stageRatio: 388.0 / 340) {
+                VStack(spacing: 16) {
+                    MobileJogDiscStage(
+                        controller: activeController,
+                        externalTime: clock?.currentTime ?? state.currentTime,
+                        externalDuration: max(state.duration, state.currentTrack?.effectiveDurationSeconds ?? 0),
+                        externalIsPlaying: state.isPlaying,
+                        externalTrack: state.currentTrack,
+                        onSeek: actions.onSeek
+                    )
+                    .frame(width: edge)
+                    stageCover(edge: edge, liveImage: liveImage, gesturePreferences: gesturePreferences)
+                }
+            } else if available >= 360 && !dynamicTypeSize.isAccessibilitySize {
                 let width = min(available, 860)
                 let discWidth = min(320, (width - 16) * 0.56)
                 let side = min(artworkEdge, (width - 16) * 0.40)
@@ -1264,7 +1316,7 @@ public struct IPadNowPlayingSplitView<
     }
 
     @ViewBuilder
-    private func styledArtwork(edge: CGFloat, metrics: MobileLayoutMetrics) -> some View {
+    private func styledArtwork(edge: CGFloat, available: CGFloat, metrics: MobileLayoutMetrics) -> some View {
         let liveImage = (playback ?? studio.playback)?.currentArtworkImage
         switch activePlayerSkin {
         case .editorial, .oledPureBlack, .daylightPaper:
@@ -1280,15 +1332,13 @@ public struct IPadNowPlayingSplitView<
 
         case .compactStudio:
             let consoleEdge = max(120, min(edge - 88, 220))
-            VStack(spacing: MobileDesignTokens.space12) {
-                framedIPadArtwork(edge: consoleEdge, cornerRadius: palette.radius, liveImage: liveImage)
-                technicalTelemetryGrid
-            }
+            framedIPadArtwork(edge: consoleEdge, cornerRadius: palette.radius, liveImage: liveImage)
 
         case .ultraBlur:
             let fullBleedEdge = min(
                 max(150, metrics.containerHeight - 390),
-                min(edge + 2 * metrics.horizontalMargin, 440)
+                min(edge + 2 * metrics.horizontalMargin, 440),
+                available
             )
             framedIPadArtwork(edge: fullBleedEdge, cornerRadius: palette.radius, liveImage: liveImage)
         }
@@ -1327,10 +1377,15 @@ public struct IPadNowPlayingSplitView<
 
     private var technicalTelemetryGrid: some View {
         let codec = state.telemetry.codecName.isEmpty
-            ? (state.currentTrack?.format.displayName ?? "-")
+            ? (state.currentTrack?.format.displayName ?? "–")
             : state.telemetry.codecName
-        let sampleRate = MobileDesignTokens.formatSampleRate(hz: state.telemetry.sampleRateHz)
-        let bitDepth = state.telemetry.bitDepth > 0 ? "\(state.telemetry.bitDepth)-bit" : "-"
+        // Until the engine reports the stream, the tags of the file already say this much.
+        let bits = state.telemetry.bitDepth > 0 ? state.telemetry.bitDepth : (state.currentTrack?.storedBitDepth ?? 0)
+        let rate = state.telemetry.sampleRateHz > 0 ? state.telemetry.sampleRateHz : (state.currentTrack?.sampleRate ?? 0)
+        let resolution = [
+            bits > 0 ? "\(bits)-bit" : nil,
+            rate > 0 ? MobileDesignTokens.formatSampleRate(hz: rate) : nil,
+        ].compactMap { $0 }.joined(separator: " / ")
         let replayGain = state.telemetry.replayGainDB.map { String(format: "%+.1f dB", $0) } ?? String(localized: "Off")
 
         return LazyVGrid(
@@ -1339,7 +1394,7 @@ public struct IPadNowPlayingSplitView<
             spacing: MobileDesignTokens.space8
         ) {
             telemetryCell(label: "Format", value: codec)
-            telemetryCell(label: "Resolution", value: "\(bitDepth) / \(sampleRate)")
+            telemetryCell(label: "Resolution", value: resolution.isEmpty ? "–" : resolution)
             telemetryCell(label: "Output", value: state.telemetry.outputRouteName)
             telemetryCell(label: "Loudness", value: replayGain)
         }
@@ -1375,10 +1430,9 @@ public struct IPadNowPlayingSplitView<
                 if let track = state.currentTrack {
                     let artist = MobileDesignTokens.artistDisplayName(for: track)
                     let album = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
-                    Text(album.isEmpty ? artist : "\(artist) · \(album)")
+                    MobileCreditLine(text: album.isEmpty ? artist : "\(artist) · \(album)")
                         .font(MobileDesignTokens.rowSubtitleFont)
                         .foregroundStyle(palette.secondaryInk)
-                        .lineLimit(2)
                 } else {
                     Text("Choose a song or album to begin playback.")
                         .font(MobileDesignTokens.rowSubtitleFont)
@@ -1458,6 +1512,7 @@ public struct IPadNowPlayingSplitView<
                     .font(MobileDesignTokens.timestampFont)
                     .foregroundStyle(palette.secondaryInk)
             }
+            .padding(.horizontal, 9) // as far in as the timeline's own ends
         }
     }
 
@@ -1649,9 +1704,9 @@ public struct IPadNowPlayingSplitView<
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(palette.canvasBackground)
+            .background(paneBackground)
         }
-        .background(palette.canvasBackground)
+        .background(paneBackground)
     }
 
     @ViewBuilder
@@ -1666,7 +1721,7 @@ public struct IPadNowPlayingSplitView<
                 )
                 .padding(16)
             }
-            .background(palette.canvasBackground)
+            .background(paneBackground)
         } else {
             ContentUnavailableView("Harmonic Dial Unavailable", systemImage: "dial.medium")
         }
@@ -1927,7 +1982,6 @@ public struct IPadDefaultUpNextPanel: View {
                     }
                     .listStyle(.plain)
                     .scrollContentBackground(.hidden)
-                    .background(palette.canvasBackground)
                     .environment(\.editMode, $editMode)
                     .onAppear {
                         if entries.indices.contains(lastFocusedIndex),
@@ -2032,7 +2086,7 @@ public struct IPadDefaultUpNextPanel: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .listRowBackground(palette.canvasBackground)
+        .listRowBackground(Color.clear)
         .mobilePointerHover(.highlight)
         .mobileDraggableTrack(track)
         .focused($focusedQueueIndex, equals: index)
@@ -2125,7 +2179,7 @@ public struct IPadDefaultSavedQueuesPanel: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .listRowBackground(palette.canvasBackground)
+                        .listRowBackground(Color.clear)
                         .mobilePointerHover(.highlight)
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) { queueActions(saved) }
                         .contextMenu { queueActions(saved) }
@@ -2672,6 +2726,7 @@ private struct IPadClockScrubberView: View {
                     .font(MobileDesignTokens.timestampFont)
                     .foregroundStyle(palette.secondaryInk)
             }
+            .padding(.horizontal, 9) // as far in as the timeline's own ends
         }
         .onChange(of: trackID) { _, _ in
             isScrubbing = false

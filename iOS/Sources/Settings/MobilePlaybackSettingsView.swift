@@ -792,7 +792,7 @@ private struct PlaybackHearingDoseSection: View {
                         .font(.subheadline.monospacedDigit())
                         .foregroundStyle(palette.secondaryInk)
                 }
-                LabeledContent("Estimated Level (L_eq)") {
+                LabeledContent("Estimated Level (Leq)") {
                     Text(String(format: "%.1f dB SPL", dose.estimatedEquivalentSPLdB))
                         .font(.subheadline.monospacedDigit())
                         .foregroundStyle(palette.secondaryInk)

@@ -20,6 +20,7 @@ public struct AlbumDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
+    @State private var headerOnScreen = true
     @State private var albumSeed: ArtworkColorSeed?
     @State private var tracksToEditTags: [Track]?
     @State private var tracksToAddToPlaylist: [UUID]?
@@ -84,6 +85,16 @@ public struct AlbumDetailView: View {
         }
         .navigationTitle(album?.title ?? String(localized: "Album"))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            // The page opens with the title in large letters under the cover. The bar repeats it only once that is gone.
+            ToolbarItem(placement: .principal) {
+                Text(album?.title ?? "")
+                    .font(.headline)
+                    .lineLimit(1)
+                    .opacity(headerOnScreen ? 0 : 1)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: headerOnScreen)
+            }
+        }
         .onAppear {
             if anchorTrackID == nil { anchorTrackID = store.album(by: albumID)?.tracks.first?.id }
         }
@@ -227,6 +238,8 @@ public struct AlbumDetailView: View {
         return List {
             Section {
                 albumHeroHeader(album)
+                    .onAppear { headerOnScreen = true }
+                    .onDisappear { headerOnScreen = false }
                     .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 16, trailing: 16))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
@@ -237,6 +250,8 @@ public struct AlbumDetailView: View {
                     Section {
                         ForEach(section.tracks) { track in
                             albumTrackRow(track: track, album: album)
+                                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                                .alignmentGuide(.listRowSeparatorLeading) { _ in 36 } // under every title alike
                         }
                     } header: {
                         if showDiscHeaders {
@@ -256,7 +271,7 @@ public struct AlbumDetailView: View {
                         if !album.genres.isEmpty {
                             Text(album.genres.joined(separator: ", "))
                                 .font(.caption)
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(.secondary)
                         }
                     }
                     .padding(.vertical, 4)

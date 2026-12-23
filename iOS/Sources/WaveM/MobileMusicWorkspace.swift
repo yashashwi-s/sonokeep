@@ -186,6 +186,8 @@ struct MusicEntry: View {
     var track: Track? = nil
     var credit: CreditID? = nil
     var title: String? = nil
+    /// Set for a row in a list, which gets this icon and an arrow like the other rows that open something.
+    var rowIcon: String? = nil
 
     var body: some View {
         if let workspace {
@@ -193,7 +195,20 @@ struct MusicEntry: View {
                 workspace.open(surface, track: track, credit: credit)
                 present()
             } label: {
-                Text(title ?? surface.mobileTitle).frame(minWidth: 44, minHeight: 44)
+                if let rowIcon {
+                    HStack {
+                        Label(title ?? surface.mobileTitle, systemImage: rowIcon)
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.right")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
+                    }
+                    .foregroundStyle(Color.primary)
+                    .contentShape(Rectangle())
+                } else {
+                    Text(title ?? surface.mobileTitle).frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                }
             }
         }
     }

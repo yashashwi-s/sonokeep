@@ -44,7 +44,7 @@ struct MobileLibrettoView: View {
                         }
                     }
                     .frame(maxWidth: wide ? 580 : .infinity, alignment: .leading)
-                    .padding(.horizontal, wide ? 36 : 24)
+                    .padding(.horizontal, wide ? 32 : 18)
                     .padding(.top, lines.isEmpty ? 24 : viewport.size.height * 0.42)
                     .padding(.bottom, lines.isEmpty ? 24 : viewport.size.height * 0.58)
                     .frame(maxWidth: .infinity)
@@ -96,6 +96,9 @@ struct MobileLibrettoView: View {
                 }
             }
         }
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(.horizontal, wide ? 16 : 12)
+        .padding(.bottom, 8)
         .onChange(of: lines, initial: true) { _, _ in reload() }
         .onChange(of: plain) { _, _ in reload() }
         .onDisappear {

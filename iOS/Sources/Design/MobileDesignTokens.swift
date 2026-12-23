@@ -670,7 +670,10 @@ public enum MobileDesignTokens {
     public static let space40: CGFloat = 40
 
     @MainActor public static var libraryMargin: CGFloat {
-        UIDevice.current.userInterfaceIdiom == .pad ? space24 : space20
+        if UIDevice.current.userInterfaceIdiom == .pad { return space24 }
+        // iOS sets large titles and list rows in by 16 points, and by 20 on the wide phones.
+        let screen = UIScreen.main.bounds
+        return min(screen.width, screen.height) >= 414 ? space20 : space16
     }
 
     // MARK: - Corner Radii

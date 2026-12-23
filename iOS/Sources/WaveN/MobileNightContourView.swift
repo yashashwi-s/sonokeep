@@ -297,7 +297,7 @@ public struct MobileNightContourView: View {
         let trimDb = displayedFineTrimDb
         return instrumentCard(
             title: String(localized: "FINE VOLUME TRIM"),
-            trailing: abs(trimDb) < 0.05 ? String(localized: "0.0 dB UNITY") : String(format: "%.1f dB", trimDb),
+            trailing: abs(trimDb) < 0.05 ? String(localized: "0.0 dB UNITY") : Self.signed("%.1f dB", trimDb),
             infoTitle: String(localized: "Fine Volume Trim"),
             infoMessage: String(localized: "Precision 0.5 dB attenuation between coarse 16-step iOS USB-C DAC volume detents. Saved independently per output device.")
         ) {
@@ -418,7 +418,7 @@ public struct MobileNightContourView: View {
                              : "0 clipped samples")
                             .font(.system(.subheadline, design: .monospaced, weight: .semibold))
                             .foregroundStyle(clipped ? criticalAlertColor : palette.primaryInk.color)
-                        Text(String(localized: "Peak \(String(format: "%+.2f", peakDB)) dBFS · Headroom \(String(format: "%.1f", matrixHeadroomDb)) dB"))
+                        Text(String(localized: "Peak \(Self.signed("%+.2f", peakDB)) dBFS · Headroom \(Self.signed("%.1f", matrixHeadroomDb)) dB"))
                             .font(.system(.caption, design: .monospaced))
                             .foregroundStyle(palette.secondaryInk.color)
                             .lineLimit(1)
@@ -478,7 +478,7 @@ public struct MobileNightContourView: View {
         let record = metersState.todayHearingDose ?? HearingDoseDailyRecord(dayKey: HearingDoseMath.dayKey(for: Date()))
         return instrumentCard(
             title: String(localized: "HEARING DOSE"),
-            trailing: record.dayKey,
+            trailing: Self.dayText(record.dayKey),
             infoTitle: String(localized: "Daily Hearing Dose"),
             infoMessage: String(localized: "Estimates cumulative on-device exposure using NIOSH REL (85 dB · 8h/day, 3 dB exchange rate) and WHO-ITU safe listening (80 dB · 40h/wk).")
         ) {
@@ -490,7 +490,7 @@ public struct MobileNightContourView: View {
                         accent: palette.primaryInk.color
                     )
                     telemetryCell(
-                        label: String(localized: "EQ. LEVEL (L_eq)"),
+                        label: String(localized: "EQ. LEVEL (Leq)"),
                         value: record.listeningSeconds > 0
                             ? String(format: "%.1f dB(A)", record.estimatedEquivalentSPLdB)
                             : "—",
@@ -549,7 +549,7 @@ public struct MobileNightContourView: View {
                             .foregroundStyle(palette.secondaryInk.color)
                         ForEach(recentDoseHistory.prefix(7)) { day in
                             HStack {
-                                Text(day.dayKey)
+                                Text(Self.dayText(day.dayKey))
                                 Spacer()
                                 Text(formattedHoursMinutes(day.listeningSeconds))
                                 Text(String(format: "%.0f dB", day.estimatedEquivalentSPLdB))
@@ -650,6 +650,20 @@ public struct MobileNightContourView: View {
             RoundedRectangle(cornerRadius: 4)
                 .stroke(palette.steelReference.color.opacity(0.45), lineWidth: hairline)
         )
+    }
+
+    /// A number with a real minus sign, as wide as the plus.
+    private static func signed(_ format: String, _ value: Double) -> String {
+        String(format: format, value).replacingOccurrences(of: "-", with: "−")
+    }
+
+    /// "23 Dec 2026" the way the reader's language writes it, from the stored "2026-12-23".
+    private static func dayText(_ dayKey: String) -> String {
+        let parts = dayKey.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3,
+              let date = Calendar(identifier: .gregorian).date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+        else { return dayKey }
+        return date.formatted(date: .abbreviated, time: .omitted)
     }
 
     /// "−6.0 dB", and "0.0 dB" when nothing is taken away.

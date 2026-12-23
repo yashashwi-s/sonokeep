@@ -19,7 +19,7 @@ struct MobileWaveformStrip: View {
         GeometryReader { space in
             let source = Source(track: state.trackID, envelope: state.envelope, fallback: fallback,
                                 count: max(1, Int(space.size.width / 1.75)))
-            SpectralPrint(columns: columns, progress: progress, hasRMS: source.envelope != nil)
+            SpectralPrint(columns: columns, progress: progress, hasRMS: source.envelope != nil, onPaper: false)
                 .onChange(of: source, initial: true) { _, next in
                     // Playback ticks only move the fill boundary. Re-bin on source or width changes.
                     columns = SpectralWaveformLayout.columns(
@@ -35,6 +35,8 @@ private struct SpectralPrint: View {
     let columns: [SpectralWaveformColumn]
     let progress: Double
     let hasRMS: Bool
+    /// The loupe is a strip of paper. The timeline is drawn on the page of the look.
+    var onPaper = true
     @Environment(\.mobileStudio) private var studio
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.displayScale) private var scale
@@ -77,7 +79,7 @@ private struct SpectralPrint: View {
                 }
             }
         }
-        .background(ref.instrumentPaper.color)
+        .background(onPaper ? ref.instrumentPaper.color : .clear)
         .accessibilityHidden(true)
     }
 }

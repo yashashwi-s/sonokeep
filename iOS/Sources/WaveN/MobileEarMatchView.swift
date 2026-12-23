@@ -256,7 +256,7 @@ public struct MobileEarMatchView: View {
                             .font(.caption)
                             .foregroundStyle(palette.secondaryInk.color)
                         Spacer()
-                        Text(String(format: "%.1f dBFS", config.levelDBFS))
+                        Text(String(format: "%.1f dBFS", config.levelDBFS).replacingOccurrences(of: "-", with: "−"))
                             .font(.system(.caption, design: .monospaced, weight: .semibold))
                             .monospacedDigit()
                     }

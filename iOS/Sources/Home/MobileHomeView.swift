@@ -1003,8 +1003,12 @@ public struct MobileHomeView: View {
                     }
                 }.padding(.horizontal, horizontalMargin)
             case .sleeveGrid:
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 128), spacing: 12)], spacing: 14) {
-                    ForEach(albums) { album in albumShelfCard(album, width: 128) }
+                let space = metrics.containerWidth - 2 * horizontalMargin
+                let columns = max(2, Int((space + 12) / (150 + 12)))
+                let width = max(100, ((space - CGFloat(columns - 1) * 12) / CGFloat(columns)).rounded(.down))
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(width), spacing: 12, alignment: .top), count: columns),
+                          alignment: .leading, spacing: 14) {
+                    ForEach(albums) { album in albumShelfCard(album, width: width) }
                 }.padding(.horizontal, horizontalMargin)
             case .featuredAlbum:
                 if !albums.isEmpty {
