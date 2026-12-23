@@ -1,3 +1,4 @@
+import AudioToolbox
 import AVFoundation
 import Foundation
 import SonoKeepCore
@@ -169,6 +170,9 @@ public enum AudioIntegrityVerifier {
 
     private static func verifyWithAVAudioFile(track: Track, url: URL) -> AudioIntegrityResult {
         do {
+            if FLACBlockSizes.read(at: url) != nil {
+                return try verifyUnevenFLAC(track: track, url: url)
+            }
             let file = try AVAudioFile(forReading: url)
             let format = file.processingFormat
             let sr = max(1.0, format.sampleRate)
@@ -218,48 +222,7 @@ public enum AudioIntegrityVerifier {
                 decodedTotal += Int64(buffer.frameLength)
             }
 
-            let decodedSec = Double(decodedTotal) / sr
-            let declaredSec = Double(declaredFrames) / sr
-            if decodedTotal == 0 {
-                return AudioIntegrityResult(
-                    trackID: track.id,
-                    title: track.displayTitle,
-                    filePath: track.filePath,
-                    formatLabel: track.format.displayName,
-                    status: .corrupt,
-                    decodedFrames: 0,
-                    expectedDurationSeconds: track.durationSeconds,
-                    decodedDurationSeconds: 0,
-                    detail: String(localized: "Stream produced zero decodable frames")
-                )
-            }
-
-            // Detect significant premature truncation (> 1.5s shorter than header length)
-            if declaredSec - decodedSec > 1.5 {
-                return AudioIntegrityResult(
-                    trackID: track.id,
-                    title: track.displayTitle,
-                    filePath: track.filePath,
-                    formatLabel: track.format.displayName,
-                    status: .warning,
-                    decodedFrames: decodedTotal,
-                    expectedDurationSeconds: track.durationSeconds > 0 ? track.durationSeconds : declaredSec,
-                    decodedDurationSeconds: decodedSec,
-                    detail: String(format: "Truncated stream: decoded %.1fs vs header %.1fs", decodedSec, declaredSec)
-                )
-            }
-
-            return AudioIntegrityResult(
-                trackID: track.id,
-                title: track.displayTitle,
-                filePath: track.filePath,
-                formatLabel: track.format.displayName,
-                status: .verified,
-                decodedFrames: decodedTotal,
-                expectedDurationSeconds: track.durationSeconds > 0 ? track.durationSeconds : declaredSec,
-                decodedDurationSeconds: decodedSec,
-                detail: String(localized: "Stream decoded cleanly (\(decodedTotal.formatted()) frames)")
-            )
+            return result(track: track, decodedFrames: decodedTotal, declaredFrames: declaredFrames, sampleRate: sr)
         } catch {
             return AudioIntegrityResult(
                 trackID: track.id,
@@ -273,6 +236,87 @@ public enum AudioIntegrityVerifier {
                 detail: String(localized: "Decode failed: \(error.localizedDescription)")
             )
         }
+    }
+
+    /// Decodes a FLAC file with two block sizes. Apple's own file class refuses those.
+    private static func verifyUnevenFLAC(track: Track, url: URL) throws -> AudioIntegrityResult {
+        let (song, status) = CoreAudioSongFile.open(url)
+        guard let song else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
+        defer { song.close() }
+        func check(_ status: OSStatus) throws {
+            guard status == noErr else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
+        }
+        var file = AudioStreamBasicDescription()
+        var size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
+        try check(ExtAudioFileGetProperty(song.ext, kExtAudioFileProperty_FileDataFormat, &size, &file))
+        var declaredFrames: Int64 = 0
+        var lengthSize = UInt32(MemoryLayout<Int64>.size)
+        try check(ExtAudioFileGetProperty(song.ext, kExtAudioFileProperty_FileLengthFrames, &lengthSize, &declaredFrames))
+        let channels = max(1, file.mChannelsPerFrame)
+        var client = AudioStreamBasicDescription(
+            mSampleRate: file.mSampleRate, mFormatID: kAudioFormatLinearPCM,
+            mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
+            mBytesPerPacket: 4 * channels, mFramesPerPacket: 1, mBytesPerFrame: 4 * channels,
+            mChannelsPerFrame: channels, mBitsPerChannel: 32, mReserved: 0)
+        try check(ExtAudioFileSetProperty(song.ext, kExtAudioFileProperty_ClientDataFormat, size, &client))
+        let chunk: UInt32 = 32_768
+        let buffer = UnsafeMutableRawPointer.allocate(byteCount: Int(chunk * client.mBytesPerFrame), alignment: 16)
+        defer { buffer.deallocate() }
+        var decodedFrames: Int64 = 0
+        while true {
+            var frames = chunk
+            var list = AudioBufferList(mNumberBuffers: 1, mBuffers: AudioBuffer(
+                mNumberChannels: channels, mDataByteSize: chunk * client.mBytesPerFrame, mData: buffer))
+            try check(ExtAudioFileRead(song.ext, &frames, &list))
+            if frames == 0 { break }
+            decodedFrames += Int64(frames)
+        }
+        return result(track: track, decodedFrames: decodedFrames, declaredFrames: declaredFrames, sampleRate: max(1, file.mSampleRate))
+    }
+
+    private static func result(track: Track, decodedFrames: Int64, declaredFrames: Int64, sampleRate: Double) -> AudioIntegrityResult {
+        let decodedSec = Double(decodedFrames) / sampleRate
+        let declaredSec = Double(declaredFrames) / sampleRate
+        if decodedFrames == 0 {
+            return AudioIntegrityResult(
+                trackID: track.id,
+                title: track.displayTitle,
+                filePath: track.filePath,
+                formatLabel: track.format.displayName,
+                status: .corrupt,
+                decodedFrames: 0,
+                expectedDurationSeconds: track.durationSeconds,
+                decodedDurationSeconds: 0,
+                detail: String(localized: "Stream produced zero decodable frames")
+            )
+        }
+
+        // Detect significant premature truncation (> 1.5s shorter than header length)
+        if declaredSec - decodedSec > 1.5 {
+            return AudioIntegrityResult(
+                trackID: track.id,
+                title: track.displayTitle,
+                filePath: track.filePath,
+                formatLabel: track.format.displayName,
+                status: .warning,
+                decodedFrames: decodedFrames,
+                expectedDurationSeconds: track.durationSeconds > 0 ? track.durationSeconds : declaredSec,
+                decodedDurationSeconds: decodedSec,
+                detail: String(format: "Truncated stream: decoded %.1fs vs header %.1fs", decodedSec, declaredSec)
+            )
+        }
+
+        return AudioIntegrityResult(
+            trackID: track.id,
+            title: track.displayTitle,
+            filePath: track.filePath,
+            formatLabel: track.format.displayName,
+            status: .verified,
+            decodedFrames: decodedFrames,
+            expectedDurationSeconds: track.durationSeconds > 0 ? track.durationSeconds : declaredSec,
+            decodedDurationSeconds: decodedSec,
+            detail: String(localized: "Stream decoded cleanly (\(decodedFrames.formatted()) frames)")
+        )
     }
 
     private static func verifyWithNativeSandboxCodec(track: Track, url: URL) -> AudioIntegrityResult {

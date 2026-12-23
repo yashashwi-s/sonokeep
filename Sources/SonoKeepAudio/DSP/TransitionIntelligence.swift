@@ -1,4 +1,3 @@
-import AVFoundation
 import Foundation
 import SonoKeepCore
 
@@ -27,10 +26,10 @@ public enum TransitionIntelligence {
         at url: URL,
         silenceThresholdDb: Double = -48.0
     ) throws -> TrackEnvelopeProfile {
-        let file = try AVAudioFile(forReading: url)
-        let format = file.processingFormat
-        let sampleRate = max(8_000.0, format.sampleRate)
-        let totalFrames = Int(file.length)
+        let file = try ExtAudioFileDecoder(url: url)
+        defer { file.close() }
+        let sampleRate = max(8_000.0, file.format.sampleRate)
+        let totalFrames = Int(file.format.totalFrames)
         guard totalFrames > 0 else {
             return TrackEnvelopeProfile(
                 durationSeconds: 0,
@@ -49,7 +48,7 @@ public enum TransitionIntelligence {
         let tailStart = max(0, totalFrames - edgeFrames)
         let tailSamples = (tailStart == 0 && edgeFrames == totalFrames)
             ? headSamples
-            : try readMonoMix(file: file, startFrame: AVAudioFramePosition(tailStart), frameCount: totalFrames - tailStart)
+            : try readMonoMix(file: file, startFrame: Int64(tailStart), frameCount: totalFrames - tailStart)
 
         return analyzeEnvelope(
             headSamples: headSamples,
@@ -270,37 +269,24 @@ public enum TransitionIntelligence {
         return out
     }
 
-    private static func readMonoMix(
-        file: AVAudioFile,
-        startFrame: AVAudioFramePosition,
-        frameCount: Int
-    ) throws -> [Float] {
+    private static func readMonoMix(file: ExtAudioFileDecoder, startFrame: Int64, frameCount: Int) throws -> [Float] {
         guard frameCount > 0 else { return [] }
-        file.framePosition = startFrame
-        let format = file.processingFormat
-        guard let pcmFormat = AVAudioFormat(
-            commonFormat: .pcmFormatFloat32,
-            sampleRate: format.sampleRate,
-            channels: format.channelCount,
-            interleaved: false
-        ), let buffer = AVAudioPCMBuffer(pcmFormat: pcmFormat, frameCapacity: AVAudioFrameCount(frameCount)) else {
-            return []
-        }
-        try file.read(into: buffer, frameCount: AVAudioFrameCount(frameCount))
-        let n = Int(buffer.frameLength)
-        guard n > 0, let channels = buffer.floatChannelData else { return [] }
-        let chCount = Int(pcmFormat.channelCount)
-        if chCount == 1 {
-            return Array(UnsafeBufferPointer(start: channels[0], count: n))
-        }
-        var mono = [Float](repeating: 0, count: n)
-        let inv = 1.0 / Float(chCount)
-        for i in 0..<n {
-            var sum: Float = 0
-            for c in 0..<chCount {
-                sum += channels[c][i]
+        try file.seek(toFrame: startFrame)
+        let channels = file.format.channels
+        let scale = 1 / Float(channels)
+        let chunk = 16_384
+        var interleaved = [Float](repeating: 0, count: chunk * channels)
+        var mono: [Float] = []
+        mono.reserveCapacity(frameCount)
+        while mono.count < frameCount {
+            let wanted = min(chunk, frameCount - mono.count)
+            let got = try interleaved.withUnsafeMutableBufferPointer { try file.readFrames(into: $0.baseAddress!, maxFrames: wanted) }
+            guard got > 0 else { break }
+            for frame in 0..<got {
+                var sum: Float = 0
+                for channel in 0..<channels { sum += interleaved[frame * channels + channel] }
+                mono.append(sum * scale)
             }
-            mono[i] = sum * inv
         }
         return mono
     }

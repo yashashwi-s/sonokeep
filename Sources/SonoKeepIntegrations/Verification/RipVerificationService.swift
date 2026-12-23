@@ -425,12 +425,12 @@ public final class RipVerificationService: Sendable {
             )
         }
 
-        var extFileRef: ExtAudioFileRef?
-        let openStatus = ExtAudioFileOpenURL(standardized as CFURL, &extFileRef)
-        guard openStatus == noErr, let extFile = extFileRef else {
+        let (song, openStatus) = CoreAudioSongFile.open(standardized)
+        guard let song else {
             throw SonoKeepError.unsupportedFormat("Unable to decode \(standardized.lastPathComponent) via CoreAudio")
         }
-        defer { ExtAudioFileDispose(extFile) }
+        defer { song.close() }
+        let extFile = song.ext
 
         var fileASBD = AudioStreamBasicDescription()
         var propSize = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)

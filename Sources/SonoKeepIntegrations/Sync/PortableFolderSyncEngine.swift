@@ -1537,7 +1537,7 @@ public final class PortableFolderSyncEngine: Sendable {
         // (formats ExtAudioFile cannot open directly), and ExtAudioFile for CoreAudio-native formats.
         let useSandboxReader = NativeSandboxAudioReader.supports(track.format)
         var sandboxReader: NativeSandboxAudioReader?
-        var inputFile: ExtAudioFileRef?
+        var inputSong: CoreAudioSongFile?
         var sourceSampleRate: Double = Double(max(44_100, track.sampleRate))
         var fileChannels = max(1, track.channels)
         var sourceBitDepth: Int = max(16, track.bitDepth)
@@ -1549,8 +1549,10 @@ public final class PortableFolderSyncEngine: Sendable {
             fileChannels = max(1, reader.format.channels)
             sourceBitDepth = max(16, reader.format.bitDepth)
         } else {
-            var status = ExtAudioFileOpenURL(sourceURL as CFURL, &inputFile)
-            if status != noErr || inputFile == nil {
+            let opened = CoreAudioSongFile.open(sourceURL)
+            var status = opened.status
+            inputSong = opened.song
+            if inputSong == nil {
                 if let reader = try? NativeSandboxAudioReader(url: sourceURL) {
                     sandboxReader = reader
                     sourceSampleRate = max(8_000.0, reader.format.sampleRate)
@@ -1561,7 +1563,7 @@ public final class PortableFolderSyncEngine: Sendable {
                         NSLocalizedDescriptionKey: String(localized: "Cannot open input audio (\(String(status)))")
                     ])
                 }
-            } else if let inRef = inputFile {
+            } else if let inRef = inputSong?.ext {
                 var srcDesc = AudioStreamBasicDescription()
                 var descSize = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
                 status = ExtAudioFileGetProperty(inRef, kExtAudioFileProperty_FileDataFormat, &descSize, &srcDesc)
@@ -1575,7 +1577,7 @@ public final class PortableFolderSyncEngine: Sendable {
             }
         }
         defer {
-            if let inRef = inputFile { ExtAudioFileDispose(inRef) }
+            inputSong?.close()
         }
         // Players and car stereos expect stereo, so surround files are mixed down.
         let sourceChannels = UInt32(min(2, fileChannels))
@@ -1690,7 +1692,8 @@ public final class PortableFolderSyncEngine: Sendable {
                         ])
                     }
                 }
-            } else if let inRef = inputFile {
+            } else if let inputSong {
+                let inRef = inputSong.ext
                 var clientDesc: AudioStreamBasicDescription
                 if useFloat32Client || use24BitALAC || isSurround {
                     clientDesc = AudioStreamBasicDescription(
@@ -1744,7 +1747,7 @@ public final class PortableFolderSyncEngine: Sendable {
                 if case .transcodeLosslessToAAC(let kbps) = rule { ConversionQuality.setAACBitrate(kbps, for: outRef) }
 
                 if cueStartFrame > 0 {
-                    status = ExtAudioFileSeek(inRef, cueStartFrame)
+                    status = inputSong.seek(toFrame: cueStartFrame)
                     guard status == noErr else {
                         throw NSError(domain: "PortableFolderSyncEngine", code: Int(status), userInfo: [
                             NSLocalizedDescriptionKey: String(localized: "Cannot find the start of this track in the album file (\(String(status)))")

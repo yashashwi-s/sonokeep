@@ -77,8 +77,8 @@ public final class ExtAudioFileDecoder: PCMStreamDecoder, @unchecked Sendable {
     public let format: DecodedAudioFormat
 
     private let lock = NSLock()
-    private var extFile: ExtAudioFileRef?
-    private var audioFile: AudioFileID?
+    private var song: CoreAudioSongFile?
+    private var extFile: ExtAudioFileRef? { song?.ext }
     private let fileFormatID: AudioFormatID
     private let fileTypeHint: AudioFileTypeID
     private let framesPerPacket: Int64
@@ -112,7 +112,8 @@ public final class ExtAudioFileDecoder: PCMStreamDecoder, @unchecked Sendable {
             throw SonoKeepError.corruptFile("Unrecognized or corrupt audio header in \(url.lastPathComponent)")
         }
 
-        let (afID, ext, usedHint) = try Self.openWithMagicFormat(url: url, magicFormat: magicFormat)
+        let (song, usedHint) = try Self.openWithMagicFormat(url: url, magicFormat: magicFormat)
+        let ext = song.ext
 
         do {
             var fileASBD = AudioStreamBasicDescription()
@@ -167,15 +168,14 @@ public final class ExtAudioFileDecoder: PCMStreamDecoder, @unchecked Sendable {
             }
 
             if clampedStart > 0 {
-                let seekStatus = ExtAudioFileSeek(ext, clampedStart)
+                let seekStatus = song.seek(toFrame: clampedStart)
                 guard seekStatus == noErr else {
                     throw SonoKeepError.audioEngineError("Unable to seek to the CUE start position in \(url.lastPathComponent).")
                 }
             }
 
             self.url = url
-            self.extFile = ext
-            self.audioFile = afID
+            self.song = song
             self.fileFormatID = fileASBD.mFormatID
             self.fileTypeHint = usedHint
             self.framesPerPacket = max(Int64(fileASBD.mFramesPerPacket), 1024)
@@ -192,8 +192,7 @@ public final class ExtAudioFileDecoder: PCMStreamDecoder, @unchecked Sendable {
                 decoderName: "Apple CoreAudio (ExtAudioFile)"
             )
         } catch {
-            ExtAudioFileDispose(ext)
-            AudioFileClose(afID)
+            song.close()
             throw error
         }
     }
@@ -364,45 +363,30 @@ public final class ExtAudioFileDecoder: PCMStreamDecoder, @unchecked Sendable {
     }
 
     private func reopenExtAudioFileLocked() {
-        var newAF: AudioFileID?
-        guard AudioFileOpenURL(url as CFURL, .readPermission, fileTypeHint, &newAF) == noErr,
-              let af = newAF else {
-            return
-        }
-        var newExt: ExtAudioFileRef?
-        guard ExtAudioFileWrapAudioFileID(af, false, &newExt) == noErr,
-              let ext = newExt else {
-            AudioFileClose(af)
-            return
-        }
+        guard let reopened = CoreAudioSongFile.open(url, typeHint: fileTypeHint).song else { return }
         var clientASBD = Self.makeClientFloatASBD(sampleRate: format.sampleRate, channels: format.channels)
         guard ExtAudioFileSetProperty(
-            ext,
+            reopened.ext,
             kExtAudioFileProperty_ClientDataFormat,
             UInt32(MemoryLayout<AudioStreamBasicDescription>.size),
             &clientASBD
         ) == noErr else {
-            ExtAudioFileDispose(ext)
-            AudioFileClose(af)
+            reopened.close()
             return
         }
-        let oldExt = extFile
-        let oldAF = audioFile
-        extFile = ext
-        audioFile = af
-        if let oldExt { ExtAudioFileDispose(oldExt) }
-        if let oldAF { AudioFileClose(oldAF) }
+        song?.close()
+        song = reopened
     }
 
     public func seek(toFrame frame: Int64) throws {
         lock.lock()
         defer { lock.unlock() }
 
-        guard let ext = extFile else { return }
+        guard let song else { return }
         // Measured from the end of this song, so a song of unknown length cannot push the sum past the limit.
         let targetAbs = cueStartFrame + max(0, min(frame, (cueEndFrame ?? .max) - cueStartFrame))
 
-        let status = ExtAudioFileSeek(ext, targetAbs)
+        let status = song.seek(toFrame: targetAbs)
         guard status == noErr else {
             throw SonoKeepError.audioEngineError("Unable to seek within \(url.lastPathComponent).")
         }
@@ -413,18 +397,10 @@ public final class ExtAudioFileDecoder: PCMStreamDecoder, @unchecked Sendable {
 
     public func close() {
         lock.lock()
-        let file = extFile
-        let af = audioFile
-        extFile = nil
-        audioFile = nil
+        let closing = song
+        song = nil
         lock.unlock()
-
-        if let file {
-            ExtAudioFileDispose(file)
-        }
-        if let af {
-            AudioFileClose(af)
-        }
+        closing?.close()
     }
 
     private static func makeClientFloatASBD(sampleRate: Double, channels: Int) -> AudioStreamBasicDescription {
@@ -460,26 +436,16 @@ public final class ExtAudioFileDecoder: PCMStreamDecoder, @unchecked Sendable {
     private static func openWithMagicFormat(
         url: URL,
         magicFormat: AudioFormat
-    ) throws -> (AudioFileID, ExtAudioFileRef, AudioFileTypeID) {
+    ) throws -> (CoreAudioSongFile, AudioFileTypeID) {
         let hints = candidateFileTypeHints(for: magicFormat, url: url)
         guard !hints.isEmpty else {
             throw SonoKeepError.unsupportedFormat("\(magicFormat.displayName) is not supported by CoreAudio ExtAudioFile.")
         }
         var lastStatus: OSStatus = noErr
         for hint in hints {
-            var afID: AudioFileID?
-            let afStatus = AudioFileOpenURL(url as CFURL, .readPermission, hint, &afID)
-            guard afStatus == noErr, let af = afID else {
-                lastStatus = afStatus
-                continue
-            }
-            var extRef: ExtAudioFileRef?
-            let wrapStatus = ExtAudioFileWrapAudioFileID(af, false, &extRef)
-            if wrapStatus == noErr, let ext = extRef {
-                return (af, ext, hint)
-            }
-            lastStatus = wrapStatus
-            AudioFileClose(af)
+            let (song, status) = CoreAudioSongFile.open(url, typeHint: hint)
+            if let song { return (song, hint) }
+            lastStatus = status
         }
         throw SonoKeepError.corruptFile(
             "Unable to open \(url.lastPathComponent) as \(magicFormat.displayName) (CoreAudio status \(lastStatus))."

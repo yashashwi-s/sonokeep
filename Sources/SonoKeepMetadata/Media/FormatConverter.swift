@@ -195,9 +195,8 @@ public enum FormatConverter {
             )
         }
 
-        var inFileRef: ExtAudioFileRef?
-        let openStatus = ExtAudioFileOpenURL(sourceURL as CFURL, &inFileRef)
-        guard openStatus == noErr, let inFile = inFileRef else {
+        let (song, openStatus) = CoreAudioSongFile.open(sourceURL)
+        guard let song else {
             // Decode built-in native sandbox codecs (Opus, Ogg Vorbis, WavPack, APE, WMA)
             // directly into CoreAudio ExtAudioFileWrite with zero subprocesses!
             if let reader = try? NativeSandboxAudioReader(url: sourceURL) {
@@ -214,7 +213,8 @@ public enum FormatConverter {
             }
             throw SonoKeepError.audioEngineError("CoreAudio ExtAudioFileOpenURL failed (\(openStatus))")
         }
-        defer { ExtAudioFileDispose(inFile) }
+        defer { song.close() }
+        let inFile = song.ext
 
         var inASBD = AudioStreamBasicDescription()
         var propSize = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
@@ -392,7 +392,7 @@ public enum FormatConverter {
         // Optional start seek (in source file frames)
         if let start = trimStartSeconds, start > 0 {
             let startFrame = Int64(clamped: (start * srcRate).rounded())
-            let seekStatus = ExtAudioFileSeek(inFile, startFrame)
+            let seekStatus = song.seek(toFrame: startFrame)
             guard seekStatus == noErr else {
                 throw SonoKeepError.audioEngineError("CoreAudio ExtAudioFileSeek failed (\(seekStatus))")
             }

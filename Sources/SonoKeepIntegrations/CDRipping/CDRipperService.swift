@@ -3,6 +3,7 @@ import AudioToolbox
 import CryptoKit
 import Foundation
 import SonoKeepCore
+import SonoKeepMetadata
 
 /// Single track entry in an Audio CD Table of Contents (Red Book CDDA: 75 sectors/sec, 588 stereo samples/sector).
 public struct CDTrackTOCEntry: Codable, Sendable, Hashable, Identifiable {
@@ -789,12 +790,12 @@ public actor CDRipperService {
     // MARK: - Low-Level AudioToolbox & Process Helpers
 
     private static func readCDDARawPCM(from url: URL) throws -> Data {
-        var extFile: ExtAudioFileRef?
-        let openStatus = ExtAudioFileOpenURL(url as CFURL, &extFile)
-        guard openStatus == noErr, let audioFile = extFile else {
+        let (song, openStatus) = CoreAudioSongFile.open(url)
+        guard let song else {
             throw CDRipperError.audioReadFailed(String(localized: "ExtAudioFileOpenURL failed with OSStatus \(String(openStatus))"))
         }
-        defer { ExtAudioFileDispose(audioFile) }
+        defer { song.close() }
+        let audioFile = song.ext
 
         var clientFormat = AudioStreamBasicDescription(
             mSampleRate: cddaSampleRate,
@@ -848,12 +849,12 @@ public actor CDRipperService {
     }
 
     private static func readFrameCount(of url: URL) throws -> Int64 {
-        var extFile: ExtAudioFileRef?
-        let openStatus = ExtAudioFileOpenURL(url as CFURL, &extFile)
-        guard openStatus == noErr, let audioFile = extFile else {
+        let (song, openStatus) = CoreAudioSongFile.open(url)
+        guard let song else {
             throw CDRipperError.audioReadFailed(String(localized: "ExtAudioFileOpenURL failed with OSStatus \(String(openStatus))"))
         }
-        defer { ExtAudioFileDispose(audioFile) }
+        defer { song.close() }
+        let audioFile = song.ext
 
         var lengthFrames: Int64 = 0
         var propSize = UInt32(MemoryLayout<Int64>.size)

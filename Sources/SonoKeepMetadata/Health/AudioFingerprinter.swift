@@ -331,12 +331,12 @@ public enum AudioFingerprinter {
         targetSampleRate: Double,
         maxSeconds: Double
     ) throws -> [Float] {
-        var extFile: ExtAudioFileRef?
-        let openStatus = ExtAudioFileOpenURL(url as CFURL, &extFile)
-        guard openStatus == noErr, let file = extFile else {
+        let (song, openStatus) = CoreAudioSongFile.open(url)
+        guard let song else {
             throw SonoKeepError.audioEngineError("ExtAudioFileOpenURL failed (\(openStatus))")
         }
-        defer { ExtAudioFileDispose(file) }
+        defer { song.close() }
+        let file = song.ext
 
         var clientFormat = AudioStreamBasicDescription(
             mSampleRate: targetSampleRate,
