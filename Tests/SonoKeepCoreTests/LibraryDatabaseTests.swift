@@ -29,6 +29,27 @@ final class LibraryDatabaseTests: XCTestCase {
         }
     }
 
+    func testScanManifestPointsOutSongsThatWereNotReadRight() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let source = LibrarySource(name: "Music", rootPath: "/Music")
+        try await db.upsertSource(source)
+        func song(_ name: String, title: String, artists: [String] = ["Artist"], album: String = "Album", seconds: Double = 200) -> Track {
+            Track(sourceID: source.id, filePath: "/Music/\(name)", format: .mp3, durationSeconds: seconds, title: title, artists: artists, album: album)
+        }
+        try await db.upsertTracks([
+            song("good.mp3", title: "Björk", artists: ["Sigur Rós"]),
+            song("chinese.mp3", title: "周杰伦"),
+            song("garbled.mp3", title: "Plain", artists: ["ÖÜ½ÜÂ×"], album: "Name"),
+            song("short.m4a", title: "Plain", seconds: 0)
+        ])
+        let manifest = try await db.fetchScanManifest(sourceID: source.id)
+        func entry(_ name: String) throws -> TrackScanFingerprint { try XCTUnwrap(manifest["/Music/\(name)"]?.first) }
+        XCTAssertEqual(try entry("good.mp3").unusualText, [])
+        XCTAssertEqual(try entry("chinese.mp3").unusualText, [])
+        XCTAssertEqual(try entry("garbled.mp3").unusualText, ["Plain", "Name", "ÖÜ½ÜÂ×"])
+        XCTAssertEqual(manifest.values.joined().filter(\.hasNoLength).map(\.filePath), ["/Music/short.m4a"])
+    }
+
     func testFileStampsKeepTheLibrarySizeRight() async throws {
         let db = try LibraryDatabase.inMemory()
         let a = Track(filePath: "/Music/1.flac", fileSize: 1_000, format: .flac)

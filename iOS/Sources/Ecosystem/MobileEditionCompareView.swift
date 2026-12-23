@@ -928,6 +928,10 @@ public struct MobileEditionCompareView: View {
             .frame(height: 96)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Aligned waveforms of editions A and B at \(HeardInFullIndexEntry.formatDuration(auditionPositionA))")
+            .accessibilityAdjustableAction { direction in
+                auditionPositionA = max(0, min(span, auditionPositionA + (direction == .increment ? 5 : -5)))
+                if isAuditioning { triggerAuditionSwitch(to: rockerPosition) }
+            }
         }
     }
 

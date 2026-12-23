@@ -31,7 +31,7 @@
 
 - **Stack:** Native Swift, AppKit (`NSTableView`), SwiftUI, CoreAudio HAL, Network.framework TLS (`SKS2`), and on-disk SQLite WAL with FTS5 full-text search.
 - **App Size (Universal macOS Build):** `41 MB` installed `.app` bundle, `17 MB` `.pkg` download, with zero third-party SwiftPM packages (links only Apple system frameworks and system `libsqlite3`) and zero external binaries.
-- **Sandbox & Security:** Runs under macOS App Sandbox with 4 minimal entitlements (`app-sandbox`, `files.user-selected.read-write`, `files.bookmarks.app-scope`, `network.client`).
+- **Sandbox & Security:** Runs under macOS App Sandbox with 5 entitlements (`app-sandbox`, `files.user-selected.read-write`, `files.bookmarks.app-scope`, `network.client`, and `network.server` for sync, Remote Control and the local music server, which are off until you turn them on).
 - **Large-Library Benchmarks (On-Disk SQLite WAL + FTS5):**
   - **Mac Virtualized Catalog Store (500,000 tracks on disk, Apple M2 8 GB):** `20.1 ms` cold DB open + stats, `0.55 ms` median broad FTS5 search (`2.28 ms` p95), `18.8 MiB` steady catalog-store footprint in virtualized All Tracks mode (lazy page cache, 0 idle sockets).
   - **Mac SQLite Album Scaling:** Fast SQLite-backed Album queries at 50,000 and 200,000 tracks.

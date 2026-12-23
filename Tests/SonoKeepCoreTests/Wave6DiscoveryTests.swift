@@ -210,7 +210,12 @@ final class Wave6DiscoveryTests: XCTestCase {
             "credits": seconds { _ = CreditsGraphEngine.explore(for: library[77], in: library) }
         ]
         print("Discovery with 50,000 songs:", times.mapValues { ($0 * 1_000).rounded() })
-        // Debug builds are several times slower than the app.
-        for (name, time) in times { XCTAssertLessThan(time, 6, name) }
+        // Debug builds are several times slower than the app, and GitHub's Intel Macs are three times slower again.
+        #if arch(x86_64)
+        let limit = 18.0
+        #else
+        let limit = 6.0
+        #endif
+        for (name, time) in times { XCTAssertLessThan(time, limit, name) }
     }
 }

@@ -673,6 +673,17 @@ final class ReadOnlyEditPreservationTests: XCTestCase {
             year: 1995,
             comment: "Fresh Disk Comment"
         )
+        var garbledRow = migratedNoHistory
+        garbledRow.artists = ["ÖÜ½ÜÂ×"]
+        garbledRow.album = "ÒÀÈ»·¶ÌØÎ÷"
+        var chineseFile = diskRead
+        chineseFile.artists = ["周杰伦"]
+        chineseFile.album = "依然范特西"
+        AppState.preserveDBMetadata(from: garbledRow, into: &chineseFile, readOnlyMode: true)
+        XCTAssertEqual(chineseFile.artists, ["周杰伦"], "Text an older version read wrongly is no edit")
+        XCTAssertEqual(chineseFile.album, "依然范特西")
+        XCTAssertEqual(chineseFile.title, garbledRow.title)
+
         AppState.preserveDBMetadata(from: migratedNoHistory, into: &diskRead, readOnlyMode: true)
         XCTAssertEqual(diskRead.title, "Build 4 Curated Title", "Legacy guard must preserve non-empty DB title")
         XCTAssertEqual(diskRead.artists, ["Build 4 Artist"], "Legacy guard must preserve non-empty DB artist")

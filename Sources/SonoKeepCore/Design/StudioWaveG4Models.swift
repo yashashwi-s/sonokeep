@@ -91,7 +91,7 @@ public struct StudioCollectionRecipe: Sendable, Hashable, Identifiable {
             return StudioCollectionRecipe(
                 collectionID: .braunArchive,
                 catalogueIndex: "01 / 04",
-                displayName: "Braun Archive",
+                displayName: "Vermilion Archive",
                 tagline: String(localized: "Warm rag paper, grotesque ink, one vermilion mark"),
                 materialSummary: String(localized: "Archival Paper · Gallery Keyline"),
                 skin: .paper,

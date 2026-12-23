@@ -186,6 +186,8 @@ private struct HybridAlbum: View {
             .onTapGesture(count: 2) { play(album) }
             .onTapGesture { state.selectedTrackIDs = Set(album.trackIDs) }
             .accessibilityLabel("Select \(album.title)")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { state.selectedTrackIDs = Set(album.trackIDs) }
     }
 
     private func header(_ album: GroupedAlbum) -> some View {
@@ -248,5 +250,12 @@ private struct HybridAlbum: View {
                 anchor = track.id
             }
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction {
+            state.selectedTrackIDs = [track.id]
+            anchor = track.id
+        }
+        .accessibilityAction(named: "Play") { if !track.isOffline { play(album, startingAt: track.id) } }
     }
 }

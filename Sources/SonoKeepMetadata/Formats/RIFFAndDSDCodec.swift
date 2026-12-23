@@ -280,7 +280,12 @@ public enum RIFFAndDSDCodec {
         return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    private static func legacyText(inRIFFInfo entries: [(id: String, rawPayload: Data)]) -> LegacyTagText {
+        LegacyTagText(fields: entries.map { Data($0.rawPayload.prefix { $0 != 0 }) })
+    }
+
     private static func parseRIFFInfo(_ data: Data, into track: inout Track) {
+        let legacyText = self.legacyText(inRIFFInfo: storedRIFFInfoSubchunks(data))
         var offset = 0
         while offset + 8 <= data.count {
             let id = String(decoding: data[offset..<(offset + 4)], as: UTF8.self)
@@ -289,7 +294,7 @@ public enum RIFFAndDSDCodec {
             guard start + sz <= data.count else { break }
             let raw = data[start..<(start + sz)]
             let trimmedBytes = raw.prefix { $0 != 0 }
-            let text = decodeText(Data(trimmedBytes), legacyEncoding: .windowsCP1252)
+            let text = legacyText.text(Data(trimmedBytes)).trimmingCharacters(in: .whitespacesAndNewlines)
 
             if !text.isEmpty {
                 switch id {
@@ -349,7 +354,14 @@ public enum RIFFAndDSDCodec {
         var original: [TagEntry] = []
         var hasComposer = false
         var storesTrackTotal = false
-        for sub in existing {
+        // Text in an encoding from before Unicode becomes UTF-8, so that it still reads right next to the new values.
+        let legacyText = self.legacyText(inRIFFInfo: existing)
+        for stored in existing {
+            var sub = stored
+            let text = Data(stored.rawPayload.prefix { $0 != 0 })
+            if legacyText.encoding != nil, LegacyTagText.holdsHighBytes(text) {
+                sub.rawPayload = Data(legacyText.text(text).utf8) + [0]
+            }
             let bytes = encodeRIFFSubchunk(id: sub.id, payload: sub.rawPayload)
             parseRIFFInfo(bytes, into: &beforeTrack)
             var group: String? = nil

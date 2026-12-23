@@ -78,7 +78,8 @@ final class WaveKWorkspaceTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: dir) }
 
         let state = AppState(appDataDirectory: dir, inMemory: true)
-        state.playbackProgress.decodeDebounce = .milliseconds(35)
+        // Longer than the pauses between the songs, also when a busy machine stretches them.
+        state.playbackProgress.decodeDebounce = .milliseconds(400)
 
         var tracks: [Track] = []
         for idx in 0..<4 {

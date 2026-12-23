@@ -12,6 +12,10 @@ public struct TrackScanFingerprint: Sendable, Hashable {
     public let isOffline: Bool
     public let sourceID: UUID?
     public let hasLegacyMetadataGuard: Bool
+    /// No length was found in the file. Version 1.0 could not read it from fragmented M4A files.
+    public let hasNoLength: Bool
+    /// Title, artists and album when they have accents next to each other, as text read with the wrong encoding does.
+    public let unusualText: [String]
 
     public init(
         id: UUID,
@@ -22,7 +26,9 @@ public struct TrackScanFingerprint: Sendable, Hashable {
         cueTrackNumber: Int? = nil,
         isOffline: Bool = false,
         sourceID: UUID? = nil,
-        hasLegacyMetadataGuard: Bool = false
+        hasLegacyMetadataGuard: Bool = false,
+        hasNoLength: Bool = false,
+        unusualText: [String] = []
     ) {
         self.id = id
         self.filePath = filePath
@@ -33,6 +39,8 @@ public struct TrackScanFingerprint: Sendable, Hashable {
         self.isOffline = isOffline
         self.sourceID = sourceID
         self.hasLegacyMetadataGuard = hasLegacyMetadataGuard
+        self.hasNoLength = hasNoLength
+        self.unusualText = unusualText
     }
 }
 
@@ -768,7 +776,11 @@ extension LibraryDatabase {
     /// Single-query scan manifest for a source, keyed by `file_path`, for fast incremental rescans.
     public func fetchScanManifest(sourceID: UUID) throws -> [String: [TrackScanFingerprint]] {
         let stmt = try prepare("""
-        SELECT id, file_path, file_size, date_modified, cue_sheet_path, cue_track_number, is_offline, source_id, legacy_metadata_guard
+        SELECT id, file_path, file_size, date_modified, cue_sheet_path, cue_track_number, is_offline, source_id, legacy_metadata_guard,
+               duration_seconds <= 0 AND is_corrupt = 0,
+               CASE WHEN (title || ' ' || artists_json || ' ' || album) GLOB '*[' || char(128) || '-' || char(255) || '][' || char(128) || '-' || char(255) || ']*'
+                    THEN title || char(10) || album ELSE NULL END,
+               artists_json
         FROM tracks
         WHERE source_id = ?
         ORDER BY file_path ASC, COALESCE(cue_track_number, 0) ASC;
@@ -780,6 +792,11 @@ extension LibraryDatabase {
         while sqlite3_step(stmt) == SQLITE_ROW {
             guard let id = UUID(uuidString: Self.columnString(stmt, 0)) else { continue }
             let filePath = Self.columnString(stmt, 1)
+            var unusualText: [String] = []
+            if let titleAndAlbum = Self.columnOptionalString(stmt, 10) {
+                unusualText = titleAndAlbum.components(separatedBy: "\n")
+                    + ((try? JSONDecoder().decode([String].self, from: Data(Self.columnString(stmt, 11).utf8))) ?? [])
+            }
             let fp = TrackScanFingerprint(
                 id: id,
                 filePath: filePath,
@@ -789,7 +806,9 @@ extension LibraryDatabase {
                 cueTrackNumber: Self.columnOptionalInt(stmt, 5),
                 isOffline: Self.columnBool(stmt, 6),
                 sourceID: Self.columnOptionalString(stmt, 7).flatMap(UUID.init(uuidString:)),
-                hasLegacyMetadataGuard: Self.columnBool(stmt, 8)
+                hasLegacyMetadataGuard: Self.columnBool(stmt, 8),
+                hasNoLength: Self.columnBool(stmt, 9),
+                unusualText: unusualText
             )
             manifest[filePath, default: []].append(fp)
         }

@@ -370,21 +370,27 @@ public enum SonicJourneyEngine {
         let te = max(0, min(1, targetEnergy))
         let tw = max(0, min(1, targetWarmth))
         var words = MoodWords()
-        return library
-            .filter { !$0.isSkippedInAutomation }
-            .map { track -> (Track, Double) in
-                let c = words.coordinates(for: track)
-                let de = c.energy - te
-                let dw = c.warmth - tw
-                return (track, sqrt(de * de + dw * dw))
-            }
+        // Distances in steps of 1/10,000: songs less than that apart are equally close, and most of a genre is.
+        var songs: [(index: Int, steps: Int)] = []
+        songs.reserveCapacity(library.count)
+        for index in library.indices where !library[index].isSkippedInAutomation {
+            let c = words.coordinates(for: library[index])
+            let de = c.energy - te
+            let dw = c.warmth - tw
+            songs.append((index, Int((sqrt(de * de + dw * dw) * 10_000).rounded())))
+        }
+        songs.sort { $0.steps < $1.steps }
+        guard limit > 0, let farthest = songs.prefix(limit).last?.steps else { return [] }
+        return songs
+            .prefix { $0.steps <= farthest }
+            .map { (track: library[$0.index], steps: $0.steps) }
             .sorted { a, b in
-                if abs(a.1 - b.1) > 1e-4 { return a.1 < b.1 }
-                if a.0.rating != b.0.rating { return a.0.rating > b.0.rating }
-                return a.0.id.uuidString < b.0.id.uuidString
+                if a.steps != b.steps { return a.steps < b.steps }
+                if a.track.rating != b.track.rating { return a.track.rating > b.track.rating }
+                return a.track.id.uuidString < b.track.id.uuidString
             }
             .prefix(limit)
-            .map(\.0)
+            .map(\.track)
     }
 
     /// A mix for a mood that is another one every time: drawn from the closest songs, at most a few per artist.

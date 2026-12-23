@@ -7075,6 +7075,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     if !hasCueRows,
                        let fp = existingFPs.first(where: { $0.cueSheetPath == nil && $0.filePath == stdURL.path }),
                        !fp.hasLegacyMetadataGuard,
+                       // Version 1.0 could not read these files right.
+                       !fp.hasNoLength, !MisreadTagText(fp.unusualText).isFound,
                        let attrs = Self.fileAttributes(at: stdURL),
                        fp.fileSize == attrs.fileSize,
                        abs(fp.dateModified.timeIntervalSince(attrs.dateModified)) < 1.0 {
@@ -7682,23 +7684,27 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         // `hasLegacyMetadataGuard = false` so untouched tracks immediately return to normal disk-sync.
         if existing.hasLegacyMetadataGuard {
             var anyLegacyDivergence = false
-            if !existing.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && existing.title != target.title {
+            // Text that version 1.0 read with the wrong encoding is no edit.
+            let misread = MisreadTagText([existing.title, existing.album] + existing.artists + existing.albumArtists + existing.genres)
+            if !existing.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && existing.title != target.title
+                && !misread.includes(existing.title) {
                 target.title = existing.title
                 anyLegacyDivergence = true
             }
-            if !existing.artists.isEmpty && existing.artists != target.artists {
+            if !existing.artists.isEmpty && existing.artists != target.artists && !existing.artists.contains(where: misread.includes) {
                 target.artists = existing.artists
                 anyLegacyDivergence = true
             }
-            if !existing.albumArtists.isEmpty && existing.albumArtists != target.albumArtists {
+            if !existing.albumArtists.isEmpty && existing.albumArtists != target.albumArtists && !existing.albumArtists.contains(where: misread.includes) {
                 target.albumArtists = existing.albumArtists
                 anyLegacyDivergence = true
             }
-            if !existing.album.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && existing.album != target.album {
+            if !existing.album.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && existing.album != target.album
+                && !misread.includes(existing.album) {
                 target.album = existing.album
                 anyLegacyDivergence = true
             }
-            if !existing.genres.isEmpty && existing.genres != target.genres {
+            if !existing.genres.isEmpty && existing.genres != target.genres && !existing.genres.contains(where: misread.includes) {
                 target.genres = existing.genres
                 anyLegacyDivergence = true
             }

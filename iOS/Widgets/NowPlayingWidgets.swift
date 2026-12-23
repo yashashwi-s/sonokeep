@@ -495,9 +495,9 @@ struct NowPlayingWidgetProvider: TimelineProvider {
         NowPlayingWidgetEntry(
             date: Date(),
             snapshot: WidgetNowPlayingSnapshot(
-                title: "Kind of Blue",
-                artist: "Miles Davis",
-                album: "Kind of Blue",
+                title: "Morning Light",
+                artist: "Clara Vane",
+                album: "Quiet Harbor",
                 isPlaying: true,
                 formatSummary: "FLAC · 24-bit / 96 kHz"
             ),

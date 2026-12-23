@@ -544,6 +544,10 @@ public struct AutoDJView: View {
                         .onTapGesture(count: 2) {
                             Task { await appState.playTracks(previewTracks, startAt: idx) }
                         }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAction(named: "Play") {
+                            Task { await appState.playTracks(previewTracks, startAt: idx) }
+                        }
                     }
                 }
                 .listStyle(.inset)

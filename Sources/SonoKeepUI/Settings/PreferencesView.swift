@@ -2163,7 +2163,7 @@ private struct IntegrationsSettingsPane: View {
         ("sonokeep://search?q=flac", String(localized: "Search Library")),
         ("sonokeep://play?track=<UUID>", String(localized: "Play Track")),
         ("sonokeep://playlist/<UUID>", String(localized: "Open Playlist")),
-        ("sonokeep://album?artist=Miles%20Davis&album=Kind%20of%20Blue", String(localized: "Open Album"))
+        ("sonokeep://album?artist=Clara%20Vane&album=Quiet%20Harbor", String(localized: "Open Album"))
     ]
 
     var body: some View {

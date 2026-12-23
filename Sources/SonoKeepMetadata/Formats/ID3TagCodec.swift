@@ -285,10 +285,16 @@ public enum ID3TagCodec {
         guard data.count >= 128 else { return }
         guard data[0] == 0x54 && data[1] == 0x41 && data[2] == 0x47 else { return }
 
+        let isV11 = data[125] == 0 && data[126] != 0
+        func bytes(_ start: Int, _ len: Int) -> Data {
+            Data(data[start..<(start + len)].prefix { $0 != 0 })
+        }
+        let legacyText = LegacyTagText(
+            fields: [bytes(3, 30), bytes(33, 30), bytes(63, 30), bytes(97, isV11 ? 28 : 30)].map(LegacyTagText.withoutCutCharacter)
+        )
         func readTrimmed(_ start: Int, _ len: Int) -> String {
-            let slice = data[start..<(start + len)]
-            let trimmedBytes = slice.prefix { $0 != 0 }
-            let str = String(bytes: trimmedBytes, encoding: .isoLatin1) ?? ""
+            let stored = bytes(start, len)
+            let str = stored.count == len ? legacyText.cutText(stored) : legacyText.text(stored)
             return str.trimmingCharacters(in: .whitespacesAndNewlines)
         }
 
@@ -296,7 +302,6 @@ public enum ID3TagCodec {
         let artist = readTrimmed(33, 30)
         let album = readTrimmed(63, 30)
         let yearStr = readTrimmed(93, 4)
-        let isV11 = data[125] == 0 && data[126] != 0
         let comment = isV11 ? readTrimmed(97, 28) : readTrimmed(97, 30)
         let trackNum = isV11 ? Int(data[126]) : nil
         let genreIdx = Int(data[127])
@@ -409,6 +414,7 @@ public enum ID3TagCodec {
 
         let isV22 = (majorVersion == 2)
         let headerSize = isV22 ? 6 : 10
+        var legacyText: LegacyTagText? = nil
 
         while offset + headerSize <= body.count {
             // Padding starts with 0x00
@@ -483,6 +489,12 @@ public enum ID3TagCodec {
                 if hasGroupID && payload.count >= 1 {
                     payload = Data(payload.dropFirst(1))
                 }
+            }
+
+            if holdsAccents(id: frameID, payload: payload) {
+                let reader = legacyText ?? self.legacyText(in: storedFrames(in: data)?.frames ?? [])
+                legacyText = reader
+                payload = unicodePayload(payload, id: frameID, reader: reader, encoding: 3) ?? payload
             }
 
             // Dispatch frame
@@ -841,6 +853,58 @@ public enum ID3TagCodec {
         return (majorVersion, stored)
     }
 
+    /// A text frame that says it is Latin-1 and has more than plain letters.
+    private static func holdsAccents(id: String, payload: Data) -> Bool {
+        guard payload.first == 0 else { return false }
+        switch id {
+        case "COMM", "USLT", "IPLS", "GRP1", "MVNM": return LegacyTagText.holdsHighBytes(payload)
+        default: return id.hasPrefix("T") && LegacyTagText.holdsHighBytes(payload)
+        }
+    }
+
+    private static func textStart(id: String) -> Int {
+        id == "COMM" || id == "USLT" ? 4 : 1 // Comments and lyrics have a language of three letters.
+    }
+
+    private static func legacyText(in frames: [StoredFrame]) -> LegacyTagText {
+        LegacyTagText(fields: frames.flatMap { frame -> [Data] in
+            guard !frame.isOpaque, holdsAccents(id: frame.id, payload: frame.payload) else { return [] }
+            return frame.payload.dropFirst(textStart(id: frame.id)).split(separator: 0).map { Data($0) }
+        })
+    }
+
+    /// The same frame in UTF-8 (3) or UTF-16 (1), or nil when its text really is Latin-1.
+    private static func unicodePayload(_ payload: Data, id: String, reader: LegacyTagText, encoding: UInt8) -> Data? {
+        let start = textStart(id: id)
+        guard payload.count > start else { return nil }
+        var isLatin = true
+        let parts = payload.dropFirst(start).split(separator: 0, omittingEmptySubsequences: false).map { part -> String in
+            let text = reader.text(Data(part))
+            if isLatin, text != String(data: Data(part), encoding: .isoLatin1) { isLatin = false }
+            return text
+        }
+        guard !isLatin else { return nil }
+        var unicode = Data([encoding]) + payload.dropFirst().prefix(start - 1)
+        for (index, part) in parts.enumerated() {
+            if index > 0 { unicode.append(contentsOf: encoding == 1 ? [0, 0] : [0]) }
+            unicode.append(encoding == 1 ? encodeUTF16WithBOM(part) : Data(part.utf8))
+        }
+        return unicode
+    }
+
+    /// The frames of a tag that is about to be written again. Text in an encoding ID3 has no name for becomes Unicode,
+    /// so that it still reads right when only a part of it is left.
+    private static func framesToKeep(in data: Data) -> (majorVersion: UInt8, frames: [StoredFrame])? {
+        guard let stored = storedFrames(in: data) else { return nil }
+        let reader = legacyText(in: stored.frames)
+        return (stored.majorVersion, stored.frames.map { frame in
+            guard !frame.isOpaque, holdsAccents(id: frame.id, payload: frame.payload),
+                  let payload = unicodePayload(frame.payload, id: frame.id, reader: reader, encoding: stored.majorVersion == 4 ? 3 : 1)
+            else { return frame }
+            return StoredFrame(id: frame.id, flags: frame.flags, payload: payload, isOpaque: false)
+        })
+    }
+
     /// Names the Track field a frame belongs to, or nil for frames the app does not model.
     /// Frames that share a field share a name.
     private static func fieldGroup(id: String, payload: Data, majorVersion: UInt8) -> String? {
@@ -957,7 +1021,7 @@ public enum ID3TagCodec {
         version: ID3Version,
         paddingBytes: Int
     ) -> Data {
-        guard let outerTag = existingTags.first, let stored = storedFrames(in: outerTag) else {
+        guard let outerTag = existingTags.first, let stored = framesToKeep(in: outerTag) else {
             return buildID3v2(from: track, artworks: artworks, version: version, paddingBytes: paddingBytes)
         }
         let major = stored.majorVersion
@@ -1052,7 +1116,7 @@ public enum ID3TagCodec {
 
         // Frames the app does not model in the stacked tags underneath move into the one tag that is written.
         for tag in existingTags.dropFirst() {
-            guard let inner = storedFrames(in: tag) else { continue }
+            guard let inner = framesToKeep(in: tag) else { continue }
             for frame in inner.frames {
                 guard frame.isOpaque
                         || fieldGroup(id: frame.id, payload: frame.payload, majorVersion: inner.majorVersion) == nil,

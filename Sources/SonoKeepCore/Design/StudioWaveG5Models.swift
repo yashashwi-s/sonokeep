@@ -13,7 +13,7 @@ public enum StudioMeterFace: String, Codable, CaseIterable, Sendable, Hashable, 
         case .anodizedSilver: return String(localized: "Anodized Silver")
         case .sapphireGlass: return String(localized: "Sapphire Glass")
         case .phosphorScope: return String(localized: "Phosphor Scope")
-        case .nagraSilver: return String(localized: "Nagra Silver")
+        case .nagraSilver: return String(localized: "Field Silver")
         }
     }
 
@@ -26,7 +26,7 @@ public enum StudioMeterFace: String, Codable, CaseIterable, Sendable, Hashable, 
         case .anodizedSilver: return String(localized: "Brushed silver panel with machined bezel")
         case .sapphireGlass: return String(localized: "Black glass panel with illuminated blue scale")
         case .phosphorScope: return String(localized: "P31 green phosphor graticule with amber trace")
-        case .nagraSilver: return String(localized: "Swiss brushed silver modulometer dial")
+        case .nagraSilver: return String(localized: "Brushed silver dial from a portable tape recorder")
         }
     }
 }

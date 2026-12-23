@@ -515,6 +515,14 @@ public struct MacHomeView: View {
         }
     }
 
+    private func open(_ card: AlbumCardModel) {
+        if let first = card.tracks.first, !first.album.isEmpty {
+            appState.goToAlbum(for: first)
+        } else {
+            Task { await appState.playTracks(card.tracks) }
+        }
+    }
+
     private func albumCard(_ card: AlbumCardModel) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             ZStack(alignment: .bottomTrailing) {
@@ -557,13 +565,12 @@ public struct MacHomeView: View {
         }
         .frame(width: 148, alignment: .leading)
         .contentShape(Rectangle())
-        .onTapGesture {
-            if let first = card.tracks.first, !first.album.isEmpty {
-                appState.goToAlbum(for: first)
-            } else {
-                Task { await appState.playTracks(card.tracks) }
-            }
-        }
+        .onTapGesture { open(card) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: "\(card.title), \(card.artist)"))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { open(card) }
+        .accessibilityAction(named: "Play Album") { Task { await appState.playTracks(card.tracks) } }
         .contextMenu {
             if let first = card.tracks.first, !first.album.isEmpty {
                 Button("Open Album") { appState.goToAlbum(for: first) }

@@ -707,6 +707,8 @@ public struct PhysicalEditionEditorSheet: View {
     @State private var matchBanner: String?
     @State private var isSaving: Bool = false
     @State private var isMatching: Bool = false
+    @State private var valuesAtStart: [String]?
+    @State private var confirmDiscard: Bool = false
 
     public init(
         existing: PhysicalEdition?,
@@ -863,8 +865,10 @@ public struct PhysicalEditionEditorSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                        .disabled(isSaving)
+                    Button("Cancel") {
+                        if hasEdits { confirmDiscard = true } else { dismiss() }
+                    }
+                    .disabled(isSaving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(isSaving ? "Saving…" : "Save") {
@@ -878,11 +882,25 @@ public struct PhysicalEditionEditorSheet: View {
                     )
                 }
             }
-            .interactiveDismissDisabled(isSaving)
+            .confirmationDialog("Discard your changes to this copy?", isPresented: $confirmDiscard, titleVisibility: .visible) {
+                Button("Discard Changes", role: .destructive) { dismiss() }
+                Button("Keep Editing", role: .cancel) {}
+            }
+            .interactiveDismissDisabled(isSaving || hasEdits)
+            .onAppear { if valuesAtStart == nil { valuesAtStart = enteredValues } }
             .task(id: existing?.id) {
                 await loadPersistedLinksIfNeeded()
             }
         }
+    }
+
+    private var enteredValues: [String] {
+        [title, artist, format.rawValue, label, catalogNumber, barcode, country, releaseYearText, matrixText,
+         mediaGrade?.rawValue ?? "", sleeveGrade?.rawValue ?? "", storageLocation, acquiredFrom, notes]
+    }
+
+    private var hasEdits: Bool {
+        didExplicitlyModifyLinks || (valuesAtStart.map { $0 != enteredValues } ?? false)
     }
 
     private func buildDraftEdition() -> PhysicalEdition {

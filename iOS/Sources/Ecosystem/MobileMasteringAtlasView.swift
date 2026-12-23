@@ -21,6 +21,10 @@ public struct MobileMasteringAtlasView: View {
     @State private var scanTotal: Int = 0
     @State private var scanPauseReason: String?
     @State private var scanTask: Task<Void, Never>?
+    @State private var scanID = UUID()
+    /// Measured since this screen opened. The song list only learns about them at the end.
+    @State private var measuredIDs: Set<UUID> = []
+    @State private var goesOnWhenBack = false
 
     public init(store: MobileLibraryStore) {
         self.store = store
@@ -73,7 +77,13 @@ public struct MobileMasteringAtlasView: View {
         .task(id: store.searchIndexVersion) {
             await loadSummary()
         }
+        .onAppear {
+            guard goesOnWhenBack else { return }
+            goesOnWhenBack = false
+            startBackgroundMeasurement()
+        }
         .onDisappear {
+            goesOnWhenBack = isScanning
             scanTask?.cancel()
             scanTask = nil
             isScanning = false
@@ -453,7 +463,7 @@ public struct MobileMasteringAtlasView: View {
         scanTask?.cancel()
         scanPauseReason = nil
 
-        let pending = store.tracks.filter { !$0.isOffline && !$0.isCorrupt && !$0.format.isDSD && ($0.dynamicRangeDR ?? 0) <= 0 }
+        let pending = store.tracks.filter { !measuredIDs.contains($0.id) && !$0.isOffline && !$0.isCorrupt && !$0.format.isDSD && ($0.dynamicRangeDR ?? 0) <= 0 }
         guard !pending.isEmpty else {
             scanPauseReason = String(localized: "No local decodable PCM tracks remain to measure (offline, corrupt, or DSD tracks are skipped).")
             return
@@ -475,11 +485,16 @@ public struct MobileMasteringAtlasView: View {
 
         let db = store.database
         let cache = MasterFingerprintCache()
+        let id = UUID()
+        scanID = id
         scanTask = Task(priority: .background) {
             defer {
                 Task { @MainActor in
-                    self.isScanning = false
-                    self.scanTask = nil
+                    // A stopped scan finishes its song first; by then another scan may be running.
+                    if self.scanID == id {
+                        self.isScanning = false
+                        self.scanTask = nil
+                    }
                 }
             }
             let analyzer = MasterFingerprintAnalyzer()
@@ -514,7 +529,8 @@ public struct MobileMasteringAtlasView: View {
                 completed += 1
                 let countSnapshot = completed
                 await MainActor.run {
-                    self.scanCompleted = countSnapshot
+                    self.measuredIDs.insert(track.id)
+                    if self.scanID == id { self.scanCompleted = countSnapshot }
                 }
                 if !Task.isCancelled && countSnapshot % 4 == 0 {
                     await loadSummary()

@@ -947,7 +947,7 @@ public final class NewMusicInboxService: @unchecked Sendable {
         for folder in watchFolders {
             let stdFolder = folder.standardizedFileURL
             guard fm.fileExists(atPath: stdFolder.path) else {
-                warnings.append("Watch folder not found: \(stdFolder.path)")
+                warnings.append(String(localized: "Watch folder not found: \(stdFolder.path)"))
                 continue
             }
 
@@ -961,7 +961,7 @@ public final class NewMusicInboxService: @unchecked Sendable {
                         extractedArchives.append(record)
                         scanRoots.append((url: targetStaging, extractedFromZip: zipURL, watchRoot: stdFolder))
                     } catch {
-                        warnings.append("Failed to extract '\(zipURL.lastPathComponent)': \(error.localizedDescription)")
+                        warnings.append(String(localized: "Could not unpack “\(zipURL.lastPathComponent)”: \(error.plainText)"))
                     }
                 }
             }
@@ -1371,7 +1371,7 @@ public final class NewMusicInboxService: @unchecked Sendable {
             }
 
             if group.hasCriticalIssues {
-                warnings.append("Album '\(group.album)' has critical issues and should be inspected before filing.")
+                warnings.append(String(localized: "Check “\(group.album)” before filing it. It has serious problems."))
             }
 
             previews.append(InboxFilePreview(

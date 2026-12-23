@@ -14,8 +14,8 @@ final class WaveILoudnessTests: XCTestCase {
         XCTAssertEqual(StudioStageStyle.allCases.last, .jogDisc)
         XCTAssertEqual(StudioStageStyle(rawValue: "jogDisc"), .jogDisc)
 
-        XCTAssertEqual(StudioMeterFace.nagraSilver.displayName, "Nagra Silver")
-        XCTAssertEqual(StudioMeterFace.nagraSilver.summary, "Swiss brushed silver modulometer dial")
+        XCTAssertEqual(StudioMeterFace.nagraSilver.displayName, "Field Silver")
+        XCTAssertEqual(StudioMeterFace.nagraSilver.summary, "Brushed silver dial from a portable tape recorder")
         XCTAssertTrue(StudioMeterFace.nagraSilver.isStudioPass)
         XCTAssertEqual(StudioMeterFace.allCases.last, .nagraSilver)
         XCTAssertEqual(StudioMeterFace(rawValue: "nagraSilver"), .nagraSilver)

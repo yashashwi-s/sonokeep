@@ -690,6 +690,7 @@ public struct AudioUnitPickerSheetView: View {
                             .foregroundStyle(palette.tertiaryInk)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("Clear Search")
                 }
             }
             .padding(.horizontal, 12)

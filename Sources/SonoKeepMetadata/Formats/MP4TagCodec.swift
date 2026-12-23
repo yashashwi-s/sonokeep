@@ -259,6 +259,75 @@ public enum MP4TagCodec {
         try validateContainerBox(moov)
     }
 
+    // MARK: - Length of Fragmented Files
+
+    /// The length of the first audio track: the samples listed in its header plus those of every fragment.
+    private static func fragmentedDuration(in data: Data, topAtoms: [AtomSpan], moovChildren: [AtomSpan], mvex: AtomSpan) -> Double {
+        func children(_ atom: AtomSpan) -> [AtomSpan] { parseChildAtoms(in: data, range: atom.payloadStart..<atom.end) }
+        func first(_ type: String, in atoms: [AtomSpan]) -> AtomSpan? { atoms.first { $0.type == type } }
+
+        for trak in moovChildren where trak.type == "trak" {
+            let trakChildren = children(trak)
+            guard let tkhd = first("tkhd", in: trakChildren), tkhd.payloadSize >= 24,
+                  let mdia = first("mdia", in: trakChildren) else { continue }
+            let mdiaChildren = children(mdia)
+            guard let hdlr = first("hdlr", in: mdiaChildren), hdlr.payloadSize >= 12,
+                  readFourCC(data, at: hdlr.payloadStart + 8) == "soun",
+                  let mdhd = first("mdhd", in: mdiaChildren), mdhd.payloadSize >= 24 else { continue }
+            let trackID = readUInt32BE(data, at: tkhd.payloadStart + (data[tkhd.payloadStart] == 1 ? 20 : 12))
+            let timescale = readUInt32BE(data, at: mdhd.payloadStart + (data[mdhd.payloadStart] == 1 ? 20 : 12))
+            guard timescale > 0 else { continue }
+
+            var total: Double = 0
+            if let minf = first("minf", in: mdiaChildren), let stbl = first("stbl", in: children(minf)),
+               let stts = first("stts", in: children(stbl)), stts.payloadSize >= 8 {
+                let entries = min(Int(readUInt32BE(data, at: stts.payloadStart + 4)), (stts.payloadSize - 8) / 8)
+                for entry in 0..<entries {
+                    let position = stts.payloadStart + 8 + entry * 8
+                    total += Double(readUInt32BE(data, at: position)) * Double(readUInt32BE(data, at: position + 4))
+                }
+            }
+            let trex = children(mvex).first { atom in
+                atom.type == "trex" && atom.payloadSize >= 24 && readUInt32BE(data, at: atom.payloadStart + 4) == trackID
+            }
+            let usualDuration = trex.map { readUInt32BE(data, at: $0.payloadStart + 12) } ?? 0
+            for moof in topAtoms where moof.type == "moof" {
+                for traf in children(moof) where traf.type == "traf" {
+                    total += fragmentDuration(in: data, atoms: children(traf), trackID: trackID, usualDuration: usualDuration)
+                }
+            }
+            return total / Double(timescale)
+        }
+        return 0
+    }
+
+    /// The samples of one fragment, in the time units of its track. Zero when it belongs to another track.
+    private static func fragmentDuration(in data: Data, atoms: [AtomSpan], trackID: UInt32, usualDuration: UInt32) -> Double {
+        guard let tfhd = atoms.first(where: { $0.type == "tfhd" }), tfhd.payloadSize >= 8,
+              readUInt32BE(data, at: tfhd.payloadStart + 4) == trackID else { return 0 }
+        var sampleDuration = usualDuration
+        let headerFlags = readUInt32BE(data, at: tfhd.payloadStart)
+        if headerFlags & 0x08 != 0 {
+            let position = 8 + (headerFlags & 0x01 != 0 ? 8 : 0) + (headerFlags & 0x02 != 0 ? 4 : 0)
+            if tfhd.payloadSize >= position + 4 { sampleDuration = readUInt32BE(data, at: tfhd.payloadStart + position) }
+        }
+        var total: Double = 0
+        for trun in atoms where trun.type == "trun" && trun.payloadSize >= 8 {
+            let flags = readUInt32BE(data, at: trun.payloadStart)
+            let samples = Int(readUInt32BE(data, at: trun.payloadStart + 4))
+            guard flags & 0x100 != 0 else {
+                total += Double(samples) * Double(sampleDuration)
+                continue
+            }
+            let start = 8 + (flags & 0x01 != 0 ? 4 : 0) + (flags & 0x04 != 0 ? 4 : 0)
+            let width = 4 * [0x100, 0x200, 0x400, 0x800].filter { flags & $0 != 0 }.count
+            for sample in 0..<min(samples, max(0, trun.payloadSize - start) / width) {
+                total += Double(readUInt32BE(data, at: trun.payloadStart + start + sample * width))
+            }
+        }
+        return total
+    }
+
     // MARK: - Read MP4 / M4A (ALAC & AAC)
 
     public static func readMP4(data rawData: Data, url: URL, sourceID: UUID? = nil) throws -> (track: Track, artworks: [EmbeddedArtwork]) {
@@ -376,6 +445,14 @@ public enum MP4TagCodec {
                     break
                 }
             }
+        }
+
+        // Recorders and download tools write the songs in fragments: the header then holds no length or only the first part.
+        if let mvex = moovChildren.first(where: { $0.type == "mvex" }) {
+            track.durationSeconds = max(
+                track.durationSeconds,
+                fragmentedDuration(in: data, topAtoms: topAtoms, moovChildren: moovChildren, mvex: mvex)
+            )
         }
 
         // Compute bitrate from mdat if not set from codec header

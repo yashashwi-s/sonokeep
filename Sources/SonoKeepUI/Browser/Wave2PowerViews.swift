@@ -1312,6 +1312,7 @@ public struct BookmarksPopoverView: View {
                                 .foregroundStyle(palette.tertiaryInk)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("Clear Search")
                     }
                 }
                 .padding(.horizontal, 8)

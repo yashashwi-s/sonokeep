@@ -322,6 +322,101 @@ final class TagPreservationTests: XCTestCase {
         XCTAssertEqual(try MetadataIO.readTrack(at: url).track.title, "New")
     }
 
+    // MARK: - Tags from before Unicode
+
+    private func encoding(_ encoding: CFStringEncodings) -> String.Encoding {
+        String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(encoding.rawValue)))
+    }
+
+    /// An ID3v2.3 tag that calls every text Latin-1, whatever it is.
+    private func legacyID3(_ frames: [(id: String, text: String)], _ encoding: String.Encoding) throws -> Data {
+        var body = Data()
+        for (id, text) in frames {
+            let language = id == "COMM" ? Data("eng\0".utf8) : Data()
+            let payload = try Data([0]) + language + XCTUnwrap(text.data(using: encoding), text)
+            body += Data(id.utf8) + withUnsafeBytes(of: UInt32(payload.count).bigEndian) { Data($0) } + Data([0, 0]) + payload
+        }
+        let size = body.count
+        return Data("ID3".utf8) + Data([3, 0, 0, UInt8(size >> 21 & 0x7F), UInt8(size >> 14 & 0x7F), UInt8(size >> 7 & 0x7F), UInt8(size & 0x7F)]) + body
+    }
+
+    func testSongTagsFromBeforeUnicodeAreReadInTheirLanguage() throws {
+        let cases: [(title: String, artist: String, album: String, encoding: String.Encoding)] = [
+            ("菊花台", "周杰伦", "依然范特西", encoding(.GB_18030_2000)),
+            ("月亮代表我的心", "鄧麗君", "島國之情歌", encoding(.dosChineseTrad)),
+            ("スキ", "椎名林檎", "無罪モラトリアム", .shiftJIS),
+            ("벚꽃 엔딩", "버스커 버스커", "버스커 버스커 1집", encoding(.dosKorean)),
+            ("ГРУППА КРОВИ", "КИНО", "Группа крови", .windowsCP1251),
+            ("Hoppípolla", "Sigur Rós", "Takk…", .windowsCP1252),
+            ("É o Amor", "Zezé Di Camargo & Luciano", "CORAÇÃO", .windowsCP1252),
+            ("AÇÃO", "ÉTIENNE", "NÃO É", .isoLatin1),
+            ("桜", "周杰伦", "Café", .utf8)
+        ]
+        for (title, artist, album, encoding) in cases {
+            let tag = try legacyID3([("TIT2", title), ("TPE1", artist), ("TALB", album), ("COMM", title)], encoding)
+            var track = Track(filePath: "")
+            var artworks: [EmbeddedArtwork] = []
+            try ID3TagCodec.parseID3v2(data: tag, into: &track, artworks: &artworks)
+            XCTAssertEqual([track.title, track.artists.first, track.album, track.comment], [title, artist, album, title])
+
+            // One edited field leaves the others readable, also when little of the old text is left.
+            var edited = track
+            edited.artists = ["New Artist"]
+            edited.album = "New Album"
+            for version in [ID3Version.v23, .v24] {
+                let written = ID3TagCodec.updateID3v2(existingTags: [tag], track: edited, artworks: [], version: version, paddingBytes: 0)
+                var reread = Track(filePath: "")
+                try ID3TagCodec.parseID3v2(data: written, into: &reread, artworks: &artworks)
+                XCTAssertEqual([reread.title, reread.artists.first, reread.album, reread.comment], [title, "New Artist", "New Album", title])
+            }
+
+            // The short tag at the end of older MP3s cuts its fields at 30 bytes.
+            var short = Data("TAG".utf8)
+            for text in [title, artist, album] {
+                let bytes = try XCTUnwrap(text.data(using: encoding)).prefix(30)
+                short += bytes + Data(repeating: 0, count: 30 - bytes.count)
+            }
+            short += Data(repeating: 0, count: 34) + Data([0xFF])
+            var shortTrack = Track(filePath: "")
+            ID3TagCodec.parseID3v1(data: short, into: &shortTrack)
+            XCTAssertTrue(title.hasPrefix(shortTrack.title) && !shortTrack.title.isEmpty, shortTrack.title)
+            XCTAssertTrue(artist.hasPrefix(shortTrack.artists.first ?? "-"), shortTrack.artists.first ?? "")
+            XCTAssertEqual(shortTrack.album, album)
+        }
+    }
+
+    func testTextReadWithTheWrongEncodingIsRecognized() {
+        let garbled = MisreadTagText(["ÒÀÈ»·¶ÌØÎ÷", "ÖÜ½ÜÂ×", "Pop"])
+        XCTAssertTrue(garbled.isFound)
+        XCTAssertTrue(garbled.includes("ÖÜ½ÜÂ×"))
+        XCTAssertFalse(garbled.includes("Pop"))
+        XCTAssertFalse(garbled.includes("周杰伦"))
+        XCTAssertTrue(MisreadTagText(["CafÃ© del Mar"]).isFound)
+        for texts in [["Coração", "CANÇÃO"], ["Ágætis byrjun", "Sigur Rós"], ["Für Elise"], ["Naïveté"], ["周杰伦"], ["Don’t"], []] {
+            XCTAssertFalse(MisreadTagText(texts).isFound, texts.joined(separator: ", "))
+        }
+    }
+
+    func testWAVTextFromBeforeUnicodeIsReadAndKept() throws {
+        let url = tempDir.appendingPathComponent("japanese.wav")
+        try TestAudioFixtures.writeSineWAV(to: url, durationSeconds: 0.1)
+        func text(_ id: String, _ value: String) throws -> Data {
+            riffChunk(id, try XCTUnwrap(value.data(using: .shiftJIS)) + Data([0]))
+        }
+        let info = riffChunk("LIST", try Data([Data("INFO".utf8), text("INAM", "桜"), text("IART", "コブクロ"), text("IPRD", "さくら")].joined()))
+        var wav = try Data(contentsOf: url) + info
+        wav.replaceSubrange(4..<8, with: TestAudioFixtures.uint32LE(UInt32(wav.count - 8)))
+        try wav.write(to: url)
+
+        var track = try MetadataIO.readTrack(at: url).track
+        XCTAssertEqual([track.title, track.artists.first, track.album], ["桜", "コブクロ", "さくら"])
+        track.artists = ["New"]
+        track.album = "New"
+        _ = try makeWriter().writeTrack(track, policy: .canWriteTags, operationName: "Edit Artist")
+        let reread = try MetadataIO.readTrack(at: url).track
+        XCTAssertEqual([reread.title, reread.artists.first, reread.album], ["桜", "New", "New"])
+    }
+
     // MARK: - RIFF and AIFF text
 
     func testWindowsTextInAWAVIsReadAndKept() throws {
@@ -368,6 +463,33 @@ final class TagPreservationTests: XCTestCase {
     }
 
     // MARK: - MP4
+
+    func testFragmentedM4AHasItsFullLength() throws {
+        func box(_ type: String, _ parts: Data...) -> Data { MP4TagCodec.buildBox(type: type, payload: Data(parts.joined())) }
+        func words(_ values: UInt32...) -> Data { values.reduce(into: Data()) { data, value in withUnsafeBytes(of: value.bigEndian) { data.append(contentsOf: $0) } } }
+        func header(duration: UInt32) -> Data {
+            let sound = box("hdlr", words(0, 0), Data("soun".utf8), words(0, 0, 0))
+            let samples = box("stts", words(0, 1, duration / 1_024, 1_024))
+            let media = box("mdia", box("mdhd", words(0, 0, 0, 48_000, duration, 0)), sound, box("minf", box("stbl", samples)))
+            return box("moov",
+                box("mvhd", words(0, 0, 0, 48_000, duration, 0)),
+                box("trak", box("tkhd", words(0, 0, 0, 7, 0, 0)), media),
+                box("mvex", box("trex", words(0, 7, 1, 1_024, 0, 0))))
+        }
+        // 100 samples of the usual length, 50 of another, and 3 with a length each.
+        let usual = box("moof", box("traf", box("tfhd", words(0, 7)), box("trun", words(0, 100))))
+        let other = box("moof", box("traf", box("tfhd", words(0x0A, 7, 1, 2_048)), box("trun", words(0x01, 50, 8))))
+        let single = box("moof", box("traf", box("tfhd", words(0, 7)), box("trun", words(0x305, 3, 8, 0, 1_000, 9, 2_000, 9, 3_000, 9))))
+        let foreign = box("moof", box("traf", box("tfhd", words(0, 8)), box("trun", words(0, 9_999))))
+        let sound = box("mdat", Data(repeating: 0, count: 16))
+        let samples = 100 * 1_024 + 50 * 2_048 + 6_000
+
+        for headerSamples in [0, 200 * 1_024] {
+            let file = Data([box("ftyp", Data("M4A ".utf8)), header(duration: UInt32(headerSamples)), usual, sound, other, sound, single, sound, foreign, sound].joined())
+            let track = try MP4TagCodec.readMP4(data: file, url: URL(fileURLWithPath: "/fragments.m4a")).track
+            XCTAssertEqual(track.durationSeconds, Double(samples + headerSamples) / 48_000, accuracy: 0.000_1)
+        }
+    }
 
     func testEditingATitleKeepsEveryOtherMP4Item() throws {
         let twoValues = freeform(mean: "com.apple.iTunes", name: "MY FIELD", values: ["One", "Two"])
