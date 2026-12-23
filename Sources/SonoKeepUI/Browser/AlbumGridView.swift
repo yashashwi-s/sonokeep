@@ -22,6 +22,12 @@ public struct AlbumGridNavigator: Sendable, Equatable {
         case none
     }
 
+    public enum ClickAction: Sendable, Equatable {
+        /// `movesAlbum`: a panel in a row above closes, so the clicked album slides from under the pointer.
+        case open(movesAlbum: Bool)
+        case closeUnlessDoubleClicked
+    }
+
     public enum SpaceAction: Sendable, Equatable {
         case togglePlayPause
         case playFocusedAlbum(index: Int)
@@ -122,12 +128,13 @@ public struct AlbumGridNavigator: Sendable, Equatable {
         return ids[nextIndex]
     }
 
-    /// True when opening the clicked album leaves it where it is. Closing a detail panel in a row above would move it
-    /// from under the pointer, and the second click of a double-click could then land on another album.
-    public static func opensInPlace(clickedIndex: Int, expandedIndex: Int?, columnsCount: Int) -> Bool {
-        guard let expandedIndex else { return true }
+    /// A click opens an album at once. Only closing the album that is already open waits, because the click may be the
+    /// first half of a double click, which plays the album and leaves it open.
+    public static func click(clickedIndex: Int?, expandedIndex: Int?, columnsCount: Int) -> ClickAction {
+        guard let clickedIndex, let expandedIndex else { return .open(movesAlbum: false) }
+        if expandedIndex == clickedIndex { return .closeUnlessDoubleClicked }
         let cols = max(1, columnsCount)
-        return expandedIndex != clickedIndex && expandedIndex / cols >= clickedIndex / cols
+        return .open(movesAlbum: expandedIndex / cols < clickedIndex / cols)
     }
 
     /// Evaluates Return/Enter: opens detail when closed (or for a different album), plays focused album when detail is open.
@@ -241,7 +248,8 @@ public struct AlbumGridView: View {
     @State private var currentColumnCount: Int = 4
     @State private var typeSelectBuffer: String = ""
     @State private var typeSelectResetTask: Task<Void, Never>?
-    @State private var pendingSingleClickTask: Task<Void, Never>?
+    @State private var pendingCloseTask: Task<Void, Never>?
+    @State private var doubleClickKeeper = AlbumDoubleClickKeeper()
     @State private var actionTask: Task<Void, Never>?
     @FocusState private var isGridFocused: Bool
 
@@ -643,8 +651,9 @@ public struct AlbumGridView: View {
         .onDisappear {
             typeSelectResetTask?.cancel()
             typeSelectResetTask = nil
-            pendingSingleClickTask?.cancel()
-            pendingSingleClickTask = nil
+            pendingCloseTask?.cancel()
+            pendingCloseTask = nil
+            doubleClickKeeper.release()
             actionTask?.cancel()
             actionTask = nil
         }
@@ -1294,6 +1303,47 @@ public struct AlbumGridView: View {
 
     // MARK: - Album Card
 
+    private func select(_ album: AlbumSummaryCardModel) {
+        isGridFocused = true
+        focusedAlbumID = album.id
+        pendingCloseTask?.cancel()
+        pendingCloseTask = nil
+        let albums = viewModel.displayedAlbums
+        switch AlbumGridNavigator.click(
+            clickedIndex: albums.firstIndex { $0.id == album.id },
+            expandedIndex: viewModel.expandedAlbumID.flatMap { id in albums.firstIndex { $0.id == id } },
+            columnsCount: currentColumnCount
+        ) {
+        case .open(let movesAlbum):
+            if movesAlbum {
+                doubleClickKeeper.keep(after: NSApp.currentEvent) { play(album) }
+            }
+            expand(album)
+        case .closeUnlessDoubleClicked:
+            let delayNs = UInt64(min(0.20, max(0.14, NSEvent.doubleClickInterval * 0.42)) * 1_000_000_000)
+            pendingCloseTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: delayNs)
+                guard !Task.isCancelled else { return }
+                pendingCloseTask = nil
+                if viewModel.expandedAlbumID == album.id { expand(nil) }
+            }
+        }
+    }
+
+    private func expand(_ album: AlbumSummaryCardModel?) {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
+            viewModel.scheduleExpandAlbum(album, appState: appState)
+        }
+    }
+
+    private func play(_ album: AlbumSummaryCardModel) {
+        pendingCloseTask?.cancel()
+        pendingCloseTask = nil
+        isGridFocused = true
+        focusedAlbumID = album.id
+        runGuardedAction { await viewModel.playAlbum(album, appState: appState) }
+    }
+
     private func albumCard(
         _ album: AlbumSummaryCardModel,
         tileWidth: CGFloat,
@@ -1314,34 +1364,7 @@ public struct AlbumGridView: View {
             isFocused: isFocused,
             isExpanded: isExpanded,
             showKeyboardFocusRing: isFocused && isGridFocused,
-            onSelect: {
-                isGridFocused = true
-                focusedAlbumID = album.id
-                pendingSingleClickTask?.cancel()
-                pendingSingleClickTask = nil
-                let albums = viewModel.displayedAlbums
-                if let clickedIndex = albums.firstIndex(where: { $0.id == album.id }),
-                   AlbumGridNavigator.opensInPlace(
-                    clickedIndex: clickedIndex,
-                    expandedIndex: viewModel.expandedAlbumID.flatMap { id in albums.firstIndex(where: { $0.id == id }) },
-                    columnsCount: currentColumnCount
-                   ) {
-                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
-                        viewModel.scheduleExpandAlbum(album, appState: appState)
-                    }
-                    return
-                }
-                let delayNs = UInt64(min(0.20, max(0.14, NSEvent.doubleClickInterval * 0.42)) * 1_000_000_000)
-                pendingSingleClickTask = Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: delayNs)
-                    guard !Task.isCancelled else { return }
-                    pendingSingleClickTask = nil
-                    let nextExpanded: AlbumSummaryCardModel? = (viewModel.expandedAlbumID == album.id) ? nil : album
-                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
-                        viewModel.scheduleExpandAlbum(nextExpanded, appState: appState)
-                    }
-                }
-            },
+            onSelect: { select(album) },
             onSelectEdition: { chosen in
                 if !groupKey.isEmpty {
                     viewModel.selectEdition(id: chosen.id, forGroupKey: groupKey)
@@ -1351,13 +1374,7 @@ public struct AlbumGridView: View {
                     }
                 }
             },
-            onPlay: {
-                pendingSingleClickTask?.cancel()
-                pendingSingleClickTask = nil
-                isGridFocused = true
-                focusedAlbumID = album.id
-                runGuardedAction { await viewModel.playAlbum(album, appState: appState) }
-            },
+            onPlay: { play(album) },
             onQueue: {
                 runGuardedAction { await viewModel.queueAlbum(album, appState: appState, playNext: false) }
             },

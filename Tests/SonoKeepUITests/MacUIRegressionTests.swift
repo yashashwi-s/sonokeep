@@ -484,15 +484,51 @@ final class MacUIRegressionTests: XCTestCase {
 
     // MARK: - Album grid, drags, columns and keys
 
-    func testAlbumOpensAtOnceOnlyWhenItStaysUnderThePointer() {
-        func opens(_ clicked: Int, _ expanded: Int?) -> Bool {
-            AlbumGridNavigator.opensInPlace(clickedIndex: clicked, expandedIndex: expanded, columnsCount: 4)
+    func testAlbumOpensAtOnceAndOnlyClosingWaitsForADoubleClick() {
+        func click(_ clicked: Int?, _ expanded: Int?) -> AlbumGridNavigator.ClickAction {
+            AlbumGridNavigator.click(clickedIndex: clicked, expandedIndex: expanded, columnsCount: 4)
         }
-        XCTAssertTrue(opens(9, nil))
-        XCTAssertTrue(opens(9, 10), "Same row")
-        XCTAssertTrue(opens(1, 10), "The open panel is further down")
-        XCTAssertFalse(opens(9, 2), "Closing a panel above moves the clicked album")
-        XCTAssertFalse(opens(9, 9), "Double-clicking an open album must not close it")
+        XCTAssertEqual(click(9, nil), .open(movesAlbum: false))
+        XCTAssertEqual(click(9, 10), .open(movesAlbum: false), "Same row")
+        XCTAssertEqual(click(1, 10), .open(movesAlbum: false), "The open panel is further down")
+        XCTAssertEqual(click(9, 2), .open(movesAlbum: true), "Closing a panel above moves the clicked album")
+        XCTAssertEqual(click(9, 9), .closeUnlessDoubleClicked, "Double-clicking an open album must not close it")
+        XCTAssertEqual(click(nil, 2), .open(movesAlbum: false))
+    }
+
+    func testDoubleClickPlaysTheAlbumThatMovedAwayUnderThePointer() throws {
+        func event(_ type: NSEvent.EventType, clicks: Int, window: Int = 7) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(
+                with: type, location: NSPoint(x: 40, y: 40), modifierFlags: [], timestamp: 1, windowNumber: window,
+                context: nil, eventNumber: 0, clickCount: clicks, pressure: 1
+            ))
+        }
+        let keeper = AlbumDoubleClickKeeper()
+        defer { keeper.release() }
+        var played = 0
+        func openAlbum() throws {
+            keeper.keep(after: try event(.leftMouseUp, clicks: 1)) { played += 1 }
+        }
+
+        try openAlbum()
+        XCTAssertNil(keeper.handle(try event(.leftMouseDown, clicks: 2)), "The album now under the pointer gets nothing")
+        XCTAssertNil(keeper.handle(try event(.leftMouseUp, clicks: 2)))
+        XCTAssertEqual(played, 1)
+        XCTAssertNil(keeper.handle(try event(.leftMouseDown, clicks: 3)))
+        XCTAssertNil(keeper.handle(try event(.leftMouseUp, clicks: 3)))
+        XCTAssertEqual(played, 1, "A third click plays nothing twice")
+
+        XCTAssertNotNil(keeper.handle(try event(.leftMouseDown, clicks: 1)), "A new click goes where the pointer is")
+        XCTAssertNotNil(keeper.handle(try event(.leftMouseUp, clicks: 1)))
+        XCTAssertFalse(keeper.isWaiting)
+
+        try openAlbum()
+        XCTAssertNotNil(keeper.handle(try event(.leftMouseDown, clicks: 2, window: 8)), "Another window is not ours")
+        XCTAssertFalse(keeper.isWaiting)
+
+        keeper.keep(after: nil) { played += 1 }
+        XCTAssertFalse(keeper.isWaiting, "VoiceOver and the keyboard have no second click")
+        XCTAssertEqual(played, 1)
     }
 
     func testAlbumDragCarriesTheWholeAlbum() throws {
