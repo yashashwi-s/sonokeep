@@ -73,7 +73,7 @@ final class MusicPage {
                 art = nil
             }
         } catch {
-            if !Task.isCancelled, selection?.trackID == id { message = error.localizedDescription }
+            if !Task.isCancelled, selection?.trackID == id { message = error.plainText }
         }
     }
 }

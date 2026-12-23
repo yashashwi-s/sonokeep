@@ -1705,7 +1705,7 @@ private struct NowPlayingAudioDetailsPopover: View {
     var body: some View {
         let signalPath = appState.signalPath
         let spStyle = SignalQualityStyle.forBadge(signalPath.badge, accent: palette.accent)
-        let modeSummary = "\(signalPath.isExclusiveMode ? "Exclusive" : "Shared") · \(signalPath.isDoPActive ? "DoP" : "PCM") · \(signalPath.isResampling ? "Resampled" : "1:1 Native")"
+        let modeSummary = "\(signalPath.isExclusiveMode ? String(localized: "Exclusive") : String(localized: "Shared")) · \(signalPath.isDoPActive ? "DoP" : "PCM") · \(signalPath.isResampling ? String(localized: "Resampled") : String(localized: "1:1 Native"))"
 
         VStack(alignment: .leading, spacing: SKTokens.space12) {
             Text("Audio Details")

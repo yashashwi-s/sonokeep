@@ -106,7 +106,7 @@ public struct PlaybackSettingsView: View {
                         .accessibilityValue(
                             appState.preferences.crossfadeSeconds <= 0.05
                                 ? String(localized: "Off")
-                                : String(format: "%.1f seconds", appState.preferences.crossfadeSeconds)
+                                : String(localized: "\(String(format: "%.1f", appState.preferences.crossfadeSeconds)) seconds")
                         )
                         .frame(minWidth: 140, idealWidth: 185, maxWidth: 200)
 

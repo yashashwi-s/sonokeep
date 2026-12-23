@@ -302,6 +302,44 @@ final class YearInReviewAndRadioTests: XCTestCase {
 
     // MARK: - 3. Private Local Year in Review & Shareable Card Renderer
 
+    func testDiscsAreOneAlbumAndCompilationPlaysBelongToTheirArtists() throws {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(secondsFromGMT: 0)!
+        func song(_ title: String, artist: String, album: String, albumArtists: [String] = []) -> Track {
+            Track(filePath: "/m/\(artist)/\(album)/\(title).flac", dateAdded: utc.date(from: DateComponents(year: 2025, month: 3, day: 1))!,
+                  format: .flac, durationSeconds: 200, isLossless: true, title: title, artists: [artist], album: album, albumArtists: albumArtists)
+        }
+        let first = song("One", artist: "Pink Floyd", album: "The Wall (Disc 1)")
+        let second = song("Two", artist: "Pink Floyd", album: "The Wall (Disc 2)")
+        let onCompilation = song("Three", artist: "Nina Simone", album: "Jazz Nights", albumArtists: ["Various Artists"])
+        let withoutAlbum = song("Four", artist: "Nina Simone", album: "")
+        let library = [first, second, onCompilation, withoutAlbum]
+        let events = library.enumerated().map { index, track in
+            PlayHistoryEntry(
+                trackID: track.id, trackTitle: track.title, artistDisplay: track.artistDisplay, album: track.album,
+                playedAt: utc.date(from: DateComponents(year: 2026, month: 5, day: 1 + index, hour: 9))!,
+                durationPlayedSeconds: 200, completed: true
+            )
+        }
+
+        let report = YearInReviewService().computeReport(
+            year: 2026, playEvents: events, libraryTracks: library, verdictsByTrackID: [:], calendar: utc
+        )
+        XCTAssertEqual(Set(report.topAlbums.map(\.album)), ["The Wall", "Jazz Nights"])
+        XCTAssertEqual(report.topAlbums.first(where: { $0.album == "Jazz Nights" })?.albumArtist, "Various Artists")
+        XCTAssertEqual(Set(report.topArtists.map(\.artist)), ["Pink Floyd", "Nina Simone"])
+        XCTAssertEqual(report.topArtists.map(\.playCount), [2, 2])
+    }
+
+    func testListeningYearsAreGregorianOnEveryDevice() {
+        // A Thai iPhone counts Buddhist years by default. Release years and listening years stay Gregorian.
+        let calendar = Calendar.gregorianHere
+        XCTAssertEqual(calendar.identifier, .gregorian)
+        XCTAssertEqual(calendar.timeZone, Calendar.current.timeZone)
+        XCTAssertFalse(calendar.monthSymbols[0].hasPrefix("M0"), "Months need names")
+        XCTAssertFalse(DateFormatter.dayAndMonth().string(from: Date()).isEmpty)
+    }
+
     func testYearInReviewAccurateStatsAndAll3PNGCardPresets() throws {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(secondsFromGMT: 0)!

@@ -443,7 +443,7 @@ public final class CoverMatchPreviewModel: ObservableObject, Identifiable {
             let data = try Data(contentsOf: url)
             return addLocalImageData(data, fileName: url.lastPathComponent)
         } catch {
-            errorMessage = String(localized: "Could not read image file: \(error.localizedDescription)")
+            errorMessage = String(localized: "Could not read image file: \(error.plainText)")
             return false
         }
     }

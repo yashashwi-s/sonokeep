@@ -353,7 +353,7 @@ struct ArchiveEditionSheet: View {
             image = result
             errorMessage = nil
         } catch {
-            if !Task.isCancelled { image = nil; errorMessage = error.localizedDescription }
+            if !Task.isCancelled { image = nil; errorMessage = error.plainText }
         }
     }
 
@@ -373,7 +373,7 @@ struct ArchiveEditionSheet: View {
                 state.showToast(String(localized: "Archive Edition saved"), detail: url.lastPathComponent)
                 dismiss()
             } catch {
-                if !Task.isCancelled { errorMessage = error.localizedDescription }
+                if !Task.isCancelled { errorMessage = error.plainText }
             }
         }
     }

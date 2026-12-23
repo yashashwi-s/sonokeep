@@ -334,7 +334,7 @@ public struct EarMatchAndToneConsoleView: View {
             .controlSize(.small)
             .disabled(isLocked)
             .accessibilityLabel(title)
-            .accessibilityValue(String(format: "%+.1f decibels", resultingDb))
+            .accessibilityValue("\(String(format: "%+.1f", resultingDb)) decibels")
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
@@ -355,7 +355,7 @@ public struct EarMatchAndToneConsoleView: View {
             try Data(text.utf8).write(to: url, options: .atomic)
             appState.showToast(String(localized: "Exported EqualizerAPO"), detail: url.lastPathComponent)
         } catch {
-            appState.showToast(String(localized: "Export Failed"), detail: error.localizedDescription, isError: true)
+            appState.showToast(String(localized: "Export Failed"), detail: error.plainText, isError: true)
         }
     }
 }

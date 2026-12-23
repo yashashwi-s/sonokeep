@@ -144,12 +144,14 @@ public struct InternetRadioTunerView: View {
 
                             Spacer()
 
-                            Text(station.isLossless ? "FLAC LOSSLESS" : "\(station.codecBadge) \(station.bitrateKbps)k")
-                                .font(SKTokens.monoCaption(textSize))
-                                .foregroundStyle(station.isLossless ? palette.accent : palette.secondaryInk)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(palette.surface, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                            if let quality = station.qualityLabel {
+                                Text(quality)
+                                    .font(SKTokens.monoCaption(textSize))
+                                    .foregroundStyle(station.isLossless ? palette.accent : palette.secondaryInk)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(palette.surface, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                            }
 
                             Button {
                                 toggleFavorite(station.id)
@@ -382,7 +384,7 @@ public struct InternetRadioTunerView: View {
                         stations[idx].streamURL = trimmedURL
                         stations[idx].genre = newGenre
                         stations[idx].isLossless = newLossless
-                        stations[idx].codecBadge = newLossless ? "FLAC" : stations[idx].codecBadge
+                        stations[idx].codecBadge = newLossless ? "FLAC" : (stations[idx].isBuiltIn ? stations[idx].codecBadge : "STREAM")
                     } else {
                         let s = InternetRadioStation(
                             name: resolvedName,

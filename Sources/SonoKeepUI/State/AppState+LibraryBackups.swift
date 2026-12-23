@@ -91,7 +91,7 @@ extension AppState {
             if error is LibraryFileDamagedError, activeLibraryGeneration == generation {
                 await offerLibraryBackup(.damaged)
             } else if !silent {
-                showToast(String(localized: "Backup Failed"), detail: error.localizedDescription, isError: true)
+                showToast(String(localized: "Backup Failed"), detail: error.plainText, isError: true)
             }
             return false
         }
@@ -165,7 +165,7 @@ extension AppState {
             try? FileManager.default.removeItem(at: folder)
             let message = error is LibraryFileDamagedError
                 ? String(localized: "This backup is damaged or isn’t a SonoKeep library. Choose another one.")
-                : error.localizedDescription
+                : error.plainText
             return LibrarySwitchOutcome(succeeded: false, activeLibrary: current, errorMessage: message)
         }
 

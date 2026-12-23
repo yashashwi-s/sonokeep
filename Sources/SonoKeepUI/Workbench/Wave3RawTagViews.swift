@@ -880,7 +880,7 @@ public struct RawTagsWorkbenchView: View {
             self.stagedChanges = []
             self.showReviewChangesSheet = false
         } catch {
-            self.writeError = error.localizedDescription
+            self.writeError = error.plainText
             self.showReviewChangesSheet = false
         }
         self.isWriting = false
@@ -896,7 +896,7 @@ public struct RawTagsWorkbenchView: View {
                 try report.exportTextReport().write(to: dest, atomically: true, encoding: .utf8)
                 appState.showToast(String(localized: "Exported Raw Tag Report"), detail: dest.lastPathComponent)
             } catch {
-                writeError = error.localizedDescription
+                writeError = error.plainText
             }
         }
     }

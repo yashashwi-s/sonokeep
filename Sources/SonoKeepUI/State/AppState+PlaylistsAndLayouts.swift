@@ -45,7 +45,7 @@ extension AppState {
         do {
             try await createManualPlaylistChecked(name: name, folderID: folderID, trackIDs: trackIDs)
         } catch {
-            showToast(error.localizedDescription)
+            showToast(error.plainText)
         }
     }
 
@@ -100,7 +100,7 @@ extension AppState {
         do {
             try await database.upsertManualPlaylist(p)
         } catch {
-            showToast(String(localized: "Playlist Update Failed"), detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Playlist Update Failed"), detail: error.plainText, isError: true)
             return
         }
         self.manualPlaylists = (try? await database.fetchManualPlaylists()) ?? self.manualPlaylists
@@ -430,7 +430,7 @@ extension AppState {
         do {
             try await database.deleteTracks(ids: Array(ids))
         } catch {
-            showToast(String(localized: "Remove Failed"), detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Remove Failed"), detail: error.plainText, isError: true)
             return
         }
         if let currentID = currentTrack?.id, ids.contains(currentID) {

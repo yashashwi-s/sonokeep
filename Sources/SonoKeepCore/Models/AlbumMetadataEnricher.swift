@@ -430,7 +430,7 @@ public enum OnThisDayCalculator {
     public static func anniversaries(
         from tracks: [Track],
         on referenceDate: Date = Date(),
-        calendar: Calendar = .current,
+        calendar: Calendar = .gregorianHere,
         limit: Int = defaultLimit
     ) -> [OnThisDayAnniversary] {
         guard limit > 0, !tracks.isEmpty else { return [] }

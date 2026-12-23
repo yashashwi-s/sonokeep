@@ -1029,7 +1029,7 @@ public extension AppState {
             let baseName = url.deletingPathExtension().lastPathComponent
             _ = importEqualizerAPOText(text, defaultName: baseName)
         } catch {
-            showToast(String(localized: "EqualizerAPO Import Failed"), detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "EqualizerAPO Import Failed"), detail: error.plainText, isError: true)
         }
     }
 
@@ -1069,7 +1069,7 @@ public extension AppState {
             if earMatchPreviewToken == expectedToken {
                 isEarMatchPreviewActive = false
             }
-            showToast(String(localized: "EarMatch Probe Unavailable"), detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "EarMatch Probe Unavailable"), detail: error.plainText, isError: true)
         }
     }
 
@@ -1120,15 +1120,20 @@ public extension AppState {
         bands.removeAll { pinIDs.contains($0.id) }
         bands.append(contentsOf: pinBands)
         playbackEngine.equalizer.parametricBands = bands
+        playbackEngine.equalizer.preampDb = min(
+            playbackEngine.equalizer.preampDb,
+            EqualizerDSP.safePreampDb(forBands: bands.filter(\.isEnabled))
+        )
         persistLiveEqualizerSettings(enableEQ: true)
         showToast(String(localized: "EarMatch Notches Applied"), detail: String(localized: "\(pinBands.count) resonance filters added to Parametric EQ"))
     }
 
     public func exportEarMatchNotchesAsAPO() -> String {
-        EqualizerAPOCodec.export(
+        let bands = earMatchNotchPins.map { $0.asEQBand() }
+        return EqualizerAPOCodec.export(
             name: "SonoKeep EarMatch Notches",
-            preampDb: 0.0,
-            bands: earMatchNotchPins.map { $0.asEQBand() }
+            preampDb: EqualizerDSP.safePreampDb(forBands: bands),
+            bands: bands
         )
     }
 
@@ -1275,7 +1280,7 @@ public extension AppState {
             return item
         } catch {
             if waveNLibraryGeneration == expectedGen && ObjectIdentifier(database) == expectedDBID {
-                showToast(String(localized: "Marginalia Save Failed"), detail: error.localizedDescription, isError: true)
+                showToast(String(localized: "Marginalia Save Failed"), detail: error.plainText, isError: true)
             }
             return nil
         }
@@ -1323,7 +1328,7 @@ public extension AppState {
             }
         } catch {
             if waveNLibraryGeneration == expectedGen && ObjectIdentifier(database) == expectedDBID {
-                showToast(String(localized: "Marginalia Delete Failed"), detail: error.localizedDescription, isError: true)
+                showToast(String(localized: "Marginalia Delete Failed"), detail: error.plainText, isError: true)
             }
         }
     }
@@ -1533,33 +1538,23 @@ public extension AppState {
     }
 
     /// Compares a file that decodes cleanly with the last good check of the same track.
-    /// Editing tags or artwork changes the file but not its audio, so the decoded audio decides.
     nonisolated static func compareWithLastGoodCheck(
         filePath: String,
         fileSHA256: String?,
         decodedPCMSHA256: String?,
         lastGood: VaultLedgerEntry?
     ) -> (status: VaultVerificationStatus, detail: String)? {
-        guard let lastGood, let oldFile = lastGood.sha256Hex, let newFile = fileSHA256 else { return nil }
-        let date = lastGood.verifiedAt.formatted(date: .abbreviated, time: .omitted)
-        if oldFile == newFile {
-            return (.verified, String(localized: "Decodes OK. The file is the same as on \(date)."))
-        }
-        // A different file at a new location is a first check, not a change.
-        guard lastGood.filePath == filePath else { return nil }
-        guard let oldAudio = lastGood.decodedPCMSHA256, let newAudio = decodedPCMSHA256 else {
-            return (.mismatch, "\(vaultChangeDetailPrefix)\(date). The audio could not be compared.")
-        }
-        return oldAudio == newAudio
-            ? (.verified, String(localized: "Decodes OK. Tags or artwork have changed since \(date), the audio has not."))
-            : (.mismatch, "\(vaultChangeDetailPrefix)\(date). The audio is different.")
+        VaultCheck.compare(
+            fileSHA256: fileSHA256,
+            decodedPCMSHA256: decodedPCMSHA256,
+            lastGood: lastGood,
+            sameLocation: lastGood?.filePath == filePath
+        )
     }
-
-    private nonisolated static let vaultChangeDetailPrefix = "Changed since "
 
     /// True when the file itself is fine but is not the file that was checked before.
     nonisolated static func isVaultChange(_ entry: VaultLedgerEntry) -> Bool {
-        entry.status == .mismatch && entry.detail?.hasPrefix(vaultChangeDetailPrefix) == true
+        VaultCheck.isChange(entry)
     }
 
     private nonisolated static func verifyTrackForVaultLedger(
@@ -1585,6 +1580,7 @@ public extension AppState {
         var detail = integrity.detail
 
         let decodedPCMSHA256 = computeDecodedPCMSHA256(track: track)
+        var isChange = false
         let status: VaultVerificationStatus
         switch integrity.status {
         case .verified:
@@ -1596,6 +1592,7 @@ public extension AppState {
             ) {
                 status = comparison.status
                 detail = comparison.detail
+                isChange = status == .mismatch
             } else {
                 status = .verified
             }
@@ -1609,6 +1606,7 @@ public extension AppState {
             trackID: track.id,
             filePath: track.filePath,
             verifiedAt: Date(),
+            flacMD5Valid: isChange ? true : nil,
             sha256Hex: fileSHA256,
             decodedPCMSHA256: decodedPCMSHA256,
             status: status,
@@ -1998,7 +1996,7 @@ public extension AppState {
                 showToast(String(localized: "Audio Output"), detail: device.name)
             } catch {
                 return makeStudioLinkMeterPayload(
-                    controlAck: StudioLinkControlAck(accepted: false, errorMessage: error.localizedDescription)
+                    controlAck: StudioLinkControlAck(accepted: false, errorMessage: error.plainText)
                 )
             }
         case .toggleEQBypass:
@@ -2084,7 +2082,7 @@ public extension AppState {
         } catch {
             return StudioLinkHandoffPayload(
                 originDeviceName: hostName,
-                controlAck: StudioLinkControlAck(accepted: false, errorMessage: error.localizedDescription)
+                controlAck: StudioLinkControlAck(accepted: false, errorMessage: error.plainText)
             )
         }
 

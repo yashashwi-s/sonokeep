@@ -247,7 +247,7 @@ public enum HearingDoseMath: Sendable {
     public static let exchangeRateDb: Double = 3.0
 
     /// Formats `date` into a canonical local `YYYY-MM-DD` day key.
-    public static func dayKey(for date: Date, calendar: Calendar = .current) -> String {
+    public static func dayKey(for date: Date, calendar: Calendar = .gregorianHere) -> String {
         let comps = calendar.dateComponents([.year, .month, .day], from: date)
         let y = comps.year ?? 1970
         let m = comps.month ?? 1

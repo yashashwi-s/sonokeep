@@ -207,7 +207,7 @@ public struct DiscogsImportSheet: View {
                 let res = try await appState.importDiscogsCollectionCSV(from: url)
                 lastResult = res
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = error.plainText
             }
         }
     }
@@ -223,7 +223,7 @@ public struct DiscogsImportSheet: View {
             try Data(csv.utf8).write(to: url, options: .atomic)
             appState.showToast(String(localized: "Physical Shelf Exported"), detail: url.lastPathComponent)
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = error.plainText
         }
     }
 
@@ -238,7 +238,7 @@ public struct DiscogsImportSheet: View {
             try data.write(to: url, options: .atomic)
             appState.showToast(String(localized: "Physical Shelf Exported"), detail: url.lastPathComponent)
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = error.plainText
         }
     }
 }

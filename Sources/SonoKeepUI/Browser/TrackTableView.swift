@@ -4394,7 +4394,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     }
                     perform(ids, selected)
                 } catch {
-                    appState.showToast(String(localized: "Couldn’t load selected tracks"), detail: error.localizedDescription, isError: true)
+                    appState.showToast(String(localized: "Couldn’t load selected tracks"), detail: error.plainText, isError: true)
                 }
             }
         }

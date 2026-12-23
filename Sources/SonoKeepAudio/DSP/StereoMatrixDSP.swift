@@ -126,6 +126,17 @@ public final class StereoMatrixDSP: @unchecked Sendable {
 
 /// Exports SonoKeep parametric/graphic EQ configurations to standard EqualizerAPO `ParametricEQ.txt` format
 /// so audiophiles can share curves across macOS, Windows, Peace EQ, and AutoEQ tools.
+public extension EQSettings {
+    /// The ten sliders and the parametric bands as one list of filters, for formats that only know filters.
+    var allBandsAsFilters: [EQBand] {
+        let sliders = zip(EQPreset.graphicFrequenciesHz, graphicGainsDb).compactMap { frequency, gain in
+            abs(gain) < 0.05 ? nil : EQBand(
+                frequencyHz: frequency, gainDb: gain, q: EqualizerDSP.graphicBandQ, filterType: .peaking)
+        }
+        return sliders + parametricBands
+    }
+}
+
 public enum EqualizerAPOExporter {
     public static func exportText(
         name: String,
@@ -134,7 +145,8 @@ public enum EqualizerAPOExporter {
         parametricBands: [EQBand] = []
     ) -> String {
         var lines: [String] = []
-        lines.append("# SonoKeep EqualizerAPO Parametric EQ Export: \(name)")
+        // This header keeps the name when the file is imported again.
+        lines.append("# Profile: \(name.components(separatedBy: .newlines).joined(separator: " "))")
         lines.append(String(format: "Preamp: %.2f dB", preampDb))
 
         var filterIndex = 1

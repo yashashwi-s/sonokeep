@@ -656,7 +656,7 @@ public struct AutoTagWizardView: View {
             do {
                 try appState.credentialStore.save(AppState.CredentialKey.acoustIDAPIKey, key)
             } catch {
-                acoustIDNote = String(localized: "The AcoustID key could not be saved. \(error.localizedDescription)")
+                acoustIDNote = String(localized: "The AcoustID key could not be saved. \(error.plainText)")
                 return
             }
         }

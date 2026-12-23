@@ -612,7 +612,7 @@ extension AppState {
         do {
             try await database.updateTrackSkipInAutomation(trackIDs: resolvedIDs, isSkipped: isSkipped)
         } catch {
-            showToast(String(localized: "Update Failed"), detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Update Failed"), detail: error.plainText, isError: true)
             return
         }
         var patched: [Track] = []
@@ -1281,7 +1281,7 @@ extension AppState {
         do {
             try await database.upsertBookmark(bookmark)
         } catch {
-            showToast(String(localized: "Bookmark Failed"), detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Bookmark Failed"), detail: error.plainText, isError: true)
             return nil
         }
 

@@ -434,7 +434,7 @@ public struct PressingForensicsView: View {
             } catch {
                 guard !Task.isCancelled else { return }
                 await MainActor.run {
-                    compareError = error.localizedDescription
+                    compareError = error.plainText
                     isComparing = false
                     compareTask = nil
                 }

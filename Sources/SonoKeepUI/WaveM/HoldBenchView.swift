@@ -342,7 +342,7 @@ struct HoldBenchView: View {
                     try await engine.listen(slice, preset: model.preset, output: output)
                 }
                 try await Task.sleep(for: .seconds(slice.durationSeconds))
-            } catch { if !Task.isCancelled { page.message = error.localizedDescription } }
+            } catch { if !Task.isCancelled { page.message = error.plainText } }
             if !Task.isCancelled { model.lever = nil }
         }
     }
@@ -394,7 +394,7 @@ struct HoldBenchView: View {
                 model.row = row
                 if let selection = model.passage(library: workspace.libraryID) { page.selection = selection }
             } catch {
-                if !Task.isCancelled, revision == model.revision { page.message = error.localizedDescription }
+                if !Task.isCancelled, revision == model.revision { page.message = error.plainText }
             }
         }
     }

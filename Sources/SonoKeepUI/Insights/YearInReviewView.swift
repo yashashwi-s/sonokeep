@@ -123,7 +123,7 @@ struct PeakHeatmapAXDescriptor: AXChartDescriptorRepresentable {
     let peakSummary: String
 
     private static let dayNames: [String] = {
-        let symbols = Calendar.current.shortStandaloneWeekdaySymbols
+        let symbols = Calendar.gregorianHere.shortStandaloneWeekdaySymbols
         return Array(symbols[1...] + symbols[..<1])
     }()
 
@@ -195,7 +195,7 @@ public struct YearInReviewView: View {
         reportOverride: YearInReviewReport? = nil,
         bitPerfectMinutesPercentOverride: Double? = nil
     ) {
-        let currentYear = Calendar.current.component(.year, from: Date())
+        let currentYear = Calendar.gregorianHere.component(.year, from: Date())
         let chosen = reportOverride?.year ?? initialYear ?? currentYear
         self.reportOverride = reportOverride
         self.bitPerfectMinutesPercentOverride = bitPerfectMinutesPercentOverride
@@ -342,7 +342,7 @@ public struct YearInReviewView: View {
                 }
                 .frame(height: 3)
                 .accessibilityLabel("Listening progress toward 10 hours")
-                .accessibilityValue(String(format: "%.1f of 10 hours", report.totalListeningHours))
+                .accessibilityValue("\(String(format: "%.1f", report.totalListeningHours)) of 10 hours")
             }
             .frame(maxWidth: 380)
             Spacer()
@@ -576,7 +576,7 @@ public struct YearInReviewView: View {
     // MARK: - Peak Listening 7x24 Heatmap
 
     private func peakListeningSection(_ report: YearInReviewReport) -> some View {
-        let weekdays = Calendar.current.shortStandaloneWeekdaySymbols
+        let weekdays = Calendar.gregorianHere.shortStandaloneWeekdaySymbols
         let dayLabels = Array(weekdays[1...] + weekdays[..<1])
         let maxVal = max(1, report.peakListeningHeatmap.flatMap { $0 }.max() ?? 1)
 
@@ -611,7 +611,7 @@ public struct YearInReviewView: View {
                                 .fill(heatmapCellColor(count: count, maxVal: maxVal))
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 16)
-                                .help(String(format: "%@ %02d:00: %d plays", dayLabels[day], hour, count))
+                                .help("\(dayLabels[day]) \(String(format: "%02d:00", hour)): \(countText(count, "play"))")
                         }
                     }
                 }
@@ -653,7 +653,7 @@ public struct YearInReviewView: View {
     // MARK: - Months 12-Bar Swift Charts Strip
 
     private func monthlyStripSection(_ report: YearInReviewReport) -> some View {
-        let monthLabels = Calendar.current.shortStandaloneMonthSymbols
+        let monthLabels = Calendar.gregorianHere.shortStandaloneMonthSymbols
         let counts = report.monthlyPlayCounts.count == 12
             ? report.monthlyPlayCounts
             : Array(repeating: 0, count: 12)
@@ -777,7 +777,7 @@ public struct YearInReviewView: View {
                                     .font(SKTokens.bodyFont(textSize, weight: .medium))
                                     .foregroundStyle(palette.ink)
                                     .lineLimit(1)
-                                Text("\(item.artist) · \(item.album)")
+                                Text([item.artist, item.album].filter { !$0.isEmpty }.joined(separator: " · "))
                                     .font(SKTokens.captionFont(textSize))
                                     .foregroundStyle(palette.secondaryInk)
                                     .lineLimit(1)
@@ -814,7 +814,7 @@ public struct YearInReviewView: View {
         let events = (try? await database.fetchPlayHistory(limit: 500_000)) ?? fallbackHistory
         if Task.isCancelled { return }
         let computed = await Task.detached(priority: .userInitiated) {
-            let cal = Calendar.current
+            let cal = Calendar.gregorianHere
             var yearsSet = Set<Int>([cal.component(.year, from: Date()), year])
             for ev in events {
                 yearsSet.insert(cal.component(.year, from: ev.playedAt))

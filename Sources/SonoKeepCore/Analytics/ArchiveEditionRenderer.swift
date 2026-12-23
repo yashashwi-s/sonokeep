@@ -933,10 +933,7 @@ extension ArchiveEditionRenderer {
         drawText(ctx: ctx, text: String(localized: "SIGNAL PATH"), x: CGFloat(geometry.signalPathX), y: headY, fontSize: 18, style: .mono, color: theme.secondaryInk)
         ctx.fill(CGRect(x: margin, y: headY + 34, width: contentWidth, height: 1))
 
-        let dateFormatter = DateFormatter()
-        dateFormatter.locale = Locale(identifier: "en_US_POSIX")
-        dateFormatter.timeZone = timeZone
-        dateFormatter.dateFormat = "dd MMM"
+        let dateFormatter = DateFormatter.dayAndMonth(timeZone: timeZone)
 
         if sorted.isEmpty {
             drawText(
@@ -960,7 +957,7 @@ extension ArchiveEditionRenderer {
         for (index, entry) in sorted.prefix(visibleCount).enumerated() {
             try Task.checkCancellation()
             let y = CGFloat(HeardInFullIndexGeometry.firstRowY + index * HeardInFullIndexGeometry.rowHeight)
-            drawText(ctx: ctx, text: dateFormatter.string(from: entry.date).uppercased(), x: CGFloat(geometry.dateX), y: y, fontSize: 22, style: .mono, color: theme.accentInk)
+            drawText(ctx: ctx, text: dateFormatter.string(from: entry.date).uppercased(), x: CGFloat(geometry.dateX), y: y, fontSize: 22, style: .mono, color: theme.accentInk, maxWidth: CGFloat(geometry.albumX - geometry.dateX) - 16)
             let artist = entry.albumArtist.trimmingCharacters(in: .whitespacesAndNewlines)
             let albumLine = artist.isEmpty ? entry.albumTitle : "\(entry.albumTitle) — \(artist)"
             drawText(ctx: ctx, text: albumLine, x: CGFloat(geometry.albumX), y: y - 2, fontSize: 26, style: .editorialSerif, color: theme.primaryInk, maxWidth: albumWidth)

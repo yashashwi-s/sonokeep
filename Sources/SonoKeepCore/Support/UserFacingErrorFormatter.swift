@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Converts Foundation, POSIX, SQLite, network, and domain errors into calm,
 /// plain-English messages suitable for user-facing banners and alerts.
@@ -20,7 +21,14 @@ public enum UserFacingErrorFormatter {
         "OSStatus"
     ]
 
-    public static func format(_ error: Error, fallback: String) -> String {
+    /// Names of system parts that say nothing to a listener. A detail with one of them is not shown.
+    private static let systemPartNames: [String] = [
+        "CoreAudio", "AVAudio", "ExtAudioFile", "FFmpeg", "Float32", "render context", "NativeSandbox",
+        "sqlite", "CRC32", "mdat", "moov", "command-line"
+    ]
+
+    /// - Parameter nearbyDevice: The request went to the listener's own Mac, iPhone or iPad, not to the internet.
+    public static func format(_ error: Error, fallback: String, nearbyDevice: Bool = false) -> String {
         if error is CancellationError {
             return String(localized: "Cancelled.")
         }
@@ -38,11 +46,11 @@ public enum UserFacingErrorFormatter {
         }
 
         if let urlError = error as? URLError {
-            return formatURLError(urlError, fallback: fallback)
+            return formatURLError(urlError, fallback: fallback, nearbyDevice: nearbyDevice)
         }
 
         if let posixError = error as? POSIXError {
-            return formatPOSIXCode(posixError.code.rawValue, fallback: fallback)
+            return formatPOSIXCode(posixError.code.rawValue, fallback: fallback, nearbyDevice: nearbyDevice)
         }
 
         let nsError = error as NSError
@@ -50,33 +58,68 @@ public enum UserFacingErrorFormatter {
         case NSCocoaErrorDomain:
             return formatCocoaError(CocoaError(CocoaError.Code(rawValue: nsError.code)), fallback: fallback)
         case NSURLErrorDomain:
-            return formatURLError(URLError(URLError.Code(rawValue: nsError.code)), fallback: fallback)
+            return formatURLError(URLError(URLError.Code(rawValue: nsError.code)), fallback: fallback, nearbyDevice: nearbyDevice)
         case NSPOSIXErrorDomain:
-            return formatPOSIXCode(Int32(nsError.code), fallback: fallback)
+            return formatPOSIXCode(Int32(truncatingIfNeeded: nsError.code), fallback: fallback, nearbyDevice: nearbyDevice)
         case NSOSStatusErrorDomain:
             return fallback
         default:
             break
         }
 
-        return sanitizeOrFallback(error.localizedDescription, fallback: fallback)
+        // The system's own text for an error without a description names its domain and number, in every language.
+        let message = error.localizedDescription
+        if message.contains(nsError.domain) { return fallback }
+        return sanitizeOrFallback(message, fallback: fallback)
+    }
+
+    /// Details written for people are full sentences. Fragments, file system paths and system names are not shown.
+    private static func plainSentence(_ detail: String) -> String? {
+        let trimmed = detail.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let last = trimmed.last, ".!。！".contains(last), trimmed.count >= 12 else { return nil }
+        guard !systemPartNames.contains(where: { trimmed.localizedCaseInsensitiveContains($0) }) else { return nil }
+        let shown = sanitizeOrFallback(trimmed, fallback: "")
+        return shown.isEmpty ? nil : shown
+    }
+
+    private static func formatNetworkDetail(_ detail: String) -> String {
+        let status = detail.firstMatch(of: #/HTTP (\d{3})/#).flatMap { Int($0.1) }
+        switch status {
+        case 401?, 403?:
+            return String(localized: "The service didn’t accept the key or sign-in. Check it in Settings.")
+        case 429?, 503?:
+            return String(localized: "The service is busy. Wait a moment, then try again.")
+        case let code? where code >= 500:
+            return String(localized: "The service has a problem right now. Try again later.")
+        case .some:
+            return String(localized: "The service couldn’t answer this request. Try again later.")
+        case nil:
+            if detail.localizedCaseInsensitiveContains("api key") || detail.localizedCaseInsensitiveContains("api_key") {
+                return String(localized: "The service didn’t accept the key or sign-in. Check it in Settings.")
+            }
+            if detail.localizedCaseInsensitiveContains("decode") {
+                return String(localized: "The service couldn’t answer this request. Try again later.")
+            }
+            return String(localized: "The service couldn't be reached. Check your internet connection, then try again.")
+        }
     }
 
     private static func formatSonoKeepError(_ error: SonoKeepError, fallback: String) -> String {
         switch error {
-        case .readOnlyPolicyViolation:
-            return String(localized: "Library Only mode is on. Changes are saved in SonoKeep without modifying audio files.")
-        case .fileNotFound:
-            return String(localized: "The audio file couldn't be found. Check that its folder or drive is available.")
-        case .unsupportedFormat:
-            return String(localized: "This audio format isn't supported.")
-        case .corruptFile:
-            return String(localized: "This audio file appears to be damaged and couldn't be read.")
+        case .readOnlyPolicyViolation(let detail):
+            return plainSentence(detail) ?? String(localized: "Library Only mode is on. Changes are saved in SonoKeep without modifying audio files.")
+        case .fileNotFound(let detail):
+            return plainSentence(detail) ?? String(localized: "The audio file couldn't be found. Check that its folder or drive is available.")
+        case .unsupportedFormat(let detail):
+            return plainSentence(detail) ?? String(localized: "This audio format isn't supported.")
+        case .corruptFile(let detail):
+            return plainSentence(detail) ?? String(localized: "This audio file appears to be damaged and couldn't be read.")
         case .tagParseFailure:
             return String(localized: "Couldn't read the tags from this file.")
-        case .tagWriteFailure:
-            return String(localized: "Couldn't save tags to this file. Check file permissions and available storage.")
+        case .tagWriteFailure(let detail):
+            return plainSentence(detail) ?? String(localized: "Couldn't save tags to this file. Check file permissions and available storage.")
         case .databaseError(let detail):
+            if let sentence = plainSentence(detail) { return sentence }
             let lower = detail.lowercased()
             if lower.contains("busy") || lower.contains("locked") {
                 return String(localized: "Your library is busy right now. Try again in a moment.")
@@ -91,10 +134,10 @@ public enum UserFacingErrorFormatter {
                 return String(localized: "The library database couldn't be read.")
             }
             return fallback
-        case .audioEngineError:
-            return String(localized: "Playback couldn't start on the current audio output. Try again.")
-        case .networkError:
-            return String(localized: "The service couldn't be reached. Check your internet connection, then try again.")
+        case .audioEngineError(let detail):
+            return plainSentence(detail) ?? String(localized: "Playback couldn't start on the current audio output. Try again.")
+        case .networkError(let detail):
+            return formatNetworkDetail(detail)
         case .invalidQuery:
             return String(localized: "Couldn't understand that search query.")
         case .invalidExpression:
@@ -123,14 +166,16 @@ public enum UserFacingErrorFormatter {
         }
     }
 
-    private static func formatURLError(_ error: URLError, fallback: String) -> String {
+    private static func formatURLError(_ error: URLError, fallback: String, nearbyDevice: Bool) -> String {
         switch error.code {
         case .cancelled:
             return String(localized: "Cancelled.")
         case .timedOut:
             return String(localized: "The connection timed out. Try again.")
         case .notConnectedToInternet, .networkConnectionLost, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed:
-            return String(localized: "Couldn't reach the other device. Check that both devices are on the same Wi-Fi network.")
+            return nearbyDevice
+                ? String(localized: "Couldn't reach the other device. Check that both devices are on the same Wi-Fi network.")
+                : String(localized: "The service couldn't be reached. Check your internet connection, then try again.")
         case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate,
              .serverCertificateNotYetValid, .serverCertificateHasUnknownRoot:
             return String(localized: "Couldn't verify a secure connection.")
@@ -139,7 +184,7 @@ public enum UserFacingErrorFormatter {
         }
     }
 
-    private static func formatPOSIXCode(_ code: Int32, fallback: String) -> String {
+    private static func formatPOSIXCode(_ code: Int32, fallback: String, nearbyDevice: Bool) -> String {
         switch code {
         case ENOSPC:
             return String(localized: "There isn't enough storage space available.")
@@ -148,7 +193,9 @@ public enum UserFacingErrorFormatter {
         case ENOENT:
             return String(localized: "The file or folder couldn't be found.")
         case ETIMEDOUT, ECONNREFUSED, EHOSTUNREACH, ENETUNREACH, ECONNRESET:
-            return String(localized: "Couldn't connect over the local network. Try again.")
+            return nearbyDevice
+                ? String(localized: "Couldn't connect over the local network. Try again.")
+                : String(localized: "The service couldn't be reached. Check your internet connection, then try again.")
         case EBUSY, EAGAIN:
             return String(localized: "This resource is currently busy. Try again in a moment.")
         default:
@@ -165,5 +212,18 @@ public enum UserFacingErrorFormatter {
             }
         }
         return trimmed
+    }
+}
+
+public extension Error {
+    /// What went wrong in words a listener can use. The technical text goes to the system log.
+    var plainText: String {
+        let shown = UserFacingErrorFormatter.format(
+            self, fallback: String(localized: "Something went wrong. Please try again."))
+        let raw = String(describing: self)
+        if !(self is CancellationError) {
+            Logger(subsystem: "audio.sonokeep", category: "errors").error("\(raw, privacy: .private)")
+        }
+        return shown
     }
 }

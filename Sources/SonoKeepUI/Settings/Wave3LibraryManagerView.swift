@@ -383,7 +383,7 @@ public struct LibraryManagerSheetView: View {
             newLibraryName = ""
             appState.showToast(String(localized: "Library Created"), detail: String(localized: "\(created.name) ready to switch"))
         } catch {
-            localError = error.localizedDescription
+            localError = error.plainText
         }
     }
 
@@ -397,7 +397,7 @@ public struct LibraryManagerSheetView: View {
                 duplicateSourceEntry = nil
                 duplicateNewName = ""
             } catch {
-                localError = error.localizedDescription
+                localError = error.plainText
             }
         }
     }
@@ -418,7 +418,7 @@ public struct LibraryManagerSheetView: View {
                     }
                 }
             } catch {
-                localError = error.localizedDescription
+                localError = error.plainText
             }
         }
     }
@@ -426,14 +426,14 @@ public struct LibraryManagerSheetView: View {
     private func backupLibraryPanel(for entry: LibraryCatalogEntry) {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [UTType(filenameExtension: "sqlite") ?? .data]
-        panel.message = String(localized: "Creates a standalone backup of SonoKeep's SQLite catalog only (retaining existing media file references without copying audio files).")
+        panel.message = String(localized: "Backs up SonoKeep’s library only. Your music files are not copied.")
         panel.nameFieldStringValue = "\(entry.name)-catalog-backup.sqlite"
         if panel.runModal() == .OK, let dest = panel.url {
             Task {
                 do {
                     try await appState.backupLibrary(entry: entry, to: dest)
                 } catch {
-                    localError = error.localizedDescription
+                    localError = error.plainText
                 }
             }
         }

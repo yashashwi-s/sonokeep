@@ -491,6 +491,53 @@ final class SyncAndVerificationTests: XCTestCase {
         XCTAssertEqual(parsedNotInDB.outcome, .notInDatabase)
     }
 
+    /// A disc copied as one file lists its results in a summary instead of a section for each track.
+    func testRipLogsOfWholeDiscsAreRead() {
+        let service = RipVerificationService()
+        let eac = service.parseRipLog(content: """
+        Exact Audio Copy V1.6 from 23. October 2020
+
+        EAC extraction logfile from 2. May 2025, 12:00
+
+        Nina Simone / Pastel Blues
+
+        Used drive  : PLEXTOR DVDR   PX-716A   Adapter: 0  ID: 1
+
+        Range status and errors
+
+        Selected range
+
+             Peak level 97.7 %
+             Range quality 100.0 %
+             Test CRC 1234ABCD
+             Copy CRC 1234ABCD
+             Copy OK
+
+        No errors occurred
+
+        AccurateRip summary
+
+        Track  1  accurately ripped (confidence 7)  [AB12CD34]  (AR v2)
+        Track  2  accurately ripped (confidence 5)  [AB12CD35]  (AR v2)
+        Track  3  not present in database
+
+        End of status report
+        """)
+        XCTAssertEqual(eac.tracks.map(\.trackNumber), [1, 2, 3])
+        XCTAssertEqual(eac.outcome, .accurate(confidence: 5))
+        XCTAssertEqual(eac.tracks[0].accurateRipCRC, "AB12CD34")
+
+        let xld = service.parseRipLog(content: """
+        X Lossless Decoder version 20240504 (157.0)
+
+        AccurateRip Summary (DiscID: 0010f8e3-00a0b4d4-8b0a600b)
+            Track 01 : OK (v1+v2, confidence 12+34/56)
+            Track 02 : NG (total 8 submissions)
+        """)
+        XCTAssertEqual(xld.tracks[0].accurateRipState, .accurate(confidence: 46, version: 2))
+        XCTAssertEqual(xld.outcome, .mismatch(tracks: [2]))
+    }
+
     // MARK: - 5. Digital Booklet Discovery Tests
 
     func testDigitalBookletDiscoveryDeterministicOrderingAndFiltering() throws {

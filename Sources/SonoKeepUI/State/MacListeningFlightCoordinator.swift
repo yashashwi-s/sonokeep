@@ -173,7 +173,7 @@ final class MacListeningFlightCoordinator {
             flight = pack
             phase = .ready
         } catch {
-            if generation == version { phase = .failed; message = error.localizedDescription }
+            if generation == version { phase = .failed; message = error.plainText }
         }
     }
 
@@ -228,7 +228,7 @@ final class MacListeningFlightCoordinator {
                             guard player.graph.isRunning, player.node.isPlaying else { throw MusicWorkspaceError.unavailable }
                             try self.tick(player)
                         } catch {
-                            self.message = error.localizedDescription
+                            self.message = error.plainText
                             self.pause()
                             break
                         }
@@ -240,7 +240,7 @@ final class MacListeningFlightCoordinator {
                 throw error
             }
         } catch {
-            if version == generation { message = error.localizedDescription; starting = false }
+            if version == generation { message = error.plainText; starting = false }
         }
     }
 
@@ -305,7 +305,7 @@ final class MacListeningFlightCoordinator {
             phase = .kept
             return true
         } catch {
-            if generation == version { phase = .ready; message = error.localizedDescription }
+            if generation == version { phase = .ready; message = error.plainText }
             return false
         }
     }

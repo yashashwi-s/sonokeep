@@ -144,7 +144,7 @@ public extension AppState {
             try data.write(to: url, options: .atomic)
             showToast(String(localized: "Setup Exported"), detail: url.lastPathComponent)
         } catch {
-            showToast(String(localized: "Setup Export Failed"), detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Setup Export Failed"), detail: error.plainText, isError: true)
         }
     }
 
@@ -164,7 +164,7 @@ public extension AppState {
                     detail: String(localized: "\(summary.layoutsImported) layouts · \(summary.smartPlaylistsImported) smart playlists · \(summary.virtualTagsImported) virtual tags")
                 )
             } catch {
-                showToast(String(localized: "Setup Import Failed"), detail: error.localizedDescription, isError: true)
+                showToast(String(localized: "Setup Import Failed"), detail: error.plainText, isError: true)
             }
         }
     }
@@ -182,7 +182,7 @@ public extension AppState {
             try data.write(to: url, options: .atomic)
             showToast(String(localized: "Skin Exported"), detail: url.lastPathComponent)
         } catch {
-            showToast(String(localized: "Skin Export Failed"), detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Skin Export Failed"), detail: error.plainText, isError: true)
         }
     }
 
@@ -198,7 +198,7 @@ public extension AppState {
             let bundle = try importShareableSkinData(data)
             showToast(String(localized: "Skin Loaded"), detail: bundle.theme.name)
         } catch {
-            showToast(String(localized: "Skin Import Failed"), detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Skin Import Failed"), detail: error.plainText, isError: true)
         }
     }
 }

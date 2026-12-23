@@ -647,7 +647,7 @@ public final class CoreAudioDeviceManager: @unchecked Sendable {
             UInt32(MemoryLayout<AudioDeviceID>.size)
         )
         guard status == noErr else {
-            throw SonoKeepError.audioEngineError(String(localized: "Failed to route audio output to device \(String(deviceID)) (OSStatus \(String(status)))"))
+            throw SonoKeepError.audioEngineError(String(localized: "The sound couldn’t be sent to this device. Disconnect it, connect it again, then try once more."))
         }
     }
 

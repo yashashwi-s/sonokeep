@@ -628,7 +628,7 @@ public struct SidebarView: View {
                     .onMiddleClick(enabled: appState.preferences.playbackGestures.middleClickOpensSidebarInNewTab) {
                         appState.handleSidebarMiddleClick(destination: .source(source.id))
                     }
-                    .help("\(source.rootPath) (\(source.isOnline ? "Online" : "Offline"))")
+                    .help("\(source.rootPath) (\(source.isOnline ? String(localized: "Online") : String(localized: "Offline")))")
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel("Source \(source.name)")
                     .accessibilityValue(source.isOnline ? "Online" : "Offline")
@@ -889,7 +889,7 @@ public struct SidebarView: View {
                 )
                 appState.showToast(String(localized: "Exported M3U8"), detail: url.lastPathComponent)
             } catch {
-                appState.showToast(String(localized: "Export Failed"), detail: error.localizedDescription, isError: true)
+                appState.showToast(String(localized: "Export Failed"), detail: error.plainText, isError: true)
             }
         }
     }
@@ -933,7 +933,7 @@ public struct SidebarView: View {
                 )
                 appState.showToast(String(localized: "Exported M3U8"), detail: url.lastPathComponent)
             } catch {
-                appState.showToast(String(localized: "Export Failed"), detail: error.localizedDescription, isError: true)
+                appState.showToast(String(localized: "Export Failed"), detail: error.plainText, isError: true)
             }
         }
     }

@@ -825,7 +825,7 @@ public final class RipVerificationService: Sendable {
             throw SonoKeepError.fileNotFound(url.path)
         }
         let data = try Data(contentsOf: url)
-        let text = Self.decodeLogText(data)
+        let text = TextEncodingDetector.decode(data)
         return parseRipLog(content: text, fileName: url.lastPathComponent)
     }
 
@@ -982,6 +982,7 @@ public final class RipVerificationService: Sendable {
         }
 
         flushTrack()
+        tracks = addingSummaryResults(to: tracks, lines: lines)
 
         let outcome = deriveOutcome(from: tracks, summaryLine: accurateRipSummary)
         return ParsedRipLog(
@@ -1113,6 +1114,7 @@ public final class RipVerificationService: Sendable {
         }
 
         flushTrack()
+        tracks = addingSummaryResults(to: tracks, lines: lines)
 
         let outcome = deriveOutcome(from: tracks, summaryLine: accurateRipSummary)
         return ParsedRipLog(
@@ -1138,6 +1140,48 @@ public final class RipVerificationService: Sendable {
             hasNoErrorsFooter: hasNoErrors,
             sourceFileName: fileName
         )
+    }
+
+    /// Discs copied as one file have no section per track. Their results stand in a list, one line for each track:
+    /// `Track  1  accurately ripped (confidence 5)  [1234ABCD]  (AR v2)` in Exact Audio Copy,
+    /// `Track 01 : OK (v2, confidence 5/8)` in XLD.
+    private func parseSummaryTracks(lines: [String]) -> [RipLogTrackEntry] {
+        var seen: Set<Int> = []
+        return lines.compactMap { raw in
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            guard let match = line.firstMatch(of: #/^Track\s+(\d{1,2})\s*(:)?\s+(\S.*)$/#),
+                  let number = Int(match.1), number > 0 else { return nil }
+            let result = match.3.lowercased()
+            let state: RipLogTrackAccurateRipState
+            if result.hasPrefix("accurately ripped") || (match.2 != nil && result.hasPrefix("ok")) {
+                state = .accurate(confidence: extractConfidence(from: line) ?? 1, version: extractARVersion(from: line))
+            } else if result.hasPrefix("cannot be verified as accurate") || (match.2 != nil && result.hasPrefix("ng")) {
+                state = .mismatch(confidence: extractConfidence(from: line))
+            } else if result.hasPrefix("not present in") || result.hasPrefix("not found") {
+                state = .notInDatabase
+            } else {
+                return nil
+            }
+            guard seen.insert(number).inserted else { return nil }
+            return RipLogTrackEntry(
+                trackNumber: number, accurateRipState: state,
+                accurateRipCRC: extractBracketedHexCRC(from: line), rawStatusLines: [line])
+        }
+    }
+
+    private func addingSummaryResults(to tracks: [RipLogTrackEntry], lines: [String]) -> [RipLogTrackEntry] {
+        guard tracks.allSatisfy({ $0.accurateRipState == .unknown }) else { return tracks }
+        let summary = parseSummaryTracks(lines: lines)
+        guard !tracks.isEmpty else { return summary }
+        let results = Dictionary(summary.map { ($0.trackNumber, $0) }, uniquingKeysWith: { first, _ in first })
+        return tracks.map { track in
+            guard let result = results[track.trackNumber] else { return track }
+            return RipLogTrackEntry(
+                trackNumber: track.trackNumber, testCRC: track.testCRC, copyCRC: track.copyCRC,
+                crcMatched: track.crcMatched, trackQualityPercent: track.trackQualityPercent,
+                accurateRipState: result.accurateRipState, accurateRipCRC: result.accurateRipCRC ?? track.accurateRipCRC,
+                rawStatusLines: track.rawStatusLines + result.rawStatusLines)
+        }
     }
 
     private func deriveOutcome(from tracks: [RipLogTrackEntry], summaryLine: String?) -> RipVerificationOutcome {
@@ -1225,14 +1269,17 @@ public final class RipVerificationService: Sendable {
     }
 
     private func extractConfidence(from line: String) -> Int? {
-        let pattern = #"confidence\s+(\d+)"#
+        // XLD adds the listeners of both checksum versions: `(v1+v2, confidence 12+34/56)`.
+        let pattern = #"confidence\s+(\d+)(?:\+(\d+))?"#
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
               let match = regex.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)),
               match.numberOfRanges > 1 else {
             return nil
         }
-        let str = (line as NSString).substring(with: match.range(at: 1))
-        return Int(str)
+        let first = Int((line as NSString).substring(with: match.range(at: 1))) ?? 0
+        let second = match.range(at: 2).location == NSNotFound
+            ? 0 : Int((line as NSString).substring(with: match.range(at: 2))) ?? 0
+        return first.addingReportingOverflow(second).partialValue
     }
 
     private func extractARVersion(from line: String) -> Int? {
@@ -1250,26 +1297,6 @@ public final class RipVerificationService: Sendable {
             return nil
         }
         return (line as NSString).substring(with: match.range(at: 1)).uppercased()
-    }
-
-    private static func decodeLogText(_ data: Data) -> String {
-        if data.count >= 2 {
-            let b0 = data[data.startIndex]
-            let b1 = data[data.startIndex + 1]
-            if b0 == 0xFF && b1 == 0xFE {
-                return String(data: data.dropFirst(2), encoding: .utf16LittleEndian) ?? ""
-            }
-            if b0 == 0xFE && b1 == 0xFF {
-                return String(data: data.dropFirst(2), encoding: .utf16BigEndian) ?? ""
-            }
-        }
-        if let utf8 = String(data: data, encoding: .utf8) {
-            return utf8
-        }
-        if let latin1 = String(data: data, encoding: .isoLatin1) {
-            return latin1
-        }
-        return String(decoding: data, as: UTF8.self)
     }
 
     private static func sumOfDecimalDigits(_ value: UInt32) -> UInt32 {

@@ -184,12 +184,18 @@ final class Wave6DiscoveryTests: XCTestCase {
 
     func testDiscoveryIsQuickInALargeLibrary() {
         let genres = ["Rock", "Jazz", "Electronic", "Folk", "Hip-Hop", "Classical", "Ambient", "Pop"]
-        let library = (0..<50_000).map { i in
-            Track(
+        var library: [Track] = []
+        library.reserveCapacity(50_000)
+        for i in 0..<50_000 {
+            let albumNumber: Int = i / 12
+            let albumArtist: String = "Artist \(albumNumber % 3_000)"
+            let year: Int = 1950 + i % 75
+            let bpm: Int = 60 + i % 120
+            library.append(Track(
                 filePath: "/big/\(i).flac", format: .flac, durationSeconds: 200, isLossless: true, title: "Song number \(i)",
-                artists: ["Artist \(i % 3_000)"], album: "Album \(i / 12)", albumArtists: ["Artist \(i / 12 % 3_000)"],
-                genres: [genres[i % genres.count]], trackNumber: i % 12 + 1, year: 1950 + i % 75, bpm: 60 + i % 120
-            )
+                artists: ["Artist \(i % 3_000)"], album: "Album \(albumNumber)", albumArtists: [albumArtist],
+                genres: [genres[i % genres.count]], trackNumber: i % 12 + 1, year: year, bpm: bpm
+            ))
         }
         func seconds(_ work: () -> Void) -> Double {
             let start = Date()

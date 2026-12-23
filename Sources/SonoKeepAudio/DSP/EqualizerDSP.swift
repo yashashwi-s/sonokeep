@@ -1245,6 +1245,14 @@ public final class EqualizerDSP: @unchecked Sendable {
         return (peakWithCurrentPreamp, safePreamp)
     }
 
+    /// The preamp that keeps a set of bands from clipping. Zero when they only cut.
+    public static func safePreampDb(forBands bands: [EQBand]) -> Double {
+        var settings = EQSettings()
+        settings.isEnabled = true
+        settings.parametricBands = bands
+        return peakBoostAndRecommendedPreamp(for: settings).recommendedPreampDb
+    }
+
     // MARK: - Coefficient Publishing (Non-Audio Thread)
 
     private func rebuildAndPublishLocked() {

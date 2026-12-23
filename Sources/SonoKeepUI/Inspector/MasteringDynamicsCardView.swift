@@ -172,7 +172,7 @@ public struct MasteringDynamicsCardView: View {
                 self.isAnalyzing = false
             } catch {
                 guard !Task.isCancelled, track.id == targetTrackID else { return }
-                self.errorMessage = error.localizedDescription
+                self.errorMessage = error.plainText
                 self.isAnalyzing = false
             }
         }

@@ -3549,7 +3549,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
     public func selectOutputDevice(uid: String, settings: PerDeviceAudioSettings? = nil) throws {
         guard let target = deviceManager.device(forUID: uid) else {
-            throw SonoKeepError.audioEngineError(String(localized: "Output device not found: \(uid)"))
+            throw SonoKeepError.audioEngineError(String(localized: "This audio device isn’t connected any more."))
         }
         exclusiveDefaultDeviceUID = nil
         if let settings {

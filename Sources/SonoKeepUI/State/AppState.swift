@@ -1936,7 +1936,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     self.activeLibraryDirectory = resolvedDir
                     self.isUsingInMemoryDatabase = false
                     self.databaseOpenError = nil
-                    initialRecoveryErr = String(localized: "Could not open \"\(initialActiveEntry?.name ?? String(localized: "selected library"))\": \(error.localizedDescription). Restored Main Library.")
+                    initialRecoveryErr = String(localized: "Could not open \"\(initialActiveEntry?.name ?? String(localized: "selected library"))\". \(error.plainText) The main library is open instead.")
                     if let mainMatch = initialCatalogEntries.first(where: {
                         URL(fileURLWithPath: $0.directoryPath).standardizedFileURL.path == resolvedDir.standardizedFileURL.path
                     }) {
@@ -1945,7 +1945,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 } else {
                     self.database = try! LibraryDatabase(inMemory: true)
                     self.isUsingInMemoryDatabase = true
-                    self.databaseOpenError = error.localizedDescription
+                    self.databaseOpenError = error.plainText
                 }
             }
         }
@@ -2838,7 +2838,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 await offerLibraryBackup(.cannotOpen(databaseOpenError))
             }
         } catch {
-            await offerLibraryBackup(.cannotOpen(error.localizedDescription))
+            await offerLibraryBackup(.cannotOpen(error.plainText))
         }
     }
 
@@ -2849,6 +2849,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             .store(in: &cancellables)
 
+        // Control Center, the keyboard and headphones show and control the station while the radio is on.
+        internetRadioPlayer.$activeStation
+            .combineLatest(internetRadioPlayer.$pausedStation, internetRadioPlayer.$liveTitle, internetRadioPlayer.$isPlaying)
+            .dropFirst()
+            .debounce(for: .milliseconds(50), scheduler: DispatchQueue.main)
+            .sink { [weak self] _ in self?.updateExternalNowPlaying() }
+            .store(in: &cancellables)
+
         // Mirror AudioPlaybackEngine published properties cleanly. `RunLoop.main` would hold these back while a menu is
         // open or a slider is dragged.
         playbackEngine.$status
@@ -2856,6 +2864,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             .sink { [weak self] status in
                 guard let self else { return }
                 if status == .stopped, self.playbackStatus != .stopped { self.selectionWhenStopped = self.selectedTrackIDs }
+                if status == .playing, self.playbackEngine.status == .playing, self.internetRadioPlayer.systemStation != nil { self.internetRadioPlayer.stop() }
                 self.playbackStatus = status
                 self.updateIdleSleepAssertionForCurrentPlaybackState()
                 self.handleHearingDoseStatusChanged(status)
@@ -3030,8 +3039,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.endAlbumSessionOnInterrupt()
-                let detail = failedTrack.map { "\($0.displayTitle): \(error.localizedDescription)" }
-                    ?? error.localizedDescription
+                let detail = failedTrack.map { "\($0.displayTitle): \(error.plainText)" }
+                    ?? error.plainText
                 self.showToast(String(localized: "Playback Error"), detail: detail, isError: true)
                 if let failedTrack, failedTrack.id == self.queueManager.currentTrackID,
                    !self.stopAfterCurrent, !self.isBlindTestRunning, !self.editionCompareState.isAuditioning {
@@ -3045,13 +3054,16 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 guard let self else { return }
                 self.unreadableTrackID = failedTrack?.id
                 let title = failedTrack.map { "“\($0.displayTitle)”" } ?? String(localized: "this song")
-                self.showToast(String(localized: "Couldn’t read all of \(title)"), detail: error.localizedDescription, isError: true)
+                self.showToast(String(localized: "Couldn’t read all of \(title)"), detail: error.plainText, isError: true)
             }
         }
 
         playbackEngine.onSleepTimerExpired = { [weak self] in
             Task { @MainActor [weak self] in
-                self?.endAlbumSessionOnInterrupt()
+                guard let self else { return }
+                // With only the radio on, the engine reports the end as early as the fade-out has to begin.
+                self.internetRadioPlayer.fadeOut(over: self.playbackEngine.sleepTimer.fadeOutSeconds, stopping: true)
+                self.endAlbumSessionOnInterrupt()
             }
         }
 
@@ -3162,9 +3174,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         nowPlayingController.bind(
             to: playbackEngine,
             onPlay: { [weak self] in
+                if self?.internetRadioPlayer.answer(.play) == true { return }
                 Task { @MainActor in await self?.handlePlay() }
             },
             onTogglePlayPause: { [weak self] in
+                if self?.internetRadioPlayer.answer(.toggle) == true { return }
                 self?.togglePlayPause()
             },
             onNextTrack: { [weak self] in Task { @MainActor in await self?.nextTrack() } },
@@ -3183,7 +3197,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
         )
         nowPlayingController.onSeek = { [weak self] seconds in self?.seek(to: seconds) }
+        nowPlayingController.onPause = { [weak self] in
+            if self?.internetRadioPlayer.answer(.pause) == true { return }
+            Task { @MainActor in await self?.handlePause() }
+        }
         nowPlayingController.onStop = { [weak self] in
+            if self?.internetRadioPlayer.answer(.stop) == true { return }
             Task { @MainActor in await self?.handleStop() }
         }
     }
@@ -3248,7 +3267,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             self.libraryDataRevision &+= 1
             recomputeDisplayedTracks()
         } catch {
-            showToast(String(localized: "Database Read Error"), detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Database Read Error"), detail: error.plainText, isError: true)
         }
     }
 
@@ -4625,7 +4644,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             showToast(String(localized: "Session Saved"), detail: String(localized: "“\(trimmed)” (\(session.trackIDs.count) tracks)"))
             return session
         } catch {
-            showToast(String(localized: "Could Not Save Session"), detail: error.localizedDescription)
+            showToast(String(localized: "Could Not Save Session"), detail: error.plainText)
             return nil
         }
     }
@@ -5173,7 +5192,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             playbackEngine.stop()
             playbackStatus = .stopped
             endAlbumSessionOnInterrupt()
-            showToast(String(localized: "Playback Error"), detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Playback Error"), detail: error.plainText, isError: true)
             return false
         }
     }
@@ -5620,15 +5639,22 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     func updateExternalNowPlaying() {
-        let artData = currentTrack?.artworkHash.flatMap { artworkCache.cachedRawData(hash: $0) }
-        nowPlayingController.updateNowPlaying(
-            track: currentTrack,
-            status: playbackStatus,
-            elapsedSeconds: currentTimeSeconds,
-            durationSeconds: durationSeconds,
-            artworkData: artData,
-            playbackRate: playbackEngine.effectiveMediaTimeRate
-        )
+        if let station = internetRadioPlayer.systemStation {
+            let song = internetRadioPlayer.announcedSong
+            nowPlayingController.showLiveStation(
+                station.name, title: song?.title ?? "", artist: song?.artist ?? "", isPlaying: internetRadioPlayer.isOn
+            )
+        } else {
+            let artData = currentTrack?.artworkHash.flatMap { artworkCache.cachedRawData(hash: $0) }
+            nowPlayingController.updateNowPlaying(
+                track: currentTrack,
+                status: playbackStatus,
+                elapsedSeconds: currentTimeSeconds,
+                durationSeconds: durationSeconds,
+                artworkData: artData,
+                playbackRate: playbackEngine.effectiveMediaTimeRate
+            )
+        }
         AppleScriptBridge.updateCachedSnapshot(makeCurrentNowPlayingSnapshot())
         let formatSummary: String
         if let t = currentTrack {
@@ -5717,7 +5743,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     if track.rating == clamped, let previous = previousByID[track.id] { track.rating = previous }
                 }
             }
-            showToast(String(localized: "Rating Failed"), detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Rating Failed"), detail: error.plainText, isError: true)
             return
         }
         guard self.activeLibraryGeneration == startLibraryGen else { return }
@@ -5800,7 +5826,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     if let previous = previousByID[track.id] { track.isLoved = previous }
                 }
             }
-            showToast(String(localized: "Update Failed"), detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Update Failed"), detail: error.plainText, isError: true)
             return
         }
         guard self.activeLibraryGeneration == startLibraryGen else { return }
@@ -5904,7 +5930,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             showToast(String(localized: "Sample Library Ready"), detail: String(localized: "\(result.tracks.count) playable tracks, playlists & CUE album loaded"))
         } catch {
-            showToast(String(localized: "Sample Library Error"), detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Sample Library Error"), detail: error.plainText, isError: true)
         }
     }
 
@@ -6027,7 +6053,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         do {
             try await database.relocateSource(updated, from: oldPrefix)
         } catch {
-            showToast(String(localized: "Reconnect Failed"), detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Reconnect Failed"), detail: error.plainText, isError: true)
             return
         }
         try? await database.markSourceOffline(sourceID: source.id, isOffline: false)
@@ -6236,7 +6262,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 }.value) != nil
                 if movedBack { try? await database.markTagTransactionRestored(id: txID) }
             }
-            showToast(String(localized: "Inbox Promote Failed"), detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Inbox Promote Failed"), detail: error.plainText, isError: true)
             return false
         }
     }
@@ -6483,7 +6509,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         do {
             try await database.upsertPracticeLoop(loop)
         } catch {
-            showToast(String(localized: "Loop Save Failed"), detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Loop Save Failed"), detail: error.plainText, isError: true)
             return nil
         }
         let refreshed = (try? await database.fetchPracticeLoops(
@@ -7302,7 +7328,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     isError: true
                 )
             } else {
-                showToast(String(localized: "Scan Failed"), detail: error.localizedDescription, isError: true)
+                showToast(String(localized: "Scan Failed"), detail: error.plainText, isError: true)
             }
         }
     }
@@ -8674,7 +8700,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             showToast(String(localized: "Audio Output"), detail: device.name)
             warnSoonIfOutputIsSilent()
         } catch {
-            showToast(String(localized: "Audio Device Error"), detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Audio Device Error"), detail: error.plainText, isError: true)
         }
     }
 
@@ -8744,7 +8770,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             self.libraryDataRevision &+= 1
             recomputeDisplayedTracks()
         } catch {
-            showToast(String(localized: "Library Hydration Error"), detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Library Hydration Error"), detail: error.plainText, isError: true)
         }
     }
 
@@ -8995,7 +9021,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             guard let self else { return }
             do { try await self.database.savePreferences(self.makeDiskSafePreferences(self.preferences)) }
             catch {
-                self.showToast(String(localized: "Could not save appearance"), detail: error.localizedDescription, isError: true,
+                self.showToast(String(localized: "Could not save appearance"), detail: error.plainText, isError: true,
                                actionTitle: String(localized: "Retry")) { [weak self] in self?.saveStudioPreferences() }
             }
         }
@@ -9088,7 +9114,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     } catch {
                         // Never promote a newly entered credential into SQLite plaintext on Keychain failure;
                         // only pre-existing legacy SQLite values from bootstrap stay preserved in their own DB.
-                        keychainSaveFailureMessage = error.localizedDescription
+                        keychainSaveFailureMessage = error.plainText
                     }
                 }
             }

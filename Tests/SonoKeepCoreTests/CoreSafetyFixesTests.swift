@@ -185,4 +185,28 @@ final class CoreSafetyFixesTests: XCTestCase {
         XCTAssertTrue(SearchQueryParser.parse("is:loved").matches(track: hiRes))
         XCTAssertFalse(SearchQueryParser.parse("is:loved").matches(track: redbook))
     }
+
+    /// What people read must never be a code, a path or the system's own technical sentence.
+    func testErrorTextsAreReadable() {
+        func shown(_ error: Error, nearby: Bool = false) -> String {
+            UserFacingErrorFormatter.format(error, fallback: "FALLBACK", nearbyDevice: nearby)
+        }
+        XCTAssertEqual(shown(NSError(domain: "com.apple.coreaudio.avfaudio", code: 2003334207)), "FALLBACK")
+        enum Unnamed: Error { case one }
+        XCTAssertEqual(shown(Unnamed.one), "FALLBACK")
+        XCTAssertEqual(shown(NSError(domain: "x.y", code: 1, userInfo: [NSLocalizedDescriptionKey: "The song is empty."])), "The song is empty.")
+
+        // Sentences written for people stay, fragments and system names go.
+        let newer = "This library was made by a newer version of SonoKeep. Update SonoKeep to open it. Nothing in it was changed."
+        XCTAssertEqual(shown(SonoKeepError.databaseError(newer)), newer)
+        XCTAssertEqual(shown(SonoKeepError.databaseError("no such column: x")), "FALLBACK")
+        XCTAssertFalse(shown(SonoKeepError.unsupportedFormat("DSF is not supported by CoreAudio ExtAudioFile.")).contains("CoreAudio"))
+        XCTAssertFalse(shown(SonoKeepError.audioEngineError("AudioOutputUnitStart failed (OSStatus -50)")).contains("OSStatus"))
+
+        // A refused key is not a missing internet connection.
+        XCTAssertTrue(shown(SonoKeepError.networkError("Discogs search failed with HTTP 401")).contains("key"))
+        XCTAssertTrue(shown(SonoKeepError.networkError("search failed with HTTP 429")).contains("busy"))
+        XCTAssertTrue(shown(URLError(.cannotFindHost)).contains("internet"))
+        XCTAssertTrue(shown(URLError(.cannotFindHost), nearby: true).contains("Wi-Fi"))
+    }
 }

@@ -149,7 +149,7 @@ struct RehearsalView: View {
             do {
                 let data = try await WaveformAnalyzer().analyzeSpectral(for: track)
                 if !Task.isCancelled { deck.waveform = data }
-            } catch { if !Task.isCancelled { page.message = error.localizedDescription } }
+            } catch { if !Task.isCancelled { page.message = error.plainText } }
         }
         .task {
             for await boundary in engine.boundaries() {
@@ -198,7 +198,7 @@ struct RehearsalView: View {
                 }
             } catch {
                 if !Task.isCancelled {
-                    page.message = error.localizedDescription
+                    page.message = error.plainText
                 }
             }
         }
@@ -217,7 +217,7 @@ struct RehearsalView: View {
                 }
             } catch {
                 if !Task.isCancelled {
-                    page.message = error.localizedDescription
+                    page.message = error.plainText
                 }
             }
         }
@@ -328,7 +328,7 @@ struct RehearsalView: View {
                             try await db.upsertPracticeLoop(deck.loop(track))
                             deck.loops = try await db.fetchPracticeLoops(forTrackID: track.id)
                             workspace.state.refreshPracticeLoopsForCurrentTrack()
-                        } catch { page.message = error.localizedDescription }
+                        } catch { page.message = error.plainText }
                     }
                 }.disabled(deck.b-deck.a < TrackPracticeLoop.minimumLoopDurationSeconds)
             }
@@ -430,7 +430,7 @@ struct RehearsalView: View {
                         }
                         guard workspace.libraryID == library, page === workspace.page else { return }
                         try await deck.rehearse(track, engine: engine)
-                    } catch { page.message = error.localizedDescription }
+                    } catch { page.message = error.plainText }
                 }
             }.buttonStyle(.borderedProminent).disabled(deck.loading || deck.b-deck.a < TrackPracticeLoop.minimumLoopDurationSeconds)
         }

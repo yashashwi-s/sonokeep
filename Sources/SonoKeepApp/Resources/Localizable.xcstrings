@@ -1928,6 +1928,53 @@
         }
       }
     },
+    "%@ GB (Custom)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ GB (eigene)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ GB (Custom)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ GB (personalizado)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Go (personnalisé)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ GB（カスタム）"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ GB(사용자 설정)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ GB（自定义）"
+          }
+        }
+      }
+    },
     "%@ Items": {
       "extractionState": "manual",
       "localizations": {
@@ -4133,6 +4180,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "40 Hz 以下 %@ dB"
+          }
+        }
+      }
+    },
+    "%@ decibels": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Dezibel"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ decibels"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ decibelios"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ décibels"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@デシベル"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@데시벨"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 分贝"
           }
         }
       }
@@ -6393,6 +6487,53 @@
         }
       }
     },
+    "%@ milliseconds": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Millisekunden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ milliseconds"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ milisegundos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ millisecondes"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ミリ秒"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@밀리초"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 毫秒"
+          }
+        }
+      }
+    },
     "%@ missing files": {
       "extractionState": "manual",
       "localizations": {
@@ -7000,6 +7141,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@/%2$@ 首歌曲"
+          }
+        }
+      }
+    },
+    "%@ of 10 hours": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ von 10 Stunden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ of 10 hours"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ de 10 horas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ sur 10 heures"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10時間中%@時間"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10시간 중 %@시간"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10 小时中的 %@ 小时"
           }
         }
       }
@@ -7987,6 +8175,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@搜索"
+          }
+        }
+      }
+    },
+    "%@ seconds": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Sekunden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ seconds"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ segundos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ secondes"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@秒"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@초"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 秒"
           }
         }
       }
@@ -10200,6 +10435,53 @@
         }
       }
     },
+    "%@ · %lld of %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %lld von %lld"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %lld of %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %lld de %lld"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %lld sur %lld"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$lld/%3$lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$lld/%3$lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$lld/%3$lld"
+          }
+        }
+      }
+    },
     "%@ · %lld selected": {
       "extractionState": "manual",
       "localizations": {
@@ -10619,6 +10901,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ · 前级增益 %@ · %lld 个参量频段"
+          }
+        }
+      }
+    },
+    "%@ · Studio Pass": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Studio Pass"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Studio Pass"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Studio Pass"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Studio Pass"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Studio Pass"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Studio Pass"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Studio Pass"
           }
         }
       }
@@ -37481,53 +37810,6 @@
         }
       }
     },
-    "Aligned K1 Spectral Strips": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ausgerichtete K1-Spektralstreifen"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aligned K1 Spectral Strips"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Franjas espectrales K1 alineadas"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bandes spectrales K1 alignées"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "整列したK1スペクトルストリップ"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "정렬된 K1 스펙트럼 스트립"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "对齐的 K1 频谱条"
-          }
-        }
-      }
-    },
     "Aligned Spectral Waveform Strips": {
       "localizations": {
         "en": {
@@ -37570,6 +37852,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "已对齐频谱波形条"
+          }
+        }
+      }
+    },
+    "Aligned Waveforms": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgerichtete Wellenformen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aligned Waveforms"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formas de onda alineadas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formes d’onde alignées"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "位置を合わせた波形"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정렬된 파형"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对齐的波形"
           }
         }
       }
@@ -50899,6 +51228,53 @@
         }
       }
     },
+    "Backs up SonoKeep’s library only. Your music files are not copied.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sichert nur die Mediathek von SonoKeep. Deine Musikdateien werden nicht kopiert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backs up SonoKeep’s library only. Your music files are not copied."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hace una copia de seguridad solo de la biblioteca de SonoKeep. Tus archivos de música no se copian."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sauvegarde uniquement la bibliothèque de SonoKeep. Vos fichiers musicaux ne sont pas copiés."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeepのライブラリのみをバックアップします。音楽ファイルはコピーされません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep 라이브러리만 백업합니다. 음악 파일은 복사되지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅备份 SonoKeep 的资料库。不会复制你的音乐文件。"
+          }
+        }
+      }
+    },
     "Backup & Export": {
       "extractionState": "manual",
       "localizations": {
@@ -53473,6 +53849,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "码率（kbps）"
+          }
+        }
+      }
+    },
+    "Bitrate for the Rest": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bitrate für den Rest"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bitrate for the Rest"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tasa de bits para el resto"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Débit pour le reste"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "残りの曲のビットレート"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "나머지의 비트 전송률"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其余内容的码率"
           }
         }
       }
@@ -56556,49 +56979,49 @@
         }
       }
     },
-    "By default, SonoKeep never writes to your audio files. Tag edits, ratings, loved status, and artwork previews are stored exclusively in SonoKeep's local SQLite catalog.": {
+    "By default, SonoKeep never writes to your audio files. Tag edits, ratings, loved status, and artwork previews are kept only in SonoKeep’s own library on this Mac.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Standardmäßig schreibt SonoKeep nie in deine Audiodateien. Tag-Änderungen, Bewertungen, Favoriten und Cover-Vorschauen werden ausschließlich im lokalen SQLite-Katalog von SonoKeep gespeichert."
+            "value": "Standardmäßig schreibt SonoKeep nie in deine Audiodateien. Tag-Änderungen, Bewertungen, Favoriten und Cover-Vorschauen werden nur in der eigenen Mediathek von SonoKeep auf diesem Mac gespeichert."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "By default, SonoKeep never writes to your audio files. Tag edits, ratings, loved status, and artwork previews are stored exclusively in SonoKeep's local SQLite catalog."
+            "value": "By default, SonoKeep never writes to your audio files. Tag edits, ratings, loved status, and artwork previews are kept only in SonoKeep’s own library on this Mac."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Por omisión, SonoKeep nunca escribe en tus archivos de audio. Las ediciones de etiquetas, las valoraciones, las favoritas y las vistas previas de carátulas se guardan solo en el catálogo SQLite local de SonoKeep."
+            "value": "Por omisión, SonoKeep nunca escribe en tus archivos de audio. Las ediciones de etiquetas, las valoraciones, las favoritas y las vistas previas de carátulas se guardan solo en la biblioteca propia de SonoKeep en este Mac."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Par défaut, SonoKeep n’écrit jamais dans vos fichiers audio. Les modifications de tags, les notes, les favoris et les aperçus de pochettes sont stockés uniquement dans le catalogue SQLite local de SonoKeep."
+            "value": "Par défaut, SonoKeep n’écrit jamais dans vos fichiers audio. Les modifications de tags, les notes, les favoris et les aperçus de pochettes sont conservés uniquement dans la bibliothèque de SonoKeep sur ce Mac."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "初期設定では、SonoKeepはオーディオファイルに一切書き込みません。タグの編集、評価、お気に入り、アートワークのプレビューは、SonoKeepのローカルSQLiteカタログにのみ保存されます。"
+            "value": "初期設定では、SonoKeepはオーディオファイルに一切書き込みません。タグの編集、評価、お気に入り、アートワークのプレビューは、このMac上のSonoKeep自身のライブラリにのみ保存されます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "기본적으로 SonoKeep은 오디오 파일에 아무것도 쓰지 않습니다. 태그 편집, 별점, 좋아요, 아트워크 미리보기는 SonoKeep의 로컬 SQLite 카탈로그에만 저장됩니다."
+            "value": "기본적으로 SonoKeep은 오디오 파일에 아무것도 쓰지 않습니다. 태그 편집, 별점, 좋아요, 아트워크 미리보기는 이 Mac에 있는 SonoKeep의 자체 라이브러리에만 저장됩니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "默认情况下，SonoKeep 从不写入你的音频文件。标签编辑、评分、喜爱状态和封面预览仅存储在 SonoKeep 的本地 SQLite 目录中。"
+            "value": "默认情况下，SonoKeep 从不写入你的音频文件。标签编辑、评分、喜爱状态和封面预览仅保存在这台 Mac 上 SonoKeep 自己的资料库中。"
           }
         }
       }
@@ -61604,6 +62027,100 @@
           "stringUnit": {
             "state": "translated",
             "value": "已更改"
+          }
+        }
+      }
+    },
+    "Changed since %@. The audio could not be compared.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seit %@ geändert. Der Ton konnte nicht verglichen werden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changed since %@. The audio could not be compared."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ha cambiado desde el %@. No se pudo comparar el audio."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modifié depuis le %@. L’audio n’a pas pu être comparé."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@から変更されています。音声を比較できませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 이후 변경되었습니다. 오디오를 비교할 수 없습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自 %@ 以来已更改。无法比较音频。"
+          }
+        }
+      }
+    },
+    "Changed since %@. The audio is different.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seit %@ geändert. Der Ton ist anders."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changed since %@. The audio is different."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ha cambiado desde el %@. El audio es distinto."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modifié depuis le %@. L’audio est différent."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@から変更されています。音声が異なります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 이후 변경되었습니다. 오디오가 다릅니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自 %@ 以来已更改。音频不同。"
           }
         }
       }
@@ -69117,49 +69634,49 @@
         }
       }
     },
-    "Click the + button at the bottom of the sidebar or choose File ▸ Add Music Folder… (⇧⌘O). SonoKeep indexes metadata into a local SQLite WAL library and never moves or modifies your files by default.": {
+    "Click the + button at the bottom of the sidebar or choose File ▸ Add Music Folder… (⇧⌘O). SonoKeep reads the tags into its own library and never moves or changes your files by default.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Klicke unten in der Seitenleiste auf + oder wähle Ablage ▸ Musikordner hinzufügen … (⇧⌘O). SonoKeep indexiert die Metadaten in eine lokale SQLite-WAL-Mediathek und verschiebt oder ändert deine Dateien standardmäßig nie."
+            "value": "Klicke unten in der Seitenleiste auf + oder wähle Ablage ▸ Musikordner hinzufügen … (⇧⌘O). SonoKeep liest die Tags in seine eigene Mediathek ein und verschiebt oder ändert deine Dateien standardmäßig nie."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Click the + button at the bottom of the sidebar or choose File ▸ Add Music Folder… (⇧⌘O). SonoKeep indexes metadata into a local SQLite WAL library and never moves or modifies your files by default."
+            "value": "Click the + button at the bottom of the sidebar or choose File ▸ Add Music Folder… (⇧⌘O). SonoKeep reads the tags into its own library and never moves or changes your files by default."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Haz clic en el botón + al pie de la barra lateral o elige Archivo ▸ Añadir carpeta de música… (⇧⌘O). SonoKeep indexa los metadatos en una biblioteca SQLite WAL local y, por omisión, nunca mueve ni modifica tus archivos."
+            "value": "Haz clic en el botón + al pie de la barra lateral o elige Archivo ▸ Añadir carpeta de música… (⇧⌘O). SonoKeep lee las etiquetas en su propia biblioteca y, por omisión, nunca mueve ni modifica tus archivos."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cliquez sur le bouton + en bas de la barre latérale ou choisissez Fichier ▸ Ajouter un dossier de musique… (⇧⌘O). SonoKeep indexe les métadonnées dans une bibliothèque SQLite WAL locale et, par défaut, ne déplace ni ne modifie jamais vos fichiers."
+            "value": "Cliquez sur le bouton + en bas de la barre latérale ou choisissez Fichier ▸ Ajouter un dossier de musique… (⇧⌘O). SonoKeep lit les tags dans sa propre bibliothèque et, par défaut, ne déplace ni ne modifie jamais vos fichiers."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "サイドバー下部の＋ボタンをクリックするか、ファイル ▸ ミュージックフォルダを追加…（⇧⌘O）を選びます。SonoKeepはメタデータをローカルのSQLite WALライブラリに索引化し、初期設定ではファイルを移動したり変更したりしません。"
+            "value": "サイドバー下部の＋ボタンをクリックするか、ファイル ▸ ミュージックフォルダを追加…（⇧⌘O）を選びます。SonoKeepはタグを自身のライブラリに読み込み、初期設定ではファイルを移動したり変更したりしません。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "사이드바 하단의 + 버튼을 클릭하거나 파일 ▸ 음악 폴더 추가…(⇧⌘O)를 선택합니다. SonoKeep은 메타데이터를 로컬 SQLite WAL 라이브러리에 색인하며, 기본적으로 파일을 이동하거나 수정하지 않습니다."
+            "value": "사이드바 하단의 + 버튼을 클릭하거나 파일 ▸ 음악 폴더 추가…(⇧⌘O)를 선택합니다. SonoKeep은 태그를 자체 라이브러리로 읽어 들이며, 기본적으로 파일을 이동하거나 변경하지 않습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "点按边栏底部的 + 按钮，或选取“文件”▸“添加音乐文件夹…”（⇧⌘O）。SonoKeep 将元数据索引到本地 SQLite WAL 资料库，默认从不移动或修改你的文件。"
+            "value": "点按边栏底部的 + 按钮，或选取“文件”▸“添加音乐文件夹…”（⇧⌘O）。SonoKeep 将标签读入自己的资料库，默认从不移动或修改你的文件。"
           }
         }
       }
@@ -79402,6 +79919,53 @@
         }
       }
     },
+    "Correlation: A %@ · B %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Korrelation: A %1$@ · B %2$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Correlation: A %@ · B %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Correlación: A %1$@ · B %2$@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Corrélation : A %1$@ · B %2$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相関：A %1$@ · B %2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "상관관계: A %1$@ · B %2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相关性：A %1$@ · B %2$@"
+          }
+        }
+      }
+    },
     "Corrupt": {
       "extractionState": "manual",
       "localizations": {
@@ -81376,49 +81940,96 @@
         }
       }
     },
-    "Could not open \"%@\": %@. Restored Main Library.": {
+    "Could not open \"%@\". %@ \"%@\" stays open.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "„%@“ konnte nicht geöffnet werden: %@. Hauptmediathek wiederhergestellt."
+            "value": "„%1$@“ konnte nicht geöffnet werden. %2$@ „%3$@“ bleibt geöffnet."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Could not open \"%@\": %@. Restored Main Library."
+            "value": "Could not open \"%@\". %@ \"%@\" stays open."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se ha podido abrir «%@»: %@. Se ha restaurado la biblioteca principal."
+            "value": "No se ha podido abrir «%1$@». %2$@ «%3$@» sigue abierta."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Impossible d’ouvrir « %@ » : %@. Bibliothèque principale rétablie."
+            "value": "Impossible d’ouvrir « %1$@ ». %2$@ « %3$@ » reste ouverte."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "“%@”を開けませんでした：%@。メインライブラリに戻しました。"
+            "value": "“%1$@”を開けませんでした。%2$@ “%3$@”は開いたままです。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "“%@”을(를) 열 수 없음: %@. 기본 라이브러리를 복원했습니다."
+            "value": "“%1$@”을(를) 열 수 없습니다. %2$@ “%3$@”은(는) 계속 열려 있습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法打开“%@”：%@。已恢复主资料库。"
+            "value": "无法打开“%1$@”。%2$@ “%3$@”保持打开。"
+          }
+        }
+      }
+    },
+    "Could not open \"%@\". %@ The main library is open instead.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%1$@“ konnte nicht geöffnet werden. %2$@ Stattdessen ist die Hauptmediathek geöffnet."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not open \"%@\". %@ The main library is open instead."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se ha podido abrir «%1$@». %2$@ En su lugar se ha abierto la biblioteca principal."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible d’ouvrir « %1$@ ». %2$@ La bibliothèque principale est ouverte à la place."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%1$@”を開けませんでした。%2$@ 代わりにメインライブラリを開きました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%1$@”을(를) 열 수 없습니다. %2$@ 대신 기본 라이브러리를 열었습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法打开“%1$@”。%2$@ 已改为打开主资料库。"
           }
         }
       }
@@ -83632,49 +84243,49 @@
         }
       }
     },
-    "Couldn't read Apple Music directly (%@). You can import an exported Library.xml file instead.": {
+    "Couldn't read Apple Music directly. %@ You can import an exported Library.xml file instead.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apple Music konnte nicht direkt gelesen werden (%@). Du kannst stattdessen eine exportierte Library.xml importieren."
+            "value": "Apple Music konnte nicht direkt gelesen werden. %@ Du kannst stattdessen eine exportierte Library.xml importieren."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn't read Apple Music directly (%@). You can import an exported Library.xml file instead."
+            "value": "Couldn't read Apple Music directly. %@ You can import an exported Library.xml file instead."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se ha podido leer Apple Music directamente (%@). Puedes importar un archivo Library.xml exportado."
+            "value": "No se ha podido leer Apple Music directamente. %@ En su lugar, puedes importar un archivo Library.xml exportado."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Impossible de lire Apple Music directement (%@). Vous pouvez importer un fichier Library.xml exporté."
+            "value": "Impossible de lire Apple Music directement. %@ Vous pouvez importer un fichier Library.xml exporté."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apple Musicを直接読み取れませんでした（%@）。代わりに書き出したLibrary.xmlファイルを読み込めます。"
+            "value": "Apple Musicを直接読み取れませんでした。%@ 代わりに書き出したLibrary.xmlファイルを読み込めます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apple Music을 직접 읽을 수 없습니다(%@). 대신 내보낸 Library.xml 파일을 가져올 수 있습니다."
+            "value": "Apple Music을 직접 읽을 수 없습니다. %@ 대신 내보낸 Library.xml 파일을 가져올 수 있습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法直接读取 Apple Music（%@）。你可以改为导入导出的 Library.xml 文件。"
+            "value": "无法直接读取 Apple Music。%@ 你可以改为导入导出的 Library.xml 文件。"
           }
         }
       }
@@ -85461,53 +86072,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "创建可在社区分享的 .sktheme 皮肤包。"
-          }
-        }
-      }
-    },
-    "Creates a standalone backup of SonoKeep's SQLite catalog only (retaining existing media file references without copying audio files).": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Erstellt nur vom SQLite-Katalog von SonoKeep eine eigenständige Sicherung (Verweise auf Mediendateien bleiben, Audiodateien werden nicht kopiert)."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Creates a standalone backup of SonoKeep's SQLite catalog only (retaining existing media file references without copying audio files)."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Crea una copia de seguridad independiente solo del catálogo SQLite de SonoKeep (conserva las referencias a los archivos sin copiar el audio)."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Crée une sauvegarde autonome du seul catalogue SQLite de SonoKeep (les références aux fichiers sont conservées sans copier l’audio)."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SonoKeepのSQLiteカタログのみを単独でバックアップします（メディアファイルへの参照は保持し、オーディオファイルはコピーしません）。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SonoKeep의 SQLite 카탈로그만 별도로 백업합니다(기존 미디어 파일 참조는 유지하고 오디오 파일은 복사하지 않음)."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "仅为 SonoKeep 的 SQLite 目录创建独立备份（保留现有媒体文件引用，不复制音频文件）。"
           }
         }
       }
@@ -119128,53 +119692,6 @@
         }
       }
     },
-    "Failed to route audio output to device %@ (OSStatus %@)": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Audioausgabe konnte nicht an das Gerät %@ geleitet werden (OSStatus %@)"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Failed to route audio output to device %@ (OSStatus %@)"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se ha podido dirigir la salida de audio al dispositivo %@ (OSStatus %@)"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Impossible d’acheminer la sortie audio vers l’appareil %@ (OSStatus %@)"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "オーディオ出力を装置%@に切り替えられませんでした（OSStatus %@）"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "오디오 출력을 %@ 기기로 보내지 못했습니다(OSStatus %@)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法将音频输出切换到设备 %@（OSStatus %@）"
-          }
-        }
-      }
-    },
     "Failed to save cover in SonoKeep cache: %@": {
       "extractionState": "manual",
       "localizations": {
@@ -119688,6 +120205,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "个人收藏"
+          }
+        }
+      }
+    },
+    "Favorites Lossless, the Rest Smaller": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favoriten verlustfrei, der Rest kleiner"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favorites Lossless, the Rest Smaller"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favoritos sin pérdida, el resto más pequeño"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favoris sans perte, le reste allégé"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "お気に入りはロスレス、残りは小さく"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "즐겨찾기는 무손실, 나머지는 작게"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收藏保持无损，其余缩小"
           }
         }
       }
@@ -141276,6 +141840,53 @@
         }
       }
     },
+    "Imported Stream": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importierter Sender"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imported Stream"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Emisora importada"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Station importée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "読み込んだ放送局"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가져온 방송국"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入的电台"
+          }
+        }
+      }
+    },
     "Imported Track": {
       "extractionState": "manual",
       "localizations": {
@@ -148448,6 +149059,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "速度训练计划无效"
+          }
+        }
+      }
+    },
+    "Invalid stream URL.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Senderadresse ist ungültig."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid stream URL."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La dirección de la emisora no es válida."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’adresse de la station n’est pas valide."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放送局のアドレスが無効です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "방송국 주소가 올바르지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电台地址无效。"
           }
         }
       }
@@ -191196,6 +191854,53 @@
         }
       }
     },
+    "No track results were found in %@. SonoKeep reads logs from XLD and English logs from Exact Audio Copy.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In %@ wurden keine Ergebnisse zu Titeln gefunden. SonoKeep liest Protokolle von XLD und englische Protokolle von Exact Audio Copy."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No track results were found in %@. SonoKeep reads logs from XLD and English logs from Exact Audio Copy."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se han encontrado resultados de pistas en %@. SonoKeep lee los registros de XLD y los registros en inglés de Exact Audio Copy."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun résultat par piste trouvé dans %@. SonoKeep lit les journaux de XLD et les journaux en anglais d’Exact Audio Copy."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@にトラックの結果が見つかりませんでした。SonoKeepはXLDのログと、Exact Audio Copyの英語のログを読み込めます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@에서 트랙 결과를 찾을 수 없습니다. SonoKeep은 XLD 로그와 Exact Audio Copy의 영어 로그를 읽습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 %@ 中未找到曲目结果。SonoKeep 可读取 XLD 日志和 Exact Audio Copy 的英文日志。"
+          }
+        }
+      }
+    },
     "No tracks available": {
       "extractionState": "manual",
       "localizations": {
@@ -203184,53 +203889,6 @@
         }
       }
     },
-    "Output device not found: %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ausgabegerät nicht gefunden: %@"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Output device not found: %@"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se ha encontrado el dispositivo de salida: %@"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Appareil de sortie introuvable : %@"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "出力デバイスが見つかりません：%@"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "출력 기기를 찾을 수 없음: %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "未找到输出设备：%@"
-          }
-        }
-      }
-    },
     "Output hardware, exclusive mode, transitions, and ReplayGain.": {
       "extractionState": "manual",
       "localizations": {
@@ -208055,49 +208713,49 @@
         }
       }
     },
-    "Peak: %@, %@:00": {
+    "Peak: %@": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Spitze: %@, %@:00 Uhr"
+            "value": "Spitze: %@"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Peak: %@, %@:00"
+            "value": "Peak: %@"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Máximo: %@, %@:00"
+            "value": "Máximo: %@"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pic : %@, %@ h 00"
+            "value": "Pic : %@"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ピーク：%@、%@:00"
+            "value": "ピーク：%@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "최다: %@, %@:00"
+            "value": "최다: %@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "高峰：%@ %@:00"
+            "value": "高峰：%@"
           }
         }
       }
@@ -225636,6 +226294,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "电台模式"
+          }
+        }
+      }
+    },
+    "Radio Station %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Radiosender %lld"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Radio Station %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Emisora %lld"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Station de radio %lld"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ラジオ局 %lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "라디오 방송국 %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电台 %lld"
           }
         }
       }
@@ -250341,6 +251046,53 @@
         }
       }
     },
+    "Save a dated copy of the library": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Kopie der Mediathek mit Datum sichern"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save a dated copy of the library"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar una copia de la biblioteca con la fecha"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistrer une copie datée de la bibliothèque"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日付付きのライブラリのコピーを保存"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "날짜가 붙은 라이브러리 사본 저장"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存储带日期的资料库副本"
+          }
+        }
+      }
+    },
     "Save as Copy": {
       "extractionState": "manual",
       "localizations": {
@@ -250995,53 +251747,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "将标签保存在 SonoKeep 中，还是写入文件？"
-          }
-        }
-      }
-    },
-    "Save timestamped SQLite snapshot": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SQLite-Momentaufnahme mit Zeitstempel sichern"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Save timestamped SQLite snapshot"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Guardar una instantánea SQLite con fecha y hora"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enregistrer un instantané SQLite horodaté"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "日時付きのSQLiteスナップショットを保存"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "타임스탬프가 있는 SQLite 스냅샷 저장"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "存储带时间戳的 SQLite 快照"
           }
         }
       }
@@ -270085,6 +270790,53 @@
         }
       }
     },
+    "Something went wrong. Please try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Etwas ist schiefgelaufen. Versuche es noch einmal."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Something went wrong. Please try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Algo salió mal. Inténtalo de nuevo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une erreur s’est produite. Réessayez."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "問題が発生しました。もう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "문제가 발생했습니다. 다시 시도하십시오."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "出了点问题。请重试。"
+          }
+        }
+      }
+    },
     "Songs": {
       "extractionState": "manual",
       "localizations": {
@@ -281017,6 +281769,53 @@
         }
       }
     },
+    "Stream disconnected unexpectedly.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Verbindung zum Sender ist abgebrochen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stream disconnected unexpectedly."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se perdió la conexión con la emisora."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La connexion à la station a été interrompue."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放送局との接続が切れました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "방송국 연결이 끊어졌습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "与电台的连接已中断。"
+          }
+        }
+      }
+    },
     "Stream error: %@": {
       "extractionState": "manual",
       "localizations": {
@@ -281060,6 +281859,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "流错误：%@"
+          }
+        }
+      }
+    },
+    "Stream failed to load.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Sender konnte nicht geladen werden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stream failed to load."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo cargar la emisora."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de charger la station."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放送局を読み込めませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "방송국을 불러오지 못했습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法加载电台。"
           }
         }
       }
@@ -282441,6 +283287,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "Studio Pass 通过 Mac App Store 版本解锁。你可以继续在此预览所有外观样式。"
+          }
+        }
+      }
+    },
+    "Studio Pass preview": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Studio-Pass-Vorschau"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Studio Pass preview"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vista previa de Studio Pass"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aperçu de Studio Pass"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Studio Passのプレビュー"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Studio Pass 미리보기"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Studio Pass 预览"
           }
         }
       }
@@ -285336,49 +286229,49 @@
         }
       }
     },
-    "Switched to \"%@\", but could not clear legacy credentials from SQLite: %@": {
+    "Switched to \"%@\", but an old copy of the sign-in details could not be removed: %@": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zu „%@“ gewechselt, aber alte Anmeldedaten konnten nicht aus SQLite entfernt werden: %@"
+            "value": "Zu „%1$@“ gewechselt, aber eine alte Kopie der Anmeldedaten konnte nicht entfernt werden: %2$@"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Switched to \"%@\", but could not clear legacy credentials from SQLite: %@"
+            "value": "Switched to \"%@\", but an old copy of the sign-in details could not be removed: %@"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se ha cambiado a «%@», pero no se han podido borrar las credenciales antiguas de SQLite: %@"
+            "value": "Se ha cambiado a «%1$@», pero no se ha podido eliminar una copia antigua de los datos de acceso: %2$@"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Passage à « %@ » effectué, mais impossible d’effacer les anciens identifiants de SQLite : %@"
+            "value": "Passage à « %1$@ » effectué, mais une ancienne copie des identifiants n’a pas pu être supprimée : %2$@"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "“%@”に切り替えましたが、SQLiteから古い認証情報を消去できませんでした：%@"
+            "value": "“%1$@”に切り替えましたが、サインイン情報の古いコピーを削除できませんでした：%2$@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "“%@”(으)로 전환했지만 SQLite에서 이전 자격 증명을 지울 수 없음: %@"
+            "value": "“%1$@”(으)로 전환했지만 로그인 정보의 이전 사본을 삭제할 수 없습니다: %2$@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已切换到“%@”，但无法从 SQLite 清除旧凭证：%@"
+            "value": "已切换到“%1$@”，但无法移除旧的登录信息副本：%2$@"
           }
         }
       }
@@ -290169,6 +291062,53 @@
         }
       }
     },
+    "The Rest at %lld kbps": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Rest mit %lld kbps"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Rest at %lld kbps"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El resto a %lld kbps"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le reste à %lld kbit/s"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "残りの曲（%lld kbps）"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "나머지(%lld kbps)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其余内容（%lld kbps）"
+          }
+        }
+      }
+    },
     "The audio file couldn't be found. Check that its folder or drive is available.": {
       "extractionState": "manual",
       "localizations": {
@@ -291532,6 +292472,241 @@
         }
       }
     },
+    "The service couldn’t answer this request. Try again later.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Dienst konnte diese Anfrage nicht beantworten. Versuche es später noch einmal."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The service couldn’t answer this request. Try again later."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servicio no pudo responder a esta solicitud. Inténtalo más tarde."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le service n’a pas pu répondre à cette demande. Réessayez plus tard."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サービスがこのリクエストに応答できませんでした。後でもう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "서비스가 이 요청에 응답할 수 없습니다. 나중에 다시 시도하십시오."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务无法响应此请求。请稍后再试。"
+          }
+        }
+      }
+    },
+    "The service didn’t accept the key or sign-in. Check it in Settings.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Dienst hat den Schlüssel oder die Anmeldung nicht akzeptiert. Prüfe die Angaben in den Einstellungen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The service didn’t accept the key or sign-in. Check it in Settings."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servicio no aceptó la clave o el inicio de sesión. Revísalo en Ajustes."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le service n’a pas accepté la clé ou l’identification. Vérifiez-la dans les réglages."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サービスがキーまたはサインイン情報を受け付けませんでした。設定で確認してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "서비스가 키 또는 로그인 정보를 받아들이지 않았습니다. 설정에서 확인하십시오."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务未接受密钥或登录信息。请在设置中检查。"
+          }
+        }
+      }
+    },
+    "The service has a problem right now. Try again later.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Dienst hat gerade ein Problem. Versuche es später noch einmal."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The service has a problem right now. Try again later."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servicio tiene un problema en este momento. Inténtalo más tarde."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le service rencontre un problème. Réessayez plus tard."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現在サービスに問題が発生しています。後でもう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "현재 서비스에 문제가 있습니다. 나중에 다시 시도하십시오."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务目前出现问题。请稍后再试。"
+          }
+        }
+      }
+    },
+    "The service is busy. Wait a moment, then try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Dienst ist ausgelastet. Warte einen Moment und versuche es noch einmal."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The service is busy. Wait a moment, then try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servicio está ocupado. Espera un momento e inténtalo de nuevo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le service est occupé. Patientez un instant, puis réessayez."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サービスが混み合っています。しばらく待ってからもう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "서비스가 혼잡합니다. 잠시 후 다시 시도하십시오."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务繁忙。请稍候再试。"
+          }
+        }
+      }
+    },
+    "The sound couldn’t be sent to this device. Disconnect it, connect it again, then try once more.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Ton konnte nicht an dieses Gerät gesendet werden. Trenne es, verbinde es wieder und versuche es noch einmal."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The sound couldn’t be sent to this device. Disconnect it, connect it again, then try once more."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se ha podido enviar el sonido a este dispositivo. Desconéctalo, vuelve a conectarlo e inténtalo de nuevo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible d’envoyer le son vers cet appareil. Déconnectez-le, reconnectez-le, puis réessayez."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このデバイスに音声を送れませんでした。接続を外してもう一度つなぎ、再度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 기기로 소리를 보낼 수 없습니다. 연결을 해제했다가 다시 연결한 다음 다시 시도하십시오."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法将声音发送到此设备。请断开后重新连接，然后再试一次。"
+          }
+        }
+      }
+    },
     "The sound sits slightly off center, often from an analog transfer. Usually harmless.": {
       "extractionState": "manual",
       "localizations": {
@@ -292782,6 +293957,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "这也会从此 Mac 移除购入信息。"
+          }
+        }
+      }
+    },
+    "This audio device isn’t connected any more.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Audiogerät ist nicht mehr verbunden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This audio device isn’t connected any more."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este dispositivo de audio ya no está conectado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cet appareil audio n’est plus connecté."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このオーディオデバイスは接続されていません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 오디오 기기는 더 이상 연결되어 있지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此音频设备已断开连接。"
           }
         }
       }
@@ -304003,6 +305225,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "赭褐页脚 · 磁带索引 · 时间轴刻度"
+          }
+        }
+      }
+    },
+    "Unable to connect to stream.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Verbindung zum Sender."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unable to connect to stream."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede conectar con la emisora."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connexion à la station impossible."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放送局に接続できません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "방송국에 연결할 수 없습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法连接到电台。"
           }
         }
       }
@@ -316046,6 +317315,53 @@
         }
       }
     },
+    "Works out what would fit on a device if your favorite albums stay lossless and everything else is made smaller. It is only a calculation and does not change what is synced.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Berechnet, was auf ein Gerät passen würde, wenn deine Lieblingsalben verlustfrei bleiben und alles andere verkleinert wird. Es ist nur eine Berechnung und ändert nichts daran, was synchronisiert wird."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Works out what would fit on a device if your favorite albums stay lossless and everything else is made smaller. It is only a calculation and does not change what is synced."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calcula qué cabría en un dispositivo si tus álbumes favoritos siguen sin pérdida y todo lo demás se reduce. Es solo un cálculo y no cambia lo que se sincroniza."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calcule ce qui tiendrait sur un appareil si vos albums favoris restent sans perte et que tout le reste est allégé. Ce n’est qu’un calcul : il ne change rien à ce qui est synchronisé."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "お気に入りのアルバムをロスレスのままにし、残りを小さくした場合に、デバイスにどれだけ収まるかを計算します。計算のみで、同期する内容は変わりません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "즐겨 듣는 앨범은 무손실로 두고 나머지를 작게 만들면 기기에 얼마나 들어가는지 계산합니다. 계산일 뿐이며 동기화되는 내용은 바뀌지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "计算如果喜爱的专辑保持无损、其余内容缩小后，设备能装下多少。这只是计算，不会改变同步内容。"
+          }
+        }
+      }
+    },
     "Works together with Exclusive Mode. Until that is on, EQ and other effects still apply.": {
       "extractionState": "manual",
       "localizations": {
@@ -323984,6 +325300,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "所选曲目"
+          }
+        }
+      }
+    },
+    "skipped": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "übersprungen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "skipped"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "omitida"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "passé"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スキップ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "건너뜀"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已跳过"
           }
         }
       }

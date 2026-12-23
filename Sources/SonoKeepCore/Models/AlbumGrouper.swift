@@ -141,6 +141,11 @@ public enum AlbumGrouper {
         "v/a"
     ]
 
+    /// True for the name compilations are filed under, which isn't an artist anybody listens to.
+    public static func isVariousArtists(_ name: String) -> Bool {
+        variousArtistKeys.contains(normalizeGroupingToken(name))
+    }
+
     private static let discSuffixRegex: NSRegularExpression? = try? NSRegularExpression(
         pattern: #"(?i)(?:\s*[\(\[\-–,]?\s*(?<![\p{L}\p{N}])(?:disc|disk|cd)\s*(\d+)(?:\s*(?:of|/)\s*\d+)?\s*[\)\]]?\s*)$"#,
         options: []

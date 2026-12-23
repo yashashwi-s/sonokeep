@@ -1341,7 +1341,7 @@ public struct CommandPaletteView: View {
             item: CommandPaletteItem(
                 id: "act-backup",
                 title: String(localized: "Create Database Backup"),
-                subtitle: String(localized: "Save timestamped SQLite snapshot"),
+                subtitle: String(localized: "Save a dated copy of the library"),
                 category: String(localized: "Action"),
                 systemImage: "externaldrive.badge.checkmark"
             ),

@@ -968,4 +968,28 @@ final class WaveNAudioDSPTests: XCTestCase {
         XCTAssertEqual(cleanUnityPath.badge, .lossless, "Clean unity lossless passthrough must never be downgraded to .enhanced")
         XCTAssertFalse(cleanUnityPath.nodes.contains { $0.stage == "Warning" || $0.title == "Headroom Clipping" })
     }
+
+    /// A curve made with the ten sliders must survive an export and an import.
+    func testSliderCurveSurvivesExportAndImport() throws {
+        var settings = EQSettings(isEnabled: true, preampDb: -4)
+        settings.graphicGainsDb = [5, 3, 0, 0, -2, 0, 0, 1.5, 0, 4]
+        settings.parametricBands = [EQBand(frequencyHz: 700, gainDb: -3, q: 2, filterType: .peaking)]
+        XCTAssertEqual(settings.allBandsAsFilters.count, 6)
+
+        let text = EqualizerAPOCodec.export(name: "My Curve", preampDb: settings.preampDb, bands: settings.allBandsAsFilters)
+        let parsed = EqualizerAPOCodec.parse(text)
+        var imported = EQSettings(isEnabled: true, preampDb: parsed.preampDb)
+        imported.parametricBands = parsed.bands
+        XCTAssertEqual(parsed.name, "My Curve")
+
+        let frequencies = [31.0, 62, 200, 500, 700, 1000, 4000, 9000, 16000]
+        let before = EqualizerDSP.frequencyResponseCurve(settings: settings, frequenciesHz: frequencies, sampleRate: 48000)
+        let after = EqualizerDSP.frequencyResponseCurve(settings: imported, frequenciesHz: frequencies, sampleRate: 48000)
+        for (old, new) in zip(before, after) { XCTAssertEqual(old, new, accuracy: 0.05) }
+
+        let macText = EqualizerAPOExporter.exportText(
+            name: "My Curve", preampDb: -4, graphicGainsDb: settings.graphicGainsDb, parametricBands: settings.parametricBands)
+        XCTAssertEqual(EqualizerAPOCodec.parse(macText).name, "My Curve")
+        XCTAssertEqual(EqualizerAPOCodec.parse(macText).bands.count, 6)
+    }
 }

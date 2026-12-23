@@ -29,6 +29,7 @@ public final class NowPlayingController {
     public var onBookmark: (() -> Void)?
 
     private var isActivated: Bool = false
+    private var isShowingLiveStation: Bool = false
     private var commandTokens: [(MPRemoteCommand, Any)] = []
     private var currentTrackID: UUID?
     private var cachedArtworkHash: String?
@@ -163,6 +164,25 @@ public final class NowPlayingController {
             Task { @MainActor in self?.onSkipBackward?(interval) }
             return .success
         }
+        updateAvailableCommands()
+    }
+
+    /// A live station can be played, paused and stopped. Everything else is about songs.
+    private func updateAvailableCommands() {
+        guard isActivated else { return }
+        let center = MPRemoteCommandCenter.shared()
+        let song = !isShowingLiveStation
+        center.nextTrackCommand.isEnabled = song
+        center.previousTrackCommand.isEnabled = song
+        center.changePlaybackPositionCommand.isEnabled = song
+        center.likeCommand.isEnabled = song
+        center.ratingCommand.isEnabled = song
+        center.changePlaybackRateCommand.isEnabled = song && onChangePlaybackRate != nil
+        center.changeShuffleModeCommand.isEnabled = song && onChangeShuffleMode != nil
+        center.changeRepeatModeCommand.isEnabled = song && onChangeRepeatMode != nil
+        center.bookmarkCommand.isEnabled = song && onBookmark != nil
+        center.skipForwardCommand.isEnabled = song && skipIntervalsEnabled && onSkipForward != nil
+        center.skipBackwardCommand.isEnabled = song && skipIntervalsEnabled && onSkipBackward != nil
     }
 
     /// Toggles ±N-second skip interval commands on `MPRemoteCommandCenter`.
@@ -174,14 +194,14 @@ public final class NowPlayingController {
         let center = MPRemoteCommandCenter.shared()
         center.skipForwardCommand.preferredIntervals = [NSNumber(value: skipIntervalSeconds)]
         center.skipBackwardCommand.preferredIntervals = [NSNumber(value: skipIntervalSeconds)]
-        center.skipForwardCommand.isEnabled = enabled && onSkipForward != nil
-        center.skipBackwardCommand.isEnabled = enabled && onSkipBackward != nil
+        updateAvailableCommands()
     }
 
     /// Unregisters all remote command handlers and clears `MPNowPlayingInfoCenter`.
     public func deactivate() {
         guard isActivated else { return }
         isActivated = false
+        isShowingLiveStation = false
 
         for (command, token) in commandTokens {
             command.removeTarget(token)
@@ -229,6 +249,10 @@ public final class NowPlayingController {
         isShuffleEnabled: Bool? = nil,
         repeatMode: RepeatMode? = nil
     ) {
+        if isShowingLiveStation {
+            isShowingLiveStation = false
+            updateAvailableCommands()
+        }
         guard let track else {
             clear()
             return
@@ -308,6 +332,30 @@ public final class NowPlayingController {
         }
     }
 
+    /// Shows a live radio station until the next `updateNowPlaying`. `title` is empty until the station names a song.
+    public func showLiveStation(_ name: String, title: String = "", artist: String = "", isPlaying: Bool) {
+        if !isShowingLiveStation {
+            isShowingLiveStation = true
+            updateAvailableCommands()
+        }
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: title.isEmpty ? name : title,
+            MPNowPlayingInfoPropertyIsLiveStream: true,
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
+            MPNowPlayingInfoPropertyDefaultPlaybackRate: 1.0,
+            MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue
+        ]
+        if !title.isEmpty {
+            info[MPMediaItemPropertyArtist] = artist.isEmpty ? name : artist
+            info[MPMediaItemPropertyAlbumTitle] = name
+        }
+        let center = MPNowPlayingInfoCenter.default()
+        center.nowPlayingInfo = info
+        #if os(macOS)
+        center.playbackState = isPlaying ? .playing : .paused
+        #endif
+    }
+
     /// Lightweight progress-only update preserving existing metadata and `MPMediaItemArtwork`.
     public func updatePlaybackProgress(
         elapsedSeconds: Double,
@@ -315,7 +363,7 @@ public final class NowPlayingController {
         playbackRate: Double = 1.0
     ) {
         let center = MPNowPlayingInfoCenter.default()
-        guard var info = center.nowPlayingInfo else { return }
+        guard !isShowingLiveStation, var info = center.nowPlayingInfo else { return }
         let effectiveRate = max(0.5, min(2.0, playbackRate))
         info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = max(0.0, elapsedSeconds)
         info[MPNowPlayingInfoPropertyPlaybackRate] = status == .playing ? effectiveRate : 0.0

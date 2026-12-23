@@ -617,7 +617,7 @@ extension AppState {
         } catch let err as SonoKeepError {
             throw err
         } catch {
-            throw SonoKeepError.tagWriteFailure(String(localized: "Could not verify track in the active library database: \(error.localizedDescription)"))
+            throw SonoKeepError.tagWriteFailure(String(localized: "Could not verify track in the active library database: \(error.plainText)"))
         }
         guard self.activeLibraryGeneration == startLibraryGen else {
             throw SonoKeepError.tagWriteFailure(String(localized: "Library changed before raw tag write started."))
@@ -1184,7 +1184,7 @@ extension AppState {
                         makeDiskSafePreferences(destPrefs, scrubSecrets: true, legacyFallbackOverride: destLegacyCredentials)
                     )
                 } catch {
-                    credentialScrubWarning = String(localized: "Switched to \"\(entry.name)\", but could not clear legacy credentials from SQLite: \(error.localizedDescription)")
+                    credentialScrubWarning = String(localized: "Switched to \"\(entry.name)\", but an old copy of the sign-in details could not be removed: \(error.plainText)")
                 }
             }
 
@@ -1342,7 +1342,7 @@ extension AppState {
                     await self.startIPhoneSyncServerIfPaired()
                 }
             }
-            let message = String(localized: "Could not open \"\(entry.name)\": \(error.localizedDescription). Stayed on \"\(currentEntry.name)\".")
+            let message = String(localized: "Could not open \"\(entry.name)\". \(error.plainText) \"\(currentEntry.name)\" stays open.")
             self.librarySwitchRecoveryError = message
             showToast(String(localized: "Library Switch Failed"), detail: message, isError: true)
             return LibrarySwitchOutcome(

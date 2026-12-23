@@ -23,7 +23,7 @@ public struct HeardInFullIndexView: View {
         self.overrideSessions = overrideSessions
         self.overrideYear = overrideYear
         self.isSnapshotMode = isSnapshotMode
-        let initialYear = overrideYear ?? Calendar.current.component(.year, from: Date())
+        let initialYear = overrideYear ?? Calendar.gregorianHere.component(.year, from: Date())
         _selectedYear = State(initialValue: initialYear)
     }
 
@@ -36,7 +36,7 @@ public struct HeardInFullIndexView: View {
 
     private var entries: [HeardInFullIndexEntry] {
         let source = overrideSessions ?? appState.heardInFullSessions
-        let cal = Calendar.current
+        let cal = Calendar.gregorianHere
         let matching = source.filter {
             $0.heardInFull && cal.component(.year, from: $0.startedAt) == selectedYear
         }
@@ -44,11 +44,11 @@ public struct HeardInFullIndexView: View {
     }
 
     private var availableYears: [Int] {
-        let current = Calendar.current.component(.year, from: Date())
+        let current = Calendar.gregorianHere.component(.year, from: Date())
         var years = Set((current - 4)...current)
         years.insert(selectedYear)
         for rec in (overrideSessions ?? appState.heardInFullSessions) {
-            years.insert(Calendar.current.component(.year, from: rec.startedAt))
+            years.insert(Calendar.gregorianHere.component(.year, from: rec.startedAt))
         }
         return years.sorted(by: >)
     }
@@ -57,12 +57,7 @@ public struct HeardInFullIndexView: View {
         entries.reduce(0.0) { $0 + max(0, $1.durationSeconds) }
     }
 
-    private static let rowDateFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "dd MMM"
-        return f
-    }()
+    private static let rowDateFormatter = DateFormatter.dayAndMonth()
 
     public var body: some View {
         let px = contrast == .increased ? 1.0 : (1.0 / max(1.0, displayScale))
@@ -204,6 +199,8 @@ public struct HeardInFullIndexView: View {
                     .font(.system(size: 11, weight: .medium, design: .monospaced))
                     .monospacedDigit()
                     .foregroundStyle(surface.accent)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                     .frame(width: 64, alignment: .leading)
 
                 Text(titleLine)
@@ -248,7 +245,7 @@ public struct HeardInFullIndexView: View {
             let treatment = appState.studioAppearance.linerTreatment
             let pngData: Data?
             if let overrideSessions {
-                let cal = Calendar.current
+                let cal = Calendar.gregorianHere
                 let filtered = overrideSessions.filter { $0.heardInFull && cal.component(.year, from: $0.startedAt) == selectedYear }
                 pngData = try ArchiveEditionRenderer.renderHeardInFullIndexPNGData(
                     year: selectedYear,
@@ -271,7 +268,7 @@ public struct HeardInFullIndexView: View {
             try pngData.write(to: url, options: .atomic)
             appState.showToast(String(localized: "Heard in Full Index Exported"), detail: url.lastPathComponent)
         } catch {
-            exportError = error.localizedDescription
+            exportError = error.plainText
         }
     }
 }

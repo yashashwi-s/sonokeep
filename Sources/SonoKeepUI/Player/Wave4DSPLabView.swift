@@ -153,10 +153,10 @@ public struct Wave4DSPLabView: View {
                                             flushPendingPersist()
                                         }
                                 )
-                                .help("\(Int(clamped: band.frequencyHz)) Hz · \(usesGain ? String(format: "%+.1f dB", band.gainDb) : "Gain locked") · Q \(String(format: "%.2f", band.q))")
+                                .help("\(Int(clamped: band.frequencyHz)) Hz · \(usesGain ? String(format: "%+.1f dB", band.gainDb) : String(localized: "Gain locked")) · Q \(String(format: "%.2f", band.q))")
                                 .accessibilityElement(children: .ignore)
                                 .accessibilityLabel("Parametric band \(index + 1), \(filterDisplayName(band.filterType))")
-                                .accessibilityValue("\(Int(clamped: band.frequencyHz.rounded())) Hertz, \(usesGain ? String(format: "%+.1f decibels", band.gainDb) : "gain locked"), Q \(String(format: "%.2f", band.q))")
+                                .accessibilityValue("\(Int(clamped: band.frequencyHz.rounded())) Hertz, \(usesGain ? String(localized: "\(String(format: "%+.1f", band.gainDb)) decibels") : String(localized: "Gain locked")), Q \(String(format: "%.2f", band.q))")
                                 .accessibilityHint("Select to edit frequency, gain, and Q below, or adjust gain with arrow keys")
                                 .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
                                 .accessibilityAction {

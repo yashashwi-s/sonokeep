@@ -289,7 +289,7 @@ public struct NightContourAndClippingPanel: View {
                     .controlSize(.small)
                     .disabled(isTrimLocked)
                     .accessibilityLabel("Fine digital volume trim for \(deviceName)")
-                    .accessibilityValue(String(format: "%.1f decibels", fineTrim))
+                    .accessibilityValue("\(String(format: "%.1f", fineTrim)) decibels")
 
                     Text(String(format: "%.1f dB", fineTrim))
                         .font(SKTokens.monoCaption(textSize, weight: .semibold))

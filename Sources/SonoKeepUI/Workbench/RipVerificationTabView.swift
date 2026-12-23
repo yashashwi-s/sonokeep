@@ -660,6 +660,10 @@ public struct RipVerificationTabView: View {
         do {
             let guardObj = RipVerificationGuard(isAccurateRipEnabled: false)
             let parsed = try guardObj.parseOfflineLog(at: url, using: verificationService)
+            guard !parsed.tracks.isEmpty else {
+                errorBanner = String(localized: "No track results were found in \(url.lastPathComponent). SonoKeep reads logs from XLD and English logs from Exact Audio Copy.")
+                return
+            }
             standaloneParsedLogs.insert(parsed, at: 0)
             statusBanner = String(localized: "Parsed \(parsed.tool.displayName) log (\(url.lastPathComponent)) offline.")
         } catch {

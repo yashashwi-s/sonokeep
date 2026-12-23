@@ -208,7 +208,7 @@ public struct AudioIntegrityVerifierView: View {
             try Data(report.exportCSV().utf8).write(to: url, options: .atomic)
             appState.showToast(String(localized: "Exported Integrity Audit"), detail: url.lastPathComponent)
         } catch {
-            appState.showToast(String(localized: "Export Failed"), detail: error.localizedDescription, isError: true)
+            appState.showToast(String(localized: "Export Failed"), detail: error.plainText, isError: true)
         }
     }
 }

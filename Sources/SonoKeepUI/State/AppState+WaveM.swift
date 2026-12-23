@@ -50,7 +50,7 @@ extension AppState {
                 }
             } catch {
                 if !Task.isCancelled, self?.activeLibraryGeneration == generation {
-                    self?.showToast(error.localizedDescription, isError: true)
+                    self?.showToast(error.plainText, isError: true)
                 }
             }
             guard self?.activeLibraryGeneration == generation else { return }

@@ -45,6 +45,12 @@ public struct InternetRadioStation: Codable, Sendable, Hashable, Identifiable {
         self.isBuiltIn = isBuiltIn
     }
 
+    /// Format and bitrate as far as they are known. A station somebody added comes without a bitrate, so none is shown.
+    public var qualityLabel: String? {
+        if isBuiltIn { return "\(codecBadge) · \(bitrateKbps) kbps" }
+        return isLossless ? "FLAC" : (codecBadge == "STREAM" ? nil : codecBadge)
+    }
+
     /// Editable audiophile & independent curated stations (zero network traffic until user explicitly taps Play).
     public static let curatedDefaults: [InternetRadioStation] = [
         InternetRadioStation(
@@ -196,7 +202,7 @@ public enum InternetRadioParser {
         }
         return files.keys.sorted().compactMap { idx in
             guard let url = files[idx], isValidStreamURL(url) else { return nil }
-            let name = titles[idx]?.isEmpty == false ? titles[idx]! : URL(string: url)?.host ?? "Radio Station \(idx)"
+            let name = titles[idx]?.isEmpty == false ? titles[idx]! : URL(string: url)?.host ?? String(localized: "Radio Station \(idx)")
             let isFLAC = url.lowercased().contains("flac")
             return InternetRadioStation(
                 name: name,
@@ -224,7 +230,7 @@ public enum InternetRadioParser {
             } else if isValidStreamURL(line) {
                 let name = (pendingTitle?.isEmpty == false ? pendingTitle! : nil)
                     ?? URL(string: line)?.host
-                    ?? "Imported Stream"
+                    ?? String(localized: "Imported Stream")
                 let isFLAC = line.lowercased().contains("flac")
                 stations.append(InternetRadioStation(
                     name: name,
@@ -295,6 +301,8 @@ public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItem
     @Published public private(set) var liveArtist: String = ""
     @Published public private(set) var liveTitle: String = ""
     @Published public private(set) var lastError: String? = nil
+    /// The station paused with the system's buttons. It plays again with the next press, unless a song is started first.
+    @Published public private(set) var pausedStation: InternetRadioStation? = nil
     @Published public var volume: Float = 0.85 {
         didSet { player?.volume = max(0, min(1, volume)) }
     }
@@ -313,9 +321,78 @@ public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItem
     private var timeControlObservation: NSKeyValueObservation?
     private var failedToEndObserver: NSObjectProtocol?
     private var playbackGeneration: UInt64 = 0
+    private var fadeTask: Task<Void, Never>?
+    private var stoppedBySystemAt: Date?
 
     public override init() {
         super.init()
+    }
+
+    // MARK: Buttons outside the app (Lock Screen, Control Center, headphones, keyboard)
+
+    public enum SystemButton: Sendable { case play, pause, toggle, stop }
+
+    /// True while a station can be heard or is being connected to.
+    public var isOn: Bool { activeStation != nil && (isPlaying || isBuffering) }
+
+    /// The station the system's buttons and displays are about, also while it is paused.
+    public var systemStation: InternetRadioStation? { activeStation ?? pausedStation }
+
+    /// The song the station announced. The station's own name stands in until the first announcement.
+    public var announcedSong: (artist: String, title: String)? {
+        guard !liveTitle.isEmpty, !liveArtist.isEmpty || liveTitle != activeStation?.name else { return nil }
+        return (liveArtist, liveTitle)
+    }
+
+    /// True just after the system silenced the station, for example for a phone call.
+    public var wasJustStoppedBySystem: Bool {
+        stoppedBySystemAt.map { Date().timeIntervalSince($0) < 3 } ?? false
+    }
+
+    /// Carries out a press of a system button. Returns false when no station is on or paused, so the press is meant for a song.
+    @discardableResult
+    public func answer(_ button: SystemButton) -> Bool {
+        guard let station = systemStation else { return false }
+        switch button {
+        case .play: if !isOn { play(station: station) }
+        case .pause: pause()
+        case .toggle: if isOn { pause() } else { play(station: station) }
+        case .stop: stop()
+        }
+        return true
+    }
+
+    /// A live station can't be held, so pausing disconnects it and remembers which one it was.
+    public func pause() {
+        guard let station = systemStation else { return }
+        stop()
+        pausedStation = station
+    }
+
+    /// Turns the station down over `seconds`. It stays connected unless `stopping` is set.
+    public func fadeOut(over seconds: Double, stopping: Bool) {
+        fadeTask?.cancel()
+        guard isOn, let fading = player else {
+            if stopping { stop() }
+            return
+        }
+        let start = fading.volume
+        let steps = max(1, Int(max(0.1, seconds) * 20))
+        fadeTask = Task { [weak self] in
+            for step in 1...steps {
+                try? await Task.sleep(for: .milliseconds(50))
+                guard !Task.isCancelled, let self, self.player === fading else { return }
+                fading.volume = start * Float(steps - step) / Float(steps)
+            }
+            if stopping { self?.stop() }
+        }
+    }
+
+    public func cancelFadeOut() {
+        guard fadeTask != nil else { return }
+        fadeTask?.cancel()
+        fadeTask = nil
+        player?.volume = max(0, min(1, volume))
     }
 
     deinit {
@@ -334,7 +411,7 @@ public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItem
     public func play(station: InternetRadioStation) {
         guard InternetRadioParser.isValidStreamURL(station.streamURL),
               let url = URL(string: station.streamURL) else {
-            lastError = "Invalid stream URL."
+            lastError = String(localized: "Invalid stream URL.")
             return
         }
         guard !InternetRadioParser.isBlockedStreamURL(station.streamURL) else {
@@ -371,7 +448,7 @@ public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItem
                 guard let self, self.playbackGeneration == gen else { return }
                 switch status {
                 case .failed:
-                    self.handleStreamFailure(errMsg ?? "Unable to connect to stream.")
+                    self.handleStreamFailure(errMsg ?? String(localized: "Unable to connect to stream."))
                 case .readyToPlay:
                     if self.player?.timeControlStatus == .playing {
                         self.isBuffering = false
@@ -385,14 +462,14 @@ public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItem
             }
         }
 
-        timeControlObservation = avPlayer.observe(\.timeControlStatus, options: [.initial, .new]) { [weak self] observedPlayer, _ in
+        timeControlObservation = avPlayer.observe(\.timeControlStatus, options: [.new]) { [weak self] observedPlayer, _ in
             let controlStatus = observedPlayer.timeControlStatus
             let itemStatus = observedPlayer.currentItem?.status
             let itemErr = observedPlayer.currentItem?.error?.localizedDescription
             Task { @MainActor [weak self] in
                 guard let self, self.playbackGeneration == gen else { return }
                 if itemStatus == .failed {
-                    self.handleStreamFailure(itemErr ?? "Stream failed to load.")
+                    self.handleStreamFailure(itemErr ?? String(localized: "Stream failed to load."))
                     return
                 }
                 switch controlStatus {
@@ -403,6 +480,7 @@ public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItem
                     self.isBuffering = true
                     self.isPlaying = false
                 case .paused:
+                    if self.isPlaying { self.stoppedBySystemAt = Date() }
                     self.isBuffering = false
                     self.isPlaying = false
                 @unknown default:
@@ -419,7 +497,7 @@ public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItem
             let err = (note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? NSError)?.localizedDescription
             Task { @MainActor [weak self] in
                 guard let self, self.playbackGeneration == gen else { return }
-                self.handleStreamFailure(err ?? "Stream disconnected unexpectedly.")
+                self.handleStreamFailure(err ?? String(localized: "Stream disconnected unexpectedly."))
             }
         }
 
@@ -437,6 +515,9 @@ public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItem
     }
 
     private func tearDownPlayerOnly() {
+        fadeTask?.cancel()
+        fadeTask = nil
+        stoppedBySystemAt = nil
         itemStatusObservation?.invalidate()
         itemStatusObservation = nil
         timeControlObservation?.invalidate()
@@ -454,6 +535,7 @@ public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItem
     public func stop() {
         playbackGeneration &+= 1
         tearDownPlayerOnly()
+        if pausedStation != nil { pausedStation = nil }
         isPlaying = false
         isBuffering = false
         activeStation = nil

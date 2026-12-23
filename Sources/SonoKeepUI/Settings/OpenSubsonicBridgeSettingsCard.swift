@@ -157,7 +157,7 @@ struct OpenSubsonicBridgeSettingsCard: View {
                 let serverLabel = [res.serverType, res.serverVersion].compactMap { $0 }.joined(separator: " ")
                 remoteStatus = (true, "Connected (\(serverLabel.isEmpty ? "OpenSubsonic \(res.version)" : serverLabel))")
             } catch {
-                remoteStatus = (false, error.localizedDescription)
+                remoteStatus = (false, error.plainText)
             }
         }
     }

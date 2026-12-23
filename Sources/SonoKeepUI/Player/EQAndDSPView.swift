@@ -773,7 +773,7 @@ public struct EQAndDSPView: View {
                 .controlSize(.small)
                 .disabled(isProtectedOrBlind)
                 .accessibilityLabel("Equalizer preamp")
-                .accessibilityValue(String(format: "%+.1f decibels", preampDb))
+                .accessibilityValue("\(String(format: "%+.1f", preampDb)) decibels")
                 .accessibilityAdjustableAction { direction in
                     let delta: Double = (direction == .increment) ? 0.5 : -0.5
                     let next = max(-12.0, min(12.0, preampDb + delta))
@@ -796,7 +796,7 @@ public struct EQAndDSPView: View {
                 .disabled(isProtectedOrBlind)
                 .help("Click to reset preamp to 0.0 dB")
                 .accessibilityLabel("Reset preamp to 0 decibels")
-                .accessibilityValue(String(format: "%+.1f decibels", preampDb))
+                .accessibilityValue("\(String(format: "%+.1f", preampDb)) decibels")
             }
 
             HStack(spacing: compact ? 4 : 8) {
@@ -1914,7 +1914,7 @@ public struct EQAndDSPView: View {
                 detail: String(localized: "\(parsed.name) (\(countText(parsed.bands.count, "filter")), preamp \(String(format: "%+.1f", parsed.preampDb)) dB)")
             )
         } catch {
-            appState.showToast(String(localized: "AutoEQ Import Failed"), detail: error.localizedDescription, isError: true)
+            appState.showToast(String(localized: "AutoEQ Import Failed"), detail: error.plainText, isError: true)
         }
     }
 }
@@ -2045,7 +2045,7 @@ private struct VerticalEQFader: View {
         .help("\(spokenLabel): \(String(format: "%+.1f dB", value)). Double-click or use arrow keys to adjust.")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(spokenLabel) equalizer band")
-        .accessibilityValue(String(format: "%+.1f decibels", value))
+        .accessibilityValue("\(String(format: "%+.1f", value)) decibels")
         .accessibilityAdjustableAction { direction in
             let delta: Double = (direction == .increment) ? 1.0 : -1.0
             let next = max(range.lowerBound, min(range.upperBound, value + delta))

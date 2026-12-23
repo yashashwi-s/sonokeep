@@ -79,12 +79,12 @@ public extension AppState {
                     Task { await self?.showChangesMadeOutside(to: ids) }
                 },
                 onUnexpectedStop: { [weak self] error in
-                    self?.showToast(String(localized: "OpenSubsonic Server Stopped"), detail: error.localizedDescription, isError: true)
+                    self?.showToast(String(localized: "OpenSubsonic Server Stopped"), detail: error.plainText, isError: true)
                 }
             )
             showToast(String(localized: "OpenSubsonic Server Running"), detail: String(localized: "Port \(String(bound)). Connect a Subsonic app such as Symfonium, Tempo, or Feishin on the same network."))
         } catch {
-            showToast(String(localized: "OpenSubsonic Server Error"), detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "OpenSubsonic Server Error"), detail: error.plainText, isError: true)
         }
     }
 

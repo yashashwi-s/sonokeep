@@ -336,7 +336,7 @@ public struct AnnotatedFolioView: View {
                 try Data(md.utf8).write(to: url, options: .atomic)
                 appState.showToast(String(localized: "Exported Marginalia Markdown"), detail: url.lastPathComponent)
             } catch {
-                appState.showToast(String(localized: "Export Failed"), detail: error.localizedDescription, isError: true)
+                appState.showToast(String(localized: "Export Failed"), detail: error.plainText, isError: true)
             }
         }
     }
@@ -354,7 +354,7 @@ public struct AnnotatedFolioView: View {
                 try data.write(to: url, options: .atomic)
                 appState.showToast(String(localized: "Exported Marginalia JSON"), detail: url.lastPathComponent)
             } catch {
-                appState.showToast(String(localized: "Export Failed"), detail: error.localizedDescription, isError: true)
+                appState.showToast(String(localized: "Export Failed"), detail: error.plainText, isError: true)
             }
         }
     }

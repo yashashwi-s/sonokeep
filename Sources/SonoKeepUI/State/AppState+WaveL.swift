@@ -356,7 +356,7 @@ public extension AppState {
             if editionCompareAnalysisToken == analysisToken,
                isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) {
                 editionCompareState.isAnalyzing = false
-                editionCompareState.errorMessage = error.localizedDescription
+                editionCompareState.errorMessage = error.plainText
             }
         }
     }
@@ -1604,7 +1604,7 @@ public extension AppState {
             guard self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
                 return
             }
-            let year = Calendar.current.component(.year, from: record.startedAt)
+            let year = Calendar.gregorianHere.component(.year, from: record.startedAt)
             await self.refreshHeardInFullSessions(year: year)
         }
     }
@@ -1629,7 +1629,7 @@ public extension AppState {
         guard isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
             return record
         }
-        let year = Calendar.current.component(.year, from: record.startedAt)
+        let year = Calendar.gregorianHere.component(.year, from: record.startedAt)
         await refreshHeardInFullSessions(year: year)
         return record
     }
@@ -1646,7 +1646,7 @@ public extension AppState {
         guard isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
             return
         }
-        let targetYear = year ?? Calendar.current.component(.year, from: Date())
+        let targetYear = year ?? Calendar.gregorianHere.component(.year, from: Date())
         if let fetched = try? await targetDB.fetchAlbumSessions(year: targetYear, heardInFullOnly: true) {
             guard !Task.isCancelled,
                   isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
@@ -1666,7 +1666,7 @@ public extension AppState {
         if let primary = primaryState {
             return try primary.exportHeardInFullIndexPNG(year: year, treatment: treatment, format: format)
         }
-        let cal = Calendar.current
+        let cal = Calendar.gregorianHere
         let filtered = heardInFullSessions.filter {
             $0.heardInFull && cal.component(.year, from: $0.startedAt) == year
         }

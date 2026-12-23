@@ -148,6 +148,18 @@ public struct YearInReviewReport: Codable, Sendable, Hashable {
     public let peakHour: Int
     /// Accessible summary e.g. `"Peak: Fridays, 22:00"`
     public let peakSummary: String
+    /// The same without a title, e.g. `"Fridays, 22:00"`. `nil` without plays.
+    public var peakTime: String? {
+        guard totalPlayCount > 0, (0..<7).contains(peakWeekdayIndex) else { return nil }
+        return Self.peakTime(weekday: peakWeekdayIndex, hour: peakHour)
+    }
+
+    fileprivate static func peakTime(weekday: Int, hour: Int) -> String {
+        let weekdays = [String(localized: "Mondays"), String(localized: "Tuesdays"), String(localized: "Wednesdays"),
+                        String(localized: "Thursdays"), String(localized: "Fridays"), String(localized: "Saturdays"),
+                        String(localized: "Sundays")]
+        return "\(weekdays[weekday]), \(String(format: "%02d:00", hour))"
+    }
     /// 12 monthly play counts (index 0 = January ... 11 = December)
     public let monthlyPlayCounts: [Int]
     /// 12 monthly listening hours
@@ -247,7 +259,7 @@ public struct YearInReviewService: Sendable {
         from database: LibraryDatabase,
         year: Int,
         verdictsByTrackID: [UUID: SpectralVerdict] = [:],
-        calendar: Calendar = .current
+        calendar: Calendar = .gregorianHere
     ) async throws -> YearInReviewReport {
         let events = try await database.fetchPlayHistory(limit: 500_000)
         let tracks = try await database.fetchAllTracks()
@@ -268,7 +280,7 @@ public struct YearInReviewService: Sendable {
         playEvents: [PlayHistoryEntry],
         libraryTracks: [Track],
         verdictsByTrackID: [UUID: SpectralVerdict] = [:],
-        calendar: Calendar = .current,
+        calendar: Calendar = .gregorianHere,
         topArtistLimit: Int = 5,
         topAlbumLimit: Int = 5,
         topTrackLimit: Int = 10,
@@ -283,14 +295,19 @@ public struct YearInReviewService: Sendable {
             ? ((Double(yearEvents.count - prevYearCount) / Double(prevYearCount)) * 100.0)
             : nil
 
+        // The discs of an album count as one album, as on the album pages.
+        func albumKey(artist: String, album: String) -> String {
+            let title = AlbumGrouper.stripDiscSuffix(from: album).baseTitle
+            return AlbumGrouper.normalizeGroupingToken(artist) + "|" + AlbumGrouper.normalizeGroupingToken(title)
+        }
+
         // New albums added during target year
         var newAlbumKeys = Set<String>()
         for track in libraryTracks {
             if calendar.component(.year, from: track.dateAdded) == year {
                 let alb = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !alb.isEmpty {
-                    let key = "\(track.albumArtistDisplay.lowercased())|\(alb.lowercased())"
-                    newAlbumKeys.insert(key)
+                    newAlbumKeys.insert(albumKey(artist: track.albumArtistDisplay, album: alb))
                 }
             }
         }
@@ -349,35 +366,37 @@ public struct YearInReviewService: Sendable {
             let artistName: String = {
                 if let t = track, !t.albumArtistDisplay.isEmpty { return t.albumArtistDisplay }
                 if !event.artistDisplay.isEmpty { return event.artistDisplay }
-                return "Unknown Artist"
+                return String(localized: "Unknown Artist")
             }()
-            let albumName: String = {
-                if let t = track, !t.album.isEmpty { return t.album }
-                if !event.album.isEmpty { return event.album }
-                return "Unknown Album"
-            }()
+            // A compilation is an album by "Various Artists", but its plays belong to the artists on it.
+            let creditedArtist = track.map(\.creditedArtistDisplay).flatMap { $0.isEmpty ? nil : $0 } ?? artistName
+            let albumName = AlbumGrouper.stripDiscSuffix(from: (track?.album ?? event.album)
+                .trimmingCharacters(in: .whitespacesAndNewlines)).baseTitle
             let titleName: String = {
                 if let t = track, !t.displayTitle.isEmpty { return t.displayTitle }
                 return event.trackTitle
             }()
             let artHash = track?.artworkHash
 
-            let artistKey = artistName.lowercased()
-            var aEntry = artistStats[artistKey] ?? (artistName, 0, 0, artHash)
+            let artistKey = AlbumGrouper.normalizeGroupingToken(creditedArtist)
+            var aEntry = artistStats[artistKey] ?? (creditedArtist, 0, 0, artHash)
             aEntry.plays += 1
             aEntry.seconds += playedDuration
             if aEntry.artworkHash == nil { aEntry.artworkHash = artHash }
             artistStats[artistKey] = aEntry
 
-            let albumKey = "\(artistKey)|\(albumName.lowercased())"
-            var albEntry = albumStats[albumKey] ?? (albumName, artistName, 0, 0, artHash, [])
-            albEntry.plays += 1
-            albEntry.seconds += playedDuration
-            if albEntry.artworkHash == nil { albEntry.artworkHash = artHash }
-            albEntry.trackIDs.insert(event.trackID)
-            albumStats[albumKey] = albEntry
+            // Songs without an album don't make up an album of their own.
+            let key = albumKey(artist: artistName, album: albumName)
+            if !albumName.isEmpty {
+                var albEntry = albumStats[key] ?? (albumName, artistName, 0, 0, artHash, [])
+                albEntry.plays += 1
+                albEntry.seconds += playedDuration
+                if albEntry.artworkHash == nil { albEntry.artworkHash = artHash }
+                albEntry.trackIDs.insert(event.trackID)
+                albumStats[key] = albEntry
+            }
 
-            var tEntry = trackStats[event.trackID] ?? (titleName, artistName, albumName, 0, 0, artHash, albumKey)
+            var tEntry = trackStats[event.trackID] ?? (titleName, creditedArtist, albumName, 0, 0, artHash, key)
             tEntry.plays += 1
             tEntry.seconds += playedDuration
             if tEntry.artworkHash == nil { tEntry.artworkHash = artHash }
@@ -440,9 +459,6 @@ public struct YearInReviewService: Sendable {
                 )
             }
 
-        let topTracks = trackStats.values
-            .enumerated()
-            .map { _, v in v } // preserve struct
         let sortedTracks = trackStats
             .sorted { lhs, rhs in
                 if lhs.value.plays != rhs.value.plays { return lhs.value.plays > rhs.value.plays }
@@ -462,7 +478,6 @@ public struct YearInReviewService: Sendable {
                     artworkHash: $0.value.artworkHash
                 )
             }
-        _ = topTracks
 
         // Peak listening slot from 7x24 heatmap
         var peakWeekday = 0
@@ -477,9 +492,8 @@ public struct YearInReviewService: Sendable {
                 }
             }
         }
-        let weekdayPlurals = [String(localized: "Mondays"), String(localized: "Tuesdays"), String(localized: "Wednesdays"), String(localized: "Thursdays"), String(localized: "Fridays"), String(localized: "Saturdays"), String(localized: "Sundays")]
         let peakSummary: String = peakCount > 0
-            ? String(localized: "Peak: \(weekdayPlurals[peakWeekday]), \(String(format: "%02d", peakHour)):00")
+            ? String(localized: "Peak: \(YearInReviewReport.peakTime(weekday: peakWeekday, hour: peakHour))")
             : String(localized: "Peak: No plays recorded")
 
         // Audio Purity breakdown
@@ -521,14 +535,13 @@ public struct YearInReviewService: Sendable {
             for t in libraryTracks {
                 let alb = t.album.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !alb.isEmpty else { continue }
-                let key = "\(t.albumArtistDisplay.lowercased())|\(alb.lowercased())"
-                map[key, default: 0] += 1
+                map[albumKey(artist: t.albumArtistDisplay, album: alb), default: 0] += 1
             }
             return map
         }()
 
         let hiddenGemCandidates: [(item: YearInReviewTrackItem, gemScore: Double)] = trackStats.compactMap { trackID, entry in
-            guard entry.plays >= 2 else { return nil }
+            guard entry.plays >= 2, !entry.album.isEmpty else { return nil }
             let albTotalPlays = albumStats[entry.albumKey]?.plays ?? entry.plays
             let libCount = max(1, albumLibraryTrackCounts[entry.albumKey] ?? 1)
             let otherAlbumPlays = max(0, albTotalPlays - entry.plays)

@@ -85,7 +85,7 @@ public extension AppState {
         do {
             _ = try loadConvolutionImpulse(from: url)
         } catch {
-            showToast(String(localized: "Convolution IR Error"), detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Convolution IR Error"), detail: error.plainText, isError: true)
         }
     }
 
@@ -194,7 +194,7 @@ public extension AppState {
         do {
             try await playbackEngine.playABXAudition(track: track, startAt: seconds, gainTrimDb: gainTrimDb)
         } catch {
-            showToast(String(localized: "ABX Playback Failed"), detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "ABX Playback Failed"), detail: error.plainText, isError: true)
         }
     }
 
@@ -241,7 +241,7 @@ public extension AppState {
             try Data(text.utf8).write(to: url, options: .atomic)
             showToast(String(localized: "Exported EqualizerAPO"), detail: url.lastPathComponent)
         } catch {
-            showToast(String(localized: "Export Failed"), detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Export Failed"), detail: error.plainText, isError: true)
         }
     }
 }

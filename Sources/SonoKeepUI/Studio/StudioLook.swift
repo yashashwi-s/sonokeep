@@ -255,7 +255,7 @@ struct StudioLook: View {
                             Text(skin.shortName).font(.caption.weight(skin == a.skin ? .bold : .regular)).lineLimit(1)
                         }
                     }.buttonStyle(.plain).help(skin.galleryCaption)
-                    .accessibilityLabel("\(skin.displayName), \(paid ? "Studio Pass preview" : "Included")")
+                    .accessibilityLabel("\(skin.displayName), \(paid ? String(localized: "Studio Pass preview") : String(localized: "Included"))")
                     .accessibilityAddTraits(skin == a.skin ? .isSelected : [])
                 }
             }
@@ -399,7 +399,7 @@ struct StudioLook: View {
                 ForEach([false, true], id: \.self) { d in
                     let r = roles(a.accentSource, d)
                     let bg = StudioSurfacePalette.palette(for: a.skin, isDark: d).surface
-                    Text("\(d ? "Dark" : "Light")  \(r.foreground.contrastRatio(against: bg), specifier: "%.1f"):1")
+                    Text("\(d ? String(localized: "Dark") : String(localized: "Light"))  \(r.foreground.contrastRatio(against: bg), specifier: "%.1f"):1")
                         .foregroundStyle(r.foreground.color).font(.caption.monospacedDigit())
                         .padding(5).frame(maxWidth: .infinity).background(bg.color, in: RoundedRectangle(cornerRadius: 5))
                 }

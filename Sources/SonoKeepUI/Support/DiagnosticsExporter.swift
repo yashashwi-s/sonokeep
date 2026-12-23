@@ -327,7 +327,7 @@ public enum DiagnosticsExporter {
             appState.showToast(String(localized: "Diagnostics Exported"), detail: destinationURL.lastPathComponent)
             return true
         } catch {
-            appState.showToast(String(localized: "Diagnostics Export Failed"), detail: error.localizedDescription, isError: true)
+            appState.showToast(String(localized: "Diagnostics Export Failed"), detail: error.plainText, isError: true)
             return false
         }
     }

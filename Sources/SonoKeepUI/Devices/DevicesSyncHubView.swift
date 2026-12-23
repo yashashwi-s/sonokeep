@@ -2688,11 +2688,11 @@ private struct YourIPhoneSyncPageView: View {
 
     private var travelVaultBudgetSection: some View {
         let policy = appState.travelVaultPolicy
-        let persistedBudgetGB = max(4.0, min(512.0, Double(policy.targetBudgetBytes) / 1_073_741_824.0))
+        let persistedBudgetGB = max(4.0, min(512.0, Double(policy.targetBudgetBytes) / 1_000_000_000.0))
         let budgetGB = draftTravelVaultBudgetGB ?? persistedBudgetGB
         var effectivePolicy = policy
         if let draftGB = draftTravelVaultBudgetGB {
-            effectivePolicy.targetBudgetBytes = Int64(draftGB.rounded() * 1_073_741_824.0)
+            effectivePolicy.targetBudgetBytes = Int64(draftGB.rounded() * 1_000_000_000.0)
         }
         let plan = cachedTravelVaultPlan ?? TravelVaultPlan(
             pinnedLosslessTrackIDs: [],
@@ -2724,10 +2724,10 @@ private struct YourIPhoneSyncPageView: View {
             VStack(alignment: .leading, spacing: SKTokens.space12) {
                 HStack(alignment: .center, spacing: SKTokens.space12) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Lossless Pins + Transcoded Tail")
+                        Text("Favorites Lossless, the Rest Smaller")
                             .font(SKTokens.bodyFont(textSize, weight: .medium))
                             .foregroundStyle(palette.ink)
-                        Text("Keep favorite albums bit-exact lossless on your portable device and fit the remaining library within a fixed GB cap.")
+                        Text("Works out what would fit on a device if your favorite albums stay lossless and everything else is made smaller. It is only a calculation and does not change what is synced.")
                             .font(SKTokens.captionFont(textSize))
                             .foregroundStyle(palette.secondaryInk)
                             .fixedSize(horizontal: false, vertical: true)
@@ -2791,11 +2791,11 @@ private struct YourIPhoneSyncPageView: View {
                         .frame(maxWidth: .infinity)
 
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("Tail Bitrate")
+                            Text("Bitrate for the Rest")
                                 .font(SKTokens.captionFont(textSize, weight: .medium))
                                 .foregroundStyle(palette.secondaryInk)
                             Picker(
-                                "Tail Transcode Bitrate",
+                                "Bitrate for the Rest",
                                 selection: Binding(
                                     get: { policy.tailTranscodeBitrateKbps },
                                     set: { kbps in
@@ -2850,17 +2850,17 @@ private struct YourIPhoneSyncPageView: View {
                         HStack(spacing: SKTokens.space16) {
                             travelVaultMetric(
                                 label: String(localized: "Pinned Lossless"),
-                                value: String(localized: "\(plan.pinnedLosslessTrackIDs.count) trk · \(SyncHubFormatters.bytes(plan.pinnedBytes))"),
+                                value: "\(countText(plan.pinnedLosslessTrackIDs.count, "track")) · \(SyncHubFormatters.bytes(plan.pinnedBytes))",
                                 tint: plan.fitsBudget ? palette.ink : SKTokens.braunSignalOrange
                             )
                             travelVaultMetric(
-                                label: String(localized: "Transcoded Tail (\(policy.tailTranscodeBitrateKbps)k)"),
-                                value: String(localized: "\(plan.tailTranscodeTrackIDs.count) trk · \(SyncHubFormatters.bytes(plan.estimatedTailBytes))"),
+                                label: String(localized: "The Rest at \(policy.tailTranscodeBitrateKbps) kbps"),
+                                value: "\(countText(plan.tailTranscodeTrackIDs.count, "track")) · \(SyncHubFormatters.bytes(plan.estimatedTailBytes))",
                                 tint: palette.accentText
                             )
                             travelVaultMetric(
                                 label: String(localized: "Excluded"),
-                                value: String(localized: "\(plan.excludedTrackIDs.count) trk"),
+                                value: countText(plan.excludedTrackIDs.count, "track"),
                                 tint: palette.secondaryInk
                             )
                             Spacer()
@@ -2959,12 +2959,14 @@ private struct YourIPhoneSyncPageView: View {
             }
         }
         .task(id: policy.isEnabled) {
-            if appState.allTracks.isEmpty && travelVaultTracksCache.isEmpty {
+            // A large library is only read once the planner is switched on.
+            if policy.isEnabled && appState.allTracks.isEmpty && travelVaultTracksCache.isEmpty {
                 let loaded = (try? await appState.database.fetchAllTracks()) ?? []
                 travelVaultTracksCache = loaded.filter { !$0.isOffline }
             }
         }
         .task(id: planTaskKey) {
+            guard policy.isEnabled else { return }
             if isDraggingTravelVaultBudget {
                 try? await Task.sleep(nanoseconds: 50_000_000)
                 guard !Task.isCancelled else { return }
@@ -2986,7 +2988,7 @@ private struct YourIPhoneSyncPageView: View {
         guard let draftGB = draftTravelVaultBudgetGB else { return }
         draftTravelVaultBudgetGB = nil
         var next = appState.travelVaultPolicy
-        next.targetBudgetBytes = Int64(draftGB.rounded() * 1_073_741_824.0)
+        next.targetBudgetBytes = Int64(draftGB.rounded() * 1_000_000_000.0)
         appState.updateTravelVaultPolicy(next)
     }
 

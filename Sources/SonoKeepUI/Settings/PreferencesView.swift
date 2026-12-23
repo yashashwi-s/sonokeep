@@ -715,7 +715,7 @@ private struct GeneralSettingsPane: View {
                 }
                 appState.showToast(String(localized: "Spotlight Updated"), detail: String(localized: "Indexed \(countText(total, "track"))"))
             } catch {
-                appState.showToast(String(localized: "Spotlight Error"), detail: error.localizedDescription, isError: true)
+                appState.showToast(String(localized: "Spotlight Error"), detail: error.plainText, isError: true)
             }
         }
     }
@@ -1704,12 +1704,12 @@ private struct SourcesSettingsPane: View {
             appState.recomputeDisplayedTracks()
             if saved.watchEnabled && saved.isOnline {
                 do { try appState.folderWatcher.startWatching(source: saved) }
-                catch { appState.showToast(String(localized: "Couldn’t watch this folder"), detail: error.localizedDescription, isError: true) }
+                catch { appState.showToast(String(localized: "Couldn’t watch this folder"), detail: error.plainText, isError: true) }
             } else {
                 appState.folderWatcher.stopWatching(sourceID: saved.id)
             }
         } catch {
-            appState.showToast(String(localized: "Source Save Failed"), detail: error.localizedDescription, isError: true)
+            appState.showToast(String(localized: "Source Save Failed"), detail: error.plainText, isError: true)
         }
     }
 
@@ -1811,7 +1811,7 @@ private struct AudioSettingsPane: View {
                         .accessibilityValue(
                             appState.preferences.crossfadeSeconds <= 0.05
                                 ? String(localized: "Off")
-                                : String(format: "%.1f seconds", appState.preferences.crossfadeSeconds)
+                                : String(localized: "\(String(format: "%.1f", appState.preferences.crossfadeSeconds)) seconds")
                         )
                         .frame(width: 190)
 
@@ -1879,7 +1879,7 @@ private struct AudioSettingsPane: View {
                         )
                         .tint(palette.accent)
                         .accessibilityLabel("Pause fade")
-                        .accessibilityValue(String(format: "%.0f milliseconds", appState.preferences.pauseFadeMilliseconds))
+                        .accessibilityValue("\(String(format: "%.0f", appState.preferences.pauseFadeMilliseconds)) milliseconds")
                         .frame(width: 190)
 
                         Text(String(format: "%.0f ms", appState.preferences.pauseFadeMilliseconds))
@@ -1951,7 +1951,7 @@ private struct AudioSettingsPane: View {
                         )
                         .tint(palette.accent)
                         .accessibilityLabel("ReplayGain preamp")
-                        .accessibilityValue(String(format: "%+.1f decibels", appState.preferences.replayGain.preampDb))
+                        .accessibilityValue("\(String(format: "%+.1f", appState.preferences.replayGain.preampDb)) decibels")
                         .frame(width: 190)
 
                         Text(String(format: "%+.1f dB", appState.preferences.replayGain.preampDb))
@@ -1985,7 +1985,7 @@ private struct AudioSettingsPane: View {
                         )
                         .tint(palette.accent)
                         .accessibilityLabel("Preamp without ReplayGain")
-                        .accessibilityValue(String(format: "%+.1f decibels", appState.preferences.replayGain.nonReplayGainPreampDb))
+                        .accessibilityValue("\(String(format: "%+.1f", appState.preferences.replayGain.nonReplayGainPreampDb)) decibels")
                         .frame(width: 190)
 
                         Text(String(format: "%+.1f dB", appState.preferences.replayGain.nonReplayGainPreampDb))
@@ -2108,8 +2108,8 @@ private struct AudioSettingsPane: View {
             ffmpegSelectionError = nil
             appState.showToast(String(localized: "FFmpeg Configured"), detail: resolved.lastPathComponent)
         } catch {
-            ffmpegSelectionError = error.localizedDescription
-            appState.showToast(String(localized: "FFmpeg Selection Failed"), detail: error.localizedDescription, isError: true)
+            ffmpegSelectionError = error.plainText
+            appState.showToast(String(localized: "FFmpeg Selection Failed"), detail: error.plainText, isError: true)
         }
     }
     #endif
@@ -2627,7 +2627,7 @@ private struct IntegrationsSettingsPane: View {
             appState.savePreferences()
             appState.showToast(String(localized: "Last.fm Authorized"), detail: String(localized: "Session key saved for \(session.username)."))
         } catch {
-            appState.showToast(String(localized: "Last.fm Token Exchange Failed"), detail: error.localizedDescription, isError: true)
+            appState.showToast(String(localized: "Last.fm Token Exchange Failed"), detail: error.plainText, isError: true)
         }
     }
 
@@ -3012,7 +3012,7 @@ private struct LibraryAndBackupsSettingsPane: View {
                 appState.showToast(String(localized: "Library Integrity Warning"), detail: String(localized: "Inconsistencies found."), isError: true)
             }
         } catch {
-            maintenanceStatus = (false, String(localized: "Integrity check failed: \(error.localizedDescription)"))
+            maintenanceStatus = (false, String(localized: "Integrity check failed: \(error.plainText)"))
         }
     }
 
@@ -3026,8 +3026,8 @@ private struct LibraryAndBackupsSettingsPane: View {
             maintenanceStatus = (true, String(localized: "Database optimized at \(time)."))
             appState.showToast(String(localized: "Database Optimized"), detail: String(localized: "Compacted library storage."))
         } catch {
-            maintenanceStatus = (false, String(localized: "Optimization failed: \(error.localizedDescription)"))
-            appState.showToast(String(localized: "Optimization Failed"), detail: error.localizedDescription, isError: true)
+            maintenanceStatus = (false, String(localized: "Optimization failed: \(error.plainText)"))
+            appState.showToast(String(localized: "Optimization Failed"), detail: error.plainText, isError: true)
         }
     }
 
@@ -3052,8 +3052,8 @@ private struct LibraryAndBackupsSettingsPane: View {
                 exportStatus = (true, String(localized: "Exported \(dest.lastPathComponent) at \(time)."))
                 appState.showToast(String(localized: "Library Exported"), detail: dest.lastPathComponent)
             } catch {
-                exportStatus = (false, String(localized: "Export failed: \(error.localizedDescription)"))
-                appState.showToast(String(localized: "Export Failed"), detail: error.localizedDescription, isError: true)
+                exportStatus = (false, String(localized: "Export failed: \(error.plainText)"))
+                appState.showToast(String(localized: "Export Failed"), detail: error.plainText, isError: true)
             }
         }
     }
@@ -3079,8 +3079,8 @@ private struct LibraryAndBackupsSettingsPane: View {
                 exportStatus = (true, String(localized: "Exported \(dest.lastPathComponent) at \(time)."))
                 appState.showToast(String(localized: "Album Notes Exported"), detail: dest.lastPathComponent)
             } catch {
-                exportStatus = (false, String(localized: "Export failed: \(error.localizedDescription)"))
-                appState.showToast(String(localized: "Export Failed"), detail: error.localizedDescription, isError: true)
+                exportStatus = (false, String(localized: "Export failed: \(error.plainText)"))
+                appState.showToast(String(localized: "Export Failed"), detail: error.plainText, isError: true)
             }
         }
     }

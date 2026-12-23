@@ -851,7 +851,7 @@ public struct MacHomeView: View {
 
         recomputeTask = Task.detached(priority: .userInitiated) {
             let now = Date()
-            let cal = Calendar.current
+            let cal = Calendar.gregorianHere
             let todayMonth = cal.component(.month, from: now)
             let todayDay = cal.component(.day, from: now)
 

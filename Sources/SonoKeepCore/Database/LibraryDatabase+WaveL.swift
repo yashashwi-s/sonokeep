@@ -283,7 +283,7 @@ extension LibraryDatabase {
     }
 
     /// Sessions that started during calendar `year`, oldest first.
-    public func fetchAlbumSessions(year: Int, heardInFullOnly: Bool = false, calendar: Calendar = .current) throws -> [AlbumSessionRecord] {
+    public func fetchAlbumSessions(year: Int, heardInFullOnly: Bool = false, calendar: Calendar = .gregorianHere) throws -> [AlbumSessionRecord] {
         guard let range = Self.yearRange(year, calendar: calendar) else { return [] }
         let stmt = try prepare("""
         SELECT \(Self.albumSessionColumns) FROM album_sessions
@@ -309,7 +309,7 @@ extension LibraryDatabase {
     }
 
     /// Number of sessions heard in full (optionally within calendar `year`).
-    public func fetchHeardInFullCount(year: Int? = nil, calendar: Calendar = .current) throws -> Int {
+    public func fetchHeardInFullCount(year: Int? = nil, calendar: Calendar = .gregorianHere) throws -> Int {
         if let year {
             guard let range = Self.yearRange(year, calendar: calendar) else { return 0 }
             let stmt = try prepare("SELECT COUNT(*) FROM album_sessions WHERE heard_in_full = 1 AND started_at >= ? AND started_at < ?;")

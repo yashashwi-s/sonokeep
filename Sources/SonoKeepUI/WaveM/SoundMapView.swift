@@ -89,7 +89,7 @@ final class MapDrawing {
                 self.solution = route
                 self.draft = route.draft
                 page?.message = nil
-            } catch { page?.message = error.localizedDescription }
+            } catch { page?.message = error.plainText }
         }
     }
 
@@ -222,7 +222,7 @@ struct SoundMapView: View {
                     model.solve(on: page, immediate: true)
                 }
             } catch SoundMapError.noCoverage { model.map = nil }
-            catch { if !Task.isCancelled { page.message = error.localizedDescription } }
+            catch { if !Task.isCancelled { page.message = error.plainText } }
         }
         .task(id: model.draft) {
             let ids = model.draft.orderedIDs
@@ -480,7 +480,7 @@ struct SoundMapView: View {
                 }
             }
             do { try await workspace.audition(selection) }
-            catch { if !Task.isCancelled { page.message = error.localizedDescription } }
+            catch { if !Task.isCancelled { page.message = error.plainText } }
         }
     }
 
@@ -494,7 +494,7 @@ struct SoundMapView: View {
                     name = ""
                 }
             } catch {
-                page.message = error.localizedDescription
+                page.message = error.plainText
             }
         }
     }

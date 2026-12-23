@@ -326,7 +326,7 @@ public final class MacRemoteControlCoordinator: ObservableObject {
         if case NWError.posix(.EADDRINUSE) = error {
             return String(localized: "Port \(String(port)) is already used by another app. Choose another port and turn Remote Control on again.")
         }
-        return String(localized: "Remote Control stopped: \(error.localizedDescription)")
+        return String(localized: "Remote Control stopped: \(error.plainText)")
     }
 
     /// `tracks` is empty while the rows of a large library stay in the database.

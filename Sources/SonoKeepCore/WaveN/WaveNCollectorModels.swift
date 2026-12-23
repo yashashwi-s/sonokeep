@@ -226,7 +226,7 @@ public struct TravelVaultBudgetPolicy: Codable, Sendable, Hashable {
 
     public init(
         isEnabled: Bool = false,
-        targetBudgetBytes: Int64 = 32 * 1_073_741_824,
+        targetBudgetBytes: Int64 = 32_000_000_000,
         pinnedTrackIDs: Set<UUID> = [],
         pinnedAlbumKeys: Set<String> = [],
         tailTranscodeBitrateKbps: Int = 192
@@ -331,7 +331,9 @@ public enum TravelVaultPlanner: Sendable {
                 if !rawBytes.isFinite || rawBytes >= maxSafeBytes {
                     estimatedBytes = Int64.max / 2
                 } else {
-                    estimatedBytes = max(Int64(0), Int64(rawBytes))
+                    // A song that is already smaller than the chosen bitrate stays as it is.
+                    let smaller = max(Int64(0), Int64(rawBytes))
+                    estimatedBytes = track.fileSize > 0 ? min(smaller, track.fileSize) : smaller
                 }
             } else {
                 estimatedBytes = max(Int64(0), track.fileSize)

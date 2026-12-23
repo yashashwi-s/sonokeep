@@ -57,7 +57,7 @@ final class CreditJourney {
                 let response = try await SessionLineSearch(database: db).trace(query)
                 try Task.checkCancellation()
                 self?.install(response)
-            } catch { if !Task.isCancelled { page?.message = error.localizedDescription } }
+            } catch { if !Task.isCancelled { page?.message = error.plainText } }
         }
     }
 
@@ -167,7 +167,7 @@ struct SessionLinesView: View {
                     Task {
                         defer { isFollowingThread = false }
                         do { try await workspace.commit(journey.witnesses, action: .play) }
-                        catch { page.message = error.localizedDescription }
+                        catch { page.message = error.plainText }
                     }
                 }
                 .buttonStyle(.borderedProminent)

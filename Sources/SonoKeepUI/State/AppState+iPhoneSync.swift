@@ -70,7 +70,7 @@ public enum MacSyncSpaceLimitPreset: CaseIterable, Identifiable, Sendable, Hasha
             if abs(gb - gb.rounded()) < 0.05 {
                 return String(localized: "\(Int(gb.rounded())) GB (Custom)")
             }
-            return String(format: "%.1f GB (Custom)", gb)
+            return String(localized: "\(String(format: "%.1f", gb)) GB (Custom)")
         }
     }
 
@@ -443,8 +443,8 @@ public final class MacIPhoneSyncController: ObservableObject {
             self.isServerRunning = true
             self.statusError = nil
         } catch {
-            self.statusError = error.localizedDescription
-            recordActivity(title: String(localized: "Wi-Fi Sync server failed to start"), detail: error.localizedDescription, isError: true)
+            self.statusError = error.plainText
+            recordActivity(title: String(localized: "Wi-Fi Sync server failed to start"), detail: error.plainText, isError: true)
         }
     }
 
@@ -501,8 +501,8 @@ public final class MacIPhoneSyncController: ObservableObject {
                 isError: false
             )
         } catch {
-            statusError = error.localizedDescription
-            recordActivity(title: String(localized: "Could not start pairing"), detail: error.localizedDescription, isError: true)
+            statusError = error.plainText
+            recordActivity(title: String(localized: "Could not start pairing"), detail: error.plainText, isError: true)
         }
     }
 
@@ -558,7 +558,7 @@ public final class MacIPhoneSyncController: ObservableObject {
                 selectedPeerID = peers.first?.peerID
             }
         } catch {
-            statusError = error.localizedDescription
+            statusError = error.plainText
         }
     }
 
@@ -572,7 +572,7 @@ public final class MacIPhoneSyncController: ObservableObject {
             scopeSummaryByPeerID[peer.peerID] = summary
             statusError = nil
         } catch {
-            statusError = error.localizedDescription
+            statusError = error.plainText
         }
     }
 
@@ -603,7 +603,7 @@ public final class MacIPhoneSyncController: ObservableObject {
             }
             statusError = nil
         } catch {
-            statusError = error.localizedDescription
+            statusError = error.plainText
         }
     }
 
@@ -631,8 +631,8 @@ public final class MacIPhoneSyncController: ObservableObject {
                 await refreshScopeSummary(for: peer)
             }
         } catch {
-            statusError = error.localizedDescription
-            recordActivity(title: String(localized: "Sync preparation failed"), detail: error.localizedDescription, isError: true)
+            statusError = error.plainText
+            recordActivity(title: String(localized: "Sync preparation failed"), detail: error.plainText, isError: true)
         }
     }
 
@@ -652,8 +652,8 @@ public final class MacIPhoneSyncController: ObservableObject {
             )
             appState?.showToast(String(localized: "Device Unpaired"), detail: peerName)
         } catch {
-            statusError = error.localizedDescription
-            recordActivity(title: String(localized: "Unpair failed"), detail: error.localizedDescription, isError: true)
+            statusError = error.plainText
+            recordActivity(title: String(localized: "Unpair failed"), detail: error.plainText, isError: true)
         }
     }
 
@@ -668,7 +668,7 @@ public final class MacIPhoneSyncController: ObservableObject {
                 isError: false
             )
         } catch {
-            statusError = error.localizedDescription
+            statusError = error.plainText
         }
     }
 

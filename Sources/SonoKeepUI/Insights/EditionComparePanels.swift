@@ -1029,7 +1029,7 @@ public struct AmplitudeHistogramPanel: View {
                         .monospacedDigit()
                         .foregroundStyle(fingerprintB.clippedRunCount >= EditionDiff.clippedRunReportThreshold ? surface.editionB : surface.secondaryInk)
                     Spacer()
-                    Text(String(format: "Correlation: A %+.2f · B %+.2f", fingerprintA.stereoCorrelation, fingerprintB.stereoCorrelation))
+                    Text("Correlation: A \(String(format: "%+.2f", fingerprintA.stereoCorrelation)) · B \(String(format: "%+.2f", fingerprintB.stereoCorrelation))")
                         .font(.system(size: 10, design: .monospaced))
                         .monospacedDigit()
                         .foregroundStyle(surface.secondaryInk)
@@ -1161,7 +1161,7 @@ public struct AlignedSpectralComparePanel: View {
 
         EditionComparePanelCard(
             indexTag: "05",
-            title: String(localized: "Aligned K1 Spectral Strips"),
+            title: String(localized: "Aligned Waveforms"),
             surface: surface,
             trailing: {
                 Text("A \(WaveformSeekbarView.formatTimestamp(timeA))  ↔  B \(WaveformSeekbarView.formatTimestamp(timeB))")

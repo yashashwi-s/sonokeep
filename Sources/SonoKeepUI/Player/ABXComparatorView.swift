@@ -631,7 +631,7 @@ public struct ABXComparatorView: View {
                     try Data(report.utf8).write(to: url, options: .atomic)
                     appState.showToast(String(localized: "ABX Report Exported"), detail: url.lastPathComponent)
                 } catch {
-                    appState.showToast(String(localized: "Export Failed"), detail: error.localizedDescription, isError: true)
+                    appState.showToast(String(localized: "Export Failed"), detail: error.plainText, isError: true)
                 }
             }
         }

@@ -385,7 +385,7 @@ public struct OnboardingSheetView: View {
                 }.value
                 pendingAppleMusicResult = result
             } catch {
-                appleMusicError = String(localized: "Couldn't read Apple Music directly (\(error.localizedDescription)). You can import an exported Library.xml file instead.")
+                appleMusicError = String(localized: "Couldn't read Apple Music directly. \(error.plainText) You can import an exported Library.xml file instead.")
             }
             isCheckingAppleMusic = false
         }
@@ -414,7 +414,7 @@ public struct OnboardingSheetView: View {
                 }.value
                 pendingAppleMusicResult = result
             } catch {
-                appleMusicError = error.localizedDescription
+                appleMusicError = error.plainText
             }
             isCheckingAppleMusic = false
         }
@@ -459,7 +459,7 @@ public struct OnboardingSheetView: View {
             appState.showToast(String(localized: "Apple Music Imported"), detail: trackDetail)
             completeOnboarding()
         } catch {
-            appleMusicError = error.localizedDescription
+            appleMusicError = error.plainText
         }
     }
 

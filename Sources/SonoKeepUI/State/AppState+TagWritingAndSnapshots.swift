@@ -242,7 +242,7 @@ extension AppState {
                 data: candidate.imageData
             )
         } catch {
-            let err = String(localized: "Failed to save cover in SonoKeep cache: \(error.localizedDescription)")
+            let err = String(localized: "Failed to save cover in SonoKeep cache: \(error.plainText)")
             if !suppressToast {
                 showToast(String(localized: "Cover Update Failed"), detail: err, isError: true)
             }
@@ -362,9 +362,9 @@ extension AppState {
                 updatedTracks = updatedTracks.map { resolved.tracks[$0.id] ?? $0 }
             } catch {
                 if !suppressToast {
-                    showToast(String(localized: "Tag Write Failed"), detail: error.localizedDescription, isError: true)
+                    showToast(String(localized: "Tag Write Failed"), detail: error.plainText, isError: true)
                 }
-                return (false, "", error.localizedDescription, nil)
+                return (false, "", error.plainText, nil)
             }
             guard self.activeLibraryGeneration == startLibraryGen else {
                 return (false, "", String(localized: "Library changed while tag write was in progress."), nil)
@@ -469,7 +469,7 @@ extension AppState {
                 }
             } catch {
                 guard self.activeLibraryGeneration == startLibraryGen else {
-                    return (false, "", error.localizedDescription, nil)
+                    return (false, "", error.plainText, nil)
                 }
                 if let diskTx = writer.loadPersistedTransaction(id: txID) {
                     if diskTx.isRestored {
@@ -479,9 +479,9 @@ extension AppState {
                     }
                 }
                 if !suppressToast {
-                    showToast(String(localized: "Tag Write Failed"), detail: error.localizedDescription, isError: true)
+                    showToast(String(localized: "Tag Write Failed"), detail: error.plainText, isError: true)
                 }
-                return (false, "", error.localizedDescription, nil)
+                return (false, "", error.plainText, nil)
             }
             for updated in cueLibraryOnlyTracks {
                 if let prev = previousTracksByID[updated.id] {
@@ -639,9 +639,9 @@ extension AppState {
             return (true, detail, nil, transaction)
         } catch {
             if !suppressToast {
-                showToast(String(localized: "Save Failed"), detail: error.localizedDescription, isError: true)
+                showToast(String(localized: "Save Failed"), detail: error.plainText, isError: true)
             }
-            return (false, "", error.localizedDescription, nil)
+            return (false, "", error.plainText, nil)
         }
     }
 
@@ -1017,7 +1017,7 @@ extension AppState {
             showToast(String(localized: "Snapshot Restored"), detail: String(localized: "Reverted \"\(transaction.operationName)\" (\(restored.count) tracks)"))
             return true
         } catch {
-            showToast(String(localized: "Restore Failed"), detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Restore Failed"), detail: error.plainText, isError: true)
             return false
         }
     }

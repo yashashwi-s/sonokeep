@@ -625,9 +625,11 @@ public struct TransportBarView: View {
                     Button("End of Current Track") {
                         appState.playbackEngine.setSleepTimerEndOfTrack(fadeOutSeconds: sleepFadeSeconds)
                     }
+                    .disabled(isRadioLive)
                     Button("End of Current Album") {
                         appState.playbackEngine.setSleepTimerEndOfAlbum(fadeOutSeconds: sleepFadeSeconds)
                     }
+                    .disabled(isRadioLive)
                     if appState.sleepTimer.isActive {
                         Divider()
                         Button("Cancel Sleep Timer", role: .destructive) {
@@ -635,7 +637,7 @@ public struct TransportBarView: View {
                         }
                     }
                 }
-                .disabled(appState.currentTrack == nil && !appState.sleepTimer.isActive)
+                .disabled(appState.currentTrack == nil && !appState.sleepTimer.isActive && !isRadioLive)
             }
 
             Button {
@@ -1111,7 +1113,7 @@ public struct TransportBarView: View {
                 Button("Sleep Timer…") {
                     setActivePopover(.sleepTimer, inOverflow: true)
                 }
-                .disabled(appState.currentTrack == nil && !appState.sleepTimer.isActive)
+                .disabled(appState.currentTrack == nil && !appState.sleepTimer.isActive && !isRadioLive)
             } label: {
                 Image(systemName: hasActiveStatusChips ? "ellipsis.circle.fill" : "ellipsis.circle")
                     .font(.system(size: 13, weight: .medium))
@@ -1216,6 +1218,7 @@ public struct TransportBarView: View {
                     .frame(maxWidth: .infinity)
                 }
                 .controlSize(.small)
+                .disabled(isRadioLive)
 
                 Button {
                     appState.playbackEngine.setSleepTimerEndOfAlbum(fadeOutSeconds: sleepFadeSeconds)
@@ -1231,6 +1234,7 @@ public struct TransportBarView: View {
                     .frame(maxWidth: .infinity)
                 }
                 .controlSize(.small)
+                .disabled(isRadioLive)
             }
 
             Divider()

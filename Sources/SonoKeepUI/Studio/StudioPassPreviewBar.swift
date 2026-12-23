@@ -60,7 +60,7 @@ final class StudioPassManager: ObservableObject {
         do {
             product = try await Product.products(for: [id]).first { $0.id == id && $0.type == .nonConsumable }
             message = product == nil ? String(localized: "Price unavailable. Try again later.") : nil
-        } catch { message = error.localizedDescription }
+        } catch { message = error.plainText }
     }
 
     func transact(restore: Bool) async {
@@ -85,7 +85,7 @@ final class StudioPassManager: ObservableObject {
                 default: message = String(localized: "Could not verify this purchase. Try Restore Purchases.")
                 }
             }
-        } catch { message = error.localizedDescription }
+        } catch { message = error.plainText }
     }
 }
 

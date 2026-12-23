@@ -261,4 +261,38 @@ final class Wave7RadioAndRemoteTests: XCTestCase {
         XCTAssertFalse(healed[0].isFavorite, "The user's own favorite setting is kept")
         XCTAssertEqual(healed[1], addedByUser)
     }
+
+    @MainActor
+    func testSystemButtonsPauseAndBringBackTheStation() {
+        let player = InternetRadioPlayer()
+        XCTAssertFalse(player.answer(.play), "Without a station the press is meant for a song")
+
+        let station = InternetRadioStation(name: "Night Radio", streamURL: "https://radio.invalid/live.mp3", codecBadge: "STREAM")
+        player.play(station: station)
+        XCTAssertTrue(player.isOn)
+        XCTAssertNil(player.announcedSong, "The station's own name is no song")
+
+        XCTAssertTrue(player.answer(.pause))
+        XCTAssertFalse(player.isOn)
+        XCTAssertNil(player.activeStation)
+        XCTAssertEqual(player.systemStation?.id, station.id)
+
+        XCTAssertTrue(player.answer(.play))
+        XCTAssertTrue(player.isOn)
+        XCTAssertNil(player.pausedStation)
+        XCTAssertTrue(player.answer(.toggle))
+        XCTAssertFalse(player.isOn)
+        XCTAssertTrue(player.answer(.toggle))
+        XCTAssertTrue(player.isOn)
+
+        XCTAssertTrue(player.answer(.stop))
+        XCTAssertNil(player.systemStation)
+        XCTAssertFalse(player.answer(.toggle))
+    }
+
+    func testOnlyKnownBitratesAreShown() {
+        XCTAssertEqual(InternetRadioStation.curatedDefaults.first?.qualityLabel, "AAC · 320 kbps")
+        let added = InternetRadioParser.parseStationPlaylist("#EXTM3U\n#EXTINF:-1,Mine\nhttps://radio.invalid/live\nhttps://radio.invalid/live.flac\n")
+        XCTAssertEqual(added.map(\.qualityLabel), [nil, "FLAC"])
+    }
 }

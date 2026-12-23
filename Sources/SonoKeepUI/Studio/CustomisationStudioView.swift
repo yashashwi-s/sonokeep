@@ -121,7 +121,7 @@ struct CustomisationStudioView: View {
             let data = try theme ? StudioThemeDocument(name: name, appearance: state.studioAppearance).encodeValidated()
                 : StudioLayoutDocument(name: name, layout: layout).encodeValidated()
             try data.write(to: url, options: .atomic)
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = error.plainText }
     }
 
     private func importFile() {
@@ -141,7 +141,7 @@ struct CustomisationStudioView: View {
                 state.editStudio(draft, preview: true)
                 state.studioTab = .layout
             }
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = error.plainText }
     }
 
     @MainActor

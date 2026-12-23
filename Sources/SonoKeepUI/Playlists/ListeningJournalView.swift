@@ -165,7 +165,7 @@ public struct ListeningJournalView: View {
                                 }
                                 .contentShape(Rectangle())
                                 .accessibilityElement(children: .combine)
-                                .accessibilityLabel("\(entry.trackTitle) by \(entry.artistDisplay)\(entry.completed ? "" : ", skipped")")
+                                .accessibilityLabel("\(entry.trackTitle) by \(entry.artistDisplay)\(entry.completed ? "" : ", " + String(localized: "skipped"))")
                                 .onTapGesture(count: 2) {
                                     playTask?.cancel()
                                     let trackID = entry.trackID
@@ -262,7 +262,7 @@ public struct ListeningJournalView: View {
                 try Data(csv.utf8).write(to: url, options: .atomic)
                 appState.showToast(String(localized: "Listening Journal Exported"), detail: String(localized: "\(all.count) entries saved to \(url.lastPathComponent)"))
             } catch {
-                appState.showToast(String(localized: "Export Failed"), detail: error.localizedDescription, isError: true)
+                appState.showToast(String(localized: "Export Failed"), detail: error.plainText, isError: true)
             }
         }
     }
@@ -280,7 +280,7 @@ public struct ListeningJournalView: View {
                 try data.write(to: url, options: .atomic)
                 appState.showToast(String(localized: "Listening Journal Exported"), detail: String(localized: "\(all.count) entries saved to \(url.lastPathComponent)"))
             } catch {
-                appState.showToast(String(localized: "Export Failed"), detail: error.localizedDescription, isError: true)
+                appState.showToast(String(localized: "Export Failed"), detail: error.plainText, isError: true)
             }
         }
     }

@@ -298,7 +298,7 @@ public struct SonoKeepHelpView: View {
     private func topicBody(_ topic: HelpTopic) -> some View {
         switch topic {
         case .gettingStarted:
-            helpSection(String(localized: "1. Add your music folders"), body: String(localized: "Click the + button at the bottom of the sidebar or choose File ▸ Add Music Folder… (⇧⌘O). SonoKeep indexes metadata into a local SQLite WAL library and never moves or modifies your files by default."))
+            helpSection(String(localized: "1. Add your music folders"), body: String(localized: "Click the + button at the bottom of the sidebar or choose File ▸ Add Music Folder… (⇧⌘O). SonoKeep reads the tags into its own library and never moves or changes your files by default."))
             helpSection(String(localized: "2. Browse fast"), body: String(localized: "Use the multi-pane Column Browser (⇧⌘B) to filter by Genre, Album Artist, and Album simultaneously, switch to Album Grid in the toolbar, or jump anywhere with Command Palette (⌘K)."))
             helpSection(String(localized: "3. Play and inspect"), body: String(localized: "Press Return or double-click any track to start playback. Press Space to play or pause, and press ⌘I to open the Tags, Artwork, Lyrics, and Details Inspector."))
 
@@ -379,7 +379,7 @@ public struct SonoKeepHelpView: View {
             }
 
         case .tagWritePolicy:
-            helpSection(String(localized: "Library Only (Default)"), body: String(localized: "By default, SonoKeep never writes to your audio files. Tag edits, ratings, loved status, and artwork previews are stored exclusively in SonoKeep's local SQLite catalog."))
+            helpSection(String(localized: "Library Only (Default)"), body: String(localized: "By default, SonoKeep never writes to your audio files. Tag edits, ratings, loved status, and artwork previews are kept only in SonoKeep’s own library on this Mac."))
             helpSection(String(localized: "Safe Tag Writing (Opt-In)"), body: String(localized: "Enable Safe Tag Writing in Settings ▸ General when you want tag changes written back to FLAC, MP3, MP4/M4A, Ogg, Opus, WavPack, APE, WAV, AIFF, or DSF files. Every write is atomic and captures a compact rollback snapshot before touching the file."))
             helpSection(String(localized: "Undo & Snapshots"), body: String(localized: "Press ⌘Z to undo recent tag edits, ratings, or playlist changes. Review and restore older tag transactions at any time in Tag Workbench ▸ Snapshots."))
 

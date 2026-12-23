@@ -1251,6 +1251,13 @@ public struct Track: Codable, Sendable, Hashable, Identifiable {
         return isCompilation ? "Various Artists" : AlbumGrouper.withoutGuests(artistDisplay)
     }
 
+    /// Who a play counts for in listening statistics: the album's artist, or the song's own artist on a compilation.
+    public var creditedArtistDisplay: String {
+        let filedUnder = albumArtistDisplay
+        let own = AlbumGrouper.withoutGuests(artistDisplay)
+        return !own.isEmpty && AlbumGrouper.isVariousArtists(filedUnder) ? own : filedUnder
+    }
+
     public var genreDisplay: String {
         genres.joined(separator: "; ")
     }

@@ -197,7 +197,7 @@ public struct FolderTreeView: View {
                                 }
                             }
                             .accessibilityElement(children: .combine)
-                            .accessibilityLabel("\(node.name), \(countText(node.trackCount, "track"))\(node.isOffline ? ", offline" : "")")
+                            .accessibilityLabel("\(node.name), \(countText(node.trackCount, "track"))\(node.isOffline ? ", " + String(localized: "Offline") : "")")
                         }
                     }
                     .listStyle(.inset)

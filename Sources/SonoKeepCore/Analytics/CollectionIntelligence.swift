@@ -667,7 +667,7 @@ public enum InsightsTimePeriod: Hashable, Sendable, Identifiable {
         }
     }
 
-    public func label(now: Date = Date(), calendar: Calendar = .current) -> String {
+    public func label(now: Date = Date(), calendar: Calendar = .gregorianHere) -> String {
         let currentYear = calendar.component(.year, from: now)
         switch self {
         case .last30Days: return String(localized: "Last 30 Days")
@@ -725,7 +725,7 @@ public enum CollectionInsightsAggregator {
         playEvents: [PlayHistoryEntry],
         libraryTracks: [Track],
         now: Date = Date(),
-        calendar: Calendar = .current,
+        calendar: Calendar = .gregorianHere,
         topLimit: Int = 10
     ) -> CollectionInsightsReport {
         let currentYear = calendar.component(.year, from: now)
@@ -784,11 +784,13 @@ public enum CollectionInsightsAggregator {
                 let raw = track?.albumArtistDisplay.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 if !raw.isEmpty { return raw }
                 let evArtist = ev.artistDisplay.trimmingCharacters(in: .whitespacesAndNewlines)
-                return evArtist.isEmpty ? "Unknown Artist" : evArtist
+                return evArtist.isEmpty ? String(localized: "Unknown Artist") : evArtist
             }()
-            let artistKey = AlbumGrouper.normalizeGroupingToken(artistName)
+            // A compilation is an album by "Various Artists", but its plays belong to the artists on it.
+            let creditedArtist = track.map(\.creditedArtistDisplay).flatMap { $0.isEmpty ? nil : $0 } ?? artistName
+            let artistKey = AlbumGrouper.normalizeGroupingToken(creditedArtist)
             uniqueArtists.insert(artistKey)
-            var aStat = artistStats[artistKey] ?? (artistName, 0, 0, track?.artworkHash)
+            var aStat = artistStats[artistKey] ?? (creditedArtist, 0, 0, track?.artworkHash)
             aStat.plays += 1
             aStat.seconds += listened
             if aStat.artworkHash == nil { aStat.artworkHash = track?.artworkHash }
@@ -797,7 +799,7 @@ public enum CollectionInsightsAggregator {
             let rawAlbum = (track?.album ?? ev.album).trimmingCharacters(in: .whitespacesAndNewlines)
             if !rawAlbum.isEmpty {
                 let cleanAlbum = AlbumGrouper.stripDiscSuffix(from: rawAlbum).baseTitle
-                let albumKey = "\(artistKey)|\(AlbumGrouper.normalizeGroupingToken(cleanAlbum))"
+                let albumKey = AlbumGrouper.normalizeGroupingToken(artistName) + "|" + AlbumGrouper.normalizeGroupingToken(cleanAlbum)
                 uniqueAlbums.insert(albumKey)
                 var alStat = albumStats[albumKey] ?? (cleanAlbum, artistName, 0, 0, track?.artworkHash, Set<UUID>())
                 alStat.plays += 1
@@ -807,8 +809,8 @@ public enum CollectionInsightsAggregator {
                 albumStats[albumKey] = alStat
             }
 
-            let title = track?.displayTitle ?? (ev.trackTitle.isEmpty ? "Unknown Track" : ev.trackTitle)
-            var tStat = trackStats[ev.trackID] ?? (title, artistName, rawAlbum, 0, 0, track?.artworkHash)
+            let title = track?.displayTitle ?? (ev.trackTitle.isEmpty ? String(localized: "Unknown Track") : ev.trackTitle)
+            var tStat = trackStats[ev.trackID] ?? (title, creditedArtist, rawAlbum, 0, 0, track?.artworkHash)
             tStat.plays += 1
             tStat.seconds += listened
             if tStat.artworkHash == nil { tStat.artworkHash = track?.artworkHash }

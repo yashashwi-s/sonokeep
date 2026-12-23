@@ -362,7 +362,7 @@ public struct LyricsSyncStudioSheet: View {
             statusMessage = String(localized: "Saved \(dest.lastPathComponent)")
             appState.showToast(String(localized: "Saved Synced Lyrics"), detail: dest.lastPathComponent)
         } catch {
-            statusMessage = String(localized: "Save failed: \(error.localizedDescription)")
+            statusMessage = String(localized: "Save failed: \(error.plainText)")
         }
     }
 }
