@@ -1549,6 +1549,10 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     private nonisolated let liveRGBox = LiveReplayGainSettingsBox()
     private var pollTimer: Timer?
     private var pendingEnginePauseTask: Task<Void, Never>?
+    /// The song is stopped, and its last milliseconds may still be on their way to the speaker.
+    private var isFadingOutAfterStop = false
+    /// Skipping, jumping and stopping fade over this time instead of cutting the wave.
+    private static let cutFadeSeconds = 0.010
     private var isBackgroundPlaybackMode: Bool = false
     private var isSeeking: Bool = false
     /// Pause, a call or unplugged headphones while a song is still opening. It then opens paused.
@@ -1862,6 +1866,11 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         // 3. Cancel previous decode loop and bump generation
         pendingEnginePauseTask?.cancel()
         pendingEnginePauseTask = nil
+        if isFadingOutAfterStop {
+            // The buffer is emptied for the new song on the understanding that nobody reads it after a stop.
+            isFadingOutAfterStop = false
+            audioEngine?.pause()
+        }
         currentGeneration &+= 1
         let gen = currentGeneration
         decodeCancelGeneration.store(gen, ordering: .releasing)
@@ -2194,12 +2203,17 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         } else {
             stopPollTimer()
         }
-        // Let the click-free configurable pause mute ramp complete, then pause AVAudioEngine so the RT audio
-        // thread stops waking 100x/sec while paused and locked.
-        let pauseDelayMs = max(35.0, pauseFadeMilliseconds + 25.0)
+        pauseEngineAfterFade(milliseconds: pauseFadeMilliseconds)
+    }
+
+    /// Lets a fade reach the speaker, then pauses AVAudioEngine so the audio thread stops waking 100x/sec while paused.
+    /// With a locked screen iOS asks for about 85 ms at a time and plays them after the ones before.
+    private func pauseEngineAfterFade(milliseconds: Double) {
+        pendingEnginePauseTask?.cancel()
         pendingEnginePauseTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(clamped: (pauseDelayMs * 1_000_000.0).rounded()))
+            try? await Task.sleep(nanoseconds: UInt64(clamped: ((milliseconds + 190.0) * 1_000_000.0).rounded()))
             guard !Task.isCancelled, let self, self.status != .playing else { return }
+            self.isFadingOutAfterStop = false
             if self.privatePCMSource.isActive {
                 self.isPrivateOnlyEngineRunning = true
                 self.startPollTimer()
@@ -2210,10 +2224,10 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     }
 
     public func resume() {
-        pendingEnginePauseTask?.cancel()
-        pendingEnginePauseTask = nil
         pauseRequestedWhileOpening = false
         guard let ctx = renderContext, currentTrack != nil else { return }
+        pendingEnginePauseTask?.cancel()
+        pendingEnginePauseTask = nil
         if isSeeking {
             // Honor latest playback intent without unmuting pre-seek ring frames; seek completion will arm output.
             status = .playing
@@ -2254,8 +2268,10 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         renderContext?.isPlayingFlag.store(false, ordering: .releasing)
         renderContext?.cancelSleepFade()
         _ = renderContext?.ringBuffer.requestFlush()
-
-        audioEngine?.pause()
+        if audioEngine?.isRunning == true {
+            isFadingOutAfterStop = true
+            pauseEngineAfterFade(milliseconds: Self.cutFadeSeconds * 1000.0)
+        }
 
         let oldStream = activeStreamBox.swap(nil)
         if let oldStream {
@@ -3310,7 +3326,10 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             forSampleRate: clampedRate,
             targetSeconds: 2.5
         )
-        let ring = MobileGaplessRingBuffer(capacityPowerOfTwo: capacity)
+        let ring = MobileGaplessRingBuffer(
+            capacityPowerOfTwo: capacity,
+            fadeFrames: Int(clampedRate * Self.cutFadeSeconds)
+        )
         let ctx = MobileAudioRenderContext(
             ringBuffer: ring,
             equalizerDSP: equalizerDSP,

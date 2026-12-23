@@ -170,6 +170,15 @@ public final class MobileGaplessRingBuffer: @unchecked Sendable {
     private let flushRequested = CompatAtomicBool(false)
     private let flushTargetWriteFrame = CompatAtomicUInt64(0)
 
+    /// What a flush cuts off is not thrown away at once: a wave that ends in the middle clicks. Its next few milliseconds
+    /// fade out while what follows, a new song or another place in this one, fades in. Used by the consumer only.
+    private let fadeFrames: Int
+    private let fadeOut: UnsafeMutablePointer<Float>
+    private let tailLeft: UnsafeMutablePointer<Float>
+    private let tailRight: UnsafeMutablePointer<Float>
+    private var tailPosition: Int
+    private var fadeInPosition: Int
+
     /// Returns a bounded power-of-two capacity holding ~2-4 seconds of stereo Float32 PCM
     /// while capping RAM strictly <= 4 MB (<= 1 MB at 44.1/48 kHz, <= 2 MB at 96 kHz).
     public static func recommendedCapacityFrames(
@@ -200,7 +209,8 @@ public final class MobileGaplessRingBuffer: @unchecked Sendable {
         return Int(signedDiff)
     }
 
-    public init(capacityPowerOfTwo: Int = 131_072) {
+    /// - Parameter fadeFrames: length of the fades around a flush. 0 cuts.
+    public init(capacityPowerOfTwo: Int = 131_072, fadeFrames: Int = 0) {
         var cap = 1024
         while cap < capacityPowerOfTwo { cap <<= 1 }
         self.capacityFrames = cap
@@ -209,11 +219,26 @@ public final class MobileGaplessRingBuffer: @unchecked Sendable {
         self.rightStorage = UnsafeMutablePointer<Float>.allocate(capacity: cap)
         self.leftStorage.initialize(repeating: 0, count: cap)
         self.rightStorage.initialize(repeating: 0, count: cap)
+
+        let fade = max(0, min(fadeFrames, cap))
+        self.fadeFrames = fade
+        self.fadeOut = UnsafeMutablePointer<Float>.allocate(capacity: max(1, fade))
+        self.tailLeft = UnsafeMutablePointer<Float>.allocate(capacity: max(1, fade))
+        self.tailRight = UnsafeMutablePointer<Float>.allocate(capacity: max(1, fade))
+        self.fadeOut.initialize(repeating: 0, count: max(1, fade))
+        self.tailLeft.initialize(repeating: 0, count: max(1, fade))
+        self.tailRight.initialize(repeating: 0, count: max(1, fade))
+        for i in 0..<fade { fadeOut[i] = Float(0.5 + 0.5 * cos(Double.pi * Double(i) / Double(fade))) }
+        self.tailPosition = fade
+        self.fadeInPosition = fade
     }
 
     deinit {
         leftStorage.deallocate()
         rightStorage.deallocate()
+        fadeOut.deallocate()
+        tailLeft.deallocate()
+        tailRight.deallocate()
     }
 
     public var currentWriteFrame: UInt64 {
@@ -252,6 +277,8 @@ public final class MobileGaplessRingBuffer: @unchecked Sendable {
         flushTargetWriteFrame.store(0, ordering: .releasing)
         writeIndex.store(0, ordering: .releasing)
         readIndex.store(0, ordering: .releasing)
+        tailPosition = fadeFrames
+        fadeInPosition = fadeFrames
     }
 
     /// Requests a lock-free consumer-owned flush up to the current `writeIndex`.
@@ -307,6 +334,7 @@ public final class MobileGaplessRingBuffer: @unchecked Sendable {
         return count
     }
 
+    /// Frames from the buffer, or from the end of what a flush cut off when there are none yet.
     @discardableResult
     public func read(
         left: UnsafeMutablePointer<Float>,
@@ -318,6 +346,8 @@ public final class MobileGaplessRingBuffer: @unchecked Sendable {
         if flushRequested.exchange(false, ordering: .acquiringAndReleasing) {
             let target = flushTargetWriteFrame.load(ordering: .acquiring)
             if Int64(bitPattern: target &- r) > 0 {
+                // Before `readIndex` moves, because the producer may write over these frames right after.
+                keepTail(from: r, count: min(fadeFrames, Self.clampedUsedFrames(write: target, read: r, capacity: capacityFrames)))
                 r = target
                 readIndex.store(r, ordering: .releasing)
             }
@@ -325,7 +355,7 @@ public final class MobileGaplessRingBuffer: @unchecked Sendable {
         let w = writeIndex.load(ordering: .acquiring)
         let avail = Self.clampedUsedFrames(write: w, read: r, capacity: capacityFrames)
         let count = min(frameCount, avail)
-        guard count > 0 else { return 0 }
+        guard count > 0 else { return mixTail(left: left, right: right, frameCount: frameCount, filled: 0) }
 
         let startPos = Int(r & mask)
         let firstPart = min(count, capacityFrames - startPos)
@@ -340,6 +370,53 @@ public final class MobileGaplessRingBuffer: @unchecked Sendable {
         }
 
         readIndex.store(r &+ UInt64(count), ordering: .releasing)
-        return count
+        if fadeInPosition < fadeFrames {
+            let fading = min(count, fadeFrames - fadeInPosition)
+            for i in 0..<fading {
+                let gain = 1 - fadeOut[fadeInPosition + i]
+                left[i] *= gain
+                right[i] *= gain
+            }
+            fadeInPosition += fading
+        }
+        return mixTail(left: left, right: right, frameCount: frameCount, filled: count)
+    }
+
+    /// Faded copy of the frames a flush is about to skip. If an earlier tail is still sounding, its rest goes on in this one.
+    private func keepTail(from r: UInt64, count: Int) {
+        guard fadeFrames > 0 else { return }
+        let fadedIn = fadeInPosition
+        for i in 0..<fadeFrames {
+            let rest = tailPosition + i
+            var l = rest < fadeFrames ? tailLeft[rest] : 0
+            var rr = rest < fadeFrames ? tailRight[rest] : 0
+            if i < count {
+                let position = Int((r &+ UInt64(i)) & mask)
+                let gain = fadeOut[i] * (fadedIn + i < fadeFrames ? 1 - fadeOut[fadedIn + i] : 1)
+                l += leftStorage[position] * gain
+                rr += rightStorage[position] * gain
+            }
+            tailLeft[i] = l
+            tailRight[i] = rr
+        }
+        tailPosition = 0
+        fadeInPosition = 0
+    }
+
+    /// - Returns: how many frames hold sound now.
+    private func mixTail(
+        left: UnsafeMutablePointer<Float>,
+        right: UnsafeMutablePointer<Float>,
+        frameCount: Int,
+        filled: Int
+    ) -> Int {
+        guard tailPosition < fadeFrames else { return filled }
+        let count = min(frameCount, fadeFrames - tailPosition)
+        for i in 0..<count {
+            left[i] = (i < filled ? left[i] : 0) + tailLeft[tailPosition + i]
+            right[i] = (i < filled ? right[i] : 0) + tailRight[tailPosition + i]
+        }
+        tailPosition += count
+        return max(filled, count)
     }
 }
