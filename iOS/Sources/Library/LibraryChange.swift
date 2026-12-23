@@ -69,7 +69,7 @@ struct SongRemoval {
     init(_ tracks: [Track], album: String? = nil) {
         ids = tracks.map(\.id)
         let name = album ?? (tracks.count == 1 ? tracks.first?.displayTitle : nil)
-        title = name.map { "Remove \"\($0)\" from This Device?" } ?? String(localized: "Remove Songs from This Device?")
+        title = name.map { String(localized: "Remove “\($0)” from This Device?") } ?? String(localized: "Remove Songs from This Device?")
     }
 }
 

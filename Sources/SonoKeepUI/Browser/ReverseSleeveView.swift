@@ -352,7 +352,7 @@ struct ReverseSleeveView: View {
     private func colophon(_ info: AlbumLinerColophon) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             if let spec = info.unifiedSpec { Text(spec.displayName) }
-            Text("\(info.trackCount) tracks · \(SonoKeepFormatters.longDuration(info.totalDurationSeconds))")
+            Text("\(countText(info.trackCount, "track")) · \(SonoKeepFormatters.longDuration(info.totalDurationSeconds))" as String)
             if let dr = info.averageDR14 {
                 Text(verbatim: String(format: "DR14 %.1f  ·  %d/%d", dr, info.analyzedDRCount, info.trackCount))
             }

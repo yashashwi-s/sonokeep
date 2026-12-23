@@ -1330,14 +1330,14 @@ private struct SourcesSettingsPane: View {
         let trimmed = rawPattern.trimmingCharacters(in: .whitespacesAndNewlines)
         let effective = trimmed.isEmpty ? "%albumartist%/%year% - %album%/%disc%-%track:02d% %title%" : trimmed
         let replaced = effective
-            .replacingOccurrences(of: "%albumartist%", with: "Miles Davis")
-            .replacingOccurrences(of: "%artist%", with: "Miles Davis")
-            .replacingOccurrences(of: "%year%", with: "1959")
-            .replacingOccurrences(of: "%album%", with: "Kind of Blue")
+            .replacingOccurrences(of: "%albumartist%", with: "Clara Vane")
+            .replacingOccurrences(of: "%artist%", with: "Clara Vane")
+            .replacingOccurrences(of: "%year%", with: "2024")
+            .replacingOccurrences(of: "%album%", with: "Quiet Harbor")
             .replacingOccurrences(of: "%disc%", with: "1")
             .replacingOccurrences(of: "%track:02d%", with: "01")
             .replacingOccurrences(of: "%track%", with: "1")
-            .replacingOccurrences(of: "%title%", with: "So What")
+            .replacingOccurrences(of: "%title%", with: "Morning Light")
         return "\(replaced).flac"
     }
 

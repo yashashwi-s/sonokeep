@@ -846,7 +846,7 @@ extension AppState {
         guard let source = savedLayouts.first(where: { $0.id == id }) else { return nil }
         var copy = source
         copy.id = UUID()
-        copy.name = "\(source.name) Copy"
+        copy.name = String(localized: "\(source.name) Copy")
         copy.builtInKind = nil
         copy.sortOrder = 100
         if copy.presentationMode == .nowPlaying {

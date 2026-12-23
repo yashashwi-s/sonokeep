@@ -137,7 +137,7 @@ public struct ColumnConfigSheet: View {
                 .onMove { source, destination in
                     var updated = mergedColumns
                     updated.move(fromOffsets: source, toOffset: destination)
-                    appState.updateActiveLayoutColumns(updated, actionName: "Reorder Columns")
+                    appState.updateActiveLayoutColumns(updated, actionName: String(localized: "Reorder Columns"))
                 }
             }
             .listStyle(.inset)
@@ -171,7 +171,7 @@ public struct ColumnConfigSheet: View {
                 guard let idx = cols.firstIndex(where: { $0.id == column.id }) else { return }
                 if !newValue && cols.filter(\.isVisible).count <= 1 { return }
                 cols[idx].isVisible = newValue
-                appState.updateActiveLayoutColumns(cols, actionName: newValue ? "Show Column" : "Hide Column")
+                appState.updateActiveLayoutColumns(cols, actionName: newValue ? String(localized: "Show Column") : String(localized: "Hide Column"))
             }
         )
     }
@@ -185,7 +185,7 @@ public struct ColumnConfigSheet: View {
                 var cols = mergedColumns
                 guard let idx = cols.firstIndex(where: { $0.id == column.id }) else { return }
                 cols[idx].width = max(34, min(650, rawWidth.rounded()))
-                appState.updateActiveLayoutColumns(cols, actionName: "Resize Column")
+                appState.updateActiveLayoutColumns(cols, actionName: String(localized: "Resize Column"))
             }
         )
     }
@@ -196,6 +196,6 @@ public struct ColumnConfigSheet: View {
         guard cols.indices.contains(index), cols.indices.contains(target) else { return }
         let item = cols.remove(at: index)
         cols.insert(item, at: target)
-        appState.updateActiveLayoutColumns(cols, actionName: "Reorder Columns")
+        appState.updateActiveLayoutColumns(cols, actionName: String(localized: "Reorder Columns"))
     }
 }

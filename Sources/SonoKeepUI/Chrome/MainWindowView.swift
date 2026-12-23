@@ -1720,7 +1720,7 @@ private struct NowPlayingAudioDetailsPopover: View {
                 )
                 detailRow(
                     label: String(localized: "Bit Depth"),
-                    value: track.storedBitDepth.map { "\($0)-bit" } ?? "None (lossy)"
+                    value: track.storedBitDepth.map { "\($0)-bit" } ?? String(localized: "None (lossy)")
                 )
                 if track.bitrateKbps > 0 {
                     detailRow(label: String(localized: "Bitrate"), value: String(localized: "\(track.bitrateKbps) kbps"))

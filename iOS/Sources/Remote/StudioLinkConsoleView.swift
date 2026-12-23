@@ -288,7 +288,7 @@ public final class StudioLinkSessionController: ObservableObject {
 
             let sourceName = remote.originDeviceName.isEmpty ? "Mac" : remote.originDeviceName
             if resolved.activeTrackMatched {
-                handoffStatus = String(localized: "Handed off \(resolved.tracks.count) tracks from \(sourceName).")
+                handoffStatus = String(localized: "Handed off \(countText(resolved.tracks.count, "track")) from \(sourceName).")
             } else {
                 handoffStatus = String(localized: "Active track from \(sourceName) isn't synced here; loaded \(resolved.tracks.count) available tracks.")
             }
@@ -341,7 +341,7 @@ public final class StudioLinkSessionController: ObservableObject {
             if initialWasPlaying && playback.isPlaying && playback.currentTrack?.id == initialTrackID {
                 playback.pausePlayback()
             }
-            handoffStatus = String(localized: "Sent \(payload.queueTrackIDs.count) tracks to Mac.")
+            handoffStatus = String(localized: "Sent \(countText(payload.queueTrackIDs.count, "track")) to Mac.")
         } catch {
             guard connectionGeneration == gen else { return }
             lastError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not send queue to Mac."), nearbyDevice: true)

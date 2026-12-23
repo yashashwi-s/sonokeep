@@ -1033,7 +1033,7 @@ extension AppState {
                 await startPlaybackOfCurrentQueueTrack()
             }
         }
-        showToast(String(localized: "Auto-DJ Active"), detail: String(localized: "Appended \(result.tracks.count) tracks"))
+        showToast(String(localized: "Auto-DJ Active"), detail: String(localized: "Appended \(countText(result.tracks.count, "track"))"))
     }
 
     /// Turns Continuous Auto-DJ off and invalidates any pending activation or refill work, leaving already queued tracks intact (B4).

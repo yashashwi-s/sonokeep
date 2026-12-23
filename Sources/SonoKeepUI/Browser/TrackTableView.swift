@@ -4200,7 +4200,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 }
             }
             lastColumns = syncedLast
-            appState.updateActiveLayoutColumns(reordered, actionName: "Reorder Columns")
+            appState.updateActiveLayoutColumns(reordered, actionName: String(localized: "Reorder Columns"))
         }
 
         func tableViewColumnDidResize(_ notification: Notification) {
@@ -4256,7 +4256,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 }
             }
             lastColumns = syncedLast
-            appState.updateActiveLayoutColumns(resized, actionName: "Resize Column")
+            appState.updateActiveLayoutColumns(resized, actionName: String(localized: "Resize Column"))
         }
 
         // MARK: - Double Click & Quick Look
@@ -4848,7 +4848,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 inserted.isVisible = true
                 cols.append(inserted)
             }
-            appState.updateActiveLayoutColumns(cols, actionName: "Toggle Column")
+            appState.updateActiveLayoutColumns(cols, actionName: String(localized: "Toggle Column"))
         }
 
         // MARK: - Unified Row Context Menu (Normal + 10,000+ Virtualized)

@@ -187,7 +187,7 @@ public struct SignalPathPopoverView: View {
     private func flagsSummaryRow(path: SignalPathInfo) -> some View {
         let modeText = path.isExclusiveMode ? String(localized: "Exclusive") : String(localized: "Shared")
         let streamText = path.isDoPActive ? "DoP" : "PCM"
-        let rateText = path.isResampling ? String(localized: "Resampled") : "1:1 Native"
+        let rateText = path.isResampling ? String(localized: "Resampled") : String(localized: "1:1 Native")
 
         return HStack(spacing: 6) {
             Text("\(modeText) · \(streamText) · \(rateText)")

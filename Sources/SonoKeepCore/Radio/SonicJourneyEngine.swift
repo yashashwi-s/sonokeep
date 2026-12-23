@@ -302,11 +302,11 @@ public enum SonicJourneyEngine {
         if complete.isEmpty {
             reason = String(localized: "Daily listening pick from your collection")
         } else if isUnheard(chosenTracks) {
-            reason = String(localized: "Unheard complete album (\(chosenTracks.count) tracks) waiting in your archive")
+            reason = String(localized: "Unheard complete album (\(countText(chosenTracks.count, "track"))) waiting in your archive")
         } else if rep.isLossless {
-            reason = String(localized: "Rediscover this lossless record (\(chosenTracks.count) tracks · \(rep.format.displayName))")
+            reason = String(localized: "Rediscover this lossless record (\(countText(chosenTracks.count, "track")) · \(rep.format.displayName))")
         } else {
-            reason = String(localized: "Daily listening pick from your collection (\(chosenTracks.count) tracks)")
+            reason = String(localized: "Daily listening pick from your collection (\(countText(chosenTracks.count, "track")))")
         }
 
         return AlbumOfTheDaySpotlight(

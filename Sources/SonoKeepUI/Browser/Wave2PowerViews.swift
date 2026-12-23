@@ -1069,7 +1069,7 @@ public struct PlaybackSpeedPopoverView: View {
     public var body: some View {
         let bypassReason = appState.playbackSpeedBypassExplanation
         let badgeLabel = bypassReason != nil
-            ? "1× (Bypassed)"
+            ? "1× · " + String(localized: "Bypassed")
             : (isDraggingSpeed ? formatSpeedBadge(draftSpeed) : appState.formattedPlaybackSpeedBadge)
         VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -1146,7 +1146,7 @@ public struct PlaybackSpeedPopoverView: View {
                 .tint(palette.accent)
                 .disabled(bypassReason != nil)
                 .accessibilityLabel("Playback speed")
-                .accessibilityValue(bypassReason != nil ? "1× bypassed" : badgeLabel)
+                .accessibilityValue(badgeLabel)
 
                 GeometryReader { geo in
                     let width = max(1, geo.size.width)

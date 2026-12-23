@@ -194,7 +194,7 @@ public enum OrganizationRuleEngine {
 
             if !sanitizedCharsForTrack.isEmpty {
                 let joined = sanitizedCharsForTrack.joined(separator: " ")
-                let warning = "\(track.displayTitle): characters (\(joined)) will be sanitized to '_'"
+                let warning = String(localized: "\(track.displayTitle): \(joined) will be replaced with _")
                 if seenSanitizeWarnings.insert(warning).inserted {
                     sanitizationWarnings.append(warning)
                 }
@@ -250,45 +250,45 @@ public enum OrganizationRuleEngine {
     public static func samplePreviewTracks() -> [Track] {
         [
             Track(
-                filePath: "/Downloads/01_everything.flac",
+                filePath: "/Downloads/01_morning_light.flac",
                 format: .flac,
                 sampleRate: 96_000,
                 bitDepth: 24,
                 isLossless: true,
-                title: String(localized: "Everything In Its Right Place"),
-                artists: ["Radiohead"],
-                album: "Kid A",
-                albumArtists: ["Radiohead"],
+                title: "Morning Light",
+                artists: ["Clara Vane"],
+                album: "Quiet Harbor",
+                albumArtists: ["Clara Vane"],
                 genres: ["Alternative"],
                 trackNumber: 1,
                 discNumber: nil,
                 year: 2000
             ),
             Track(
-                filePath: "/Downloads/02_kid_a.flac",
+                filePath: "/Downloads/02_glass_water.flac",
                 format: .flac,
                 sampleRate: 96_000,
                 bitDepth: 24,
                 isLossless: true,
-                title: "Kid A",
-                artists: ["Radiohead"],
-                album: "Kid A",
-                albumArtists: ["Radiohead"],
+                title: "Glass Water",
+                artists: ["Clara Vane"],
+                album: "Quiet Harbor",
+                albumArtists: ["Clara Vane"],
                 genres: ["Alternative"],
                 trackNumber: 2,
                 discNumber: nil,
                 year: 2000
             ),
             Track(
-                filePath: "/Downloads/03_national_anthem.flac",
+                filePath: "/Downloads/03_driftwood_pulse.flac",
                 format: .flac,
                 sampleRate: 96_000,
                 bitDepth: 24,
                 isLossless: true,
-                title: "The National Anthem",
-                artists: ["Radiohead"],
-                album: "Kid A",
-                albumArtists: ["Radiohead"],
+                title: "Driftwood Pulse",
+                artists: ["Clara Vane"],
+                album: "Quiet Harbor",
+                albumArtists: ["Clara Vane"],
                 genres: ["Alternative"],
                 trackNumber: 3,
                 discNumber: nil,

@@ -25,7 +25,7 @@ final class UIV2InboxIntegrityTests: XCTestCase {
         XCTAssertTrue(eval.longPathWarnings.isEmpty)
         XCTAssertEqual(
             eval.items[0].relativeDestinationPath,
-            "Radiohead/2000 - Kid A/01 Everything In Its Right Place.flac"
+            "Clara Vane/2000 - Quiet Harbor/01 Morning Light.flac"
         )
     }
 

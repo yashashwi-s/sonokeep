@@ -5,6 +5,53 @@ final class QueueAndAutoDJTests: XCTestCase {
 
     // MARK: - PlayQueueManager Tests
 
+    /// The playing song can be taken out of the queue while it plays on. The queue then goes on with the song after it.
+    func testQueueGoesOnWhenThePlayingSongIsTakenOut() {
+        let (a, b, c) = (UUID(), UUID(), UUID())
+
+        // Repeat One: not back to the song before, but on to the next one, and that one repeats.
+        let one = PlayQueueManager(queue: [a, b, c], currentIndex: 1, repeatMode: .one)
+        XCTAssertEqual(one.trackIDWhenSongEnds, b)
+        one.remove(at: 1)
+        XCTAssertNil(one.playingIndex)
+        XCTAssertEqual(one.trackIDWhenSongEnds, c)
+        XCTAssertEqual(one.nextTrack(), c)
+        XCTAssertEqual(one.playingIndex, 1)
+        XCTAssertEqual(one.nextTrack(), c)
+
+        // Repeat All at the end of the queue starts again at the top.
+        let all = PlayQueueManager(queue: [a, b, c], currentIndex: 2, repeatMode: .all)
+        all.remove(at: 2)
+        XCTAssertEqual(all.trackIDWhenSongEnds, a)
+        XCTAssertEqual(all.nextTrack(), a)
+
+        // The first song leaves, then the one before the gap leaves or moves.
+        let first = PlayQueueManager(queue: [a, b, c], currentIndex: 0)
+        first.remove(at: 0)
+        XCTAssertNil(first.playingIndex)
+        XCTAssertEqual(first.trackIDWhenSongEnds, b)
+        XCTAssertEqual(first.nextTrack(), b)
+
+        let twice = PlayQueueManager(queue: [a, b, c], currentIndex: 1, repeatMode: .one)
+        twice.remove(at: 1)
+        twice.remove(at: 0)
+        XCTAssertNil(twice.playingIndex)
+        XCTAssertEqual(twice.nextTrack(), c)
+
+        // Previous plays the song that stood before the one that left.
+        let back = PlayQueueManager(queue: [a, b, c], currentIndex: 2)
+        back.remove(at: 2)
+        XCTAssertEqual(back.previousTrack(), b)
+        XCTAssertEqual(back.playingIndex, 1)
+        XCTAssertEqual(back.previousTrack(), a)
+
+        // Taking out another song changes nothing for the playing one.
+        let other = PlayQueueManager(queue: [a, b, c], currentIndex: 1, repeatMode: .one)
+        other.remove(at: 0)
+        XCTAssertEqual(other.playingIndex, 0)
+        XCTAssertEqual(other.nextTrack(), b)
+    }
+
     func testPlayNextReorderRemoveRepeatAndStopAfterCurrent() {
         let manager = PlayQueueManager()
         let a = UUID(), b = UUID(), c = UUID(), d = UUID(), x = UUID()

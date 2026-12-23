@@ -4470,7 +4470,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         undoManager?.setActionName(String(localized: "Replace Queue"))
         showToast(
             String(localized: "Queue Replaced"),
-            detail: String(localized: "Previous queue (\(previous.queue.count) tracks)"),
+            detail: String(localized: "Previous queue (\(countText(previous.queue.count, "track")))"),
             actionTitle: String(localized: "Undo")
         ) { [weak self] in
             Task { @MainActor in
@@ -4509,7 +4509,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             preloadNextInEngine()
         }
-        showToast(String(localized: "Queue Restored"), detail: String(localized: "\(saved.queueSnapshot.queue.count) tracks"))
+        showToast(String(localized: "Queue Restored"), detail: countText(saved.queueSnapshot.queue.count, "track"))
         return true
     }
 
@@ -4583,7 +4583,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         syncQueueSnapshot()
         preloadNextInEngine()
         syncQueueUndoFlags()
-        showToast(String(localized: "Undid \(entry.actionName)"), detail: String(localized: "\(entry.queueSnapshot.queue.count) tracks in queue"))
+        showToast(String(localized: "Undid \(entry.actionName)"), detail: String(localized: "\(countText(entry.queueSnapshot.queue.count, "track")) in queue"))
         return true
     }
 
@@ -4605,7 +4605,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         syncQueueSnapshot()
         preloadNextInEngine()
         syncQueueUndoFlags()
-        showToast(String(localized: "Redid \(entry.actionName)"), detail: String(localized: "\(entry.queueSnapshot.queue.count) tracks in queue"))
+        showToast(String(localized: "Redid \(entry.actionName)"), detail: String(localized: "\(countText(entry.queueSnapshot.queue.count, "track")) in queue"))
         return true
     }
 
@@ -4641,7 +4641,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             try await database.upsertSavedQueue(session)
             activeListeningSessionID = session.id
             await refreshSavedListeningSessions()
-            showToast(String(localized: "Session Saved"), detail: String(localized: "“\(trimmed)” (\(session.trackIDs.count) tracks)"))
+            showToast(String(localized: "Session Saved"), detail: String(localized: "“\(trimmed)” (\(countText(session.trackIDs.count, "track")))"))
             return session
         } catch {
             showToast(String(localized: "Could Not Save Session"), detail: error.plainText)
@@ -4700,7 +4700,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             playbackProgress.durationSeconds = targetTrack.effectiveDurationSeconds
         }
         preloadNextInEngine()
-        showToast(String(localized: "Session Restored"), detail: String(localized: "“\(session.name)” · \(orderedTracks.count) tracks"))
+        showToast(String(localized: "Session Restored"), detail: String(localized: "“\(session.name)” · \(countText(orderedTracks.count, "track"))"))
         return true
     }
 
@@ -5306,16 +5306,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             playbackEngine.preloadNext(track: nil)
             return
         }
-        let nextID: UUID?
-        switch queueManager.repeatMode {
-        case .one:
-            nextID = queueManager.currentTrackID
-        case .all:
-            nextID = queueManager.upcomingTrackIDs.first ?? queueManager.queue.first
-        case .off:
-            nextID = queueManager.upcomingTrackIDs.first
-        }
-        if let nextID {
+        if let nextID = queueManager.trackIDWhenSongEnds {
             if let nextTrack = tracksByID[nextID] ?? resolvedTrackCache[nextID] {
                 if !nextTrack.isOffline {
                     playbackEngine.preloadNext(track: nextTrack)
@@ -5432,8 +5423,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             // Next or a double-click may have advanced the queue while the play was being recorded.
             // The finished track may also have been taken out of the queue while it was still playing.
             let queueID = queueManager.currentTrackID
-            let finishedTrackLeftQueue = queueID != engineTrack.id
-                && queueManager.upcomingTrackIDs.first == engineTrack.id
+            let finishedTrackLeftQueue = (queueManager.playingIndex == nil || queueID != engineTrack.id)
+                && queueManager.trackIDWhenSongEnds == engineTrack.id
             guard queueID == finished.id || finishedTrackLeftQueue else { return }
             let nextID = queueManager.nextTrack(manual: false)
             syncQueueSnapshot()
@@ -5696,6 +5687,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 SharedNowPlayingSnapshot.write(nextSnapshot, to: targetDir)
             }
         }
+    }
+
+    /// The queue row of the playing song; nil when that song was taken out of the queue while it plays.
+    var queuePlayingIndex: Int? {
+        (primaryState ?? self).queueManager.playingIndex == nil ? nil : queueCurrentIndex
     }
 
     internal func syncQueueSnapshot() {

@@ -226,7 +226,7 @@ public struct FlowStripView: View {
     }
 
     private func flowColumn(track: Track, profile: HarmonicTrackProfile, index: Int, width: CGFloat, px: CGFloat) -> some View {
-        let isCurrent = appState.queueCurrentIndex == index
+        let isCurrent = appState.queuePlayingIndex == index
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 4) {
                 Text(profile.key?.camelotCode ?? "—")

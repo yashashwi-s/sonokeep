@@ -107,7 +107,7 @@ public extension AppState {
     ) throws -> Data {
         let appearance = preferences.effectiveStudioAppearance
         let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let resolvedName = trimmed.isEmpty ? "\(appearance.skin.displayName) Custom" : trimmed
+        let resolvedName = trimmed.isEmpty ? String(localized: "\(appearance.skin.displayName) Custom") : trimmed
         let doc = StudioThemeDocument(name: resolvedName, appearance: appearance)
         let bundle = ShareableSkinBundle(theme: doc, author: author, description: description)
         return try bundle.encodeJSON()

@@ -320,9 +320,20 @@ public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItem
     private var itemStatusObservation: NSKeyValueObservation?
     private var timeControlObservation: NSKeyValueObservation?
     private var failedToEndObserver: NSObjectProtocol?
+    private var endedObserver: NSObjectProtocol?
     private var playbackGeneration: UInt64 = 0
     private var fadeTask: Task<Void, Never>?
     private var stoppedBySystemAt: Date?
+
+    /// How long to wait before each new attempt, in seconds, when a station that was playing goes away.
+    nonisolated static let reconnectDelays: [Double] = [1, 2, 4, 8, 15, 30]
+    private var reconnectAttempts = 0
+    private var reconnectTask: Task<Void, Never>?
+    /// Gives up on a station that neither plays nor reports an error.
+    private var stallTask: Task<Void, Never>?
+    /// When the present connection was first heard. Only a station that has played is connected again.
+    private var heardSince: Date?
+    private var hasBeenHeard = false
 
     public override init() {
         super.init()
@@ -401,6 +412,9 @@ public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItem
         if let failedToEndObserver {
             NotificationCenter.default.removeObserver(failedToEndObserver)
         }
+        if let endedObserver {
+            NotificationCenter.default.removeObserver(endedObserver)
+        }
         player?.pause()
     }
 
@@ -419,14 +433,21 @@ public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItem
             return
         }
         stop()
-        playbackGeneration &+= 1
-        let gen = playbackGeneration
         lastError = nil
+        reconnectAttempts = 0
+        hasBeenHeard = false
         activeStation = station
-        isBuffering = true
-        isPlaying = false
         liveArtist = ""
         liveTitle = station.name
+        connect(to: url)
+    }
+
+    private func connect(to url: URL) {
+        playbackGeneration &+= 1
+        let gen = playbackGeneration
+        isBuffering = true
+        isPlaying = false
+        watchForStall(generation: gen)
 
         let item = AVPlayerItem(url: url)
         let output = AVPlayerItemMetadataOutput(identifiers: nil)
@@ -443,17 +464,14 @@ public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItem
 
         itemStatusObservation = item.observe(\.status, options: [.initial, .new]) { [weak self] observedItem, _ in
             let status = observedItem.status
-            let errMsg = observedItem.error?.localizedDescription
+            let errMsg = observedItem.error.map(Self.message(for:))
             Task { @MainActor [weak self] in
                 guard let self, self.playbackGeneration == gen else { return }
                 switch status {
                 case .failed:
                     self.handleStreamFailure(errMsg ?? String(localized: "Unable to connect to stream."))
                 case .readyToPlay:
-                    if self.player?.timeControlStatus == .playing {
-                        self.isBuffering = false
-                        self.isPlaying = true
-                    }
+                    if self.player?.timeControlStatus == .playing { self.noteHeard() }
                 case .unknown:
                     break
                 @unknown default:
@@ -465,7 +483,7 @@ public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItem
         timeControlObservation = avPlayer.observe(\.timeControlStatus, options: [.new]) { [weak self] observedPlayer, _ in
             let controlStatus = observedPlayer.timeControlStatus
             let itemStatus = observedPlayer.currentItem?.status
-            let itemErr = observedPlayer.currentItem?.error?.localizedDescription
+            let itemErr = observedPlayer.currentItem?.error.map(Self.message(for:))
             Task { @MainActor [weak self] in
                 guard let self, self.playbackGeneration == gen else { return }
                 if itemStatus == .failed {
@@ -474,13 +492,15 @@ public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItem
                 }
                 switch controlStatus {
                 case .playing:
-                    self.isBuffering = false
-                    self.isPlaying = true
+                    self.noteHeard()
                 case .waitingToPlayAtSpecifiedRate:
                     self.isBuffering = true
                     self.isPlaying = false
+                    self.watchForStall(generation: gen)
                 case .paused:
                     if self.isPlaying { self.stoppedBySystemAt = Date() }
+                    self.stallTask?.cancel()
+                    self.stallTask = nil
                     self.isBuffering = false
                     self.isPlaying = false
                 @unknown default:
@@ -494,17 +514,82 @@ public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItem
             object: item,
             queue: .main
         ) { [weak self] note in
-            let err = (note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? NSError)?.localizedDescription
+            let err = (note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? NSError).map(Self.message(for:))
             Task { @MainActor [weak self] in
                 guard let self, self.playbackGeneration == gen else { return }
                 self.handleStreamFailure(err ?? String(localized: "Stream disconnected unexpectedly."))
             }
         }
 
+        // A server that closes the connection politely ends the "song". A live station has no end, so this is a drop too.
+        endedObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime,
+            object: item,
+            queue: .main
+        ) { [weak self] note in
+            let isLive = (note.object as? AVPlayerItem)?.duration.isNumeric != true
+            Task { @MainActor [weak self] in
+                guard let self, self.playbackGeneration == gen else { return }
+                if isLive {
+                    self.handleStreamFailure(String(localized: "Stream disconnected unexpectedly."))
+                } else {
+                    self.stop()
+                }
+            }
+        }
+
         avPlayer.play()
     }
 
-    private func handleStreamFailure(_ message: String) {
+    private nonisolated static func message(for error: Error) -> String {
+        UserFacingErrorFormatter.format(error, fallback: String(localized: "Unable to connect to stream."))
+    }
+
+    func noteHeard() {
+        stallTask?.cancel()
+        stallTask = nil
+        isBuffering = false
+        isPlaying = true
+        hasBeenHeard = true
+        if heardSince == nil { heardSince = Date() }
+    }
+
+    private func watchForStall(generation: UInt64) {
+        guard stallTask == nil else { return }
+        stallTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(25))
+            guard !Task.isCancelled, let self, self.playbackGeneration == generation, !self.isPlaying else { return }
+            self.stallTask = nil
+            self.handleStreamFailure(self.hasBeenHeard
+                ? String(localized: "Stream disconnected unexpectedly.")
+                : String(localized: "Unable to connect to stream."))
+        }
+    }
+
+    /// Connects again when a station that was playing drops out, for example after a change of network.
+    private func reconnect() -> Bool {
+        guard hasBeenHeard, let station = activeStation, let url = URL(string: station.streamURL) else { return false }
+        // A connection that held for a while starts a new series of attempts.
+        if let heardSince, Date().timeIntervalSince(heardSince) > 30 { reconnectAttempts = 0 }
+        guard reconnectAttempts < Self.reconnectDelays.count else { return false }
+        let delay = Self.reconnectDelays[reconnectAttempts]
+        reconnectAttempts += 1
+        playbackGeneration &+= 1
+        let gen = playbackGeneration
+        tearDownPlayerOnly()
+        isPlaying = false
+        isBuffering = true
+        reconnectTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, let self, self.playbackGeneration == gen else { return }
+            self.reconnectTask = nil
+            self.connect(to: url)
+        }
+        return true
+    }
+
+    func handleStreamFailure(_ message: String) {
+        if reconnect() { return }
         tearDownPlayerOnly()
         isPlaying = false
         isBuffering = false
@@ -517,6 +602,11 @@ public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItem
     private func tearDownPlayerOnly() {
         fadeTask?.cancel()
         fadeTask = nil
+        stallTask?.cancel()
+        stallTask = nil
+        reconnectTask?.cancel()
+        reconnectTask = nil
+        heardSince = nil
         stoppedBySystemAt = nil
         itemStatusObservation?.invalidate()
         itemStatusObservation = nil
@@ -525,6 +615,10 @@ public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItem
         if let failedToEndObserver {
             NotificationCenter.default.removeObserver(failedToEndObserver)
             self.failedToEndObserver = nil
+        }
+        if let endedObserver {
+            NotificationCenter.default.removeObserver(endedObserver)
+            self.endedObserver = nil
         }
         player?.pause()
         player?.replaceCurrentItem(with: nil)

@@ -326,7 +326,7 @@ public struct MobileDiscoverView: View {
                     .foregroundStyle(.secondary)
             }
         } header: {
-            Text("Preview · \(result.items.count) tracks")
+            Text("Preview · \(countText(result.items.count, "track"))")
         }
     }
 
@@ -348,13 +348,13 @@ public struct MobileDiscoverView: View {
             LazyVGrid(columns: columns) {
                 Button {
                     store.playNext(tracks)
-                    status = String(localized: "Playing next · \(tracks.count) tracks")
+                    status = String(localized: "Playing next · \(countText(tracks.count, "track"))")
                 } label: {
                     Label("Play Next", systemImage: "text.insert").frame(minHeight: 44)
                 }
                 Button {
                     store.addToQueue(tracks)
-                    status = String(localized: "Added \(tracks.count) tracks to the queue")
+                    status = String(localized: "Added \(countText(tracks.count, "track")) to the queue")
                 } label: {
                     Label("Add to Queue", systemImage: "text.append").frame(minHeight: 44)
                 }

@@ -1260,7 +1260,7 @@ public enum AudioDecoderFactory {
 
         case .wma:
             #if MAC_APP_STORE || !os(macOS)
-            throw SonoKeepError.unsupportedFormat("WMA files (.wma) are not supported on this platform (\(url.lastPathComponent)).")
+            throw SonoKeepError.unsupportedFormat(String(localized: "WMA files can’t be played here. Convert the song to another format first."))
             #else
             return try FFmpegPipeDecoder(
                 url: url,
@@ -1282,7 +1282,7 @@ public enum AudioDecoderFactory {
                 return sandboxNative
             }
             #if MAC_APP_STORE || !os(macOS)
-            throw SonoKeepError.unsupportedFormat("Unsupported audio format for \(url.lastPathComponent).")
+            throw SonoKeepError.unsupportedFormat(String(localized: "“\(url.lastPathComponent)” is not in a format SonoKeep can play."))
             #else
             return try FFmpegPipeDecoder(
                 url: url,

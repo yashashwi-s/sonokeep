@@ -195,7 +195,7 @@ private struct HybridAlbum: View {
             Text(album.albumArtist).foregroundStyle(p.secondaryInk)
             if !inline, let year = album.year { Text(String(year)).font(.caption).foregroundStyle(p.secondaryInk) }
             Spacer(minLength: 0)
-            Text("\(album.trackCount) tracks").font(.caption)
+            Text(countText(album.trackCount, "track")).font(.caption)
             Button { play(album) } label: { Image(systemName: "play.fill") }
                 .buttonStyle(.plain).foregroundStyle(p.accentText).accessibilityLabel("Play \(album.title)")
                 .disabled(album.tracks.allSatisfy(\.isOffline))

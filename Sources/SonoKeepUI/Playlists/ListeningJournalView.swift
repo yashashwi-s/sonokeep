@@ -260,7 +260,7 @@ public struct ListeningJournalView: View {
             let csv = ListeningJournalService.exportCSV(all)
             do {
                 try Data(csv.utf8).write(to: url, options: .atomic)
-                appState.showToast(String(localized: "Listening Journal Exported"), detail: String(localized: "\(all.count) entries saved to \(url.lastPathComponent)"))
+                appState.showToast(String(localized: "Listening Journal Exported"), detail: String(localized: "\(countText(all.count, "entry", plural: "entries")) saved to \(url.lastPathComponent)"))
             } catch {
                 appState.showToast(String(localized: "Export Failed"), detail: error.plainText, isError: true)
             }
@@ -278,7 +278,7 @@ public struct ListeningJournalView: View {
             do {
                 let data = try ListeningJournalService.exportJSON(all)
                 try data.write(to: url, options: .atomic)
-                appState.showToast(String(localized: "Listening Journal Exported"), detail: String(localized: "\(all.count) entries saved to \(url.lastPathComponent)"))
+                appState.showToast(String(localized: "Listening Journal Exported"), detail: String(localized: "\(countText(all.count, "entry", plural: "entries")) saved to \(url.lastPathComponent)"))
             } catch {
                 appState.showToast(String(localized: "Export Failed"), detail: error.plainText, isError: true)
             }

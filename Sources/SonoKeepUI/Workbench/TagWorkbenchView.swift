@@ -969,7 +969,7 @@ public struct TagWorkbenchView: View {
         defer { isMutatingActionGroups = false }
         let copy = TagActionGroup(
             id: UUID(),
-            name: "\(source.name) Copy",
+            name: String(localized: "\(source.name) Copy"),
             description: source.description,
             steps: source.steps.map {
                 TagActionStep(

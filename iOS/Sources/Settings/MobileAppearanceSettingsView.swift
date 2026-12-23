@@ -4,11 +4,6 @@ import UIKit
 import WidgetKit
 import SonoKeepCore
 
-enum AppearanceCopy {
-    static let includedAccents = "The five Mac accent colors are included for everyone."
-    static let includedFeatures = "Lossless playback, the equalizer, library tools, and Wi-Fi sync are free."
-}
-
 public struct MobileAppearanceSettingsView: View {
     @Binding public var cosmetics: CosmeticPreferences
     public let entitlement: SupporterEntitlement

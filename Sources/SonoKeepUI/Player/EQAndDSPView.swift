@@ -373,9 +373,8 @@ public struct EQAndDSPView: View {
     ]
 
     private static let spokenBandLabels: [String] = [
-        "31 Hertz", "62 Hertz", "125 Hertz", "250 Hertz", "500 Hertz",
-        "1 kilohertz", "2 kilohertz", "4 kilohertz", "8 kilohertz", "16 kilohertz"
-    ]
+        31, 62, 125, 250, 500
+    ].map { String(localized: "\($0) Hertz") } + [1, 2, 4, 8, 16].map { String(localized: "\($0) kilohertz") }
 
     private var hairline: some View {
         Rectangle()

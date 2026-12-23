@@ -290,7 +290,7 @@ private struct ServerBrowser: View {
             if artists.isEmpty { Text("No artists").foregroundStyle(.secondary) }
             ForEach(artists) { artist in
                 Button { search(artist.name) } label: {
-                    catalogLabel(artist.name, subtitle: String(localized: "\(artist.albumCount) albums"), icon: "magnifyingglass")
+                    catalogLabel(artist.name, subtitle: countText(artist.albumCount, "album"), icon: "magnifyingglass")
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Searches this server for the artist")

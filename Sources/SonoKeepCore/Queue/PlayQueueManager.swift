@@ -41,7 +41,10 @@ public final class PlayQueueManager: @unchecked Sendable {
     private let lock = NSLock()
     private var _queue: [UUID]
     private var _originalOrder: [UUID]
-    private var _currentIndex: Int?
+    private var _currentIndex: Int? { didSet { _currentLeftQueue = false } }
+    /// The playing song was taken out of the queue. `_currentIndex` then stands on the song before it, so that the queue
+    /// goes on with the song that followed.
+    private var _currentLeftQueue = false
     private var _repeatMode: RepeatMode
     private var _shuffleMode: ShuffleMode
     private var _stopAfterCurrent: Bool
@@ -86,6 +89,23 @@ public final class PlayQueueManager: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return _currentIndex
+    }
+
+    /// The place of the playing song, or nil when it was taken out of the queue while it plays.
+    public var playingIndex: Int? {
+        lock.lock()
+        defer { lock.unlock() }
+        return _currentLeftQueue ? nil : _currentIndex
+    }
+
+    /// What `nextTrack()` plays when the current song ends, without moving there. Ignores Stop After This Song.
+    public var trackIDWhenSongEnds: UUID? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let idx = _currentIndex, _queue.indices.contains(idx) else { return _queue.first }
+        if _repeatMode == .one, !_currentLeftQueue { return _queue[idx] }
+        if idx + 1 < _queue.count { return _queue[idx + 1] }
+        return _repeatMode == .all ? _queue.first : nil
     }
 
     public var currentTrackID: UUID? {
@@ -331,7 +351,9 @@ public final class PlayQueueManager: @unchecked Sendable {
 
         _queue = remaining.map(\.id)
         if let oldCurrent = _currentIndex {
+            let leftQueue = _currentLeftQueue
             _currentIndex = remaining.firstIndex(where: { $0.origIdx == oldCurrent })
+            _currentLeftQueue = leftQueue
         }
         if _shuffleMode == .off {
             _originalOrder = _queue
@@ -351,6 +373,7 @@ public final class PlayQueueManager: @unchecked Sendable {
         guard !valid.isEmpty else { return }
 
         var removedIDs: [UUID] = []
+        let currentLeaves = _currentLeftQueue || _currentIndex.map(valid.contains) == true
         for idx in valid {
             let removed = _queue.remove(at: idx)
             removedIDs.append(removed)
@@ -366,6 +389,7 @@ public final class PlayQueueManager: @unchecked Sendable {
                 }
             }
         }
+        _currentLeftQueue = currentLeaves && _currentIndex != nil
 
         if _shuffleMode == .off {
             _originalOrder = _queue
@@ -421,7 +445,7 @@ public final class PlayQueueManager: @unchecked Sendable {
             return _queue[0]
         }
 
-        if _repeatMode == .one && !manual {
+        if _repeatMode == .one && !manual && !_currentLeftQueue {
             return _queue[idx]
         }
 
@@ -451,7 +475,8 @@ public final class PlayQueueManager: @unchecked Sendable {
             return _queue[0]
         }
 
-        if _repeatMode == .one {
+        if _repeatMode == .one || _currentLeftQueue {
+            _currentLeftQueue = false
             return _queue[idx]
         }
 

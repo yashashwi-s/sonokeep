@@ -1630,10 +1630,12 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
 
         if removingCurrent {
-            let nextIndex = min(currentQueueIndex - removedBeforeCurrent, queue.count - 1)
-            currentQueueIndex = max(0, nextIndex)
+            // The song after the removed one goes on. After the last one the queue is at its end, as when a song ends there.
+            let followingIndex = currentQueueIndex - removedBeforeCurrent
+            let hasFollowing = queue.indices.contains(followingIndex)
+            currentQueueIndex = hasFollowing ? followingIndex : (repeatMode == .all ? 0 : queue.count - 1)
             saveResumePosition()
-            schedulePlayback(at: 0, playing: isPlaying)
+            schedulePlayback(at: 0, playing: isPlaying && (hasFollowing || repeatMode == .all))
         } else {
             currentQueueIndex = max(0, min(queue.count - 1, currentQueueIndex - removedBeforeCurrent))
             if nextTrackCandidate()?.id != previousNextID {
@@ -4546,7 +4548,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 self.pendingScrobbles = remaining
                 self.scrobbleMessage = result.failedCount > 0
                     ? String(localized: "Submission failed. Check your connection and credentials. Listens remain queued.")
-                    : (result.submittedCount > 0 ? String(localized: "Sent \(result.submittedCount) scrobbles.") : nil)
+                    : (result.submittedCount > 0 ? String(localized: "Sent \(countText(result.submittedCount, "scrobble")).") : nil)
             } catch {
                 if !Task.isCancelled, self.scrobbleGeneration == generation {
                     self.scrobbleMessage = String(localized: "Couldn’t read the scrobble queue.")

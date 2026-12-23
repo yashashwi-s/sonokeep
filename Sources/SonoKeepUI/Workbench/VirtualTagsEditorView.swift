@@ -405,7 +405,7 @@ public struct VirtualTagsEditorView: View {
         selectedTagID = nil
         editID = UUID()
         editKey = "\(sanitizedKey)_custom"
-        editDisplayName = "\(editDisplayName) (Custom)"
+        editDisplayName = String(localized: "\(editDisplayName) (Custom)")
         editIsBuiltIn = false
     }
 

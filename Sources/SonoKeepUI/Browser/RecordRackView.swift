@@ -313,7 +313,7 @@ struct RecordRackView: View {
                     Text(album.displayArtist).font(.body.weight(.medium))
                     HStack {
                         if let year = album.year, year > 0 { Text(String(year)) }
-                        Text("\(album.trackCount) tracks")
+                        Text(countText(album.trackCount, "track"))
                     }.foregroundStyle(ref.secondaryInk.color)
                     if let badge {
                         Text(badge).font(.caption.monospaced()).padding(4)
@@ -499,8 +499,8 @@ private struct RecordShelf: View {
         .onHover { inside in
             if inside { hovering = item.id } else if hovering == item.id { hovering = nil }
         }
-        .help("\(item.artist) · \(item.title) — \(item.trackCount) tracks\(physicalGlyph.map { " · Owned (\($0))" } ?? "")")
-        .accessibilityLabel("\(item.title), \(item.artist), \(item.trackCount) tracks, \(quality)\(physicalGlyph.map { ", owned physically \($0)" } ?? "")")
+        .help("\(item.artist) · \(item.title) — \(countText(item.trackCount, "track"))\(physicalGlyph.map { " · Owned (\($0))" } ?? "")")
+        .accessibilityLabel("\(item.title), \(item.artist), \(countText(item.trackCount, "track")), \(quality)\(physicalGlyph.map { ", owned physically \($0)" } ?? "")")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

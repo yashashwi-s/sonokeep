@@ -1574,7 +1574,7 @@ struct SonoKeepCommands: Commands {
                     Divider()
                 }
                 ForEach([0.5, 0.75, 1.0, 1.25, 1.5, 2.0], id: \.self) { preset in
-                    let label = preset == 1.0 ? "1× (Normal)" : "\(preset == floor(preset) ? "\(Int(preset))" : String(format: "%g", preset))×"
+                    let label = preset == 1.0 ? "1× (" + String(localized: "Normal") + ")" : "\(preset == floor(preset) ? "\(Int(preset))" : String(format: "%g", preset))×"
                     let isSelected = abs(appState.playbackSpeedRate - preset) <= 0.005
                     Button {
                         appState.setPlaybackSpeedRate(preset)

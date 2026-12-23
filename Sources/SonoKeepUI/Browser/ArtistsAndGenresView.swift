@@ -182,7 +182,7 @@ public struct ArtistsView: View {
                                     )
 
                                     VStack(alignment: .leading, spacing: 1) {
-                                        Text(entry.name)
+                                        Text(ActiveFilterRules.shownValue(entry.name))
                                             .font(SKTokens.bodyFont(textSize, weight: .medium))
                                             .foregroundStyle(palette.ink)
                                             .lineLimit(1)
@@ -402,7 +402,7 @@ public struct ArtistsView: View {
             )
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(entry.name)
+                Text(ActiveFilterRules.shownValue(entry.name))
                     .font(.system(size: max(14, textSize.bodyFontSize + 2), weight: .semibold))
                     .foregroundStyle(palette.ink)
                     .lineLimit(1)
@@ -1036,7 +1036,7 @@ public struct GenresView: View {
                         let useCustomSelection = !(palette.resolved == nil && palette.preset == .studio && palette.accentColor == .system)
                         HStack(spacing: 8) {
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(entry.name)
+                                Text(ActiveFilterRules.shownValue(entry.name))
                                     .font(SKTokens.bodyFont(textSize, weight: .medium))
                                     .foregroundStyle(palette.ink)
                                     .lineLimit(1)
@@ -1206,7 +1206,7 @@ public struct GenresView: View {
 
     private func genreIdentityHeader(entry: GenreEntry) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(entry.name)
+            Text(ActiveFilterRules.shownValue(entry.name))
                 .font(.system(size: max(14, textSize.bodyFontSize + 2), weight: .semibold))
                 .foregroundStyle(palette.ink)
                 .lineLimit(1)

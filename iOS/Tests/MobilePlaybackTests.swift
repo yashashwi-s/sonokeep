@@ -756,6 +756,41 @@ final class MobilePlaybackTests: XCTestCase {
         XCTAssertNil(player.queueError)
     }
 
+    /// Taking out the last song while it plays ends the queue there; it does not jump back and play the song before.
+    @MainActor
+    func testRemovingTheLastPlayingSongEndsTheQueue() async throws {
+        let db = try LibraryDatabase(inMemory: true)
+        var songs: [Track] = []
+        for index in 1...3 {
+            let url = tempDir.appendingPathComponent("end\(index).wav")
+            _ = try writePhaseContinuousWAV(to: url, frameCount: 96_000)
+            songs.append(makeTrack(url: url, title: "End \(index)", trackNumber: index, durationSeconds: 2))
+        }
+        try await db.upsertTracks(songs)
+        let player = MobilePlaybackController(
+            database: db, engine: MobileAudioEngine(enableAudioSession: false),
+            userDefaults: makeIsolatedUserDefaults(), enableSystemIntegration: false
+        )
+        defer { player.stopPlayback() }
+
+        await player.play(tracks: songs, startingAt: 2)
+        XCTAssertTrue(player.isPlaying)
+        player.removeQueueItem(at: [2])
+        XCTAssertFalse(player.isPlaying)
+        XCTAssertEqual(player.currentQueueIndex, 1)
+
+        await player.play(tracks: songs, startingAt: 2)
+        player.repeatMode = .all
+        player.removeQueueItem(at: [2])
+        XCTAssertTrue(player.isPlaying)
+        XCTAssertEqual(player.currentQueueIndex, 0)
+
+        await player.play(tracks: songs, startingAt: 1)
+        player.removeQueueItem(at: [1])
+        XCTAssertTrue(player.isPlaying)
+        XCTAssertEqual(player.currentTrack?.id, songs[2].id)
+    }
+
     @MainActor
     func testObedientQueueAndPersistedSavedQueuesRestoreIndexAndPosition() async throws {
         let db = try LibraryDatabase(inMemory: true)

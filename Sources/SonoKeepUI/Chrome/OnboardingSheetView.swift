@@ -450,8 +450,8 @@ public struct OnboardingSheetView: View {
             let summary = try await appState.applyAppleMusicDirectImport(preview)
             let trackDetail = summary.mergedExistingCount > 0
                 ? String(localized: "\(summary.addedNewCount.formatted()) added, \(summary.mergedExistingCount.formatted()) merged")
-                : "\(summary.addedNewCount.formatted()) songs"
-            appleMusicCompletedSummary = String(localized: "Imported \(trackDetail), \(summary.manualPlaylistCount) playlists, \(summary.folderCount) folders.")
+                : countText(summary.addedNewCount, "song")
+            appleMusicCompletedSummary = String(localized: "Imported \(trackDetail), \(countText(summary.manualPlaylistCount, "playlist")), \(countText(summary.folderCount, "folder")).")
             pendingAppleMusicResult = nil
 
             appState.preferences.hasCompletedOnboarding = true

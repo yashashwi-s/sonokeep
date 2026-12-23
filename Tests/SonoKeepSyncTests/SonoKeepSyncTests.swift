@@ -126,6 +126,21 @@ private actor MockMacSyncServerHandler: SyncServerHandler {
 // MARK: - SonoKeepSync Comprehensive Test Suite
 
 final class SonoKeepSyncTests: XCTestCase {
+    /// What went wrong between two devices is told in plain words, never as protocol terms.
+    func testSyncErrorsAreReadable() {
+        func shown(_ error: Error) -> String {
+            UserFacingErrorFormatter.format(error, fallback: "FALLBACK", nearbyDevice: true)
+        }
+        XCTAssertEqual(shown(SyncWireError.truncatedPayload(expected: 123, available: 4)), "FALLBACK")
+        XCTAssertEqual(shown(SyncWireError.invalidMagic(7)), "FALLBACK")
+        XCTAssertEqual(shown(SyncErrorMessage(code: .unauthorized, message: "Pair device first.")), "FALLBACK")
+        XCTAssertEqual(shown(SyncTransferError.chunkChecksumMismatch(offset: 12)), "FALLBACK")
+        XCTAssertEqual(shown(SyncTransferError.finalChecksumMismatch(expected: "a", actual: "b")), "FALLBACK")
+        XCTAssertTrue(shown(SyncTransferError.connectionFailed("POSIX 54")).contains("Wi-Fi"))
+        XCTAssertTrue(shown(SyncTransferError.storageFull(requiredBytes: 3, availableBytes: 1, shortfallBytes: 2)).contains("space"))
+        XCTAssertFalse(shown(SyncTransferError.fileNotFound("/private/x.flac")).contains("/"))
+    }
+
     private var tempDir: URL!
 
     override func setUpWithError() throws {

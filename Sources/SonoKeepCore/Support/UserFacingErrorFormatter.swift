@@ -18,7 +18,8 @@ public enum UserFacingErrorFormatter {
         "/var/",
         "/private/",
         "0x",
-        "OSStatus"
+        "OSStatus",
+        "SKS2", "PSK", "TLS", "SHA-256", "errno", "opcode", "byte offset", "chunk offset", "message type"
     ]
 
     /// Names of system parts that say nothing to a listener. A detail with one of them is not shown.
@@ -69,7 +70,7 @@ public enum UserFacingErrorFormatter {
 
         // The system's own text for an error without a description names its domain and number, in every language.
         let message = error.localizedDescription
-        if message.contains(nsError.domain) { return fallback }
+        if message.contains(nsError.domain) || message.hasPrefix("[") { return fallback }
         return sanitizeOrFallback(message, fallback: fallback)
     }
 

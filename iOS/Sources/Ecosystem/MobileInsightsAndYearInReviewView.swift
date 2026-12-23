@@ -341,7 +341,7 @@ public struct MobileInsightsAndYearInReviewView: View {
         } header: {
             Text("Audio Purity")
         } footer: {
-            Text("Based on \(breakdown.totalMatchedPlays) plays matched to songs in this library.")
+            Text("Based on \(countText(breakdown.totalMatchedPlays, "play")) matched to songs in this library.")
         }
     }
 

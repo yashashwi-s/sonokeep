@@ -1447,8 +1447,8 @@ private struct AlbumGridCard: View {
             switch StudioCaptionToken(rawValue: key) {
             case .year: return album.year.map(String.init)
             case .hiRes: return album.isHiRes ? String(localized: "Hi-Res") : nil
-            case .trackCount: return String(localized: "\(album.trackCount) tracks")
-            case .discCount: return String(localized: "\(album.discCount) discs")
+            case .trackCount: return countText(album.trackCount, "track")
+            case .discCount: return countText(album.discCount, "disc")
             case .format: return track?.format.displayName ?? album.subtleFormatLabel
             case .bitrate: return track.flatMap { $0.bitrateKbps > 0 ? String(localized: "\($0.bitrateKbps) kbps") : nil }
             case .dr: return track?.dynamicRangeDR.map { String(localized: "DR\($0)") }
@@ -1577,7 +1577,7 @@ private struct AlbumGridCard: View {
                                         onSelectEdition?(ed)
                                     } label: {
                                         let yearPart = ed.year.map { " (\($0))" } ?? ""
-                                        let tier = ed.isHiRes ? " · Hi-Res" : (ed.isLossless ? " · Lossless" : "")
+                                        let tier = ed.isHiRes ? " · " + String(localized: "Hi-Res") : (ed.isLossless ? " · " + String(localized: "Lossless") : "")
                                         if ed.id == album.id {
                                             Label("\(ed.album)\(yearPart)\(tier)", systemImage: "checkmark")
                                         } else {
@@ -1864,7 +1864,7 @@ private struct AlbumInlineDetailPanel: View {
                         Text(SonoKeepFormatters.longDuration(album.totalDurationSeconds)).monospacedDigit()
                         if effectiveDiscCount > 1 {
                             Text("·")
-                            Text("\(effectiveDiscCount) discs").monospacedDigit()
+                            Text(countText(effectiveDiscCount, "disc")).monospacedDigit()
                         }
                         if album.isHiRes {
                             Text("·")

@@ -110,7 +110,7 @@ public struct MobileMasteringAtlasView: View {
                             .font(.system(.subheadline, design: .monospaced, weight: .medium))
                             .monospacedDigit()
                     } else {
-                        Text("\(summary.missingTrackCount) songs haven’t been measured yet")
+                        Text("\(countText(summary.missingTrackCount, "song")) not measured yet")
                             .font(.subheadline.weight(.medium))
                     }
                     if let reason = scanPauseReason {

@@ -703,7 +703,7 @@ public struct CollectionInsightsReport: Sendable, Hashable {
             String(localized: "\(hoursStr) hours across \(countText(totalPlays, "completed play")).")
         ]
         if let topArtist = topArtists.first {
-            parts.append(String(localized: "Top artist: \(topArtist.artist) with \(topArtist.playCount) plays."))
+            parts.append(String(localized: "Top artist: \(topArtist.artist) with \(countText(topArtist.playCount, "play"))."))
         }
         if let topAlbum = topAlbums.first {
             parts.append(String(localized: "Top album: \(topAlbum.album) by \(topAlbum.albumArtist)."))

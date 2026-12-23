@@ -256,7 +256,7 @@ struct ArchiveEditionSheet: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Archive Edition preview, \(options.format.displayName), \(selection.count) albums")
+        .accessibilityLabel("Archive Edition preview, \(options.format.displayName), \(countText(selection.count, "album"))")
     }
 
     private var actions: some View {

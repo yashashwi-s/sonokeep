@@ -1208,7 +1208,7 @@ private struct InspectorTagsEditorTab: View {
                 if hasPendingSelectionChange {
                     let targetLabel = activeTracks.count == 1
                         ? activeTracks[0].displayTitle
-                        : "\(activeTracks.count) tracks"
+                        : countText(activeTracks.count, "track")
                     Text("Editing \(targetLabel)")
                         .font(.caption2)
                         .foregroundStyle(.secondary)

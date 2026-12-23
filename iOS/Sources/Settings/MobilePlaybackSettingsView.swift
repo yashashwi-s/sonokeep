@@ -27,7 +27,7 @@ public struct MobileLoudnessScanStatus: Sendable, Equatable {
             return String(localized: "Scanning in background")
         }
         if totalNeedingScan > 0 {
-            return "\(countText(totalNeedingScan, "song")) unscanned"
+            return String(localized: "\(countText(totalNeedingScan, "song")) not measured yet")
         }
         return String(localized: "Up to date")
     }

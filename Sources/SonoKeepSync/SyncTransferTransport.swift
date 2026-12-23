@@ -19,20 +19,18 @@ public enum SyncTransferError: Error, LocalizedError, Sendable, Equatable {
 
     public var errorDescription: String? {
         switch self {
-        case .fileNotFound(let path):
-            return "Audio file not found: \(path)"
+        case .fileNotFound:
+            return String(localized: "The audio file couldn't be found. Check that its folder or drive is available.")
         case .invalidOffset(let expected, let received):
             return "Out-of-order chunk offset (expected \(expected), received \(received))."
         case .chunkChecksumMismatch(let offset):
             return "Corrupted audio chunk at byte offset \(offset)."
         case .finalChecksumMismatch(let expected, let actual):
             return "File SHA-256 verification failed (expected \(expected.prefix(12)), got \(actual.prefix(12)))."
-        case .storageFull(let required, let available, let shortfall):
-            return "Not enough storage on device: need \(shortfall) more bytes (\(required) required, \(available) available)."
-        case .connectionClosed:
-            return "Sync connection closed."
-        case .connectionFailed(let msg):
-            return "Sync connection failed: \(msg)"
+        case .storageFull:
+            return String(localized: "There isn't enough storage space available.")
+        case .connectionClosed, .connectionFailed:
+            return String(localized: "Couldn't reach the other device. Check that both devices are on the same Wi-Fi network.")
         case .unexpectedResponse(let msgType):
             return "Unexpected sync response message type: \(msgType)."
         case .remoteError(let err):

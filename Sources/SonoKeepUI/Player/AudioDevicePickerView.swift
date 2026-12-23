@@ -684,7 +684,7 @@ public struct AudioDevicePickerView: View {
     private func shortCrossfeedLabel(_ preset: CrossfeedPreset) -> String {
         switch preset {
         case .off: return String(localized: "Off")
-        case .default: return "BS2B Default"
+        case .default: return String(localized: "BS2B Default")
         case .cmoy: return "Chu Moy"
         case .jmeier: return "Jan Meier"
         }

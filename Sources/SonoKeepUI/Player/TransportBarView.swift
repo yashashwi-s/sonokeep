@@ -433,7 +433,7 @@ public struct TransportBarView: View {
                     let showTechBadge = !resolvedMeta.includesTechnicalBadge
                     let file = compactFormatBadge ? track.formatBadge : formatSignature(for: track)
                     let dr = (showTechBadge && shows(.measuredDR)) ? track.dynamicRangeDR.map { "DR\($0)" } : nil
-                    let primaryFormat = showTechBadge ? [shows(.fileBadge) ? "File · \(file)" : nil, dr].compactMap { $0 }.joined(separator: " · ") : ""
+                    let primaryFormat = showTechBadge ? [shows(.fileBadge) ? String(localized: "File · \(file)") : nil, dr].compactMap { $0 }.joined(separator: " · ") : ""
                     let secondaryFont: Font = palette.resolvedCustomFonts.body.isCustom ? palette.bodyFont(size: 12) : .subheadline
                     let techFont: Font = palette.resolvedCustomFonts.technical.isCustom ? palette.technicalFont(size: 11) : .caption.monospacedDigit()
                     ViewThatFits(in: .horizontal) {
@@ -1036,7 +1036,7 @@ public struct TransportBarView: View {
             // 5. Transport More Menu (Playback Speed, Bookmarks, Skip in Automation)
             let addBookmarkShortcutText = appState.shortcutAssignment(for: .addBookmark).combo.map { " (\($0.displayString))" } ?? ""
             let speedMenuBadge = appState.playbackSpeedBypassExplanation != nil
-                ? "1× · Bypassed"
+                ? "1× · " + String(localized: "Bypassed")
                 : appState.formattedPlaybackSpeedBadge
             Menu {
                 if narrow && shows(.eq) {
@@ -1284,13 +1284,13 @@ public struct TransportBarView: View {
         let fmt = track.formatBadge
         switch appState.signalPath.badge {
         case .bitPerfect:
-            return "\(fmt) · Bit-perfect"
+            return "\(fmt) · " + String(localized: "Bit-perfect")
         case .lossless, .lossy:
             return fmt
         case .enhanced:
             return "\(fmt) · DSP"
         case .resampled:
-            return "\(fmt) · Resampled"
+            return "\(fmt) · " + String(localized: "Resampled")
         }
     }
 
@@ -1814,7 +1814,7 @@ private struct QueuePopoverContent: View {
     private func queuePopoverRow(idx: Int, totalCount: Int) -> some View {
         let tid = appState.queueTrackIDs[idx]
         let track = appState.queuedTrack(for: tid)
-        let isCurrent = appState.queueCurrentIndex == idx
+        let isCurrent = appState.queuePlayingIndex == idx
         let isSelected = selectedIndex == idx
         let rowBackground: Color = isSelected
             ? palette.selectionBackground

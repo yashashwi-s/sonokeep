@@ -818,7 +818,7 @@ public struct SidebarView: View {
     private func duplicateSmartPlaylist(_ sp: SmartPlaylist) async {
         var copy = sp
         copy.id = UUID()
-        copy.name = "\(sp.name) Copy"
+        copy.name = String(localized: "\(sp.name) Copy")
         copy.dateCreated = Date()
         copy.dateModified = Date()
         await appState.upsertSmartPlaylist(copy)

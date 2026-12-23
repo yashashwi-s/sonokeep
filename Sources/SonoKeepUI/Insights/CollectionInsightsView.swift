@@ -330,7 +330,7 @@ public enum CollectionInsightsAggregator {
     public static func focusFilter(forFormat format: AudioFormat) -> (title: String, filter: FocusFilterState) {
         var filter = FocusFilterState()
         filter.formats = [format]
-        return ("Format: \(format.displayName)", filter)
+        return (String(localized: "Format: \(format.displayName)"), filter)
     }
 
     public static func focusFilter(forResolution kind: ResolutionBucketKind) -> (title: String, filter: FocusFilterState) {
@@ -422,11 +422,11 @@ public enum CollectionInsightsAggregator {
     public static func focusFilter(forStorageFormat format: AudioFormat) -> (title: String, filter: FocusFilterState) {
         var filter = FocusFilterState()
         filter.formats = [format]
-        return ("Storage: \(format.displayName)", filter)
+        return (String(localized: "Storage: \(format.displayName)"), filter)
     }
 
     public static func focusFilter(forArtist artist: String) -> (title: String, filter: FocusFilterState) {
-        ("Artist: \(artist)", FocusFilterState())
+        (String(localized: "Artist: \(artist)"), FocusFilterState())
     }
 
     /// Queries free disk capacity on the volume hosting the library path.

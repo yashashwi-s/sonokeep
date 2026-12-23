@@ -717,7 +717,7 @@ public struct PlayQueueView: View {
                 appState.clearQueue()
             }
         } message: {
-            Text("Remove all \(appState.queueTrackIDs.count) tracks from Up Next?")
+            Text("Remove \(countText(appState.queueTrackIDs.count, "track")) from Up Next?")
         }
     }
 
@@ -996,7 +996,7 @@ public struct PlayQueueView: View {
                     ForEach(queueEntries) { entry in
                         let idx = entry.index
                         let track = appState.queuedTrack(for: entry.trackID)
-                        let isCurrent = appState.queueCurrentIndex == idx
+                        let isCurrent = appState.queuePlayingIndex == idx
                         let subtitle = [track?.artistDisplay, track?.album]
                             .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
                             .filter { !$0.isEmpty }

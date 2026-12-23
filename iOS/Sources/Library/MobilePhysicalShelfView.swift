@@ -471,11 +471,11 @@ public struct MobilePhysicalShelfView: View {
                 switch parsed {
                 case .jsonArchive(let archive):
                     try await persistArchive(archive)
-                    statusMessage = String(localized: "Imported \(archive.editions.count) copies from JSON backup.")
+                    statusMessage = String(localized: "Imported \(countText(archive.editions.count, "copy", plural: "copies")) from JSON backup.")
                     MobileHaptics.selectionConfirmed()
                 case .sonoKeepCSV(let archive):
                     try await persistArchive(archive)
-                    statusMessage = String(localized: "Imported \(archive.editions.count) copies from SonoKeep CSV.")
+                    statusMessage = String(localized: "Imported \(countText(archive.editions.count, "copy", plural: "copies")) from SonoKeep CSV.")
                     MobileHaptics.selectionConfirmed()
                 case .discogsCSV(let imported):
                     let grouped = Dictionary(grouping: imported.links, by: \.editionID)
@@ -488,7 +488,7 @@ public struct MobilePhysicalShelfView: View {
                         linksByEditionID: linksByEditionID
                     )
                     await reloadShelf()
-                    statusMessage = String(localized: "Imported \(imported.editions.count) copies from Discogs CSV (\(imported.matches.count) linked to your library).")
+                    statusMessage = String(localized: "Imported \(countText(imported.editions.count, "copy", plural: "copies")) from Discogs CSV (\(imported.matches.count) linked to your library).")
                     MobileHaptics.selectionConfirmed()
                 }
             } catch {
@@ -967,7 +967,7 @@ public struct PhysicalEditionEditorSheet: View {
                     artist = first.albumArtistDisplay
                 }
             }
-            matchBanner = String(localized: "Matched \(match.trackIDs.count) local tracks by \(methodLabel).")
+            matchBanner = String(localized: "Matched \(countText(match.trackIDs.count, "track")) in your library by \(methodLabel).")
             MobileHaptics.selectionConfirmed()
         } else if existing != nil && (!persistedLinks.isEmpty || matchedAlbumKey != nil) {
             matchBanner = String(localized: "No new local match found. Existing links are unchanged.")

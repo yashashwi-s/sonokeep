@@ -17,6 +17,7 @@ public struct PerRouteEQSheet: View {
     @State private var previewTask: Task<Void, Never>?
     @State private var expanded = false
     @State private var showingSavePresetAlert = false
+    @State private var presetPendingDeletion: EQPreset?
     @State private var newPresetName = ""
     @State private var importingAPO = false
     @State private var apoStatusMessage: String?
@@ -343,13 +344,24 @@ public struct PerRouteEQSheet: View {
                 if let activeCustomPreset {
                     Spacer()
                     Button(role: .destructive) {
-                        controller.deleteCustomEQPreset(id: activeCustomPreset.id)
-                        change(custom: false) { $0.presetID = "custom" }
+                        presetPendingDeletion = activeCustomPreset
                     } label: {
                         Label("Delete", systemImage: "trash")
                             .frame(minHeight: 44)
                     }
                     .buttonStyle(.borderless)
+                    .confirmationDialog(
+                        "Delete \"\(activeCustomPreset.name)\"?",
+                        isPresented: Binding(
+                            get: { presetPendingDeletion != nil }, set: { if !$0 { presetPendingDeletion = nil } }),
+                        titleVisibility: .visible,
+                        presenting: presetPendingDeletion
+                    ) { preset in
+                        Button("Delete", role: .destructive) {
+                            controller.deleteCustomEQPreset(id: preset.id)
+                            change(custom: false) { $0.presetID = "custom" }
+                        }
+                    }
                 }
             }
 

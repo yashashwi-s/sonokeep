@@ -295,4 +295,36 @@ final class Wave7RadioAndRemoteTests: XCTestCase {
         let added = InternetRadioParser.parseStationPlaylist("#EXTM3U\n#EXTINF:-1,Mine\nhttps://radio.invalid/live\nhttps://radio.invalid/live.flac\n")
         XCTAssertEqual(added.map(\.qualityLabel), [nil, "FLAC"])
     }
+
+    /// A station that was playing is connected again after a drop, a station that never played is not.
+    @MainActor
+    func testRadioComesBackAfterADrop() {
+        let station = InternetRadioStation(name: "Test", streamURL: "https://127.0.0.1:9/stream")
+        let player = InternetRadioPlayer()
+        player.volume = 0
+        player.play(station: station)
+        player.handleStreamFailure("never heard")
+        XCTAssertFalse(player.isOn)
+        XCTAssertEqual(player.lastError, "never heard")
+
+        player.play(station: station)
+        player.noteHeard()
+        for _ in InternetRadioPlayer.reconnectDelays {
+            player.handleStreamFailure("dropped")
+            XCTAssertTrue(player.isOn, "The station stays on while it is being connected again")
+            XCTAssertTrue(player.isBuffering)
+            XCTAssertNil(player.lastError)
+        }
+        player.handleStreamFailure("gone")
+        XCTAssertFalse(player.isOn, "After the last attempt it gives up and says why")
+        XCTAssertEqual(player.lastError, "gone")
+
+        player.play(station: station)
+        player.noteHeard()
+        player.handleStreamFailure("dropped")
+        player.pause()
+        XCTAssertFalse(player.isOn, "A press of pause ends the attempts")
+        XCTAssertEqual(player.pausedStation?.id, station.id)
+        player.stop()
+    }
 }

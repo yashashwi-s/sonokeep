@@ -1852,7 +1852,7 @@ public extension AppState {
         }
         showToast(
             String(localized: "Discogs Collection Imported"),
-            detail: String(localized: "\(result.editions.count) editions · \(result.matches.count) matched locally")
+            detail: String(localized: "\(countText(result.editions.count, "edition")) · \(result.matches.count) matched locally")
         )
         return result
     }

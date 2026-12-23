@@ -317,7 +317,7 @@ public struct Wave6DiscoveryLabView: View {
                     .foregroundStyle(palette.ink)
                 Spacer()
                 if !journeySteps.isEmpty {
-                    Button("Play Journey (\(journeySteps.count) tracks)") {
+                    Button("Play Journey (\(countText(journeySteps.count, "track")))") {
                         Task { await appState.playTracks(journeySteps.map(\.track)) }
                     }
                     .buttonStyle(.borderedProminent)

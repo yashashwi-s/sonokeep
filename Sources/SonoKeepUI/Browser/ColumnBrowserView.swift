@@ -1535,7 +1535,7 @@ private struct ExtraFacetPane: View {
                         .fill(palette.selectionBorder)
                         .frame(width: 3, height: 14)
                 }
-                Text(item ?? "All \(displayName)")
+                Text(item.map(ActiveFilterRules.shownValue) ?? String(localized: "All \(displayName)"))
                     .font(SKTokens.bodyFont(textSize, weight: selected ? .medium : .regular))
                     .foregroundStyle(palette.ink)
                     .lineLimit(1)

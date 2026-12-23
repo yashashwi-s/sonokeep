@@ -1313,7 +1313,7 @@ public struct ImportExportView: View {
            let sp = appState.smartPlaylists.first(where: { $0.id == id }) {
             return (sp.name, await appState.smartPlaylistTracks(sp))
         }
-        return ("SonoKeep View", appState.displayedTracks)
+        return (String(localized: "SonoKeep View"), appState.displayedTracks)
     }
 
     private func pickAndMatchStreamingPlaylist() async {
@@ -1444,7 +1444,7 @@ public struct ImportExportView: View {
             let skippedCount = result.skippedMissingFiles.count
             let skippedSuffix = skippedCount == 0
                 ? ""
-                : " (\(countText(skippedCount, "missing file")) skipped)"
+                : " (" + String(localized: "skipped: \(countText(skippedCount, "missing file"))") + ")"
             let summary = String(localized: "Exported \(countText(result.copiedTrackCount, "track")) (\(WorkbenchFormatters.byteCount(result.totalBytes))) to \(result.exportedFolderURL.lastPathComponent)\(skippedSuffix).")
             statusBanner = summary
             appState.showToast(String(localized: "Digital Mixtape Exported"), detail: result.exportedFolderURL.lastPathComponent)

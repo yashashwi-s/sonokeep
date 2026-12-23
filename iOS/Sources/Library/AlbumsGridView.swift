@@ -696,7 +696,7 @@ public struct AlbumsGridView: View {
             parts.append(album.releaseType.displayName)
         }
         if album.discCount > 1 {
-            parts.append("\(album.discCount) Discs")
+            parts.append(countText(album.discCount, "disc"))
         }
         return parts.joined(separator: " · ")
     }

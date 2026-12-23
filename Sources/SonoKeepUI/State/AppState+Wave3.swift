@@ -828,7 +828,7 @@ extension AppState {
             return try await primary.duplicateLibrary(entry: entry, newName: newName, to: destinationDirectory)
         }
         let cleaned = newName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let finalName = cleaned.isEmpty ? "\(entry.name) Copy" : cleaned
+        let finalName = cleaned.isEmpty ? String(localized: "\(entry.name) Copy") : cleaned
         let fm = FileManager.default
         let destDir: URL
         if let destinationDirectory {
@@ -1054,7 +1054,7 @@ extension AppState {
             return LibrarySwitchOutcome(succeeded: false, activeLibrary: currentEntry, rolledBackToPrevious: false, errorMessage: err)
         }
         if !precheck.activeOperations.isEmpty {
-            let msg = "Wait for active tasks to finish before switching libraries: \(precheck.activeOperations.joined(separator: ", "))."
+            let msg = String(localized: "Wait for active tasks to finish before switching libraries: \(precheck.activeOperations.joined(separator: ", ")).")
             librarySwitchRecoveryError = msg
             return LibrarySwitchOutcome(succeeded: false, activeLibrary: currentEntry, rolledBackToPrevious: false, errorMessage: msg)
         }
@@ -1325,7 +1325,7 @@ extension AppState {
             if let scrubWarning = credentialScrubWarning {
                 showToast(String(localized: "Switched Library (Credential Scrub Warning)"), detail: scrubWarning, isError: true)
             } else {
-                showToast(String(localized: "Switched Library"), detail: String(localized: "\(updatedEntry.name) (\(updatedEntry.trackCount) tracks)"))
+                showToast(String(localized: "Switched Library"), detail: String(localized: "\(updatedEntry.name) (\(countText(updatedEntry.trackCount, "track")))"))
             }
             return LibrarySwitchOutcome(succeeded: true, activeLibrary: updatedEntry)
         } catch {

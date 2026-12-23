@@ -503,7 +503,7 @@ struct TheaterModeView: View {
 
     private var signalPathLine: some View {
         let detail = resolvedAudioSpecLine
-        let warning = (state.signalPath.isResampling || state.signalPath.badge == .resampled) ? "Resampled · " : ""
+        let warning = (state.signalPath.isResampling || state.signalPath.badge == .resampled) ? String(localized: "Resampled") + " · " : ""
         let summary = warning + (detail.isEmpty ? String(localized: "Signal Path") : detail)
         return Button { showSignalPath.toggle() } label: {
             Text(summary)

@@ -726,7 +726,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         let unidentified = summary.failed - report.failedItems.count - report.refusedCount
         for _ in 0..<max(0, unidentified) {
             report.failedItems.append(MobileImportFailedItem(
-                filename: "Music app song", reason: String(localized: "Couldn’t export this song."), stagedFilePath: nil
+                filename: String(localized: "Song from the Music app"), reason: String(localized: "Couldn’t export this song."), stagedFilePath: nil
             ))
         }
         var classificationNotice: String?

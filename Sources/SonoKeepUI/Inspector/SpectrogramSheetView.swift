@@ -862,7 +862,7 @@ public struct SpectrogramSheetView: View {
                 seekPlayback(to: target)
             }
 
-            Text(hoverReadout ?? "Cursor: -")
+            Text(verbatim: hoverReadout ?? "–")
                 .font(SKTokens.monoCaption(textSize).monospacedDigit())
                 .foregroundStyle(palette.secondaryInk)
                 .frame(minWidth: 196, alignment: .trailing)

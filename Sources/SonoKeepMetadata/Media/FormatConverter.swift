@@ -106,7 +106,7 @@ public enum FormatConverter {
                 )
             }
             throw SonoKeepError.unsupportedFormat(
-                String(localized: "Encoding \(preset.targetFormat.displayName) is unavailable in Mac App Store builds. Choose ALAC, WAV, AIFF, or AAC.")
+                String(localized: "The App Store version of SonoKeep can’t create \(preset.targetFormat.displayName) files. Choose ALAC, WAV, AIFF or AAC.")
             )
             #else
             guard let ffmpeg = ExternalToolLocator.ffmpegURL else {

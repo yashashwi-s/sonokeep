@@ -16,22 +16,22 @@ struct StudioTransportMetadataEditor: View {
         if let current = state.currentTrack { return current }
         if let first = state.displayedTracks.first { return first }
         return Track(
-            filePath: "/Music/Kind of Blue/01 So What.flac",
+            filePath: "/Music/Quiet Harbor/01 Morning Light.flac",
             format: .flac,
             sampleRate: 96_000,
             bitDepth: 24,
             durationSeconds: 562,
             dynamicRangeDR: 13,
-            title: String(localized: "So What"),
-            artists: ["Miles Davis"],
-            album: "Kind of Blue",
-            albumArtists: ["Miles Davis"],
+            title: "Morning Light",
+            artists: ["Clara Vane"],
+            album: "Quiet Harbor",
+            albumArtists: ["Clara Vane"],
             genres: ["Jazz"],
-            year: 1959,
-            composers: ["Miles Davis"],
-            work: "Kind of Blue",
-            movement: "I. So What",
-            conductors: ["Gil Evans"],
+            year: 2024,
+            composers: ["Clara Vane"],
+            work: "Quiet Harbor",
+            movement: "I. Morning Light",
+            conductors: ["Elena Richter"],
             rating: 100,
             playCount: 42
         )

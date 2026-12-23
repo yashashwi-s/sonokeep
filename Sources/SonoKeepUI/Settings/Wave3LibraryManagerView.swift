@@ -341,7 +341,7 @@ public struct LibraryManagerSheetView: View {
                 Button("Duplicate Catalog…") {
                     showNewLibraryForm = false
                     duplicateSourceEntry = entry
-                    duplicateNewName = "\(entry.name) Copy"
+                    duplicateNewName = String(localized: "\(entry.name) Copy")
                 }
                 Button("Back Up Catalog…") {
                     backupLibraryPanel(for: entry)

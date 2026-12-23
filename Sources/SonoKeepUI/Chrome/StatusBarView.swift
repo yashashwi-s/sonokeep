@@ -244,7 +244,7 @@ public struct StatusBarView: View {
         var parts: [String] = []
         switch stats.scope {
         case .selection:
-            parts.append("\(stats.count.formatted()) selected")
+            parts.append(String(localized: "\(stats.count.formatted()) selected"))
         case .filtered:
             parts.append(String(localized: "\(stats.count.formatted()) of \(stats.totalLibraryCount.formatted()) tracks"))
         case .library:
@@ -262,16 +262,16 @@ public struct StatusBarView: View {
     private var activeFilterSummary: String? {
         var bits: [String] = []
         let query = appState.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !query.isEmpty { bits.append("Search · \(query)") }
+        if !query.isEmpty { bits.append(String(localized: "Search · \(query)")) }
         for pivot in appState.metadataPivotFilters {
             bits.append(pivot.chipLabel)
         }
         for (field, values) in appState.columnBrowserSelections where !values.isEmpty {
-            let preview = values.sorted().prefix(2).joined(separator: ", ")
+            let preview = values.sorted().prefix(2).map(ActiveFilterRules.shownValue).joined(separator: ", ")
             bits.append("\(field.displayName) · \(preview)")
         }
         for (key, values) in appState.extraFacetSelections where !values.isEmpty {
-            let preview = values.sorted().prefix(2).joined(separator: ", ")
+            let preview = values.sorted().prefix(2).map(ActiveFilterRules.shownValue).joined(separator: ", ")
             bits.append("\(key) · \(preview)")
         }
         if appState.focusFilter.isActive {

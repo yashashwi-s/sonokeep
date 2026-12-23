@@ -746,7 +746,7 @@ public final class AudioUnitChainHost: @unchecked Sendable {
             #if MAC_APP_STORE
             let sandboxNote = slot.descriptor.isV3
                 ? ""
-                : " " + String(localized: "Audio Unit v2 plug-ins that do not support App Sandbox cannot load in the Mac App Store edition; use an AUv3 version if available.")
+                : " " + String(localized: "Older Audio Unit plug-ins often can’t run in the App Store version of SonoKeep. Use the AUv3 version if there is one.")
             #else
             let sandboxNote = ""
             #endif

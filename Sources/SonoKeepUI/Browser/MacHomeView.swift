@@ -611,7 +611,7 @@ public struct MacHomeView: View {
                                             .font(SKTokens.bodyFont(textSize, weight: .semibold))
                                             .foregroundStyle(palette.ink)
                                             .lineLimit(1)
-                                        Text("\(playlist.trackIDs.count) tracks · Playlist")
+                                        Text("\(countText(playlist.trackIDs.count, "track")) · Playlist")
                                             .font(SKTokens.captionFont(textSize))
                                             .foregroundStyle(palette.secondaryInk)
                                             .lineLimit(1)
@@ -776,7 +776,7 @@ public struct MacHomeView: View {
                 appState.showToast(title, detail: String(localized: "Add tracks to your library first."))
                 return
             }
-            appState.showToast(String(localized: "\(title) Started"), detail: String(localized: "\(tracks.count) tracks queued"))
+            appState.showToast(String(localized: "\(title) Started"), detail: String(localized: "\(countText(tracks.count, "track")) queued"))
             await appState.playTracks(tracks)
         }
     }
@@ -810,7 +810,7 @@ public struct MacHomeView: View {
         let picks = tracks.isEmpty ? Array(appState.allTracks.filter { !$0.isOffline }.prefix(30)) : tracks
         guard !picks.isEmpty else { return }
         Task { await appState.playTracks(picks) }
-        appState.showToast(String(localized: "Heavy Rotation Started"), detail: String(localized: "\(picks.count) favorites queued"))
+        appState.showToast(String(localized: "Heavy Rotation Started"), detail: String(localized: "\(countText(picks.count, "track")) queued"))
     }
 
     private func startHiResMix() {
@@ -822,7 +822,7 @@ public struct MacHomeView: View {
         }
         let picks = Array(pool.shuffled().prefix(35))
         Task { await appState.playTracks(picks) }
-        appState.showToast(String(localized: "Hi-Res Showcase Started"), detail: String(localized: "\(picks.count) lossless masters"))
+        appState.showToast(String(localized: "Hi-Res Showcase Started"), detail: countText(picks.count, "track"))
     }
 
     // MARK: - Off-Main-Thread Shelf Aggregation
