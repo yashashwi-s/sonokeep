@@ -276,9 +276,12 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
         previousRelease?()
     }
 
-    public func seekPrimary(toSeconds seconds: Double) throws {
+    /// - Returns: `false`, with nothing changed, if the decoder has already moved on from `track` to the next song.
+    @discardableResult
+    public func seekPrimary(toSeconds seconds: Double, in track: Track? = nil) throws -> Bool {
         lock.lock()
         defer { lock.unlock() }
+        if let track, primaryTrack.id != track.id || primaryTrack.filePath != track.filePath { return false }
         let clamped = max(0.0, seconds)
         try primaryDecoder.seek(toSeconds: clamped)
         primaryResampler.reset()
@@ -290,6 +293,7 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
         crossfadeActive = false
         crossfadeFramesTotal = 0
         crossfadeFramesElapsed = 0
+        return true
     }
 
     public func close() {
@@ -2305,20 +2309,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         // and seeking it would land in that song. Open the song that is heard again instead, as the Mac engine does.
         let decoding = stream.currentTrack
         if decoding.id != track.id || decoding.filePath != track.filePath {
-            let resumePlaying = (status == .playing)
-            let wasPrivate = isPrivateAuditionActive
-            let trimDb = auditionGainTrimDb
-            Task { @MainActor [weak self] in
-                guard let self, self.currentGeneration == gen else { return }
-                try? await self.play(
-                    track: track,
-                    nextTrack: wasPrivate ? nil : decoding,
-                    startAtSeconds: target,
-                    startPaused: !resumePlaying,
-                    privateAudition: wasPrivate,
-                    auditionGainTrimDb: trimDb
-                )
-            }
+            reopen(track, at: target, followedBy: decoding, generation: gen)
             return
         }
 
@@ -2337,7 +2328,16 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         decodeQueue.async { [weak self] in
             guard let self else { return }
             do {
-                try stream.seekPrimary(toSeconds: target)
+                guard try stream.seekPrimary(toSeconds: target, in: track) else {
+                    // The decoder has gone on to the next song since the check above.
+                    let decoding = stream.currentTrack
+                    Task { @MainActor in
+                        guard gen == self.currentGeneration else { return }
+                        self.isSeeking = false
+                        self.reopen(track, at: target, followedBy: decoding, generation: gen)
+                    }
+                    return
+                }
                 let origin = ctx.ringBuffer.flush(consumerIsStopped: !wasPlaying)
                 ctx.resetForNewStream(generation: gen, originRingFrame: origin, baseSeconds: target)
                 decodePractice.reset()
@@ -2486,6 +2486,23 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                     self.onError?(error.localizedDescription)
                 }
             }
+        }
+    }
+
+    private func reopen(_ track: Track, at seconds: Double, followedBy next: Track, generation: UInt64) {
+        let resumePlaying = (status == .playing)
+        let wasPrivate = isPrivateAuditionActive
+        let trimDb = auditionGainTrimDb
+        Task { @MainActor [weak self] in
+            guard let self, self.currentGeneration == generation else { return }
+            try? await self.play(
+                track: track,
+                nextTrack: wasPrivate ? nil : next,
+                startAtSeconds: seconds,
+                startPaused: !resumePlaying,
+                privateAudition: wasPrivate,
+                auditionGainTrimDb: trimDb
+            )
         }
     }
 
@@ -3289,6 +3306,17 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                     }
 
                     if result.reachedEOF {
+                        // The next song may still be opening, and after one shorter than the buffer it is only named once
+                        // that one is heard. As long as there is sound left it can follow without a gap.
+                        if context.ringBuffer.availableToRead > Int(outRate * 0.2) {
+                            let waitInterval = context.isPlayingFlag.load(ordering: .acquiring) ? 0.05 : 0.40
+                            wakeCondition.lock()
+                            if cancelGen.load(ordering: .acquiring) == generation {
+                                _ = wakeCondition.wait(until: Date().addingTimeInterval(waitInterval))
+                            }
+                            wakeCondition.unlock()
+                            continue
+                        }
                         context.decoderFinishedFlag.store(true, ordering: .releasing)
                         break
                     }

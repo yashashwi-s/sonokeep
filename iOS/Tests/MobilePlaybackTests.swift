@@ -1374,14 +1374,12 @@ final class MobilePlaybackTests: XCTestCase {
         let engine = MobileAudioEngine(enableAudioSession: false)
         try await engine.play(track: a, startAtSeconds: 0, startPaused: true)
         let context = try XCTUnwrap(engine.renderContext)
-        let isADecoded = await eventually { context.decoderFinishedFlag.load(ordering: .acquiring) }
+        let isADecoded = await eventually { context.ringBuffer.availableToRead == frames }
         XCTAssertTrue(isADecoded)
+        XCTAssertFalse(context.decoderFinishedFlag.load(ordering: .acquiring), "All of song A is still to be heard")
+        // One second of song A is less than the decoder reads ahead. Song B is named only now and still follows without a gap.
         engine.preloadNextTrack(b)
-        let isBOpen = await eventually { engine.decoderStream?.preloadedNextTrack?.id == b.id }
-        XCTAssertTrue(isBOpen)
-        // One second of song A is less than the decoder reads ahead, so with song B open it goes on into that.
-        engine.seek(to: 0)
-        let isInSongB = await eventually { engine.decoderStream?.currentTrack.id == b.id }
+        let isInSongB = await eventually { engine.decoderStream?.currentTrack.id == b.id && context.ringBuffer.availableToRead > frames }
         XCTAssertTrue(isInSongB)
         let generation = context.activeGeneration.load(ordering: .acquiring)
         engine.seek(to: 0.25)
@@ -1396,6 +1394,27 @@ final class MobilePlaybackTests: XCTestCase {
         // 440 Hz crosses zero about 75 times in 4096 frames, 660 Hz about 113 times.
         XCTAssertEqual(Double(zeroCrossings(l)), 75, accuracy: 8, "The seek must stay in song A")
         engine.stop()
+    }
+
+    /// The decoder can go on to the next song between the moment the engine looks and the moment it seeks.
+    func testSeekRefusesASongTheDecoderHasLeft() throws {
+        let u1 = tempDir.appendingPathComponent("left1.wav")
+        let u2 = tempDir.appendingPathComponent("left2.wav")
+        _ = try writePhaseContinuousWAV(to: u1, sampleRate: 48_000, frameCount: 4_800, frequencyHz: 440.0)
+        _ = try writePhaseContinuousWAV(to: u2, sampleRate: 48_000, frameCount: 48_000, frequencyHz: 660.0)
+        let a = makeTrack(url: u1, title: "A", album: "One", albumArtist: "X", trackNumber: 1, durationSeconds: 0.1)
+        let b = makeTrack(url: u2, title: "B", album: "One", albumArtist: "X", trackNumber: 2, durationSeconds: 1.0)
+        let stream = MobileGaplessDecoderStream(track: a, decoder: try AudioDecoderFactory.open(track: a), outputSampleRate: 48_000)
+        stream.setPreloadedNext(track: b, decoder: try AudioDecoderFactory.open(track: b))
+        XCTAssertTrue(try stream.seekPrimary(toSeconds: 0, in: a))
+        var l = [Float](repeating: 0, count: 9_600)
+        var r = l
+        XCTAssertEqual(try stream.readStereoFrames(left: &l, right: &r, maxFrames: 9_600).frames, 9_600)
+        XCTAssertEqual(stream.currentTrack.id, b.id)
+        XCTAssertFalse(try stream.seekPrimary(toSeconds: 0.05, in: a))
+        XCTAssertEqual(try stream.readStereoFrames(left: &l, right: &r, maxFrames: 4_800).frames, 4_800)
+        XCTAssertEqual(Double(zeroCrossings(Array(l.prefix(4_800)))), 132, accuracy: 4, "Song B goes on where it was")
+        stream.close()
     }
 
     func testCrossfadeReportsHowMuchOfTheNewSongWasAlreadyHeard() throws {
