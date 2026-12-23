@@ -637,9 +637,9 @@ private struct NowPlayingStage: View {
             let output = studio.value.badges.route ? controller.telemetry.outputRouteName : ""
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) {
-                    specLine
+                    specLine.fixedSize()
                     Spacer(minLength: 0)
-                    signalPathButton(output)
+                    signalPathButton(output).fixedSize()
                 }
                 VStack(alignment: .leading, spacing: 0) {
                     specLine
@@ -1715,8 +1715,8 @@ struct MobileCreditLine: View {
             ViewThatFits(in: .horizontal) {
                 Text(text).lineLimit(1)
                 VStack(alignment: alignment, spacing: 1) {
-                    Text(parts[0]).lineLimit(limit)
-                    Text(parts[1]).lineLimit(limit)
+                    Text(parts[0]).lineLimit(limit).fixedSize(horizontal: false, vertical: true)
+                    Text(parts[1]).lineLimit(limit).fixedSize(horizontal: false, vertical: true)
                 }
                 .multilineTextAlignment(multiline)
             }

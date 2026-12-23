@@ -423,7 +423,7 @@ public struct MobileNightContourView: View {
                         Text(String(localized: "Peak \(Self.signed("%+.2f", peakDB)) dBFS · Headroom \(Self.signed("%.1f", matrixHeadroomDb)) dB"))
                             .font(.system(.caption, design: .monospaced))
                             .foregroundStyle(palette.secondaryInk.color)
-                            .lineLimit(1)
+                            .lineLimit(2)
                             .minimumScaleFactor(0.85)
                     }
                     Spacer()

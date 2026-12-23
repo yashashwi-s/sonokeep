@@ -69,9 +69,10 @@ struct MobileInstrumentCardHeader: View {
     var body: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 6) {
-                name(lines: 1)
+                // Without a fixed size the row shortens a name although there is room for it.
+                name(lines: 1).fixedSize(horizontal: true, vertical: false)
                 Spacer(minLength: 8)
-                state(lines: 1)
+                state(lines: 1).fixedSize(horizontal: true, vertical: false)
             }
             VStack(alignment: .leading, spacing: 6) {
                 name(lines: 2)

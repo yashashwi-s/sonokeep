@@ -439,6 +439,7 @@ public struct MobileMasteringAtlasView: View {
         VStack(spacing: 10) {
             Text("No Measured Albums Yet")
                 .font(.system(.title3, design: .serif, weight: .semibold))
+                .multilineTextAlignment(.center)
             Text("Tap Measure Missing above to calculate streaming DR14 values on device and chart your library’s dynamic range across release years.")
                 .font(.subheadline)
                 .foregroundStyle(palette.secondaryInk.color)

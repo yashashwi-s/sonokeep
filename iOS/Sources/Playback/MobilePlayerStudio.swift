@@ -792,7 +792,7 @@ struct MobileStageStack: Layout {
         let full = ProposedViewSize(width: width, height: nil)
         let text = subviews.dropFirst().map { (proposal: full, size: $0.sizeThatFits(full)) }
         let used = text.reduce(CGFloat.zero) { $0 + $1.size.height + spacing }
-        let room = max(96, (height * 0.42).rounded(.down), (height - used).rounded(.down))
+        let room = max(96, (height * 0.3).rounded(.down), (height - used).rounded(.down))
         let narrowed = ProposedViewSize(width: min(width, room * ratio), height: nil)
         return [(proposal: narrowed, size: stage.sizeThatFits(narrowed))] + text
     }

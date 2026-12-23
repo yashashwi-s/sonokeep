@@ -369,7 +369,7 @@ public struct MobileDiscoverView: View {
             .buttonStyle(.borderedProminent)
             .mobileProminentButtonTint()
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 32) { queueButtons(tracks) }
+                HStack(spacing: 32) { queueButtons(tracks) }.fixedSize(horizontal: true, vertical: false)
                 VStack(spacing: 6) { queueButtons(tracks) }
             }
             Button {
