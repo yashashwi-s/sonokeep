@@ -1,0 +1,17 @@
+import subprocess,glob,os,json
+L='lib/'; M='music/mkdl/'
+def lrc(rows): return '\n'.join(f'[{int(t//60):02d}:{t%60:05.2f}]{s}' for t,s in rows)
+CARN=[(0,''),(8,'Snow on the trumpet, snow on the drum'),(12,'Carnival’s coming, here they come'),(16,'Paper crowns and a borrowed coat'),(20,'Marching brass on a high, high note'),(24,'Cold outside, but the street is hot'),(28,'Give the winter all we’ve got'),(32,'Put it on, put it on'),(36,'Play it till the night is gone'),(40,'Put it on, put it on'),(44,'We still know all the words to this song'),(48,'Two by two down the icy street'),(52,'Everybody found the beat'),(56,'Grandma dancing by the door'),(60,'Shook the snow right off the floor'),(64,'Wait for it'),(68,'Wait for it'),(72,'Put it on, put it on'),(76,'Play it till the night is gone'),(80,'Put it on, put it on'),(84,'We still know all the words to this song'),(88,'Keep it warm, keep it near'),(92,'Same old record, every year'),(96,'Bought it once and it’s mine to keep'),(100,'Wake the neighbours from their sleep'),(104,'Put it on, put it on'),(108,'Play it till the night is gone'),(112,'Put it on, put it on'),(116,'We still know all the words to this song'),(124,'One more time'),(128,'One more time'),(136,'Snow on the trumpet, snow on the drum')]
+SEA=[(0,''),(8,'Cobalt in the shallows'),(12,'Slate under the foam'),(16,'I followed the lighthouse'),(20,'The long way home'),(24,'Hold still, hold still'),(28,'The rock is still at sea'),(32,'Hold still, hold still'),(36,'It’s waiting there for me'),(44,'Every tide a letter'),(48,'Every wave a word'),(52,'Loudest thing I’ve ever loved'),(56,'And the quietest I’ve heard'),(64,'Hold still, hold still'),(68,'The rock is still at sea'),(72,'Hold still, hold still'),(76,'It’s waiting there for me')]
+R=[('Kofi & The Heat/1976*/01*','1042',CARN,.0),('Mira Solano/*Colour Wheel*/02*','935',None,0),('Otso Varga/*Rock at Sea*/03*','1044',SEA,0),('Juno Fields/*/04*','1048',None,0),('Halden Rook/*Pink Cloud*/02*','1079',None,0),('Orla Finch/*/01*','1003',None,0),('Cinder & Pine/*/03*','889',None,0),('Blue Tile Society/*/01*','1029',None,0),('Paloma Reyes/*/01*','1087',None,0),('Miles Vance Quartet/*Red Collar*/01*','853',None,0),('Haruka Tanaka/*Moon*/01*','1039',None,0),('Theo Marsh/*/01*','1077',None,0)]
+for pat,mk,ly,_ in R:
+    f=[x for x in glob.glob(L+pat) if x.endswith(('.flac','.m4a','.mp3'))][0]; src=glob.glob(f'{M}{mk}__*')[0]
+    t=json.loads(subprocess.run(['ffprobe','-v','error','-show_format','-of','json',f],capture_output=True,text=True).stdout)['format'].get('tags',{}); t={k.lower():v for k,v in t.items()}
+    cov=os.path.dirname(f)+'/cover.jpg'; out=os.path.splitext(f)[0]+'.flac'; tmp='tmp_.flac'
+    subprocess.run(['ffmpeg','-v','error','-y','-i',src,'-map','0:a','-map_metadata','-1','-ar','96000','-c:a','flac','-sample_fmt','s32','-bits_per_raw_sample','24',tmp],check=True)
+    tags={'TITLE':t['title'],'ARTIST':t['artist'],'ALBUMARTIST':t.get('album_artist',t['artist']),'ALBUM':t['album'],'DATE':t.get('date',''),'GENRE':t.get('genre',''),'TRACKNUMBER':t.get('track','1').split('/')[0]}
+    if ly: tags['SYNCEDLYRICS']=lrc(ly)
+    a=['metaflac','--remove-all-tags']+[f'--set-tag={k}={v}' for k,v in tags.items() if v]; a+=['--import-picture-from='+cov] if os.path.exists(cov) else []
+    subprocess.run(a+[tmp],check=True)
+    if out!=f: os.remove(f)
+    os.replace(tmp,out); print(t['title'],'|',t['album'],os.path.getsize(out)//1000000,'MB')

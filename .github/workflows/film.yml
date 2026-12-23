@@ -1,0 +1,39 @@
+name: Film
+on:
+  push:
+    branches: ["walk/film"]
+permissions:
+  contents: write
+concurrency:
+  group: film
+  cancel-in-progress: true
+jobs:
+  film:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { device: "iPhone 17 Pro", kind: iphone, only: "warm,vinyl,vinyl-dark", land: "", out: vinyl }
+          - { device: "iPad Pro 13-inch", kind: ipad, only: "", land: "1", out: land }
+    name: ${{ matrix.out }}
+    runs-on: macos-26
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v7
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          (HOMEBREW_NO_AUTO_UPDATE=1 brew install ffmpeg flac > /dev/null 2>&1; echo brew $?) &
+          gh release download film-assets -R "$GITHUB_REPOSITORY" -D a || { id=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq '.[]|select(.draft and .name=="film-assets")|.assets[]|"\(.id) \(.name)"'); mkdir -p a; echo "$id" | while read -r i n; do gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$i" > "a/$n"; done; }
+          ls -la a; wait
+          tar -xzf a/app.tgz; mkdir -p w && cd w && tar --zstd -xf ../a/lib.tar.zst && mv Music lib && mkdir -p music/mkdl && tar -xf ../a/mp3.tar && mv mp3/* music/mkdl/ && python3 ../film/mklib.py
+      - run: |
+          id=$(xcrun simctl list devices available | grep -F "${{ matrix.device }}" | grep -v "Max" | tail -1 | grep -oE '[0-9A-F-]{36}'); echo "$id"
+          xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b > /dev/null
+          if [ -n "${{ matrix.land }}" ]; then P=SonoKeep.app/Info.plist; for k in UISupportedInterfaceOrientations UISupportedInterfaceOrientations~ipad UIRequiresFullScreen; do /usr/libexec/PlistBuddy -c "Delete :$k" $P || true; done
+            for k in UISupportedInterfaceOrientations UISupportedInterfaceOrientations~ipad; do /usr/libexec/PlistBuddy -c "Add :$k array" -c "Add :$k:0 string UIInterfaceOrientationLandscapeRight" $P; done; /usr/libexec/PlistBuddy -c "Add :UIRequiresFullScreen bool true" $P; codesign -f -s - --preserve-metadata=entitlements SonoKeep.app; fi
+          xcrun simctl install "$id" SonoKeep.app && xcrun simctl launch "$id" audio.sonokeep.mac; sleep 12
+          ONLY="${{ matrix.only }}" LAND="${{ matrix.land }}" python3 film/drive.py "$id" ${{ matrix.kind }} "$PWD/w/lib" "$PWD/out"
+          xcrun simctl io "$id" screenshot out/_screen.png
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "film-${{ matrix.out }}", path: out, retention-days: 2 }
