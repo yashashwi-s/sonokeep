@@ -365,6 +365,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         var updatedOfflineState = false
         var seenHashes = Set<String>()
 
+        let knownSources = (try? await database.fetchSources()) ?? []
+        let knownRoots = Dictionary(knownSources.map { ($0.id, $0.rootPath) }, uniquingKeysWith: { first, _ in first })
         for record in currentFolders {
             importProgressText = String(localized: "Scanning \(record.displayName)")
             guard let resolved = linkedFoldersStore.resolve(record: record) else {
@@ -387,6 +389,16 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             }
 
             try? await database.markSourceOffline(sourceID: record.id, isOffline: false)
+
+            // The songs keep everything when their folder was renamed or moved. Reading every file again would take hours.
+            let newRoot = resolved.record.rootPath
+            if let oldRoot = knownRoots[record.id], oldRoot != newRoot,
+               let moved = try? await database.relocateSource(resolved.record.asLibrarySource(), from: oldRoot) {
+                RemovedLinkedSongs.follow(folder: record.id, from: oldRoot, to: newRoot)
+                NotificationCenter.default.post(name: .sonoKeepMobileFolderDidMove, object: nil,
+                                                userInfo: ["from": oldRoot, "to": newRoot])
+                if moved > 0 { updatedOfflineState = true }
+            }
 
             let existingManifest = (try? await database.fetchScanManifest(sourceID: record.id)) ?? [:]
             let folderResult = await scanDirectory(

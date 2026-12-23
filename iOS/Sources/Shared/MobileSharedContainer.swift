@@ -118,6 +118,8 @@ public enum MobileTrackPathResolver {
                 ) {
                     repairedCount += moved
                 }
+                NotificationCenter.default.post(name: .sonoKeepMobileFolderDidMove, object: nil,
+                                                userInfo: ["from": oldRoot, "to": currentMusicRoot])
                 source.rootPath = currentMusicRoot
                 try? await database.upsertSource(source)
             }
@@ -725,6 +727,8 @@ public struct MobilePlaybackTelemetry: Equatable, Sendable {
 /// Cross-module notifications for lightweight coordination without tight coupling.
 public extension Notification.Name {
     static let sonoKeepMobileLibraryDidChange = Notification.Name("audio.sonokeep.mobile.libraryDidChange")
+    /// A folder has a new path ("from" and "to" in the user info).
+    static let sonoKeepMobileFolderDidMove = Notification.Name("audio.sonokeep.mobile.folderDidMove")
     /// Surgical O(1) track metadata delta (play count, last played, loved, rating) so listeners patch
     /// in-memory state without triggering a full 50k-track SQLite reload.
     static let sonoKeepMobileTrackMetadataDidChange = Notification.Name("audio.sonokeep.mobile.trackMetadataDidChange")

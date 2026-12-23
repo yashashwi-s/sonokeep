@@ -383,6 +383,47 @@ final class MobileImportTests: XCTestCase {
         await manager.rescanLinkedFolders()
         let remaining = try await database.fetchAllTracks()
         XCTAssertEqual(remaining.map(\.title), ["Second"])
+
+        // The whole folder gets another name. Its songs follow, and playback still finds the folder of each song.
+        let renamed = tempRootURL.appendingPathComponent("Keep My Ratings", isDirectory: true)
+        try FileManager.default.moveItem(at: folder, to: renamed)
+        await manager.rescanLinkedFolders()
+        let followed = try await database.fetchAllTracks()
+        let newRoot = renamed.resolvingSymlinksInPath().standardizedFileURL.path
+        XCTAssertEqual(followed.map(\.id), remaining.map(\.id))
+        XCTAssertEqual(followed.map(\.filePath), [newRoot + "/Disc 1/02 Second.wav"])
+        XCTAssertTrue(followed.allSatisfy { !$0.isOffline && $0.rating == 80 })
+        XCTAssertEqual(manager.linkedFolders.map(\.rootPath), [newRoot])
+
+        // Lists of folders say where a folder is, without the system's own path to it.
+        let store = MobileLibraryStore(database: database, inMemory: true)
+        await store.reload()
+        let disc = try XCTUnwrap(store.folderNode(atPath: newRoot + "/Disc 1"))
+        XCTAssertEqual(store.location(of: disc), manager.linkedFolders[0].displayName)
+    }
+
+    func testFoldersPinnedToHomeFollowARenamedFolder() {
+        func pin(_ path: String) -> MobilePinnedHomeSection {
+            MobilePinnedHomeSection(source: .folder(path: path, title: "Folder"), title: "Folder")
+        }
+        var home = MobileHomeCustomizationStore(pinnedSections: ["/Music/Jazz", "/Music/Jazz/Live", "/Music/Jazzier"].map(pin))
+        home.follow(from: "/Music/Jazz", to: "/Drive/Jazz")
+        XCTAssertEqual(home.pinnedSections, ["/Drive/Jazz", "/Drive/Jazz/Live", "/Music/Jazzier"].map(pin))
+    }
+
+    /// The iPhone can start the app before it was unlocked for the first time. The list of folders can't be read then.
+    func testLinkedFoldersSurviveAListThatCantBeRead() throws {
+        let record = LinkedFolderRecord(displayName: "Music", rootPath: "/Music", bookmarkData: Data([1]), providerKind: .onDevice)
+        LinkedFoldersStore(storageURL: bookmarksFileURL).upsert(record)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: bookmarksFileURL.path)
+        let early = LinkedFoldersStore(storageURL: bookmarksFileURL)
+        XCTAssertTrue(early.allRecords().isEmpty)
+        early.updateScanStats(id: record.id, trackCount: 3, isAvailable: true)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: bookmarksFileURL.path)
+        XCTAssertEqual(early.allRecords().map(\.id), [record.id])
+        XCTAssertEqual(LinkedFoldersStore(storageURL: bookmarksFileURL).allRecords().map(\.id), [record.id])
     }
 
     // MARK: - Test 4: Sample Music Generation, Valid Playback & Synced LRC Verification

@@ -225,7 +225,7 @@ public final class LinkedFoldersStore: @unchecked Sendable {
     }
 
     private func refreshFromDiskIfModified() {
-        let diskModDate = (try? FileManager.default.attributesOfItem(atPath: storageURL.path)[.modificationDate]) as? Date
+        let diskModDate = Self.modificationDate(of: storageURL)
         let needsReload = lock.withLock { () -> Bool in
             guard let diskModDate else { return false }
             if let last = lastLoadedModDate, abs(diskModDate.timeIntervalSince(last)) < 0.001 {
@@ -235,9 +235,22 @@ public final class LinkedFoldersStore: @unchecked Sendable {
         }
         guard needsReload else { return }
         let loaded = Self.loadFromDiskWithModDate(url: storageURL)
+        guard loaded.modDate != nil else { return }
         lock.withLock {
             records = loaded.records
             lastLoadedModDate = loaded.modDate
+        }
+    }
+
+    /// Changes the list and saves it. The list is read again first when that failed before, so the folders of a file
+    /// that was still locked (the iPhone has not been unlocked since it started) are never overwritten.
+    private func change(_ body: (inout [LinkedFolderRecord]) -> Void) {
+        refreshFromDiskIfModified()
+        lock.withLock {
+            body(&records)
+            guard lastLoadedModDate != nil || !FileManager.default.fileExists(atPath: storageURL.path) else { return }
+            Self.saveToDisk(records, url: storageURL)
+            lastLoadedModDate = Self.modificationDate(of: storageURL)
         }
     }
 
@@ -367,31 +380,21 @@ public final class LinkedFoldersStore: @unchecked Sendable {
             let safeName = (displayName?.isEmpty == false) ? displayName! : resolvedURL.lastPathComponent
             let providerKind = Self.detectProviderKind(for: resolvedURL)
 
-            let record: LinkedFolderRecord = lock.withLock {
-                if let existingIdx = records.firstIndex(where: { $0.rootPath == canonicalPath }) {
-                    var updated = records[existingIdx]
-                    updated.displayName = safeName
-                    updated.bookmarkData = bookmarkData
-                    updated.providerKind = providerKind
-                    updated.isCurrentlyAvailable = true
-                    records[existingIdx] = updated
-                    Self.saveToDiskLocked(records: records, url: storageURL)
-                    return updated
+            var record = LinkedFolderRecord(
+                displayName: safeName,
+                rootPath: canonicalPath,
+                bookmarkData: bookmarkData,
+                providerKind: providerKind
+            )
+            change { records in
+                if let index = records.firstIndex(where: { $0.rootPath == canonicalPath }) {
+                    records[index].displayName = safeName
+                    records[index].bookmarkData = bookmarkData
+                    records[index].providerKind = providerKind
+                    records[index].isCurrentlyAvailable = true
+                    record = records[index]
                 } else {
-                    let created = LinkedFolderRecord(
-                        displayName: safeName,
-                        rootPath: canonicalPath,
-                        bookmarkData: bookmarkData,
-                        providerKind: providerKind,
-                        isInPlaceLinked: true,
-                        createdAt: Date(),
-                        lastScannedAt: nil,
-                        lastTrackCount: 0,
-                        isCurrentlyAvailable: true
-                    )
-                    records.append(created)
-                    Self.saveToDiskLocked(records: records, url: storageURL)
-                    return created
+                    records.append(record)
                 }
             }
 
@@ -400,7 +403,8 @@ public final class LinkedFoldersStore: @unchecked Sendable {
     }
 
     public func allRecords() -> [LinkedFolderRecord] {
-        lock.withLock {
+        refreshFromDiskIfModified()
+        return lock.withLock {
             records.sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
         }
     }
@@ -412,31 +416,26 @@ public final class LinkedFoldersStore: @unchecked Sendable {
     }
 
     public func upsert(_ record: LinkedFolderRecord) {
-        lock.withLock {
+        change { records in
             if let idx = records.firstIndex(where: { $0.id == record.id }) {
                 records[idx] = record
             } else {
                 records.append(record)
             }
-            Self.saveToDiskLocked(records: records, url: storageURL)
         }
     }
 
     public func updateScanStats(id: UUID, trackCount: Int, isAvailable: Bool, scannedAt: Date = Date()) {
-        lock.withLock {
+        change { records in
             guard let idx = records.firstIndex(where: { $0.id == id }) else { return }
             records[idx].lastTrackCount = max(0, trackCount)
             records[idx].isCurrentlyAvailable = isAvailable
             records[idx].lastScannedAt = scannedAt
-            Self.saveToDiskLocked(records: records, url: storageURL)
         }
     }
 
     public func remove(id: UUID) {
-        lock.withLock {
-            records.removeAll { $0.id == id }
-            Self.saveToDiskLocked(records: records, url: storageURL)
-        }
+        change { $0.removeAll { $0.id == id } }
     }
 
     /// Resolves a stored linked folder bookmark, refreshing stale bookmark data automatically when possible.
@@ -469,33 +468,34 @@ public final class LinkedFoldersStore: @unchecked Sendable {
                     relativeTo: nil
                 )
             }
-            if let refreshed {
-                updatedRecord.bookmarkData = refreshed
-                upsert(updatedRecord)
-            }
+            if let refreshed { updatedRecord.bookmarkData = refreshed }
         }
+        // Playback looks songs up by this path, so it has to follow a renamed or moved folder at once.
+        if updatedRecord != record { upsert(updatedRecord) }
 
         return ResolvedLinkedFolder(record: updatedRecord, url: url, wasStale: isStale)
     }
 
     private func markUnavailable(id: UUID) {
-        lock.withLock {
+        guard record(id: id)?.isCurrentlyAvailable == true else { return }
+        change { records in
             guard let idx = records.firstIndex(where: { $0.id == id }) else { return }
             records[idx].isCurrentlyAvailable = false
-            Self.saveToDiskLocked(records: records, url: storageURL)
         }
     }
 
+    private static func modificationDate(of url: URL) -> Date? {
+        (try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate]) as? Date
+    }
+
+    /// `modDate` is nil when the file could not be read, so that it is read again later.
     private static func loadFromDiskWithModDate(url: URL) -> (records: [LinkedFolderRecord], modDate: Date?) {
-        let modDate = (try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate]) as? Date
-        guard let data = try? Data(contentsOf: url),
-              let decoded = try? JSONDecoder().decode([LinkedFolderRecord].self, from: data) else {
-            return ([], modDate)
-        }
-        return (decoded, modDate)
+        let modDate = modificationDate(of: url)
+        guard let data = try? Data(contentsOf: url) else { return ([], nil) }
+        return ((try? JSONDecoder().decode([LinkedFolderRecord].self, from: data)) ?? [], modDate)
     }
 
-    private static func saveToDiskLocked(records: [LinkedFolderRecord], url: URL) {
+    private static func saveToDisk(_ records: [LinkedFolderRecord], url: URL) {
         let dir = url.deletingLastPathComponent()
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let encoder = JSONEncoder()
@@ -519,6 +519,14 @@ enum RemovedLinkedSongs {
             guard let folder = track.sourceID?.uuidString, all[folder]?.contains(path) != true else { continue }
             all[folder, default: []].append(path)
         }
+        defaults.set(all, forKey: key)
+    }
+
+    /// The folder was renamed or moved, or its drive got another path.
+    static func follow(folder id: UUID, from oldRoot: String, to newRoot: String, defaults: UserDefaults = .standard) {
+        var all = stored(in: defaults)
+        guard let paths = all[id.uuidString] else { return }
+        all[id.uuidString] = paths.map { $0.hasPrefix(oldRoot + "/") ? newRoot + $0.dropFirst(oldRoot.count) : $0 }
         defaults.set(all, forKey: key)
     }
 

@@ -492,7 +492,9 @@ public struct MobilePhysicalShelfView: View {
                     MobileHaptics.selectionConfirmed()
                 }
             } catch {
-                statusMessage = error.localizedDescription
+                statusMessage = UserFacingErrorFormatter.format(
+                    error, fallback: String(localized: "The file couldn’t be imported.")
+                )
             }
         }
     }
@@ -954,7 +956,7 @@ public struct PhysicalEditionEditorSheet: View {
             matchedTrackIDs = match.trackIDs
             let methodLabel: String
             switch match.method {
-            case .barcode: methodLabel = "barcode"
+            case .barcode: methodLabel = String(localized: "barcode")
             case .catalogNumber: methodLabel = String(localized: "catalogue number")
             case .artistAndTitle: methodLabel = String(localized: "artist and title")
             }

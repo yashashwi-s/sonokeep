@@ -613,7 +613,7 @@ public struct HomeSectionEditorSheet: View {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(folder.name).foregroundStyle(Color.primary)
-                                    Text("\(MobileLibraryFormatting.songCountLabel(folder.totalTrackCount)) · \(folder.path)")
+                                    Text(store.folderSummary(folder, songCount: folder.totalTrackCount))
                                         .font(.caption)
                                         .foregroundStyle(Color.secondary)
                                         .lineLimit(1)

@@ -2,6 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import SonoKeepCore
 import SonoKeepAudio
+import SonoKeepMetadata
 
 public struct PerRouteEQSheet: View {
     @ObservedObject public var controller: MobilePlaybackController
@@ -380,7 +381,7 @@ public struct PerRouteEQSheet: View {
             let url = try result.get()
             let accessed = url.startAccessingSecurityScopedResource()
             defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-            let text = try String(contentsOf: url, encoding: .utf8)
+            let text = try TextEncodingDetector.text(of: url)
             let defaultName = url.deletingPathExtension().lastPathComponent
             let parsed = EqualizerAPOCodec.parse(text, defaultName: defaultName)
             guard !parsed.bands.isEmpty else {

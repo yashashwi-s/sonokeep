@@ -396,6 +396,15 @@ public struct MobileHomeCustomizationStore: Codable, Sendable, Hashable {
     public func presentation(for sectionID: String) -> MobileHomeSectionPresentation {
         presentationsBySectionID[sectionID] ?? MobileHomeSectionPresentation()
     }
+
+    /// Pinned folders are remembered by their path, so the pins have to follow a folder that was renamed or moved.
+    mutating func follow(from oldRoot: String, to newRoot: String) {
+        for index in pinnedSections.indices {
+            guard case .folder(let path, let title) = pinnedSections[index].source,
+                  path == oldRoot || path.hasPrefix(oldRoot + "/") else { continue }
+            pinnedSections[index].source = .folder(path: newRoot + path.dropFirst(oldRoot.count), title: title)
+        }
+    }
 }
 
 public struct MobileM3UImportResult: Sendable, Equatable {
@@ -583,6 +592,7 @@ public final class MobileLibraryStore: ObservableObject {
     private let smartEvaluator = SmartPlaylistEvaluator()
     private var notificationCancellable: AnyCancellable?
     private var trackDeltaCancellable: AnyCancellable?
+    private var folderMoveCancellable: AnyCancellable?
     private var activeReloadGeneration: UInt64 = 0
     private var libraryChangeReloadTask: Task<Void, Never>?
     private var hasUnseenLibraryChange = false
@@ -645,6 +655,17 @@ public final class MobileLibraryStore: ObservableObject {
             .sink { [weak self] notification in
                 guard let self, (notification.object as? MobileLibraryStore) !== self else { return }
                 self.applyTrackMetadataDeltaNotification(notification)
+            }
+
+        folderMoveCancellable = NotificationCenter.default
+            .publisher(for: .sonoKeepMobileFolderDidMove)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] notification in
+                guard let self, let from = notification.userInfo?["from"] as? String,
+                      let to = notification.userInfo?["to"] as? String else { return }
+                var customization = self.homeCustomization
+                customization.follow(from: from, to: to)
+                if customization != self.homeCustomization { self.homeCustomization = customization }
             }
     }
 
@@ -3271,6 +3292,24 @@ public final class MobileLibraryStore: ObservableObject {
 
     public func folderNode(atPath path: String) -> MobileFolderNode? {
         folder(byPath: path)
+    }
+
+    /// The folders around `folder`, outermost first ("On This Device › Jazz"). Empty for a top-level folder.
+    func location(of folder: MobileFolderNode) -> String {
+        var names: [String] = []
+        var path = (folder.path as NSString).deletingLastPathComponent
+        while path.count > 1, let parent = foldersByPath[path] {
+            names.insert(parent.name, at: 0)
+            path = (path as NSString).deletingLastPathComponent
+        }
+        return names.joined(separator: " › ")
+    }
+
+    /// "12 songs · On This Device › Jazz"
+    func folderSummary(_ folder: MobileFolderNode, songCount: Int) -> String {
+        let place = location(of: folder)
+        let count = MobileLibraryFormatting.songCountLabel(songCount)
+        return place.isEmpty ? count : "\(count) · \(place)"
     }
 
     public func allFlattenedFolders() -> [MobileFolderNode] {

@@ -110,9 +110,11 @@ public struct FoldersBrowserView: View {
             if query.isEmpty {
                 base = nonEmpty
             } else {
-                base = nonEmpty.filter {
-                    $0.name.localizedCaseInsensitiveContains(query)
-                        || $0.path.localizedCaseInsensitiveContains(query)
+                // The way from the top folder counts too, but not the system's own path to it, which all of them share.
+                let tops = roots.map(\.path)
+                base = nonEmpty.filter { folder in
+                    let way = tops.first { folder.path.hasPrefix($0 + "/") }.map { folder.path.dropFirst($0.count) } ?? ""
+                    return folder.name.localizedCaseInsensitiveContains(query) || way.localizedCaseInsensitiveContains(query)
                 }
             }
         } else {
@@ -250,8 +252,8 @@ public struct FoldersBrowserView: View {
                 Text(folder.name)
                     .font(.body)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                if browseMode == .flat {
-                    Text("\(MobileLibraryFormatting.songCountLabel(folder.tracks.count)) · \(folder.path)")
+                if browseMode == .flat || !searchText.isEmpty {
+                    Text(store.folderSummary(folder, songCount: folder.tracks.count))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
