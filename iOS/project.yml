@@ -343,6 +343,7 @@ targets:
     deploymentTarget: "17.0"
     sources:
       - path: Tests
+      - path: ../Tests/SonoKeepTestSupport
       # These also run on the Mac: the decoder must read the same samples on both.
       - path: ../Tests/SonoKeepAudioTests/FLACBlockSizeTests.swift
         group: Decoder

@@ -73,6 +73,9 @@ public actor LibraryDatabase {
     }
 
     private nonisolated let handleLock = OSAllocatedUnfairLock(initialState: SQLiteHandleBox(handle: nil))
+    /// Everything the actor does runs on this queue, so `closeSynchronously()` can wait for the job in progress.
+    private nonisolated let queue = DispatchSerialQueue(label: "audio.sonokeep.library-database")
+    public nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
     public nonisolated let databaseURL: URL?
     internal nonisolated let isInMemory: Bool
     private var transactionDepth: Int = 0
@@ -160,9 +163,21 @@ public actor LibraryDatabase {
         }
     }
 
-    /// Synchronously checkpoints WAL (for file-backed DBs) and closes the SQLite connection without awaiting actor isolation.
-    /// Safe to invoke during `applicationWillTerminate` without deadlocking.
+    /// Waits for the work this database has already been given, then checkpoints WAL (for file-backed DBs) and closes
+    /// the SQLite connection, without awaiting actor isolation. Anything asked of the database later throws.
+    /// For `applicationWillTerminate`, which cannot await. Never call it from the actor itself: use `close()` there.
     public nonisolated func closeSynchronously() {
+        // Closing under a write that is still running frees the connection it uses and crashes the app.
+        queue.sync { closeConnection() }
+    }
+
+    /// Cleanly checkpoints WAL (for file-backed DBs) and closes the SQLite connection.
+    public func close() {
+        closeConnection()
+    }
+
+    /// Only on `queue`: nothing else may be using the connection.
+    private nonisolated func closeConnection() {
         let handle = handleLock.withLock { box -> SendableSQLiteHandle? in
             let existing = box.handle
             box.handle = nil
@@ -173,11 +188,6 @@ public actor LibraryDatabase {
             sqlite3_wal_checkpoint_v2(handle.pointer, nil, SQLITE_CHECKPOINT_TRUNCATE, nil, nil)
         }
         sqlite3_close_v2(handle.pointer)
-    }
-
-    /// Cleanly checkpoints WAL (for file-backed DBs) and closes the SQLite connection.
-    public func close() {
-        closeSynchronously()
     }
 
     /// Optimizes the FTS5 search index (merging all segments into a single B-tree)

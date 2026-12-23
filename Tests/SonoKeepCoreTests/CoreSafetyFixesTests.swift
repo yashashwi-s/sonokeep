@@ -1,4 +1,5 @@
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepCore
 
 final class CoreSafetyFixesTests: XCTestCase {
@@ -144,6 +145,35 @@ final class CoreSafetyFixesTests: XCTestCase {
         XCTAssertEqual(manager3.nextTrack(), d)
     }
 
+    /// Quitting while the library is being written used to free the connection under the running write.
+    func testClosingWaitsForTheWriteInProgress() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepClose-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("library.sqlite")
+        let db = try LibraryDatabase(url: url)
+        let song = Track(filePath: "/music/last.flac", title: "Written while quitting")
+
+        let hasStarted = DispatchSemaphore(value: 0)
+        let writing = Task { try await db.writeSlowly(song, hasStarted: hasStarted) }
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            DispatchQueue.global().async {
+                hasStarted.wait()
+                db.closeSynchronously()
+                done.resume()
+            }
+        }
+        try await writing.value
+
+        do {
+            _ = try await db.fetchTrackCount()
+            XCTFail("A closed library must say so")
+        } catch {}
+        let reopened = try LibraryDatabase(url: url)
+        let titles = try await reopened.fetchAllTracks().map(\.title)
+        XCTAssertEqual(titles, [song.title])
+        await reopened.close()
+    }
+
     func testInvalidRegexSearchCachesFailureCleanly() {
         let invalidQuery = SearchQueryParser.parse("title:/[unclosed/")
         let sample = Track(filePath: "/music/test.flac", title: "Sample Track")
@@ -169,7 +199,7 @@ final class CoreSafetyFixesTests: XCTestCase {
             XCTAssertFalse(parsed.matches(track: sample), "Malicious ReDoS pattern \(pat) must not match or hang")
         }
         let elapsedMs = (CFAbsoluteTimeGetCurrent() - start) * 1000.0
-        XCTAssertLessThan(elapsedMs, 50.0, "ReDoS guard took \(elapsedMs) ms (must complete instantly)")
+        XCTAssertLessThan(elapsedMs, timeLimit(50), "ReDoS guard took \(elapsedMs) ms (must complete instantly)")
 
         // Legitimate search regexes must continue to work cleanly.
         let safeQuery = SearchQueryParser.parse(#"title:/^(Blue|Kind)\s+\w+/i"#)
@@ -208,5 +238,17 @@ final class CoreSafetyFixesTests: XCTestCase {
         XCTAssertTrue(shown(SonoKeepError.networkError("search failed with HTTP 429")).contains("busy"))
         XCTAssertTrue(shown(URLError(.cannotFindHost)).contains("internet"))
         XCTAssertTrue(shown(URLError(.cannotFindHost), nearby: true).contains("Wi-Fi"))
+    }
+}
+
+private extension LibraryDatabase {
+    /// Holds the connection long enough for a close to come in between, as a slow disk does.
+    func writeSlowly(_ track: Track, hasStarted: DispatchSemaphore) throws {
+        let handle = try requireHandle()
+        hasStarted.signal()
+        Thread.sleep(forTimeInterval: 0.2)
+        try Self.executeRaw(handle, sql: "BEGIN IMMEDIATE;")
+        try Self.executeRaw(handle, sql: "COMMIT;")
+        try upsertTracks([track])
     }
 }

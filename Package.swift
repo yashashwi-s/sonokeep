@@ -95,34 +95,39 @@ let package = Package(
             ],
             swiftSettings: sharedSwiftSettings
         ),
+        // Shared by all tests, on the iPhone too (iOS/project.yml). In no product, so never in the app.
+        .target(
+            name: "SonoKeepTestSupport",
+            path: "Tests/SonoKeepTestSupport"
+        ),
         .testTarget(
             name: "SonoKeepCoreTests",
-            dependencies: ["SonoKeepCore"],
+            dependencies: ["SonoKeepTestSupport", "SonoKeepCore"],
             swiftSettings: sharedSwiftSettings
         ),
         .testTarget(
             name: "SonoKeepMetadataTests",
-            dependencies: ["SonoKeepCore", "SonoKeepMetadata"],
+            dependencies: ["SonoKeepTestSupport", "SonoKeepCore", "SonoKeepMetadata"],
             swiftSettings: sharedSwiftSettings
         ),
         .testTarget(
             name: "SonoKeepAudioTests",
-            dependencies: ["SonoKeepCore", "SonoKeepMetadata", "SonoKeepAudio"],
+            dependencies: ["SonoKeepTestSupport", "SonoKeepCore", "SonoKeepMetadata", "SonoKeepAudio"],
             swiftSettings: sharedSwiftSettings
         ),
         .testTarget(
             name: "SonoKeepSyncTests",
-            dependencies: ["SonoKeepCore", "SonoKeepMetadata", "SonoKeepSync"],
+            dependencies: ["SonoKeepTestSupport", "SonoKeepCore", "SonoKeepMetadata", "SonoKeepSync"],
             swiftSettings: sharedSwiftSettings
         ),
         .testTarget(
             name: "SonoKeepIntegrationsTests",
-            dependencies: ["SonoKeepCore", "SonoKeepMetadata", "SonoKeepAudio", "SonoKeepSync", "SonoKeepIntegrations"],
+            dependencies: ["SonoKeepTestSupport", "SonoKeepCore", "SonoKeepMetadata", "SonoKeepAudio", "SonoKeepSync", "SonoKeepIntegrations"],
             swiftSettings: sharedSwiftSettings
         ),
         .testTarget(
             name: "SonoKeepUITests",
-            dependencies: ["SonoKeepCore", "SonoKeepMetadata", "SonoKeepAudio", "SonoKeepSync", "SonoKeepIntegrations", "SonoKeepUI"],
+            dependencies: ["SonoKeepTestSupport", "SonoKeepCore", "SonoKeepMetadata", "SonoKeepAudio", "SonoKeepSync", "SonoKeepIntegrations", "SonoKeepUI"],
             swiftSettings: sharedSwiftSettings
         )
     ],
