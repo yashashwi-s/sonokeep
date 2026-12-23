@@ -21,16 +21,22 @@ case "$CONFIG" in
 esac
 
 ARCH="$(lipo -archs "$APP_BUNDLE/Contents/MacOS/SonoKeep" | awk '{print $1}')"
-OBJECTS="$ROOT_DIR/.build/out/Intermediates.noindex/SonoKeep.build/$FOLDER/$MODULE-t.build/Objects-normal/$ARCH"
+# Xcode 26 builds for two kinds of Mac at once in another folder and under another name than Xcode 27.
+OBJECTS=""
+for folder in "$ROOT_DIR"/.build/*/Intermediates.noindex/SonoKeep.build/"$FOLDER"/"$MODULE"*.build/Objects-normal/"$ARCH"; do
+    compgen -G "$folder/*.swiftconstvalues" >/dev/null || continue
+    if [ -z "$OBJECTS" ] || [ "$folder" -nt "$OBJECTS" ]; then OBJECTS="$folder"; fi
+done
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/sonokeep-shortcuts.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
 find "$SOURCES" -name '*.swift' >"$WORK/sources.txt"
-find "$OBJECTS" -name '*.swiftconstvalues' >"$WORK/constvalues.txt" 2>/dev/null || true
-if [ ! -s "$WORK/constvalues.txt" ]; then
-    echo "ERROR: The build left no notes about the Shortcuts actions in $OBJECTS" >&2
+if [ -z "$OBJECTS" ]; then
+    echo "ERROR: The build left no notes about the Shortcuts actions for $ARCH. Found:" >&2
+    find "$ROOT_DIR/.build" -path "*$MODULE*" -name '*.swiftconstvalues' 2>/dev/null | head -5 >&2
     exit 1
 fi
+find "$OBJECTS" -name '*.swiftconstvalues' >"$WORK/constvalues.txt"
 
 echo "==> Describing the Shortcuts actions..."
 xcrun appintentsmetadataprocessor \

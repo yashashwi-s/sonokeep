@@ -6,7 +6,7 @@ import SonoKeepSync
 
 final class SonoKeepMobileSkeletonTests: XCTestCase {
     func testSharedCoreAndSyncLinkOnIOS() {
-        XCTAssertEqual(LibraryDatabase.currentSchemaVersion, 7)
+        XCTAssertEqual(LibraryDatabase.currentSchemaVersion, 8)
         XCTAssertEqual(SyncWireConstants.protocolVersion, 2)
         XCTAssertTrue(SupportedMobileFormats.isSupported(format: .flac))
         XCTAssertTrue(SupportedMobileFormats.isSupported(format: .dsf))
