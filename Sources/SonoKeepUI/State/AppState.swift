@@ -936,6 +936,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         case readAgain
         /// Only ratings or loved marks changed: the rows stay visible and show the new value at once.
         case listeningMarks(saved: Bool)
+        /// Only saved play counts changed.
+        case playCounts
     }
 
     /// Changes `tracks` in every in-memory copy and returns the changed tracks. Starts from the latest
@@ -3248,6 +3250,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         switch refresh {
         case .readAgain: virtualizedTrackStore.invalidate()
         case .listeningMarks(let saved): virtualizedTrackStore.updateListeningMarks(of: upserted, saved: saved)
+        case .playCounts: virtualizedTrackStore.updateListeningMarks(of: upserted, saved: true, changedFields: .playCounts)
         }
         // P0-B: Only skip patching in-memory arrays when unhydrated (`allTracks.isEmpty`).
         // Once a virtualized library is hydrated, keep `allTracks` & `tracksByID` strictly in sync with edits!
@@ -4942,15 +4945,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     private func recordSkip(of track: Track, durationPlayed: Double) async {
         try? await database.recordPlay(trackID: track.id, completed: false, durationPlayed: durationPlayed)
-        guard var local = tracksByID[track.id] else { return }
-        local.skipCount += 1
-        tracksByID[track.id] = local
-        if let idx = allTracks.firstIndex(where: { $0.id == track.id }) { allTracks[idx] = local }
-        if currentTrack?.id == track.id { currentTrack?.skipCount = local.skipCount }
-        if preferences.writeRatingsAndPlayCountsToTags && preferences.tagWritePolicy == .canWriteTags {
-            writePlayStatsTagsInBackground([local])
-        }
-        self.libraryDataRevision &+= 1
+        await showSavedPlayCounts(of: track.id)
     }
 
     /// Captures how far `track` got and how long it was heard, then saves both without holding up playback.
@@ -5486,26 +5481,22 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     func recordPlayEventAndCount(for track: Track, durationPlayed: Double, completed: Bool, playedAt: Date = Date()) async {
         queueManager.recordPlay(track: track, durationPlayedSeconds: durationPlayed, completed: completed)
         try? await database.recordPlay(trackID: track.id, completed: completed, durationPlayed: durationPlayed, playedAt: playedAt)
-        if var local = tracksByID[track.id] {
-            if completed {
-                local.playCount += 1
-                local.lastPlayed = Date()
-            } else {
-                local.skipCount += 1
-            }
-            tracksByID[track.id] = local
-            if let idx = allTracks.firstIndex(where: { $0.id == track.id }) {
-                allTracks[idx] = local
-            }
-            if currentTrack?.id == track.id {
-                currentTrack = local
-            }
-            if preferences.writeRatingsAndPlayCountsToTags && preferences.tagWritePolicy == .canWriteTags {
-                writePlayStatsTagsInBackground([local])
-            }
-            self.libraryDataRevision &+= 1
-        }
+        await showSavedPlayCounts(of: track.id)
         self.playHistory = (try? await database.fetchPlayHistory(limit: 200)) ?? self.playHistory
+    }
+
+    /// Shows the play and skip counts just saved. Does nothing for a file played without being in the library.
+    private func showSavedPlayCounts(of trackID: UUID) async {
+        let generation = activeLibraryGeneration
+        guard let saved = try? await database.fetchTrack(id: trackID), activeLibraryGeneration == generation else { return }
+        let counted = updateTracksInMemory([saved], refresh: .playCounts) { track in
+            track.playCount = saved.playCount
+            track.skipCount = saved.skipCount
+            track.lastPlayed = saved.lastPlayed
+        }
+        if preferences.writeRatingsAndPlayCountsToTags && preferences.tagWritePolicy == .canWriteTags {
+            writePlayStatsTagsInBackground(counted)
+        }
     }
 
     func makeCurrentNowPlayingSnapshot() -> NowPlayingSnapshot {

@@ -252,7 +252,13 @@ Used by `fileChunkResp` (`0x31`) and `artworkResp` (`0x33`) to eliminate Base64 
 | `0x32` | `artworkReq` | Client -> Server | `0x33` or `0x7F` | JSON |
 | `0x33` | `artworkResp` | Server -> Client | N/A | Binary (`0x0001 \| 0x0002`) |
 | `0x40` | `storageFull` | Client -> Server (one-way notice) | None | JSON |
+| `0x50` | `studioLinkControl` | Client -> Server | `0x51` or `0x7F` | JSON |
+| `0x51` | `studioLinkMeters` | Bidirectional | `0x51` or `0x7F` | Empty request, JSON reply |
+| `0x52` | `studioLinkHandoff` | Client -> Server | `0x52` or `0x7F` | JSON |
+| `0x53` | `sidecarSync` | Client -> Server | `0x53` or `0x7F` | JSON |
 | `0x7F` | `error` | Bidirectional | N/A | JSON |
+
+Codes `0x50` to `0x53` are optional: a peer that only syncs music never needs to send them.
 
 Note: `scopeGet` (`0x11`) and `scopeUpdate` (`0x12`) both return `SyncScopeResponseMessage` using the same `msgType` code as the request (`0x11` and `0x12`, respectively). Sending `pairInit` on the authenticated listener or sending sync RPCs on the pairing listener yields `error` (`0x7F`) with code `"protocolViolation"`.
 
@@ -270,11 +276,14 @@ Note: `scopeGet` (`0x11`) and `scopeUpdate` (`0x12`) both return `SyncScopeRespo
   "protocolVersion": 2,
   "capabilities": ["tcp-pool", "quic", "aac256", "studio-sync"],
   "latestChangeSeq": 412,
-  "availableStorageBytes": 42949672960
+  "availableStorageBytes": 42949672960,
+  "peerAuthProof": "(32 bytes, Base64)"
 }
 ```
 
 - `availableStorageBytes` is optional (`null` or omitted on server responses).
+- `peerAuthProof` (32 bytes, Base64) proves which paired peer is connected, because the TLS layer does not always report which key was used. It is `HMAC-SHA256(key: peerPSK, message: "sonokeep-tls-peer-bind-v1|" || peerID || 0x7C || channelSecret)`, where `channelSecret` is 32 bytes from the TLS keying material exporter (RFC 5705, label `"EXPORTER-sonokeep-peer-bind-v1"`, no context). The proof only works on the connection it was made for. Always send it: a server that has more than one paired peer answers `unauthorized` without it.
+- Send `hello` first on the control connection. Until the server knows who is connected, every request that needs an identity returns `unauthorized`.
 - Server responds with its own `SyncHelloMessage` containing its `serverPeerID`, `serverDisplayName`, `serverDeviceModel`, `protocolVersion: 2`, `capabilities`, and current `latestChangeSeq`.
 
 ### 6.2 `scopeGet` (`0x11`) and `scopeUpdate` (`0x12`)
@@ -363,7 +372,7 @@ Response (`0x21`):
 ```
 
 - `playlistSnapshots` is optional and holds the entry-level form (stable `entryID`s and tombstones) of the manual playlists being sent. Merge it instead of building entries from `manualPlaylists`, so removals and moves made on the host carry over.
-- `studioCustomisation` is optional (`null` or omitted on peers that do not advertise `"studio-sync"`). When present, peers merge it via deterministic Last-Write-Wins on `updatedAt` (millisecond precision, lexical `originDeviceID` tie-break). Free cosmetics apply immediately on all peers; Studio Pass cosmetics stay stored and dormant on unentitled peers.
+- `studioCustomisation` is optional (`null` or omitted on peers that do not advertise `"studio-sync"`). When present, peers merge it via deterministic Last-Write-Wins on `updatedAt` (millisecond precision, lexical `originDeviceID` tie-break). A peer that cannot show a stored look keeps it unchanged and passes it on.
 
 Valid `entityType` strings: `"track"`, `"manualPlaylist"`, `"smartPlaylist"`, `"artwork"`.
 Valid `op` strings: `"upsert"`, `"delete"`, `"rating"`, `"loved"`, `"playDelta"`, `"tagEdit"`, `"playlistMutation"`.
@@ -522,7 +531,86 @@ Followed immediately by raw image bytes (`rawBytes`). Clients should deduplicate
 
 Sent before pausing a download when available device storage drops below `remainingBytes + safetyReserveBytes` (default safety reserve: `250 MiB` = `262144000` bytes). The partial `.skpart` file is preserved on disk for clean resume once space is freed.
 
-### 6.8 `error` (`0x7F`, Bidirectional)
+### 6.8 Remote control: `studioLinkControl` (`0x50`), `studioLinkMeters` (`0x51`), `studioLinkHandoff` (`0x52`)
+
+Lets a paired peer control playback on the host, read its levels, and take over the queue.
+
+`studioLinkControl` request:
+```json
+{ "action": "setVolume", "doubleValue": 0.5 }
+```
+
+| `action` | Extra field |
+| --- | --- |
+| `play`, `pause`, `togglePlayPause`, `next`, `previous`, `stop`, `toggleEQBypass`, `requestHandoff` | none |
+| `seek` | `doubleValue`: position in seconds, `0` or more |
+| `setVolume` | `doubleValue`: `0.0` to `1.0` |
+| `selectOutputDevice` | `stringValue`: `uid` of one of `availableOutputs` |
+
+The reply is a `studioLinkMeters` frame. Send `studioLinkMeters` with an empty payload to get the same data without a command:
+```json
+{
+  "trackTitle": "Blue in Green",
+  "artistName": "Miles Davis",
+  "albumName": "Kind of Blue",
+  "currentTimeSeconds": 61.4,
+  "durationSeconds": 337.0,
+  "isPlaying": true,
+  "volumeLinear": 0.5,
+  "isEQBypassed": false,
+  "sampleRateHz": 96000,
+  "bitDepth": 24,
+  "isBitPerfect": false,
+  "leftRMSdBFS": -21.3, "rightRMSdBFS": -20.8,
+  "leftPeakdBFS": -9.1, "rightPeakdBFS": -8.7,
+  "momentaryLUFS": -19.8, "shortTermLUFS": -20.4, "integratedLUFS": -21.0,
+  "correlation": 0.82,
+  "clippedSampleCount": 0,
+  "outputDeviceName": "MacBook Speakers",
+  "currentOutputUID": "BuiltInSpeakerDevice",
+  "availableOutputs": [{ "uid": "BuiltInSpeakerDevice", "name": "MacBook Speakers", "isActive": true }],
+  "updatedAt": 1766000000000,
+  "controlAck": { "accepted": true }
+}
+```
+
+`controlAck` says whether the command was carried out: `accepted`, and when it was not, `errorMessage`. Check it, because a refused command still gets a normal reply. Every other field may be missing; treat a missing level as silence.
+
+`studioLinkHandoff` request and reply:
+```json
+{
+  "originDeviceName": "iPhone",
+  "queueTrackIDs": ["5B1C..."],
+  "currentIndex": 0,
+  "positionSeconds": 61.4,
+  "isPlaying": true,
+  "capturedAt": 1766000000000
+}
+```
+
+`albumSessionAlbumKey` is optional. The reply has the same shape and carries a `controlAck`.
+
+### 6.9 `sidecarSync` (`0x53`): Notes, Bookmarks and Play History
+
+Exchanges what a listener adds around the music. Each side sends what it has, and each merges what it receives.
+
+```json
+{
+  "originDeviceID": "E621E1F8-...",
+  "playEvents": [], "albumNotes": [], "bookmarks": [], "practiceLoops": [], "marginalia": [],
+  "savedQueues": [], "physicalEditions": [], "physicalEditionLinks": [], "hearingDoseRecords": [],
+  "tombstones": [{ "entityKind": "...", "entityID": "...", "deletedAt": 1766000000000 }],
+  "pageIndex": 0,
+  "totalPages": 1
+}
+```
+
+- Any list may be missing and then counts as empty. Record fields are the `Codable` types named in `SKS3SidecarBundle` (`Sources/SonoKeepCore/WaveN/WaveNCollectorModels.swift`).
+- `tombstones` record deletions, so a deleted note does not come back from another device.
+- **Large requests**: split the lists over several frames with `pageIndex` `0` to `totalPages - 1`. The host answers every page except the last with an empty bundle whose `totalPages` is `0`, and the last with its own data.
+- **Large replies**: when the reply's `totalPages` is more than `1`, ask for the others by sending a bundle with only `originDeviceID` and `requestedResponsePageIndex`. The reference host keeps each page under 4 MiB.
+
+### 6.10 `error` (`0x7F`, Bidirectional)
 
 ```json
 {
@@ -550,7 +638,7 @@ All 12 `SyncErrorCode` string values:
 
 ## 7. Parallel Transfer, Staging, and Resume Semantics
 
-1. **Control and data lanes**: Clients open 1 persistent TLS 1.2 PSK control connection (`hello`, `scopeGet`, `scopeUpdate`, `changeLogReq`, `mutationPush`, `artworkReq`, `storageFull`) and `1` to `8` parallel TLS 1.2 PSK data connections (default `4` lanes) for `fileChunkReq` / `fileChunkResp`.
+1. **Control and data lanes**: Clients open 1 persistent TLS 1.2 PSK control connection (`hello`, `scopeGet`, `scopeUpdate`, `changeLogReq`, `mutationPush`, `artworkReq`, `storageFull`, and the optional `0x50` to `0x53`) and `1` to `8` parallel TLS 1.2 PSK data connections (default `4` lanes) for `fileChunkReq` / `fileChunkResp`.
 2. **Staging file**: Incoming audio writes to `<stagingDir>/<sanitizedContentSHA256>.skpart`. If `.skpart` already exists, its current byte length is used as the initial `byteOffset`.
 3. **Probe and stale reset**: The client requests the first chunk from `currentByteOffset` to learn `totalBytes` and `fileSHA256`. If `totalBytes < currentByteOffset` (for example, transcode mode changed), truncate `.skpart` to `0` and restart from offset `0`.
 4. **Windowed parallel pulls**: Remaining chunks are prefetched concurrently across the `1..8` data lanes in contiguous windows (`chunkSize` clamped to `16 KiB` through `4 MiB`, default `512 KiB`) and appended to `.skpart` in strict ascending byte-offset order so `.skpart` always stays a valid resumable prefix.

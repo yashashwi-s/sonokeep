@@ -1,5 +1,4 @@
 import AppKit
-import AVKit
 import SwiftUI
 import SonoKeepCore
 import SonoKeepAudio
@@ -340,49 +339,30 @@ public struct TransportAppVolumeControlView: View {
     }
 }
 
-// MARK: - Native AVKit AirPlay Route Picker Wrapper
+// MARK: - AirPlay speakers
 
-/// Native macOS `AVKit.AVRoutePickerView` wrapper for system AirPlay 2 output routing.
-public struct SKAirPlayRoutePickerView: NSViewRepresentable {
-    @Environment(\.skPalette) private var palette
+/// Opens macOS Sound settings, where macOS connects an AirPlay speaker and makes it an output device SonoKeep can use.
+///
+/// AVKit's AirPlay button is no use here: it only redirects sound played by an `AVPlayer`, and SonoKeep plays through
+/// its own engine. The speaker would look selected while the Mac kept playing.
+struct AirPlaySoundSettingsButton: View {
+    static let settingsURL = URL(string: "x-apple.systempreferences:com.apple.Sound-Settings.extension")
+    static let explanation = "Connect an AirPlay speaker in macOS Sound settings. It then appears here as an output."
+    static let unconnectedSpeakerNote = "Connect in Sound settings"
 
-    public init() {}
-
-    public func makeNSView(context: Context) -> AVRoutePickerView {
-        let picker = AVRoutePickerView()
-        picker.isRoutePickerButtonBordered = true
-        picker.setRoutePickerButtonColor(palette.inkNSColor, for: .normal)
-        picker.setRoutePickerButtonColor(palette.buttonFillNSColor, for: .active)
-        picker.setAccessibilityLabel("System AirPlay Picker")
-        picker.setAccessibilityHelp("Choose AirPlay 2 speakers via macOS")
-        return picker
-    }
-
-    public func updateNSView(_ nsView: AVRoutePickerView, context: Context) {
-        nsView.setRoutePickerButtonColor(palette.inkNSColor, for: .normal)
-        nsView.setRoutePickerButtonColor(palette.buttonFillNSColor, for: .active)
+    var body: some View {
+        Button("Open Sound Settings") {
+            if let url = Self.settingsURL { NSWorkspace.shared.open(url) }
+        }
+        .accessibilityHint(Self.explanation)
     }
 }
 
 // MARK: - Audio Output Popover (Opus Spec 9.6, Shortcut Option+Cmd+O)
 
-/// Multi-room AirPlay target selection state managed inside `AudioOutputPopoverView`.
-public struct MultiRoomTargetState: Codable, Sendable, Hashable, Identifiable {
-    public let id: String
-    public var isSelected: Bool
-    public var volume: Float
-
-    public init(id: String, isSelected: Bool = false, volume: Float = 0.8) {
-        self.id = id
-        self.isSelected = isSelected
-        self.volume = AppVolumeFormatter.clamped(volume)
-    }
-}
-
 /// Table-stakes Audio Output popover (Opus Spec 9.6, shortcut `⌥⌘O`):
 /// - **This Mac**: CoreAudio output devices, with a `BIT-PERFECT` label on the active one while the sound really is.
-/// - **AirPlay**: native `AVRoutePickerView`, discovered network renderers with multi-room toggles &
-///   per-target volume sliders, and the required honest note `"AirPlay · resampled, not bit-perfect"`.
+/// - **AirPlay**: speakers macOS is connected to, a way to connect one, speakers found on the network, and the note `"AirPlay · resampled, not bit-perfect"`.
 public struct AudioOutputPopoverView: View {
     public static let bitPerfectBadgeLabel = "BIT-PERFECT"
     public static let bitPerfectCapableLabel = "Bit-perfect capable"
@@ -834,13 +814,16 @@ public struct AudioOutputPopoverView: View {
 
                 Spacer()
 
-                HStack(spacing: SKTokens.space8) {
-                    Text("System Picker")
-                        .font(SKTokens.captionFont(textSize))
-                        .foregroundStyle(palette.secondaryInk)
-                    SKAirPlayRoutePickerView()
-                        .frame(width: 28, height: 24)
-                }
+                AirPlaySoundSettingsButton()
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+            }
+
+            if mountedAirPlayDevices.isEmpty {
+                Text(AirPlaySoundSettingsButton.explanation)
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             // Required honest resampling note (Opus Spec 9.6)
@@ -983,7 +966,7 @@ public struct AudioOutputPopoverView: View {
             .accessibilityAddTraits(isActive ? .isSelected : [])
         } else {
             let statusLabel: String = (renderer.rendererProtocol == .airPlay || renderer.rendererProtocol == .raop)
-                ? "Use System Picker"
+                ? AirPlaySoundSettingsButton.unconnectedSpeakerNote
                 : "Detected (read-only)"
             networkRendererRowContent(
                 renderer: renderer,

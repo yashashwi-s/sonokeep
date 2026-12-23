@@ -31,6 +31,19 @@ final class AlbumSummaryScaleTests: XCTestCase {
         return Double(info.resident_size) / (1024.0 * 1024.0)
     }
 
+    /// Memory this process alone has to keep. Leaves out the database file SQLite maps, which the system can drop at any time
+    /// and counts differently on every Mac.
+    private func currentOwnMemoryMB() -> Double {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        let status = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        return status == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : 0
+    }
+
     /// High-speed bulk SQLite insert helper for seeding 50,000–200,000 tracks in seconds for realistic scale benchmarking.
     private func bulkSeedTracks(
         dbURL: URL,
@@ -361,6 +374,7 @@ final class AlbumSummaryScaleTests: XCTestCase {
         // --- Stage B: Extend to 200,000 tracks (20,000 albums x 10 tracks) ---
         try bulkSeedTracks(dbURL: dbURL, albumStartIndex: 5_000, albumCount: 15_000, tracksPerAlbum: 10)
         do {
+            let ownMemoryBefore200k = currentOwnMemoryMB()
             let db200k = try LibraryDatabase(url: dbURL)
 
             let count200k = try await db200k.fetchTrackCount()
@@ -392,9 +406,11 @@ final class AlbumSummaryScaleTests: XCTestCase {
 
             let rssAfter200k = currentResidentMemoryMB()
             let rssQueryDelta200k = max(0, rssAfter200k - rssAfterWarmup200k)
+            let ownMemoryGrowth200k = currentOwnMemoryMB() - ownMemoryBefore200k
             print(String(
-                format: "[BENCH-200K] albums=%d all=%.1fms page100=%.1fms hiResPage=%.1fms search=%.1fms fetchAlbumTracks=%.2fms rss=%.1fMB (queryDelta=+%.1fMB)",
-                albums200k.count, elapsed200kAllMs, elapsed200kPageMs, elapsed200kHiResMs, elapsed200kSearchMs, elapsed200kTracksMs, rssAfter200k, rssQueryDelta200k
+                format: "[BENCH-200K] albums=%d all=%.1fms page100=%.1fms hiResPage=%.1fms search=%.1fms fetchAlbumTracks=%.2fms rss=%.1fMB (queryDelta=+%.1fMB) ownMemory=%.1fMB (growth=%.1fMB)",
+                albums200k.count, elapsed200kAllMs, elapsed200kPageMs, elapsed200kHiResMs, elapsed200kSearchMs, elapsed200kTracksMs, rssAfter200k, rssQueryDelta200k,
+                ownMemoryBefore200k + ownMemoryGrowth200k, ownMemoryGrowth200k
             ))
 
             XCTAssertEqual(albums200k.count, 20_000)
@@ -407,7 +423,8 @@ final class AlbumSummaryScaleTests: XCTestCase {
             XCTAssertLessThan(elapsed200kPageMs, isCI ? 3000.0 : 500.0, "200k paginated fetchAlbumSummaries must stay fast")
             XCTAssertLessThan(elapsed200kTracksMs, isCI ? 150.0 : 25.0, "Indexed fetchTracksForAlbum at 200k must stay fast")
             XCTAssertLessThan(rssQueryDelta200k, 64.0, "200k album summary query heap RSS growth must remain bounded")
-            XCTAssertLessThan(rssAfter200k, 350.0, "Total 200k process RSS (including 256 MB SQLite mmap) must remain bounded")
+            // The total also holds whatever earlier tests in this process left behind, so only the growth says something.
+            XCTAssertLessThan(ownMemoryGrowth200k, 64.0, "Opening and querying 200k tracks must not need much memory of its own")
             await db200k.close()
         }
     }

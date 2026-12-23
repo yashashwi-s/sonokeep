@@ -47,7 +47,8 @@ let package = Package(
             name: "SonoKeepAudio",
             dependencies: ["CSonoKeepAtomics", "CSonoKeepCodecs", "SonoKeepCore", "SonoKeepMetadata"],
             resources: [
-                .copy("Resources")
+                // Named file by file: codesign refuses an iOS bundle that has a folder called "Resources" in it.
+                .copy("Resources/autoeq-catalog.tsv.zlib")
             ],
             swiftSettings: sharedSwiftSettings
         ),

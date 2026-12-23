@@ -185,6 +185,16 @@ final class DataSafetyRegressionTests: XCTestCase {
         let saved = try await allRows().first { $0.id == song.id }
         XCTAssertEqual(saved?.rating, 80)
         XCTAssertEqual(saved?.isLoved, true)
+
+        await state.recordPlayEventAndCount(for: try XCTUnwrap(saved), durationPlayed: 60, completed: true)
+        XCTAssertEqual(store.cachedRow(at: 5, sort: sort)?.playCount, 1)
+        for row in 0..<6 { XCTAssertNotNil(store.cachedRow(at: row, sort: sort), "Row \(row) went blank") }
+
+        // A file that is only being tried out must not enter the library because it was played.
+        await state.recordPlayEventAndCount(for: Track(filePath: "/tmp/elsewhere.wav", title: "Else"), durationPlayed: 60, completed: true)
+        let count = try await allRows().count
+        XCTAssertEqual(count, 6)
+        XCTAssertNil(state.tracksByID.values.first { $0.title == "Else" })
     }
 
     // MARK: - Scans

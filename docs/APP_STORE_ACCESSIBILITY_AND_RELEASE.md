@@ -6,21 +6,9 @@
 
 ---
 
-## 1. Universal Purchase & Studio Pass IAP Setup (App Store Connect)
+## 1. Universal Purchase
 
-Configure **one** non-consumable In-App Purchase attached to the Universal Purchase app record (`audio.sonokeep.mac`):
-
-| Field | Exact Value |
-|---|---|
-| **Product ID** | `audio.sonokeep.supporter` |
-| **Type** | Non-Consumable |
-| **Reference Name** | `SonoKeep Studio Pass` |
-| **Display Name (en-US)** | `SonoKeep Studio Pass` |
-| **Price Tier** | **$19.99 USD** (one-time purchase, no subscription) |
-| **Family Sharing** | **Enabled** (`familyShareable: true`) |
-| **Description** | Optional one-time cosmetic upgrade unlocking Studio skins, custom accents, typography, Theater Mode, Now Playing stages, and alternate app icons across Mac, iPhone, and iPad — synced over Wi-Fi. Every playback, library, navigation, and sync feature stays free. |
-
-> **Submission rule:** Submit the `audio.sonokeep.supporter` IAP alongside (or ahead of) the `1.1.0` binary so `Product.products(for: ["audio.sonokeep.supporter"])` resolves live during App Review. Never refer to it as a "lifetime" subscription; state **"One-time purchase · Cosmetics only · No subscription."**
+Mac, iPhone, and iPad share one App Store record (`audio.sonokeep.mac`), so people who have the app on one device can install it on the others.
 
 ---
 

@@ -1812,7 +1812,7 @@ extension LibraryDatabase {
         let handle = try requireHandle()
         try withTransaction {
             if completed {
-                let upd = try prepare("UPDATE tracks SET play_count = play_count + 1, last_played = ? WHERE id = ?;")
+                let upd = try prepare("UPDATE tracks SET play_count = play_count + 1, last_played = MAX(COALESCE(last_played, 0), ?) WHERE id = ?;")
                 defer { sqlite3_finalize(upd) }
                 sqlite3_bind_double(upd, 1, playedAt.timeIntervalSince1970)
                 Self.bindText(upd, 2, trackID.uuidString)

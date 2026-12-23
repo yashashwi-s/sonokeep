@@ -1,32 +1,9 @@
 import AppKit
-import AVKit
 import SwiftUI
 import SonoKeepCore
 import SonoKeepAudio
 
-/// Native macOS `AVRoutePickerView` wrapper for system AirPlay 2 output routing.
-public struct AirPlayRoutePickerButton: NSViewRepresentable {
-    @Environment(\.skPalette) private var palette
-
-    public init() {}
-
-    public func makeNSView(context: Context) -> AVRoutePickerView {
-        let picker = AVRoutePickerView()
-        picker.isRoutePickerButtonBordered = true
-        picker.setRoutePickerButtonColor(palette.inkNSColor, for: .normal)
-        picker.setRoutePickerButtonColor(palette.buttonFillNSColor, for: .active)
-        picker.setAccessibilityLabel("AirPlay Output")
-        picker.setAccessibilityHelp("Select an AirPlay 2 speaker or HomePod for system audio output")
-        return picker
-    }
-
-    public func updateNSView(_ nsView: AVRoutePickerView, context: Context) {
-        nsView.setRoutePickerButtonColor(palette.inkNSColor, for: .normal)
-        nsView.setRoutePickerButtonColor(palette.buttonFillNSColor, for: .active)
-    }
-}
-
-/// Native macOS CoreAudio output selector, AirPlay 2 picker, read-only LAN renderer availability list,
+/// Native macOS CoreAudio output selector, read-only LAN renderer availability list,
 /// and per-device hardware configuration.
 /// Starts Bonjour/SSDP discovery only from the "Find Network Speakers" button and stops it on disappear.
 public struct AudioDevicePickerView: View {
@@ -209,13 +186,9 @@ public struct AudioDevicePickerView: View {
                         .font(SKTokens.bodyFont(textSize, weight: .semibold))
                         .foregroundStyle(palette.ink)
                     Spacer()
-                    HStack(spacing: 6) {
-                        Text("AirPlay Output…")
-                            .font(SKTokens.captionFont(textSize))
-                            .foregroundStyle(palette.secondaryInk)
-                        AirPlayRoutePickerButton()
-                            .frame(width: 26, height: 20)
-                    }
+                    AirPlaySoundSettingsButton()
+                        .buttonStyle(.link)
+                        .font(SKTokens.captionFont(textSize))
                 }
 
                 // The local network is searched only when the user asks for it here.
@@ -246,7 +219,7 @@ public struct AudioDevicePickerView: View {
                     }
                 }
 
-                Text("AirPlay 2 routes via the macOS AirPlay picker above. Discovered UPnP/DLNA and OpenHome devices are listed for availability only; direct network transport is not active.")
+                Text("\(AirPlaySoundSettingsButton.explanation) Cast, UPnP and OpenHome speakers are listed for information only: SonoKeep cannot play to them.")
                     .font(SKTokens.captionFont(textSize))
                     .foregroundStyle(palette.tertiaryInk)
                     .fixedSize(horizontal: false, vertical: true)
@@ -354,7 +327,7 @@ public struct AudioDevicePickerView: View {
             .accessibilityLabel("\(renderer.name), \(renderer.rendererProtocol.displayName)")
         } else {
             let statusLabel: String = (renderer.rendererProtocol == .airPlay || renderer.rendererProtocol == .raop)
-                ? "Use AirPlay picker"
+                ? AirPlaySoundSettingsButton.unconnectedSpeakerNote
                 : "Detected (read-only)"
             networkRendererRowContent(
                 renderer: renderer,

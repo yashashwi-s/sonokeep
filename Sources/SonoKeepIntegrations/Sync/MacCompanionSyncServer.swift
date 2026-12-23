@@ -555,7 +555,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
                 displayName: serverDisplayName,
                 deviceModel: serverDeviceModel,
                 protocolVersion: SyncWireConstants.protocolVersion,
-                capabilities: ["tcp-pool", "quic", "aac256"],
+                capabilities: ["tcp-pool", "quic", "aac256", "studio-sync"],
                 latestChangeSeq: latestSeq,
                 availableStorageBytes: nil
             )

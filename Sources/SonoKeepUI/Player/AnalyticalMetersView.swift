@@ -247,8 +247,9 @@ public struct AnalyticalMetersView: View {
     }
 }
 
-/// One observer token per visible instrument. Throttle only presentation, leaving
-/// sample processing, overload latching and peak decay with the engine distributor.
+/// One observer token per visible instrument, and only while music plays: a subscriber keeps the engine
+/// measuring 30 times a second. Throttle only presentation, leaving sample processing, overload latching
+/// and peak decay with the engine distributor.
 struct TelemetrySubscription: ViewModifier {
     @EnvironmentObject private var state: AppState
     @State private var visible = false
@@ -259,15 +260,19 @@ struct TelemetrySubscription: ViewModifier {
     var resetOnStop: Bool = true
     let receive: @MainActor (AudioMeterSnapshot) -> Void
 
+    private var shouldObserve: Bool {
+        active && visible && state.playbackStatus == .playing && !state.isBlindTestRunning
+    }
+
     func body(content: Content) -> some View {
         content
             .background(ListeningWindowVisibility(visible: $visible))
-            .onChange(of: active && visible && !state.isBlindTestRunning, initial: true) { _, observing in
+            .onChange(of: shouldObserve, initial: true) { _, observing in
                 if observing { start() } else { stop() }
             }
             .onChange(of: interval) { _, _ in
                 stop()
-                if active && visible && !state.isBlindTestRunning { start() }
+                if shouldObserve { start() }
             }
             .onDisappear { stop() }
     }

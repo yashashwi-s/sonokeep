@@ -1339,7 +1339,7 @@ public struct TrackRowSummary: Codable, Sendable, Hashable, Identifiable {
     public let isHiRes: Bool
     public let isOffline: Bool
     public internal(set) var rating: Int
-    public let playCount: Int
+    public internal(set) var playCount: Int
     public internal(set) var loved: Bool
     public let isSkippedInAutomation: Bool
     public let dynamicRange: Int?

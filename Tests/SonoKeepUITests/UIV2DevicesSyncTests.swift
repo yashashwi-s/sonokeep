@@ -273,6 +273,7 @@ final class UIV2DevicesSyncTests: XCTestCase {
             "AirPlay · resampled, not bit-perfect"
         )
         XCTAssertEqual(AudioOutputPopoverView.bitPerfectBadgeLabel, "BIT-PERFECT")
+        XCTAssertNotNil(AirPlaySoundSettingsButton.settingsURL)
 
         let usbDAC = AudioDeviceInfo(
             deviceID: 42,
