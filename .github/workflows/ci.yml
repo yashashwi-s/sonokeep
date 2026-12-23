@@ -40,8 +40,8 @@ jobs:
 
       - name: Run Swift unit and integration tests on Intel (x86_64)
         # macos-15-intel GitHub runners lack a Metal GPU, so NSWindow / SwiftUI ImageRenderer triggers MTLLoader SIGABRT;
-        # all four Metal-backed UI tests execute in full on the macos-15 Apple Silicon runner.
-        run: swift test --skip Scale200kBenchmarkTests --skip Scale500kTests --skip testCrossWindowRevealNotificationScoping --skip testR3RatingLoveGroupByAndRevealCurrentTrackNotification --skip testYearInReviewGatingAndExportPNGDimensions --skip testWave1NativeToolbarAllowsCustomizationAndOverflowsWhenNarrow
+        # the skipped Metal-backed UI tests (InteractionSpeedTests puts the whole window on screen) execute in full on the macos-15 Apple Silicon runner.
+        run: swift test --skip Scale200kBenchmarkTests --skip Scale500kTests --skip testCrossWindowRevealNotificationScoping --skip testR3RatingLoveGroupByAndRevealCurrentTrackNotification --skip testYearInReviewGatingAndExportPNGDimensions --skip testWave1NativeToolbarAllowsCustomizationAndOverflowsWhenNarrow --skip InteractionSpeedTests
 
       - name: Run Mac App Store gating tests on Intel (x86_64)
         run: SONOKEEP_MAC_APP_STORE=1 swift test --filter "MacAppStoreGatingTests|ReviewPromptManagerTests|NativeSandboxCodecsTests"

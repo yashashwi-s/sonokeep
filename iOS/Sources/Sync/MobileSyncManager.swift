@@ -3096,11 +3096,11 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         )
     }
 
-    private static let losslessTranscodeFormats: Set<AudioFormat> = [
+    nonisolated private static let losslessTranscodeFormats: Set<AudioFormat> = [
         .flac, .alac, .wav, .aiff, .wavpack, .ape
     ]
 
-    static func estimateScopedTransferBytes(for track: Track, saveSpaceAAC256: Bool) -> Int64 {
+    nonisolated static func estimateScopedTransferBytes(for track: Track, saveSpaceAAC256: Bool) -> Int64 {
         let originalSize = max(0, track.fileSize)
         let format: AudioFormat
         if track.format != .unknown {
