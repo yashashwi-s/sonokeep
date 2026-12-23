@@ -84,6 +84,7 @@ targets:
           NSAllowsLocalNetworking: true
         NSLocalNetworkUsageDescription: "SonoKeep uses your local network to sync with your Mac, control SonoKeep on your Mac remotely, transfer files over Wi-Fi, and connect to local music servers."
         NSAppleMusicUsageDescription: "SonoKeep can import local, DRM-free audio files you already own in the Music app."
+        NSPhotoLibraryAddUsageDescription: "SonoKeep saves the picture you share to your photo library."
         NSBonjourServices:
           - _sonokeep-sync._tcp
           - _sonokeep-pair._tcp

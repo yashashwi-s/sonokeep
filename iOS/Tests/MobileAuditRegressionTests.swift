@@ -1331,6 +1331,12 @@ final class MobileAuditRegressionTests: XCTestCase {
 
     // MARK: - 12. Info.plist & PrivacyInfo.xcprivacy Hygiene Checks
 
+    /// iOS ends the app when "Save Image" is chosen in a share sheet and this text is missing.
+    func testSharedPicturesCanBeSavedToPhotos() {
+        let text = Bundle.main.object(forInfoDictionaryKey: "NSPhotoLibraryAddUsageDescription") as? String
+        XCTAssertFalse(text?.isEmpty ?? true)
+    }
+
     func testInfoPlistAndPrivacyManifestHygiene() throws {
         let infoPlistURL = Self.iosRootURL.appendingPathComponent("Sources/App/Info.plist")
 

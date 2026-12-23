@@ -10,6 +10,8 @@ private struct RemotePairing: Codable, Equatable {
     let host: String
     let port: UInt16
     let token: String
+    /// The name the Mac announces on the network. Its address can change from day to day.
+    var serviceName: String?
 
     private static var query: [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
@@ -110,6 +112,8 @@ public final class MobileRemoteControlClient: ObservableObject {
     private let redirectPolicy = RemoteRedirectPolicy()
     private var savedPairing: RemotePairing?
     private var activePairing: RemotePairing?
+    /// The Mac last picked in the list, with the address it was found at.
+    private var picked: (name: String, host: String)?
     private var browser: NWBrowser?
     private var resolver: NWConnection?
     private var resolveTimeout: Task<Void, Never>?
@@ -186,6 +190,7 @@ public final class MobileRemoteControlClient: ObservableObject {
     public func forgetMac() {
         disconnect()
         savedPairing = nil
+        picked = nil
         pairingToken = ""
         hostAddress = ""
         portText = String(RemoteControlConstants.defaultPort)
@@ -252,7 +257,9 @@ public final class MobileRemoteControlClient: ObservableObject {
                     @unknown default: self.fail(String(localized: "Unsupported Mac address.")); return
                     }
                     self.portText = String(port.rawValue)
-                    if self.savedPairing?.host == self.hostAddress, self.savedPairing?.port == port.rawValue {
+                    self.picked = (mac.name, self.hostAddress)
+                    let sameAddress = self.savedPairing?.host == self.hostAddress && self.savedPairing?.port == port.rawValue
+                    if sameAddress || self.savedPairing?.serviceName == mac.name {
                         self.pairingToken = self.savedPairing?.token ?? ""
                         self.connectAndStartPolling()
                     } else {
@@ -292,7 +299,12 @@ public final class MobileRemoteControlClient: ObservableObject {
         let host = hostAddress.trimmingCharacters(in: .whitespacesAndNewlines)
         let token = pairingToken.trimmingCharacters(in: .whitespacesAndNewlines)
         let port = UInt16(portText.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
-        let pairing = RemotePairing(host: host, port: port, token: token)
+        var pairing = RemotePairing(host: host, port: port, token: token)
+        if let picked, picked.host == host {
+            pairing.serviceName = picked.name
+        } else if savedPairing?.host == host {
+            pairing.serviceName = savedPairing?.serviceName
+        }
         guard baseURL(for: pairing) != nil else {
             fail(String(localized: "Enter a local hostname or IP address and a port between 1 and 65535."))
             return false

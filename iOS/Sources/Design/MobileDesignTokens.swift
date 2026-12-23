@@ -682,6 +682,8 @@ public enum MobileDesignTokens {
 
     // MARK: - Touch Targets
     public static let minTapTarget: CGFloat = 44
+    /// How far the letter rail may reach over the empty margin of the list beside it.
+    static let railOverlap: CGFloat = 14
 
     // MARK: - Typography (San Francisco System Fonts, Dynamic Type Ready)
     public static let screenTitleFont: Font = .title2.weight(.semibold)
@@ -1152,6 +1154,12 @@ public extension View {
         modifier(MobileProminentButtonTintModifier())
     }
 
+    /// Icon and words side by side, for buttons inside a `List`. The list's own label style lines the words up in a
+    /// column: it leaves a wide gap, and a button that measures its words gets none at all.
+    func mobileButtonLabel() -> some View {
+        labelStyle(MobileButtonLabelStyle())
+    }
+
     /// A fixed icon column that grows with the reader's text size, so a larger icon never touches its label.
     func mobileIconColumn(_ width: CGFloat) -> some View {
         modifier(MobileIconColumnModifier(width: width))
@@ -1226,5 +1234,14 @@ public struct MobileArtworkPlaceholderView: View {
         }
         .aspectRatio(1, contentMode: .fit)
         .mobileArtworkFrame(cornerRadius: cornerRadius)
+    }
+}
+
+private struct MobileButtonLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 7) {
+            configuration.icon
+            configuration.title
+        }
     }
 }

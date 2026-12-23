@@ -1124,11 +1124,19 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         await destinationUndoTask?.value
     }
 
+    /// Callers that arrive while the session is being restored wait for the same restore.
     public func restoreLastSessionIfNeeded() async {
         if let restoreTask {
             await restoreTask.value
             return
         }
+        let task = Task { @MainActor in await self.restoreLastSession() }
+        restoreTask = task
+        await task.value
+        restoreTask = nil
+    }
+
+    private func restoreLastSession() async {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             MobilePlaybackPersistenceQueue.queue.async {
                 continuation.resume()
@@ -1139,40 +1147,35 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                                                key: DefaultsKey.implicitSession),
               !snapshot.queueTrackIDs.isEmpty else { return }
         let generation = savedQueueSwitchGeneration
-        let task = Task { @MainActor in
-            do {
-                let tracks = try await database.fetchTracks(ids: snapshot.queueTrackIDs, includeBlobs: false)
-                await self.refreshSavedQueues()
-                guard self.queue.isEmpty, generation == self.savedQueueSwitchGeneration, !tracks.isEmpty else { return }
-                let available = Set(tracks.map(\.id))
-                let indices = snapshot.queueTrackIDs.indices.filter { available.contains(snapshot.queueTrackIDs[$0]) }
-                let index = min(max(0, snapshot.currentQueueIndex), snapshot.queueTrackIDs.count - 1)
-                let restored = min(indices.prefix { $0 < index }.count, tracks.count - 1)
-                let limit = max(0, tracks[restored].effectiveDurationSeconds)
-                let elapsed = indices[restored] == index ? min(limit, max(0, Self.elapsedToRestore(snapshot, in: self.userDefaults))) : 0
-                self.queue = tracks
-                self.currentQueueIndex = restored
-                self.currentTime = elapsed
-                self.isShuffleEnabled = snapshot.isShuffleEnabled
-                self.shuffleMode = snapshot.shuffleMode ?? (snapshot.isShuffleEnabled ? .tracks : .off)
-                if snapshot.isShuffleEnabled, let original = snapshot.originalPositions,
-                   original.count == snapshot.queueTrackIDs.count {
-                    self.originalPositions = indices.map { original[$0] }
-                } else {
-                    self.originalPositions = snapshot.isShuffleEnabled ? Array(tracks.indices) : nil
-                }
-                let saved = self.savedQueues.first { $0.id == snapshot.activeSavedQueueID }
-                self.activeSavedQueueID = saved?.id
-                self.queueSourceLabel = snapshot.activeSavedQueueID == nil ? snapshot.queueSourceLabel : saved?.name
-                self.repeatMode = snapshot.repeatMode
-                await self.startPlayingCurrentQueueIndex(startAtSeconds: elapsed, startPaused: true)
-            } catch {
-                self.queueError = String(localized: "Couldn’t restore the last listening session.")
+        do {
+            let tracks = try await database.fetchTracks(ids: snapshot.queueTrackIDs, includeBlobs: false)
+            await self.refreshSavedQueues()
+            guard self.queue.isEmpty, generation == self.savedQueueSwitchGeneration, !tracks.isEmpty else { return }
+            let available = Set(tracks.map(\.id))
+            let indices = snapshot.queueTrackIDs.indices.filter { available.contains(snapshot.queueTrackIDs[$0]) }
+            let index = min(max(0, snapshot.currentQueueIndex), snapshot.queueTrackIDs.count - 1)
+            let restored = min(indices.prefix { $0 < index }.count, tracks.count - 1)
+            let limit = max(0, tracks[restored].effectiveDurationSeconds)
+            let elapsed = indices[restored] == index ? min(limit, max(0, Self.elapsedToRestore(snapshot, in: self.userDefaults))) : 0
+            self.queue = tracks
+            self.currentQueueIndex = restored
+            self.currentTime = elapsed
+            self.isShuffleEnabled = snapshot.isShuffleEnabled
+            self.shuffleMode = snapshot.shuffleMode ?? (snapshot.isShuffleEnabled ? .tracks : .off)
+            if snapshot.isShuffleEnabled, let original = snapshot.originalPositions,
+               original.count == snapshot.queueTrackIDs.count {
+                self.originalPositions = indices.map { original[$0] }
+            } else {
+                self.originalPositions = snapshot.isShuffleEnabled ? Array(tracks.indices) : nil
             }
+            let saved = self.savedQueues.first { $0.id == snapshot.activeSavedQueueID }
+            self.activeSavedQueueID = saved?.id
+            self.queueSourceLabel = snapshot.activeSavedQueueID == nil ? snapshot.queueSourceLabel : saved?.name
+            self.repeatMode = snapshot.repeatMode
+            await self.startPlayingCurrentQueueIndex(startAtSeconds: elapsed, startPaused: true)
+        } catch {
+            self.queueError = String(localized: "Couldn’t restore the last listening session.")
         }
-        restoreTask = task
-        await task.value
-        restoreTask = nil
     }
 
     // Keep the two-argument protocol witness for existing playback clients.
@@ -3858,9 +3861,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         persistImplicitSession()
 
         // Explicitly refuse DSD & WMA via SupportedMobileFormats with clear one-line reason
-        let formatLease = engine.securityScopedAccessResolver?(track.filePath)
-        let decision = MobileAudioEngine.validateFormat(for: track)
-        formatLease?()
+        let decision = MobileAudioEngine.validateFormatWithoutReading(for: track)
         if case .refused(_, let reason) = decision {
             if await skippedToNextSong() { return }
             engine.stop()

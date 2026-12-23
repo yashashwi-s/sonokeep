@@ -648,6 +648,67 @@ final class MobileImportTests: XCTestCase {
         XCTAssertNil(manager.wifiTransferURL)
     }
 
+    /// The transfer page asks before it sends a file. A refusal in the middle of a large upload only shows as a lost connection.
+    @MainActor
+    func testTransferPageLearnsWhatIsWrongBeforeSendingAFile() async throws {
+        let server = WiFiBrowserTransferServer(
+            stagingDirectory: tempRootURL.appendingPathComponent("CheckStaging", isDirectory: true),
+            availableBytesProvider: { 2 * 1_073_741_824 },
+            onFileReceived: { _, _ in .imported(title: "None", artist: "None") }
+        )
+        let info = try await server.start(preferredPort: 0)
+        defer { server.stop() }
+        func check(_ query: String, pin: String, session: URLSession) async throws -> (Int, HTTPURLResponse) {
+            var request = URLRequest(url: URL(string: "http://127.0.0.1:\(info.port)/check?\(query)")!)
+            request.httpMethod = "POST"
+            request.setValue(pin, forHTTPHeaderField: "X-SonoKeep-PIN")
+            let (_, response) = try await session.data(for: request)
+            let http = try XCTUnwrap(response as? HTTPURLResponse)
+            return (http.statusCode, http)
+        }
+        func freshSession() -> URLSession {
+            let config = URLSessionConfiguration.ephemeral
+            config.httpShouldSetCookies = false
+            return URLSession(configuration: config)
+        }
+        let wrong = try await check("filename=a.flac&size=1000", pin: "", session: freshSession())
+        XCTAssertEqual(wrong.0, 401)
+        let right = try await check("filename=a.flac&size=1000", pin: info.sessionPIN, session: freshSession())
+        XCTAssertEqual(right.0, 200)
+        XCTAssertTrue(right.1.value(forHTTPHeaderField: "Set-Cookie")?.contains("HttpOnly; SameSite=Strict") == true)
+        let tooBig = try await check("filename=a.flac&size=9000000000", pin: info.sessionPIN, session: freshSession())
+        XCTAssertEqual(tooBig.0, 507)
+        let unsupported = try await check("filename=a.wma&size=1000", pin: info.sessionPIN, session: freshSession())
+        XCTAssertEqual(unsupported.0, 415)
+    }
+
+    @MainActor
+    func testASongRemovedFromALinkedFolderStaysAway() async throws {
+        let manager = makeManager()
+        let folder = tempRootURL.appendingPathComponent("StaysAway", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for (index, name) in ["First", "Second"].enumerated() {
+            try writeTaggedWAV(to: folder.appendingPathComponent("\(name).wav"), frequencyHz: 330 + Double(index) * 60, durationSeconds: 0.5,
+                               title: name, artist: "Artist", album: "Album", trackNumber: index + 1, trackTotal: 2)
+        }
+        await manager.importFileURLs([folder], linkFolderIfPossible: true)
+        let store = MobileLibraryStore(database: database, inMemory: true)
+        await store.reload()
+        let second = try XCTUnwrap(store.tracks.first { $0.title == "Second" })
+        try await store.deleteTracks(ids: [second.id], removeManagedLocalFiles: true)
+        await manager.rescanLinkedFolders()
+        var titles = try await database.fetchAllTracks().map(\.title)
+        XCTAssertEqual(titles, ["First"])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("Second.wav").path))
+
+        // Unlinking the folder and linking it again brings the song back.
+        let link = try XCTUnwrap(manager.linkedFolders.first)
+        await manager.unlinkFolder(id: link.id)
+        await manager.importFileURLs([folder], linkFolderIfPossible: true)
+        titles = try await database.fetchAllTracks().map(\.title)
+        XCTAssertEqual(Set(titles), ["First", "Second"])
+    }
+
     private func sendTruncatedRawUpload(port: UInt16, pin: String, declaredLength: Int, actualPayload: Data) async -> Int {
         await withCheckedContinuation { continuation in
             let endpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: port)!)

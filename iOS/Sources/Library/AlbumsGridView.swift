@@ -440,8 +440,9 @@ public struct AlbumsGridView: View {
     }
 
     private func grid(_ items: [GroupedAlbum]) -> some View {
-        ScrollViewReader { proxy in
-            HStack(spacing: 0) {
+        let showsRail = studio.value.showAlphabetIndex && !albumAnchors.isEmpty && !items.isEmpty && !dynamicTypeSize.isAccessibilitySize
+        return ScrollViewReader { proxy in
+            ZStack(alignment: .trailing) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         releaseTypeFilterBar
@@ -475,7 +476,8 @@ public struct AlbumsGridView: View {
                                         }
                                 }
                             }
-                            .padding(.horizontal, metrics.horizontalMargin)
+                            .padding(.leading, metrics.horizontalMargin)
+                            .padding(.trailing, showsRail ? MobileDesignTokens.minTapTarget - 8 : metrics.horizontalMargin)
                             .padding(.bottom, 24)
                         }
                     }
@@ -518,7 +520,7 @@ public struct AlbumsGridView: View {
                         }
                 )
 
-                if studio.value.showAlphabetIndex && !albumAnchors.isEmpty && !items.isEmpty {
+                if showsRail {
                     MobileAlphabetIndexRail(
                         anchors: albumAnchors,
                         railState: alphabetRailState
@@ -528,6 +530,7 @@ public struct AlbumsGridView: View {
                             proxy.scrollTo(items[anchor.firstRowIndex].id, anchor: .top)
                         }
                     }
+                    .padding(.top, 56) // leaves the row of filters free
                 }
             }
             .onChange(of: pendingScrollAlbumID) { _, targetID in

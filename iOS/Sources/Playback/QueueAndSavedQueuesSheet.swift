@@ -154,8 +154,11 @@ public struct QueueAndSavedQueuesSheet: View {
                     let ids = controller.queue.map(\.id)
                     if let library, !ids.isEmpty {
                         Task {
-                            if let created = try? await library.createManualPlaylist(name: name, trackIDs: ids) {
+                            do {
+                                let created = try await library.createManualPlaylist(name: name, trackIDs: ids)
                                 savedPlaylistConfirmation = String(localized: "Saved \"\(created.name)\" (\(countText(ids.count, "song")))")
+                            } catch {
+                                savedPlaylistConfirmation = String(localized: "Couldn’t save the playlist. Try again.")
                             }
                         }
                     }

@@ -31,10 +31,14 @@ private struct ServerBrowser: View {
 
     enum AlbumOrder: String, CaseIterable {
         case newest = "Newest"
+        case name = "Name"
         case frequent = "Frequent"
         case recent = "Recent"
         case random = "Random"
         case starred = "Starred"
+
+        var listType: String { self == .name ? "alphabeticalByName" : rawValue.lowercased() }
+        var title: String { String(localized: String.LocalizationValue(rawValue)) }
     }
 
     struct SongList: Identifiable, Hashable {
@@ -181,7 +185,7 @@ private struct ServerBrowser: View {
                     Task {
                         guard await servers.testConnection(for: profile),
                               servers.activeProfile?.id == profile.id else { return }
-                        await servers.loadCatalog(albumListType: selectedOrder.rawValue.lowercased())
+                        await servers.loadCatalog(albumListType: selectedOrder.listType)
                         if servers.lastError == nil { loadedOrder = selectedOrder }
                     }
                 } label: {
@@ -204,7 +208,7 @@ private struct ServerBrowser: View {
         switch tab {
         case .albums:
             if !servers.albums.isEmpty || loadedOrder != nil {
-                albumRows(servers.albums, title: servers.isUsingOfflineCatalogSnapshot ? String(localized: "Offline Catalog Snapshot") : (loadedOrder?.rawValue ?? String(localized: "Albums")))
+                albumRows(servers.albums, title: servers.isUsingOfflineCatalogSnapshot ? String(localized: "Offline Catalog Snapshot") : (loadedOrder?.title ?? String(localized: "Albums")))
             }
         case .artists:
             if !servers.artists.isEmpty || loadedOrder != nil { artistRows(servers.artists) }

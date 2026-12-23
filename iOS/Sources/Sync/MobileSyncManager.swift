@@ -204,13 +204,15 @@ private struct MobilePeerSyncMetadata: Codable, Sendable {
     var lastSyncedStudioAppearanceAt: Date?
     /// Songs the Mac could not send last time. The change log does not list them again, so they are kept here.
     var tracksToRetry: [Track] = []
+    /// Songs from this Mac that the user deleted on this device. They stay away until the sync selection changes.
+    var removedOnDeviceTrackIDs: Set<UUID> = []
 
     init() {}
 
     private enum CodingKeys: String, CodingKey {
         case scopeUpdatedAt, hasUnpushedScopeChange, lastSyncedScope, needsLosslessUpgrade, needsFullScopePull
         case pendingOutboundBatchID, pendingOutboundBatch, pendingOutboundQueue
-        case syncedTrackIDs, lastSyncedStudioAppearanceAt, tracksToRetry
+        case syncedTrackIDs, lastSyncedStudioAppearanceAt, tracksToRetry, removedOnDeviceTrackIDs
     }
 
     init(from decoder: Decoder) throws {
@@ -227,6 +229,7 @@ private struct MobilePeerSyncMetadata: Codable, Sendable {
         syncedTrackIDs = try c.decodeIfPresent(Set<UUID>.self, forKey: .syncedTrackIDs) ?? []
         lastSyncedStudioAppearanceAt = try c.decodeIfPresent(Date.self, forKey: .lastSyncedStudioAppearanceAt)
         tracksToRetry = (try? c.decodeIfPresent([Track].self, forKey: .tracksToRetry)) ?? []
+        removedOnDeviceTrackIDs = try c.decodeIfPresent(Set<UUID>.self, forKey: .removedOnDeviceTrackIDs) ?? []
     }
 }
 
@@ -1042,6 +1045,18 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         await refreshScopeCatalog()
         if leftover > 0 { throw MusicCleanupError(count: leftover) }
         return decision
+    }
+
+    /// Called when the user deletes songs in the library, so the next sync doesn't bring them back.
+    func noteTracksRemovedOnDevice(_ ids: Set<UUID>) {
+        guard !ids.isEmpty, !persistedState.peerMetadata.isEmpty else { return }
+        for key in persistedState.peerMetadata.keys {
+            // Not only `syncedTrackIDs`: that set is empty for music synced by older versions.
+            persistedState.peerMetadata[key]?.removedOnDeviceTrackIDs.formUnion(ids)
+            persistedState.peerMetadata[key]?.syncedTrackIDs.subtract(ids)
+            persistedState.peerMetadata[key]?.tracksToRetry.removeAll { ids.contains($0.id) }
+        }
+        savePersistedState()
     }
 
     /// Dismisses pending removal prompts so the user explicitly keeps those songs on device.
@@ -2098,7 +2113,13 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         }
 
         // 1. Reconcile full track records returned by Mac.
+        // A changed sync selection, or downloading everything again, asks for deleted music back.
+        if includeFullScope || forceFullCatalogSync {
+            persistedState.peerMetadata[peer.peerID]?.removedOnDeviceTrackIDs = []
+        }
+        let removedHere = persistedState.peerMetadata[peer.peerID]?.removedOnDeviceTrackIDs ?? []
         for remoteTrack in remoteTracksByID.values {
+            if removedHere.contains(remoteTrack.id), localTracksByID[remoteTrack.id] == nil { continue }
             guard SupportedMobileFormats.isSupported(format: remoteTrack.format) else {
                 tracksNeedingTransfer.append(remoteTrack) // Tracked as skipped unsupported in plan
                 continue

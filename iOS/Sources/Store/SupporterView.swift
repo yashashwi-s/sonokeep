@@ -61,7 +61,7 @@ public struct SupporterView: View {
             Section("Free forever") {
                 Label("Playback, USB-C DAC and DSD-to-PCM", systemImage: "hifispeaker")
                 Label("Parametric EQ, 8,850 AutoEQ profiles and Named Practice Loops", systemImage: "slider.horizontal.3")
-                Label("OpenSubsonic, Radio, CarPlay and library sync", systemImage: "antenna.radiowaves.left.and.right")
+                Label("OpenSubsonic, Radio and library sync", systemImage: "antenna.radiowaves.left.and.right")
                 Label("Home Section Builder, Subtle Tint and iPad 3-column workstation", systemImage: "rectangle.split.3x1")
                 Label("Editorial and OLED Pure Black, including OLED widgets", systemImage: "moon.stars")
                 Label("Save, duplicate, switch and sync Studio Profiles over local Wi-Fi", systemImage: "wifi")

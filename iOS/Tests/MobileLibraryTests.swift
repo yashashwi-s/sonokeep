@@ -249,6 +249,24 @@ final class MobileLibraryTests: XCTestCase {
         XCTAssertEqual(byType[.compilation]?.count, 1)
     }
 
+    @MainActor
+    func testAlbumIsStillFoundThroughItsSongAfterRename() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let cacheDir = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: cacheDir) }
+        try await db.upsertTracks((1...3).map { makeTrack(title: "Song \($0)", artists: ["Tess"], album: "Low Tyde", trackNumber: $0) })
+        let store = MobileLibraryStore(
+            database: db, artworkCache: MobileArtworkCache(cacheDirectory: cacheDir, database: db), userDefaults: makeIsolatedDefaults()
+        )
+        await store.reload()
+        let old = try XCTUnwrap(store.groupedAlbums.first)
+        var draft = MobileTagEditDraft()
+        draft.album = .set("Low Tide")
+        try await store.applyTagEdits(draft, to: old.tracks.map(\.id))
+        XCTAssertNil(store.album(by: old.id))
+        XCTAssertEqual(store.album(containing: old.tracks[0].id)?.title, "Low Tide")
+    }
+
     // MARK: - 3. Rating, Loved, Tag & Artwork Editing (Sync Metadata + Change Log)
 
     @MainActor

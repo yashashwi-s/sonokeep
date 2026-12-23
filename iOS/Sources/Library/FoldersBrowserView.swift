@@ -175,7 +175,7 @@ public struct FoldersBrowserView: View {
                     } label: {
                         folderRowLabel(folder)
                     }
-                    .listRowBackground(palette.surfaceBackground)
+                    .listRowBackground(palette.canvasBackground)
                     .mobilePointerHover(.highlight)
                 }
                 .listStyle(.plain)

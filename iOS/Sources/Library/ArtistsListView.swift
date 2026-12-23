@@ -66,6 +66,10 @@ public struct ArtistsListView: View {
         }
     }
 
+    private var showsRail: Bool {
+        studio.value.showAlphabetIndex && !artistAnchors.isEmpty && !typeSize.isAccessibilitySize
+    }
+
     public var body: some View {
         Group {
             if store.artists.isEmpty {
@@ -148,7 +152,7 @@ public struct ArtistsListView: View {
                 }
             } else {
                 ScrollViewReader { proxy in
-                    HStack(spacing: 0) {
+                    HStack(spacing: showsRail ? -MobileDesignTokens.railOverlap : 0) {
                         List(Array(store.artists.enumerated()), id: \.element.id) { index, artist in
                             NavigationLink {
                                 ArtistDetailView(artistKey: artist.id, store: store)
@@ -173,7 +177,7 @@ public struct ArtistsListView: View {
                                     }
                                 }
                             }
-                            .listRowBackground(palette.surfaceBackground)
+                            .listRowBackground(palette.canvasBackground)
                             .mobilePointerHover(.highlight)
                             .id(artist.id)
                             .onAppear {
@@ -189,7 +193,7 @@ public struct ArtistsListView: View {
                         .scrollContentBackground(.hidden)
                         .background(palette.canvasBackground)
 
-                        if studio.value.showAlphabetIndex && !artistAnchors.isEmpty {
+                        if showsRail {
                             MobileAlphabetIndexRail(
                                 anchors: artistAnchors,
                                 railState: alphabetRailState
@@ -199,7 +203,6 @@ public struct ArtistsListView: View {
                                     proxy.scrollTo(store.artists[anchor.firstRowIndex].id, anchor: .top)
                                 }
                             }
-                            .background(palette.surfaceBackground)
                         }
                     }
                     .background(palette.canvasBackground.ignoresSafeArea())
@@ -275,6 +278,7 @@ public struct ArtistDetailView: View {
     @State private var trackIDsToAddToPlaylist: [UUID]?
     @State private var removal: SongRemoval?
     @State private var cachedTopSongs: [Track] = []
+    @State private var anchorTrackID: UUID?
 
     public init(artistKey: String, store: MobileLibraryStore) {
         self.artistKey = artistKey
@@ -284,6 +288,13 @@ public struct ArtistDetailView: View {
     private var artist: MobileArtistGroup? {
         store.artist(byNormalizedKey: artistKey)
             ?? store.resolvedArtistKey(for: artistKey).flatMap { store.artist(byNormalizedKey: $0) }
+            ?? renamedArtist
+    }
+
+    /// The artist's key is the name itself. After the name is edited, one of the songs still leads to the artist.
+    private var renamedArtist: MobileArtistGroup? {
+        guard let anchorTrackID, let track = store.track(by: anchorTrackID) else { return nil }
+        return store.resolvedArtistKey(for: track.artistDisplay).flatMap { store.artist(byNormalizedKey: $0) }
     }
 
     public var body: some View {
@@ -301,6 +312,9 @@ public struct ArtistDetailView: View {
                     description: Text("This artist is no longer in your library.")
                 )
             }
+        }
+        .onAppear {
+            if anchorTrackID == nil { anchorTrackID = artist?.tracks.first?.id }
         }
         .iPadNowPlayingToolbarItem()
         .sheet(isPresented: Binding(

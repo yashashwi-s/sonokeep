@@ -1530,7 +1530,7 @@ private struct NowPlayingScrubberView: View {
     }
 
     var body: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: -8) {
             StudioTimeline(
                 value: Binding(
                     get: { displayedTime },
@@ -1601,6 +1601,7 @@ private struct NowPlayingScrubberView: View {
                     : "Remaining \(formatSpokenTime(max(0.0, effectiveDuration - displayedTime)))")
                 .accessibilityHint("Tap to toggle remaining time and total duration")
             }
+            .padding(.horizontal, 9) // as far in as the timeline's own ends
         }
         .onChange(of: trackIdentity) { _, _ in
             isScrubbing = false
@@ -1741,8 +1742,9 @@ struct ArtworkGestures: ViewModifier {
             }
             .onEnded { drag in
                 let delta = drag.translation
-                guard motion.horizontal == true, abs(delta.width) >= 64,
-                      abs(delta.width) > abs(delta.height) else { return }
+                // `motion` is already back at its start here, so the direction is judged again.
+                guard preferences.swipeHorizontalAction != .none, abs(delta.width) >= 64,
+                      abs(delta.width) > abs(delta.height) * 1.4 else { return }
                 perform(preferences.swipeHorizontalAction, delta.width > 0)
             }
     }

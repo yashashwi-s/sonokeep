@@ -327,10 +327,13 @@ public final class MobileLiveActivityCoordinator {
 
         let content = ActivityContent(state: payload.state, staleDate: payload.staleDate)
         let pausedBucket: Int? = isPlaying ? nil : Int(clamped: (payload.state.elapsedSeconds / 3.0).rounded())
-        let activities = Activity<SonoKeepPlaybackAttributes>.activities
+        // After 8 hours iOS ends a Live Activity. It stays in the list and on the Lock Screen, but ignores updates.
+        let all = Activity<SonoKeepPlaybackAttributes>.activities
+        let activities = all.filter { $0.activityState == .active || $0.activityState == .stale }
+        let finished = all.filter { $0.activityState != .active && $0.activityState != .stale }
 
         if let existing = activities.first {
-            let duplicates = Array(activities.dropFirst())
+            let duplicates = Array(activities.dropFirst()) + finished
             lastKey = key
             lastAnchorStartDate = payload.state.trackStartDate
             lastPausedElapsedBucket = pausedBucket
@@ -346,6 +349,7 @@ public final class MobileLiveActivityCoordinator {
                 await existing.update(content)
             }
         } else if isPlaying {
+            for old in finished { Task { await old.end(nil, dismissalPolicy: .immediate) } }
             let attributes = SonoKeepPlaybackAttributes()
             if let _ = try? Activity<SonoKeepPlaybackAttributes>.request(
                 attributes: attributes,
@@ -359,6 +363,22 @@ public final class MobileLiveActivityCoordinator {
         }
         #else
         _ = (track, isPlaying, elapsedSeconds, durationSeconds, formatBadge, accentRawValue, artworkFilePath, playbackRate, isLoved, hideTrackTitleOnLockScreen, sessionSideLabel, sideRemainingSeconds, sleepTimerBadgeKey, now)
+        #endif
+    }
+
+    /// An app that is swiped away can't update its Live Activity any more. Without this the card goes on showing
+    /// "playing". Waits for the system, two seconds at most, because the app ends right after.
+    nonisolated static func endAllBeforeTermination() {
+        #if canImport(ActivityKit) && !os(macOS)
+        guard #available(iOS 16.2, *) else { return }
+        let done = DispatchSemaphore(value: 0)
+        Task.detached {
+            for activity in Activity<SonoKeepPlaybackAttributes>.activities {
+                await activity.end(nil, dismissalPolicy: .immediate)
+            }
+            done.signal()
+        }
+        _ = done.wait(timeout: .now() + 2)
         #endif
     }
 

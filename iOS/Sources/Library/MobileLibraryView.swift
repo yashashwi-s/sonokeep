@@ -79,7 +79,7 @@ public struct MobileLibraryView: View {
                             Image(systemName: category.systemImage)
                                 .font(.body)
                                 .foregroundStyle(palette.accentColor)
-                                .mobileIconColumn(26)
+                                .mobileIconColumn(34)
                                 .accessibilityHidden(true)
 
                             Text(category.title)
@@ -137,7 +137,9 @@ public struct MobileLibraryView: View {
                     let plays = max(store.playHistoryStats.totalPlays, journalSummary?.totalPlays ?? 0)
                     let days = journalSummary?.currentStreakDays ?? 0
                     ExploreLabel(String(localized: "Listening Journal"), icon: "chart.line.uptrend.xyaxis",
-                                 detail: String(localized: "\(countText(plays, "play")) · \(days)-day streak"))
+                                 detail: plays == 0 ? String(localized: "Everything you play, day by day")
+                                     : days < 2 ? countText(plays, "play")
+                                     : String(localized: "\(countText(plays, "play")) · \(days)-day streak"))
                 }
                 .task(id: store.playHistoryStats.totalPlays) {
                     let entries = await store.fetchRecentPlayHistory(limit: 400)
@@ -349,7 +351,7 @@ private struct ExploreLabel: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: icon).foregroundStyle(palette.accentColor).mobileIconColumn(26).accessibilityHidden(true)
+            Image(systemName: icon).foregroundStyle(palette.accentColor).mobileIconColumn(34).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
                 Text(detail).font(.caption).foregroundStyle(.secondary)

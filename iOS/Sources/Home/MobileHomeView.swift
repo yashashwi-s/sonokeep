@@ -313,38 +313,12 @@ public struct MobileHomeView: View {
                     }
 
                     mobileInstantMixesHeader
-                        .padding(.horizontal, horizontalMargin)
 
                     if showSmart { defaultSmartPlaylistsShelf }
 
-                    let footerLayout = dynamicTypeSize.isAccessibilitySize
-                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-                        : AnyLayout(HStackLayout(spacing: 12))
-
-                    footerLayout {
-                        if !store.tracks.isEmpty {
-                            Button {
-                                runOffMainMix(title: String(localized: "Shuffle Library")) { tracks in
-                                    tracks.shuffled()
-                                }
-                            } label: {
-                                Label("Shuffle Library", systemImage: "shuffle")
-                                    .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : nil)
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.regular)
-                            .mobilePointerHover(.highlight)
-                        }
-
-                        Button {
-                            showingSectionEditor = true
-                        } label: {
-                            Label("Customize Home", systemImage: "slider.horizontal.3")
-                                .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : nil)
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.regular)
-                        .mobilePointerHover(.highlight)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) { footerButtons(stacked: false) }
+                        VStack(alignment: .leading, spacing: 10) { footerButtons(stacked: true) }
                     }
                     .padding(.horizontal, horizontalMargin)
                     .padding(.top, 4)
@@ -357,6 +331,34 @@ public struct MobileHomeView: View {
             await store.reload()
             if showsBookmarks { bookmarks = await store.fetchAllBookmarks() }
         }
+    }
+
+    @ViewBuilder
+    private func footerButtons(stacked: Bool) -> some View {
+        if !store.tracks.isEmpty {
+            Button {
+                runOffMainMix(title: String(localized: "Shuffle Library")) { tracks in
+                    tracks.shuffled()
+                }
+            } label: {
+                Label("Shuffle Library", systemImage: "shuffle")
+                    .lineLimit(stacked ? nil : 1)
+                    .frame(maxWidth: stacked ? .infinity : nil)
+            }
+            .buttonStyle(.bordered)
+            .mobilePointerHover(.highlight)
+        }
+
+        Button {
+            showingSectionEditor = true
+        } label: {
+            Label(stacked ? "Customize Home" : "Customize", systemImage: "slider.horizontal.3")
+                .lineLimit(stacked ? nil : 1)
+                .frame(maxWidth: stacked ? .infinity : nil)
+        }
+        .buttonStyle(.bordered)
+        .mobilePointerHover(.highlight)
+        .accessibilityLabel("Customize Home")
     }
 
     private var showsBookmarks: Bool {
@@ -1298,6 +1300,7 @@ public struct MobileHomeView: View {
             }
             .padding(.vertical, 2)
         }
+        .contentMargins(.horizontal, horizontalMargin, for: .scrollContent)
     }
 
     private func instantMixChip(title: String, icon: String, action: @escaping () -> Void) -> some View {

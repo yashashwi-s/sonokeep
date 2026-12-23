@@ -504,3 +504,35 @@ public final class LinkedFoldersStore: @unchecked Sendable {
         try? data.write(to: url, options: .atomic)
     }
 }
+
+/// Songs the user removed from the library while their file stays in a linked folder. A rescan leaves them out.
+/// Unlinking the folder and linking it again brings them back.
+enum RemovedLinkedSongs {
+    private static let key = "audio.sonokeep.mobile.removedLinkedSongs.v1"
+
+    static func add(_ tracks: [Track], defaults: UserDefaults = .standard) {
+        let linked = tracks.filter { $0.sourceID != nil && !$0.filePath.isEmpty }
+        guard !linked.isEmpty else { return }
+        var all = stored(in: defaults)
+        for track in linked {
+            let path = URL(fileURLWithPath: track.filePath).resolvingSymlinksInPath().standardizedFileURL.path
+            guard let folder = track.sourceID?.uuidString, all[folder]?.contains(path) != true else { continue }
+            all[folder, default: []].append(path)
+        }
+        defaults.set(all, forKey: key)
+    }
+
+    static func paths(inFolder id: UUID) -> Set<String> {
+        Set(stored(in: .standard)[id.uuidString] ?? [])
+    }
+
+    static func forget(folder id: UUID, defaults: UserDefaults = .standard) {
+        var all = stored(in: defaults)
+        guard all.removeValue(forKey: id.uuidString) != nil else { return }
+        defaults.set(all, forKey: key)
+    }
+
+    private static func stored(in defaults: UserDefaults) -> [String: [String]] {
+        defaults.dictionary(forKey: key) as? [String: [String]] ?? [:]
+    }
+}

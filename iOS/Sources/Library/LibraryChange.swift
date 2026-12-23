@@ -93,7 +93,12 @@ private struct SongRemovalConfirmation: ViewModifier {
             ) { removalRequest in
                 Button("Remove \(MobileLibraryFormatting.songCountLabel(removalRequest.ids.count))", role: .destructive) {
                     removal.perform(String(localized: "Couldn't remove these songs")) {
-                        try await store.deleteTracks(ids: removalRequest.ids, removeManagedLocalFiles: true)
+                        do {
+                            try await store.deleteTracks(ids: removalRequest.ids, removeManagedLocalFiles: true)
+                        } catch let leftover as MusicCleanupError {
+                            onSuccess() // The songs are gone, only a file stayed behind.
+                            throw leftover
+                        }
                         onSuccess()
                     }
                 }
@@ -191,6 +196,7 @@ struct MobilePlayShuffleBar: View {
         layout {
             Button(action: onPlay) {
                 Label(playTitle, systemImage: "play.fill")
+                    .mobileButtonLabel()
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
@@ -200,6 +206,7 @@ struct MobilePlayShuffleBar: View {
 
             Button(action: onShuffle) {
                 Label("Shuffle", systemImage: "shuffle")
+                    .mobileButtonLabel()
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.bordered)

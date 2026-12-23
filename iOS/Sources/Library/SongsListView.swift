@@ -578,6 +578,8 @@ public struct SongsListView: View {
     public var body: some View {
         let items = displayedTracks
         let effectiveAnchors = alphabetAnchors
+        let showsRail = studio.value.showAlphabetIndex && !isSelecting && !effectiveAnchors.isEmpty && !typeSize.isAccessibilitySize
+        let isZebra = palette.studio.zebraRow != palette.studio.surfaces.surface
 
         VStack(spacing: 0) {
             if showsThumbnailFacetStrip {
@@ -633,7 +635,8 @@ public struct SongsListView: View {
                     iPadSongsTable(items: items, anchors: effectiveAnchors)
                 } else {
                     ScrollViewReader { proxy in
-                        HStack(spacing: 0) {
+                        // The rail is wider than its letters, so it may lie over the empty margin of the rows.
+                        HStack(spacing: showsRail ? -MobileDesignTokens.railOverlap : 0) {
                             List(selection: isSelecting ? $selectedTrackIDs : .constant(Set<UUID>())) {
                                 if !isSelecting {
                                     MobilePlayShuffleBar(
@@ -643,13 +646,15 @@ public struct SongsListView: View {
                                         onShuffle: { store.play(tracks: items.shuffled(), startingAt: 0) }
                                     )
                                     .listRowSeparator(.hidden)
+                                    .listRowBackground(palette.canvasBackground)
                                 }
 
                                 ForEach(Array(items.enumerated()), id: \.element.id) { index, track in
                                     songRow(track: track, index: index, list: items)
                                         .listRowInsets(EdgeInsets(top: 8, leading: MobileDesignTokens.libraryMargin,
                                                                   bottom: 8, trailing: MobileDesignTokens.libraryMargin))
-                                        .listRowBackground(index.isMultiple(of: 2) ? palette.surfaceBackground : palette.studio.zebraRow.color)
+                                        .listRowBackground(!isZebra ? palette.canvasBackground
+                                            : index.isMultiple(of: 2) ? palette.surfaceBackground : palette.studio.zebraRow.color)
                                         .id(track.id)
                                         .tag(track.id)
                                         .onAppear {
@@ -667,7 +672,7 @@ public struct SongsListView: View {
                             .background(palette.canvasBackground)
                             .environment(\.editMode, .constant(isSelecting ? .active : .inactive))
 
-                            if studio.value.showAlphabetIndex && !isSelecting && !effectiveAnchors.isEmpty {
+                            if showsRail {
                                 MobileAlphabetIndexRail(
                                     anchors: effectiveAnchors,
                                     railState: alphabetRailState
@@ -677,7 +682,6 @@ public struct SongsListView: View {
                                         proxy.scrollTo(items[anchor.firstRowIndex].id, anchor: .top)
                                     }
                                 }
-                                .background(palette.surfaceBackground)
                             }
                         }
                         .background(palette.canvasBackground.ignoresSafeArea())

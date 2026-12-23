@@ -834,6 +834,49 @@ final class MobileSyncClientTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: recovered.filePath)), fixtures[1].data)
     }
 
+    func testASongDeletedOnThePhoneStaysDeletedWhenTheMacPlaysIt() async throws {
+        let handler = LoopbackMacServerHandler()
+        let server = SyncServerListener(handler: handler, pskStore: InMemorySyncPSKStore())
+        defer { Task { await server.stopAll() } }
+        let audio = try writeFixtureAudio(name: "Gone.flac", byteCount: 60_000, seed: 71)
+        var song = makeTrack(title: "Gone", fileSize: 60_000, contentSHA256: audio.sha256)
+        await handler.setFile(sha256: audio.sha256, url: audio.url)
+        await handler.configure(
+            entries: [ChangeLogEntry(seq: 1, entityType: .track, entityID: song.id.uuidString, op: .upsert)], tracks: [song]
+        )
+        _ = try await server.startSyncListener(advertiseBonjour: false)
+        let (pairSession, pairPort) = try await server.startPairingWindow()
+        let db = try LibraryDatabase.inMemory()
+        let manager = makeManager(database: db, pskStore: InMemorySyncPSKStore())
+        try await manager.pair(
+            with: SyncDiscoveredMac(
+                peerID: handler.serverPeerID, displayName: handler.serverDisplayName,
+                endpoint: .hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: pairPort)!), txtRecords: ["pair": "1"]
+            ),
+            sixDigitCode: pairSession.code
+        )
+        let syncPort = await server.syncPort
+        let endpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: try XCTUnwrap(syncPort))!)
+        _ = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: endpoint)
+        let arrived = try await db.fetchTrack(id: song.id)
+        XCTAssertNotNil(arrived)
+
+        _ = try await db.deleteMobileTracks(ids: [song.id], managedDirectory: musicDir)
+        manager.noteTracksRemovedOnDevice([song.id])
+        song.playCount = 1
+        await handler.configure(
+            entries: [
+                ChangeLogEntry(seq: 1, entityType: .track, entityID: song.id.uuidString, op: .upsert),
+                ChangeLogEntry(seq: 2, entityType: .track, entityID: song.id.uuidString, op: .upsert)
+            ],
+            tracks: [song]
+        )
+        let second = try await manager.syncWithPeer(peerID: handler.serverPeerID, endpoint: endpoint)
+        XCTAssertEqual(second.downloadedAudioCount, 0)
+        let after = try await db.fetchTrack(id: song.id)
+        XCTAssertNil(after, "The user removed this song from the phone")
+    }
+
     // MARK: - 5. Disk-Full Clean Stop With Exact Shortfall Bytes & Mac Notification
 
     func testASongAddedToASyncedPlaylistArrives() async throws {

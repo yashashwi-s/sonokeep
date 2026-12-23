@@ -1,4 +1,5 @@
 import CarPlay
+import Foundation
 import SwiftUI
 import XCTest
 import SonoKeepAudio
@@ -290,6 +291,86 @@ final class MobileWaveNTests: XCTestCase {
         XCTAssertEqual(offlineReloaded.albums.map(\.id), ["alb-1"])
         XCTAssertEqual(offlineReloaded.cachedSongs(forAlbumID: "alb-1").map(\.id), ["song-99"])
         XCTAssertTrue(offlineReloaded.isUsingOfflineCatalogSnapshot)
+    }
+
+    // MARK: - Music server
+
+    @MainActor
+    private func makeStubbedServer(cacheMB: Int = 512) throws -> MobileOpenSubsonicStore {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [StubMusicServer.self]
+        let store = MobileOpenSubsonicStore(
+            userDefaults: makeIsolatedDefaults(), cacheDirectory: try makeTempDirectory(),
+            urlSession: URLSession(configuration: config), networkClassProvider: { .wifi }
+        )
+        _ = try store.addOrUpdateProfile(
+            name: "Stub", serverURL: "https://music.example.local:4533", username: "listener", password: "secret",
+            maxOfflineCacheMB: cacheMB, wifiTranscodeProfile: .originalLossless, cellularTranscodeProfile: .mp3128
+        )
+        return store
+    }
+
+    @MainActor
+    func testServerErrorIsNotSavedAsASong() async throws {
+        let store = try makeStubbedServer()
+        StubMusicServer.reply = { _ in
+            ("application/json", Data(#"{"subsonic-response":{"status":"failed","error":{"code":40,"message":"Wrong username or password"}}}"#.utf8))
+        }
+        let song = try decodeSubsonicSong(id: "s1", title: "Not Audio")
+        do {
+            _ = try await store.downloadSongForOffline(song)
+            XCTFail("An error message is not a song")
+        } catch OpenSubsonicError.serverError(let code, _) {
+            XCTAssertEqual(code, 40)
+        }
+        XCTAssertFalse(store.isSongCachedOffline("s1"))
+    }
+
+    @MainActor
+    func testCatalogLoadsEveryAlbum() async throws {
+        let store = try makeStubbedServer()
+        StubMusicServer.reply = { url in
+            let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            guard url.path.contains("getAlbumList2") else {
+                return ("application/json", Data(#"{"subsonic-response":{"status":"ok","version":"1.16.1"}}"#.utf8))
+            }
+            let offset = Int(query.first { $0.name == "offset" }?.value ?? "") ?? 0
+            let size = Int(query.first { $0.name == "size" }?.value ?? "") ?? 0
+            let albums = (offset..<max(offset, min(offset + size, 1_037))).map { #"{"id":"a\#($0)","name":"Album \#($0)","artist":"X"}"# }
+            return ("application/json", Data(#"{"subsonic-response":{"status":"ok","albumList2":{"album":[\#(albums.joined(separator: ","))]}}}"#.utf8))
+        }
+        await store.loadCatalog()
+        XCTAssertNil(store.lastError)
+        XCTAssertEqual(store.albums.count, 1_037)
+    }
+
+    @MainActor
+    func testLongServerPlaylistPlaysToItsEndAndKeepsQueuedFiles() async throws {
+        let store = try makeStubbedServer()
+        let wav = try makeTempDirectory().appendingPathComponent("tone.wav")
+        try writeSilentWAV(to: wav)
+        let audio = try Data(contentsOf: wav)
+        StubMusicServer.reply = { _ in ("audio/wav", audio) }
+        let songs = try (1...20).map { try decodeSubsonicSong(id: "song\($0)", title: "Song \($0)", suffix: "wav") }
+        let playback = MobilePlaybackController(
+            database: try LibraryDatabase.inMemory(), engine: MobileAudioEngine(enableAudioSession: false),
+            userDefaults: makeIsolatedDefaults(), enableSystemIntegration: false
+        )
+        defer { playback.stopPlayback() }
+        await store.playSongs(songs, via: playback)
+        playback.pausePlayback()
+        func waitForQueue(_ count: Int) async throws {
+            for _ in 0..<150 where playback.queue.count < count { try await Task.sleep(for: .milliseconds(100)) }
+        }
+        try await waitForQueue(13)
+        XCTAssertEqual(playback.queue.count, 13, "Twelve songs ahead are enough for now")
+        // Even without any room in the cache, files still needed by the queue stay.
+        store.enforceOfflineCacheBudget(maxBytesOverride: 1)
+        XCTAssertTrue(playback.queue.dropFirst(playback.currentQueueIndex).allSatisfy { FileManager.default.fileExists(atPath: $0.filePath) })
+        await playback.playQueueIndex(10)
+        playback.pausePlayback()
+        try await waitForQueue(20)
+        XCTAssertEqual(playback.queue.count, 20)
     }
 
     // MARK: - Wave N Database Round-Trip Tests
@@ -1291,5 +1372,23 @@ final class MobileWaveNTests: XCTestCase {
         }
         XCTAssertTrue(singleTitles.contains("Direct Song 1"))
         XCTAssertTrue(singleTitles.contains("Direct Song 2"))
+    }
+}
+
+/// Answers music server requests from memory.
+private final class StubMusicServer: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var reply: @Sendable (URL) -> (mime: String, body: Data) = { _ in ("text/plain", Data()) }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        guard let url = request.url else { return }
+        let answer = Self.reply(url)
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": answer.mime])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: answer.body)
+        client?.urlProtocolDidFinishLoading(self)
     }
 }

@@ -937,8 +937,10 @@ public final class MobileSyncScheduler: Sendable {
                 local.playCount = max(remoteTrack.playCount, existing.playCount)
                 local.playCountSyncedBaseline = min(remoteTrack.playCountSyncedBaseline, local.playCount)
             } else {
-                let remoteIncrease = max(0, remoteTrack.playCount - existing.playCountSyncedBaseline)
-                local.playCount = max(remoteTrack.playCount, existing.playCountSyncedBaseline + remoteIncrease) + existingPending
+                // `remoteTrack` can already hold plays this device has not sent yet. Its baseline is then the Mac's own count.
+                let macCount = remoteTrack.playCountSyncedBaseline > 0 ? remoteTrack.playCountSyncedBaseline : remoteTrack.playCount
+                let remoteIncrease = max(0, macCount - existing.playCountSyncedBaseline)
+                local.playCount = existing.playCountSyncedBaseline + remoteIncrease + existingPending
                 local.playCountSyncedBaseline = existing.playCountSyncedBaseline + remoteIncrease
             }
         } else {

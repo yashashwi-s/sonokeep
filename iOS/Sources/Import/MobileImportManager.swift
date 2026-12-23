@@ -462,6 +462,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     /// Removes a linked folder bookmark and optionally removes its indexed tracks from the library database.
     public func unlinkFolder(id: UUID, removeTracks: Bool = true) async {
         linkedFoldersStore.remove(id: id)
+        RemovedLinkedSongs.forget(folder: id)
         linkedFolders = linkedFoldersStore.allRecords()
         if let database {
             try? await database.deleteSource(id: id, deleteTracks: removeTracks)
@@ -1047,6 +1048,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         let evictedPaths = scanEnumeration.evictedPaths
         let presentPaths = Set(candidates.map { $0.resolvingSymlinksInPath().standardizedFileURL.path }).union(evictedPaths)
         let knownIDs = Set(existingManifest.values.joined().map(\.id))
+        let removedPaths = sourceID.map(RemovedLinkedSongs.paths(inFolder:)) ?? []
 
         var report = MobileImportReport()
         var tracks: [Track] = []
@@ -1057,6 +1059,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         for (idx, fileURL) in candidates.enumerated() {
             let standardizedPath = fileURL.resolvingSymlinksInPath().standardizedFileURL.path
             discoveredPaths.insert(standardizedPath)
+            if inPlace, existingManifest[standardizedPath] == nil, removedPaths.contains(standardizedPath) { continue }
 
             if inPlace, let existingEntries = existingManifest[standardizedPath], let existing = existingEntries.first {
                 let isUnchanged: Bool = LinkedFoldersStore.withSecurityScopedAccess(to: rootURL) { _ in

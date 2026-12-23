@@ -467,7 +467,7 @@ private struct CategoryBrowser: View {
                     } label: {
                         row(for: group, artSize: 44)
                     }
-                    .listRowBackground(palette.surfaceBackground)
+                    .listRowBackground(palette.canvasBackground)
                     .mobilePointerHover(.highlight)
                 }
                 .listStyle(.plain)

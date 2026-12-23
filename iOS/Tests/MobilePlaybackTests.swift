@@ -3,7 +3,7 @@ import SwiftUI
 import AVFoundation
 import SonoKeepCore
 import SonoKeepMetadata
-import SonoKeepAudio
+@testable import SonoKeepAudio
 @testable import SonoKeep
 
 final class MobilePlaybackTests: XCTestCase {
@@ -1289,6 +1289,68 @@ final class MobilePlaybackTests: XCTestCase {
         await controller.waitForPendingQueueWrites()
         let restoredDestination = try await db.fetchSavedQueue(id: queueB.id)
         XCTAssertEqual(restoredDestination?.trackIDs, queueB.trackIDs)
+    }
+
+    // MARK: - Seeking and position around a song change
+
+    private func zeroCrossings(_ samples: [Float]) -> Int {
+        zip(samples, samples.dropFirst()).filter { ($0 < 0) != ($1 < 0) }.count
+    }
+
+    @MainActor
+    func testSeekNearTheEndStaysInTheSongThatIsHeard() async throws {
+        let sr = 48_000, frames = 48_000
+        let u1 = tempDir.appendingPathComponent("seekA.wav")
+        let u2 = tempDir.appendingPathComponent("seekB.wav")
+        _ = try writePhaseContinuousWAV(to: u1, sampleRate: sr, frameCount: frames, frequencyHz: 440.0)
+        _ = try writePhaseContinuousWAV(to: u2, sampleRate: sr, frameCount: frames, frequencyHz: 660.0)
+        let a = makeTrack(url: u1, title: "A", album: "One", albumArtist: "X", trackNumber: 1, durationSeconds: 1.0)
+        let b = makeTrack(url: u2, title: "B", album: "One", albumArtist: "X", trackNumber: 2, durationSeconds: 1.0)
+        let engine = MobileAudioEngine(enableAudioSession: false)
+        try await engine.play(track: a, nextTrack: b, startAtSeconds: 0, startPaused: true)
+        // One second of song A is less than the decoder reads ahead, so the decoder is already inside song B.
+        try await Task.sleep(for: .milliseconds(600))
+        engine.seek(to: 0.25)
+        try await Task.sleep(for: .milliseconds(600))
+        let ring = try XCTUnwrap(engine.renderContext).ringBuffer
+        var l = [Float](repeating: 0, count: 4096)
+        var r = l
+        XCTAssertEqual(ring.read(left: &l, right: &r, frameCount: 4096), 4096)
+        // 440 Hz crosses zero about 75 times in 4096 frames, 660 Hz about 113 times.
+        XCTAssertEqual(Double(zeroCrossings(l)), 75, accuracy: 8, "The seek must stay in song A")
+        engine.stop()
+    }
+
+    func testCrossfadeReportsHowMuchOfTheNewSongWasAlreadyHeard() throws {
+        let sr = 48_000, frames = 48_000
+        let u1 = tempDir.appendingPathComponent("xpos1.wav")
+        let u2 = tempDir.appendingPathComponent("xpos2.wav")
+        _ = try writePhaseContinuousWAV(to: u1, sampleRate: sr, frameCount: frames, frequencyHz: 440.0)
+        _ = try writePhaseContinuousWAV(to: u2, sampleRate: sr, frameCount: frames, frequencyHz: 660.0)
+        let t1 = makeTrack(url: u1, title: "A", album: "One", albumArtist: "X", trackNumber: 1, durationSeconds: 1.0)
+        let t2 = makeTrack(url: u2, title: "B", album: "Two", albumArtist: "Y", trackNumber: 1, durationSeconds: 1.0)
+        let stream = MobileGaplessDecoderStream(
+            track: t1, decoder: try AudioDecoderFactory.open(track: t1), outputSampleRate: Double(sr),
+            crossfadeEnabled: true, crossfadeDurationSeconds: 0.3
+        )
+        stream.setPreloadedNext(track: t2, decoder: try AudioDecoderFactory.open(track: t2))
+        var start: Double?
+        var l = [Float](repeating: 0, count: 2048)
+        var r = l
+        while true {
+            let result = try stream.readStereoFrames(left: &l, right: &r, maxFrames: 2048)
+            if let change = result.transitions.first(where: \.wasCrossfaded) { start = change.nextStartSeconds }
+            if result.reachedEOF { break }
+        }
+        XCTAssertEqual(try XCTUnwrap(start), 0.3, accuracy: 0.01)
+    }
+
+    /// A song that iCloud still has to fetch must not hold up the screen, so this check never opens the file.
+    func testFormatCheckBeforePlayingDoesNotTouchTheFile() {
+        let missing = URL(fileURLWithPath: "/nowhere/song.flac")
+        XCTAssertTrue(MobileAudioEngine.validateFormatWithoutReading(for: makeTrack(url: missing, title: "A", format: .flac)).isSupported)
+        let wma = URL(fileURLWithPath: "/nowhere/song.wma")
+        XCTAssertFalse(MobileAudioEngine.validateFormatWithoutReading(for: makeTrack(url: wma, title: "B", format: .unknown)).isSupported)
     }
 
     // MARK: - Wave G1

@@ -48202,6 +48202,53 @@
         }
       }
     },
+    "Couldn’t save the playlist. Try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Playlist konnte nicht gesichert werden. Versuche es erneut."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t save the playlist. Try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se ha podido guardar la playlist. Inténtalo de nuevo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible d’enregistrer la playlist. Réessayez."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プレイリストを保存できませんでした。もう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "플레이리스트를 저장할 수 없습니다. 다시 시도하십시오."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法存储播放列表。请重试。"
+          }
+        }
+      }
+    },
     "Couldn’t save this queue. Your current queue is unchanged.": {
       "extractionState": "manual",
       "localizations": {
@@ -65793,6 +65840,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "Listening Flight 回执中的每个条目都必须匹配一首已准备的曲目。"
+          }
+        }
+      }
+    },
+    "Everything you play, day by day": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles, was du hörst, Tag für Tag"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything you play, day by day"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todo lo que escuchas, día a día"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout ce que vous écoutez, jour après jour"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聴いた曲を日ごとに記録"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "들은 음악을 날짜별로 기록"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按天记录你听过的一切"
           }
         }
       }
@@ -120074,48 +120168,49 @@
         }
       }
     },
-    "OpenSubsonic, Radio, CarPlay and library sync": {
+    "OpenSubsonic, Radio and library sync": {
+      "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "OpenSubsonic, Radio, CarPlay und Mediathek-Sync"
+            "value": "OpenSubsonic, Radio und Mediathek-Sync"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "OpenSubsonic, Radio, CarPlay and library sync"
+            "value": "OpenSubsonic, Radio and library sync"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "OpenSubsonic, radio, CarPlay y sincronización de biblioteca"
+            "value": "OpenSubsonic, radio y sincronización de biblioteca"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "OpenSubsonic, radio, CarPlay et synchro de bibliothèque"
+            "value": "OpenSubsonic, radio et synchro de bibliothèque"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "OpenSubsonic、ラジオ、CarPlay、ライブラリ同期"
+            "value": "OpenSubsonic、ラジオ、ライブラリ同期"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "OpenSubsonic, 라디오, CarPlay 및 라이브러리 동기화"
+            "value": "OpenSubsonic, 라디오 및 라이브러리 동기화"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "OpenSubsonic、电台、CarPlay 与资料库同步"
+            "value": "OpenSubsonic、电台与资料库同步"
           }
         }
       }
@@ -179666,6 +179761,53 @@
         }
       }
     },
+    "The server didn’t send this song.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server hat diesen Titel nicht gesendet."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server didn’t send this song."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servidor no ha enviado esta canción."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le serveur n’a pas envoyé ce morceau."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サーバからこの曲が送られてきませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "서버가 이 노래를 보내지 않았습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器没有发送这首歌曲。"
+          }
+        }
+      }
+    },
     "The song didn’t fit in the offline cache.": {
       "extractionState": "manual",
       "localizations": {
@@ -203573,6 +203715,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "iPhone 标签栏"
+          }
+        }
+      }
+    },
+    "iPhone and iPad block stations that use http://. Use the station’s https:// address if it has one.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone und iPad blockieren Sender mit http://. Nimm die https://-Adresse des Senders, falls es eine gibt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone and iPad block stations that use http://. Use the station’s https:// address if it has one."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El iPhone y el iPad bloquean las emisoras que usan http://. Usa la dirección https:// de la emisora si la tiene."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’iPhone et l’iPad bloquent les stations en http://. Utilisez l’adresse https:// de la station si elle existe."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhoneとiPadはhttp://を使う放送局をブロックします。https://のアドレスがあれば、そちらを使ってください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone과 iPad는 http://를 사용하는 방송국을 차단합니다. https:// 주소가 있으면 그 주소를 사용하십시오."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone 和 iPad 会阻止使用 http:// 的电台。如果电台有 https:// 地址，请使用该地址。"
           }
         }
       }

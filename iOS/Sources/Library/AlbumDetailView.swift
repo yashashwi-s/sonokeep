@@ -38,14 +38,16 @@ public struct AlbumDetailView: View {
     @State private var showingSessionDialog: Bool = false
     @State private var cachedDiscSections: [DiscSection] = []
     @State private var cachedDiscSectionsKey: String = ""
+    @State private var anchorTrackID: UUID?
 
     public init(albumID: String, store: MobileLibraryStore) {
         self.albumID = albumID
         self.store = store
     }
 
+    /// An album's ID is made from its name and artist. One of its songs still leads to it after either is edited.
     private var album: GroupedAlbum? {
-        store.album(by: albumID)
+        store.album(by: albumID) ?? anchorTrackID.flatMap { store.album(containing: $0) }
     }
 
     private struct DiscSection: Identifiable, Sendable {
@@ -82,6 +84,9 @@ public struct AlbumDetailView: View {
         }
         .navigationTitle(album?.title ?? String(localized: "Album"))
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            if anchorTrackID == nil { anchorTrackID = store.album(by: albumID)?.tracks.first?.id }
+        }
         .iPadNowPlayingToolbarItem()
         .musicHost()
         .toolbar {
@@ -129,7 +134,7 @@ public struct AlbumDetailView: View {
             }
         }
         .confirmSongRemoval($removal, store: store) {
-            if store.album(by: albumID) == nil { dismiss() }
+            if album == nil { dismiss() }
         }
         .navigationDestination(item: $navigatedArtistKey) { key in
             ArtistDetailView(artistKey: key, store: store)
@@ -223,10 +228,7 @@ public struct AlbumDetailView: View {
             Section {
                 albumHeroHeader(album)
                     .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 16, trailing: 16))
-                    .listRowBackground(
-                        heroTintBackground
-                            .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: heroTintBackground)
-                    )
+                    .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
             }
 
@@ -266,11 +268,23 @@ public struct AlbumDetailView: View {
                 physicalCopiesSection(album)
             }
             // The system row colour is pure black in dark mode; the page behind it is not.
-            .listRowBackground(palette.surfaceBackground)
+            .listRowBackground(Color.clear)
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .background(palette.canvasBackground)
+        .background {
+            // The colour of the cover fades into the page instead of ending in a hard line above the songs.
+            palette.canvasBackground
+                .overlay(alignment: .top) {
+                    LinearGradient(
+                        stops: [.init(color: heroTintBackground, location: 0.55), .init(color: heroTintBackground.opacity(0), location: 1)],
+                        startPoint: .top, endPoint: .bottom
+                    )
+                    .frame(height: 620)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: heroTintBackground)
+                }
+                .ignoresSafeArea()
+        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
@@ -425,7 +439,7 @@ public struct AlbumDetailView: View {
         if !items.isEmpty {
             Text(title).font(.headline).accessibilityAddTraits(.isHeader)
             ForEach(items) { item in
-                if let related = store.album(containing: item.track.id), related.id != albumID {
+                if let related = store.album(containing: item.track.id), related.id != album?.id {
                     NavigationLink {
                         AlbumDetailView(albumID: related.id, store: store)
                     } label: {
@@ -646,8 +660,22 @@ public struct AlbumDetailView: View {
 
     private enum PlaybackButtonLayout {
         case row
-        case split
+        case compact
         case stacked
+    }
+
+    /// Sessions are the least used of the three buttons, so on a narrow screen that one goes without words.
+    private var sessionIconButton: some View {
+        Button {
+            showingSessionDialog = true
+        } label: {
+            Label("Session", systemImage: "record.circle")
+                .labelStyle(.iconOnly)
+        }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.circle)
+        .mobilePointerHover(.highlight)
+        .accessibilityHint("Plays the album straight through in album order with side tracking.")
     }
 
     @ViewBuilder
@@ -657,7 +685,7 @@ public struct AlbumDetailView: View {
         } else {
             ViewThatFits(in: .horizontal) {
                 playbackButtons(album, layout: .row)
-                playbackButtons(album, layout: .split)
+                playbackButtons(album, layout: .compact)
                 playbackButtons(album, layout: .stacked)
             }
         }
@@ -669,9 +697,10 @@ public struct AlbumDetailView: View {
             store.playAlbum(album, shuffled: false)
         } label: {
             Label("Play", systemImage: "play.fill")
+                .mobileButtonLabel()
                 .lineLimit(1)
                 .fixedSize(horizontal: layout != .stacked, vertical: false)
-                .frame(maxWidth: .infinity, minHeight: 44)
+                .frame(maxWidth: .infinity)
         }
         .buttonStyle(.borderedProminent)
         .mobileProminentButtonTint()
@@ -681,9 +710,10 @@ public struct AlbumDetailView: View {
             store.playAlbum(album, shuffled: true)
         } label: {
             Label("Shuffle", systemImage: "shuffle")
+                .mobileButtonLabel()
                 .lineLimit(1)
                 .fixedSize(horizontal: layout != .stacked, vertical: false)
-                .frame(maxWidth: .infinity, minHeight: 44)
+                .frame(maxWidth: .infinity)
         }
         .buttonStyle(.bordered)
         .mobilePointerHover(.highlight)
@@ -692,9 +722,10 @@ public struct AlbumDetailView: View {
             showingSessionDialog = true
         } label: {
             Label("Session", systemImage: "record.circle")
+                .mobileButtonLabel()
                 .lineLimit(1)
                 .fixedSize(horizontal: layout != .stacked, vertical: false)
-                .frame(maxWidth: .infinity, minHeight: 44)
+                .frame(maxWidth: .infinity)
         }
         .buttonStyle(.bordered)
         .mobilePointerHover(.highlight)
@@ -708,13 +739,11 @@ public struct AlbumDetailView: View {
                     shuffleButton
                     sessionButton
                 }
-            case .split:
-                VStack(spacing: 10) {
-                    HStack(spacing: 10) {
-                        playButton
-                        shuffleButton
-                    }
-                    sessionButton
+            case .compact:
+                HStack(spacing: 10) {
+                    playButton
+                    shuffleButton
+                    sessionIconButton
                 }
             case .stacked:
                 VStack(spacing: 10) {
@@ -740,8 +769,11 @@ public struct AlbumDetailView: View {
                     showingNewPhysicalCopy = true
                 } label: {
                     Label("Add Copy", systemImage: "plus")
-                        .font(.caption.weight(.semibold))
+                        .mobileButtonLabel()
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(palette.accentColor)
                         .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }

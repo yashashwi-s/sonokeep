@@ -201,6 +201,8 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     private var observedNetworkClass: OpenSubsonicNetworkClass = .wifi
     private var prefetchTask: Task<Void, Never>?
     private var prefetchGeneration: UInt64 = 0
+    /// Its queue decides which downloaded songs may not be evicted yet.
+    private weak var queueOwner: MobilePlaybackController?
 
     public var activeProfile: MobileOpenSubsonicServerProfile? {
         guard let activeProfileID else { return profiles.first }
@@ -503,7 +505,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         defer { isLoadingCatalog = false }
         do {
             let client = try makeClient()
-            async let albumsTask = client.getAlbumList(type: albumListType, size: 60)
+            async let albumsTask = Self.allAlbums(ofType: albumListType, from: client)
             async let artistsTask = client.getArtists()
             async let playlistsTask = client.getPlaylists()
             let (fetchedAlbums, fetchedArtists, fetchedPlaylists) = try await (albumsTask, artistsTask, playlistsTask)
@@ -521,6 +523,20 @@ public final class MobileOpenSubsonicStore: ObservableObject {
                 lastError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Couldn't load catalog from server."))
             }
         }
+    }
+
+    /// Servers hand out at most 500 albums per request. Random has no pages: every request is a new draw.
+    private static func allAlbums(ofType type: String, from client: OpenSubsonicClient) async throws -> [OpenSubsonicAlbum] {
+        guard type != "random" else { return try await client.getAlbumList(type: type, size: 60) }
+        let pageSize = 500
+        var all: [OpenSubsonicAlbum] = []
+        var seen = Set<String>()
+        for page in 0..<40 {
+            let albums = try await client.getAlbumList(type: type, size: pageSize, offset: page * pageSize)
+            all.append(contentsOf: albums.filter { seen.insert($0.id).inserted })
+            if albums.count < pageSize { break }
+        }
+        return all
     }
 
     public func fetchAlbumDetail(albumID: String) async throws -> (album: OpenSubsonicAlbum, songs: [OpenSubsonicSong]) {
@@ -571,7 +587,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         defer { isLoadingCatalog = false }
         do {
             let client = try makeClient()
-            searchResult = try await client.search(query: trimmed)
+            searchResult = try await client.search(query: trimmed, artistCount: 50, albumCount: 200, songCount: 500)
         } catch {
             lastError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Search failed on server."))
         }
@@ -713,7 +729,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             pinnedSongIDs.insert(song.id)
             saveOfflineCatalogSnapshot()
         } else {
-            enforceOfflineCacheBudget()
+            enforceOfflineCacheBudget(keeping: savedURL)
         }
         scanOfflineCacheInventory()
         return makeTrack(from: song, localURL: savedURL)
@@ -775,6 +791,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     ) async {
         guard songs.indices.contains(index) else { return }
         cancelPrefetch()
+        queueOwner = playback
         let generation = prefetchGeneration
         let targetProfileID = activeProfile?.id
         lastError = nil
@@ -784,22 +801,24 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             await playback.play(tracks: [firstTrack], startingAt: 0)
 
             // Prefetch remaining songs sequentially in background so multi-track albums stay gapless & low-CPU.
-            let remaining = Array(songs.dropFirst(index + 1).prefix(12))
+            let remaining = Array(songs.dropFirst(index + 1))
+            let firstTrackID = firstTrack.id
             if !remaining.isEmpty {
                 prefetchTask = Task { @MainActor [weak self] in
                     guard let self else { return }
+                    // Other music started by the user takes the first song out of the queue.
+                    @MainActor func stillWanted() -> Bool {
+                        !Task.isCancelled && self.prefetchGeneration == generation && self.activeProfile?.id == targetProfileID
+                            && playback.queue.contains { $0.id == firstTrackID }
+                    }
                     for song in remaining {
-                        guard !Task.isCancelled,
-                              self.prefetchGeneration == generation,
-                              self.activeProfile?.id == targetProfileID else {
-                            break
+                        // Twelve songs ahead of the one playing are enough, so a long playlist isn't downloaded at once.
+                        while stillWanted(), playback.queue.count - playback.currentQueueIndex > 12 {
+                            try? await Task.sleep(for: .seconds(5))
                         }
+                        guard stillWanted() else { break }
                         if let track = try? await self.downloadSongForOffline(song) {
-                            guard !Task.isCancelled,
-                                  self.prefetchGeneration == generation,
-                                  self.activeProfile?.id == targetProfileID else {
-                                break
-                            }
+                            guard stillWanted() else { break }
                             playback.enqueueLast([track])
                         }
                     }
@@ -916,8 +935,12 @@ public final class MobileOpenSubsonicStore: ObservableObject {
 
     /// Enforces `maxOfflineCacheMB` ONLY against Rolling LRU cache files.
     /// Permanent Pinned files under `Pinned/` (and `catalog-snapshot.json`) are strictly protected from LRU eviction.
-    public func enforceOfflineCacheBudget(maxBytesOverride: Int64? = nil) {
+    /// Songs still to come in the play queue stay too, and so does `savedURL`, which is about to join it.
+    public func enforceOfflineCacheBudget(maxBytesOverride: Int64? = nil, keeping savedURL: URL? = nil) {
         loadCacheManifest()
+        func stem(ofPath path: String) -> String { URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent }
+        var neededStems = Set((queueOwner.map { $0.queue.dropFirst(max(0, $0.currentQueueIndex)) } ?? []).map { stem(ofPath: $0.filePath) })
+        if let savedURL { neededStems.insert(stem(ofPath: savedURL.path)) }
         let budgetMB = activeProfile?.maxOfflineCacheMB ?? 2048
         let maxBytes = maxBytesOverride ?? (Int64(budgetMB) * 1_048_576)
         let fm = FileManager.default
@@ -943,7 +966,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
                 let stem = url.deletingPathExtension().lastPathComponent
                 let songID = stemToSongIDManifest[stem] ?? stem
                 // Extra guard: never evict any song marked pinned even if still at legacy path
-                if pinnedSongIDs.contains(songID) { continue }
+                if pinnedSongIDs.contains(songID) || neededStems.contains(stem) { continue }
                 let size = Int64(vals?.fileSize ?? 0)
                 let date = vals?.contentModificationDate ?? .distantPast
                 rollingEntries.append((url, stem, size, date))
@@ -1007,6 +1030,16 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         defer { try? fm.removeItem(at: tempURL) }
         if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
             throw OpenSubsonicError.httpStatus(http.statusCode)
+        }
+        // A Subsonic server reports a failed `stream` with HTTP 200 and a JSON or XML error instead of audio.
+        if let mime = response.mimeType?.lowercased(), mime.contains("json") || mime.contains("xml") || mime.hasPrefix("text/") {
+            let body = (try? Data(contentsOf: tempURL)) ?? Data()
+            let envelope = (try? JSONSerialization.jsonObject(with: body) as? [String: Any])?["subsonic-response"] as? [String: Any]
+            let failure = envelope?["error"] as? [String: Any]
+            throw OpenSubsonicError.serverError(
+                code: failure?["code"] as? Int ?? 0,
+                message: failure?["message"] as? String ?? String(localized: "The server didn’t send this song.")
+            )
         }
         if fm.fileExists(atPath: partURL.path) {
             try? fm.removeItem(at: partURL)

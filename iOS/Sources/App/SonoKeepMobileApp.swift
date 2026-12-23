@@ -26,6 +26,10 @@ final class SonoKeepMobileAppDelegate: NSObject, UIApplicationDelegate {
         }
         return true
     }
+
+    func applicationWillTerminate(_ application: UIApplication) {
+        MobileLiveActivityCoordinator.endAllBeforeTermination()
+    }
 }
 
 /// Per-window modal presentation state so multiple iPadOS windows never collide on shared
@@ -143,6 +147,7 @@ final class MobileAppContainer: ObservableObject {
             foldersStore.beginSecurityScopedAccess(forFilePath: path)
         }
         MobileArtworkCache.shared.securityScopedAccessResolver = scopedAccessResolver
+        MobileLoudnessBackgroundScanner.sharedAccessResolver = scopedAccessResolver
 
         self.sharedDefaults = defaults
         self.linkedFoldersStore = foldersStore
@@ -180,8 +185,9 @@ final class MobileAppContainer: ObservableObject {
             self.syncManager = sync
 
             library.attachPlaybackController(playback)
-            library.onTracksDeleted = { [weak playback] deletedIDs in
+            library.onTracksDeleted = { [weak playback, weak sync] deletedIDs in
                 playback?.removeTracks(withIDs: deletedIDs)
+                sync?.noteTracksRemovedOnDevice(deletedIDs)
             }
         } else {
             self.libraryStore = nil
@@ -227,6 +233,7 @@ final class MobileAppContainer: ObservableObject {
                 foldersStore.beginSecurityScopedAccess(forFilePath: path)
             }
             MobileArtworkCache.shared.securityScopedAccessResolver = scopedAccessResolver
+            MobileLoudnessBackgroundScanner.sharedAccessResolver = scopedAccessResolver
 
             let library = MobileLibraryStore(
                 database: durableDB,
@@ -250,8 +257,9 @@ final class MobileAppContainer: ObservableObject {
             )
 
             library.attachPlaybackController(playback)
-            library.onTracksDeleted = { [weak playback] deletedIDs in
+            library.onTracksDeleted = { [weak playback, weak sync] deletedIDs in
                 playback?.removeTracks(withIDs: deletedIDs)
+                sync?.noteTracksRemovedOnDevice(deletedIDs)
             }
 
             self.database = durableDB
@@ -1218,7 +1226,7 @@ private struct MobileDeepLinkDestinationView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .listRowBackground(palette.surfaceBackground)
+                        .listRowBackground(palette.canvasBackground)
                         .mobilePointerHover(.highlight)
                     }
                 }

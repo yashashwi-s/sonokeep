@@ -3239,9 +3239,11 @@ public final class MobileLibraryStore: ObservableObject {
     /// UI callers must always require explicit user confirmation before invoking this method.
     public func deleteTracks(ids: [UUID], removeManagedLocalFiles: Bool = false) async throws {
         guard !ids.isEmpty else { return }
+        let removed = ids.compactMap { tracksByID[$0] }
         let leftover = try await database.deleteMobileTracks(
             ids: ids, managedDirectory: removeManagedLocalFiles ? musicDirectoryURL : nil
         )
+        RemovedLinkedSongs.add(removed)
         onTracksDeleted?(Set(ids))
         await reload()
         postLibraryDidChangeNotification()

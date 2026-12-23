@@ -190,7 +190,7 @@ public struct MobileSearchView: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             if !trimmedQuery.isEmpty {
                 MobileFilterChips(options: MobileSearchFilter.allCases, selection: $filter)
-                    .padding(.horizontal, metrics.horizontalMargin)
+                    .contentMargins(.horizontal, metrics.horizontalMargin, for: .scrollContent)
                     .background(palette.canvasBackground)
             }
         }
