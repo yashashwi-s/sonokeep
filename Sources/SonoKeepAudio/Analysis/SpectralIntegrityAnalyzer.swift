@@ -581,7 +581,7 @@ public final class SpectralIntegrityAnalyzer: Sendable {
 
         // Classify verdict
         let verdict: SpectralVerdict
-        let confidence: Double
+        var confidence: Double
 
         if !format.isLossless && format != .unknown {
             verdict = .lossy
@@ -631,7 +631,7 @@ public final class SpectralIntegrityAnalyzer: Sendable {
                 verdict = .upsampled44to48
                 cutoffCliffDropDb = max(cutoffCliffDropDb, cliff22k)
                 confidence = min(0.99, 0.82 + min(0.17, (cliff22k - 16.0) / 50.0))
-            } else if effectiveCutoffHz > 4_000.0 && effectiveCutoffHz <= 20_800.0 && (cutoffCliffDropDb >= 16.0 || post22kDead) {
+            } else if effectiveCutoffHz > 4_000.0 && effectiveCutoffHz <= 20_800.0 && cutoffCliffDropDb >= 16.0 && post22kDead {
                 verdict = .fakeLossless
                 confidence = min(0.98, 0.80 + min(0.18, max(0.0, cutoffCliffDropDb - 14.0) / 50.0))
             } else if hasSpectralHoles {
@@ -668,6 +668,12 @@ public final class SpectralIntegrityAnalyzer: Sendable {
                 verdict = .inconclusive
                 confidence = 0.45
             }
+        }
+
+        // A 320 kbps MP3 stops near 20 kHz, but so do honest masters made with a filter there. Without the gaps in the
+        // treble that lossy files leave, a wall this high is a hint and not proof.
+        if verdict == .fakeLossless, effectiveCutoffHz >= 19_000.0, !hasSpectralHoles {
+            confidence = min(confidence, 0.60)
         }
 
         let summarySentence = buildSummarySentence(

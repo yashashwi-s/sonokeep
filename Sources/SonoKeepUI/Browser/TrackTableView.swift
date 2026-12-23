@@ -2943,12 +2943,16 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                         || sortChanged
                         || (newVirtualizedQuery != oldQuery)
                         || (newVirtualizedSourceID != oldSource)
-                    syncVirtualizedSelection(
-                        selectedTrackIDs,
-                        on: tableView,
-                        forceRemap: queryChanged || modeChanged,
-                        clearMismatchedSynchronously: shouldClearMismatched
-                    )
+                    // Select All in a large library takes a moment to read. A refresh in that moment must not put the
+                    // old selection back.
+                    if shouldClearMismatched || !appState.hasPendingSelectionResolution {
+                        syncVirtualizedSelection(
+                            selectedTrackIDs,
+                            on: tableView,
+                            forceRemap: queryChanged || modeChanged,
+                            clearMismatchedSynchronously: shouldClearMismatched
+                        )
+                    }
                     if pendingRevealTrackID != nil {
                         attemptRevealPendingTrack(on: tableView)
                     }
@@ -4126,7 +4130,9 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                         guard !Task.isCancelled,
                               let self,
                               self.isVirtualizedMode,
-                              self.lastVirtualizedRevision == capturedRevision,
+                              self.virtualizedSortSpec == capturedSort,
+                              self.virtualizedQuery == capturedQuery,
+                              self.virtualizedSourceID == capturedSource,
                               let tv = self.tableView,
                               tv.selectedRowIndexes == selectedIndexes else {
                             return
@@ -4135,6 +4141,10 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                         self.lastSyncedVirtualizedSelectionIDs = fullIDs
                         if fullIDs != self.appState.selectedTrackIDs {
                             self.appState.selectedTrackIDs = fullIDs
+                        }
+                        // The list was read again meanwhile (a scan, a saved play count): highlight these songs where they are now.
+                        if self.lastVirtualizedRevision != capturedRevision {
+                            self.syncVirtualizedSelection(fullIDs, on: tv, forceRemap: true)
                         }
                     }
                 }
@@ -4359,7 +4369,6 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 return
             }
             guard let indexes = tableView?.selectedRowIndexes, !indexes.isEmpty else { return }
-            let revision = lastVirtualizedRevision
             let sort = virtualizedSortSpec
             let query = virtualizedQuery
             let sourceID = virtualizedSourceID
@@ -4373,11 +4382,13 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     )
                     let needsTracks = !idsOnly || ids.count == 1
                     let selected = needsTracks ? await appState.resolveFullTracks(ids: ids) : []
-                    guard isVirtualizedMode, lastVirtualizedRevision == revision,
-                          virtualizedSortSpec == sort, virtualizedQuery == query,
-                          virtualizedSourceID == sourceID, tableView?.selectedRowIndexes == indexes
+                    let chosen = await appState.awaitResolvedSelectedTrackIDs()
+                    guard isVirtualizedMode, virtualizedSortSpec == sort, virtualizedQuery == query,
+                          virtualizedSourceID == sourceID
                     else { return }
-                    guard ids.count == indexes.count, !needsTracks || ids.count == selected.count else {
+                    // The list may have been read again meanwhile. Only ever act on exactly the selected songs.
+                    guard ids.count == indexes.count, !needsTracks || ids.count == selected.count,
+                          Set(ids) == chosen else {
                         appState.showToast(String(localized: "Selection changed"), detail: String(localized: "Select the tracks again."), isError: true)
                         return
                     }

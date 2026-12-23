@@ -103,6 +103,9 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
     private var crossfadeActive: Bool = false
     private var crossfadeFramesTotal: Int64 = 0
     private var crossfadeFramesElapsed: Int64 = 0
+    /// `ReplayGainProcessor.crossfadeScale` for the two songs. Set by the engine before the first read.
+    var crossfadeScaleProvider: (@Sendable (_ current: Track, _ next: Track) -> Float)?
+    private var crossfadeNextScale: Float = 1.0
 
     private var stopAtEndOfCurrentTrack: Bool = false
     private var endOfTrackFadeOutSeconds: Double = 0.0
@@ -432,6 +435,7 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                         crossfadeActive = true
                         crossfadeFramesTotal = max(1, Int64(clamped: (min(effectiveXfadeSec, remainingSec) * outputSampleRate).rounded()))
                         crossfadeFramesElapsed = 0
+                        crossfadeNextScale = crossfadeScaleProvider?(primaryTrack, nTrack) ?? 1.0
                     }
                 }
             }
@@ -473,13 +477,14 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                     for i in 0..<blendCount {
                         let progress = min(1.0, Double(crossfadeFramesElapsed + Int64(i)) * invTotal)
                         let fadeOut = Float(cos(progress * halfPi))
-                        let fadeIn = Float(sin(progress * halfPi))
+                        let fadeIn = Float(sin(progress * halfPi)) * crossfadeNextScale
                         let pL = i < readP ? scratchPrimaryL[i] : 0.0
                         let pR = i < readP ? scratchPrimaryR[i] : 0.0
                         let nL = i < readN ? scratchNextL[i] : 0.0
                         let nR = i < readN ? scratchNextR[i] : 0.0
-                        dstL[i] = max(-1.0, min(1.0, pL * fadeOut + nL * fadeIn))
-                        dstR[i] = max(-1.0, min(1.0, pR * fadeOut + nR * fadeIn))
+                        // Not limited here: the gain and the limiter come after this.
+                        dstL[i] = pL * fadeOut + nL * fadeIn
+                        dstR[i] = pR * fadeOut + nR * fadeIn
                     }
                     totalProduced += blendCount
                     primaryOutputFramesProduced += Int64(blendCount)
@@ -490,7 +495,9 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
                     let oldDecoder = primaryDecoder
                     let oldRelease = primaryAccessRelease
                     let finished = primaryTrack
+                    // The new song has already been heard for the length of the fade.
                     let promotedStartSeconds = Double(nextStartFrame) / max(1.0, nDec.format.sampleRate)
+                        + Double(crossfadeFramesElapsed) / max(1.0, outputSampleRate)
                     primaryTrack = nTrack
                     primaryDecoder = nDec
                     primaryResampler = nRes
@@ -1136,7 +1143,8 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
                 linearGain: marker.replayGainLinear,
                 bypassed: marker.replayGainBypassed,
                 preventClipping: marker.preventClipping,
-                sampleRate: marker.sampleRate
+                sampleRate: marker.sampleRate,
+                afterCrossfade: marker.wasCrossfaded
             )
         }
         segmentOriginRingFrame.store(marker.ringFrame, ordering: .releasing)
@@ -1541,6 +1549,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     private var pendingEnginePauseTask: Task<Void, Never>?
     private var isBackgroundPlaybackMode: Bool = false
     private var isSeeking: Bool = false
+    /// Pause, a call or unplugged headphones while a song is still opening. It then opens paused.
+    private var pauseRequestedWhileOpening = false
     private var pendingSeekTargetSeconds: Double = 0.0
     private var currentTrackDuration: Double = 0
     private var stopAtEndOfCurrentTrack: Bool = false
@@ -1625,6 +1635,23 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     public nonisolated static func validateFormat(for track: Track) -> MobileFormatSupportDecision {
         let url = URL(fileURLWithPath: track.filePath)
         return validateFormat(at: url, trackFormat: track.format)
+    }
+
+    /// The same decision from the stored format and the file name alone. It never reads the file, so the main thread
+    /// can't get stuck on a song that iCloud has to fetch first. The decode queue checks the first bytes before decoding.
+    public nonisolated static func validateFormatWithoutReading(for track: Track) -> MobileFormatSupportDecision {
+        if track.format != .unknown {
+            let decision = SupportedMobileFormats.evaluate(format: track.format)
+            if !decision.isSupported { return decision }
+        }
+        let ext = URL(fileURLWithPath: track.filePath).pathExtension
+        if !ext.isEmpty {
+            let extDecision = SupportedMobileFormats.evaluate(fileExtension: ext)
+            if !extDecision.isSupported { return extDecision }
+        }
+        return track.format != .unknown
+            ? SupportedMobileFormats.evaluate(format: track.format)
+            : SupportedMobileFormats.evaluate(fileExtension: ext)
     }
 
     /// Evaluates whether an audio file URL (and optional known `AudioFormat`) is supported on iOS/iPadOS.
@@ -1780,7 +1807,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
 
         // 1. Validate format synchronously (refuses DSD & WMA immediately with clear one-line reason)
         let validationLease = securityScopedAccessResolver?(track.filePath)
-        let decision = Self.validateFormat(for: track)
+        let decision = Self.validateFormatWithoutReading(for: track)
         let existsOnDisk = FileManager.default.fileExists(atPath: track.filePath)
         validationLease?()
 
@@ -1817,7 +1844,11 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         }
         if enableAudioSession {
             refreshCurrentRoute(notify: false)
-            if privateAudition {
+            if startPaused {
+                // Getting a paused song ready (app start, switching queues while paused) must not silence another app.
+                // resume() activates the session when Play is pressed.
+                configureAudioSessionIfNeeded()
+            } else if privateAudition {
                 activateAudioSessionIfNeeded(preferredSampleRate: effectivePreferredRate)
             } else {
                 let shouldRequestExactRate = matchUSBDACSampleRate && (currentRouteKind == .usbDAC || currentRouteKind == .wiredHeadphones)
@@ -1835,6 +1866,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         signalDecodeWake()
 
         clearPendingTransitions()
+        pauseRequestedWhileOpening = false
         status = .loading
 
         let targetOutputRate: Double
@@ -1860,6 +1892,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         let armedLoopStart = self.armedPracticeLoop?.startSeconds
         let armedLoopEnd = self.armedPracticeLoop?.endSeconds
         let practiceBox = self.livePracticeBox
+        let gainSettings = self.liveRGBox
         let decodePractice = self.decodePracticeBox
         let tiSettings = self.transitionIntelligenceSettings
         let shouldCheckLeadingSilence = !privateAudition
@@ -1915,6 +1948,12 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                             crossfadeDurationSeconds: xfadeDuration,
                             primaryAccessRelease: primaryAccessLease
                         )
+                        stream.crossfadeScaleProvider = { current, next in
+                            let (settings, isSequentialAlbum) = gainSettings.snapshot()
+                            return ReplayGainProcessor.crossfadeScale(
+                                from: current, to: next, settings: settings, isSequentialAlbumPlayback: isSequentialAlbum
+                            )
+                        }
                         leaseTransferredToStream = true
                         stream.setStopAtEndOfCurrentTrack(stopAtEnd, fadeOutSeconds: endFadeSec)
                         stream.setLoopRange(startSeconds: armedLoopStart, endSeconds: armedLoopEnd)
@@ -2102,7 +2141,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         )
 
         // Start audio engine immediately so tap-to-sound stays < 150 ms
-        if startPaused {
+        if startPaused || pauseRequestedWhileOpening {
             ctx.isPlayingFlag.store(false, ordering: .releasing)
             status = .paused
         } else {
@@ -2138,6 +2177,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     public func pause() {
         pendingEnginePauseTask?.cancel()
         pendingEnginePauseTask = nil
+        if status == .loading { pauseRequestedWhileOpening = true }
         guard let ctx = renderContext else {
             status = .paused
             return
@@ -2170,6 +2210,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     public func resume() {
         pendingEnginePauseTask?.cancel()
         pendingEnginePauseTask = nil
+        pauseRequestedWhileOpening = false
         guard let ctx = renderContext, currentTrack != nil else { return }
         if isSeeking {
             // Honor latest playback intent without unmuting pre-seek ring frames; seek completion will arm output.
@@ -2177,7 +2218,11 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             return
         }
         if enableAudioSession {
-            activateAudioSessionIfNeeded(preferredSampleRate: configuredOutputSampleRate)
+            // A song that was opened paused has not asked a USB DAC for its own rate yet.
+            let wantsExactRate = matchUSBDACSampleRate && !isPrivateAuditionActive
+                && (currentRouteKind == .usbDAC || currentRouteKind == .wiredHeadphones)
+            let exactRate = wantsExactRate ? currentTrack.map { Self.preferredPCMOutputSampleRate(for: $0) } : nil
+            activateAudioSessionIfNeeded(preferredSampleRate: exactRate ?? configuredOutputSampleRate)
         }
         ctx.cancelSleepFade()
         ctx.isPlayingFlag.store(true, ordering: .releasing)
@@ -2237,6 +2282,27 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         benchProbe.reset(track: track.id, generation: gen)
 
         guard let stream = activeStreamBox.current() else { return }
+
+        // The decoder reads 2 to 3 s ahead of the speaker. Near the end of a song it has already moved on to the next one,
+        // and seeking it would land in that song. Open the song that is heard again instead, as the Mac engine does.
+        let decoding = stream.currentTrack
+        if decoding.id != track.id || decoding.filePath != track.filePath {
+            let resumePlaying = (status == .playing)
+            let wasPrivate = isPrivateAuditionActive
+            let trimDb = auditionGainTrimDb
+            Task { @MainActor [weak self] in
+                guard let self, self.currentGeneration == gen else { return }
+                try? await self.play(
+                    track: track,
+                    nextTrack: wasPrivate ? nil : decoding,
+                    startAtSeconds: target,
+                    startPaused: !resumePlaying,
+                    privateAudition: wasPrivate,
+                    auditionGainTrimDb: trimDb
+                )
+            }
+            return
+        }
 
         let wasPlaying = (status == .playing)
         isSeeking = true
@@ -2425,9 +2491,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         }
 
         // Refuse unsupported next tracks cleanly without aborting current track playback
-        let preloadCheckLease = securityScopedAccessResolver?(track.filePath)
-        let isNextSupported = Self.validateFormat(for: track).isSupported
-        preloadCheckLease?()
+        let isNextSupported = Self.validateFormatWithoutReading(for: track).isSupported
         guard isNextSupported else {
             preloadQueue.async {
                 stream.clearPreloadedNext()
@@ -3527,7 +3591,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         if reason == .oldDeviceUnavailable {
             // Pause cleanly on headphone unplug or Bluetooth disconnect
             benchProbe.stopListening()
-            if status == .playing {
+            if status == .playing || status == .loading {
                 pause()
             }
             onHeadphonesUnplugged?()
@@ -3608,7 +3672,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         switch type {
         case .began:
             benchProbe.stopListening()
-            wasPlayingBeforeInterruption = (status == .playing)
+            wasPlayingBeforeInterruption = (status == .playing || status == .loading)
             if wasPlayingBeforeInterruption {
                 pause()
                 onInterruptionStateChanged?(true)

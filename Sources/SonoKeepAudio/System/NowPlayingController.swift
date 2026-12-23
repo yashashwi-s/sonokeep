@@ -275,7 +275,7 @@ public final class NowPlayingController {
                 cachedArtwork = Self.makeArtwork(from: artworkData)
                 cachedArtworkHash = artKey
             }
-        } else if currentTrackID != track.id {
+        } else if currentTrackID != track.id, cachedArtworkHash != artKey {
             cachedArtwork = nil
             cachedArtworkHash = nil
         }

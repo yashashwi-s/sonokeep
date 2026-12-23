@@ -138,6 +138,7 @@ public struct EditionCompareView: View {
             }
             candidates = appState.findEditionCandidates(for: trackA)
         }
+        .task(id: appState.allTracks.isEmpty) { await appState.ensureAllTracksHydratedIfNeeded() }
         .focusable()
         .onKeyPress(characters: CharacterSet(charactersIn: "aA")) { _ in
             guard canAuditionPair else { return .handled }

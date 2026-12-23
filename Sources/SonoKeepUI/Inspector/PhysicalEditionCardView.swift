@@ -455,6 +455,7 @@ public struct PhysicalEditionInspectorSection: View {
 
     @State private var showAddSheet: Bool = false
     @State private var editingEdition: PhysicalEdition? = nil
+    @State private var albumTrackIDs: [UUID] = []
 
     public init(track: Track) {
         self.track = track
@@ -468,11 +469,12 @@ public struct PhysicalEditionInspectorSection: View {
         appState.physicalEditions(forAlbumKey: albumKey)
     }
 
-    private var albumTrackIDs: [UUID] {
-        let key = albumKey
-        return appState.allTracks
-            .filter { AlbumGrouper.canonicalAlbumKey(for: $0) == key }
-            .map(\.id)
+    private func readAlbumTrackIDs() async -> [UUID] {
+        guard !track.album.isEmpty else { return [track.id] }
+        let songs = (try? await appState.database.fetchTracksForAlbum(
+            album: track.album, albumArtist: AlbumGrouper.resolvedAlbumArtist(for: track)
+        )) ?? []
+        return songs.isEmpty ? [track.id] : songs.map(\.id)
     }
 
     public var body: some View {
@@ -514,6 +516,7 @@ public struct PhysicalEditionInspectorSection: View {
                 await appState.refreshPhysicalEditions()
             }
         }
+        .task(id: track.id) { albumTrackIDs = await readAlbumTrackIDs() }
         .sheet(isPresented: $showAddSheet) {
             PhysicalEditionEditorSheet(
                 albumKey: albumKey,

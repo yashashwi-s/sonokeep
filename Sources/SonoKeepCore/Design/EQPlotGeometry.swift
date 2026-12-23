@@ -390,6 +390,30 @@ public enum EQPlotGeometry: Sendable {
         return total
     }
 
+    /// Gains for peaking `bands` whose summed response passes through `targetsDb` at each band's own frequency.
+    /// Neighbouring bands overlap, so giving every band the wanted gain adds up to about twice the wanted curve.
+    public static func gainsMatchingCurve(
+        bands: [EQBand],
+        targetsDb: [Double],
+        sampleRate: Double = 48_000.0
+    ) -> [Double] {
+        guard bands.count == targetsDb.count, !bands.isEmpty else { return targetsDb }
+        var fitted = bands
+        for i in fitted.indices {
+            fitted[i].gainDb = 1.0
+            fitted[i].isEnabled = true
+        }
+        let overlap = bands.map { max(1.0, combinedMagnitudeDB(bands: fitted, at: $0.frequencyHz, sampleRate: sampleRate)) }
+        for i in fitted.indices { fitted[i].gainDb = 0.0 }
+        for _ in 0..<8 {
+            let reached = bands.map { combinedMagnitudeDB(bands: fitted, at: $0.frequencyHz, sampleRate: sampleRate) }
+            for i in fitted.indices {
+                fitted[i].gainDb = max(-24.0, min(24.0, fitted[i].gainDb + (targetsDb[i] - reached[i]) / overlap[i]))
+            }
+        }
+        return fitted.map(\.gainDb)
+    }
+
     /// Hit-tests bands near `(pointX, pointY)` inside `plotWidth × plotHeight`.
     /// When multiple nodes overlap within `hitRadius`, repeated clicks cycle through candidates deterministically.
     public static func hitTestBand(

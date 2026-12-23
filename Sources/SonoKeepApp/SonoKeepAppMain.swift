@@ -205,6 +205,28 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let appState else { return .terminateNow }
+        if appState.hasAnyWindowUnsavedEdits {
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = String(localized: "Quit and discard unsaved tag edits?")
+            alert.addButton(withTitle: String(localized: "Cancel"))
+            alert.addButton(withTitle: String(localized: "Quit")).hasDestructiveAction = true
+            if alert.runModal() == .alertFirstButtonReturn { return .terminateCancel }
+        }
+        guard appState.activeWriteOperationCount > 0 else { return .terminateNow }
+        appState.showToast(String(localized: "Finishing tag writes…"))
+        Task { @MainActor in
+            // A drive that hangs must not keep the app from quitting, so half a minute at most.
+            for _ in 0..<300 where appState.activeWriteOperationCount > 0 {
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         if let monitor = abLoopKeyMonitor {
             NSEvent.removeMonitor(monitor)
@@ -288,10 +310,7 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
             } else if ["m3u", "m3u8", "pls", "xspf"].contains(ext) {
                 Task { @MainActor in
                     await appState.ensureBootstrapped()
-                    if let imported = try? PlaylistFileIO.importPlaylist(from: url) {
-                        let matchedIDs = await appState.matchTrackIDsForImportedPlaylist(imported)
-                        await appState.createManualPlaylist(name: imported.name, trackIDs: matchedIDs)
-                    }
+                    await appState.importPlaylistFile(url)
                 }
             }
         }

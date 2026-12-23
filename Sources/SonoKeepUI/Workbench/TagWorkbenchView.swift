@@ -1942,7 +1942,7 @@ public struct TagWorkbenchView: View {
                 do {
                     let dr = try await DynamicRangeScanner.scanTrack(at: url)
                     if Task.isCancelled { break }
-                    let rawGain = dr.integratedLUFS.isFinite ? (ReplayGainScanner.referenceTargetLUFS - dr.integratedLUFS) : 0.0
+                    let rawGain = ReplayGainScanner.gain(forLUFS: dr.integratedLUFS)
                     let trackGainDb = (rawGain * 100.0).rounded() / 100.0
                     let trackPeak = dr.peakDb > -120.0 ? pow(10.0, dr.peakDb / 20.0) : 0.0
                     let row = ReplayGainRow(
@@ -1987,7 +1987,7 @@ public struct TagWorkbenchView: View {
                     do {
                         let dr = try await DynamicRangeScanner.scanTrack(at: url)
                         if Task.isCancelled { break }
-                        let rawGain = dr.integratedLUFS.isFinite ? (ReplayGainScanner.referenceTargetLUFS - dr.integratedLUFS) : 0.0
+                        let rawGain = ReplayGainScanner.gain(forLUFS: dr.integratedLUFS)
                         let trackGainDb = (rawGain * 100.0).rounded() / 100.0
                         let trackPeak = dr.peakDb > -120.0 ? pow(10.0, dr.peakDb / 20.0) : 0.0
                         scanned.append((track, dr, trackGainDb, trackPeak))
@@ -2001,15 +2001,10 @@ public struct TagWorkbenchView: View {
                 }
 
                 if !scanned.isEmpty {
-                    let validLUFS = scanned.map(\.dr.integratedLUFS).filter { $0.isFinite && $0 > -70.0 }
-                    let albumLUFS: Double
-                    if validLUFS.isEmpty {
-                        albumLUFS = -70.0
-                    } else {
-                        let meanEnergy = validLUFS.reduce(0.0) { $0 + pow(10.0, $1 / 10.0) } / Double(validLUFS.count)
-                        albumLUFS = 10.0 * log10(max(1e-12, meanEnergy))
-                    }
-                    let rawAlbumGain = albumLUFS.isFinite ? (ReplayGainScanner.referenceTargetLUFS - albumLUFS) : 0.0
+                    let albumLUFS = ReplayGainScanner.albumLUFS(
+                        songs: scanned.map { ($0.dr.integratedLUFS, $0.track.effectiveDurationSeconds) }
+                    )
+                    let rawAlbumGain = ReplayGainScanner.gain(forLUFS: albumLUFS)
                     let albumGainDb = (rawAlbumGain * 100.0).rounded() / 100.0
                     let albumPeak = scanned.map(\.trackPeak).max() ?? 0.0
 

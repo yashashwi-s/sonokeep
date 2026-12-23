@@ -68,7 +68,13 @@ internal struct InspectorTagsDraftSnapshot: Equatable {
             }
             if let removed = removedMultiValues[key], !removed.isEmpty { return .remove(removed) }
             if let added = addedMultiValues[key], !added.isEmpty { return .add(added) }
-            return .replace(current)
+            // Added and taken away again. `current` holds only what the songs share, so change nothing.
+            return .add([])
+        }
+        /// "3/12" is track 3 of 12.
+        func numberAndTotal(_ text: String) -> (number: Int?, total: Int?) {
+            let parts = text.split(separator: "/", maxSplits: 1).map { Int($0.trimmingCharacters(in: .whitespaces)) }
+            return (parts.first ?? nil, parts.count > 1 ? parts[1] : nil)
         }
         var changes = BatchTagChange()
         if dirtyFields.contains("title") { changes.title = title }
@@ -80,12 +86,20 @@ internal struct InspectorTagsDraftSnapshot: Equatable {
         if dirtyFields.contains("conductors") { changes.conductors = multiOp("conductors", current: conductors) }
         if dirtyFields.contains("performers") { changes.performers = multiOp("performers", current: performers) }
         if dirtyFields.contains("moods") { changes.moods = multiOp("moods", current: moods) }
-        if dirtyFields.contains("trackNumber"), let n = Int(trackNumber.trimmingCharacters(in: .whitespaces)) { changes.trackNumber = n }
+        if dirtyFields.contains("trackNumber") {
+            let typed = numberAndTotal(trackNumber)
+            if let n = typed.number { changes.trackNumber = n }
+            if let n = typed.total, !dirtyFields.contains("trackTotal") { changes.trackTotal = n }
+        }
         if dirtyFields.contains("trackTotal"), let n = Int(trackTotal.trimmingCharacters(in: .whitespaces)) { changes.trackTotal = n }
-        if dirtyFields.contains("discNumber"), let n = Int(discNumber.trimmingCharacters(in: .whitespaces)) { changes.discNumber = n }
+        if dirtyFields.contains("discNumber") {
+            let typed = numberAndTotal(discNumber)
+            if let n = typed.number { changes.discNumber = n }
+            if let n = typed.total, !dirtyFields.contains("discTotal") { changes.discTotal = n }
+        }
         if dirtyFields.contains("discTotal"), let n = Int(discTotal.trimmingCharacters(in: .whitespaces)) { changes.discTotal = n }
-        if dirtyFields.contains("year"), let n = Int(year.trimmingCharacters(in: .whitespaces)) { changes.year = n }
-        if dirtyFields.contains("originalYear"), let n = Int(originalYear.trimmingCharacters(in: .whitespaces)) { changes.originalYear = n }
+        if dirtyFields.contains("year"), let n = Int(year.trimmingCharacters(in: .whitespaces).prefix(4)) { changes.year = n }
+        if dirtyFields.contains("originalYear"), let n = Int(originalYear.trimmingCharacters(in: .whitespaces).prefix(4)) { changes.originalYear = n }
         if dirtyFields.contains("bpm"), let n = Int(bpm.trimmingCharacters(in: .whitespaces)) { changes.bpm = n }
         if dirtyFields.contains("releaseDate") { changes.releaseDate = releaseDate }
         if dirtyFields.contains("grouping") { changes.grouping = grouping }

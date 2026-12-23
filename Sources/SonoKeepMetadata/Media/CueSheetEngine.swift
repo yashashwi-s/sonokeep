@@ -670,7 +670,12 @@ public enum CueSheetEngine {
         for track in virtualTracks {
             let numStr = String(format: "%02d", track.trackNumber ?? 0)
             let safeTitle = FileOrganizer.sanitizePathComponent(track.title)
-            let destURL = outputDirectory.appendingPathComponent("\(numStr) - \(safeTitle).\(ext)")
+            var destURL = outputDirectory.appendingPathComponent("\(numStr) - \(safeTitle).\(ext)")
+            var copyNumber = 2
+            while FileManager.default.fileExists(atPath: destURL.path) {
+                destURL = outputDirectory.appendingPathComponent("\(numStr) - \(safeTitle) (\(copyNumber)).\(ext)")
+                copyNumber += 1
+            }
 
             var cleanTagTrack = track
             // Output files are standalone tracks, not virtual CUE sub-tracks

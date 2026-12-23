@@ -488,6 +488,7 @@ public enum TagWorkbench {
             }
         } else {
             let total = tracks.count + (startTrack - 1)
+            let highestDisc = max(1, tracks.compactMap(\.discNumber).max() ?? 1)
             for idx in updated.indices {
                 updated[idx].trackNumber = startTrack + idx
                 if setTrackTotals {
@@ -495,7 +496,7 @@ public enum TagWorkbench {
                 }
                 if setDiscNumbers {
                     if updated[idx].discNumber == nil { updated[idx].discNumber = 1 }
-                    updated[idx].discTotal = max(1, updated.compactMap(\.discNumber).max() ?? 1)
+                    updated[idx].discTotal = highestDisc
                 }
             }
         }

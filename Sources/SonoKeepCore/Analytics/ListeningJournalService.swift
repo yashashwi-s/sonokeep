@@ -256,10 +256,12 @@ public enum ListeningJournalService {
     }
 
     private static func csvEscape(_ s: String) -> String {
-        if s.contains(",") || s.contains("\"") || s.contains("\n") || s.contains("\r") {
-            return "\"\(s.replacingOccurrences(of: "\"", with: "\"\""))\""
+        // Spreadsheets run a cell that starts with = + - @ as a formula. A tab in front keeps an album called "=" text.
+        let text = (s.first.map { "=+-@".contains($0) } ?? false) ? "\t" + s : s
+        if text != s || text.contains(",") || text.contains("\"") || text.contains("\n") || text.contains("\r") {
+            return "\"\(text.replacingOccurrences(of: "\"", with: "\"\""))\""
         }
-        return s
+        return text
     }
 
     /// Stateful RFC 4180 CSV parser supporting quoted multiline fields and `""` quote escaping.

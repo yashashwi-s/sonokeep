@@ -108,8 +108,7 @@ extension AppState {
             return false
         }
         cacheResolvedTrack(track)
-        var metaMap = tracksByID
-        metaMap[track.id] = track
+        let metaMap = tracksByID(including: [track])
         queueManager.playNowKeepingUpcoming(track.id, tracksByID: metaMap)
         syncQueueSnapshot()
         let started = await startPlaybackOfCurrentQueueTrack()

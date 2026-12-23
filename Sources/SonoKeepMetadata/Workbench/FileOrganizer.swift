@@ -598,12 +598,9 @@ public enum FileOrganizer {
     private static func cleanEmptyTemplateSeparators(_ raw: String) -> String {
         var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         // Strip leading dangling separators like "- Title", " - Album", "-01 Title"
-        while s.hasPrefix("- ") || s.hasPrefix("-") {
-            if s.hasPrefix("- ") {
-                s = String(s.dropFirst(2)).trimmingCharacters(in: .whitespaces)
-            } else if s.hasPrefix("-") {
-                s = String(s.dropFirst(1)).trimmingCharacters(in: .whitespaces)
-            }
+        // A dash right before a word belongs to the name, as in the artist "-M-".
+        while s == "-" || s.hasPrefix("- ") || (s.hasPrefix("-") && s.dropFirst().first?.isNumber == true) {
+            s = String(s.dropFirst()).trimmingCharacters(in: .whitespaces)
         }
         while s.hasSuffix(" -") {
             s = String(s.dropLast(2)).trimmingCharacters(in: .whitespaces)

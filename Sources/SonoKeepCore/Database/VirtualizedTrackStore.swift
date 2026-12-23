@@ -2444,7 +2444,8 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
             query: query,
             sourceID: sourceID,
             sort: sort,
-            onlineOnly: true,
+            // The list shows offline songs too, so they count as rows here.
+            onlineOnly: false,
             virtualTags: virtualTags,
             limit: nil
         )

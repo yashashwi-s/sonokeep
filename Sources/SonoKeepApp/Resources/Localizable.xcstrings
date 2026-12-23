@@ -45618,53 +45618,6 @@
         }
       }
     },
-    "Audio CD ripping is unavailable in sandboxed App Store builds because macOS App Sandbox restricts direct optical drive and helper tool access. Use the direct-download macOS build to rip Audio CDs.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Das Auslesen von Audio-CDs ist in Sandbox-Versionen aus dem App Store nicht verfügbar, weil die macOS App Sandbox den direkten Zugriff auf optische Laufwerke und Hilfsprogramme einschränkt. Verwende zum Auslesen von Audio-CDs die direkt geladene macOS-Version."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Audio CD ripping is unavailable in sandboxed App Store builds because macOS App Sandbox restricts direct optical drive and helper tool access. Use the direct-download macOS build to rip Audio CDs."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La extracción de CD de audio no está disponible en las versiones de la App Store con sandbox porque el App Sandbox de macOS restringe el acceso directo a la unidad óptica y a las herramientas auxiliares. Usa la versión de macOS de descarga directa para extraer CD de audio."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "L’extraction de CD audio n’est pas disponible dans les versions App Store en bac à sable, car l’App Sandbox de macOS limite l’accès direct au lecteur optique et aux outils auxiliaires. Utilisez la version macOS en téléchargement direct pour extraire des CD audio."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "サンドボックス化されたApp Store版では、macOSのApp Sandboxが光学ドライブや補助ツールへの直接アクセスを制限するため、オーディオCDを取り込めません。オーディオCDを取り込むには、直接ダウンロード版のmacOSビルドを使用してください。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "샌드박스가 적용된 App Store 빌드에서는 macOS App Sandbox가 광학 드라이브와 보조 도구에 대한 직접 접근을 제한하므로 오디오 CD 추출을 사용할 수 없습니다. 오디오 CD를 추출하려면 직접 다운로드한 macOS 빌드를 사용하십시오."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "沙盒化的 App Store 版本无法抓取音频 CD，因为 macOS App Sandbox 限制直接访问光驱和辅助工具。要抓取音频 CD，请使用直接下载的 macOS 版本。"
-          }
-        }
-      }
-    },
     "Audio CD track %lld file could not be located.": {
       "extractionState": "manual",
       "localizations": {
@@ -124528,6 +124481,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "已完成，但有 %@"
+          }
+        }
+      }
+    },
+    "Finishing tag writes…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tags werden noch geschrieben …"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finishing tag writes…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminando de escribir las etiquetas…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fin de l’écriture des tags…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タグの書き込みを完了しています…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "태그 쓰기를 마치는 중…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在完成标签写入…"
           }
         }
       }
@@ -223243,6 +223243,53 @@
         }
       }
     },
+    "Quit": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beenden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salir"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitter"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "終了"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "종료"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "退出"
+          }
+        }
+      }
+    },
     "Quit SonoKeep": {
       "extractionState": "manual",
       "localizations": {
@@ -223286,6 +223333,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "退出 SonoKeep"
+          }
+        }
+      }
+    },
+    "Quit and discard unsaved tag edits?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beenden und ungesicherte Tag-Änderungen verwerfen?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quit and discard unsaved tag edits?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Salir y descartar los cambios de etiquetas sin guardar?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitter et abandonner les modifications de tags non enregistrées ?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "終了して、保存していないタグの変更を破棄しますか?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "종료하고 저장하지 않은 태그 변경 사항을 버리겠습니까?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "退出并放弃未存储的标签更改？"
           }
         }
       }
@@ -242152,6 +242246,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "曲目 %@ 的抓轨校验不匹配"
+          }
+        }
+      }
+    },
+    "Ripping audio CDs isn’t possible in the App Store version, because macOS doesn’t give it direct access to the CD drive.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio-CDs lassen sich in der Version aus dem App Store nicht auslesen, weil macOS ihr keinen direkten Zugriff auf das CD-Laufwerk gibt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ripping audio CDs isn’t possible in the App Store version, because macOS doesn’t give it direct access to the CD drive."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La versión de la App Store no puede extraer CD de audio porque macOS no le da acceso directo a la unidad de CD."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La version App Store ne peut pas extraire de CD audio, car macOS ne lui donne pas d’accès direct au lecteur CD."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App Store版ではオーディオCDを取り込めません。macOSがCDドライブへの直接アクセスを許可しないためです。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App Store 버전에서는 오디오 CD를 추출할 수 없습니다. macOS가 CD 드라이브에 대한 직접 접근을 허용하지 않기 때문입니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App Store 版本无法抓取音频 CD，因为 macOS 不允许它直接访问光驱。"
           }
         }
       }
@@ -318908,6 +319049,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "macOS 集成"
+          }
+        }
+      }
+    },
+    "macOS blocks stations that use http://. Use the station's https:// address if it has one.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS blockiert Sender mit http://. Nimm die https://-Adresse des Senders, falls es eine gibt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS blocks stations that use http://. Use the station's https:// address if it has one."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS bloquea las emisoras que usan http://. Usa la dirección https:// de la emisora si la tiene."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS bloque les stations en http://. Utilisez l’adresse https:// de la station si elle existe."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOSはhttp://を使う放送局をブロックします。https://のアドレスがあれば、そちらを使ってください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS는 http://를 사용하는 방송국을 차단합니다. https:// 주소가 있으면 그 주소를 사용하십시오."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS 会阻止使用 http:// 的电台。如果电台有 https:// 地址，请使用该地址。"
           }
         }
       }

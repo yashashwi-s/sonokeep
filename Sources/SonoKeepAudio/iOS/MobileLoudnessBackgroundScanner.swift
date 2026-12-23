@@ -31,6 +31,22 @@ public struct MobileLoudnessScanProgress: Sendable, Equatable {
 /// `ReplayGainScanner` and persists computed `replayGainTrackDb` / `replayGainTrackPeak`
 /// exclusively into `LibraryDatabase`. Never modifies audio files on disk and never stalls UI.
 public actor MobileLoudnessBackgroundScanner {
+    private final class AccessResolverBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var stored: (@Sendable (String) -> (() -> Void)?)?
+        var resolver: (@Sendable (String) -> (() -> Void)?)? {
+            get { lock.withLock { stored } }
+            set { lock.withLock { stored = newValue } }
+        }
+    }
+    private static let accessBox = AccessResolverBox()
+
+    /// Opens a linked folder for as long as one of its files is checked or measured.
+    public static var sharedAccessResolver: (@Sendable (String) -> (() -> Void)?)? {
+        get { accessBox.resolver }
+        set { accessBox.resolver = newValue }
+    }
+
     public static let backgroundTaskIdentifier = "audio.sonokeep.mac.loudness"
 
     private let database: LibraryDatabase
@@ -207,9 +223,12 @@ public actor MobileLoudnessBackgroundScanner {
         }
 
         let fm = FileManager.default
+        let resolver = Self.sharedAccessResolver
         let candidates = missingTracks.filter { track in
-            SupportedMobileFormats.isSupported(format: track.format)
-                && fm.fileExists(atPath: track.filePath)
+            guard SupportedMobileFormats.isSupported(format: track.format) else { return false }
+            let lease = resolver?(track.filePath)
+            defer { lease?() }
+            return fm.fileExists(atPath: track.filePath)
         }
 
         let total = candidates.count
@@ -227,6 +246,8 @@ public actor MobileLoudnessBackgroundScanner {
             if Task.isCancelled || Self.shouldDeferForPowerOrThermalState() { break }
 
             let fileURL = URL(fileURLWithPath: candidate.filePath)
+            let lease = resolver?(candidate.filePath)
+            defer { lease?() }
             guard fm.fileExists(atPath: fileURL.path) else {
                 processedCount += 1
                 continue

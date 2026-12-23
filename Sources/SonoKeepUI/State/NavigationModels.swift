@@ -40,6 +40,14 @@ public enum SidebarDestination: Hashable, Sendable {
     case smartPlaylist(UUID)
     case source(UUID)
 
+    /// Pages whose list is the whole library, so they all show the same songs in the same order.
+    var listsWholeLibrary: Bool {
+        switch self {
+        case .inbox, .recentlyAdded, .source, .manualPlaylist, .smartPlaylist: return false
+        default: return true
+        }
+    }
+
     public var title: String {
         switch self {
         case .home: return String(localized: "Home")

@@ -374,6 +374,7 @@ internal struct RTSegmentMarker: Sendable, Equatable {
     var preventClipping: Bool
     var isDoP: Bool
     var isLoopWrap: Bool
+    var wasCrossfaded: Bool = false
 
     static let empty = RTSegmentMarker(
         ringFrame: 0,
@@ -848,6 +849,9 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
     private var crossfadeFramesTotal: Int64 = 0
     private var crossfadeFramesElapsed: Int64 = 0
     private var crossfadeNextFramesEmitted: Int64 = 0
+    /// `ReplayGainProcessor.crossfadeScale` for the two songs. Set by the engine before the first read.
+    var crossfadeScaleProvider: (@Sendable (_ current: Track, _ next: Track) -> Float)?
+    private var crossfadeNextScale: Float = 1.0
 
     /// Queue change that arrived while a crossfade was audible. Applying it at once would cut the incoming track dead.
     private struct DeferredNext {
@@ -1260,6 +1264,7 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
                         crossfadeFramesTotal = max(1, Int64(clamped: (min(effectiveXfadeSec, remainingPrimarySec) * outputSampleRate).rounded()))
                         crossfadeFramesElapsed = 0
                         crossfadeNextFramesEmitted = 0
+                        crossfadeNextScale = crossfadeScaleProvider?(primaryTrack, queuedTrack) ?? 1.0
                     }
                 }
             }
@@ -1313,7 +1318,7 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
                     let progress = min(1.0, Double(crossfadeFramesElapsed + Int64(i)) * invTotal)
                     let angle = progress * (Double.pi * 0.5)
                     let gainOut = Float(cos(angle))
-                    let gainIn = Float(sin(angle))
+                    let gainIn = Float(sin(angle)) * crossfadeNextScale
 
                     let pL: Float = i < readP ? dstL[i] : 0.0
                     let pR: Float = i < readP ? dstR[i] : 0.0
@@ -1790,6 +1795,12 @@ internal final class AudioRenderState: @unchecked Sendable {
         os_unfair_lock_unlock(&controlLock)
     }
 
+    var isSleepStopPending: Bool {
+        os_unfair_lock_lock(&controlLock)
+        defer { os_unfair_lock_unlock(&controlLock) }
+        return sleepExpiryPending
+    }
+
     func cancelSleepFade() {
         os_unfair_lock_lock(&controlLock)
         sleepTargetGain = 1.0
@@ -1817,7 +1828,8 @@ internal final class AudioRenderState: @unchecked Sendable {
             replayGainBypassed: marker.isDoP || !marker.replayGain.isActive,
             preventClipping: !marker.isDoP && marker.preventClipping,
             isDoP: marker.isDoP,
-            isLoopWrap: false
+            isLoopWrap: false,
+            wasCrossfaded: marker.wasCrossfaded
         )
         _ = markerRing.push(rtMarker)
     }
@@ -2073,7 +2085,8 @@ internal final class AudioRenderState: @unchecked Sendable {
                             linearGain: peeked.replayGainLinear,
                             bypassed: peeked.replayGainBypassed,
                             preventClipping: peeked.preventClipping,
-                            sampleRate: localSampleRate
+                            sampleRate: localSampleRate,
+                            afterCrossfade: peeked.wasCrossfaded
                         )
                         _ = eventRing.push(
                             RTRenderEvent(
@@ -2136,7 +2149,9 @@ internal final class AudioRenderState: @unchecked Sendable {
                             linearGain: peeked.replayGainLinear,
                             bypassed: peeked.replayGainBypassed,
                             preventClipping: peeked.preventClipping,
-                            sampleRate: localSampleRate
+                            sampleRate: localSampleRate,
+                            framesBefore: Int(clamping: Int64(bitPattern: peeked.ringFrame &- ringStart)),
+                            afterCrossfade: peeked.wasCrossfaded
                         )
                         _ = eventRing.push(
                             RTRenderEvent(
@@ -3185,6 +3200,9 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     // UID-based active device tracking & system-default following
     private var activeOutputDeviceUID: String?
     private var pinnedOutputDeviceUID: String?
+    /// The Mac's default output at the moment this app took exclusive access to it. macOS names another default while the
+    /// access is held, so this one is kept until macOS or the user changes the default afterwards.
+    private var exclusiveDefaultDeviceUID: String?
     /// The output picked in SonoKeep, or `nil` while playback follows the Mac's default output.
     public var chosenOutputDeviceUID: String? {
         pinnedOutputDeviceUID == activeOutputDeviceUID ? pinnedOutputDeviceUID : nil
@@ -3223,7 +3241,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     private var positionTimer: Timer?
     private var renderEventTimer: Timer?
     private var sleepCountdownTimer: Timer?
-    private var sleepFadeTriggered: Bool = false
+    var sleepFadeTriggered: Bool = false
     /// The last song ended with "sleep at the end of the track (or album)" set, so nothing may follow it.
     public private(set) var didStopForSleepTimer = false
     private var isDoPSleepStopPending: Bool = false
@@ -3503,6 +3521,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                 if !settings.exclusiveModeEnabled && isExclusiveModeActive {
                     deviceManager.releaseAllHogModes()
                     isExclusiveModeActive = false
+                    exclusiveDefaultDeviceUID = nil
                 }
                 directHALRejectedForCurrentTrack = false
                 invalidateHardwareProbeCache()
@@ -3522,6 +3541,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             if !settings.exclusiveModeEnabled && isExclusiveModeActive {
                 deviceManager.releaseAllHogModes()
                 isExclusiveModeActive = false
+                exclusiveDefaultDeviceUID = nil
             }
             refreshBitPerfectAndSignalPath()
         }
@@ -3531,6 +3551,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         guard let target = deviceManager.device(forUID: uid) else {
             throw SonoKeepError.audioEngineError(String(localized: "Output device not found: \(uid)"))
         }
+        exclusiveDefaultDeviceUID = nil
         if let settings {
             perDeviceSettings[uid] = settings
         }
@@ -3611,6 +3632,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     /// Unpins any user-selected device so playback automatically follows the macOS system default output.
     public func useSystemDefaultOutputDevice() {
         pinnedOutputDeviceUID = nil
+        exclusiveDefaultDeviceUID = nil
         let def = deviceManager.defaultOutputDevice()
         applyResolvedOutputDeviceChange(def)
     }
@@ -3650,10 +3672,18 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         didTemporarilyResumeMainOutputForPrivateReplay = false
         playbackGeneration &+= 1
         let generation = playbackGeneration
+        // Music that is cut off in the middle of a wave clicks. Fade it out first, as pause and seek do.
+        let fadesOutFirst = status == .playing && !isDoPActive
+            && ((halOutputStream?.isRunning ?? false) || (avEngine?.isRunning ?? false))
         setStatus(.loading)
         needsOutputRebuildOnResume = false
         isDoPSleepStopPending = false
         didStopForSleepTimer = false
+        if fadesOutFirst {
+            renderState.startFade(to: 0.0, durationMs: 12.0, actionOnComplete: .none)
+            try? await Task.sleep(nanoseconds: 14_000_000)
+            guard generation == playbackGeneration else { return }
+        }
         await stopReaderAndEngineAsync(releaseHog: false)
         guard generation == playbackGeneration else { return }
 
@@ -3726,6 +3756,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                     do {
                         try deviceManager.acquireHogMode(deviceID: dev.deviceID)
                         isExclusiveModeActive = true
+                        if pinnedOutputDeviceUID == nil { exclusiveDefaultDeviceUID = dev.uid }
                     } catch {
                         isExclusiveModeActive = false
                     }
@@ -3992,6 +4023,13 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             skipCrossfadeOnConsecutiveAlbumTracks: skipCrossfadeOnConsecutiveAlbumTracks,
             protectedOutputBypass: isProtectedOutputBypassingDSP
         )
+        let gainSettings = liveReplayGainConfig
+        feeder.crossfadeScaleProvider = { current, next in
+            let (settings, isSequentialAlbum) = gainSettings.snapshot()
+            return ReplayGainProcessor.crossfadeScale(
+                from: current, to: next, settings: settings, isSequentialAlbumPlayback: isSequentialAlbum
+            )
+        }
         feeder.setAllowTransition(!stopAfterCurrent && sleepTimer.mode != .endOfTrack && !abLoop.isActive && armedPracticeLoop == nil)
         let activeLoopStart = armedPracticeLoop?.startSeconds ?? (abLoop.isActive ? abLoop.pointASeconds : nil)
         let activeLoopEnd = armedPracticeLoop?.endSeconds ?? (abLoop.isActive ? abLoop.pointBSeconds : nil)
@@ -4222,6 +4260,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
            (perDeviceSettings[dev.uid]?.exclusiveModeEnabled ?? false),
            dev.supportsHogMode {
             isExclusiveModeActive = (try? deviceManager.acquireHogMode(deviceID: dev.deviceID)) != nil
+            if isExclusiveModeActive, pinnedOutputDeviceUID == nil { exclusiveDefaultDeviceUID = dev.uid }
         }
 
         // Never resume DoP if Exclusive/Hog Mode could not be re-acquired -> reopen cleanly via play()
@@ -4715,7 +4754,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         let clampedMin = max(0.05, minutes)
         let target = Date().addingTimeInterval(clampedMin * 60.0)
         sleepTimer = SleepTimerState(mode: .countdown, targetDate: target, fadeOutSeconds: max(0.5, fadeOutSeconds))
-        sleepFadeTriggered = false
+        endRunningSleepFade()
         updateFeederTransitionAllowance()
         startSleepCountdownMonitor()
     }
@@ -4724,7 +4763,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         sleepCountdownTimer?.invalidate()
         sleepCountdownTimer = nil
         sleepTimer = SleepTimerState(mode: .endOfTrack, targetDate: nil, fadeOutSeconds: max(0.5, fadeOutSeconds))
-        sleepFadeTriggered = false
+        endRunningSleepFade()
         updateFeederTransitionAllowance()
         dropBufferedTransition()
     }
@@ -4733,7 +4772,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         sleepCountdownTimer?.invalidate()
         sleepCountdownTimer = nil
         sleepTimer = SleepTimerState(mode: .endOfAlbum, targetDate: nil, fadeOutSeconds: max(0.5, fadeOutSeconds))
-        sleepFadeTriggered = false
+        endRunningSleepFade()
         updateFeederTransitionAllowance()
     }
 
@@ -4761,6 +4800,9 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             }
             // Pinned device unplugged: fall back gracefully to system default
             return deviceManager.defaultOutputDevice()
+        }
+        if let uid = exclusiveDefaultDeviceUID, let kept = deviceManager.device(forUID: uid) {
+            return kept
         }
         return deviceManager.defaultOutputDevice()
     }
@@ -5440,6 +5482,11 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         // (about 20 ms on built-in speakers, hundreds on Bluetooth). Closing now would clip the final note.
         let convolutionTail = convolutionEngine.isAudioThreadActive ? convolutionEngine.latencyMilliseconds / 1000.0 : 0.0
         let audibleTail = min(2.5, currentOutputLatencySeconds + convolutionTail)
+        if status == .paused, !isPrivateABXAuditionActive {
+            // Pause was pressed in the song's last instant. Resume finishes it; nothing may start by itself.
+            pendingStreamCompletion = (finishedTrack, generation)
+            return
+        }
         guard audibleTail > 0.002, status == .playing, !isPrivateABXAuditionActive else {
             finishCompletedStream(finishedTrack: finishedTrack)
             return
@@ -5542,6 +5589,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                 let isActive = (self.status == .playing || self.status == .loading)
                 // Taking exclusive access can make macOS move the system default elsewhere. That is not a request to switch.
                 if isActive, self.isExclusiveModeActive, !self.activeOutputDeviceHasDisappeared { return }
+                // A default that changes while no exclusive access is held is macOS putting it back, or the user's choice.
+                self.exclusiveDefaultDeviceUID = nil
                 var target = newDefault
                 if isActive, self.pauseOnOutputDeviceDisconnect, !self.activeOutputDeviceHasDisappeared,
                    newDefault?.uid != self.activeOutputDeviceUID {
@@ -5699,6 +5748,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     }
 
     internal func handleActiveDeviceLost() {
+        exclusiveDefaultDeviceUID = nil
         let interruptedLoad = (status == .loading) ? loadingRequest : nil
         let wasPlaying = (status == .playing) || interruptedLoad != nil
         let wasPaused = (status == .paused)
@@ -5878,6 +5928,13 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     /// How fast media time moves right now, including a practice speed.
     public var effectiveMediaTimeRate: Double {
         practiceController.session.active ? effectivePracticeRatios.effectiveMediaRate : effectivePlaybackSpeedRate
+    }
+
+    /// The music may already be fading out for the old timer. That fade must not stop it once a new time is chosen.
+    private func endRunningSleepFade() {
+        if sleepFadeTriggered { renderState.cancelSleepFade() }
+        isDoPSleepStopPending = false
+        sleepFadeTriggered = false
     }
 
     private func updateFeederTransitionAllowance() {

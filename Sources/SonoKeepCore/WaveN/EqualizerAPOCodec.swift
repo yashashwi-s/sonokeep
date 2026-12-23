@@ -137,6 +137,8 @@ public enum EqualizerAPOCodec: Sendable {
                     isEnabled: true
                 ))
             }
+            let fittedGains = EQPlotGeometry.gainsMatchingCurve(bands: bands, targetsDb: bands.map(\.gainDb))
+            for i in bands.indices { bands[i].gainDb = fittedGains[i] }
             if preampDb == nil {
                 let maxBoost = sortedPairs.map(\.1).max() ?? 0.0
                 if maxBoost > 0 {

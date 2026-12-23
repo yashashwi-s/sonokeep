@@ -19,6 +19,8 @@ public struct CueAndConverterView: View {
 
     private struct EditableCueTrackRow: Identifiable, Equatable {
         let id = UUID()
+        /// The track as read from the file, so what the editor does not show (its FILE, INDEX 00, REM lines) is kept.
+        var source: CueTrack? = nil
         var number: Int
         var title: String
         var performer: String
@@ -41,6 +43,7 @@ public struct CueAndConverterView: View {
     @State private var cueCatalog: String = ""
     @State private var cueComment: String = ""
     @State private var cueRows: [EditableCueTrackRow] = []
+    @State private var loadedCueSheet: CueSheet?
     @State private var showRawCuePreview: Bool = false
     @State private var lastSavedCueSnapshot: String = ""
     @State private var showOverwriteCueConfirmation: Bool = false
@@ -142,7 +145,8 @@ public struct CueAndConverterView: View {
             if converterTracks.isEmpty {
                 converterTracks = appState.selectedTracks.filter { !$0.isOffline }
             }
-            if outputDirectoryPath.isEmpty {
+            // The App Store version may only write where the user has chosen, so there it starts empty.
+            if outputDirectoryPath.isEmpty, !AppDistribution.isMacAppStore {
                 let musicDir = FileManager.default.urls(for: .musicDirectory, in: .userDomainMask).first
                     ?? FileManager.default.homeDirectoryForCurrentUser
                 outputDirectoryPath = musicDir.appendingPathComponent("SonoKeep Converted").path
@@ -470,6 +474,7 @@ public struct CueAndConverterView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         TextField("/Users/…/Split", text: $splitOutputDir)
+                            .disabled(AppDistribution.isMacAppStore)
                             .textFieldStyle(.roundedBorder)
                             .controlSize(.small)
                             .font(.system(.caption, design: .monospaced))
@@ -708,6 +713,7 @@ public struct CueAndConverterView: View {
                                 .foregroundStyle(.secondary)
                             HStack(spacing: 6) {
                                 TextField("/Users/…/Converted", text: $outputDirectoryPath)
+                                    .disabled(AppDistribution.isMacAppStore)
                                     .textFieldStyle(.roundedBorder)
                                     .controlSize(.small)
                                     .font(.system(.caption, design: .monospaced))
@@ -806,6 +812,7 @@ public struct CueAndConverterView: View {
         statusBanner = nil
         do {
             let sheet = try CueSheetEngine.parse(url: url)
+            loadedCueSheet = sheet
             cueSheetPath = url.path
             cueAudioFileName = sheet.audioFileName
             cueAudioFileType = sheet.audioFileType
@@ -817,6 +824,7 @@ public struct CueAndConverterView: View {
             cueComment = sheet.comment ?? ""
             cueRows = sheet.tracks.map { t in
                 EditableCueTrackRow(
+                    source: t,
                     number: t.number,
                     title: t.title,
                     performer: t.performer ?? "",
@@ -835,6 +843,7 @@ public struct CueAndConverterView: View {
     }
 
     private func createBlankCueSheet() {
+        loadedCueSheet = nil
         cueSheetPath = nil
         cueAudioFileName = "album.flac"
         cueAudioFileType = "WAVE"
@@ -852,29 +861,36 @@ public struct CueAndConverterView: View {
     }
 
     private func buildCueSheet() -> CueSheet {
+        let loadedFileName = loadedCueSheet?.audioFileName
         let tracks: [CueTrack] = cueRows.map { row in
-            CueTrack(
-                number: row.number,
-                title: row.title,
-                performer: row.performer.isEmpty ? nil : row.performer,
-                songwriter: row.songwriter.isEmpty ? nil : row.songwriter,
-                isrc: row.isrc.isEmpty ? nil : row.isrc,
-                pregapSeconds: row.pregapText.isEmpty ? nil : CueSheetEngine.parseCueTimestamp(row.pregapText),
-                index01Seconds: CueSheetEngine.parseCueTimestamp(row.index01Text) ?? 0
-            )
+            var track = row.source ?? CueTrack(number: row.number, title: row.title, index01Seconds: 0)
+            track.number = row.number
+            track.title = row.title
+            track.performer = row.performer.isEmpty ? nil : row.performer
+            track.songwriter = row.songwriter.isEmpty ? nil : row.songwriter
+            track.isrc = row.isrc.isEmpty ? nil : row.isrc
+            track.pregapSeconds = row.pregapText.isEmpty ? nil : CueSheetEngine.parseCueTimestamp(row.pregapText)
+            track.index01Seconds = CueSheetEngine.parseCueTimestamp(row.index01Text) ?? 0
+            if let index00 = track.index00Seconds, index00 > track.index01Seconds { track.index00Seconds = nil }
+            // The parser notes the file on every track. Follow a rename of the sheet's own file.
+            if let loadedFileName, loadedFileName != cueAudioFileName,
+               track.remFields[CueSheetEngine.trackFileRemKey] == loadedFileName {
+                track.remFields[CueSheetEngine.trackFileRemKey] = cueAudioFileName
+            }
+            return track
         }
-        return CueSheet(
-            sheetPath: cueSheetPath,
-            audioFileName: cueAudioFileName,
-            audioFileType: cueAudioFileType,
-            albumTitle: cueAlbumTitle,
-            albumPerformer: cueAlbumPerformer,
-            catalog: cueCatalog.isEmpty ? nil : cueCatalog,
-            genre: cueGenre.isEmpty ? nil : cueGenre,
-            date: cueDate.isEmpty ? nil : cueDate,
-            comment: cueComment.isEmpty ? nil : cueComment,
-            tracks: tracks
-        )
+        var sheet = loadedCueSheet ?? CueSheet(audioFileName: cueAudioFileName)
+        sheet.sheetPath = cueSheetPath
+        sheet.audioFileName = cueAudioFileName
+        sheet.audioFileType = cueAudioFileType
+        sheet.albumTitle = cueAlbumTitle
+        sheet.albumPerformer = cueAlbumPerformer
+        sheet.catalog = cueCatalog.isEmpty ? nil : cueCatalog
+        sheet.genre = cueGenre.isEmpty ? nil : cueGenre
+        sheet.date = cueDate.isEmpty ? nil : cueDate
+        sheet.comment = cueComment.isEmpty ? nil : cueComment
+        sheet.tracks = tracks
+        return sheet
     }
 
     private func saveCueSheet(saveAs: Bool) {

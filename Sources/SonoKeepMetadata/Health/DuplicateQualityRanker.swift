@@ -161,6 +161,9 @@ public enum DuplicateQualityRanker {
         // Opus §8 / P0-14: strict lexicographic comparison by tier so a fake hi-res
         // or upsampled copy can NEVER outrank a genuine verified lossless copy.
         let sorted = evaluated.sorted { lhs, rhs in
+            // A copy that cannot be played, or cannot be reached right now, is never the one to keep.
+            if lhs.track.isCorrupt != rhs.track.isCorrupt { return !lhs.track.isCorrupt }
+            if lhs.track.isOffline != rhs.track.isOffline { return !lhs.track.isOffline }
             let lTier = integrityTierRank(verdict: lhs.verdict, track: lhs.track)
             let rTier = integrityTierRank(verdict: rhs.verdict, track: rhs.track)
             if lTier != rTier { return lTier > rTier }

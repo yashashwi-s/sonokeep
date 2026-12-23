@@ -95,6 +95,21 @@ public enum ReplayGainScanner {
         return (stage1, stage2)
     }
 
+    /// The gain that brings `lufs` to the reference level. Silence measures -70 LUFS, the bottom of the scale; it
+    /// keeps its level instead of getting 52 dB of hiss.
+    public static func gain(forLUFS lufs: Double) -> Double {
+        lufs.isFinite && lufs > -70.0 ? referenceTargetLUFS - lufs : 0.0
+    }
+
+    /// Loudness of songs played one after the other, from what each measured and how long it lasts.
+    public static func albumLUFS(songs: [(lufs: Double, seconds: Double)]) -> Double {
+        let audible = songs.filter { $0.lufs.isFinite && $0.lufs > -70.0 }
+        let total = audible.reduce(0.0) { $0 + max(1.0, $1.seconds) }
+        guard total > 0 else { return -70.0 }
+        let energy = audible.reduce(0.0) { $0 + max(1.0, $1.seconds) * pow(10.0, $1.lufs / 10.0) }
+        return 10.0 * log10(max(1e-12, energy / total))
+    }
+
     // MARK: - Core ITU-R BS.1770-4 / EBU R128 Analyzer
 
     /// What one track contributes: enough for its own result and for pooling into an album.
@@ -105,7 +120,7 @@ public enum ReplayGainScanner {
 
         var trackResult: ReplayGainResult {
             let lufs = integrateBlockEnergies(blockEnergies)
-            let gainDb = lufs.isFinite ? (referenceTargetLUFS - lufs) : 0.0
+            let gainDb = gain(forLUFS: lufs)
             return ReplayGainResult(
                 trackGainDb: (gainDb * 100.0).rounded() / 100.0,
                 trackPeak: max(samplePeak, truePeak),
@@ -293,7 +308,7 @@ public enum ReplayGainScanner {
         }
 
         let albumLUFS = integrateBlockEnergies(pooledBlocks)
-        let albumGain = albumLUFS.isFinite ? (referenceTargetLUFS - albumLUFS) : 0.0
+        let albumGain = gain(forLUFS: albumLUFS)
 
         return AlbumReplayGainResult(
             albumGainDb: (albumGain * 100.0).rounded() / 100.0,

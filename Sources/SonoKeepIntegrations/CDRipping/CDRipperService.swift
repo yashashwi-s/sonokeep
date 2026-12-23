@@ -317,7 +317,7 @@ public actor CDRipperService {
         if isAvailableInCurrentEnvironment {
             return String(localized: "Audio CD ripping and AccurateRip verification are available.")
         }
-        return String(localized: "Audio CD ripping is unavailable in sandboxed App Store builds because macOS App Sandbox restricts direct optical drive and helper tool access. Use the direct-download macOS build to rip Audio CDs.")
+        return String(localized: "Ripping audio CDs isn’t possible in the App Store version, because macOS doesn’t give it direct access to the CD drive.")
     }
 
     public nonisolated var isAvailable: Bool {

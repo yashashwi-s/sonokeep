@@ -61,6 +61,10 @@ public final class ReplayGainProcessor: @unchecked Sendable {
     private var limiterHoldRemaining: Int = 0
     private var limiterHoldFrames: Int = 1323
     private var releaseCoeff: Float = 0.9995
+    /// Frames at the start of the next block that still belong to the song before the boundary and keep its gain.
+    private var framesBeforeNewGain = 0
+    /// Set after a crossfade, where the incoming song was already mixed in at its own level (see `crossfadeScale`).
+    private var stepsToNewGain = false
 
     /// Soft-knee onset threshold (-0.5 dBFS ≈ 0.944) and hard ceiling (1.0).
     private static let kneeThreshold: Float = 0.94406088
@@ -187,6 +191,24 @@ public final class ReplayGainProcessor: @unchecked Sendable {
         )
     }
 
+    /// Both songs of a crossfade are mixed before the one gain stage, which still has the outgoing song's gain. Scaling
+    /// the incoming song by this keeps each at its own level for the whole overlap.
+    public static func crossfadeScale(
+        from current: Track,
+        to next: Track,
+        settings: ReplayGainSettings,
+        isSequentialAlbumPlayback: Bool
+    ) -> Float {
+        func gain(_ track: Track) -> Float {
+            let result = compute(track: track, settings: settings, isSequentialAlbumPlayback: isSequentialAlbumPlayback)
+            return result.isActive ? result.linearGain : 1.0
+        }
+        let outgoing = gain(current)
+        guard outgoing > 1e-6 else { return 1.0 }
+        let ratio = gain(next) / outgoing
+        return ratio.isFinite ? max(0.05, min(20.0, ratio)) : 1.0
+    }
+
     /// Configures real-time processing parameters.
     public func configure(
         computation: ReplayGainComputation,
@@ -241,12 +263,19 @@ public final class ReplayGainProcessor: @unchecked Sendable {
 
     /// Wait-free audio-thread-only ReplayGain update invoked at gapless/crossfade segment boundaries.
     /// Must ONLY be called on the real-time render thread; never acquires any lock or allocates memory.
+    /// - Parameters:
+    ///   - framesBefore: frames of the next block that come before the boundary and keep the old gain.
+    ///   - afterCrossfade: the new gain applies from the first frame on, without the usual short ramp.
     public func applyOnAudioThread(
         linearGain: Float,
         bypassed: Bool,
         preventClipping: Bool,
-        sampleRate: Double
+        sampleRate: Double,
+        framesBefore: Int = 0,
+        afterCrossfade: Bool = false
     ) {
+        framesBeforeNewGain = max(0, framesBefore)
+        stepsToNewGain = afterCrossfade
         let clampedRate = max(8000.0, sampleRate)
         self.isBypassed = bypassed
         self.targetGain = bypassed ? 1.0 : max(0.0, linearGain)
@@ -289,17 +318,30 @@ public final class ReplayGainProcessor: @unchecked Sendable {
     ) {
         guard frameCount > 0 else { return }
         syncNonBlocking()
+        let start = min(framesBeforeNewGain, frameCount)
+        framesBeforeNewGain = 0
+        if start > 0, abs(currentGain - 1.0) > 1e-6 {
+            for i in 0..<start {
+                left[i] *= currentGain
+                right[i] *= currentGain
+            }
+        }
+        guard start < frameCount else { return }
         let target: Float = isBypassed ? 1.0 : targetGain
+        if stepsToNewGain {
+            currentGain = target
+            stepsToNewGain = false
+        }
         if isBypassed && abs(currentGain - 1.0) <= 1e-6 {
             return
         }
 
-        let rampFrames = min(frameCount, 128)
+        let rampFrames = min(frameCount - start, 128)
         let step = abs(currentGain - target) > 1e-6 ? (target - currentGain) / Float(rampFrames) : 0.0
         var g = currentGain
 
-        for i in 0..<frameCount {
-            if i < rampFrames && step != 0.0 {
+        for i in start..<frameCount {
+            if i - start < rampFrames && step != 0.0 {
                 g += step
             } else {
                 g = target

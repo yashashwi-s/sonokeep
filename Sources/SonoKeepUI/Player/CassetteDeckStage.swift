@@ -11,6 +11,7 @@ struct CassetteDeckStage<Sleeve: View, Credits: View>: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var inWindow = false
     @State private var liveFrame = AudioTelemetryFrame.silent
+    @State private var albumProgramSeconds: Double?
 
     let available: CGSize
     let visible: Bool
@@ -29,11 +30,13 @@ struct CassetteDeckStage<Sleeve: View, Credits: View>: View {
             && !state.signalPath.isDoPActive
     }
 
-    private var albumProgramSeconds: Double? {
+    /// Worked out once per song: the deck itself redraws twenty times a second.
+    private func readAlbumProgramSeconds() async -> Double? {
         guard let track = state.currentTrack, !track.album.isEmpty else { return nil }
-        let total = state.allTracks
-            .filter { $0.album == track.album }
-            .reduce(0.0) { $0 + max(0, $1.effectiveDurationSeconds) }
+        let songs = (try? await state.database.fetchTracksForAlbum(
+            album: track.album, albumArtist: AlbumGrouper.resolvedAlbumArtist(for: track)
+        )) ?? []
+        let total = songs.reduce(0.0) { $0 + max(0, $1.effectiveDurationSeconds) }
         return total > 0 ? total : nil
     }
 
@@ -64,6 +67,7 @@ struct CassetteDeckStage<Sleeve: View, Credits: View>: View {
             liveFrame = $0
         })
         .onChange(of: state.currentTrack?.id) { _, _ in liveFrame = .silent }
+        .task(id: state.currentTrack?.id) { albumProgramSeconds = await readAlbumProgramSeconds() }
     }
 
     private var cassetteClockView: some View {

@@ -1771,8 +1771,7 @@ public extension AppState {
             scratchTracksByID[track.id] = track
             cacheResolvedTrack(track)
         }
-        var metaMap = tracksByID
-        for track in parsedTracks { metaMap[track.id] = track }
+        let metaMap = tracksByID(including: parsedTracks)
         queueManager.replaceQueue(parsedTracks.map(\.id), startAt: 0, tracksByID: metaMap, preserveOrder: true)
         syncQueueSnapshot()
         await startPlaybackOfCurrentQueueTrack(ignoreSavedResume: true)

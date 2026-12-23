@@ -1349,8 +1349,7 @@ public extension AppState {
         invalidateContinuousAutoDJ(clearSelectedSource: true)
         autoDJPreviewTask?.cancel()
         cacheResolvedTracks(ordered)
-        var metaMap = tracksByID
-        for t in ordered { metaMap[t.id] = t }
+        let metaMap = tracksByID(including: ordered)
         queueManager.replaceQueue(plan.orderedTrackIDs, startAt: 0, tracksByID: metaMap, preserveOrder: true)
         syncQueueSnapshot()
 

@@ -81,7 +81,8 @@ struct DuplicateTrashPlan {
         let removableIDs = Set(duplicates.filter { $0.cueSheetPath == nil }.map(\.id))
         var seenPaths: Set<String> = []
         for duplicate in duplicates {
-            guard duplicate.cueSheetPath == nil else {
+            // A song on an unplugged drive keeps its place in the library.
+            guard duplicate.cueSheetPath == nil, !duplicate.isOffline else {
                 plan.leftInPlace.append(duplicate)
                 continue
             }

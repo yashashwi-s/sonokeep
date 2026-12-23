@@ -844,7 +844,7 @@ public enum FLACVorbisCodec {
         if parsed.flacMagicOffset == 0 && (
             rawMetaWithoutPadding.count == availableMetaBytes ||
             rawMetaWithoutPadding.count + 4 <= availableMetaBytes
-        ) {
+        ) && availableMetaBytes - rawMetaWithoutPadding.count - 4 <= 0xFFFFFF /* the largest padding block */ {
             let exactPadding = availableMetaBytes - rawMetaWithoutPadding.count
             let finalMeta: Data
             if exactPadding == 0 {

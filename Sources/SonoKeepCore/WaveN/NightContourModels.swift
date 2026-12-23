@@ -98,7 +98,8 @@ public struct NightContourSettings: Codable, Sendable, Hashable {
             referencePhon: refSPL,
             currentPhon: estimatedSPLdB
         )
-        return min(cap, max(0.0, rawDelta))
+        // On the Mac this runs after the limiter, so the boost has to fit into what the volume control has taken away.
+        return min(cap, max(0.0, rawDelta), volumeAttenuationDb)
     }
 
     /// ISO 226:2023 high-shelf (10 kHz) loudness compensation in dB (`0.0` when disabled or within deadband).
@@ -115,7 +116,8 @@ public struct NightContourSettings: Codable, Sendable, Hashable {
             referencePhon: refSPL,
             currentPhon: estimatedSPLdB
         )
-        return min(cap, max(0.0, rawDelta))
+        // On the Mac this runs after the limiter, so the boost has to fit into what the volume control has taken away.
+        return min(cap, max(0.0, rawDelta), volumeAttenuationDb)
     }
 
     /// True only when Night Contour is enabled and applying measurable bass or treble compensation.

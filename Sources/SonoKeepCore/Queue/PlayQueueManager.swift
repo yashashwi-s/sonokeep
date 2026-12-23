@@ -48,6 +48,9 @@ public final class PlayQueueManager: @unchecked Sendable {
     private var _history: [PlayHistoryEntry]
     private var _albumMeta: [UUID: TrackAlbumMeta] = [:]
     private var _skippedInAutomationIDs: Set<UUID> = []
+    /// Where the song that was playing when shuffle was switched on stands in the original order. The same song can be
+    /// in the queue more than once.
+    private var _anchorOriginalIndex: Int?
     private let maxHistoryCount: Int
 
     public init(
@@ -236,6 +239,7 @@ public final class PlayQueueManager: @unchecked Sendable {
             _queue = trackIDs
             _currentIndex = clampedIndex
         } else {
+            _anchorOriginalIndex = clampedIndex
             applyShuffleLocked(mode: _shuffleMode, anchorTrackID: anchorID, seed: seed)
         }
     }
@@ -383,6 +387,7 @@ public final class PlayQueueManager: @unchecked Sendable {
         _queue.removeAll()
         _originalOrder.removeAll()
         _currentIndex = nil
+        _anchorOriginalIndex = nil
         _stopAfterCurrent = false
     }
 
@@ -481,6 +486,8 @@ public final class PlayQueueManager: @unchecked Sendable {
         }
 
         let currentID: UUID? = _currentIndex.flatMap { ($0 >= 0 && $0 < _queue.count) ? _queue[$0] : nil }
+        // Without shuffle the queue is the original order, so this is the playing copy's own place.
+        if _shuffleMode == .off, mode != .off { _anchorOriginalIndex = currentID == nil ? nil : _currentIndex }
         _shuffleMode = mode
 
         guard !_queue.isEmpty else { return }
@@ -488,11 +495,17 @@ public final class PlayQueueManager: @unchecked Sendable {
         if mode == .off {
             _queue = _originalOrder
             if let currentID {
-                _currentIndex = _queue.firstIndex(of: currentID)
+                _currentIndex = originalIndexLocked(of: currentID)
             }
+            _anchorOriginalIndex = nil
         } else {
             applyShuffleLocked(mode: mode, anchorTrackID: currentID, seed: seed)
         }
+    }
+
+    private func originalIndexLocked(of id: UUID) -> Int? {
+        if let own = _anchorOriginalIndex, _originalOrder.indices.contains(own), _originalOrder[own] == id { return own }
+        return _originalOrder.firstIndex(of: id)
     }
 
     private func applyShuffleLocked(mode: ShuffleMode, anchorTrackID: UUID?, seed: UInt64?) {
@@ -506,7 +519,7 @@ public final class PlayQueueManager: @unchecked Sendable {
         case .tracks:
             var remaining = _originalOrder
             var result: [UUID] = []
-            if let anchor = anchorTrackID, let pos = remaining.firstIndex(of: anchor) {
+            if let anchor = anchorTrackID, let pos = originalIndexLocked(of: anchor) {
                 remaining.remove(at: pos)
                 result.append(anchor)
             }

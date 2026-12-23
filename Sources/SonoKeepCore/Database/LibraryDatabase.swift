@@ -295,7 +295,9 @@ public actor LibraryDatabase {
 
         let tempURL = parentDir.appendingPathComponent(".\(backupURL.lastPathComponent).tmp-\(UUID().uuidString)")
         defer {
-            try? FileManager.default.removeItem(at: tempURL)
+            for leftover in ["", "-wal", "-shm"] {
+                try? FileManager.default.removeItem(atPath: tempURL.path + leftover)
+            }
         }
 
         var destHandle: OpaquePointer?

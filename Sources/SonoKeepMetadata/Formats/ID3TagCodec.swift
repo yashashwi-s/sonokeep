@@ -1905,6 +1905,16 @@ public enum ID3TagCodec {
         case "WCP": return "WCOP"
         case "WPB": return "WPUB"
         case "MCI": return "MCDI"
+        case "RVA": return "RVAD"
+        case "EQU": return "EQUA"
+        case "BUF": return "RBUF"
+        case "LNK": return "LINK"
+        case "MLL": return "MLLT"
+        case "REV": return "RVRB"
+        case "STC": return "SYTC"
+        case "ETC": return "ETCO"
+        case "TCT": return "TCAT"
+        case "TDR": return "TDRL"
         default: return id3
         }
     }

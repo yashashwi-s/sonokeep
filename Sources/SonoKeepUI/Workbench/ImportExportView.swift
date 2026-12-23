@@ -1385,27 +1385,7 @@ public struct ImportExportView: View {
 
         do {
             let imported = try PlaylistFileIO.importPlaylist(from: url)
-            let libraryTracks = try await appState.wholeLibraryTracks()
-            // Safe against CUE tracks sharing the same audio filePath
-            let byPath = Dictionary(
-                libraryTracks.map { ($0.filePath.lowercased(), $0.id) },
-                uniquingKeysWith: { first, _ in first }
-            )
-            let byFilename = Dictionary(grouping: libraryTracks) {
-                URL(fileURLWithPath: $0.filePath).lastPathComponent.lowercased()
-            }
-
-            var matchedIDs: [UUID] = []
-            for entry in imported.entries {
-                if let exact = byPath[entry.filePath.lowercased()] {
-                    matchedIDs.append(exact)
-                } else {
-                    let filename = URL(fileURLWithPath: entry.filePath).lastPathComponent.lowercased()
-                    if let hit = byFilename[filename]?.first {
-                        matchedIDs.append(hit.id)
-                    }
-                }
-            }
+            let matchedIDs = await appState.matchTrackIDsForImportedPlaylist(imported)
 
             guard !matchedIDs.isEmpty else {
                 errorBanner = String(localized: "None of the songs in “\(imported.name)” are in your library, so no playlist was made. Add the songs first, then import the playlist again.")

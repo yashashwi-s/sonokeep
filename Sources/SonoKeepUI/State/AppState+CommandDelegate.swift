@@ -455,6 +455,7 @@ extension AppState {
             cancelFadeOutAndStop(restoreVolume: false)
             playbackEngine.resume()
         } else if playbackStatus == .stopped {
+            if !selectionChangedSinceStop, continueStoppedQueue() { return }
             if let first = selectedTracks.first ?? displayedTracks.first(where: { !$0.isOffline }) ?? allTracks.first(where: { !$0.isOffline }) {
                 await playTrack(first)
             }

@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import Network
 import SonoKeepCore
 
 // MARK: - Wave 7A: Native Internet Radio & Curated Lossless Stream Tuner (Zero Network Until Explicit Tap)
@@ -113,7 +114,7 @@ public struct InternetRadioStation: Codable, Sendable, Hashable, Identifiable {
             streamURL: "https://classicalking.streamguys1.com/king-fm-aac-128k",
             genre: "Classical / Orchestral",
             codecBadge: "AAC",
-            bitrateKbps: 256,
+            bitrateKbps: 128,
             isLossless: false,
             country: "US",
             homepageURL: "https://king.org",
@@ -249,14 +250,24 @@ public enum InternetRadioParser {
     }
 
     /// Shown for stations the system will not let the app open.
-    public static let blockedStreamMessage = "macOS blocks stations that use http://. Use the station's https:// address if it has one."
-
-    /// macOS refuses unencrypted `http://` streams in apps, so such a station could never play.
-    public static func isBlockedStreamURL(_ urlString: String) -> Bool {
+    public static var blockedStreamMessage: String {
         #if os(macOS)
-        return URL(string: urlString)?.scheme?.lowercased() == "http"
+        String(localized: "macOS blocks stations that use http://. Use the station's https:// address if it has one.")
         #else
-        return false
+        String(localized: "iPhone and iPad block stations that use http://. Use the station’s https:// address if it has one.")
+        #endif
+    }
+
+    /// The system refuses unencrypted `http://` streams in apps, so such a station could never play.
+    public static func isBlockedStreamURL(_ urlString: String) -> Bool {
+        guard let url = URL(string: urlString), url.scheme?.lowercased() == "http" else { return false }
+        #if os(macOS)
+        return true
+        #else
+        // Addresses on the own network are allowed: a plain IP address, a ".local" name or a name without dots.
+        guard let host = url.host(percentEncoded: false)?.lowercased() else { return true }
+        let isAddress = IPv4Address(host) != nil || IPv6Address(host) != nil
+        return !isAddress && host.contains(".") && !host.hasSuffix(".local")
         #endif
     }
 
@@ -463,6 +474,8 @@ public final class InternetRadioPlayer: NSObject, ObservableObject, AVPlayerItem
                     let parsed = InternetRadioParser.parseICYStreamTitle(str)
                     if !parsed.title.isEmpty {
                         await MainActor.run {
+                            // Titles of the station just left can still arrive.
+                            guard output === self.metadataOutput else { return }
                             self.liveArtist = parsed.artist
                             self.liveTitle = parsed.title
                         }

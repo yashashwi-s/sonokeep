@@ -566,6 +566,8 @@ public extension HeadphoneProfile {
                     )
                 )
             }
+            let fittedGains = EQPlotGeometry.gainsMatchingCurve(bands: parsedBands, targetsDb: parsedBands.map(\.gainDb))
+            for i in parsedBands.indices { parsedBands[i].gainDb = fittedGains[i] }
             if parsedPreampDb == nil {
                 let peakBoost = sortedPairs.map(\.1).max() ?? 0.0
                 parsedPreampDb = peakBoost > 0 ? -peakBoost : 0.0

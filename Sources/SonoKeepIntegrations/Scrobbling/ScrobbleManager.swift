@@ -492,11 +492,12 @@ public actor ScrobbleManager {
     }
 
     private func markFailed(items: [ScrobbleQueueItem], error: Error, at now: Date) async {
-        let idSet = Set(items.map(\.id))
         let errorText = error.localizedDescription
         let retryable = Self.isRetryableError(error)
 
-        for idx in queue.indices where idSet.contains(queue[idx].id) {
+        for id in items.map(\.id) {
+            // Looked up each time: the queue can change while an entry is being saved.
+            guard let idx = queue.firstIndex(where: { $0.id == id }) else { continue }
             queue[idx].lastError = errorText
             if Self.isConnectionError(error) {
                 // Being offline is not the entry's fault, so it does not use up an attempt.
@@ -510,7 +511,8 @@ public actor ScrobbleManager {
                 queue[idx].retryCount = max(queue[idx].retryCount + 1, configuration.maxRetryCount)
                 nextRetryAt.removeValue(forKey: queue[idx].id)
             }
-            try? await persistence.save(queue[idx])
+            let updated = queue[idx]
+            try? await persistence.save(updated)
         }
     }
 

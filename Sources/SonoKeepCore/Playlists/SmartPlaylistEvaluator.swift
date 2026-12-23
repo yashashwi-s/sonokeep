@@ -219,6 +219,9 @@ public struct SmartPlaylistEvaluator: Sendable {
         let dateTarget: Date?
         let dateMin: Date?
         let dateMax: Date?
+        /// Where a typed year or day ends. Nil for an exact time.
+        let dateTargetEnd: Date?
+        let dateMaxEnd: Date?
         let inLastDaysCutoff: Date?
         let inLastDaysUpper: Date?
         let calendar: Calendar
@@ -302,6 +305,8 @@ public struct SmartPlaylistEvaluator: Sendable {
         var dateTarget: Date? = nil
         var dateMin: Date? = nil
         var dateMax: Date? = nil
+        var dateTargetEnd: Date? = nil
+        var dateMaxEnd: Date? = nil
         var inLastDaysCutoff: Date? = nil
         var inLastDaysUpper: Date? = nil
 
@@ -317,12 +322,14 @@ public struct SmartPlaylistEvaluator: Sendable {
                 }
             case .equals, .notEquals, .greaterThan, .greaterThanOrEqual, .lessThan, .lessThanOrEqual:
                 dateTarget = parseDate(predicate.value, timeZone: calendar.timeZone)
+                dateTargetEnd = dateTarget.flatMap { endOfTypedDate(predicate.value, startingAt: $0, timeZone: calendar.timeZone) }
             case .between:
                 let parsedTarget = parseDate(predicate.value, timeZone: calendar.timeZone)
                 dateTarget = parsedTarget
                 if let target = parsedTarget, let sec = predicate.secondaryValue, let upper = parseDate(sec, timeZone: calendar.timeZone) {
                     dateMin = min(target, upper)
                     dateMax = max(target, upper)
+                    dateMaxEnd = endOfTypedDate(target > upper ? predicate.value : sec, startingAt: max(target, upper), timeZone: calendar.timeZone)
                 }
             default:
                 break
@@ -373,6 +380,8 @@ public struct SmartPlaylistEvaluator: Sendable {
             dateTarget: dateTarget,
             dateMin: dateMin,
             dateMax: dateMax,
+            dateTargetEnd: dateTargetEnd,
+            dateMaxEnd: dateMaxEnd,
             inLastDaysCutoff: inLastDaysCutoff,
             inLastDaysUpper: inLastDaysUpper,
             calendar: calendar,
@@ -937,19 +946,24 @@ public struct SmartPlaylistEvaluator: Sendable {
         guard let actual = fieldDate else { return predicate.op == .notEquals }
         switch predicate.op {
         case .equals:
+            if let end = predicate.dateTargetEnd { return actual >= target && actual < end }
             return abs(actual.timeIntervalSince(target)) < 86400.0 && predicate.calendar.isDate(actual, inSameDayAs: target)
         case .notEquals:
+            if let end = predicate.dateTargetEnd { return actual < target || actual >= end }
             return !predicate.calendar.isDate(actual, inSameDayAs: target)
         case .greaterThan:
+            if let end = predicate.dateTargetEnd { return actual >= end }
             return actual > target
         case .greaterThanOrEqual:
             return actual >= target
         case .lessThan:
             return actual < target
         case .lessThanOrEqual:
+            if let end = predicate.dateTargetEnd { return actual < end }
             return actual <= target
         case .between:
             guard let low = predicate.dateMin, let high = predicate.dateMax else { return false }
+            if let end = predicate.dateMaxEnd { return actual >= low && actual < end }
             return actual >= low && actual <= high
         default:
             return false
@@ -1009,6 +1023,16 @@ public struct SmartPlaylistEvaluator: Sendable {
     private func matchesRegex(_ regex: NSRegularExpression, text: String) -> Bool {
         let range = NSRange(location: 0, length: (text as NSString).length)
         return regex.firstMatch(in: text, range: range) != nil
+    }
+
+    /// A year or a day typed without a time covers all of it, so "on or before 1 June" includes 1 June.
+    private func endOfTypedDate(_ raw: String, startingAt start: Date, timeZone: TimeZone) -> Date? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = timeZone
+        if trimmed.count == 4, Int(trimmed) != nil { return gregorian.date(byAdding: .year, value: 1, to: start) }
+        guard Double(trimmed) == nil, !trimmed.contains(":") else { return nil }
+        return gregorian.date(byAdding: .day, value: 1, to: start)
     }
 
     private func parseDate(_ raw: String, timeZone: TimeZone) -> Date? {

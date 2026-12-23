@@ -279,14 +279,7 @@ extension AppState {
         }
 
         for plURL in playlistFiles {
-            if let imported = try? PlaylistFileIO.importPlaylist(from: plURL) {
-                let matchedIDs = await matchTrackIDsForImportedPlaylist(imported)
-                guard !matchedIDs.isEmpty else {
-                    showToast(String(localized: "Playlist Not Imported"), detail: String(localized: "None of the songs in “\(imported.name)” are in your library. Add them first, then import the playlist again."), durationSeconds: 6.0)
-                    continue
-                }
-                await createManualPlaylist(name: imported.name, trackIDs: matchedIDs)
-            }
+            await importPlaylistFile(plURL)
         }
     }
 
@@ -297,15 +290,27 @@ extension AppState {
         return try await database.fetchAllTracks()
     }
 
-    /// Audit #1: Matches imported playlist entries against `allTracks` or directly against SQLite when virtualized.
+    /// The library songs an imported playlist file means, in its order.
     public func matchTrackIDsForImportedPlaylist(_ imported: ImportedPlaylist) async -> [UUID] {
-        if !allTracks.isEmpty {
-            let byPath = Dictionary(allTracks.map { ($0.filePath.lowercased(), $0.id) }, uniquingKeysWith: { first, _ in first })
-            return imported.entries.compactMap { byPath[$0.filePath.lowercased()] }
+        let entries = imported.entries
+        if allTracks.isEmpty {
+            let byPath = (try? await database.fetchTrackIDsByLowercasedPaths(entries.map { $0.filePath.lowercased() })) ?? [:]
+            let exact = entries.compactMap { byPath[$0.filePath.lowercased()] }
+            if exact.count == entries.count { return exact }
         }
-        let lowerPaths = imported.entries.map { $0.filePath.lowercased() }
-        let byPath = (try? await database.fetchTrackIDsByLowercasedPaths(lowerPaths)) ?? [:]
-        return imported.entries.compactMap { byPath[$0.filePath.lowercased()] }
+        guard let library = try? await wholeLibraryTracks() else { return [] }
+        return await Task.detached(priority: .userInitiated) { PlaylistFileIO.matchTracks(entries, in: library) }.value
+    }
+
+    /// Makes a playlist from a playlist file. Says so when none of its songs are in the library.
+    public func importPlaylistFile(_ url: URL) async {
+        guard let imported = try? PlaylistFileIO.importPlaylist(from: url) else { return }
+        let matchedIDs = await matchTrackIDsForImportedPlaylist(imported)
+        guard !matchedIDs.isEmpty else {
+            showToast(String(localized: "Playlist Not Imported"), detail: String(localized: "None of the songs in “\(imported.name)” are in your library. Add them first, then import the playlist again."), durationSeconds: 6.0)
+            return
+        }
+        await createManualPlaylist(name: imported.name, trackIDs: matchedIDs)
     }
 
     public func addTracks(_ ids: [UUID], toManualPlaylist playlistID: UUID) async {

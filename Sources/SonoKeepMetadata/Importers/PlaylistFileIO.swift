@@ -202,7 +202,8 @@ public enum PlaylistFileIO {
             let label = track.artistDisplay.isEmpty ? track.displayTitle : "\(track.artistDisplay) - \(track.displayTitle)"
             lines.append("#EXTINF:\(dur),\(label)")
             let path = formatExportPath(track.filePath, relativeTo: baseDirectory, useRelative: useRelativePaths)
-            lines.append(path)
+            // A line that starts with "#" is a comment in M3U, so a folder such as "#1 Hits" needs "./" in front.
+            lines.append(path.hasPrefix("#") ? "./" + path : path)
         }
         return lines.joined(separator: "\n") + "\n"
     }
@@ -431,13 +432,43 @@ public enum PlaylistFileIO {
         if trimmed.lowercased().hasPrefix("file://"), let url = URL(string: trimmed) {
             return url.path
         }
+        func absolute(_ path: String) -> String {
+            (path.hasPrefix("/") ? URL(fileURLWithPath: path) : baseDirectory.appendingPathComponent(path)).standardizedFileURL.path
+        }
+        // "%41" and "\" are legal in a Mac file name, so a file with exactly this name wins.
+        if trimmed.contains("%") || trimmed.contains("\\") {
+            let asWritten = absolute(trimmed)
+            if FileManager.default.fileExists(atPath: asWritten) { return asWritten }
+        }
         // Convert Windows backslashes if playlist came from Windows MusicBee!
         let normalizedSlash = trimmed.replacingOccurrences(of: "\\", with: "/")
-        let decoded = normalizedSlash.removingPercentEncoding ?? normalizedSlash
-        if decoded.hasPrefix("/") {
-            return URL(fileURLWithPath: decoded).standardizedFileURL.path
+        return absolute(normalizedSlash.removingPercentEncoding ?? normalizedSlash)
+    }
+
+    /// The library songs a playlist file means, in its order. A song that isn't found at its path is looked for by file
+    /// name; among several with the same name, the one whose folders match best wins, then the one with the same title.
+    public static func matchTracks(_ entries: [PlaylistEntry], in library: [Track]) -> [UUID] {
+        let byPath = Dictionary(library.map { ($0.filePath.lowercased(), $0.id) }, uniquingKeysWith: { first, _ in first })
+        lazy var byFilename = Dictionary(grouping: library) { ($0.filePath as NSString).lastPathComponent.lowercased() }
+        return entries.compactMap { entry in
+            let path = entry.filePath.lowercased()
+            if let exact = byPath[path] { return exact }
+            let candidates = byFilename[(path as NSString).lastPathComponent] ?? []
+            guard candidates.count > 1 else { return candidates.first?.id }
+            let wanted = path.split(separator: "/").reversed()
+            let title = entry.title?.lowercased()
+            func score(_ track: Track) -> (Int, Int) {
+                let shared = zip(wanted, track.filePath.lowercased().split(separator: "/").reversed()).prefix { $0 == $1 }.count
+                return (shared, title != nil && track.title.lowercased() == title ? 1 : 0)
+            }
+            var best = candidates[0]
+            var bestScore = score(best)
+            for candidate in candidates.dropFirst() {
+                let candidateScore = score(candidate)
+                if candidateScore > bestScore { (best, bestScore) = (candidate, candidateScore) }
+            }
+            return best.id
         }
-        return baseDirectory.appendingPathComponent(decoded).standardizedFileURL.path
     }
 
     internal static func formatExportPath(_ filePath: String, relativeTo baseDirectory: URL, useRelative: Bool) -> String {

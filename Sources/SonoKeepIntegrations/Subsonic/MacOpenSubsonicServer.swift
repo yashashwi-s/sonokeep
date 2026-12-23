@@ -18,6 +18,7 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
     private var activeConnections: [ObjectIdentifier: NWConnection] = [:]
     private var configuredUsername: String = ""
     private var configuredPassword: String = ""
+    private var throttle = LoginThrottle()
     private var boundPort: UInt16 = 0
     private var cachedTracks: (tracks: [Track], readAt: Date)?
 
@@ -249,12 +250,15 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
             endpoint = String(endpoint.dropLast(".view".count))
         }
 
-        lock.lock()
-        let user = configuredUsername
-        let pass = configuredPassword
-        lock.unlock()
-
-        guard OpenSubsonicAuth.verifyRequest(query: query, expectedUsername: user, expectedPassword: pass) else {
+        let client = LoginThrottle.client(for: connection.endpoint)
+        let (user, pass, isLocked) = lock.withLock { (configuredUsername, configuredPassword, throttle.isLocked(client)) }
+        guard !isLocked else {
+            sendSubsonicError(connection: connection, format: format, code: 0, message: "Too many wrong passwords. Wait a few minutes and try again.")
+            return
+        }
+        let isRightPassword = OpenSubsonicAuth.verifyRequest(query: query, expectedUsername: user, expectedPassword: pass)
+        lock.withLock { isRightPassword ? throttle.recordSuccess(client) : throttle.recordFailure(client) }
+        guard isRightPassword else {
             sendSubsonicError(connection: connection, format: format, code: 40, message: "Wrong username or password")
             return
         }

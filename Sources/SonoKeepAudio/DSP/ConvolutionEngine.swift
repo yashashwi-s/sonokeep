@@ -94,6 +94,11 @@ public final class ConvolutionEngine: @unchecked Sendable {
         private let sumImag: UnsafeMutablePointer<Float>
         private var blockIndex: Int = 0
         private var hasPrimedBlock: Bool = false
+        /// How many frames a converted impulse starts late; the dry signal waits as long. See `ConvolutionEngine.resample`.
+        private let lead: Int
+        private let waitingLeft: UnsafeMutablePointer<Float>
+        private let waitingRight: UnsafeMutablePointer<Float>
+        private var waitingIndex: Int = 0
 
         /// Fades processing in and out when convolution is switched while music plays (0 = untouched input, 1 = processed).
         private(set) var engagement: Float
@@ -126,7 +131,7 @@ public final class ConvolutionEngine: @unchecked Sendable {
             return p
         }
 
-        init?(leftIR: [Float], rightIR: [Float], startsEngaged: Bool) {
+        init?(leftIR: [Float], rightIR: [Float], lead: Int, startsEngaged: Bool) {
             guard !leftIR.isEmpty, leftIR.count == rightIR.count,
                   let setup = vDSP_create_fftsetup(ConvolutionEngine.fftLog2, FFTRadix(kFFTRadix2)) else {
                 return nil
@@ -139,6 +144,9 @@ public final class ConvolutionEngine: @unchecked Sendable {
 
             fftSetup = setup
             partitionCount = partitions
+            self.lead = lead
+            waitingLeft = Self.zeros(max(1, lead))
+            waitingRight = Self.zeros(max(1, lead))
             impulse = StereoSpectra(count: partitions * half)
             history = StereoSpectra(count: partitions * half)
             inputLeft = Self.zeros(B)
@@ -173,7 +181,8 @@ public final class ConvolutionEngine: @unchecked Sendable {
         deinit {
             impulse.deallocate()
             history.deallocate()
-            for p in [inputLeft, inputRight, outputLeft, outputRight, tailLeft, tailRight, time, sumReal, sumImag] {
+            for p in [inputLeft, inputRight, outputLeft, outputRight, tailLeft, tailRight, time, sumReal, sumImag,
+                      waitingLeft, waitingRight] {
                 p.deallocate()
             }
             vDSP_destroy_fftsetup(fftSetup)
@@ -191,6 +200,9 @@ public final class ConvolutionEngine: @unchecked Sendable {
             for p in [inputLeft, inputRight, outputLeft, outputRight, tailLeft, tailRight] {
                 p.update(repeating: 0, count: B)
             }
+            waitingIndex = 0
+            waitingLeft.update(repeating: 0, count: max(1, lead))
+            waitingRight.update(repeating: 0, count: max(1, lead))
         }
 
         /// Runs the block in place. `isEngaged == false` fades back to the untouched input; returns `false` once that is done.
@@ -210,8 +222,15 @@ public final class ConvolutionEngine: @unchecked Sendable {
                 let inR = right[i]
                 // The slot about to be overwritten holds the sample from one block ago: the dry signal, already lined up
                 // with the convolved signal. Mixing in the undelayed input instead would comb-filter the music.
-                let processedL = dry * inputLeft[blockIndex] + wetGain * outputLeft[blockIndex]
-                let processedR = dry * inputRight[blockIndex] + wetGain * outputRight[blockIndex]
+                var dryL = inputLeft[blockIndex]
+                var dryR = inputRight[blockIndex]
+                if lead > 0 {
+                    swap(&dryL, &waitingLeft[waitingIndex])
+                    swap(&dryR, &waitingRight[waitingIndex])
+                    waitingIndex = waitingIndex + 1 == lead ? 0 : waitingIndex + 1
+                }
+                let processedL = dry * dryL + wetGain * outputLeft[blockIndex]
+                let processedR = dry * dryR + wetGain * outputRight[blockIndex]
                 inputLeft[blockIndex] = inL
                 inputRight[blockIndex] = inR
                 blockIndex += 1
@@ -585,7 +604,12 @@ public final class ConvolutionEngine: @unchecked Sendable {
             }
         }
 
-        let compiled = CompiledKernel(leftIR: resampledL, rightIR: resampledR, startsEngaged: false)
+        let compiled = CompiledKernel(
+            leftIR: resampledL,
+            rightIR: resampledR,
+            lead: Self.resampleLead(from: sourceSampleRate, to: targetSampleRate),
+            startsEngaged: false
+        )
         os_unfair_lock_lock(&lock)
         // Keep the old kernel alive past the unlock, so its buffers are never freed while the audio thread waits.
         let previous = kernel
@@ -632,17 +656,29 @@ public final class ConvolutionEngine: @unchecked Sendable {
         }
     }
 
+    private static let resamplePadding = 64
+
+    /// Frames a converted impulse starts later than the original: the part of its ringing before sample 0 that is kept.
+    static func resampleLead(from sourceRate: Double, to targetRate: Double) -> Int {
+        guard abs(sourceRate - targetRate) > 1.0 else { return 0 }
+        return min(32, Int((Double(resamplePadding) * targetRate / sourceRate).rounded()))
+    }
+
     /// Converts an impulse response to the playback rate with the same mastering-grade converter used for music.
     /// Runs off the audio thread, when a file is loaded or the output rate changes.
-    static func resample(_ samples: [Float], from sourceRate: Double, to targetRate: Double) -> [Float] {
-        guard !samples.isEmpty, abs(sourceRate - targetRate) > 1.0 else { return samples }
+    ///
+    /// A band-limited copy of an impulse at sample 0 also rings before sample 0. Cutting that off cost up to 4 dB when a
+    /// 44.1 kHz filter met hi-res music, so the first `resampleLead` frames of the result hold the end of it.
+    static func resample(_ original: [Float], from sourceRate: Double, to targetRate: Double) -> [Float] {
+        guard !original.isEmpty, abs(sourceRate - targetRate) > 1.0 else { return original }
+        let samples = [Float](repeating: 0, count: resamplePadding) + original
         let outputCount = max(1, Int((Double(samples.count) * targetRate / sourceRate).rounded()))
         guard let inputFormat = AVAudioFormat(standardFormatWithSampleRate: sourceRate, channels: 1),
               let outputFormat = AVAudioFormat(standardFormatWithSampleRate: targetRate, channels: 1),
               let converter = AVAudioConverter(from: inputFormat, to: outputFormat),
               let input = AVAudioPCMBuffer(pcmFormat: inputFormat, frameCapacity: AVAudioFrameCount(samples.count)),
               let output = AVAudioPCMBuffer(pcmFormat: outputFormat, frameCapacity: AVAudioFrameCount(outputCount)) else {
-            return samples
+            return original
         }
         converter.sampleRateConverterQuality = AVAudioQuality.max.rawValue
         converter.sampleRateConverterAlgorithm = AVSampleRateConverterAlgorithm_Mastering
@@ -660,8 +696,10 @@ public final class ConvolutionEngine: @unchecked Sendable {
             status.pointee = .haveData
             return input
         }
-        guard error == nil, output.frameLength > 0 else { return samples }
-        return Array(UnsafeBufferPointer(start: output.floatChannelData![0], count: Int(output.frameLength)))
+        guard error == nil, output.frameLength > 0 else { return original }
+        let converted = UnsafeBufferPointer(start: output.floatChannelData![0], count: Int(output.frameLength))
+        let start = Int((Double(resamplePadding) * targetRate / sourceRate).rounded())
+        return Array(converted.dropFirst(min(converted.count - 1, start - resampleLead(from: sourceRate, to: targetRate))))
     }
 
     /// Computes normalized peak magnitude buckets (`0...1`) for plotting an impulse response in SwiftUI.
