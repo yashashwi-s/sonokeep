@@ -300,7 +300,7 @@ public struct PerRouteEQSheet: View {
         let exportDoc = EqualizerAPOTransferDocument(
             name: exportName,
             preampDb: currentSettings.preampDb,
-            bands: currentSettings.parametricBands
+            bands: currentSettings.allBandsAsFilters
         )
 
         return Section("Profile & Presets") {
@@ -385,12 +385,14 @@ public struct PerRouteEQSheet: View {
             let defaultName = url.deletingPathExtension().lastPathComponent
             let parsed = EqualizerAPOCodec.parse(text, defaultName: defaultName)
             guard !parsed.bands.isEmpty else {
-                apoStatusMessage = parsed.warnings.first ?? String(localized: "No valid EqualizerAPO filter bands were found in this file.")
+                apoStatusMessage = String(localized: "No valid EqualizerAPO filter bands were found in this file.")
                 return
             }
             var updated = currentSettings
             updated.isEnabled = true
             updated.preampDb = max(-18.0, min(18.0, parsed.preampDb))
+            // The file describes the whole curve, so the sliders must not add to it.
+            updated.graphicGainsDb = Array(repeating: 0, count: 10)
             updated.parametricBands = Array(parsed.bands.prefix(max(1, EqualizerDSP.maxActiveBands - 10)))
             let saved = controller.saveCustomEQPreset(name: parsed.name, from: updated)
             updated.presetID = saved.id
@@ -398,7 +400,7 @@ public struct PerRouteEQSheet: View {
             let warnText = parsed.warnings.isEmpty ? "" : " (\(countText(parsed.warnings.count, "warning")))"
             apoStatusMessage = String(localized: "Imported \"\(parsed.name)\" with \(updated.parametricBands.count) bands and \(formatDb(updated.preampDb)) preamp\(warnText).")
         } catch {
-            apoStatusMessage = error.localizedDescription
+            apoStatusMessage = error.plainText
         }
     }
 
@@ -498,7 +500,7 @@ public struct PerRouteEQSheet: View {
                         Text("\(i + 1)").monospacedDigit()
                         VStack(alignment: .leading) {
                             Text(band.filterType.mobileFilterName)
-                            Text("\(band.frequencyHz.formatted()) Hz · Q \(band.q.formatted())")
+                            Text("\(band.frequencyHz.formatted(.number.precision(.fractionLength(0)))) Hz · Q \(band.q.formatted(.number.precision(.fractionLength(0...2))))")
                                 .font(.caption.monospacedDigit()).foregroundStyle(Color.secondary)
                         }
                         Spacer()
@@ -1341,7 +1343,7 @@ private struct AudioLabSections: View {
                     loading = true
                     defer { loading = false }
                     do { try await controller.loadImpulseResponse(from: result.get()) }
-                    catch { loadError = error.localizedDescription }
+                    catch { loadError = error.plainText }
                 }
             }
             .alert("Couldn’t Load Impulse Response", isPresented: Binding(

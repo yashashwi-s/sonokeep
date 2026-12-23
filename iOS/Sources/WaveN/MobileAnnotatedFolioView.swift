@@ -69,7 +69,8 @@ public struct MobileAnnotatedFolioView: View {
         .navigationTitle("Annotated Folio")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showingTrackPicker) {
-            AnnotatedFolioTrackPickerSheet(
+            MobileSongPickerSheet(
+                title: "Choose a Song",
                 tracks: store.tracks,
                 onSelect: { track in
                     selectedTrack = track
@@ -79,7 +80,6 @@ public struct MobileAnnotatedFolioView: View {
                     showingTrackPicker = false
                 }
             )
-            .mobilePresentationSizingPage()
         }
         .sheet(isPresented: $showingBookletSheet) {
             NavigationStack {
@@ -144,7 +144,7 @@ public struct MobileAnnotatedFolioView: View {
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
                     if let selectedTrack {
-                        Text("\(selectedTrack.artistDisplay) · \(selectedTrack.album)")
+                        Text([selectedTrack.artistDisplay, selectedTrack.album].filter { !$0.isEmpty }.joined(separator: " · "))
                             .font(.caption)
                             .foregroundStyle(palette.secondaryInk.color)
                             .lineLimit(1)
@@ -427,7 +427,7 @@ public struct MobileAnnotatedFolioView: View {
             statusMessage = String(localized: "Saved marginalia pin.")
             MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
         } catch {
-            statusMessage = String(localized: "Could not save note: \(error.localizedDescription)")
+            statusMessage = String(localized: "Could not save note: \(error.plainText)")
         }
     }
 
@@ -442,7 +442,7 @@ public struct MobileAnnotatedFolioView: View {
             ))
             await reloadSelectedTrackData()
         } catch {
-            statusMessage = String(localized: "Could not delete note: \(error.localizedDescription)")
+            statusMessage = String(localized: "Could not delete note: \(error.plainText)")
         }
     }
 
@@ -454,7 +454,7 @@ public struct MobileAnnotatedFolioView: View {
                 await playback.play(
                     tracks: [track],
                     startingAt: 0,
-                    sourceLabel: "Annotated Folio",
+                    sourceLabel: String(localized: "Annotated Folio"),
                     elapsedSeconds: item.timestampSeconds
                 )
             }
@@ -698,57 +698,5 @@ private struct MarginaliaEditorSheet: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-}
-
-private struct AnnotatedFolioTrackPickerSheet: View {
-    let tracks: [Track]
-    let onSelect: (Track) -> Void
-    let onCancel: () -> Void
-
-    @State private var searchText = ""
-
-    private var filteredTracks: [Track] {
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return tracks }
-        return tracks.filter { track in
-            track.displayTitle.localizedCaseInsensitiveContains(query)
-                || track.artistDisplay.localizedCaseInsensitiveContains(query)
-                || track.album.localizedCaseInsensitiveContains(query)
-        }
-    }
-
-    var body: some View {
-        NavigationStack {
-            Group {
-                if filteredTracks.isEmpty && !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    ContentUnavailableView.search(text: searchText)
-                } else {
-                    List(filteredTracks, id: \.id) { track in
-                        Button {
-                            onSelect(track)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(track.displayTitle).font(.body)
-                                Text("\(track.artistDisplay) · \(track.album)")
-                                    .font(.caption)
-                                    .foregroundStyle(Color.secondary)
-                                    .lineLimit(1)
-                            }
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                            .contentShape(Rectangle())
-                        }
-                    }
-                }
-            }
-            .searchable(text: $searchText, prompt: "Search songs, artists, or albums")
-            .navigationTitle("Select Track")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { onCancel() }
-                }
-            }
-        }
     }
 }

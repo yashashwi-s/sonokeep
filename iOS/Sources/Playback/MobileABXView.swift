@@ -135,7 +135,7 @@ public struct MobileABXView: View {
                 }
             }
             .sheet(item: $pickingSlot) { source in
-                ABXTrackPickerSheet(slotTitle: source.rawValue, tracks: store.tracks) { selected in
+                MobileSongPickerSheet(title: "Choose Song \(source.rawValue)", tracks: store.tracks) { selected in
                     if source == .a {
                         trackA = selected
                     } else {
@@ -302,7 +302,7 @@ public struct MobileABXView: View {
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
                     if let track {
-                        Text("\(track.album) · \(track.formatBadge)")
+                        Text([track.album, track.formatBadge].filter { !$0.isEmpty }.joined(separator: " · "))
                             .font(.system(.caption2, design: .monospaced))
                             .foregroundStyle(palette.secondaryInk.color)
                             .lineLimit(1)
@@ -608,11 +608,14 @@ public struct MobileABXView: View {
         let isTrackB = (targetTrack.id == config.trackB.id) && (config.trackA.id != config.trackB.id)
         let gainTrimDb = isTrackB ? engine.loudnessMatchGainDbForB : 0.0
 
-        // Compute uniform audible duration window across A and B so a shorter Track B never leaks EOF silence.
+        // A and B play for the same length of time, whatever their own lengths and offset. Otherwise
+        // the moment a clip ends would give away which one X is.
         let durA = config.trackA.effectiveDurationSeconds
         let durB = config.trackB.effectiveDurationSeconds
+        let restOfA = durA - engine.alignedStartPosition(for: .a, fromPositionA: config.loopStartSeconds)
+        let restOfB = durB - engine.alignedStartPosition(for: .b, fromPositionA: config.loopStartSeconds)
         let commonStopLimit: Double? = (durA > 0 && durB > 0)
-            ? max(0.5, min(durA, durB) - 0.15)
+            ? startSeconds + max(0.35, min(restOfA, restOfB) - 0.15)
             : nil
 
         audioEngine.onPrivateAuditionStreamCompleted = {
@@ -647,7 +650,7 @@ public struct MobileABXView: View {
                 guard !Task.isCancelled, self.auditionGeneration == gen else { return }
                 self.isAuditioning = false
                 self.activeSlot = nil
-                self.errorMessage = error.localizedDescription
+                self.errorMessage = error.plainText
             }
         }
     }
@@ -679,53 +682,6 @@ public struct MobileABXView: View {
         if let token = auditionToken {
             auditionToken = nil
             playback?.scheduleEndPrivateAudition(token: token)
-        }
-    }
-}
-
-/// Searchable full-library track picker for Blind ABX slot selection (no 250-track cap).
-private struct ABXTrackPickerSheet: View {
-    let slotTitle: String
-    let tracks: [Track]
-    let onSelect: (Track) -> Void
-    let onCancel: () -> Void
-
-    @State private var query: String = ""
-
-    private var filteredTracks: [Track] {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return tracks }
-        return tracks.filter { track in
-            track.displayTitle.localizedCaseInsensitiveContains(trimmed)
-                || track.artistDisplay.localizedCaseInsensitiveContains(trimmed)
-                || track.album.localizedCaseInsensitiveContains(trimmed)
-        }
-    }
-
-    var body: some View {
-        NavigationStack {
-            List(filteredTracks, id: \.id) { track in
-                Button {
-                    onSelect(track)
-                } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(track.displayTitle)
-                            .font(.body)
-                        Text("\(track.artistDisplay) · \(track.album)")
-                            .font(.caption)
-                            .foregroundStyle(Color.secondary)
-                    }
-                    .frame(minHeight: 44, alignment: .leading)
-                }
-            }
-            .searchable(text: $query, prompt: "Search songs, artists, albums")
-            .navigationTitle("Choose Song \(slotTitle)")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", action: onCancel)
-                }
-            }
         }
     }
 }

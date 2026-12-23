@@ -27,6 +27,10 @@ public final class MobileRadioStore: ObservableObject {
     private let userDefaults: UserDefaults
     private var cancellables: Set<AnyCancellable> = []
     private var playbackStateObserver: NSObjectProtocol?
+    private var interruptionObserver: NSObjectProtocol?
+    private weak var playback: MobilePlaybackController?
+    private var wasInterrupted = false
+    private var isUpdateScheduled = false
 
     public init(
         userDefaults: UserDefaults = .standard,
@@ -41,6 +45,9 @@ public final class MobileRadioStore: ObservableObject {
     deinit {
         if let playbackStateObserver {
             NotificationCenter.default.removeObserver(playbackStateObserver)
+        }
+        if let interruptionObserver {
+            NotificationCenter.default.removeObserver(interruptionObserver)
         }
     }
 
@@ -58,14 +65,61 @@ public final class MobileRadioStore: ObservableObject {
         if let playback, playback.isPlaying {
             playback.pausePlayback()
         }
+        activateAudioSession()
+        player.play(station: station)
+    }
+
+    private func activateAudioSession() {
         do {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playback, mode: .default, options: [])
             try session.setActive(true)
         } catch {
-            lastError = String(localized: "Couldn't activate playback audio session: \(error.localizedDescription)")
+            lastError = String(localized: "Couldn't activate playback audio session: \(error.plainText)")
         }
-        player.play(station: station)
+    }
+
+    // MARK: - Lock Screen, Headphones, Siri & Sleep Timer
+
+    /// Lets the Lock Screen, headphone buttons, Siri and the sleep timer reach the radio while it is on.
+    public func attach(playback: MobilePlaybackController) {
+        self.playback = playback
+        playback.liveRadio = self
+    }
+
+    /// True while a station can be heard or is being connected to.
+    public var isOn: Bool { player.isOn }
+
+    /// Carries out a press outside the app. Returns false when no station is on or paused, so the press is meant for a song.
+    @discardableResult
+    public func answer(_ button: InternetRadioPlayer.SystemButton) -> Bool {
+        guard player.systemStation != nil else { return false }
+        if !player.isOn, button == .play || button == .toggle { activateAudioSession() }
+        return player.answer(button)
+    }
+
+    private func handleInterruption(type: UInt?, options: UInt?) {
+        switch type.flatMap(AVAudioSession.InterruptionType.init(rawValue:)) {
+        case .began:
+            wasInterrupted = player.isOn || player.wasJustStoppedBySystem
+        case .ended:
+            let shouldResume = AVAudioSession.InterruptionOptions(rawValue: options ?? 0).contains(.shouldResume)
+            if wasInterrupted, shouldResume, !player.isOn { answer(.play) }
+            wasInterrupted = false
+        default:
+            break
+        }
+    }
+
+    /// Several values change at once when a station starts or stops. One update afterwards is enough.
+    private func scheduleUpdate() {
+        guard playback != nil, !isUpdateScheduled else { return }
+        isUpdateScheduled = true
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            self.isUpdateScheduled = false
+            self.playback?.liveRadioDidChange()
+        }
     }
 
     public func stop() {
@@ -182,6 +236,12 @@ public final class MobileRadioStore: ObservableObject {
     private func bindPlayerState() {
         player.$activeStation.sink { [weak self] in self?.activeStation = $0 }.store(in: &cancellables)
         player.$isPlaying.sink { [weak self] in self?.isPlaying = $0 }.store(in: &cancellables)
+        Publishers.Merge4(
+            player.$activeStation.map { _ in () }, player.$pausedStation.map { _ in () },
+            player.$isPlaying.map { _ in () }, player.$liveTitle.map { _ in () }
+        )
+        .sink { [weak self] in self?.scheduleUpdate() }
+        .store(in: &cancellables)
         player.$isBuffering.sink { [weak self] in self?.isBuffering = $0 }.store(in: &cancellables)
         player.$liveArtist.sink { [weak self] in self?.liveArtist = $0 }.store(in: &cancellables)
         player.$liveTitle.sink { [weak self] in self?.liveTitle = $0 }.store(in: &cancellables)
@@ -196,10 +256,21 @@ public final class MobileRadioStore: ObservableObject {
             guard let playback = note.object as? MobilePlaybackController else { return }
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                if playback.isPlaying && (self.isPlaying || self.isBuffering) {
+                if playback.isPlaying && self.player.systemStation != nil {
                     self.stop()
                 }
             }
+        }
+
+        // A phone call or alarm silences the station. It comes back afterwards, as songs do.
+        interruptionObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            let options = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt
+            Task { @MainActor [weak self] in self?.handleInterruption(type: type, options: options) }
         }
     }
 

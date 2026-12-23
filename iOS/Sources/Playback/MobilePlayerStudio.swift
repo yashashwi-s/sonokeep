@@ -288,6 +288,7 @@ struct MobileFramePicker: View {
 
 struct MobileTimelineChoices: View {
     @Environment(\.mobileStudio) private var studio
+    @Environment(\.mobileThemePalette) private var palette
 
     var body: some View {
         Section("Timeline") {
@@ -300,9 +301,13 @@ struct MobileTimelineChoices: View {
                         Text(style.displayName)
                         Spacer()
                         if style.isStudioPass { Text("Studio Pass").font(.caption).foregroundStyle(Color.secondary) }
-                        if style == studio.value.timeline { Image(systemName: "checkmark") }
+                        if style == studio.value.timeline { Image(systemName: "checkmark").foregroundStyle(palette.accentColor) }
                     }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(style == studio.value.timeline ? .isSelected : [])
             }
         }
     }
@@ -437,7 +442,10 @@ struct MobilePlayerBadges: View {
         .task(id: track.id) {
             harmonicAnalysis = try? await library?.database.fetchHarmonicAnalysis(trackID: track.id)
         }
-        .sheet(isPresented: $showingHarmonicDial) {
+        .sheet(isPresented: $showingHarmonicDial, onDismiss: {
+            // The dial may just have measured this song.
+            Task { harmonicAnalysis = try? await library?.database.fetchHarmonicAnalysis(trackID: track.id) }
+        }) {
             if let library {
                 MobileHarmonicDial(track: track, store: library, playback: playback ?? studio.playback)
                     .mobileSheetTheme()

@@ -788,6 +788,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private let musicDirectoryURL: URL
     private let userDefaults: UserDefaults
     private let nowPlayingController: NowPlayingController
+    /// The radio, which shares the Lock Screen, headphone buttons and sleep timer with songs.
+    weak var liveRadio: MobileRadioStore?
     private let loudnessScanner: MobileLoudnessBackgroundScanner?
     private let enableSystemIntegration: Bool
     private let logger = Logger(subsystem: "audio.sonokeep.mac", category: "MobilePlayback")
@@ -1493,6 +1495,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         if isPlaying {
             pausePlayback()
         }
+        if liveRadio?.isOn == true { liveRadio?.answer(.pause) }
         let hadOtherActive = activeEarMatchPreviewToken != nil && activeEarMatchPreviewToken != token
         activeEarMatchPreviewToken = token
         if hadOtherActive {
@@ -1841,6 +1844,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     /// private audition sessions dismiss.
     @discardableResult
     public func beginPrivateAudition(lockedSampleRateHz: Double? = nil) -> UUID {
+        // Like the song, a radio station pauses and waits for the user to bring it back.
+        if liveRadio?.isOn == true { liveRadio?.answer(.pause) }
         if let lockedSampleRateHz, lockedSampleRateHz >= 8_000.0 {
             engine.lockedPrivateAuditionSampleRateHz = lockedSampleRateHz
         }
@@ -3441,7 +3446,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         sleepFadeTriggered = false
         sleepTimerEndOfSong = false
         sleepTimerRemainingSongs = nil
-        engine.cancelSleepFadeOut()
+        cancelSleepFade()
 
         guard let minutes, minutes > 0 else {
             sleepTimerTargetDate = nil
@@ -3458,7 +3463,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         sleepTimerRemainingSeconds = seconds
         isSleepTimerTimedActive = true
         sleepTimerMode = .timed
-        if isPlaying {
+        if isSomethingAudible {
             sleepTimerMonotonicDeadline = ContinuousClock.now.advanced(by: .seconds(seconds))
             sleepTimerTargetDate = Date().addingTimeInterval(seconds)
             startTimedSleepTimerTickLoop()
@@ -3479,9 +3484,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         sleepTimerRemainingSeconds = newRemaining
         if sleepFadeTriggered {
             sleepFadeTriggered = false
-            engine.cancelSleepFadeOut()
+            cancelSleepFade()
         }
-        if isPlaying {
+        if isSomethingAudible {
             sleepTimerPausedRemainingSeconds = nil
             sleepTimerMonotonicDeadline = ContinuousClock.now.advanced(by: .seconds(newRemaining))
             sleepTimerTargetDate = Date().addingTimeInterval(newRemaining)
@@ -3508,10 +3513,26 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         sleepTimerRemainingSongs = clamped
         sleepTimerEndOfSong = (clamped == 1)
         sleepTimerMode = (clamped == 1) ? .endOfSong : .off
-        engine.cancelSleepFadeOut()
+        cancelSleepFade()
         refreshPreloadedNextTrack()
         syncSleepTimerLiveSnapshot()
         updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
+    }
+
+    /// The sleep timer counts while there is something to hear, a song or a radio station.
+    private var isSomethingAudible: Bool { isPlaying || liveRadio?.isOn == true }
+
+    private func beginSleepFade(seconds: Double) {
+        if isPlaying {
+            engine.beginSleepFadeOut(durationSeconds: seconds)
+        } else {
+            liveRadio?.player.fadeOut(over: seconds, stopping: false)
+        }
+    }
+
+    private func cancelSleepFade() {
+        engine.cancelSleepFadeOut()
+        liveRadio?.player.cancelFadeOut()
     }
 
     private func currentSleepTimerRemainingSeconds() -> Double? {
@@ -3527,6 +3548,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     }
 
     private func pauseSleepTimerCountdownIfNeeded() {
+        // The radio takes over from the song: the countdown goes on.
+        guard liveRadio?.isOn != true else { return }
         guard isSleepTimerTimedActive, sleepTimerMonotonicDeadline != nil else { return }
         let remaining = currentSleepTimerRemainingSeconds() ?? 0.0
         sleepTimerTickTask?.cancel()
@@ -3536,7 +3559,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         sleepTimerPausedRemainingSeconds = remaining
         if sleepFadeTriggered {
             sleepFadeTriggered = false
-            engine.cancelSleepFadeOut()
+            cancelSleepFade()
         }
         if !isAppInBackground {
             sleepTimerRemainingSeconds = remaining
@@ -3570,9 +3593,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
                 if remainingNow <= fadeWindow && !self.sleepFadeTriggered {
                     self.sleepFadeTriggered = true
-                    if self.isPlaying {
-                        self.engine.beginSleepFadeOut(durationSeconds: max(0.5, remainingNow))
-                    }
+                    self.beginSleepFade(seconds: max(0.5, remainingNow))
                 }
                 if remainingNow <= 0.05 {
                     self.completeSleepTimerStop()
@@ -3605,9 +3626,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 let activeFadeWindow = self.sleepTimerFadeOutSeconds
                 if remainingAfter <= activeFadeWindow && !self.sleepFadeTriggered {
                     self.sleepFadeTriggered = true
-                    if self.isPlaying {
-                        self.engine.beginSleepFadeOut(durationSeconds: max(0.5, remainingAfter))
-                    }
+                    self.beginSleepFade(seconds: max(0.5, remainingAfter))
                 }
 
                 if remainingAfter <= 0.05 {
@@ -3650,7 +3669,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         sleepTimerRemainingSongs = nil
         sleepTimerEndOfSong = false
         sleepTimerMode = .endOfAlbum
-        engine.cancelSleepFadeOut()
+        cancelSleepFade()
         refreshPreloadedNextTrack()
         syncSleepTimerLiveSnapshot()
         updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
@@ -3668,7 +3687,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         sleepTimerRemainingSongs = nil
         sleepTimerEndOfSong = false
         sleepTimerMode = .endOfQueue
-        engine.cancelSleepFadeOut()
+        cancelSleepFade()
         refreshPreloadedNextTrack()
         syncSleepTimerLiveSnapshot()
         updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
@@ -3686,7 +3705,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         sleepTimerRemainingSongs = nil
         sleepTimerMode = .off
         sleepFadeTriggered = false
-        engine.cancelSleepFadeOut()
+        cancelSleepFade()
         refreshPreloadedNextTrack()
         syncSleepTimerLiveSnapshot()
         updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
@@ -4403,6 +4422,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         sleepFadeTriggered = false
         engine.cancelSleepFadeOut()
         engine.pause()
+        liveRadio?.stop()
         if albumSessionController.isSessionActive {
             albumSessionController.handlePaused()
         }
@@ -4581,7 +4601,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         if date >= cachedDayKeyStart && date < cachedDayKeyEnd && !cachedDayKeyValue.isEmpty {
             return cachedDayKeyValue
         }
-        let calendar = Calendar.current
+        let calendar = Calendar.gregorianHere
         let start = calendar.startOfDay(for: date)
         let end = calendar.date(byAdding: .day, value: 1, to: start) ?? start.addingTimeInterval(86_400)
         let key = HearingDoseMath.dayKey(for: date, calendar: calendar)
@@ -5148,16 +5168,20 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     private func wireRemoteCommands() {
         nowPlayingController.onPlay = { [weak self] in
-            self?.resumePlayback()
+            guard let self, self.liveRadio?.answer(.play) != true else { return }
+            self.resumePlayback()
         }
         nowPlayingController.onPause = { [weak self] in
-            self?.pausePlayback()
+            guard let self, self.liveRadio?.answer(.pause) != true else { return }
+            self.pausePlayback()
         }
         nowPlayingController.onTogglePlayPause = { [weak self] in
-            self?.togglePlayPause()
+            guard let self, self.liveRadio?.answer(.toggle) != true else { return }
+            self.togglePlayPause()
         }
         nowPlayingController.onStop = { [weak self] in
-            self?.stopPlayback()
+            guard let self, self.liveRadio?.answer(.stop) != true else { return }
+            self.stopPlayback()
         }
         nowPlayingController.onNextTrack = { [weak self] in
             Task { @MainActor in await self?.nextTrack() }
@@ -5209,12 +5233,28 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         nowPlayingController.activate()
     }
 
+    /// Called by the radio when it starts, stops or announces another song.
+    func liveRadioDidChange() {
+        if liveRadio?.isOn == true {
+            resumeSleepTimerCountdownIfNeeded()
+        } else if !isPlaying {
+            pauseSleepTimerCountdownIfNeeded()
+        }
+        updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
+    }
+
     private func updateSystemNowPlaying(
         includeArtwork: Bool,
         artworkData: Data? = nil,
         reloadWidget: Bool
     ) {
-        if enableSystemIntegration {
+        if enableSystemIntegration, let radio = liveRadio?.player, let station = radio.systemStation {
+            let song = hideTrackTitleOnLockScreen ? nil : radio.announcedSong
+            nowPlayingController.showLiveStation(
+                hideTrackTitleOnLockScreen ? "SonoKeep" : station.name,
+                title: song?.title ?? "", artist: song?.artist ?? "", isPlaying: radio.isOn
+            )
+        } else if enableSystemIntegration {
             nowPlayingController.updateNowPlaying(
                 track: hideTrackTitleOnLockScreen && currentTrack != nil ? privateNowPlayingTrack : currentTrack,
                 status: playbackStatus,

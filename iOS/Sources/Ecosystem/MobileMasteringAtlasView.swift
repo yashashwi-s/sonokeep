@@ -167,7 +167,7 @@ public struct MobileMasteringAtlasView: View {
     // MARK: - DR-by-Year Scatter Plot
 
     private var scatterPlotCard: some View {
-        let span = summary.yearSpan ?? (1970...Calendar.current.component(.year, from: Date()))
+        let span = summary.yearSpan ?? (1970...Calendar.gregorianHere.component(.year, from: Date()))
         let minYear = span.lowerBound
         let maxYear = max(minYear + 1, span.upperBound)
         let points = plottedPoints

@@ -168,7 +168,8 @@ public final class StudioLinkSessionController: ObservableObject {
             guard connectionGeneration == gen else { return }
             let message = UserFacingErrorFormatter.format(
                 error,
-                fallback: String(localized: "Could not connect to \(peer.displayName).")
+                fallback: String(localized: "Could not connect to \(peer.displayName)."),
+                nearbyDevice: true
             )
             connectionState = .failed(message)
             lastError = message
@@ -217,7 +218,7 @@ public final class StudioLinkSessionController: ObservableObject {
             return ack
         } catch {
             guard connectionGeneration == gen else { return nil }
-            lastError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Control command failed."))
+            lastError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Control command failed."), nearbyDevice: true)
             return nil
         }
     }
@@ -293,7 +294,7 @@ public final class StudioLinkSessionController: ObservableObject {
             }
         } catch {
             guard connectionGeneration == gen else { return }
-            lastError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not complete handoff from Mac."))
+            lastError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not complete handoff from Mac."), nearbyDevice: true)
             handoffStatus = nil
         }
     }
@@ -343,7 +344,7 @@ public final class StudioLinkSessionController: ObservableObject {
             handoffStatus = String(localized: "Sent \(payload.queueTrackIDs.count) tracks to Mac.")
         } catch {
             guard connectionGeneration == gen else { return }
-            lastError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not send queue to Mac."))
+            lastError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not send queue to Mac."), nearbyDevice: true)
             handoffStatus = nil
         }
     }

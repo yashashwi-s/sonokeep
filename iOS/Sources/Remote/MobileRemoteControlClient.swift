@@ -402,12 +402,14 @@ public final class MobileRemoteControlClient: ObservableObject {
     }
 
     private func handleError(_ error: Error, polling: Bool = false) {
+        let plain = UserFacingErrorFormatter.format(
+            error, fallback: String(localized: "Could not reach your Mac. Try again."), nearbyDevice: true)
         if (error as? URLError)?.code == .userAuthenticationRequired {
             fail(String(localized: "Invalid pairing token. Check the token in Mac Settings."))
         } else if connectionState == .connecting {
-            fail(error.localizedDescription)
+            fail(plain)
         } else {
-            lastError = error.localizedDescription
+            lastError = plain
             if polling { connectionState = .reconnecting }
         }
     }

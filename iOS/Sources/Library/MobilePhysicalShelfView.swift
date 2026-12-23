@@ -415,7 +415,7 @@ public struct MobilePhysicalShelfView: View {
             try await store.database.deletePhysicalEdition(id: edition.id)
             await reloadShelf()
         } catch {
-            statusMessage = String(localized: "Couldn't remove physical copy: \(error.localizedDescription)")
+            statusMessage = String(localized: "Couldn't remove physical copy: \(error.plainText)")
         }
     }
 
@@ -439,7 +439,7 @@ public struct MobilePhysicalShelfView: View {
     private func handleImportedFile(_ result: Result<[URL], Error>) async {
         switch result {
         case .failure(let error):
-            statusMessage = error.localizedDescription
+            statusMessage = error.plainText
         case .success(let urls):
             guard let url = urls.first else { return }
             isImportingFile = true
@@ -1013,7 +1013,7 @@ public struct PhysicalEditionEditorSheet: View {
             await onSave(draft, savedLinks)
             dismiss()
         } catch {
-            matchBanner = String(localized: "Could not save physical copy: \(error.localizedDescription)")
+            matchBanner = String(localized: "Could not save physical copy: \(error.plainText)")
         }
     }
 

@@ -365,7 +365,8 @@ public struct MacSyncPairingSheet: View {
             MobileHaptics.error(reduceMotion: reduceMotion)
             let formatted = UserFacingErrorFormatter.format(
                 error,
-                fallback: String(localized: "Could not pair with this Mac. Check the 6-digit code and try again.")
+                fallback: String(localized: "Could not pair with this Mac. Check the 6-digit code and try again."),
+                nearbyDevice: true
             )
             errorMessage = formatted
             isPairing = false

@@ -98,10 +98,10 @@ public struct MobileTravelVaultView: View {
 
     private var filteredTracks: [Track] {
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return Array(store.tracks.prefix(250)) }
+        guard !q.isEmpty else { return store.tracks }
         return store.tracks.filter {
             $0.displayTitle.localizedCaseInsensitiveContains(q) || $0.artistDisplay.localizedCaseInsensitiveContains(q)
-        }.prefix(250).map { $0 }
+        }
     }
 
     public var body: some View {
@@ -154,12 +154,15 @@ public struct MobileTravelVaultView: View {
         let shownGB = displayedBudgetGB
         let shownBytes = Int64((shownGB * Self.bytesPerGB).rounded())
         return instrumentCard(
-            title: String(localized: "STORAGE BUDGET & TAIL TRANSCODE"),
+            title: String(localized: "STORAGE BUDGET"),
             trailing: String(localized: "\(String(format: "%.0f", shownGB)) GB TARGET"),
             infoTitle: String(localized: "Offline Storage Budget"),
-            infoMessage: String(localized: "Sets your decimal GB target (matching iOS Storage). Pinned albums and tracks stay lossless; remaining space packs unpinned tracks at the chosen tail bitrate.")
+            infoMessage: String(localized: "Works out what would fit if your pinned albums and tracks stay lossless and everything else is made smaller at the chosen bitrate.")
         ) {
             VStack(alignment: .leading, spacing: 14) {
+                Text("A calculation only: nothing is copied, converted or removed.")
+                    .font(.caption)
+                    .foregroundStyle(palette.secondaryInk.color)
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Text("Offline Budget")
@@ -183,7 +186,7 @@ public struct MobileTravelVaultView: View {
                     )
                     .tint(palette.primaryInk.color)
                     .accessibilityLabel("Target storage budget in gigabytes")
-                    .accessibilityValue(String(format: "%.0f gigabytes", shownGB))
+                    .accessibilityValue("\(String(format: "%.0f", shownGB)) gigabytes")
 
                     HStack(spacing: 6) {
                         ForEach(Self.budgetPresetsGB, id: \.self) { gb in
@@ -207,10 +210,10 @@ public struct MobileTravelVaultView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Unpinned Tail Transcode Bitrate")
+                    Text("Bitrate for the Rest")
                         .font(.caption)
                         .foregroundStyle(palette.secondaryInk.color)
-                    Picker("Tail Bitrate", selection: $policy.tailTranscodeBitrateKbps) {
+                    Picker("Bitrate for the Rest", selection: $policy.tailTranscodeBitrateKbps) {
                         ForEach(Self.bitratePresets, id: \.self) { kbps in
                             Text("\(kbps) kbps").tag(kbps)
                         }
@@ -233,10 +236,10 @@ public struct MobileTravelVaultView: View {
         let shortfallFrac = Double(currentPlan.shortfallBytes) / denominator
 
         return instrumentCard(
-            title: String(localized: "TIERED ALLOCATION PLAN"),
+            title: String(localized: "WHAT FITS"),
             trailing: currentPlan.fitsBudget ? String(localized: "FITS BUDGET") : String(localized: "OVER BY \(formatBytes(currentPlan.shortfallBytes))"),
-            infoTitle: String(localized: "Tiered Allocation Plan"),
-            infoMessage: String(localized: "Prussian shows lossless pins within budget, Celadon shows transcoded tail tracks, and Oxblood highlights any pinned over-budget shortfall.")
+            infoTitle: String(localized: "What Fits"),
+            infoMessage: String(localized: "Blue is your pinned lossless music, green is the rest at the chosen bitrate, and red is what goes over the budget.")
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 GeometryReader { geo in
@@ -276,7 +279,7 @@ public struct MobileTravelVaultView: View {
                         )
                         legendMetricCompact(
                             swatch: palette.celadonHigh.color,
-                            title: "Tail \(policy.tailTranscodeBitrateKbps)k",
+                            title: "The Rest at \(policy.tailTranscodeBitrateKbps) kbps",
                             tracks: currentPlan.tailTranscodeTrackIDs.count,
                             bytes: formatBytes(currentPlan.estimatedTailBytes)
                         )
@@ -299,7 +302,7 @@ public struct MobileTravelVaultView: View {
                         )
                         legendMetric(
                             swatch: palette.celadonHigh.color,
-                            title: "Tail \(policy.tailTranscodeBitrateKbps)k",
+                            title: "The Rest at \(policy.tailTranscodeBitrateKbps) kbps",
                             tracks: currentPlan.tailTranscodeTrackIDs.count,
                             bytes: formatBytes(currentPlan.estimatedTailBytes)
                         )
@@ -334,7 +337,7 @@ public struct MobileTravelVaultView: View {
             title: String(localized: "PIN LOSSLESS FAVORITES"),
             trailing: "\(countText(policy.pinnedAlbumKeys.count, "ALBUM", plural: "ALBUMS")) · \(countText(policy.pinnedTrackIDs.count, "TRACK", plural: "TRACKS"))",
             infoTitle: String(localized: "Pinned Lossless Favorites"),
-            infoMessage: String(localized: "Pinned albums and tracks are always reserved first at original bit-exact lossless quality before unpinned tracks are transcoded to fit the remaining budget.")
+            infoMessage: String(localized: "Pinned albums and tracks count first, at their original quality. The rest fills the space that is left.")
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 Picker("Selection", selection: $activeTab) {
@@ -344,18 +347,19 @@ public struct MobileTravelVaultView: View {
                 }
                 .pickerStyle(.segmented)
 
-                TextField("Filter \(activeTab == .albums ? "albums" : "tracks")…", text: $searchText)
+                TextField(activeTab == .albums ? "Filter albums…" : "Filter tracks…", text: $searchText)
                     .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()
 
                 if activeTab == .albums {
-                    if filteredAlbums.isEmpty {
-                        Text("No albums in your library yet.")
+                    let albums = filteredAlbums
+                    if albums.isEmpty {
+                        Text(searchText.isEmpty ? "No albums in your library yet." : "No matching albums.")
                             .font(.caption)
                             .foregroundStyle(palette.secondaryInk.color)
                     } else {
                         LazyVStack(spacing: 6) {
-                            ForEach(filteredAlbums.prefix(120)) { album in
+                            ForEach(albums) { album in
                                 let key = albumKey(for: album)
                                 let isPinned = policy.pinnedAlbumKeys.contains(key)
                                 let albumBytes = album.tracks.reduce(Int64(0)) { $0 + max(0, $1.fileSize) }
@@ -397,13 +401,14 @@ public struct MobileTravelVaultView: View {
                         }
                     }
                 } else {
-                    if filteredTracks.isEmpty {
+                    let tracks = filteredTracks
+                    if tracks.isEmpty {
                         Text("No matching tracks.")
                             .font(.caption)
                             .foregroundStyle(palette.secondaryInk.color)
                     } else {
                         LazyVStack(spacing: 6) {
-                            ForEach(filteredTracks, id: \.id) { track in
+                            ForEach(tracks) { track in
                                 let isPinned = policy.pinnedTrackIDs.contains(track.id)
                                 Button {
                                     if isPinned {
@@ -458,7 +463,7 @@ public struct MobileTravelVaultView: View {
                     .foregroundStyle(palette.secondaryInk.color)
                     .lineLimit(1)
             }
-            Text("\(tracks) tracks")
+            Text(countText(tracks, "track"))
                 .font(.system(.caption, design: .monospaced, weight: .bold))
                 .monospacedDigit()
             Text(bytes)
@@ -479,7 +484,7 @@ public struct MobileTravelVaultView: View {
                 .font(.system(.caption, design: .monospaced, weight: .semibold))
                 .foregroundStyle(palette.primaryInk.color)
             Spacer(minLength: 4)
-            Text("\(tracks) tracks")
+            Text(countText(tracks, "track"))
                 .font(.system(.caption2, design: .monospaced, weight: .semibold))
                 .monospacedDigit()
                 .foregroundStyle(palette.secondaryInk.color)

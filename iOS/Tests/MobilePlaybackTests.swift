@@ -2,6 +2,7 @@ import XCTest
 import SwiftUI
 import AVFoundation
 import SonoKeepCore
+import SonoKeepIntegrations
 import SonoKeepMetadata
 @testable import SonoKeepAudio
 @testable import SonoKeep
@@ -938,6 +939,35 @@ final class MobilePlaybackTests: XCTestCase {
         controller.cancelSleepTimer()
         XCTAssertFalse(controller.sleepTimerEndOfSong)
         XCTAssertNil(controller.sleepTimerRemainingSeconds)
+    }
+
+    @MainActor
+    func testSleepTimerAndSystemButtonsWorkForTheRadio() async throws {
+        let defaults = makeIsolatedUserDefaults()
+        let controller = MobilePlaybackController(
+            database: try LibraryDatabase(inMemory: true),
+            engine: MobileAudioEngine(enableAudioSession: false),
+            userDefaults: defaults,
+            enableSystemIntegration: false
+        )
+        let radio = MobileRadioStore(userDefaults: defaults)
+        radio.attach(playback: controller)
+        XCTAssertFalse(radio.answer(.toggle), "Without a station the press is meant for a song")
+
+        radio.player.play(station: InternetRadioStation(name: "Night Radio", streamURL: "https://radio.invalid/live.mp3"))
+        controller.setSleepTimer(minutes: 15)
+        XCTAssertNotNil(controller.sleepTimerEndDate, "The countdown runs while a station is on")
+
+        XCTAssertTrue(radio.answer(.pause))
+        controller.liveRadioDidChange()
+        XCTAssertNil(controller.sleepTimerEndDate, "and waits while it is paused")
+        XCTAssertTrue(controller.isSleepTimerTimedActive)
+
+        XCTAssertTrue(radio.answer(.toggle))
+        controller.liveRadioDidChange()
+        XCTAssertNotNil(controller.sleepTimerEndDate)
+        radio.stop()
+        controller.cancelSleepTimer()
     }
 
     // MARK: - 11. Container UUID Relocation Healing & Plain-Language Missing File Error

@@ -72,7 +72,7 @@ final class MobileListeningFlightCoordinator: ObservableObject {
         } catch {
             guard keepRequest == keepGeneration else { return }
             phase = .ready
-            if !(error is CancellationError) { self.error = error.localizedDescription }
+            if !(error is CancellationError) { self.error = error.plainText }
         }
     }
 
@@ -198,7 +198,7 @@ final class MobileListeningFlightCoordinator: ObservableObject {
         } catch {
             guard request == auditionGeneration else { return }
             stop()
-            self.error = error.localizedDescription
+            self.error = error.plainText
         }
     }
 }

@@ -28,7 +28,7 @@ public enum MobileWaveNInstrument: String, CaseIterable, Identifiable, Hashable,
         case .earMatch: return String(localized: "≤ −24 dBFS ear-canal resonance sweep & EqualizerAPO export")
         case .pressingForensics: return String(localized: "Bit-exact PCM comparator & Vault Integrity Ledger")
         case .annotatedFolio: return String(localized: "Time-coded listening marginalia & booklet page anchors")
-        case .travelVault: return String(localized: "Tiered lossless + transcoded offline storage planner")
+        case .travelVault: return String(localized: "Works out what fits on a device before a trip")
         }
     }
 

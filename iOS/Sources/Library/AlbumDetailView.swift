@@ -192,7 +192,7 @@ public struct AlbumDetailView: View {
                             await reloadPhysicalEditions(for: currentAlbum)
                         }
                     } catch {
-                        physicalActionError = error.localizedDescription
+                        physicalActionError = error.plainText
                     }
                 }
             }

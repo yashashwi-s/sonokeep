@@ -239,7 +239,7 @@ public struct MobilePlaybackSettingsView: View {
                 onOpenPerRouteEQ()
             } label: {
                 LabeledContent {
-                    Text("\(activeRouteName) · \(isActiveDSP ? "On" : "Off")")
+                    Text("\(activeRouteName) · \(isActiveDSP ? String(localized: "On") : String(localized: "Off"))")
                         .font(.subheadline)
                         .foregroundStyle(palette.secondaryInk)
                 } label: {
@@ -250,7 +250,7 @@ public struct MobilePlaybackSettingsView: View {
             }
             .mobilePointerHover(.highlight)
             .accessibilityLabel("Per-Output Equalizer")
-            .accessibilityValue("\(activeRouteName), \(isActiveDSP ? "enabled" : "off")")
+            .accessibilityValue("\(activeRouteName), \(isActiveDSP ? String(localized: "On") : String(localized: "Off"))")
 
             if activeRoutesCount > 0 {
                 LabeledContent {
@@ -313,7 +313,7 @@ public struct MobilePlaybackSettingsView: View {
                         }
                     )
                     .accessibilityLabel("Crossfade duration")
-                    .accessibilityValue(String(format: "%.1f seconds", draftCrossfadeDuration))
+                    .accessibilityValue("\(String(format: "%.1f", draftCrossfadeDuration)) seconds")
                 }
                 .padding(.vertical, MobileDesignTokens.space4)
             }
@@ -655,7 +655,7 @@ private struct PlaybackSilenceAndFadeSection: View {
                         }
                     )
                     .accessibilityLabel("Minimum silence gap")
-                    .accessibilityValue(String(format: "%.1f seconds", draftMinSilenceGapSeconds))
+                    .accessibilityValue("\(String(format: "%.1f", draftMinSilenceGapSeconds)) seconds")
                 }
             }
 

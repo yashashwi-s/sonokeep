@@ -39,7 +39,6 @@ struct MobileSoundMap: View {
     @State private var hoveredTrackID: UUID?
     @State private var expanded = false
     @State private var choosing = false
-    @State private var search = ""
     @State private var saving = false
     @State private var name = ""
     @State private var loading = true
@@ -159,23 +158,20 @@ struct MobileSoundMap: View {
     }
 
     private var chooser: some View {
-        NavigationStack {
-            List(store.tracks.filter { row in
-                !ids.contains(row.id) && !row.isSkippedInAutomation && !row.isOffline && !row.isCorrupt &&
-                (search.isEmpty || row.title.localizedStandardContains(search) || row.artistDisplay.localizedStandardContains(search))
-            }) { row in
-                Button {
-                    edit { $0.append(row.id) }
-                    focus = row.id
-                    workspace.select(row.id)
-                    choosing = false
-                } label: {
-                    VStack(alignment: .leading) { Text(row.title); Text(row.artistDisplay).font(.caption) }
-                        .frame(minHeight: 44)
-                }
-            }.searchable(text: $search).navigationTitle(wm("map.add"))
-                .toolbar { Button(wm("done")) { choosing = false } }
-        }
+        let used = Set(ids)
+        return MobileSongPickerSheet(
+            title: LocalizedStringKey(wm("map.add")),
+            tracks: store.tracks.filter {
+                !used.contains($0.id) && !$0.isSkippedInAutomation && !$0.isOffline && !$0.isCorrupt
+            },
+            onSelect: { row in
+                edit { $0.append(row.id) }
+                focus = row.id
+                workspace.select(row.id)
+                choosing = false
+            },
+            onCancel: { choosing = false }
+        )
     }
 
     private func field(_ map: SoundMap) -> some View {
@@ -193,11 +189,11 @@ struct MobileSoundMap: View {
                         MobileArtworkImage(artworkHash: track.artworkHash, trackFilePath: nil, size: 60,
                                            cornerRadius: 0, cache: store.artworkCache, showsBorder: false)
                         VStack(alignment: .leading) {
-                            Text(track.title).bold().lineLimit(1)
+                            Text(track.displayTitle).bold().lineLimit(1)
                             if let bpm = row.harmonicProfile.bpm { Text(String(format: "%.1f BPM", bpm)) }
                             if let hz = row.centroidHz { Text(String(format: "%.0f Hz", hz)) }
                             if hoveredTrackID != nil {
-                                Text(LocalizedStringKey(toolMode.rawValue.capitalized))
+                                Text(wm("map." + toolMode.rawValue))
                                     .foregroundStyle(ink.prussian.color)
                             }
                         }.font(.caption.monospacedDigit())
@@ -304,7 +300,7 @@ struct MobileSoundMap: View {
                 if let map {
                     Text(wm("map.coverage") + "  \(map.coverage.measuredCount) / \(map.coverage.provisionalCount) / \(missing)")
                         .font(.caption.monospacedDigit())
-                    Stepper("\(length)", value: $length, in: max(2, (pins.keys.max() ?? 0)+1)...50)
+                    Stepper(countText(length, "song"), value: $length, in: max(2, (pins.keys.max() ?? 0)+1)...50)
                         .onChange(of: length) { _, _ in resolve(final: true) }
                     if solution?.isApproximate == true { Text(wm("map.approx")).font(.caption) }
                 }
@@ -349,7 +345,7 @@ struct MobileSoundMap: View {
                 length = max(length, i+1)
             } label: {
                 VStack(alignment: .leading) {
-                    Text("\(i+1)   " + row.title).bold(pins[i] != nil)
+                    Text("\(i+1)   " + row.displayTitle).bold(pins[i] != nil)
                     if let transition = solution?.transitions.first(where: { $0.toTrackID == row.id }) {
                         Text(transition.harmonicTransition.reason).font(.caption)
                     }
@@ -391,7 +387,7 @@ struct MobileSoundMap: View {
                             return
                         } catch {
                             if auditionGeneration == generation {
-                                workspace.error = error.localizedDescription
+                                workspace.error = error.plainText
                             }
                         }
                     }
@@ -445,7 +441,7 @@ struct MobileSoundMap: View {
                 guard revision == generation, !Task.isCancelled else { return }
                 solution = result
                 slots = result.stops.map(\.trackID)
-            } catch { if final && revision == generation && !Task.isCancelled { workspace.error = error.localizedDescription } }
+            } catch { if final && revision == generation && !Task.isCancelled { workspace.error = error.plainText } }
         }
     }
 
@@ -488,7 +484,7 @@ struct MobileSoundMap: View {
             if loadGeneration == generation { missing = store.tracks.count }
         } catch {
             if !Task.isCancelled, loadGeneration == generation {
-                workspace.error = error.localizedDescription
+                workspace.error = error.plainText
             }
         }
     }
@@ -527,7 +523,7 @@ struct MobileSoundMap: View {
                     await Task.yield()
                 }
             } catch is CancellationError { return }
-            catch { workspace.error = error.localizedDescription }
+            catch { workspace.error = error.plainText }
             triggerLoad()
         }
     }

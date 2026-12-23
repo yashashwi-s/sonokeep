@@ -254,7 +254,7 @@ private struct EditionAlbumPicker: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        List {
+        MobileList {
             Button("Clear Selection") { selection = [] }.disabled(selection.isEmpty)
             ForEach(query.isEmpty ? albums : matches) { album in
                 let chosen = selection.contains(album.id)
@@ -279,6 +279,7 @@ private struct EditionAlbumPicker: View {
                 .disabled(!chosen && selection.count >= limit)
             }
         }
+        .mobileGroupedListSurface()
         .navigationTitle("\(selection.count) of \(limit) Albums")
         .toolbar { Button("Done") { dismiss() } }
         .searchable(text: $query, prompt: "Album or artist")

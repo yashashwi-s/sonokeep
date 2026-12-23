@@ -69,11 +69,9 @@ public struct MobileEarMatchView: View {
 
     private var exportedAPOText: String {
         let bands = pins.map { $0.asEQBand() }
-        let maxBoost = bands.map(\.gainDb).max() ?? 0.0
-        let preamp = maxBoost > 0 ? -maxBoost : 0.0
         return EqualizerAPOCodec.export(
             name: "SonoKeep Ear-Match (\(playback.telemetry.outputRouteName))",
-            preampDb: preamp,
+            preampDb: EqualizerDSP.safePreampDb(forBands: bands),
             bands: bands
         )
     }
@@ -400,7 +398,7 @@ public struct MobileEarMatchView: View {
                                     )
                                     .tint(palette.primaryInk.color)
                                     .accessibilityLabel("Gain for \(formatFrequency(pin.frequencyHz)) pin")
-                                    .accessibilityValue(String(format: "%+.1f decibels", pin.gainDb))
+                                    .accessibilityValue("\(String(format: "%+.1f", pin.gainDb)) decibels")
                                 }
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(String(format: "Q %.1f", pin.q))
@@ -536,7 +534,7 @@ public struct MobileEarMatchView: View {
             } catch {
                 if ownedPreviewToken == token {
                     ownedPreviewToken = nil
-                    statusMessage = String(localized: "Probe failed: \(error.localizedDescription)")
+                    statusMessage = String(localized: "This song could not be measured: \(error.plainText)")
                 }
             }
         }
@@ -587,14 +585,9 @@ public struct MobileEarMatchView: View {
         let newIDs = Set(newBands.map(\.id))
         updated.parametricBands.removeAll { newIDs.contains($0.id) }
         updated.parametricBands.append(contentsOf: newBands)
-        let maxBoost = updated.parametricBands
-            .filter(\.isEnabled)
-            .map(\.gainDb)
-            .filter { $0 > 0 }
-            .max() ?? 0.0
-        if maxBoost > 0 {
-            updated.preampDb = min(updated.preampDb, -maxBoost)
-        }
+        // Neighbouring boosts add up, so the whole curve decides how much room is needed.
+        let safe = EqualizerDSP.peakBoostAndRecommendedPreamp(for: updated).recommendedPreampDb
+        updated.preampDb = min(updated.preampDb, safe)
         playback.updateEQSettings(
             updated,
             for: playback.telemetry.outputRouteKind,

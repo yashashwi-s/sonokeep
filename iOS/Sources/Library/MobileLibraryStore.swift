@@ -854,7 +854,7 @@ public final class MobileLibraryStore: ObservableObject {
             try Task.checkCancellation()
 
             let now = Date()
-            let calendar = Calendar.current
+            let calendar = Calendar.gregorianHere
             var lastYearHistoryIDs: [UUID] = []
             if let oneYearAgo = calendar.date(byAdding: .year, value: -1, to: now),
                let windowStart = calendar.date(byAdding: .day, value: -14, to: oneYearAgo),

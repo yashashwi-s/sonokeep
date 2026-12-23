@@ -148,12 +148,15 @@ final class MobileAppContainer: ObservableObject {
         }
         MobileArtworkCache.shared.securityScopedAccessResolver = scopedAccessResolver
         MobileLoudnessBackgroundScanner.sharedAccessResolver = scopedAccessResolver
+        if !isRunningUnitTests {
+            Task.detached(priority: .userInitiated) { foldersStore.keepFoldersOpen() }
+        }
 
         self.sharedDefaults = defaults
         self.linkedFoldersStore = foldersStore
         self.database = db
         self.databaseOpenError = openFailureMessage
-        self.openSubsonicStore = MobileOpenSubsonicStore(userDefaults: defaults)
+        self.openSubsonicStore = MobileOpenSubsonicStore(userDefaults: defaults, loadsSavedCatalog: false)
         self.radioStore = MobileRadioStore(userDefaults: defaults)
         self.supporterManager = SupporterStoreManager(userDefaults: defaults)
 
@@ -164,6 +167,7 @@ final class MobileAppContainer: ObservableObject {
         )
         playback.engine.securityScopedAccessResolver = scopedAccessResolver
         self.playbackController = playback
+        radioStore.attach(playback: playback)
 
         if let db {
             let library = MobileLibraryStore(

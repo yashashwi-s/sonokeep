@@ -446,6 +446,8 @@ public final class MobileIntentRouter: ObservableObject {
                 }
             } else if controller.isPlaying {
                 controller.togglePlayPause()
+            } else {
+                (controller as? MobilePlaybackController)?.liveRadio?.answer(.pause)
             }
             postPlaybackStateNotification(action: shouldPlay ? "play" : "pause")
             return

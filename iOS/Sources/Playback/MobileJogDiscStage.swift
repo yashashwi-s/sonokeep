@@ -2,7 +2,7 @@ import SwiftUI
 import SonoKeepAudio
 import SonoKeepCore
 
-/// TP-7-inspired machined aluminum platter stage driven deterministically by `JogDiscGeometry`.
+/// Machined aluminum platter stage driven deterministically by `JogDiscGeometry`.
 /// Supports smooth 60 fps rotation (paused under `accessibilityReduceMotion`), live `LUFS-S`
 /// readout, and interactive circular angular drag scrubbing.
 struct MobileJogDiscStage: View {

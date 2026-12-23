@@ -45,7 +45,7 @@ public struct MobileInsightsAndYearInReviewView: View {
     }
     @State private var mode = Mode.insights
     @State private var period = InsightsTimePeriod.allTime
-    @State private var year = Calendar.current.component(.year, from: Date())
+    @State private var year = Calendar.gregorianHere.component(.year, from: Date())
     @State private var history: MobileListeningHistory?
     @State private var insights: CollectionInsightsReport?
     @State private var review: YearInReviewReport?
@@ -158,7 +158,7 @@ public struct MobileInsightsAndYearInReviewView: View {
             heardInFullTotalCount = totalFull
             heardInFullYearCount = yearFull
         } catch {
-            if !Task.isCancelled { loadError = String(localized: "Couldn’t read local history. \(error.localizedDescription)") }
+            if !Task.isCancelled { loadError = String(localized: "Couldn’t read local history. \(error.plainText)") }
         }
     }
 
@@ -180,7 +180,7 @@ public struct MobileInsightsAndYearInReviewView: View {
                 heardInFullYearCount = yearFull
             }
         } catch {
-            if !Task.isCancelled { loadError = error.localizedDescription }
+            if !Task.isCancelled { loadError = error.plainText }
         }
     }
 
@@ -247,7 +247,7 @@ public struct MobileInsightsAndYearInReviewView: View {
             } else {
                 Section("Listening by month") {
                     activity(review.monthlyPlayCounts)
-                    LabeledContent("Peak Listening Time", value: review.peakSummary.replacingOccurrences(of: "Peak: ", with: ""))
+                    LabeledContent("Peak Listening Time", value: review.peakTime ?? "—")
                     LabeledContent("Longest Streak", value: countText(review.longestStreakDays, "day"))
                 }
                 purity(review.purity, dr: review.averageDR14)
@@ -300,7 +300,7 @@ public struct MobileInsightsAndYearInReviewView: View {
 
     private func activity(_ counts: [Int]) -> some View {
         let maximum = max(1, counts.max() ?? 1)
-        let calendar = Calendar.current
+        let calendar = Calendar.gregorianHere
         return VStack(alignment: .leading, spacing: 10) {
             Text("Completed plays · peak \(maximum.formatted())").font(.subheadline)
             HStack(alignment: .bottom, spacing: 4) {

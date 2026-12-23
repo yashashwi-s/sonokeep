@@ -47,6 +47,34 @@ public struct SleepTimerSheet: View {
         .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 
+    private var songBoundaries: some View {
+        Section("Stop Playback") {
+            boundary(.endOfSong) { controller.setSleepTimerEndOfSong() }
+            boundary(.endOfAlbum) { controller.setSleepTimerEndOfAlbum() }
+            boundary(.endOfQueue) { controller.setSleepTimerEndOfQueue() }
+
+            Stepper(value: $stopAfterSongCount, in: 1...10, step: 1) {
+                HStack {
+                    Text("Stop After Songs")
+                    Spacer()
+                    Text(countText(stopAfterSongCount, "song"))
+                        .font(.body.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Button {
+                controller.setSleepTimer(songs: stopAfterSongCount)
+                MobileHaptics.sleepTimerSet(reduceMotion: reduceMotion)
+                dismiss()
+            } label: {
+                Text("Stop After \(countText(stopAfterSongCount, "Song"))")
+                    .frame(maxWidth: .infinity, alignment: .center)
+            }
+            .mobilePointerHover(.highlight)
+        }
+    }
+
     public var body: some View {
         NavigationStack {
             MobileList {
@@ -93,31 +121,8 @@ public struct SleepTimerSheet: View {
                     }
                 }
 
-                Section("Stop Playback") {
-                    boundary(.endOfSong) { controller.setSleepTimerEndOfSong() }
-                    boundary(.endOfAlbum) { controller.setSleepTimerEndOfAlbum() }
-                    boundary(.endOfQueue) { controller.setSleepTimerEndOfQueue() }
-
-                    Stepper(value: $stopAfterSongCount, in: 1...10, step: 1) {
-                        HStack {
-                            Text("Stop After Songs")
-                            Spacer()
-                            Text(countText(stopAfterSongCount, "song"))
-                                .font(.body.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-
-                    Button {
-                        controller.setSleepTimer(songs: stopAfterSongCount)
-                        MobileHaptics.sleepTimerSet(reduceMotion: reduceMotion)
-                        dismiss()
-                    } label: {
-                        Text("Stop After \(countText(stopAfterSongCount, "Song"))")
-                            .frame(maxWidth: .infinity, alignment: .center)
-                    }
-                    .mobilePointerHover(.highlight)
-                }
+                // A radio station has no songs to count.
+                if controller.liveRadio?.isOn != true { songBoundaries }
 
                 Section("Duration") {
                     ForEach(presets, id: \.self) { minutes in

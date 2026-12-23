@@ -276,7 +276,10 @@ public struct AppleMusicAppImporter: Sendable {
 
                 let year: Int?
                 if isEligible, let releaseDate = item.releaseDate {
-                    year = Calendar.current.component(.year, from: releaseDate)
+                    // Release dates are kept in universal time. In New York, 1 January would already be the year before.
+                    var calendar = Calendar(identifier: .gregorian)
+                    calendar.timeZone = .gmt
+                    year = calendar.component(.year, from: releaseDate)
                 } else {
                     year = nil
                 }

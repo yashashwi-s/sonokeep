@@ -206,7 +206,7 @@ struct MobilePracticePanel: View {
                                 .frame(maxWidth: .infinity, minHeight: 44)
                                 .background(.quaternary, in: Capsule())
                         }
-                        .accessibilityLabel("\(seconds < 0 ? "Back" : "Forward") \(abs(seconds)) seconds")
+                        .accessibilityLabel(seconds < 0 ? Text("Back \(-seconds) seconds") : Text("Forward \(seconds) seconds"))
                     }
                 }
                 .buttonStyle(.plain)
@@ -337,7 +337,7 @@ struct MobilePracticePanel: View {
                 )
                     .frame(minHeight: 44)
                     .accessibilityLabel("Playback speed")
-                    .accessibilityValue(String(format: "%.2f times", displayedRate))
+                    .accessibilityValue("\(String(format: "%.2f", displayedRate)) times")
             }
             Toggle("Preserve Pitch", isOn: $controller.preservePitch)
                 .frame(minHeight: 44)
@@ -355,13 +355,13 @@ struct MobilePracticePanel: View {
                     controller.setABLoopStart()
                     MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                     if let updated = controller.abLoopStartSeconds {
-                        UIAccessibility.post(notification: .announcement, argument: "Loop A \(TrackPracticeLoop.formatPreciseTime(updated))")
+                        UIAccessibility.post(notification: .announcement, argument: String(localized: "Loop \("A") \(TrackPracticeLoop.formatPreciseTime(updated))"))
                     }
                 },
                 onNudge: { delta in
                     if let updated = controller.nudgeLoopA(by: delta) {
                         MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-                        UIAccessibility.post(notification: .announcement, argument: "Loop A \(TrackPracticeLoop.formatPreciseTime(updated))")
+                        UIAccessibility.post(notification: .announcement, argument: String(localized: "Loop \("A") \(TrackPracticeLoop.formatPreciseTime(updated))"))
                     }
                 }
             )
@@ -375,20 +375,20 @@ struct MobilePracticePanel: View {
                     controller.setABLoopEnd()
                     MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                     if let updated = controller.abLoopEndSeconds {
-                        UIAccessibility.post(notification: .announcement, argument: "Loop B \(TrackPracticeLoop.formatPreciseTime(updated))")
+                        UIAccessibility.post(notification: .announcement, argument: String(localized: "Loop \("B") \(TrackPracticeLoop.formatPreciseTime(updated))"))
                     }
                 },
                 onNudge: { delta in
                     if let updated = controller.nudgeLoopB(by: delta) {
                         MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-                        UIAccessibility.post(notification: .announcement, argument: "Loop B \(TrackPracticeLoop.formatPreciseTime(updated))")
+                        UIAccessibility.post(notification: .announcement, argument: String(localized: "Loop \("B") \(TrackPracticeLoop.formatPreciseTime(updated))"))
                     }
                 }
             )
 
             HStack(spacing: 12) {
                 if let a = controller.abLoopStartSeconds, let b = controller.abLoopEndSeconds, b > a {
-                    Text(String(format: "%.2f seconds", b - a))
+                    Text("\(String(format: "%.2f", b - a)) seconds")
                         .font(.subheadline.monospacedDigit())
                         .foregroundStyle(palette.secondaryInk)
                 } else {

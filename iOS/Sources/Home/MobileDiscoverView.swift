@@ -117,7 +117,7 @@ public struct MobileDiscoverView: View {
                         let saved = try await store.createManualPlaylist(name: name, trackIDs: trackIDs)
                         status = String(localized: "Saved “\(saved.name)”")
                     } catch {
-                        status = String(localized: "Couldn’t save the playlist. \(error.localizedDescription)")
+                        status = String(localized: "Couldn’t save the playlist. \(error.plainText)")
                     }
                 }
             }

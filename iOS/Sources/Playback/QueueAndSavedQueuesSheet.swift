@@ -78,10 +78,10 @@ public struct QueueAndSavedQueuesSheet: View {
                     undoToastTask = nil
                 }
                 .onChange(of: controller.currentQueueIndex) { _, _ in
-                    recomputeQueueDisplayCache()
+                    recomputeUpcoming()
                 }
                 .onChange(of: queueSearch) { _, _ in
-                    recomputeQueueDisplayCache()
+                    recomputeUpcoming()
                 }
                 .onChange(of: controller.queueUndoRevision) { _, _ in
                     guard controller.canUndoQueueMutation, controller.queueUndoOffersToast,
@@ -796,11 +796,26 @@ public struct QueueAndSavedQueuesSheet: View {
     // MARK: - Wave L2 Harmonic Flow Arrangement & Transition Marks
 
     private func recomputeQueueDisplayCache() {
+        recomputeUpcoming()
+        var transitions: [Int: HarmonicTransition] = [:]
+        let count = controller.queue.count
+        if count > 1 {
+            transitions.reserveCapacity(count - 1)
+            for idx in 1..<count {
+                if let transition = incomingTransition(forQueueIndex: idx) {
+                    transitions[idx] = transition
+                }
+            }
+        }
+        cachedIncomingTransitions = transitions
+    }
+
+    /// The songs still to come, narrowed by the search. Cheap enough for every typed letter.
+    private func recomputeUpcoming() {
         let tracks = controller.queue
+        hasComputedQueueCache = true
         guard !tracks.isEmpty else {
             cachedUpcomingIndices = []
-            cachedIncomingTransitions = [:]
-            hasComputedQueueCache = true
             return
         }
         let currentIdx = max(0, min(tracks.count - 1, controller.currentQueueIndex))
@@ -815,17 +830,6 @@ public struct QueueAndSavedQueuesSheet: View {
                     || track.album.localizedCaseInsensitiveContains(query)
             }
         }
-        var transitions: [Int: HarmonicTransition] = [:]
-        if tracks.count > 1 {
-            transitions.reserveCapacity(tracks.count - 1)
-            for idx in 1..<tracks.count {
-                if let transition = incomingTransition(forQueueIndex: idx) {
-                    transitions[idx] = transition
-                }
-            }
-        }
-        cachedIncomingTransitions = transitions
-        hasComputedQueueCache = true
     }
 
     private func refreshHarmonicAnalyses() async {
@@ -928,16 +932,19 @@ private struct SavedQueuePreview: View {
                     if tracks.isEmpty {
                         ContentUnavailableView("No Available Songs", systemImage: "music.note")
                     } else {
-                        List(Array(tracks.enumerated()), id: \.offset) { index, track in
-                            HStack {
-                                Text("\(index + 1)").monospacedDigit().foregroundStyle(.secondary)
-                                VStack(alignment: .leading) {
-                                    Text(track.displayTitle)
-                                    Text(track.artistDisplay).font(.caption).foregroundStyle(.secondary)
+                        MobileList {
+                            ForEach(Array(tracks.enumerated()), id: \.offset) { index, track in
+                                HStack {
+                                    Text("\(index + 1)").monospacedDigit().foregroundStyle(.secondary)
+                                    VStack(alignment: .leading) {
+                                        Text(track.displayTitle)
+                                        Text(track.artistDisplay).font(.caption).foregroundStyle(.secondary)
+                                    }
                                 }
+                                .accessibilityElement(children: .combine)
                             }
-                            .accessibilityElement(children: .combine)
                         }
+                        .mobileGroupedListSurface()
                     }
                 } else {
                     ProgressView("Loading songs")

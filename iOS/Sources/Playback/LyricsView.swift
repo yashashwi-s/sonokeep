@@ -330,11 +330,14 @@ public struct LyricsView: View {
 
     @MainActor
     private func renderLyricCard(lines excerpt: [String]) -> UIImage? {
+        // Long lines wrap several times; a smaller size keeps all of them on the square card.
+        let length = excerpt.reduce(0) { $0 + $1.count }
+        let size: CGFloat = length > 240 ? 20 : (length > 130 ? 24 : 30)
         let card = VStack(alignment: .leading, spacing: 18) {
             Spacer(minLength: 0)
             ForEach(Array(excerpt.enumerated()), id: \.offset) { _, line in
                 Text(line)
-                    .font(.system(size: 30, weight: .bold, design: .rounded))
+                    .font(.system(size: size, weight: .bold, design: .rounded))
                     .foregroundStyle(Color.white)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -578,7 +581,7 @@ struct MobileTapToSyncLyricsSheet: View {
                 if sameTrack { controller.resetLyricsOffset() }
                 dismiss()
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = error.plainText
             }
         }
     }

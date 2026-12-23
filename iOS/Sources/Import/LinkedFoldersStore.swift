@@ -116,6 +116,8 @@ public final class LinkedFoldersStore: @unchecked Sendable {
     private let lock = NSLock()
     private var records: [LinkedFolderRecord] = []
     private var lastLoadedModDate: Date?
+    private var keepsFoldersOpen = false
+    private var openFolders: [UUID: (url: URL, since: Date)] = [:]
 
     public init(storageURL: URL = MobileAppGroup.containerURL.appendingPathComponent("linked-folders.json")) {
         self.storageURL = storageURL
@@ -149,6 +151,24 @@ public final class LinkedFoldersStore: @unchecked Sendable {
         deinit {
             release()
         }
+    }
+
+    /// Keeps access to every linked folder for as long as the app runs. Measurements, comparisons, waveforms and tag
+    /// readers can then read songs that stay in a linked folder, without each of them asking for access.
+    /// Finding the folders can take a moment, so call this off the main thread.
+    public func keepFoldersOpen() {
+        lock.withLock { keepsFoldersOpen = true }
+        for record in allRecords() { _ = resolve(record: record) }
+    }
+
+    private func keepOpen(_ url: URL, id: UUID) {
+        // Access is renewed now and then, because a drive can be unplugged and connected again.
+        let isDue = lock.withLock {
+            keepsFoldersOpen && openFolders[id].map { $0.url != url || Date().timeIntervalSince($0.since) > 60 } ?? true
+        }
+        guard isDue, url.startAccessingSecurityScopedResource() else { return }
+        let previous = lock.withLock { openFolders.updateValue((url, Date()), forKey: id) }
+        previous?.url.stopAccessingSecurityScopedResource()
     }
 
     /// Acquires a balanced security-scoped resource lease for the linked folder containing `filePath`,
@@ -398,6 +418,7 @@ public final class LinkedFoldersStore: @unchecked Sendable {
                 }
             }
 
+            keepOpen(resolvedURL, id: record.id)
             return .linked(record: record, resolvedURL: resolvedURL)
         }
     }
@@ -436,6 +457,7 @@ public final class LinkedFoldersStore: @unchecked Sendable {
 
     public func remove(id: UUID) {
         change { $0.removeAll { $0.id == id } }
+        lock.withLock { openFolders.removeValue(forKey: id) }?.url.stopAccessingSecurityScopedResource()
     }
 
     /// Resolves a stored linked folder bookmark, refreshing stale bookmark data automatically when possible.
@@ -472,6 +494,7 @@ public final class LinkedFoldersStore: @unchecked Sendable {
         }
         // Playback looks songs up by this path, so it has to follow a renamed or moved folder at once.
         if updatedRecord != record { upsert(updatedRecord) }
+        keepOpen(url, id: record.id)
 
         return ResolvedLinkedFolder(record: updatedRecord, url: url, wasStale: isStale)
     }

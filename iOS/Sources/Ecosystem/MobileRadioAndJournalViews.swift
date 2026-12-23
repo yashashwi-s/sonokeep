@@ -36,6 +36,7 @@ private struct RadioBrowser: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var filter: Filter = .all
     @State private var adding = false
+    @State private var settingSleepTimer = false
     @State private var heardExpanded = false
 
     private var stations: [InternetRadioStation] {
@@ -83,8 +84,17 @@ private struct RadioBrowser: View {
         }
         .mobileGroupedListSurface()
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if playback != nil, radio.isPlaying || radio.isBuffering {
+                    Button { settingSleepTimer = true } label: { Label("Sleep Timer", systemImage: "moon.zzz") }
+                }
                 Button { adding = true } label: { Label("Add Station", systemImage: "plus") }
+            }
+        }
+        .sheet(isPresented: $settingSleepTimer) {
+            if let playback {
+                SleepTimerSheet(controller: playback)
+                    .mobileSheetTheme()
             }
         }
         .sheet(isPresented: $adding) {
@@ -94,9 +104,7 @@ private struct RadioBrowser: View {
     }
 
     private func liveStation(_ station: InternetRadioStation) -> some View {
-        // Before the first ICY update the player uses the station name as a placeholder.
-        let hasTitle = !radio.liveTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && (radio.liveTitle != station.name || !radio.liveArtist.isEmpty)
+        let hasTitle = radio.player.announcedSong != nil
         let metadata = [radio.liveArtist, radio.liveTitle].filter { !$0.isEmpty }.joined(separator: " — ")
         let saved = radio.discoveryBookmarks.first.map {
             $0.title == radio.liveTitle.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -114,8 +122,15 @@ private struct RadioBrowser: View {
                 Text(metadata).font(.subheadline)
             }
             layout {
-                Button { radio.stop() } label: {
-                    Label("Stop", systemImage: "stop.fill").frame(minHeight: 44)
+                // The system can silence a station, for example when headphones are unplugged.
+                if radio.isPlaying || radio.isBuffering {
+                    Button { radio.stop() } label: {
+                        Label("Stop", systemImage: "stop.fill").frame(minHeight: 44)
+                    }
+                } else {
+                    Button { radio.play(station: station, pausingLocalPlayback: playback) } label: {
+                        Label("Play", systemImage: "play.fill").frame(minHeight: 44)
+                    }
                 }
                 Button {
                     if radio.bookmarkCurrentTrack() != nil {
@@ -150,10 +165,12 @@ private struct RadioBrowser: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(station.name).font(.body.weight(.medium))
                         Text(station.genre).font(.caption).foregroundStyle(.secondary)
-                        Text("\(station.codecBadge) · \(station.bitrateKbps) kbps")
-                            .font(.caption.weight(.medium).monospacedDigit())
-                            .padding(.horizontal, 8).padding(.vertical, 3)
-                            .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+                        if let quality = station.qualityLabel {
+                            Text(quality)
+                                .font(.caption.weight(.medium).monospacedDigit())
+                                .padding(.horizontal, 8).padding(.vertical, 3)
+                                .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)

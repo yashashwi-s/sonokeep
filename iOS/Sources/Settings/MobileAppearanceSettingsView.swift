@@ -469,7 +469,7 @@ public struct MobileAppearanceSettingsView: View {
                                 try await UIApplication.shared.setAlternateIconName(icon.iconName)
                                 cosmetics.appIcon = icon
                                 appIconErrorMessage = nil
-                            } catch { appIconErrorMessage = error.localizedDescription }
+                            } catch { appIconErrorMessage = error.plainText }
                         }
                     }
                 } label: {
@@ -798,7 +798,7 @@ public struct MobileAppearanceSettingsView: View {
             if let fileError { Text(fileError).foregroundStyle(palette.criticalColor) }
         }
         .fileExporter(isPresented: $exporting, document: document, contentType: document.type, defaultFilename: "SonoKeep") {
-            if case .failure(let error) = $0 { fileError = error.localizedDescription }
+            if case .failure(let error) = $0 { fileError = error.plainText }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: StudioFile.readableContentTypes) { result in
             do {
@@ -835,7 +835,7 @@ public struct MobileAppearanceSettingsView: View {
                     }
                 }
                 fileError = nil
-            } catch { fileError = error.localizedDescription }
+            } catch { fileError = error.plainText }
         }
     }
 
@@ -868,7 +868,7 @@ public struct MobileAppearanceSettingsView: View {
                 sharing = url
             } else { exporting = true }
             fileError = nil
-        } catch { fileError = error.localizedDescription }
+        } catch { fileError = error.plainText }
     }
 }
 

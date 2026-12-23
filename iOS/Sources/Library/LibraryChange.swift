@@ -30,7 +30,7 @@ final class LibraryChange: ObservableObject {
             do { try await work() }
             catch let error as MusicCleanupError {
                 MobileHaptics.error()
-                failure = Failure(title: String(localized: "Some storage is still in use"), detail: error.localizedDescription)
+                failure = Failure(title: String(localized: "Some storage is still in use"), detail: error.plainText)
             }
             catch {
                 MobileHaptics.error()

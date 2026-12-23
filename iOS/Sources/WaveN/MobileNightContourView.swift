@@ -328,7 +328,7 @@ public struct MobileNightContourView: View {
                 .tint(palette.primaryInk.color)
                 .disabled(isDSPLocked)
                 .accessibilityLabel("Fine digital volume trim")
-                .accessibilityValue(String(format: "%.1f decibels", trimDb))
+                .accessibilityValue("\(String(format: "%.1f", trimDb)) decibels")
 
                 HStack(spacing: 10) {
                     Button {
@@ -553,9 +553,9 @@ public struct MobileNightContourView: View {
                                 Spacer()
                                 Text(formattedHoursMinutes(day.listeningSeconds))
                                 Text(String(format: "%.0f dB", day.estimatedEquivalentSPLdB))
-                                    .frame(width: 48, alignment: .trailing)
+                                    .frame(minWidth: 48, alignment: .trailing)
                                 Text(String(format: "NIOSH %.0f%%", day.nioshDosePercent))
-                                    .frame(width: 82, alignment: .trailing)
+                                    .frame(minWidth: 82, alignment: .trailing)
                                     .foregroundStyle(day.nioshDosePercent >= 100 ? criticalAlertColor : palette.secondaryInk.color)
                             }
                             .font(.system(.caption2, design: .monospaced))
@@ -575,7 +575,9 @@ public struct MobileNightContourView: View {
             if percent >= 75.0 { return cautionAlertColor }
             return palette.celadonHigh.color
         }()
-        let statusTag = percent >= 100.0 ? "LIMIT" : (percent >= 75.0 ? "CAUTION" : "SAFE")
+        let statusTag = percent >= 100.0
+            ? String(localized: "LIMIT")
+            : (percent >= 75.0 ? String(localized: "CAUTION") : String(localized: "SAFE"))
 
         return VStack(alignment: .leading, spacing: 5) {
             HStack {
@@ -603,7 +605,7 @@ public struct MobileNightContourView: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(title)
-        .accessibilityValue(String(format: "%.1f percent, %@", percent, statusTag))
+        .accessibilityValue("\(String(format: "%.1f", percent)) percent, \(statusTag)")
     }
 
     // MARK: - Helpers
@@ -765,7 +767,7 @@ public struct MobileNightContourView: View {
             recentDoseHistory = await playback.fetchRecentHearingDoseHistory(limit: 7)
             statusMessage = nil
         } catch {
-            statusMessage = String(localized: "Could not save hearing dose: \(error.localizedDescription)")
+            statusMessage = String(localized: "Could not save hearing dose: \(error.plainText)")
         }
     }
 
@@ -775,7 +777,7 @@ public struct MobileNightContourView: View {
             recentDoseHistory = await playback.fetchRecentHearingDoseHistory(limit: 7)
             statusMessage = nil
         } catch {
-            statusMessage = String(localized: "Could not reset today's dose: \(error.localizedDescription)")
+            statusMessage = String(localized: "Could not reset today's dose: \(error.plainText)")
         }
     }
 

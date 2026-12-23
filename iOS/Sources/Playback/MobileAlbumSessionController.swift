@@ -113,7 +113,7 @@ public final class MobileAlbumSessionController: ObservableObject {
         playback.applyAlbumSessionPlaybackState(.sessionLocked)
         await playback.playForAlbumSession(
             tracks: ordered,
-            sourceLabel: "\(albumTitle) · Session"
+            sourceLabel: String(localized: "\(albumTitle) · Session")
         )
 
         if let first = ordered.first {

@@ -400,7 +400,8 @@ public final class MobileSyncBackgroundTasks {
         } catch {
             lastBackgroundSubmissionError = UserFacingErrorFormatter.format(
                 error,
-                fallback: String(localized: "Could not continue syncing in the background.")
+                fallback: String(localized: "Could not continue syncing in the background."),
+                nearbyDevice: true
             )
         }
         #else
@@ -502,7 +503,8 @@ public final class MobileSyncBackgroundTasks {
                 isOvernightTopUpScheduled = false
                 lastBackgroundSubmissionError = UserFacingErrorFormatter.format(
                     error,
-                    fallback: String(localized: "Could not schedule overnight charging top-up.")
+                    fallback: String(localized: "Could not schedule overnight charging top-up."),
+                    nearbyDevice: true
                 )
             }
         } else {

@@ -1044,7 +1044,7 @@ private struct MobileScrobblePreferences: View {
             draft = playback.scrobbleSettings
             message = String(localized: "Saved. Scrobbling is \(playback.scrobbleStatusSummary).")
         } catch {
-            message = error.localizedDescription
+            message = error.plainText
         }
     }
 }

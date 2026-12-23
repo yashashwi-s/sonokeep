@@ -1425,7 +1425,7 @@ private struct LivingRoomTechnicalColophon: View {
         }
 
         if let trackNum = track.trackNumber {
-            let trackText = track.trackTotal.map { "\(trackNum) of \($0)" } ?? "\(trackNum)"
+            let trackText = track.trackTotal.map { String(localized: "\(trackNum) of \($0)") } ?? "\(trackNum)"
             entries.append(SpecEntry(id: "track", label: String(localized: "TRACK"), value: trackText))
         }
 

@@ -186,7 +186,7 @@ public struct MobileYearsAndFormatsView: View {
                         try await store.upsertSmartPlaylist(playlist)
                         message = String(localized: "Saved “\(playlist.name)” in Playlists.")
                     } catch {
-                        message = String(localized: "Couldn’t save the playlist. \(error.localizedDescription)")
+                        message = String(localized: "Couldn’t save the playlist. \(error.plainText)")
                     }
                 }
             }
@@ -384,7 +384,7 @@ public struct MobileBookmarksHubView: View {
                                             try await store.database.deleteBookmark(id: item.id)
                                             await playback?.refreshBookmarksForCurrentTrack()
                                             await load()
-                                        } catch { errorMessage = error.localizedDescription }
+                                        } catch { errorMessage = error.plainText }
                                     }
                                 }
                             }
@@ -431,6 +431,6 @@ public struct MobileBookmarksHubView: View {
                 }.sorted { ($0.track?.displayTitle ?? "") < ($1.track?.displayTitle ?? "") }
             }.value
             if !Task.isCancelled { groups = result; errorMessage = nil }
-        } catch { errorMessage = error.localizedDescription }
+        } catch { errorMessage = error.plainText }
     }
 }

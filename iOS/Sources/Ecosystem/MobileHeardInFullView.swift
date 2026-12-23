@@ -12,8 +12,9 @@ public struct MobileHeardInFullView: View {
     @Environment(\.displayScale) private var displayScale
     @Environment(\.mobileStudio) private var studio
 
-    @State private var selectedYear: Int = Calendar.current.component(.year, from: Date())
+    @State private var selectedYear: Int = Calendar.gregorianHere.component(.year, from: Date())
     @State private var records: [AlbumSessionRecord] = []
+    @ScaledMetric(relativeTo: .caption) private var dateWidth: CGFloat = 60
     @State private var isLoading: Bool = true
     @State private var exportFormat: ArchiveEditionFormat = .portrait
     @State private var renderedPNGData: Data?
@@ -57,7 +58,7 @@ public struct MobileHeardInFullView: View {
     }
 
     private var currentYear: Int {
-        Calendar.current.component(.year, from: Date())
+        Calendar.gregorianHere.component(.year, from: Date())
     }
 
     private var selectableYears: [Int] {
@@ -243,7 +244,9 @@ public struct MobileHeardInFullView: View {
                                 .font(.system(.caption, design: .monospaced, weight: .semibold))
                                 .monospacedDigit()
                                 .foregroundStyle(palette.terracottaLow.color)
-                                .frame(width: 60, alignment: .leading)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                                .frame(width: dateWidth, alignment: .leading)
 
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(entry.albumTitle)
@@ -327,12 +330,7 @@ public struct MobileHeardInFullView: View {
         renderedPNGData = png
     }
 
-    private static let shortDateFormatter: DateFormatter = {
-        let df = DateFormatter()
-        df.locale = Locale(identifier: "en_US_POSIX")
-        df.dateFormat = "dd MMM"
-        return df
-    }()
+    private static let shortDateFormatter = DateFormatter.dayAndMonth()
 }
 
 private struct HeardInFullPNGExport: Transferable {

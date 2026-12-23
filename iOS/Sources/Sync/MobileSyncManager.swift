@@ -515,7 +515,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                     ? .searching
                     : .error(UserFacingErrorFormatter.format(
                         error,
-                        fallback: String(localized: "Could not pair with this Mac. Try again.")
+                        fallback: String(localized: "Could not pair with this Mac. Try again."),
+                        nearbyDevice: true
                     ))
             }
             throw error
@@ -653,7 +654,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         } catch {
             phase = .error(UserFacingErrorFormatter.format(
                 error,
-                fallback: String(localized: "Could not load paired Macs.")
+                fallback: String(localized: "Could not load paired Macs."),
+                nearbyDevice: true
             ))
             return
         }
@@ -687,7 +689,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 if !self.isBackgroundExpirationActive {
                     self.phase = .error(UserFacingErrorFormatter.format(
                         error,
-                        fallback: String(localized: "Could not finish syncing with your Mac. Try again.")
+                        fallback: String(localized: "Could not finish syncing with your Mac. Try again."),
+                        nearbyDevice: true
                     ))
                 }
             }
@@ -895,7 +898,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             } catch {
                 let formatted = UserFacingErrorFormatter.format(
                     error,
-                    fallback: String(localized: "Your music synced, but notes and listening history could not finish syncing.")
+                    fallback: String(localized: "Your music synced, but notes and listening history could not finish syncing."),
+                    nearbyDevice: true
                 )
                 runSidecarWarning = formatted
             }
@@ -1003,7 +1007,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             backgroundTasks.finishContinuedTask(success: false)
             phase = .error(UserFacingErrorFormatter.format(
                 error,
-                fallback: String(localized: "Could not finish syncing with your Mac. Try again.")
+                fallback: String(localized: "Could not finish syncing with your Mac. Try again."),
+                nearbyDevice: true
             ))
             throw error
         }

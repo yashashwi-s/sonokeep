@@ -521,7 +521,13 @@ public struct TogglePlaybackIntent: AudioPlaybackIntent {
     }
 
     public func perform() async throws -> some IntentResult & ProvidesDialog {
-        await MainActor.run { _ = MobileAppContainer.shared }
+        // While a radio station is on, "play or pause" is about the station.
+        if let radioIsOn = await MainActor.run(body: { () -> Bool? in
+            let radio = MobileAppContainer.shared.radioStore
+            return radio.answer(.toggle) ? radio.isOn : nil
+        }) {
+            return .result(dialog: radioIsOn ? "Playing SonoKeep." : "Paused SonoKeep.")
+        }
         await MobileIntentRouter.shared.togglePlayPause()
         let isPlaying = await MainActor.run {
             MobileIntentRouter.shared.currentQueueSnapshot().isPlaying

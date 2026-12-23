@@ -186,6 +186,8 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     @Published public private(set) var rollingCacheBytes: Int64 = 0
     @Published public private(set) var isUsingOfflineCatalogSnapshot: Bool = false
     @Published public private(set) var offlineCatalogUpdatedAt: Date? = nil
+    /// True once something was asked of the selected server. Covers are only fetched from then on.
+    @Published public private(set) var isServerInUse: Bool = false
 
     private var cachedSongsByAlbumID: [String: [OpenSubsonicSong]] = [:]
     private var cachedSongsByPlaylistID: [String: [OpenSubsonicSong]] = [:]
@@ -203,6 +205,9 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     private var prefetchGeneration: UInt64 = 0
     /// Its queue decides which downloaded songs may not be evicted yet.
     private weak var queueOwner: MobilePlaybackController?
+    private var snapshotSaveTask: Task<Void, Never>?
+    private var isSavedCatalogLoaded = false
+    private var missingCoverKeys: Set<String> = []
 
     public var activeProfile: MobileOpenSubsonicServerProfile? {
         guard let activeProfileID else { return profiles.first }
@@ -213,7 +218,8 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         userDefaults: UserDefaults = .standard,
         cacheDirectory: URL? = nil,
         urlSession: URLSession? = nil,
-        networkClassProvider: (@Sendable () -> OpenSubsonicNetworkClass)? = nil
+        networkClassProvider: (@Sendable () -> OpenSubsonicNetworkClass)? = nil,
+        loadsSavedCatalog: Bool = true
     ) {
         self.userDefaults = userDefaults
         if let urlSession {
@@ -225,7 +231,8 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             config.httpCookieStorage = nil
             config.requestCachePolicy = .reloadIgnoringLocalCacheData
             config.timeoutIntervalForRequest = 30
-            config.timeoutIntervalForResource = 300
+            // A long song in the original quality takes more than a few minutes on a slow connection.
+            config.timeoutIntervalForResource = 3_600
             self.urlSession = URLSession(configuration: config, delegate: redirectGuard, delegateQueue: nil)
             self.ownsURLSession = true
         }
@@ -233,6 +240,14 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         self.cacheDirectory = cacheDirectory
             ?? MobileAppGroup.containerURL.appendingPathComponent("OpenSubsonicCache", isDirectory: true)
         loadPersistedProfiles()
+        if loadsSavedCatalog { loadSavedCatalogIfNeeded() }
+    }
+
+    /// Reads the saved catalog and the list of downloads. The app leaves this until the server screen opens,
+    /// because the catalog of a big server takes a while to read.
+    public func loadSavedCatalogIfNeeded() {
+        guard !isSavedCatalogLoaded else { return }
+        isSavedCatalogLoaded = true
         loadOfflineCatalogSnapshot()
         scanOfflineCacheInventory()
     }
@@ -277,7 +292,8 @@ public final class MobileOpenSubsonicStore: ObservableObject {
               !rawHost.isEmpty else {
             return false
         }
-        if rawHost == "localhost" || rawHost == "::1" || rawHost.hasSuffix(".local") {
+        // Names without a dot, such as "nas", only exist on the own network.
+        if rawHost == "::1" || rawHost.hasSuffix(".local") || (!rawHost.contains(".") && !rawHost.contains(":")) {
             return true
         }
         let octets = rawHost.split(separator: ".").compactMap { Int($0) }
@@ -341,7 +357,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             do {
                 try KeychainCredentialStore.save(key: profile.keychainPasswordKey, value: password)
             } catch {
-                lastError = String(localized: "Could not save server password to Keychain: \(error.localizedDescription)")
+                lastError = String(localized: "Could not save server password to Keychain: \(error.plainText)")
                 throw error
             }
         }
@@ -409,6 +425,11 @@ public final class MobileOpenSubsonicStore: ObservableObject {
 
     public func deleteProfile(_ id: UUID) {
         cancelPrefetch()
+        if id == activeProfile?.id {
+            snapshotSaveTask?.cancel()
+            snapshotSaveTask = nil
+            isServerInUse = false
+        }
         if let profile = profiles.first(where: { $0.id == id }) {
             KeychainCredentialStore.delete(key: profile.keychainPasswordKey)
         }
@@ -437,6 +458,8 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     public func selectProfile(_ id: UUID) {
         guard profiles.contains(where: { $0.id == id }) else { return }
         cancelPrefetch()
+        if snapshotSaveTask != nil { saveOfflineCatalogSnapshot() }
+        isServerInUse = false
         activeProfileID = id
         albums = []
         artists = []
@@ -483,6 +506,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         do {
             let client = try makeClient(for: profile)
             let pong = try await client.ping()
+            if (profile ?? activeProfile)?.id == activeProfile?.id { isServerInUse = true }
             let serverLabel = pong.serverType?.isEmpty == false ? pong.serverType! : "OpenSubsonic"
             serverStatusMessage = String(localized: "Connected · \(serverLabel) (API \(pong.version))")
             if let targetID = (profile ?? activeProfile)?.id,
@@ -499,7 +523,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     }
 
     public func loadCatalog(albumListType: String = "newest") async {
-        guard activeProfile != nil else { return }
+        guard let profileID = activeProfile?.id else { return }
         isLoadingCatalog = true
         lastError = nil
         defer { isLoadingCatalog = false }
@@ -509,16 +533,20 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             async let artistsTask = client.getArtists()
             async let playlistsTask = client.getPlaylists()
             let (fetchedAlbums, fetchedArtists, fetchedPlaylists) = try await (albumsTask, artistsTask, playlistsTask)
+            // Another server may have been selected meanwhile. Its catalog must not be mixed with this one.
+            guard activeProfile?.id == profileID else { return }
+            missingCoverKeys = []
             self.albums = fetchedAlbums
             self.artists = fetchedArtists
             self.playlists = fetchedPlaylists
             self.isUsingOfflineCatalogSnapshot = false
             saveOfflineCatalogSnapshot()
         } catch {
+            guard activeProfile?.id == profileID else { return }
             loadOfflineCatalogSnapshot()
-            if !albums.isEmpty {
+            if !albums.isEmpty, error is URLError {
                 isUsingOfflineCatalogSnapshot = true
-                serverStatusMessage = String(localized: "Offline snapshot · showing cached catalog")
+                serverStatusMessage = String(localized: "Offline · showing the saved catalog")
             } else {
                 lastError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Couldn't load catalog from server."))
             }
@@ -540,14 +568,14 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     }
 
     public func fetchAlbumDetail(albumID: String) async throws -> (album: OpenSubsonicAlbum, songs: [OpenSubsonicSong]) {
+        let profileID = activeProfile?.id
         do {
             let client = try makeClient()
+            isServerInUse = true
             let detail = try await client.getAlbum(id: albumID)
+            guard activeProfile?.id == profileID else { return detail }
             cachedSongsByAlbumID[albumID] = detail.songs
-            if !albums.contains(where: { $0.id == detail.album.id }) {
-                albums.append(detail.album)
-            }
-            saveOfflineCatalogSnapshot()
+            scheduleSnapshotSave()
             return detail
         } catch {
             if let offlineSongs = cachedSongsByAlbumID[albumID],
@@ -560,11 +588,14 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     }
 
     public func fetchPlaylistDetail(playlistID: String) async throws -> (playlist: OpenSubsonicPlaylist, songs: [OpenSubsonicSong]) {
+        let profileID = activeProfile?.id
         do {
             let client = try makeClient()
+            isServerInUse = true
             let detail = try await client.getPlaylist(id: playlistID)
+            guard activeProfile?.id == profileID else { return detail }
             cachedSongsByPlaylistID[playlistID] = detail.songs
-            saveOfflineCatalogSnapshot()
+            scheduleSnapshotSave()
             return detail
         } catch {
             if let offlineSongs = cachedSongsByPlaylistID[playlistID],
@@ -582,13 +613,18 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             searchResult = nil
             return
         }
+        let profileID = activeProfile?.id
         isLoadingCatalog = true
         lastError = nil
         defer { isLoadingCatalog = false }
         do {
             let client = try makeClient()
-            searchResult = try await client.search(query: trimmed, artistCount: 50, albumCount: 200, songCount: 500)
+            isServerInUse = true
+            let found = try await client.search(query: trimmed, artistCount: 50, albumCount: 200, songCount: 500)
+            guard activeProfile?.id == profileID else { return }
+            searchResult = found
         } catch {
+            guard activeProfile?.id == profileID else { return }
             lastError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Search failed on server."))
         }
     }
@@ -598,9 +634,43 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         return client.coverArtURL(forID: coverArtID, size: size)
     }
 
+    /// The name a server's cover is kept under in the app's artwork store, so songs from the server show it everywhere.
+    func coverKey(forID coverArtID: String?) -> String? {
+        guard let coverArtID, !coverArtID.isEmpty, let profileID = activeProfile?.id else { return nil }
+        return "server_" + Self.cacheStem(forSongID: profileID.uuidString + "|" + coverArtID)
+    }
+
+    /// Asks the server for a cover once and keeps it, also for listening offline. Returns the key it is stored under.
+    @discardableResult
+    func fetchCover(forID coverArtID: String?) async -> String? {
+        guard let key = coverKey(forID: coverArtID) else { return nil }
+        let artwork = MobileArtworkCache.shared
+        if FileManager.default.fileExists(atPath: artwork.originalDiskURL(forHash: key).path) { return key }
+        guard isServerInUse, !missingCoverKeys.contains(key), let url = coverArtURL(forID: coverArtID, size: 600) else { return nil }
+        guard let (data, response) = try? await urlSession.data(from: url, delegate: redirectGuard) else { return nil }
+        guard (response as? HTTPURLResponse).map({ (200...299).contains($0.statusCode) }) ?? true,
+              await Task.detached(priority: .utility, operation: { artwork.storeArtworkData(data, hash: key) != nil }).value else {
+            missingCoverKeys.insert(key)
+            return nil
+        }
+        return key
+    }
+
     // MARK: - Offline Catalog Snapshot Persistence (Zero Network)
 
+    /// Opening one album after another writes the catalog once, a moment later.
+    private func scheduleSnapshotSave() {
+        guard snapshotSaveTask == nil else { return }
+        snapshotSaveTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            self?.saveOfflineCatalogSnapshot()
+        }
+    }
+
     public func saveOfflineCatalogSnapshot() {
+        snapshotSaveTask?.cancel()
+        snapshotSaveTask = nil
         guard let profileID = activeProfile?.id else { return }
         let now = Date()
         let snapshot = MobileOpenSubsonicOfflineCatalogSnapshot(
@@ -615,7 +685,6 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             pinnedAlbumIDs: Array(pinnedAlbumIDs).sorted()
         )
         let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
         guard let data = try? encoder.encode(snapshot) else { return }
         try? FileManager.default.createDirectory(at: activeServerCacheDirectory, withIntermediateDirectories: true)
@@ -699,7 +768,12 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         network: OpenSubsonicNetworkClass? = nil
     ) async throws -> Track {
         let shouldPin = pinned || pinnedSongIDs.contains(song.id)
-        if let existing = cachedFileURL(forSongID: song.id) {
+        let transcode = effectiveTranscodeProfile(for: network)
+        let existing = cachedFileURL(forSongID: song.id)
+        // A smaller copy made on the go gives way to the original once the original is wanted and the server is in reach.
+        let wantsOriginal = transcode == .originalLossless && (network ?? currentNetworkClass()) != .offline
+            && existing.map { isReducedCopy($0, of: song) } == true
+        if let existing, !wantsOriginal {
             if shouldPin {
                 let promoted = promoteFileToPinnedIfNeeded(existingURL: existing, songID: song.id)
                 pinnedSongIDs.insert(song.id)
@@ -715,15 +789,25 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         downloadingSongIDs.insert(song.id)
         defer { downloadingSongIDs.remove(song.id) }
 
-        let transcode = effectiveTranscodeProfile(for: network)
+        isServerInUse = true
+        Task { await fetchCover(forID: song.coverArt) }
         let targetDir = shouldPin ? pinnedCacheDirectory : rollingCacheDirectory
-        let url = try streamURL(for: song, network: network)
-        let savedURL = try await downloadAudioStream(
-            from: url,
-            song: song,
-            transcode: transcode,
-            toDirectory: targetDir
-        )
+        let savedURL: URL
+        do {
+            savedURL = try await downloadAudioStream(
+                from: try streamURL(for: song, network: network),
+                song: song,
+                transcode: transcode,
+                toDirectory: targetDir
+            )
+        } catch {
+            // The smaller copy still plays when the original can't be fetched.
+            guard let existing, !shouldPin, FileManager.default.fileExists(atPath: existing.path) else { throw error }
+            return makeTrack(from: song, localURL: existing)
+        }
+        if let existing, existing != savedURL, queueOwner?.queue.contains(where: { $0.filePath == existing.path }) != true {
+            try? FileManager.default.removeItem(at: existing)
+        }
 
         if shouldPin {
             pinnedSongIDs.insert(song.id)
@@ -748,10 +832,28 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         if !albums.contains(where: { $0.id == album.id }) {
             albums.append(album)
         }
+        // One song that fails doesn't keep the others from being saved.
+        var failure: Error?
         for song in songs {
-            _ = try await downloadSongForOffline(song, pinned: true)
+            do {
+                _ = try await downloadSongForOffline(song, pinned: true)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                failure = failure ?? error
+            }
         }
+        if failure != nil { pinnedAlbumIDs.remove(album.id) }
         saveOfflineCatalogSnapshot()
+        if let failure { throw failure }
+    }
+
+    /// True for a copy the server converted to a smaller format.
+    private func isReducedCopy(_ file: URL, of song: OpenSubsonicSong) -> Bool {
+        if let suffix = song.suffix, !suffix.isEmpty, file.pathExtension.lowercased() != suffix.lowercased() { return true }
+        guard let original = song.size, original > 0,
+              let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize else { return false }
+        return Double(size) < Double(original) * 0.9
     }
 
     /// Removes a song from the Permanent Pinned Cache (optionally deleting its file or demoting to Rolling LRU).
@@ -895,6 +997,12 @@ public final class MobileOpenSubsonicStore: ObservableObject {
                 let stem = url.deletingPathExtension().lastPathComponent
                 let songID = stemToSongIDManifest[stem] ?? stem
                 liveStems.insert(stem)
+                // While the original replaces a smaller copy, both can exist for a moment.
+                if let other = map[songID].flatMap({ try? URL(fileURLWithPath: $0).resourceValues(forKeys: [.fileSizeKey]).fileSize }),
+                   other > vals?.fileSize ?? 0 {
+                    rollingTotal += Int64(vals?.fileSize ?? 0)
+                    continue
+                }
                 map[songID] = url.path
                 rollingTotal += Int64(vals?.fileSize ?? 0)
             }
@@ -1105,22 +1213,31 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     public func makeTrack(from song: OpenSubsonicSong, localURL: URL) -> Track {
         let ext = localURL.pathExtension.isEmpty ? (song.suffix ?? "flac") : localURL.pathExtension
         let format = AudioFormat.from(fileExtension: ext)
-        let sr = song.samplingRate ?? 44_100
-        let bits = song.bitDepth ?? (format.isLossless ? 16 : 0)
+        // A copy the server made smaller no longer has the numbers of the original.
+        let isReduced = isReducedCopy(localURL, of: song)
+        let fileSize = (try? localURL.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? song.size ?? 0
+        let sr = isReduced ? (format == .opus ? 48_000 : min(song.samplingRate ?? 44_100, 48_000)) : song.samplingRate ?? 44_100
+        let bits = isReduced ? 0 : song.bitDepth ?? (format.isLossless ? 16 : 0)
+        let bitrate = isReduced && song.duration > 0
+            ? Int(clamped: (Double(fileSize) * 8 / Double(song.duration) / 1_000).rounded())
+            : song.bitRate ?? 0
         return Track(
             id: Self.deterministicTrackUUID(forSongID: song.id, serverID: activeProfile?.id),
             sourceID: activeProfile?.id ?? UUID(),
             filePath: localURL.path,
-            fileSize: song.size ?? 0,
+            fileSize: fileSize,
             format: format,
             codecName: format.displayName,
             sampleRate: sr,
             bitDepth: bits,
             channels: 2,
-            bitrateKbps: song.bitRate ?? 0,
+            bitrateKbps: bitrate,
             durationSeconds: Double(song.duration),
             isLossless: format.isLossless,
             isHiRes: format.isLossless && (sr > 48_000 || bits > 16),
+            artworkHash: coverKey(forID: song.coverArt).flatMap {
+                FileManager.default.fileExists(atPath: MobileArtworkCache.shared.originalDiskURL(forHash: $0).path) ? $0 : nil
+            },
             title: song.title,
             artists: song.artist.isEmpty ? [] : [song.artist],
             album: song.album,

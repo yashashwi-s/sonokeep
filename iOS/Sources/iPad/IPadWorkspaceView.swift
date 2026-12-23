@@ -44,7 +44,7 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
         switch self {
         case .home: return String(localized: "Home")
         case .search: return String(localized: "Search")
-        case .collection(let item): return item.rawValue
+        case .collection(let item): return item.title
         case .library(let category): return category.title
         case .playlist: return String(localized: "Playlist")
         case .smartPlaylist: return String(localized: "Smart Playlist")
@@ -1302,6 +1302,11 @@ struct IPadListeningInspector: View {
                     }
                     .listStyle(.plain)
                     .scrollContentBackground(.hidden)
+                    .onAppear {
+                        // In a long queue the playing song would otherwise be far below the first rows.
+                        guard state.currentQueueIndex > 4, entries.indices.contains(state.currentQueueIndex) else { return }
+                        proxy.scrollTo(entries[state.currentQueueIndex].id, anchor: .center)
+                    }
                     .onReceive(NotificationCenter.default.publisher(for: .sonoKeepMobileJumpToPlayingTrack)) { _ in
                         guard entries.indices.contains(state.currentQueueIndex) else { return }
                         proxy.scrollTo(entries[state.currentQueueIndex].id, anchor: .center)

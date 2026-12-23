@@ -167,22 +167,30 @@ struct MobileSessionLines: View {
                 let answer = try await SessionLineSearch(database: store.database).trace(query)
                 try Task.checkCancellation()
                 result = answer
-            } catch { if !Task.isCancelled { workspace.error = error.localizedDescription } }
+            } catch { if !Task.isCancelled { workspace.error = error.plainText } }
         }
         .sheet(isPresented: $picking) { picker }
         .sheet(item: $proof) { station in
             NavigationStack {
-                List(station.rows, id: \.occurrenceKey) { occurrence in
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(occurrence.entity.displayName).font(.title2.bold())
-                        Text(occurrence.sourceKey + "  ·  " + occurrence.rawValue).font(.body.monospaced())
-                        Text(occurrence.albumTitle + "  ·  " + (occurrence.releaseKey ?? "—"))
-                        Text(number(occurrence) + "  " + occurrence.trackTitle)
-                        if !occurrence.isPlayable { Text(wm("unavailable")) }
+                MobileList {
+                    ForEach(station.rows, id: \.occurrenceKey) { occurrence in
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(occurrence.entity.displayName).font(.headline)
+                            Text(occurrence.sourceKey + "  ·  " + occurrence.rawValue).font(.subheadline.monospaced())
+                            Text(occurrence.albumTitle + "  ·  " + (occurrence.releaseKey ?? "—")).font(.subheadline)
+                            Text(number(occurrence) + "  " + occurrence.trackTitle).font(.subheadline)
+                            if !occurrence.isPlayable {
+                                Text(wm("unavailable")).font(.subheadline).foregroundStyle(.secondary)
+                            }
+                        }
                     }
-                }.navigationTitle(station.relation)
-                    .toolbar { Button(wm("done")) { proof = nil } }
+                }
+                .mobileGroupedListSurface()
+                .navigationTitle(station.relation)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { Button(wm("done")) { proof = nil } }
             }
+            .mobileSheetTheme()
         }
     }
 
@@ -199,15 +207,28 @@ struct MobileSessionLines: View {
     private func choose(_ end: Bool) { search = ""; pickingTarget = end; picking = true }
     private var picker: some View {
         NavigationStack {
-            List(names.filter { search.isEmpty || $0.displayName.localizedStandardContains(search) }, id: \.self) { name in
-                Button(name.displayName) {
-                    if pickingTarget { target = name } else { start = name }
-                    picking = false
-                }.frame(minHeight: 44)
-            }.searchable(text: $search).navigationTitle(wm("lines.title")).toolbar {
-                Button(wm("done")) { picking = false }
+            let shown = names.filter { search.isEmpty || $0.displayName.localizedStandardContains(search) }
+            MobileList {
+                ForEach(shown, id: \.self) { name in
+                    Button {
+                        if pickingTarget { target = name } else { start = name }
+                        picking = false
+                    } label: {
+                        Text(name.displayName)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
             }
+            .mobileGroupedListSurface()
+            .overlay { if shown.isEmpty, !search.isEmpty { ContentUnavailableView.search(text: search) } }
+            .searchable(text: $search)
+            .navigationTitle(wm("lines.title"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button(wm("done")) { picking = false } }
         }
+        .mobileSheetTheme()
     }
 
     private func number(_ row: CreditOccurrence) -> String {
@@ -300,7 +321,7 @@ struct MobileSessionLines: View {
                 await populateIndexedNames(db: db, trackIDs: ids, generation: generation)
             } catch {
                 if indexingGeneration == generation && !Task.isCancelled {
-                    workspace.error = error.localizedDescription
+                    workspace.error = error.plainText
                 }
             }
         }

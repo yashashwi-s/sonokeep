@@ -147,7 +147,7 @@ final class MobileMusicWorkspace: ObservableObject, MusicRouting {
         Task {
             do { try await action() }
             catch is CancellationError { }
-            catch { self.error = error.localizedDescription }
+            catch { self.error = error.plainText }
         }
     }
 }

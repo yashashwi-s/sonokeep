@@ -492,7 +492,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     /// metadata. A preview always keeps the actual seven files that were auditioned.
     public func importSampleMusic() async {
         do { _ = try await keepFlight(nil) }
-        catch { lastImportSummary = error.localizedDescription }
+        catch { lastImportSummary = error.plainText }
     }
 
     @discardableResult

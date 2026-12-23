@@ -308,6 +308,14 @@ public struct MobileHarmonicDial: View {
         .frame(height: embedded ? 256 : 310)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(dialAccessibilitySummary)
+        .accessibilityAdjustableAction { direction in
+            let keys = (1...12).flatMap {
+                [HarmonicKey(camelotNumber: $0, isMajor: false), HarmonicKey(camelotNumber: $0, isMajor: true)]
+            }
+            let step = direction == .increment ? 1 : keys.count - 1
+            let start = effectiveFocusKey.flatMap { keys.firstIndex(of: $0) } ?? 0
+            selectedFilterKey = keys[(start + step) % keys.count]
+        }
     }
 
     // MARK: - Technical Readout & Actions
@@ -653,7 +661,7 @@ public struct MobileHarmonicDial: View {
             missingCount = (try? await store.database.countTracksMissingHarmonicAnalysis()) ?? 0
             MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
         } catch {
-            statusMessage = error.localizedDescription
+            statusMessage = error.plainText
         }
     }
 
@@ -733,9 +741,9 @@ public struct MobileHarmonicDial: View {
                 await flushBatchIfNeeded(force: false)
             }
             await flushBatchIfNeeded(force: true)
-            if !Task.isCancelled {
-                await reloadAnalyses()
-            }
+            // A cancelled scan must not touch the state of the scan that may have replaced it.
+            guard !Task.isCancelled else { return }
+            await reloadAnalyses()
             await MainActor.run {
                 self.isScanningLibrary = false
             }
@@ -743,9 +751,9 @@ public struct MobileHarmonicDial: View {
     }
 
     private func confidenceDescription(_ confidence: Double) -> String {
-        if confidence >= 0.65 { return "high" }
-        if confidence >= 0.35 { return "medium" }
-        return "low"
+        if confidence >= 0.65 { return String(localized: "high") }
+        if confidence >= 0.35 { return String(localized: "medium") }
+        return String(localized: "low")
     }
 
     private func gradeColor(_ grade: HarmonicTransitionGrade) -> Color {

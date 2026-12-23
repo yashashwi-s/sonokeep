@@ -299,7 +299,7 @@ public struct PlaylistsView: View {
                         m3uImportAlertMessage = String(localized: "Imported \"\(outcome.playlistName)\" with \(outcome.matchedTrackIDs.count) songs.")
                     }
                 } catch {
-                    m3uImportAlertMessage = error.localizedDescription
+                    m3uImportAlertMessage = error.plainText
                 }
             }
         }
@@ -461,7 +461,7 @@ public struct ManualPlaylistDetailView: View {
                 } catch {
                     reorderQueue.removeAll()
                     optimisticTrackIDs = nil
-                    reorderErrorMessage = error.localizedDescription
+                    reorderErrorMessage = error.plainText
                     return
                 }
             }

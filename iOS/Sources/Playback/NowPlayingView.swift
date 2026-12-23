@@ -1580,7 +1580,11 @@ private struct NowPlayingScrubberView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Study and practice")
-                    .accessibilityValue("\(playbackRate.formatted()) times, \(isLooping ? "looping, " : "")\(bookmarkPositions.count) bookmarks")
+                    .accessibilityValue([
+                        String(localized: "\(playbackRate.formatted()) times"),
+                        isLooping ? String(localized: "Loop") : "",
+                        countText(bookmarkPositions.count, "bookmark"),
+                    ].filter { !$0.isEmpty }.joined(separator: ", "))
                     Spacer(minLength: 4)
                 }
                 Button {

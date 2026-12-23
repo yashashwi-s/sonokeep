@@ -133,10 +133,10 @@ struct MobileGatefold: View {
                     Divider()
                     Button { choose(row) } label: {
                         HStack {
-                            Text(String(format: "%02d", row.trackNumber ?? 0)).monospacedDigit()
-                            Text(row.title).bold(workspace.selection?.trackID == row.id)
+                            Text(row.trackNumber.map { String(format: "%02d", $0) } ?? "–").monospacedDigit()
+                            Text(row.displayTitle).bold(workspace.selection?.trackID == row.id)
                             Spacer()
-                            Text(String(format: "%.1f s",row.effectiveDurationSeconds)).font(.caption.monospacedDigit())
+                            Text(MobileLibraryFormatting.trackDuration(row.effectiveDurationSeconds)).font(.caption.monospacedDigit())
                         }.frame(minHeight: 44)
                     }
                 }

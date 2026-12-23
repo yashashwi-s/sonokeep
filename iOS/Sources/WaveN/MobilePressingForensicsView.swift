@@ -71,10 +71,10 @@ public struct MobilePressingForensicsView: View {
         .navigationTitle("Pressing Forensics")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $pickingSlot) { slot in
-            PressingForensicsTrackPickerSheet(
-                slotLabel: slot.rawValue,
+            MobileSongPickerSheet(
+                title: "Choose Song \(slot.rawValue)",
                 tracks: store.tracks,
-                suggested: slot == .b ? suggestedCandidatesForB : [],
+                suggestions: slot == .b ? suggestedCandidatesForB.map { .init(track: $0) } : [],
                 onSelect: { track in
                     cancelCompare()
                     if slot == .a { trackA = track } else { trackB = track }
@@ -86,7 +86,6 @@ public struct MobilePressingForensicsView: View {
                     pickingSlot = nil
                 }
             )
-            .mobilePresentationSizingPage()
         }
         .onChange(of: alignOffset) { _, _ in
             cancelCompare()
@@ -215,7 +214,7 @@ public struct MobilePressingForensicsView: View {
 
                 VStack(spacing: 6) {
                     metricRow("Compared Frames", value: result.comparedFrames.formatted())
-                    metricRow("Sample Offset", value: String(format: "%+d frames (%+.2f ms)", result.offsetFrames, offsetMs))
+                    metricRow("Sample Offset", value: String(localized: "\(String(format: "%+d", result.offsetFrames)) frames (\(String(format: "%+.2f", offsetMs)) ms)"))
                     metricRow("Differing Samples", value: result.differingSamples.formatted())
                     metricRow("Max Sample Delta", value: String(format: "%.6g (%.1f dB)", result.maxSampleDelta, result.maxDeltaDB))
                     metricRow("Stream A / B", value: String(localized: "\(Int(result.sampleRateA)) Hz \(result.channelsA)ch · \(Int(result.sampleRateB)) Hz \(result.channelsB)ch"))
@@ -236,7 +235,7 @@ public struct MobilePressingForensicsView: View {
             title: String(localized: "VAULT LEDGER"),
             trailing: countText(ledgerEntries.count, "RECORD", plural: "RECORDS"),
             infoTitle: String(localized: "Vault Integrity Ledger"),
-            infoMessage: String(localized: "Stores cryptographic SHA-256 digests of both the raw file and decoded PCM stream in SQLite so future audits catch silent bit-rot or pressing swaps.")
+            infoMessage: String(localized: "Remembers a fingerprint of the file and of its audio, so a later check notices silent damage or a swapped pressing.")
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -283,7 +282,7 @@ public struct MobilePressingForensicsView: View {
                 }
 
                 if ledgerEntries.isEmpty {
-                    Text("No verification records yet.")
+                    Text(ledgerFilter == nil ? "No verification records yet." : "No checks with this result.")
                         .font(.caption)
                         .foregroundStyle(palette.secondaryInk.color)
                 } else {
@@ -297,7 +296,7 @@ public struct MobilePressingForensicsView: View {
                                         .font(.caption.weight(.semibold))
                                         .lineLimit(1)
                                     Spacer()
-                                    Text(entry.status.rawValue.uppercased())
+                                    Text(statusLabel(entry).localizedUppercase)
                                         .font(.system(size: 10, weight: .bold, design: .monospaced))
                                         .foregroundStyle(statusColor(entry.status))
                                 }
@@ -310,11 +309,19 @@ public struct MobilePressingForensicsView: View {
                                     Text(entry.verifiedAt.formatted(date: .abbreviated, time: .shortened))
                                     if let detail = entry.detail, !detail.isEmpty {
                                         Text("· \(detail)")
-                                            .lineLimit(1)
                                     }
                                 }
                                 .font(.caption2)
                                 .foregroundStyle(palette.secondaryInk.color)
+                                if VaultCheck.isChange(entry), isNewestCheck(entry), let track = store.track(by: entry.trackID) {
+                                    Button("Accept Current File") {
+                                        startVerifyTrack(track, acceptingCurrentFile: true)
+                                    }
+                                    .font(.caption.weight(.semibold))
+                                    .frame(minHeight: 44)
+                                    .disabled(isVerifyingVault)
+                                    .accessibilityHint("If you replaced this file yourself")
+                                }
                             }
                             .padding(8)
                             .overlay(
@@ -509,7 +516,7 @@ public struct MobilePressingForensicsView: View {
                 return
             } catch {
                 if !Task.isCancelled, compareGeneration == generation {
-                    compareError = String(localized: "Comparison failed: \(error.localizedDescription)")
+                    compareError = String(localized: "Comparison failed: \(error.plainText)")
                 }
             }
         }
@@ -522,7 +529,7 @@ public struct MobilePressingForensicsView: View {
         ledgerEntries = fetched
     }
 
-    private func startVerifyTrack(_ track: Track) {
+    private func startVerifyTrack(_ track: Track, acceptingCurrentFile: Bool = false) {
         verifyTask?.cancel()
         verifyGeneration &+= 1
         let generation = verifyGeneration
@@ -536,18 +543,18 @@ public struct MobilePressingForensicsView: View {
                     verifyTask = nil
                 }
             }
-            let entry = await computeVaultEntry(for: track)
+            let entry = await computeVaultEntry(for: track, acceptingCurrentFile: acceptingCurrentFile)
             guard !Task.isCancelled, verifyGeneration == generation else { return }
             do {
                 try await store.database.upsertVaultLedgerEntry(entry)
                 guard !Task.isCancelled, verifyGeneration == generation else { return }
                 await reloadLedger()
                 if verifyGeneration == generation {
-                    vaultStatusMessage = "\(track.displayTitle): \(entry.status.rawValue)."
+                    vaultStatusMessage = "\(track.displayTitle): \(statusLabel(entry))"
                 }
             } catch {
                 if !Task.isCancelled, verifyGeneration == generation {
-                    vaultStatusMessage = String(localized: "Could not persist ledger entry: \(error.localizedDescription)")
+                    vaultStatusMessage = String(localized: "The result of this check could not be saved: \(error.plainText)")
                 }
             }
         }
@@ -610,7 +617,7 @@ public struct MobilePressingForensicsView: View {
         }
     }
 
-    private func computeVaultEntry(for track: Track) async -> VaultLedgerEntry {
+    private func computeVaultEntry(for track: Track, acceptingCurrentFile: Bool = false) async -> VaultLedgerEntry {
         guard let resolved = MobileTrackPathResolver.resolveFileURL(for: track)?.url else {
             return VaultLedgerEntry(
                 trackID: track.id,
@@ -620,7 +627,11 @@ public struct MobilePressingForensicsView: View {
                 detail: String(localized: "File not found on device")
             )
         }
-        let previous = try? await store.database.fetchLatestVaultLedgerEntry(trackID: track.id)
+        // The reference is the last check in which the song was good, not simply the last check.
+        // Otherwise damage would be reported once and then taken for the new normal.
+        let lastGood = acceptingCurrentFile
+            ? nil
+            : try? await store.database.fetchLastGoodVaultLedgerEntry(trackID: track.id)
         let fileHash = await Task.detached(priority: .utility) {
             Self.streamingSHA256Hex(of: resolved)
         }.value
@@ -628,49 +639,42 @@ public struct MobilePressingForensicsView: View {
             try? BinaryPCMComparator.computePCMSHA256(url: resolved)
         }.value
 
+        var isChange = false
         let status: VaultVerificationStatus
         let detail: String
-        if let prev = previous,
-           let prevPCM = prev.decodedPCMSHA256,
-           !prevPCM.isEmpty {
-            if let pcmHash, !pcmHash.isEmpty {
-                if prevPCM != pcmHash {
-                    status = .mismatch
-                    detail = String(localized: "Decoded PCM SHA-256 changed since previous audit")
-                } else {
-                    status = .verified
-                    detail = String(localized: "Decoded PCM matches archival digest")
-                }
-            } else {
-                status = .mismatch
-                detail = String(localized: "Previously verified PCM stream failed to decode (possible bit-rot)")
-            }
-        } else if let pcmHash, !pcmHash.isEmpty {
-            status = .verified
-            detail = String(localized: "Decoded PCM & file digest recorded")
-        } else if let prev = previous,
-                  let prevRaw = prev.sha256Hex,
-                  !prevRaw.isEmpty,
-                  let fileHash,
-                  !fileHash.isEmpty,
-                  prevRaw != fileHash {
+        if pcmHash != nil {
+            // The app's folder gets a new path with every update, so only the end of the path counts.
+            let comparison = VaultCheck.compare(
+                fileSHA256: fileHash,
+                decodedPCMSHA256: pcmHash,
+                lastGood: lastGood,
+                sameLocation: lastGood.map { Self.lastPathParts($0.filePath) == Self.lastPathParts(resolved.path) } ?? false
+            )
+            status = comparison?.status ?? .verified
+            detail = comparison?.detail ?? String(localized: "Decodes OK. Saved for later checks.")
+            isChange = status == .mismatch
+        } else if lastGood?.decodedPCMSHA256 != nil {
             status = .mismatch
-            detail = String(localized: "Raw file SHA-256 changed since previous audit (PCM decode unavailable)")
+            detail = String(localized: "The song could be read at an earlier check, but not now. The file may be damaged.")
         } else {
             status = .unverified
-            detail = String(localized: "File hash recorded; PCM decode unavailable")
+            detail = String(localized: "The song could not be read, so its audio was not checked.")
         }
 
         return VaultLedgerEntry(
             trackID: track.id,
             filePath: resolved.path,
             verifiedAt: Date(),
-            flacMD5Valid: nil,
+            flacMD5Valid: isChange ? true : nil,
             sha256Hex: fileHash,
             decodedPCMSHA256: pcmHash,
             status: status,
             detail: detail
         )
+    }
+
+    private static func lastPathParts(_ path: String) -> [String] {
+        Array(URL(fileURLWithPath: path).pathComponents.suffix(3))
     }
 
     private nonisolated static func streamingSHA256Hex(of url: URL) -> String? {
@@ -684,6 +688,16 @@ public struct MobilePressingForensicsView: View {
             hasher.update(data: chunk)
         }
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    private func statusLabel(_ entry: VaultLedgerEntry) -> String {
+        VaultCheck.isChange(entry)
+            ? String(localized: "Changed")
+            : NSLocalizedString(entry.status.rawValue.capitalized, comment: "")
+    }
+
+    private func isNewestCheck(_ entry: VaultLedgerEntry) -> Bool {
+        ledgerEntries.first { $0.trackID == entry.trackID }?.id == entry.id
     }
 
     private func statusColor(_ status: VaultVerificationStatus) -> Color {
@@ -734,85 +748,5 @@ public struct MobilePressingForensicsView: View {
             RoundedRectangle(cornerRadius: 4)
                 .stroke(palette.steelReference.color.opacity(0.45), lineWidth: hairline)
         )
-    }
-}
-
-private struct PressingForensicsTrackPickerSheet: View {
-    let slotLabel: String
-    let tracks: [Track]
-    let suggested: [Track]
-    let onSelect: (Track) -> Void
-    let onCancel: () -> Void
-
-    @State private var searchText = ""
-
-    private var trimmedQuery: String {
-        searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private var filteredSuggested: [Track] {
-        guard !trimmedQuery.isEmpty else { return suggested }
-        return suggested.filter(matchesQuery)
-    }
-
-    private var filteredTracks: [Track] {
-        guard !trimmedQuery.isEmpty else { return tracks }
-        return tracks.filter(matchesQuery)
-    }
-
-    private func matchesQuery(_ track: Track) -> Bool {
-        track.displayTitle.localizedCaseInsensitiveContains(trimmedQuery)
-            || track.artistDisplay.localizedCaseInsensitiveContains(trimmedQuery)
-            || track.album.localizedCaseInsensitiveContains(trimmedQuery)
-            || track.format.displayName.localizedCaseInsensitiveContains(trimmedQuery)
-    }
-
-    var body: some View {
-        NavigationStack {
-            Group {
-                if !trimmedQuery.isEmpty && filteredSuggested.isEmpty && filteredTracks.isEmpty {
-                    ContentUnavailableView.search(text: searchText)
-                } else {
-                    List {
-                        if !filteredSuggested.isEmpty {
-                            Section("Matched Editions") {
-                                ForEach(filteredSuggested, id: \.id) { track in
-                                    rowButton(track)
-                                }
-                            }
-                        }
-                        Section("Library Tracks") {
-                            ForEach(filteredTracks, id: \.id) { track in
-                                rowButton(track)
-                            }
-                        }
-                    }
-                }
-            }
-            .searchable(text: $searchText, prompt: "Search songs, artists, or albums")
-            .navigationTitle("Select Track \(slotLabel)")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { onCancel() }
-                }
-            }
-        }
-    }
-
-    private func rowButton(_ track: Track) -> some View {
-        Button {
-            onSelect(track)
-        } label: {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(track.displayTitle).font(.body)
-                Text("\(track.artistDisplay) · \(track.album) · \(track.format.displayName)")
-                    .font(.caption)
-                    .foregroundStyle(Color.secondary)
-                    .lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .contentShape(Rectangle())
-        }
     }
 }

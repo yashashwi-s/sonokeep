@@ -44,6 +44,8 @@ private struct ServerBrowser: View {
     struct SongList: Identifiable, Hashable {
         let id = UUID()
         let title: String
+        var artist = ""
+        var coverArtID: String?
         let songs: [OpenSubsonicSong]
         let profileID: UUID
     }
@@ -52,6 +54,8 @@ private struct ServerBrowser: View {
     let playback: MobilePlaybackController?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var adding = false
+    @State private var editing: MobileOpenSubsonicServerProfile?
+    @State private var deleting: MobileOpenSubsonicServerProfile?
     @State private var clearing = false
     @State private var tab: Tab = .albums
     @State private var order: AlbumOrder = .newest
@@ -86,12 +90,15 @@ private struct ServerBrowser: View {
             }
         }
         .mobileGroupedListSurface()
+        .onAppear { servers.loadSavedCatalogIfNeeded() }
         .sheet(isPresented: $adding) {
-            AddServerSheet(servers: servers).mobileSheetTheme()
+            ServerSheet(servers: servers).mobileSheetTheme()
+        }
+        .sheet(item: $editing) { profile in
+            ServerSheet(servers: servers, editing: profile).mobileSheetTheme()
         }
         .navigationDestination(item: $detail) { list in
-            ServerSongList(servers: servers, playback: playback, title: list.title,
-                           songs: list.songs, profileID: list.profileID)
+            ServerSongList(servers: servers, playback: playback, list: list)
         }
         .onChange(of: servers.activeProfileID) { _, _ in
             query = ""
@@ -102,8 +109,19 @@ private struct ServerBrowser: View {
             tab = .albums
             order = .newest
         }
-        .confirmationDialog("Clear cached music for this server?", isPresented: $clearing, titleVisibility: .visible) {
-            Button("Clear Cache", role: .destructive) {
+        .confirmationDialog("Delete this server?", isPresented: Binding(
+            get: { deleting != nil }, set: { if !$0 { deleting = nil } }
+        ), titleVisibility: .visible, presenting: deleting) { profile in
+            Button("Delete Server", role: .destructive) {
+                servers.deleteProfile(profile.id)
+                ServerDownloads.remove(profileID: profile.id)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("Its password and the music downloaded from it are removed from this device. Nothing changes on the server.")
+        }
+        .confirmationDialog("Delete all saved music from this server?", isPresented: $clearing, titleVisibility: .visible) {
+            Button("Delete Music", role: .destructive) {
                 let targetProfileID = servers.activeProfile?.id
                 servers.clearOfflineCache()
                 if let targetProfileID {
@@ -140,10 +158,12 @@ private struct ServerBrowser: View {
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(selected ? .isSelected : [])
                 .swipeActions(allowsFullSwipe: false) {
-                    Button("Delete", role: .destructive) {
-                        servers.deleteProfile(profile.id)
-                        ServerDownloads.remove(profileID: profile.id)
-                    }
+                    Button("Delete") { deleting = profile }.tint(.red)
+                    Button("Edit") { editing = profile }
+                }
+                .contextMenu {
+                    Button { editing = profile } label: { Label("Edit", systemImage: "pencil") }
+                    Button(role: .destructive) { deleting = profile } label: { Label("Delete", systemImage: "trash") }
                 }
             }
             Button { adding = true } label: {
@@ -208,7 +228,7 @@ private struct ServerBrowser: View {
         switch tab {
         case .albums:
             if !servers.albums.isEmpty || loadedOrder != nil {
-                albumRows(servers.albums, title: servers.isUsingOfflineCatalogSnapshot ? String(localized: "Offline Catalog Snapshot") : (loadedOrder?.title ?? String(localized: "Albums")))
+                albumRows(servers.albums, title: servers.isUsingOfflineCatalogSnapshot ? String(localized: "Saved Catalog") : (loadedOrder?.title ?? String(localized: "Albums")))
             }
         case .artists:
             if !servers.artists.isEmpty || loadedOrder != nil { artistRows(servers.artists) }
@@ -251,11 +271,11 @@ private struct ServerBrowser: View {
             if albums.isEmpty { Text("No albums").foregroundStyle(.secondary) }
             ForEach(albums) { album in
                 Button {
-                    openSongs(title: album.name) {
+                    openSongs(title: album.name, artist: album.artist, coverArtID: album.coverArt) {
                         try await servers.fetchAlbumDetail(albumID: album.id).songs
                     }
                 } label: {
-                    catalogLabel(album.name, subtitle: album.artist, icon: "square.stack")
+                    catalogLabel(album.name, subtitle: album.artist, icon: "square.stack", coverArtID: album.coverArt)
                 }
                 .buttonStyle(.plain)
                 .disabled(busy)
@@ -279,9 +299,13 @@ private struct ServerBrowser: View {
         }
     }
 
-    private func catalogLabel(_ title: String, subtitle: String, icon: String) -> some View {
+    private func catalogLabel(_ title: String, subtitle: String, icon: String, coverArtID: String? = nil) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: icon).foregroundStyle(.secondary).mobileIconColumn(24).accessibilityHidden(true)
+            if let coverArtID {
+                ServerCover(servers: servers, coverArtID: coverArtID, size: 48, placeholder: icon)
+            } else {
+                Image(systemName: icon).foregroundStyle(.secondary).mobileIconColumn(24).accessibilityHidden(true)
+            }
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.body.weight(.medium))
                 if !subtitle.isEmpty { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
@@ -304,7 +328,7 @@ private struct ServerBrowser: View {
         }
     }
 
-    private func openSongs(title: String, load: @escaping @MainActor () async throws -> [OpenSubsonicSong]) {
+    private func openSongs(title: String, artist: String = "", coverArtID: String? = nil, load: @escaping @MainActor () async throws -> [OpenSubsonicSong]) {
         guard !busy, let id = servers.activeProfile?.id else { return }
         loadingDetail = true
         detailError = nil
@@ -314,7 +338,7 @@ private struct ServerBrowser: View {
             do {
                 let songs = try await load()
                 guard id == servers.activeProfile?.id else { return }
-                detail = SongList(title: title, songs: songs, profileID: id)
+                detail = SongList(title: title, artist: artist, coverArtID: coverArtID, songs: songs, profileID: id)
             } catch {
                 detailError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Couldn’t load songs."))
             }
@@ -322,7 +346,7 @@ private struct ServerBrowser: View {
     }
 
     private func offlineSection(_ profile: MobileOpenSubsonicServerProfile) -> some View {
-        Section("Offline Cache & Streaming Quality") {
+        Section("Quality & Downloads") {
             Picker("Wi-Fi Quality", selection: Binding(
                 get: { profile.wifiTranscodeProfile },
                 set: { next in
@@ -348,48 +372,84 @@ private struct ServerBrowser: View {
             NavigationLink {
                 ServerDownloadsView(servers: servers, playback: playback, profileID: profile.id)
             } label: {
-                Label("Downloads & Pinned Cache", systemImage: "pin.circle").frame(minHeight: 44)
+                Label("Downloads", systemImage: "arrow.down.circle").frame(minHeight: 44)
             }
 
             let pinnedText = fileSizeText(servers.pinnedCacheBytes)
             let rollingText = fileSizeText(servers.rollingCacheBytes)
             let budget = ByteCountFormatter.string(fromByteCount: Int64(profile.maxOfflineCacheMB) * 1_048_576,
-                                                   countStyle: .file)
+                                                   countStyle: .memory)
             VStack(alignment: .leading, spacing: 3) {
-                Text("Pinned (Permanent): \(pinnedText) · \(servers.pinnedSongIDs.count) tracks")
+                Text("Downloads: \(pinnedText) · \(MobileLibraryFormatting.songCountLabel(servers.pinnedSongIDs.count))")
                     .font(.caption.monospacedDigit())
-                Text("Rolling LRU: \(rollingText) / \(budget) budget")
+                Text("Kept from playing: \(rollingText) of \(budget)")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
                 if let snapshotDate = servers.offlineCatalogUpdatedAt {
-                    Text("Offline catalog snapshot saved \(snapshotDate.formatted(.relative(presentation: .named)))")
+                    Text("Catalog saved \(snapshotDate.formatted(.relative(presentation: .named)))")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
             }
             .padding(.vertical, 2)
 
-            Button("Clear Rolling Cache Only") {
+            Button("Delete Music Kept from Playing") {
                 servers.clearOfflineCache(includePinned: false)
             }
             .disabled(servers.rollingCacheBytes == 0 || !servers.downloadingSongIDs.isEmpty)
 
-            Button("Clear All Cache (Including Pinned)", role: .destructive) { clearing = true }
+            Button("Delete All Saved Music", role: .destructive) { clearing = true }
                 .disabled(servers.offlineCacheBytes == 0 || !servers.downloadingSongIDs.isEmpty)
         }
     }
 }
 
-private struct AddServerSheet: View {
+/// A cover from the server. It is fetched once the server is in use and kept for listening offline.
+private struct ServerCover: View {
     @ObservedObject var servers: MobileOpenSubsonicStore
+    let coverArtID: String?
+    let size: CGFloat
+    var placeholder = "music.note"
+    @State private var key: String?
+
+    var body: some View {
+        ZStack {
+            if let key {
+                MobileArtworkImage(artworkHash: key, size: size, cornerRadius: 6)
+            } else {
+                RoundedRectangle(cornerRadius: 6).fill(.quaternary)
+                Image(systemName: placeholder).font(.system(size: size * 0.36)).foregroundStyle(.secondary)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+        .task(id: "\(coverArtID ?? "")|\(servers.isServerInUse)") {
+            key = await servers.fetchCover(forID: coverArtID)
+        }
+    }
+}
+
+/// Adds a server, or changes one that is saved.
+private struct ServerSheet: View {
+    @ObservedObject var servers: MobileOpenSubsonicStore
+    private let editing: MobileOpenSubsonicServerProfile?
     @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @State private var address = ""
-    @State private var username = ""
+    @State private var name: String
+    @State private var address: String
+    @State private var username: String
     @State private var password = ""
-    @State private var budget = 2048
+    @State private var budget: Int
     @State private var testing = false
     @State private var status: String?
+
+    init(servers: MobileOpenSubsonicStore, editing: MobileOpenSubsonicServerProfile? = nil) {
+        self.servers = servers
+        self.editing = editing
+        _name = State(initialValue: editing?.name ?? "")
+        _address = State(initialValue: editing?.serverURL ?? "")
+        _username = State(initialValue: editing?.username ?? "")
+        _budget = State(initialValue: max(512, editing?.maxOfflineCacheMB ?? 2048))
+    }
 
     private var url: URL? {
         guard let components = URLComponents(string: address.trimmingCharacters(in: .whitespacesAndNewlines)),
@@ -420,12 +480,21 @@ private struct AddServerSheet: View {
                             Label("Non-local HTTP sends requests unencrypted over the internet and may be blocked by iOS App Transport Security. Switch to HTTPS.", systemImage: "exclamationmark.triangle.fill")
                                 .foregroundStyle(.red)
                         }
+                    } else if editing != nil {
+                        Text("Leave the password empty to keep the saved one.")
                     } else {
-                        Text("Use an OpenSubsonic endpoint. The password is saved in Keychain when you tap Save.")
+                        Text("Works with Navidrome, Jellyfin, Gonic and other Subsonic servers. The password is saved in Keychain when you tap Save.")
                     }
                 }
-                Section("Offline Cache Budget (MB)") {
-                    Stepper("\(budget.formatted()) MB", value: $budget, in: 128...32768, step: 128)
+                Section {
+                    Stepper(value: $budget, in: 512...32768, step: 512) {
+                        Text(ByteCountFormatter.string(fromByteCount: Int64(budget) * 1_048_576, countStyle: .memory))
+                            .monospacedDigit()
+                    }
+                } header: {
+                    Text("Space for Music Kept from Playing")
+                } footer: {
+                    Text("Songs you play stay on this device until this space is full, then the oldest go first. Downloads don’t count.")
                 }
                 Section {
                     Button { test() } label: {
@@ -441,7 +510,7 @@ private struct AddServerSheet: View {
             .onChange(of: address) { _, _ in status = nil }
             .onChange(of: username) { _, _ in status = nil }
             .onChange(of: password) { _, _ in status = nil }
-            .navigationTitle("Add Server")
+            .navigationTitle(editing == nil ? LocalizedStringKey("Add Server") : LocalizedStringKey("Edit Server"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -449,7 +518,7 @@ private struct AddServerSheet: View {
                     Button("Save") {
                         guard let url else { return }
                         do {
-                            let profile = try servers.addOrUpdateProfile(name: name, serverURL: url.absoluteString,
+                            let profile = try servers.addOrUpdateProfile(existingID: editing?.id, name: name, serverURL: url.absoluteString,
                                 username: username, password: password, maxOfflineCacheMB: budget)
                             servers.selectProfile(profile.id)
                             dismiss()
@@ -463,13 +532,17 @@ private struct AddServerSheet: View {
         }
     }
 
+    private var savedPassword: String {
+        editing.flatMap { KeychainCredentialStore.load(key: $0.keychainPasswordKey) } ?? ""
+    }
+
     private func test() {
         guard let url else { return }
         testing = true
         status = nil
         // A draft ping must not select a new profile or write credentials on Cancel.
         let client = OpenSubsonicClient(baseURL: url, username: username.trimmingCharacters(in: .whitespacesAndNewlines),
-                                       password: password)
+                                       password: password.isEmpty ? savedPassword : password)
         Task {
             defer { testing = false }
             do {
@@ -485,21 +558,102 @@ private struct AddServerSheet: View {
 private struct ServerSongList: View {
     @ObservedObject var servers: MobileOpenSubsonicStore
     let playback: MobilePlaybackController?
-    let title: String
-    let songs: [OpenSubsonicSong]
-    let profileID: UUID
+    let list: ServerBrowser.SongList
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var savedCount: Int?
+    @State private var failure: String?
+
+    private var missing: [OpenSubsonicSong] {
+        var seen = Set<String>()
+        return list.songs.filter { !(servers.isSongPinned($0.id) && servers.isSongCachedOffline($0.id)) && seen.insert($0.id).inserted }
+    }
 
     var body: some View {
         MobileList {
-            if songs.isEmpty {
+            if list.songs.isEmpty {
                 ContentUnavailableView("No Songs", systemImage: "music.note")
             } else {
-                ServerSongRows(servers: servers, playback: playback, songs: songs, profileID: profileID)
+                Section { header }
+                Section {
+                    ServerSongRows(servers: servers, playback: playback, songs: list.songs, profileID: list.profileID)
+                }
             }
         }
         .mobileGroupedListSurface()
-        .navigationTitle(title)
+        .navigationTitle(list.title)
         .navigationBarTitleDisplayMode(.inline)
+        .alert("Server Music", isPresented: Binding(
+            get: { failure != nil }, set: { if !$0 { failure = nil } }
+        )) {
+            Button("OK") { failure = nil }
+        } message: {
+            Text(failure ?? "")
+        }
+    }
+
+    @ViewBuilder
+    private var header: some View {
+        HStack(spacing: 14) {
+            ServerCover(servers: servers, coverArtID: list.coverArtID ?? list.songs.first?.coverArt, size: 88)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(list.title).font(.headline)
+                if !list.artist.isEmpty { Text(list.artist).font(.subheadline).foregroundStyle(.secondary) }
+                let seconds = list.songs.reduce(0) { $0 + $1.duration }
+                Text("\(MobileLibraryFormatting.songCountLabel(list.songs.count)) · \(MobileLibraryFormatting.totalDurationSummary(Double(seconds)))")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        Button {
+            guard let playback else { return }
+            Task {
+                await servers.playSongs(list.songs, startingAt: 0, via: playback)
+                failure = servers.lastError
+            }
+        } label: {
+            Label("Play", systemImage: "play.fill").frame(minHeight: 44)
+        }
+        .disabled(playback == nil || servers.activeProfile?.id != list.profileID)
+        if let savedCount {
+            HStack(spacing: 12) {
+                ProgressView()
+                Text("Downloading \(savedCount + 1) of \(list.songs.count)").monospacedDigit()
+            }
+            .frame(minHeight: 44)
+        } else if missing.isEmpty {
+            Label("Downloaded", systemImage: "checkmark.circle").foregroundStyle(.secondary).frame(minHeight: 44)
+        } else {
+            Button { downloadAll() } label: {
+                Label("Download All", systemImage: "arrow.down.circle").frame(minHeight: 44)
+            }
+            .disabled(servers.activeProfile?.id != list.profileID)
+        }
+    }
+
+    /// Songs that fail are reported at the end, so one of them doesn't stop the rest.
+    private func downloadAll() {
+        let songs = missing
+        savedCount = list.songs.count - songs.count
+        Task {
+            var firstError: Error?
+            for song in songs {
+                guard servers.activeProfile?.id == list.profileID else { break }
+                do {
+                    try await servers.downloadSongForOffline(song, pinned: true)
+                    ServerDownloads.record(song, profileID: list.profileID, paths: servers.cachedSongPathsByID)
+                    savedCount = min(list.songs.count - 1, (savedCount ?? 0) + 1)
+                } catch {
+                    firstError = firstError ?? error
+                    if error is URLError { break }
+                }
+            }
+            savedCount = nil
+            if let firstError {
+                failure = UserFacingErrorFormatter.format(firstError, fallback: String(localized: "Couldn’t download this song."))
+            } else {
+                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+            }
+        }
     }
 }
 
@@ -523,12 +677,16 @@ private struct ServerSongRows: View {
                     guard let playback, servers.activeProfile?.id == profileID else { return }
                     Task {
                         if offlineOnly {
-                            guard let file = servers.cachedFileURL(forSongID: song.id) else {
+                            // The other downloads follow the one that was tapped.
+                            let tracks = songs.compactMap { entry in
+                                servers.cachedFileURL(forSongID: entry.id).map { servers.makeTrack(from: entry, localURL: $0) }
+                            }
+                            guard let file = servers.cachedFileURL(forSongID: song.id),
+                                  let start = tracks.firstIndex(where: { $0.filePath == file.path }) else {
                                 message = String(localized: "This download is no longer available.")
                                 return
                             }
-                            let track = servers.makeTrack(from: song, localURL: file)
-                            await playback.play(tracks: [track], startingAt: 0)
+                            await playback.play(tracks: tracks, startingAt: start)
                         } else {
                             await servers.playSongs(songs, startingAt: index, via: playback)
                             message = servers.lastError
@@ -595,7 +753,7 @@ private struct ServerSongRows: View {
     private func quality(_ song: OpenSubsonicSong) -> String {
         var parts = [(song.suffix ?? song.contentType ?? "Audio").uppercased()]
         if let rate = song.samplingRate, rate > 0 {
-            parts.append(String(format: "%.1f kHz", Double(rate) / 1000))
+            parts.append("\((Double(rate) / 1000).formatted(.number.precision(.fractionLength(0...1)))) kHz")
         }
         if let depth = song.bitDepth, depth > 0 { parts.append("\(depth)-bit") }
         if let bitrate = song.bitRate, bitrate > 0 { parts.append("\(bitrate) kbps") }

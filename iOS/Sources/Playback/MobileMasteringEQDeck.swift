@@ -297,7 +297,7 @@ struct MobileMasteringEQDeck: View {
                 HStack {
                     Menu {
                         ForEach(Array(bands.enumerated()), id: \.element.id) { i, item in
-                            Button("\(i + 1) · \(item.frequencyHz.formatted()) Hz") { selection = item.id }
+                            Button("\(i + 1) · \(item.frequencyHz.formatted(.number.precision(.fractionLength(0)))) Hz") { selection = item.id }
                         }
                     } label: {
                         Label("Filter \(index + 1)", systemImage: "list.number").frame(minHeight: 44)

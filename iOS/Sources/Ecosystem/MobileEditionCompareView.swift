@@ -892,7 +892,7 @@ public struct MobileEditionCompareView: View {
         let fractionB = max(0, min(1, posB / durB))
 
         return panelCard(
-            title: String(localized: "ALIGNED K1 SPECTRAL WAVEFORM"),
+            title: String(localized: "ALIGNED WAVEFORMS"),
             trailing: HeardInFullIndexEntry.formatDuration(auditionPositionA)
         ) {
             GeometryReader { geo in
@@ -927,7 +927,7 @@ public struct MobileEditionCompareView: View {
             }
             .frame(height: 96)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Aligned K1 spectral waveforms for editions A and B at \(HeardInFullIndexEntry.formatDuration(auditionPositionA))")
+            .accessibilityLabel("Aligned waveforms of editions A and B at \(HeardInFullIndexEntry.formatDuration(auditionPositionA))")
         }
     }
 
@@ -1225,10 +1225,11 @@ public struct MobileEditionCompareView: View {
     // MARK: - Sheets
 
     private var editionPickerSheet: some View {
-        EditionCompareTrackPickerSheet(
-            excludeTrackID: trackA.id,
-            candidates: candidates,
-            allTracks: store.tracks,
+        MobileSongPickerSheet(
+            title: "Choose Edition B",
+            tracks: store.tracks,
+            suggestions: candidates.map { .init(track: $0.track, note: $0.confidence.displayName) },
+            excludedTrackID: trackA.id,
             onSelect: { selected in
                 trackB = selected
                 showEditionPicker = false
@@ -1330,7 +1331,7 @@ public struct MobileEditionCompareView: View {
             self.baseAlignment = aligned
         } catch {
             guard !Task.isCancelled else { return }
-            analysisError = error.localizedDescription
+            analysisError = UserFacingErrorFormatter.format(error, fallback: String(localized: "One of the songs couldn’t be read."))
         }
     }
 
@@ -1421,7 +1422,7 @@ public struct MobileEditionCompareView: View {
             } catch {
                 guard !Task.isCancelled, auditionGeneration == generation else { return }
                 self.isAuditioning = false
-                self.analysisError = error.localizedDescription
+                self.analysisError = UserFacingErrorFormatter.format(error, fallback: String(localized: "One of the songs couldn’t be read."))
             }
         }
     }
@@ -1475,96 +1476,6 @@ public struct MobileEditionCompareView: View {
             return palette.prussian.color
         case .phosphorScope:
             return palette.celadonHigh.color
-        }
-    }
-}
-
-private struct EditionCompareTrackPickerSheet: View {
-    let excludeTrackID: UUID
-    let candidates: [EditionCandidate]
-    let allTracks: [Track]
-    let onSelect: (Track) -> Void
-    let onCancel: () -> Void
-
-    @State private var searchText = ""
-
-    private var trimmedQuery: String {
-        searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private var filteredCandidates: [EditionCandidate] {
-        guard !trimmedQuery.isEmpty else { return candidates }
-        return candidates.filter { matchesQuery($0.track) }
-    }
-
-    private var filteredLibraryTracks: [Track] {
-        let eligible = allTracks.filter { $0.id != excludeTrackID }
-        guard !trimmedQuery.isEmpty else { return eligible }
-        return eligible.filter(matchesQuery)
-    }
-
-    private func matchesQuery(_ track: Track) -> Bool {
-        track.displayTitle.localizedCaseInsensitiveContains(trimmedQuery)
-            || track.artistDisplay.localizedCaseInsensitiveContains(trimmedQuery)
-            || track.album.localizedCaseInsensitiveContains(trimmedQuery)
-            || track.format.displayName.localizedCaseInsensitiveContains(trimmedQuery)
-    }
-
-    var body: some View {
-        NavigationStack {
-            Group {
-                if !trimmedQuery.isEmpty && filteredCandidates.isEmpty && filteredLibraryTracks.isEmpty {
-                    ContentUnavailableView.search(text: searchText)
-                } else {
-                    List {
-                        if !filteredCandidates.isEmpty {
-                            Section("Matched Editions") {
-                                ForEach(filteredCandidates) { candidate in
-                                    Button {
-                                        onSelect(candidate.track)
-                                    } label: {
-                                        VStack(alignment: .leading, spacing: 3) {
-                                            Text(candidate.track.displayTitle)
-                                                .font(.body.weight(.medium))
-                                            Text("\(candidate.track.album) · \(candidate.confidence.displayName)")
-                                                .font(.caption)
-                                                .foregroundStyle(Color.secondary)
-                                        }
-                                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                                        .contentShape(Rectangle())
-                                    }
-                                }
-                            }
-                        }
-
-                        Section("All Library Songs") {
-                            ForEach(filteredLibraryTracks, id: \.id) { candidate in
-                                Button {
-                                    onSelect(candidate)
-                                } label: {
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(candidate.displayTitle)
-                                            .font(.body)
-                                        Text("\(candidate.artistDisplay) · \(candidate.album)")
-                                            .font(.caption)
-                                            .foregroundStyle(Color.secondary)
-                                    }
-                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                                    .contentShape(Rectangle())
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            .searchable(text: $searchText, prompt: "Search songs, artists, or albums")
-            .navigationTitle("Choose Edition B")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { onCancel() }
-                }
-            }
         }
     }
 }
