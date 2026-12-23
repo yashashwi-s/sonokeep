@@ -350,6 +350,23 @@ final class AudiophileTruthTests: XCTestCase {
         XCTAssertEqual(AppState.effectiveHarmonics(for: untagged, analysis: analysis(0.2)).key, measuredKey)
     }
 
+    /// Drum patterns above 160 BPM measure as half their tempo, and nothing in the measurement tells the two apart.
+    func testTagSettlesHalfAndDoubleTempo() {
+        func shown(tag: Int?, measured: Double) -> Double? {
+            let track = makeTrack("/m/tempo.flac", bpm: tag)
+            let analysis = TrackHarmonicAnalysis(
+                trackID: track.id, key: nil, confidence: 0, bpm: measured, bpmConfidence: 0.8
+            )
+            return AppState.effectiveHarmonics(for: track, analysis: analysis).bpm
+        }
+        XCTAssertEqual(shown(tag: 174, measured: 87.1), 174)
+        XCTAssertEqual(shown(tag: 170, measured: 84), 170)
+        XCTAssertEqual(shown(tag: 76, measured: 152.4), 76)
+        XCTAssertEqual(shown(tag: 128, measured: 127.4), 127.4, "Both agree: the measurement is finer")
+        XCTAssertEqual(shown(tag: 140, measured: 93), 93, "Neither half nor double")
+        XCTAssertEqual(shown(tag: nil, measured: 87), 87)
+    }
+
     func testSpectrogramMapsPictureToRealTrackTime() {
         let map = SpectrogramTimeMap(excerpts: [10...12, 50...52], durationSeconds: 100)
         XCTAssertEqual(map.seconds(atXFraction: 0.25), 11, accuracy: 1e-9)

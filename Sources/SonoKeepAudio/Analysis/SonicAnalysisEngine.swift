@@ -829,6 +829,9 @@ public final class SonicAnalysisEngine: Sendable {
         let initialBPM = 60.0 * hopRateHz / max(1.0, initialRefined)
 
         // Half/double-time octave disambiguation preferring musical center ~80–160 BPM when peaks are close.
+        // Fast songs above 160 BPM therefore read as half. Comparing the two peaks cannot fix that: in simulated drum
+        // patterns at 162–178 BPM the fast peak has 0.4–0.6 of the slow one's height, and in songs at 80–90 BPM with
+        // eighth notes 0.5–1.1. Every limit that got some fast songs right moved more slow ones to double their tempo.
         if initialBPM < 80.0 && initialBPM * 2.0 <= 160.0 {
             let halfCenter = Int((initialRefined * 0.5).rounded())
             if let halfPeak = localPeakLag(near: halfCenter), normCorr[halfPeak] >= chosenCorr * 0.75 {

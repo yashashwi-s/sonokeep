@@ -969,10 +969,17 @@ public extension AppState {
             result.isKeyFromTag = false
         }
         if let measured = analysis.bpm, taggedBPM == nil || analysis.bpmConfidence >= minimumConfidence {
-            result.bpm = measured
+            result.bpm = taggedBPM.flatMap { isSameTempo($0, inAnotherOctave: measured) ? $0 : nil } ?? measured
             result.bpmConfidence = analysis.bpmConfidence
         }
         return result
+    }
+
+    /// The measurement cannot tell 85 from 170 beats per minute, so a tag that says exactly half or double is right.
+    private nonisolated static func isSameTempo(_ tagged: Double, inAnotherOctave measured: Double) -> Bool {
+        guard tagged > 0, measured > 0 else { return false }
+        let octaves = abs(log2(tagged / measured))
+        return abs(octaves - 1) < 0.06
     }
 
     /// Library key counts across all 24 keys (real measured + tagged counts for the Braun Camelot dial).
