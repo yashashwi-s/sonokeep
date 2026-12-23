@@ -1097,98 +1097,17 @@ public struct ImportExportView: View {
 
     // MARK: - Actions
 
-    private func makePathRemappings(from: String, to: String) -> [(from: String, to: String)] {
-        let trimmedFrom = from.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedFrom.isEmpty else { return [] }
-        let trimmedTo = to.trimmingCharacters(in: .whitespacesAndNewlines)
-        return [(from: trimmedFrom, to: trimmedTo)]
-    }
-
-    private func applyPathPrefixRemap(_ path: String, from: String, to: String) -> String {
-        let trimmedFrom = from.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedFrom.isEmpty else { return path }
-        let normPath = path.precomposedStringWithCanonicalMapping
-        let normFrom = trimmedFrom.precomposedStringWithCanonicalMapping
-        if normPath.hasPrefix(normFrom) {
-            let normTo = to.trimmingCharacters(in: .whitespacesAndNewlines).precomposedStringWithCanonicalMapping
-            return normTo + String(normPath.dropFirst(normFrom.count))
-        }
-        return path
-    }
-
-    private func resolveSourceID(for filePath: String) -> UUID? {
-        let trackKey = CanonicalPath.key(filePath)
-        var bestMatch: (id: UUID, length: Int)? = nil
-        for source in appState.sources {
-            var rootKey = CanonicalPath.key(source.rootPath)
-            while rootKey.count > 1 && rootKey.hasSuffix("/") {
-                rootKey.removeLast()
-            }
-            guard !rootKey.isEmpty else { continue }
-            let isMatch = (trackKey == rootKey)
-                || (rootKey == "/" ? trackKey.hasPrefix("/") : trackKey.hasPrefix(rootKey + "/"))
-            if isMatch, rootKey.count > (bestMatch?.length ?? -1) {
-                bestMatch = (source.id, rootKey.count)
+    /// Merges a library that was already read. The folder change is applied here and only here: applied twice,
+    /// "/Volumes/Music" to "/Volumes/Music SSD" would end up as "/Volumes/Music SSD SSD".
+    private func importLibrary(_ library: ITunesImportResult, remapFrom: String, remapTo: String) async throws {
+        var library = library
+        if !remapFrom.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let rules = [PathRemappingRule(from: remapFrom, to: remapTo)]
+            for index in library.tracks.indices {
+                library.tracks[index].filePath = ImporterPathRemapper.remap(library.tracks[index].filePath, rules: rules).path
             }
         }
-        return bestMatch?.id
-    }
-
-    private func mergeImportedTracks(
-        _ importedTracks: [Track],
-        into libraryTracks: [Track],
-        remapFrom: String,
-        remapTo: String
-    ) -> (mergedTracks: [Track], idRemap: [UUID: UUID]) {
-        let existingByKey = Dictionary(
-            libraryTracks.map { (CanonicalPath.key($0.filePath), $0) },
-            uniquingKeysWith: { first, _ in first }
-        )
-        var idRemap: [UUID: UUID] = [:]
-        var mergedTracks: [Track] = []
-        mergedTracks.reserveCapacity(importedTracks.count)
-
-        for imported in importedTracks {
-            let remappedPath = applyPathPrefixRemap(imported.filePath, from: remapFrom, to: remapTo)
-            let lookupKey = CanonicalPath.key(remappedPath)
-            if var merged = existingByKey[lookupKey] {
-                idRemap[imported.id] = merged.id
-                merged.playCount = max(merged.playCount, imported.playCount)
-                merged.skipCount = max(merged.skipCount, imported.skipCount)
-                merged.rating = imported.rating > 0 ? imported.rating : merged.rating
-                merged.isLoved = merged.isLoved || imported.isLoved
-                merged.dateAdded = min(merged.dateAdded, imported.dateAdded)
-                if let impLast = imported.lastPlayed {
-                    if let curLast = merged.lastPlayed {
-                        merged.lastPlayed = max(curLast, impLast)
-                    } else {
-                        merged.lastPlayed = impLast
-                    }
-                }
-                if merged.sourceID == nil {
-                    merged.sourceID = resolveSourceID(for: merged.filePath)
-                }
-                if merged.title.isEmpty && !imported.title.isEmpty { merged.title = imported.title }
-                if merged.artists.isEmpty && !imported.artists.isEmpty { merged.artists = imported.artists }
-                if merged.album.isEmpty && !imported.album.isEmpty { merged.album = imported.album }
-                if merged.albumArtists.isEmpty && !imported.albumArtists.isEmpty { merged.albumArtists = imported.albumArtists }
-                if merged.genres.isEmpty && !imported.genres.isEmpty { merged.genres = imported.genres }
-                if (merged.comment == nil || merged.comment?.isEmpty == true), let c = imported.comment, !c.isEmpty {
-                    merged.comment = c
-                }
-                if (merged.grouping == nil || merged.grouping?.isEmpty == true), let g = imported.grouping, !g.isEmpty {
-                    merged.grouping = g
-                }
-                mergedTracks.append(merged)
-            } else {
-                var fresh = imported
-                fresh.filePath = remappedPath
-                fresh.sourceID = resolveSourceID(for: remappedPath)
-                idRemap[imported.id] = fresh.id
-                mergedTracks.append(fresh)
-            }
-        }
-        return (mergedTracks, idRemap)
+        try await appState.importLibrary(library)
     }
 
     private func pickAndParseITunesXML() {
@@ -1200,17 +1119,12 @@ public struct ImportExportView: View {
             allowedExtensions: ["xml"]
         ) else { return }
 
-        let remappings = makePathRemappings(from: itunesRemapFrom, to: itunesRemapTo)
         isParsingITunes = true
         Task {
             defer { isParsingITunes = false }
             do {
                 let result = try await Task.detached(priority: .userInitiated) {
-                    try ITunesLibraryImporter.importLibrary(
-                        from: url,
-                        sourceID: nil,
-                        pathRemappings: remappings
-                    )
+                    try ITunesLibraryImporter.importLibrary(from: url)
                 }.value
                 itunesFilePath = url.path
                 itunesPreview = result
@@ -1227,32 +1141,9 @@ public struct ImportExportView: View {
         defer { isImportingITunes = false }
 
         do {
-            let (mergedTracks, idRemap) = mergeImportedTracks(
-                parsed.tracks,
-                into: try await appState.wholeLibraryTracks(),
-                remapFrom: itunesRemapFrom,
-                remapTo: itunesRemapTo
-            )
+            try await importLibrary(parsed, remapFrom: itunesRemapFrom, remapTo: itunesRemapTo)
 
-            try await appState.database.upsertTracks(mergedTracks)
-            for folder in parsed.folders {
-                try await appState.database.upsertPlaylistFolder(folder)
-            }
-            for mp in parsed.manualPlaylists {
-                var remapped = mp
-                remapped.trackIDs = mp.trackIDs.map { idRemap[$0] ?? $0 }
-                try await appState.database.upsertManualPlaylist(remapped)
-            }
-            for sp in parsed.smartPlaylists {
-                try await appState.database.upsertSmartPlaylist(sp)
-            }
-
-            appState.playlistFolders = (try? await appState.database.fetchPlaylistFolders()) ?? appState.playlistFolders
-            appState.manualPlaylists = (try? await appState.database.fetchManualPlaylists()) ?? appState.manualPlaylists
-            appState.smartPlaylists = (try? await appState.database.fetchSmartPlaylists()) ?? appState.smartPlaylists
-            await appState.reloadTracksFromDatabase()
-
-            let summary = String(localized: "Imported \(countText(mergedTracks.count, "track")), \(countText(parsed.manualPlaylists.count, "playlist")), \(countText(parsed.folders.count, "folder")), \(countText(parsed.smartPlaylists.count, "smart playlist")).")
+            let summary = String(localized: "Imported \(countText(parsed.tracks.count, "track")), \(countText(parsed.manualPlaylists.count, "playlist")), \(countText(parsed.folders.count, "folder")), \(countText(parsed.smartPlaylists.count, "smart playlist")).")
             statusBanner = summary
             appState.showToast(String(localized: "Apple Music Import Complete"), detail: summary)
             itunesPreview = nil
@@ -1274,17 +1165,12 @@ public struct ImportExportView: View {
     private func parseSwinsianLibrary(at url: URL) {
         errorBanner = nil
         statusBanner = nil
-        let remappings = makePathRemappings(from: swinsianRemapFrom, to: swinsianRemapTo)
         isParsingSwinsian = true
         Task {
             defer { isParsingSwinsian = false }
             do {
                 let result = try await Task.detached(priority: .userInitiated) {
-                    try SwinsianImporter.importLibrary(
-                        from: url,
-                        sourceID: nil,
-                        pathRemappings: remappings
-                    )
+                    try SwinsianImporter.importLibrary(from: url)
                 }.value
                 swinsianFilePath = url.path
                 swinsianPreview = result
@@ -1301,24 +1187,10 @@ public struct ImportExportView: View {
         defer { isImportingSwinsian = false }
 
         do {
-            let (mergedTracks, idRemap) = mergeImportedTracks(
-                parsed.tracks,
-                into: try await appState.wholeLibraryTracks(),
-                remapFrom: swinsianRemapFrom,
-                remapTo: swinsianRemapTo
-            )
+            let library = ITunesImportResult(tracks: parsed.tracks, manualPlaylists: parsed.manualPlaylists, warnings: parsed.warnings)
+            try await importLibrary(library, remapFrom: swinsianRemapFrom, remapTo: swinsianRemapTo)
 
-            try await appState.database.upsertTracks(mergedTracks)
-            for mp in parsed.manualPlaylists {
-                var remapped = mp
-                remapped.trackIDs = mp.trackIDs.map { idRemap[$0] ?? $0 }
-                try await appState.database.upsertManualPlaylist(remapped)
-            }
-
-            appState.manualPlaylists = (try? await appState.database.fetchManualPlaylists()) ?? appState.manualPlaylists
-            await appState.reloadTracksFromDatabase()
-
-            let summary = String(localized: "Imported \(countText(mergedTracks.count, "track")) and \(countText(parsed.manualPlaylists.count, "playlist")) from Swinsian 3.")
+            let summary = String(localized: "Imported \(countText(parsed.tracks.count, "track")) and \(countText(parsed.manualPlaylists.count, "playlist")) from Swinsian 3.")
             statusBanner = summary
             appState.showToast(String(localized: "Swinsian Import Complete"), detail: summary)
             swinsianPreview = nil

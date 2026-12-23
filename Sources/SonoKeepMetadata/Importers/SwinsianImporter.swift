@@ -129,13 +129,8 @@ public enum SwinsianImporter {
             guard let rawPath = readString(trackStmt, 1), !rawPath.isEmpty else { continue }
 
             var filePath = rawPath.precomposedStringWithCanonicalMapping
-            for mapping in pathRemappings where !mapping.from.isEmpty {
-                let normFrom = mapping.from.precomposedStringWithCanonicalMapping
-                if filePath.hasPrefix(normFrom) {
-                    let normTo = mapping.to.precomposedStringWithCanonicalMapping
-                    filePath = normTo + String(filePath.dropFirst(normFrom.count))
-                    break
-                }
+            if !pathRemappings.isEmpty {
+                filePath = ImporterPathRemapper.remap(filePath, pathRemappings: pathRemappings).path
             }
 
             let ext = URL(fileURLWithPath: filePath).pathExtension.lowercased()

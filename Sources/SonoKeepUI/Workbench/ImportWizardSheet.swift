@@ -100,6 +100,17 @@ public struct ImportDryRunSummary: Sendable, Hashable {
         addedTrackCount + changedTrackCount + removedTrackCount + addedPlaylistCount + updatedPlaylistCount
     }
 
+    /// What the other player's file holds, ready to be merged.
+    public var incomingLibrary: ITunesImportResult {
+        ITunesImportResult(
+            tracks: incomingTracks,
+            manualPlaylists: incomingManualPlaylists,
+            smartPlaylists: incomingSmartPlaylists,
+            folders: incomingFolders,
+            warnings: warnings
+        )
+    }
+
     public init(
         source: ImportSourceKind,
         sourceURL: URL,
@@ -231,483 +242,130 @@ public enum ImportWizardEngine {
         enforcedOptions.overwriteArtworkConsent = false
         let tupleRemappings = enforcedOptions.pathRemappings.map { ($0.from, $0.to) }
 
-        switch source {
-        case .appleMusic:
-            let data = try Data(contentsOf: primaryURL)
-            let imported = try ITunesLibraryImporter.importLibrary(
-                data: data,
-                sourceID: enforcedOptions.sourceID,
-                pathRemappings: tupleRemappings
-            )
-            let diff = AppleMusicIncrementalImporter.computeDiff(
-                importedLibrary: imported,
-                existingTracks: existingTracks,
-                existingManualPlaylists: existingManualPlaylists,
-                existingSmartPlaylists: existingSmartPlaylists,
-                existingFolders: existingFolders,
-                options: enforcedOptions
-            )
-            let fieldDiffs = buildFieldDiffs(from: diff, incomingTracks: imported.tracks, existingTracks: existingTracks)
-            let removedCount = countRemovedTracks(incoming: imported.tracks, existing: existingTracks)
-            return ImportDryRunSummary(
-                source: .appleMusic,
-                sourceURL: primaryURL,
-                addedTrackCount: diff.newTracks.count,
-                changedTrackCount: diff.changedRatingsAndPlayCounts.count,
-                removedTrackCount: removedCount,
-                addedPlaylistCount: diff.newPlaylists.count + diff.newSmartPlaylists.count,
-                updatedPlaylistCount: diff.updatedPlaylists.count + diff.updatedSmartPlaylists.count,
-                protectedArtworkCount: diff.protectedArtworkTrackIDs.count,
-                skippedConflictCount: diff.skippedLocalConflicts.count,
-                fieldDiffs: fieldDiffs,
-                warnings: diff.warnings,
-                incomingTracks: imported.tracks,
-                incomingManualPlaylists: imported.manualPlaylists,
-                incomingSmartPlaylists: imported.smartPlaylists,
-                incomingFolders: imported.folders,
-                computedAt: diff.computedAt
-            )
-
-        case .musicBee:
-            let mbResult = try MusicBeeImporter.importLibrary(
-                from: primaryURL,
-                sourceID: enforcedOptions.sourceID,
-                pathRemappings: tupleRemappings,
-                additionalPlaylistURLs: auxiliaryURLs
-            )
-            return buildGenericDryRun(
-                source: .musicBee,
-                sourceURL: primaryURL,
-                incomingTracks: mbResult.tracks,
-                incomingManualPlaylists: mbResult.manualPlaylists,
-                incomingSmartPlaylists: mbResult.smartPlaylists,
-                incomingFolders: mbResult.folders,
-                warnings: mbResult.warnings,
-                existingTracks: existingTracks,
-                existingManualPlaylists: existingManualPlaylists,
-                options: enforcedOptions
-            )
-
-        case .foobar2000:
-            let ext = primaryURL.pathExtension.lowercased()
-            var incomingTracks: [Track] = []
-            var incomingPlaylists: [ManualPlaylist] = []
-            var warnings: [String] = []
-            var fieldDiffs: [ImportFieldDiff] = []
-
-            if ext == "xml" {
-                let stats = try Foobar2000Importer.importPlaybackStatistics(
-                    from: primaryURL,
-                    pathRemappings: tupleRemappings
-                )
-                let strategy: FoobarStatsMergeStrategy = enforcedOptions.playCountMergeMode == .preferIncoming ? .preferFoobar : .takeMaximum
-                let mergeResult = Foobar2000Importer.applyPlaybackStatistics(stats, to: existingTracks, strategy: strategy)
-                for (oldT, newT) in zip(existingTracks, mergeResult.updatedTracks) where oldT != newT {
-                    if oldT.playCount != newT.playCount {
-                        fieldDiffs.append(ImportFieldDiff(
-                            trackTitle: oldT.displayTitle,
-                            filePath: oldT.filePath,
-                            fieldName: String(localized: "Play Count"),
-                            oldValue: "\(oldT.playCount)",
-                            newValue: "\(newT.playCount)"
-                        ))
-                    }
-                    if oldT.rating != newT.rating {
-                        fieldDiffs.append(ImportFieldDiff(
-                            trackTitle: oldT.displayTitle,
-                            filePath: oldT.filePath,
-                            fieldName: String(localized: "Rating"),
-                            oldValue: "\(oldT.rating)",
-                            newValue: "\(newT.rating)"
-                        ))
-                    }
-                }
-                if !mergeResult.unmatchedPaths.isEmpty {
-                    warnings.append(String(localized: "\(mergeResult.unmatchedPaths.count) foo_playcount entries did not match library paths."))
-                }
-                return ImportDryRunSummary(
-                    source: .foobar2000,
-                    sourceURL: primaryURL,
-                    addedTrackCount: 0,
-                    changedTrackCount: mergeResult.updatedCount,
-                    removedTrackCount: 0,
-                    addedPlaylistCount: 0,
-                    updatedPlaylistCount: 0,
-                    protectedArtworkCount: existingTracks.filter(AppleMusicIncrementalImporter.hasExistingArtwork).count,
-                    skippedConflictCount: 0,
-                    fieldDiffs: fieldDiffs,
-                    warnings: warnings,
-                    incomingTracks: mergeResult.updatedTracks
-                )
-            } else {
-                let pathLookup = Dictionary(existingTracks.map { (CanonicalPath.key($0.filePath), $0.id) }, uniquingKeysWith: { first, _ in first })
-                let fbResult = try Foobar2000Importer.importPlaylist(
-                    from: primaryURL,
-                    sourceID: enforcedOptions.sourceID,
-                    pathRemappings: tupleRemappings,
-                    existingTracksByPath: pathLookup
-                )
-                incomingTracks = fbResult.tracks
-                incomingPlaylists = fbResult.manualPlaylists
-                warnings.append(contentsOf: fbResult.warnings)
-
-                // Optional foo_playcount auxiliary XML
-                for auxURL in auxiliaryURLs where auxURL.pathExtension.lowercased() == "xml" {
-                    let stats = try Foobar2000Importer.importPlaybackStatistics(from: auxURL, pathRemappings: tupleRemappings)
-                    let merged = Foobar2000Importer.applyPlaybackStatistics(stats, to: incomingTracks)
-                    incomingTracks = merged.updatedTracks
-                }
-
-                return buildGenericDryRun(
-                    source: .foobar2000,
-                    sourceURL: primaryURL,
-                    incomingTracks: incomingTracks,
-                    incomingManualPlaylists: incomingPlaylists,
-                    incomingSmartPlaylists: [],
-                    incomingFolders: [],
-                    warnings: warnings,
-                    existingTracks: existingTracks,
-                    existingManualPlaylists: existingManualPlaylists,
-                    options: enforcedOptions
-                )
-            }
-
-        case .swinsian:
-            let swResult = try SwinsianImporter.importLibrary(
-                from: primaryURL,
-                sourceID: enforcedOptions.sourceID,
-                pathRemappings: tupleRemappings
-            )
-            return buildGenericDryRun(
-                source: .swinsian,
-                sourceURL: primaryURL,
-                incomingTracks: swResult.tracks,
-                incomingManualPlaylists: swResult.manualPlaylists,
-                incomingSmartPlaylists: [],
-                incomingFolders: [],
-                warnings: swResult.warnings,
-                existingTracks: existingTracks,
-                existingManualPlaylists: existingManualPlaylists,
-                options: enforcedOptions
-            )
-        }
-    }
-
-    public struct GenericImportMergeResult: Sendable {
-        public let addedTracks: [Track]
-        public let updatedTracks: [Track]
-        public let remappedManualPlaylists: [ManualPlaylist]
-        public let addedPlaylistCount: Int
-        public let updatedPlaylistCount: Int
-        public let protectedArtworkCount: Int
-    }
-
-    public static func mergeNonAppleMusicImport(
-        incomingTracks: [Track],
-        incomingManualPlaylists: [ManualPlaylist],
-        existingTracks: [Track],
-        existingManualPlaylists: [ManualPlaylist],
-        options: AppleMusicIncrementalOptions
-    ) -> GenericImportMergeResult {
-        var existingByPath: [String: Track] = [:]
-        existingByPath.reserveCapacity(existingTracks.count)
-        for track in existingTracks {
-            let key = CanonicalPath.key(track.filePath)
-            if existingByPath[key] == nil {
-                existingByPath[key] = track
-            }
-        }
-
-        var idRemap: [UUID: UUID] = [:]
-        idRemap.reserveCapacity(incomingTracks.count)
-
-        var addedTracks: [Track] = []
-        var updatedTracks: [Track] = []
-        var seenNewPathKeys = Set<String>()
-        var updatedExistingIDs = Set<UUID>()
-        var protectedArtworkCount = 0
-
-        for incoming in incomingTracks {
-            let key = CanonicalPath.key(incoming.filePath)
-            if let existing = existingByPath[key] {
-                idRemap[incoming.id] = existing.id
-                guard updatedExistingIDs.insert(existing.id).inserted else { continue }
-
-                let hadExistingArtwork = AppleMusicIncrementalImporter.hasExistingArtwork(existing)
-                if hadExistingArtwork {
-                    protectedArtworkCount += 1
-                }
-
-                var merged = existing
-                switch options.playCountMergeMode {
-                case .takeMaximum:
-                    merged.playCount = max(existing.playCount, incoming.playCount)
-                case .preferIncoming:
-                    merged.playCount = incoming.playCount
-                case .preserveLocal:
-                    break
-                }
-
-                if let incLastPlayed = incoming.lastPlayed {
-                    switch options.playCountMergeMode {
-                    case .takeMaximum:
-                        if let curLastPlayed = existing.lastPlayed {
-                            merged.lastPlayed = max(curLastPlayed, incLastPlayed)
-                        } else {
-                            merged.lastPlayed = incLastPlayed
-                        }
-                    case .preferIncoming:
-                        merged.lastPlayed = incLastPlayed
-                    case .preserveLocal:
-                        break
-                    }
-                }
-
-                if incoming.rating > 0 {
-                    if options.conflictPolicy == .preferIncoming || existing.rating == 0 {
-                        merged.rating = incoming.rating
-                    }
-                }
-                if options.conflictPolicy == .preferIncoming {
-                    merged.isLoved = incoming.isLoved
-                } else if incoming.isLoved {
-                    merged.isLoved = true
-                }
-
-                if options.conflictPolicy == .preferIncoming {
-                    if !incoming.title.isEmpty { merged.title = incoming.title }
-                    if !incoming.artists.isEmpty { merged.artists = incoming.artists }
-                    if !incoming.album.isEmpty { merged.album = incoming.album }
-                    if !incoming.albumArtists.isEmpty { merged.albumArtists = incoming.albumArtists }
-                    if !incoming.genres.isEmpty { merged.genres = incoming.genres }
-                    if let y = incoming.year { merged.year = y }
-                    if let tn = incoming.trackNumber { merged.trackNumber = tn }
-                    if let tt = incoming.trackTotal { merged.trackTotal = tt }
-                    if let dn = incoming.discNumber { merged.discNumber = dn }
-                    if let dt = incoming.discTotal { merged.discTotal = dt }
-                    if let c = incoming.comment, !c.isEmpty { merged.comment = c }
-                    if let g = incoming.grouping, !g.isEmpty { merged.grouping = g }
-                    if !incoming.composers.isEmpty { merged.composers = incoming.composers }
-                    if let w = incoming.work, !w.isEmpty { merged.work = w }
-                    if let m = incoming.movement, !m.isEmpty { merged.movement = m }
-                    if !incoming.conductors.isEmpty { merged.conductors = incoming.conductors }
-                    if !incoming.performers.isEmpty { merged.performers = incoming.performers }
-                    if let orch = incoming.orchestra, !orch.isEmpty { merged.orchestra = orch }
-                    if let lbl = incoming.recordLabel, !lbl.isEmpty { merged.recordLabel = lbl }
-                    if let bpm = incoming.bpm { merged.bpm = bpm }
-                    if let mk = incoming.musicalKey, !mk.isEmpty { merged.musicalKey = mk }
-                }
-
-                // Strictly preserve existing manual/embedded artwork regardless of conflictPolicy.
-                if hadExistingArtwork {
-                    merged.artworkHash = existing.artworkHash
-                    merged.hasFrontCover = existing.hasFrontCover
-                    merged.artworkWidth = existing.artworkWidth
-                    merged.artworkHeight = existing.artworkHeight
-                } else if let incHash = incoming.artworkHash, !incHash.isEmpty {
-                    merged.artworkHash = incHash
-                    merged.hasFrontCover = incoming.hasFrontCover
-                    merged.artworkWidth = incoming.artworkWidth
-                    merged.artworkHeight = incoming.artworkHeight
-                }
-
-                if merged != existing {
-                    updatedTracks.append(merged)
-                }
-            } else {
-                if seenNewPathKeys.insert(key).inserted {
-                    idRemap[incoming.id] = incoming.id
-                    addedTracks.append(incoming)
-                } else if let firstAdded = addedTracks.first(where: { CanonicalPath.key($0.filePath) == key }) {
-                    idRemap[incoming.id] = firstAdded.id
-                }
-            }
-        }
-
-        let existingPlaylistsByLowerName = Dictionary(
-            existingManualPlaylists.map { ($0.name.lowercased(), $0) },
-            uniquingKeysWith: { first, _ in first }
+        let incoming = try readLibrary(
+            source: source,
+            primaryURL: primaryURL,
+            auxiliaryURLs: auxiliaryURLs,
+            existingTracks: existingTracks,
+            options: enforcedOptions,
+            pathRemappings: tupleRemappings
         )
-        var remappedPlaylists: [ManualPlaylist] = []
-        var addedPlaylistCount = 0
-        var updatedPlaylistCount = 0
-
-        for incomingPlaylist in incomingManualPlaylists {
-            var seenInPlaylist = Set<UUID>()
-            let remappedIDs = incomingPlaylist.trackIDs.compactMap { rawID -> UUID? in
-                let mapped = idRemap[rawID] ?? rawID
-                return seenInPlaylist.insert(mapped).inserted ? mapped : nil
-            }
-            if var matched = existingPlaylistsByLowerName[incomingPlaylist.name.lowercased()] {
-                matched.trackIDs = remappedIDs
-                matched.dateModified = Date()
-                remappedPlaylists.append(matched)
-                updatedPlaylistCount += 1
-            } else {
-                var fresh = incomingPlaylist
-                fresh.trackIDs = remappedIDs
-                remappedPlaylists.append(fresh)
-                addedPlaylistCount += 1
-            }
-        }
-
-        return GenericImportMergeResult(
-            addedTracks: addedTracks,
-            updatedTracks: updatedTracks,
-            remappedManualPlaylists: remappedPlaylists,
-            addedPlaylistCount: addedPlaylistCount,
-            updatedPlaylistCount: updatedPlaylistCount,
-            protectedArtworkCount: protectedArtworkCount
+        let result = AppleMusicIncrementalImporter.applyIncrementalImport(
+            importedLibrary: incoming,
+            existingTracks: existingTracks,
+            existingManualPlaylists: existingManualPlaylists,
+            existingSmartPlaylists: existingSmartPlaylists,
+            existingFolders: existingFolders,
+            options: enforcedOptions
         )
-    }
-
-    private static func buildGenericDryRun(
-        source: ImportSourceKind,
-        sourceURL: URL,
-        incomingTracks: [Track],
-        incomingManualPlaylists: [ManualPlaylist],
-        incomingSmartPlaylists: [SmartPlaylist],
-        incomingFolders: [PlaylistFolder],
-        warnings: [String],
-        existingTracks: [Track],
-        existingManualPlaylists: [ManualPlaylist],
-        options: AppleMusicIncrementalOptions
-    ) -> ImportDryRunSummary {
-        let existingByPath = Dictionary(existingTracks.map { (CanonicalPath.key($0.filePath), $0) }, uniquingKeysWith: { first, _ in first })
-        let existingPlaylistNames = Set(existingManualPlaylists.map { $0.name.lowercased() })
-
-        var addedCount = 0
-        var changedCount = 0
-        var protectedArtworkCount = 0
-        var diffs: [ImportFieldDiff] = []
-
-        for incoming in incomingTracks {
-            let key = CanonicalPath.key(incoming.filePath)
-            guard let existing = existingByPath[key] else {
-                addedCount += 1
-                continue
-            }
-
-            if AppleMusicIncrementalImporter.hasExistingArtwork(existing) {
-                protectedArtworkCount += 1
-            }
-
-            var trackChanged = false
-            if incoming.rating != existing.rating && incoming.rating > 0 {
-                trackChanged = true
-                diffs.append(ImportFieldDiff(
-                    trackTitle: existing.displayTitle,
-                    filePath: existing.filePath,
-                    fieldName: String(localized: "Rating"),
-                    oldValue: "\(existing.rating)",
-                    newValue: "\(incoming.rating)"
-                ))
-            }
-            let nextPlays: Int
-            switch options.playCountMergeMode {
-            case .preferIncoming:
-                nextPlays = incoming.playCount
-            case .takeMaximum:
-                nextPlays = max(existing.playCount, incoming.playCount)
-            case .preserveLocal:
-                nextPlays = existing.playCount
-            }
-            if nextPlays != existing.playCount {
-                trackChanged = true
-                diffs.append(ImportFieldDiff(
-                    trackTitle: existing.displayTitle,
-                    filePath: existing.filePath,
-                    fieldName: String(localized: "Play Count"),
-                    oldValue: "\(existing.playCount)",
-                    newValue: "\(nextPlays)"
-                ))
-            }
-            if options.conflictPolicy == .preferIncoming {
-                if !incoming.title.isEmpty && incoming.title != existing.title {
-                    trackChanged = true
-                    diffs.append(ImportFieldDiff(
-                        trackTitle: existing.displayTitle,
-                        filePath: existing.filePath,
-                        fieldName: String(localized: "Title"),
-                        oldValue: existing.title,
-                        newValue: incoming.title
-                    ))
-                }
-                if !incoming.album.isEmpty && incoming.album != existing.album {
-                    trackChanged = true
-                    diffs.append(ImportFieldDiff(
-                        trackTitle: existing.displayTitle,
-                        filePath: existing.filePath,
-                        fieldName: String(localized: "Album"),
-                        oldValue: existing.album,
-                        newValue: incoming.album
-                    ))
-                }
-            }
-            if trackChanged {
-                changedCount += 1
-            }
-        }
-
-        let newPlaylists = incomingManualPlaylists.filter { !existingPlaylistNames.contains($0.name.lowercased()) }.count
-        let updatedPlaylists = incomingManualPlaylists.count - newPlaylists
-        let removedCount = countRemovedTracks(incoming: incomingTracks, existing: existingTracks)
-
+        let diff = result.diff
         return ImportDryRunSummary(
             source: source,
-            sourceURL: sourceURL,
-            addedTrackCount: addedCount,
-            changedTrackCount: changedCount,
-            removedTrackCount: removedCount,
-            addedPlaylistCount: newPlaylists + incomingSmartPlaylists.count,
-            updatedPlaylistCount: updatedPlaylists,
-            protectedArtworkCount: protectedArtworkCount,
-            skippedConflictCount: 0,
-            fieldDiffs: diffs,
-            warnings: warnings,
-            incomingTracks: incomingTracks,
-            incomingManualPlaylists: incomingManualPlaylists,
-            incomingSmartPlaylists: incomingSmartPlaylists,
-            incomingFolders: incomingFolders
+            sourceURL: primaryURL,
+            addedTrackCount: result.addedTracks.count,
+            changedTrackCount: result.updatedTracks.count,
+            removedTrackCount: countRemovedTracks(incoming: incoming.tracks, existing: existingTracks),
+            addedPlaylistCount: diff.newPlaylists.count + diff.newSmartPlaylists.count,
+            updatedPlaylistCount: diff.updatedPlaylists.count + diff.updatedSmartPlaylists.count,
+            protectedArtworkCount: diff.protectedArtworkTrackIDs.count,
+            skippedConflictCount: diff.skippedLocalConflicts.count,
+            fieldDiffs: buildFieldDiffs(updatedTracks: result.updatedTracks, existingTracks: existingTracks),
+            warnings: diff.warnings,
+            incomingTracks: incoming.tracks,
+            incomingManualPlaylists: incoming.manualPlaylists,
+            incomingSmartPlaylists: incoming.smartPlaylists,
+            incomingFolders: incoming.folders,
+            computedAt: diff.computedAt
         )
     }
 
-    private static func buildFieldDiffs(
-        from diff: IncrementalImportDiff,
-        incomingTracks: [Track],
-        existingTracks: [Track]
-    ) -> [ImportFieldDiff] {
+    private static func readLibrary(
+        source: ImportSourceKind,
+        primaryURL: URL,
+        auxiliaryURLs: [URL],
+        existingTracks: [Track],
+        options: AppleMusicIncrementalOptions,
+        pathRemappings: [(from: String, to: String)]
+    ) throws -> ITunesImportResult {
+        switch source {
+        case .appleMusic:
+            return try ITunesLibraryImporter.importLibrary(from: primaryURL, sourceID: options.sourceID, pathRemappings: pathRemappings)
+
+        case .musicBee:
+            let library = try MusicBeeImporter.importLibrary(
+                from: primaryURL,
+                sourceID: options.sourceID,
+                pathRemappings: pathRemappings,
+                additionalPlaylistURLs: auxiliaryURLs
+            )
+            return ITunesImportResult(
+                tracks: library.tracks,
+                manualPlaylists: library.manualPlaylists,
+                smartPlaylists: library.smartPlaylists,
+                folders: library.folders,
+                warnings: library.warnings
+            )
+
+        case .foobar2000 where primaryURL.pathExtension.lowercased() == "xml":
+            let stats = try Foobar2000Importer.importPlaybackStatistics(from: primaryURL, pathRemappings: pathRemappings)
+            let strategy: FoobarStatsMergeStrategy = options.playCountMergeMode == .preferIncoming ? .preferFoobar : .takeMaximum
+            let merged = Foobar2000Importer.applyPlaybackStatistics(stats, to: existingTracks, strategy: strategy)
+            var library = ITunesImportResult(tracks: merged.updatedTracks)
+            if !merged.unmatchedPaths.isEmpty {
+                library.warnings.append(String(localized: "\(merged.unmatchedPaths.count) foo_playcount entries did not match library paths."))
+            }
+            return library
+
+        case .foobar2000:
+            let library = try Foobar2000Importer.importPlaylist(
+                from: primaryURL,
+                sourceID: options.sourceID,
+                pathRemappings: pathRemappings,
+                existingTracksByPath: Dictionary(
+                    existingTracks.map { (CanonicalPath.key($0.filePath), $0.id) }, uniquingKeysWith: { first, _ in first }
+                )
+            )
+            var tracks = library.tracks
+            for url in auxiliaryURLs where url.pathExtension.lowercased() == "xml" {
+                let stats = try Foobar2000Importer.importPlaybackStatistics(from: url, pathRemappings: pathRemappings)
+                tracks = Foobar2000Importer.applyPlaybackStatistics(stats, to: tracks).updatedTracks
+            }
+            return ITunesImportResult(tracks: tracks, manualPlaylists: library.manualPlaylists, warnings: library.warnings)
+
+        case .swinsian:
+            let library = try SwinsianImporter.importLibrary(from: primaryURL, sourceID: options.sourceID, pathRemappings: pathRemappings)
+            return ITunesImportResult(tracks: library.tracks, manualPlaylists: library.manualPlaylists, warnings: library.warnings)
+        }
+    }
+
+    private static func buildFieldDiffs(updatedTracks: [Track], existingTracks: [Track]) -> [ImportFieldDiff] {
+        let updatedIDs = Set(updatedTracks.map(\.id))
+        let before = Dictionary(
+            existingTracks.lazy.filter { updatedIDs.contains($0.id) }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }
+        )
         var out: [ImportFieldDiff] = []
-        for ch in diff.changedRatingsAndPlayCounts {
-            if ch.oldRating != ch.newRating {
+        for new in updatedTracks {
+            guard let old = before[new.id] else { continue }
+            func add(_ name: String, _ oldValue: String, _ newValue: String) {
+                guard oldValue != newValue else { return }
                 out.append(ImportFieldDiff(
-                    trackTitle: ch.title,
-                    filePath: ch.filePath,
-                    fieldName: String(localized: "Rating"),
-                    oldValue: "\(ch.oldRating)",
-                    newValue: "\(ch.newRating)"
+                    trackTitle: old.displayTitle, filePath: old.filePath, fieldName: name, oldValue: oldValue, newValue: newValue
                 ))
             }
-            if ch.oldPlayCount != ch.newPlayCount {
-                out.append(ImportFieldDiff(
-                    trackTitle: ch.title,
-                    filePath: ch.filePath,
-                    fieldName: String(localized: "Play Count"),
-                    oldValue: "\(ch.oldPlayCount)",
-                    newValue: "\(ch.newPlayCount)"
-                ))
-            }
-            if ch.oldIsLoved != ch.newIsLoved {
-                out.append(ImportFieldDiff(
-                    trackTitle: ch.title,
-                    filePath: ch.filePath,
-                    fieldName: String(localized: "Loved"),
-                    oldValue: ch.oldIsLoved ? String(localized: "Yes") : String(localized: "No"),
-                    newValue: ch.newIsLoved ? String(localized: "Yes") : String(localized: "No")
-                ))
-            }
+            let yes = String(localized: "Yes"), no = String(localized: "No")
+            add(String(localized: "Rating"), "\(old.rating)", "\(new.rating)")
+            add(String(localized: "Play Count"), "\(old.playCount)", "\(new.playCount)")
+            add(String(localized: "Loved"), old.isLoved ? yes : no, new.isLoved ? yes : no)
+            add(String(localized: "Date Added"), dayText(old.dateAdded), dayText(new.dateAdded))
+            add(String(localized: "Title"), old.title, new.title)
+            add(String(localized: "Artist"), old.artists.joined(separator: "; "), new.artists.joined(separator: "; "))
+            add(String(localized: "Album"), old.album, new.album)
         }
         return out
+    }
+
+    private static func dayText(_ date: Date) -> String {
+        date.formatted(date: .abbreviated, time: .omitted)
     }
 
     private static func countRemovedTracks(incoming: [Track], existing: [Track]) -> Int {
@@ -1299,6 +957,15 @@ public struct ImportWizardSheet: View {
         try await appState.database.fetchAllTracks()
     }
 
+    /// The preview and the import have to use the same options, or they would show and do different things.
+    private var importOptions: AppleMusicIncrementalOptions {
+        var options = state.effectiveIncrementalOptions
+        if state.source == .appleMusic {
+            options.lastImportTimestamp = AppleMusicImportBookmarkStore.shared.loadState()?.lastImportedAt
+        }
+        return options
+    }
+
     private func executeDryRun() async {
         guard let url = state.primaryFileURL else { return }
         isRunningDryRun = true
@@ -1310,7 +977,7 @@ public struct ImportWizardSheet: View {
         let existingManual = appState.manualPlaylists
         let existingSmart = appState.smartPlaylists
         let existingFolders = appState.playlistFolders
-        let opts = state.effectiveIncrementalOptions
+        let opts = importOptions
 
         do {
             let existingTracks = try await Self.tracksToMatch(in: appState)
@@ -1342,78 +1009,32 @@ public struct ImportWizardSheet: View {
         let existingManual = appState.manualPlaylists
         let existingSmart = appState.smartPlaylists
         let existingFolders = appState.playlistFolders
-        let options = state.effectiveIncrementalOptions
+        let options = importOptions
+        let incoming = summary.incomingLibrary
 
         do {
             let existingTracks = try await Self.tracksToMatch(in: appState)
+            let result = await Task.detached(priority: .userInitiated) {
+                AppleMusicIncrementalImporter.applyIncrementalImport(
+                    importedLibrary: incoming,
+                    existingTracks: existingTracks,
+                    existingManualPlaylists: existingManual,
+                    existingSmartPlaylists: existingSmart,
+                    existingFolders: existingFolders,
+                    options: options
+                )
+            }.value
+            try await appState.saveLibraryImport(result)
             if state.source == .appleMusic {
-                let applyRes = try await Task.detached(priority: .userInitiated) {
-                    try AppleMusicIncrementalImporter.reimportChanges(
-                        from: url,
-                        existingTracks: existingTracks,
-                        existingManualPlaylists: existingManual,
-                        existingSmartPlaylists: existingSmart,
-                        existingFolders: existingFolders,
-                        options: options,
-                        bookmarkStore: .shared
-                    )
-                }.value
-                let changed = applyRes.addedTracks + applyRes.updatedTracks
-                if !changed.isEmpty {
-                    try await appState.database.upsertTracks(changed)
-                }
-                for folder in applyRes.diff.newFolders {
-                    try? await appState.database.upsertPlaylistFolder(folder)
-                }
-                for pl in applyRes.diff.newPlaylists {
-                    try? await appState.database.upsertManualPlaylist(pl)
-                }
-                for upd in applyRes.diff.updatedPlaylists {
-                    try? await appState.database.upsertManualPlaylist(upd.resultingPlaylist)
-                }
-                for sp in applyRes.diff.newSmartPlaylists {
-                    try? await appState.database.upsertSmartPlaylist(sp)
-                }
-                appState.playlistFolders = (try? await appState.database.fetchPlaylistFolders()) ?? appState.playlistFolders
-                appState.manualPlaylists = (try? await appState.database.fetchManualPlaylists()) ?? appState.manualPlaylists
-                appState.smartPlaylists = (try? await appState.database.fetchSmartPlaylists()) ?? appState.smartPlaylists
-                await appState.reloadTracksFromDatabase()
-                applyCompletedMessage = String(localized: "Added \(countText(applyRes.addedTracks.count, "track")), updated \(countText(applyRes.updatedTracks.count, "track")), and kept \(countText(applyRes.artworkProtectionsEnforced, "cover")) you had chosen yourself.")
-            } else {
-                let merged = await Task.detached(priority: .userInitiated) {
-                    ImportWizardEngine.mergeNonAppleMusicImport(
-                        incomingTracks: summary.incomingTracks,
-                        incomingManualPlaylists: summary.incomingManualPlaylists,
-                        existingTracks: existingTracks,
-                        existingManualPlaylists: existingManual,
-                        options: options
-                    )
-                }.value
-                let changed = merged.addedTracks + merged.updatedTracks
-                if !changed.isEmpty {
-                    try await appState.database.upsertTracks(changed)
-                }
-                for folder in summary.incomingFolders {
-                    try? await appState.database.upsertPlaylistFolder(folder)
-                }
-                for pl in merged.remappedManualPlaylists {
-                    try? await appState.database.upsertManualPlaylist(pl)
-                }
-                for sp in summary.incomingSmartPlaylists {
-                    try? await appState.database.upsertSmartPlaylist(sp)
-                }
-                appState.playlistFolders = (try? await appState.database.fetchPlaylistFolders()) ?? appState.playlistFolders
-                appState.manualPlaylists = (try? await appState.database.fetchManualPlaylists()) ?? appState.manualPlaylists
-                appState.smartPlaylists = (try? await appState.database.fetchSmartPlaylists()) ?? appState.smartPlaylists
-                await appState.reloadTracksFromDatabase()
-                let addedCount = merged.addedTracks.count
-                let updatedCount = merged.updatedTracks.count
-                let playlistTotal = merged.addedPlaylistCount + merged.updatedPlaylistCount + summary.incomingSmartPlaylists.count
-                let addedLabel = addedCount == 1 ? String(localized: "new track") : String(localized: "new tracks")
-                let updatedLabel = updatedCount == 1 ? "track" : "tracks"
-                let plLabel = playlistTotal == 1 ? "playlist" : "playlists"
-                applyCompletedMessage = String(localized: "Imported \(addedCount) \(addedLabel), updated \(updatedCount) \(updatedLabel), and imported \(playlistTotal) \(plLabel). Manual artwork was preserved.")
+                // Only once everything is saved, or the next import would take unsaved songs for ones the user changed.
+                _ = try? AppleMusicImportBookmarkStore.shared.saveLastImportedXML(
+                    url: url, importedAt: result.diff.computedAt, trackCount: incoming.tracks.count
+                )
             }
+            let diff = result.diff
+            let playlistCount = diff.newPlaylists.count + diff.updatedPlaylists.count
+                + diff.newSmartPlaylists.count + diff.updatedSmartPlaylists.count
+            applyCompletedMessage = String(localized: "Added \(countText(result.addedTracks.count, "track")), updated \(countText(result.updatedTracks.count, "track")) and \(countText(playlistCount, "playlist")).")
         } catch {
             errorMessage = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not complete the library import."))
         }

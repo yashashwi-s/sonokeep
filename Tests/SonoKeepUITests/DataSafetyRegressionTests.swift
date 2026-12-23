@@ -141,14 +141,65 @@ final class DataSafetyRegressionTests: XCTestCase {
         try await enterLargeLibraryMode()
 
         let existing = try await ImportWizardSheet.tracksToMatch(in: state)
-        let result = ImportWizardEngine.mergeNonAppleMusicImport(
-            incomingTracks: [Track(filePath: first.path, title: "One", playCount: 9)],
-            incomingManualPlaylists: [],
-            existingTracks: existing,
-            existingManualPlaylists: [],
-            options: AppleMusicIncrementalOptions()
+        let result = AppleMusicIncrementalImporter.applyIncrementalImport(
+            importedLibrary: ITunesImportResult(tracks: [Track(filePath: first.path, title: "One", playCount: 9)]),
+            existingTracks: existing
         )
         XCTAssertTrue(result.addedTracks.isEmpty, "A file already in the library must not be added again")
+    }
+
+    /// All ways to bring in a library end here. Twice the same library has to give the same result as once.
+    func testImportingALibraryTwiceKeepsEverythingAndAddsNothing() async throws {
+        let known = try writeSong("1.wav", title: "One")
+        let new = try writeSong("2.wav", title: "Two")
+        await state.scanSource(source)
+        let one = try await allRows().first { $0.title == "One" }
+        await state.setTrackRating(trackID: try XCTUnwrap(one).id, rating: 100)
+        let own = ManualPlaylist(name: "Mix", trackIDs: [try XCTUnwrap(one).id])
+        try await state.database.upsertManualPlaylist(own)
+        state.manualPlaylists = [own]
+        try await enterLargeLibraryMode()
+
+        func library() -> ITunesImportResult {
+            let folder = PlaylistFolder(name: "Rock")
+            let songs = [
+                Track(filePath: known.path, title: "One", rating: 0, playCount: 9),
+                Track(filePath: new.path, title: "Two", rating: 60, playCount: 2),
+                Track(filePath: tempDir.appendingPathComponent("Elsewhere/3.flac").path, title: "Three")
+            ]
+            return ITunesImportResult(
+                tracks: songs,
+                manualPlaylists: [
+                    ManualPlaylist(name: "Mix", trackIDs: [songs[1].id]),
+                    ManualPlaylist(name: "Mix", folderID: folder.id, trackIDs: songs.map(\.id))
+                ],
+                smartPlaylists: [SmartPlaylist(name: "Loved", folderID: folder.id, rootGroup: SmartRuleGroup(children: [
+                    .predicate(SmartRulePredicate(field: .isLoved, op: .equals, value: "true"))
+                ]))],
+                folders: [folder]
+            )
+        }
+        for round in 1...2 {
+            let result = try await state.importLibrary(library())
+            XCTAssertEqual(result.addedTracks.count, round == 1 ? 1 : 0)
+            let rows = Dictionary(uniqueKeysWithValues: try await allRows().map { ($0.title, $0) })
+            XCTAssertEqual(rows.count, 3)
+            XCTAssertEqual(rows["One"]?.rating, 100)
+            XCTAssertEqual(rows["One"]?.playCount, 9)
+            XCTAssertEqual(rows["Two"]?.rating, 60)
+            XCTAssertEqual(rows["Two"]?.sourceID, source.id)
+            XCTAssertNil(rows["Three"]?.sourceID)
+
+            let playlists = try await state.database.fetchManualPlaylists()
+            XCTAssertEqual(playlists.count, 2)
+            XCTAssertEqual(playlists.first { $0.id == own.id }?.trackIDs, [rows["One"]?.id, rows["Two"]?.id].compactMap(\.self))
+            let folders = try await state.database.fetchPlaylistFolders()
+            XCTAssertEqual(folders.map(\.name), ["Rock"])
+            XCTAssertEqual(playlists.first { $0.id != own.id }?.folderID, folders.first?.id)
+            XCTAssertEqual(playlists.first { $0.id != own.id }?.trackIDs.count, 3)
+            let smart = try await state.database.fetchSmartPlaylists()
+            XCTAssertEqual(smart.filter { $0.name == "Loved" }.map(\.folderID), [folders.first?.id])
+        }
     }
 
     func testSmartPlaylistFindsTracksWhileRowsStayInTheDatabase() async throws {

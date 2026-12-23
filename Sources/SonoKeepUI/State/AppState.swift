@@ -7435,87 +7435,70 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         return bestMatch?.id
     }
 
-    /// H2 & M12: Merges imported Apple Music tracks against SQLite by `CanonicalPath.key`
-    /// (works for 10,000+ virtualized libraries and NFC/NFD Unicode filenames) and resolves
-    /// each track's `sourceID` strictly by matching root path rather than an unrelated `sources.first`.
+    /// Merges a library read from another player into this one and saves it. Songs are matched in the database, because
+    /// a large library is never loaded as a whole.
+    @discardableResult
+    public func importLibrary(
+        _ library: ITunesImportResult,
+        options: AppleMusicIncrementalOptions = AppleMusicIncrementalOptions()
+    ) async throws -> IncrementalImportApplyResult {
+        if let primary = primaryState {
+            return try await primary.importLibrary(library, options: options)
+        }
+        let known = try await database.fetchTracksByCanonicalPaths(library.tracks.map(\.filePath))
+        let playlists = manualPlaylists, smart = smartPlaylists, folders = playlistFolders
+        let result = await Task.detached(priority: .userInitiated) {
+            AppleMusicIncrementalImporter.applyIncrementalImport(
+                importedLibrary: library,
+                existingTracks: Array(known.values),
+                existingManualPlaylists: playlists,
+                existingSmartPlaylists: smart,
+                existingFolders: folders,
+                options: options
+            )
+        }.value
+        try await saveLibraryImport(result)
+        return result
+    }
+
+    /// Saves the outcome of an import. An error reaches the caller, so an incomplete import is never reported as done.
+    public func saveLibraryImport(_ result: IncrementalImportApplyResult) async throws {
+        if let primary = primaryState {
+            try await primary.saveLibraryImport(result)
+            return
+        }
+        let changed = (result.addedTracks + result.updatedTracks).map { track in
+            var track = track
+            if track.sourceID == nil {
+                track.sourceID = Self.resolveMatchingSourceID(forFilePath: track.filePath, sources: sources)
+            }
+            return track
+        }
+        if !changed.isEmpty { try await database.upsertTracks(changed) }
+        let diff = result.diff
+        for folder in diff.newFolders { try await database.upsertPlaylistFolder(folder) }
+        for playlist in diff.newPlaylists + diff.updatedPlaylists.map(\.resultingPlaylist) {
+            try await database.upsertManualPlaylist(playlist)
+        }
+        for playlist in diff.newSmartPlaylists + diff.updatedSmartPlaylists.map(\.resultingPlaylist) {
+            try await database.upsertSmartPlaylist(playlist)
+        }
+
+        playlistFolders = try await database.fetchPlaylistFolders()
+        manualPlaylists = try await database.fetchManualPlaylists()
+        smartPlaylists = try await database.fetchSmartPlaylists()
+        await reloadTracksFromDatabase()
+    }
+
     @discardableResult
     public func applyAppleMusicDirectImport(
         _ preview: AppleMusicDirectImportResult
     ) async throws -> AppleMusicImportMergeSummary {
-        if let primary = primaryState {
-            return try await primary.applyAppleMusicDirectImport(preview)
-        }
         let imported = preview.importResult
-        let existingByCanonicalPath = try await database.fetchTracksByCanonicalPaths(
-            imported.tracks.map(\.filePath)
-        )
-        let currentSources = self.sources
-
-        var idRemap: [UUID: UUID] = [:]
-        idRemap.reserveCapacity(imported.tracks.count)
-        var importedByPath: [String: UUID] = [:]
-        var tracksToUpsert: [Track] = []
-        tracksToUpsert.reserveCapacity(imported.tracks.count)
-        var mergedExistingCount = 0
-        var addedNewCount = 0
-
-        for rawTrack in imported.tracks {
-            var track = rawTrack
-            let pathKey = CanonicalPath.key(track.filePath)
-            let matchedSourceID = Self.resolveMatchingSourceID(forFilePath: track.filePath, sources: currentSources)
-            if let existing = existingByCanonicalPath[pathKey] {
-                idRemap[track.id] = existing.id
-                if importedByPath[pathKey] == nil {
-                    importedByPath[pathKey] = existing.id
-                    var merged = existing
-                    merged.playCount = max(existing.playCount, track.playCount)
-                    merged.skipCount = max(existing.skipCount, track.skipCount)
-                    merged.rating = track.rating > 0 ? track.rating : existing.rating
-                    merged.isLoved = existing.isLoved || track.isLoved
-                    merged.dateAdded = min(existing.dateAdded, track.dateAdded)
-                    if let last = track.lastPlayed {
-                        merged.lastPlayed = max(existing.lastPlayed ?? .distantPast, last)
-                    }
-                    if merged.sourceID == nil {
-                        merged.sourceID = matchedSourceID
-                    }
-                    tracksToUpsert.append(merged)
-                    mergedExistingCount += 1
-                }
-            } else if let priorNewID = importedByPath[pathKey] {
-                idRemap[track.id] = priorNewID
-            } else {
-                track.sourceID = matchedSourceID
-                importedByPath[pathKey] = track.id
-                idRemap[track.id] = track.id
-                tracksToUpsert.append(track)
-                addedNewCount += 1
-            }
-        }
-
-        if !tracksToUpsert.isEmpty {
-            try await database.upsertTracks(tracksToUpsert)
-        }
-        for folder in imported.folders {
-            try await database.upsertPlaylistFolder(folder)
-        }
-        for playlist in imported.manualPlaylists {
-            var remapped = playlist
-            remapped.trackIDs = playlist.trackIDs.map { idRemap[$0] ?? $0 }
-            try await database.upsertManualPlaylist(remapped)
-        }
-        for smart in imported.smartPlaylists {
-            try await database.upsertSmartPlaylist(smart)
-        }
-
-        self.playlistFolders = (try? await database.fetchPlaylistFolders()) ?? self.playlistFolders
-        self.manualPlaylists = (try? await database.fetchManualPlaylists()) ?? self.manualPlaylists
-        self.smartPlaylists = (try? await database.fetchSmartPlaylists()) ?? self.smartPlaylists
-        await reloadTracksFromDatabase()
-
+        let result = try await importLibrary(imported)
         return AppleMusicImportMergeSummary(
-            addedNewCount: addedNewCount,
-            mergedExistingCount: mergedExistingCount,
+            addedNewCount: result.addedTracks.count,
+            mergedExistingCount: imported.tracks.count - result.addedTracks.count,
             manualPlaylistCount: imported.manualPlaylists.count,
             folderCount: imported.folders.count,
             smartPlaylistCount: imported.smartPlaylists.count

@@ -117,7 +117,11 @@ final class AppleMusicIncrementalImporterTests: XCTestCase {
         XCTAssertEqual(diff.newTracks.count, 1)
         XCTAssertEqual(diff.newTracks[0].title, "Brand New Track")
 
-        XCTAssertEqual(diff.changedRatingsAndPlayCounts.count, 1)
+        // The song edited in SonoKeep keeps its rating, but the extra play in Music still counts.
+        XCTAssertEqual(diff.changedRatingsAndPlayCounts.count, 2)
+        XCTAssertEqual(diff.changedRatingsAndPlayCounts[1].trackID, locallyEditedTrack2.id)
+        XCTAssertEqual(diff.changedRatingsAndPlayCounts[1].newRating, 100)
+        XCTAssertEqual(diff.changedRatingsAndPlayCounts[1].newPlayCount, 11)
         XCTAssertEqual(diff.changedRatingsAndPlayCounts[0].trackID, existingTrack1.id)
         XCTAssertEqual(diff.changedRatingsAndPlayCounts[0].oldRating, 60)
         XCTAssertEqual(diff.changedRatingsAndPlayCounts[0].newRating, 80)

@@ -271,7 +271,8 @@ final class HostileInputTests: XCTestCase {
         func number(_ value: UInt64) -> [UInt8] { (0..<8).map { UInt8(truncatingIfNeeded: value >> (56 - 8 * $0)) } }
         good += joined(number(0x2dae_2dae_2dae_2dae), number(UInt64(bitPattern: -14)), number(86_400))
         good += joined(number(0x2dae_2dae_2dae_2dae), number(0), number(1), [UInt8](repeating: 0, count: 20))
-        let info = joined([1, 1, 5, 0x15, 0, 0, 0, 0, 0, 0, 0, 25], [UInt8](repeating: 0, count: 100))
+        // Live update, rules, limit on, 25 items, most recently added.
+        let info = joined([1, 1, 1, 3, 0, 0, 0, 0x15, 0, 0, 0, 25], [UInt8](repeating: 0, count: 100))
 
         // The undamaged sample has to be understood, or the damaged ones below would test nothing.
         let intact = ITunesLibraryImporter.decodeSmartPlaylist(
@@ -281,6 +282,7 @@ final class HostileInputTests: XCTestCase {
         XCTAssertEqual(intact.rootGroup.children.count, 1)
         XCTAssertEqual(rule.op, .inLastDays)
         XCTAssertEqual(rule.value, "14")
+        XCTAssertEqual(intact.limit, SmartPlaylistLimit(amount: 25, unit: .tracks))
 
         let extremes: [UInt64] = [.max, 0, 1 << 63, UInt64(Int64.max), 1]
         for round in 0..<3_000 {
@@ -295,7 +297,8 @@ final class HostileInputTests: XCTestCase {
                 criteria.replaceSubrange(position..<(position + 8), with: number(random.pick(extremes)))
                 if random.below(3) == 0 { criteria[random.below(good.count)] = UInt8(random.below(256)) }
                 if random.below(3) == 0 { limits.replaceSubrange(8..<12, with: [255, 255, 255, 255]) }
-                limits[2] = UInt8(random.below(7))
+                limits[2] = UInt8(random.below(3))
+                limits[3] = UInt8(random.below(7))
             }
             if random.below(5) == 0 { criteria.removeLast(1 + random.below(criteria.count - 1)) }
             let decoded = ITunesLibraryImporter.decodeSmartPlaylist(

@@ -33877,6 +33877,53 @@
         }
       }
     },
+    "Added %@, updated %@ and %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ hinzugefügt, %2$@ und %3$@ aktualisiert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added %1$@, updated %2$@ and %3$@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se han añadido %1$@ y actualizado %2$@ y %3$@."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ ajoutés, %2$@ et %3$@ mis à jour."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@を追加し、%2$@と%3$@を更新しました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@을(를) 추가하고 %2$@ 및 %3$@을(를) 업데이트했습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已添加 %1$@，已更新 %2$@和 %3$@。"
+          }
+        }
+      }
+    },
     "Added %@, updated %@, and kept %@ you had chosen yourself.": {
       "extractionState": "manual",
       "localizations": {
@@ -78693,6 +78740,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "将主要艺人复制到空白的专辑艺人并填写排序标签"
+          }
+        }
+      }
+    },
+    "Copy-protected songs that only play in Apple Music were left out (%lld).": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopiergeschützte Titel, die nur in Apple Music laufen, wurden ausgelassen (%lld)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy-protected songs that only play in Apple Music were left out (%lld)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se han omitido las canciones con protección anticopia que solo suenan en Apple Music (%lld)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les morceaux protégés contre la copie, lisibles uniquement dans Apple Music, ont été ignorés (%lld)."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Musicでしか再生できないコピー保護された曲は除外しました(%lld)。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Music에서만 재생되는 복사 방지 노래는 제외했습니다(%lld)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已略过只能在 Apple Music 中播放的受版权保护歌曲（%lld）。"
           }
         }
       }
@@ -214406,6 +214500,53 @@
         }
       }
     },
+    "Playlists without any songs stored on this Mac were left out (%lld).": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playlists ohne auf diesem Mac gespeicherte Titel wurden ausgelassen (%lld)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playlists without any songs stored on this Mac were left out (%lld)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se han omitido las playlists sin canciones guardadas en este Mac (%lld)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les playlists sans aucun morceau stocké sur ce Mac ont été ignorées (%lld)."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このMacに保存された曲がないプレイリストは除外しました(%lld)。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Mac에 저장된 노래가 없는 플레이리스트는 제외했습니다(%lld)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已略过没有歌曲存储在此 Mac 上的播放列表（%lld）。"
+          }
+        }
+      }
+    },
     "Plays": {
       "extractionState": "manual",
       "localizations": {
@@ -267500,6 +267641,53 @@
         }
       }
     },
+    "Some rules of the smart playlist “%@” don’t exist in SonoKeep and were left out.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Regeln der intelligenten Playlist „%@“ gibt es in SonoKeep nicht; sie wurden ausgelassen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some rules of the smart playlist “%@” don’t exist in SonoKeep and were left out."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Algunas reglas de la playlist inteligente «%@» no existen en SonoKeep y se han omitido."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certaines règles de la playlist intelligente « %@ » n’existent pas dans SonoKeep et ont été ignorées."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スマートプレイリスト“%@”の一部のルールはSonoKeepにないため除外しました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "스마트 플레이리스트 ‘%@’의 일부 규칙은 SonoKeep에 없어 제외했습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "智能播放列表“%@”的部分规则在 SonoKeep 中不存在，已略过。"
+          }
+        }
+      }
+    },
     "Some tracks could not be converted.": {
       "extractionState": "manual",
       "localizations": {
@@ -288379,6 +288567,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "图像显示整首曲目。"
+          }
+        }
+      }
+    },
+    "The rules of the smart playlist “%@” couldn’t be read.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Regeln der intelligenten Playlist „%@“ konnten nicht gelesen werden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The rules of the smart playlist “%@” couldn’t be read."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se han podido leer las reglas de la playlist inteligente «%@»."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de lire les règles de la playlist intelligente « %@ »."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スマートプレイリスト“%@”のルールを読み込めませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "스마트 플레이리스트 ‘%@’의 규칙을 읽을 수 없습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取智能播放列表“%@”的规则。"
           }
         }
       }
@@ -313926,6 +314161,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "昨天"
+          }
+        }
+      }
+    },
+    "You already have a smart playlist “%@” with other rules. Yours was kept.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du hast schon eine intelligente Playlist „%@“ mit anderen Regeln. Deine wurde behalten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You already have a smart playlist “%@” with other rules. Yours was kept."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya tienes una playlist inteligente «%@» con otras reglas. Se ha conservado la tuya."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vous avez déjà une playlist intelligente « %@ » avec d’autres règles. La vôtre a été conservée."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "別のルールのスマートプレイリスト“%@”がすでにあります。お使いのものを残しました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 규칙의 스마트 플레이리스트 ‘%@’이(가) 이미 있어 기존 항목을 유지했습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你已有规则不同的智能播放列表“%@”。已保留你的播放列表。"
           }
         }
       }

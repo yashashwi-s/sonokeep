@@ -613,6 +613,9 @@ public enum AppleMusicIncrementalImporter {
 
     // MARK: - Core Diff & Merge Engine
 
+    /// Works out everything an import changes, for every player SonoKeep can import from. An import only ever adds: it
+    /// never removes a rating, a play, a song from a playlist or a rule the user made in SonoKeep, unless they asked for
+    /// the other player's values (`preferIncoming`).
     private static func evaluateIncrementalMerge(
         importedLibrary: ITunesImportResult,
         existingTracks: [Track],
@@ -622,364 +625,264 @@ public enum AppleMusicIncrementalImporter {
         incomingArtworksByPath: [String: EmbeddedArtwork],
         options: AppleMusicIncrementalOptions
     ) -> IncrementalImportApplyResult {
-        var mergedTracks = existingTracks
-        var existingIndexByPath: [String: Int] = [:]
-        for (idx, t) in mergedTracks.enumerated() {
-            existingIndexByPath[CanonicalPath.key(t.filePath)] = idx
-        }
-
-        var normalizedIncomingArtworks: [String: EmbeddedArtwork] = [:]
-        for (path, art) in incomingArtworksByPath {
-            normalizedIncomingArtworks[CanonicalPath.key(path)] = art
-        }
-
         var diff = IncrementalImportDiff(warnings: importedLibrary.warnings, computedAt: Date())
-        var importedTrackIDToLibraryID: [UUID: UUID] = [:]
-        var addedTracks: [Track] = []
-        var updatedTracks: [Track] = []
+        var mergedTracks = existingTracks
+        var indexByPath: [String: Int] = [:]
+        indexByPath.reserveCapacity(existingTracks.count + importedLibrary.tracks.count)
+        var firstCueRowByPath: [String: Int] = [:]
+        for (index, track) in mergedTracks.enumerated() {
+            let key = songKey(track)
+            if indexByPath[key] == nil { indexByPath[key] = index }
+            if track.cueTrackNumber != nil {
+                let path = CanonicalPath.key(track.filePath)
+                if firstCueRowByPath[path] == nil { firstCueRowByPath[path] = index }
+            }
+        }
+
+        var artworkByPath: [String: EmbeddedArtwork] = [:]
+        for (path, art) in incomingArtworksByPath {
+            artworkByPath[CanonicalPath.key(path)] = art
+        }
+
+        var libraryIDByImportedID: [UUID: UUID] = [:]
+        libraryIDByImportedID.reserveCapacity(importedLibrary.tracks.count)
+        var updatedIndices: [Int] = []
         var artworkOverwritesPerformed = 0
         var artworkProtectionsEnforced = 0
 
         for incoming in importedLibrary.tracks {
-            let key = CanonicalPath.key(incoming.filePath)
-            let incomingArtworkPayload = normalizedIncomingArtworks[key]
+            let key = songKey(incoming)
+            let artwork = artworkByPath[CanonicalPath.key(incoming.filePath)]
 
-            guard let existingIdx = existingIndexByPath[key] else {
-                // Brand new track -> add directly (apply incoming artwork metadata if provided)
-                var newTrack = incoming
-                if let art = incomingArtworkPayload {
-                    ImageInspectHelper.applyArtworkSummary(artworks: [art], to: &newTrack)
+            guard let index = indexByPath[key] else {
+                // One file that SonoKeep shows as the songs of its CUE sheet. Its counts belong to none of them.
+                if let row = firstCueRowByPath[key] {
+                    libraryIDByImportedID[incoming.id] = mergedTracks[row].id
+                    continue
                 }
-                existingIndexByPath[key] = mergedTracks.count
+                var newTrack = incoming
+                if let artwork {
+                    ImageInspectHelper.applyArtworkSummary(artworks: [artwork], to: &newTrack)
+                }
+                indexByPath[key] = mergedTracks.count
                 mergedTracks.append(newTrack)
-                addedTracks.append(newTrack)
-                diff.newTracks.append(newTrack)
-                importedTrackIDToLibraryID[incoming.id] = newTrack.id
+                libraryIDByImportedID[incoming.id] = newTrack.id
                 continue
             }
 
-            // Matched existing library track
-            var existing = mergedTracks[existingIdx]
-            let original = existing
-            importedTrackIDToLibraryID[incoming.id] = existing.id
+            let original = mergedTracks[index]
+            var merged = original
+            libraryIDByImportedID[incoming.id] = original.id
 
-            // Determine whether existing track was locally edited since last import
-            let isLocallyModified: Bool
-            if let lastImport = options.lastImportTimestamp {
-                isLocallyModified = existing.dateModified > lastImport
-            } else {
-                isLocallyModified = false
-            }
-
-            // Detect metadata conflicts on locally edited tracks
-            var conflictingFields: [String] = []
-            if isLocallyModified {
-                if !incoming.title.isEmpty && existing.title != incoming.title { conflictingFields.append("title") }
-                if !incoming.album.isEmpty && existing.album != incoming.album { conflictingFields.append("album") }
-                if !incoming.artists.isEmpty && existing.artists != incoming.artists { conflictingFields.append("artists") }
-                if !incoming.genres.isEmpty && existing.genres != incoming.genres { conflictingFields.append("genres") }
-                if incoming.year != nil && existing.year != incoming.year { conflictingFields.append("year") }
-                if incoming.rating != existing.rating { conflictingFields.append("rating") }
-            }
-
-            // Evaluate artwork consent rule (UNCONDITIONAL across all conflict policies!)
-            let existingHasArt = hasExistingArtwork(existing)
-            let incomingHasArt = hasExistingArtwork(incoming) || (incomingArtworkPayload != nil)
-            let incomingArtHash: String? = incomingArtworkPayload.map { ImageInspectHelper.sha256Hex($0.data) } ?? incoming.artworkHash
-            let incomingArtDiffers: Bool = incomingHasArt && (incomingArtHash == nil || incomingArtHash != existing.artworkHash)
-            var artworkOverwritten = false
-
-            if existingHasArt && incomingArtDiffers {
-                if options.overwriteArtworkConsent {
-                    if let art = incomingArtworkPayload {
-                        ImageInspectHelper.applyArtworkSummary(artworks: [art], to: &existing)
-                    } else {
-                        existing.artworkHash = incoming.artworkHash
-                        existing.artworkWidth = incoming.artworkWidth
-                        existing.artworkHeight = incoming.artworkHeight
-                        existing.hasFrontCover = incoming.hasFrontCover
-                        existing.hasBackCover = incoming.hasBackCover
-                        existing.hasBooklet = incoming.hasBooklet
-                    }
-                    artworkOverwritten = true
-                    artworkOverwritesPerformed += 1
-                } else {
-                    // STRICT ARTWORK CONSENT: protect existing manual/embedded artwork!
-                    diff.protectedArtworkTrackIDs.append(existing.id)
-                    artworkProtectionsEnforced += 1
-                    diff.skippedLocalConflicts.append(IncrementalLocalConflict(
-                        trackID: existing.id,
-                        filePath: existing.filePath,
-                        title: existing.displayTitle,
-                        conflictingFields: ["artwork"],
-                        reason: "Existing manual/embedded artwork protected (overwriteArtworkConsent is false)"
-                    ))
-                }
-            } else if !existingHasArt && incomingHasArt {
-                // Safe to populate artwork on a track that currently has NO artwork
-                if let art = incomingArtworkPayload {
-                    ImageInspectHelper.applyArtworkSummary(artworks: [art], to: &existing)
-                } else {
-                    existing.artworkHash = incoming.artworkHash
-                    existing.artworkWidth = incoming.artworkWidth
-                    existing.artworkHeight = incoming.artworkHeight
-                    existing.hasFrontCover = incoming.hasFrontCover
-                    existing.hasBackCover = incoming.hasBackCover
-                    existing.hasBooklet = incoming.hasBooklet
-                }
-            }
-
-            // Handle local metadata conflicts
-            if !conflictingFields.isEmpty && options.conflictPolicy == .preserveLocal {
+            switch mergeArtwork(from: incoming, artwork: artwork, into: &merged, consent: options.overwriteArtworkConsent) {
+            case .replaced:
+                artworkOverwritesPerformed += 1
+            case .kept:
+                diff.protectedArtworkTrackIDs.append(original.id)
+                artworkProtectionsEnforced += 1
                 diff.skippedLocalConflicts.append(IncrementalLocalConflict(
-                    trackID: existing.id,
-                    filePath: existing.filePath,
-                    title: existing.displayTitle,
-                    conflictingFields: conflictingFields,
+                    trackID: original.id,
+                    filePath: original.filePath,
+                    title: original.displayTitle,
+                    conflictingFields: ["artwork"],
+                    reason: "Existing manual/embedded artwork protected (overwriteArtworkConsent is false)"
+                ))
+            case .unchanged:
+                break
+            }
+            let artworkOverwritten = merged.artworkHash != original.artworkHash && hasExistingArtwork(original)
+
+            mergeStatistics(from: incoming, into: &merged, options: options, now: diff.computedAt)
+            mergeTags(from: incoming, into: &merged, replace: options.conflictPolicy == .preferIncoming)
+
+            let conflicts = keptFields(of: merged, original: original, incoming: incoming, options: options)
+            if !conflicts.isEmpty {
+                diff.skippedLocalConflicts.append(IncrementalLocalConflict(
+                    trackID: original.id,
+                    filePath: original.filePath,
+                    title: original.displayTitle,
+                    conflictingFields: conflicts,
                     reason: "Track was locally modified in SonoKeep after last import; preserved local values"
                 ))
-                if existing != original {
-                    mergedTracks[existingIdx] = existing
-                    updatedTracks.append(existing)
+            }
+
+            guard merged != original else { continue }
+            mergedTracks[index] = merged
+            // A song listed twice in the export is still one new song.
+            guard index < existingTracks.count else { continue }
+            updatedIndices.append(index)
+
+            let statisticsChanged = merged.rating != original.rating
+                || merged.playCount != original.playCount
+                || merged.skipCount != original.skipCount
+                || merged.lastPlayed != original.lastPlayed
+                || merged.isLoved != original.isLoved
+                || merged.dateAdded != original.dateAdded
+            if statisticsChanged || artworkOverwritten {
+                diff.changedRatingsAndPlayCounts.append(IncrementalTrackRatingPlayChange(
+                    trackID: original.id,
+                    filePath: original.filePath,
+                    title: original.displayTitle,
+                    oldRating: original.rating,
+                    newRating: merged.rating,
+                    oldPlayCount: original.playCount,
+                    newPlayCount: merged.playCount,
+                    oldSkipCount: original.skipCount,
+                    newSkipCount: merged.skipCount,
+                    oldLastPlayed: original.lastPlayed,
+                    newLastPlayed: merged.lastPlayed,
+                    oldIsLoved: original.isLoved,
+                    newIsLoved: merged.isLoved,
+                    artworkOverwritten: artworkOverwritten
+                ))
+            }
+        }
+
+        let addedTracks = Array(mergedTracks[existingTracks.count...])
+        diff.newTracks = addedTracks
+        var seenIndices = Set<Int>()
+        let updatedTracks = updatedIndices.filter { seenIndices.insert($0).inserted }.map { mergedTracks[$0] }
+
+        // Playlist folders, parents before children.
+        var mergedFolders = existingFolders
+        var folderIDByImportedID: [UUID: UUID] = [:]
+        var newFolders: [PlaylistFolder] = []
+        var folderByPlace: [String: UUID] = [:]
+        for folder in existingFolders {
+            let place = placeKey(folder.name, in: folder.parentFolderID)
+            if folderByPlace[place] == nil { folderByPlace[place] = folder.id }
+        }
+        var pending = importedLibrary.folders
+        let importedFolderIDs = Set(pending.map(\.id))
+        while !pending.isEmpty {
+            let ready = pending.filter { folder in
+                guard let parent = folder.parentFolderID, importedFolderIDs.contains(parent) else { return true }
+                return folderIDByImportedID[parent] != nil
+            }
+            // Folders that contain each other can only come from a damaged file. They move to the top level.
+            for folder in ready.isEmpty ? pending : ready {
+                let parent = folder.parentFolderID.flatMap { folderIDByImportedID[$0] }
+                let place = placeKey(folder.name, in: parent)
+                if let known = folderByPlace[place] {
+                    folderIDByImportedID[folder.id] = known
+                } else {
+                    var added = folder
+                    added.parentFolderID = parent
+                    folderIDByImportedID[folder.id] = added.id
+                    folderByPlace[place] = added.id
+                    newFolders.append(added)
                 }
+            }
+            pending.removeAll { folderIDByImportedID[$0.id] != nil }
+        }
+
+        // Playlists
+        var mergedManualPlaylists = existingManualPlaylists
+        var manualFinder = PlaylistFinder(existingManualPlaylists.map { ($0.name, $0.folderID) })
+        let knownTrackIDs = Set(mergedTracks.map(\.id))
+        for incoming in importedLibrary.manualPlaylists {
+            let songs = incoming.trackIDs.compactMap { id in
+                libraryIDByImportedID[id] ?? (knownTrackIDs.contains(id) ? id : nil)
+            }
+            let folderID = incoming.folderID.flatMap { folderIDByImportedID[$0] }
+            let match = manualFinder.take(name: incoming.name, folderID: folderID) { index in
+                // Moved to another folder in SonoKeep since the last import: still mostly the same songs.
+                let here = Set(existingManualPlaylists[index].trackIDs)
+                return !songs.isEmpty && songs.filter(here.contains).count * 2 >= max(songs.count, here.count)
+            }
+            guard let match else {
+                let added = ManualPlaylist(
+                    id: incoming.id,
+                    name: incoming.name,
+                    folderID: folderID,
+                    trackIDs: songs,
+                    dateCreated: diff.computedAt,
+                    dateModified: diff.computedAt,
+                    description: incoming.description
+                )
+                mergedManualPlaylists.append(added)
+                diff.newPlaylists.append(added)
                 continue
             }
 
-            if !conflictingFields.isEmpty && options.conflictPolicy == .mergeStatsOnly {
-                let tagOnlyConflicts = conflictingFields.filter { $0 != "rating" }
-                if !tagOnlyConflicts.isEmpty {
-                    diff.skippedLocalConflicts.append(IncrementalLocalConflict(
-                        trackID: existing.id,
-                        filePath: existing.filePath,
-                        title: existing.displayTitle,
-                        conflictingFields: tagOnlyConflicts,
-                        reason: "Preserved local tag edits while merging playback statistics"
-                    ))
-                }
-            }
-
-            // Compute rating / playCount / skipCount / lastPlayed / isLoved delta
-            let targetRating: Int
-            if !conflictingFields.isEmpty && options.conflictPolicy == .mergeStatsOnly {
-                targetRating = existing.rating > 0 ? existing.rating : incoming.rating
+            let existing = existingManualPlaylists[match]
+            var updated = existing
+            let incomingSet = Set(songs)
+            let existingSet = Set(existing.trackIDs)
+            let isUnchangedHere = options.lastImportTimestamp != nil
+                && !changedSinceLastImport(existing.dateModified, options: options)
+            if options.conflictPolicy == .preferIncoming || (isUnchangedHere && existingSet.isSubset(of: incomingSet)) {
+                updated.trackIDs = songs
             } else {
-                targetRating = incoming.rating
+                // The user's songs stay, in the user's order, and the new ones follow.
+                updated.trackIDs = existing.trackIDs + songs.filter { !existingSet.contains($0) }
             }
-
-            let targetPlayCount: Int
-            switch options.playCountMergeMode {
-            case .takeMaximum:
-                targetPlayCount = max(existing.playCount, incoming.playCount)
-            case .preferIncoming:
-                targetPlayCount = incoming.playCount
-            case .preserveLocal:
-                targetPlayCount = existing.playCount
+            if !incoming.description.isEmpty, existing.description.isEmpty || options.conflictPolicy == .preferIncoming {
+                updated.description = incoming.description
             }
-
-            let targetSkipCount: Int
-            switch options.playCountMergeMode {
-            case .takeMaximum:
-                targetSkipCount = max(existing.skipCount, incoming.skipCount)
-            case .preferIncoming:
-                targetSkipCount = incoming.skipCount
-            case .preserveLocal:
-                targetSkipCount = existing.skipCount
-            }
-
-            let targetLastPlayed: Date?
-            switch (existing.lastPlayed, incoming.lastPlayed) {
-            case let (a?, b?):
-                targetLastPlayed = options.playCountMergeMode == .preferIncoming ? b : max(a, b)
-            case (nil, let b?):
-                targetLastPlayed = b
-            case (let a?, nil):
-                targetLastPlayed = a
-            case (nil, nil):
-                targetLastPlayed = nil
-            }
-
-            let targetLoved = existing.isLoved || incoming.isLoved
-            let targetDateAdded: Date
-            switch options.playCountMergeMode {
-            case .takeMaximum:
-                // Preserve the earliest historical library acquisition date across imports.
-                targetDateAdded = min(existing.dateAdded, incoming.dateAdded)
-            case .preferIncoming:
-                targetDateAdded = incoming.dateAdded
-            case .preserveLocal:
-                targetDateAdded = existing.dateAdded
-            }
-
-            // Apply incoming metadata tags if policy == .preferIncoming
-            if options.conflictPolicy == .preferIncoming {
-                if !incoming.title.isEmpty { existing.title = incoming.title }
-                if !incoming.album.isEmpty { existing.album = incoming.album }
-                if !incoming.artists.isEmpty { existing.artists = incoming.artists }
-                if !incoming.genres.isEmpty { existing.genres = incoming.genres }
-                if let y = incoming.year { existing.year = y }
-                if let g = incoming.grouping { existing.grouping = g }
-                if let c = incoming.comment { existing.comment = c }
-            }
-
-            let dateAddedChanged = abs(existing.dateAdded.timeIntervalSince(targetDateAdded)) > 1.0
-            let statsChanged = (existing.rating != targetRating)
-                || (existing.playCount != targetPlayCount)
-                || (existing.skipCount != targetSkipCount)
-                || (existing.lastPlayed != targetLastPlayed)
-                || (existing.isLoved != targetLoved)
-                || dateAddedChanged
-
-            if statsChanged || artworkOverwritten {
-                let change = IncrementalTrackRatingPlayChange(
-                    trackID: existing.id,
-                    filePath: existing.filePath,
-                    title: existing.displayTitle,
-                    oldRating: existing.rating,
-                    newRating: targetRating,
-                    oldPlayCount: existing.playCount,
-                    newPlayCount: targetPlayCount,
-                    oldSkipCount: existing.skipCount,
-                    newSkipCount: targetSkipCount,
-                    oldLastPlayed: existing.lastPlayed,
-                    newLastPlayed: targetLastPlayed,
-                    oldIsLoved: existing.isLoved,
-                    newIsLoved: targetLoved,
-                    artworkOverwritten: artworkOverwritten
-                )
-                diff.changedRatingsAndPlayCounts.append(change)
-
-                existing.rating = targetRating
-                existing.playCount = targetPlayCount
-                existing.skipCount = targetSkipCount
-                existing.lastPlayed = targetLastPlayed
-                existing.isLoved = targetLoved
-                existing.dateAdded = targetDateAdded
-            }
-
-            if existing != original {
-                mergedTracks[existingIdx] = existing
-                updatedTracks.append(existing)
-            }
+            guard updated != existing else { continue }
+            updated.dateModified = diff.computedAt
+            mergedManualPlaylists[match] = updated
+            let updatedSet = Set(updated.trackIDs)
+            diff.updatedPlaylists.append(IncrementalPlaylistChange(
+                playlistName: updated.name,
+                existingPlaylistID: existing.id,
+                isNew: false,
+                addedTrackIDs: updated.trackIDs.filter { !existingSet.contains($0) },
+                removedTrackIDs: existing.trackIDs.filter { !updatedSet.contains($0) },
+                resultingPlaylist: updated
+            ))
         }
 
-        // Merge Folders
-        var mergedFolders = existingFolders
-        var folderIDMap: [UUID: UUID] = [:]
-        var existingFolderByName: [String: PlaylistFolder] = [:]
-        for f in existingFolders {
-            existingFolderByName[f.name.lowercased()] = f
-        }
-        for incomingFolder in importedLibrary.folders {
-            let key = incomingFolder.name.lowercased()
-            if let existingFolder = existingFolderByName[key] {
-                folderIDMap[incomingFolder.id] = existingFolder.id
-            } else {
-                var resolved = incomingFolder
-                if let parent = incomingFolder.parentFolderID {
-                    resolved.parentFolderID = folderIDMap[parent] ?? parent
-                }
-                folderIDMap[incomingFolder.id] = resolved.id
-                existingFolderByName[key] = resolved
-                mergedFolders.append(resolved)
-                diff.newFolders.append(resolved)
-            }
-        }
-
-        // Merge Manual Playlists
-        var mergedManualPlaylists = existingManualPlaylists
-        var existingManualIndexByName: [String: Int] = [:]
-        for (idx, pl) in mergedManualPlaylists.enumerated() {
-            existingManualIndexByName[pl.name.lowercased()] = idx
-        }
-
-        for incomingPl in importedLibrary.manualPlaylists {
-            let resolvedTrackIDs = incomingPl.trackIDs.compactMap { importedTrackIDToLibraryID[$0] }
-            let resolvedFolderID = incomingPl.folderID.map { folderIDMap[$0] ?? $0 }
-            let nameKey = incomingPl.name.lowercased()
-
-            if let existingIdx = existingManualIndexByName[nameKey] {
-                let existing = mergedManualPlaylists[existingIdx]
-                if existing.trackIDs != resolvedTrackIDs || existing.folderID != resolvedFolderID || existing.description != incomingPl.description {
-                    let oldSet = Set(existing.trackIDs)
-                    let newSet = Set(resolvedTrackIDs)
-                    let added = resolvedTrackIDs.filter { !oldSet.contains($0) }
-                    let removed = existing.trackIDs.filter { !newSet.contains($0) }
-
-                    var updated = existing
-                    updated.trackIDs = resolvedTrackIDs
-                    updated.folderID = resolvedFolderID ?? existing.folderID
-                    if !incomingPl.description.isEmpty {
-                        updated.description = incomingPl.description
-                    }
-                    updated.dateModified = diff.computedAt
-
-                    mergedManualPlaylists[existingIdx] = updated
-                    diff.updatedPlaylists.append(IncrementalPlaylistChange(
-                        playlistName: updated.name,
-                        existingPlaylistID: existing.id,
-                        isNew: false,
-                        addedTrackIDs: added,
-                        removedTrackIDs: removed,
-                        resultingPlaylist: updated
-                    ))
-                }
-            } else {
-                let newPl = ManualPlaylist(
-                    id: incomingPl.id,
-                    name: incomingPl.name,
-                    folderID: resolvedFolderID,
-                    trackIDs: resolvedTrackIDs,
-                    dateCreated: diff.computedAt,
-                    dateModified: diff.computedAt,
-                    description: incomingPl.description
-                )
-                existingManualIndexByName[nameKey] = mergedManualPlaylists.count
-                mergedManualPlaylists.append(newPl)
-                diff.newPlaylists.append(newPl)
-            }
-        }
-
-        // Merge Smart Playlists
+        // Smart playlists
         var mergedSmartPlaylists = existingSmartPlaylists
-        var existingSmartIndexByName: [String: Int] = [:]
-        for (idx, sp) in mergedSmartPlaylists.enumerated() {
-            existingSmartIndexByName[sp.name.lowercased()] = idx
+        var smartFinder = PlaylistFinder(existingSmartPlaylists.map { ($0.name, $0.folderID) })
+        for incoming in importedLibrary.smartPlaylists {
+            let folderID = incoming.folderID.flatMap { folderIDByImportedID[$0] }
+            guard let match = smartFinder.take(name: incoming.name, folderID: folderID, movedIf: {
+                existingSmartPlaylists[$0].rootGroup.hasSameRules(as: incoming.rootGroup)
+            }) else {
+                var added = incoming
+                added.folderID = folderID
+                mergedSmartPlaylists.append(added)
+                diff.newSmartPlaylists.append(added)
+                continue
+            }
+            let existing = existingSmartPlaylists[match]
+            let sameRules = existing.rootGroup.hasSameRules(as: incoming.rootGroup)
+            if sameRules && existing.limit == incoming.limit { continue }
+            // SonoKeep 1.0 read the limit from the wrong place and cut every imported smart playlist to 25 songs.
+            let cutByOldVersion = sameRules && existing.limit == SmartPlaylistLimit(amount: 25, unit: .tracks)
+            guard options.conflictPolicy == .preferIncoming || cutByOldVersion else {
+                diff.warnings.append(String(localized: "You already have a smart playlist “\(incoming.name)” with other rules. Yours was kept."))
+                continue
+            }
+            var updated = existing
+            updated.rootGroup = incoming.rootGroup
+            updated.sortBy = incoming.sortBy
+            updated.sortAscending = incoming.sortAscending
+            updated.limit = incoming.limit
+            updated.dateModified = diff.computedAt
+            mergedSmartPlaylists[match] = updated
+            diff.updatedSmartPlaylists.append(IncrementalSmartPlaylistChange(
+                playlistName: updated.name,
+                existingPlaylistID: existing.id,
+                isNew: false,
+                resultingPlaylist: updated
+            ))
         }
 
-        for incomingSmart in importedLibrary.smartPlaylists {
-            let resolvedFolderID = incomingSmart.folderID.map { folderIDMap[$0] ?? $0 }
-            let nameKey = incomingSmart.name.lowercased()
-
-            if let existingIdx = existingSmartIndexByName[nameKey] {
-                let existing = mergedSmartPlaylists[existingIdx]
-                let changed = existing.rootGroup != incomingSmart.rootGroup
-                    || existing.sortBy != incomingSmart.sortBy
-                    || existing.sortAscending != incomingSmart.sortAscending
-                    || existing.limit != incomingSmart.limit
-                if changed {
-                    var updated = existing
-                    updated.rootGroup = incomingSmart.rootGroup
-                    updated.sortBy = incomingSmart.sortBy
-                    updated.sortAscending = incomingSmart.sortAscending
-                    updated.limit = incomingSmart.limit
-                    updated.folderID = resolvedFolderID ?? existing.folderID
-                    updated.dateModified = diff.computedAt
-                    mergedSmartPlaylists[existingIdx] = updated
-                    diff.updatedSmartPlaylists.append(IncrementalSmartPlaylistChange(
-                        playlistName: updated.name,
-                        existingPlaylistID: existing.id,
-                        isNew: false,
-                        resultingPlaylist: updated
-                    ))
-                }
-            } else {
-                var newSmart = incomingSmart
-                newSmart.folderID = resolvedFolderID
-                existingSmartIndexByName[nameKey] = mergedSmartPlaylists.count
-                mergedSmartPlaylists.append(newSmart)
-                diff.newSmartPlaylists.append(newSmart)
+        // Only folders that hold something new, together with the folders around them.
+        let newFolderByID = Dictionary(newFolders.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var neededFolderIDs = Set<UUID>()
+        for folderID in diff.newPlaylists.map(\.folderID) + diff.newSmartPlaylists.map(\.folderID) {
+            var next = folderID
+            while let id = next, let folder = newFolderByID[id], neededFolderIDs.insert(id).inserted {
+                next = folder.parentFolderID
             }
         }
+        diff.newFolders = newFolders.filter { neededFolderIDs.contains($0.id) }
+        mergedFolders.append(contentsOf: diff.newFolders)
 
         return IncrementalImportApplyResult(
             mergedTracks: mergedTracks,
@@ -992,5 +895,188 @@ public enum AppleMusicIncrementalImporter {
             artworkOverwritesPerformed: artworkOverwritesPerformed,
             artworkProtectionsEnforced: artworkProtectionsEnforced
         )
+    }
+
+    // MARK: - Merging One Song
+
+    private static func songKey(_ track: Track) -> String {
+        let path = CanonicalPath.key(track.filePath)
+        return track.cueTrackNumber.map { "\(path)#\($0)" } ?? path
+    }
+
+    private enum ArtworkOutcome { case unchanged, replaced, kept }
+
+    private static func mergeArtwork(
+        from incoming: Track,
+        artwork: EmbeddedArtwork?,
+        into existing: inout Track,
+        consent: Bool
+    ) -> ArtworkOutcome {
+        guard artwork != nil || hasExistingArtwork(incoming) else { return .unchanged }
+        let incomingHash = artwork.map { ImageInspectHelper.sha256Hex($0.data) } ?? incoming.artworkHash
+        let hadArtwork = hasExistingArtwork(existing)
+        if hadArtwork {
+            if let incomingHash, incomingHash == existing.artworkHash { return .unchanged }
+            guard consent else { return .kept }
+        }
+        if let artwork {
+            ImageInspectHelper.applyArtworkSummary(artworks: [artwork], to: &existing)
+        } else {
+            existing.artworkHash = incoming.artworkHash
+            existing.artworkWidth = incoming.artworkWidth
+            existing.artworkHeight = incoming.artworkHeight
+            existing.hasFrontCover = incoming.hasFrontCover
+            existing.hasBackCover = incoming.hasBackCover
+            existing.hasBooklet = incoming.hasBooklet
+        }
+        return hadArtwork ? .replaced : .unchanged
+    }
+
+    private static func mergeStatistics(
+        from incoming: Track,
+        into track: inout Track,
+        options: AppleMusicIncrementalOptions,
+        now: Date
+    ) {
+        let rating = mergedRating(track, incoming, options: options)
+        if rating != track.rating {
+            track.rating = rating
+            // Without a time the phone's sync takes the Mac's rating. With an old one it could put the old rating back.
+            if track.ratingUpdatedAt != nil { track.ratingUpdatedAt = now }
+        }
+        if incoming.isLoved && !track.isLoved && !changedSinceLastImport(track.lovedUpdatedAt, options: options) {
+            track.isLoved = true
+            if track.lovedUpdatedAt != nil { track.lovedUpdatedAt = now }
+        }
+
+        switch options.playCountMergeMode {
+        case .takeMaximum:
+            track.playCount = max(track.playCount, incoming.playCount)
+            track.skipCount = max(track.skipCount, incoming.skipCount)
+        case .preferIncoming:
+            // Some exports have no counts at all. Zero never replaces a real one.
+            if incoming.playCount > 0 { track.playCount = incoming.playCount }
+            if incoming.skipCount > 0 { track.skipCount = incoming.skipCount }
+        case .preserveLocal:
+            break
+        }
+        if options.playCountMergeMode != .preserveLocal, let played = incoming.lastPlayed {
+            track.lastPlayed = options.playCountMergeMode == .preferIncoming ? played : max(track.lastPlayed ?? played, played)
+        }
+        // A song was added when the first of the two players got it. Broken files say 1904 or 1970.
+        if incoming.dateAdded.timeIntervalSince1970 > 86_400, incoming.dateAdded < track.dateAdded.addingTimeInterval(-1) {
+            track.dateAdded = incoming.dateAdded
+        }
+    }
+
+    private static func mergedRating(_ existing: Track, _ incoming: Track, options: AppleMusicIncrementalOptions) -> Int {
+        // "Not rated" in the other player never removes a rating.
+        guard incoming.rating > 0 else { return existing.rating }
+        if options.conflictPolicy == .preferIncoming { return incoming.rating }
+        if changedSinceLastImport(existing.ratingUpdatedAt, options: options) { return existing.rating }
+        guard existing.rating > 0 else { return incoming.rating }
+        if options.lastImportTimestamp == nil {
+            // First import: a rating given in SonoKeep stays, one that was only read from the file doesn't.
+            return existing.ratingUpdatedAt == nil ? incoming.rating : existing.rating
+        }
+        return isFileChangedSinceLastImport(existing, options: options) ? existing.rating : incoming.rating
+    }
+
+    private static func changedSinceLastImport(_ date: Date?, options: AppleMusicIncrementalOptions) -> Bool {
+        guard let date, let lastImport = options.lastImportTimestamp else { return false }
+        return date > lastImport.addingTimeInterval(1)
+    }
+
+    private static func isFileChangedSinceLastImport(_ track: Track, options: AppleMusicIncrementalOptions) -> Bool {
+        options.lastImportTimestamp.map { track.dateModified > $0 } ?? false
+    }
+
+    /// Fills in what a song is missing, or replaces everything the other player knows if the user asked for that.
+    private static func mergeTags(from incoming: Track, into track: inout Track, replace: Bool) {
+        func take(_ path: WritableKeyPath<Track, String>) {
+            if !incoming[keyPath: path].isEmpty, replace || track[keyPath: path].isEmpty { track[keyPath: path] = incoming[keyPath: path] }
+        }
+        func take(_ path: WritableKeyPath<Track, [String]>) {
+            if !incoming[keyPath: path].isEmpty, replace || track[keyPath: path].isEmpty { track[keyPath: path] = incoming[keyPath: path] }
+        }
+        func take(_ path: WritableKeyPath<Track, String?>) {
+            guard let new = incoming[keyPath: path], !new.isEmpty else { return }
+            if replace || (track[keyPath: path] ?? "").isEmpty { track[keyPath: path] = new }
+        }
+        func take(_ path: WritableKeyPath<Track, Int?>) {
+            guard let new = incoming[keyPath: path] else { return }
+            if replace || track[keyPath: path] == nil { track[keyPath: path] = new }
+        }
+        for path in [\Track.title, \Track.album] { take(path) }
+        for path in [\Track.artists, \Track.albumArtists, \Track.genres, \Track.composers, \Track.conductors, \Track.performers, \Track.moods, \Track.styles] { take(path) }
+        for path in [\Track.comment, \Track.grouping, \Track.work, \Track.movement, \Track.orchestra, \Track.recordLabel, \Track.musicalKey, \Track.isrc, \Track.barcode, \Track.catalogNumber] { take(path) }
+        for path in [\Track.year, \Track.trackNumber, \Track.trackTotal, \Track.discNumber, \Track.discTotal, \Track.bpm, \Track.originalYear] { take(path) }
+        for (key, value) in incoming.customFields where replace || track.customFields[key] == nil { track.customFields[key] = value }
+    }
+
+    /// Fields where the user's own edit won over a different value from the other player.
+    private static func keptFields(
+        of merged: Track,
+        original: Track,
+        incoming: Track,
+        options: AppleMusicIncrementalOptions
+    ) -> [String] {
+        var fields: [String] = []
+        if isFileChangedSinceLastImport(original, options: options) {
+            if !incoming.title.isEmpty && merged.title != incoming.title { fields.append("title") }
+            if !incoming.album.isEmpty && merged.album != incoming.album { fields.append("album") }
+            if !incoming.artists.isEmpty && merged.artists != incoming.artists { fields.append("artists") }
+            if !incoming.genres.isEmpty && merged.genres != incoming.genres { fields.append("genres") }
+            if incoming.year != nil && merged.year != incoming.year { fields.append("year") }
+        }
+        if incoming.rating > 0 && merged.rating != incoming.rating { fields.append("rating") }
+        return fields
+    }
+
+    // MARK: - Finding Playlists Again
+
+    private static func placeKey(_ name: String, in folderID: UUID?) -> String {
+        "\(folderID?.uuidString ?? "")|\(name.precomposedStringWithCanonicalMapping.lowercased())"
+    }
+
+    /// Finds the playlist an imported one belongs to. Each playlist is given out once, because other players allow
+    /// several with the same name.
+    private struct PlaylistFinder {
+        private var byPlace: [String: [Int]] = [:]
+        private var byName: [String: [Int]] = [:]
+        private var taken = Set<Int>()
+
+        init(_ playlists: [(name: String, folderID: UUID?)]) {
+            for (index, playlist) in playlists.enumerated() {
+                byPlace[placeKey(playlist.name, in: playlist.folderID), default: []].append(index)
+                byName[placeKey(playlist.name, in: nil), default: []].append(index)
+            }
+        }
+
+        mutating func take(name: String, folderID: UUID?, movedIf isSame: (Int) -> Bool) -> Int? {
+            let samePlace = byPlace[placeKey(name, in: folderID)] ?? []
+            let found = samePlace.first { !taken.contains($0) }
+                ?? (byName[placeKey(name, in: nil)] ?? []).first { !taken.contains($0) && isSame($0) }
+            if let found { taken.insert(found) }
+            return found
+        }
+    }
+}
+
+extension SmartRuleGroup {
+    /// Rules carry their own identifiers, so two readings of the same playlist are never simply equal.
+    func hasSameRules(as other: SmartRuleGroup) -> Bool {
+        guard matchMode == other.matchMode, children.count == other.children.count else { return false }
+        return zip(children, other.children).allSatisfy { mine, theirs in
+            switch (mine, theirs) {
+            case let (.predicate(a), .predicate(b)):
+                return a.field == b.field && a.fieldKey == b.fieldKey && a.op == b.op
+                    && a.value == b.value && a.secondaryValue == b.secondaryValue
+            case let (.group(a), .group(b)):
+                return a.hasSameRules(as: b)
+            default:
+                return false
+            }
+        }
     }
 }

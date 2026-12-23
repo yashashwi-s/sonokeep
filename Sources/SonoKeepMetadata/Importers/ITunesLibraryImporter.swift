@@ -61,15 +61,23 @@ public enum ITunesLibraryImporter {
         if let tracksDict = root["Tracks"] as? [String: [String: Any]] {
             // Sort by integer Track ID for deterministic output
             let sortedEntries = tracksDict.sorted { (Int($0.key) ?? 0) < (Int($1.key) ?? 0) }
+            var protectedCount = 0
             for (keyStr, dict) in sortedEntries {
                 // Skip pure video/podcast non-music items if marked as Movie/TV Show
                 if (dict["Has Video"] as? Bool) == true || (dict["Movie"] as? Bool) == true || (dict["TV Show"] as? Bool) == true {
                     continue
                 }
                 guard let track = parseTrackDict(dict, sourceID: sourceID, pathRemappings: pathRemappings) else { continue }
+                if isCopyProtected(dict, filePath: track.filePath) {
+                    protectedCount += 1
+                    continue
+                }
                 let itunesID = (dict["Track ID"] as? Int) ?? Int(keyStr) ?? 0
                 trackIDMap[itunesID] = track.id
                 result.tracks.append(track)
+            }
+            if protectedCount > 0 {
+                result.warnings.append(String(localized: "Copy-protected songs that only play in Apple Music were left out (\(protectedCount))."))
             }
         }
 
@@ -77,7 +85,14 @@ public enum ITunesLibraryImporter {
         if let playlistsArr = root["Playlists"] as? [[String: Any]] {
             // Pre-pass: assign UUIDs to all playlist folders by their Persistent ID
             var persistentIDToFolderUUID: [String: UUID] = [:]
+            // Smart playlists can refer to another playlist by this number.
+            var playlistNames: [UInt64: String] = [:]
+            var streamingOnlyCount = 0
             for pl in playlistsArr {
+                if let pid = (pl["Playlist Persistent ID"] as? String).flatMap({ UInt64($0, radix: 16) }), let name = pl["Name"] as? String {
+                    let isWholeLibrary = (pl["Master"] as? Bool) == true || (pl["Distinguished Kind"] as? Int) == 4
+                    playlistNames[pid] = isWholeLibrary ? "" : name
+                }
                 if (pl["Folder"] as? Bool) == true, let pid = pl["Playlist Persistent ID"] as? String {
                     persistentIDToFolderUUID[pid] = UUID()
                 }
@@ -122,7 +137,8 @@ public enum ITunesLibraryImporter {
                         name: name,
                         folderID: parentFolderID,
                         criteriaData: criteriaData,
-                        infoData: infoData
+                        infoData: infoData,
+                        playlistNames: playlistNames
                     )
                     result.smartPlaylists.append(smart)
                     result.warnings.append(contentsOf: decodeWarnings)
@@ -137,6 +153,10 @@ public enum ITunesLibraryImporter {
                             memberIDs.append(uuid)
                         }
                     }
+                    if memberIDs.isEmpty && !items.isEmpty {
+                        streamingOnlyCount += 1
+                        continue
+                    }
                 }
                 let desc = (pl["Description"] as? String) ?? ""
                 result.manualPlaylists.append(ManualPlaylist(
@@ -146,9 +166,20 @@ public enum ITunesLibraryImporter {
                     description: desc
                 ))
             }
+            if streamingOnlyCount > 0 {
+                result.warnings.append(String(localized: "Playlists without any songs stored on this Mac were left out (\(streamingOnlyCount))."))
+            }
         }
 
         return result
+    }
+
+    /// Songs from the Apple Music subscription and old iTunes Store purchases (.m4p) can't be played by any other app.
+    private static func isCopyProtected(_ dict: [String: Any], filePath: String) -> Bool {
+        if (dict["Protected"] as? Bool) == true || (dict["Apple Music"] as? Bool) == true { return true }
+        let kind = (dict["Kind"] as? String ?? "").lowercased()
+        return kind.contains("protected") || kind.contains("apple music")
+            || ["m4p", "movpkg"].contains(URL(fileURLWithPath: filePath).pathExtension.lowercased())
     }
 
     // MARK: - Track Dictionary Mapping
@@ -159,32 +190,8 @@ public enum ITunesLibraryImporter {
         pathRemappings: [(from: String, to: String)] = []
     ) -> Track? {
         let rawLocation = d["Location"] as? String ?? ""
-        var filePath: String
-        if let url = URL(string: rawLocation), url.isFileURL {
-            filePath = url.path
-        } else if !rawLocation.isEmpty {
-            var decoded = rawLocation.removingPercentEncoding ?? rawLocation
-            let lower = decoded.lowercased()
-            if lower.hasPrefix("file://localhost") {
-                decoded = String(decoded.dropFirst("file://localhost".count))
-            } else if lower.hasPrefix("file://") {
-                decoded = String(decoded.dropFirst("file://".count))
-            }
-            filePath = decoded
-        } else {
-            return nil
-        }
-
-        // Normalize macOS HFS+/APFS NFD paths to canonical NFC
-        filePath = filePath.precomposedStringWithCanonicalMapping
-        for mapping in pathRemappings where !mapping.from.isEmpty {
-            let normFrom = mapping.from.precomposedStringWithCanonicalMapping
-            if filePath.hasPrefix(normFrom) {
-                let normTo = mapping.to.precomposedStringWithCanonicalMapping
-                filePath = normTo + String(filePath.dropFirst(normFrom.count))
-                break
-            }
-        }
+        let filePath = ImporterPathRemapper.remap(rawLocation, pathRemappings: pathRemappings).path
+        guard !filePath.isEmpty else { return nil }
 
         let ext = URL(fileURLWithPath: filePath).pathExtension.lowercased()
         let kindStr = (d["Kind"] as? String ?? "").lowercased()
@@ -269,7 +276,7 @@ public enum ITunesLibraryImporter {
             playCount: (d["Play Count"] as? Int) ?? 0,
             skipCount: (d["Skip Count"] as? Int) ?? 0,
             lastPlayed: d["Play Date UTC"] as? Date,
-            isLoved: (d["Loved"] as? Bool) ?? false
+            isLoved: (d["Loved"] as? Bool) == true || (d["Favorited"] as? Bool) == true
         )
     }
 
@@ -317,7 +324,8 @@ public enum ITunesLibraryImporter {
         name: String,
         folderID: UUID? = nil,
         criteriaData: Data,
-        infoData: Data?
+        infoData: Data?,
+        playlistNames: [UInt64: String] = [:]
     ) -> (playlist: SmartPlaylist, warnings: [String]) {
         var warnings: [String] = []
         let rootGroup: SmartRuleGroup
@@ -327,53 +335,47 @@ public enum ITunesLibraryImporter {
             from: criteriaData,
             startOffset: 0,
             playlistName: name,
+            playlistNames: playlistNames,
             warnings: &warnings,
             depth: 0
         ) {
             rootGroup = decoded.group
         } else {
             rootGroup = SmartRuleGroup(matchMode: .all, children: [])
-            warnings.append("Smart Playlist '\(name)': unrecognized Smart Criteria binary header")
+            warnings.append(String(localized: "The rules of the smart playlist “\(name)” couldn’t be read."))
         }
 
-        // Decode Smart Info (limit, limit unit, sort field, sort direction)
+        // Smart Info: byte 2 says whether there is a limit, 3 its unit, 4...7 how songs are picked, 8...11 the amount and
+        // 13 the direction. The amount is 25 even when the limit is off, so byte 2 has to be checked first.
         var limit: SmartPlaylistLimit? = nil
         var sortBy: SmartSortField = .dateAdded
         var sortAsc = false
 
-        if let info = infoData, info.count >= 16 {
-            let hasLimit = info[1] != 0
-            let limitUnitCode = info[2]
-            let sortCode = info[3]
-            let limitAmount = Int(readUInt32BE(info, at: 8))
-            let sortDescFlag = info.count >= 24 ? info[23] : 0
-
-            if hasLimit && limitAmount > 0 {
-                let unit: SmartLimitUnit
-                switch limitUnitCode {
-                case 0x01: unit = .minutes
-                case 0x02: unit = .megabytes
-                case 0x03: unit = .tracks
-                case 0x04: unit = .minutes // hours -> converted below
-                case 0x05: unit = .gigabytes
-                default: unit = .tracks
+        if let info = infoData, info.count >= 14 {
+            let byte = { (offset: Int) in info[info.startIndex + offset] }
+            let amount = Int(readUInt32BE(info, at: 8))
+            if byte(2) != 0 && amount > 0 {
+                switch byte(3) {
+                case 0x01: limit = SmartPlaylistLimit(amount: amount, unit: .minutes)
+                case 0x02: limit = SmartPlaylistLimit(amount: amount, unit: .megabytes)
+                case 0x04: limit = SmartPlaylistLimit(amount: amount * 60, unit: .minutes)
+                case 0x05: limit = SmartPlaylistLimit(amount: amount, unit: .gigabytes)
+                default: limit = SmartPlaylistLimit(amount: amount, unit: .tracks)
                 }
-                let normalizedAmt = (limitUnitCode == 0x04) ? (limitAmount * 60) : limitAmount
-                limit = SmartPlaylistLimit(amount: normalizedAmt, unit: unit)
+                let leastFirst = byte(13) == 0
+                switch readUInt32BE(info, at: 4) {
+                case 0x02: sortBy = .random
+                case 0x05: (sortBy, sortAsc) = (.title, true)
+                case 0x06: (sortBy, sortAsc) = (.album, true)
+                case 0x07: (sortBy, sortAsc) = (.artist, true)
+                case 0x1C: (sortBy, sortAsc) = (.rating, false)
+                case 0x01: (sortBy, sortAsc) = (.rating, true)
+                case 0x1A: (sortBy, sortAsc) = (.lastPlayed, leastFirst)
+                case 0x19: (sortBy, sortAsc) = (.playCount, leastFirst)
+                case 0x15: (sortBy, sortAsc) = (.dateAdded, leastFirst)
+                default: break
+                }
             }
-
-            switch sortCode {
-            case 0x02: sortBy = .random
-            case 0x05: sortBy = .title
-            case 0x06: sortBy = .album
-            case 0x07: sortBy = .artist
-            case 0x15: sortBy = .dateAdded
-            case 0x17: sortBy = .playCount
-            case 0x18: sortBy = .lastPlayed
-            case 0x19: sortBy = .rating
-            default: sortBy = .dateAdded
-            }
-            sortAsc = (sortDescFlag == 0)
         }
 
         let playlist = SmartPlaylist(
@@ -395,11 +397,12 @@ public enum ITunesLibraryImporter {
         from data: Data,
         startOffset: Int,
         playlistName: String,
+        playlistNames: [UInt64: String],
         warnings: inout [String],
         depth: Int
     ) -> (group: SmartRuleGroup, bytesConsumed: Int)? {
         guard depth <= 16 else {
-            warnings.append("Smart Playlist '\(playlistName)': exceeded maximum nested group depth")
+            warnings.append(String(localized: "Some rules of the smart playlist “\(playlistName)” don’t exist in SonoKeep and were left out."))
             return nil
         }
         guard startOffset >= 0,
@@ -436,6 +439,7 @@ public enum ITunesLibraryImporter {
                         from: payload,
                         startOffset: relativeStart,
                         playlistName: playlistName,
+                        playlistNames: playlistNames,
                         warnings: &warnings,
                         depth: depth + 1
                     ) {
@@ -448,6 +452,7 @@ public enum ITunesLibraryImporter {
                               from: data,
                               startOffset: offset,
                               playlistName: playlistName,
+                              playlistNames: playlistNames,
                               warnings: &warnings,
                               depth: depth + 1
                           ) {
@@ -460,20 +465,43 @@ public enum ITunesLibraryImporter {
             let isString = (logicByte0 & 0x01) != 0
             let isNegated = (logicByte0 & 0x02) != 0
 
+            if alwaysTrueForImportedSongs(fieldID: fieldID, isNegated: isNegated, payload: payload, playlistNames: playlistNames) {
+                continue
+            }
             if let pred = mapITunesRule(
                 fieldID: fieldID,
                 isString: isString,
                 isNegated: isNegated,
                 logicCode: logicCode,
-                payload: payload
+                payload: payload,
+                playlistNames: playlistNames
             ) {
                 group.children.append(.predicate(pred))
             } else {
-                warnings.append("Smart Playlist '\(playlistName)': skipped unsupported iTunes rule field 0x\(String(fieldID, radix: 16))")
+                let warning = String(localized: "Some rules of the smart playlist “\(playlistName)” don’t exist in SonoKeep and were left out.")
+                if !warnings.contains(warning) { warnings.append(warning) }
             }
         }
 
         return (group, offset - startOffset)
+    }
+
+    /// "Media kind is music", "location is this computer" and "playlist is Music" hold for every song that is imported,
+    /// so leaving them out changes nothing and needs no warning.
+    private static func alwaysTrueForImportedSongs(
+        fieldID: UInt32,
+        isNegated: Bool,
+        payload: Data,
+        playlistNames: [UInt64: String]
+    ) -> Bool {
+        guard payload.count >= 8 else { return false }
+        let value = readUInt64BE(payload, at: 0)
+        switch fieldID {
+        case 0x3C: return (value & 0x01 != 0) != isNegated
+        case 0x85: return (value == 0x01) != isNegated
+        case 0x28: return playlistNames[value] == "" && !isNegated
+        default: return false
+        }
     }
 
     private static func mapITunesRule(
@@ -481,7 +509,8 @@ public enum ITunesLibraryImporter {
         isString: Bool,
         isNegated: Bool,
         logicCode: UInt32,
-        payload: Data
+        payload: Data,
+        playlistNames: [UInt64: String]
     ) -> SmartRulePredicate? {
         let field: SmartRuleField
         switch fieldID {
@@ -504,7 +533,9 @@ public enum ITunesLibraryImporter {
         case 0x19: field = .rating
         case 0x1F: field = .isCompilation
         case 0x23: field = .bpm
+        case 0x25: field = .hasArtwork
         case 0x27: field = .grouping
+        case 0x28: field = .playlist
         case 0x44: field = .skipCount
         case 0x47: field = .albumArtist
         case 0x9A: field = .isLoved
@@ -530,7 +561,16 @@ public enum ITunesLibraryImporter {
             let fromUnits: UInt64 = payload.count >= 24 ? readUInt64BE(payload, at: 16) : 1
             let toVal: UInt64 = payload.count >= 32 ? readUInt64BE(payload, at: 24) : 0
 
-            if field == .isCompilation || field == .isLoved {
+            if field == .playlist {
+                guard let name = playlistNames[fromVal], !name.isEmpty else { return nil }
+                return SmartRulePredicate(field: .playlist, op: isNegated ? .notEquals : .equals, value: name)
+            }
+            if field == .isLoved {
+                // 2 is loved and 3 is disliked, which SonoKeep doesn't have.
+                guard fromVal != 3 else { return nil }
+                return SmartRulePredicate(field: field, op: (fromVal == 2) != isNegated ? .isTrue : .isFalse, value: "")
+            }
+            if field == .isCompilation || field == .hasArtwork {
                 let isTrue = (fromVal != 0) != isNegated
                 return SmartRulePredicate(field: field, op: isTrue ? .isTrue : .isFalse, value: "")
             }
@@ -565,19 +605,30 @@ public enum ITunesLibraryImporter {
                 primaryVal = "\(fromVal / 1000)" // ms -> seconds
                 if secondary != nil { secondary = "\(toVal / 1000)" }
             } else if isDateField {
-                // Convert Mac HFS+ epoch (1904-01-01) timestamps to Unix epoch (1970-01-01)
-                let hfsToUnixOffset: Int64 = 2_082_844_800
-                let fromUnix = Int64(bitPattern: fromVal) &- hfsToUnixOffset
-                primaryVal = "\(fromUnix)"
+                guard let from = dayText(fromVal) else { return nil }
+                primaryVal = from
                 if secondary != nil {
-                    let toUnix = Int64(bitPattern: toVal) &- hfsToUnixOffset
-                    secondary = "\(toUnix)"
+                    guard let to = dayText(toVal) else { return nil }
+                    secondary = to
                 }
             } else {
                 primaryVal = "\(fromVal)"
             }
             return SmartRulePredicate(field: field, op: op, value: primaryVal, secondaryValue: secondary)
         }
+    }
+
+    /// iTunes counts seconds from 1904 and lets people pick whole days, so the rule is written as a day that can be read
+    /// and changed in the playlist editor.
+    private static func dayText(_ macSeconds: UInt64) -> String? {
+        guard let seconds = Int64(exactly: macSeconds), seconds > 0, seconds < 10_000_000_000 else { return nil }
+        let unix = seconds - 2_082_844_800
+        var calendar = Calendar(identifier: .gregorian)
+        // Midnight in universal time is a day that was stored without a time zone.
+        if [0, 86_399].contains(((unix % 86_400) + 86_400) % 86_400) { calendar.timeZone = TimeZone(identifier: "GMT") ?? .current }
+        let day = calendar.dateComponents([.year, .month, .day], from: Date(timeIntervalSince1970: Double(unix)))
+        guard let year = day.year, let month = day.month, let date = day.day else { return nil }
+        return String(format: "%04d-%02d-%02d", year, month, date)
     }
 
     private static func readUInt32BE(_ data: Data, at offset: Int) -> UInt32 {

@@ -317,13 +317,13 @@ final class MediaToolsAndWatcherTests: XCTestCase {
         numPayload.replaceSubrange(0..<8, with: TestAudioFixtures.uint64BE(60))
         criteria.append(numPayload)
 
-        // Binary Smart Info: limit=25 tracks, sort by rating descending
+        // Binary Smart Info: limit = 25 songs, highest rating first
         var smartInfo = Data(repeating: 0, count: 24)
-        smartInfo[1] = 1    // limit enabled
-        smartInfo[2] = 0x03 // tracks
-        smartInfo[3] = 0x19 // rating
+        smartInfo[1] = 1    // rules are used
+        smartInfo[2] = 1    // limit is on
+        smartInfo[3] = 0x03 // items
+        smartInfo[7] = 0x1C // highest rating
         smartInfo.replaceSubrange(8..<12, with: TestAudioFixtures.uint32BE(25))
-        smartInfo[23] = 1   // descending
 
         let plistDict: [String: Any] = [
             "Tracks": [
