@@ -317,6 +317,7 @@ public struct MobileEarMatchView: View {
                     } label: {
                         Label("Drop Pin", systemImage: "pin")
                             .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 12)
                             .frame(minWidth: 118, minHeight: 48)
                             .contentShape(Rectangle())
                             .overlay(RoundedRectangle(cornerRadius: 6).stroke(palette.primaryInk.color, lineWidth: hairline))
@@ -627,27 +628,8 @@ public struct MobileEarMatchView: View {
         @ViewBuilder content: () -> Content
     ) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                Text(title)
-                    .font(.system(.caption2, design: .monospaced, weight: .semibold))
-                    .tracking(0.8)
-                    .foregroundStyle(palette.secondaryInk.color)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                if let infoTitle, let infoMessage {
-                    MobileInfoPopoverButton(
-                        title: infoTitle,
-                        message: infoMessage,
-                        tint: palette.secondaryInk.color
-                    )
-                }
-                Spacer(minLength: 8)
-                Text(trailing)
-                    .font(.system(.caption2, design: .monospaced, weight: .semibold))
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            }
+            MobileInstrumentCardHeader(title: title, trailing: trailing, infoTitle: infoTitle,
+                                       infoMessage: infoMessage, secondaryInk: palette.secondaryInk.color)
             Rectangle()
                 .fill(palette.steelReference.color.opacity(0.35))
                 .frame(height: hairline)

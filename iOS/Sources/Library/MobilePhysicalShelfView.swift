@@ -11,6 +11,7 @@ public struct MobilePhysicalShelfView: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.mobileStudio) private var studio
 
     @State private var editions: [PhysicalEdition] = []
@@ -361,8 +362,7 @@ public struct MobilePhysicalShelfView: View {
         } label: {
             Label("Add Copy", systemImage: "plus")
                 .font(.subheadline.weight(.semibold))
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                 .padding(.horizontal, 14)
                 .frame(minHeight: 44)
                 .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.primaryInk.color, lineWidth: hairline))
@@ -375,8 +375,7 @@ public struct MobilePhysicalShelfView: View {
         } label: {
             Label("Import Discogs CSV", systemImage: "square.and.arrow.down")
                 .font(.subheadline.weight(.medium))
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                 .padding(.horizontal, 14)
                 .frame(minHeight: 44)
                 .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.steelReference.color.opacity(0.6), lineWidth: hairline))

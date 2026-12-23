@@ -444,7 +444,7 @@ public struct IPadWorkspaceView<
             }
         } label: {
             label()
-                .lineLimit(2)
+                .lineLimit(3) // long names need the third line in the wide typewriter font
                 .foregroundStyle(palette.primaryInk) // the accent is only checked against the page, not against the fill
                 .padding(.horizontal, 12)
                 .padding(.vertical, 4)

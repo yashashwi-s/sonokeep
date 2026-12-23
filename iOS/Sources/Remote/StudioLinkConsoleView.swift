@@ -1213,27 +1213,8 @@ private struct StudioLinkConsoleCard<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                Text(title)
-                    .font(.system(.caption2, design: .monospaced, weight: .semibold))
-                    .tracking(0.8)
-                    .foregroundStyle(palette.secondaryInk.color)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                if let infoTitle, let infoMessage {
-                    MobileInfoPopoverButton(
-                        title: infoTitle,
-                        message: infoMessage,
-                        tint: palette.secondaryInk.color
-                    )
-                }
-                Spacer(minLength: 8)
-                Text(trailing)
-                    .font(.system(.caption2, design: .monospaced, weight: .semibold))
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-            }
+            MobileInstrumentCardHeader(title: title, trailing: trailing, infoTitle: infoTitle,
+                                       infoMessage: infoMessage, secondaryInk: palette.secondaryInk.color)
             Rectangle()
                 .fill(palette.steelReference.color.opacity(0.35))
                 .frame(height: hairline)

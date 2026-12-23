@@ -20,6 +20,9 @@ public enum IPadNowPlayingPanel: String, CaseIterable, Identifiable, Sendable, H
         }
     }
 
+    /// A tab has room for one or two short words.
+    var tabTitle: String { self == .savedQueues ? String(localized: "Saved") : title }
+
     public var systemImage: String {
         switch self {
         case .upNext: return "list.bullet"
@@ -703,7 +706,7 @@ public struct IPadNowPlayingSplitView<
                             }
                         }
                     } label: {
-                        Image(systemName: "ellipsis.circle")
+                        Image(systemName: "wrench.and.screwdriver") // the song menu beside it has the dots
                             .frame(width: MobileDesignTokens.minTapTarget, height: MobileDesignTokens.minTapTarget)
                             .contentShape(Rectangle())
                     }
@@ -903,7 +906,7 @@ public struct IPadNowPlayingSplitView<
             if playback != nil || studio.playback != nil {
                 let badge = signalBadge
                 Button { showingSignalPath = true } label: {
-                    Label(badge.isEmpty ? String(localized: "Signal Path") : badge, systemImage: "waveform.path")
+                    Label(badge.isEmpty || stageNamesFormat ? String(localized: "Signal Path") : badge, systemImage: "waveform.path")
                         .font(.caption.weight(.semibold).monospacedDigit())
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 12).padding(.vertical, 7)
@@ -943,6 +946,16 @@ public struct IPadNowPlayingSplitView<
         var telemetry = state.telemetry
         telemetry.outputRouteName = ""
         return telemetry.formattedBadge
+    }
+
+    /// These looks already print the format next to the title.
+    private var stageNamesFormat: Bool {
+        guard listening.mobileStage != .linerNotes else { return false }
+        switch activeStageStyle {
+        case .editorialSplit, .minimalistPrint: return true
+        case .reelToReel, .cassetteDeck, .jogDisc: return false
+        case .standard, .vinylStage: return activePlayerSkin == .compactStudio
+        }
     }
 
     private func performIPadArtworkAction(_ action: MobileArtworkGestureAction, previous: Bool) {
@@ -1042,10 +1055,8 @@ public struct IPadNowPlayingSplitView<
                 }
             } else {
                 VStack(alignment: .leading, spacing: 14) {
-                    framedIPadArtwork(edge: artworkEdge, cornerRadius: palette.radius, liveImage: liveImage)
+                    stageCover(edge: artworkEdge, liveImage: liveImage, gesturePreferences: gesturePreferences)
                         .frame(maxWidth: .infinity, alignment: .center)
-                        .modifier(ArtworkGestures(preferences: gesturePreferences, perform: performIPadArtworkAction))
-                        .mobileSleeveCorner(track: state.currentTrack, store: library)
                     iPadEditorialMetadata(hairline: hairline)
                 }
             }
@@ -1671,7 +1682,7 @@ public struct IPadNowPlayingSplitView<
                     if dynamicTypeSize.isAccessibilitySize || metrics.containerWidth < 720 {
                         Image(systemName: panel.systemImage).accessibilityLabel(panel.title).tag(panel)
                     } else {
-                        Text(panel.title).tag(panel)
+                        Text(panel.tabTitle).tag(panel)
                     }
                 }
             }
@@ -2351,6 +2362,7 @@ private struct IPadClockSleepTimerButton: View {
 
 public struct IPadDefaultAirPlayButton: View {
     public let routeName: String
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     public init(routeName: String) {
         self.routeName = routeName
@@ -2361,7 +2373,7 @@ public struct IPadDefaultAirPlayButton: View {
             .font(.subheadline)
             .lineLimit(1)
             .truncationMode(.tail)
-            .frame(maxWidth: 165)
+            .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : 165)
             .modifier(PlayerUtilityCapsule(isActive: false))
             .accessibilityHidden(true)
             .overlay {

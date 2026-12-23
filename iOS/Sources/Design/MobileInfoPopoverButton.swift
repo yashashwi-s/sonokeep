@@ -56,3 +56,48 @@ public struct MobileInfoPopoverButton: View {
         }
     }
 }
+
+/// Name, info button and state of an instrument card. When they do not fit on one line, as with large text or
+/// long words, the state moves below the name instead of both being cut.
+struct MobileInstrumentCardHeader: View {
+    let title: String
+    let trailing: String
+    var infoTitle: String?
+    var infoMessage: String?
+    let secondaryInk: Color
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                name(lines: 1)
+                Spacer(minLength: 8)
+                state(lines: 1)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                name(lines: 2)
+                state(lines: 2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func name(lines: Int) -> some View {
+        HStack(spacing: 6) {
+            Text(title)
+                .font(.system(.caption2, design: .monospaced, weight: .semibold))
+                .tracking(0.8)
+                .foregroundStyle(secondaryInk)
+                .lineLimit(lines)
+            if let infoTitle, let infoMessage {
+                MobileInfoPopoverButton(title: infoTitle, message: infoMessage, tint: secondaryInk)
+            }
+        }
+    }
+
+    private func state(lines: Int) -> some View {
+        Text(trailing)
+            .font(.system(.caption2, design: .monospaced, weight: .semibold))
+            .monospacedDigit()
+            .lineLimit(lines)
+    }
+}

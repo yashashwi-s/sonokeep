@@ -15,6 +15,7 @@ private struct MobileSleeveCorner: ViewModifier {
                     Image(systemName: "arrow.triangle.2.circlepath")
                         .font(compact ? .system(size: 10, weight: .semibold) : .body.weight(.medium))
                         .foregroundStyle(.primary)
+                        .dynamicTypeSize(...DynamicTypeSize.large) // the arrows stay inside their circle
                         .frame(width: compact ? 18 : 32, height: compact ? 18 : 32)
                         .background(.regularMaterial, in: Circle())
                         .padding(compact ? 2 : 0)

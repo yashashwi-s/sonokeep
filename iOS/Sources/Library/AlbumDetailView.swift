@@ -20,7 +20,10 @@ public struct AlbumDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
-    @State private var headerOnScreen = true
+    @State private var headerMounted = true
+    @State private var titleBelowBar = true
+    /// Where the list begins on the screen: the lower edge of the navigation bar.
+    @State private var barBottom: CGFloat = 0
     @State private var albumSeed: ArtworkColorSeed?
     @State private var tracksToEditTags: [Track]?
     @State private var tracksToAddToPlaylist: [UUID]?
@@ -91,8 +94,8 @@ public struct AlbumDetailView: View {
                 Text(album?.title ?? "")
                     .font(.headline)
                     .lineLimit(1)
-                    .opacity(headerOnScreen ? 0 : 1)
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: headerOnScreen)
+                    .opacity(largeTitleShows ? 0 : 1)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: largeTitleShows)
             }
         }
         .onAppear {
@@ -238,8 +241,8 @@ public struct AlbumDetailView: View {
         return List {
             Section {
                 albumHeroHeader(album)
-                    .onAppear { headerOnScreen = true }
-                    .onDisappear { headerOnScreen = false }
+                    .onAppear { headerMounted = true }
+                    .onDisappear { headerMounted = false }
                     .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 16, trailing: 16))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
@@ -366,6 +369,11 @@ public struct AlbumDetailView: View {
                 .mobilePointerHover(.highlight)
                 .accessibilityLabel("Album actions")
             }
+        }
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.frame(in: .global).minY
+        } action: { top in
+            barBottom = top
         }
         .task(id: "\(album.artworkHash ?? "")|\(album.artworkFallbackFilePath ?? "")") {
             guard let thumb = await store.artworkCache.loadImage(
@@ -576,6 +584,19 @@ public struct AlbumDetailView: View {
         }
     }
 
+    /// True while the title under the cover can be read, so that the bar does not repeat it.
+    private var largeTitleShows: Bool { headerMounted && titleBelowBar }
+
+    private func heroTitle(_ album: GroupedAlbum) -> some View {
+        let edge = barBottom
+        return Text(album.title)
+            .onGeometryChange(for: Bool.self) { proxy in
+                proxy.frame(in: .global).maxY > edge
+            } action: { visible in
+                titleBelowBar = visible
+            }
+    }
+
     @ViewBuilder
     private func albumHeroHeader(_ album: GroupedAlbum) -> some View {
         let useSideBySide = metrics.containerWidth >= 560 && !dynamicTypeSize.isAccessibilitySize
@@ -603,7 +624,7 @@ public struct AlbumDetailView: View {
                 .mobileSleeveCorner(album: album, store: store)
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(album.title)
+                    heroTitle(album)
                         .font(.title2.weight(.semibold))
                         .multilineTextAlignment(.leading)
 
@@ -649,7 +670,7 @@ public struct AlbumDetailView: View {
                 .mobileSleeveCorner(album: album, store: store)
 
                 VStack(spacing: 4) {
-                    Text(album.title)
+                    heroTitle(album)
                         .font(.title3.weight(.semibold))
                         .multilineTextAlignment(.center)
 

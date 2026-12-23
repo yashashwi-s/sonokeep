@@ -166,7 +166,8 @@ public struct MobileLayoutMetrics: Sendable, Equatable {
             let maxByWidth = nowPlayingLeadingColumnWidth - (horizontalMargin * 2)
             // Reserve space for header, metadata, telemetry pill, scrubber, transport row, and AirPlay/EQ/Sleep row
             let maxByHeight = max(150, containerHeight - 430)
-            let cap: CGFloat = containerHeight >= 980 ? 400 : 340
+            // On an upright 13-inch iPad the cover lines up with the title and the timeline below it.
+            let cap: CGFloat = containerHeight >= 1180 ? 440 : containerHeight >= 980 ? 400 : 340
             return min(cap, max(150, min(maxByWidth, maxByHeight)))
         }
         let maxByWidth = containerWidth - (horizontalMargin * 2)
