@@ -1004,7 +1004,7 @@ struct MobileList<Content: View>: View {
     var body: some View {
         List {
             Group { content }
-                .listRowBackground(palette.surfaceBackground)
+                .listRowBackground(MobileRowSurface(palette.surfaceBackground))
         }
     }
 }
@@ -1021,7 +1021,7 @@ struct MobileForm<Content: View>: View {
     var body: some View {
         Form {
             Group { content }
-                .listRowBackground(palette.surfaceBackground)
+                .listRowBackground(MobileRowSurface(palette.surfaceBackground))
         }
     }
 }

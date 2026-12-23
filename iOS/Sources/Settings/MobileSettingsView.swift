@@ -205,8 +205,8 @@ public struct MobileSettingsView: View {
         self.albumNotesStore = albumNotesStore
     }
 
-    private var customRowBackground: Color? {
-        palette.usesCustomSurface ? palette.surfaceBackground : nil
+    private var customRowBackground: MobileRowSurface? {
+        palette.usesCustomSurface ? MobileRowSurface(palette.surfaceBackground) : nil
     }
 
     private var isCurrentlySyncing: Bool {

@@ -197,8 +197,8 @@ public struct MobileStorageAndPrivacyView: View {
         self._hasLoadedUsage = State(initialValue: initialUsage != nil)
     }
 
-    private var customRowBackground: Color? {
-        palette.usesCustomSurface ? palette.surfaceBackground : nil
+    private var customRowBackground: MobileRowSurface? {
+        palette.usesCustomSurface ? MobileRowSurface(palette.surfaceBackground) : nil
     }
 
     public var body: some View {

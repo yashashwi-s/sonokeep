@@ -177,7 +177,7 @@ public struct ArtistsListView: View {
                                     }
                                 }
                             }
-                            .listRowBackground(palette.canvasBackground)
+                            .listRowBackground(MobileRowSurface(palette.canvasBackground))
                             .mobilePointerHover(.highlight)
                             .id(artist.id)
                             .onAppear {
@@ -481,7 +481,7 @@ public struct ArtistDetailView: View {
                     onPlay: { store.play(tracks: artist.tracks, startingAt: 0) },
                     onShuffle: { store.play(tracks: artist.tracks.shuffled(), startingAt: 0) }
                 )
-                .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
+                .mobilePlayBarRow()
             }
 
             let topSongs = cachedTopSongs

@@ -101,8 +101,8 @@ public struct MobilePlaybackSettingsView: View {
         self.onOpenSleepTimer = onOpenSleepTimer
     }
 
-    private var customRowBackground: Color? {
-        palette.usesCustomSurface ? palette.surfaceBackground : nil
+    private var customRowBackground: MobileRowSurface? {
+        palette.usesCustomSurface ? MobileRowSurface(palette.surfaceBackground) : nil
     }
 
     public var body: some View {

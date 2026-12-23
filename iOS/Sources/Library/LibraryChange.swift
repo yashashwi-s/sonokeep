@@ -217,6 +217,15 @@ struct MobilePlayShuffleBar: View {
     }
 }
 
+extension View {
+    /// Puts the Play and Shuffle buttons on the page itself, as wide as the cards below, instead of in a card.
+    func mobilePlayBarRow() -> some View {
+        listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+    }
+}
+
 struct MobileTrackActionsMenuContent: View {
     let track: Track
     let store: MobileLibraryStore

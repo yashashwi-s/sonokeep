@@ -177,7 +177,7 @@ public struct FoldersBrowserView: View {
                     } label: {
                         folderRowLabel(folder)
                     }
-                    .listRowBackground(palette.canvasBackground)
+                    .listRowBackground(MobileRowSurface(palette.canvasBackground))
                     .mobilePointerHover(.highlight)
                 }
                 .listStyle(.plain)
@@ -309,7 +309,7 @@ public struct FolderNodeDetailView: View {
                                     store.play(tracks: tracks.shuffled(), startingAt: 0)
                                 }
                             )
-                            .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
+                            .mobilePlayBarRow()
                         }
                     }
 

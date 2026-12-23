@@ -125,6 +125,7 @@ private struct ComposerWorks: View {
                     MobilePlayShuffleBar(playTitle: "Play All", isDisabled: tracks.isEmpty,
                                          onPlay: { store.play(tracks: tracks) },
                                          onShuffle: { store.play(tracks: tracks.shuffled()) })
+                        .mobilePlayBarRow()
                     Section("Works") {
                         ForEach(composer.works) { work in
                             NavigationLink {
@@ -467,7 +468,7 @@ private struct CategoryBrowser: View {
                     } label: {
                         row(for: group, artSize: 44)
                     }
-                    .listRowBackground(palette.canvasBackground)
+                    .listRowBackground(MobileRowSurface(palette.canvasBackground))
                     .mobilePointerHover(.highlight)
                 }
                 .listStyle(.plain)
@@ -721,7 +722,7 @@ public struct MobileCategoryDetailView: View {
                     onPlay: { store.play(tracks: liveTracks, startingAt: 0) },
                     onShuffle: { store.play(tracks: liveTracks.shuffled(), startingAt: 0) }
                 )
-                .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
+                .mobilePlayBarRow()
             }
 
             if !current.albums.isEmpty {
