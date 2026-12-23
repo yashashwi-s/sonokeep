@@ -11,7 +11,7 @@ struct MobileLibrettoView: View {
     let share: (Int) -> Void
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.accessibilityReduceMotion) private var reduced
-    @Environment(\.colorScheme) private var scheme
+    @Environment(\.mobileThemePalette) private var palette
     @ScaledMetric(relativeTo: .title2) private var smallSize: CGFloat = 23
     @ScaledMetric(relativeTo: .title) private var largeSize: CGFloat = 29
     private struct Row: Identifiable, Equatable {
@@ -26,9 +26,8 @@ struct MobileLibrettoView: View {
 
     private var wide: Bool { sizeClass == .regular }
     private var active: Int? { LyricsView.activeLineIndex(in: lines, at: time + offset) }
-    private var paper: Color { StudioSRGB(hex: scheme == .dark ? "#191B1B" : "#F5F1E7")?.color ?? .clear }
-    private var ink: Color { StudioSRGB(hex: scheme == .dark ? "#F5F1E7" : "#20211F")?.color ?? .primary }
-    private var muted: Color { StudioSRGB(hex: scheme == .dark ? "#B4B8B3" : "#4F514C")?.color ?? .secondary }
+    private var ink: Color { palette.primaryInk }
+    private var muted: Color { palette.secondaryInk }
     private let anchor = UnitPoint(x: 0.5, y: 0.42)
 
     var body: some View {
@@ -44,12 +43,12 @@ struct MobileLibrettoView: View {
                         }
                     }
                     .frame(maxWidth: wide ? 580 : .infinity, alignment: .leading)
-                    .padding(.horizontal, wide ? 32 : 18)
-                    .padding(.top, lines.isEmpty ? 24 : viewport.size.height * 0.42)
-                    .padding(.bottom, lines.isEmpty ? 24 : viewport.size.height * 0.58)
+                    .padding(.horizontal, wide ? 32 : 20)
+                    .padding(.top, lines.isEmpty ? 32 : viewport.size.height * 0.42)
+                    .padding(.bottom, lines.isEmpty ? 32 : viewport.size.height * 0.58)
                     .frame(maxWidth: .infinity)
                 }
-                .background(paper)
+                .lyricsEdgeFade()
                 .simultaneousGesture(
                     DragGesture(minimumDistance: 8).updating($isDragging) { _, state, _ in
                         state = true
@@ -96,9 +95,6 @@ struct MobileLibrettoView: View {
                 }
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .padding(.horizontal, wide ? 16 : 12)
-        .padding(.bottom, 8)
         .onChange(of: lines, initial: true) { _, _ in reload() }
         .onChange(of: plain) { _, _ in reload() }
         .onDisappear {

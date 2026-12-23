@@ -85,8 +85,11 @@ public struct MobileInsightsAndYearInReviewView: View {
                 }
             } else if let insights {
                 if !hasPlays {
-                    ContentUnavailableView("No Completed Plays", systemImage: "headphones",
-                        description: Text("Play music on your Mac, iPhone or iPad and it is counted here. Your listening history stays on your devices."))
+                    ContentUnavailableView {
+                        MobileEmptyTitle("No Completed Plays", systemImage: "headphones")
+                    } description: {
+                        Text("Play music on your Mac, iPhone or iPad and it is counted here. Your listening history stays on your devices.")
+                    }
                 } else if mode == .insights {
                     insightsContent(insights)
                 } else {

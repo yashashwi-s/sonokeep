@@ -102,7 +102,8 @@ public struct QueueAndSavedQueuesSheet: View {
             messageBanner
             Picker("Queue View", selection: $selectedTab) {
                 ForEach(Tab.allCases) { tab in
-                    Text(LocalizedStringKey(tab.rawValue)).tag(tab)
+                    // The full name does not fit half a phone in German or French.
+                    Text(tab == .savedQueues ? "Saved" : "Up Next").tag(tab)
                 }
             }
             .pickerStyle(.segmented)
@@ -293,6 +294,14 @@ public struct QueueAndSavedQueuesSheet: View {
     }
 
     @ToolbarContentBuilder private var queueToolbar: some ToolbarContent {
+        ToolbarItem(placement: .principal) {
+            Text("Queue")
+                .font(.headline)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .dynamicTypeSize(...DynamicTypeSize.large) // like the system title in a bar
+                .accessibilityAddTraits(.isHeader)
+        }
         ToolbarItem(placement: .topBarLeading) {
             if selectedTab == .upNext && !controller.queue.isEmpty {
                 EditButton()
@@ -679,7 +688,7 @@ public struct QueueAndSavedQueuesSheet: View {
             if controller.savedQueues.isEmpty {
                 Section {
                     ContentUnavailableView {
-                        Label("No Saved Queues", systemImage: "list.bullet.rectangle")
+                        MobileEmptyTitle("No Saved Queues", systemImage: "list.bullet.rectangle")
                     } description: {
                         Text("Save your current queue from the toolbar to switch between multiple listening sessions without losing your place.")
                     }

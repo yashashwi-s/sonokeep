@@ -10,6 +10,7 @@ public struct MobileMasteringAtlasView: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
 
     @State private var summary: MasteringAtlasSummary = .empty
@@ -111,7 +112,10 @@ public struct MobileMasteringAtlasView: View {
 
     private var measurementBanner: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .center, spacing: 12) {
+            let row = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+            row {
                 VStack(alignment: .leading, spacing: 3) {
                     if isScanning {
                         Text("Measuring dynamic range (\(scanCompleted) / \(scanTotal))")
@@ -131,8 +135,7 @@ public struct MobileMasteringAtlasView: View {
                             .foregroundStyle(palette.secondaryInk.color)
                     }
                 }
-
-                Spacer(minLength: 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
 
                 if isScanning {
                     Button("Stop") {

@@ -201,7 +201,9 @@ public struct MobileDiscoverView: View {
     private func moodSlider(_ title: LocalizedStringKey, value: Binding<Double>) -> some View {
         VStack(spacing: 0) {
             LabeledContent(title, value: value.wrappedValue.formatted(.percent.precision(.fractionLength(0))))
-                .font(.subheadline.monospacedDigit()).accessibilityHidden(true)
+                .font(.subheadline.monospacedDigit())
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityHidden(true)
             // Whole percents without `step`: with one, iOS 26 draws a hundred tick marks under the slider.
             Slider(value: Binding(get: { value.wrappedValue }, set: { value.wrappedValue = ($0 * 100).rounded() / 100 }),
                    in: 0...1)
@@ -336,6 +338,21 @@ public struct MobileDiscoverView: View {
         }
     }
 
+    @ViewBuilder private func queueButtons(_ tracks: [Track]) -> some View {
+        Button {
+            store.playNext(tracks)
+            status = String(localized: "Playing next · \(countText(tracks.count, "track"))")
+        } label: {
+            Label("Play Next", systemImage: "text.insert").frame(minHeight: 44)
+        }
+        Button {
+            store.addToQueue(tracks)
+            status = String(localized: "Added \(countText(tracks.count, "track")) to the queue")
+        } label: {
+            Label("Add to Queue", systemImage: "text.append").frame(minHeight: 44)
+        }
+    }
+
     private func actions(_ result: DiscoveryPreview) -> some View {
         let tracks = result.items.map(\.track)
         return VStack(spacing: 6) {
@@ -351,19 +368,9 @@ public struct MobileDiscoverView: View {
             }
             .buttonStyle(.borderedProminent)
             .mobileProminentButtonTint()
-            LazyVGrid(columns: columns) {
-                Button {
-                    store.playNext(tracks)
-                    status = String(localized: "Playing next · \(countText(tracks.count, "track"))")
-                } label: {
-                    Label("Play Next", systemImage: "text.insert").frame(minHeight: 44)
-                }
-                Button {
-                    store.addToQueue(tracks)
-                    status = String(localized: "Added \(countText(tracks.count, "track")) to the queue")
-                } label: {
-                    Label("Add to Queue", systemImage: "text.append").frame(minHeight: 44)
-                }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 32) { queueButtons(tracks) }
+                VStack(spacing: 6) { queueButtons(tracks) }
             }
             Button {
                 playlistName = result.name

@@ -965,6 +965,7 @@ private struct EQResponseGraph: View {
                     drawGrid(in: &context, plot: plot)
                     drawResponse(in: &context, plot: plot)
                 }
+                .dynamicTypeSize(...DynamicTypeSize.xLarge) // the scale has a fixed margin
                 .contentShape(Rectangle())
                 .highPriorityGesture(adjustment(plot), including: settings.isEnabled ? .all : .none)
             }

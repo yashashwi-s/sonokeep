@@ -777,6 +777,44 @@ struct MobileStageTheme {
     }
 }
 
+/// A stage above its text. The text keeps its full height and the stage takes what is left,
+/// so a long title, a second badge or a small phone never cuts the last line.
+struct MobileStageStack: Layout {
+    /// Room for the stage and the text together.
+    let height: CGFloat
+    let spacing: CGFloat
+    /// Width of the stage divided by its height. `.infinity` for a card that has its own height.
+    var ratio: CGFloat = 1
+    var leadingStage = false
+
+    private func measure(_ width: CGFloat, _ subviews: Subviews) -> [(proposal: ProposedViewSize, size: CGSize)] {
+        guard let stage = subviews.first else { return [] }
+        let full = ProposedViewSize(width: width, height: nil)
+        let text = subviews.dropFirst().map { (proposal: full, size: $0.sizeThatFits(full)) }
+        let used = text.reduce(CGFloat.zero) { $0 + $1.size.height + spacing }
+        let room = max(96, (height * 0.42).rounded(.down), (height - used).rounded(.down))
+        let narrowed = ProposedViewSize(width: min(width, room * ratio), height: nil)
+        return [(proposal: narrowed, size: stage.sizeThatFits(narrowed))] + text
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.replacingUnspecifiedDimensions().width
+        let parts = measure(width, subviews)
+        let gaps = spacing * CGFloat(max(0, parts.count - 1))
+        return CGSize(width: width, height: parts.reduce(gaps) { $0 + $1.size.height })
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for (index, part) in measure(bounds.width, subviews).enumerated() {
+            let leading = leadingStage && index == 0
+            subviews[index].place(at: CGPoint(x: leading ? bounds.minX : bounds.midX, y: y),
+                                  anchor: leading ? .topLeading : .top, proposal: part.proposal)
+            y += part.size.height + spacing
+        }
+    }
+}
+
 struct MobileStageCover: View {
     let image: UIImage?
     let frameStyle: StudioArtworkFrameStyle

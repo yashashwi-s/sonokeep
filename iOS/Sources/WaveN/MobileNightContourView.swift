@@ -356,6 +356,7 @@ public struct MobileNightContourView: View {
                     } label: {
                         Text("0.0 dB Unity")
                             .font(.system(.caption, design: .monospaced, weight: .semibold))
+                            .multilineTextAlignment(.center)
                             .frame(maxWidth: .infinity, minHeight: 44)
                             .contentShape(Rectangle())
                             .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.primaryInk.color.opacity(0.6), lineWidth: hairline))

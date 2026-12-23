@@ -353,8 +353,8 @@ private struct NowPlayingStage: View {
                             editorialMetadataBlock(for: track)
                         } else {
                             trackMetadataAndLoveRow(for: track)
+                            formatTelemetryBadge
                         }
-                        formatTelemetryBadge
                         controls(track, compact: true, allowSwipeUpQueue: false)
                     }
                     .padding(.vertical, 6)
@@ -409,7 +409,7 @@ private struct NowPlayingStage: View {
                 }
             }
         } else {
-            // Reserve intrinsic space for transport, then fit the artwork to what is left.
+            // The transport and the text keep their own height; the artwork takes what is left.
             VStack(spacing: 8) {
                 if showingLyrics {
                     compactHeaderForLyrics(track: track)
@@ -422,14 +422,11 @@ private struct NowPlayingStage: View {
                             bespokePortraitStage(for: track, remaining: remaining.size)
                         } else {
                             let isFullBleed = (skin == .ultraBlur)
+                            let isCard = stage == .linerNotes || skin == .compactStudio
                             ScrollView {
-                                VStack(spacing: 14) {
-                                    artworkSection(
-                                        for: track,
-                                        maxEdge: isFullBleed
-                                            ? min(remaining.size.width, max(120, remaining.size.height - 136))
-                                            : max(96, remaining.size.height - 152)
-                                    )
+                                MobileStageStack(height: remaining.size.height - (isFullBleed ? 8 : 16),
+                                                 spacing: 14, ratio: isCard ? .infinity : 1) {
+                                    artworkSection(for: track, maxEdge: isFullBleed ? remaining.size.width : remaining.size.height)
                                     trackMetadataAndLoveRow(for: track)
                                         .padding(.horizontal, isFullBleed ? 22 : 0)
                                     formatTelemetryBadge
@@ -457,35 +454,15 @@ private struct NowPlayingStage: View {
             EmptyView()
 
         case .reelToReel:
-            let width = min(remaining.width - 32, (remaining.height - 134) * 480 / 304)
-            ScrollView {
-                VStack(spacing: 12) {
-                    if width >= 220 {
-                        MobileOpenReelStage(controller: controller, isCovered: isCovered).frame(width: width)
-                        HStack(spacing: 12) {
-                            artworkSquare(cornerRadius: 3, maxDimension: 60).frame(width: 60, height: 60)
-                            trackMetadataAndLoveRow(for: track)
-                        }
-                    } else {
-                        artworkSquare(cornerRadius: palette.radius, maxDimension: max(64, remaining.height - 128))
-                        trackMetadataAndLoveRow(for: track)
-                    }
-                    formatTelemetryBadge
-                }
-                .padding(.horizontal, 16)
-                .frame(minHeight: remaining.height)
+            machineStage(for: track, remaining: remaining, ratio: 480.0 / 304, minimumWidth: 220) {
+                MobileOpenReelStage(controller: controller, isCovered: isCovered)
             }
-            .scrollBounceBehavior(.basedOnSize)
 
         case .editorialSplit:
-            let artSide = max(120, min(remaining.width - 44, remaining.height - 144))
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    artworkSquare(cornerRadius: palette.radius, maxDimension: artSide)
-                        .frame(maxWidth: .infinity, alignment: .center)
+                MobileStageStack(height: remaining.height - 16, spacing: 14, leadingStage: true) {
+                    artworkSquare(cornerRadius: palette.radius, maxDimension: remaining.width - 44)
                     editorialMetadataBlock(for: track)
-                    formatTelemetryBadge
-                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(.horizontal, 22)
                 .padding(.vertical, 8)
@@ -494,10 +471,10 @@ private struct NowPlayingStage: View {
             .scrollBounceBehavior(.basedOnSize)
 
         case .vinylStage:
-            let stageW = max(180, min(remaining.width - 32, (remaining.height - 136) * 1.58))
             ScrollView {
-                VStack(spacing: 16) {
-                    vinylStageHero(width: stageW)
+                MobileStageStack(height: remaining.height - 16, spacing: 16, ratio: 1.58) {
+                    GeometryReader { vinylStageHero(width: $0.size.width) }
+                        .aspectRatio(1.58, contentMode: .fit)
                     VStack(spacing: 4) {
                         HStack(spacing: 8) {
                             Spacer(minLength: 0)
@@ -532,79 +509,66 @@ private struct NowPlayingStage: View {
             .scrollBounceBehavior(.basedOnSize)
 
         case .minimalistPrint:
-            let artSide = max(120, min(remaining.width, remaining.height - 116))
             let hairline = 1.0 / max(1.0, displayScale)
             ScrollView {
-                VStack(spacing: 0) {
-                    Spacer(minLength: 0)
-                    artworkSquare(cornerRadius: palette.radius, maxDimension: artSide)
-                        .frame(maxWidth: .infinity, alignment: .center)
-                        .padding(.bottom, 12)
+                MobileStageStack(height: remaining.height, spacing: 12) {
+                    // The cover lines up with the text on the strip.
+                    artworkSquare(cornerRadius: palette.radius, maxDimension: remaining.width - 40)
                     minimalistPrintStrip(for: track, width: remaining.width, hairline: hairline)
                     if studio.value.meters {
-                        inlineAnalyticalLab
-                            .frame(maxWidth: 360)
-                            .padding(.top, 8)
+                        inlineAnalyticalLab.frame(maxWidth: 360)
                     }
-                    Spacer(minLength: 0)
                 }
                 .frame(minHeight: remaining.height)
             }
             .scrollBounceBehavior(.basedOnSize)
 
         case .cassetteDeck:
-            let width = min(remaining.width - 32, (remaining.height - 134) * 500 / 318)
-            ScrollView {
-                VStack(spacing: 12) {
-                    if width >= 220 {
-                        MobileCassetteDeckStage(
-                            controller: controller,
-                            programSeconds: library?.album(containing: track.id)?.totalDurationSeconds,
-                            isCovered: isCovered
-                        )
-                        .frame(width: width)
-                        HStack(spacing: 12) {
-                            artworkSquare(cornerRadius: 3, maxDimension: 60).frame(width: 60, height: 60)
-                            trackMetadataAndLoveRow(for: track)
-                        }
-                    } else {
-                        artworkSquare(cornerRadius: palette.radius, maxDimension: max(64, remaining.height - 128))
-                        trackMetadataAndLoveRow(for: track)
-                    }
-                    formatTelemetryBadge
-                }
-                .padding(.horizontal, 16)
-                .frame(minHeight: remaining.height)
+            machineStage(for: track, remaining: remaining, ratio: 500.0 / 318, minimumWidth: 220) {
+                MobileCassetteDeckStage(
+                    controller: controller,
+                    programSeconds: library?.album(containing: track.id)?.totalDurationSeconds,
+                    isCovered: isCovered
+                )
             }
-            .scrollBounceBehavior(.basedOnSize)
 
         case .jogDisc:
-            let width = min(remaining.width - 32, (remaining.height - 134) * 340 / 388)
-            ScrollView {
-                VStack(spacing: 12) {
-                    if width >= 200 {
-                        MobileJogDiscStage(
-                            controller: controller,
-                            isCovered: isCovered,
-                            onScrubbingChanged: { isScrubbingActive = $0 },
-                            onSeek: { controller.seek(to: $0) }
-                        )
-                        .frame(width: width)
-                        HStack(spacing: 12) {
-                            artworkSquare(cornerRadius: 3, maxDimension: 60).frame(width: 60, height: 60)
-                            trackMetadataAndLoveRow(for: track)
-                        }
-                    } else {
-                        artworkSquare(cornerRadius: palette.radius, maxDimension: max(64, remaining.height - 128))
+            machineStage(for: track, remaining: remaining, ratio: 340.0 / 388, minimumWidth: 200) {
+                MobileJogDiscStage(
+                    controller: controller,
+                    isCovered: isCovered,
+                    onScrubbingChanged: { isScrubbingActive = $0 },
+                    onSeek: { controller.seek(to: $0) }
+                )
+            }
+        }
+    }
+
+    /// A machine above the small cover, the title and the signal path. A very short page shows the cover alone.
+    private func machineStage<Machine: View>(
+        for track: Track, remaining: CGSize, ratio: CGFloat, minimumWidth: CGFloat,
+        @ViewBuilder machine: () -> Machine
+    ) -> some View {
+        let fits = min(remaining.width - 32, (remaining.height - 134) * ratio) >= minimumWidth
+        let content = machine()
+        return ScrollView {
+            MobileStageStack(height: remaining.height, spacing: 12, ratio: fits ? ratio : 1) {
+                if fits {
+                    content
+                    HStack(spacing: 12) {
+                        artworkSquare(cornerRadius: 3, maxDimension: 60).frame(width: 60, height: 60)
                         trackMetadataAndLoveRow(for: track)
                     }
-                    formatTelemetryBadge
+                } else {
+                    artworkSquare(cornerRadius: palette.radius, maxDimension: remaining.width - 32)
+                    trackMetadataAndLoveRow(for: track)
                 }
-                .padding(.horizontal, 16)
-                .frame(minHeight: remaining.height)
+                formatTelemetryBadge
             }
-            .scrollBounceBehavior(.basedOnSize)
+            .padding(.horizontal, 16)
+            .frame(minHeight: remaining.height)
         }
+        .scrollBounceBehavior(.basedOnSize)
     }
 
     private func resolvedMetadata(for track: Track) -> (line1: String, line2: String?) {
@@ -662,15 +626,28 @@ private struct NowPlayingStage: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if studio.value.badges.love { loveButton }
             }
-            if !spec.isEmpty {
-                Rectangle()
-                    .fill(palette.separator)
-                    .frame(height: max(hairline, 0.5))
-                Text(spec)
-                    .font(palette.technicalFont(.footnote, baseSize: 13))
-                    .foregroundStyle(palette.secondaryInk)
-                    .lineLimit(1)
+            Rectangle()
+                .fill(palette.separator)
+                .frame(height: max(hairline, 0.5))
+            let specLine = Text(spec)
+                .font(palette.technicalFont(.footnote, baseSize: 13))
+                .foregroundStyle(palette.secondaryInk)
+                .lineLimit(1)
+            // The format stands in the line itself, so the button only names the output.
+            let output = studio.value.badges.route ? controller.telemetry.outputRouteName : ""
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    specLine
+                    Spacer(minLength: 0)
+                    signalPathButton(output)
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    specLine
+                    signalPathButton(output)
+                }
             }
+            .padding(.vertical, -6) // the button's touch area already brings its own air
+            signalPathExtras
         }
     }
 
@@ -986,8 +963,12 @@ private struct NowPlayingStage: View {
             case .compactStudio:
                 compactStudio(track, edge: edge)
             case .vinylTurntable:
-                MobileVinylPlatter(image: controller.currentArtworkImage, diameter: min(edge, 280),
-                                   playing: controller.isPlaying && !reduceMotion, isCovered: isCovered)
+                GeometryReader {
+                    MobileVinylPlatter(image: controller.currentArtworkImage, diameter: $0.size.width,
+                                       playing: controller.isPlaying && !reduceMotion, isCovered: isCovered)
+                }
+                    .aspectRatio(1, contentMode: .fit)
+                    .frame(maxWidth: min(edge, 280), maxHeight: min(edge, 280))
                     .modifier(ArtworkGestures(preferences: controller.gesturePreferences, perform: performArtworkAction))
                     .mobileSleeveCorner(track: controller.currentTrack, store: library)
             }
@@ -1006,7 +987,7 @@ private struct NowPlayingStage: View {
                     Text(telemetry.codecName.isEmpty ? track.format.displayName : telemetry.codecName)
                         .font(.headline.monospaced()).foregroundStyle(theme.ink)
                     if bits > 0 || rate > 0 {
-                        Text([bits > 0 ? "\(bits) bit" : nil,
+                        Text([bits > 0 ? "\(bits)-bit" : nil,
                               rate > 0 ? MobileDesignTokens.formatSampleRate(hz: rate) : nil]
                             .compactMap { $0 }.joined(separator: " · "))
                     }
@@ -1169,56 +1150,68 @@ private struct NowPlayingStage: View {
         .accessibilityAddTraits(controller.isCurrentTrackLoved ? [.isSelected] : [])
     }
 
-    @ViewBuilder private var formatTelemetryBadge: some View {
+    private var formatTelemetryBadge: some View {
+        VStack(spacing: 0) {
+            signalPathButton(signalLabel)
+            signalPathExtras
+        }
+    }
+
+    private func signalPathButton(_ name: String) -> some View {
+        let telemetry = controller.telemetry
+        let verdict = telemetry.signalPathVerdict
+        let label = name.isEmpty ? String(localized: "Signal Path") : name
+        return Button { showingSignalPath = true } label: {
+            HStack(spacing: 6) {
+                Circle().fill(telemetry.sampleRateHz > 0 ? verdict.indicatorColor : palette.secondaryInk)
+                    .frame(width: 8, height: 8)
+                VStack(spacing: 2) {
+                    // A line may end in the dot, but never start with it.
+                    Text(label.replacingOccurrences(of: " · ", with: "\u{00A0}· ")).font(.caption.monospacedDigit())
+                    if differentiateWithoutColor && telemetry.sampleRateHz > 0 {
+                        Text(verdict.displayName).font(.caption.weight(.semibold))
+                    }
+                }
+                .multilineTextAlignment(.center)
+                Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+            }
+            .padding(.horizontal, 12).padding(.vertical, 6)
+            .background(palette.surfaceBackground, in: Capsule())
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Signal path")
+        .accessibilityValue(telemetry.sampleRateHz > 0 ? verdict.displayName + ", " + label : label)
+    }
+
+    /// What stands under the signal path button, when it is switched on.
+    @ViewBuilder private var signalPathExtras: some View {
         let telemetry = controller.telemetry
         let flags = studio.value.badges
-        let verdict = telemetry.signalPathVerdict
-        VStack(spacing: 0) {
-            Button { showingSignalPath = true } label: {
-                HStack(spacing: 6) {
-                    Circle().fill(telemetry.sampleRateHz > 0 ? verdict.indicatorColor : palette.secondaryInk)
-                        .frame(width: 8, height: 8)
-                    VStack(spacing: 2) {
-                        Text(signalLabel).font(.caption.monospacedDigit())
-                        if differentiateWithoutColor && telemetry.sampleRateHz > 0 {
-                            Text(verdict.displayName).font(.caption.weight(.semibold))
-                        }
-                    }
-                    .multilineTextAlignment(.center)
-                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
-                }
-                .padding(.horizontal, 12).padding(.vertical, 6)
-                .background(palette.surfaceBackground, in: Capsule())
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
+        if controller.stopAfterCurrentTrack {
+            Button {
+                controller.stopAfterCurrentTrack = false
+                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+            } label: {
+                Label("Stop After Current", systemImage: "stop.circle.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(palette.playerAccent)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(palette.playerAccent.opacity(0.14), in: Capsule())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Signal path")
-            .accessibilityValue(telemetry.sampleRateHz > 0 ? verdict.displayName + ", " + signalLabel : signalLabel)
-            if controller.stopAfterCurrentTrack {
-                Button {
-                    controller.stopAfterCurrentTrack = false
-                    MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-                } label: {
-                    Label("Stop After Current", systemImage: "stop.circle.fill")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(palette.playerAccent)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(palette.playerAccent.opacity(0.14), in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .padding(.top, 4)
-                .accessibilityLabel("Stop after current song enabled")
-                .accessibilityHint("Tap to cancel")
-            }
-            let hasConsole = skin == .compactStudio && !showingLyrics
-            if let track = controller.currentTrack, (flags.dr && !hasConsole) || flags.rating {
-                MobilePlayerBadges(track: track, telemetry: telemetry, technical: true, showsDR: !hasConsole)
-            }
-            if studio.value.meters && !hasConsole && !showingLyrics {
-                inlineAnalyticalLab.frame(maxWidth: 360)
-            }
+            .padding(.top, 4)
+            .accessibilityLabel("Stop after current song enabled")
+            .accessibilityHint("Tap to cancel")
+        }
+        let hasConsole = skin == .compactStudio && !showingLyrics
+        if let track = controller.currentTrack, (flags.dr && !hasConsole) || flags.rating {
+            MobilePlayerBadges(track: track, telemetry: telemetry, technical: true, showsDR: !hasConsole)
+        }
+        if studio.value.meters && !hasConsole && !showingLyrics {
+            inlineAnalyticalLab.frame(maxWidth: 360)
         }
     }
 
@@ -1238,8 +1231,7 @@ private struct NowPlayingStage: View {
         var telemetry = controller.telemetry
         let flags = studio.value.badges
         if !flags.route { telemetry.outputRouteName = "" }
-        let label = flags.file ? telemetry.formattedBadge : telemetry.outputRouteName
-        return label.isEmpty ? String(localized: "Signal Path") : label
+        return flags.file ? telemetry.formattedBadge : telemetry.outputRouteName
     }
 
     // MARK: - Transport Controls (Shuffle, Previous, Play/Pause, Next, Repeat)
@@ -1718,13 +1710,15 @@ struct MobileCreditLine: View {
     var body: some View {
         let parts = text.components(separatedBy: " · ")
         let multiline: TextAlignment = alignment == .center ? .center : .leading
-        if parts.count == 2 && !typeSize.isAccessibilitySize {
+        if parts.count == 2 {
+            let limit = typeSize.isAccessibilitySize ? nil : 1
             ViewThatFits(in: .horizontal) {
                 Text(text).lineLimit(1)
                 VStack(alignment: alignment, spacing: 1) {
-                    Text(parts[0]).lineLimit(1)
-                    Text(parts[1]).lineLimit(1)
+                    Text(parts[0]).lineLimit(limit)
+                    Text(parts[1]).lineLimit(limit)
                 }
+                .multilineTextAlignment(multiline)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(text)

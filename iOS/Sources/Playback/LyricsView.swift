@@ -200,6 +200,7 @@ public struct LyricsView: View {
                 .padding(.horizontal, 20)
                 .padding(.top, 24).padding(.bottom, 84)
             }
+            .lyricsEdgeFade()
             .simultaneousGesture(
                 DragGesture(minimumDistance: 6).updating($isTouchDraggingLyrics) { _, state, _ in
                     state = true
@@ -289,8 +290,9 @@ public struct LyricsView: View {
                         .textSelection(.enabled)
                 }
                 .padding(.horizontal, 20)
-                .padding(.vertical, 20)
+                .padding(.vertical, 32)
             }
+            .lyricsEdgeFade()
             .onChange(of: trackID) { _, _ in
                 proxy.scrollTo("unsynced-lyrics-top", anchor: .top)
             }
@@ -592,6 +594,19 @@ struct MobileTapToSyncLyricsSheet: View {
             let ticks = Int(clamped: (max(0, clock.currentTime) * 100).rounded())
             Text(String(format: "%d:%02d.%02d", ticks / 6000, ticks / 100 % 60, ticks % 100))
                 .font(.title3.monospacedDigit())
+        }
+    }
+}
+
+extension View {
+    /// Lines leave the page softly instead of being cut at the edge.
+    func lyricsEdgeFade(_ length: CGFloat = 32) -> some View {
+        mask {
+            VStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: length)
+                Color.black
+                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: length)
+            }
         }
     }
 }

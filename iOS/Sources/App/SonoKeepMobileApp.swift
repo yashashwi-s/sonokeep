@@ -1247,11 +1247,11 @@ private struct MobileDeepLinkDestinationView: View {
         let recent = store.recentlyAddedAlbums(limit: 40)
         return MobileList {
             if recent.isEmpty {
-                ContentUnavailableView(
-                    "No Recently Added Albums",
-                    systemImage: "clock",
-                    description: Text("Newly synced or imported albums will appear here.")
-                )
+                ContentUnavailableView {
+                    MobileEmptyTitle("No Recently Added Albums", systemImage: "clock")
+                } description: {
+                    Text("Newly synced or imported albums will appear here.")
+                }
                 .listRowBackground(Color.clear)
             } else {
                 ForEach(recent) { album in

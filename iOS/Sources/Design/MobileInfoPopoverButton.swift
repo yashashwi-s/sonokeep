@@ -101,3 +101,24 @@ struct MobileInstrumentCardHeader: View {
             .lineLimit(lines)
     }
 }
+
+/// Title of an empty page inside a list. The system title stays on one line there and ends in "…".
+struct MobileEmptyTitle: View {
+    let title: LocalizedStringKey
+    let systemImage: String
+
+    init(_ title: LocalizedStringKey, systemImage: String) {
+        self.title = title
+        self.systemImage = systemImage
+    }
+
+    var body: some View {
+        Label {
+            Text(title)
+                .lineLimit(nil)
+                .fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: systemImage)
+        }
+    }
+}

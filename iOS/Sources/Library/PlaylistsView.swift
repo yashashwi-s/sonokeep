@@ -522,7 +522,7 @@ public struct ManualPlaylistDetailView: View {
                         Section {
                             if !activeTrackIDs.isEmpty {
                                 ContentUnavailableView {
-                                    Label("No Songs on This Device", systemImage: "music.note.list")
+                                    MobileEmptyTitle("No Songs on This Device", systemImage: "music.note.list")
                                 } description: {
                                     Text("This playlist includes \(MobileLibraryFormatting.songCountLabel(activeTrackIDs.count)) from your Mac that are not downloaded on this device. Adjust your sync scope in Settings to download them, or add local songs.")
                                 } actions: {

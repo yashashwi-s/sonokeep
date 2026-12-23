@@ -1504,8 +1504,7 @@ public struct SongsListView: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
             }
-
-            Spacer(minLength: 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             if track.isLoved {
                 Image(systemName: "heart.fill")
