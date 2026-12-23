@@ -4544,7 +4544,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     /// Puts back the order of an earlier queue. The song playing now, repeat, shuffle, stop-after and the
     /// history were not part of the edit and stay as they are.
-    private func restoreQueueOrder(from saved: PlayQueueSnapshot) {
+    func restoreQueueOrder(from saved: PlayQueueSnapshot) {
         let live = queueManager.snapshot()
         var restored = saved
         restored.repeatMode = live.repeatMode

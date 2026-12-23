@@ -70,6 +70,18 @@ public actor LibraryDatabase {
 
     private struct SQLiteHandleBox: @unchecked Sendable {
         var handle: SendableSQLiteHandle?
+        /// File of the scratch database that holds removed songs until the library is closed (see `removeTracksKeepingRecord`).
+        var removalStore: URL?
+
+        /// Hands the connection and its scratch file over to be closed and deleted.
+        mutating func takeForClosing() -> (handle: SendableSQLiteHandle, removalStore: URL?)? {
+            guard let handle else { return nil }
+            defer {
+                self.handle = nil
+                removalStore = nil
+            }
+            return (handle, removalStore)
+        }
     }
 
     private nonisolated let handleLock = OSAllocatedUnfairLock(initialState: SQLiteHandleBox(handle: nil))
@@ -81,6 +93,8 @@ public actor LibraryDatabase {
     private var transactionDepth: Int = 0
     /// Row lists of the last searches in large libraries.
     internal var rowCache = TrackRowCache()
+    /// Numbers the removals that can be undone; 0 until the scratch database for them is attached.
+    internal var removalCount = 0
 
     public static let currentSchemaVersion: Int = 8
 
@@ -153,14 +167,9 @@ public actor LibraryDatabase {
     }
 
     deinit {
-        let handle = handleLock.withLock { box -> SendableSQLiteHandle? in
-            let existing = box.handle
-            box.handle = nil
-            return existing
-        }
-        if let handle {
-            sqlite3_close_v2(handle.pointer)
-        }
+        guard let open = handleLock.withLock({ $0.takeForClosing() }) else { return }
+        sqlite3_close_v2(open.handle.pointer)
+        if let file = open.removalStore { try? FileManager.default.removeItem(at: file) }
     }
 
     /// Waits for the work this database has already been given, then checkpoints WAL (for file-backed DBs) and closes
@@ -178,16 +187,17 @@ public actor LibraryDatabase {
 
     /// Only on `queue`: nothing else may be using the connection.
     private nonisolated func closeConnection() {
-        let handle = handleLock.withLock { box -> SendableSQLiteHandle? in
-            let existing = box.handle
-            box.handle = nil
-            return existing
-        }
-        guard let handle else { return }
+        guard let open = handleLock.withLock({ $0.takeForClosing() }) else { return }
         if !isInMemory {
-            sqlite3_wal_checkpoint_v2(handle.pointer, nil, SQLITE_CHECKPOINT_TRUNCATE, nil, nil)
+            sqlite3_wal_checkpoint_v2(open.handle.pointer, "main", SQLITE_CHECKPOINT_TRUNCATE, nil, nil)
         }
-        sqlite3_close_v2(handle.pointer)
+        sqlite3_close_v2(open.handle.pointer)
+        if let file = open.removalStore { try? FileManager.default.removeItem(at: file) }
+    }
+
+    /// Remembers the scratch file so that closing the library deletes it.
+    internal nonisolated func keepRemovalStore(at url: URL) {
+        handleLock.withLock { $0.removalStore = url }
     }
 
     /// Optimizes the FTS5 search index (merging all segments into a single B-tree)

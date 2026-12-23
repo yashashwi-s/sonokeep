@@ -1244,7 +1244,8 @@ public struct DuplicateQualityMatrixView: View {
             playlist.trackIDs.contains(where: { removeIDs.contains($0) })
         }
         if !removeIDs.isEmpty {
-            await appState.removeTracksFromLibrary(removeIDs)
+            // Moving the files to the Trash has an undo of its own, which brings these back too.
+            await appState.removeTracksFromLibrary(removeIDs, undoable: false)
         } else if !updatedKeptTracks.isEmpty {
             await appState.reloadTracksFromDatabase()
         }

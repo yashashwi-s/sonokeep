@@ -812,7 +812,7 @@ public final class InboxSessionStore: ObservableObject {
             }.value
             let undoneTrackIDs = Set(undone.flatMap { $0.filedTracks.map(\.id) })
             if !undoneTrackIDs.isEmpty {
-                await appState.removeTracksFromLibrary(undoneTrackIDs)
+                await appState.removeTracksFromLibrary(undoneTrackIDs, undoable: false)
             }
             if !lastFiledGroupsBackup.isEmpty {
                 restoredGroupsFromUndo = lastFiledGroupsBackup

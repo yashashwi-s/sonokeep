@@ -421,49 +421,6 @@ extension AppState {
         }.value
     }
 
-    public func removeTracksFromLibrary(_ ids: Set<UUID>) async {
-        if let primary = primaryState {
-            await primary.removeTracksFromLibrary(ids)
-            return
-        }
-        guard !ids.isEmpty else { return }
-        do {
-            try await database.deleteTracks(ids: Array(ids))
-        } catch {
-            showToast(String(localized: "Remove Failed"), detail: error.plainText, isError: true)
-            return
-        }
-        if let currentID = currentTrack?.id, ids.contains(currentID) {
-            playbackEngine.stop()
-            currentTrack = nil
-            if activeAlbumSessionTracker != nil {
-                endAlbumSessionOnInterrupt()
-            }
-        }
-
-        // Keep manual playlists clean of removed track IDs
-        var playlistsChanged = false
-        for playlist in manualPlaylists where playlist.trackIDs.contains(where: { ids.contains($0) }) {
-            var updated = playlist
-            updated.trackIDs.removeAll { ids.contains($0) }
-            updated.dateModified = Date()
-            try? await database.upsertManualPlaylist(updated)
-            playlistsChanged = true
-        }
-        if playlistsChanged {
-            self.manualPlaylists = (try? await database.fetchManualPlaylists()) ?? self.manualPlaylists
-        }
-
-        try? await spotlightIndexer.deleteTracks(ids: Array(ids))
-        let stats = try? await database.fetchLibraryStats()
-        applyDeletedTrackIDs(ids, refreshedStats: stats)
-        reviewPromptManager.updateLibraryTrackCount(nonSampleTrackCount)
-        showToast(
-            String(localized: "Tracks Removed"),
-            detail: String(localized: "Removed \(countText(ids.count, "track")) from Library (files kept on disk)")
-        )
-    }
-
     public func deleteManualPlaylist(id: UUID) async {
         if let primary = primaryState {
             await primary.deleteManualPlaylist(id: id)
