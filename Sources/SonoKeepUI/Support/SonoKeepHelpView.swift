@@ -17,15 +17,15 @@ public enum HelpTopic: String, CaseIterable, Identifiable, Codable, Hashable, Se
 
     public var title: String {
         switch self {
-        case .gettingStarted: return "Getting Started"
-        case .sourcesAndInbox: return "Sources & Inbox"
-        case .playlists: return "Playlists & Smart Rules"
-        case .searchSyntax: return "Search Syntax"
-        case .shortcuts: return "Keyboard Shortcuts"
-        case .tagWritePolicy: return "Library Only vs Safe Tag Writing"
-        case .cueSheets: return "CUE Sheets & Splits"
-        case .audioAndDAC: return "Audio Output & Exclusive Mode"
-        case .troubleshooting: return "Troubleshooting"
+        case .gettingStarted: return String(localized: "Getting Started")
+        case .sourcesAndInbox: return String(localized: "Sources & Inbox")
+        case .playlists: return String(localized: "Playlists & Smart Rules")
+        case .searchSyntax: return String(localized: "Search Syntax")
+        case .shortcuts: return String(localized: "Keyboard Shortcuts")
+        case .tagWritePolicy: return String(localized: "Library Only vs Safe Tag Writing")
+        case .cueSheets: return String(localized: "CUE Sheets & Splits")
+        case .audioAndDAC: return String(localized: "Audio Output & Exclusive Mode")
+        case .troubleshooting: return String(localized: "Troubleshooting")
         }
     }
 
@@ -46,23 +46,23 @@ public enum HelpTopic: String, CaseIterable, Identifiable, Codable, Hashable, Se
     public var summary: String {
         switch self {
         case .gettingStarted:
-            return "Add your local music folders, browse by columns or albums, and play lossless audio without modifying files."
+            return String(localized: "Add your local music folders, browse by columns or albums, and play lossless audio without modifying files.")
         case .sourcesAndInbox:
-            return "Index internal, external, and network drives with security-scoped bookmarks and an optional Inbox staging folder."
+            return String(localized: "Index internal, external, and network drives with security-scoped bookmarks and an optional Inbox staging folder.")
         case .playlists:
-            return "Build manual playlists, nested folders, and live rule-based Smart Playlists."
+            return String(localized: "Build manual playlists, nested folders, and live rule-based Smart Playlists.")
         case .searchSyntax:
-            return "Filter 200,000+ tracks instantaneously with scoped fields, numeric ranges, regexes, and boolean logic."
+            return String(localized: "Filter 200,000+ tracks instantaneously with scoped fields, numeric ranges, regexes, and boolean logic.")
         case .shortcuts:
-            return "Complete keyboard shortcut reference synchronized with SonoKeep's menu bar."
+            return String(localized: "Complete keyboard shortcut reference synchronized with SonoKeep's menu bar.")
         case .tagWritePolicy:
-            return "How SonoKeep keeps files read-only by default and protects every opt-in tag edit with rollback snapshots."
+            return String(localized: "How SonoKeep keeps files read-only by default and protects every opt-in tag edit with rollback snapshots.")
         case .cueSheets:
-            return "Single-file and multi-file CUE sheet playback, safe library-only editing, and lossless splitting."
+            return String(localized: "Single-file and multi-file CUE sheet playback, safe library-only editing, and lossless splitting.")
         case .audioAndDAC:
-            return "CoreAudio HAL integer playback, Exclusive Mode, hardware sample-rate switching, and DSD DoP v1.1."
+            return String(localized: "CoreAudio HAL integer playback, Exclusive Mode, hardware sample-rate switching, and DSD DoP v1.1.")
         case .troubleshooting:
-            return "Reconnect offline folders, recover snapshots, verify database integrity, and contact support."
+            return String(localized: "Reconnect offline folders, recover snapshots, verify database integrity, and contact support.")
         }
     }
 }
@@ -86,62 +86,62 @@ public struct ShortcutEntry: Identifiable, Hashable, Sendable {
 public enum ShortcutCatalog {
     public static let all: [ShortcutEntry] = [
         // File
-        ShortcutEntry(category: "File", action: "New Playlist", keys: "⌘N"),
-        ShortcutEntry(category: "File", action: "New Smart Playlist", keys: "⌥⌘N"),
-        ShortcutEntry(category: "File", action: "New Browser Window", keys: "⇧⌘N"),
-        ShortcutEntry(category: "File", action: "New Tab", keys: "⌘T"),
-        ShortcutEntry(category: "File", action: "Close Tab or Window", keys: "⌘W"),
-        ShortcutEntry(category: "File", action: "Add Music Folder", keys: "⇧⌘O"),
+        ShortcutEntry(category: String(localized: "File"), action: String(localized: "New Playlist"), keys: "⌘N"),
+        ShortcutEntry(category: String(localized: "File"), action: String(localized: "New Smart Playlist"), keys: "⌥⌘N"),
+        ShortcutEntry(category: String(localized: "File"), action: String(localized: "New Browser Window"), keys: "⇧⌘N"),
+        ShortcutEntry(category: String(localized: "File"), action: String(localized: "New Tab"), keys: "⌘T"),
+        ShortcutEntry(category: String(localized: "File"), action: String(localized: "Close Tab or Window"), keys: "⌘W"),
+        ShortcutEntry(category: String(localized: "File"), action: String(localized: "Add Music Folder"), keys: "⇧⌘O"),
 
         // Edit
-        ShortcutEntry(category: "Edit", action: "Undo / Redo", keys: "⌘Z / ⇧⌘Z", note: "Text fields, tags, ratings, and playlist edits"),
-        ShortcutEntry(category: "Edit", action: "Cut / Copy / Paste", keys: "⌘X / ⌘C / ⌘V", note: "Works on tracks, manual playlists, and text"),
-        ShortcutEntry(category: "Edit", action: "Select All", keys: "⌘A"),
-        ShortcutEntry(category: "Edit", action: "Delete Selected Tracks or Playlist", keys: "⌫ / ⌘⌫"),
-        ShortcutEntry(category: "Edit", action: "Find in Library", keys: "⌘F"),
+        ShortcutEntry(category: String(localized: "Edit"), action: String(localized: "Undo / Redo"), keys: "⌘Z / ⇧⌘Z", note: String(localized: "Text fields, tags, ratings, and playlist edits")),
+        ShortcutEntry(category: String(localized: "Edit"), action: String(localized: "Cut / Copy / Paste"), keys: "⌘X / ⌘C / ⌘V", note: String(localized: "Works on tracks, manual playlists, and text")),
+        ShortcutEntry(category: String(localized: "Edit"), action: String(localized: "Select All"), keys: "⌘A"),
+        ShortcutEntry(category: String(localized: "Edit"), action: String(localized: "Delete Selected Tracks or Playlist"), keys: "⌫ / ⌘⌫"),
+        ShortcutEntry(category: String(localized: "Edit"), action: String(localized: "Find in Library"), keys: "⌘F"),
 
         // View & Navigation
-        ShortcutEntry(category: "View", action: "Command Palette", keys: "⌘K"),
-        ShortcutEntry(category: "View", action: "Show or Hide Sidebar", keys: "⌃⌘S"),
-        ShortcutEntry(category: "View", action: "Show or Hide Filter Bar", keys: "⇧⌘F"),
-        ShortcutEntry(category: "View", action: "Show or Hide Column Browser", keys: "⇧⌘B"),
-        ShortcutEntry(category: "View", action: "Get Info (Tags Inspector)", keys: "⌘I"),
-        ShortcutEntry(category: "View", action: "Show or Hide Right Panel", keys: "⌥⌘I"),
-        ShortcutEntry(category: "View", action: "Bigger Text / Smaller Text", keys: "⌘= / ⌘-"),
-        ShortcutEntry(category: "View", action: "Workspace Layouts", keys: "⌃⌘1 .. ⌃⌘4", note: "Songs, Gallery, Focus, and saved layouts"),
-        ShortcutEntry(category: "View", action: "Next / Previous Workspace Tab", keys: "⇧⌘] / ⇧⌘["),
-        ShortcutEntry(category: "View", action: "Go to Current Track", keys: "⌘L"),
-        ShortcutEntry(category: "View", action: "Go To Library Views", keys: "⌥⌘1 .. ⌥⌘6", note: "All Tracks, Recent, Albums, Artists, Genres, Classical"),
-        ShortcutEntry(category: "View", action: "Go To Inbox, Radio, Insights, Devices", keys: "⌥⌘7 .. ⌥⌘0", note: "Inbox, Radio, Insights, and Devices"),
-        ShortcutEntry(category: "View", action: "Queue & History", keys: "⌥⌘U"),
+        ShortcutEntry(category: String(localized: "View"), action: String(localized: "Command Palette"), keys: "⌘K"),
+        ShortcutEntry(category: String(localized: "View"), action: String(localized: "Show or Hide Sidebar"), keys: "⌃⌘S"),
+        ShortcutEntry(category: String(localized: "View"), action: String(localized: "Show or Hide Filter Bar"), keys: "⇧⌘F"),
+        ShortcutEntry(category: String(localized: "View"), action: String(localized: "Show or Hide Column Browser"), keys: "⇧⌘B"),
+        ShortcutEntry(category: String(localized: "View"), action: String(localized: "Get Info (Tags Inspector)"), keys: "⌘I"),
+        ShortcutEntry(category: String(localized: "View"), action: String(localized: "Show or Hide Right Panel"), keys: "⌥⌘I"),
+        ShortcutEntry(category: String(localized: "View"), action: String(localized: "Bigger Text / Smaller Text"), keys: "⌘= / ⌘-"),
+        ShortcutEntry(category: String(localized: "View"), action: String(localized: "Workspace Layouts"), keys: "⌃⌘1 .. ⌃⌘4", note: String(localized: "Songs, Gallery, Focus, and saved layouts")),
+        ShortcutEntry(category: String(localized: "View"), action: String(localized: "Next / Previous Workspace Tab"), keys: "⇧⌘] / ⇧⌘["),
+        ShortcutEntry(category: String(localized: "View"), action: String(localized: "Go to Current Track"), keys: "⌘L"),
+        ShortcutEntry(category: String(localized: "View"), action: String(localized: "Go To Library Views"), keys: "⌥⌘1 .. ⌥⌘6", note: String(localized: "All Tracks, Recent, Albums, Artists, Genres, Classical")),
+        ShortcutEntry(category: String(localized: "View"), action: String(localized: "Go To Inbox, Radio, Insights, Devices"), keys: "⌥⌘7 .. ⌥⌘0", note: String(localized: "Inbox, Radio, Insights, and Devices")),
+        ShortcutEntry(category: String(localized: "View"), action: String(localized: "Queue & History"), keys: "⌥⌘U"),
 
         // Playback
-        ShortcutEntry(category: "Playback", action: "Play or Pause", keys: "Space / ⌥⌘P"),
-        ShortcutEntry(category: "Playback", action: "Next / Previous Track", keys: "⌘→ / ⌘←"),
-        ShortcutEntry(category: "Playback", action: "Seek Forward / Backward 10s", keys: "⌥⌘→ / ⌥⌘←"),
-        ShortcutEntry(category: "Playback", action: "Volume Up / Down", keys: "⌘↑ / ⌘↓"),
-        ShortcutEntry(category: "Playback", action: "Output Devices & AirPlay", keys: "⌥⌘O"),
-        ShortcutEntry(category: "Playback", action: "Start Radio from Selection", keys: "⌥⌘R"),
-        ShortcutEntry(category: "Playback", action: "Rate 0 to 5 Stars", keys: "⌘0 .. ⌘5"),
-        ShortcutEntry(category: "Playback", action: "Love or Unlove Track", keys: "⇧⌘L"),
-        ShortcutEntry(category: "Playback", action: "A-B Loop Set A / Set B / Clear", keys: "[  ]  \\"),
-        ShortcutEntry(category: "Playback", action: "Equalizer & Effects", keys: "⇧⌘E"),
-        ShortcutEntry(category: "Playback", action: "Mini Player", keys: "⌥⌘M"),
+        ShortcutEntry(category: String(localized: "Playback"), action: String(localized: "Play or Pause"), keys: String(localized: "Space / ⌥⌘P")),
+        ShortcutEntry(category: String(localized: "Playback"), action: String(localized: "Next / Previous Track"), keys: "⌘→ / ⌘←"),
+        ShortcutEntry(category: String(localized: "Playback"), action: String(localized: "Seek Forward / Backward 10s"), keys: "⌥⌘→ / ⌥⌘←"),
+        ShortcutEntry(category: String(localized: "Playback"), action: String(localized: "Volume Up / Down"), keys: "⌘↑ / ⌘↓"),
+        ShortcutEntry(category: String(localized: "Playback"), action: String(localized: "Output Devices & AirPlay"), keys: "⌥⌘O"),
+        ShortcutEntry(category: String(localized: "Playback"), action: String(localized: "Start Radio from Selection"), keys: "⌥⌘R"),
+        ShortcutEntry(category: String(localized: "Playback"), action: String(localized: "Rate 0 to 5 Stars"), keys: "⌘0 .. ⌘5"),
+        ShortcutEntry(category: String(localized: "Playback"), action: String(localized: "Love or Unlove Track"), keys: "⇧⌘L"),
+        ShortcutEntry(category: String(localized: "Playback"), action: String(localized: "A-B Loop Set A / Set B / Clear"), keys: "[  ]  \\"),
+        ShortcutEntry(category: String(localized: "Playback"), action: String(localized: "Equalizer & Effects"), keys: "⇧⌘E"),
+        ShortcutEntry(category: String(localized: "Playback"), action: String(localized: "Mini Player"), keys: "⌥⌘M"),
 
         // Table & Workbench
-        ShortcutEntry(category: "Table & Tools", action: "Play Selected Track", keys: "Return"),
-        ShortcutEntry(category: "Table & Tools", action: "Inline Edit Selected Track", keys: "⌥Return"),
-        ShortcutEntry(category: "Table & Tools", action: "Quick Look Preview", keys: "⌘Y"),
-        ShortcutEntry(category: "Table & Tools", action: "Show Spectrogram", keys: "⇧⌘Y"),
-        ShortcutEntry(category: "Table & Tools", action: "Open Digital Booklet", keys: "⌥⌘B"),
-        ShortcutEntry(category: "Table & Tools", action: "Export Year in Review Card", keys: "⌘E"),
-        ShortcutEntry(category: "Table & Tools", action: "Tag Workbench", keys: "⇧⌘T"),
-        ShortcutEntry(category: "Table & Tools", action: "Library Health Report", keys: "⇧⌘H"),
+        ShortcutEntry(category: String(localized: "Table & Tools"), action: String(localized: "Play Selected Track"), keys: String(localized: "Return")),
+        ShortcutEntry(category: String(localized: "Table & Tools"), action: String(localized: "Inline Edit Selected Track"), keys: String(localized: "⌥Return")),
+        ShortcutEntry(category: String(localized: "Table & Tools"), action: String(localized: "Quick Look Preview"), keys: "⌘Y"),
+        ShortcutEntry(category: String(localized: "Table & Tools"), action: String(localized: "Show Spectrogram"), keys: "⇧⌘Y"),
+        ShortcutEntry(category: String(localized: "Table & Tools"), action: String(localized: "Open Digital Booklet"), keys: "⌥⌘B"),
+        ShortcutEntry(category: String(localized: "Table & Tools"), action: String(localized: "Export Year in Review Card"), keys: "⌘E"),
+        ShortcutEntry(category: String(localized: "Table & Tools"), action: String(localized: "Tag Workbench"), keys: "⇧⌘T"),
+        ShortcutEntry(category: String(localized: "Table & Tools"), action: String(localized: "Library Health Report"), keys: "⇧⌘H"),
 
         // Help & Settings
-        ShortcutEntry(category: "Help", action: "SonoKeep Help", keys: "⌘?"),
-        ShortcutEntry(category: "Help", action: "Keyboard Shortcuts", keys: "⌘/"),
-        ShortcutEntry(category: "Help", action: "Settings", keys: "⌘,")
+        ShortcutEntry(category: String(localized: "Help"), action: String(localized: "SonoKeep Help"), keys: "⌘?"),
+        ShortcutEntry(category: String(localized: "Help"), action: String(localized: "Keyboard Shortcuts"), keys: "⌘/"),
+        ShortcutEntry(category: String(localized: "Help"), action: String(localized: "Settings"), keys: "⌘,")
     ]
 
     public static var categories: [String] {
@@ -283,7 +283,7 @@ public struct SonoKeepHelpView: View {
             .navigationTitle("SonoKeep Help")
             .hiddenWindowToolbarBackground()
         }
-        .searchable(text: $searchQuery, prompt: "Search SonoKeep Help")
+        .searchable(text: $searchQuery, prompt: String(localized: "Search SonoKeep Help"))
         .frame(minWidth: 760, minHeight: 520)
         .sheet(isPresented: $isReportBugSheetPresented) {
             ReportBugSheetView(onExportDiagnostics: onExportDiagnostics)
@@ -298,19 +298,19 @@ public struct SonoKeepHelpView: View {
     private func topicBody(_ topic: HelpTopic) -> some View {
         switch topic {
         case .gettingStarted:
-            helpSection("1. Add your music folders", body: "Click the + button at the bottom of the sidebar or choose File ▸ Add Music Folder… (⇧⌘O). SonoKeep indexes metadata into a local SQLite WAL library and never moves or modifies your files by default.")
-            helpSection("2. Browse fast", body: "Use the multi-pane Column Browser (⇧⌘B) to filter by Genre, Album Artist, and Album simultaneously, switch to Album Grid in the toolbar, or jump anywhere with Command Palette (⌘K).")
-            helpSection("3. Play and inspect", body: "Press Return or double-click any track to start playback. Press Space to play or pause, and press ⌘I to open the Tags, Artwork, Lyrics, and Details Inspector.")
+            helpSection(String(localized: "1. Add your music folders"), body: String(localized: "Click the + button at the bottom of the sidebar or choose File ▸ Add Music Folder… (⇧⌘O). SonoKeep indexes metadata into a local SQLite WAL library and never moves or modifies your files by default."))
+            helpSection(String(localized: "2. Browse fast"), body: String(localized: "Use the multi-pane Column Browser (⇧⌘B) to filter by Genre, Album Artist, and Album simultaneously, switch to Album Grid in the toolbar, or jump anywhere with Command Palette (⌘K)."))
+            helpSection(String(localized: "3. Play and inspect"), body: String(localized: "Press Return or double-click any track to start playback. Press Space to play or pause, and press ⌘I to open the Tags, Artwork, Lyrics, and Details Inspector."))
 
         case .sourcesAndInbox:
-            helpSection("Multiple Sources & External Drives", body: "Each folder you add is tracked as a Source with a security-scoped bookmark. When an external or network drive disconnects, its tracks stay browsable and dimmed as Offline until the drive returns.")
-            helpSection("Reconnect Folder", body: "If macOS revokes folder access after a drive rename or move, right-click the source in the sidebar or open Settings ▸ Sources and click Reconnect Folder.")
-            helpSection("Inbox Staging Workflow", body: "Mark a download or ripping folder as an Inbox source to tag and audit new albums before promoting them into your main library folder.")
+            helpSection(String(localized: "Multiple Sources & External Drives"), body: String(localized: "Each folder you add is tracked as a Source with a security-scoped bookmark. When an external or network drive disconnects, its tracks stay browsable and dimmed as Offline until the drive returns."))
+            helpSection(String(localized: "Reconnect Folder"), body: String(localized: "If macOS revokes folder access after a drive rename or move, right-click the source in the sidebar or open Settings ▸ Sources and click Reconnect Folder."))
+            helpSection(String(localized: "Inbox Staging Workflow"), body: String(localized: "Mark a download or ripping folder as an Inbox source to tag and audit new albums before promoting them into your main library folder."))
 
         case .playlists:
-            helpSection("Manual Playlists & Folders", body: "Create playlists and folders from the + button at the bottom of the sidebar, the File menu (⌘N), or right-clicking the Playlists heading. Drag tracks from the table or audio files directly from Finder onto any playlist.")
-            helpSection("Smart Playlists", body: "Smart Playlists evaluate live nested boolean rules (Match All / Match Any) across standard tags, dynamic range, sample rate, ReplayGain, and Virtual Tags. Press ⌥⌘N to create one.")
-            helpSection("Keyboard Actions", body: "Select a playlist or folder in the sidebar and press Return to rename it, or press Delete to remove it with confirmation.")
+            helpSection(String(localized: "Manual Playlists & Folders"), body: String(localized: "Create playlists and folders from the + button at the bottom of the sidebar, the File menu (⌘N), or right-clicking the Playlists heading. Drag tracks from the table or audio files directly from Finder onto any playlist."))
+            helpSection(String(localized: "Smart Playlists"), body: String(localized: "Smart Playlists evaluate live nested boolean rules (Match All / Match Any) across standard tags, dynamic range, sample rate, ReplayGain, and Virtual Tags. Press ⌥⌘N to create one."))
+            helpSection(String(localized: "Keyboard Actions"), body: String(localized: "Select a playlist or folder in the sidebar and press Return to rename it, or press Delete to remove it with confirmation."))
 
         case .searchSyntax:
             VStack(alignment: .leading, spacing: 10) {
@@ -379,24 +379,24 @@ public struct SonoKeepHelpView: View {
             }
 
         case .tagWritePolicy:
-            helpSection("Library Only (Default)", body: "By default, SonoKeep never writes to your audio files. Tag edits, ratings, loved status, and artwork previews are stored exclusively in SonoKeep's local SQLite catalog.")
-            helpSection("Safe Tag Writing (Opt-In)", body: "Enable Safe Tag Writing in Settings ▸ General when you want tag changes written back to FLAC, MP3, MP4/M4A, Ogg, Opus, WavPack, APE, WAV, AIFF, or DSF files. Every write is atomic and captures a compact rollback snapshot before touching the file.")
-            helpSection("Undo & Snapshots", body: "Press ⌘Z to undo recent tag edits, ratings, or playlist changes. Review and restore older tag transactions at any time in Tag Workbench ▸ Snapshots.")
+            helpSection(String(localized: "Library Only (Default)"), body: String(localized: "By default, SonoKeep never writes to your audio files. Tag edits, ratings, loved status, and artwork previews are stored exclusively in SonoKeep's local SQLite catalog."))
+            helpSection(String(localized: "Safe Tag Writing (Opt-In)"), body: String(localized: "Enable Safe Tag Writing in Settings ▸ General when you want tag changes written back to FLAC, MP3, MP4/M4A, Ogg, Opus, WavPack, APE, WAV, AIFF, or DSF files. Every write is atomic and captures a compact rollback snapshot before touching the file."))
+            helpSection(String(localized: "Undo & Snapshots"), body: String(localized: "Press ⌘Z to undo recent tag edits, ratings, or playlist changes. Review and restore older tag transactions at any time in Tag Workbench ▸ Snapshots."))
 
         case .cueSheets:
-            helpSection("Single-File & Multi-File CUE Playback", body: "SonoKeep indexes both single-file album images and multi-file CUE sheets as individual virtual tracks with accurate index bounds.")
-            helpSection("Library-Only Edits for CUE Sub-Tracks", body: "Because CUE sub-tracks share one backing audio file on disk, editing a CUE sub-track's tags always stays library-only so the shared audio file is never overwritten.")
-            helpSection("Lossless Splitting", body: "Use Workbench ▸ CUE & Convert to split a single-file album image into individual FLAC, ALAC, WAV, or AIFF tracks while preserving metadata.")
+            helpSection(String(localized: "Single-File & Multi-File CUE Playback"), body: String(localized: "SonoKeep indexes both single-file album images and multi-file CUE sheets as individual virtual tracks with accurate index bounds."))
+            helpSection(String(localized: "Library-Only Edits for CUE Sub-Tracks"), body: String(localized: "Because CUE sub-tracks share one backing audio file on disk, editing a CUE sub-track's tags always stays library-only so the shared audio file is never overwritten."))
+            helpSection(String(localized: "Lossless Splitting"), body: String(localized: "Use Workbench ▸ CUE & Convert to split a single-file album image into individual FLAC, ALAC, WAV, or AIFF tracks while preserving metadata."))
 
         case .audioAndDAC:
-            helpSection("Direct CoreAudio HAL & Exclusive Mode", body: "Click the Output Device button in the transport bar to select a USB DAC, enable Exclusive Mode, and turn on automatic hardware sample-rate switching so macOS never resamples your stream.")
-            helpSection("Bit-Perfect Signal Path", body: "Click the Output button to inspect every active processing stage. Bit-Perfect lights up only when Exclusive Mode and matching physical format are verified with EQ and ReplayGain bypassed.")
-            helpSection("DSD over PCM (DoP v1.1)", body: "DSF and DFF files play natively via DoP v1.1 on stereo 24-bit+ exclusive DAC outputs matching the DSD/16 carrier rate, or fall back cleanly to high-precision PCM conversion.")
+            helpSection(String(localized: "Direct CoreAudio HAL & Exclusive Mode"), body: String(localized: "Click the Output Device button in the transport bar to select a USB DAC, enable Exclusive Mode, and turn on automatic hardware sample-rate switching so macOS never resamples your stream."))
+            helpSection(String(localized: "Bit-Perfect Signal Path"), body: String(localized: "Click the Output button to inspect every active processing stage. Bit-Perfect lights up only when Exclusive Mode and matching physical format are verified with EQ and ReplayGain bypassed."))
+            helpSection(String(localized: "DSD over PCM (DoP v1.1)"), body: String(localized: "DSF and DFF files play natively via DoP v1.1 on stereo 24-bit+ exclusive DAC outputs matching the DSD/16 carrier rate, or fall back cleanly to high-precision PCM conversion."))
 
         case .troubleshooting:
-            helpSection("Database Integrity & Backups", body: "Open Settings ▸ Library & Backups to run a library integrity check, optimize the database, or create an immediate online backup.")
-            helpSection("Missing or Offline Files", body: "Use Workbench ▸ Library Health to scan for moved files and relink them automatically by filename, duration, and fingerprint.")
-            helpSection("Web Resources & Support", body: "Visit sonokeep.com/faq for detailed answers or sonokeep.com/support to report an issue or view troubleshooting guides.")
+            helpSection(String(localized: "Database Integrity & Backups"), body: String(localized: "Open Settings ▸ Library & Backups to run a library integrity check, optimize the database, or create an immediate online backup."))
+            helpSection(String(localized: "Missing or Offline Files"), body: String(localized: "Use Workbench ▸ Library Health to scan for moved files and relink them automatically by filename, duration, and fingerprint."))
+            helpSection(String(localized: "Web Resources & Support"), body: String(localized: "Visit sonokeep.com/faq for detailed answers or sonokeep.com/support to report an issue or view troubleshooting guides."))
             HStack(spacing: 10) {
                 Button("Report a Bug…") {
                     isReportBugSheetPresented = true

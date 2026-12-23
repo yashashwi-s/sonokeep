@@ -23,7 +23,7 @@ struct MobilePlayerStudio: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            MobileForm {
                 Picker("Customize", selection: $page) {
                     Text("Stage").tag(MobileStudioEditorPage.stage)
                     Text("Timeline").tag(MobileStudioEditorPage.timeline)
@@ -297,7 +297,7 @@ struct MobileTimelineChoices: View {
                     HStack {
                         Text(style.displayName)
                         Spacer()
-                        if style.isStudioPass { Text("Studio Pass").font(.caption).foregroundStyle(.secondary) }
+                        if style.isStudioPass { Text("Studio Pass").font(.caption).foregroundStyle(Color.secondary) }
                         if style == studio.value.timeline { Image(systemName: "checkmark") }
                     }
                 }

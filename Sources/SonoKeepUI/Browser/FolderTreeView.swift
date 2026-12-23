@@ -197,7 +197,7 @@ public struct FolderTreeView: View {
                                 }
                             }
                             .accessibilityElement(children: .combine)
-                            .accessibilityLabel("\(node.name), \(node.trackCount) \(node.trackCount == 1 ? "track" : "tracks")\(node.isOffline ? ", offline" : "")")
+                            .accessibilityLabel("\(node.name), \(countText(node.trackCount, "track"))\(node.isOffline ? ", offline" : "")")
                         }
                     }
                     .listStyle(.inset)
@@ -346,7 +346,7 @@ public struct FolderTreeView: View {
 
     private func folderActionsBlock(folderURL: URL, isOffline: Bool) -> some View {
         HStack(spacing: 8) {
-            Text("\(activeFolderTracks.count) track\(activeFolderTracks.count == 1 ? "" : "s") · \(SonoKeepFormatters.longDuration(activeFolderDuration))")
+            Text("\(countText(activeFolderTracks.count, "track")) · \(SonoKeepFormatters.longDuration(activeFolderDuration))")
                 .font(SKTokens.captionFont(textSize).monospacedDigit())
                 .foregroundStyle(palette.secondaryInk)
                 .lineLimit(1)

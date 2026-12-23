@@ -142,7 +142,7 @@ extension AppState {
     public func openBooklet(for track: Track? = nil) {
         guard let target = track ?? selectedTracks.first ?? currentTrack,
               !target.filePath.isEmpty else {
-            showToast("No Booklet", detail: "Select a track first.")
+            showToast(String(localized: "No Booklet"), detail: String(localized: "Select a track first."))
             return
         }
         let dirURL = URL(fileURLWithPath: target.filePath).deletingLastPathComponent()
@@ -153,7 +153,7 @@ extension AppState {
             }.value
             guard let self else { return }
             guard found else {
-                self.showToast("No Booklet", detail: "No booklet was found in this album's folder.")
+                self.showToast(String(localized: "No Booklet"), detail: String(localized: "No booklet was found in this album's folder."))
                 return
             }
             _ = DigitalBookletWindowController.open(for: target, appState: self)
@@ -207,12 +207,12 @@ extension AppState {
             !$0.isOffline && !$0.isCorrupt && ($0.spectralVerdict == nil || $0.spectralVerdict == SpectralVerdict.unscanned.rawValue)
         }
         guard !candidates.isEmpty else {
-            showToast("Integrity Scan", detail: "All tracks already scanned")
+            showToast(String(localized: "Integrity Scan"), detail: String(localized: "All tracks already scanned"))
             return
         }
         isScanning = true
         let total = candidates.count
-        scanStatusText = "Checking spectral integrity (0/\(total))…"
+        scanStatusText = String(localized: "Checking spectral integrity (0/\(total))…")
 
         let task = Task { [weak self] in
             guard let self else { return }
@@ -251,15 +251,14 @@ extension AppState {
                 scannedCount += 1
                 if scannedCount % 25 == 0 || scannedCount == total {
                     flushBatch()
-                    self.scanStatusText = "Checking spectral integrity (\(scannedCount)/\(total))…"
+                    self.scanStatusText = String(localized: "Checking spectral integrity (\(scannedCount)/\(total))…")
                 }
             }
             flushBatch()
             if Task.isCancelled {
-                self.showToast("Integrity Scan Cancelled", detail: "\(scannedCount) of \(total) checked")
+                self.showToast(String(localized: "Integrity Scan Cancelled"), detail: String(localized: "\(scannedCount) of \(total) checked"))
             } else {
-                let noun = suspectCount == 1 ? "suspect file" : "suspect files"
-                self.showToast("Integrity Scan Complete", detail: "\(scannedCount) checked · \(suspectCount) \(noun)")
+                self.showToast(String(localized: "Integrity Scan Complete"), detail: String(localized: "\(scannedCount) checked · \(countText(suspectCount, "suspect file"))"))
             }
         }
         integrityScanTask = task
@@ -280,7 +279,7 @@ extension AppState {
         sonicAnalysisCompleted = 0
         sonicAnalysisTotal = tracksToScan.count
         isScanning = true
-        scanStatusText = "Analyzing sonic vectors (0/\(tracksToScan.count))…"
+        scanStatusText = String(localized: "Analyzing sonic vectors (0/\(tracksToScan.count))…")
 
         let db = database
         let engine = SonicAnalysisEngine()
@@ -314,7 +313,7 @@ extension AppState {
                     await MainActor.run { [weak self] in
                         self?.sonicAnalysisCompleted = snapDone
                         self?.sonicAnalyzedTrackCount = snapVecs
-                        self?.scanStatusText = "Analyzing sonic vectors (\(snapDone)/\(snapTotal))…"
+                        self?.scanStatusText = String(localized: "Analyzing sonic vectors (\(snapDone)/\(snapTotal))…")
                     }
                 }
             }
@@ -414,7 +413,7 @@ extension AppState {
             try? await playbackEngine.seek(to: 0)
             lastObservedPlaybackTime = 0
             updateExternalNowPlaying()
-            showToast("Restarted Track", detail: track.displayTitle)
+            showToast(String(localized: "Restarted Track"), detail: track.displayTitle)
         } else {
             if activeAlbumSessionTracker != nil {
                 endAlbumSessionOnInterrupt()
@@ -658,7 +657,7 @@ public enum ResumePlaybackHelper {
             return nil
         }
         let remaining = max(1, Int(clamped: (durationSeconds - pos).rounded()))
-        return "◔ \(formattedTimestamp(Double(remaining))) left"
+        return String(localized: "◔ \(formattedTimestamp(Double(remaining))) left")
     }
 
     public static func formattedTimestamp(_ seconds: Double) -> String {

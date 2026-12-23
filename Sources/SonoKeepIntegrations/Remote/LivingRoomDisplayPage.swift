@@ -23,6 +23,13 @@ public enum LivingRoomDisplayPage {
         return result
     }
 
+    private static func scriptText(_ raw: String) -> String {
+        raw
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "'", with: "\\'")
+            .replacingOccurrences(of: "<", with: "\\x3C")
+    }
+
     /// Returns static UTF-8 HTML for the Living-Room Display without any interpolated user data.
     public static func renderStaticHTML() -> String {
         staticHTML
@@ -538,26 +545,26 @@ public enum LivingRoomDisplayPage {
             <span id="statusDot" class="status-dot" aria-hidden="true"></span>
             <span class="brand-wordmark">SonoKeep</span>
             <span class="host-sep" aria-hidden="true">/</span>
-            <span id="hostName" class="host-label">Living-Room Display</span>
+            <span id="hostName" class="host-label">\(escapeHTML(String(localized: "Living-Room Display")))</span>
           </div>
-          <div class="mode-controls" role="group" aria-label="Display mode">
-            <span id="connBadge" class="conn-badge">Reconnecting</span>
-            <button id="btnGallery" class="mode-btn" type="button" aria-pressed="false" title="Gallery view (G)">
-              <span class="mode-key">G</span><span>Gallery</span>
+          <div class="mode-controls" role="group" aria-label="\(escapeHTML(String(localized: "Display mode")))">
+            <span id="connBadge" class="conn-badge">\(escapeHTML(String(localized: "Reconnecting")))</span>
+            <button id="btnGallery" class="mode-btn" type="button" aria-pressed="false" title="\(escapeHTML(String(localized: "Gallery view (G)")))">
+              <span class="mode-key">G</span><span>\(escapeHTML(String(localized: "Gallery")))</span>
             </button>
-            <button id="btnLibretto" class="mode-btn" type="button" aria-pressed="false" title="Libretto focus (L)">
-              <span class="mode-key">L</span><span>Libretto</span>
+            <button id="btnLibretto" class="mode-btn" type="button" aria-pressed="false" title="\(escapeHTML(String(localized: "Libretto focus (L)")))">
+              <span class="mode-key">L</span><span>\(escapeHTML(String(localized: "Libretto")))</span>
             </button>
-            <button id="btnNight" class="mode-btn" type="button" aria-pressed="false" title="Dim night mode (N)">
-              <span class="mode-key">N</span><span>Night</span>
+            <button id="btnNight" class="mode-btn" type="button" aria-pressed="false" title="\(escapeHTML(String(localized: "Dim night mode (N)")))">
+              <span class="mode-key">N</span><span>\(escapeHTML(String(localized: "Night")))</span>
             </button>
           </div>
         </header>
 
         <main class="stage">
-          <section class="identity-col" aria-label="Now Playing">
+          <section class="identity-col" aria-label="\(escapeHTML(String(localized: "Now Playing")))">
             <div class="artwork-wrap">
-              <img id="artworkImg" class="artwork-img" alt="Album artwork">
+              <img id="artworkImg" class="artwork-img" alt="\(escapeHTML(String(localized: "Album artwork")))">
               <div id="artworkFallback" class="artwork-fallback" aria-hidden="true">
                 <svg class="vinyl-svg" viewBox="0 0 120 120">
                   <circle cx="60" cy="60" r="46" stroke-width="1.4"/>
@@ -569,28 +576,28 @@ public enum LivingRoomDisplayPage {
             </div>
             <div class="meta-block">
               <div id="formatBadge" class="eyebrow-badge"></div>
-              <h1 id="trackTitle" class="track-title">Not Playing</h1>
+              <h1 id="trackTitle" class="track-title">\(escapeHTML(String(localized: "Not Playing")))</h1>
               <div id="trackArtist" class="track-artist"></div>
               <div id="trackAlbum" class="track-album"></div>
             </div>
           </section>
 
-          <section class="lyrics-pane" aria-label="Synchronized lyrics">
+          <section class="lyrics-pane" aria-label="\(escapeHTML(String(localized: "Synchronized lyrics")))">
             <div id="lyricsRail" class="lyrics-rail"></div>
           </section>
         </main>
 
-        <footer class="footer-strip" aria-label="Technical telemetry">
+        <footer class="footer-strip" aria-label="\(escapeHTML(String(localized: "Technical telemetry")))">
           <div class="progress-track" aria-hidden="true">
             <div id="progressFill" class="progress-fill"></div>
           </div>
           <div class="tech-grid">
             <div class="tech-cell">
-              <span class="tech-label">Time</span>
+              <span class="tech-label">\(escapeHTML(String(localized: "Time")))</span>
               <span id="timeVal" class="tech-val strong">00:00 / -00:00</span>
             </div>
             <div class="tech-cell">
-              <span class="tech-label">Signal Path</span>
+              <span class="tech-label">\(escapeHTML(String(localized: "Signal Path")))</span>
               <span id="signalPathVal" class="tech-val">—</span>
             </div>
             <div class="tech-cell">
@@ -598,15 +605,15 @@ public enum LivingRoomDisplayPage {
               <span id="lufsVal" class="tech-val">—</span>
             </div>
             <div class="tech-cell">
-              <span class="tech-label">Phase Φ</span>
+              <span class="tech-label">\(escapeHTML(String(localized: "Phase Φ")))</span>
               <span id="phaseVal" class="tech-val">—</span>
             </div>
             <div class="tech-cell">
-              <span class="tech-label">Dynamic</span>
+              <span class="tech-label">\(escapeHTML(String(localized: "Dynamic")))</span>
               <span id="drVal" class="tech-val">—</span>
             </div>
             <div class="tech-cell">
-              <span class="tech-label">Up Next</span>
+              <span class="tech-label">\(escapeHTML(String(localized: "Up Next")))</span>
               <span id="upNextVal" class="tech-val">—</span>
             </div>
           </div>
@@ -772,10 +779,10 @@ public enum LivingRoomDisplayPage {
         function applySnapshot(snap) {
           el.connBadge.classList.remove('visible');
           el.statusDot.classList.toggle('playing', Boolean(snap.isPlaying));
-          el.hostName.textContent = snap.hostName && snap.hostName.trim() ? snap.hostName : 'Living-Room Display';
+          el.hostName.textContent = snap.hostName && snap.hostName.trim() ? snap.hostName : '\(scriptText(String(localized: "Living-Room Display")))';
 
           el.formatBadge.textContent = snap.formatBadge || '';
-          el.trackTitle.textContent = snap.title && snap.title.trim() ? snap.title : 'Not Playing';
+          el.trackTitle.textContent = snap.title && snap.title.trim() ? snap.title : '\(scriptText(String(localized: "Not Playing")))';
           el.trackArtist.textContent = snap.artist || '';
 
           const albumParts = [];
@@ -809,7 +816,7 @@ public enum LivingRoomDisplayPage {
             const nextArtist = snap.upNextArtist && snap.upNextArtist.trim() ? ' — ' + snap.upNextArtist.trim() : '';
             el.upNextVal.textContent = snap.upNextTitle.trim() + nextArtist;
           } else {
-            el.upNextVal.textContent = 'End of Queue';
+            el.upNextVal.textContent = '\(scriptText(String(localized: "End of Queue")))';
           }
 
           const lyricsKey = (snap.trackID || '') + '|' + (snap.lyricsSyncedLRC || '') + '|' + (snap.lyricsPlain || '');

@@ -38,11 +38,11 @@ public struct PendingFirstTagEditPrompt: Identifiable, Equatable, Sendable {
 }
 
 public enum FirstTagEditPromptCopy {
-    public static let title = "Save tags in SonoKeep, or write to files?"
-    public static let message = "Your library is currently read-only. Keep edits inside SonoKeep only, or turn on Safe Tag Writing to update the files with automatic undo backups?"
-    public static let backupNote = "Safe Tag Writing writes atomically and saves an automatic rollback backup before changing any file. You can switch back anytime in Settings."
-    public static let keepInSonoKeepLabel = "Keep in SonoKeep Only"
-    public static let turnOnSafeTagWritingLabel = "Turn On Safe Tag Writing"
+    public static let title = String(localized: "Save tags in SonoKeep, or write to files?")
+    public static let message = String(localized: "Your library is currently read-only. Keep edits inside SonoKeep only, or turn on Safe Tag Writing to update the files with automatic undo backups?")
+    public static let backupNote = String(localized: "Safe Tag Writing writes atomically and saves an automatic rollback backup before changing any file. You can switch back anytime in Settings.")
+    public static let keepInSonoKeepLabel = String(localized: "Keep in SonoKeep Only")
+    public static let turnOnSafeTagWritingLabel = String(localized: "Turn On Safe Tag Writing")
     public static let defaultChoice: FirstTagEditPolicyChoice = .keepInSonoKeepOnly
 }
 

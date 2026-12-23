@@ -29,14 +29,14 @@ public enum DigitalBookletAssetKind: String, Codable, CaseIterable, Sendable, Ha
 
     public var displayLabel: String {
         switch self {
-        case .pdf: return "Digital Booklet (PDF)"
-        case .bookletScan: return "Booklet Scan"
-        case .linerNotes: return "Liner Notes"
-        case .inlay: return "Inlay"
-        case .tray: return "Tray"
-        case .backCover: return "Back Cover"
-        case .discMedia: return "Disc Media"
-        case .scan: return "Scan"
+        case .pdf: return String(localized: "Digital Booklet (PDF)")
+        case .bookletScan: return String(localized: "Booklet Scan")
+        case .linerNotes: return String(localized: "Liner Notes")
+        case .inlay: return String(localized: "Inlay")
+        case .tray: return String(localized: "Tray")
+        case .backCover: return String(localized: "Back Cover")
+        case .discMedia: return String(localized: "Disc Media")
+        case .scan: return String(localized: "Scan")
         }
     }
 }

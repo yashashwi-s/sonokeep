@@ -56,7 +56,7 @@ public final class MobileAlbumSessionController: ObservableObject {
     public var formattedGlanceLine: String? {
         guard isSessionActive, let label = sessionSideLabel else { return nil }
         if let remaining = sideRemainingSeconds {
-            return "\(label) · \(HeardInFullIndexEntry.formatDuration(remaining)) left"
+            return String(localized: "\(label) · \(HeardInFullIndexEntry.formatDuration(remaining)) left")
         }
         return label
     }
@@ -338,13 +338,13 @@ public final class MobileAlbumSessionController: ObservableObject {
         }
 
         let route = telemetry.outputRouteName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let dspTag = telemetry.activeDSPStages.isEmpty ? "Direct" : "DSP"
+        let dspTag = telemetry.activeDSPStages.isEmpty ? String(localized: "Direct") : "DSP"
         if !sourcePart.isEmpty && !route.isEmpty {
             return "\(sourcePart) → \(route) · \(dspTag)"
         }
         if !sourcePart.isEmpty {
             return "\(sourcePart) · \(dspTag)"
         }
-        return route.isEmpty ? "Lossless Direct" : "\(route) · \(dspTag)"
+        return route.isEmpty ? String(localized: "Lossless Direct") : "\(route) · \(dspTag)"
     }
 }

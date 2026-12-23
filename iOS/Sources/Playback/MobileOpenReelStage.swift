@@ -126,8 +126,8 @@ private struct ReelDeck: View, Equatable {
                 .strokeBorder(ReelDrawing.hub.opacity(0.6), lineWidth: 1 / scale))
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(sessionSideLabel.map { "Open Reel, \($0)" } ?? "Open Reel")
-        .accessibilityValue(Text(verbatim: isLeaderCue ? "\(transport.counter), approaching end of side" : transport.counter))
+        .accessibilityLabel(sessionSideLabel.map { String(localized: "Open Reel, \($0)") } ?? String(localized: "Open Reel"))
+        .accessibilityValue(Text(verbatim: isLeaderCue ? String(localized: "\(transport.counter), approaching end of side") : transport.counter))
     }
 }
 

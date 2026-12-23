@@ -190,7 +190,7 @@ public enum RipLogToolKind: String, Codable, CaseIterable, Sendable, Hashable {
         switch self {
         case .eac: return "Exact Audio Copy (EAC)"
         case .xld: return "X Lossless Decoder (XLD)"
-        case .unknown: return "Unknown Rip Log"
+        case .unknown: return String(localized: "Unknown Rip Log")
         }
     }
 }
@@ -315,7 +315,7 @@ public final class RipVerificationService: Sendable {
         ripLogURL: URL? = nil
     ) async throws -> AlbumRipVerificationReport {
         guard !trackURLs.isEmpty else {
-            throw SonoKeepError.invalidExpression("At least one lossless audio track is required for rip verification")
+            throw SonoKeepError.invalidExpression(String(localized: "At least one lossless audio track is required for rip verification"))
         }
 
         let parsedLog: ParsedRipLog? = try ripLogURL.map { try parseRipLog(at: $0) }
@@ -415,7 +415,7 @@ public final class RipVerificationService: Sendable {
         let ext = standardized.pathExtension.lowercased()
         guard Self.supportedLosslessExtensions.contains(ext) else {
             throw SonoKeepError.unsupportedFormat(
-                "AccurateRip verification supports lossless FLAC/ALAC/WAV/AIFF tracks (got .\(ext))"
+                String(localized: "AccurateRip verification supports lossless FLAC/ALAC/WAV/AIFF tracks (got .\(ext))")
             )
         }
 
@@ -430,7 +430,7 @@ public final class RipVerificationService: Sendable {
         var propSize = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
         let getFmtStatus = ExtAudioFileGetProperty(extFile, kExtAudioFileProperty_FileDataFormat, &propSize, &fileASBD)
         guard getFmtStatus == noErr, fileASBD.mSampleRate > 0, fileASBD.mChannelsPerFrame > 0 else {
-            throw SonoKeepError.corruptFile("Invalid audio format in \(standardized.lastPathComponent)")
+            throw SonoKeepError.corruptFile(String(localized: "Invalid audio format in \(standardized.lastPathComponent)"))
         }
 
         // Verify track is lossless (or PCM)
@@ -439,7 +439,7 @@ public final class RipVerificationService: Sendable {
             || fileASBD.mFormatID == kAudioFormatAppleLossless
         guard isSupportedCodec else {
             throw SonoKeepError.unsupportedFormat(
-                "AccurateRip requires lossless PCM/FLAC/ALAC audio (\(standardized.lastPathComponent))"
+                String(localized: "AccurateRip requires lossless PCM/FLAC/ALAC audio (\(standardized.lastPathComponent))")
             )
         }
 

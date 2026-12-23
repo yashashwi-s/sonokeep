@@ -103,8 +103,8 @@ public struct MasteringAtlasCard: View {
                 }
             } else if summary.shouldOfferMeasurement || (plottedPoints.isEmpty && summary.missingTrackCount > 0) {
                 let measureLabel = summary.missingTrackCount == 1
-                    ? "Measure Missing (1 track)"
-                    : "Measure Missing (\(summary.missingTrackCount) tracks)"
+                    ? String(localized: "Measure Missing (1 track)")
+                    : String(localized: "Measure Missing (\(summary.missingTrackCount) tracks)")
                 Button {
                     appState.measureMissingMasteringAtlasTracks()
                 } label: {
@@ -237,10 +237,10 @@ public struct MasteringAtlasCard: View {
                     .lineLimit(1)
             } else {
                 HStack(spacing: 12) {
-                    legendSwatch("Album median DR", color: surface.primaryInk)
-                    legendSwatch("DR ≤ 6 (compressed)", color: surface.editionB)
-                    legendSwatch("Year median", color: surface.accent)
-                    legendSwatch("Q1–Q3 IQR", color: surface.tolerance.opacity(0.45))
+                    legendSwatch(String(localized: "Album median DR"), color: surface.primaryInk)
+                    legendSwatch(String(localized: "DR ≤ 6 (compressed)"), color: surface.editionB)
+                    legendSwatch(String(localized: "Year median"), color: surface.accent)
+                    legendSwatch(String(localized: "Q1–Q3 IQR"), color: surface.tolerance.opacity(0.45))
                 }
             }
             Spacer()
@@ -272,19 +272,19 @@ public struct MasteringAtlasCard: View {
     private var atlasAXDescriptor: WaveLNumericChartAXDescriptor {
         let span = summary.yearSpan ?? (1970...2025)
         let medianPts: [(Double, Double, String?)] = summary.yearBands.map { band in
-            (Double(band.year), band.medianDR, "\(band.year): median DR \(String(format: "%.1f", band.medianDR)), Q1 \(String(format: "%.1f", band.q1DR)) to Q3 \(String(format: "%.1f", band.q3DR))")
+            (Double(band.year), band.medianDR, String(localized: "\(String(band.year)): median DR \(String(format: "%.1f", band.medianDR)), Q1 \(String(format: "%.1f", band.q1DR)) to Q3 \(String(format: "%.1f", band.q3DR))"))
         }
         return WaveLNumericChartAXDescriptor(
-            title: "Mastering Atlas Dynamic Range by Year",
-            summary: "\(summary.measuredAlbumCount) measured albums spanning \(span.lowerBound) to \(span.upperBound).",
-            xTitle: "Release Year",
+            title: String(localized: "Mastering Atlas Dynamic Range by Year"),
+            summary: String(localized: "\(summary.measuredAlbumCount) measured albums spanning \(span.lowerBound) to \(span.upperBound)."),
+            xTitle: String(localized: "Release Year"),
             xRange: Double(span.lowerBound)...Double(max(span.lowerBound + 1, span.upperBound)),
             xUnit: "",
-            yTitle: "Median DR",
+            yTitle: String(localized: "Median DR"),
             yRange: 0...20,
             yUnit: "DR",
             series: [
-                .init(name: "Per-year median DR", isContinuous: true, points: medianPts)
+                .init(name: String(localized: "Per-year median DR"), isContinuous: true, points: medianPts)
             ]
         )
     }

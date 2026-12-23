@@ -867,7 +867,7 @@ extension AutoDJEngine {
     ) -> AutoDJMixResult {
         let targetCount = max(1, count ?? rules.refillBatchSize)
         guard !library.isEmpty else {
-            return AutoDJMixResult(tracks: [], emptyReason: "Your library has no tracks.")
+            return AutoDJMixResult(tracks: [], emptyReason: String(localized: "Your library has no tracks."))
         }
 
         let strictlyEligible = library.filter {
@@ -882,7 +882,7 @@ extension AutoDJEngine {
         guard !strictlyEligible.isEmpty else {
             return AutoDJMixResult(
                 tracks: [],
-                emptyReason: "No matching tracks meet the active Auto-DJ rules."
+                emptyReason: String(localized: "No matching tracks meet the active Auto-DJ rules.")
             )
         }
 
@@ -933,12 +933,12 @@ extension AutoDJEngine {
         if picked.isEmpty {
             return AutoDJMixResult(
                 tracks: [],
-                emptyReason: "No matching tracks satisfy rating, recency, and artist separation rules."
+                emptyReason: String(localized: "No matching tracks satisfy rating, recency, and artist separation rules.")
             )
         }
 
         let note: String? = picked.count < targetCount
-            ? "Added \(picked.count) of \(targetCount) requested tracks under current Auto-DJ exclusions."
+            ? String(localized: "Added \(picked.count) of \(targetCount) requested tracks under current Auto-DJ exclusions.")
             : nil
         return AutoDJMixResult(tracks: picked, constraintNote: note)
     }
@@ -972,7 +972,7 @@ extension AutoDJEngine {
 
         let activeSources = preset.sources.filter { $0.weightPercent > 0 }
         guard !activeSources.isEmpty else {
-            return AutoDJMixResult(tracks: [], warnings: ["Add at least one source with weight above 0%."], emptyReason: "No matching tracks")
+            return AutoDJMixResult(tracks: [], warnings: [String(localized: "Add at least one source with weight above 0%.")], emptyReason: String(localized: "No matching tracks"))
         }
 
         let weightTotal = max(1, activeSources.reduce(0) { $0 + $1.weightPercent })
@@ -995,11 +995,11 @@ extension AutoDJEngine {
         var lanes: [ActiveLane] = []
         for (idx, src) in activeSources.enumerated() {
             guard let pool = sourcePools[src.id] else {
-                warnings.append("One selected source is no longer available.")
+                warnings.append(String(localized: "One selected source is no longer available."))
                 continue
             }
             if !pool.isAvailable {
-                warnings.append("\"\(pool.label)\" is unavailable.")
+                warnings.append(String(localized: "\"\(pool.label)\" is unavailable."))
                 continue
             }
             var filtered = pool.tracks.filter {
@@ -1012,7 +1012,7 @@ extension AutoDJEngine {
                 )
             }
             if filtered.isEmpty {
-                warnings.append("\"\(pool.label)\" has no eligible tracks under current rules.")
+                warnings.append(String(localized: "\"\(pool.label)\" has no eligible tracks under current rules."))
                 continue
             }
             filtered.shuffle(using: &rng)
@@ -1023,7 +1023,7 @@ extension AutoDJEngine {
             return AutoDJMixResult(
                 tracks: [],
                 warnings: warnings,
-                emptyReason: "No matching tracks across selected mix sources."
+                emptyReason: String(localized: "No matching tracks across selected mix sources.")
             )
         }
 
@@ -1101,7 +1101,7 @@ extension AutoDJEngine {
             return AutoDJMixResult(
                 tracks: [],
                 warnings: warnings,
-                emptyReason: "No matching tracks satisfy rating, recency, and artist separation rules."
+                emptyReason: String(localized: "No matching tracks satisfy rating, recency, and artist separation rules.")
             )
         }
 
@@ -1110,9 +1110,9 @@ extension AutoDJEngine {
         if !missedQuotas.isEmpty || overflowed || picked.count < targetCount {
             let shortNames = missedQuotas.map(\.label).joined(separator: ", ")
             if !shortNames.isEmpty {
-                constraintNote = "Eligibility rules or source size limited \(shortNames); remaining slots used other eligible sources without duplicates."
+                constraintNote = String(localized: "Eligibility rules or source size limited \(shortNames); remaining slots used other eligible sources without duplicates.")
             } else if picked.count < targetCount {
-                constraintNote = "Only \(picked.count) of \(targetCount) tracks matched current Auto-DJ rules."
+                constraintNote = String(localized: "Only \(picked.count) of \(targetCount) tracks matched current Auto-DJ rules.")
             }
         }
 

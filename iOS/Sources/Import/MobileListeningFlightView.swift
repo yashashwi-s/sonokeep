@@ -5,9 +5,6 @@ import SonoKeepAudio
 struct MobileListeningFlightView: View {
     @ObservedObject var room: MobileListeningFlightCoordinator
     let done: () -> Void
-    let add: () -> Void
-    let files: () -> Void
-    let mac: () -> Void
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.scenePhase) private var phase
@@ -29,55 +26,38 @@ struct MobileListeningFlightView: View {
             let width = wide ? (size.size.width - 52) * 0.46 : size.size.width - 40
             let edge = max(44, min(type.isAccessibilitySize ? 64 : size.size.height < 650 ? 112 : 164, (width - 12) / 2))
             ScrollView {
-                let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 12))
-                                  : AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-                layout {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text(wm("flight.title")).font(.largeTitle.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                        if let error = room.error { Text(error).foregroundStyle(palette.oxblood.color) }
-                        if let pack = room.pack {
-                            transport(pack, edge: edge)
-                        } else if room.phase == .failed {
-                            Button(wm("retry")) { Task { await room.prepare() } }.frame(minHeight: 44)
-                        } else { ProgressView(wm("flight.preparing")).frame(minHeight: edge) }
-                        ViewThatFits {
-                            HStack { sources }
-                            VStack(alignment: .leading) { sources }
-                        }
-                        Text(wm("flight.count")).font(.footnote).foregroundStyle(palette.secondaryInk.color)
-                    }.frame(width: max(1, width), alignment: .leading)
-                    if let pack = room.pack {
+                let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 24))
+                                  : AnyLayout(VStackLayout(alignment: .leading, spacing: 20))
+                VStack(alignment: .leading, spacing: 16) {
+                    header
+                    layout {
                         VStack(alignment: .leading, spacing: 12) {
-                            Divider()
-                            if wide {
-                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), alignment: .leading)]) {
-                                    controls(Instrument.allCases)
-                                }
+                            if let error = room.error { Text(error).foregroundStyle(palette.oxblood.color) }
+                            if let pack = room.pack {
+                                transport(pack, edge: edge)
+                            } else if room.phase == .failed {
+                                Button(wm("retry")) { Task { await room.prepare() } }.buttonStyle(.bordered)
                             } else {
-                                ViewThatFits {
-                                    HStack {
-                                        Menu(wm("flight.sound")) { controls([.compare, .waveform, .eq]) }
-                                        Spacer()
-                                        Menu(wm("flight.record")) { controls([.sleeve, .reel]) }
-                                        Spacer()
-                                        Menu(wm("flight.collection")) { controls([.atlas, .dial]) }
-                                    }.fixedSize(horizontal: true, vertical: false)
-                                    Menu(wm("instruments")) { controls(Instrument.allCases) }
-                                }.frame(minHeight: 44)
+                                ProgressView(wm("flight.preparing")).frame(maxWidth: .infinity, minHeight: edge)
                             }
-                            Text(tool.label).font(.title2.bold())
-                            instrument(pack)
-                        }.frame(maxWidth: .infinity, alignment: .leading)
+                        }.frame(width: max(1, width), alignment: .leading)
+                        if let pack = room.pack {
+                            VStack(alignment: .leading, spacing: 12) {
+                                Picker(wm("instruments"), selection: $tool) {
+                                    ForEach(Instrument.allCases, id: \.self) { Text($0.label).tag($0) }
+                                }
+                                .pickerStyle(.menu)
+                                .labelsHidden()
+                                .buttonStyle(.bordered)
+                                .accessibilityLabel(wm("instruments"))
+                                instrument(pack)
+                            }.frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
                 }.padding(20)
             }
         }
-        .safeAreaInset(edge: .bottom) {
-            ViewThatFits {
-                HStack { actions }
-                VStack { actions }
-            }.padding(.horizontal, 16).background(palette.instrumentPaper.color)
-        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { keepBar }
         .background(palette.instrumentPaper.color)
         .foregroundStyle(palette.primaryInk.color).tint(palette.terracottaLow.color)
         .task { await room.prepare() }
@@ -90,30 +70,48 @@ struct MobileListeningFlightView: View {
         .onDisappear { keeping?.cancel(); room.cancel() }
     }
 
-    @ViewBuilder private var actions: some View {
-        Button(wm("done")) { keeping?.cancel(); room.cancel(); done() }.frame(minHeight: 44)
-        Button(wm("flight.add")) { room.stop(); add() }.frame(minHeight: 44)
-        if room.phase == .keeping {
-            Button(wm("cancel")) { keeping?.cancel() }.frame(minHeight: 44)
-        } else {
-            Button(wm("flight.keep")) {
-                keeping = Task {
-                    await room.keep()
-                    if room.phase == .kept { done() }
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(wm("flight.title")).font(.title.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 12)
+                Button(wm("done")) { keeping?.cancel(); room.cancel(); done() }
+                    .buttonStyle(.bordered)
+            }
+            Text(wm("flight.count")).font(.subheadline).foregroundStyle(palette.secondaryInk.color)
+        }
+    }
+
+    /// The one decision on this screen stays in reach while the content scrolls behind it.
+    private var keepBar: some View {
+        VStack(spacing: 0) {
+            Divider()
+            Group {
+                if room.phase == .keeping {
+                    Button(role: .cancel) { keeping?.cancel() } label: {
+                        HStack(spacing: 8) { ProgressView(); Text(wm("cancel")) }.frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                } else {
+                    Button {
+                        keeping = Task {
+                            await room.keep()
+                            if room.phase == .kept { done() }
+                        }
+                    } label: {
+                        Text(wm("flight.keep")).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(room.pack == nil || room.starting)
                 }
-            }.frame(minHeight: 44).disabled(room.pack == nil || room.starting)
+            }
+            .controlSize(.large)
+            .frame(maxWidth: 480)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 10)
         }
-    }
-
-    @ViewBuilder private var sources: some View {
-        Button(wm("flight.files")) { room.stop(); files() }.frame(minHeight: 44)
-        Button(wm("flight.mac")) { room.stop(); mac() }.frame(minHeight: 44)
-    }
-
-    private func controls(_ list: [Instrument]) -> some View {
-        ForEach(list, id: \.self) { item in
-            Button(item.label) { tool = item }.frame(minHeight: 44).bold(tool == item)
-        }
+        .frame(maxWidth: .infinity)
+        .background(palette.instrumentPaper.color)
     }
 
     private func cover(_ pack: ListeningFlight, id: UUID, size: CGFloat) -> some View {
@@ -145,9 +143,8 @@ struct MobileListeningFlightView: View {
         if room.isPair {
             Text(wm("flight.intro"))
             spectral(pack, ids: [pack.pair.a, pack.pair.b])
-            Text(String(format: "B  %+.2f dB", -pack.diff.deltaIntegratedLU)).font(.callout.monospacedDigit())
         } else {
-            Button(wm("flight.return")) { Task { await room.choose(pack.pair.a) } }.frame(minHeight: 44)
+            Button(wm("flight.return")) { Task { await room.choose(pack.pair.a) } }.buttonStyle(.bordered)
         }
         Button {
             Task { await room.toggle() }
@@ -160,7 +157,7 @@ struct MobileListeningFlightView: View {
         if room.isPair {
             Toggle(wm("flight.repeat"), isOn: $room.repeating).frame(minHeight: 44)
             Button(wm("flight.album")) { Task { await room.choose(pack.pair.a, play: true, album: true) } }
-                .frame(minHeight: 44)
+                .buttonStyle(.bordered)
         }
         if let chamber = pack.catalogue.first(where: { $0.key == "np.01" }) {
             Button { Task { await room.choose(chamber.trackID); tool = .sleeve } } label: {
@@ -192,40 +189,44 @@ struct MobileListeningFlightView: View {
         .accessibilityAdjustableAction { room.seek(room.position + ($0 == .increment ? 0.25 : -0.25)) }
     }
 
+    private func difference(_ label: String, _ value: Double, unit: String) -> some View {
+        LabeledContent(label) { Text(String(format: "%+.1f", value) + unit).monospacedDigit() }
+    }
+
     @ViewBuilder private func instrument(_ pack: ListeningFlight) -> some View {
         if let track = room.track {
             Text(track.title).font(.headline)
             switch tool {
             case .compare:
                 if room.isPair {
-                    Text(wm("flight.delta"))
-                    Text(String(format: "B − A   %+.2f LU · %+.2f DR · %+.2f dBTP",
-                                pack.diff.deltaIntegratedLU, pack.diff.deltaDynamicRangeDR, pack.diff.deltaTruePeakDB))
-                        .monospacedDigit()
+                    Text(wm("flight.delta")).font(.subheadline).foregroundStyle(palette.secondaryInk.color)
+                    difference(NSLocalizedString("Loudness", comment: ""), pack.diff.deltaIntegratedLU, unit: " LU")
+                    difference(wm("flight.range"), pack.diff.deltaDynamicRangeDR, unit: " dB")
+                    difference(NSLocalizedString("True Peak", comment: ""), pack.diff.deltaTruePeakDB, unit: " dB")
                     if !pack.alignment.isReliable {
                         Text(wm("flight.alignment"))
                         Stepper(String(format: "%+.0f ms", room.manualOffset * 1000), value: $room.manualOffset,
                                 in: -0.5...0.5, step: 0.001).onChange(of: room.manualOffset) { _, _ in room.seek(room.position) }
                     }
                 } else {
-                    Button(wm("flight.return")) { Task { await room.choose(pack.pair.a) } }.frame(minHeight: 44)
+                    Button(wm("flight.return")) { Task { await room.choose(pack.pair.a) } }.buttonStyle(.bordered)
                 }
             case .waveform:
                 spectral(pack, ids: [track.id])
                 HStack {
                     Button("−250 ms") { room.seek(room.position - 0.25) }.keyboardShortcut(.leftArrow, modifiers: [])
                     Spacer()
-                    Text(String(format: "%.3f s", room.position)).monospacedDigit()
+                    Text(String(format: "%.1f s", room.position)).monospacedDigit()
                     Spacer()
                     Button("+250 ms") { room.seek(room.position + 0.25) }.keyboardShortcut(.rightArrow, modifiers: [])
-                }.frame(minHeight: 44)
+                }.frame(minHeight: 44).buttonStyle(.bordered)
             case .eq:
                 Text(String(format: "1 kHz · Q 1 · %+.1f dB", room.gain)).monospacedDigit()
                 Slider(value: $room.gain, in: -12...12, step: 0.5).accessibilityLabel("1 kHz")
                 Toggle(wm("flight.bypass"), isOn: $room.bypass)
-                Button(wm("reset")) { room.gain = 0; room.bypass = false }.frame(minHeight: 44)
+                Button(wm("reset")) { room.gain = 0; room.bypass = false }.buttonStyle(.bordered)
             case .sleeve:
-                Button(front ? wm("flight.sleeve") : wm("flight.front")) { front.toggle() }.frame(minHeight: 44)
+                Button(front ? wm("flight.sleeve") : wm("flight.front")) { front.toggle() }.buttonStyle(.bordered)
                 if front { cover(pack, id: track.id, size: 168) }
                 else {
                     let rows = pack.tracks.filter { $0.album == track.album }

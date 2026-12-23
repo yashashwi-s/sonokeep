@@ -177,32 +177,32 @@ public enum MobileLibraryFormatting {
     }
 
     public static func totalDurationSummary(_ seconds: Double) -> String {
-        guard seconds.isFinite, seconds > 0 else { return "0 min" }
+        guard seconds.isFinite, seconds > 0 else { return String(localized: "0 min") }
         let totalMinutes = max(1, Int(clamped: (seconds / 60.0).rounded()))
         let hours = totalMinutes / 60
         let minutes = totalMinutes % 60
         if hours > 0 && minutes > 0 {
-            return "\(hours) hr \(minutes) min"
+            return String(localized: "\(hours) hr \(minutes) min")
         }
         if hours > 0 {
-            return "\(hours) hr"
+            return String(localized: "\(hours) hr")
         }
-        return "\(minutes) min"
+        return String(localized: "\(minutes) min")
     }
 
     public static func songCountLabel(_ count: Int) -> String {
-        count == 1 ? "1 song" : "\(count) songs"
+        count == 1 ? String(localized: "1 song") : String(localized: "\(count) songs")
     }
 
     public static func playlistCountSummary(localCount: Int, totalCount: Int) -> String {
         if totalCount > localCount {
-            return "\(localCount) of \(totalCount) songs on device"
+            return String(localized: "\(localCount) of \(totalCount) songs on device")
         }
         return songCountLabel(localCount)
     }
 
     public static func albumCountLabel(_ count: Int) -> String {
-        count == 1 ? "1 album" : "\(count) albums"
+        count == 1 ? String(localized: "1 album") : String(localized: "\(count) albums")
     }
 
     public static func formatSummary(for album: GroupedAlbum) -> String {
@@ -212,7 +212,7 @@ public enum MobileLibraryFormatting {
             if codecs.count == 1 {
                 parts.append(first.format.displayName)
             } else {
-                parts.append("Mixed Formats")
+                parts.append(String(localized: "Mixed Formats"))
             }
             if album.isHiRes {
                 let maxDepth = album.tracks.map(\.bitDepth).max() ?? first.bitDepth
@@ -220,14 +220,14 @@ public enum MobileLibraryFormatting {
                 let khz = maxRate % 1000 == 0
                     ? "\(maxRate / 1000) kHz"
                     : String(format: "%.1f kHz", Double(maxRate) / 1000.0)
-                parts.append("\(maxDepth)-bit / \(khz) Hi-Res")
+                parts.append(String(localized: "\(maxDepth)-bit / \(khz) Hi-Res"))
             } else if album.isLossless {
                 let maxDepth = album.tracks.map(\.bitDepth).max() ?? first.bitDepth
                 let maxRate = album.tracks.map(\.sampleRate).max() ?? first.sampleRate
                 let khz = maxRate % 1000 == 0
                     ? "\(maxRate / 1000) kHz"
                     : String(format: "%.1f kHz", Double(maxRate) / 1000.0)
-                parts.append("\(maxDepth)-bit / \(khz) Lossless")
+                parts.append(String(localized: "\(maxDepth)-bit / \(khz) Lossless"))
             } else if first.bitrateKbps > 0 {
                 parts.append("\(first.bitrateKbps) kbps")
             }
@@ -281,9 +281,9 @@ public enum MobileHomeSectionDisplayStyle: String, Codable, CaseIterable, Identi
 
     public var displayName: String {
         switch self {
-        case .shelf: return "Shelf"
-        case .compactList: return "Compact List"
-        case .largeCover: return "Large Cover"
+        case .shelf: return String(localized: "Shelf")
+        case .compactList: return String(localized: "Compact List")
+        case .largeCover: return String(localized: "Large Cover")
         }
     }
 
@@ -306,10 +306,10 @@ public enum MobileHomeTimeOfDayRule: String, Codable, CaseIterable, Identifiable
 
     public var displayName: String {
         switch self {
-        case .always: return "Always"
-        case .morning: return "Morning"
-        case .afternoon: return "Afternoon"
-        case .eveningNight: return "Evening / Night"
+        case .always: return String(localized: "Always")
+        case .morning: return String(localized: "Morning")
+        case .afternoon: return String(localized: "Afternoon")
+        case .eveningNight: return String(localized: "Evening / Night")
         }
     }
 
@@ -1074,7 +1074,7 @@ public final class MobileLibraryStore: ObservableObject {
             self.reloadTask = nil
             self.lastErrorMessage = UserFacingErrorFormatter.format(
                 error,
-                fallback: "Couldn't load your library. Try again."
+                fallback: String(localized: "Couldn't load your library. Try again.")
             )
             self.hasCompletedInitialLoad = true
             self.isLoading = false
@@ -2118,7 +2118,7 @@ public final class MobileLibraryStore: ObservableObject {
         } catch {
             lastErrorMessage = UserFacingErrorFormatter.format(
                 error,
-                fallback: "Couldn't delete this saved queue. Try again."
+                fallback: String(localized: "Couldn't delete this saved queue. Try again.")
             )
             MobileHaptics.error()
         }
@@ -2163,7 +2163,7 @@ public final class MobileLibraryStore: ObservableObject {
         } catch {
             lastErrorMessage = UserFacingErrorFormatter.format(
                 error,
-                fallback: "Couldn't update loved status. Try again."
+                fallback: String(localized: "Couldn't update loved status. Try again.")
             )
             MobileHaptics.error()
         }
@@ -2208,7 +2208,7 @@ public final class MobileLibraryStore: ObservableObject {
         } catch {
             lastErrorMessage = UserFacingErrorFormatter.format(
                 error,
-                fallback: "Couldn't update the rating. Try again."
+                fallback: String(localized: "Couldn't update the rating. Try again.")
             )
             MobileHaptics.error()
         }
@@ -2979,7 +2979,7 @@ public final class MobileLibraryStore: ObservableObject {
         trackIDs: [UUID] = []
     ) async throws -> ManualPlaylist {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let finalName = trimmed.isEmpty ? "Untitled Playlist" : trimmed
+        let finalName = trimmed.isEmpty ? String(localized: "Untitled Playlist") : trimmed
         let now = Date()
         let playlist = ManualPlaylist(
             name: finalName,
@@ -3199,7 +3199,7 @@ public final class MobileLibraryStore: ObservableObject {
             }
 
             let playlistName = imported.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                ? "Imported Playlist"
+                ? String(localized: "Imported Playlist")
                 : imported.name
             return MobileM3UImportResult(
                 playlistName: playlistName,
@@ -3217,7 +3217,7 @@ public final class MobileLibraryStore: ObservableObject {
     public func upsertSmartPlaylist(_ playlist: SmartPlaylist) async throws {
         var updated = playlist
         let trimmed = updated.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        updated.name = trimmed.isEmpty ? "Untitled Smart Playlist" : trimmed
+        updated.name = trimmed.isEmpty ? String(localized: "Untitled Smart Playlist") : trimmed
         updated.dateModified = Date()
         try await database.upsertSmartPlaylist(updated)
         upsertSmartPlaylistInMemory(updated)
@@ -3382,7 +3382,7 @@ public final class MobileLibraryStore: ObservableObject {
                 id: playlist.id.uuidString,
                 kind: "manualPlaylist",
                 title: playlist.name,
-                subtitle: "\(count) song\(count == 1 ? "" : "s")"
+                subtitle: countText(count, "song")
             ))
         }
         for playlist in smartPlaylists {
@@ -3391,7 +3391,7 @@ public final class MobileLibraryStore: ObservableObject {
                 id: playlist.id.uuidString,
                 kind: "smartPlaylist",
                 title: playlist.name,
-                subtitle: "Smart · \(count) song\(count == 1 ? "" : "s")"
+                subtitle: String(localized: "Smart · \(countText(count, "song"))")
             ))
         }
         let url = MobileAppGroup.containerURL.appendingPathComponent("control-playlists.json", isDirectory: false)
@@ -3624,7 +3624,7 @@ public final class MobileLibraryStore: ObservableObject {
             let label = source.name.isEmpty ? URL(fileURLWithPath: cleanRoot).lastPathComponent : source.name
             if root.children[cleanRoot] == nil {
                 root.children[cleanRoot] = MutableFolderBuilder(
-                    name: label.isEmpty ? "Folder" : label,
+                    name: label.isEmpty ? String(localized: "Folder") : label,
                     path: cleanRoot,
                     isLinkedSource: true
                 )
@@ -3640,7 +3640,7 @@ public final class MobileLibraryStore: ObservableObject {
                 let topNode = root.children[sourceRoot] ?? {
                     let label = source.name.isEmpty ? URL(fileURLWithPath: sourceRoot).lastPathComponent : source.name
                     let created = MutableFolderBuilder(
-                        name: label.isEmpty ? "Linked Folder" : label,
+                        name: label.isEmpty ? String(localized: "Linked Folder") : label,
                         path: sourceRoot,
                         isLinkedSource: true
                     )
@@ -3656,7 +3656,7 @@ public final class MobileLibraryStore: ObservableObject {
                 let libraryKey = normalizedMusicRoot
                 let topNode = root.children[libraryKey] ?? {
                     let created = MutableFolderBuilder(
-                        name: "On This Device",
+                        name: String(localized: "On This Device"),
                         path: libraryKey,
                         isLinkedSource: false
                     )
@@ -3847,8 +3847,8 @@ private enum MobilePlaylistError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .missing: return "This playlist no longer exists. Choose another playlist."
-        case .changed: return "The songs in this playlist changed. Reopen the playlist and try again."
+        case .missing: return String(localized: "This playlist no longer exists. Choose another playlist.")
+        case .changed: return String(localized: "The songs in this playlist changed. Reopen the playlist and try again.")
         }
     }
 }

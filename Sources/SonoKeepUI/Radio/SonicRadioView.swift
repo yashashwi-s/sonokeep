@@ -25,24 +25,24 @@ public struct SonicRadioModePresentation: Equatable, Sendable {
         case .sonic(let analyzed, let total):
             let formattedAnalyzed = Self.formatCount(analyzed)
             let formattedTotal = Self.formatCount(total)
-            self.popoverLine1 = "Matching tracks on this Mac with on-device audio fingerprints (\(formattedAnalyzed) of \(formattedTotal) analyzed)."
-            self.popoverLine2 = "Transitions follow timbre, energy, and tempo with zero network calls."
+            self.popoverLine1 = String(localized: "Matching tracks on this Mac with on-device audio fingerprints (\(formattedAnalyzed) of \(formattedTotal) analyzed).")
+            self.popoverLine2 = String(localized: "Transitions follow timbre, energy, and tempo with zero network calls.")
             self.showsAnalyzeAction = analyzed < total
         case .metadata(let reason, let analyzed, let total):
             let formattedAnalyzed = Self.formatCount(analyzed)
             let formattedTotal = Self.formatCount(total)
             switch reason {
             case .libraryUnderThreshold:
-                self.popoverLine1 = "Using genre, era, artist, composer, and rating affinity for your \(formattedTotal)-track library."
-                self.popoverLine2 = "On-device Sonic vector mode activates automatically at 10,000+ analyzed tracks."
+                self.popoverLine1 = String(localized: "Using genre, era, artist, composer, and rating affinity for your \(formattedTotal)-track library.")
+                self.popoverLine2 = String(localized: "On-device Sonic vector mode activates automatically at 10,000+ analyzed tracks.")
                 self.showsAnalyzeAction = true
             case .insufficientVectors:
-                self.popoverLine1 = "Using metadata affinity while on-device Sonic analysis runs (\(formattedAnalyzed) of \(formattedTotal) tracks analyzed)."
-                self.popoverLine2 = "Analyze your library in the background to unlock timbral Sonic Radio."
+                self.popoverLine1 = String(localized: "Using metadata affinity while on-device Sonic analysis runs (\(formattedAnalyzed) of \(formattedTotal) tracks analyzed).")
+                self.popoverLine2 = String(localized: "Analyze your library in the background to unlock timbral Sonic Radio.")
                 self.showsAnalyzeAction = true
             case .presetIsMetadataDriven:
-                self.popoverLine1 = "Curated directly from your local play history, ratings, and listening dates."
-                self.popoverLine2 = "No seed track is needed for this station."
+                self.popoverLine1 = String(localized: "Curated directly from your local play history, ratings, and listening dates.")
+                self.popoverLine2 = String(localized: "No seed track is needed for this station.")
                 self.showsAnalyzeAction = analyzed < total
             }
         }
@@ -475,7 +475,7 @@ public struct SonicRadioView: View {
                     ProgressView(value: Double(completed), total: Double(max(1, total)))
                         .tint(palette.accent)
                     HStack {
-                        Text("Analyzing \(completed) of \(total) \(total == 1 ? "track" : "tracks")…")
+                        Text("Analyzing \(completed) of \(countText(total, "track"))…")
                             .font(SKTokens.monoCaption(textSize))
                             .foregroundStyle(palette.secondaryInk)
                             .monospacedDigit()
@@ -519,8 +519,8 @@ public struct SonicRadioView: View {
     private func stationTile(for preset: RadioPreset) -> some View {
         let isSelected = selectedPreset == preset
         let isMetadataFallback = (preset == .sonicMix && !modePresentation.isSonicActive)
-        let resolvedTitle = isMetadataFallback ? "Metadata Mix" : preset.displayName
-        let resolvedSubtitle = isMetadataFallback ? "Library flow" : preset.subtitle
+        let resolvedTitle = isMetadataFallback ? String(localized: "Metadata Mix") : preset.displayName
+        let resolvedSubtitle = isMetadataFallback ? String(localized: "Library flow") : preset.subtitle
         return Button {
             withAnimation(SKTokens.standardAnimation(reduceMotion: reduceMotion)) {
                 selectedPreset = preset
@@ -563,13 +563,13 @@ public struct SonicRadioView: View {
     private func stationTooltip(for preset: RadioPreset) -> String {
         switch preset {
         case .sonicMix:
-            return "Build a continuous station from your seed track."
+            return String(localized: "Build a continuous station from your seed track.")
         case .similarArtists:
-            return "Blend tracks from your seed artist and adjacent catalog artists."
+            return String(localized: "Blend tracks from your seed artist and adjacent catalog artists.")
         case .forgottenFavorites:
-            return "Not played in 12+ months, rated 4+ stars or 10+ plays."
+            return String(localized: "Not played in 12+ months, rated 4+ stars or 10+ plays.")
         case .neverPlayed:
-            return "Unheard tracks from your library, no seed required."
+            return String(localized: "Unheard tracks from your library, no seed required.")
         }
     }
 
@@ -598,7 +598,7 @@ public struct SonicRadioView: View {
             Spacer()
 
             if !queueItems.isEmpty {
-                Text("\(queueItems.count) \(queueItems.count == 1 ? "track" : "tracks")")
+                Text(countText(queueItems.count, "track"))
                     .font(SKTokens.monoCaption(textSize))
                     .foregroundStyle(palette.tertiaryInk)
                     .monospacedDigit()
@@ -720,7 +720,7 @@ public struct SonicRadioView: View {
                     .lineLimit(1)
 
                 HStack(spacing: SKTokens.space8) {
-                    Text(item.track.artistDisplay.isEmpty ? "Unknown Artist" : item.track.artistDisplay)
+                    Text(item.track.artistDisplay.isEmpty ? String(localized: "Unknown Artist") : item.track.artistDisplay)
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.secondaryInk)
                         .lineLimit(1)
@@ -839,7 +839,7 @@ public struct SonicRadioView: View {
             element: NSApp as Any,
             notification: .announcementRequested,
             userInfo: [
-                .announcement: "Skipped and down-weighted \(item.track.displayTitle)",
+                .announcement: String(localized: "Skipped and down-weighted \(item.track.displayTitle)"),
                 .priority: NSAccessibilityPriorityLevel.medium.rawValue
             ]
         )

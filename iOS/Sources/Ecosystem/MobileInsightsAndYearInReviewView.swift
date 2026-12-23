@@ -67,7 +67,7 @@ public struct MobileInsightsAndYearInReviewView: View {
     }
 
     public var body: some View {
-        List {
+        MobileList {
             Picker("Report", selection: $mode) {
                 Text("Insights").tag(Mode.insights)
                 Text("Year in Review").tag(Mode.review)
@@ -158,7 +158,7 @@ public struct MobileInsightsAndYearInReviewView: View {
             heardInFullTotalCount = totalFull
             heardInFullYearCount = yearFull
         } catch {
-            if !Task.isCancelled { loadError = "Couldn’t read local history. \(error.localizedDescription)" }
+            if !Task.isCancelled { loadError = String(localized: "Couldn’t read local history. \(error.localizedDescription)") }
         }
     }
 
@@ -248,7 +248,7 @@ public struct MobileInsightsAndYearInReviewView: View {
                 Section("Listening by month") {
                     activity(review.monthlyPlayCounts)
                     LabeledContent("Peak Listening Time", value: review.peakSummary.replacingOccurrences(of: "Peak: ", with: ""))
-                    LabeledContent("Longest Streak", value: review.longestStreakDays == 1 ? "1 day" : "\(review.longestStreakDays) days")
+                    LabeledContent("Longest Streak", value: countText(review.longestStreakDays, "day"))
                 }
                 purity(review.purity, dr: review.averageDR14)
                 ReviewCard(report: review, store: store).id(review)
@@ -268,7 +268,7 @@ public struct MobileInsightsAndYearInReviewView: View {
     }
 
     private func delta(_ report: YearInReviewReport) -> String {
-        guard let percent = report.playCountDeltaPercent else { return "No prior plays" }
+        guard let percent = report.playCountDeltaPercent else { return String(localized: "No prior plays") }
         return (percent > 0 ? "+" : "") + number(percent) + "%"
     }
 
@@ -287,7 +287,7 @@ public struct MobileInsightsAndYearInReviewView: View {
             .listRowBackground(Color.clear)
     }
 
-    private func stat(_ title: String, _ value: String) -> some View {
+    private func stat(_ title: LocalizedStringKey, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(title).font(.caption.weight(.medium)).foregroundStyle(palette.secondaryInk)
             Text(value).font(.title3.bold().monospacedDigit()).foregroundStyle(palette.primaryInk)
@@ -345,7 +345,7 @@ public struct MobileInsightsAndYearInReviewView: View {
         }
     }
 
-    private func purityBar(_ title: String, percent: Double) -> some View {
+    private func purityBar(_ title: LocalizedStringKey, percent: Double) -> some View {
         VStack(spacing: 6) {
             LabeledContent(title, value: "\(number(percent))%")
             ProgressView(value: percent, total: 100).accessibilityHidden(true)
@@ -398,8 +398,8 @@ public struct MobileInsightsAndYearInReviewView: View {
                     .frame(width: 48, height: 48)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(.body.weight(.medium))
-                    if let subtitle { Text(subtitle).font(.subheadline).foregroundStyle(.secondary) }
-                    Text("\(count) \(count == 1 ? "play" : "plays") · \(hoursLabel(hours)) hours")
+                    if let subtitle { Text(subtitle).font(.subheadline).foregroundStyle(Color.secondary) }
+                    Text("\(countText(count, "play")) · \(hoursLabel(hours)) hours")
                         .font(.caption.monospacedDigit())
                     if playable.isEmpty { Text("Unavailable on this device").font(.caption) }
                 }

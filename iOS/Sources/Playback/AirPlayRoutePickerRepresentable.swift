@@ -31,8 +31,8 @@ public struct AirPlayRoutePickerRepresentable: UIViewRepresentable {
         picker.prioritizesVideoDevices = false
         picker.tintColor = tintColor
         picker.activeTintColor = activeTintColor
-        picker.accessibilityLabel = "Audio output"
-        picker.accessibilityHint = "Choose AirPlay or Bluetooth playback output"
+        picker.accessibilityLabel = String(localized: "Audio output")
+        picker.accessibilityHint = String(localized: "Choose AirPlay or Bluetooth playback output")
         return picker
     }
 

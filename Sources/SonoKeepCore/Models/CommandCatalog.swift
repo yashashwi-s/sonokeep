@@ -17,16 +17,16 @@ public enum SonoKeepCommandCategory: String, Codable, CaseIterable, Sendable, Ha
 
     public var displayName: String {
         switch self {
-        case .playback: return "Playback"
-        case .seekingAndSpeed: return "Seeking & Speed"
-        case .ratingsAndAutomation: return "Ratings & Automation"
-        case .queueAndAutoDJ: return "Queue & Auto-DJ"
-        case .navigation: return "Navigation"
-        case .panelsAndWorkspace: return "Panels & Workspace"
-        case .layouts: return "Layouts"
-        case .listeningModes: return "Listening Modes"
-        case .audioAndEQ: return "Audio & EQ"
-        case .tools: return "Tools"
+        case .playback: return String(localized: "Playback")
+        case .seekingAndSpeed: return String(localized: "Seeking & Speed")
+        case .ratingsAndAutomation: return String(localized: "Ratings & Automation")
+        case .queueAndAutoDJ: return String(localized: "Queue & Auto-DJ")
+        case .navigation: return String(localized: "Navigation")
+        case .panelsAndWorkspace: return String(localized: "Panels & Workspace")
+        case .layouts: return String(localized: "Layouts")
+        case .listeningModes: return String(localized: "Listening Modes")
+        case .audioAndEQ: return String(localized: "Audio & EQ")
+        case .tools: return String(localized: "Tools")
         }
     }
 }
@@ -158,109 +158,109 @@ public enum SonoKeepCommandID: String, Codable, CaseIterable, Sendable, Hashable
 
     public var title: String {
         switch self {
-        case .playPause: return "Play / Pause"
-        case .stop: return "Stop"
-        case .nextTrack: return "Next Track"
-        case .previousTrack: return "Previous Track"
-        case .stopAfterCurrent: return "Stop After Current Track"
-        case .toggleShuffle: return "Cycle Shuffle Mode"
-        case .cycleRepeat: return "Cycle Repeat Mode"
-        case .volumeUp: return "Volume Up"
-        case .volumeDown: return "Volume Down"
-        case .toggleMute: return "Mute / Unmute"
-        case .seekForward5: return "Seek Forward 5s"
-        case .seekBackward5: return "Seek Backward 5s"
-        case .seekForward30: return "Seek Forward 30s"
-        case .seekBackward30: return "Seek Backward 30s"
-        case .speedIncrease: return "Increase Playback Speed"
-        case .speedDecrease: return "Decrease Playback Speed"
-        case .speedReset: return "Reset Playback Speed (1x)"
-        case .addBookmark: return "Add Bookmark"
-        case .showBookmarks: return "Show Bookmarks"
-        case .loveCurrentTrack: return "Love Current Track"
-        case .toggleSkipInAutomation: return "Toggle Skip in Automation"
-        case .rate0: return "Clear Rating"
-        case .rateHalf: return "Rate ½ Star"
-        case .rate1: return "Rate 1 Star"
-        case .rate1Half: return "Rate 1½ Stars"
-        case .rate2: return "Rate 2 Stars"
-        case .rate2Half: return "Rate 2½ Stars"
-        case .rate3: return "Rate 3 Stars"
-        case .rate3Half: return "Rate 3½ Stars"
-        case .rate4: return "Rate 4 Stars"
-        case .rate4Half: return "Rate 4½ Stars"
-        case .rate5: return "Rate 5 Stars"
-        case .toggleAutoDJ: return "Toggle Auto-DJ"
-        case .openAutoDJRules: return "Open Auto-DJ Rules"
-        case .playNextSelection: return "Play Selection Next"
-        case .playLastSelection: return "Add Selection to End of Queue"
-        case .showQueue: return "Show Up Next Queue"
-        case .clearQueue: return "Clear Queue"
-        case .focusSearch: return "Focus Library Search"
-        case .openCommandPalette: return "Open Command Palette"
-        case .revealCurrentTrack: return "Go to Current Track"
-        case .goToAllTracks: return "Go to All Tracks"
-        case .goToAlbums: return "Go to Albums"
-        case .goToArtists: return "Go to Artists"
-        case .goToFolders: return "Go to Folders"
-        case .goToInbox: return "Go to New Music Inbox"
-        case .newWorkspaceTab: return "New Workspace Tab"
-        case .closeWorkspaceTab: return "Close Workspace Tab"
-        case .toggleSidebar: return "Toggle Sidebar"
-        case .toggleColumnBrowser: return "Toggle Column Browser"
-        case .toggleRightPanel: return "Toggle Right Panel"
-        case .toggleStatusBar: return "Toggle Status Bar"
-        case .openCustomisationStudio: return "Open Customisation Studio"
-        case .switchRightPanelNextTab: return "Next Right Panel Tab"
-        case .switchRightPanelPreviousTab: return "Previous Right Panel Tab"
-        case .switchLayout1: return "Switch to Layout 1"
-        case .switchLayout2: return "Switch to Layout 2"
-        case .switchLayout3: return "Switch to Layout 3"
-        case .switchLayout4: return "Switch to Layout 4"
-        case .toggleTheaterMode: return "Toggle Theater Mode"
-        case .toggleMiniPlayer: return "Toggle Mini Player"
-        case .toggleMiniPlayerPin: return "Pin Mini Player on Top"
-        case .toggleFocusNowPlaying: return "Toggle Now Playing View"
-        case .openAudioOutput: return "Audio Output Picker"
-        case .openEqualizer: return "Open Equalizer & Effects"
-        case .toggleEqualizer: return "Toggle Equalizer Bypass"
-        case .cycleReplayGain: return "Cycle ReplayGain Mode"
-        case .openTagWorkbench: return "Open Tag Workbench"
-        case .openLibraryHealth: return "Open Library Health"
-        case .switchLibrary: return "Switch Library…"
+        case .playPause: return String(localized: "Play / Pause")
+        case .stop: return String(localized: "Stop")
+        case .nextTrack: return String(localized: "Next Track")
+        case .previousTrack: return String(localized: "Previous Track")
+        case .stopAfterCurrent: return String(localized: "Stop After Current Track")
+        case .toggleShuffle: return String(localized: "Cycle Shuffle Mode")
+        case .cycleRepeat: return String(localized: "Cycle Repeat Mode")
+        case .volumeUp: return String(localized: "Volume Up")
+        case .volumeDown: return String(localized: "Volume Down")
+        case .toggleMute: return String(localized: "Mute / Unmute")
+        case .seekForward5: return String(localized: "Seek Forward 5s")
+        case .seekBackward5: return String(localized: "Seek Backward 5s")
+        case .seekForward30: return String(localized: "Seek Forward 30s")
+        case .seekBackward30: return String(localized: "Seek Backward 30s")
+        case .speedIncrease: return String(localized: "Increase Playback Speed")
+        case .speedDecrease: return String(localized: "Decrease Playback Speed")
+        case .speedReset: return String(localized: "Reset Playback Speed (1x)")
+        case .addBookmark: return String(localized: "Add Bookmark")
+        case .showBookmarks: return String(localized: "Show Bookmarks")
+        case .loveCurrentTrack: return String(localized: "Love Current Track")
+        case .toggleSkipInAutomation: return String(localized: "Toggle Skip in Automation")
+        case .rate0: return String(localized: "Clear Rating")
+        case .rateHalf: return String(localized: "Rate ½ Star")
+        case .rate1: return String(localized: "Rate 1 Star")
+        case .rate1Half: return String(localized: "Rate 1½ Stars")
+        case .rate2: return String(localized: "Rate 2 Stars")
+        case .rate2Half: return String(localized: "Rate 2½ Stars")
+        case .rate3: return String(localized: "Rate 3 Stars")
+        case .rate3Half: return String(localized: "Rate 3½ Stars")
+        case .rate4: return String(localized: "Rate 4 Stars")
+        case .rate4Half: return String(localized: "Rate 4½ Stars")
+        case .rate5: return String(localized: "Rate 5 Stars")
+        case .toggleAutoDJ: return String(localized: "Toggle Auto-DJ")
+        case .openAutoDJRules: return String(localized: "Open Auto-DJ Rules")
+        case .playNextSelection: return String(localized: "Play Selection Next")
+        case .playLastSelection: return String(localized: "Add Selection to End of Queue")
+        case .showQueue: return String(localized: "Show Up Next Queue")
+        case .clearQueue: return String(localized: "Clear Queue")
+        case .focusSearch: return String(localized: "Focus Library Search")
+        case .openCommandPalette: return String(localized: "Open Command Palette")
+        case .revealCurrentTrack: return String(localized: "Go to Current Track")
+        case .goToAllTracks: return String(localized: "Go to All Tracks")
+        case .goToAlbums: return String(localized: "Go to Albums")
+        case .goToArtists: return String(localized: "Go to Artists")
+        case .goToFolders: return String(localized: "Go to Folders")
+        case .goToInbox: return String(localized: "Go to New Music Inbox")
+        case .newWorkspaceTab: return String(localized: "New Workspace Tab")
+        case .closeWorkspaceTab: return String(localized: "Close Workspace Tab")
+        case .toggleSidebar: return String(localized: "Toggle Sidebar")
+        case .toggleColumnBrowser: return String(localized: "Toggle Column Browser")
+        case .toggleRightPanel: return String(localized: "Toggle Right Panel")
+        case .toggleStatusBar: return String(localized: "Toggle Status Bar")
+        case .openCustomisationStudio: return String(localized: "Open Customisation Studio")
+        case .switchRightPanelNextTab: return String(localized: "Next Right Panel Tab")
+        case .switchRightPanelPreviousTab: return String(localized: "Previous Right Panel Tab")
+        case .switchLayout1: return String(localized: "Switch to Layout 1")
+        case .switchLayout2: return String(localized: "Switch to Layout 2")
+        case .switchLayout3: return String(localized: "Switch to Layout 3")
+        case .switchLayout4: return String(localized: "Switch to Layout 4")
+        case .toggleTheaterMode: return String(localized: "Toggle Theater Mode")
+        case .toggleMiniPlayer: return String(localized: "Toggle Mini Player")
+        case .toggleMiniPlayerPin: return String(localized: "Pin Mini Player on Top")
+        case .toggleFocusNowPlaying: return String(localized: "Toggle Now Playing View")
+        case .openAudioOutput: return String(localized: "Audio Output Picker")
+        case .openEqualizer: return String(localized: "Open Equalizer & Effects")
+        case .toggleEqualizer: return String(localized: "Toggle Equalizer Bypass")
+        case .cycleReplayGain: return String(localized: "Cycle ReplayGain Mode")
+        case .openTagWorkbench: return String(localized: "Open Tag Workbench")
+        case .openLibraryHealth: return String(localized: "Open Library Health")
+        case .switchLibrary: return String(localized: "Switch Library…")
         }
     }
 
     public var shortTitle: String {
         switch self {
-        case .playPause: return "Play"
-        case .stop: return "Stop"
-        case .nextTrack: return "Next"
-        case .previousTrack: return "Previous"
-        case .stopAfterCurrent: return "Stop After"
-        case .toggleShuffle: return "Shuffle"
-        case .cycleRepeat: return "Repeat"
-        case .addBookmark: return "Bookmark"
-        case .loveCurrentTrack: return "Love"
-        case .toggleSkipInAutomation: return "Skip Auto"
+        case .playPause: return String(localized: "Play")
+        case .stop: return String(localized: "Stop")
+        case .nextTrack: return String(localized: "Next")
+        case .previousTrack: return String(localized: "Previous")
+        case .stopAfterCurrent: return String(localized: "Stop After")
+        case .toggleShuffle: return String(localized: "Shuffle")
+        case .cycleRepeat: return String(localized: "Repeat")
+        case .addBookmark: return String(localized: "Bookmark")
+        case .loveCurrentTrack: return String(localized: "Love")
+        case .toggleSkipInAutomation: return String(localized: "Skip Auto")
         case .toggleAutoDJ: return "Auto-DJ"
-        case .openAutoDJRules: return "Auto-DJ Rules"
-        case .showQueue: return "Up Next"
-        case .openCommandPalette: return "Commands"
-        case .revealCurrentTrack: return "Current Track"
-        case .toggleStatusBar: return "Status Bar"
-        case .openCustomisationStudio: return "Customize"
-        case .toggleTheaterMode: return "Theater"
-        case .toggleMiniPlayer: return "Mini Player"
-        case .toggleMiniPlayerPin: return "Pin Mini"
-        case .toggleFocusNowPlaying: return "Now Playing"
-        case .openAudioOutput: return "Output"
-        case .openEqualizer: return "Equalizer"
-        case .toggleEqualizer: return "EQ On/Off"
+        case .openAutoDJRules: return String(localized: "Auto-DJ Rules")
+        case .showQueue: return String(localized: "Up Next")
+        case .openCommandPalette: return String(localized: "Commands")
+        case .revealCurrentTrack: return String(localized: "Current Track")
+        case .toggleStatusBar: return String(localized: "Status Bar")
+        case .openCustomisationStudio: return String(localized: "Customize")
+        case .toggleTheaterMode: return String(localized: "Theater")
+        case .toggleMiniPlayer: return String(localized: "Mini Player")
+        case .toggleMiniPlayerPin: return String(localized: "Pin Mini")
+        case .toggleFocusNowPlaying: return String(localized: "Now Playing")
+        case .openAudioOutput: return String(localized: "Output")
+        case .openEqualizer: return String(localized: "Equalizer")
+        case .toggleEqualizer: return String(localized: "EQ On/Off")
         case .cycleReplayGain: return "ReplayGain"
-        case .openTagWorkbench: return "Workbench"
-        case .openLibraryHealth: return "Health"
-        case .switchLibrary: return "Libraries"
+        case .openTagWorkbench: return String(localized: "Workbench")
+        case .openLibraryHealth: return String(localized: "Health")
+        case .switchLibrary: return String(localized: "Libraries")
         default: return title
         }
     }
@@ -343,25 +343,25 @@ public enum SonoKeepCommandID: String, Codable, CaseIterable, Sendable, Hashable
              .seekForward30, .seekBackward30, .speedIncrease, .speedDecrease, .speedReset,
              .addBookmark, .cycleReplayGain, .toggleEqualizer:
             return scope == .global
-                ? "Controls the currently playing track from any app"
-                : "Controls the currently playing track"
+                ? String(localized: "Controls the currently playing track from any app")
+                : String(localized: "Controls the currently playing track")
         case .toggleShuffle, .cycleRepeat, .toggleAutoDJ, .clearQueue:
             return scope == .global
-                ? "Controls the active playback queue from any app"
-                : "Controls the active playback queue"
+                ? String(localized: "Controls the active playback queue from any app")
+                : String(localized: "Controls the active playback queue")
         case .playNextSelection, .playLastSelection:
-            return "Applies to selected tracks in the active browser window"
+            return String(localized: "Applies to selected tracks in the active browser window")
         case .loveCurrentTrack, .toggleSkipInAutomation, .rate0, .rateHalf, .rate1, .rate1Half, .rate2, .rate2Half,
              .rate3, .rate3Half, .rate4, .rate4Half, .rate5:
             return scope == .global
-                ? "Applies to the currently playing track from any app"
-                : "Applies to selected tracks, or the playing track if none selected"
+                ? String(localized: "Applies to the currently playing track from any app")
+                : String(localized: "Applies to selected tracks, or the playing track if none selected")
         case .toggleMiniPlayer, .toggleMiniPlayerPin, .toggleTheaterMode, .openCommandPalette:
             return scope == .global
-                ? "Toggles the SonoKeep window or panel from any app"
-                : "Applies to the active SonoKeep window"
+                ? String(localized: "Toggles the SonoKeep window or panel from any app")
+                : String(localized: "Applies to the active SonoKeep window")
         default:
-            return "Applies to the active browser window"
+            return String(localized: "Applies to the active browser window")
         }
     }
 

@@ -145,7 +145,7 @@ public struct MobileBroadcastLoudnessPanel: View {
                     pixel: pixel
                 )
                 metricCell(
-                    label: "LRA",
+                    label: String(localized: "LRA"),
                     value: formatLRA(frame.loudnessRangeLU),
                     unit: "LU",
                     alert: false,
@@ -335,8 +335,8 @@ public struct MobileBroadcastLoudnessPanel: View {
 
     private func truePeakBarStrip(style: MobileMeterFaceStyle, pixel: CGFloat) -> some View {
         VStack(spacing: 4) {
-            truePeakChannelRow(label: "L dBTP", peak: frame.truePeakLeftDBTP, style: style, pixel: pixel)
-            truePeakChannelRow(label: "R dBTP", peak: frame.truePeakRightDBTP, style: style, pixel: pixel)
+            truePeakChannelRow(label: String(localized: "L dBTP"), peak: frame.truePeakLeftDBTP, style: style, pixel: pixel)
+            truePeakChannelRow(label: String(localized: "R dBTP"), peak: frame.truePeakRightDBTP, style: style, pixel: pixel)
         }
         .accessibilityHidden(true)
     }

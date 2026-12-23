@@ -15,8 +15,8 @@ public struct MobileInfoPopoverButton: View {
         message: String,
         tint: Color? = nil
     ) {
-        self.title = title
-        self.message = message
+        self.title = NSLocalizedString(title, comment: "")
+        self.message = NSLocalizedString(message, comment: "")
         self.tint = tint
     }
 

@@ -111,9 +111,9 @@ public struct PhysicalEditionCardView: View {
             // Ruled archival catalogue & matrix fields
             VStack(alignment: .leading, spacing: 0) {
                 ruledField(
-                    label: "CAT #",
+                    label: String(localized: "CAT #"),
                     value: edition.catalogNumber ?? "—",
-                    secondaryLabel: "BARCODE",
+                    secondaryLabel: String(localized: "BARCODE"),
                     secondaryValue: edition.barcode ?? "—",
                     px: px
                 )
@@ -123,14 +123,14 @@ public struct PhysicalEditionCardView: View {
                         let side = AlbumSide.sideLabel(index: idx)
                         return "\(side): \(line)"
                     }.joined(separator: "  ·  ")
-                    singleRuledField(label: "MATRIX", value: runout, px: px)
+                    singleRuledField(label: String(localized: "MATRIX"), value: runout, px: px)
                 }
 
                 if let loc = edition.storageLocation, !loc.isEmpty {
-                    singleRuledField(label: "SHELF", value: loc, px: px)
+                    singleRuledField(label: String(localized: "SHELF"), value: loc, px: px)
                 }
                 if let notes = edition.notes, !notes.isEmpty {
-                    singleRuledField(label: "NOTES", value: notes, px: px)
+                    singleRuledField(label: String(localized: "NOTES"), value: notes, px: px)
                 }
             }
 
@@ -140,8 +140,8 @@ public struct PhysicalEditionCardView: View {
 
             // Printed 8-step Goldmine grading scale with punched marker
             VStack(alignment: .leading, spacing: 5) {
-                goldmineScaleRow(title: "MEDIA", grade: edition.mediaGrade, px: px)
-                goldmineScaleRow(title: "SLEEVE", grade: edition.sleeveGrade, px: px)
+                goldmineScaleRow(title: String(localized: "MEDIA"), grade: edition.mediaGrade, px: px)
+                goldmineScaleRow(title: String(localized: "SLEEVE"), grade: edition.sleeveGrade, px: px)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
@@ -245,13 +245,13 @@ public struct PhysicalEditionCardView: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title.lowercased()) grade")
-        .accessibilityValue(grade?.displayName ?? "Not graded")
+        .accessibilityValue(grade?.displayName ?? String(localized: "Not graded"))
     }
 
     private var accessionAccessibilitySummary: String {
-        var parts = ["Physical accession card: \(edition.title) by \(edition.artist)", edition.catalogueLine]
-        if let m = edition.mediaGrade { parts.append("Media \(m.displayName)") }
-        if let s = edition.sleeveGrade { parts.append("Sleeve \(s.displayName)") }
+        var parts = [String(localized: "Physical accession card: \(edition.title) by \(edition.artist)"), edition.catalogueLine]
+        if let m = edition.mediaGrade { parts.append(String(localized: "Media \(m.displayName)")) }
+        if let s = edition.sleeveGrade { parts.append(String(localized: "Sleeve \(s.displayName)")) }
         return parts.joined(separator: ", ")
     }
 }
@@ -476,7 +476,7 @@ public struct PhysicalEditionInspectorSection: View {
     }
 
     public var body: some View {
-        WorkbenchCard(title: "Physical Shelf") {
+        WorkbenchCard(title: String(localized: "Physical Shelf")) {
             VStack(alignment: .leading, spacing: 8) {
                 if matchingEditions.isEmpty {
                     Text("No physical copies linked to this album yet.")

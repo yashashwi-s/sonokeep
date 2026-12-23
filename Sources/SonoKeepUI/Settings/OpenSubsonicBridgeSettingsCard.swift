@@ -21,12 +21,12 @@ struct OpenSubsonicBridgeSettingsCard: View {
     @State private var isTestingRemote: Bool = false
 
     var body: some View {
-        SettingsSectionCard(title: "OpenSubsonic Bridge (Opt-In)") {
+        SettingsSectionCard(title: String(localized: "OpenSubsonic Bridge (Opt-In)")) {
             SettingsRow(
-                label: "Local LAN OpenSubsonic Server",
+                label: String(localized: "Local LAN OpenSubsonic Server"),
                 subtitle: bridge.isServerRunning
-                    ? "Running on port \(bridge.activeServerPort). Connect a Subsonic app such as Symfonium, Tempo, or Feishin on the same network."
-                    : "Off by default. Lets Subsonic apps on your network browse and play this library with the name and password below."
+                    ? String(localized: "Running on port \(String(bridge.activeServerPort)). Connect a Subsonic app such as Symfonium, Tempo, or Feishin on the same network.")
+                    : String(localized: "Off by default. Lets Subsonic apps on your network browse and play this library with the name and password below.")
             ) {
                 HStack(spacing: 8) {
                     if bridge.isServerRunning {
@@ -38,7 +38,7 @@ struct OpenSubsonicBridgeSettingsCard: View {
                         Button("Start LAN Server") {
                             let trimmed = serverPortText.trimmingCharacters(in: .whitespacesAndNewlines)
                             guard let port = UInt16(trimmed), port >= 1024 else {
-                                serverPortError = "Enter a valid TCP port between 1024 and 65535."
+                                serverPortError = String(localized: "Enter a valid TCP port between 1024 and 65535.")
                                 return
                             }
                             serverPortError = nil
@@ -58,7 +58,7 @@ struct OpenSubsonicBridgeSettingsCard: View {
 
             SettingsCardDivider()
 
-            SettingsRow(label: "LAN Port & Credentials") {
+            SettingsRow(label: String(localized: "LAN Port & Credentials")) {
                 HStack(spacing: 6) {
                     TextField("4533", text: $serverPortText)
                         .textFieldStyle(.roundedBorder)
@@ -93,8 +93,8 @@ struct OpenSubsonicBridgeSettingsCard: View {
             SettingsCardDivider()
 
             SettingsRow(
-                label: "Check Another Server",
-                subtitle: "Checks that a Navidrome, Jellyfin, Gonic or Airsonic server on your network answers. SonoKeep does not play music from it."
+                label: String(localized: "Check Another Server"),
+                subtitle: String(localized: "Checks that a Navidrome, Jellyfin, Gonic or Airsonic server on your network answers. SonoKeep does not play music from it.")
             ) {
                 VStack(alignment: .trailing, spacing: 6) {
                     TextField("https://music.local:4533", text: $remoteURL)

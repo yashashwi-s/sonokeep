@@ -11,10 +11,10 @@ public enum AnalyticalMeterPanelMode: String, CaseIterable, Hashable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .meters: return "Meters"
-        case .goniometer: return "Goniometer"
-        case .spectrogram: return "Spectrogram"
-        case .loudness: return "Loudness"
+        case .meters: return String(localized: "Meters")
+        case .goniometer: return String(localized: "Goniometer")
+        case .spectrogram: return String(localized: "Spectrogram")
+        case .loudness: return String(localized: "Loudness")
         }
     }
 }
@@ -86,7 +86,7 @@ public struct AnalyticalMetersView: View {
                         ForEach(LiveSpectrogramPalette.allCases) { item in
                             let locked = item.isStudioPass && !state.hasStudioPassEntitlement
                             let localized = NSLocalizedString(item.displayName, comment: "Waterfall palette")
-                            Text(verbatim: locked ? "\(localized) · Studio Pass" : localized)
+                            Text(verbatim: locked ? String(localized: "\(localized) · Studio Pass") : localized)
                                 .tag(item)
                         }
                     }
@@ -127,7 +127,7 @@ public struct AnalyticalMetersView: View {
                     .foregroundStyle(p.secondaryInk)
                     .fixedSize(horizontal: false, vertical: true)
             } else if !frame.isAvailable {
-                Text(frame.unavailableReason ?? "Meters unavailable on current output route.")
+                Text(frame.unavailableReason ?? String(localized: "Meters unavailable on current output route."))
                     .font(SKTokens.captionFont(textSize))
                     .foregroundStyle(p.secondaryInk)
             } else {

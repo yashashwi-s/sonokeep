@@ -12,13 +12,13 @@ public enum PhysicalShelfImportError: Error, Equatable, Sendable, LocalizedError
     public var errorDescription: String? {
         switch self {
         case .unreadableEncoding:
-            return "The file is not readable text (expected UTF-8 CSV)."
+            return String(localized: "The file is not readable text (expected UTF-8 CSV).")
         case .unterminatedQuotedField(let line):
-            return "A quoted field that starts on line \(line) never ends."
+            return String(localized: "A quoted field that starts on line \(line) never ends.")
         case .missingRequiredColumns(let columns):
-            return "The CSV is missing required columns: \(columns.joined(separator: ", "))."
+            return String(localized: "The CSV is missing required columns: \(columns.joined(separator: ", ")).")
         case .emptyFile:
-            return "The CSV file is empty."
+            return String(localized: "The CSV file is empty.")
         }
     }
 }

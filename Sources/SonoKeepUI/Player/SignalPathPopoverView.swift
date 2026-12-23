@@ -120,7 +120,7 @@ public struct SignalPathPopoverView: View {
                 hairline
 
                 HStack(spacing: 8) {
-                    Text(appState.activeOutputDevice?.name ?? "System Default")
+                    Text(appState.activeOutputDevice?.name ?? String(localized: "System Default"))
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.secondaryInk)
                         .lineLimit(1)
@@ -185,9 +185,9 @@ public struct SignalPathPopoverView: View {
     }
 
     private func flagsSummaryRow(path: SignalPathInfo) -> some View {
-        let modeText = path.isExclusiveMode ? "Exclusive" : "Shared"
+        let modeText = path.isExclusiveMode ? String(localized: "Exclusive") : String(localized: "Shared")
         let streamText = path.isDoPActive ? "DoP" : "PCM"
-        let rateText = path.isResampling ? "Resampled" : "1:1 Native"
+        let rateText = path.isResampling ? String(localized: "Resampled") : "1:1 Native"
 
         return HStack(spacing: 6) {
             Text("\(modeText) · \(streamText) · \(rateText)")
@@ -267,23 +267,28 @@ public struct SignalPathPopoverView: View {
     private func displayStageLabel(_ stage: String) -> String {
         switch stage.lowercased() {
         case "dsp": return "DSP"
-        case "output": return "Output"
+        case "source": return String(localized: "Source")
+        case "decoder": return String(localized: "Decoder")
+        case "volume": return String(localized: "Volume")
+        case "sample rate": return String(localized: "Sample Rate")
+        case "warning": return String(localized: "Warning")
+        case "output": return String(localized: "Output")
         default: return stage
         }
     }
 
     private func nodeStatusTag(for node: SignalPathNode) -> String {
         if node.isLosslessStep {
-            return "Lossless"
+            return String(localized: "Lossless")
         }
         let lowerStage = node.stage.lowercased()
         if lowerStage == "sample rate" {
-            return "Resampled"
+            return String(localized: "Resampled")
         }
         if lowerStage == "source" {
-            return "Lossy"
+            return String(localized: "Lossy")
         }
-        return "Processed"
+        return String(localized: "Processed")
     }
 }
 
@@ -299,8 +304,8 @@ internal struct SignalQualityStyle {
     static func forBadge(_ badge: SignalQualityBadge?, accent: Color = Color.accentColor) -> SignalQualityStyle {
         guard let badge else {
             return SignalQualityStyle(
-                label: "Idle",
-                subtitle: "No active audio stream.",
+                label: String(localized: "Idle"),
+                subtitle: String(localized: "No active audio stream."),
                 symbolName: nil,
                 dotColor: Color.secondary.opacity(0.45)
             )
@@ -308,36 +313,36 @@ internal struct SignalQualityStyle {
         switch badge {
         case .bitPerfect:
             return SignalQualityStyle(
-                label: "Bit-Perfect",
-                subtitle: "The file's audio reaches the output device unchanged.",
+                label: String(localized: "Bit-Perfect"),
+                subtitle: String(localized: "The file's audio reaches the output device unchanged."),
                 symbolName: "checkmark",
                 dotColor: Color.primary
             )
         case .lossless:
             return SignalQualityStyle(
-                label: "Lossless",
-                subtitle: "Nothing was lost, but macOS may still mix in other sounds.",
+                label: String(localized: "Lossless"),
+                subtitle: String(localized: "Nothing was lost, but macOS may still mix in other sounds."),
                 symbolName: nil,
                 dotColor: accent
             )
         case .enhanced:
             return SignalQualityStyle(
-                label: "Enhanced",
-                subtitle: "DSP, ReplayGain, or software volume active.",
+                label: String(localized: "Enhanced"),
+                subtitle: String(localized: "DSP, ReplayGain, or software volume active."),
                 symbolName: nil,
                 dotColor: Color.primary.opacity(0.60)
             )
         case .resampled:
             return SignalQualityStyle(
-                label: "Resampled",
-                subtitle: "Sample rate converted to match output device.",
+                label: String(localized: "Resampled"),
+                subtitle: String(localized: "Sample rate converted to match output device."),
                 symbolName: nil,
                 dotColor: SKTokens.cautionColor
             )
         case .lossy:
             return SignalQualityStyle(
-                label: "Lossy",
-                subtitle: "Compressed music file, or compressed on the way to Bluetooth headphones.",
+                label: String(localized: "Lossy"),
+                subtitle: String(localized: "Compressed music file, or compressed on the way to Bluetooth headphones."),
                 symbolName: nil,
                 dotColor: Color.secondary.opacity(0.55)
             )
@@ -361,14 +366,14 @@ internal enum PlayerIcons {
 
     static func transportName(for transport: AudioTransportType) -> String {
         switch transport {
-        case .builtIn: return "Built-in"
-        case .usb: return "USB DAC"
+        case .builtIn: return String(localized: "Built-in")
+        case .usb: return String(localized: "USB DAC")
         case .bluetooth: return "Bluetooth"
         case .airPlay: return "AirPlay 2"
-        case .hdmiDisplayPort: return "HDMI / DisplayPort"
-        case .networkRenderer: return "Network"
-        case .virtual: return "Virtual"
-        case .other: return "CoreAudio"
+        case .hdmiDisplayPort: return String(localized: "HDMI / DisplayPort")
+        case .networkRenderer: return String(localized: "Network")
+        case .virtual: return String(localized: "Virtual")
+        case .other: return String(localized: "CoreAudio")
         }
     }
 

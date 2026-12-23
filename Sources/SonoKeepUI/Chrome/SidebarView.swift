@@ -38,32 +38,32 @@ public struct SidebarView: View {
 
         var title: String {
             switch self {
-            case .deleteManualPlaylist(let p): return "Delete Playlist “\(p.name)”?"
-            case .deleteSmartPlaylist(let sp): return "Delete Smart Playlist “\(sp.name)”?"
-            case .deletePlaylistFolder(let f): return "Delete Folder “\(f.name)”?"
-            case .removeSourceAndDeleteTracks(let s): return "Remove “\(s.name)” and Remove Tracks from Library?"
+            case .deleteManualPlaylist(let p): return String(localized: "Delete Playlist “\(p.name)”?")
+            case .deleteSmartPlaylist(let sp): return String(localized: "Delete Smart Playlist “\(sp.name)”?")
+            case .deletePlaylistFolder(let f): return String(localized: "Delete Folder “\(f.name)”?")
+            case .removeSourceAndDeleteTracks(let s): return String(localized: "Remove “\(s.name)” and Remove Tracks from Library?")
             }
         }
 
         var message: String {
             switch self {
             case .deleteManualPlaylist:
-                return "This deletes the playlist. Your audio files and library tracks will not be removed."
+                return String(localized: "This deletes the playlist. Your audio files and library tracks will not be removed.")
             case .deleteSmartPlaylist:
-                return "This deletes the smart playlist rules. Your audio files and library tracks will not be removed."
+                return String(localized: "This deletes the smart playlist rules. Your audio files and library tracks will not be removed.")
             case .deletePlaylistFolder:
-                return "This deletes the playlist folder. Playlists inside it will remain in your library."
+                return String(localized: "This deletes the playlist folder. Playlists inside it will remain in your library.")
             case .removeSourceAndDeleteTracks:
-                return "This removes the source and removes all of its indexed track entries from SonoKeep’s library. Audio files on disk will not be deleted."
+                return String(localized: "This removes the source and removes all of its indexed track entries from SonoKeep’s library. Audio files on disk will not be deleted.")
             }
         }
 
         var confirmTitle: String {
             switch self {
-            case .deleteManualPlaylist: return "Delete Playlist"
-            case .deleteSmartPlaylist: return "Delete Smart Playlist"
-            case .deletePlaylistFolder: return "Delete Folder"
-            case .removeSourceAndDeleteTracks: return "Remove Source & Remove Tracks"
+            case .deleteManualPlaylist: return String(localized: "Delete Playlist")
+            case .deleteSmartPlaylist: return String(localized: "Delete Smart Playlist")
+            case .deletePlaylistFolder: return String(localized: "Delete Folder")
+            case .removeSourceAndDeleteTracks: return String(localized: "Remove Source & Remove Tracks")
             }
         }
     }
@@ -172,7 +172,7 @@ public struct SidebarView: View {
         }
         .sheet(item: $renamingPlaylist) { playlist in
             RenameItemSheet(
-                title: "Rename Playlist",
+                title: String(localized: "Rename Playlist"),
                 initialName: playlist.name,
                 text: $renameText,
                 onSave: { newName in
@@ -183,7 +183,7 @@ public struct SidebarView: View {
         }
         .sheet(item: $renamingSmartPlaylist) { sp in
             RenameItemSheet(
-                title: "Rename Smart Playlist",
+                title: String(localized: "Rename Smart Playlist"),
                 initialName: sp.name,
                 text: $smartRenameText,
                 onSave: { newName in
@@ -194,7 +194,7 @@ public struct SidebarView: View {
         }
         .sheet(item: $renamingFolder) { folder in
             RenameItemSheet(
-                title: "Rename Playlist Folder",
+                title: String(localized: "Rename Playlist Folder"),
                 initialName: folder.name,
                 text: $folderRenameText,
                 onSave: { newName in
@@ -266,10 +266,10 @@ public struct SidebarView: View {
 
     private var inboxSection: some View {
         VStack(alignment: .leading, spacing: 2) {
-            sidebarRow(.inbox, title: "Inbox", icon: "tray", badgeCount: appState.inboxAlbumCount)
+            sidebarRow(.inbox, title: String(localized: "Inbox"), icon: "tray", badgeCount: appState.inboxAlbumCount)
                 .accessibilityLabel(
                     appState.inboxAlbumCount > 0
-                        ? "Inbox, \(appState.inboxAlbumCount) \(appState.inboxAlbumCount == 1 ? "album" : "albums")"
+                        ? "Inbox, \(countText(appState.inboxAlbumCount, "album"))"
                         : "Inbox"
                 )
         }
@@ -361,7 +361,7 @@ public struct SidebarView: View {
     }
 
     private var librarySection: some View {
-        collapsibleSidebarSection("Library", isExpanded: $libraryExpanded) {
+        collapsibleSidebarSection(String(localized: "Library"), isExpanded: $libraryExpanded) {
             ForEach(sidebarConfig.visibleItems(in: .library)) { item in
                 configuredItemRow(item)
             }
@@ -371,7 +371,7 @@ public struct SidebarView: View {
     }
 
     private var listenSection: some View {
-        collapsibleSidebarSection("Listen", isExpanded: $listenExpanded) {
+        collapsibleSidebarSection(String(localized: "Listen"), isExpanded: $listenExpanded) {
             ForEach(sidebarConfig.visibleItems(in: .listen)) { item in
                 configuredItemRow(item)
             }
@@ -385,9 +385,9 @@ public struct SidebarView: View {
     }
 
     private var devicesSection: some View {
-        collapsibleSidebarSection("Devices", isExpanded: $devicesExpanded) {
+        collapsibleSidebarSection(String(localized: "Devices"), isExpanded: $devicesExpanded) {
             if livePortableDevices.isEmpty {
-                sidebarRow(.devices, title: narrow ? "Portable Sync" : "Portable & Folder Sync", icon: "externaldrive")
+                sidebarRow(.devices, title: narrow ? String(localized: "Portable Sync") : String(localized: "Portable & Folder Sync"), icon: "externaldrive")
             } else {
                 ForEach(livePortableDevices) { device in
                     sidebarRow(.device(device.id), title: device.name, icon: device.kind.systemImage)
@@ -399,7 +399,7 @@ public struct SidebarView: View {
     }
 
     private var playlistsSection: some View {
-        collapsibleSidebarSection("Playlists", isExpanded: $playlistsExpanded) {
+        collapsibleSidebarSection(String(localized: "Playlists"), isExpanded: $playlistsExpanded) {
             let rootFolders = appState.playlistFolders
                 .filter { $0.parentFolderID == nil }
                 .sorted { ($0.sortOrder, $0.name.lowercased()) < ($1.sortOrder, $1.name.lowercased()) }
@@ -431,7 +431,7 @@ public struct SidebarView: View {
                     onCreatePlaylistInFolder: { f in
                         Task {
                             let existingIDs = Set(appState.manualPlaylists.map(\.id))
-                            await appState.createManualPlaylist(name: "Untitled Playlist", folderID: f.id)
+                            await appState.createManualPlaylist(name: String(localized: "Untitled Playlist"), folderID: f.id)
                             if let created = appState.manualPlaylists.first(where: { !existingIDs.contains($0.id) }) {
                                 renameText = created.name
                                 renamingPlaylist = created
@@ -466,7 +466,7 @@ public struct SidebarView: View {
     }
 
     private var smartPlaylistsSection: some View {
-        collapsibleSidebarSection("Smart Playlists", isExpanded: $smartPlaylistsExpanded) {
+        collapsibleSidebarSection(String(localized: "Smart Playlists"), isExpanded: $smartPlaylistsExpanded) {
             ForEach(appState.smartPlaylists) { sp in
                 let dest = SidebarDestination.smartPlaylist(sp.id)
                 let selected = isDestinationSelected(dest)
@@ -545,7 +545,7 @@ public struct SidebarView: View {
     }
 
     private var browseSection: some View {
-        collapsibleSidebarSection("Browse", isExpanded: $browseExpanded) {
+        collapsibleSidebarSection(String(localized: "Browse"), isExpanded: $browseExpanded) {
             ForEach(sidebarConfig.visibleItems(in: .browse)) { item in
                 configuredItemRow(item)
             }
@@ -555,7 +555,7 @@ public struct SidebarView: View {
     }
 
     private var toolsSection: some View {
-        collapsibleSidebarSection("Tools", isExpanded: $toolsExpanded) {
+        collapsibleSidebarSection(String(localized: "Tools"), isExpanded: $toolsExpanded) {
             ForEach(sidebarConfig.visibleItems(in: .tools)) { item in
                 configuredItemRow(item)
             }
@@ -565,7 +565,7 @@ public struct SidebarView: View {
     }
 
     private var sourcesSection: some View {
-        collapsibleSidebarSection("Sources", isExpanded: $sourcesExpanded) {
+        collapsibleSidebarSection(String(localized: "Sources"), isExpanded: $sourcesExpanded) {
             if appState.sources.isEmpty {
                 Button {
                     appState.activeSheet = .addSource
@@ -822,14 +822,14 @@ public struct SidebarView: View {
         copy.dateCreated = Date()
         copy.dateModified = Date()
         await appState.upsertSmartPlaylist(copy)
-        appState.showToast("Smart Playlist Duplicated", detail: copy.name)
+        appState.showToast(String(localized: "Smart Playlist Duplicated"), detail: copy.name)
     }
 
     private func commitPlaylistRename(_ playlist: ManualPlaylist, to newName: String) async {
         let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         await appState.renameManualPlaylist(id: playlist.id, to: trimmed)
-        appState.showToast("Playlist Renamed", detail: trimmed)
+        appState.showToast(String(localized: "Playlist Renamed"), detail: trimmed)
     }
 
     private func commitSmartPlaylistRename(_ sp: SmartPlaylist, to newName: String) async {
@@ -839,7 +839,7 @@ public struct SidebarView: View {
         updated.name = trimmed
         updated.dateModified = Date()
         await appState.upsertSmartPlaylist(updated)
-        appState.showToast("Smart Playlist Renamed", detail: trimmed)
+        appState.showToast(String(localized: "Smart Playlist Renamed"), detail: trimmed)
     }
 
     private func handleSidebarDeleteCommand() {
@@ -859,7 +859,7 @@ public struct SidebarView: View {
 
     private func reconnectSourceFolder(_ source: LibrarySource) {
         let panel = NSOpenPanel()
-        panel.title = "Reconnect “\(source.name)”"
+        panel.title = String(localized: "Reconnect “\(source.name)”")
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
@@ -871,7 +871,7 @@ public struct SidebarView: View {
 
     private func exportSmartPlaylistM3U8(_ sp: SmartPlaylist) {
         let panel = NSSavePanel()
-        panel.title = "Export Smart Playlist as M3U8"
+        panel.title = String(localized: "Export Smart Playlist as M3U8")
         panel.nameFieldStringValue = "\(sp.name).m3u8"
         panel.canCreateDirectories = true
         panel.allowedContentTypes = [UTType(filenameExtension: "m3u8") ?? .plainText]
@@ -887,9 +887,9 @@ public struct SidebarView: View {
                     format: .m3u8,
                     useRelativePaths: true
                 )
-                appState.showToast("Exported M3U8", detail: url.lastPathComponent)
+                appState.showToast(String(localized: "Exported M3U8"), detail: url.lastPathComponent)
             } catch {
-                appState.showToast("Export Failed", detail: error.localizedDescription, isError: true)
+                appState.showToast(String(localized: "Export Failed"), detail: error.localizedDescription, isError: true)
             }
         }
     }
@@ -915,7 +915,7 @@ public struct SidebarView: View {
 
     private func exportPlaylistM3U8(_ playlist: ManualPlaylist) {
         let panel = NSSavePanel()
-        panel.title = "Export Playlist as M3U8"
+        panel.title = String(localized: "Export Playlist as M3U8")
         panel.nameFieldStringValue = "\(playlist.name).m3u8"
         panel.canCreateDirectories = true
         panel.allowedContentTypes = [UTType(filenameExtension: "m3u8") ?? .plainText]
@@ -931,9 +931,9 @@ public struct SidebarView: View {
                     format: .m3u8,
                     useRelativePaths: true
                 )
-                appState.showToast("Exported M3U8", detail: url.lastPathComponent)
+                appState.showToast(String(localized: "Exported M3U8"), detail: url.lastPathComponent)
             } catch {
-                appState.showToast("Export Failed", detail: error.localizedDescription, isError: true)
+                appState.showToast(String(localized: "Export Failed"), detail: error.localizedDescription, isError: true)
             }
         }
     }
@@ -1108,7 +1108,7 @@ private struct ManualPlaylistSidebarRow: View {
             Divider()
             Button("Delete", role: .destructive) { onDelete() }
         }
-        .accessibilityLabel("Playlist \(playlist.name), \(playlist.trackIDs.count) \(playlist.trackIDs.count == 1 ? "track" : "tracks")")
+        .accessibilityLabel("Playlist \(playlist.name), \(countText(playlist.trackIDs.count, "track"))")
         .accessibilityHint("Drop tracks here to add to playlist")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }

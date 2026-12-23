@@ -463,7 +463,7 @@ extension AppState {
         recomputeAutoEQRouting()
         savePreferences()
         if enabled, case .deviceDisabled(let deviceName) = activeAutoEQRoute.source {
-            showToast("EQ Is Off for \(deviceName)", detail: "A rule turns it off. Change it under Equalizer > Routing.")
+            showToast(String(localized: "EQ Is Off for \(deviceName)"), detail: String(localized: "A rule turns it off. Change it under Equalizer > Routing."))
         }
     }
 
@@ -581,7 +581,7 @@ extension AppState {
     public func applyRawTagChanges(
         for track: Track,
         changes: [RawTagStagedChange],
-        operationName: String = "Raw Tag Edit",
+        operationName: String = String(localized: "Raw Tag Edit"),
         expectedFilePath: String? = nil
     ) async throws -> RawTagInspectionReport {
         if let primary = primaryState {
@@ -594,14 +594,14 @@ extension AppState {
         }
         let policy = preferences.tagWritePolicy
         guard policy == .canWriteTags else {
-            throw SonoKeepError.readOnlyPolicyViolation("Raw tag editing is disabled in Read-Only Library Mode.")
+            throw SonoKeepError.readOnlyPolicyViolation(String(localized: "Raw tag editing is disabled in Read-Only Library Mode."))
         }
         guard !track.isOffline else {
-            throw SonoKeepError.fileNotFound("Track '\(track.displayTitle)' is offline.")
+            throw SonoKeepError.fileNotFound(String(localized: "Track '\(track.displayTitle)' is offline."))
         }
         // H7: Mutually exclusive with library switching
         guard beginWriteOperation() else {
-            throw SonoKeepError.tagWriteFailure("Cannot edit raw tags while a library switch is in progress.")
+            throw SonoKeepError.tagWriteFailure(String(localized: "Cannot edit raw tags while a library switch is in progress."))
         }
         let startLibraryGen = self.activeLibraryGeneration
         defer { endWriteOperation() }
@@ -611,23 +611,23 @@ extension AppState {
         let authoritativePreTrack: Track
         do {
             guard let fetched = try await database.fetchTracks(ids: [track.id], includeBlobs: true).first else {
-                throw SonoKeepError.tagWriteFailure("Track '\(track.displayTitle)' no longer exists in the active library database.")
+                throw SonoKeepError.tagWriteFailure(String(localized: "Track '\(track.displayTitle)' no longer exists in the active library database."))
             }
             authoritativePreTrack = fetched
         } catch let err as SonoKeepError {
             throw err
         } catch {
-            throw SonoKeepError.tagWriteFailure("Could not verify track in the active library database: \(error.localizedDescription)")
+            throw SonoKeepError.tagWriteFailure(String(localized: "Could not verify track in the active library database: \(error.localizedDescription)"))
         }
         guard self.activeLibraryGeneration == startLibraryGen else {
-            throw SonoKeepError.tagWriteFailure("Library changed before raw tag write started.")
+            throw SonoKeepError.tagWriteFailure(String(localized: "Library changed before raw tag write started."))
         }
 
         // H5: Verify reviewed file path still matches the authoritative track path on disk (blocks relocated-file/add mismatches!)
         let expectedStdPath = URL(fileURLWithPath: expectedFilePath ?? track.filePath).standardizedFileURL.path
         let authStdPath = URL(fileURLWithPath: authoritativePreTrack.filePath).standardizedFileURL.path
         guard authStdPath == expectedStdPath else {
-            throw SonoKeepError.tagWriteFailure("Track file location changed since Raw Tags inspection; reload Raw Tags before writing.")
+            throw SonoKeepError.tagWriteFailure(String(localized: "Track file location changed since Raw Tags inspection; reload Raw Tags before writing."))
         }
 
         folderWatcher.suppressPath(authoritativePreTrack.filePath, duration: 5.0)
@@ -684,7 +684,7 @@ extension AppState {
             }
         }
         undoManager?.setActionName(operationName)
-        showToast("Raw Tags Updated", detail: "\(countText(changes.count, "frame change")) verified on disk")
+        showToast(String(localized: "Raw Tags Updated"), detail: String(localized: "\(countText(changes.count, "frame change")) verified on disk"))
         return result.updatedReport
     }
 
@@ -737,7 +737,7 @@ extension AppState {
             activeLibraryEntry = libraryCatalog[idx]
         } else {
             let entry = LibraryCatalogEntry(
-                name: activeLibraryEntry?.name ?? "Main Library",
+                name: activeLibraryEntry?.name ?? String(localized: "Main Library"),
                 directoryPath: activeLibraryDirectory.path,
                 trackCount: currentCount,
                 lastOpenedAt: Date()
@@ -755,7 +755,7 @@ extension AppState {
             return try primary.createNewLibrary(name: name, at: directoryURL)
         }
         let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let finalName = cleaned.isEmpty ? "New Library" : cleaned
+        let finalName = cleaned.isEmpty ? String(localized: "New Library") : cleaned
         let fm = FileManager.default
         let targetDir: URL
         if let directoryURL {
@@ -850,7 +850,7 @@ extension AppState {
         } else {
             let srcDB = sourceDir.appendingPathComponent("library.sqlite")
             guard fm.fileExists(atPath: srcDB.path) else {
-                throw SonoKeepError.databaseError("Source library database not found at \(entry.abbreviatedPath).")
+                throw SonoKeepError.databaseError(String(localized: "Source library database not found at \(entry.abbreviatedPath)."))
             }
             let opened = try LibraryDatabase(url: srcDB)
             try await opened.createBackup(to: destDBURL)
@@ -873,7 +873,7 @@ extension AppState {
         )
         libraryCatalog.append(duplicated)
         persistLibraryCatalog()
-        showToast("Library Duplicated", detail: "Catalog copied to \(finalName); media file references retained.")
+        showToast(String(localized: "Library Duplicated"), detail: String(localized: "Catalog copied to \(finalName); media file references retained."))
         return duplicated
     }
 
@@ -898,7 +898,7 @@ extension AppState {
             }
             try await opened.createBackup(to: destinationFileURL)
         }
-        showToast("Library Backed Up", detail: destinationFileURL.lastPathComponent)
+        showToast(String(localized: "Library Backed Up"), detail: destinationFileURL.lastPathComponent)
     }
 
     /// Isolated per-library session state saved inside `<libraryDir>/library-session.json` (C4).
@@ -984,20 +984,20 @@ extension AppState {
 
         var isDir: ObjCBool = false
         if !fm.fileExists(atPath: destDir.path, isDirectory: &isDir) || !isDir.boolValue {
-            validationError = "Library folder does not exist at \(entry.abbreviatedPath)."
+            validationError = String(localized: "Library folder does not exist at \(entry.abbreviatedPath).")
         } else if !fm.fileExists(atPath: destDB.path) {
-            validationError = "Library database (library.sqlite) is missing at \(entry.abbreviatedPath). Use New Library to create one."
+            validationError = String(localized: "Library database (library.sqlite) is missing at \(entry.abbreviatedPath). Use New Library to create one.")
         } else if !fm.isReadableFile(atPath: destDir.path) || !fm.isWritableFile(atPath: destDir.path)
                     || !fm.isReadableFile(atPath: destDB.path) || !fm.isWritableFile(atPath: destDB.path) {
-            validationError = "SonoKeep does not have read/write permission for \(entry.abbreviatedPath)."
+            validationError = String(localized: "SonoKeep does not have read/write permission for \(entry.abbreviatedPath).")
         }
 
         var activeOps: [String] = []
-        if isScanning { activeOps.append("Folder scan in progress") }
-        if isHealthScanning { activeOps.append("Library health check in progress") }
-        if isAnalyzingSonicLibrary { activeOps.append("Sonic analysis in progress") }
-        if activeWriteOperationCount > 0 { activeOps.append("Tag write operation in progress") }
-        if isSyncingDevices { activeOps.append("Device sync in progress") }
+        if isScanning { activeOps.append(String(localized: "Folder scan in progress")) }
+        if isHealthScanning { activeOps.append(String(localized: "Library health check in progress")) }
+        if isAnalyzingSonicLibrary { activeOps.append(String(localized: "Sonic analysis in progress")) }
+        if activeWriteOperationCount > 0 { activeOps.append(String(localized: "Tag write operation in progress")) }
+        if isSyncingDevices { activeOps.append(String(localized: "Device sync in progress")) }
 
         let playingNow = (playbackStatus == .playing)
 
@@ -1027,7 +1027,7 @@ extension AppState {
         }
 
         let currentEntry = activeLibraryEntry ?? LibraryCatalogEntry(
-            name: "Main Library",
+            name: String(localized: "Main Library"),
             directoryPath: activeLibraryDirectory.path,
             trackCount: max(libraryStats.totalTracks, allTracks.count)
         )
@@ -1037,7 +1037,7 @@ extension AppState {
                 succeeded: false,
                 activeLibrary: currentEntry,
                 rolledBackToPrevious: false,
-                errorMessage: "A library switch is already in progress."
+                errorMessage: String(localized: "A library switch is already in progress.")
             )
         }
 
@@ -1064,7 +1064,7 @@ extension AppState {
                 succeeded: false,
                 activeLibrary: currentEntry,
                 rolledBackToPrevious: false,
-                errorMessage: "Save or discard unsaved tag edits before switching libraries."
+                errorMessage: String(localized: "Save or discard unsaved tag edits before switching libraries.")
             )
         }
         if precheck.isPlaybackActive && !stopActivePlayback {
@@ -1073,7 +1073,7 @@ extension AppState {
                 succeeded: false,
                 activeLibrary: currentEntry,
                 rolledBackToPrevious: false,
-                errorMessage: "Confirm stopping active playback before switching libraries."
+                errorMessage: String(localized: "Confirm stopping active playback before switching libraries.")
             )
         }
 
@@ -1184,7 +1184,7 @@ extension AppState {
                         makeDiskSafePreferences(destPrefs, scrubSecrets: true, legacyFallbackOverride: destLegacyCredentials)
                     )
                 } catch {
-                    credentialScrubWarning = "Switched to \"\(entry.name)\", but could not clear legacy credentials from SQLite: \(error.localizedDescription)"
+                    credentialScrubWarning = String(localized: "Switched to \"\(entry.name)\", but could not clear legacy credentials from SQLite: \(error.localizedDescription)")
                 }
             }
 
@@ -1320,9 +1320,9 @@ extension AppState {
             startAutoBackupLoop()
             recomputeAutoEQRouting()
             if let scrubWarning = credentialScrubWarning {
-                showToast("Switched Library (Credential Scrub Warning)", detail: scrubWarning, isError: true)
+                showToast(String(localized: "Switched Library (Credential Scrub Warning)"), detail: scrubWarning, isError: true)
             } else {
-                showToast("Switched Library", detail: "\(updatedEntry.name) (\(updatedEntry.trackCount) tracks)")
+                showToast(String(localized: "Switched Library"), detail: String(localized: "\(updatedEntry.name) (\(updatedEntry.trackCount) tracks)"))
             }
             return LibrarySwitchOutcome(succeeded: true, activeLibrary: updatedEntry)
         } catch {
@@ -1339,9 +1339,9 @@ extension AppState {
                     await self.startIPhoneSyncServerIfPaired()
                 }
             }
-            let message = "Could not open \"\(entry.name)\": \(error.localizedDescription). Stayed on \"\(currentEntry.name)\"."
+            let message = String(localized: "Could not open \"\(entry.name)\": \(error.localizedDescription). Stayed on \"\(currentEntry.name)\".")
             self.librarySwitchRecoveryError = message
-            showToast("Library Switch Failed", detail: message, isError: true)
+            showToast(String(localized: "Library Switch Failed"), detail: message, isError: true)
             return LibrarySwitchOutcome(
                 succeeded: false,
                 activeLibrary: currentEntry,
@@ -1399,7 +1399,7 @@ extension AppState {
                 }
             }
         }
-        undoManager.setActionName("Rename / Move Files")
+        undoManager.setActionName(String(localized: "Rename / Move Files"))
     }
 
     /// Executes Tag Workbench file-organization moves under full H7 write exclusion and library-generation isolation
@@ -1418,12 +1418,12 @@ extension AppState {
             )
         }
         guard preferences.tagWritePolicy != .neverModifyFiles else {
-            throw SonoKeepError.readOnlyPolicyViolation("Library Only mode is on. Turn on Safe Tag Writing in Settings ▸ General.")
+            throw SonoKeepError.readOnlyPolicyViolation(String(localized: "Library Only mode is on. Turn on Safe Tag Writing in Settings ▸ General."))
         }
         guard !moves.isEmpty else { return 0 }
         // H7: Acquire write token BEFORE the first suspension and hold through completion or rollback!
         guard beginWriteOperation() else {
-            throw SonoKeepError.tagWriteFailure("Cannot organize files while a library switch is in progress.")
+            throw SonoKeepError.tagWriteFailure(String(localized: "Cannot organize files while a library switch is in progress."))
         }
         defer { endWriteOperation() }
 
@@ -1432,7 +1432,7 @@ extension AppState {
         let txID = UUID()
         let namedRows = await resolveFullTracks(ids: moves.map(\.trackID), includeBlobs: true)
         guard Set(namedRows.map(\.id)).isSuperset(of: moves.map(\.trackID)) else {
-            throw SonoKeepError.databaseError("Some of these tracks are no longer in the library. Nothing was moved.")
+            throw SonoKeepError.databaseError(String(localized: "Some of these tracks are no longer in the library. Nothing was moved."))
         }
         let affectedRows = try await rowsSharingFiles(with: namedRows)
         let snapshots = affectedRows.map { prev in
@@ -1440,7 +1440,7 @@ extension AppState {
                 transactionID: txID,
                 trackID: prev.id,
                 filePath: prev.filePath,
-                operationName: "Rename / Move Files",
+                operationName: String(localized: "Rename / Move Files"),
                 previousTrack: prev
             )
         }
@@ -1455,7 +1455,7 @@ extension AppState {
         let policy = preferences.tagWritePolicy
         let pendingTx = TagEditTransaction(
             id: txID,
-            operationName: "Rename / Move Files (in progress: \(moves.count))",
+            operationName: String(localized: "Rename / Move Files (in progress: \(moves.count))"),
             snapshots: snapshots,
             fileMoves: moves,
             writePolicyAtCommit: policy,
@@ -1484,7 +1484,7 @@ extension AppState {
 
             let finalTx = TagEditTransaction(
                 id: txID,
-                operationName: "Rename / Move Files (\(completed.count))",
+                operationName: String(localized: "Rename / Move Files (\(completed.count))"),
                 snapshots: snapshots,
                 fileMoves: completed,
                 writePolicyAtCommit: policy,
@@ -1511,7 +1511,7 @@ extension AppState {
             }
             let rolledBackTx = TagEditTransaction(
                 id: txID,
-                operationName: filesMovedBack ? "Rename / Move Files (rolled back)" : "Rename / Move Files (incomplete)",
+                operationName: filesMovedBack ? String(localized: "Rename / Move Files (rolled back)") : String(localized: "Rename / Move Files (incomplete)"),
                 snapshots: snapshots,
                 fileMoves: filesMovedBack ? [] : (completed.isEmpty ? moves : completed),
                 isRestored: filesMovedBack,

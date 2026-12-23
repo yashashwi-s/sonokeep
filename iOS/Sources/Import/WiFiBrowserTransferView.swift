@@ -1,3 +1,4 @@
+import SonoKeepCore
 import SwiftUI
 import UIKit
 
@@ -24,7 +25,7 @@ public struct WiFiBrowserTransferView: View {
     }
 
     public var body: some View {
-        List {
+        MobileList {
             Section {
                 VStack(alignment: .leading, spacing: 12) {
                     if let address = importManager.wifiTransferURL, importManager.isWiFiTransferRunning {
@@ -58,7 +59,7 @@ public struct WiFiBrowserTransferView: View {
                                 UIPasteboard.general.string = address
                                 didCopyAddress = true
                                 MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-                                UIAccessibility.post(notification: .announcement, argument: "Address copied")
+                                UIAccessibility.post(notification: .announcement, argument: String(localized: "Address copied"))
                                 copyResetTask?.cancel()
                                 copyResetTask = Task {
                                     try? await Task.sleep(nanoseconds: 2_000_000_000)
@@ -145,7 +146,7 @@ public struct WiFiBrowserTransferView: View {
                         HStack(alignment: .firstTextBaseline, spacing: 12) {
                             Image(systemName: iconName(for: record.status))
                                 .foregroundStyle(iconColor(for: record.status))
-                                .frame(width: 20)
+                                .mobileIconColumn(20)
                                 .accessibilityHidden(true)
 
                             VStack(alignment: .leading, spacing: 2) {
@@ -163,7 +164,7 @@ public struct WiFiBrowserTransferView: View {
                             Spacer(minLength: 8)
 
                             if record.byteCount > 0 {
-                                Text(ByteCountFormatter.string(fromByteCount: record.byteCount, countStyle: .file))
+                                Text(fileSizeText(record.byteCount))
                                     .font(.caption.monospacedDigit())
                                     .foregroundStyle(.secondary)
                             }

@@ -375,9 +375,9 @@ public struct CollectionFocusFilter: Codable, Sendable, Hashable {
         var parts: [String] = []
         if onlyDSD { parts.append("DSD") }
         else if onlyHiRes { parts.append("Hi-Res") }
-        else if onlyLossless { parts.append("Lossless") }
-        if onlyLoved { parts.append("Loved") }
-        if onlyWithLyrics { parts.append("With Lyrics") }
+        else if onlyLossless { parts.append(String(localized: "Lossless")) }
+        if onlyLoved { parts.append(String(localized: "Loved")) }
+        if onlyWithLyrics { parts.append(String(localized: "With Lyrics")) }
         for fmt in formats.sorted(by: { $0.displayName < $1.displayName }).prefix(2) {
             parts.append(fmt.displayName)
         }
@@ -393,7 +393,7 @@ public struct CollectionFocusFilter: Codable, Sendable, Hashable {
         for yr in years.sorted(by: >).prefix(2) {
             parts.append("\(yr)")
         }
-        return parts.isEmpty ? "Focused Collection" : parts.joined(separator: " · ")
+        return parts.isEmpty ? String(localized: "Focused Collection") : parts.joined(separator: " · ")
     }
 
     /// Exports this composable Focus filter as a real `SmartPlaylist` that evaluates identically
@@ -671,10 +671,10 @@ public enum InsightsTimePeriod: Hashable, Sendable, Identifiable {
     public func label(now: Date = Date(), calendar: Calendar = .current) -> String {
         let currentYear = calendar.component(.year, from: now)
         switch self {
-        case .last30Days: return "Last 30 Days"
+        case .last30Days: return String(localized: "Last 30 Days")
         case .thisYear: return "\(currentYear)"
         case .lastYear: return "\(currentYear - 1)"
-        case .allTime: return "All Time"
+        case .allTime: return String(localized: "All Time")
         case .customYear(let y): return "\(y)"
         }
     }
@@ -700,20 +700,20 @@ public struct CollectionInsightsReport: Sendable, Hashable {
     public var accessibilitySummary: String {
         let hoursStr = String(format: "%.1f", totalListeningHours)
         var parts = [
-            "SonoKeep \(periodLabel) Listening Insights (computed locally on device).",
-            "\(hoursStr) hours across \(totalPlays) completed plays."
+            String(localized: "SonoKeep \(periodLabel) Listening Insights (computed locally on device)."),
+            String(localized: "\(hoursStr) hours across \(countText(totalPlays, "completed play")).")
         ]
         if let topArtist = topArtists.first {
-            parts.append("Top artist: \(topArtist.artist) with \(topArtist.playCount) plays.")
+            parts.append(String(localized: "Top artist: \(topArtist.artist) with \(topArtist.playCount) plays."))
         }
         if let topAlbum = topAlbums.first {
-            parts.append("Top album: \(topAlbum.album) by \(topAlbum.albumArtist).")
+            parts.append(String(localized: "Top album: \(topAlbum.album) by \(topAlbum.albumArtist)."))
         }
         if purity.totalMatchedPlays > 0 {
-            parts.append(String(format: "%.0f%% lossless, %.0f%% hi-res.", purity.losslessPercent, purity.trueHiResPercent))
+            parts.append(String(localized: "\(String(format: "%.0f", purity.losslessPercent))% lossless, \(String(format: "%.0f", purity.trueHiResPercent))% hi-res."))
         }
         if let dr = averageDR14 {
-            parts.append(String(format: "Average dynamic range DR %.1f.", dr))
+            parts.append(String(localized: "Average dynamic range DR \(String(format: "%.1f", dr))."))
         }
         return parts.joined(separator: " ")
     }

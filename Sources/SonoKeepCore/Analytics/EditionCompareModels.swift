@@ -379,7 +379,7 @@ public struct EditionDiff: Codable, Sendable, Equatable {
 
         // Two silent files measure the same, which says nothing about their master.
         if a.integratedLUFS <= MasterFingerprint.silenceFloorLUFS, b.integratedLUFS <= MasterFingerprint.silenceFloorLUFS {
-            return [EditionVerdict(kind: .alignmentUncertain, text: "Both files are silent, so there is nothing to compare")]
+            return [EditionVerdict(kind: .alignmentUncertain, text: String(localized: "Both files are silent, so there is nothing to compare"))]
         }
 
         let sameMaster = abs(diff.deltaIntegratedLU) < sameMasterLoudnessToleranceLU
@@ -389,7 +389,7 @@ public struct EditionDiff: Codable, Sendable, Equatable {
             && diff.maxAbsAudibleDeltaDB <= audibilityToleranceDB
 
         if sameMaster {
-            lines.append(EditionVerdict(kind: .sameMasterDifferentEncoding, text: "No audible difference measured, probably the same master"))
+            lines.append(EditionVerdict(kind: .sameMasterDifferentEncoding, text: String(localized: "No audible difference measured, probably the same master")))
         } else {
             var parts: [String] = []
             if abs(diff.deltaIntegratedLU) >= remasterLoudnessThresholdLU {
@@ -400,18 +400,18 @@ public struct EditionDiff: Codable, Sendable, Equatable {
                 parts.append("DR \(Int(a.dynamicRangeDR.rounded())) → \(Int(b.dynamicRangeDR.rounded()))")
             }
             if let region = dominantRegion(bands: bands) {
-                parts.append("\(EditionVerdictFormat.signed(region.meanDB)) dB at \(EditionVerdictFormat.frequencyRange(lowerIndex: region.lower, upperIndex: region.upper))")
+                parts.append(String(localized: "\(EditionVerdictFormat.signed(region.meanDB)) dB at \(EditionVerdictFormat.frequencyRange(lowerIndex: region.lower, upperIndex: region.upper))"))
             }
             if !parts.isEmpty {
-                lines.append(EditionVerdict(kind: .remaster, text: "Measured difference: " + parts.joined(separator: ", ")))
+                lines.append(EditionVerdict(kind: .remaster, text: String(localized: "Measured difference: ") + parts.joined(separator: ", ")))
             }
         }
 
         if b.clippedRunCount >= clippedRunReportThreshold {
-            lines.append(EditionVerdict(kind: .clipped, text: "Clipped: \(EditionVerdictFormat.grouped(b.clippedRunCount)) runs"))
+            lines.append(EditionVerdict(kind: .clipped, text: String(localized: "Clipped: \(EditionVerdictFormat.grouped(b.clippedRunCount)) runs")))
         }
         if a.clippedRunCount >= clippedRunReportThreshold {
-            lines.append(EditionVerdict(kind: .clipped, text: "Edition A clipped: \(EditionVerdictFormat.grouped(a.clippedRunCount)) runs"))
+            lines.append(EditionVerdict(kind: .clipped, text: String(localized: "Edition A clipped: \(EditionVerdictFormat.grouped(a.clippedRunCount)) runs")))
         }
 
         var shiftParts: [String] = []
@@ -419,18 +419,18 @@ public struct EditionDiff: Codable, Sendable, Equatable {
         if !subBass.isEmpty {
             let mean = subBass.reduce(0, +) / Double(subBass.count)
             if abs(mean) >= subBassShiftThresholdDB {
-                shiftParts.append("\(EditionVerdictFormat.signed(mean)) dB below 40 Hz")
+                shiftParts.append(String(localized: "\(EditionVerdictFormat.signed(mean)) dB below 40 Hz"))
             }
         }
         if let alignment = diff.alignment, alignment.isReliable, abs(alignment.speedDriftPPM) >= speedDriftThresholdPPM {
-            shiftParts.append("\(EditionVerdictFormat.signed(alignment.speedDriftPercent))% speed")
+            shiftParts.append(String(localized: "\(EditionVerdictFormat.signed(alignment.speedDriftPercent))% speed"))
         }
         if !shiftParts.isEmpty {
-            lines.append(EditionVerdict(kind: .speedOrSubBassShift, text: "Speed or deep bass difference: " + shiftParts.joined(separator: ", ")))
+            lines.append(EditionVerdict(kind: .speedOrSubBassShift, text: String(localized: "Speed or deep bass difference: ") + shiftParts.joined(separator: ", ")))
         }
 
         if let alignment = diff.alignment, !alignment.isReliable {
-            lines.append(EditionVerdict(kind: .alignmentUncertain, text: "The two could not be lined up, they may be different recordings"))
+            lines.append(EditionVerdict(kind: .alignmentUncertain, text: String(localized: "The two could not be lined up, they may be different recordings")))
         }
         return lines
     }

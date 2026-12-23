@@ -33,7 +33,7 @@ public final class EditionCompareWindowController: NSObject, NSWindowDelegate {
             backing: .buffered,
             defer: false
         )
-        win.title = "Master Diff — Edition Compare"
+        win.title = String(localized: "Master Diff — Edition Compare")
         win.minSize = NSSize(width: 720, height: 560)
         win.identifier = NSUserInterfaceItemIdentifier("audio.sonokeep.editionCompare")
         win.isReleasedWhenClosed = false
@@ -116,7 +116,7 @@ public struct EditionCompareView: View {
                     }
                 }
             } else {
-                errorOrEmptyView("Select two editions of a recording to run a BS.1770-4 master diff.")
+                errorOrEmptyView(String(localized: "Select two editions of a recording to run a BS.1770-4 master diff."))
             }
 
             Rectangle().fill(surface.hairline).frame(height: px)
@@ -159,7 +159,7 @@ public struct EditionCompareView: View {
             return .handled
         }
         .sheet(isPresented: $showUnlockSheet) {
-            StudioPassSheet(previewItems: [treatment.displayName, meterFace.displayName].filter { $0 != "Standard" })
+            StudioPassSheet(previewItems: (treatment == .standard ? [] : [treatment.displayName]) + (meterFace == .standard ? [] : [meterFace.displayName]))
         }
         .onDisappear {
             if !isSnapshotMode {
@@ -191,14 +191,14 @@ public struct EditionCompareView: View {
 
                 // Cosmetics-only Studio Pass preview controls (reuse existing .linerTreatment & .meterFace)
                 if isSnapshotMode {
-                    snapshotHairlineChip("Paper: \(treatment.displayName)", px: px)
-                    snapshotHairlineChip("Face: \(meterFace.displayName)", px: px)
-                    snapshotHairlineChip("Swap A/B", systemImage: "arrow.left.arrow.right", px: px)
-                    snapshotHairlineChip("Edition B ▾", px: px)
+                    snapshotHairlineChip(String(localized: "Paper: \(treatment.displayName)"), px: px)
+                    snapshotHairlineChip(String(localized: "Face: \(meterFace.displayName)"), px: px)
+                    snapshotHairlineChip(String(localized: "Swap A/B"), systemImage: "arrow.left.arrow.right", px: px)
+                    snapshotHairlineChip(String(localized: "Edition B ▾"), px: px)
                 } else {
                     Picker("Paper", selection: appState.listeningRoomBinding(\.linerTreatment)) {
                         ForEach(StudioLinerTreatment.allCases) { item in
-                            Text(item.isStudioPass && !appState.isStudioPassUnlocked ? "\(item.displayName) · Studio Pass" : item.displayName)
+                            Text(item.isStudioPass && !appState.isStudioPassUnlocked ? String(localized: "\(item.displayName) · Studio Pass") : item.displayName)
                                 .tag(item)
                         }
                     }
@@ -209,7 +209,7 @@ public struct EditionCompareView: View {
 
                     Picker("Ruler Face", selection: appState.listeningRoomBinding(\.meterFace)) {
                         ForEach(StudioMeterFace.allCases) { face in
-                            Text(face.isStudioPass && !appState.isStudioPassUnlocked ? "\(face.displayName) · Studio Pass" : face.displayName)
+                            Text(face.isStudioPass && !appState.isStudioPassUnlocked ? String(localized: "\(face.displayName) · Studio Pass") : face.displayName)
                                 .tag(face)
                         }
                     }
@@ -297,7 +297,7 @@ public struct EditionCompareView: View {
     }
 
     private var headerTitle: String {
-        guard let a = state.trackA else { return "Edition Compare" }
+        guard let a = state.trackA else { return String(localized: "Edition Compare") }
         let baseTitle = EditionTitleNormalizer.strippedTitle(a.displayTitle)
         if !a.album.isEmpty {
             let baseAlbum = EditionTitleNormalizer.strippedTitle(a.album)
@@ -307,7 +307,7 @@ public struct EditionCompareView: View {
     }
 
     public static func catalogueLine(track: Track?, physicalLabel: String?) -> String {
-        guard let track else { return "Not selected" }
+        guard let track else { return String(localized: "Not selected") }
         var parts: [String] = []
         if let physicalLabel, !physicalLabel.isEmpty {
             parts.append(physicalLabel)

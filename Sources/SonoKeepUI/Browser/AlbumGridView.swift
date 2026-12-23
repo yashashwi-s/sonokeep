@@ -320,7 +320,7 @@ public struct AlbumGridView: View {
     public static func trackRowAccessibilityLabel(track: Track, isPlaying: Bool) -> String {
         var parts: [String] = []
         if let num = track.trackNumber, num > 0 {
-            parts.append("Track \(num)")
+            parts.append(String(localized: "Track \(num)"))
         }
         parts.append(track.displayTitle)
         let artist = track.artistDisplay.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -329,7 +329,7 @@ public struct AlbumGridView: View {
         }
         parts.append(SonoKeepFormatters.duration(track.effectiveDurationSeconds))
         if isPlaying {
-            parts.append("now playing")
+            parts.append(String(localized: "now playing"))
         }
         return parts.joined(separator: ", ")
     }
@@ -902,7 +902,7 @@ public struct AlbumGridView: View {
             let req = CoverTargetResolver.request(for: album.asAlbumSummary, tracks: tracks)
             if pickLocalFirst {
                 guard let imgURL = NativeFilePanels.chooseFile(
-                    title: "Choose Cover Art Image",
+                    title: String(localized: "Choose Cover Art Image"),
                     allowedContentTypes: [.jpeg, .png, .webP]
                 ) else { return }
                 let model = CoverMatchPreviewModel(
@@ -916,7 +916,7 @@ public struct AlbumGridView: View {
                         viewModel.refresh(appState: appState, query: currentQueryState, debounce: false)
                     }
                 } else if let err = model.errorMessage {
-                    appState.showToast("Invalid Image", detail: err, isError: true)
+                    appState.showToast(String(localized: "Invalid Image"), detail: err, isError: true)
                 }
             } else {
                 let model = CoverMatchPreviewModel(
@@ -1045,10 +1045,10 @@ public struct AlbumGridView: View {
         } label: {
             Text(
                 selectedAlbumTypes.isEmpty
-                    ? "Type"
+                    ? String(localized: "Type")
                     : (selectedAlbumTypes.count == 1
                         ? selectedAlbumTypes.first!.displayName
-                        : "Type (\(selectedAlbumTypes.count))")
+                        : String(localized: "Type (\(selectedAlbumTypes.count))"))
             )
         }
         .menuStyle(.button)
@@ -1234,7 +1234,7 @@ public struct AlbumGridView: View {
         Menu {
             Picker("Sort Albums", selection: sortOptionBinding) {
                 ForEach(AlbumGridSortOption.allCases) { opt in
-                    Text(opt.rawValue).tag(opt)
+                    Text(LocalizedStringKey(opt.rawValue)).tag(opt)
                 }
             }
             .pickerStyle(.inline)
@@ -1399,7 +1399,7 @@ public struct AlbumGridView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if qualityFilter != .all {
             SonoKeepUnavailableView(
-                "No \(qualityFilter.rawValue) Albums",
+                String(localized: "No \(qualityFilter.rawValue) Albums"),
                 systemImage: "square.stack",
                 description: Text("No albums match the current quality filter.")
             ) {
@@ -1412,7 +1412,7 @@ public struct AlbumGridView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if !selectedAlbumTypes.isEmpty {
             SonoKeepUnavailableView(
-                "No Matching Release Types",
+                String(localized: "No Matching Release Types"),
                 systemImage: "square.stack",
                 description: Text("No albums match the selected release type filter.")
             ) {
@@ -1425,7 +1425,7 @@ public struct AlbumGridView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             SonoKeepUnavailableView(
-                "No Albums",
+                String(localized: "No Albums"),
                 systemImage: "square.stack",
                 description: appState.libraryStats.totalTracks > 0
                     ? Text("Songs without an album tag are in All Tracks. Add an album name in the Inspector to see them here.")
@@ -1447,12 +1447,12 @@ private struct AlbumGridCard: View {
         return template.detailTokens.compactMap { key -> String? in
             switch StudioCaptionToken(rawValue: key) {
             case .year: return album.year.map(String.init)
-            case .hiRes: return album.isHiRes ? "Hi-Res" : nil
-            case .trackCount: return "\(album.trackCount) tracks"
-            case .discCount: return "\(album.discCount) discs"
+            case .hiRes: return album.isHiRes ? String(localized: "Hi-Res") : nil
+            case .trackCount: return String(localized: "\(album.trackCount) tracks")
+            case .discCount: return String(localized: "\(album.discCount) discs")
             case .format: return track?.format.displayName ?? album.subtleFormatLabel
-            case .bitrate: return track.flatMap { $0.bitrateKbps > 0 ? "\($0.bitrateKbps) kbps" : nil }
-            case .dr: return track?.dynamicRangeDR.map { "DR\($0)" }
+            case .bitrate: return track.flatMap { $0.bitrateKbps > 0 ? String(localized: "\($0.bitrateKbps) kbps") : nil }
+            case .dr: return track?.dynamicRangeDR.map { String(localized: "DR\($0)") }
             default: return nil
             }
         }.joined(separator: template.separator.glyph)
@@ -1860,7 +1860,7 @@ private struct AlbumInlineDetailPanel: View {
                             Text(verbatim: String(year)).monospacedDigit()
                             Text("·")
                         }
-                        Text(album.trackCount == 1 ? "1 track" : "\(album.trackCount) tracks").monospacedDigit()
+                        Text(countText(album.trackCount, "track")).monospacedDigit()
                         Text("·")
                         Text(SonoKeepFormatters.longDuration(album.totalDurationSeconds)).monospacedDigit()
                         if effectiveDiscCount > 1 {
@@ -2123,7 +2123,7 @@ private struct AlbumInlineDetailPanel: View {
             Menu("Rating") {
                 Button("No Rating") { Task { await appState.setTrackRating(trackID: track.id, rating: 0) } }
                 ForEach(1...5, id: \.self) { stars in
-                    Button("\(stars) Star\(stars == 1 ? "" : "s")") {
+                    Button(countText(stars, "Star")) {
                         Task { await appState.setTrackRating(trackID: track.id, rating: stars * 20) }
                     }
                 }

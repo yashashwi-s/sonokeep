@@ -777,7 +777,7 @@ public struct MobileAdaptiveShellView<
                 applyingLegacyMiniPlayerInset(enabled: dockLegacyMiniPlayer) {
                     NavigationStack {
                         Group {
-                            if isLoadingInitialLibrary { ProgressView("Loading library") }
+                            if isLoadingInitialLibrary { LoadingLibraryPage() }
                             else if isLibraryEmpty { emptyStateContent() }
                             else { libraryCategoryContent(category) }
                         }
@@ -794,7 +794,7 @@ public struct MobileAdaptiveShellView<
             NavigationStack {
                 Group {
                     if isLoadingInitialLibrary {
-                        ProgressView("Loading library")
+                        LoadingLibraryPage()
                     } else if isLibraryEmpty {
                         emptyStateContent()
                     } else {
@@ -815,7 +815,7 @@ public struct MobileAdaptiveShellView<
             NavigationStack(path: $compactLibraryPath) {
                 Group {
                     if isLoadingInitialLibrary {
-                        ProgressView("Loading library")
+                        LoadingLibraryPage()
                             .navigationTitle("SonoKeep")
                     } else if isLibraryEmpty {
                         emptyStateContent()
@@ -866,7 +866,7 @@ public struct MobileAdaptiveShellView<
             NavigationStack {
                 Group {
                     if isLoadingInitialLibrary {
-                        ProgressView("Loading library")
+                        LoadingLibraryPage()
                             .navigationTitle("SonoKeep")
                             .toolbar { compactUtilityToolbar }
                     } else if isLibraryEmpty {
@@ -1133,6 +1133,16 @@ public struct MobileAdaptiveShellView<
                 }
             }
         )
+    }
+}
+
+private struct LoadingLibraryPage: View {
+    @Environment(\.mobileThemePalette) private var palette
+
+    var body: some View {
+        ProgressView("Loading library")
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(palette.canvasBackground)
     }
 }
 

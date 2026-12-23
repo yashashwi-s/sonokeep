@@ -239,14 +239,14 @@ public final class AudioUnitChainHost: @unchecked Sendable {
     ) -> (isCompatible: Bool, reason: String?) {
         #if os(macOS)
         if componentType != kAudioUnitType_Effect && componentType != kAudioUnitType_MusicEffect {
-            return (false, "Only stereo effect Audio Units (aufx/aumf) can be inserted in the playback chain.")
+            return (false, String(localized: "Only stereo effect Audio Units (aufx/aumf) can be inserted in the playback chain."))
         }
         #endif
         if !supportsStereoIO {
-            return (false, "Audio Unit does not support stereo 2-in / 2-out processing.")
+            return (false, String(localized: "Audio Unit does not support stereo 2-in / 2-out processing."))
         }
         if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return (false, "Audio Unit component did not report a valid display name.")
+            return (false, String(localized: "Audio Unit component did not report a valid display name."))
         }
         return (true, nil)
     }
@@ -397,7 +397,7 @@ public final class AudioUnitChainHost: @unchecked Sendable {
             } else {
                 if !desiredSlot.descriptor.isCompatible {
                     desiredSlot.isBypassed = true
-                    desiredSlot.status = .failed(reason: desiredSlot.descriptor.incompatibilityReason ?? "Incompatible Audio Unit.")
+                    desiredSlot.status = .failed(reason: desiredSlot.descriptor.incompatibilityReason ?? String(localized: "Incompatible Audio Unit."))
                     nextInstances.append(HostedInstance(slot: desiredSlot))
                 } else if desiredSlot.status.isFailed && desiredSlot.isBypassed {
                     // Keep previously failed & bypassed slots quarantined until explicit Retry
@@ -641,7 +641,7 @@ public final class AudioUnitChainHost: @unchecked Sendable {
                     left[i] = inst.dryScratchL[i]
                     right[i] = inst.dryScratchR[i]
                 }
-                markInstanceFailedLocked(inst, reason: "Audio Unit returned error code \(renderStatus) during playback.")
+                markInstanceFailedLocked(inst, reason: String(localized: "Audio Unit returned error code \(String(renderStatus)) during playback."))
                 didMutateStatus = true
                 continue
             }
@@ -659,7 +659,7 @@ public final class AudioUnitChainHost: @unchecked Sendable {
                     left[i] = inst.dryScratchL[i]
                     right[i] = inst.dryScratchR[i]
                 }
-                markInstanceFailedLocked(inst, reason: "Audio Unit produced non-finite output and was bypassed for safety.")
+                markInstanceFailedLocked(inst, reason: String(localized: "Audio Unit produced non-finite output and was bypassed for safety."))
                 didMutateStatus = true
                 continue
             }
@@ -679,8 +679,8 @@ public final class AudioUnitChainHost: @unchecked Sendable {
             if elapsed > blockDuration * 0.85 {
                 inst.consecutiveOverloads += 1
                 if inst.consecutiveOverloads >= 6 {
-                    newOverloadWarning = "\(inst.slot.descriptor.name) exceeded the audio processing budget. Bypass effects or lower chain load to prevent dropouts."
-                    markInstanceFailedLocked(inst, reason: "Processing overload detected; bypassed automatically to protect playback.")
+                    newOverloadWarning = String(localized: "\(inst.slot.descriptor.name) exceeded the audio processing budget. Bypass effects or lower chain load to prevent dropouts.")
+                    markInstanceFailedLocked(inst, reason: String(localized: "Processing overload detected; bypassed automatically to protect playback."))
                     didMutateStatus = true
                 }
             } else {
@@ -746,11 +746,11 @@ public final class AudioUnitChainHost: @unchecked Sendable {
             #if MAC_APP_STORE
             let sandboxNote = slot.descriptor.isV3
                 ? ""
-                : " Audio Unit v2 plug-ins that do not support App Sandbox cannot load in the Mac App Store edition; use an AUv3 version if available."
+                : " " + String(localized: "Audio Unit v2 plug-ins that do not support App Sandbox cannot load in the Mac App Store edition; use an AUv3 version if available.")
             #else
             let sandboxNote = ""
             #endif
-            inst.slot.status = .failed(reason: "Could not load \(slot.descriptor.name): \(error.localizedDescription)\(sandboxNote)")
+            inst.slot.status = .failed(reason: String(localized: "Could not load \(slot.descriptor.name): \(error.localizedDescription)\(sandboxNote)"))
             inst.slot.failureCount += 1
         }
         #endif
@@ -762,7 +762,7 @@ public final class AudioUnitChainHost: @unchecked Sendable {
         guard let au = inst.auAudioUnit else { return }
         guard au.inputBusses.count > 0 && au.outputBusses.count > 0 else {
             inst.slot.isBypassed = true
-            inst.slot.status = .failed(reason: "\(inst.slot.descriptor.name) does not expose stereo input and output busses.")
+            inst.slot.status = .failed(reason: String(localized: "\(inst.slot.descriptor.name) does not expose stereo input and output busses."))
             inst.slot.failureCount += 1
             return
         }
@@ -797,18 +797,18 @@ public final class AudioUnitChainHost: @unchecked Sendable {
                 } else {
                     inst.slot.supportsCompensatedWetDry = false
                     inst.slot.wetPercent = 100.0
-                    inst.slot.wetDryUnavailableReason = "Reported latency (\(latSamples) samples) exceeds dry compensation buffer; locked to 100% wet."
+                    inst.slot.wetDryUnavailableReason = String(localized: "Reported latency (\(latSamples) samples) exceeds dry compensation buffer; locked to 100% wet.")
                 }
             } else {
                 inst.slot.latencySeconds = 0.0
                 inst.slot.latencySamples = 0
                 inst.slot.supportsCompensatedWetDry = false
                 inst.slot.wetPercent = 100.0
-                inst.slot.wetDryUnavailableReason = "Plugin reported invalid latency; locked to 100% wet."
+                inst.slot.wetDryUnavailableReason = String(localized: "Plugin reported invalid latency; locked to 100% wet.")
             }
         } catch {
             inst.slot.isBypassed = true
-            inst.slot.status = .failed(reason: "Stereo format \(Int(sampleRate)) Hz is not supported by \(inst.slot.descriptor.name).")
+            inst.slot.status = .failed(reason: String(localized: "Stereo format \(String(Int(sampleRate))) Hz is not supported by \(inst.slot.descriptor.name)."))
             inst.slot.failureCount += 1
         }
         #endif

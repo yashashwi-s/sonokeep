@@ -140,13 +140,13 @@ public struct DiscogsImportSheet: View {
                 .foregroundStyle(surface.secondaryInk)
 
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
-                breakdownRow("Total editions imported", "\(result.editions.count)")
-                breakdownRow("Matched by barcode", "\(byBarcode)")
-                breakdownRow("Matched by catalogue #", "\(byCatalog)")
-                breakdownRow("Matched by artist & title", "\(byArtistTitle)")
-                breakdownRow("Stand-alone (unmatched)", "\(standalone)")
+                breakdownRow(String(localized: "Total editions imported"), "\(result.editions.count)")
+                breakdownRow(String(localized: "Matched by barcode"), "\(byBarcode)")
+                breakdownRow(String(localized: "Matched by catalogue #"), "\(byCatalog)")
+                breakdownRow(String(localized: "Matched by artist & title"), "\(byArtistTitle)")
+                breakdownRow(String(localized: "Stand-alone (unmatched)"), "\(standalone)")
                 if result.skippedRowCount > 0 {
-                    breakdownRow("Skipped empty rows", "\(result.skippedRowCount)")
+                    breakdownRow(String(localized: "Skipped empty rows"), "\(result.skippedRowCount)")
                 }
             }
         }
@@ -170,7 +170,7 @@ public struct DiscogsImportSheet: View {
 
     private func chooseCSVFile() {
         let panel = NSOpenPanel()
-        panel.title = "Choose Discogs Collection CSV"
+        panel.title = String(localized: "Choose Discogs Collection CSV")
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
@@ -214,14 +214,14 @@ public struct DiscogsImportSheet: View {
 
     private func exportCSV() {
         let panel = NSSavePanel()
-        panel.title = "Export Physical Shelf CSV"
+        panel.title = String(localized: "Export Physical Shelf CSV")
         panel.nameFieldStringValue = "SonoKeep-Physical-Shelf.csv"
         panel.allowedContentTypes = [.commaSeparatedText]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             let csv = appState.exportPhysicalShelfCSV()
             try Data(csv.utf8).write(to: url, options: .atomic)
-            appState.showToast("Physical Shelf Exported", detail: url.lastPathComponent)
+            appState.showToast(String(localized: "Physical Shelf Exported"), detail: url.lastPathComponent)
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -229,14 +229,14 @@ public struct DiscogsImportSheet: View {
 
     private func exportJSON() {
         let panel = NSSavePanel()
-        panel.title = "Export Physical Shelf JSON"
+        panel.title = String(localized: "Export Physical Shelf JSON")
         panel.nameFieldStringValue = "SonoKeep-Physical-Shelf.json"
         panel.allowedContentTypes = [.json]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             let data = try appState.exportPhysicalShelfJSON()
             try data.write(to: url, options: .atomic)
-            appState.showToast("Physical Shelf Exported", detail: url.lastPathComponent)
+            appState.showToast(String(localized: "Physical Shelf Exported"), detail: url.lastPathComponent)
         } catch {
             errorMessage = error.localizedDescription
         }

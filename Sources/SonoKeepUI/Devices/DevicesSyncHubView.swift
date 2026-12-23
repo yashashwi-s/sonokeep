@@ -18,19 +18,19 @@ public enum SyncDeviceKind: String, Codable, Sendable, Hashable, CaseIterable, I
 
     public var displayName: String {
         switch self {
-        case .portableFolder: return "Portable & Folder Sync"
-        case .iphoneCompanion: return "iPhone & iPad"
-        case .ipodClassic: return "Rockbox / Portable"
-        case .brimdropAndroid: return "Android (Coming Soon)"
+        case .portableFolder: return String(localized: "Portable & Folder Sync")
+        case .iphoneCompanion: return String(localized: "iPhone & iPad")
+        case .ipodClassic: return String(localized: "Rockbox / Portable")
+        case .brimdropAndroid: return String(localized: "Android (Coming Soon)")
         }
     }
 
     public var shortKindLabel: String {
         switch self {
-        case .portableFolder: return "Portable"
-        case .iphoneCompanion: return "Wi-Fi Sync"
+        case .portableFolder: return String(localized: "Portable")
+        case .iphoneCompanion: return String(localized: "Wi-Fi Sync")
         case .ipodClassic: return "Rockbox"
-        case .brimdropAndroid: return "Coming Soon"
+        case .brimdropAndroid: return String(localized: "Coming Soon")
         }
     }
 
@@ -201,11 +201,11 @@ public struct IPodCapacityBreakdown: Sendable, Hashable {
     }
 
     public var formattedSummary: String {
-        guard !isEmpty else { return "Capacity unavailable" }
+        guard !isEmpty else { return String(localized: "Capacity unavailable") }
         let musicText = SyncHubFormatters.bytes(musicBytes)
         let otherText = SyncHubFormatters.bytes(otherBytes)
         let freeText = SyncHubFormatters.bytes(freeBytes)
-        return "\(musicText) Music · \(otherText) Other · \(freeText) Free"
+        return String(localized: "\(musicText) Music · \(otherText) Other · \(freeText) Free")
     }
 }
 
@@ -219,9 +219,9 @@ public enum IPodTranscodePolicy: String, Codable, CaseIterable, Sendable, Hashab
     public var displayName: String {
         switch self {
         case .keepALAC:
-            return "Keep ALAC"
+            return String(localized: "Keep ALAC")
         case .aac256WhenFull:
-            return "AAC 256 when device is full"
+            return String(localized: "AAC 256 when device is full")
         }
     }
 
@@ -243,7 +243,7 @@ public enum IPodTranscodePolicy: String, Codable, CaseIterable, Sendable, Hashab
 
 /// Pure value model for the iPhone Companion page status line and artwork-safe export toggle.
 public struct CompanionSyncStatusSummary: Sendable, Hashable {
-    public static let artworkSafeExportOptionTitle = "Artwork-safe export (embedded JPEG, 600px baseline)"
+    public static let artworkSafeExportOptionTitle = String(localized: "Artwork-safe export (embedded JPEG, 600px baseline)")
     public static let previewBadgeLabel = "PREVIEW"
 
     public var manifestVersion: Int
@@ -272,8 +272,8 @@ public struct CompanionSyncStatusSummary: Sendable, Hashable {
         let trackWord = trackCount == 1 ? "track" : "tracks"
         let playlistText = SyncHubFormatters.groupedCount(playlistCount)
         let playlistWord = playlistCount == 1 ? "playlist" : "playlists"
-        let updatedText = lastUpdated.map { SyncHubFormatters.relativeTimestamp($0, relativeTo: now) } ?? "not yet exported"
-        return "Manifest v\(manifestVersion) · \(trackText) \(trackWord) · \(playlistText) \(playlistWord) · \(updatedText)"
+        let updatedText = lastUpdated.map { SyncHubFormatters.relativeTimestamp($0, relativeTo: now) } ?? String(localized: "not yet exported")
+        return String(localized: "Manifest v\(manifestVersion) · \(trackText) \(trackWord) · \(playlistText) \(playlistWord) · \(updatedText)")
     }
 
     /// Builds `CompanionSyncExportOptions` reflecting the artwork-safe export toggle and transcode policy.
@@ -305,10 +305,10 @@ public enum CompanionTranscodeChoice: String, CaseIterable, Identifiable, Sendab
 
     public var displayName: String {
         switch self {
-        case .original: return "Original files (no transcoding)"
-        case .hiResToALAC48: return "Hi-Res to ALAC 48 kHz"
-        case .hiResToAAC256: return "Hi-Res & lossless to AAC 256"
-        case .allToAAC256: return "All tracks to AAC 256"
+        case .original: return String(localized: "Original files (no transcoding)")
+        case .hiResToALAC48: return String(localized: "Hi-Res to ALAC 48 kHz")
+        case .hiResToAAC256: return String(localized: "Hi-Res & lossless to AAC 256")
+        case .allToAAC256: return String(localized: "All tracks to AAC 256")
         }
     }
 
@@ -334,10 +334,10 @@ public struct BrimdropTransferRecord: Identifiable, Codable, Sendable, Hashable 
 
         public var displayLabel: String {
             switch self {
-            case .staged: return "Staged"
-            case .handedOff: return "Handed off"
-            case .completed: return "Completed"
-            case .failed: return "Failed"
+            case .staged: return String(localized: "Staged")
+            case .handedOff: return String(localized: "Handed off")
+            case .completed: return String(localized: "Completed")
+            case .failed: return String(localized: "Failed")
             }
         }
 
@@ -447,19 +447,19 @@ public enum SyncHubFormatters {
     public static func relativeTimestamp(_ date: Date, relativeTo now: Date = Date()) -> String {
         let delta = max(0, now.timeIntervalSince(date))
         if delta < 60 {
-            return "just now"
+            return String(localized: "just now")
         }
         let minutes = Int(delta / 60.0)
         if minutes < 60 {
-            return "\(minutes) min ago"
+            return String(localized: "\(minutes) min ago")
         }
         let hours = Int(delta / 3600.0)
         if hours < 24 {
-            return hours == 1 ? "1 hr ago" : "\(hours) hr ago"
+            return hours == 1 ? String(localized: "1 hr ago") : String(localized: "\(hours) hr ago")
         }
         let days = Int(delta / 86_400.0)
         if days < 7 {
-            return days == 1 ? "1 day ago" : "\(days) days ago"
+            return days == 1 ? String(localized: "1 day ago") : String(localized: "\(days) days ago")
         }
         let df = DateFormatter()
         df.dateStyle = .medium
@@ -487,7 +487,7 @@ public enum BrimdropAlbumHandoffHelper {
         service: BrimdropHandoffService = BrimdropHandoffService(),
         fallbackPreference: BrimdropFallbackPreference = .webAppAndFinder
     ) -> BrimdropTransferRecord {
-        let resolvedTitle = albumTitle ?? tracks.first?.album ?? "Album"
+        let resolvedTitle = albumTitle ?? tracks.first?.album ?? String(localized: "Album")
         let resolvedArtist = albumArtist ?? tracks.first?.albumArtistDisplay ?? "Unknown Artist"
 
         do {
@@ -502,16 +502,16 @@ public enum BrimdropAlbumHandoffHelper {
             switch outcome.action {
             case .brimdropApp:
                 status = outcome.launched ? .handedOff : .staged
-                detail = outcome.launched ? "Sent to Brimdrop app" : "Staged for Brimdrop app"
+                detail = outcome.launched ? String(localized: "Sent to Brimdrop app") : String(localized: "Staged for Brimdrop app")
             case .macOSShareSheet:
                 status = .staged
-                detail = "Staged for macOS Share Sheet"
+                detail = String(localized: "Staged for macOS Share Sheet")
             case .finderReveal:
                 status = .handedOff
-                detail = "Revealed staged folder in Finder"
+                detail = String(localized: "Revealed staged folder in Finder")
             case .webAppFallback:
                 status = outcome.launched ? .handedOff : .staged
-                detail = "Opened Brimdrop web fallback and Finder folder"
+                detail = String(localized: "Opened Brimdrop web fallback and Finder folder")
             }
 
             return BrimdropTransferRecord(
@@ -535,7 +535,7 @@ public enum BrimdropAlbumHandoffHelper {
                 timestamp: Date(),
                 status: .failed,
                 stagingDirectoryURL: nil,
-                detail: UserFacingErrorFormatter.format(error, fallback: "Could not stage album for transfer.")
+                detail: UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not stage album for transfer."))
             )
         }
     }
@@ -667,8 +667,8 @@ public struct DevicesSyncHubView: View {
                                 case .brimdropAndroid:
                                     comingSoonDevicePage(
                                         device: device,
-                                        platformTitle: "Android Sync",
-                                        description: "Direct Android album handoff and companion sync is coming soon. In the meantime, sync any Android SD card or folder with Portable & Folder Sync."
+                                        platformTitle: String(localized: "Android Sync"),
+                                        description: String(localized: "Direct Android album handoff and companion sync is coming soon. In the meantime, sync any Android SD card or folder with Portable & Folder Sync.")
                                     )
                                 }
                             }
@@ -779,7 +779,7 @@ public struct DevicesSyncHubView: View {
             }
         } message: { device in
             let removeCount = currentPortablePlan?.removeCount ?? 0
-            Text("This sync will remove \(removeCount) previously synced \(removeCount == 1 ? "file" : "files") from \"\(device.name)\" that are no longer selected. Files not synced by SonoKeep will not be touched.")
+            Text("This sync will remove \(countText(removeCount, "previously synced file")) from \"\(device.name)\" that are no longer selected. Files not synced by SonoKeep will not be touched.")
         }
         .onDisappear {
             releaseActiveScopedPortableURL()
@@ -930,11 +930,11 @@ public struct DevicesSyncHubView: View {
     private func headerSubtitle(for device: PairedDeviceDescriptor) -> String {
         switch device.kind {
         case .portableFolder, .ipodClassic:
-            return "Portable & Folder Sync"
+            return String(localized: "Portable & Folder Sync")
         case .iphoneCompanion:
-            return "Wi-Fi Sync"
+            return String(localized: "Wi-Fi Sync")
         case .brimdropAndroid:
-            return "Android companion sync"
+            return String(localized: "Android companion sync")
         }
     }
 
@@ -946,7 +946,7 @@ public struct DevicesSyncHubView: View {
         let matchedVolume = detectedRemovableVolumes.first(where: { $0.url.path == targetURL?.path })
 
         // Section 1: Status (Mounted state, .rockbox detection, free space, last sync, target preset)
-        syncSectionCard(title: "Status") {
+        syncSectionCard(title: String(localized: "Status")) {
             VStack(alignment: .leading, spacing: SKTokens.space12) {
                 HStack(spacing: SKTokens.space12) {
                     VStack(alignment: .leading, spacing: 4) {
@@ -960,7 +960,7 @@ public struct DevicesSyncHubView: View {
                                     .foregroundStyle(palette.secondaryInk)
                             }
                             if let free = targetFreeBytes {
-                                Text("· \(ByteCountFormatter.string(fromByteCount: free, countStyle: .file)) free")
+                                Text("· \(fileSizeText(free)) free")
                                     .font(SKTokens.monoCaption(textSize))
                                     .foregroundStyle(palette.secondaryInk)
                                     .monospacedDigit()
@@ -1036,9 +1036,9 @@ public struct DevicesSyncHubView: View {
         }
 
         // Section 2: Contents (Playlists + Dry-Run Sync Plan + Single Primary Sync Now button)
-        syncSectionCard(title: "Contents") {
+        syncSectionCard(title: String(localized: "Contents")) {
             VStack(alignment: .leading, spacing: SKTokens.space12) {
-                Toggle("Sync entire library (\(appState.allTracks.count) \(appState.allTracks.count == 1 ? "track" : "tracks"))", isOn: $portableSyncEntireLibrary)
+                Toggle("Sync entire library (\(countText(appState.allTracks.count, "track")))", isOn: $portableSyncEntireLibrary)
                     .toggleStyle(.checkbox)
                     .font(SKTokens.bodyFont(textSize))
                     .foregroundStyle(palette.ink)
@@ -1064,7 +1064,7 @@ public struct DevicesSyncHubView: View {
                                             .font(SKTokens.bodyFont(textSize))
                                             .foregroundStyle(palette.ink)
                                         Spacer()
-                                        Text("\(pl.trackIDs.count) \(pl.trackIDs.count == 1 ? "track" : "tracks")")
+                                        Text(countText(pl.trackIDs.count, "track"))
                                             .font(SKTokens.monoCaption(textSize))
                                             .foregroundStyle(palette.secondaryInk)
                                             .monospacedDigit()
@@ -1088,7 +1088,9 @@ public struct DevicesSyncHubView: View {
                         }
                     } else if let plan = currentPortablePlan {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Plan: \(plan.copyCount) \(plan.copyCount == 1 ? "copy" : "copies") · \(plan.transcodeCount) transcode · \(plan.skipCount) unchanged\(plan.removeCount > 0 ? " · \(plan.removeCount) remove" : "")")
+                            Text(plan.removeCount > 0
+                                ? "Plan: \(plan.copyCount) to copy · \(plan.transcodeCount) to convert · \(plan.skipCount) unchanged · \(plan.removeCount) to remove"
+                                : "Plan: \(plan.copyCount) to copy · \(plan.transcodeCount) to convert · \(plan.skipCount) unchanged")
                                 .font(SKTokens.monoCaption(textSize))
                                 .foregroundStyle(plan.exceedsCapacity ? palette.criticalTextColor : palette.ink)
                                 .monospacedDigit()
@@ -1149,13 +1151,13 @@ public struct DevicesSyncHubView: View {
                             || (currentPortablePlan?.exceedsCapacity == true)
                             || (!portableSyncEntireLibrary && selectedPortablePlaylistIDs.isEmpty)
                     )
-                    .help(portableSyncDisabledReason(targetURL: targetURL) ?? "Start incremental sync to this drive or folder")
+                    .help(portableSyncDisabledReason(targetURL: targetURL) ?? String(localized: "Start incremental sync to this drive or folder"))
                 }
             }
         }
 
         // Section 3: Options (Per-device target preset, transcoding rule, FAT32 naming, cover art, safe pruning)
-        syncSectionCard(title: "Options") {
+        syncSectionCard(title: String(localized: "Options")) {
             VStack(alignment: .leading, spacing: SKTokens.space12) {
                 HStack {
                     Text("Device preset")
@@ -1205,7 +1207,7 @@ public struct DevicesSyncHubView: View {
         }
 
         // Section 4: Activity
-        syncSectionCard(title: "Activity") {
+        syncSectionCard(title: String(localized: "Activity")) {
             let entries = activityLog.filter { $0.deviceKind == .portableFolder || $0.deviceKind == .ipodClassic }
             if entries.isEmpty {
                 Text("No portable sync runs yet.")
@@ -1274,7 +1276,7 @@ public struct DevicesSyncHubView: View {
         platformTitle: String,
         description: String
     ) -> some View {
-        syncSectionCard(title: "Status") {
+        syncSectionCard(title: String(localized: "Status")) {
             VStack(alignment: .leading, spacing: SKTokens.space8) {
                 Text("\(platformTitle) · Coming Soon")
                     .font(SKTokens.bodyFont(textSize, weight: .medium))
@@ -1298,31 +1300,31 @@ public struct DevicesSyncHubView: View {
             refreshRemovableVolumes()
             appendActivity(
                 kind: .portableFolder,
-                title: "Ejected \(vol.name)",
-                detail: "Safe to disconnect.",
+                title: String(localized: "Ejected \(vol.name)"),
+                detail: String(localized: "Safe to disconnect."),
                 isError: false
             )
-            appState.showToast("Ejected Safely", detail: vol.name)
+            appState.showToast(String(localized: "Ejected Safely"), detail: vol.name)
         } catch {
-            let formatted = UserFacingErrorFormatter.format(error, fallback: "Could not eject drive. Make sure no files are in use.")
+            let formatted = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not eject drive. Make sure no files are in use."))
             appendActivity(
                 kind: .portableFolder,
-                title: "Eject failed",
+                title: String(localized: "Eject failed"),
                 detail: formatted,
                 isError: true
             )
-            appState.showToast("Eject Failed", detail: formatted, isError: true)
+            appState.showToast(String(localized: "Eject Failed"), detail: formatted, isError: true)
         }
     }
 
     private func portableSyncDisabledReason(targetURL: URL?) -> String? {
-        if isSyncingPortable { return "Sync is already in progress." }
-        if targetURL == nil { return "Choose a destination drive or folder first." }
-        if !targetExistsOnDisk { return "Destination drive or folder is currently disconnected." }
-        if appState.allTracks.isEmpty { return "Add tracks to your library before syncing." }
-        if currentPortablePlan?.exceedsCapacity == true { return "Not enough free space on destination drive for this selection." }
+        if isSyncingPortable { return String(localized: "Sync is already in progress.") }
+        if targetURL == nil { return String(localized: "Choose a destination drive or folder first.") }
+        if !targetExistsOnDisk { return String(localized: "Destination drive or folder is currently disconnected.") }
+        if appState.allTracks.isEmpty { return String(localized: "Add tracks to your library before syncing.") }
+        if currentPortablePlan?.exceedsCapacity == true { return String(localized: "Not enough free space on destination drive for this selection.") }
         if !portableSyncEntireLibrary && selectedPortablePlaylistIDs.isEmpty {
-            return "Select at least one playlist or enable Sync entire library."
+            return String(localized: "Select at least one playlist or enable Sync entire library.")
         }
         return nil
     }
@@ -1423,8 +1425,8 @@ public struct DevicesSyncHubView: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
-        panel.prompt = "Select Target"
-        panel.message = "Choose a portable player, SD card, USB drive, car drive, Rockbox iPod, or sync folder."
+        panel.prompt = String(localized: "Select Target")
+        panel.message = String(localized: "Choose a portable player, SD card, USB drive, car drive, Rockbox iPod, or sync folder.")
         if let initialDirectory {
             panel.directoryURL = initialDirectory
         }
@@ -1572,14 +1574,14 @@ public struct DevicesSyncHubView: View {
         // While a large library reloads, the track list is empty for a moment. A plan made then would treat every
         // file on the device as removed.
         guard !appState.allTracks.isEmpty else {
-            appState.showToast("Library Still Loading", detail: "Try the sync again in a moment.", isError: true)
+            appState.showToast(String(localized: "Library Still Loading"), detail: String(localized: "Try the sync again in a moment."), isError: true)
             return
         }
         let profile = currentPortableProfile(for: fallbackURL, id: device.portableProfile?.id ?? device.id)
         let (tracks, playlists) = selectedTracksAndPlaylistsForPortableSync()
         guard appState.beginDeviceSyncOperation() else { return }
         isSyncingPortable = true
-        portableProgressText = "Preparing sync…"
+        portableProgressText = String(localized: "Preparing sync…")
         let engine = portableSyncEngine
 
         portableSyncTask?.cancel()
@@ -1607,7 +1609,7 @@ public struct DevicesSyncHubView: View {
                     await MainActor.run {
                         self.isSyncingPortable = false
                         self.portableProgressText = nil
-                        self.appendActivity(kind: .portableFolder, title: "Sync skipped", detail: "Not enough free space on destination drive.", isError: true)
+                        self.appendActivity(kind: .portableFolder, title: String(localized: "Sync skipped"), detail: String(localized: "Not enough free space on destination drive."), isError: true)
                     }
                     return
                 }
@@ -1620,20 +1622,20 @@ public struct DevicesSyncHubView: View {
                     isSyncingPortable = false
                     portableProgressText = nil
                     portableSyncTask = nil
-                    let detail = "\(report.copiedCount) copied · \(report.transcodedCount) transcoded · \(report.skippedCount) unchanged · \(report.playlistsWritten) \(report.playlistsWritten == 1 ? "playlist" : "playlists")"
+                    let detail = String(localized: "\(report.copiedCount) copied · \(report.transcodedCount) transcoded · \(report.skippedCount) unchanged · \(countText(report.playlistsWritten, "playlist"))")
                     for warning in report.warnings.prefix(6).reversed() {
-                        appendActivity(kind: .portableFolder, title: "Details", detail: warning, isError: report.failedCount > 0)
+                        appendActivity(kind: .portableFolder, title: String(localized: "Details"), detail: warning, isError: report.failedCount > 0)
                     }
                     if report.wasCancelled {
-                        appendActivity(kind: .portableFolder, title: "Sync cancelled", detail: detail, isError: false)
-                        appState.showToast("Portable Sync Cancelled", detail: detail)
+                        appendActivity(kind: .portableFolder, title: String(localized: "Sync cancelled"), detail: detail, isError: false)
+                        appState.showToast(String(localized: "Portable Sync Cancelled"), detail: detail)
                     } else if report.failedCount > 0 {
-                        let problems = "\(report.failedCount) \(report.failedCount == 1 ? "problem" : "problems")"
-                        appendActivity(kind: .portableFolder, title: "Finished with \(problems)", detail: detail, isError: true)
-                        appState.showToast("Portable Sync Finished with \(problems)", detail: report.warnings.first ?? detail, isError: true)
+                        let problems = countText(report.failedCount, "problem")
+                        appendActivity(kind: .portableFolder, title: String(localized: "Finished with \(problems)"), detail: detail, isError: true)
+                        appState.showToast(String(localized: "Portable Sync Finished with \(problems)"), detail: report.warnings.first ?? detail, isError: true)
                     } else {
-                        appendActivity(kind: .portableFolder, title: "Synced \(url.lastPathComponent)", detail: detail, isError: false)
-                        appState.showToast("Portable Sync Complete", detail: detail)
+                        appendActivity(kind: .portableFolder, title: String(localized: "Synced \(url.lastPathComponent)"), detail: detail, isError: false)
+                        appState.showToast(String(localized: "Portable Sync Complete"), detail: detail)
                     }
                     schedulePortablePlanRecompute(immediate: true)
                 }
@@ -1642,9 +1644,9 @@ public struct DevicesSyncHubView: View {
                     isSyncingPortable = false
                     portableProgressText = nil
                     portableSyncTask = nil
-                    let formatted = UserFacingErrorFormatter.format(error, fallback: "Portable sync failed.")
-                    appendActivity(kind: .portableFolder, title: "Sync failed", detail: formatted, isError: true)
-                    appState.showToast("Portable Sync Failed", detail: formatted, isError: true)
+                    let formatted = UserFacingErrorFormatter.format(error, fallback: String(localized: "Portable sync failed."))
+                    appendActivity(kind: .portableFolder, title: String(localized: "Sync failed"), detail: formatted, isError: true)
+                    appState.showToast(String(localized: "Portable Sync Failed"), detail: formatted, isError: true)
                 }
             }
         }
@@ -1748,8 +1750,8 @@ public struct DevicesSyncHubView: View {
 
                 addDeviceOptionRow(
                     kind: .iphoneCompanion,
-                    title: "iPhone & iPad",
-                    subtitle: "Encrypted local Wi-Fi sync for iPhone and iPad with selective scope and optional AAC 256."
+                    title: String(localized: "iPhone & iPad"),
+                    subtitle: String(localized: "Encrypted local Wi-Fi sync for iPhone and iPad with selective scope and optional AAC 256.")
                 ) {
                     showAddDeviceSheet = false
                     openYourIPhoneTarget()
@@ -1832,7 +1834,7 @@ public struct DevicesSyncHubView: View {
             return
         }
         let descriptor = PairedDeviceDescriptor(
-            name: "iPhone & iPad",
+            name: String(localized: "iPhone & iPad"),
             kind: .iphoneCompanion,
             mountURL: nil,
             isConnected: true
@@ -1862,8 +1864,8 @@ public struct DevicesSyncHubView: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
-        panel.prompt = "Export Package"
-        panel.message = "Choose a destination folder or USB drive for the Companion sync package."
+        panel.prompt = String(localized: "Export Package")
+        panel.message = String(localized: "Choose a destination folder or USB drive for the Companion sync package.")
         guard panel.runModal() == .OK, let destinationURL = panel.url else { return }
 
         isExportingCompanion = true
@@ -1891,26 +1893,26 @@ public struct DevicesSyncHubView: View {
                     companionStatus.playlistCount = report.manifest.playlists.count + report.manifest.smartPlaylists.count
                     companionStatus.lastUpdated = report.manifest.generatedAt
 
-                    let detail = "\(report.tracksTransferredCount) exported · \(report.tracksSkippedUnchangedCount) unchanged · \(verification.verifiedArtworkPayloadCount) artworks verified"
+                    let detail = String(localized: "\(report.tracksTransferredCount) exported · \(report.tracksSkippedUnchangedCount) unchanged · \(verification.verifiedArtworkPayloadCount) artworks verified")
                     appendActivity(
                         kind: .iphoneCompanion,
-                        title: verification.isValid ? "Sync package exported and verified" : "Sync package exported with warnings",
+                        title: verification.isValid ? String(localized: "Sync package exported and verified") : String(localized: "Sync package exported with warnings"),
                         detail: detail,
                         isError: !verification.isValid
                     )
-                    appState.showToast("Companion Sync Exported", detail: detail)
+                    appState.showToast(String(localized: "Companion Sync Exported"), detail: detail)
                 }
             } catch {
                 await MainActor.run {
                     isExportingCompanion = false
-                    let formatted = UserFacingErrorFormatter.format(error, fallback: "Could not export companion sync package.")
+                    let formatted = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not export companion sync package."))
                     appendActivity(
                         kind: .iphoneCompanion,
-                        title: "Export failed",
+                        title: String(localized: "Export failed"),
                         detail: formatted,
                         isError: true
                     )
-                    appState.showToast("Companion Export Failed", detail: formatted, isError: true)
+                    appState.showToast(String(localized: "Companion Export Failed"), detail: formatted, isError: true)
                 }
             }
         }
@@ -1935,8 +1937,8 @@ public struct DevicesSyncHubView: View {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
-        panel.prompt = "Select iPod Volume"
-        panel.message = "Select the root folder of a mounted iPod Classic containing iPod_Control."
+        panel.prompt = String(localized: "Select iPod Volume")
+        panel.message = String(localized: "Select the root folder of a mounted iPod Classic containing iPod_Control.")
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
         let bookmark = try? ipodEngine.createSecurityScopedBookmark(for: url)
@@ -1955,8 +1957,8 @@ public struct DevicesSyncHubView: View {
         } else {
             appendActivity(
                 kind: .ipodClassic,
-                title: "Not an iPod Classic volume",
-                detail: "Expected iPod_Control/iTunes/iTunesDB inside \(url.lastPathComponent).",
+                title: String(localized: "Not an iPod Classic volume"),
+                detail: String(localized: "Expected iPod_Control/iTunes/iTunesDB inside \(url.lastPathComponent)."),
                 isError: true
             )
         }
@@ -2023,9 +2025,9 @@ public struct DevicesSyncHubView: View {
     }
 
     private func ipodPlanSummaryText(_ plan: IPodSyncPlan) -> String {
-        let base = "Plan: +\(plan.tracksToAdd.count) add · ~\(plan.tracksToUpdateMetadata.count) update · -\(plan.tracksToRemove.count) remove"
+        let base = String(localized: "Plan: +\(plan.tracksToAdd.count) add · ~\(plan.tracksToUpdateMetadata.count) update · -\(plan.tracksToRemove.count) remove")
         if !plan.hasSufficientSpace {
-            return "\(base) · insufficient free space"
+            return String(localized: "\(base) · insufficient free space")
         }
         return base
     }
@@ -2065,27 +2067,27 @@ public struct DevicesSyncHubView: View {
                 )
                 await MainActor.run {
                     isSyncingIPod = false
-                    let detail = "\(report.tracksAddedCount) added · \(report.tracksUpdatedCount) updated · \(report.tracksRemovedCount) removed · \(report.totalTracksInDatabase) total on iPod"
+                    let detail = String(localized: "\(report.tracksAddedCount) added · \(report.tracksUpdatedCount) updated · \(report.tracksRemovedCount) removed · \(report.totalTracksInDatabase) total on iPod")
                     appendActivity(
                         kind: .ipodClassic,
-                        title: "Synced \(deviceName)",
+                        title: String(localized: "Synced \(deviceName)"),
                         detail: detail,
                         isError: false
                     )
                     refreshMountedIPods(autoRegister: false)
-                    appState.showToast("iPod Sync Complete", detail: detail)
+                    appState.showToast(String(localized: "iPod Sync Complete"), detail: detail)
                 }
             } catch {
                 await MainActor.run {
                     isSyncingIPod = false
-                    let formatted = UserFacingErrorFormatter.format(error, fallback: "Could not sync iPod.")
+                    let formatted = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not sync iPod."))
                     appendActivity(
                         kind: .ipodClassic,
-                        title: "Sync failed",
+                        title: String(localized: "Sync failed"),
                         detail: formatted,
                         isError: true
                     )
-                    appState.showToast("iPod Sync Failed", detail: formatted, isError: true)
+                    appState.showToast(String(localized: "iPod Sync Failed"), detail: formatted, isError: true)
                 }
             }
         }
@@ -2098,20 +2100,20 @@ public struct DevicesSyncHubView: View {
             currentIPodPlan = nil
             appendActivity(
                 kind: .ipodClassic,
-                title: "Ejected \(volume.name)",
-                detail: "Safe to disconnect from USB.",
+                title: String(localized: "Ejected \(volume.name)"),
+                detail: String(localized: "Safe to disconnect from USB."),
                 isError: false
             )
-            appState.showToast("Ejected Safely", detail: volume.name)
+            appState.showToast(String(localized: "Ejected Safely"), detail: volume.name)
         } catch {
-            let formatted = UserFacingErrorFormatter.format(error, fallback: "Could not eject iPod.")
+            let formatted = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not eject iPod."))
             appendActivity(
                 kind: .ipodClassic,
-                title: "Eject failed",
+                title: String(localized: "Eject failed"),
                 detail: formatted,
                 isError: true
             )
-            appState.showToast("Eject Failed", detail: formatted, isError: true)
+            appState.showToast(String(localized: "Eject Failed"), detail: formatted, isError: true)
         }
     }
 
@@ -2128,9 +2130,9 @@ public struct DevicesSyncHubView: View {
         )
         brimdropTransfers.insert(record, at: 0)
         if record.status == .failed {
-            appState.showToast("Brimdrop Transfer Failed", detail: record.detail, isError: true)
+            appState.showToast(String(localized: "Brimdrop Transfer Failed"), detail: record.detail, isError: true)
         } else {
-            appState.showToast("Brimdrop Transfer Ready", detail: "\(record.albumTitle) → \(device.name)")
+            appState.showToast(String(localized: "Brimdrop Transfer Ready"), detail: "\(record.albumTitle) → \(device.name)")
         }
     }
 
@@ -2199,9 +2201,9 @@ public struct IPodCapacityBarView: View {
             .frame(height: 12)
 
             HStack(spacing: SKTokens.space16) {
-                legendDot(color: palette.chartStep(0), label: "Music", bytes: breakdown.musicBytes)
-                legendDot(color: palette.chartStep(2), label: "Other", bytes: breakdown.otherBytes)
-                legendDot(color: palette.chartStep(4), label: "Free", bytes: breakdown.freeBytes)
+                legendDot(color: palette.chartStep(0), label: String(localized: "Music"), bytes: breakdown.musicBytes)
+                legendDot(color: palette.chartStep(2), label: String(localized: "Other"), bytes: breakdown.otherBytes)
+                legendDot(color: palette.chartStep(4), label: String(localized: "Free"), bytes: breakdown.freeBytes)
                 Spacer()
                 if !breakdown.isEmpty {
                     Text(SyncHubFormatters.bytes(breakdown.totalBytes))
@@ -2323,7 +2325,7 @@ private struct YourIPhoneSyncPageView: View {
     // MARK: - Section 1: Pairing & Status
 
     private var pairingAndStatusSection: some View {
-        sectionCard(title: "Pairing") {
+        sectionCard(title: String(localized: "Pairing")) {
             VStack(alignment: .leading, spacing: SKTokens.space12) {
                 HStack(alignment: .center, spacing: SKTokens.space12) {
                     VStack(alignment: .leading, spacing: 4) {
@@ -2423,7 +2425,7 @@ private struct YourIPhoneSyncPageView: View {
     // MARK: - Section 2: Paired Devices
 
     private var pairedDevicesSection: some View {
-        sectionCard(title: "Paired Devices") {
+        sectionCard(title: String(localized: "Paired Devices")) {
             if controller.pairedPeers.isEmpty {
                 Text("No paired iPhone or iPad yet. Select Pair iPhone or iPad above to display a single-use 6-digit code.")
                     .font(SKTokens.captionFont(textSize))
@@ -2446,8 +2448,8 @@ private struct YourIPhoneSyncPageView: View {
         let isSelected = controller.selectedPeer?.peerID == peer.peerID
         let isSyncingThisPeer = controller.telemetry.isSyncing && controller.telemetry.activePeerID == peer.peerID
         let isInRange = controller.telemetry.connectedPeerIDs.contains(peer.peerID)
-        let statusText: String = isSyncingThisPeer ? "Syncing" : (isInRange ? "In range" : "Ready on Wi-Fi")
-        let lastSyncText: String = peer.lastSyncAt.map { "Last sync \(SyncHubFormatters.relativeTimestamp($0))" } ?? "Not synced yet"
+        let statusText: String = isSyncingThisPeer ? String(localized: "Syncing") : (isInRange ? String(localized: "In range") : String(localized: "Ready on Wi-Fi"))
+        let lastSyncText: String = peer.lastSyncAt.map { String(localized: "Last sync \(SyncHubFormatters.relativeTimestamp($0))") } ?? String(localized: "Not synced yet")
         let symbol = peer.deviceModel.localizedCaseInsensitiveContains("ipad") ? "ipad" : "iphone"
 
         return VStack(alignment: .leading, spacing: SKTokens.space8) {
@@ -2533,7 +2535,7 @@ private struct YourIPhoneSyncPageView: View {
                                 .lineLimit(1)
                         }
                         Spacer(minLength: SKTokens.space8)
-                        Text("\(completed)/\(total) \(total == 1 ? "track" : "tracks")")
+                        Text("\(completed)/\(countText(total, "track"))")
                             .font(SKTokens.monoCaption(textSize))
                             .foregroundStyle(palette.secondaryInk)
                             .monospacedDigit()
@@ -2568,7 +2570,7 @@ private struct YourIPhoneSyncPageView: View {
     // MARK: - Section 3: What to Sync (Scope Picker)
 
     private var scopePickerSection: some View {
-        sectionCard(title: "What to Sync") {
+        sectionCard(title: String(localized: "What to Sync")) {
             if let peer = controller.selectedPeer {
                 let scopeBinding = Binding<SyncScopeConfiguration>(
                     get: { controller.pairedPeers.first(where: { $0.peerID == peer.peerID })?.scope ?? peer.scope },
@@ -2751,13 +2753,13 @@ private struct YourIPhoneSyncPageView: View {
     private func scopeTabLabel(_ tab: ScopeTab, scope: SyncScopeConfiguration) -> String {
         switch tab {
         case .albums:
-            return scope.albumKeys.isEmpty ? "Albums" : "Albums (\(scope.albumKeys.count))"
+            return scope.albumKeys.isEmpty ? String(localized: "Albums") : String(localized: "Albums (\(scope.albumKeys.count))")
         case .artists:
-            return scope.artistNames.isEmpty ? "Artists" : "Artists (\(scope.artistNames.count))"
+            return scope.artistNames.isEmpty ? String(localized: "Artists") : String(localized: "Artists (\(scope.artistNames.count))")
         case .playlists:
-            return scope.manualPlaylistIDs.isEmpty ? "Playlists" : "Playlists (\(scope.manualPlaylistIDs.count))"
+            return scope.manualPlaylistIDs.isEmpty ? String(localized: "Playlists") : String(localized: "Playlists (\(scope.manualPlaylistIDs.count))")
         case .smartPlaylists:
-            return scope.smartPlaylistIDs.isEmpty ? "Smart Playlists" : "Smart Playlists (\(scope.smartPlaylistIDs.count))"
+            return scope.smartPlaylistIDs.isEmpty ? String(localized: "Smart Playlists") : String(localized: "Smart Playlists (\(scope.smartPlaylistIDs.count))")
         }
     }
 
@@ -2816,7 +2818,7 @@ private struct YourIPhoneSyncPageView: View {
                                         .foregroundStyle(palette.secondaryInk)
                                         .lineLimit(1)
                                     Spacer()
-                                    Text("\(album.trackCount) \(album.trackCount == 1 ? "track" : "tracks")")
+                                    Text(countText(album.trackCount, "track"))
                                         .font(SKTokens.monoCaption(textSize))
                                         .foregroundStyle(palette.tertiaryInk)
                                         .monospacedDigit()
@@ -2883,7 +2885,7 @@ private struct YourIPhoneSyncPageView: View {
                                         .foregroundStyle(palette.ink)
                                         .lineLimit(1)
                                     Spacer()
-                                    Text("\(row.trackCount) \(row.trackCount == 1 ? "track" : "tracks")")
+                                    Text(countText(row.trackCount, "track"))
                                         .font(SKTokens.monoCaption(textSize))
                                         .foregroundStyle(palette.tertiaryInk)
                                         .monospacedDigit()
@@ -2928,7 +2930,7 @@ private struct YourIPhoneSyncPageView: View {
                                         .foregroundStyle(palette.ink)
                                         .lineLimit(1)
                                     Spacer()
-                                    Text("\(playlist.trackIDs.count) \(playlist.trackIDs.count == 1 ? "track" : "tracks")")
+                                    Text(countText(playlist.trackIDs.count, "track"))
                                         .font(SKTokens.monoCaption(textSize))
                                         .foregroundStyle(palette.tertiaryInk)
                                         .monospacedDigit()
@@ -3116,7 +3118,7 @@ private struct YourIPhoneSyncPageView: View {
 
         let planTaskKey = "\(effectivePolicy.isEnabled)|\(effectivePolicy.targetBudgetBytes)|\(effectivePolicy.tailTranscodeBitrateKbps)|\(effectivePolicy.pinnedAlbumKeys.count)|\(effectivePolicy.pinnedTrackIDs.count)|\(appState.libraryDataRevision)|\(travelVaultTracksCache.count)"
 
-        return sectionCard(title: "Travel Vault Budget Planner") {
+        return sectionCard(title: String(localized: "Travel Vault Budget Planner")) {
             VStack(alignment: .leading, spacing: SKTokens.space12) {
                 HStack(alignment: .center, spacing: SKTokens.space12) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -3245,18 +3247,18 @@ private struct YourIPhoneSyncPageView: View {
 
                         HStack(spacing: SKTokens.space16) {
                             travelVaultMetric(
-                                label: "Pinned Lossless",
-                                value: "\(plan.pinnedLosslessTrackIDs.count) trk · \(SyncHubFormatters.bytes(plan.pinnedBytes))",
+                                label: String(localized: "Pinned Lossless"),
+                                value: String(localized: "\(plan.pinnedLosslessTrackIDs.count) trk · \(SyncHubFormatters.bytes(plan.pinnedBytes))"),
                                 tint: plan.fitsBudget ? palette.ink : SKTokens.braunSignalOrange
                             )
                             travelVaultMetric(
-                                label: "Transcoded Tail (\(policy.tailTranscodeBitrateKbps)k)",
-                                value: "\(plan.tailTranscodeTrackIDs.count) trk · \(SyncHubFormatters.bytes(plan.estimatedTailBytes))",
+                                label: String(localized: "Transcoded Tail (\(policy.tailTranscodeBitrateKbps)k)"),
+                                value: String(localized: "\(plan.tailTranscodeTrackIDs.count) trk · \(SyncHubFormatters.bytes(plan.estimatedTailBytes))"),
                                 tint: palette.accentText
                             )
                             travelVaultMetric(
-                                label: "Excluded",
-                                value: "\(plan.excludedTrackIDs.count) trk",
+                                label: String(localized: "Excluded"),
+                                value: String(localized: "\(plan.excludedTrackIDs.count) trk"),
                                 tint: palette.secondaryInk
                             )
                             Spacer()
@@ -3401,7 +3403,7 @@ private struct YourIPhoneSyncPageView: View {
     // MARK: - Section 4: Activity
 
     private var activitySection: some View {
-        sectionCard(title: "Activity") {
+        sectionCard(title: String(localized: "Activity")) {
             if controller.activityLog.isEmpty {
                 Text("No Wi-Fi sync activity yet.")
                     .font(SKTokens.captionFont(textSize))

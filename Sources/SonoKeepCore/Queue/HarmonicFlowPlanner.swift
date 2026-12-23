@@ -15,9 +15,9 @@ public enum HarmonicFlowShape: String, Codable, Sendable, Hashable, CaseIterable
 
     public var displayName: String {
         switch self {
-        case .steady: return "Steady"
-        case .rise: return "Rise"
-        case .arc: return "Arc"
+        case .steady: return String(localized: "Steady")
+        case .rise: return String(localized: "Rise")
+        case .arc: return String(localized: "Arc")
         }
     }
 
@@ -111,9 +111,9 @@ public enum HarmonicTransitionGrade: String, Codable, Sendable, Hashable, CaseIt
 
     public var displayName: String {
         switch self {
-        case .smooth: return "Smooth"
-        case .workable: return "Workable"
-        case .clash: return "Clash"
+        case .smooth: return String(localized: "Smooth")
+        case .workable: return String(localized: "Workable")
+        case .clash: return String(localized: "Clash")
         }
     }
 }
@@ -321,30 +321,30 @@ public enum HarmonicFlowPlanner {
             let qualifier: String
             switch compatibility {
             case .exact:
-                qualifier = "same key"
+                qualifier = String(localized: "same key")
             case .relative:
                 qualifier = "relative"
             case .adjacentFifth:
-                qualifier = (a.signedWheelSteps(to: b) ?? 1) > 0 ? "+1 fifth" : "−1 fifth"
+                qualifier = (a.signedWheelSteps(to: b) ?? 1) > 0 ? String(localized: "+1 fifth") : String(localized: "−1 fifth")
             case .energyLift:
-                qualifier = "+2 energy lift"
+                qualifier = String(localized: "+2 energy lift")
             case .clash:
                 qualifier = "clash"
             }
             parts.append("\(a.camelotCode) → \(b.camelotCode) (\(qualifier))")
         } else {
-            parts.append("key unknown")
+            parts.append(String(localized: "key unknown"))
         }
         if let fromBPM = from.bpm, let toBPM = to.bpm {
-            var text = "\(Int(fromBPM.rounded())) → \(Int(toBPM.rounded())) BPM"
+            var text = String(localized: "\(Int(fromBPM.rounded())) → \(Int(toBPM.rounded())) BPM")
             switch tempo?.relation {
-            case .halfTime: text += " (half-time)"
-            case .doubleTime: text += " (double-time)"
+            case .halfTime: text += String(localized: " (half-time)")
+            case .doubleTime: text += String(localized: " (double-time)")
             case .direct, .none: break
             }
             parts.append(text)
         } else {
-            parts.append("BPM unknown")
+            parts.append(String(localized: "BPM unknown"))
         }
         return parts.joined(separator: ", ")
     }

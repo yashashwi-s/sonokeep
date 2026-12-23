@@ -185,7 +185,7 @@ public extension AppState {
             isAnalyzing: resolvedB != nil,
             isSwitching: false,
             isAuditioning: false,
-            errorMessage: resolvedB == nil ? "Select a second edition to compare." : nil,
+            errorMessage: resolvedB == nil ? String(localized: "Select a second edition to compare.") : nil,
             physicalLabelA: physicalCatalogueLabel(for: trackA),
             physicalLabelB: resolvedB.flatMap { physicalCatalogueLabel(for: $0) }
         )
@@ -624,8 +624,8 @@ public extension AppState {
                 await self.refreshMasteringAtlas()
                 if failedCount > 0 {
                     self.showToast(
-                        "Measured \(missing.count - failedCount) of \(missing.count) Tracks",
-                        detail: "\(failedCount) could not be measured. They may be silent or damaged."
+                        String(localized: "Measured \(missing.count - failedCount) of \(missing.count) Tracks"),
+                        detail: String(localized: "\(failedCount) could not be measured. They may be silent or damaged.")
                     )
                 }
             }
@@ -1134,10 +1134,10 @@ public extension AppState {
         queueManager.restore(from: updated)
         syncQueueSnapshot()
         preloadNextInEngine()
-        pushQueueMutationUndo(actionName: "Arrange Queue by Flow", previous: previous)
+        pushQueueMutationUndo(actionName: String(localized: "Arrange Queue by Flow"), previous: previous)
         showToast(
-            "Queue Arranged by Flow",
-            detail: "\(shape.displayName) · \(plan.smoothCount) smooth, \(plan.workableCount) workable"
+            String(localized: "Queue Arranged by Flow"),
+            detail: String(localized: "\(shape.displayName) · \(plan.smoothCount) smooth, \(plan.workableCount) workable")
         )
         return plan
     }
@@ -1268,7 +1268,7 @@ public extension AppState {
         }
         return await requestTagEditCommit(
             updatedTracks: updatedTracks,
-            operationName: "Write Detected Key & BPM"
+            operationName: String(localized: "Write Detected Key & BPM")
         )
     }
 
@@ -1366,7 +1366,15 @@ public extension AppState {
                 preloadNextInEngine()
             }
         }
-        showToast("Album Session Started", detail: "\(title) · \(plan.sides.count) \(plan.sides.count == 1 ? "side" : "sides")")
+        showToast(String(localized: "Album Session Started"), detail: "\(title) · \(countText(plan.sides.count, "side"))")
+    }
+
+    /// The side that is playing during an active Album Session: 0 for side A or disc 1, 1 for side B or disc 2, …
+    var activeAlbumSessionSideIndex: Int? {
+        if let primary = primaryState { return primary.activeAlbumSessionSideIndex }
+        guard let tracker = activeAlbumSessionTracker, tracker.isActive else { return nil }
+        if let trackID = currentTrack?.id, let side = tracker.plan.side(containingTrackID: trackID) { return side.index }
+        return tracker.plan.sides.first?.index
     }
 
     /// Current side glance label during an active Album Session, e.g. `"Side A · 2 of 5"`.
@@ -1476,7 +1484,7 @@ public extension AppState {
            nextSide == prevSide + 1,
            playbackStatus == .playing {
             playbackEngine.pause()
-            showToast("Side Break", detail: tracker.plan.sides[safe: nextSide]?.label ?? "Turn record over")
+            showToast(String(localized: "Side Break"), detail: tracker.plan.sides[safe: nextSide]?.label ?? String(localized: "Turn record over"))
         }
     }
 
@@ -1681,7 +1689,7 @@ public extension AppState {
         let formats = Set(tracks.map { "\($0.format.displayName) \($0.bitDepth)/\($0.sampleRate)" })
         let matchesActiveTrack = (firstTrack == nil || currentTrack?.id == firstTrack?.id)
         if formats.count > 1 {
-            parts.append("Mixed formats")
+            parts.append(String(localized: "Mixed formats"))
         } else if matchesActiveTrack, !signalPath.sourceSummary.isEmpty {
             parts.append(signalPath.sourceSummary)
         } else if let track = firstTrack {
@@ -1844,8 +1852,8 @@ public extension AppState {
             return result
         }
         showToast(
-            "Discogs Collection Imported",
-            detail: "\(result.editions.count) editions · \(result.matches.count) matched locally"
+            String(localized: "Discogs Collection Imported"),
+            detail: String(localized: "\(result.editions.count) editions · \(result.matches.count) matched locally")
         )
         return result
     }

@@ -138,15 +138,15 @@ public enum TransitionIntelligence {
         settings: TransitionIntelligenceSettings
     ) -> SweetFadePlan {
         guard settings.sweetFadesEnabled || settings.skipSilenceEnabled else {
-            return SweetFadePlan(shouldCrossfade: false, overlapSeconds: 0, reason: "Sweet Fades disabled")
+            return SweetFadePlan(shouldCrossfade: false, overlapSeconds: 0, reason: String(localized: "Sweet Fades disabled"))
         }
 
         // Shared file or CUE sheet boundaries remain strictly gapless and untrimmed.
         if fromTrack.filePath == toTrack.filePath {
-            return SweetFadePlan(shouldCrossfade: false, overlapSeconds: 0, reason: "Shared-file boundary preserved")
+            return SweetFadePlan(shouldCrossfade: false, overlapSeconds: 0, reason: String(localized: "Shared-file boundary preserved"))
         }
         if let c1 = fromTrack.cueSheetPath, let c2 = toTrack.cueSheetPath, !c1.isEmpty, c1 == c2 {
-            return SweetFadePlan(shouldCrossfade: false, overlapSeconds: 0, reason: "CUE sheet boundary preserved")
+            return SweetFadePlan(shouldCrossfade: false, overlapSeconds: 0, reason: String(localized: "CUE sheet boundary preserved"))
         }
 
         // Strict gapless album preservation: never crossfade or trim consecutive tracks on the same album
@@ -154,13 +154,13 @@ public enum TransitionIntelligence {
             return SweetFadePlan(
                 shouldCrossfade: false,
                 overlapSeconds: 0,
-                reason: "Preserved gapless album boundary"
+                reason: String(localized: "Preserved gapless album boundary")
             )
         }
 
         // Short tracks (< 15s, e.g. interludes/skits) should not be swallowed by long fades or trimming
         if fromTrack.durationSeconds > 0 && fromTrack.durationSeconds < 15.0 {
-            return SweetFadePlan(shouldCrossfade: false, overlapSeconds: 0, reason: "Short interlude preserved")
+            return SweetFadePlan(shouldCrossfade: false, overlapSeconds: 0, reason: String(localized: "Short interlude preserved"))
         }
 
         let outSilence = fromEnvelope?.trailingSilenceSeconds ?? 0.0
@@ -172,8 +172,8 @@ public enum TransitionIntelligence {
 
         if !settings.sweetFadesEnabled {
             let reason = (trimIn > 0.05 || trimOut > 0.05)
-                ? String(format: "Silence Trimmer (out %.1fs, in %.1fs)", trimOut, trimIn)
-                : "Silence Trimmer (no excess silence)"
+                ? String(localized: "Silence Trimmer (out \(String(format: "%.1f", trimOut))s, in \(String(format: "%.1f", trimIn))s)")
+                : String(localized: "Silence Trimmer (no excess silence)")
             return SweetFadePlan(
                 shouldCrossfade: false,
                 overlapSeconds: 0,
@@ -192,7 +192,7 @@ public enum TransitionIntelligence {
             overlapSeconds: (overlap * 10.0).rounded() / 10.0,
             trimIncomingLeadingSeconds: trimIn,
             trimOutgoingTrailingSeconds: trimOut,
-            reason: String(format: "Sweet Fade %.1fs (tail %.1fs)", overlap, outTail)
+            reason: String(localized: "Sweet Fade \(String(format: "%.1f", overlap))s (tail \(String(format: "%.1f", outTail))s)")
         )
     }
 

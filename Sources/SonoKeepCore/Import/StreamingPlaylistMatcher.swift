@@ -11,10 +11,10 @@ public enum StreamingMatchConfidence: String, Codable, Sendable, Hashable, CaseI
 
     public var displayName: String {
         switch self {
-        case .exact: return "Exact"
-        case .strong: return "Strong"
-        case .fuzzy: return "Fuzzy"
-        case .unmatched: return "Missing"
+        case .exact: return String(localized: "Exact")
+        case .strong: return String(localized: "Strong")
+        case .fuzzy: return String(localized: "Fuzzy")
+        case .unmatched: return String(localized: "Missing")
         }
     }
 }
@@ -197,7 +197,7 @@ public enum StreamingPlaylistMatcher {
         let name = url.deletingPathExtension().lastPathComponent
         let ext = url.pathExtension.lowercased()
         let entries = parse(contents: text, fileExtension: ext)
-        return (sourceName: name.isEmpty ? "Imported Playlist" : name, entries: entries)
+        return (sourceName: name.isEmpty ? String(localized: "Imported Playlist") : name, entries: entries)
     }
 
     /// Auto-detects format (Spotify CSV, M3U/M3U8, or plain `Artist - Title` text) and parses entries.
@@ -469,7 +469,7 @@ public enum StreamingPlaylistMatcher {
     public static func match(
         entries: [StreamingPlaylistEntry],
         against library: [Track],
-        sourceName: String = "Imported Playlist"
+        sourceName: String = String(localized: "Imported Playlist")
     ) -> StreamingMatchReport {
         let indexed = LibraryMatchIndex(tracks: library)
 

@@ -321,14 +321,14 @@ public struct LyricsSyncStudioSheet: View {
     private func shiftAll(_ delta: Double) {
         LRCBuilderEngine.shiftAll(lines: &lines, by: delta)
         hasUnsavedChanges = true
-        statusMessage = String(format: "Shifted all timestamps by %+.1fs", delta)
+        statusMessage = String(localized: "Shifted all timestamps by \(String(format: "%+.1f", delta))s")
     }
 
     private func requestSaveSidecar() {
         if isEditingSourceText {
             applyRawText()
             guard lines.contains(where: { $0.timestampSeconds != nil }) else {
-                statusMessage = "Add at least one timestamp before saving."
+                statusMessage = String(localized: "Add at least one timestamp before saving.")
                 return
             }
         }
@@ -359,10 +359,10 @@ public struct LyricsSyncStudioSheet: View {
             )
             hasUnsavedChanges = false
             onSavedLRC?(rendered)
-            statusMessage = "Saved \(dest.lastPathComponent)"
-            appState.showToast("Saved Synced Lyrics", detail: dest.lastPathComponent)
+            statusMessage = String(localized: "Saved \(dest.lastPathComponent)")
+            appState.showToast(String(localized: "Saved Synced Lyrics"), detail: dest.lastPathComponent)
         } catch {
-            statusMessage = "Save failed: \(error.localizedDescription)"
+            statusMessage = String(localized: "Save failed: \(error.localizedDescription)")
         }
     }
 }

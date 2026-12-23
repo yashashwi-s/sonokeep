@@ -79,7 +79,7 @@ public enum ArtworkManager {
         let origW = cgImage.width
         let origH = cgImage.height
         guard origW > 0 && origH > 0 else {
-            throw SonoKeepError.tagParseFailure("Image has zero dimensions")
+            throw SonoKeepError.tagParseFailure(String(localized: "Image has zero dimensions"))
         }
 
         let targetW: Int
@@ -181,7 +181,7 @@ public enum ArtworkManager {
             updatedTrack,
             artworks: existing,
             policy: policy,
-            operationName: "Embed Artwork (\(normalizedArt.kind.rawValue))"
+            operationName: String(localized: "Embed Artwork (\(normalizedArt.kind.rawValue))")
         )
         return (updatedTrack, snap)
     }
@@ -209,7 +209,7 @@ public enum ArtworkManager {
             updatedTrack,
             artworks: existing,
             policy: policy,
-            operationName: kind == nil ? "Remove All Artwork" : "Remove Artwork (\(kind!.rawValue))"
+            operationName: kind == nil ? String(localized: "Remove All Artwork") : String(localized: "Remove Artwork (\(kind!.rawValue))")
         )
         return (updatedTrack, snap)
     }
@@ -223,11 +223,11 @@ public enum ArtworkManager {
         policy: TagWritePolicy = .canWriteTags
     ) throws -> URL {
         guard policy == .canWriteTags else {
-            throw SonoKeepError.readOnlyPolicyViolation("Refused extracting artwork sidecar next to '\(audioURL.lastPathComponent)' while in read-only mode")
+            throw SonoKeepError.readOnlyPolicyViolation(String(localized: "Refused extracting artwork sidecar next to '\(audioURL.lastPathComponent)' while in read-only mode"))
         }
         let artworks = try MetadataIO.extractArtworks(from: audioURL)
         guard let chosen = artworks.first(where: { $0.kind == preferredKind }) ?? artworks.first else {
-            throw SonoKeepError.fileNotFound("No embedded artwork found in \(audioURL.lastPathComponent)")
+            throw SonoKeepError.fileNotFound(String(localized: "No embedded artwork found in \(audioURL.lastPathComponent)"))
         }
         let mime = chosen.mimeType.lowercased()
         let ext: String
@@ -255,11 +255,11 @@ public enum ArtworkManager {
         writer: SafeTagWriter = SafeTagWriter()
     ) throws -> (updatedTracks: [Track], transaction: TagEditTransaction) {
         guard policy == .canWriteTags else {
-            throw SonoKeepError.readOnlyPolicyViolation("Bulk artwork resize refused in read-only mode")
+            throw SonoKeepError.readOnlyPolicyViolation(String(localized: "Bulk artwork resize refused in read-only mode"))
         }
 
         let txID = UUID()
-        let operationName = "Bulk Resize Artwork (\(maxDimension)px)"
+        let operationName = String(localized: "Bulk Resize Artwork (\(String(maxDimension))px)")
         var snapshots: [TagSnapshot] = []
         var updatedTracks: [Track] = []
 

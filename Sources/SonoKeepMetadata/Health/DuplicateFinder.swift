@@ -150,7 +150,7 @@ public enum DuplicateFinder {
         policy: TagWritePolicy = .canWriteTags
     ) throws -> [URL] {
         guard policy == .canWriteTags else {
-            throw SonoKeepError.readOnlyPolicyViolation("Refused to trash \(filePaths.count) duplicate file(s) while in read-only mode")
+            throw SonoKeepError.readOnlyPolicyViolation(String(localized: "Refused to trash \(filePaths.count) duplicate file(s) while in read-only mode"))
         }
         let fm = FileManager.default
         var trashedLocations: [URL] = []
@@ -193,7 +193,7 @@ public enum DuplicateFinder {
                 matchKey: matchKey,
                 confidence: 1.0,
                 tracks: group,
-                reason: "Identical file SHA-256 content (\(group.count) exact copies)"
+                reason: String(localized: "Identical file SHA-256 content (\(group.count) exact copies)")
             )
         }.sorted { $0.trackIDs.count > $1.trackIDs.count }
     }
@@ -391,7 +391,7 @@ public enum DuplicateFinder {
                 matchKey: "fp:\(group[0].displayTitle.lowercased())",
                 confidence: conf,
                 tracks: group,
-                reason: "Acoustic fingerprint match (~\(pct)% perceptual similarity across \(group.count) files)"
+                reason: String(localized: "Acoustic fingerprint match (~\(pct)% perceptual similarity across \(group.count) files)")
             ))
         }
         return groups.sorted { $0.confidence > $1.confidence }
@@ -445,7 +445,7 @@ public enum DuplicateFinder {
                             matchKey: key,
                             confidence: 0.90,
                             tracks: currentCluster,
-                            reason: "Matching normalized artist & title within \(Int(durationToleranceSeconds))s duration"
+                            reason: String(localized: "Matching normalized artist & title within \(Int(durationToleranceSeconds))s duration")
                         ))
                     }
                     currentCluster = [track]
@@ -457,7 +457,7 @@ public enum DuplicateFinder {
                     matchKey: key,
                     confidence: 0.90,
                     tracks: currentCluster,
-                    reason: "Matching normalized artist & title within \(Int(durationToleranceSeconds))s duration"
+                    reason: String(localized: "Matching normalized artist & title within \(Int(durationToleranceSeconds))s duration")
                 ))
             }
         }

@@ -19,41 +19,41 @@ enum SettingsPane: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .general: return "General"
-        case .appearance: return "Appearance"
-        case .workspace: return "Workspace"
-        case .sources: return "Sources"
-        case .playback: return "Playback"
-        case .shortcuts: return "Shortcuts"
-        case .audio: return "Audio"
-        case .integrations: return "Integrations"
-        case .libraryAndBackups: return "Library & Backups"
-        case .aboutAndCharter: return "About SonoKeep"
+        case .general: return String(localized: "General")
+        case .appearance: return String(localized: "Appearance")
+        case .workspace: return String(localized: "Workspace")
+        case .sources: return String(localized: "Sources")
+        case .playback: return String(localized: "Playback")
+        case .shortcuts: return String(localized: "Shortcuts")
+        case .audio: return String(localized: "Audio")
+        case .integrations: return String(localized: "Integrations")
+        case .libraryAndBackups: return String(localized: "Library & Backups")
+        case .aboutAndCharter: return String(localized: "About SonoKeep")
         }
     }
 
     var subtitle: String {
         switch self {
         case .general:
-            return "Choose how SonoKeep handles your music files and works with macOS."
+            return String(localized: "Choose how SonoKeep handles your music files and works with macOS.")
         case .appearance:
-            return "Theme and accent changes apply to all library windows."
+            return String(localized: "Theme and accent changes apply to all library windows.")
         case .workspace:
-            return "Sidebar sections, right panel default, table columns, and named layouts."
+            return String(localized: "Sidebar sections, right panel default, table columns, and named layouts.")
         case .sources:
-            return "Watched music folders, organization rules, and scan filters."
+            return String(localized: "Watched music folders, organization rules, and scan filters.")
         case .playback:
-            return "Double-click track actions, middle-click gestures, and album-aware crossfade."
+            return String(localized: "Double-click track actions, middle-click gestures, and album-aware crossfade.")
         case .shortcuts:
-            return "App and global keyboard shortcuts across playback, ratings, queue, and layouts."
+            return String(localized: "App and global keyboard shortcuts across playback, ratings, queue, and layouts.")
         case .audio:
-            return "Output hardware, exclusive mode, transitions, and ReplayGain."
+            return String(localized: "Output hardware, exclusive mode, transitions, and ReplayGain.")
         case .integrations:
-            return "Scrobbling, metadata lookup tokens, rip verification, and automation."
+            return String(localized: "Scrobbling, metadata lookup tokens, rip verification, and automation.")
         case .libraryAndBackups:
-            return "Back up your library, check its integrity, or export a copy."
+            return String(localized: "Back up your library, check its integrity, or export a copy.")
         case .aboutAndCharter:
-            return "Version, privacy, and open-source information."
+            return String(localized: "Version, privacy, and open-source information.")
         }
     }
 
@@ -120,8 +120,10 @@ struct SettingsSearchResult: Identifiable {
         }
         return SettingsPane.allCases.flatMap { pane -> [Self] in
             if words.isEmpty || matches(pane.title) { return [Self(pane: pane)] }
-            return pane.searchSections.compactMap { title, keywords in
-                matches("\(pane.title) \(title) \(keywords)") ? Self(pane: pane, section: title) : nil
+            return pane.searchSections.compactMap { name, keywords in
+                // The heading on the page is the scroll target, so it has to be the translated one.
+                let title = NSLocalizedString(name, comment: "")
+                return matches("\(pane.title) \(title) \(name) \(keywords)") ? Self(pane: pane, section: title) : nil
             }
         }
     }
@@ -185,7 +187,7 @@ extension SettingsPane {
                     ("Maintenance", "integrity optimize WAL compact vacuum checkpoint"),
                     ("Library Export", "JSON CSV album notes markdown md")]
         case .aboutAndCharter:
-            return [("SonoKeep Charter", "charter your music privacy analytics telemetry subscription account local network offline files version"),
+            return [("Your Music Stays Yours", "charter your music privacy analytics telemetry subscription account local network offline files version"),
                     ("Open Source", "license GitHub star repository Apache")]
         }
     }

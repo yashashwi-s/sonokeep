@@ -169,7 +169,7 @@ public struct MobileStereoGoniometerPanel: View {
 
     private var balanceText: String {
         let b = frame.stereoBalance
-        if abs(b) < 0.03 { return "Center" }
+        if abs(b) < 0.03 { return String(localized: "Center") }
         return String(format: "%@ %.0f%%", b < 0 ? "L" : "R", abs(b) * 100)
     }
 
@@ -219,8 +219,8 @@ public struct MobileStereoGoniometerPanel: View {
         .accessibilityLabel("Stereo Goniometer and Phase Correlation")
         .accessibilityValue(
             frame.isAvailable
-                ? "Phase correlation \(correlationText), balance \(balanceText)"
-                : (frame.unavailableReason ?? "Unavailable")
+                ? String(localized: "Phase correlation \(correlationText), balance \(balanceText)")
+                : (frame.unavailableReason.map { NSLocalizedString($0, comment: "") } ?? String(localized: "Unavailable"))
         )
         .accessibilityAddTraits(.updatesFrequently)
         .onChange(of: frame) { _, next in
@@ -697,10 +697,10 @@ public enum MobileInlineInstrumentMode: String, CaseIterable, Identifiable {
 
     public var title: String {
         switch self {
-        case .spectrum: return "Spectrum"
-        case .goniometer: return "Goniometer"
-        case .waterfall: return "Waterfall"
-        case .loudness: return "Loudness"
+        case .spectrum: return String(localized: "Spectrum")
+        case .goniometer: return String(localized: "Goniometer")
+        case .waterfall: return String(localized: "Waterfall")
+        case .loudness: return String(localized: "Loudness")
         }
     }
 }

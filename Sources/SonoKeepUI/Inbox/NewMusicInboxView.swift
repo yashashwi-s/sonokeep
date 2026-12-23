@@ -20,14 +20,14 @@ public struct OrganizationRuleToken: Identifiable, Sendable, Hashable {
     }
 
     public static let standardTokens: [OrganizationRuleToken] = [
-        OrganizationRuleToken(token: "{albumartist}", label: "Album Artist"),
-        OrganizationRuleToken(token: "{year}", label: "Year"),
-        OrganizationRuleToken(token: "{album}", label: "Album"),
-        OrganizationRuleToken(token: "{disc}", label: "Disc"),
-        OrganizationRuleToken(token: "{track:02}", label: "Track 02"),
-        OrganizationRuleToken(token: "{title}", label: "Title"),
-        OrganizationRuleToken(token: "{artist}", label: "Artist"),
-        OrganizationRuleToken(token: "{genre}", label: "Genre")
+        OrganizationRuleToken(token: "{albumartist}", label: String(localized: "Album Artist")),
+        OrganizationRuleToken(token: "{year}", label: String(localized: "Year")),
+        OrganizationRuleToken(token: "{album}", label: String(localized: "Album")),
+        OrganizationRuleToken(token: "{disc}", label: String(localized: "Disc")),
+        OrganizationRuleToken(token: "{track:02}", label: String(localized: "Track 02")),
+        OrganizationRuleToken(token: "{title}", label: String(localized: "Title")),
+        OrganizationRuleToken(token: "{artist}", label: String(localized: "Artist")),
+        OrganizationRuleToken(token: "{genre}", label: String(localized: "Genre"))
     ]
 }
 
@@ -203,7 +203,7 @@ public enum OrganizationRuleEngine {
             let charCount = destPath.count
             let isLong = charCount > maxRecommendedPathLength
             if isLong {
-                longPathWarnings.append("\(track.displayTitle): path is \(charCount) characters (limit \(maxRecommendedPathLength))")
+                longPathWarnings.append(String(localized: "\(track.displayTitle): path is \(charCount) characters (limit \(maxRecommendedPathLength))"))
             }
 
             items.append(OrganizationRulePreviewItem(
@@ -255,7 +255,7 @@ public enum OrganizationRuleEngine {
                 sampleRate: 96_000,
                 bitDepth: 24,
                 isLossless: true,
-                title: "Everything In Its Right Place",
+                title: String(localized: "Everything In Its Right Place"),
                 artists: ["Radiohead"],
                 album: "Kid A",
                 albumArtists: ["Radiohead"],
@@ -510,7 +510,7 @@ public struct RuleBasedOrganizationEditorView: View {
                 HStack(spacing: SKTokens.space8) {
                     Image(systemName: "exclamationmark.octagon")
                         .foregroundStyle(palette.criticalTextColor)
-                    Text("\(evaluation.collisionCount) path \(evaluation.collisionCount == 1 ? "collision" : "collisions") detected. Duplicate filenames will receive numeric suffixes.")
+                    Text("\(countText(evaluation.collisionCount, "path collision")) detected. Duplicate filenames will receive numeric suffixes.")
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.criticalTextColor)
                 }
@@ -522,7 +522,7 @@ public struct RuleBasedOrganizationEditorView: View {
                     HStack(spacing: SKTokens.space8) {
                         Image(systemName: "exclamationmark.triangle")
                             .foregroundStyle(palette.cautionTextColor)
-                        Text("\(evaluation.sanitizationWarnings.count) \(evaluation.sanitizationWarnings.count == 1 ? "path contains" : "paths contain") characters that will be sanitized.")
+                        Text("\(countText(evaluation.sanitizationWarnings.count, "path contains", plural: "paths contain")) characters that will be sanitized.")
                             .font(SKTokens.captionFont(textSize))
                             .foregroundStyle(palette.cautionTextColor)
                     }
@@ -540,7 +540,7 @@ public struct RuleBasedOrganizationEditorView: View {
                     HStack(spacing: SKTokens.space8) {
                         Image(systemName: "ruler")
                             .foregroundStyle(palette.cautionTextColor)
-                        Text("\(evaluation.longPathWarnings.count) \(evaluation.longPathWarnings.count == 1 ? "path exceeds" : "paths exceed") 255 characters.")
+                        Text("\(countText(evaluation.longPathWarnings.count, "path exceeds", plural: "paths exceed")) 255 characters.")
                             .font(SKTokens.captionFont(textSize))
                             .foregroundStyle(palette.cautionTextColor)
                     }
@@ -821,12 +821,12 @@ public final class InboxSessionStore: ObservableObject {
                 restoredGroupsFromUndo = []
             }
             lastUndoRevision &+= 1
-            let message = "Restored \(undone.count) \(undone.count == 1 ? "album" : "albums") back to Inbox."
-            appState.showToast("Undo Filing", detail: message)
+            let message = String(localized: "Restored \(countText(undone.count, "album")) back to Inbox.")
+            appState.showToast(String(localized: "Undo Filing"), detail: message)
             return (undone.count, nil)
         } catch {
-            let message = UserFacingErrorFormatter.format(error, fallback: "Could not undo the last filing.")
-            appState.showToast("Undo Failed", detail: message, isError: true)
+            let message = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not undo the last filing."))
+            appState.showToast(String(localized: "Undo Failed"), detail: message, isError: true)
             return (0, message)
         }
     }
@@ -1066,7 +1066,7 @@ public struct NewMusicInboxView: View {
 
             let totalCount = visibleAlbumGroups.count + pendingArchives.count
             if totalCount > 0 {
-                Text("· \(totalCount) \(totalCount == 1 ? "album" : "albums")")
+                Text("· \(countText(totalCount, "album"))")
                     .font(SKTokens.bodyFont(textSize).monospacedDigit())
                     .foregroundStyle(palette.secondaryInk)
             }
@@ -1349,7 +1349,7 @@ public struct NewMusicInboxView: View {
                             HStack(spacing: SKTokens.space4) {
                                 Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
                                     .font(.caption2)
-                                Text("\(group.trackCount) \(group.trackCount == 1 ? "track" : "tracks")")
+                                Text(countText(group.trackCount, "track"))
                                     .font(SKTokens.captionFont(textSize).monospacedDigit())
                             }
                             .foregroundStyle(palette.secondaryInk)
@@ -1600,10 +1600,10 @@ public struct NewMusicInboxView: View {
     private var bottomActionBar: some View {
         let count = selectedGroups.count
         let buttonLabelText: String = {
-            if count == 0 { return "Select an album to file" }
+            if count == 0 { return String(localized: "Select an album to file") }
             return count == 1
-                ? "File 1 Album into Library"
-                : "File \(count) Albums into Library"
+                ? String(localized: "File 1 Album into Library")
+                : String(localized: "File \(count) Albums into Library")
         }()
 
         return HStack(spacing: SKTokens.space12) {
@@ -1813,7 +1813,7 @@ public struct NewMusicInboxView: View {
     // MARK: - Actions & Scanning
 
     private func chooseAndAddWatchFolders() {
-        let chosen = NativeFilePanels.chooseDirectories(title: "Choose Inbox Watch Folders")
+        let chosen = NativeFilePanels.chooseDirectories(title: String(localized: "Choose Inbox Watch Folders"))
         guard !chosen.isEmpty else { return }
         var existing = appState.preferences.inboxWatchFolders
         for url in chosen {
@@ -1932,7 +1932,7 @@ public struct NewMusicInboxView: View {
                 sidecarDimensionCache = [:]
             }
         } catch {
-            errorMessage = UserFacingErrorFormatter.format(error, fallback: "Could not scan Inbox watch folders.")
+            errorMessage = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not scan Inbox watch folders."))
         }
     }
 
@@ -1955,7 +1955,7 @@ public struct NewMusicInboxView: View {
                 } else if lower.contains("bandcamp") {
                     source = "Bandcamp"
                 } else {
-                    source = "Archive"
+                    source = String(localized: "Archive")
                 }
                 found.append(PendingInboxZipArchive(archiveURL: url, fileSizeBytes: sz, sourceLabel: source))
             }
@@ -1983,7 +1983,7 @@ public struct NewMusicInboxView: View {
             pendingArchives.removeAll { $0.id == archive.id }
             await scanWatchFolders()
         } catch {
-            errorMessage = UserFacingErrorFormatter.format(error, fallback: "Could not extract \(archive.archiveURL.lastPathComponent).")
+            errorMessage = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not extract \(archive.archiveURL.lastPathComponent)."))
         }
     }
 
@@ -1992,7 +1992,7 @@ public struct NewMusicInboxView: View {
         guard !ready.isEmpty else { return }
 
         guard canModifyFiles else {
-            errorMessage = "Library Only mode is active. Switch from Library Only in Settings to move files into your library."
+            errorMessage = String(localized: "Library Only mode is active. Switch from Library Only in Settings to move files into your library.")
             return
         }
 
@@ -2001,7 +2001,7 @@ public struct NewMusicInboxView: View {
         if let existingRoot = resolvedLibraryRootURL {
             destinationRoot = existingRoot
         } else {
-            guard let picked = NativeFilePanels.chooseDirectories(title: "Choose Library Destination Folder").first else {
+            guard let picked = NativeFilePanels.chooseDirectories(title: String(localized: "Choose Library Destination Folder")).first else {
                 return
             }
             sessionStore.saveBookmark(for: picked)
@@ -2056,17 +2056,17 @@ public struct NewMusicInboxView: View {
                     _ = await target.undoLastFiling(appState: capturedAppState)
                 }
             }
-            undoManager?.setActionName("File Albums into Library")
+            undoManager?.setActionName(String(localized: "File Albums into Library"))
 
             let toastText: String
             if ready.count == 1, let only = ready.first {
-                toastText = "Filed \(only.album) → \(displayDestinationPath(for: only))"
+                toastText = String(localized: "Filed \(only.album) → \(displayDestinationPath(for: only))")
             } else {
-                toastText = "Filed \(ready.count) albums into Library"
+                toastText = String(localized: "Filed \(ready.count) albums into Library")
             }
             showFilingToast(toastText, canUndo: true)
         } catch {
-            errorMessage = UserFacingErrorFormatter.format(error, fallback: "Could not file albums into your library.")
+            errorMessage = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not file albums into your library."))
         }
     }
 
@@ -2076,7 +2076,7 @@ public struct NewMusicInboxView: View {
         if let err = result.error {
             errorMessage = err
         } else if result.undoneCount > 0 {
-            showFilingToast("Restored \(result.undoneCount) \(result.undoneCount == 1 ? "album" : "albums") back to Inbox.", canUndo: false)
+            showFilingToast(String(localized: "Restored \(countText(result.undoneCount, "album")) back to Inbox."), canUndo: false)
         }
     }
 
@@ -2202,8 +2202,8 @@ public struct NewMusicInboxView: View {
         switch source {
         case .bandcamp: return "Bandcamp"
         case .qobuz: return "Qobuz"
-        case .xldRip: return "Rip"
-        case .generic: return "Download"
+        case .xldRip: return String(localized: "Rip")
+        case .generic: return String(localized: "Download")
         }
     }
 
@@ -2222,9 +2222,9 @@ public struct NewMusicInboxView: View {
                 formatText = first.format.displayName
             }
         } else {
-            formatText = "Audio"
+            formatText = String(localized: "Audio")
         }
-        return "\(formatText) · \(group.trackCount) \(group.trackCount == 1 ? "track" : "tracks") · \(WorkbenchFormatters.duration(totalDuration))"
+        return "\(formatText) · \(countText(group.trackCount, "track")) · \(WorkbenchFormatters.duration(totalDuration))"
     }
 
     private func displayDestinationPath(for group: InboxAlbumGroup) -> String {
@@ -2286,7 +2286,7 @@ public struct NewMusicInboxView: View {
                     fixes.append(InboxSuggestedTagFix(
                         trackID: item.track.id,
                         trackTitle: item.track.displayTitle,
-                        fieldLabel: "Title",
+                        fieldLabel: String(localized: "Title"),
                         currentValue: rawStem,
                         suggestedValue: parsed.title
                     ))
@@ -2296,7 +2296,7 @@ public struct NewMusicInboxView: View {
                 fixes.append(InboxSuggestedTagFix(
                     trackID: item.track.id,
                     trackTitle: item.track.displayTitle,
-                    fieldLabel: "Album Artist",
+                    fieldLabel: String(localized: "Album Artist"),
                     currentValue: "(empty)",
                     suggestedValue: group.artist
                 ))
@@ -2319,6 +2319,6 @@ public struct NewMusicInboxView: View {
             }
         }
         albumGroups[idx] = updatedGroup
-        showFilingToast("Applied suggested tag fixes to \(group.album).", canUndo: false)
+        showFilingToast(String(localized: "Applied suggested tag fixes to \(group.album)."), canUndo: false)
     }
 }

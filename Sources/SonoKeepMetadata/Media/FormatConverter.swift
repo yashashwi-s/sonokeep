@@ -46,7 +46,7 @@ public enum FormatConverter {
         }
         if Self.refersToSamePathOrFile(sourceURL, resolvedOutputURL) {
             throw SonoKeepError.tagWriteFailure(
-                "Refused to overwrite source file during format conversion: \(sourceURL.path)"
+                String(localized: "Refused to overwrite source file during format conversion: \(sourceURL.path)")
             )
         }
 
@@ -102,17 +102,17 @@ public enum FormatConverter {
             #if MAC_APP_STORE
             if let nativeError {
                 throw SonoKeepError.audioEngineError(
-                    "Native CoreAudio conversion failed: \(nativeError.localizedDescription)"
+                    String(localized: "Native CoreAudio conversion failed: \(nativeError.localizedDescription)")
                 )
             }
             throw SonoKeepError.unsupportedFormat(
-                "Encoding \(preset.targetFormat.displayName) is unavailable in Mac App Store builds. Choose ALAC, WAV, AIFF, or AAC."
+                String(localized: "Encoding \(preset.targetFormat.displayName) is unavailable in Mac App Store builds. Choose ALAC, WAV, AIFF, or AAC.")
             )
             #else
             guard let ffmpeg = ExternalToolLocator.ffmpegURL else {
                 if let nativeError {
                     throw SonoKeepError.audioEngineError(
-                        "Native CoreAudio conversion failed (\(nativeError.localizedDescription)) and ffmpeg is not installed"
+                        String(localized: "Native CoreAudio conversion failed (\(nativeError.localizedDescription)) and ffmpeg is not installed")
                     )
                 }
                 throw SonoKeepError.audioEngineError("ffmpeg is required to encode \(preset.targetFormat.displayName)")
@@ -191,7 +191,7 @@ public enum FormatConverter {
         }
         if Self.refersToSamePathOrFile(sourceURL, outputURL) {
             throw SonoKeepError.tagWriteFailure(
-                "Refused to overwrite source file during CoreAudio conversion: \(sourceURL.path)"
+                String(localized: "Refused to overwrite source file during CoreAudio conversion: \(sourceURL.path)")
             )
         }
 
@@ -346,7 +346,7 @@ public enum FormatConverter {
             )
 
         default:
-            throw SonoKeepError.unsupportedFormat("Unsupported native CoreAudio format")
+            throw SonoKeepError.unsupportedFormat(String(localized: "Unsupported native CoreAudio format"))
         }
 
         // Create output file
@@ -484,7 +484,7 @@ public enum FormatConverter {
     /// FLAC and ALAC hold 8 channels at most. Dropping the others without a word would lose part of the music.
     private static func requireConvertibleChannelCount(_ count: Int) throws {
         guard count <= 8 else {
-            throw SonoKeepError.unsupportedFormat("This file has \(count) channels. SonoKeep can convert files with up to 8.")
+            throw SonoKeepError.unsupportedFormat(String(localized: "This file has \(String(count)) channels. SonoKeep can convert files with up to 8."))
         }
     }
 
@@ -584,7 +584,7 @@ public enum FormatConverter {
                 mReserved: 0
             )
         default:
-            throw SonoKeepError.unsupportedFormat("Unsupported native CoreAudio format")
+            throw SonoKeepError.unsupportedFormat(String(localized: "Unsupported native CoreAudio format"))
         }
 
         let clientBytesPerFrame = UInt32(channels * MemoryLayout<Float>.size)
@@ -715,7 +715,7 @@ public enum FormatConverter {
         let copied = Double(copiedFrames) / format.sampleRate
         if wanted - copied > 0.5 {
             throw SonoKeepError.corruptFile(
-                "\(url.lastPathComponent) is cut off: only \(Int(clamped: start + copied)) of its \(Int(clamped: format.durationSeconds)) seconds are there."
+                String(localized: "\(url.lastPathComponent) is cut off: only \(Int(clamped: start + copied)) of its \(Int(clamped: format.durationSeconds)) seconds are there.")
             )
         }
     }
@@ -820,7 +820,7 @@ public enum FormatConverter {
         trimEndSeconds: Double?
     ) throws {
         #if MAC_APP_STORE
-        throw SonoKeepError.unsupportedFormat("External FFmpeg conversion is disabled in Mac App Store builds.")
+        throw SonoKeepError.unsupportedFormat(String(localized: "External FFmpeg conversion is disabled in Mac App Store builds."))
         #else
         var args: [String] = ["-y", "-v", "error", "-i", sourceURL.path]
         // Place -ss AFTER -i for sample-accurate seeking on VBR MP3/AAC/Ogg/Opus CUE splits
@@ -849,7 +849,7 @@ public enum FormatConverter {
         let res = try ExternalToolLocator.runProcess(executable: ffmpeg, arguments: args)
         guard res.exitCode == 0 else {
             let err = String(decoding: res.stderr, as: UTF8.self)
-            throw SonoKeepError.audioEngineError("Format conversion to \(preset.targetFormat.displayName) failed: \(err)")
+            throw SonoKeepError.audioEngineError(String(localized: "Format conversion to \(preset.targetFormat.displayName) failed: \(err)"))
         }
         #endif
     }

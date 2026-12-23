@@ -80,8 +80,8 @@ public struct NightContourAndClippingPanel: View {
                     .font(SKTokens.bodyFont(textSize, weight: .semibold))
                     .foregroundStyle(palette.ink)
                 InfoPopoverButton(
-                    title: "Night Contour",
-                    message: "Ears hear less bass and treble when music is quiet. Night Contour adds some back as you turn the volume down, following the ISO 226:2023 hearing curves. At or above the Reference Level you set, it changes nothing."
+                    title: String(localized: "Night Contour"),
+                    message: String(localized: "Ears hear less bass and treble when music is quiet. Night Contour adds some back as you turn the volume down, following the ISO 226:2023 hearing curves. At or above the Reference Level you set, it changes nothing.")
                 )
                 Spacer()
                 Toggle("Enable Night Contour", isOn: Binding(
@@ -104,25 +104,25 @@ public struct NightContourAndClippingPanel: View {
             // Live real-time telemetry readout
             HStack(spacing: 12) {
                 readoutTile(
-                    label: "EST. LEVEL",
+                    label: String(localized: "EST. LEVEL"),
                     value: String(format: "%.1f dB SPL", nc.estimatedSPLdB),
                     highlighted: nc.isEnabled
                 )
                 readoutTile(
-                    label: "80 HZ BASS",
-                    value: isFlat ? "0.00 dB Flat" : String(format: "+%.2f dB", bassBoost),
+                    label: String(localized: "80 HZ BASS"),
+                    value: isFlat ? String(localized: "0.00 dB Flat") : String(format: "+%.2f dB", bassBoost),
                     highlighted: !isFlat && bassBoost > 0.01
                 )
                 readoutTile(
-                    label: "10 KHZ TREBLE",
-                    value: isFlat ? "0.00 dB Flat" : String(format: "+%.2f dB", trebleBoost),
+                    label: String(localized: "10 KHZ TREBLE"),
+                    value: isFlat ? String(localized: "0.00 dB Flat") : String(format: "+%.2f dB", trebleBoost),
                     highlighted: !isFlat && trebleBoost > 0.01
                 )
             }
 
             VStack(alignment: .leading, spacing: 8) {
                 sliderRow(
-                    title: "Reference Level",
+                    title: String(localized: "Reference Level"),
                     valueText: String(format: "%.0f dB SPL", nc.referenceSPLdB),
                     value: Binding(
                         get: { nc.referenceSPLdB },
@@ -137,7 +137,7 @@ public struct NightContourAndClippingPanel: View {
                     ),
                     range: 65.0...90.0,
                     step: 1.0,
-                    accessibilityLabel: "Reference Level",
+                    accessibilityLabel: String(localized: "Reference Level"),
                     onEditingChanged: { editing in
                         if editing {
                             activeDragSliderID = "ncRefSPL"
@@ -151,7 +151,7 @@ public struct NightContourAndClippingPanel: View {
                 .help("How loud your system plays a typical track at full volume. SonoKeep can't measure this, so check with a sound level app or leave it at 78 dB.")
 
                 sliderRow(
-                    title: "Max Bass (80 Hz)",
+                    title: String(localized: "Max Bass (80 Hz)"),
                     valueText: String(format: "+%.1f dB", nc.maxBassBoostDb),
                     value: Binding(
                         get: { nc.maxBassBoostDb },
@@ -166,7 +166,7 @@ public struct NightContourAndClippingPanel: View {
                     ),
                     range: 0.0...15.0,
                     step: 0.5,
-                    accessibilityLabel: "Maximum Night Contour bass boost",
+                    accessibilityLabel: String(localized: "Maximum Night Contour bass boost"),
                     onEditingChanged: { editing in
                         if editing {
                             activeDragSliderID = "ncMaxBass"
@@ -179,7 +179,7 @@ public struct NightContourAndClippingPanel: View {
                 .disabled(isLocked)
 
                 sliderRow(
-                    title: "Max Treble (10 kHz)",
+                    title: String(localized: "Max Treble (10 kHz)"),
                     valueText: String(format: "+%.1f dB", nc.maxTrebleBoostDb),
                     value: Binding(
                         get: { nc.maxTrebleBoostDb },
@@ -194,7 +194,7 @@ public struct NightContourAndClippingPanel: View {
                     ),
                     range: 0.0...9.0,
                     step: 0.5,
-                    accessibilityLabel: "Maximum Night Contour treble boost",
+                    accessibilityLabel: String(localized: "Maximum Night Contour treble boost"),
                     onEditingChanged: { editing in
                         if editing {
                             activeDragSliderID = "ncMaxTreble"
@@ -208,7 +208,7 @@ public struct NightContourAndClippingPanel: View {
             }
 
             HStack {
-                Text(String(format: "Track %.1f LUFS · %.1f dB below reference", nc.targetTrackLUFS, nc.attenuationBelowReferenceDb))
+                Text("Track \(String(format: "%.1f", nc.targetTrackLUFS)) LUFS · \(String(format: "%.1f", nc.attenuationBelowReferenceDb)) dB below reference")
                     .font(SKTokens.monoCaption(textSize))
                     .foregroundStyle(palette.tertiaryInk)
                     .lineLimit(1)
@@ -230,7 +230,7 @@ public struct NightContourAndClippingPanel: View {
     // MARK: - 2. Post-DSP Clipping Counter & Fine Digital Volume Trim
 
     private var clippingAndTrimColumn: some View {
-        let deviceName = appState.activeOutputDevice?.name ?? "Active DAC"
+        let deviceName = appState.activeOutputDevice?.name ?? String(localized: "Active DAC")
         let isLocked = isProtectedOrBlind
         let isTrimLocked = appState.playbackEngine.isDoPActive || appState.isABXBlindSessionActive
         let fineTrim = draftFineTrimDb ?? appState.fineDigitalTrimDb
@@ -251,8 +251,8 @@ public struct NightContourAndClippingPanel: View {
                         .font(SKTokens.bodyFont(textSize, weight: .semibold))
                         .foregroundStyle(palette.ink)
                     InfoPopoverButton(
-                        title: "Fine Volume Trim",
-                        message: "Turns this output down by up to 24 dB, on top of the volume slider. Useful when earphones or an amplifier are too loud even at low volume. In Exclusive Mode it works too, but the output is then no longer bit-perfect. Not used for DSD over PCM."
+                        title: String(localized: "Fine Volume Trim"),
+                        message: String(localized: "Turns this output down by up to 24 dB, on top of the volume slider. Useful when earphones or an amplifier are too loud even at low volume. In Exclusive Mode it works too, but the output is then no longer bit-perfect. Not used for DSD over PCM.")
                     )
                     Spacer()
                     Text(deviceName)
@@ -445,8 +445,8 @@ private struct HearingDoseObserverCard: View {
                     .font(SKTokens.bodyFont(textSize, weight: .semibold))
                     .foregroundStyle(palette.ink)
                 InfoPopoverButton(
-                    title: "Hearing Dose",
-                    message: "An estimate of how much of a safe day's listening you have used. 100% is the limit. It is worked out from the Reference Level you set, the volume, and how loud the track is. ReplayGain counts too. Nothing is measured, so it is only as good as that level. Not medical advice."
+                    title: String(localized: "Hearing Dose"),
+                    message: String(localized: "An estimate of how much of a safe day's listening you have used. 100% is the limit. It is worked out from the Reference Level you set, the volume, and how loud the track is. ReplayGain counts too. Nothing is measured, so it is only as good as that level. Not medical advice.")
                 )
                 Spacer()
                 Text(minutes == 0 ? "0 min today" : "\(minutes) min · average \(String(format: "%.1f dB", eqSPL))")
@@ -457,13 +457,13 @@ private struct HearingDoseObserverCard: View {
 
             if panelWidth < 540 {
                 VStack(alignment: .leading, spacing: 10) {
-                    doseBar(title: "NIOSH: 85 dB for 8 h a day", percent: nioshPct)
-                    doseBar(title: "WHO: one day of 80 dB for 40 h a week", percent: whoPct)
+                    doseBar(title: String(localized: "NIOSH: 85 dB for 8 h a day"), percent: nioshPct)
+                    doseBar(title: String(localized: "WHO: one day of 80 dB for 40 h a week"), percent: whoPct)
                 }
             } else {
                 HStack(spacing: 20) {
-                    doseBar(title: "NIOSH: 85 dB for 8 h a day", percent: nioshPct)
-                    doseBar(title: "WHO: one day of 80 dB for 40 h a week", percent: whoPct)
+                    doseBar(title: String(localized: "NIOSH: 85 dB for 8 h a day"), percent: nioshPct)
+                    doseBar(title: String(localized: "WHO: one day of 80 dB for 40 h a week"), percent: whoPct)
                 }
             }
         }
@@ -539,8 +539,8 @@ private struct ClipGuardObserverSection: View {
                     .foregroundStyle(palette.ink)
 
                 InfoPopoverButton(
-                    title: "Clip Guard",
-                    message: "Lights up when EQ and other effects push the music past the digital maximum (0 dBFS), which can sound harsh. It counts before the limiter steps in. Turning the headroom down stops it."
+                    title: String(localized: "Clip Guard"),
+                    message: String(localized: "Lights up when EQ and other effects push the music past the digital maximum (0 dBFS), which can sound harsh. It counts before the limiter steps in. Turning the headroom down stops it.")
                 )
 
                 Spacer()
@@ -558,13 +558,13 @@ private struct ClipGuardObserverSection: View {
 
             HStack(spacing: 12) {
                 tile(
-                    label: "CLIPPED SAMPLES",
+                    label: String(localized: "CLIPPED SAMPLES"),
                     value: metrics.clippedSampleCount.formatted(),
                     highlighted: metrics.isClipped,
                     isCritical: metrics.isClipped
                 )
                 tile(
-                    label: "LATCHED PEAK",
+                    label: String(localized: "LATCHED PEAK"),
                     value: overshootText,
                     highlighted: metrics.isClipped,
                     isCritical: metrics.isClipped
@@ -579,7 +579,7 @@ private struct ClipGuardObserverSection: View {
                 .disabled(!metrics.isClipped && metrics.peakLinear <= 0)
 
                 if metrics.suggestedAttenuationDb < -0.05 {
-                    Button(String(format: "Apply %.1f dB Trim", metrics.suggestedAttenuationDb)) {
+                    Button(String(localized: "Apply \(String(format: "%.1f", metrics.suggestedAttenuationDb)) dB Trim")) {
                         _ = appState.applySuggestedHeadroomAttenuation()
                     }
                     .buttonStyle(.borderedProminent)

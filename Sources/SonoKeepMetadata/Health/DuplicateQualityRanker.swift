@@ -268,40 +268,40 @@ public enum DuplicateQualityRanker {
         switch verdict {
         case .verifiedHiRes:
             integrityScore = 55.0
-            reasons.append("Hi-res content found (\(formatResolution(track)))")
+            reasons.append(String(localized: "Hi-res content found (\(formatResolution(track)))"))
         case .verifiedLossless:
             integrityScore = 50.0
-            reasons.append("No sign of lossy encoding (\(formatResolution(track)))")
+            reasons.append(String(localized: "No sign of lossy encoding (\(formatResolution(track)))"))
         case .unscanned:
             integrityScore = isLosslessContainer ? 42.0 : 0.0
             if isLosslessContainer {
-                reasons.append("Lossless container (\(track.format.displayName), spectral check pending)")
+                reasons.append(String(localized: "Lossless container (\(track.format.displayName), spectral check pending)"))
             }
         case .inconclusive:
             integrityScore = isLosslessContainer ? 40.0 : 0.0
             if isLosslessContainer {
-                reasons.append("Lossless container (\(track.format.displayName), spectrum inconclusive)")
+                reasons.append(String(localized: "Lossless container (\(track.format.displayName), spectrum inconclusive)"))
             }
         case .upsampled44to48:
             integrityScore = 16.0
             if let cut = track.effectiveCutoffHz, cut > 0 {
                 let cutStr = String(format: "%.1f kHz", cut / 1000.0)
-                warnings.append("Probably upsampled from 44.1 kHz (the sound stops at \(cutStr))")
+                warnings.append(String(localized: "Probably upsampled from 44.1 kHz (the sound stops at \(cutStr))"))
             } else {
-                warnings.append("Probably upsampled from 44.1 kHz (the sound stops below 22.05 kHz)")
+                warnings.append(String(localized: "Probably upsampled from 44.1 kHz (the sound stops below 22.05 kHz)"))
             }
         case .fakeHiRes:
             integrityScore = 14.0
-            warnings.append("Probably upsampled: the sound stops at the limit of a CD")
+            warnings.append(String(localized: "Probably upsampled: the sound stops at the limit of a CD"))
         case .fakeLossless:
             integrityScore = -25.0
-            warnings.append("Probably a lossy file saved as \(track.format.displayName)")
+            warnings.append(String(localized: "Probably a lossy file saved as \(track.format.displayName)"))
         case .lossy:
             integrityScore = 0.0
             if track.bitrateKbps > 0 {
-                reasons.append("Lossy \(track.format.displayName) at \(track.bitrateKbps) kbps")
+                reasons.append(String(localized: "Lossy \(track.format.displayName) at \(track.bitrateKbps) kbps"))
             } else {
-                reasons.append("Lossy \(track.format.displayName)")
+                reasons.append(String(localized: "Lossy \(track.format.displayName)"))
             }
         }
 
@@ -337,16 +337,16 @@ public enum DuplicateQualityRanker {
                 resolutionOrBitrateScore = (effSR / 192_000.0) * 8.0 + (effBD / 24.0) * 6.0
             } else if track.format.isDSD {
                 resolutionOrBitrateScore = 15.0
-                reasons.append("Native \(track.formatBadge)")
+                reasons.append(String(localized: "Native \(track.formatBadge)"))
             } else {
                 let srPts = min(9.0, (Double(max(0, track.sampleRate)) / 192_000.0) * 9.0)
                 let bdPts = min(7.0, (Double(max(0, track.bitDepth)) / 24.0) * 7.0)
                 resolutionOrBitrateScore = srPts + bdPts
                 if track.sampleRate >= 88_200 || track.bitDepth >= 24 {
                     if verdict != .verifiedHiRes && verdict != .verifiedLossless {
-                        reasons.append("High-resolution PCM (\(formatResolution(track)))")
+                        reasons.append(String(localized: "High-resolution PCM (\(formatResolution(track)))"))
                     } else {
-                        reasons.append("High-resolution PCM")
+                        reasons.append(String(localized: "High-resolution PCM"))
                     }
                 }
             }
@@ -354,7 +354,7 @@ public enum DuplicateQualityRanker {
             let br = Double(max(0, track.bitrateKbps))
             resolutionOrBitrateScore = min(14.0, (br / 320.0) * 14.0)
             if br > 0 && br < 192 {
-                warnings.append("Low lossy bitrate (\(track.bitrateKbps) kbps)")
+                warnings.append(String(localized: "Low lossy bitrate (\(track.bitrateKbps) kbps)"))
             }
         }
 
@@ -364,13 +364,13 @@ public enum DuplicateQualityRanker {
             let clamped = max(0.0, min(1.0, Double(dr - 4) / 10.0))
             if dr <= 6 {
                 dynamicRangeScore = clamped * 16.0 - 6.0
-                warnings.append("Heavily compressed / brickwalled master (DR \(dr))")
+                warnings.append(String(localized: "Heavily compressed / brickwalled master (DR \(dr))"))
             } else if dr >= 11 {
                 dynamicRangeScore = clamped * 16.0
-                reasons.append("Dynamic master (DR \(dr))")
+                reasons.append(String(localized: "Dynamic master (DR \(dr))"))
             } else {
                 dynamicRangeScore = clamped * 16.0
-                reasons.append("Dynamic range DR \(dr)")
+                reasons.append(String(localized: "Dynamic range DR \(dr)"))
             }
         } else {
             dynamicRangeScore = 0.0
@@ -391,9 +391,9 @@ public enum DuplicateQualityRanker {
         if track.musicBrainzRecordingID != nil || track.isrc != nil { tagPts += 0.4 }
         let tagCompletenessScore = min(8.0, tagPts)
         if tagCompletenessScore >= 6.8 {
-            reasons.append("Complete metadata tags")
+            reasons.append(String(localized: "Complete metadata tags"))
         } else if missingCount > 0 {
-            warnings.append("Missing \(missingCount) core tag\(missingCount == 1 ? "" : "s")")
+            warnings.append(String(localized: "Missing \(countText(missingCount, "core tag"))"))
         }
 
         // 6. Artwork Resolution (up to +6)
@@ -402,7 +402,7 @@ public enum DuplicateQualityRanker {
             let maxDim = max(track.artworkWidth, track.artworkHeight)
             if maxDim >= 1000 {
                 artworkScore = 6.0
-                reasons.append("High-res artwork (\(maxDim)px)")
+                reasons.append(String(localized: "High-res artwork (\(String(maxDim))px)"))
             } else if maxDim >= 500 {
                 artworkScore = 4.0
             } else if maxDim > 0 {
@@ -423,11 +423,12 @@ public enum DuplicateQualityRanker {
         var healthPenalty = 0.0
         if track.isCorrupt {
             healthPenalty -= 80.0
-            warnings.append("Corrupt audio file\(track.corruptionReason.map { " (\($0))" } ?? "")")
+            warnings.append(track.corruptionReason.map { String(localized: "Corrupt audio file (\($0))") }
+                ?? String(localized: "Corrupt audio file"))
         }
         if track.isOffline {
             healthPenalty -= 15.0
-            warnings.append("File currently offline")
+            warnings.append(String(localized: "File currently offline"))
         }
 
         let breakdown = QualityScoreBreakdown(
@@ -479,26 +480,26 @@ public enum DuplicateQualityRanker {
         let maxOtherDR = others.compactMap { $0.track.dynamicRangeDR }.max() ?? 0
         let keepDR = keep.track.dynamicRangeDR ?? 0
         let filteredKeepReasons = keep.reasons.filter { reason in
-            if reason.hasPrefix("Dynamic master") && maxOtherDR > keepDR {
+            if reason == String(localized: "Dynamic master (DR \(keepDR))") && maxOtherDR > keepDR {
                 return false
             }
             return true
         }
         let keepParts = filteredKeepReasons.prefix(2)
         var summary = keepParts.isEmpty
-            ? "Keep: \(keep.track.formatBadge)."
-            : "Keep: \(keepParts.joined(separator: ", "))."
+            ? String(localized: "Keep: \(keep.track.formatBadge).")
+            : String(localized: "Keep: \(keepParts.joined(separator: ", ")).")
 
         if let firstOther = others.first {
             if let primaryWarning = firstOther.warnings.first {
-                summary += " Copy 2: \(primaryWarning.prefix(1).lowercased() + primaryWarning.dropFirst())."
+                summary += String(localized: " Copy 2: \(primaryWarning.prefix(1).lowercased() + primaryWarning.dropFirst()).")
             } else if let keepDR = keep.track.dynamicRangeDR,
                       let otherDR = firstOther.track.dynamicRangeDR,
                       keepDR > otherDR {
-                summary += " Higher dynamic range (DR \(keepDR) vs DR \(otherDR))."
+                summary += String(localized: " Higher dynamic range (DR \(keepDR) vs DR \(otherDR)).")
             } else if keep.track.isLosslessSource &&
                       !firstOther.track.isLosslessSource {
-                summary += " Lossless copy preferred over lossy \(firstOther.track.format.displayName)."
+                summary += String(localized: " Lossless copy preferred over lossy \(firstOther.track.format.displayName).")
             }
         }
         return summary

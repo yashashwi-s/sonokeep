@@ -211,7 +211,7 @@ public struct MainWindowView: View {
     private var librarySearchBar: some View {
         let palette = resolvedPalette
         let literalAlbumSearch = isLiteralAlbumSearchPath
-        let placeholder = literalAlbumSearch ? "Search albums or artists…" : "Search library…"
+        let placeholder = literalAlbumSearch ? String(localized: "Search albums or artists…") : String(localized: "Search library…")
         return HStack(spacing: 8) {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass")
@@ -409,7 +409,7 @@ public struct MainWindowView: View {
                 .accessibilityLabel(
                     toast.detail.flatMap { $0.isEmpty ? nil : "\(toast.title). \($0)" } ?? toast.title
                 )
-                .accessibilityAction(named: Text(toast.actionTitle ?? "Dismiss")) {
+                .accessibilityAction(named: Text(toast.actionTitle ?? String(localized: "Dismiss"))) {
                     if toast.actionTitle != nil {
                         appState.triggerToastAction()
                     } else {
@@ -737,13 +737,13 @@ public struct MainWindowView: View {
     private var resolvedDestinationTitle: String {
         switch appState.destination {
         case .manualPlaylist(let id):
-            return appState.manualPlaylists.first(where: { $0.id == id })?.name ?? "Playlist"
+            return appState.manualPlaylists.first(where: { $0.id == id })?.name ?? String(localized: "Playlist")
         case .smartPlaylist(let id):
-            return appState.smartPlaylists.first(where: { $0.id == id })?.name ?? "Smart Playlist"
+            return appState.smartPlaylists.first(where: { $0.id == id })?.name ?? String(localized: "Smart Playlist")
         case .source(let id):
-            return appState.sources.first(where: { $0.id == id })?.name ?? "Source"
+            return appState.sources.first(where: { $0.id == id })?.name ?? String(localized: "Source")
         case .device(let id):
-            return appState.pairedDevices.first(where: { $0.id == id })?.name ?? "Devices"
+            return appState.pairedDevices.first(where: { $0.id == id })?.name ?? String(localized: "Devices")
         default:
             return appState.destination.title
         }
@@ -751,7 +751,7 @@ public struct MainWindowView: View {
 
     private var navigationSubtitleText: String {
         if appState.isScanning {
-            return appState.scanStatusText.isEmpty ? "Scanning…" : appState.scanStatusText
+            return appState.scanStatusText.isEmpty ? String(localized: "Scanning…") : appState.scanStatusText
         }
         // When the optional footer Status Bar is enabled, avoid duplicating track/album counts in the toolbar subtitle.
         if appState.studioWorkspace.showStatusBar && appState.destination != .inbox {
@@ -766,20 +766,20 @@ public struct MainWindowView: View {
             let albumCount = appState.libraryStats.totalAlbums > 0
                 ? appState.libraryStats.totalAlbums
                 : appState.albums.count
-            let countLabel = "\(albumCount.formatted()) album\(albumCount == 1 ? "" : "s")"
+            let countLabel = countText(albumCount, "album")
             baseSummary = composeSubtitleParts(countLabel: countLabel)
         case .inbox:
             let waiting = appState.inboxAlbumCount
             return waiting == 0
-                ? "Inbox clear"
-                : "\(waiting) album\(waiting == 1 ? "" : "s") waiting"
+                ? String(localized: "Inbox clear")
+                : String(localized: "\(countText(waiting, "album")) waiting")
         default:
             baseSummary = statusSummaryText
         }
 
         let selectedCount = appState.selectedTrackIDs.count
         if selectedCount > 0 && appState.destination != .albums {
-            return "\(selectedCount.formatted()) selected · \(baseSummary)"
+            return String(localized: "\(selectedCount.formatted()) selected · \(baseSummary)")
         }
         return baseSummary
     }
@@ -790,7 +790,7 @@ public struct MainWindowView: View {
             parts.append(duration)
         }
         if appState.libraryStats.totalBytes > 0 {
-            parts.append(ByteCountFormatter.string(fromByteCount: appState.libraryStats.totalBytes, countStyle: .file))
+            parts.append(fileSizeText(appState.libraryStats.totalBytes))
         }
         return parts.joined(separator: " · ")
     }
@@ -800,9 +800,9 @@ public struct MainWindowView: View {
         let totalCount = appState.libraryStats.totalTracks
         let countLabel: String
         if count != totalCount && totalCount > 0 {
-            countLabel = "\(count.formatted()) of \(totalCount.formatted()) tracks"
+            countLabel = String(localized: "\(count.formatted()) of \(totalCount.formatted()) tracks")
         } else {
-            countLabel = "\(totalCount.formatted()) track\(totalCount == 1 ? "" : "s")"
+            countLabel = countText(totalCount, "track")
         }
         return composeSubtitleParts(countLabel: countLabel)
     }
@@ -810,13 +810,13 @@ public struct MainWindowView: View {
     private func formatCompactTotalDuration(_ seconds: Double) -> String? {
         guard seconds > 0 else { return nil }
         let total = Int(clamped: seconds.rounded())
-        if total < 60 { return "<1 min" }
+        if total < 60 { return String(localized: "<1 min") }
         let days = total / 86_400
         let hours = (total % 86_400) / 3600
         let mins = (total % 3600) / 60
         if days > 0 { return "\(days)d \(hours)h" }
         if hours > 0 { return "\(hours)h \(mins)m" }
-        return "\(mins) min"
+        return String(localized: "\(mins) min")
     }
 
     private var shouldShowOperatorSuggestions: Bool {
@@ -997,7 +997,7 @@ public struct MainWindowView: View {
                         appState.openNewTab(destination: .allTracks, title: title, focusFilter: filter)
                     },
                     onReviewSuspectFiles: {
-                        appState.openNewTab(destination: .allTracks, title: "Suspect Files")
+                        appState.openNewTab(destination: .allTracks, title: String(localized: "Suspect Files"))
                         appState.searchQuery = "integrity:suspect"
                     },
                     onOpenArtist: { artist in
@@ -1100,7 +1100,7 @@ public struct MainWindowView: View {
                 SonoKeepUnavailableView.search(text: appState.searchQuery)
             } else if appState.focusFilter.isActive || hasActiveColumnFilters || !appState.metadataPivotFilters.isEmpty {
                 SonoKeepUnavailableView(
-                    "No Matching Tracks",
+                    String(localized: "No Matching Tracks"),
                     systemImage: "line.3.horizontal.decrease.circle",
                     description: Text("No tracks match the active filters.")
                 ) {
@@ -1114,7 +1114,7 @@ public struct MainWindowView: View {
                 }
             } else if case .manualPlaylist(let playlistID) = appState.destination {
                 SonoKeepUnavailableView(
-                    "Empty Playlist",
+                    String(localized: "Empty Playlist"),
                     systemImage: "music.note.list",
                     description: Text("Drag tracks or audio files here, or right-click tracks to add them.")
                 )
@@ -1123,7 +1123,7 @@ public struct MainWindowView: View {
                 }
             } else if case .smartPlaylist(let spID) = appState.destination {
                 SonoKeepUnavailableView(
-                    "No Matching Tracks",
+                    String(localized: "No Matching Tracks"),
                     systemImage: "gearshape",
                     description: Text("No tracks in your library match this smart playlist’s rules.")
                 ) {
@@ -1137,13 +1137,13 @@ public struct MainWindowView: View {
                 }
             } else if case .inbox = appState.destination {
                 SonoKeepUnavailableView(
-                    "Inbox Is Empty",
+                    String(localized: "Inbox Is Empty"),
                     systemImage: "tray",
                     description: Text("Files added to your Inbox folder appear here for tagging before promotion.")
                 )
             } else {
                 SonoKeepUnavailableView(
-                    "No Tracks",
+                    String(localized: "No Tracks"),
                     systemImage: "music.note",
                     description: Text("Add a music folder or drop audio files here to get started.")
                 )
@@ -1206,7 +1206,7 @@ public struct MainWindowView: View {
                     .foregroundStyle(.secondary)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Inbox Staging · \(appState.displayedTracks.count) track\(appState.displayedTracks.count == 1 ? "" : "s")")
+                    Text("Inbox Staging · \(countText(appState.displayedTracks.count, "track"))")
                         .font(.callout.weight(.semibold))
                     Text("Verify tags, artwork, and loudness before promoting into your main library.")
                         .font(.caption)
@@ -1296,9 +1296,9 @@ public struct MainWindowView: View {
             }
         case .newPlaylistFolder:
             NewItemPromptSheet(
-                title: "New Playlist Folder",
-                placeholder: "Folder name",
-                confirmLabel: "Create"
+                title: String(localized: "New Playlist Folder"),
+                placeholder: String(localized: "Folder name"),
+                confirmLabel: String(localized: "Create")
             ) { name in
                 Task { await appState.createPlaylistFolder(name: name) }
                 appState.activeSheet = nil
@@ -1309,9 +1309,9 @@ public struct MainWindowView: View {
             AddSourceSheet()
         case .saveLayout:
             NewItemPromptSheet(
-                title: "Save Current Layout",
-                placeholder: "Layout name",
-                confirmLabel: "Save"
+                title: String(localized: "Save Current Layout"),
+                placeholder: String(localized: "Layout name"),
+                confirmLabel: String(localized: "Save")
             ) { name in
                 Task { await appState.saveCurrentAsLayout(name: name) }
                 appState.activeSheet = nil
@@ -1712,20 +1712,20 @@ private struct NowPlayingAudioDetailsPopover: View {
                 .foregroundStyle(palette.ink)
 
             VStack(alignment: .leading, spacing: 6) {
-                detailRow(label: "Codec", value: track.format.displayName)
+                detailRow(label: String(localized: "Codec"), value: track.format.displayName)
                 detailRow(
-                    label: "Sample Rate",
+                    label: String(localized: "Sample Rate"),
                     value: SonoKeepFormatters.sampleRate(track.sampleRate, isDSD: track.format.isDSD)
                 )
                 detailRow(
-                    label: "Bit Depth",
+                    label: String(localized: "Bit Depth"),
                     value: track.storedBitDepth.map { "\($0)-bit" } ?? "None (lossy)"
                 )
                 if track.bitrateKbps > 0 {
-                    detailRow(label: "Bitrate", value: "\(track.bitrateKbps) kbps")
+                    detailRow(label: String(localized: "Bitrate"), value: String(localized: "\(track.bitrateKbps) kbps"))
                 }
                 if let dr = track.dynamicRangeDR {
-                    detailRow(label: "Dynamic Range", value: "DR\(dr)")
+                    detailRow(label: String(localized: "Dynamic Range"), value: String(localized: "DR\(dr)"))
                 }
             }
 
@@ -1749,7 +1749,7 @@ private struct NowPlayingAudioDetailsPopover: View {
                     .font(SKTokens.monoCaption(textSize))
                     .foregroundStyle(palette.secondaryInk)
 
-                Text(appState.activeOutputDevice?.name ?? "System Default")
+                Text(appState.activeOutputDevice?.name ?? String(localized: "System Default"))
                     .font(SKTokens.captionFont(textSize))
                     .foregroundStyle(palette.tertiaryInk)
                     .lineLimit(1)
@@ -1918,7 +1918,7 @@ private struct NewPlaylistPromptSheet: View {
                 .onSubmit { submit() }
             if selectedCount > 0 {
                 Toggle(
-                    "Include \(selectedCount) selected track\(selectedCount == 1 ? "" : "s")",
+                    "Include \(countText(selectedCount, "selected track"))",
                     isOn: $includeSelectedTracks
                 )
                 .font(.callout)
@@ -1998,7 +1998,7 @@ private struct AddSourceSheet: View {
             Text("Add Music Folder")
                 .font(.headline)
             HStack {
-                Text(folderURL?.path ?? "No folder selected")
+                Text(folderURL?.path ?? String(localized: "No folder selected"))
                     .font(.callout)
                     .foregroundStyle(folderURL == nil ? .secondary : .primary)
                     .lineLimit(1)

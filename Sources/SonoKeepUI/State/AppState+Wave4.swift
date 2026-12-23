@@ -16,8 +16,8 @@ public extension AppState {
         playbackEngine.convolutionEngine.updateSettings(conv)
         if !loadSavedImpulseIfNeeded(conv), conv.isEnabled, isNewImpulse {
             showToast(
-                "Convolution Is Off",
-                detail: "Can't open \(conv.effectiveDisplayName). Load it again in DSP Lab.",
+                String(localized: "Convolution Is Off"),
+                detail: String(localized: "Can't open \(conv.effectiveDisplayName). Load it again in DSP Lab."),
                 isError: true
             )
         }
@@ -38,8 +38,8 @@ public extension AppState {
         playbackEngine.convolutionEngine.updateSettings(settings)
         if settings.isEnabled, !loadSavedImpulseIfNeeded(settings) {
             showToast(
-                "Convolution Is Off",
-                detail: "Can't open \(settings.effectiveDisplayName). Load it again in DSP Lab.",
+                String(localized: "Convolution Is Off"),
+                detail: String(localized: "Can't open \(settings.effectiveDisplayName). Load it again in DSP Lab."),
                 isError: true
             )
         }
@@ -61,7 +61,7 @@ public extension AppState {
         playbackEngine.convolutionEngine.updateSettings(updated)
         playbackEngine.refreshSignalPathForDSPLab()
         savePreferences()
-        showToast("Convolution IR Loaded", detail: info.displayName)
+        showToast(String(localized: "Convolution IR Loaded"), detail: info.displayName)
         return info
     }
 
@@ -70,13 +70,13 @@ public extension AppState {
         preferences.convolutionSettings = ConvolutionSettings()
         playbackEngine.refreshSignalPathForDSPLab()
         savePreferences()
-        showToast("Convolution IR Cleared")
+        showToast(String(localized: "Convolution IR Cleared"))
     }
 
     func presentConvolutionImpulsePicker() {
         let panel = NSOpenPanel()
-        panel.title = "Choose Impulse Response File"
-        panel.message = "Select a mono or stereo WAV, AIFF, or CAF impulse response (REW, AutoEQ Convolution, or room correction)."
+        panel.title = String(localized: "Choose Impulse Response File")
+        panel.message = String(localized: "Select a mono or stereo WAV, AIFF, or CAF impulse response (REW, AutoEQ Convolution, or room correction).")
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
@@ -85,7 +85,7 @@ public extension AppState {
         do {
             _ = try loadConvolutionImpulse(from: url)
         } catch {
-            showToast("Convolution IR Error", detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Convolution IR Error"), detail: error.localizedDescription, isError: true)
         }
     }
 
@@ -98,7 +98,7 @@ public extension AppState {
 
     func resetStereoMatrix() {
         updateStereoMatrixSettings(StereoMatrixSettings())
-        showToast("Stereo Matrix Reset", detail: "Restored neutral headroom and balance")
+        showToast(String(localized: "Stereo Matrix Reset"), detail: String(localized: "Restored neutral headroom and balance"))
     }
 
     func updateTransitionIntelligence(_ settings: TransitionIntelligenceSettings) {
@@ -128,7 +128,7 @@ public extension AppState {
             graphicGainsDb: gains,
             parametricBands: eq.parametricBands,
             undoManager: undoManager,
-            actionName: "Edit Equalizer"
+            actionName: String(localized: "Edit Equalizer")
         )
     }
 
@@ -143,7 +143,7 @@ public extension AppState {
     /// Stops an action that would cut a blind test short, and says why.
     internal func blockedByBlindTest() -> Bool {
         guard isBlindTestRunning else { return false }
-        showToast("Blind Test Running", detail: "Finish the ABX test first.")
+        showToast(String(localized: "Blind Test Running"), detail: String(localized: "Finish the ABX test first."))
         return true
     }
 
@@ -194,7 +194,7 @@ public extension AppState {
         do {
             try await playbackEngine.playABXAudition(track: track, startAt: seconds, gainTrimDb: gainTrimDb)
         } catch {
-            showToast("ABX Playback Failed", detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "ABX Playback Failed"), detail: error.localizedDescription, isError: true)
         }
     }
 
@@ -202,7 +202,7 @@ public extension AppState {
     func computeSweetFadePlan(from: Track, to: Track) async -> SweetFadePlan {
         let settings = preferences.transitionIntelligence
         guard settings.sweetFadesEnabled else {
-            return SweetFadePlan(shouldCrossfade: false, overlapSeconds: 0, reason: "Sweet Fades disabled")
+            return SweetFadePlan(shouldCrossfade: false, overlapSeconds: 0, reason: String(localized: "Sweet Fades disabled"))
         }
         let fromURL = URL(fileURLWithPath: from.filePath)
         let toURL = URL(fileURLWithPath: to.filePath)
@@ -232,16 +232,16 @@ public extension AppState {
 
     func presentExportEqualizerAPOPanel() {
         let panel = NSSavePanel()
-        panel.title = "Export EqualizerAPO Parametric EQ"
+        panel.title = String(localized: "Export EqualizerAPO Parametric EQ")
         panel.nameFieldStringValue = "\(activeEQPreset.name) ParametricEQ.txt"
         panel.allowedContentTypes = [.plainText]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let text = exportActiveEQAsEqualizerAPOText()
         do {
             try Data(text.utf8).write(to: url, options: .atomic)
-            showToast("Exported EqualizerAPO", detail: url.lastPathComponent)
+            showToast(String(localized: "Exported EqualizerAPO"), detail: url.lastPathComponent)
         } catch {
-            showToast("Export Failed", detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Export Failed"), detail: error.localizedDescription, isError: true)
         }
     }
 }

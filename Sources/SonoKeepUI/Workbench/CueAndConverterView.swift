@@ -174,7 +174,7 @@ public struct CueAndConverterView: View {
                 saveCueSheet(saveAs: false)
             }
         } message: {
-            let name = cueSheetPath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "CUE file"
+            let name = cueSheetPath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? String(localized: "CUE file")
             Text("Replace \"\(name)\" on disk with your current CUE sheet changes?")
         }
         .alert("Discard Unsaved CUE Changes?", isPresented: $showDiscardCueConfirmation) {
@@ -198,7 +198,7 @@ public struct CueAndConverterView: View {
 
             Picker("Mode", selection: $mode) {
                 ForEach(Mode.allCases) { m in
-                    Text(m.rawValue).tag(m)
+                    Text(LocalizedStringKey(m.rawValue)).tag(m)
                 }
             }
             .pickerStyle(.segmented)
@@ -215,11 +215,11 @@ public struct CueAndConverterView: View {
 
     private var cueSheetSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            WorkbenchCard(title: "Source", subtitle: cueSheetPath.map { URL(fileURLWithPath: $0).lastPathComponent }) {
+            WorkbenchCard(title: String(localized: "Source"), subtitle: cueSheetPath.map { URL(fileURLWithPath: $0).lastPathComponent }) {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) {
                         Button("Open .cue…") {
-                            if let url = NativeFilePanels.chooseFile(title: "Open CUE Sheet", allowedExtensions: ["cue"]) {
+                            if let url = NativeFilePanels.chooseFile(title: String(localized: "Open CUE Sheet"), allowedExtensions: ["cue"]) {
                                 loadCueFile(at: url)
                             }
                         }
@@ -299,7 +299,7 @@ public struct CueAndConverterView: View {
                 }
             }
 
-            WorkbenchCard(title: "Album Metadata") {
+            WorkbenchCard(title: String(localized: "Album Metadata")) {
                 Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
                     GridRow {
                         Text("Title:").font(.caption).foregroundStyle(.secondary)
@@ -338,7 +338,7 @@ public struct CueAndConverterView: View {
                 .controlSize(.small)
             }
 
-            WorkbenchCard(title: "Tracks (\(cueRows.count))", subtitle: "MM:SS:FF (75 frames/sec)") {
+            WorkbenchCard(title: String(localized: "Tracks (\(cueRows.count))"), subtitle: String(localized: "MM:SS:FF (75 frames/sec)")) {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 6) {
                         Text("#").frame(width: 34, alignment: .leading)
@@ -368,7 +368,7 @@ public struct CueAndConverterView: View {
                                    nextStart >= start {
                                     return WorkbenchFormatters.duration(nextStart - start)
                                 }
-                                return "End"
+                                return String(localized: "End")
                             }()
 
                             HStack(spacing: 6) {
@@ -411,7 +411,7 @@ public struct CueAndConverterView: View {
                             let lastSec = cueRows.last.flatMap { CueSheetEngine.parseCueTimestamp($0.index01Text) } ?? 0
                             cueRows.append(EditableCueTrackRow(
                                 number: nextNum,
-                                title: "Track \(nextNum)",
+                                title: String(localized: "Track \(nextNum)"),
                                 performer: cueAlbumPerformer,
                                 index01Text: CueSheetEngine.formatCueTimestamp(cueRows.isEmpty ? 0 : lastSec + 180),
                                 pregapText: "",
@@ -445,7 +445,7 @@ public struct CueAndConverterView: View {
                 }
             }
 
-            WorkbenchCard(title: "Split CUE into Files") {
+            WorkbenchCard(title: String(localized: "Split CUE into Files")) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 10) {
                         Text("Preset:")
@@ -474,7 +474,7 @@ public struct CueAndConverterView: View {
                             .controlSize(.small)
                             .font(.system(.caption, design: .monospaced))
                         Button("Choose…") {
-                            if let url = NativeFilePanels.chooseDirectory(title: "Choose CUE Split Output Folder") {
+                            if let url = NativeFilePanels.chooseDirectory(title: String(localized: "Choose CUE Split Output Folder")) {
                                 splitOutputDir = url.path
                             }
                         }
@@ -498,20 +498,20 @@ public struct CueAndConverterView: View {
 
                     if isSplittingCue {
                         WorkbenchBatchProgressBar(
-                            title: "Splitting \(cueRows.count) CUE \(cueRows.count == 1 ? "track" : "tracks")…",
+                            title: String(localized: "Splitting \(countText(cueRows.count, "CUE track"))…"),
                             onCancel: {
                                 splitRunID = nil
                                 splitTask?.cancel()
                                 splitTask = nil
                                 isSplittingCue = false
-                                statusBanner = "CUE split cancelled."
+                                statusBanner = String(localized: "CUE split cancelled.")
                             }
                         )
                     }
 
                     if !splitOutputURLs.isEmpty {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Created \(splitOutputURLs.count) \(splitOutputURLs.count == 1 ? "file" : "files"):")
+                            Text("Created \(countText(splitOutputURLs.count, "file")):")
                                 .font(.caption2.weight(.semibold))
                                 .foregroundStyle(.secondary)
                             ForEach(splitOutputURLs, id: \.self) { url in
@@ -530,7 +530,7 @@ public struct CueAndConverterView: View {
 
     private var formatConverterSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            WorkbenchCard(title: "Queue (\(converterTracks.count) \(converterTracks.count == 1 ? "track" : "tracks"))") {
+            WorkbenchCard(title: String(localized: "Queue (\(countText(converterTracks.count, "track")))")) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 6) {
                         Button("Load Selected (\(appState.selectedTracks.count))") {
@@ -549,7 +549,7 @@ public struct CueAndConverterView: View {
 
                         Button("Add Files…") {
                             let urls = NativeFilePanels.chooseMultipleFiles(
-                                title: "Select Audio Files to Convert",
+                                title: String(localized: "Select Audio Files to Convert"),
                                 allowedExtensions: Array(AudioFormat.supportedExtensions)
                             )
                             for url in urls {
@@ -621,7 +621,7 @@ public struct CueAndConverterView: View {
                 }
             }
 
-            WorkbenchCard(title: "Encoding & Output") {
+            WorkbenchCard(title: String(localized: "Encoding & Output")) {
                 VStack(alignment: .leading, spacing: 10) {
                     Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
                         GridRow {
@@ -712,7 +712,7 @@ public struct CueAndConverterView: View {
                                     .controlSize(.small)
                                     .font(.system(.caption, design: .monospaced))
                                 Button("Choose…") {
-                                    if let url = NativeFilePanels.chooseDirectory(title: "Choose Output Folder") {
+                                    if let url = NativeFilePanels.chooseDirectory(title: String(localized: "Choose Output Folder")) {
                                         outputDirectoryPath = url.path
                                     }
                                 }
@@ -743,7 +743,7 @@ public struct CueAndConverterView: View {
 
                     if isConverting {
                         WorkbenchBatchProgressBar(
-                            title: conversionStatusText.isEmpty ? "Converting…" : conversionStatusText,
+                            title: conversionStatusText.isEmpty ? String(localized: "Converting…") : conversionStatusText,
                             completed: conversionCompletedCount,
                             total: conversionTotalCount,
                             fraction: conversionProgress,
@@ -765,7 +765,7 @@ public struct CueAndConverterView: View {
                                     Text("Converting…")
                                 }
                             } else {
-                                Text("Convert \(converterTracks.count) \(converterTracks.count == 1 ? "Track" : "Tracks")")
+                                Text("Convert \(countText(converterTracks.count, "Track"))")
                             }
                         }
                         .buttonStyle(.borderedProminent)
@@ -777,7 +777,7 @@ public struct CueAndConverterView: View {
             }
 
             if !conversionResults.isEmpty {
-                WorkbenchCard(title: "Completed (\(conversionResults.count))") {
+                WorkbenchCard(title: String(localized: "Completed (\(conversionResults.count))")) {
                     VStack(spacing: 0) {
                         ForEach(conversionResults, id: \.outputPath) { res in
                             HStack(spacing: 8) {
@@ -828,9 +828,9 @@ public struct CueAndConverterView: View {
             }
             splitOutputURLs = []
             lastSavedCueSnapshot = CueSheetEngine.serialize(buildCueSheet())
-            statusBanner = "Loaded \"\(url.lastPathComponent)\" (\(cueRows.count) \(cueRows.count == 1 ? "track" : "tracks"))."
+            statusBanner = String(localized: "Loaded \"\(url.lastPathComponent)\" (\(countText(cueRows.count, "track"))).")
         } catch {
-            errorBanner = UserFacingErrorFormatter.format(error, fallback: "Could not parse CUE sheet.")
+            errorBanner = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not parse CUE sheet."))
         }
     }
 
@@ -838,7 +838,7 @@ public struct CueAndConverterView: View {
         cueSheetPath = nil
         cueAudioFileName = "album.flac"
         cueAudioFileType = "WAVE"
-        cueAlbumTitle = "Untitled Album"
+        cueAlbumTitle = String(localized: "Untitled Album")
         cueAlbumPerformer = "Artist"
         cueGenre = ""
         cueDate = ""
@@ -887,7 +887,7 @@ public struct CueAndConverterView: View {
         } else {
             let defaultName = cueAlbumTitle.isEmpty ? "album.cue" : "\(FileOrganizer.sanitizePathComponent(cueAlbumTitle)).cue"
             targetURL = NativeFilePanels.chooseSaveFile(
-                title: "Save CUE Sheet",
+                title: String(localized: "Save CUE Sheet"),
                 defaultFilename: defaultName,
                 allowedExtensions: ["cue"]
             )
@@ -895,7 +895,7 @@ public struct CueAndConverterView: View {
         guard let url = targetURL else { return }
 
         if !canOverwriteExistingCue, FileManager.default.fileExists(atPath: url.path) {
-            errorBanner = "Library Only mode: turn on Safe Tag Writing in Settings ▸ General to overwrite existing .cue files."
+            errorBanner = String(localized: "Library Only mode: turn on Safe Tag Writing in Settings ▸ General to overwrite existing .cue files.")
             return
         }
 
@@ -906,10 +906,10 @@ public struct CueAndConverterView: View {
             try serialized.write(to: url, atomically: true, encoding: .utf8)
             cueSheetPath = url.path
             lastSavedCueSnapshot = serialized
-            statusBanner = "Saved \(url.lastPathComponent)."
-            appState.showToast("CUE Sheet Saved", detail: url.lastPathComponent)
+            statusBanner = String(localized: "Saved \(url.lastPathComponent).")
+            appState.showToast(String(localized: "CUE Sheet Saved"), detail: url.lastPathComponent)
         } catch {
-            errorBanner = UserFacingErrorFormatter.format(error, fallback: "Could not save CUE sheet.")
+            errorBanner = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not save CUE sheet."))
         }
     }
 
@@ -950,10 +950,10 @@ public struct CueAndConverterView: View {
             )
             try await appState.database.upsertTracks(virtualTracks)
             await appState.reloadTracksFromDatabase()
-            statusBanner = "Imported \(virtualTracks.count) CUE \(virtualTracks.count == 1 ? "track" : "tracks")."
-            appState.showToast("CUE Imported", detail: "\(virtualTracks.count) virtual \(virtualTracks.count == 1 ? "track" : "tracks") added")
+            statusBanner = String(localized: "Imported \(countText(virtualTracks.count, "CUE track")).")
+            appState.showToast(String(localized: "CUE Imported"), detail: String(localized: "\(countText(virtualTracks.count, "virtual track")) added"))
         } catch {
-            errorBanner = UserFacingErrorFormatter.format(error, fallback: "Could not import CUE virtual tracks.")
+            errorBanner = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not import CUE virtual tracks."))
         }
     }
 
@@ -999,11 +999,11 @@ public struct CueAndConverterView: View {
             )
             guard !Task.isCancelled, splitRunID == runID else { return }
             splitOutputURLs = urls
-            statusBanner = "Split CUE into \(urls.count) \(activeSplitPreset.targetFormat.displayName) \(urls.count == 1 ? "file" : "files")."
-            appState.showToast("CUE Split Complete", detail: "\(urls.count) \(urls.count == 1 ? "file" : "files") written")
+            statusBanner = String(localized: "Split CUE into \(countText(urls.count, "file")) (\(activeSplitPreset.targetFormat.displayName)).")
+            appState.showToast(String(localized: "CUE Split Complete"), detail: String(localized: "\(countText(urls.count, "file")) written"))
         } catch {
             guard !Task.isCancelled, splitRunID == runID else { return }
-            errorBanner = UserFacingErrorFormatter.format(error, fallback: "Could not split CUE sheet.")
+            errorBanner = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not split CUE sheet."))
         }
     }
 
@@ -1025,7 +1025,7 @@ public struct CueAndConverterView: View {
         conversionProgress = 0
         conversionCompletedCount = 0
         conversionTotalCount = queue.count
-        conversionStatusText = "Preparing conversion…"
+        conversionStatusText = String(localized: "Preparing conversion…")
         conversionResults = []
         errorBanner = nil
         statusBanner = nil
@@ -1049,7 +1049,7 @@ public struct CueAndConverterView: View {
 
         for (index, track) in queue.enumerated() {
             if Task.isCancelled { break }
-            conversionStatusText = "Converting \(track.displayTitle)…"
+            conversionStatusText = String(localized: "Converting \(track.displayTitle)…")
             conversionCompletedCount = index
             conversionProgress = Double(index) / Double(max(1, queue.count))
             do {
@@ -1064,26 +1064,26 @@ public struct CueAndConverterView: View {
             } catch {
                 if Task.isCancelled { break }
                 failedCount += 1
-                lastError = UserFacingErrorFormatter.format(error, fallback: "Could not convert \(track.displayTitle).")
+                lastError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not convert \(track.displayTitle)."))
             }
             conversionCompletedCount = index + 1
             conversionProgress = Double(index + 1) / Double(max(1, queue.count))
         }
 
         if Task.isCancelled {
-            statusBanner = "Conversion cancelled after \(completedResults.count) of \(queue.count) \(queue.count == 1 ? "track" : "tracks")."
-            appState.showToast("Conversion Cancelled", detail: "\(completedResults.count) \(completedResults.count == 1 ? "file" : "files") completed before stopping.")
+            statusBanner = String(localized: "Conversion cancelled after \(completedResults.count) of \(countText(queue.count, "track")).")
+            appState.showToast(String(localized: "Conversion Cancelled"), detail: String(localized: "\(countText(completedResults.count, "file")) completed before stopping."))
         } else if failedCount > 0 {
-            let detail = lastError ?? "Some tracks could not be converted."
-            errorBanner = "\(failedCount) of \(queue.count) failed. \(detail)"
+            let detail = lastError ?? String(localized: "Some tracks could not be converted.")
+            errorBanner = String(localized: "\(failedCount) of \(queue.count) failed. \(detail)")
             if !completedResults.isEmpty {
-                statusBanner = "Converted \(completedResults.count) of \(queue.count) \(queue.count == 1 ? "track" : "tracks") to \(preset.targetFormat.displayName)."
+                statusBanner = String(localized: "Converted \(completedResults.count) of \(countText(queue.count, "track")) to \(preset.targetFormat.displayName).")
             }
-            appState.showToast("Conversion Finished with Errors", detail: detail, isError: true)
+            appState.showToast(String(localized: "Conversion Finished with Errors"), detail: detail, isError: true)
         } else {
             conversionProgress = 1.0
-            statusBanner = "Converted \(completedResults.count) \(completedResults.count == 1 ? "track" : "tracks") to \(preset.targetFormat.displayName)."
-            appState.showToast("Conversion Complete", detail: "\(completedResults.count) \(completedResults.count == 1 ? "file" : "files") converted")
+            statusBanner = String(localized: "Converted \(countText(completedResults.count, "track")) to \(preset.targetFormat.displayName).")
+            appState.showToast(String(localized: "Conversion Complete"), detail: String(localized: "\(countText(completedResults.count, "file")) converted"))
         }
     }
 }

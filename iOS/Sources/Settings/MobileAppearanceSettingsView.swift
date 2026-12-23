@@ -62,13 +62,13 @@ public struct MobileAppearanceSettingsView: View {
     private var look: StudioAppearancePreferences { studio.value.look }
 
     public var body: some View {
-        Form {
+        MobileForm {
             Section {
                 MobileStagePreview(settings: studio.value)
                     .listRowInsets(EdgeInsets())
                 Picker("Studio", selection: $page) {
                     ForEach(StudioPage.allCases.filter { isPad || $0 != .workspace }, id: \.self) { item in
-                        Text(item.rawValue).tag(item)
+                        Text(LocalizedStringKey(item.rawValue)).tag(item)
                     }
                 }
                 .pickerStyle(.menu)
@@ -180,8 +180,8 @@ public struct MobileAppearanceSettingsView: View {
             HStack(spacing: 6) {
                 Text("My Profiles · Included")
                 MobileInfoPopoverButton(
-                    title: "My Profiles",
-                    message: "Profiles sync shared look, accents, typography, and frames with your paired Mac over local Wi-Fi. Preview drafts and local accessibility settings stay on this device."
+                    title: String(localized: "My Profiles"),
+                    message: String(localized: "Profiles sync shared look, accents, typography, and frames with your paired Mac over local Wi-Fi. Preview drafts and local accessibility settings stay on this device.")
                 )
             }
         }
@@ -320,7 +320,7 @@ public struct MobileAppearanceSettingsView: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private func devicePill(_ device: String) -> some View {
+    private func devicePill(_ device: LocalizedStringKey) -> some View {
         Text(device).font(.caption2.weight(.medium))
             .padding(.horizontal, 7).padding(.vertical, 3)
             .background(palette.selectionBackground, in: Capsule())
@@ -336,8 +336,8 @@ public struct MobileAppearanceSettingsView: View {
             HStack(spacing: 6) {
                 Text("Studio Collections")
                 MobileInfoPopoverButton(
-                    title: "Studio Collections",
-                    message: "Tap any collection to audition its paper, ink, physical frame, and stage with your own album artwork. Layout, tabs, and accessibility stay untouched."
+                    title: String(localized: "Studio Collections"),
+                    message: String(localized: "Tap any collection to audition its paper, ink, physical frame, and stage with your own album artwork. Layout, tabs, and accessibility stay untouched.")
                 )
             }
         }
@@ -400,11 +400,11 @@ public struct MobileAppearanceSettingsView: View {
             }
             Picker("Shelf Style", selection: studio.binding(\.shelf)) {
                 ForEach(StudioHomeShelfStyle.allCases) {
-                    Text($0.displayName + (studio.owned ? "" : ($0.isStudioPass ? " · Studio Pass" : " · Included"))).tag($0)
+                    Text($0.displayName + (studio.owned ? "" : ($0.isStudioPass ? " · Studio Pass" : " · " + String(localized: "Included")))).tag($0)
                 }
             }
             Picker("Smart Shelves", selection: studio.binding(\.smart)) {
-                ForEach(SmartShelfVisibility.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
+                ForEach(SmartShelfVisibility.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue.capitalized)).tag($0) }
             }
         }
         Section("Starter Setups") {
@@ -448,7 +448,7 @@ public struct MobileAppearanceSettingsView: View {
         Section("Home Screen Widgets") {
             Picker("Widget Skin", selection: studio.binding(\.widgetSkin)) {
                 ForEach(StudioWidgetSkinStyle.allCases) {
-                    Text($0.displayName + (studio.owned ? "" : ($0.isStudioPass ? " · Studio Pass" : " · Included"))).tag($0)
+                    Text($0.displayName + (studio.owned ? "" : ($0.isStudioPass ? " · Studio Pass" : " · " + String(localized: "Included")))).tag($0)
                 }
             }
             Text(studio.value.widgetSkin.summary).font(.caption).foregroundStyle(.secondary)
@@ -457,7 +457,7 @@ public struct MobileAppearanceSettingsView: View {
             ForEach(AlternateAppIcon.allCases) { icon in
                 Button {
                     guard UIApplication.shared.supportsAlternateIcons else {
-                        appIconErrorMessage = "Alternate icons unavailable on this device"
+                        appIconErrorMessage = String(localized: "Alternate icons unavailable on this device")
                         return
                     }
                     guard !icon.isSupporterOnly || studio.owned else { onOpenSupporter(); return }
@@ -657,7 +657,7 @@ public struct MobileAppearanceSettingsView: View {
                     preview.accentSource = .custom(hex: color.hexString)
                     let sample = MobileDesignTokens.resolve(preview, dark: dark, seed: studio.seed, flags: palette.studio.accessibility)
                     let ratio = sample.accent.foreground.contrastRatio(against: sample.surfaces.surface)
-                    return (dark ? "Dark " : "Light ") + String(format: "%.2f:1", ratio)
+                    return (dark ? String(localized: "Dark ") : String(localized: "Light ")) + String(format: "%.2f:1", ratio)
                 }.joined(separator: " · ")).font(.caption.monospacedDigit())
             } else { Text("Enter six hex digits.").font(.caption) }
         }
@@ -714,7 +714,7 @@ public struct MobileAppearanceSettingsView: View {
                         Text(look.customFonts.isCustom
                              ? [look.customFonts.headings.familyName, look.customFonts.body.familyName, look.customFonts.technical.familyName]
                                 .compactMap { $0 }.joined(separator: " · ")
-                             : "System Defaults")
+                             : String(localized: "System Defaults"))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -926,7 +926,7 @@ private struct MobileCustomFontsEditorView: View {
     private var fonts: StudioCustomFonts { studio.value.look.customFonts }
 
     var body: some View {
-        Form {
+        MobileForm {
             Section("Preview") {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("夜明けのパルス · Dawn Pulse")
@@ -983,7 +983,7 @@ private struct MobileCustomFontsEditorView: View {
     }
 
     private func fontRoleLink(
-        title: String,
+        title: LocalizedStringKey,
         spec: StudioFontRoleSpec,
         monospacedOnly: Bool,
         onChange: @escaping (StudioFontRoleSpec) -> Void
@@ -999,7 +999,7 @@ private struct MobileCustomFontsEditorView: View {
             HStack {
                 Text(title)
                 Spacer()
-                Text(spec.familyName ?? "System Default")
+                Text(spec.familyName ?? String(localized: "System Default"))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -1010,7 +1010,7 @@ private struct MobileCustomFontsEditorView: View {
 }
 
 private struct MobileFontFamilyPickerView: View {
-    let roleTitle: String
+    let roleTitle: LocalizedStringKey
     let spec: StudioFontRoleSpec
     let monospacedOnly: Bool
     let onChange: (StudioFontRoleSpec) -> Void
@@ -1108,7 +1108,7 @@ private struct MobileThemeOverridesEditorView: View {
             isDark: editingDark,
             accentSource: studio.value.look.accentSource
         )
-        Form {
+        MobileForm {
             Section {
                 Text("Inherits \(studio.value.look.skin.displayName). Override individual tokens for Light or Dark mode.")
                     .font(.caption)
@@ -1127,22 +1127,22 @@ private struct MobileThemeOverridesEditorView: View {
 
             Section("Color Tokens · Studio Pass") {
                 overridePicker(
-                    "Canvas",
+                    String(localized: "Canvas"),
                     keyPath: editingDark ? \.dark.canvasHex : \.light.canvasHex,
                     fallback: schemeSample.surfaces.canvas.color
                 )
                 overridePicker(
-                    "Surface",
+                    String(localized: "Surface"),
                     keyPath: editingDark ? \.dark.surfaceHex : \.light.surfaceHex,
                     fallback: schemeSample.surfaces.surface.color
                 )
                 overridePicker(
-                    "Sidebar",
+                    String(localized: "Sidebar"),
                     keyPath: editingDark ? \.dark.sidebarHex : \.light.sidebarHex,
                     fallback: schemeSample.surfaces.sidebar.color
                 )
                 overridePicker(
-                    "Accent",
+                    String(localized: "Accent"),
                     keyPath: editingDark ? \.dark.accentHex : \.light.accentHex,
                     fallback: schemeSample.accent.fill.color
                 )

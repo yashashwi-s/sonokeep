@@ -49,13 +49,13 @@ public struct ABXStatistics: Sendable, Equatable {
     public let accuracyPercent: Double
 
     public var verdict: String {
-        guard completedTrials > 0 else { return "No trials completed" }
+        guard completedTrials > 0 else { return String(localized: "No trials completed") }
         if pValue < 0.01 {
-            return "Highly significant difference detected (p < 0.01)"
+            return String(localized: "Highly significant difference detected (p < 0.01)")
         } else if pValue < 0.05 {
-            return "Statistically significant difference detected (p < 0.05)"
+            return String(localized: "Statistically significant difference detected (p < 0.05)")
         } else {
-            return "No statistically significant difference (p ≥ 0.05)"
+            return String(localized: "No statistically significant difference (p ≥ 0.05)")
         }
     }
 
@@ -95,7 +95,7 @@ public struct ABXSessionConfig: Sendable, Equatable {
     /// or ReplayGain tags on both tracks (preventing silent 0 dB loudness-bias).
     public var missingLoudnessMatchWarning: String? {
         guard loudnessMatchEnabled, !hasMeasuredLoudnessMatch else { return nil }
-        return "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results."
+        return String(localized: "Loudness match unavailable: neither a measured master fingerprint nor ReplayGain tags exist for both tracks. Level differences may bias blind results.")
     }
 
     /// Maps a playback position in Track A (seconds) onto the aligned position in Track B (`t_B = t_A + offset + drift · t_A`).

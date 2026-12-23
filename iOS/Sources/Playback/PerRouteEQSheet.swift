@@ -74,7 +74,7 @@ public struct PerRouteEQSheet: View {
                 } else {
                     pagePicker.pickerStyle(.segmented)
                 }
-                List {
+                MobileList {
                     if tab == .lab {
                         AudioLabSections(controller: controller)
                     } else {
@@ -179,7 +179,7 @@ public struct PerRouteEQSheet: View {
     private var pagePicker: some View {
         Picker("Sound controls", selection: $tab) {
             ForEach(Page.allCases, id: \.self) { page in
-                Text(page.rawValue).tag(page)
+                Text(LocalizedStringKey(page.rawValue)).tag(page)
             }
         }
         .padding(.horizontal)
@@ -190,7 +190,7 @@ public struct PerRouteEQSheet: View {
         Section {
             Picker("Output Route", selection: $selectedRoute) {
                 ForEach(AudioOutputRouteKind.allCases) { route in
-                    Label(route.displayName + (route == activeRoute ? " (Active)" : ""), systemImage: route.systemImage)
+                    Label(route == activeRoute ? String(localized: "\(route.displayName) (Active)") : route.displayName, systemImage: route.systemImage)
                         .tag(route)
                 }
             }
@@ -325,7 +325,7 @@ public struct PerRouteEQSheet: View {
                     Text("Custom").tag(currentSettings.presetID)
                 }
             }
-            SoundSlider("Preamp", value: setting(\.preampDb, custom: true), in: -18...18,
+            SoundSlider(String(localized: "Preamp"), value: setting(\.preampDb, custom: true), in: -18...18,
                         step: 0.5, format: formatDb, onEdit: editingChanged)
                 .disabled(!currentSettings.isEnabled)
 
@@ -384,7 +384,7 @@ public struct PerRouteEQSheet: View {
             let defaultName = url.deletingPathExtension().lastPathComponent
             let parsed = EqualizerAPOCodec.parse(text, defaultName: defaultName)
             guard !parsed.bands.isEmpty else {
-                apoStatusMessage = parsed.warnings.first ?? "No valid EqualizerAPO filter bands were found in this file."
+                apoStatusMessage = parsed.warnings.first ?? String(localized: "No valid EqualizerAPO filter bands were found in this file.")
                 return
             }
             var updated = currentSettings
@@ -394,8 +394,8 @@ public struct PerRouteEQSheet: View {
             let saved = controller.saveCustomEQPreset(name: parsed.name, from: updated)
             updated.presetID = saved.id
             controller.updateEQSettings(updated, for: selectedRoute, deviceName: activeDeviceName)
-            let warnText = parsed.warnings.isEmpty ? "" : " (\(parsed.warnings.count) warning\(parsed.warnings.count == 1 ? "" : "s"))"
-            apoStatusMessage = "Imported \"\(parsed.name)\" with \(updated.parametricBands.count) bands and \(formatDb(updated.preampDb)) preamp\(warnText)."
+            let warnText = parsed.warnings.isEmpty ? "" : " (\(countText(parsed.warnings.count, "warning")))"
+            apoStatusMessage = String(localized: "Imported \"\(parsed.name)\" with \(updated.parametricBands.count) bands and \(formatDb(updated.preampDb)) preamp\(warnText).")
         } catch {
             apoStatusMessage = error.localizedDescription
         }
@@ -431,7 +431,7 @@ public struct PerRouteEQSheet: View {
                     change(custom: false) { $0.headphoneProfileID = chosenID }
                 }
             } label: {
-                LabeledContent("AutoEQ Profile", value: active?.name ?? "None")
+                LabeledContent("AutoEQ Profile", value: active?.name ?? String(localized: "None"))
             }
             if let active {
                 Text("\(active.source) · Preamp \(formatDb(active.preampDb)) · \(active.bands.count) parametric bands")
@@ -498,7 +498,7 @@ public struct PerRouteEQSheet: View {
                         VStack(alignment: .leading) {
                             Text(band.filterType.mobileFilterName)
                             Text("\(band.frequencyHz.formatted()) Hz · Q \(band.q.formatted())")
-                                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                .font(.caption.monospacedDigit()).foregroundStyle(Color.secondary)
                         }
                         Spacer()
                         if !band.isEnabled { Text("Off").font(.caption) }
@@ -611,7 +611,7 @@ private struct SoundSlider: View {
 
     init(_ title: String, value: Binding<Double>, in range: ClosedRange<Double>, step: Double,
          format: @escaping (Double) -> String, onEdit: @escaping (Bool) -> Void = { _ in }) {
-        self.title = title
+        self.title = NSLocalizedString(title, comment: "")
         _value = value
         self.range = range
         self.step = step
@@ -658,7 +658,7 @@ private struct BufferedSoundSlider: View {
         onPreview: ((Double) -> Void)? = nil,
         onCommit: @escaping (Double) -> Void
     ) {
-        self.title = title
+        self.title = NSLocalizedString(title, comment: "")
         self.committedValue = value
         self.range = range
         self.step = step
@@ -729,14 +729,14 @@ struct ParametricFilterRow: View {
                 }
             }
             .pickerStyle(.menu).frame(minHeight: 44)
-            SoundSlider("Frequency", value: Binding(
+            SoundSlider(String(localized: "Frequency"), value: Binding(
                 get: { EQPlotGeometry.normalizedX(forFrequencyHz: band.frequencyHz) },
                 set: { band.frequencyHz = EQPlotGeometry.frequencyHz(forNormalizedX: $0, sampleRate: sampleRate) }
             ), in: 0...EQPlotGeometry.normalizedX(forFrequencyHz: upper), step: 0.0001,
                         format: { _ in "\(band.frequencyHz.formatted(.number.precision(.fractionLength(0...1)))) Hz" },
                         onEdit: onEdit)
             if EQPlotGeometry.supportsGainAdjustment(band.filterType) {
-                SoundSlider("Gain", value: $band.gainDb, in: -18...18, step: 0.1, format: formatDb, onEdit: onEdit)
+                SoundSlider(String(localized: "Gain"), value: $band.gainDb, in: -18...18, step: 0.1, format: formatDb, onEdit: onEdit)
             }
             SoundSlider("Q", value: $band.q, in: 0.1...16, step: 0.05,
                         format: { String(format: "%.2f", $0) }, onEdit: onEdit)
@@ -775,7 +775,7 @@ public struct MobileAutoEQBrowserView: View {
     }
 
     public var body: some View {
-        List {
+        MobileList {
             if let suggested, searchText.isEmpty {
                 Section("Matched Connected Output") {
                     Button {
@@ -785,10 +785,10 @@ public struct MobileAutoEQBrowserView: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(suggested.name)
-                                    .foregroundStyle(.primary)
+                                    .foregroundStyle(Color.primary)
                                 Text("\(suggested.source) · Preamp \(String(format: "%+.1f dB", suggested.preampDb))")
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Color.secondary)
                             }
                             Spacer()
                             if selectedProfileID == suggested.id {
@@ -839,10 +839,10 @@ public struct MobileAutoEQBrowserView: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(entry.name)
-                                    .foregroundStyle(.primary)
+                                    .foregroundStyle(Color.primary)
                                 Text("\(entry.source) · \(entry.formFactor.shortLabel) · \(String(format: "%+.1f dB", entry.preampDb))")
                                     .font(.caption.monospacedDigit())
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Color.secondary)
                             }
                             Spacer()
                             if selectedProfileID == entry.id {
@@ -867,6 +867,7 @@ public struct MobileAutoEQBrowserView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .mobileGroupedListSurface()
         .navigationTitle("AutoEQ Profiles")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $searchText, prompt: "Search headphone or IEM")
@@ -1075,19 +1076,19 @@ private struct ToneConsoleSection: View {
         return Section {
             Toggle("Enable Tone Console", isOn: $controller.toneConsoleSettings.isEnabled)
             if controller.toneConsoleSettings.isEnabled {
-                BufferedSoundSlider("Sub-Bass (55 Hz)", value: controller.toneConsoleSettings.subBass,
+                BufferedSoundSlider(String(localized: "Sub-Bass (55 Hz)"), value: controller.toneConsoleSettings.subBass,
                                     in: ToneConsoleSettings.sliderRange, step: 0.5, format: formatMacro,
                                     onPreview: { previewMacro(\.subBass, value: $0) },
                                     onCommit: { commitMacro(\.subBass, value: $0) })
-                BufferedSoundSlider("Warmth (180 Hz)", value: controller.toneConsoleSettings.warmth,
+                BufferedSoundSlider(String(localized: "Warmth (180 Hz)"), value: controller.toneConsoleSettings.warmth,
                                     in: ToneConsoleSettings.sliderRange, step: 0.5, format: formatMacro,
                                     onPreview: { previewMacro(\.warmth, value: $0) },
                                     onCommit: { commitMacro(\.warmth, value: $0) })
-                BufferedSoundSlider("Vocal Presence (2.4 kHz)", value: controller.toneConsoleSettings.vocalPresence,
+                BufferedSoundSlider(String(localized: "Vocal Presence (2.4 kHz)"), value: controller.toneConsoleSettings.vocalPresence,
                                     in: ToneConsoleSettings.sliderRange, step: 0.5, format: formatMacro,
                                     onPreview: { previewMacro(\.vocalPresence, value: $0) },
                                     onCommit: { commitMacro(\.vocalPresence, value: $0) })
-                BufferedSoundSlider("Sibilance De-Ess (6.8 kHz)", value: controller.toneConsoleSettings.sibilanceDeEss,
+                BufferedSoundSlider(String(localized: "Sibilance De-Ess (6.8 kHz)"), value: controller.toneConsoleSettings.sibilanceDeEss,
                                     in: ToneConsoleSettings.sliderRange, step: 0.5, format: { value in
                                         let db = -value * 0.6
                                         if abs(value) < 0.05 { return "0 (0.0 dB)" }
@@ -1095,11 +1096,11 @@ private struct ToneConsoleSection: View {
                                     },
                                     onPreview: { previewMacro(\.sibilanceDeEss, value: $0) },
                                     onCommit: { commitMacro(\.sibilanceDeEss, value: $0) })
-                BufferedSoundSlider("Treble Sparkle (9.5 kHz)", value: controller.toneConsoleSettings.trebleSparkle,
+                BufferedSoundSlider(String(localized: "Treble Sparkle (9.5 kHz)"), value: controller.toneConsoleSettings.trebleSparkle,
                                     in: ToneConsoleSettings.sliderRange, step: 0.5, format: formatMacro,
                                     onPreview: { previewMacro(\.trebleSparkle, value: $0) },
                                     onCommit: { commitMacro(\.trebleSparkle, value: $0) })
-                BufferedSoundSlider("Air (14.5 kHz)", value: controller.toneConsoleSettings.air,
+                BufferedSoundSlider(String(localized: "Air (14.5 kHz)"), value: controller.toneConsoleSettings.air,
                                     in: ToneConsoleSettings.sliderRange, step: 0.5, format: formatMacro,
                                     onPreview: { previewMacro(\.air, value: $0) },
                                     onCommit: { commitMacro(\.air, value: $0) })
@@ -1121,8 +1122,8 @@ private struct ToneConsoleSection: View {
             HStack(spacing: 6) {
                 Text("Tone Console")
                 MobileInfoPopoverButton(
-                    title: "Tone Console",
-                    message: "Six musical mastering macros stacked non-destructively onto your active EQ with automatic headroom protection."
+                    title: String(localized: "Tone Console"),
+                    message: String(localized: "Six musical mastering macros stacked non-destructively onto your active EQ with automatic headroom protection.")
                 )
             }
         }
@@ -1156,7 +1157,7 @@ private struct AudioLabSections: View {
             Toggle("Silence Trimmer", isOn: $controller.transitionSettings.skipSilenceEnabled)
             if controller.transitionSettings.skipSilenceEnabled {
                 BufferedSoundSlider(
-                    "Silence Threshold",
+                    String(localized: "Silence Threshold"),
                     value: controller.transitionSettings.silenceThresholdDb,
                     in: -60...(-28),
                     step: 1,
@@ -1207,7 +1208,7 @@ private struct AudioLabSections: View {
             }
 
             BufferedSoundSlider(
-                "Fine Trim (\(controller.telemetry.outputRouteName))",
+                String(localized: "Fine Trim (\(controller.telemetry.outputRouteName))"),
                 value: controller.fineDigitalTrimDb,
                 in: -24...0,
                 step: 0.5,
@@ -1219,8 +1220,8 @@ private struct AudioLabSections: View {
             HStack(spacing: 6) {
                 Text("Clip Guard & Fine Trim")
                 MobileInfoPopoverButton(
-                    title: "Clip Guard & Fine Trim",
-                    message: "Detects post-DSP digital clipping with one-tap upstream headroom trim, plus 0.5 dB fine digital volume trim (−24 to 0 dB) saved per output device for sensitive IEMs and USB DACs."
+                    title: String(localized: "Clip Guard & Fine Trim"),
+                    message: String(localized: "Detects post-DSP digital clipping with one-tap upstream headroom trim, plus 0.5 dB fine digital volume trim (−24 to 0 dB) saved per output device for sensitive IEMs and USB DACs.")
                 )
             }
         }
@@ -1232,7 +1233,7 @@ private struct AudioLabSections: View {
             Toggle("Equal-Loudness Contour", isOn: $controller.nightContourSettings.isEnabled)
             if controller.nightContourSettings.isEnabled {
                 BufferedSoundSlider(
-                    "Reference SPL",
+                    String(localized: "Reference SPL"),
                     value: controller.nightContourSettings.referenceSPLdB,
                     in: 65...90,
                     step: 1,
@@ -1249,7 +1250,7 @@ private struct AudioLabSections: View {
                     }
                 )
                 LabeledContent("Active Compensation") {
-                    Text(String(format: "Bass %+.1f dB · Treble %+.1f dB", nc.computedBassBoostDb, nc.computedTrebleBoostDb))
+                    Text(String(localized: "Bass \(String(format: "%+.1f", nc.computedBassBoostDb)) dB · Treble \(String(format: "%+.1f", nc.computedTrebleBoostDb)) dB"))
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
@@ -1263,8 +1264,8 @@ private struct AudioLabSections: View {
             HStack(spacing: 6) {
                 Text("Night Contour")
                 MobileInfoPopoverButton(
-                    title: "Night Contour",
-                    message: "Compensates bass and treble sensitivity for quiet late-night listening using ISO 226:2023 equal-loudness contours. Transparent at or above your reference SPL."
+                    title: String(localized: "Night Contour"),
+                    message: String(localized: "Compensates bass and treble sensitivity for quiet late-night listening using ISO 226:2023 equal-loudness contours. Transparent at or above your reference SPL.")
                 )
             }
         }
@@ -1277,12 +1278,12 @@ private struct AudioLabSections: View {
         Section("Stereo Channel Matrix") {
             Toggle("Enable Matrix", isOn: $controller.stereoMatrixSettings.isEnabled)
             BufferedSoundSlider(
-                "Balance",
+                String(localized: "Balance"),
                 value: controller.stereoMatrixSettings.balance,
                 in: -1...1,
                 step: 0.01,
                 format: { value in
-                    if abs(value) < 0.005 { return "Center" }
+                    if abs(value) < 0.005 { return String(localized: "Center") }
                     return (value < 0 ? "L " : "R ") + percent(abs(value))
                 },
                 onPreview: { value in
@@ -1293,7 +1294,7 @@ private struct AudioLabSections: View {
                 onCommit: { controller.stereoMatrixSettings.balance = $0 }
             )
             BufferedSoundSlider(
-                "Stereo Width",
+                String(localized: "Stereo Width"),
                 value: controller.stereoMatrixSettings.stereoWidth,
                 in: 0...1.5,
                 step: 0.01,
@@ -1306,7 +1307,7 @@ private struct AudioLabSections: View {
                 onCommit: { controller.stereoMatrixSettings.stereoWidth = $0 }
             )
             BufferedSoundSlider(
-                "Digital Headroom",
+                String(localized: "Digital Headroom"),
                 value: controller.stereoMatrixSettings.headroomDb,
                 in: -12...0,
                 step: 0.5,
@@ -1363,11 +1364,11 @@ private struct AudioLabSections: View {
             Toggle("Enable Convolution", isOn: $controller.convolutionSettings.isEnabled)
                 .disabled(controller.loadedImpulseInfo == nil)
             BufferedSoundSlider(
-                "Wet / Dry Mix",
+                String(localized: "Wet / Dry Mix"),
                 value: controller.convolutionSettings.wetDryMix,
                 in: 0...1,
                 step: 0.01,
-                format: { "\(percent($0)) wet" },
+                format: { String(localized: "\(percent($0)) wet") },
                 onPreview: { value in
                     var draft = controller.convolutionSettings
                     draft.wetDryMix = value
@@ -1376,7 +1377,7 @@ private struct AudioLabSections: View {
                 onCommit: { controller.convolutionSettings.wetDryMix = $0 }
             )
             BufferedSoundSlider(
-                "Trim Gain",
+                String(localized: "Trim Gain"),
                 value: controller.convolutionSettings.gainDb,
                 in: -18...12,
                 step: 0.5,
@@ -1396,8 +1397,8 @@ private struct AudioLabSections: View {
             HStack(spacing: 6) {
                 Text("Convolution IR")
                 MobileInfoPopoverButton(
-                    title: "Convolution IR",
-                    message: "Convolves playback through a local WAV, AIFF, or CAF impulse response for room correction, crossfeed, or studio acoustic modeling."
+                    title: String(localized: "Convolution IR"),
+                    message: String(localized: "Convolves playback through a local WAV, AIFF, or CAF impulse response for room correction, crossfeed, or studio acoustic modeling.")
                 )
             }
         }

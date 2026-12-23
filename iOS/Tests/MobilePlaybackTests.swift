@@ -1342,6 +1342,23 @@ final class MobilePlaybackTests: XCTestCase {
     }
 
     @MainActor
+    func testNewerNotedPositionWinsOnlyForTheSameSong() {
+        let defaults = makeIsolatedUserDefaults()
+        let song = UUID(), saved = Date(timeIntervalSince1970: 1_000)
+        let session = MobileImplicitSessionSnapshot(
+            queueTrackIDs: [UUID(), song], currentQueueIndex: 1, elapsedSeconds: 3, isShuffleEnabled: false,
+            repeatMode: .off, activeSavedQueueID: nil, queueSourceLabel: nil, updatedAt: saved)
+        func note(_ seconds: Double, _ track: UUID, after delay: TimeInterval) -> Double {
+            MobilePlaybackController.notePosition(seconds, of: track, at: saved + delay, in: defaults)
+            return MobilePlaybackController.elapsedToRestore(session, in: defaults)
+        }
+        XCTAssertEqual(MobilePlaybackController.elapsedToRestore(session, in: defaults), 3, "nothing noted yet")
+        XCTAssertEqual(note(1_800, song, after: 1_797), 1_800, "the app stopped half an hour in")
+        XCTAssertEqual(note(40, song, after: -5), 3, "the saved session is newer")
+        XCTAssertEqual(note(40, UUID(), after: 60), 3, "another song")
+    }
+
+    @MainActor
     func testResumePositionWrittenOnPauseAndClearedOnCompletionAndRestart() async throws {
         let db = try LibraryDatabase.inMemory()
         let song = try await sessionTracks(db)[0]

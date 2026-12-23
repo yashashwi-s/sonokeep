@@ -28,7 +28,7 @@ public struct MobilePendingDeletion: Codable, Sendable, Hashable, Identifiable {
         artist: String,
         album: String,
         fileSizeBytes: Int64,
-        reason: String = "Removed from Mac sync scope",
+        reason: String = String(localized: "Removed from Mac sync scope"),
         queuedAt: Date = Date()
     ) {
         self.trackID = trackID
@@ -102,13 +102,13 @@ public enum MobileSyncClientError: Error, LocalizedError, Sendable, Equatable {
     public var errorDescription: String? {
         switch self {
         case .invalidSixDigitCode:
-            return "Enter the 6-digit code shown on your Mac."
+            return String(localized: "Enter the 6-digit code shown on your Mac.")
         case .noPairedMac:
-            return "Pair with your Mac before syncing."
+            return String(localized: "Pair with your Mac before syncing.")
         case .pairedMacNotInRange(let name):
-            return "\(name) is not in range. Open SonoKeep on your Mac on the same Wi-Fi network."
+            return String(localized: "\(name) is not in range. Open SonoKeep on your Mac on the same Wi-Fi network.")
         case .peerNotFound(let peerID):
-            return "Paired Mac \(peerID) was not found."
+            return String(localized: "Paired Mac \(peerID) was not found.")
         }
     }
 }
@@ -152,21 +152,21 @@ public struct MobileLastSyncReceipt: Codable, Sendable, Equatable {
 
     public var sentSummary: String {
         var parts: [String] = []
-        if pushedPlayDeltas > 0 { parts.append("\(pushedPlayDeltas) \(pushedPlayDeltas == 1 ? "play" : "plays")") }
-        if pushedRatingsAndLoves > 0 { parts.append("\(pushedRatingsAndLoves) \(pushedRatingsAndLoves == 1 ? "rating" : "ratings")") }
-        if pushedTagEdits > 0 { parts.append("\(pushedTagEdits) tag \(pushedTagEdits == 1 ? "edit" : "edits")") }
-        if pushedPlaylists > 0 { parts.append("\(pushedPlaylists) \(pushedPlaylists == 1 ? "playlist" : "playlists")") }
-        if studioSynced { parts.append("Studio look") }
-        return parts.isEmpty ? "Up to date" : parts.joined(separator: " · ")
+        if pushedPlayDeltas > 0 { parts.append(countText(pushedPlayDeltas, "play")) }
+        if pushedRatingsAndLoves > 0 { parts.append(countText(pushedRatingsAndLoves, "rating")) }
+        if pushedTagEdits > 0 { parts.append(countText(pushedTagEdits, "tag edit")) }
+        if pushedPlaylists > 0 { parts.append(countText(pushedPlaylists, "playlist")) }
+        if studioSynced { parts.append(String(localized: "Studio look")) }
+        return parts.isEmpty ? String(localized: "Up to date") : parts.joined(separator: " · ")
     }
 
     public var receivedSummary: String {
         var parts: [String] = []
-        if pulledAudioTracks > 0 { parts.append("\(pulledAudioTracks) \(pulledAudioTracks == 1 ? "song" : "songs")") }
-        if pulledMetadataUpdates > 0 { parts.append("\(pulledMetadataUpdates) metadata \(pulledMetadataUpdates == 1 ? "update" : "updates")") }
-        if pulledPlaylists > 0 { parts.append("\(pulledPlaylists) \(pulledPlaylists == 1 ? "playlist" : "playlists")") }
-        if studioSynced { parts.append("Studio look") }
-        return parts.isEmpty ? "Up to date" : parts.joined(separator: " · ")
+        if pulledAudioTracks > 0 { parts.append(countText(pulledAudioTracks, "song")) }
+        if pulledMetadataUpdates > 0 { parts.append(countText(pulledMetadataUpdates, "metadata update")) }
+        if pulledPlaylists > 0 { parts.append(countText(pulledPlaylists, "playlist")) }
+        if studioSynced { parts.append(String(localized: "Studio look")) }
+        return parts.isEmpty ? String(localized: "Up to date") : parts.joined(separator: " · ")
     }
 }
 
@@ -512,7 +512,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                     ? .searching
                     : .error(UserFacingErrorFormatter.format(
                         error,
-                        fallback: "Could not pair with this Mac. Try again."
+                        fallback: String(localized: "Could not pair with this Mac. Try again.")
                     ))
             }
             throw error
@@ -650,7 +650,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         } catch {
             phase = .error(UserFacingErrorFormatter.format(
                 error,
-                fallback: "Could not load paired Macs."
+                fallback: String(localized: "Could not load paired Macs.")
             ))
             return
         }
@@ -684,7 +684,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 if !self.isBackgroundExpirationActive {
                     self.phase = .error(UserFacingErrorFormatter.format(
                         error,
-                        fallback: "Could not finish syncing with your Mac. Try again."
+                        fallback: String(localized: "Could not finish syncing with your Mac. Try again.")
                     ))
                 }
             }
@@ -886,15 +886,15 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             } catch is CancellationError {
                 throw CancellationError()
             } catch SyncTransferError.unexpectedResponse(_) {
-                runSidecarWarning = "Paired Mac does not support SKS3 collector sidecar sync yet (notes, marginalia, and listening history were skipped)."
+                runSidecarWarning = String(localized: "Your music synced, but notes and listening history did not. Update SonoKeep on your Mac to sync those too.")
             } catch let syncErr as SyncErrorMessage where syncErr.code == .protocolViolation {
-                runSidecarWarning = "Paired Mac does not support SKS3 collector sidecar sync yet (notes, marginalia, and listening history were skipped)."
+                runSidecarWarning = String(localized: "Your music synced, but notes and listening history did not. Update SonoKeep on your Mac to sync those too.")
             } catch {
                 let formatted = UserFacingErrorFormatter.format(
                     error,
-                    fallback: "Collector notes, marginalia, and listening history could not finish syncing."
+                    fallback: String(localized: "Your music synced, but notes and listening history could not finish syncing.")
                 )
-                runSidecarWarning = "Sidecar sync warning: \(formatted)"
+                runSidecarWarning = formatted
             }
             sidecarSyncWarning = runSidecarWarning
 
@@ -1000,7 +1000,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             backgroundTasks.finishContinuedTask(success: false)
             phase = .error(UserFacingErrorFormatter.format(
                 error,
-                fallback: "Could not finish syncing with your Mac. Try again."
+                fallback: String(localized: "Could not finish syncing with your Mac. Try again.")
             ))
             throw error
         }
@@ -1272,7 +1272,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         estimatedTransferBytes = resp.estimatedTransferBytes
         if resp.skippedUnsupportedCount > 0 {
             skippedUnsupportedSummary = resp.skippedUnsupportedSummary
-                ?? "Skipped \(resp.skippedUnsupportedCount) unsupported files (DSD or WMA)."
+                ?? String(localized: "Skipped \(resp.skippedUnsupportedCount) unsupported files (DSD or WMA).")
         }
 
         if markSynced {
@@ -2232,7 +2232,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                     artist: track.artistDisplay,
                     album: track.album,
                     fileSizeBytes: track.fileSize,
-                    reason: "Removed from Mac sync scope"
+                    reason: String(localized: "Removed from Mac sync scope")
                 ))
                 newlyQueuedCount += 1
             }
@@ -3280,29 +3280,26 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     private static func formatUnsupportedSummary(tracks: [Track]) -> String {
         let wmaCount = tracks.filter { $0.format == .wma }.count
         if wmaCount > 0 {
-            let noun = wmaCount == 1 ? "WMA file" : "WMA files"
-            return "Skipped \(wmaCount) \(noun). \(SupportedMobileFormats.wmaRefusalReason)"
+            return String(localized: "Skipped \(countText(wmaCount, "WMA file")). \(SupportedMobileFormats.wmaRefusalReason)")
         }
-        let count = tracks.count
-        let noun = count == 1 ? "file" : "files"
-        return "Skipped \(count) unsupported \(noun)."
+        return String(localized: "Skipped \(countText(tracks.count, "unsupported file")).")
     }
 
     private static func formatFailedSummary(tracks: [Track]) -> String? {
         guard !tracks.isEmpty else { return nil }
         let names = tracks.prefix(3).map(\.displayTitle).joined(separator: ", ")
-        let more = tracks.count > 3 ? " and \(tracks.count - 3) more" : ""
-        let songs = tracks.count == 1 ? "1 song" : "\(tracks.count) songs"
-        return "Your Mac could not send \(songs): \(names)\(more). SonoKeep tries again on the next sync. "
-            + "If this keeps happening, check that the files are still on your Mac."
+        let more = tracks.count > 3 ? String(localized: " and \(tracks.count - 3) more") : ""
+        let songs = tracks.count == 1 ? String(localized: "1 song") : String(localized: "\(tracks.count) songs")
+        return String(localized: "Your Mac could not send \(songs): \(names)\(more). SonoKeep tries again on the next sync. ")
+            + String(localized: "If this keeps happening, check that the files are still on your Mac.")
     }
 
     private static func formatOverLimitSummary(tracks: [Track]) -> String? {
         guard !tracks.isEmpty else { return nil }
         let names = tracks.prefix(3).map(\.displayTitle).joined(separator: ", ")
-        let more = tracks.count > 3 ? " and \(tracks.count - 3) more" : ""
-        let songs = tracks.count == 1 ? "1 song was" : "\(tracks.count) songs were"
-        return "\(songs) left out to stay within your sync space limit: \(names)\(more). Raise the limit to get the rest."
+        let more = tracks.count > 3 ? String(localized: " and \(tracks.count - 3) more") : ""
+        let songs = tracks.count == 1 ? String(localized: "1 song was") : String(localized: "\(tracks.count) songs were")
+        return String(localized: "\(songs) left out to stay within your sync space limit: \(names)\(more). Raise the limit to get the rest.")
     }
 
     private static func loadPersistedState(from url: URL) -> MobilePersistedSyncState? {

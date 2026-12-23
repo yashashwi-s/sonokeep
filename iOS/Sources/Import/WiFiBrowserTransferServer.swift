@@ -23,9 +23,9 @@ public struct WiFiTransferRecord: Identifiable, Sendable, Equatable {
         public var label: String {
             switch self {
             case .imported:
-                return "Added"
+                return String(localized: "Added")
             case .duplicate:
-                return "Already in library"
+                return String(localized: "Already in library")
             case .refused(let reason):
                 return reason
             case .failed(let reason):
@@ -438,7 +438,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
                     _sessionTokens.removeFirst()
                 }
                 _sessionTokens.insert(token)
-                return .authorized(setCookie: "\(Self.sessionCookieName)=\(token); HttpOnly; SameSite=Strict; Path=/")
+                return .authorized(setCookie: String(localized: "\(Self.sessionCookieName)=\(token); HttpOnly; SameSite=Strict; Path=/"))
             }
             if recordFailures {
                 var state = _ipFailures[clientIP] ?? IPFailureState(failedCount: 0, lockedUntil: nil)
@@ -775,7 +775,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
                 reasonPhrase: "Too Many Requests",
                 payload: [
                     "status": "locked_out",
-                    "reason": "Too many wrong PIN attempts. Wait \(retryAfter) seconds before trying again."
+                    "reason": String(localized: "Too many wrong PIN attempts. Wait \(retryAfter) seconds before trying again.")
                 ],
                 extraHeaders: [("Retry-After", "\(retryAfter)")],
                 on: connection
@@ -791,7 +791,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
                 reasonPhrase: "Unauthorized",
                 payload: [
                     "status": "unauthorized",
-                    "reason": "Enter the 6-digit PIN shown on your iPhone or iPad."
+                    "reason": String(localized: "Enter the 6-digit PIN shown on your iPhone or iPad.")
                 ],
                 on: connection
             )
@@ -808,7 +808,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
                 reasonPhrase: "Insufficient Storage",
                 payload: [
                     "status": "failed",
-                    "reason": "Not enough free storage on this device (SonoKeep keeps at least 1 GB free)."
+                    "reason": String(localized: "Not enough free storage on this device (SonoKeep keeps at least 1 GB free).")
                 ],
                 extraHeaders: authHeaders,
                 on: connection
@@ -825,7 +825,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
                     reasonPhrase: "Not Implemented",
                     payload: [
                         "status": "failed",
-                        "reason": "Chunked multipart uploads are not supported. Use Content-Length or raw streaming upload."
+                        "reason": String(localized: "Chunked multipart uploads are not supported. Use Content-Length or raw streaming upload.")
                     ],
                     extraHeaders: authHeaders,
                     on: connection
@@ -923,7 +923,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
                 throw error
             }
         } catch WiFiTransferStreamError.storageLimitExceeded {
-            let reason = "Not enough free storage on this device for \(sanitizedFilename) (keeps 1 GB free)."
+            let reason = String(localized: "Not enough free storage on this device for \(sanitizedFilename) (keeps 1 GB free).")
             recordTransfer(WiFiTransferRecord(
                 filename: sanitizedFilename,
                 displayTitle: sanitizedFilename,
@@ -943,7 +943,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
             )
             return
         } catch WiFiTransferStreamError.truncatedUpload(let expected, let received) {
-            let reason = "Upload interrupted for \(sanitizedFilename) (\(received) of \(expected) bytes received). Re-upload to import."
+            let reason = String(localized: "Upload interrupted for \(sanitizedFilename) (\(received) of \(expected) bytes received). Re-upload to import.")
             recordTransfer(WiFiTransferRecord(
                 filename: sanitizedFilename,
                 displayTitle: sanitizedFilename,
@@ -963,7 +963,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
             )
             return
         } catch {
-            let reason = "Transfer interrupted while saving \(sanitizedFilename)."
+            let reason = String(localized: "Transfer interrupted while saving \(sanitizedFilename).")
             recordTransfer(WiFiTransferRecord(
                 filename: sanitizedFilename,
                 displayTitle: sanitizedFilename,
@@ -1060,7 +1060,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
                     await sendJSONOutcome(
                         statusCode: 400,
                         reasonPhrase: "Bad Request",
-                        payload: ["status": "failed", "reason": "Malformed multipart upload."],
+                        payload: ["status": "failed", "reason": String(localized: "Malformed multipart upload.")],
                         on: connection
                     )
                     return
@@ -1163,7 +1163,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
 
                 if !reachedBoundary {
                     if let sanitized {
-                        let reason = "Upload interrupted before finishing \(sanitized)."
+                        let reason = String(localized: "Upload interrupted before finishing \(sanitized).")
                         recordTransfer(WiFiTransferRecord(
                             filename: sanitized,
                             displayTitle: sanitized,
@@ -1195,7 +1195,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
             await sendJSONOutcome(
                 statusCode: 507,
                 reasonPhrase: "Insufficient Storage",
-                payload: ["status": "failed", "reason": "Not enough free storage on this device (keeps 1 GB free)."],
+                payload: ["status": "failed", "reason": String(localized: "Not enough free storage on this device (keeps 1 GB free).")],
                 extraHeaders: extraHeaders,
                 on: connection
             )
@@ -1204,7 +1204,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
             await sendJSONOutcome(
                 statusCode: 400,
                 reasonPhrase: "Bad Request",
-                payload: ["status": "failed", "reason": "Multipart upload was interrupted before completing."],
+                payload: ["status": "failed", "reason": String(localized: "Multipart upload was interrupted before completing.")],
                 extraHeaders: extraHeaders,
                 on: connection
             )
@@ -1213,7 +1213,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
             await sendJSONOutcome(
                 statusCode: 400,
                 reasonPhrase: "Bad Request",
-                payload: ["status": "failed", "reason": "Could not read multipart upload stream."],
+                payload: ["status": "failed", "reason": String(localized: "Could not read multipart upload stream.")],
                 extraHeaders: extraHeaders,
                 on: connection
             )
@@ -1224,7 +1224,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
             await sendJSONOutcome(
                 statusCode: 400,
                 reasonPhrase: "Bad Request",
-                payload: ["status": "failed", "reason": "No audio files were included in the upload."],
+                payload: ["status": "failed", "reason": String(localized: "No audio files were included in the upload.")],
                 extraHeaders: extraHeaders,
                 on: connection
             )
@@ -1688,6 +1688,11 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
 
     // MARK: - Minimalist Zero-External-Resource Browser Upload Page
 
+    private static func scriptText(_ text: String) -> String {
+        text.replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "'", with: "\\'")
+    }
+
     public static let uploadPageHTML: String = """
     <!doctype html>
     <html lang="en">
@@ -1833,27 +1838,27 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
     <body>
       <main>
         <h1>SonoKeep Wi-Fi Transfer</h1>
-        <p class="sub">Send audio files or folders directly to your iPhone or iPad over local Wi-Fi.</p>
+        <p class="sub">\(String(localized: "Send audio files or folders directly to your iPhone or iPad over local Wi-Fi."))</p>
         <div style="margin:0 0 14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-          <label for="pinInput" style="font-size:14px;font-weight:600;">6-Digit PIN</label>
+          <label for="pinInput" style="font-size:14px;font-weight:600;">\(String(localized: "6-Digit PIN"))</label>
           <input id="pinInput" type="text" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="one-time-code" style="width:118px;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:600 16px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:0.16em;text-align:center;">
-          <span style="font-size:13px;color:var(--muted);">Shown on your iPhone or iPad</span>
+          <span style="font-size:13px;color:var(--muted);">\(String(localized: "Shown on your iPhone or iPad"))</span>
         </div>
         <section id="dropzone" class="dropzone">
-          <p>Drop audio files or folders here</p>
+          <p>\(String(localized: "Drop audio files or folders here"))</p>
           <div class="actions">
-            <button id="pickFiles" class="primary" type="button">Choose Files</button>
-            <button id="pickFolder" type="button">Choose Folder</button>
+            <button id="pickFiles" class="primary" type="button">\(String(localized: "Choose Files"))</button>
+            <button id="pickFolder" type="button">\(String(localized: "Choose Folder"))</button>
           </div>
           <input id="fileInput" type="file" multiple hidden>
           <input id="folderInput" type="file" webkitdirectory directory multiple hidden>
           <div class="formats">
-            Supported: FLAC, ALAC, AAC, MP3, WAV, AIFF, Ogg Vorbis, Opus, WavPack, APE, and DSD (.dsf, .dff decoded to PCM on device).
-            WMA (.wma) is not supported on iPhone and iPad.
+            \(String(localized: "Supported: FLAC, ALAC, AAC, MP3, WAV, AIFF, Ogg Vorbis, Opus, WavPack, APE, and DSD (.dsf, .dff decoded to PCM on device)."))
+            \(String(localized: "WMA (.wma) is not supported on iPhone and iPad."))
           </div>
         </section>
         <div id="summary" class="summary" aria-live="polite"></div>
-        <section id="list" class="list" aria-label="Uploaded files"></section>
+        <section id="list" class="list" aria-label="\(String(localized: "Uploaded files"))"></section>
       </main>
       <script>
         (function () {
@@ -1974,7 +1979,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
               nameEl.textContent = file.name;
               const statusEl = document.createElement('span');
               statusEl.className = 'status';
-              statusEl.textContent = 'Queued';
+              statusEl.textContent = '\(scriptText(String(localized: "Queued")))';
               row.appendChild(nameEl);
               row.appendChild(statusEl);
               list.prepend(row);
@@ -1987,12 +1992,12 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
 
           function updateSummary() {
             if (pausedForAuth) {
-              summary.textContent = 'Paused: enter the 6-digit PIN shown on your device (' + activeQueue.length + ' waiting)';
+              summary.textContent = '\(scriptText(String(localized: "Paused: enter the 6-digit PIN shown on your device (\("{waiting}") waiting)")))'.replace('{waiting}', activeQueue.length);
               return;
             }
             summary.textContent = running
-              ? 'Transferring ' + completed + ' of ' + total + ' files'
-              : 'Finished ' + completed + ' of ' + total + ' files';
+              ? '\(scriptText(String(localized: "Transferring \("{done}") of \("{total}") files")))'.replace('{done}', completed).replace('{total}', total)
+              : '\(scriptText(String(localized: "Finished \("{done}") of \("{total}") files")))'.replace('{done}', completed).replace('{total}', total);
           }
 
           async function processQueue() {
@@ -2001,7 +2006,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
             while (activeQueue.length > 0) {
               const job = activeQueue.shift();
               job.statusEl.className = 'status';
-              job.statusEl.textContent = 'Uploading';
+              job.statusEl.textContent = '\(scriptText(String(localized: "Uploading")))';
               updateSummary();
               try {
                 const pin = (pinInput && pinInput.value ? pinInput.value.trim() : '');
@@ -2015,37 +2020,37 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
                 try { data = await response.json(); } catch (_) {}
                 if (response.status === 429 || data.status === 'locked_out') {
                   job.statusEl.className = 'status err';
-                  job.statusEl.textContent = data.reason || 'Too many wrong PIN attempts. Wait and try again.';
+                  job.statusEl.textContent = data.reason || '\(scriptText(String(localized: "Too many wrong PIN attempts. Wait and try again.")))';
                   activeQueue.unshift(job);
                   pausedForAuth = true;
                   if (pinInput) { pinInput.focus(); pinInput.select(); }
                   break;
                 } else if (response.status === 401 || data.status === 'unauthorized') {
                   job.statusEl.className = 'status err';
-                  job.statusEl.textContent = data.reason || 'Invalid PIN. Enter the 6-digit PIN shown on your device.';
+                  job.statusEl.textContent = data.reason || '\(scriptText(String(localized: "Invalid PIN. Enter the 6-digit PIN shown on your device.")))';
                   activeQueue.unshift(job);
                   pausedForAuth = true;
                   if (pinInput) { pinInput.focus(); pinInput.select(); }
                   break;
                 } else if (response.status === 507) {
                   job.statusEl.className = 'status err';
-                  job.statusEl.textContent = data.reason || 'Not enough free storage on device.';
+                  job.statusEl.textContent = data.reason || '\(scriptText(String(localized: "Not enough free storage on device.")))';
                 } else if (response.status === 415 || data.status === 'refused') {
                   job.statusEl.className = 'status err';
-                  job.statusEl.textContent = data.reason || 'Format not supported on iPhone and iPad.';
+                  job.statusEl.textContent = data.reason || '\(scriptText(String(localized: "Format not supported on iPhone and iPad.")))';
                 } else if (data.status === 'duplicate') {
                   job.statusEl.className = 'status warn';
-                  job.statusEl.textContent = 'Already in library';
+                  job.statusEl.textContent = '\(scriptText(String(localized: "Already in library")))';
                 } else if (response.ok) {
                   job.statusEl.className = 'status ok';
-                  job.statusEl.textContent = 'Added';
+                  job.statusEl.textContent = '\(scriptText(String(localized: "Added")))';
                 } else {
                   job.statusEl.className = 'status err';
-                  job.statusEl.textContent = data.reason || 'Transfer failed';
+                  job.statusEl.textContent = data.reason || '\(scriptText(String(localized: "Transfer failed")))';
                 }
               } catch (_) {
                 job.statusEl.className = 'status err';
-                job.statusEl.textContent = 'Connection lost';
+                job.statusEl.textContent = '\(scriptText(String(localized: "Connection lost")))';
               }
               completed += 1;
               updateSummary();

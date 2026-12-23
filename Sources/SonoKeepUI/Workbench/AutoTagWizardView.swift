@@ -299,7 +299,7 @@ public struct AutoTagWizardView: View {
                     .disabled(isLookingUp || (!useMusicBrainz && !useDiscogs && (AppDistribution.isMacAppStore || !useAcoustID)))
 
                     if !candidates.isEmpty {
-                        Text("\(candidates.count) \(candidates.count == 1 ? "match" : "matches")")
+                        Text(countText(candidates.count, "match", plural: "matches"))
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(palette.secondaryInk)
                     }
@@ -377,7 +377,7 @@ public struct AutoTagWizardView: View {
         } label: {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(cand.title ?? "(Album Match)")
+                    Text(cand.title ?? String(localized: "(Album Match)"))
                         .font(.caption.weight(.semibold))
                         .lineLimit(1)
                     Spacer()
@@ -386,7 +386,7 @@ public struct AutoTagWizardView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                Text(cand.artists.isEmpty ? "Unknown Artist" : cand.artists.joined(separator: "; "))
+                Text(cand.artists.isEmpty ? String(localized: "Unknown Artist") : cand.artists.joined(separator: "; "))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -431,8 +431,8 @@ public struct AutoTagWizardView: View {
         VStack(alignment: .leading, spacing: 10) {
             if let plan = diffPlan {
                 WorkbenchCard(
-                    title: "Field Diff (\(plan.selectedItems.count)/\(plan.items.count) selected)",
-                    subtitle: "Source: \(plan.candidate.sourceName)"
+                    title: String(localized: "Field Diff (\(plan.selectedItems.count)/\(plan.items.count) selected)"),
+                    subtitle: String(localized: "Source: \(plan.candidate.sourceName)")
                 ) {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 8) {
@@ -471,7 +471,7 @@ public struct AutoTagWizardView: View {
                                 LazyVStack(spacing: 0) {
                                     ForEach(plan.items.indices, id: \.self) { idx in
                                         let item = plan.items[idx]
-                                        let fieldName = item.entry.field == .custom ? (item.entry.customKey ?? "Custom") : item.entry.field.displayLabel
+                                        let fieldName = item.entry.field == .custom ? (item.entry.customKey ?? String(localized: "Custom")) : item.entry.field.displayLabel
                                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                                             Toggle("Apply \(fieldName) change", isOn: Binding(
                                                 get: { diffPlan?.items[idx].isSelected ?? false },
@@ -518,8 +518,8 @@ public struct AutoTagWizardView: View {
 
                 // Cover Art Preview
                 WorkbenchCard(
-                    title: "Cover Art",
-                    subtitle: plan.candidate.musicBrainzReleaseID != nil ? "Cover Art Archive" : nil
+                    title: String(localized: "Cover Art"),
+                    subtitle: plan.candidate.musicBrainzReleaseID != nil ? String(localized: "Cover Art Archive") : nil
                 ) {
                     HStack(spacing: 12) {
                         ZStack {
@@ -646,7 +646,7 @@ public struct AutoTagWizardView: View {
             do {
                 try appState.credentialStore.save(AppState.CredentialKey.acoustIDAPIKey, key)
             } catch {
-                acoustIDNote = "The AcoustID key could not be saved. \(error.localizedDescription)"
+                acoustIDNote = String(localized: "The AcoustID key could not be saved. \(error.localizedDescription)")
                 return
             }
         }
@@ -705,18 +705,18 @@ public struct AutoTagWizardView: View {
         if useAcoustID {
             if let fpcalcURL = ExternalToolLocator.fpcalcURL {
                 if key.isEmpty {
-                    acoustIDNote = "Enter an AcoustID API key to enable fingerprint lookup."
+                    acoustIDNote = String(localized: "Enter an AcoustID API key to enable fingerprint lookup.")
                 } else if !track.isOffline {
                     chromaprintResult = await Self.computeChromaprintViaFpcalc(
                         filePath: track.filePath,
                         fpcalcURL: fpcalcURL
                     )
                     if chromaprintResult == nil {
-                        acoustIDNote = "Could not generate an acoustic fingerprint for this file."
+                        acoustIDNote = String(localized: "Could not generate an acoustic fingerprint for this file.")
                     }
                 }
             } else {
-                acoustIDNote = "AcoustID skipped because the Chromaprint helper is not installed."
+                acoustIDNote = String(localized: "AcoustID skipped because the Chromaprint helper is not installed.")
             }
         }
         #endif
@@ -776,7 +776,7 @@ public struct AutoTagWizardView: View {
         if let top = ranked.first {
             selectCandidate(top)
         } else {
-            lookupError = "No candidates returned. Refine the manual query or enable additional sources."
+            lookupError = String(localized: "No candidates returned. Refine the manual query or enable additional sources.")
         }
     }
 
@@ -881,9 +881,9 @@ public struct AutoTagWizardView: View {
                 self.fetchedCoverArt = art
                 return
             }
-            coverArtMessage = "No cover art found for this release."
+            coverArtMessage = String(localized: "No cover art found for this release.")
         } catch {
-            coverArtMessage = UserFacingErrorFormatter.format(error, fallback: "Could not download cover art.")
+            coverArtMessage = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not download cover art."))
         }
     }
 
@@ -918,7 +918,7 @@ public struct AutoTagWizardView: View {
         let updatedID = updated.id
         _ = await appState.requestTagEditCommit(
             updatedTracks: [updated],
-            operationName: "Auto-Tag from \(candidate.sourceName)",
+            operationName: String(localized: "Auto-Tag from \(candidate.sourceName)"),
             artworkEdits: artworkEdits
         ) { ok in
             if ok, let refreshed = appState.tracksByID[updatedID] {

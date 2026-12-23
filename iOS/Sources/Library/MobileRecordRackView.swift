@@ -332,9 +332,9 @@ struct MobileRecordRackView: View {
         let detail = palette.secondaryInk.contrastRatio(against: palette.paper) >= 4.5 ? palette.secondaryInk.color : ink
         let w = CGFloat(width(item))
         let h = CGFloat(surface.spineHeight)
-        let status = item.isHiRes ? "High resolution" : (item.isLossless ? "Lossless" : "")
+        let status = item.isHiRes ? String(localized: "High resolution") : (item.isLossless ? String(localized: "Lossless") : "")
         let physicalFormat = physicalFormatByAlbumID[item.id]
-        let ownedLabel = physicalFormat.map { "Owned on \($0.displayName)" } ?? ""
+        let ownedLabel = physicalFormat.map { String(localized: "Owned on \($0.displayName)") } ?? ""
         let accessibilitySummary = [item.title, item.artist, status, ownedLabel].filter { !$0.isEmpty }.joined(separator: ", ")
 
         return Button {

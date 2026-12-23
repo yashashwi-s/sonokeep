@@ -9,12 +9,12 @@ public enum KeychainCredentialError: Error, LocalizedError, Sendable, Equatable 
     public var errorDescription: String? {
         switch self {
         case .invalidUTF8Value:
-            return "Credential value could not be encoded as UTF-8."
+            return String(localized: "Credential value could not be encoded as UTF-8.")
         case .keychainStatus(let status):
             if let message = SecCopyErrorMessageString(status, nil) as String? {
-                return "Keychain error: \(message)"
+                return String(localized: "Keychain error: \(message)")
             }
-            return "Keychain operation failed with status \(status)."
+            return String(localized: "Keychain operation failed with status \(String(status)).")
         }
     }
 }

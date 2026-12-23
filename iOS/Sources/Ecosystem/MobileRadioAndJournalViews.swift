@@ -47,7 +47,7 @@ private struct RadioBrowser: View {
     }
 
     var body: some View {
-        List {
+        MobileList {
             if let station = radio.activeStation {
                 Section("Now Playing") { liveStation(station) }
             }
@@ -216,7 +216,7 @@ private struct AddRadioStationSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            MobileForm {
                 Picker("Source", selection: $importPlaylist) {
                     Text("Stream URL").tag(false)
                     Text("Playlist").tag(true)
@@ -258,6 +258,7 @@ private struct AddRadioStationSheet: View {
                 }
                 if let message { Text(message).font(.callout) }
             }
+            .mobileGroupedListSurface()
             .navigationTitle("Add Station")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -271,7 +272,7 @@ private struct AddRadioStationSheet: View {
                             onAdded()
                             dismiss()
                         } else {
-                            message = radio.lastError ?? "These stations are already in your list."
+                            message = radio.lastError ?? String(localized: "These stations are already in your list.")
                             radio.clearError()
                         }
                     }
@@ -308,7 +309,7 @@ public struct MobileListeningJournalView: View {
     }
 
     public var body: some View {
-        List {
+        MobileList {
             if let summary {
                 if entries.isEmpty {
                     ContentUnavailableView("No Listening History", systemImage: "chart.line.uptrend.xyaxis",
@@ -385,7 +386,7 @@ public struct MobileListeningJournalView: View {
         .padding(.bottom, 10)
     }
 
-    private func stat(_ title: String, value: String) -> some View {
+    private func stat(_ title: LocalizedStringKey, value: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title).font(.caption.weight(.medium)).foregroundStyle(.secondary)
             Text(value).font(.headline.monospacedDigit()).fixedSize(horizontal: false, vertical: true)
@@ -399,7 +400,7 @@ public struct MobileListeningJournalView: View {
     private func journalRow(_ entry: PlayHistoryEntry, available: Bool) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
-                Text(entry.trackTitle.isEmpty ? "Untitled" : entry.trackTitle).font(.body.weight(.medium))
+                Text(entry.trackTitle.isEmpty ? String(localized: "Untitled") : entry.trackTitle).font(.body.weight(.medium))
                 if !entry.completed {
                     Text("Skipped")
                         .font(.caption2.weight(.medium))
@@ -427,6 +428,6 @@ public struct MobileListeningJournalView: View {
     }
 
     private func dayCount(_ count: Int) -> String {
-        "\(count) \(count == 1 ? "day" : "days")"
+        countText(count, "day")
     }
 }

@@ -59,7 +59,7 @@ public struct InspectorRawTagsDisclosureView: View {
                     }
 
                     if report.frames.isEmpty {
-                        Text(report.readOnlyReason ?? "No raw frames found in this file.")
+                        Text(report.readOnlyReason ?? String(localized: "No raw frames found in this file."))
                             .font(SKTokens.captionFont(textSize))
                             .foregroundStyle(palette.secondaryInk)
                     } else {
@@ -113,7 +113,7 @@ public struct InspectorRawTagsDisclosureView: View {
                                     Button("Copy") {
                                         NSPasteboard.general.clearContents()
                                         NSPasteboard.general.setString(frame.rawValue, forType: .string)
-                                        appState.showToast("Copied Raw Value", detail: frame.frameIdentifier)
+                                        appState.showToast(String(localized: "Copied Raw Value"), detail: frame.frameIdentifier)
                                     }
                                     .buttonStyle(.plain)
                                     .font(.caption2.weight(.medium))
@@ -595,15 +595,15 @@ public struct RawTagsWorkbenchView: View {
             VStack(spacing: 0) {
                 // Sortable 5-column header: Frame | Meaning | Raw Value | Encoding / Format | Size
                 HStack(spacing: 10) {
-                    sortableColumnHeader("Frame", column: .frame)
+                    sortableColumnHeader(String(localized: "Frame"), column: .frame)
                         .frame(width: frameColWidth, alignment: .leading)
-                    sortableColumnHeader("Meaning", column: .meaning)
+                    sortableColumnHeader(String(localized: "Meaning"), column: .meaning)
                         .frame(width: meaningColWidth, alignment: .leading)
-                    sortableColumnHeader("Raw Value", column: .value)
+                    sortableColumnHeader(String(localized: "Raw Value"), column: .value)
                         .frame(minWidth: 180, maxWidth: .infinity, alignment: .leading)
-                    sortableColumnHeader("Encoding", column: .encoding)
+                    sortableColumnHeader(String(localized: "Encoding"), column: .encoding)
                         .frame(width: encodingColWidth, alignment: .leading)
-                    sortableColumnHeader("Size", column: .size, alignment: .trailing)
+                    sortableColumnHeader(String(localized: "Size"), column: .size, alignment: .trailing)
                         .frame(width: sizeColWidth, alignment: .trailing)
                     Text("Actions")
                         .frame(width: actionsColWidth, alignment: .trailing)
@@ -646,7 +646,7 @@ public struct RawTagsWorkbenchView: View {
                                             Image(systemName: "lock.fill")
                                                 .font(.system(size: 9))
                                                 .foregroundStyle(palette.tertiaryInk)
-                                                .help(frame.editRestrictionReason ?? "Binary frame preserved verbatim")
+                                                .help(frame.editRestrictionReason ?? String(localized: "Binary frame preserved verbatim"))
                                         }
                                     }
                                     .frame(width: frameColWidth, alignment: .leading)
@@ -681,7 +681,7 @@ public struct RawTagsWorkbenchView: View {
                                         Button("Copy") {
                                             NSPasteboard.general.clearContents()
                                             NSPasteboard.general.setString(stagedMod?.afterValue ?? frame.rawValue, forType: .string)
-                                            appState.showToast("Copied Raw Value", detail: frame.frameIdentifier)
+                                            appState.showToast(String(localized: "Copied Raw Value"), detail: frame.frameIdentifier)
                                         }
                                         .buttonStyle(.borderless)
                                         .font(.caption2.weight(.medium))
@@ -894,7 +894,7 @@ public struct RawTagsWorkbenchView: View {
         if panel.runModal() == .OK, let dest = panel.url {
             do {
                 try report.exportTextReport().write(to: dest, atomically: true, encoding: .utf8)
-                appState.showToast("Exported Raw Tag Report", detail: dest.lastPathComponent)
+                appState.showToast(String(localized: "Exported Raw Tag Report"), detail: dest.lastPathComponent)
             } catch {
                 writeError = error.localizedDescription
             }
@@ -945,7 +945,7 @@ public struct RawTagReviewChangesSheet: View {
         self.previewValidated = previewValidated
         self.onWrite = onWrite
         if let pv = previewValidated {
-            self._validationState = State(initialValue: pv ? .ready : .failed("Rollback snapshot validation failed."))
+            self._validationState = State(initialValue: pv ? .ready : .failed(String(localized: "Rollback snapshot validation failed.")))
         }
     }
 
@@ -1098,7 +1098,7 @@ public struct RawTagReviewChangesSheet: View {
         .background(palette.background)
         .task(id: track.id) {
             if let pv = previewValidated {
-                validationState = pv ? .ready : .failed("Rollback snapshot validation failed.")
+                validationState = pv ? .ready : .failed(String(localized: "Rollback snapshot validation failed."))
                 return
             }
             validationState = .checking
@@ -1108,15 +1108,15 @@ public struct RawTagReviewChangesSheet: View {
             let check = await Task.detached(priority: .userInitiated) {
                 writer.validateRollbackReadiness(for: t, policy: pol)
             }.value
-            validationState = check.isReady ? .ready : .failed(check.reason ?? "Rollback snapshot precheck failed.")
+            validationState = check.isReady ? .ready : .failed(check.reason ?? String(localized: "Rollback snapshot precheck failed."))
         }
     }
 
     private func badgeLabel(for kind: RawTagStagedChange.Kind) -> String {
         switch kind {
-        case .modify: return "MODIFY"
-        case .add: return "ADD"
-        case .delete: return "DELETE"
+        case .modify: return String(localized: "MODIFY")
+        case .add: return String(localized: "ADD")
+        case .delete: return String(localized: "DELETE")
         }
     }
 

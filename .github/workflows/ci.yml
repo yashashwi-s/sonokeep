@@ -47,7 +47,7 @@ jobs:
         run: SONOKEEP_MAC_APP_STORE=1 swift test --filter "MacAppStoreGatingTests|ReviewPromptManagerTests|NativeSandboxCodecsTests"
 
   macos-build-and-test:
-    name: macOS 15 Apple Silicon + Universal Build, Test & Bundle
+    name: macOS 15 Apple Silicon Tests
     runs-on: macos-15
     timeout-minutes: 60
     env:
@@ -71,6 +71,17 @@ jobs:
 
       - name: Run Mac App Store gating tests
         run: SONOKEEP_MAC_APP_STORE=1 swift test --filter "MacAppStoreGatingTests|ReviewPromptManagerTests|NativeSandboxCodecsTests"
+
+  # Building the full app takes about 40 minutes, so it runs beside the tests instead of after them.
+  macos-bundle:
+    name: macOS 15 Universal App Build & Launch
+    runs-on: macos-15
+    timeout-minutes: 75
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
 
       - name: Build and sign release app bundle
         run: ./scripts/package-app.sh release
@@ -160,20 +171,34 @@ jobs:
       - name: Run every iPhone and iPad test
         run: |
           status=0
-          for device in "iPhone 17" "iPad Air 11-inch"; do
-            udid=$(xcrun simctl list devices available | grep -F "$device" | tail -1 | grep -oE '[0-9A-F-]{36}')
-            echo "==> $device ($udid)"
+          run_tests() {
             xcodebuild \
               -project iOS/SonoKeepMobile.xcodeproj \
               -scheme SonoKeepMobile \
-              -destination "platform=iOS Simulator,id=$udid" \
+              -destination "platform=iOS Simulator,id=$1" \
               -derivedDataPath .build/ios-derived \
               -parallel-testing-enabled NO \
               -only-testing:SonoKeepMobileTests \
               -skip-testing:SonoKeepMobileTests/PerformanceBudgetTests \
               ARCHS=arm64 CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
-              test-without-building > "tests-${device// /-}.log" 2>&1 || status=1
-            grep -E "error: -\[|Fatal error|Executed [0-9]+ tests|crash" "tests-${device// /-}.log" | sort -u | head -80
+              test-without-building > "$2" 2>&1
+          }
+          for device in "iPhone 17" "iPad Air 11-inch"; do
+            udid=$(xcrun simctl list devices available | grep -F "$device" | tail -1 | grep -oE '[0-9A-F-]{36}')
+            log="tests-${device// /-}.log"
+            echo "==> $device ($udid)"
+            if ! run_tests "$udid" "$log"; then
+              # The simulator's audio service sometimes hangs on a fresh virtual Mac and takes the app down
+              # with this exact message. Only then, run the whole device again. Every other failure counts.
+              if grep -q "RPC timeout. Apparently deadlocked" "$log"; then
+                echo "The simulator's audio service hung. Running every test on $device again."
+                mv "$log" "tests-${device// /-}-first-try.log"
+                run_tests "$udid" "$log" || status=1
+              else
+                status=1
+              fi
+            fi
+            grep -E "error: -\[|Fatal error|Executed [0-9]+ tests|crash" "$log" | sort -u | head -80
             xcrun simctl shutdown "$udid" || true
           done
           exit $status

@@ -91,7 +91,7 @@ public actor LocalAlbumNotesStore {
                 self.needsReloadBeforeWriting = true
                 self.lastLoadErrorMessage = UserFacingErrorFormatter.format(
                     error,
-                    fallback: "Couldn't read saved album notes."
+                    fallback: String(localized: "Couldn't read saved album notes.")
                 )
             }
         }
@@ -152,7 +152,7 @@ public actor LocalAlbumNotesStore {
         } catch {
             lastLoadErrorMessage = UserFacingErrorFormatter.format(
                 error,
-                fallback: "Couldn't read saved album notes."
+                fallback: String(localized: "Couldn't read saved album notes.")
             )
         }
     }

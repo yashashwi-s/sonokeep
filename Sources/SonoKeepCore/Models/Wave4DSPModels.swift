@@ -51,7 +51,7 @@ public struct ConvolutionSettings: Codable, Sendable, Hashable {
         if let path = impulseFilePath {
             return URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
         }
-        return "None"
+        return String(localized: "None")
     }
 }
 
@@ -109,28 +109,28 @@ public struct StereoMatrixSettings: Codable, Sendable, Hashable {
     public var activeSummary: String {
         var parts: [String] = []
         if headroomDb < -0.05 {
-            parts.append(String(format: "Headroom %.1f dB", headroomDb))
+            parts.append(String(localized: "Headroom \(String(format: "%.1f", headroomDb)) dB"))
         }
         if monoDownmix {
-            parts.append("Mono")
+            parts.append(String(localized: "Mono"))
         } else if abs(stereoWidth - 1.0) > 0.005 {
-            parts.append("Width \(Int((stereoWidth * 100).rounded()))%")
+            parts.append(String(localized: "Width \(Int((stereoWidth * 100).rounded()))%"))
         }
         if swapChannels {
-            parts.append("Swap L/R")
+            parts.append(String(localized: "Swap L/R"))
         }
         if invertPolarityLeft && invertPolarityRight {
-            parts.append("Invert Phase")
+            parts.append(String(localized: "Invert Phase"))
         } else if invertPolarityLeft {
-            parts.append("Invert L")
+            parts.append(String(localized: "Invert L"))
         } else if invertPolarityRight {
-            parts.append("Invert R")
+            parts.append(String(localized: "Invert R"))
         }
         if abs(balance) > 0.005 {
             let pct = Int((abs(balance) * 100).rounded())
-            parts.append(balance < 0 ? "Balance L\(pct)%" : "Balance R\(pct)%")
+            parts.append(balance < 0 ? String(localized: "Balance L\(pct)%") : String(localized: "Balance R\(pct)%"))
         }
-        return parts.isEmpty ? "Bypassed" : parts.joined(separator: " · ")
+        return parts.isEmpty ? String(localized: "Bypassed") : parts.joined(separator: " · ")
     }
 }
 

@@ -203,8 +203,8 @@ public struct AlbumSummaryCardModel: Identifiable, Hashable, Sendable {
     }
 
     public var subtleFormatLabel: String? {
-        if isHiRes { return "Hi-Res" }
-        if isLossless { return "Lossless" }
+        if isHiRes { return String(localized: "Hi-Res") }
+        if isLossless { return String(localized: "Lossless") }
         return nil
     }
 

@@ -11,17 +11,17 @@ public enum AutoEQFormFactor: String, Codable, Sendable, CaseIterable, Identifia
 
     public var displayName: String {
         switch self {
-        case .overEar: return "Over-Ear"
-        case .inEar: return "In-Ear (IEM)"
-        case .earbud: return "Earbud"
+        case .overEar: return String(localized: "Over-Ear")
+        case .inEar: return String(localized: "In-Ear (IEM)")
+        case .earbud: return String(localized: "Earbud")
         }
     }
 
     public var shortLabel: String {
         switch self {
-        case .overEar: return "Over-Ear"
-        case .inEar: return "IEM"
-        case .earbud: return "Earbud"
+        case .overEar: return String(localized: "Over-Ear")
+        case .inEar: return String(localized: "IEM")
+        case .earbud: return String(localized: "Earbud")
         }
     }
 }

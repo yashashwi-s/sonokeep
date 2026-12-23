@@ -486,9 +486,9 @@ public struct MobileLivingRoomDisplayView: View {
     private func artworkAccessibilityLabel(for track: Track) -> String {
         let album = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
         if !album.isEmpty {
-            return "Album artwork for \(album)"
+            return String(localized: "Album artwork for \(album)")
         }
-        return "Artwork for \(track.displayTitle)"
+        return String(localized: "Artwork for \(track.displayTitle)")
     }
 
     // MARK: - Editorial Typography Header
@@ -503,7 +503,7 @@ public struct MobileLivingRoomDisplayView: View {
         titleLines: Int = 2
     ) -> some View {
         let textAlignment: TextAlignment = alignment == .center ? .center : .leading
-        let artist = track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay
+        let artist = track.artistDisplay.isEmpty ? String(localized: "Unknown Artist") : track.artistDisplay
         let albumLine = formattedAlbumYearLine(for: track)
 
         return VStack(alignment: alignment, spacing: 4) {
@@ -654,7 +654,7 @@ public struct MobileLivingRoomDisplayView: View {
                 .frame(width: 6, height: 6)
                 .accessibilityHidden(true)
 
-            Text(badge.isEmpty ? "Signal Path" : badge)
+            Text(badge.isEmpty ? String(localized: "Signal Path") : badge)
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(palette.secondaryInk)
                 .lineLimit(1)
@@ -1400,7 +1400,7 @@ private struct LivingRoomTechnicalColophon: View {
             if rate > 0 { masterParts.append(MobileDesignTokens.formatSampleRate(hz: rate)) }
         }
         if !masterParts.isEmpty {
-            entries.append(SpecEntry(id: "format", label: "SOURCE MASTER", value: masterParts.joined(separator: " · ")))
+            entries.append(SpecEntry(id: "format", label: String(localized: "SOURCE MASTER"), value: masterParts.joined(separator: " · ")))
         }
 
         let route = telemetry.outputRouteName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1408,16 +1408,16 @@ private struct LivingRoomTechnicalColophon: View {
             let outRate = telemetry.outputSampleRateHz > 0
                 ? " · \(MobileDesignTokens.formatSampleRate(hz: Int(clamped: telemetry.outputSampleRateHz.rounded())))"
                 : ""
-            entries.append(SpecEntry(id: "route", label: "OUTPUT", value: route + outRate))
+            entries.append(SpecEntry(id: "route", label: String(localized: "OUTPUT"), value: route + outRate))
         }
 
         let verdict = telemetry.signalPathVerdict
         if telemetry.sampleRateHz > 0 {
-            entries.append(SpecEntry(id: "path", label: "SIGNAL PATH", value: verdict.displayName))
+            entries.append(SpecEntry(id: "path", label: String(localized: "SIGNAL PATH"), value: verdict.displayName))
         }
 
         if let dr = track.dynamicRangeDR {
-            entries.append(SpecEntry(id: "dr", label: "DYNAMIC RANGE", value: "DR\(dr)"))
+            entries.append(SpecEntry(id: "dr", label: String(localized: "DYNAMIC RANGE"), value: "DR\(dr)"))
         }
 
         if let gain = telemetry.replayGainDB {
@@ -1426,24 +1426,24 @@ private struct LivingRoomTechnicalColophon: View {
 
         if let trackNum = track.trackNumber {
             let trackText = track.trackTotal.map { "\(trackNum) of \($0)" } ?? "\(trackNum)"
-            entries.append(SpecEntry(id: "track", label: "TRACK", value: trackText))
+            entries.append(SpecEntry(id: "track", label: String(localized: "TRACK"), value: trackText))
         }
 
         if !track.composers.isEmpty {
-            entries.append(SpecEntry(id: "composer", label: "COMPOSER", value: track.composerDisplay))
+            entries.append(SpecEntry(id: "composer", label: String(localized: "COMPOSER"), value: track.composerDisplay))
         }
 
         if !track.conductors.isEmpty {
-            entries.append(SpecEntry(id: "conductor", label: "CONDUCTOR", value: track.conductorDisplay))
+            entries.append(SpecEntry(id: "conductor", label: String(localized: "CONDUCTOR"), value: track.conductorDisplay))
         }
 
         if !track.genres.isEmpty {
-            entries.append(SpecEntry(id: "genre", label: "GENRE", value: track.genreDisplay))
+            entries.append(SpecEntry(id: "genre", label: String(localized: "GENRE"), value: track.genreDisplay))
         }
 
         if let label = track.recordLabel?.trimmingCharacters(in: .whitespacesAndNewlines), !label.isEmpty {
             let cat = track.catalogNumber?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            entries.append(SpecEntry(id: "label", label: "EDITION", value: cat.isEmpty ? label : "\(label) · \(cat)"))
+            entries.append(SpecEntry(id: "label", label: String(localized: "EDITION"), value: cat.isEmpty ? label : "\(label) · \(cat)"))
         }
 
         return entries

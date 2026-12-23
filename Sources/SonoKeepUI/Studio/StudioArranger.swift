@@ -40,18 +40,18 @@ struct StudioArranger: View {
                 .background(selected ? p.accentSoftFill : p.surface, in: RoundedRectangle(cornerRadius: 4))
                 .overlay(RoundedRectangle(cornerRadius: 4).stroke(selected ? p.selectionBorder : p.hairline,
                     style: StrokeStyle(lineWidth: selected ? 1.5 : 1, dash: visible ? [] : [3, 2])))
-        }.buttonStyle(.plain).accessibilityLabel(rightSlotIndex.map { $0 == 0 ? "Right Side Top Pane" : "Right Side Bottom Pane" } ?? id.rawValue)
+        }.buttonStyle(.plain).accessibilityLabel(rightSlotIndex.map { $0 == 0 ? String(localized: "Right Side Top Pane") : String(localized: "Right Side Bottom Pane") } ?? id.title)
     }
 
     private func slotDiagramTitle(_ slot: StudioRightPanelSlot) -> String {
         let base: String
         switch slot.content {
-        case .trackInfo: base = "Info"
-        case .liveLyrics: base = "Lyrics"
-        case .upNext: base = "Queue"
-        case .artwork: base = "Art"
-        case .meters: base = "Meters"
-        case .inspector: base = "Inspect"
+        case .trackInfo: base = String(localized: "Info")
+        case .liveLyrics: base = String(localized: "Lyrics")
+        case .upNext: base = String(localized: "Queue")
+        case .artwork: base = String(localized: "Art")
+        case .meters: base = String(localized: "Meters")
+        case .inspector: base = String(localized: "Inspect")
         }
         let extra = slot.tabs.count - 1
         return extra > 0 ? "\(base) +\(extra)" : base
@@ -60,16 +60,16 @@ struct StudioArranger: View {
     private var diagram: some View {
         VStack(spacing: 4) {
             if w.transportPlacement == .top {
-                zone(.player, "Transport · \(Int(w.transportHeight.nominalPoints)) pt").frame(height: 24)
+                zone(.player, String(localized: "Transport · \(Int(w.transportHeight.nominalPoints)) pt")).frame(height: 24)
             }
             HStack(spacing: 4) {
                 VStack(spacing: 4) {
-                    zone(.sidebar, "Sidebar", visible: state.studioSidebar)
-                    if w.sidebarArtworkMode != .off { zone(.sidebar, "Art").frame(height: w.sidebarArtworkMode == .sleeve ? 44 : 22) }
+                    zone(.sidebar, String(localized: "Sidebar"), visible: state.studioSidebar)
+                    if w.sidebarArtworkMode != .off { zone(.sidebar, String(localized: "Art")).frame(height: w.sidebarArtworkMode == .sleeve ? 44 : 22) }
                 }.frame(width: 48)
-                if w.browserPlacement == .left { zone(.filters, "Filters", visible: state.studioFilters).frame(width: 40) }
+                if w.browserPlacement == .left { zone(.filters, String(localized: "Filters"), visible: state.studioFilters).frame(width: 40) }
                 VStack(spacing: 4) {
-                    if w.browserPlacement == .top { zone(.filters, w.browserPresentation == .thumbnails ? "Thumbs" : "Filters", visible: state.studioFilters).frame(height: 26) }
+                    if w.browserPlacement == .top { zone(.filters, w.browserPresentation == .thumbnails ? String(localized: "Thumbs") : String(localized: "Filters"), visible: state.studioFilters).frame(height: 26) }
                     zone(.center, w.viewMode.displayName)
                 }
                 GeometryReader { rightGeo in
@@ -77,7 +77,7 @@ struct StudioArranger: View {
                     let topFraction = min(0.75, max(0.25, w.rightPanelSplitFraction))
                     VStack(spacing: 4) {
                         if w.rightPanelSlots.isEmpty {
-                            zone(.right, "Right", visible: false)
+                            zone(.right, String(localized: "Right"), visible: false)
                         } else if w.rightPanelSlots.count == 1 {
                             zone(.right, slotDiagramTitle(w.rightPanelSlots[0]), rightSlotIndex: 0)
                         } else {
@@ -90,9 +90,9 @@ struct StudioArranger: View {
                 }.frame(width: 66)
             }
             if w.transportPlacement == .bottom {
-                zone(.player, "Transport · \(Int(w.transportHeight.nominalPoints)) pt").frame(height: 24)
+                zone(.player, String(localized: "Transport · \(Int(w.transportHeight.nominalPoints)) pt")).frame(height: 24)
             }
-            zone(.statusBar, "Status Bar", visible: w.showStatusBar).frame(height: 16)
+            zone(.statusBar, String(localized: "Status Bar"), visible: w.showStatusBar).frame(height: 16)
         }.padding(6).frame(height: 164).background(p.background, in: RoundedRectangle(cornerRadius: 8))
     }
 
@@ -104,23 +104,23 @@ struct StudioArranger: View {
                 .font(.caption)
                 .foregroundStyle(p.secondaryInk)
             HStack {
-                Text(state.studioZone.rawValue).font(.headline)
+                Text(LocalizedStringKey(state.studioZone.rawValue)).font(.headline)
                 Spacer()
                 Button("Reset") { reset() }
                     .buttonStyle(.plain)
                     .foregroundStyle(p.accentText)
-                    .help("Reset \(state.studioZone.rawValue)")
+                    .help("Reset \(state.studioZone.title)")
             }
             switch state.studioZone {
             case .sidebar:
                 let showBadge = !state.hasStudioPassEntitlement
                 Toggle("Show Sidebar", isOn: Binding(get: { state.studioSidebar }, set: { value in state.editDetails { $0.sidebar = value } }))
-                studioPicker("Artwork Card", bind(\.sidebarArtworkMode), \.displayName, showPassBadge: showBadge, isStudioPass: \.isStudioPass)
+                studioPicker(String(localized: "Artwork Card"), bind(\.sidebarArtworkMode), \.displayName, showPassBadge: showBadge, isStudioPass: \.isStudioPass)
                 Toggle("Hide empty sections", isOn: bind(\.hideEmptySidebarSections))
             case .filters: filters
             case .center:
                 studioPicker(
-                    "View",
+                    String(localized: "View"),
                     Binding(get: { state.studioCenterMode }, set: { state.setStudioCenterViewMode($0) }),
                     \.displayName
                 )
@@ -153,15 +153,15 @@ struct StudioArranger: View {
                     .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(p.hairline, lineWidth: 0.75))
                     .accessibilityLabel("Transport placement")
                 }
-                studioPicker("Height", bind(\.transportHeight), \.displayName)
-                studioPicker("Seekbar", bind(\.seekbarStyle), \.displayName, showPassBadge: showBadge, isStudioPass: \.isStudioPass)
+                studioPicker(String(localized: "Height"), bind(\.transportHeight), \.displayName)
+                studioPicker(String(localized: "Seekbar"), bind(\.seekbarStyle), \.displayName, showPassBadge: showBadge, isStudioPass: \.isStudioPass)
                 if w.seekbarStyle == .waveformBar {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Waveform").font(.caption).foregroundStyle(p.secondaryInk)
                         StudioSegmentedControl(
                             options: [
-                                (WaveformPresentation.monochrome, "Monochrome"),
-                                (WaveformPresentation.referenceSpectral, "Reference Spectral")
+                                (WaveformPresentation.monochrome, String(localized: "Monochrome")),
+                                (WaveformPresentation.referenceSpectral, String(localized: "Reference Spectral"))
                             ],
                             selection: Binding(
                                 get: { state.studioAppearance.waveformPresentation },
@@ -220,17 +220,17 @@ struct StudioArranger: View {
     private var filters: some View {
         Group {
             Toggle("Show Column Browser", isOn: Binding(get: { state.studioFilters }, set: { v in state.editDetails { $0.filters = v } }))
-            studioPicker("Placement", bind(\.browserPlacement), \.displayName)
+            studioPicker(String(localized: "Placement"), bind(\.browserPlacement), \.displayName)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Presentation").font(.caption).foregroundStyle(p.secondaryInk)
                 StudioSegmentedControl(
-                    options: [(.text, "Text"), (.thumbnails, "Thumbnails")],
+                    options: [(.text, String(localized: "Text")), (.thumbnails, String(localized: "Thumbnails"))],
                     selection: bind(\.browserPresentation)
                 )
                 .accessibilityLabel("Browser presentation")
             }
             if w.browserPresentation == .thumbnails {
-                studioPicker("Thumbnail Size", bind(\.thumbnailSize), \.displayName)
+                studioPicker(String(localized: "Thumbnail Size"), bind(\.thumbnailSize), \.displayName)
             }
             ForEach(w.browserFacetKeys, id: \.self) { key in
                 HStack {
@@ -271,7 +271,7 @@ struct StudioArranger: View {
     private var panels: some View {
         Group {
             StudioSegmentedControl(
-                options: [(0, "Hidden"), (1, "One Pane"), (2, "Split")],
+                options: [(0, String(localized: "Hidden")), (1, String(localized: "One Pane")), (2, String(localized: "Split"))],
                 selection: Binding(get: { w.rightPanelSlots.count }, set: { count in
                     state.editWorkspace { value in
                         value.rightPanelSlots = Array(value.rightPanelSlots.prefix(count))
@@ -503,16 +503,16 @@ struct StudioSlotControl: View {
 extension StudioTransportExtra {
     var label: String {
         switch self {
-        case .albumArt: "Album Art"
-        case .love: "Love"
-        case .rating: "Rating"
-        case .fileBadge: "File Badge"
-        case .measuredDR: "DR"
-        case .signalPath: "Signal Path"
-        case .shuffleRepeat: "Shuffle/Repeat"
-        case .queue: "Queue"
-        case .eq: "EQ"
-        case .volume: "Volume"
+        case .albumArt: String(localized: "Album Art")
+        case .love: String(localized: "Love")
+        case .rating: String(localized: "Rating")
+        case .fileBadge: String(localized: "File Badge")
+        case .measuredDR: String(localized: "DR")
+        case .signalPath: String(localized: "Signal Path")
+        case .shuffleRepeat: String(localized: "Shuffle/Repeat")
+        case .queue: String(localized: "Queue")
+        case .eq: String(localized: "EQ")
+        case .volume: String(localized: "Volume")
         }
     }
 }

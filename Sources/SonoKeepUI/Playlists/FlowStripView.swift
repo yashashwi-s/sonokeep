@@ -249,7 +249,7 @@ public struct FlowStripView: View {
         .background(isCurrent ? surface.panelFill : surface.paper)
         .overlay(Rectangle().strokeBorder(isCurrent ? surface.accent : surface.hairline, lineWidth: isCurrent ? 1.0 : px))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(track.displayTitle), key \(profile.key?.standardName ?? "unknown"), \(profile.bpm.map { "\(Int(clamped: $0.rounded())) BPM" } ?? "BPM unknown")")
+        .accessibilityLabel("\(track.displayTitle), key \(profile.key?.standardName ?? String(localized: "unknown")), \(profile.bpm.map { "\(Int(clamped: $0.rounded())) BPM" } ?? String(localized: "BPM unknown"))")
     }
 
     private func transitionMark(_ transition: HarmonicTransition, index: Int, width: CGFloat) -> some View {

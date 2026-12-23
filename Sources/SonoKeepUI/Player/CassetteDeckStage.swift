@@ -76,7 +76,7 @@ struct CassetteDeckStage<Sleeve: View, Credits: View>: View {
             reduceMotion: reduceMotion,
             rate: state.effectivePlaybackSpeedRate,
             phaseCorrelation: activeFrame.isAvailable ? activeFrame.phaseCorrelation : 0,
-            sessionSideLabel: state.activeAlbumSessionSideLabel
+            sessionSideIndex: state.activeAlbumSessionSideIndex
         )
     }
 }
@@ -91,7 +91,7 @@ private struct CassetteClock: View {
     let reduceMotion: Bool
     let rate: Double
     let phaseCorrelation: Float
-    let sessionSideLabel: String?
+    let sessionSideIndex: Int?
 
     @State private var anchor = Date()
     @State private var seconds = 0.0
@@ -99,14 +99,7 @@ private struct CassetteClock: View {
     @State private var lastCounterUpdate = -Double.infinity
 
     private func resolvedCassetteSide(for track: Track?) -> CassetteSide {
-        if let label = sessionSideLabel?.uppercased() {
-            if label.contains("SIDE B") || label.contains("SIDE D") || label.contains("SIDE F") || label.contains("DISC 2") || label.contains("DISC 4") {
-                return .b
-            }
-            if label.contains("SIDE A") || label.contains("SIDE C") || label.contains("SIDE E") || label.contains("DISC 1") || label.contains("DISC 3") {
-                return .a
-            }
-        }
+        if let index = sessionSideIndex { return index.isMultiple(of: 2) ? .a : .b }
         return CassetteSide.forDisc(track?.discNumber)
     }
 
@@ -282,11 +275,11 @@ private struct CassetteDeckMechanism: View {
     private var albumTitleText: String {
         if let album = track?.album, !album.isEmpty { return album }
         if let title = track?.displayTitle, !title.isEmpty { return title }
-        return "Reference Recording"
+        return String(localized: "Reference Recording")
     }
 
     private var artistText: String {
-        track?.artistDisplay ?? "SonoKeep Archive"
+        track?.artistDisplay ?? String(localized: "SonoKeep Archive")
     }
 
     var body: some View {
@@ -566,7 +559,7 @@ private struct CassetteDeckMechanism: View {
             drawMicroPhaseStrip(&context, origin: CGPoint(x: 356, y: 333), width: 134, correlation: phaseCorrelation, pixel: pixel)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: "Cassette Deck, \(geometry.tapeLabel), \(albumTitleText)"))
+        .accessibilityLabel(Text(verbatim: String(localized: "Cassette Deck, \(geometry.tapeLabel), \(albumTitleText)")))
         .accessibilityValue(Text(verbatim: geometry.runtimeLabel))
     }
 

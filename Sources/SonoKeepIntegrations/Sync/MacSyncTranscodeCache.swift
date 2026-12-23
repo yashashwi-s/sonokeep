@@ -197,7 +197,7 @@ public actor MacSyncTranscodeCache {
 
             // Guard against ever overwriting the original file
             guard sourceURL.standardizedFileURL.path != targetURL.standardizedFileURL.path else {
-                throw SyncErrorMessage(code: .internalError, message: "Transcode target collided with source path.")
+                throw SyncErrorMessage(code: .internalError, message: String(localized: "Transcode target collided with source path."))
             }
 
             let stagingURL = cacheRoot.appendingPathComponent(".transcode-\(UUID().uuidString).m4a")

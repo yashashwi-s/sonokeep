@@ -95,8 +95,8 @@ public struct StatusBarView: View {
                             symbol: "sidebar.leading",
                             label: nil,
                             active: appState.studioSidebar && !appState.isInNowPlaying,
-                            help: appState.isInNowPlaying ? "Sidebar unavailable in Now Playing" : "Toggle Sidebar",
-                            accessibilityLabel: "Toggle Sidebar"
+                            help: appState.isInNowPlaying ? String(localized: "Sidebar unavailable in Now Playing") : String(localized: "Toggle Sidebar"),
+                            accessibilityLabel: String(localized: "Toggle Sidebar")
                         ) {
                             appState.editDetails { $0.sidebar.toggle() }
                         }
@@ -106,12 +106,12 @@ public struct StatusBarView: View {
                         if !collapseSwitches {
                             statusToggleButton(
                                 symbol: "infinity",
-                                label: "Auto-DJ",
+                                label: String(localized: "Auto-DJ"),
                                 active: appState.isAutoDJActive,
-                                help: appState.isAutoDJActive ? "Auto-DJ Active (click to configure)" : "Open Auto-DJ & Queue",
-                                accessibilityLabel: "Auto-DJ and Queue",
-                                accessibilityValue: appState.isAutoDJActive ? "Active" : "Inactive",
-                                accessibilityHint: "Opens Queue and Auto-DJ controls"
+                                help: appState.isAutoDJActive ? String(localized: "Auto-DJ Active (click to configure)") : String(localized: "Open Auto-DJ & Queue"),
+                                accessibilityLabel: String(localized: "Auto-DJ and Queue"),
+                                accessibilityValue: appState.isAutoDJActive ? String(localized: "Active") : String(localized: "Inactive"),
+                                accessibilityHint: String(localized: "Opens Queue and Auto-DJ controls")
                             ) {
                                 appState.navigate(to: .playQueue)
                             }
@@ -120,7 +120,7 @@ public struct StatusBarView: View {
                                 symbol: "waveform.path",
                                 label: replayGainShortLabel,
                                 active: appState.preferences.replayGain.mode != .off,
-                                help: "Cycle ReplayGain Mode"
+                                help: String(localized: "Cycle ReplayGain Mode")
                             ) {
                                 cycleReplayGain()
                             }
@@ -129,7 +129,7 @@ public struct StatusBarView: View {
                                 symbol: "slider.vertical.3",
                                 label: "EQ",
                                 active: appState.isEQEnabled,
-                                help: appState.isEQEnabled ? "Disable Equalizer" : "Enable Equalizer"
+                                help: appState.isEQEnabled ? String(localized: "Disable Equalizer") : String(localized: "Enable Equalizer")
                             ) {
                                 appState.setEQEnabled(!appState.isEQEnabled)
                             }
@@ -165,8 +165,8 @@ public struct StatusBarView: View {
                             symbol: "sidebar.trailing",
                             label: nil,
                             active: !appState.studioWorkspace.rightPanelSlots.isEmpty,
-                            help: "Toggle Right Panel (⌥⌘I)",
-                            accessibilityLabel: "Toggle Right Panel"
+                            help: String(localized: "Toggle Right Panel (⌥⌘I)"),
+                            accessibilityLabel: String(localized: "Toggle Right Panel")
                         ) {
                             appState.toggleStudioRightPanel()
                         }
@@ -217,16 +217,16 @@ public struct StatusBarView: View {
         .buttonStyle(.plain)
         .help(help)
         .accessibilityLabel(accessibilityLabel ?? label ?? help)
-        .accessibilityValue(accessibilityValue ?? (active ? "On" : "Off"))
+        .accessibilityValue(accessibilityValue ?? (active ? String(localized: "On") : String(localized: "Off")))
         .accessibilityHint(accessibilityHint ?? "")
     }
 
     private var replayGainShortLabel: String {
         switch appState.preferences.replayGain.mode {
-        case .off: return "RG Off"
-        case .track: return "RG Track"
-        case .album: return "RG Album"
-        case .auto: return "RG Auto"
+        case .off: return String(localized: "RG Off")
+        case .track: return String(localized: "RG Track")
+        case .album: return String(localized: "RG Album")
+        case .auto: return String(localized: "RG Auto")
         }
     }
 
@@ -246,15 +246,15 @@ public struct StatusBarView: View {
         case .selection:
             parts.append("\(stats.count.formatted()) selected")
         case .filtered:
-            parts.append("\(stats.count.formatted()) of \(stats.totalLibraryCount.formatted()) tracks")
+            parts.append(String(localized: "\(stats.count.formatted()) of \(stats.totalLibraryCount.formatted()) tracks"))
         case .library:
-            parts.append("\(stats.count.formatted()) \(stats.count == 1 ? "track" : "tracks")")
+            parts.append(countText(stats.count, "track"))
         }
         if let formattedDur = formatDuration(stats.durationSeconds) {
             parts.append(formattedDur)
         }
         if includeSize && stats.totalBytes > 0 {
-            parts.append(ByteCountFormatter.string(fromByteCount: stats.totalBytes, countStyle: .file))
+            parts.append(fileSizeText(stats.totalBytes))
         }
         return parts.joined(separator: " · ")
     }
@@ -275,7 +275,7 @@ public struct StatusBarView: View {
             bits.append("\(key) · \(preview)")
         }
         if appState.focusFilter.isActive {
-            bits.append("Filter bar active")
+            bits.append(String(localized: "Filter bar active"))
         }
         guard !bits.isEmpty else { return nil }
         return bits.prefix(2).joined(separator: " · ")
@@ -294,12 +294,12 @@ public struct StatusBarView: View {
     private func formatDuration(_ seconds: Double) -> String? {
         guard seconds > 0 else { return nil }
         let total = Int(clamped: seconds.rounded())
-        if total < 60 { return "<1 min" }
+        if total < 60 { return String(localized: "<1 min") }
         let days = total / 86_400
         let hours = (total % 86_400) / 3600
         let mins = (total % 3600) / 60
         if days > 0 { return "\(days)d \(hours)h" }
         if hours > 0 { return "\(hours)h \(mins)m" }
-        return "\(mins) min"
+        return String(localized: "\(mins) min")
     }
 }

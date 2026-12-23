@@ -44,9 +44,9 @@ public enum CassetteTapeType: String, Codable, CaseIterable, Sendable, Hashable,
 
     public var displayName: String {
         switch self {
-        case .typeINormal: return "Type I · Normal"
-        case .typeIIChrome: return "Type II · Chrome"
-        case .typeIVMetal: return "Type IV · Metal"
+        case .typeINormal: return String(localized: "Type I · Normal")
+        case .typeIIChrome: return String(localized: "Type II · Chrome")
+        case .typeIVMetal: return String(localized: "Type IV · Metal")
         }
     }
 
@@ -92,7 +92,7 @@ public enum CassetteSide: String, Codable, CaseIterable, Sendable, Hashable {
         return discNumber % 2 == 0 ? .b : .a
     }
 
-    public var label: String { self == .a ? "Side A" : "Side B" }
+    public var label: String { self == .a ? String(localized: "Side A") : String(localized: "Side B") }
     public var letter: String { self == .a ? "A" : "B" }
 }
 
@@ -299,9 +299,9 @@ public enum LiveSpectrogramPalette: String, Codable, CaseIterable, Sendable, Has
 
     public var displayName: String {
         switch self {
-        case .analyticalMonochrome: return "Analytical Monochrome"
-        case .thermalMastering: return "Thermal Mastering"
-        case .cobaltLaboratory: return "Cobalt Laboratory"
+        case .analyticalMonochrome: return String(localized: "Analytical Monochrome")
+        case .thermalMastering: return String(localized: "Thermal Mastering")
+        case .cobaltLaboratory: return String(localized: "Cobalt Laboratory")
         }
     }
 

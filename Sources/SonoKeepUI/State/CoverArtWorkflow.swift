@@ -5,8 +5,8 @@ import SonoKeepIntegrations
 
 /// Plain, honest user-facing copy for cover-art persistence modes.
 public enum CoverArtWorkflowNotice {
-    public static let readOnlySaved = "Saved in SonoKeep only. Your music files stay untouched."
-    public static let safeTagWriteEmbed = "Safe Tag Writing is on. Cover will be saved in SonoKeep and embedded into audio files."
+    public static let readOnlySaved = String(localized: "Saved in SonoKeep only. Your music files stay untouched.")
+    public static let safeTagWriteEmbed = String(localized: "Safe Tag Writing is on. Cover will be saved in SonoKeep and embedded into audio files.")
 }
 
 /// Identifies which tracks receive a cover change while preventing empty-album cross-contamination.
@@ -98,7 +98,7 @@ public enum CoverTargetResolver {
             requests.append(CoverLookupRequest(
                 scope: .album(album: rep.album, albumArtist: artist, isCompilation: isComp),
                 displayTitle: rep.album,
-                displayArtist: artist.isEmpty ? "Unknown Artist" : artist,
+                displayArtist: artist.isEmpty ? String(localized: "Unknown Artist") : artist,
                 searchAlbum: rep.album,
                 searchArtist: artist.isEmpty ? nil : artist,
                 existingReleaseMBID: mbid,
@@ -111,7 +111,7 @@ public enum CoverTargetResolver {
             requests.append(CoverLookupRequest(
                 scope: .tracks([single.id]),
                 displayTitle: single.displayTitle,
-                displayArtist: artist.isEmpty ? "Unknown Artist" : artist,
+                displayArtist: artist.isEmpty ? String(localized: "Unknown Artist") : artist,
                 searchAlbum: single.displayTitle,
                 searchArtist: artist.isEmpty ? nil : artist,
                 existingReleaseMBID: single.musicBrainzReleaseID,
@@ -132,7 +132,7 @@ public enum CoverTargetResolver {
         return CoverLookupRequest(
             scope: scope,
             displayTitle: album.album,
-            displayArtist: album.albumArtist.isEmpty ? "Unknown Artist" : album.albumArtist,
+            displayArtist: album.albumArtist.isEmpty ? String(localized: "Unknown Artist") : album.albumArtist,
             searchAlbum: trimmedAlbum.isEmpty ? nil : album.album,
             searchArtist: album.albumArtist.isEmpty ? nil : album.albumArtist,
             existingReleaseMBID: mbid,
@@ -150,10 +150,10 @@ public enum CoverMatchSource: String, Codable, Sendable, Hashable {
 
     public var displayBadge: String {
         switch self {
-        case .coverArtArchive: return "Cover Art Archive · MusicBrainz"
-        case .musicBrainz: return "MusicBrainz"
-        case .localFile: return "Local Image"
-        case .siblingTrack: return "Album Sibling"
+        case .coverArtArchive: return String(localized: "Cover Art Archive · MusicBrainz")
+        case .musicBrainz: return String(localized: "MusicBrainz")
+        case .localFile: return String(localized: "Local Image")
+        case .siblingTrack: return String(localized: "Album Sibling")
         }
     }
 }
@@ -205,7 +205,7 @@ public struct CoverMatchCandidate: Identifiable, Hashable, Sendable {
     }
 
     public var dimensionsLabel: String {
-        guard width > 0 && height > 0 else { return "Unknown size" }
+        guard width > 0 && height > 0 else { return String(localized: "Unknown size") }
         return "\(width) × \(height)"
     }
 
@@ -324,7 +324,7 @@ public enum CoverLookupService {
             candidates.append(CoverMatchCandidate(
                 id: "\(seed.mbid)-\(info.sha256.prefix(12))",
                 source: .coverArtArchive,
-                albumTitle: seed.title.isEmpty ? (cleanAlbum ?? "Untitled Album") : seed.title,
+                albumTitle: seed.title.isEmpty ? (cleanAlbum ?? String(localized: "Untitled Album")) : seed.title,
                 artistName: seed.artist.isEmpty ? (cleanArtist ?? "Unknown Artist") : seed.artist,
                 year: seed.year,
                 releaseMBID: seed.mbid,
@@ -411,7 +411,7 @@ public final class CoverMatchPreviewModel: ObservableObject, Identifiable {
         let albumQ = searchAlbumQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let artistQ = searchArtistQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !albumQ.isEmpty || !artistQ.isEmpty || (req.existingReleaseMBID?.isEmpty == false) else {
-            errorMessage = "Enter an album or artist name to search Cover Art Archive."
+            errorMessage = String(localized: "Enter an album or artist name to search Cover Art Archive.")
             return
         }
 
@@ -441,7 +441,7 @@ public final class CoverMatchPreviewModel: ObservableObject, Identifiable {
             selectedCandidateID = merged.first?.id
         }
         if merged.isEmpty {
-            errorMessage = "No matching covers found on Cover Art Archive. Try adjusting the query or choosing a local image."
+            errorMessage = String(localized: "No matching covers found on Cover Art Archive. Try adjusting the query or choosing a local image.")
         }
     }
 
@@ -452,7 +452,7 @@ public final class CoverMatchPreviewModel: ObservableObject, Identifiable {
             let data = try Data(contentsOf: url)
             return addLocalImageData(data, fileName: url.lastPathComponent)
         } catch {
-            errorMessage = "Could not read image file: \(error.localizedDescription)"
+            errorMessage = String(localized: "Could not read image file: \(error.localizedDescription)")
             return false
         }
     }
@@ -461,7 +461,7 @@ public final class CoverMatchPreviewModel: ObservableObject, Identifiable {
     @discardableResult
     public func addLocalImageData(_ data: Data, fileName: String) -> Bool {
         guard let info = ArtworkManager.inspectImage(data) else {
-            errorMessage = "Selected file is not a supported image (JPEG, PNG, or WebP)."
+            errorMessage = String(localized: "Selected file is not a supported image (JPEG, PNG, or WebP).")
             return false
         }
         let req = activeRequest
@@ -488,7 +488,7 @@ public final class CoverMatchPreviewModel: ObservableObject, Identifiable {
     @discardableResult
     public func applySelectedCandidate(using appState: AppState) async -> Bool {
         guard let req = activeRequest, let candidate = selectedCandidate else {
-            errorMessage = "Select a cover match to apply."
+            errorMessage = String(localized: "Select a cover match to apply.")
             return false
         }
         isApplying = true
@@ -500,18 +500,18 @@ public final class CoverMatchPreviewModel: ObservableObject, Identifiable {
             candidate,
             scope: req.scope,
             embedIntoFiles: shouldEmbed,
-            operationName: "Set Cover Art: \(req.displayTitle)"
+            operationName: String(localized: "Set Cover Art: \(req.displayTitle)")
         )
         if tx != nil {
             appliedRequestIDs.insert(req.id)
             if appState.preferences.tagWritePolicy == .neverModifyFiles || !shouldEmbed {
                 statusMessage = CoverArtWorkflowNotice.readOnlySaved
             } else {
-                statusMessage = "Cover saved and embedded into audio files."
+                statusMessage = String(localized: "Cover saved and embedded into audio files.")
             }
             return true
         } else {
-            errorMessage = "Could not apply cover to matching tracks."
+            errorMessage = String(localized: "Could not apply cover to matching tracks.")
             return false
         }
     }

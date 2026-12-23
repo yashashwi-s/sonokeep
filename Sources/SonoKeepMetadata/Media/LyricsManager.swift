@@ -161,7 +161,7 @@ public enum LyricsManager {
         policy: TagWritePolicy = .canWriteTags
     ) throws -> URL {
         guard policy == .canWriteTags else {
-            throw SonoKeepError.readOnlyPolicyViolation("Refused writing lyrics sidecar for '\(audioURL.lastPathComponent)' while in read-only mode")
+            throw SonoKeepError.readOnlyPolicyViolation(String(localized: "Refused writing lyrics sidecar for '\(audioURL.lastPathComponent)' while in read-only mode"))
         }
         let baseURL = audioURL.deletingPathExtension()
         if let synced = lyrics.syncedLRC, !synced.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -170,7 +170,7 @@ public enum LyricsManager {
             return lrcURL
         }
         guard let plain = lyrics.plainText, !plain.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw SonoKeepError.tagWriteFailure("Cannot write empty lyrics sidecar")
+            throw SonoKeepError.tagWriteFailure(String(localized: "Cannot write empty lyrics sidecar"))
         }
         let txtURL = baseURL.appendingPathExtension("txt")
         try plain.write(to: txtURL, atomically: true, encoding: .utf8)
@@ -221,7 +221,7 @@ public enum LyricsManager {
             updated,
             artworks: nil, // preserve existing embedded artwork
             policy: policy,
-            operationName: "Embed Lyrics"
+            operationName: String(localized: "Embed Lyrics")
         )
         return (updated, snap)
     }

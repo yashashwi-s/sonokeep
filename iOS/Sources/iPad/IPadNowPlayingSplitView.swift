@@ -13,10 +13,10 @@ public enum IPadNowPlayingPanel: String, CaseIterable, Identifiable, Sendable, H
 
     public var title: String {
         switch self {
-        case .upNext: return "Up Next"
-        case .savedQueues: return "Saved Queues"
-        case .lyrics: return "Lyrics"
-        case .harmonic: return "Harmonic"
+        case .upNext: return String(localized: "Up Next")
+        case .savedQueues: return String(localized: "Saved Queues")
+        case .lyrics: return String(localized: "Lyrics")
+        case .harmonic: return String(localized: "Harmonic")
         }
     }
 
@@ -145,23 +145,23 @@ public struct IPadNowPlayingState: Sendable, Equatable {
         endOfSongFallback: Bool
     ) -> String? {
         if let songs = remainingSongs, songs > 0 {
-            return songs == 1 ? "1 song" : "\(songs) songs"
+            return songs == 1 ? String(localized: "1 song") : String(localized: "\(songs) songs")
         }
         switch mode {
         case .endOfSong:
-            return "End of song"
+            return String(localized: "End of song")
         case .endOfAlbum:
-            return "End of album"
+            return String(localized: "End of album")
         case .endOfQueue:
-            return "End of queue"
+            return String(localized: "End of queue")
         case .timed:
             if let remaining = remainingSeconds, remaining > 0 {
                 return MobileDesignTokens.formatDuration(remaining)
             }
-            return "Timer"
+            return String(localized: "Timer")
         case .off:
             if endOfSongFallback {
-                return "End of song"
+                return String(localized: "End of song")
             }
             if let remaining = remainingSeconds, remaining > 0 {
                 return MobileDesignTokens.formatDuration(remaining)
@@ -296,11 +296,11 @@ public struct IPadNowPlayingSplitView<
 
         var title: String {
             switch self {
-            case .player: return "Player"
-            case .upNext: return "Up Next"
-            case .savedQueues: return "Saved"
-            case .lyrics: return "Lyrics"
-            case .harmonic: return "Harmonic"
+            case .player: return String(localized: "Player")
+            case .upNext: return String(localized: "Up Next")
+            case .savedQueues: return String(localized: "Saved")
+            case .lyrics: return String(localized: "Lyrics")
+            case .harmonic: return String(localized: "Harmonic")
             }
         }
 
@@ -609,7 +609,7 @@ public struct IPadNowPlayingSplitView<
     // MARK: - Header Bar
 
     @ViewBuilder
-    private func adaptiveTopBarLabel(_ title: String, systemImage: String, showLabels: Bool) -> some View {
+    private func adaptiveTopBarLabel(_ title: LocalizedStringKey, systemImage: String, showLabels: Bool) -> some View {
         if showLabels {
             Label(title, systemImage: systemImage).labelStyle(.titleAndIcon)
         } else {
@@ -874,7 +874,9 @@ public struct IPadNowPlayingSplitView<
             }
 
             if let track = state.currentTrack {
-                MobilePlayerBadges(track: track, telemetry: state.telemetry, technical: activePlayerSkin == .compactStudio)
+                // The signal path button below already names the format and the output.
+                MobilePlayerBadges(track: track, telemetry: state.telemetry,
+                                   technical: activePlayerSkin == .compactStudio || playback != nil || studio.playback != nil)
             }
 
             // Analytical spectrum, goniometer, waterfall & dBFS levels are 100% Free across every skin (matching NowPlayingView).
@@ -896,7 +898,7 @@ public struct IPadNowPlayingSplitView<
                 // formattedBadge already includes the current output route.
                 let badge = state.telemetry.formattedBadge
                 Button { showingSignalPath = true } label: {
-                    Label(badge.isEmpty ? "Signal Path" : badge, systemImage: "waveform.path")
+                    Label(badge.isEmpty ? String(localized: "Signal Path") : badge, systemImage: "waveform.path")
                         .font(.caption.weight(.semibold).monospacedDigit())
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 12).padding(.vertical, 7)
@@ -1023,7 +1025,7 @@ public struct IPadNowPlayingSplitView<
                 VStack(spacing: 4) {
                     HStack(spacing: 8) {
                         Spacer(minLength: 0)
-                        Text(state.currentTrack.map(MobileDesignTokens.trackDisplayTitle(for:)) ?? "Not Playing")
+                        Text(state.currentTrack.map(MobileDesignTokens.trackDisplayTitle(for:)) ?? String(localized: "Not Playing"))
                             .font(palette.headingFont(.title3, baseSize: 22))
                             .foregroundStyle(palette.primaryInk)
                             .multilineTextAlignment(.center)
@@ -1060,7 +1062,7 @@ public struct IPadNowPlayingSplitView<
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .center, spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(state.currentTrack.map(MobileDesignTokens.trackDisplayTitle(for:)) ?? "Not Playing")
+                            Text(state.currentTrack.map(MobileDesignTokens.trackDisplayTitle(for:)) ?? String(localized: "Not Playing"))
                                 .font(palette.headingFont(.title3, baseSize: 20))
                                 .foregroundStyle(palette.primaryInk)
                                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
@@ -1184,7 +1186,7 @@ public struct IPadNowPlayingSplitView<
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 10) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(state.currentTrack.map(MobileDesignTokens.trackDisplayTitle(for:)) ?? "Not Playing")
+                    Text(state.currentTrack.map(MobileDesignTokens.trackDisplayTitle(for:)) ?? String(localized: "Not Playing"))
                         .font(palette.headingFont(.title2, baseSize: 24))
                         .tracking(palette.studio.typography == .system ? -0.35 : 0)
                         .foregroundStyle(palette.primaryInk)
@@ -1314,13 +1316,13 @@ public struct IPadNowPlayingSplitView<
 
     private var artworkAccessibilityLabel: String {
         guard let track = state.currentTrack else {
-            return "No song selected"
+            return String(localized: "No song selected")
         }
         let album = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
         if !album.isEmpty {
-            return "Album artwork for \(album)"
+            return String(localized: "Album artwork for \(album)")
         }
-        return "Artwork for \(MobileDesignTokens.trackDisplayTitle(for: track))"
+        return String(localized: "Artwork for \(MobileDesignTokens.trackDisplayTitle(for: track))")
     }
 
     private var technicalTelemetryGrid: some View {
@@ -1329,7 +1331,7 @@ public struct IPadNowPlayingSplitView<
             : state.telemetry.codecName
         let sampleRate = MobileDesignTokens.formatSampleRate(hz: state.telemetry.sampleRateHz)
         let bitDepth = state.telemetry.bitDepth > 0 ? "\(state.telemetry.bitDepth)-bit" : "-"
-        let replayGain = state.telemetry.replayGainDB.map { String(format: "%+.1f dB", $0) } ?? "Off"
+        let replayGain = state.telemetry.replayGainDB.map { String(format: "%+.1f dB", $0) } ?? String(localized: "Off")
 
         return LazyVGrid(
             columns: [GridItem(.flexible()), GridItem(.flexible())],
@@ -1349,7 +1351,7 @@ public struct IPadNowPlayingSplitView<
         )
     }
 
-    private func telemetryCell(label: String, value: String) -> some View {
+    private func telemetryCell(label: LocalizedStringKey, value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label)
                 .font(MobileDesignTokens.technicalLabelFont)
@@ -1365,7 +1367,7 @@ public struct IPadNowPlayingSplitView<
     private var trackMetadataHeader: some View {
         HStack(alignment: .top, spacing: MobileDesignTokens.space12) {
             VStack(alignment: .leading, spacing: MobileDesignTokens.space4) {
-                Text(state.currentTrack.map(MobileDesignTokens.trackDisplayTitle(for:)) ?? "Not Playing")
+                Text(state.currentTrack.map(MobileDesignTokens.trackDisplayTitle(for:)) ?? String(localized: "Not Playing"))
                     .font(MobileDesignTokens.trackTitleFont)
                     .foregroundStyle(palette.primaryInk)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
@@ -1592,7 +1594,7 @@ public struct IPadNowPlayingSplitView<
                 actions.onOpenSleepTimer()
             } label: {
                 Label(
-                    state.sleepTimerBadgeText ?? "Sleep",
+                    state.sleepTimerBadgeText ?? String(localized: "Sleep"),
                     systemImage: isActive ? "moon.zzz.fill" : "moon.zzz"
                 )
                 .font(.subheadline.monospacedDigit())
@@ -1601,7 +1603,7 @@ public struct IPadNowPlayingSplitView<
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Sleep timer")
-            .accessibilityValue(state.sleepTimerBadgeText ?? "Off")
+            .accessibilityValue(state.sleepTimerBadgeText ?? String(localized: "Off"))
         }
     }
 
@@ -1796,7 +1798,7 @@ public struct IPadDefaultUpNextPanel: View {
 
     private var defaultQueueName: String {
         let album = state.currentTrack?.album.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return album.isEmpty ? "Queue \(state.savedQueues.count + 1)" : album
+        return album.isEmpty ? String(localized: "Queue \(state.savedQueues.count + 1)") : album
     }
 
     private struct QueueRowEntry: Identifiable {
@@ -2006,7 +2008,7 @@ public struct IPadDefaultUpNextPanel: View {
                 Image(systemName: isCurrent ? (state.isPlaying ? "waveform" : "speaker.wave.2.fill") : "music.note")
                     .font(.caption)
                     .foregroundStyle(isCurrent ? palette.accentColor : palette.tertiaryInk)
-                    .frame(width: 20)
+                    .mobileIconColumn(20)
                     .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 2) {
@@ -2062,7 +2064,7 @@ public struct IPadDefaultSavedQueuesPanel: View {
 
     private var defaultQueueName: String {
         let album = state.currentTrack?.album.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return album.isEmpty ? "Queue \(state.savedQueues.count + 1)" : album
+        return album.isEmpty ? String(localized: "Queue \(state.savedQueues.count + 1)") : album
     }
 
     public var body: some View {
@@ -2128,7 +2130,7 @@ public struct IPadDefaultSavedQueuesPanel: View {
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) { queueActions(saved) }
                         .contextMenu { queueActions(saved) }
                         .accessibilityLabel(saved.name)
-                        .accessibilityValue(isActive ? "Active queue, \(countLabel)" : countLabel)
+                        .accessibilityValue(isActive ? String(localized: "Active queue, \(countLabel)") : countLabel)
                     }
                 }
                 .listStyle(.plain)
@@ -2280,7 +2282,7 @@ private struct IPadClockSleepTimerButton: View {
         let isActive = badgeText != nil
         Button(action: onTap) {
             Label(
-                badgeText ?? "Sleep",
+                badgeText ?? String(localized: "Sleep"),
                 systemImage: isActive ? "moon.zzz.fill" : "moon.zzz"
             )
             .font(.subheadline.monospacedDigit())
@@ -2289,7 +2291,7 @@ private struct IPadClockSleepTimerButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Sleep timer")
-        .accessibilityValue(badgeText ?? "Off")
+        .accessibilityValue(badgeText ?? String(localized: "Off"))
     }
 }
 
@@ -2301,7 +2303,7 @@ public struct IPadDefaultAirPlayButton: View {
     }
 
     public var body: some View {
-        Label(routeName.isEmpty ? "Output" : routeName, systemImage: "airplayaudio")
+        Label(routeName.isEmpty ? String(localized: "Output") : routeName, systemImage: "airplayaudio")
             .font(.subheadline)
             .lineLimit(1)
             .truncationMode(.tail)
@@ -2312,7 +2314,7 @@ public struct IPadDefaultAirPlayButton: View {
                 AirPlayRoutePickerRepresentable(tintColor: .clear, activeTintColor: .clear)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .accessibilityLabel("Audio output")
-                    .accessibilityValue(routeName.isEmpty ? "Default" : routeName)
+                    .accessibilityValue(routeName.isEmpty ? String(localized: "Default") : routeName)
             }
     }
 }
@@ -2606,9 +2608,9 @@ private struct IPadPracticeMarkers {
 
     var spokenSummary: String {
         var summary = ""
-        if let start { summary += ", A at \(MobileDesignTokens.formatDuration(start))" }
-        if let end { summary += ", B at \(MobileDesignTokens.formatDuration(end))" }
-        if !bookmarks.isEmpty { summary += ", \(bookmarks.count) bookmarks" }
+        if let start { summary += String(localized: ", A at \(MobileDesignTokens.formatDuration(start))") }
+        if let end { summary += String(localized: ", B at \(MobileDesignTokens.formatDuration(end))") }
+        if !bookmarks.isEmpty { summary += ", " + countText(bookmarks.count, "bookmark") }
         return summary
     }
 }

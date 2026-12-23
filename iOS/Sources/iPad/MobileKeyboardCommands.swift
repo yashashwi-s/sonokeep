@@ -546,7 +546,7 @@ public struct MobileKeyboardCommands: Commands {
 
             Menu("Rate Current Song") {
                 ForEach(1...5, id: \.self) { stars in
-                    Button("Rate \(stars) \(stars == 1 ? "Star" : "Stars")") {
+                    Button("Rate \(countText(stars, "Star"))") {
                         guard !MobileTextInputFocusDetector.isEditingTextInput() else { return }
                         actions?.onSetStarRating?(stars)
                     }

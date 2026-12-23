@@ -106,6 +106,7 @@ public struct OpenSubsonicServerConfig: Codable, Sendable, Hashable {
 }
 
 public enum OpenSubsonicError: Error, LocalizedError, Sendable, Equatable {
+    case noServer
     case invalidURL(String)
     case httpStatus(Int)
     case serverError(code: Int, message: String)
@@ -113,10 +114,11 @@ public enum OpenSubsonicError: Error, LocalizedError, Sendable, Equatable {
 
     public var errorDescription: String? {
         switch self {
-        case .invalidURL(let raw): return "Invalid OpenSubsonic server URL: \(raw)"
-        case .httpStatus(let code): return "OpenSubsonic server returned HTTP \(code)."
-        case .serverError(let code, let message): return "OpenSubsonic error \(code): \(message)"
-        case .decodingFailed(let detail): return "Could not parse OpenSubsonic response: \(detail)"
+        case .noServer: return String(localized: "No server selected.")
+        case .invalidURL(let raw): return String(localized: "Invalid OpenSubsonic server URL: \(raw)")
+        case .httpStatus(let code): return String(localized: "OpenSubsonic server returned HTTP \(String(code)).")
+        case .serverError(let code, let message): return String(localized: "OpenSubsonic error \(String(code)): \(message)")
+        case .decodingFailed(let detail): return String(localized: "Could not parse OpenSubsonic response: \(detail)")
         }
     }
 }

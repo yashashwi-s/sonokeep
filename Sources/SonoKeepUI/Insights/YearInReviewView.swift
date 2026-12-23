@@ -18,17 +18,17 @@ public enum YearInReviewExportPreset: String, CaseIterable, Identifiable, Sendab
 
     public var displayName: String {
         switch self {
-        case .story: return "Story 1080x1920"
-        case .square: return "Square 1080x1080"
-        case .wide: return "Wide 1920x1080"
+        case .story: return String(localized: "Story 1080x1920")
+        case .square: return String(localized: "Square 1080x1080")
+        case .wide: return String(localized: "Wide 1920x1080")
         }
     }
 
     public var shortLabel: String {
         switch self {
-        case .story: return "Story"
-        case .square: return "Square"
-        case .wide: return "Wide"
+        case .story: return String(localized: "Story")
+        case .square: return String(localized: "Square")
+        case .wide: return String(localized: "Wide")
         }
     }
 
@@ -105,7 +105,7 @@ public struct YearInReviewExportConfiguration: Equatable, Sendable {
 // MARK: - Year in Review Gate Helper
 
 public enum YearInReviewGate {
-    public static let unlockMessage = "Your Year in Review unlocks after 10 hours of listening."
+    public static let unlockMessage = String(localized: "Your Year in Review unlocks after 10 hours of listening.")
 
     public static func isUnlocked(report: YearInReviewReport) -> Bool {
         report.isUnlocked
@@ -122,7 +122,10 @@ struct PeakHeatmapAXDescriptor: AXChartDescriptorRepresentable {
     let heatmap: [[Int]]
     let peakSummary: String
 
-    private static let dayNames = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    private static let dayNames: [String] = {
+        let symbols = Calendar.current.shortStandaloneWeekdaySymbols
+        return Array(symbols[1...] + symbols[..<1])
+    }()
 
     func makeChartDescriptor() -> AXChartDescriptor {
         var points: [AXDataPoint] = []
@@ -140,23 +143,23 @@ struct PeakHeatmapAXDescriptor: AXChartDescriptorRepresentable {
             }
         }
         let xAxis = AXCategoricalDataAxisDescriptor(
-            title: "Day and hour",
-            categoryOrder: categories.isEmpty ? ["None"] : categories
+            title: String(localized: "Day and hour"),
+            categoryOrder: categories.isEmpty ? [String(localized: "None")] : categories
         )
         let yAxis = AXNumericDataAxisDescriptor(
-            title: "Plays",
+            title: String(localized: "Plays"),
             range: 0...Double(maxCount),
             gridlinePositions: []
         ) { val in
-            "\(Int(clamped: val.rounded())) plays"
+            String(localized: "\(Int(clamped: val.rounded())) plays")
         }
         let series = AXDataSeriesDescriptor(
-            name: "Peak listening heatmap",
+            name: String(localized: "Peak listening heatmap"),
             isContinuous: false,
             dataPoints: points
         )
         return AXChartDescriptor(
-            title: "Peak Listening",
+            title: String(localized: "Peak Listening"),
             summary: peakSummary,
             xAxis: xAxis,
             yAxis: yAxis,
@@ -220,7 +223,7 @@ public struct YearInReviewView: View {
                     Spacer()
                     ProgressView()
                         .controlSize(.regular)
-                    Text(verbatim: "Computing \(String(selectedYear)) report locally…")
+                    Text("Computing \(String(selectedYear)) report locally…")
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.secondaryInk)
                     Spacer()
@@ -291,7 +294,7 @@ public struct YearInReviewView: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
-            .accessibilityLabel(Text(verbatim: "Select review year, currently \(String(selectedYear))"))
+            .accessibilityLabel(Text("Select review year, currently \(String(selectedYear))"))
 
             Spacer()
 
@@ -408,16 +411,16 @@ public struct YearInReviewView: View {
                 let sign = delta >= 0 ? "+" : ""
                 return String(format: "(%@%.0f%% vs %d)", sign, delta, report.year - 1)
             }
-            return "total plays"
+            return String(localized: "total plays")
         }()
         let albumsStr = formatInteger(report.newAlbumsAddedCount)
         let drStr = report.averageDR14.map { String(format: "DR %.1f", $0) } ?? "-"
 
         return HStack(alignment: .top, spacing: SKTokens.space24) {
-            heroMetricBlock(value: hoursStr, label: "listening time", highlight: true)
+            heroMetricBlock(value: hoursStr, label: String(localized: "listening time"), highlight: true)
             heroMetricBlock(value: playsStr, label: playsSub, highlight: false)
-            heroMetricBlock(value: albumsStr, label: "new albums added", highlight: false)
-            heroMetricBlock(value: drStr, label: "avg of what you played", highlight: false)
+            heroMetricBlock(value: albumsStr, label: String(localized: "new albums added"), highlight: false)
+            heroMetricBlock(value: drStr, label: String(localized: "avg of what you played"), highlight: false)
         }
     }
 
@@ -554,7 +557,7 @@ public struct YearInReviewView: View {
 
                             Spacer()
 
-                            Text("\(item.playCount) \(item.playCount == 1 ? "play" : "plays")")
+                            Text(countText(item.playCount, "play"))
                                 .font(SKTokens.monoCaption(textSize))
                                 .foregroundStyle(palette.secondaryInk)
                                 .monospacedDigit()
@@ -573,7 +576,8 @@ public struct YearInReviewView: View {
     // MARK: - Peak Listening 7x24 Heatmap
 
     private func peakListeningSection(_ report: YearInReviewReport) -> some View {
-        let dayLabels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+        let weekdays = Calendar.current.shortStandaloneWeekdaySymbols
+        let dayLabels = Array(weekdays[1...] + weekdays[..<1])
         let maxVal = max(1, report.peakListeningHeatmap.flatMap { $0 }.max() ?? 1)
 
         return VStack(alignment: .leading, spacing: SKTokens.space12) {
@@ -649,7 +653,7 @@ public struct YearInReviewView: View {
     // MARK: - Months 12-Bar Swift Charts Strip
 
     private func monthlyStripSection(_ report: YearInReviewReport) -> some View {
-        let monthLabels = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+        let monthLabels = Calendar.current.shortStandaloneMonthSymbols
         let counts = report.monthlyPlayCounts.count == 12
             ? report.monthlyPlayCounts
             : Array(repeating: 0, count: 12)
@@ -681,13 +685,13 @@ public struct YearInReviewView: View {
             .frame(height: 110)
             .accessibilityChartDescriptor(
                 SKBarChartAXDescriptor(
-                    title: "Monthly listening plays",
+                    title: String(localized: "Monthly listening plays"),
                     summary: peakMonthVal > 0
-                        ? "Peak month: \(monthLabels[peakMonthIdx]) with \(peakMonthVal) plays."
-                        : "No monthly plays recorded.",
-                    categoryAxisTitle: "Month",
-                    valueAxisTitle: "Plays",
-                    valueUnitSuffix: " plays",
+                        ? String(localized: "Peak month: \(monthLabels[peakMonthIdx]) with \(peakMonthVal) plays.")
+                        : String(localized: "No monthly plays recorded."),
+                    categoryAxisTitle: String(localized: "Month"),
+                    valueAxisTitle: String(localized: "Plays"),
+                    valueUnitSuffix: String(localized: " plays"),
                     points: (0..<12).map { (monthLabels[$0], Double(counts[$0])) }
                 )
             )
@@ -726,15 +730,9 @@ public struct YearInReviewView: View {
                 }
                 .accessibilityHidden(true)
 
-                let bpSegment = bitPerfectPercent.map { String(format: " · %.0f%% bit-perfect minutes", $0) } ?? ""
+                let bpSegment = bitPerfectPercent.map { String(localized: " · \(String(format: "%.0f", $0))% bit-perfect minutes") } ?? ""
                 Text(
-                    String(
-                        format: "%.0f%% lossless plays · %.0f%% true hi-res%@ · %.0f%% suspect files played",
-                        report.purity.losslessPercent,
-                        report.purity.trueHiResPercent,
-                        bpSegment,
-                        report.purity.suspectPercent
-                    )
+                    String(localized: "\(String(format: "%.0f", report.purity.losslessPercent))% lossless plays · \(String(format: "%.0f", report.purity.trueHiResPercent))% true hi-res\(bpSegment) · \(String(format: "%.0f", report.purity.suspectPercent))% suspect files played")
                 )
                 .font(SKTokens.monoCaption(textSize))
                 .foregroundStyle(palette.ink)
@@ -787,7 +785,7 @@ public struct YearInReviewView: View {
 
                             Spacer()
 
-                            Text("\(item.playCount) \(item.playCount == 1 ? "play" : "plays")")
+                            Text(countText(item.playCount, "play"))
                                 .font(SKTokens.monoCaption(textSize))
                                 .foregroundStyle(palette.secondaryInk)
                                 .monospacedDigit()
@@ -857,7 +855,7 @@ public struct YearInReviewView: View {
         if hours >= 1.0 {
             return String(format: "%.1f h", hours)
         }
-        return "\(plays) \(plays == 1 ? "play" : "plays")"
+        return countText(plays, "play")
     }
 
     private func formatInteger(_ value: Int) -> String {
@@ -932,7 +930,7 @@ public enum YearInReviewCardExportRenderer {
 
     public static func buildDescriptionSummary(report: YearInReviewReport, hideTrackTitles: Bool) -> String {
         if hideTrackTitles {
-            return report.accessibilityTextSummary + " Track titles hidden."
+            return report.accessibilityTextSummary + String(localized: " Track titles hidden.")
         }
         return report.accessibilityTextSummary
     }
@@ -1069,13 +1067,13 @@ struct YearInReviewExportCardCanvas: View {
         let drStr = report.averageDR14.map { String(format: "DR %.1f", $0) } ?? "-"
         let playsSub = report.playCountDeltaPercent.map {
             String(format: "%@%.0f%% vs %d", $0 >= 0 ? "+" : "", $0, report.year - 1)
-        } ?? "total plays"
+        } ?? String(localized: "total plays")
 
         return HStack(alignment: .top, spacing: 24) {
-            exportMetric(value: hoursStr, label: "listening time", accent: true)
+            exportMetric(value: hoursStr, label: String(localized: "listening time"), accent: true)
             exportMetric(value: "\(report.totalPlayCount)", label: playsSub, accent: false)
-            exportMetric(value: "\(report.newAlbumsAddedCount)", label: "new albums", accent: false)
-            exportMetric(value: drStr, label: "avg DR", accent: false)
+            exportMetric(value: "\(report.newAlbumsAddedCount)", label: String(localized: "new albums"), accent: false)
+            exportMetric(value: drStr, label: String(localized: "avg DR"), accent: false)
         }
     }
 
@@ -1111,7 +1109,7 @@ struct YearInReviewExportCardCanvas: View {
                             .foregroundStyle(palette.ink)
                             .lineLimit(1)
                         Spacer()
-                        Text(artist.listeningHours >= 1 ? String(format: "%.1f h", artist.listeningHours) : "\(artist.playCount) \(artist.playCount == 1 ? "play" : "plays")")
+                        Text(artist.listeningHours >= 1 ? String(format: "%.1f h", artist.listeningHours) : countText(artist.playCount, "play"))
                             .font(.system(size: 14, weight: .regular, design: .monospaced))
                             .foregroundStyle(palette.secondaryInk)
                     }
@@ -1228,7 +1226,7 @@ struct YearInReviewExportCardCanvas: View {
 
     private var exportPurityStrip: some View {
         let filled = Int((report.purity.losslessPercent / 10.0).rounded())
-        let bitPerfectSegment = configuration.bitPerfectPercent.map { String(format: " · %.0f%% bit-perfect", $0) } ?? ""
+        let bitPerfectSegment = configuration.bitPerfectPercent.map { String(localized: " · \(String(format: "%.0f", $0))% bit-perfect") } ?? ""
         return HStack(spacing: 16) {
             HStack(spacing: 4) {
                 ForEach(0..<10, id: \.self) { i in
@@ -1238,13 +1236,7 @@ struct YearInReviewExportCardCanvas: View {
                 }
             }
             Text(
-                String(
-                    format: "PURITY  %.0f%% lossless · %.0f%% true hi-res%@ · %.0f%% suspect",
-                    report.purity.losslessPercent,
-                    report.purity.trueHiResPercent,
-                    bitPerfectSegment,
-                    report.purity.suspectPercent
-                )
+                String(localized: "PURITY  \(String(format: "%.0f", report.purity.losslessPercent))% lossless · \(String(format: "%.0f", report.purity.trueHiResPercent))% true hi-res\(bitPerfectSegment) · \(String(format: "%.0f", report.purity.suspectPercent))% suspect")
             )
             .font(.system(size: 14, weight: .medium, design: .monospaced))
             .foregroundStyle(palette.ink)
@@ -1263,7 +1255,7 @@ private struct SharePickerButton: NSViewRepresentable {
 
     init(
         title: String,
-        accessibilityLabel: String = "Share Year in Review card",
+        accessibilityLabel: String = String(localized: "Share Year in Review card"),
         itemsProvider: @escaping () -> [Any]
     ) {
         self.title = title
@@ -1351,7 +1343,7 @@ public struct YearInReviewExportSheet: View {
                     Text("Export \(String(report.year)) Card")
                         .font(SKTokens.bodyFont(textSize, weight: .semibold))
                         .foregroundStyle(palette.ink)
-                    Text("Rendered locally at \(Int(preset.pixelSize.width))x\(Int(preset.pixelSize.height)) px PNG with embedded text summary.")
+                    Text("Rendered locally at \(String(Int(preset.pixelSize.width)))×\(String(Int(preset.pixelSize.height))) px PNG with embedded text summary.")
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.secondaryInk)
                         .monospacedDigit()
@@ -1396,7 +1388,7 @@ public struct YearInReviewExportSheet: View {
                             .accessibilityAddTraits(.isHeader)
                         Picker("Theme", selection: $theme) {
                             ForEach(YearInReviewExportTheme.allCases) { t in
-                                Text(t.rawValue).tag(t)
+                                Text(LocalizedStringKey(t.rawValue)).tag(t)
                             }
                         }
                         .pickerStyle(.segmented)
@@ -1493,8 +1485,8 @@ public struct YearInReviewExportSheet: View {
                 .frame(minHeight: 24)
 
                 SharePickerButton(
-                    title: "Share",
-                    accessibilityLabel: "Share Year in Review card"
+                    title: String(localized: "Share"),
+                    accessibilityLabel: String(localized: "Share Year in Review card")
                 ) {
                     guard let data = YearInReviewCardExportRenderer.renderPNGData(
                         report: report,
@@ -1550,13 +1542,13 @@ public struct YearInReviewExportSheet: View {
             configuration: configuration,
             artworkByHash: artworkByHash
         ) else {
-            statusMessage = "Could not render card image."
+            statusMessage = String(localized: "Could not render card image.")
             return
         }
         let pb = NSPasteboard.general
         pb.clearContents()
         pb.setData(pngData, forType: .png)
-        statusMessage = "Copied PNG to clipboard."
+        statusMessage = String(localized: "Copied PNG to clipboard.")
     }
 
     private func saveCardToDisk() {
@@ -1565,12 +1557,12 @@ public struct YearInReviewExportSheet: View {
             configuration: configuration,
             artworkByHash: artworkByHash
         ) else {
-            statusMessage = "Could not render card image."
+            statusMessage = String(localized: "Could not render card image.")
             return
         }
         let filename = "SonoKeep-\(report.year)-\(preset.shortLabel.lowercased()).png"
         guard let destURL = NativeFilePanels.chooseSaveFile(
-            title: "Save Year in Review Card",
+            title: String(localized: "Save Year in Review Card"),
             defaultFilename: filename,
             allowedContentTypes: [.png]
         ) else {
@@ -1578,9 +1570,9 @@ public struct YearInReviewExportSheet: View {
         }
         do {
             try pngData.write(to: destURL, options: .atomic)
-            statusMessage = "Saved \(destURL.lastPathComponent)."
+            statusMessage = String(localized: "Saved \(destURL.lastPathComponent).")
         } catch {
-            statusMessage = UserFacingErrorFormatter.format(error, fallback: "Could not save Year in Review card.")
+            statusMessage = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not save Year in Review card."))
         }
     }
 }

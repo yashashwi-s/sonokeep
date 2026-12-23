@@ -113,17 +113,17 @@ public enum PencilRouteError: Error, LocalizedError, Sendable, Equatable {
     public var errorDescription: String? {
         switch self {
         case .emptyStroke:
-            return "Cannot solve a route from an empty pencil stroke."
+            return String(localized: "Cannot solve a route from an empty pencil stroke.")
         case .invalidStopCount(let count):
-            return "Stop count \(count) is outside the supported range \(PencilRoute.minStops)...\(PencilRoute.maxStops)."
+            return String(localized: "Stop count \(count) is outside the supported range \(PencilRoute.minStops)...\(PencilRoute.maxStops).")
         case .invalidPinIndex(let idx):
-            return "Pinned station index \(idx) is out of range."
+            return String(localized: "Pinned station index \(idx) is out of range.")
         case .unknownPinnedTrack(let id):
-            return "Pinned track \(id.uuidString) is not present in the Sound Map."
+            return String(localized: "Pinned track \(id.uuidString) is not present in the Sound Map.")
         case .duplicatePinnedTrack(let id):
-            return "Track \(id.uuidString) cannot be pinned at more than one station."
+            return String(localized: "Track \(id.uuidString) cannot be pinned at more than one station.")
         case .unavailablePinnedTrack(let id):
-            return "Pinned track \(id.uuidString) is unavailable for playback."
+            return String(localized: "Pinned track \(id.uuidString) is unavailable for playback.")
         }
     }
 }

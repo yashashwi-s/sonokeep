@@ -36,11 +36,11 @@ public enum HarmonicCompatibility: String, Codable, Sendable, Hashable, CaseIter
 
     public var displayName: String {
         switch self {
-        case .exact: return "Same key"
-        case .relative: return "Relative"
-        case .adjacentFifth: return "Adjacent fifth"
-        case .energyLift: return "Energy lift"
-        case .clash: return "Clash"
+        case .exact: return String(localized: "Same key")
+        case .relative: return String(localized: "Relative")
+        case .adjacentFifth: return String(localized: "Adjacent fifth")
+        case .energyLift: return String(localized: "Energy lift")
+        case .clash: return String(localized: "Clash")
         }
     }
 }

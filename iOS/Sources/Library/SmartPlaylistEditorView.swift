@@ -76,7 +76,7 @@ public struct SmartPlaylistEditorView: View {
 
     public var body: some View {
         NavigationStack {
-            Form {
+            MobileForm {
                 Section("Details") {
                     TextField("Smart Playlist Name", text: $draft.name)
                 }
@@ -106,7 +106,7 @@ public struct SmartPlaylistEditorView: View {
                     Button("Save") {
                         limitFieldFocused = false
                         let playlist = draft
-                        change.perform("Couldn't save this smart playlist") {
+                        change.perform(String(localized: "Couldn't save this smart playlist")) {
                             try await store.upsertSmartPlaylist(playlist)
                             dismiss()
                         }
@@ -233,35 +233,35 @@ struct SmartRuleRows: View {
     }()
 
     private static let integrityOptions: [(token: String, label: String)] = [
-        ("suspect", "Suspect (Upsampled or Fake)"),
-        ("upsampled", "Upsampled (44.1 to 48 / Fake Hi-Res)"),
-        ("fakehires", "Fake Hi-Res"),
-        ("fakelossless", "Fake Lossless (Lossy Origin)"),
-        ("lossy", "Lossy"),
-        ("hires", "Verified Hi-Res"),
-        ("lossless", "Verified Lossless"),
-        ("verified", "Verified Lossless or Hi-Res"),
-        ("inconclusive", "Inconclusive"),
-        ("unscanned", "Unscanned")
+        ("suspect", String(localized: "Suspect (Upsampled or Fake)")),
+        ("upsampled", String(localized: "Upsampled (44.1 to 48 / Fake Hi-Res)")),
+        ("fakehires", String(localized: "Fake Hi-Res")),
+        ("fakelossless", String(localized: "Fake Lossless (Lossy Origin)")),
+        ("lossy", String(localized: "Lossy")),
+        ("hires", String(localized: "Verified Hi-Res")),
+        ("lossless", String(localized: "Verified Lossless")),
+        ("verified", String(localized: "Verified Lossless or Hi-Res")),
+        ("inconclusive", String(localized: "Inconclusive")),
+        ("unscanned", String(localized: "Unscanned"))
     ]
 
     private static let groupedFields: [(section: String, fields: [SmartRuleField])] = [
-        ("Library & Tags", [
+        (String(localized: "Library & Tags"), [
             .title, .artist, .album, .albumArtist, .genre, .year, .originalYear,
             .trackNumber, .discNumber, .bpm, .comment, .grouping, .recordLabel,
             .mood, .style, .isCompilation, .playlist, .anyText
         ]),
-        ("Classical & Credits", [
+        (String(localized: "Classical & Credits"), [
             .composer, .work, .movement, .conductor, .performer
         ]),
-        ("Playback & Ratings", [
+        (String(localized: "Playback & Ratings"), [
             .rating, .isLoved, .isSkippedInAutomation, .playCount, .skipCount, .lastPlayed, .dateAdded, .dateModified, .duration
         ]),
-        ("Audio & Integrity", [
+        (String(localized: "Audio & Integrity"), [
             .format, .bitrate, .sampleRate, .bitDepth, .isLossless, .isHiRes,
             .hasReplayGain, .dynamicRange, .integrity, .hasArtwork, .artworkWidth, .hasLyrics
         ]),
-        ("Files & Custom", [
+        (String(localized: "Files & Custom"), [
             .filePath, .sourceName, .sourceID, .isOffline, .isCorrupt, .virtualTag, .customField
         ])
     ]
@@ -328,24 +328,24 @@ struct SmartRuleRows: View {
     private static func issue(for rule: SmartRulePredicate) -> String? {
         if rule.field == .customField || rule.field == .virtualTag {
             if (rule.fieldKey ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                return "Enter a field key."
+                return String(localized: "Enter a field key.")
             }
         }
         guard requiresValueInput(for: rule.op, field: rule.field) else { return nil }
         let raw = rule.op == .between ? [rule.value, rule.secondaryValue ?? ""] : [rule.value]
         for value in raw.map({ $0.trimmingCharacters(in: .whitespacesAndNewlines) }) {
-            if value.isEmpty { return rule.op == .between ? "Enter both ends of the range." : "Enter a value." }
+            if value.isEmpty { return rule.op == .between ? String(localized: "Enter both ends of the range.") : String(localized: "Enter a value.") }
             if isNumericOrDayField(rule.field, op: rule.op) {
-                guard let number = Double(value), number.isFinite else { return "Enter a number." }
+                guard let number = Double(value), number.isFinite else { return String(localized: "Enter a number.") }
                 if (rule.op == .inLastDays || rule.op == .notInLastDays) && number < 0 {
-                    return "Enter a positive number of days."
+                    return String(localized: "Enter a positive number of days.")
                 }
             } else if isDateField(rule.field) {
                 if parseCalendarDate(value) == nil {
-                    return "Use a date like 2024-03-25."
+                    return String(localized: "Use a date like 2024-03-25.")
                 }
             } else if rule.op == .regexMatches || rule.op == .regexNotMatches {
-                if (try? NSRegularExpression(pattern: rule.value)) == nil { return "Check the regular expression." }
+                if (try? NSRegularExpression(pattern: rule.value)) == nil { return String(localized: "Check the regular expression.") }
             }
         }
         return nil
@@ -492,11 +492,11 @@ struct SmartRuleRows: View {
 
     private func groupSummary(_ nested: SmartRuleGroup) -> String {
         if nested.children.isEmpty {
-            return "Empty group"
+            return String(localized: "Empty group")
         }
         return nested.children.map { child in
             switch child {
-            case .group: return "Rule group"
+            case .group: return String(localized: "Rule group")
             case .predicate(let p): return Self.fieldDisplayName(p.field)
             }
         }.joined(separator: " · ")
@@ -674,9 +674,9 @@ struct SmartRuleRows: View {
     @ViewBuilder
     private func ruleValueInputView(predicate: Binding<SmartRulePredicate>, field: SmartRuleField) -> some View {
         if field == .rating {
-            ratingInput("Stars", selection: predicate.value)
+            ratingInput(String(localized: "Stars"), selection: predicate.value)
             if predicate.wrappedValue.op == .between {
-                ratingInput("Through", selection: Binding(
+                ratingInput(String(localized: "Through"), selection: Binding(
                     get: { predicate.wrappedValue.secondaryValue ?? "" },
                     set: { predicate.wrappedValue.secondaryValue = $0 }
                 ))
@@ -685,12 +685,12 @@ struct SmartRuleRows: View {
             integrityPicker(selection: predicate.value)
         } else if Self.isDateField(field) && predicate.wrappedValue.op != .inLastDays && predicate.wrappedValue.op != .notInLastDays {
             calendarDatePicker(
-                label: predicate.wrappedValue.op == .between ? "From" : "Date",
+                label: predicate.wrappedValue.op == .between ? String(localized: "From") : String(localized: "Date"),
                 value: predicate.value
             )
             if predicate.wrappedValue.op == .between {
                 calendarDatePicker(
-                    label: "To",
+                    label: String(localized: "To"),
                     value: Binding(
                         get: { predicate.wrappedValue.secondaryValue ?? "" },
                         set: { predicate.wrappedValue.secondaryValue = $0 }
@@ -758,7 +758,7 @@ struct SmartRuleRows: View {
         )) {
             if parsedStars < 0 { Text("Choose rating").tag(-1) }
             ForEach(0...5, id: \.self) { stars in
-                Text(stars == 0 ? "Unrated" : "\(stars) \(stars == 1 ? "Star" : "Stars")").tag(stars)
+                Text(stars == 0 ? String(localized: "Unrated") : countText(stars, "Star")).tag(stars)
             }
         }
     }
@@ -819,128 +819,128 @@ struct SmartRuleRows: View {
 
     private static func valuePlaceholder(for field: SmartRuleField, op: SmartRuleOperator) -> String {
         if op == .inLastDays || op == .notInLastDays {
-            return "Number of days (e.g. 30)"
+            return String(localized: "Number of days (e.g. 30)")
         }
         if isDateField(field) {
-            return "YYYY-MM-DD"
+            return String(localized: "YYYY-MM-DD")
         }
         switch field {
-        case .year: return "Year (e.g. 1995)"
-        case .duration: return "Seconds (e.g. 180)"
-        case .bitrate: return "kbps (e.g. 320)"
-        case .sampleRate: return "Hz (e.g. 96000)"
-        case .bitDepth: return "Bits (e.g. 24)"
-        case .playlist: return "Playlist name"
-        default: return "Value"
+        case .year: return String(localized: "Year (e.g. 1995)")
+        case .duration: return String(localized: "Seconds (e.g. 180)")
+        case .bitrate: return String(localized: "kbps (e.g. 320)")
+        case .sampleRate: return String(localized: "Hz (e.g. 96000)")
+        case .bitDepth: return String(localized: "Bits (e.g. 24)")
+        case .playlist: return String(localized: "Playlist name")
+        default: return String(localized: "Value")
         }
     }
 
     private static func fieldDisplayName(_ field: SmartRuleField) -> String {
         switch field {
-        case .title: return "Title"
-        case .artist: return "Artist"
-        case .album: return "Album"
-        case .albumArtist: return "Album Artist"
-        case .genre: return "Genre"
-        case .composer: return "Composer"
-        case .work: return "Work"
-        case .movement: return "Movement"
-        case .conductor: return "Conductor"
-        case .performer: return "Performer"
-        case .comment: return "Comment"
-        case .grouping: return "Grouping"
-        case .recordLabel: return "Record Label"
-        case .mood: return "Mood"
-        case .style: return "Style"
-        case .year: return "Year"
-        case .originalYear: return "Original Year"
-        case .trackNumber: return "Track Number"
-        case .discNumber: return "Disc Number"
-        case .bpm: return "BPM"
-        case .rating: return "Rating"
-        case .playCount: return "Play Count"
-        case .skipCount: return "Skip Count"
-        case .isLoved: return "Loved"
-        case .isSkippedInAutomation: return "Skipped in Automation"
-        case .lastPlayed: return "Last Played"
-        case .dateAdded: return "Date Added"
-        case .dateModified: return "Date Modified"
-        case .duration: return "Duration"
-        case .format: return "Format"
-        case .bitrate: return "Bitrate"
-        case .sampleRate: return "Sample Rate"
-        case .bitDepth: return "Bit Depth"
-        case .isLossless: return "Lossless"
-        case .isHiRes: return "Hi-Res"
-        case .isOffline: return "Offline"
-        case .isCorrupt: return "Corrupt"
-        case .isCompilation: return "Compilation"
-        case .hasArtwork: return "Has Artwork"
-        case .artworkWidth: return "Artwork Width"
-        case .hasLyrics: return "Has Lyrics"
-        case .hasReplayGain: return "Has ReplayGain"
-        case .dynamicRange: return "Dynamic Range"
-        case .integrity: return "Integrity"
-        case .filePath: return "File Path"
-        case .sourceID: return "Source ID"
-        case .sourceName: return "Source Name"
-        case .virtualTag: return "Virtual Tag"
-        case .customField: return "Custom Field"
-        case .playlist: return "Playlist"
-        case .anyText: return "Any Text"
+        case .title: return String(localized: "Title")
+        case .artist: return String(localized: "Artist")
+        case .album: return String(localized: "Album")
+        case .albumArtist: return String(localized: "Album Artist")
+        case .genre: return String(localized: "Genre")
+        case .composer: return String(localized: "Composer")
+        case .work: return String(localized: "Work")
+        case .movement: return String(localized: "Movement")
+        case .conductor: return String(localized: "Conductor")
+        case .performer: return String(localized: "Performer")
+        case .comment: return String(localized: "Comment")
+        case .grouping: return String(localized: "Grouping")
+        case .recordLabel: return String(localized: "Record Label")
+        case .mood: return String(localized: "Mood")
+        case .style: return String(localized: "Style")
+        case .year: return String(localized: "Year")
+        case .originalYear: return String(localized: "Original Year")
+        case .trackNumber: return String(localized: "Track Number")
+        case .discNumber: return String(localized: "Disc Number")
+        case .bpm: return String(localized: "BPM")
+        case .rating: return String(localized: "Rating")
+        case .playCount: return String(localized: "Play Count")
+        case .skipCount: return String(localized: "Skip Count")
+        case .isLoved: return String(localized: "Loved")
+        case .isSkippedInAutomation: return String(localized: "Skipped in Automation")
+        case .lastPlayed: return String(localized: "Last Played")
+        case .dateAdded: return String(localized: "Date Added")
+        case .dateModified: return String(localized: "Date Modified")
+        case .duration: return String(localized: "Duration")
+        case .format: return String(localized: "Format")
+        case .bitrate: return String(localized: "Bitrate")
+        case .sampleRate: return String(localized: "Sample Rate")
+        case .bitDepth: return String(localized: "Bit Depth")
+        case .isLossless: return String(localized: "Lossless")
+        case .isHiRes: return String(localized: "Hi-Res")
+        case .isOffline: return String(localized: "Offline")
+        case .isCorrupt: return String(localized: "Corrupt")
+        case .isCompilation: return String(localized: "Compilation")
+        case .hasArtwork: return String(localized: "Has Artwork")
+        case .artworkWidth: return String(localized: "Artwork Width")
+        case .hasLyrics: return String(localized: "Has Lyrics")
+        case .hasReplayGain: return String(localized: "Has ReplayGain")
+        case .dynamicRange: return String(localized: "Dynamic Range")
+        case .integrity: return String(localized: "Integrity")
+        case .filePath: return String(localized: "File Path")
+        case .sourceID: return String(localized: "Source ID")
+        case .sourceName: return String(localized: "Source Name")
+        case .virtualTag: return String(localized: "Virtual Tag")
+        case .customField: return String(localized: "Custom Field")
+        case .playlist: return String(localized: "Playlist")
+        case .anyText: return String(localized: "Any Text")
         }
     }
 
     private static func operatorDisplayName(_ op: SmartRuleOperator) -> String {
         switch op {
         case .equals: return "is"
-        case .notEquals: return "is not"
+        case .notEquals: return String(localized: "is not")
         case .contains: return "contains"
-        case .notContains: return "does not contain"
-        case .startsWith: return "starts with"
-        case .endsWith: return "ends with"
-        case .regexMatches: return "matches regex"
-        case .regexNotMatches: return "does not match regex"
-        case .greaterThan: return "is greater than"
-        case .greaterThanOrEqual: return "is at least"
-        case .lessThan: return "is less than"
-        case .lessThanOrEqual: return "is at most"
-        case .between: return "is between"
-        case .inLastDays: return "in the last (days)"
-        case .notInLastDays: return "not in the last (days)"
-        case .isEmpty: return "is empty"
-        case .isNotEmpty: return "is not empty"
-        case .isTrue: return "is true"
-        case .isFalse: return "is false"
+        case .notContains: return String(localized: "does not contain")
+        case .startsWith: return String(localized: "starts with")
+        case .endsWith: return String(localized: "ends with")
+        case .regexMatches: return String(localized: "matches regex")
+        case .regexNotMatches: return String(localized: "does not match regex")
+        case .greaterThan: return String(localized: "is greater than")
+        case .greaterThanOrEqual: return String(localized: "is at least")
+        case .lessThan: return String(localized: "is less than")
+        case .lessThanOrEqual: return String(localized: "is at most")
+        case .between: return String(localized: "is between")
+        case .inLastDays: return String(localized: "in the last (days)")
+        case .notInLastDays: return String(localized: "not in the last (days)")
+        case .isEmpty: return String(localized: "is empty")
+        case .isNotEmpty: return String(localized: "is not empty")
+        case .isTrue: return String(localized: "is true")
+        case .isFalse: return String(localized: "is false")
         }
     }
 
     static func sortFieldDisplayName(_ field: SmartSortField) -> String {
         switch field {
-        case .title: return "Title"
-        case .artist: return "Artist"
-        case .album: return "Album"
-        case .albumArtist: return "Album Artist"
-        case .year: return "Year"
-        case .rating: return "Rating"
-        case .playCount: return "Play Count"
-        case .skipCount: return "Skip Count"
-        case .dateAdded: return "Date Added"
-        case .lastPlayed: return "Last Played"
-        case .duration: return "Duration"
-        case .bitrate: return "Bitrate"
-        case .sampleRate: return "Sample Rate"
-        case .random: return "Random"
+        case .title: return String(localized: "Title")
+        case .artist: return String(localized: "Artist")
+        case .album: return String(localized: "Album")
+        case .albumArtist: return String(localized: "Album Artist")
+        case .year: return String(localized: "Year")
+        case .rating: return String(localized: "Rating")
+        case .playCount: return String(localized: "Play Count")
+        case .skipCount: return String(localized: "Skip Count")
+        case .dateAdded: return String(localized: "Date Added")
+        case .lastPlayed: return String(localized: "Last Played")
+        case .duration: return String(localized: "Duration")
+        case .bitrate: return String(localized: "Bitrate")
+        case .sampleRate: return String(localized: "Sample Rate")
+        case .random: return String(localized: "Random")
         }
     }
 
     static func limitUnitDisplayName(_ unit: SmartLimitUnit) -> String {
         switch unit {
-        case .tracks: return "Songs"
-        case .albums: return "Albums"
-        case .minutes: return "Minutes"
-        case .megabytes: return "MB"
-        case .gigabytes: return "GB"
+        case .tracks: return String(localized: "Songs")
+        case .albums: return String(localized: "Albums")
+        case .minutes: return String(localized: "Minutes")
+        case .megabytes: return String(localized: "MB")
+        case .gigabytes: return String(localized: "GB")
         }
     }
 }
@@ -952,7 +952,7 @@ private struct NestedSmartRuleGroupView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        Form {
+        MobileForm {
             SmartRuleRows(group: $group, depth: depth) {
                 onRemove()
                 dismiss()

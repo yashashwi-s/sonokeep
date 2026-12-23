@@ -297,7 +297,7 @@ public struct AudioDevicePickerView: View {
             "\(device.outputChannels)ch"
         ]
         if device.supportsHogMode {
-            parts.append("Exclusive capable")
+            parts.append(String(localized: "Exclusive capable"))
         }
         return parts.joined(separator: " · ")
     }
@@ -319,7 +319,7 @@ public struct AudioDevicePickerView: View {
             } label: {
                 networkRendererRowContent(
                     renderer: renderer,
-                    trailingText: isActiveAirPlay ? nil : "Select",
+                    trailingText: isActiveAirPlay ? nil : String(localized: "Select"),
                     isActive: isActiveAirPlay
                 )
             }
@@ -328,7 +328,7 @@ public struct AudioDevicePickerView: View {
         } else {
             let statusLabel: String = (renderer.rendererProtocol == .airPlay || renderer.rendererProtocol == .raop)
                 ? AirPlaySoundSettingsButton.unconnectedSpeakerNote
-                : "Detected (read-only)"
+                : String(localized: "Detected (read-only)")
             networkRendererRowContent(
                 renderer: renderer,
                 trailingText: statusLabel,
@@ -426,7 +426,7 @@ public struct AudioDevicePickerView: View {
 
             VStack(alignment: .leading, spacing: 9) {
                 trailingToggleRow(
-                    title: "Bit-Perfect Mode",
+                    title: String(localized: "Bit-Perfect Mode"),
                     subtitle: AudioOutputWording.bitPerfect(device: device, settings: settingsBinding.wrappedValue),
                     isOn: Binding(
                         get: { settingsBinding.wrappedValue.bitPerfectEnabled },
@@ -443,7 +443,7 @@ public struct AudioDevicePickerView: View {
                 )
 
                 trailingToggleRow(
-                    title: device.supportsHogMode ? "Exclusive Mode" : "Exclusive Mode (Unsupported)",
+                    title: device.supportsHogMode ? String(localized: "Exclusive Mode") : String(localized: "Exclusive Mode (Unsupported)"),
                     subtitle: exclusiveStatusSubtitle(
                         device: device,
                         enabled: settingsBinding.wrappedValue.exclusiveModeEnabled,
@@ -462,8 +462,8 @@ public struct AudioDevicePickerView: View {
                 )
 
                 trailingToggleRow(
-                    title: "Auto Sample-Rate Switching",
-                    subtitle: "Matches the device to each track. Applies from the next track.",
+                    title: String(localized: "Auto Sample-Rate Switching"),
+                    subtitle: String(localized: "Matches the device to each track. Applies from the next track."),
                     isOn: Binding(
                         get: { settingsBinding.wrappedValue.autoSampleRateSwitching },
                         set: { val in
@@ -475,8 +475,8 @@ public struct AudioDevicePickerView: View {
                 )
 
                 trailingToggleRow(
-                    title: "DSD over PCM (DoP v1.1)",
-                    subtitle: "Only for DACs that play DSD. Volume is then set on the DAC.",
+                    title: String(localized: "DSD over PCM (DoP v1.1)"),
+                    subtitle: String(localized: "Only for DACs that play DSD. Volume is then set on the DAC."),
                     isOn: Binding(
                         get: { settingsBinding.wrappedValue.dsdOverPCM },
                         set: { val in
@@ -650,16 +650,16 @@ public struct AudioDevicePickerView: View {
         guard device.supportsHogMode, enabled || isExclusiveLive else { return nil }
         if isExclusiveLive {
             if appState.playbackEngine.isDoPActive {
-                return "Active: set the volume on your DAC."
+                return String(localized: "Active: set the volume on your DAC.")
             }
             return AppVolumeFormatter.clamped(appState.volume) < 0.9999
-                ? "Active: set the volume to 100% for bit-perfect."
-                : "Active: other apps cannot use this device."
+                ? String(localized: "Active: set the volume to 100% for bit-perfect.")
+                : String(localized: "Active: other apps cannot use this device.")
         }
         if appState.activeOutputDevice?.uid == device.uid && appState.playbackStatus == .playing {
-            return "Device busy: playing in shared output mode."
+            return String(localized: "Device busy: playing in shared output mode.")
         }
-        return "Armed: acquires exclusive DAC access during playback."
+        return String(localized: "Armed: acquires exclusive DAC access during playback.")
     }
 
     private var pickerHairline: some View {
@@ -683,7 +683,7 @@ public struct AudioDevicePickerView: View {
 
     private func shortCrossfeedLabel(_ preset: CrossfeedPreset) -> String {
         switch preset {
-        case .off: return "Off"
+        case .off: return String(localized: "Off")
         case .default: return "BS2B Default"
         case .cmoy: return "Chu Moy"
         case .jmeier: return "Jan Meier"

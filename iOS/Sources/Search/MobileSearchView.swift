@@ -163,7 +163,7 @@ public struct MobileSearchView: View {
                     ContentUnavailableView {
                         Label("No Matching Music", systemImage: "line.3.horizontal.decrease.circle")
                     } description: {
-                        Text("No results for “\(trimmedQuery)” with \(filter.rawValue) selected.")
+                        Text("No results for “\(trimmedQuery)” with \(NSLocalizedString(filter.rawValue, comment: "")) selected.")
                     } actions: {
                         Button("Clear Filters") { filter = .all }
                             .frame(minHeight: 44)
@@ -247,7 +247,7 @@ public struct MobileSearchView: View {
     // MARK: - Empty Query / Recent Searches
 
     private var emptyQueryView: some View {
-        List {
+        MobileList {
             if !store.recentSearches.isEmpty {
                 Section {
                     ForEach(store.recentSearches, id: \.self) { recent in
@@ -444,7 +444,7 @@ public struct MobileSearchView: View {
                 Section {
                     previewRows(title, matches: matches, row: row)
                 } header: {
-                    Text(title)
+                    Text(LocalizedStringKey(title))
                 }
             }
         }
@@ -455,6 +455,7 @@ public struct MobileSearchView: View {
         _ title: String, matches: [Item], @ViewBuilder row: @escaping (Item) -> Row
     ) -> some View {
         let expanded = activeExpansion?.title == title
+        let shownTitle = NSLocalizedString(title, comment: "")
         let shown = min(loadedLimit, matches.count)
         let hasMore = matches.count > loadedLimit
         let count = "\(shown)" + (hasMore ? "+" : "")
@@ -467,17 +468,17 @@ public struct MobileSearchView: View {
         }
         if expanded {
             if loadedRequest != request {
-                ProgressView("Loading more \(title)…").frame(minHeight: 44)
+                ProgressView("Loading more \(shownTitle)…").frame(minHeight: 44)
             } else if hasMore {
                 Button("Show More · \(shown) shown") { expansion?.limit += 250 }
                     .frame(minHeight: 44)
                     .buttonStyle(.borderless)
-                    .accessibilityLabel("Show more \(title), \(shown) shown")
+                    .accessibilityLabel("Show more \(shownTitle), \(shown) shown")
             }
             Button("Show Less · \(count)") { expansion = nil }
                 .frame(minHeight: 44)
                 .buttonStyle(.borderless)
-                .accessibilityLabel("Show fewer \(title)")
+                .accessibilityLabel("Show fewer \(shownTitle)")
         } else if matches.count > 5 {
             Button {
                 expansion = Expansion(query: trimmedQuery, filter: filter, title: title,
@@ -489,13 +490,13 @@ public struct MobileSearchView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
-            .accessibilityLabel("See all \(title), \(count) matches")
+            .accessibilityLabel("See all \(shownTitle), \(count) matches")
         }
     }
 
     private func iPadCardSection<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title)
+            Text(LocalizedStringKey(title))
                 .accessibilityAddTraits(.isHeader)
                 .font(.headline)
                 .foregroundStyle(.primary)
@@ -936,7 +937,7 @@ public struct MobileSearchView: View {
     }
 
     private var compactResultsList: some View {
-        List {
+        MobileList {
             if let top = topResult {
                 Section("Top Result") {
                     topResultRow(top)
@@ -981,7 +982,7 @@ public struct MobileSearchView: View {
             .onAppear { store.recordRecentSearch(querySnapshot) }
         } label: {
             nameRow(match.name, icon: match.isSmart ? "gearshape.2" : "list.bullet",
-                    detail: match.isSmart ? "Smart Playlist" : "Playlist")
+                    detail: match.isSmart ? String(localized: "Smart Playlist") : String(localized: "Playlist"))
         }
         .buttonStyle(.plain)
         .mobilePointerHover(.highlight)
@@ -1049,7 +1050,7 @@ public struct MobileSearchView: View {
         HStack(spacing: 10) {
             Image(systemName: icon)
                 .foregroundStyle(.secondary)
-                .frame(width: 24)
+                .mobileIconColumn(24)
                 .accessibilityHidden(true)
             let layout = dynamicTypeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
@@ -1088,7 +1089,7 @@ struct MobileFilterChips<Option: RawRepresentable & Hashable>: View where Option
                     } label: {
                         HStack(spacing: 5) {
                             if selected { Image(systemName: "checkmark").accessibilityHidden(true) }
-                            Text(option.rawValue)
+                            Text(LocalizedStringKey(option.rawValue))
                         }
                         .font(.subheadline.weight(.medium))
                         .padding(.horizontal, 14)

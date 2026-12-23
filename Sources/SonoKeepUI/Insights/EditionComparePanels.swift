@@ -438,12 +438,12 @@ public struct LoudnessTimelinePanel: View {
     public var body: some View {
         EditionComparePanelCard(
             indexTag: "01",
-            title: "Loudness Timeline (3 s LUFS)",
+            title: String(localized: "Loudness Timeline (3 s LUFS)"),
             surface: surface,
             trailing: {
                 HStack(spacing: 8) {
                     legendChip(label: "A \(String(format: "%.1f", fingerprintA.integratedLUFS))", color: surface.editionA, dashed: false)
-                    legendChip(label: "B \(String(format: "%.1f", fingerprintB.integratedLUFS)) LUFS", color: surface.editionB, dashed: differentiateWithoutColor)
+                    legendChip(label: String(localized: "B \(String(format: "%.1f", fingerprintB.integratedLUFS)) LUFS"), color: surface.editionB, dashed: differentiateWithoutColor)
                     Text("Δ \(EditionVerdictFormat.signed(diff.deltaIntegratedLU)) LU")
                         .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                         .monospacedDigit()
@@ -583,17 +583,17 @@ public struct LoudnessTimelinePanel: View {
             (Double(idx), Double(fingerprintB.shortTermLUFSTimeline[idx]), nil)
         }
         return WaveLNumericChartAXDescriptor(
-            title: "Loudness Timeline",
+            title: String(localized: "Loudness Timeline"),
             summary: EditionCompareLayout.accessibilitySummary(diff: diff, editionA: fingerprintA, editionB: fingerprintB),
-            xTitle: "Time",
+            xTitle: String(localized: "Time"),
             xRange: 0...timeSpan,
             xUnit: "s",
-            yTitle: "Short-Term Loudness",
+            yTitle: String(localized: "Short-Term Loudness"),
             yRange: EditionCompareLayout.timelineLUFSRange,
             yUnit: "LUFS",
             series: [
-                .init(name: "Edition A", isContinuous: true, points: ptsA),
-                .init(name: "Edition B", isContinuous: true, points: ptsB)
+                .init(name: String(localized: "Edition A"), isContinuous: true, points: ptsA),
+                .init(name: String(localized: "Edition B"), isContinuous: true, points: ptsB)
             ]
         )
     }
@@ -630,7 +630,7 @@ public struct DynamicsRulerPanel: View {
         let px = 1.0 / max(1.0, displayScale)
         EditionComparePanelCard(
             indexTag: "02",
-            title: "Dynamics Ruler (BS.1770-4 / TT DR14)",
+            title: String(localized: "Dynamics Ruler (BS.1770-4 / TT DR14)"),
             surface: surface,
             trailing: {
                 Text("A ▼ above · B ▲ below")
@@ -755,7 +755,7 @@ public struct ThirdOctaveDeltaPanel: View {
         let px = 1.0 / max(1.0, displayScale)
         EditionComparePanelCard(
             indexTag: "03",
-            title: "1/3-Octave Delta (Normalized B − A)",
+            title: String(localized: "1/3-Octave Delta (Normalized B − A)"),
             surface: surface,
             trailing: {
                 HStack(spacing: 10) {
@@ -876,12 +876,12 @@ public struct ThirdOctaveDeltaPanel: View {
             (ThirdOctaveBands.centerFrequenciesHz[idx], db, "\(ThirdOctaveBands.labels[idx]) Hz")
         }
         return WaveLNumericChartAXDescriptor(
-            title: "One-third octave spectral delta",
-            summary: "Loudness-normalized difference B minus A across 31 ISO bands; spectral tilt \(EditionVerdictFormat.signed(diff.spectralTiltDBPerOctave, decimals: 2)) dB per octave.",
-            xTitle: "Frequency",
+            title: String(localized: "One-third octave spectral delta"),
+            summary: String(localized: "Loudness-normalized difference B minus A across 31 ISO bands; spectral tilt \(EditionVerdictFormat.signed(diff.spectralTiltDBPerOctave, decimals: 2)) dB per octave."),
+            xTitle: String(localized: "Frequency"),
             xRange: 20...20_000,
             xUnit: "Hz",
-            yTitle: "Delta",
+            yTitle: String(localized: "Delta"),
             yRange: (-rangeDB)...rangeDB,
             yUnit: "dB",
             series: [
@@ -920,7 +920,7 @@ public struct AmplitudeHistogramPanel: View {
 
         EditionComparePanelCard(
             indexTag: "04",
-            title: "Amplitude Histogram (−24…0 dBFS)",
+            title: String(localized: "Amplitude Histogram (−24…0 dBFS)"),
             surface: surface,
             trailing: {
                 HStack(spacing: 8) {
@@ -1046,17 +1046,17 @@ public struct AmplitudeHistogramPanel: View {
             }
         }
         return WaveLNumericChartAXDescriptor(
-            title: "Sample Amplitude Histogram",
-            summary: "Edition A clipped runs \(fingerprintA.clippedRunCount), Edition B clipped runs \(fingerprintB.clippedRunCount).",
-            xTitle: "Level",
+            title: String(localized: "Sample Amplitude Histogram"),
+            summary: String(localized: "Edition A clipped runs \(fingerprintA.clippedRunCount), Edition B clipped runs \(fingerprintB.clippedRunCount)."),
+            xTitle: String(localized: "Level"),
             xRange: -24...0,
             xUnit: "dBFS",
-            yTitle: "Density",
+            yTitle: String(localized: "Density"),
             yRange: 0...100,
             yUnit: "%",
             series: [
-                .init(name: "Edition A", isContinuous: true, points: sampled(fingerprintA.amplitudeHistogramBins)),
-                .init(name: "Edition B", isContinuous: true, points: sampled(fingerprintB.amplitudeHistogramBins))
+                .init(name: String(localized: "Edition A"), isContinuous: true, points: sampled(fingerprintA.amplitudeHistogramBins)),
+                .init(name: String(localized: "Edition B"), isContinuous: true, points: sampled(fingerprintB.amplitudeHistogramBins))
             ]
         )
     }
@@ -1161,7 +1161,7 @@ public struct AlignedSpectralComparePanel: View {
 
         EditionComparePanelCard(
             indexTag: "05",
-            title: "Aligned K1 Spectral Strips",
+            title: String(localized: "Aligned K1 Spectral Strips"),
             surface: surface,
             trailing: {
                 Text("A \(WaveformSeekbarView.formatTimestamp(timeA))  ↔  B \(WaveformSeekbarView.formatTimestamp(timeB))")

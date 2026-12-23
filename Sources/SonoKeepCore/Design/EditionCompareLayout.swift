@@ -81,10 +81,10 @@ public enum EditionDynamicsMetric: String, Sendable, Hashable, CaseIterable, Cod
 
     public var label: String {
         switch self {
-        case .dynamicRange: return "DR"
-        case .peakToLoudness: return "PLR"
-        case .loudnessRange: return "LRA"
-        case .truePeak: return "TP"
+        case .dynamicRange: return String(localized: "DR")
+        case .peakToLoudness: return String(localized: "PLR")
+        case .loudnessRange: return String(localized: "LRA")
+        case .truePeak: return String(localized: "TP")
         }
     }
 
@@ -341,11 +341,11 @@ public enum EditionCompareLayout {
 
     /// `"Aligned +0.412 s · drift 0 ppm"` or `"Alignment uncertain"`.
     public static func alignmentReadout(_ alignment: EditionAlignmentResult?) -> String {
-        guard let alignment, alignment.isReliable else { return "Alignment uncertain" }
+        guard let alignment, alignment.isReliable else { return String(localized: "Alignment uncertain") }
         let offset = EditionVerdictFormat.signed(alignment.offsetSeconds, decimals: 3)
         let drift = Int(alignment.speedDriftPPM.rounded())
         let driftText = drift > 0 ? "+\(drift)" : (drift < 0 ? "−\(abs(drift))" : "0")
-        return "Aligned \(offset) s · drift \(driftText) ppm"
+        return String(localized: "Aligned \(offset) s · drift \(driftText) ppm")
     }
 
     /// One combined plain-language accessibility label for the gauges.
@@ -353,12 +353,12 @@ public enum EditionCompareLayout {
         let dI = diff.deltaIntegratedLU
         let loud: String
         if abs(dI) < 0.05 {
-            loud = "Edition B matches edition A in loudness"
+            loud = String(localized: "Edition B matches edition A in loudness")
         } else {
             loud = String(format: "Edition B is %.1f LU %@", abs(dI), dI > 0 ? "louder" : "quieter")
         }
         let drA = Int(editionA.dynamicRangeDR.rounded())
         let drB = Int(editionB.dynamicRangeDR.rounded())
-        return "\(loud), dynamic range \(drB) versus \(drA)"
+        return String(localized: "\(loud), dynamic range \(drB) versus \(drA)")
     }
 }

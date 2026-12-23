@@ -197,7 +197,7 @@ struct MobileSoundMap: View {
                             if let bpm = row.harmonicProfile.bpm { Text(String(format: "%.1f BPM", bpm)) }
                             if let hz = row.centroidHz { Text(String(format: "%.0f Hz", hz)) }
                             if hoveredTrackID != nil {
-                                Text(toolMode.rawValue.capitalized)
+                                Text(LocalizedStringKey(toolMode.rawValue.capitalized))
                                     .foregroundStyle(ink.prussian.color)
                             }
                         }.font(.caption.monospacedDigit())

@@ -67,7 +67,7 @@ public enum SonicJourneyEngine {
         maxIntermediateHops: Int = 6
     ) -> [SonicJourneyStep] {
         if start.id == destination.id {
-            return [SonicJourneyStep(track: start, stepIndex: 0, smoothnessFromPrevious: 1.0, bridgeReason: "Start & Destination")]
+            return [SonicJourneyStep(track: start, stepIndex: 0, smoothnessFromPrevious: 1.0, bridgeReason: String(localized: "Start & Destination"))]
         }
 
         // Candidate pool: cap at 450 closest-to-corridor tracks so Dijkstra stays < 10 ms even on 100k libraries
@@ -172,13 +172,13 @@ public enum SonicJourneyEngine {
         for (pos, nodeIdx) in uniqueIndices.enumerated() {
             let track = nodes[nodeIdx]
             if pos == 0 {
-                steps.append(SonicJourneyStep(track: track, stepIndex: 0, smoothnessFromPrevious: 1.0, bridgeReason: "Journey Start"))
+                steps.append(SonicJourneyStep(track: track, stepIndex: 0, smoothnessFromPrevious: 1.0, bridgeReason: String(localized: "Journey Start")))
             } else {
                 let prevNode = nodes[uniqueIndices[pos - 1]]
                 let d = dMat[uniqueIndices[pos - 1]][nodeIdx]
                 let smooth = max(0.0, min(1.0, 1.0 - d))
                 let reason = pos == uniqueIndices.count - 1
-                    ? "Destination · \(describeBridge(from: prevNode, to: track))"
+                    ? String(localized: "Destination · \(describeBridge(from: prevNode, to: track))")
                     : describeBridge(from: prevNode, to: track)
                 steps.append(SonicJourneyStep(track: track, stepIndex: pos, smoothnessFromPrevious: smooth, bridgeReason: reason))
             }
@@ -269,11 +269,11 @@ public enum SonicJourneyEngine {
         let totalPlays = chosenTracks.reduce(0) { $0 + $1.playCount }
         let reason: String
         if totalPlays == 0 {
-            reason = "Unheard complete album (\(chosenTracks.count) tracks) waiting in your archive"
+            reason = String(localized: "Unheard complete album (\(chosenTracks.count) tracks) waiting in your archive")
         } else if rep.isLossless {
-            reason = "Rediscover this lossless record (\(chosenTracks.count) tracks · \(rep.format.displayName))"
+            reason = String(localized: "Rediscover this lossless record (\(chosenTracks.count) tracks · \(rep.format.displayName))")
         } else {
-            reason = "Daily listening pick from your collection (\(chosenTracks.count) tracks)"
+            reason = String(localized: "Daily listening pick from your collection (\(chosenTracks.count) tracks)")
         }
 
         return AlbumOfTheDaySpotlight(
@@ -448,13 +448,13 @@ public enum SonicJourneyEngine {
             notes.append(g.capitalized)
         }
         if let yA = a.year, let yB = b.year, abs(yA - yB) <= 5 {
-            notes.append("\(yB)s era")
+            notes.append(String(localized: "\(String(yB / 10 * 10))s era"))
         }
         if let bpmA = a.bpm, let bpmB = b.bpm, abs(bpmA - bpmB) <= 14 {
-            notes.append("\(bpmB) BPM")
+            notes.append(String(localized: "\(bpmB) BPM"))
         }
         if notes.isEmpty {
-            notes.append(b.genreDisplay.isEmpty ? "Timbral bridge" : b.genreDisplay)
+            notes.append(b.genreDisplay.isEmpty ? String(localized: "Timbral bridge") : b.genreDisplay)
         }
         return notes.joined(separator: " · ")
     }

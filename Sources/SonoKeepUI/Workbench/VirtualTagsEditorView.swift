@@ -46,17 +46,17 @@ public struct VirtualTagsEditorView: View {
     }
 
     private let functionReferenceChips: [(label: String, snippet: String, help: String)] = [
-        ("if", #"if(cond, "Yes", "No")"#, "Conditional: if(condition, thenValue, elseValue)"),
-        ("coalesce", #"coalesce(album_artist, artist, "Unknown")"#, "First non-empty argument"),
-        ("concat", #"concat(artist, " · ", title)"#, "Concatenate values"),
-        ("floor", #"floor(year / 10) * 10"#, "Round down to integer"),
-        ("regex", #"regex(title, "\\(([^)]+)\\)", 1)"#, "Regex match or capture group"),
-        ("custom", #"custom("EDITION")"#, "Read custom tag field"),
-        ("lower", #"lower(genre)"#, "Lowercase string"),
-        ("upper", #"upper(format)"#, "Uppercase string"),
-        ("replace", #"replace(title, " - ", ": ")"#, "Replace substrings"),
-        ("split", #"split(genre, "; ", 0)"#, "Split by delimiter and pick index"),
-        ("contains", #"contains(title, "Live")"#, "Substring check")
+        ("if", #"if(cond, "Yes", "No")"#, String(localized: "Conditional: if(condition, thenValue, elseValue)")),
+        ("coalesce", #"coalesce(album_artist, artist, "Unknown")"#, String(localized: "First non-empty argument")),
+        ("concat", #"concat(artist, " · ", title)"#, String(localized: "Concatenate values")),
+        ("floor", #"floor(year / 10) * 10"#, String(localized: "Round down to integer")),
+        ("regex", #"regex(title, "\\(([^)]+)\\)", 1)"#, String(localized: "Regex match or capture group")),
+        ("custom", #"custom("EDITION")"#, String(localized: "Read custom tag field")),
+        ("lower", #"lower(genre)"#, String(localized: "Lowercase string")),
+        ("upper", #"upper(format)"#, String(localized: "Uppercase string")),
+        ("replace", #"replace(title, " - ", ": ")"#, String(localized: "Replace substrings")),
+        ("split", #"split(genre, "; ", 0)"#, String(localized: "Split by delimiter and pick index")),
+        ("contains", #"contains(title, "Live")"#, String(localized: "Substring check"))
     ]
 
     private let fieldIdentifierChips: [String] = [
@@ -185,7 +185,7 @@ public struct VirtualTagsEditorView: View {
 
     private var metadataFieldsCard: some View {
         WorkbenchCard(
-            title: editIsBuiltIn ? "Definition (Built-In, Read-Only)" : "Definition"
+            title: editIsBuiltIn ? String(localized: "Definition (Built-In, Read-Only)") : String(localized: "Definition")
         ) {
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
                 GridRow {
@@ -228,7 +228,7 @@ public struct VirtualTagsEditorView: View {
     }
 
     private func formulaEditorCard(isValid: Bool, errorMsg: String?) -> some View {
-        WorkbenchCard(title: "Expression") {
+        WorkbenchCard(title: String(localized: "Expression")) {
             VStack(alignment: .leading, spacing: 8) {
                 TextEditor(text: $editExpression)
                     .font(.system(.caption, design: .monospaced))
@@ -245,7 +245,7 @@ public struct VirtualTagsEditorView: View {
                     .disabled(editIsBuiltIn)
 
                 HStack(spacing: 6) {
-                    Text(isValid ? "Syntax valid" : (errorMsg ?? "Invalid expression"))
+                    Text(isValid ? String(localized: "Syntax valid") : (errorMsg ?? String(localized: "Invalid expression")))
                         .font(.caption2)
                         .foregroundStyle(isValid ? palette.secondaryInk : palette.criticalTextColor)
                     Spacer()
@@ -340,7 +340,7 @@ public struct VirtualTagsEditorView: View {
     }
 
     private var liveOutputPreviewCard: some View {
-        WorkbenchCard(title: "Live Output (\(previewTracks.count) \(previewTracks.count == 1 ? "track" : "tracks"))") {
+        WorkbenchCard(title: String(localized: "Live Output (\(countText(previewTracks.count, "track")))")) {
             if previewTracks.isEmpty {
                 Text("No tracks loaded.")
                     .font(.caption)
@@ -395,7 +395,7 @@ public struct VirtualTagsEditorView: View {
         selectedTagID = nil
         editID = UUID()
         editKey = "custom_tag"
-        editDisplayName = "Custom Tag"
+        editDisplayName = String(localized: "Custom Tag")
         editDescription = ""
         editExpression = #"if(is_hires, concat("Hi-Res ", format), format)"#
         editIsBuiltIn = false
@@ -421,7 +421,7 @@ public struct VirtualTagsEditorView: View {
         )
         await appState.upsertVirtualTag(def)
         selectedTagID = def.id
-        appState.showToast("Virtual Tag Saved", detail: "\(def.displayName) (v:\(def.key))")
+        appState.showToast(String(localized: "Virtual Tag Saved"), detail: "\(def.displayName) (v:\(def.key))")
     }
 
     private func deleteCurrentVirtualTag() async {
@@ -432,6 +432,6 @@ public struct VirtualTagsEditorView: View {
             selectedTagID = first.id
             loadIntoEditor(first)
         }
-        appState.showToast("Virtual Tag Deleted")
+        appState.showToast(String(localized: "Virtual Tag Deleted"))
     }
 }

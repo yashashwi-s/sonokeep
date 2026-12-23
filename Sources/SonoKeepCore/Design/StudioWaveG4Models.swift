@@ -29,25 +29,25 @@ public enum StudioStageStyle: String, Codable, CaseIterable, Sendable, Hashable,
 
     public var displayName: String {
         switch self {
-        case .standard: return "Standard"
-        case .editorialSplit: return "Editorial Split"
-        case .vinylStage: return "Vinyl Stage"
-        case .minimalistPrint: return "Minimalist Print"
-        case .reelToReel: return "Open Reel"
-        case .cassetteDeck: return "Cassette Deck"
-        case .jogDisc: return "Machined Disc"
+        case .standard: return String(localized: "Standard")
+        case .editorialSplit: return String(localized: "Editorial Split")
+        case .vinylStage: return String(localized: "Vinyl Stage")
+        case .minimalistPrint: return String(localized: "Minimalist Print")
+        case .reelToReel: return String(localized: "Open Reel")
+        case .cassetteDeck: return String(localized: "Cassette Deck")
+        case .jogDisc: return String(localized: "Machined Disc")
         }
     }
 
     public var summary: String {
         switch self {
-        case .standard: return "Balanced artwork and controls"
-        case .editorialSplit: return "Framed cover beside Swiss typographic metadata"
-        case .vinylStage: return "Twelve-inch record sleeve and rotating platter"
-        case .minimalistPrint: return "Full-bleed framed print over hairline spec strip"
-        case .reelToReel: return "Machined dual reels transferring tape as the track plays"
-        case .cassetteDeck: return "Compact cassette shell with tape type graded from the source format"
-        case .jogDisc: return "Machined aluminum platter with tactile angular scrubbing"
+        case .standard: return String(localized: "Balanced artwork and controls")
+        case .editorialSplit: return String(localized: "Framed cover beside Swiss typographic metadata")
+        case .vinylStage: return String(localized: "Twelve-inch record sleeve and rotating platter")
+        case .minimalistPrint: return String(localized: "Full-bleed framed print over hairline spec strip")
+        case .reelToReel: return String(localized: "Machined dual reels transferring tape as the track plays")
+        case .cassetteDeck: return String(localized: "Compact cassette shell with tape type graded from the source format")
+        case .jogDisc: return String(localized: "Machined aluminum platter with tactile angular scrubbing")
         }
     }
 
@@ -92,8 +92,8 @@ public struct StudioCollectionRecipe: Sendable, Hashable, Identifiable {
                 collectionID: .braunArchive,
                 catalogueIndex: "01 / 04",
                 displayName: "Braun Archive",
-                tagline: "Warm rag paper, grotesque ink, one vermilion mark",
-                materialSummary: "Archival Paper · Gallery Keyline",
+                tagline: String(localized: "Warm rag paper, grotesque ink, one vermilion mark"),
+                materialSummary: String(localized: "Archival Paper · Gallery Keyline"),
                 skin: .paper,
                 scheme: .light,
                 accent: .terracotta,
@@ -109,8 +109,8 @@ public struct StudioCollectionRecipe: Sendable, Hashable, Identifiable {
                 collectionID: .referenceMastering,
                 catalogueIndex: "02 / 04",
                 displayName: "Reference Mastering",
-                tagline: "Slate console where art and telemetry share the stage",
-                materialSummary: "Matte Slate · Technical Mono",
+                tagline: String(localized: "Slate console where art and telemetry share the stage"),
+                materialSummary: String(localized: "Matte Slate · Technical Mono"),
                 skin: .graphite,
                 scheme: .dark,
                 accent: .pineSlate,
@@ -126,8 +126,8 @@ public struct StudioCollectionRecipe: Sendable, Hashable, Identifiable {
                 collectionID: .afterHoursVinyl,
                 catalogueIndex: "03 / 04",
                 displayName: "After Hours Vinyl",
-                tagline: "Smoked obsidian, burnished brass and a twelve-inch sleeve",
-                materialSummary: "Smoked Obsidian · Record Sleeve",
+                tagline: String(localized: "Smoked obsidian, burnished brass and a twelve-inch sleeve"),
+                materialSummary: String(localized: "Smoked Obsidian · Record Sleeve"),
                 skin: .obsidian,
                 scheme: .dark,
                 accent: .burnishedBrass,
@@ -149,8 +149,8 @@ public struct StudioCollectionRecipe: Sendable, Hashable, Identifiable {
                 collectionID: .anodizedSilver,
                 catalogueIndex: "04 / 04",
                 displayName: "Anodized Silver",
-                tagline: "Machined aluminum, polycarbonate tray and Prussian ink",
-                materialSummary: "Anodized Silver · Jewel Case",
+                tagline: String(localized: "Machined aluminum, polycarbonate tray and Prussian ink"),
+                materialSummary: String(localized: "Anodized Silver · Jewel Case"),
                 skin: .graphite,
                 scheme: .light,
                 accent: .prussianInk,

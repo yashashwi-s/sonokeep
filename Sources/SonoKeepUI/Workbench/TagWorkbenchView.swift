@@ -266,7 +266,7 @@ public struct TagWorkbenchView: View {
         } message: {
             let movingCount = organizePlan.filter(\.willChange).count
             let rootName = URL(fileURLWithPath: organizeRootPath).lastPathComponent
-            Text("Move and rename \(movingCount) \(movingCount == 1 ? "file" : "files") under \"\(rootName.isEmpty ? organizeRootPath : rootName)\"? A snapshot will be recorded so you can undo from Snapshots.")
+            Text("Move and rename \(countText(movingCount, "file")) under \"\(rootName.isEmpty ? organizeRootPath : rootName)\"? A snapshot will be recorded so you can undo from Snapshots.")
         }
         .alert("Permanently Rewrite Audio Gain?", isPresented: $showPermanentGainConfirmation) {
             Button("Cancel", role: .cancel) {}
@@ -274,7 +274,9 @@ public struct TagWorkbenchView: View {
                 startPermanentGainAdjustment()
             }
         } message: {
-            Text("Re-encodes \(rgRows.count) \(rgRows.count == 1 ? "file" : "files") to permanently adjust audio volume. \(rgCreateBackupForPermanent ? "A backup copy of each original file will be created first." : "Backups are off. Original files will be overwritten.")")
+            Text(rgCreateBackupForPermanent
+                 ? "Re-encodes \(countText(rgRows.count, "file")) to permanently adjust audio volume. A backup copy of each original file will be created first."
+                 : "Re-encodes \(countText(rgRows.count, "file")) to permanently adjust audio volume. Backups are off. Original files will be overwritten.")
         }
     }
 
@@ -325,7 +327,7 @@ public struct TagWorkbenchView: View {
                         appState.workbenchTab = tab
                     } label: {
                         HStack(spacing: 4) {
-                            Text(tab.rawValue)
+                            Text(LocalizedStringKey(tab.rawValue))
                                 .font(.caption.weight(isActive ? .semibold : .regular))
                             if tab == .snapshots && !appState.tagTransactions.isEmpty {
                                 Text("(\(appState.tagTransactions.count))")
@@ -420,7 +422,7 @@ public struct TagWorkbenchView: View {
 
     private var actionGroupsTab: some View {
         HStack(alignment: .top, spacing: 12) {
-            WorkbenchCard(title: "Action Groups (\(appState.tagActionGroups.count))") {
+            WorkbenchCard(title: String(localized: "Action Groups (\(appState.tagActionGroups.count))")) {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 6) {
                         Button("+ New Group") {
@@ -458,7 +460,7 @@ public struct TagWorkbenchView: View {
                                             .font(.caption.weight(isSelected ? .semibold : .regular))
                                             .foregroundStyle(isSelected ? palette.accent : palette.ink)
                                             .lineLimit(1)
-                                        Text("\(group.steps.count) step\(group.steps.count == 1 ? "" : "s")\(group.isBuiltIn ? " · Built-in" : " · Custom")")
+                                        Text("\(countText(group.steps.count, "step"))\(group.isBuiltIn ? " · Built-in" : " · Custom")")
                                             .font(.caption2)
                                             .foregroundStyle(palette.secondaryInk)
                                     }
@@ -481,11 +483,11 @@ public struct TagWorkbenchView: View {
             .frame(minWidth: 220, idealWidth: 245, maxWidth: 270)
 
             if draftActionGroup != nil {
-                WorkbenchCard(title: draftActionGroup?.isBuiltIn == true ? "Pipeline Steps (Built-In)" : "Pipeline Editor") {
+                WorkbenchCard(title: draftActionGroup?.isBuiltIn == true ? String(localized: "Pipeline Steps (Built-In)") : String(localized: "Pipeline Editor")) {
                     actionGroupEditorContent
                 }
             } else {
-                WorkbenchCard(title: "Pipeline Editor") {
+                WorkbenchCard(title: String(localized: "Pipeline Editor")) {
                     Text("Select or create an Action Group to configure steps.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -622,7 +624,7 @@ public struct TagWorkbenchView: View {
                                 isMutatingActionGroups = true
                                 defer { isMutatingActionGroups = false }
                                 await appState.upsertTagActionGroup(toSave)
-                                appState.showToast("Action Group Saved", detail: toSave.name)
+                                appState.showToast(String(localized: "Action Group Saved"), detail: toSave.name)
                             }
                         }
                         .buttonStyle(.bordered)
@@ -897,15 +899,15 @@ public struct TagWorkbenchView: View {
 
     private func actionStepTitle(_ kind: TagActionStepKind) -> String {
         switch kind {
-        case .trimAndNormalize: return "Trim & Normalize Unicode"
-        case .normalizeCase: return "Normalize Case"
-        case .regexReplace: return "Regex Find & Replace"
-        case .splitArtistTitle: return "Split Artist / Title"
-        case .autoNumber: return "Auto-Number Tracks"
-        case .generateSortTags: return "Generate Sort Tags"
-        case .formatField: return "Format / Copy Field"
-        case .cleanJunkComments: return "Clean Junk Comments"
-        case .tagFromFilename: return "Tag from Filename"
+        case .trimAndNormalize: return String(localized: "Trim & Normalize Unicode")
+        case .normalizeCase: return String(localized: "Normalize Case")
+        case .regexReplace: return String(localized: "Regex Find & Replace")
+        case .splitArtistTitle: return String(localized: "Split Artist / Title")
+        case .autoNumber: return String(localized: "Auto-Number Tracks")
+        case .generateSortTags: return String(localized: "Generate Sort Tags")
+        case .formatField: return String(localized: "Format / Copy Field")
+        case .cleanJunkComments: return String(localized: "Clean Junk Comments")
+        case .tagFromFilename: return String(localized: "Tag from Filename")
         }
     }
 
@@ -950,7 +952,7 @@ public struct TagWorkbenchView: View {
         defer { isMutatingActionGroups = false }
         let existingCount = appState.tagActionGroups.filter { !$0.isBuiltIn }.count + 1
         let created = TagActionGroup(
-            name: "Custom Action Group \(existingCount)",
+            name: String(localized: "Custom Action Group \(existingCount)"),
             description: "",
             steps: [defaultStep(for: .trimAndNormalize)],
             isBuiltIn: false
@@ -995,7 +997,7 @@ public struct TagWorkbenchView: View {
             pendingUpdatedTracks = res.updatedTracks
             activePreview = res.preview
         } catch {
-            errorMessage = UserFacingErrorFormatter.format(error, fallback: "Could not preview action group.")
+            errorMessage = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not preview action group."))
         }
     }
 
@@ -1021,14 +1023,14 @@ public struct TagWorkbenchView: View {
                 }
             }
         } catch {
-            errorMessage = UserFacingErrorFormatter.format(error, fallback: "Could not apply action group.")
+            errorMessage = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not apply action group."))
         }
     }
 
     // MARK: - Tab 1: Find & Replace
 
     private var findReplaceTab: some View {
-        WorkbenchCard(title: "Regex Find & Replace") {
+        WorkbenchCard(title: String(localized: "Regex Find & Replace")) {
             VStack(alignment: .leading, spacing: 10) {
                 FieldMultiSelector(
                     selectedFields: $findReplaceFields,
@@ -1063,10 +1065,10 @@ public struct TagWorkbenchView: View {
                     Text("Presets:")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                    regexPresetButton("Strip (Remastered)", pattern: #"\s*[\(\[]\s*\d{0,4}\s*remaster(?:ed)?[^\)\]]*[\)\]]"#, replacement: "")
-                    regexPresetButton("ft. → feat.", pattern: #"\b(?:ft|feat)\.?\s+"#, replacement: "feat. ")
-                    regexPresetButton("Strip Leading #", pattern: #"^\d{1,3}[\s._\-]+"#, replacement: "")
-                    regexPresetButton("Swap A / B", pattern: #"^(.+?)\s*/\s*(.+)$"#, replacement: "$2 - $1")
+                    regexPresetButton(String(localized: "Strip (Remastered)"), pattern: #"\s*[\(\[]\s*\d{0,4}\s*remaster(?:ed)?[^\)\]]*[\)\]]"#, replacement: "")
+                    regexPresetButton(String(localized: "ft. → feat."), pattern: #"\b(?:ft|feat)\.?\s+"#, replacement: "feat. ")
+                    regexPresetButton(String(localized: "Strip Leading #"), pattern: #"^\d{1,3}[\s._\-]+"#, replacement: "")
+                    regexPresetButton(String(localized: "Swap A / B"), pattern: #"^(.+?)\s*/\s*(.+)$"#, replacement: "$2 - $1")
                 }
 
                 HStack {
@@ -1111,14 +1113,14 @@ public struct TagWorkbenchView: View {
             pendingUpdatedTracks = result.updatedTracks
             activePreview = result.preview
         } catch {
-            errorMessage = UserFacingErrorFormatter.format(error, fallback: "Could not run regular expression search.")
+            errorMessage = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not run regular expression search."))
         }
     }
 
     // MARK: - Tab 2: Case & Trim
 
     private var caseAndTrimTab: some View {
-        WorkbenchCard(title: "Case Normalization & Unicode Cleanup") {
+        WorkbenchCard(title: String(localized: "Case Normalization & Unicode Cleanup")) {
             VStack(alignment: .leading, spacing: 10) {
                 FieldMultiSelector(
                     selectedFields: $caseTrimFields,
@@ -1210,7 +1212,7 @@ public struct TagWorkbenchView: View {
         let combinedPreview = TagWorkbench.buildDiffPreview(
             before: targetTracks,
             after: cased.updatedTracks,
-            operationName: "Clean Unicode + \(selectedCaseStyle.displayLabel)"
+            operationName: String(localized: "Clean Unicode + \(selectedCaseStyle.displayLabel)")
         )
         pendingUpdatedTracks = cased.updatedTracks
         activePreview = combinedPreview
@@ -1220,11 +1222,11 @@ public struct TagWorkbenchView: View {
 
     private var splitAndNumberTab: some View {
         HStack(alignment: .top, spacing: 12) {
-            WorkbenchCard(title: "Split Artist / Title") {
+            WorkbenchCard(title: String(localized: "Split Artist / Title")) {
                 VStack(alignment: .leading, spacing: 8) {
                     Picker("Delimiter", selection: $splitPreset) {
                         ForEach(SplitDelimiterPreset.allCases) { p in
-                            Text(p.rawValue).tag(p)
+                            Text(LocalizedStringKey(p.rawValue)).tag(p)
                         }
                     }
                     .labelsHidden()
@@ -1254,7 +1256,7 @@ public struct TagWorkbenchView: View {
                 }
             }
 
-            WorkbenchCard(title: "Auto-Number Tracks & Discs") {
+            WorkbenchCard(title: String(localized: "Auto-Number Tracks & Discs")) {
                 VStack(alignment: .leading, spacing: 8) {
                     Stepper(value: $autoNumStart, in: 1...999) {
                         Text("Start at: \(autoNumStart)")
@@ -1301,7 +1303,7 @@ public struct TagWorkbenchView: View {
             pendingUpdatedTracks = res.updatedTracks
             activePreview = res.preview
         } catch {
-            errorMessage = UserFacingErrorFormatter.format(error, fallback: "Could not split artist and title.")
+            errorMessage = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not split artist and title."))
         }
     }
 
@@ -1329,7 +1331,7 @@ public struct TagWorkbenchView: View {
 
     private var copyAndSortTab: some View {
         VStack(alignment: .leading, spacing: 12) {
-            WorkbenchCard(title: "Format / Copy Field") {
+            WorkbenchCard(title: String(localized: "Format / Copy Field")) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
                         Text("Template:")
@@ -1386,7 +1388,7 @@ public struct TagWorkbenchView: View {
                 }
             }
 
-            WorkbenchCard(title: "Sort Tag Generator") {
+            WorkbenchCard(title: String(localized: "Sort Tag Generator")) {
                 HStack(spacing: 12) {
                     Toggle("Invert person names (e.g. \"Bach, Johann Sebastian\")", isOn: $invertPersonNames)
                         .toggleStyle(.checkbox)
@@ -1432,7 +1434,7 @@ public struct TagWorkbenchView: View {
 
     private var filenameAndMoveTab: some View {
         VStack(alignment: .leading, spacing: 12) {
-            WorkbenchCard(title: "Tag from Filename") {
+            WorkbenchCard(title: String(localized: "Tag from Filename")) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
                         Text("Pattern:")
@@ -1480,7 +1482,7 @@ public struct TagWorkbenchView: View {
                 }
             }
 
-            WorkbenchCard(title: "Rule-Based Folder Organization") {
+            WorkbenchCard(title: String(localized: "Rule-Based Folder Organization")) {
                 let effectiveRootPath = organizeRootPath.isEmpty
                     ? (appState.sources.first?.rootPath ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Music").path)
                     : organizeRootPath
@@ -1504,13 +1506,13 @@ public struct TagWorkbenchView: View {
                             organizeRootPath = effectiveRootPath
                         }
                         if !plan.isEmpty {
-                            appState.showToast("Organization Rule Applied", detail: "\(plan.count) \(plan.count == 1 ? "track" : "tracks") planned")
+                            appState.showToast(String(localized: "Organization Rule Applied"), detail: String(localized: "\(countText(plan.count, "track")) planned"))
                         }
                     }
                 )
             }
 
-            WorkbenchCard(title: "Rename & Move Files by Pattern") {
+            WorkbenchCard(title: String(localized: "Rename & Move Files by Pattern")) {
                 VStack(alignment: .leading, spacing: 8) {
                     Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
                         GridRow {
@@ -1524,7 +1526,7 @@ public struct TagWorkbenchView: View {
                                     .font(.system(.caption, design: .monospaced))
                                 Button("Choose…") {
                                     let initial = organizeRootPath.isEmpty ? nil : URL(fileURLWithPath: organizeRootPath)
-                                    if let url = NativeFilePanels.chooseDirectory(title: "Choose Destination Root Folder", initialURL: initial) {
+                                    if let url = NativeFilePanels.chooseDirectory(title: String(localized: "Choose Destination Root Folder"), initialURL: initial) {
                                         organizeRootPath = url.path
                                     }
                                 }
@@ -1585,7 +1587,7 @@ public struct TagWorkbenchView: View {
                         Divider()
 
                         HStack {
-                            Text("\(movingCount) \(movingCount == 1 ? "move" : "moves") · \(organizePlan.count - movingCount) unchanged")
+                            Text("\(countText(movingCount, "move")) · \(organizePlan.count - movingCount) unchanged")
                                 .font(.caption.monospacedDigit())
                                 .foregroundStyle(palette.secondaryInk)
                             Spacer()
@@ -1660,7 +1662,7 @@ public struct TagWorkbenchView: View {
             pendingUpdatedTracks = res.updatedTracks
             activePreview = res.preview
         } catch {
-            errorMessage = UserFacingErrorFormatter.format(error, fallback: "Could not parse tags from filenames.")
+            errorMessage = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not parse tags from filenames."))
         }
     }
 
@@ -1677,8 +1679,8 @@ public struct TagWorkbenchView: View {
 
     private func executeOrganizePlan() async {
         guard appState.preferences.tagWritePolicy != .neverModifyFiles else {
-            errorMessage = "Library Only mode is on. Turn on Safe Tag Writing in Settings ▸ General."
-            appState.showToast("Library Only Mode", detail: "Turn on Safe Tag Writing in Settings ▸ General.", isError: true)
+            errorMessage = String(localized: "Library Only mode is on. Turn on Safe Tag Writing in Settings ▸ General.")
+            appState.showToast(String(localized: "Library Only Mode"), detail: String(localized: "Turn on Safe Tag Writing in Settings ▸ General."), isError: true)
             return
         }
         let moves = organizePlan.filter(\.willChange).map(\.moveRecord)
@@ -1693,23 +1695,23 @@ public struct TagWorkbenchView: View {
                 removeEmptySourceDirs: organizeRemoveEmptyDirs
             )
             organizePlan = []
-            appState.showToast("Files Organized", detail: "Moved \(movedCount) \(movedCount == 1 ? "file" : "files")")
+            appState.showToast(String(localized: "Files Organized"), detail: String(localized: "Moved \(countText(movedCount, "file"))"))
         } catch {
-            let formatted = UserFacingErrorFormatter.format(error, fallback: "Could not move files.")
-            errorMessage = "File move rolled back: \(formatted)"
-            appState.showToast("Organize Failed", detail: formatted, isError: true)
+            let formatted = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not move files."))
+            errorMessage = String(localized: "File move rolled back: \(formatted)")
+            appState.showToast(String(localized: "Organize Failed"), detail: formatted, isError: true)
         }
     }
 
     // MARK: - Tab 7: Loudness & DR (ReplayGain 2.0 + TT DR14)
 
     private var replayGainTab: some View {
-        WorkbenchCard(title: "Loudness & Dynamic Range Scanner (-18 LUFS / TT DR14)") {
+        WorkbenchCard(title: String(localized: "Loudness & Dynamic Range Scanner (-18 LUFS / TT DR14)")) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 10) {
                     Picker("Scan Mode", selection: $rgScanMode) {
                         ForEach(ReplayGainScanMode.allCases) { mode in
-                            Text(mode.rawValue).tag(mode)
+                            Text(LocalizedStringKey(mode.rawValue)).tag(mode)
                         }
                     }
                     .pickerStyle(.segmented)
@@ -1741,7 +1743,7 @@ public struct TagWorkbenchView: View {
 
                 if isScanningRG {
                     WorkbenchBatchProgressBar(
-                        title: rgStatusText.isEmpty ? "Scanning loudness…" : rgStatusText,
+                        title: rgStatusText.isEmpty ? String(localized: "Scanning loudness…") : rgStatusText,
                         completed: rgCompletedCount,
                         total: rgTotalCount,
                         fraction: rgProgress,
@@ -1754,7 +1756,7 @@ public struct TagWorkbenchView: View {
 
                 if isApplyingPermanentGain {
                     WorkbenchBatchProgressBar(
-                        title: permanentGainStatusText.isEmpty ? "Applying permanent gain…" : permanentGainStatusText,
+                        title: permanentGainStatusText.isEmpty ? String(localized: "Applying permanent gain…") : permanentGainStatusText,
                         completed: permanentGainCompleted,
                         total: permanentGainTotal,
                         onCancel: {
@@ -1797,7 +1799,7 @@ public struct TagWorkbenchView: View {
                                                 .foregroundStyle(palette.ink)
                                                 .lineLimit(1)
                                                 .frame(minWidth: 150, maxWidth: .infinity, alignment: .leading)
-                                            Text(row.album.isEmpty ? "None" : row.album)
+                                            Text(row.album.isEmpty ? String(localized: "None") : row.album)
                                                 .foregroundStyle(palette.secondaryInk)
                                                 .lineLimit(1)
                                                 .frame(width: 112, alignment: .leading)
@@ -1933,7 +1935,7 @@ public struct TagWorkbenchView: View {
         case .track:
             for (idx, track) in online.enumerated() {
                 if Task.isCancelled { break }
-                rgStatusText = "Scanning \(track.displayTitle)…"
+                rgStatusText = String(localized: "Scanning \(track.displayTitle)…")
                 rgCompletedCount = idx
                 rgProgress = Double(idx) / Double(max(1, online.count))
                 let url = URL(fileURLWithPath: track.filePath)
@@ -1960,7 +1962,7 @@ public struct TagWorkbenchView: View {
                     byID[track.id] = row
                 } catch {
                     if Task.isCancelled { break }
-                    errorMessage = "Could not scan \(track.displayTitle): \(UserFacingErrorFormatter.format(error, fallback: "Loudness analysis failed."))"
+                    errorMessage = String(localized: "Could not scan \(track.displayTitle): \(UserFacingErrorFormatter.format(error, fallback: "Loudness analysis failed."))")
                 }
                 rgCompletedCount = idx + 1
                 rgProgress = Double(idx + 1) / Double(max(1, online.count))
@@ -1980,7 +1982,7 @@ public struct TagWorkbenchView: View {
                 var scanned: [(track: Track, dr: DynamicRangeResult, trackGainDb: Double, trackPeak: Double)] = []
                 for track in albumTracks {
                     if Task.isCancelled { break }
-                    rgStatusText = "Scanning \"\(albumName)\" · \(track.displayTitle)…"
+                    rgStatusText = String(localized: "Scanning \"\(albumName)\" · \(track.displayTitle)…")
                     let url = URL(fileURLWithPath: track.filePath)
                     do {
                         let dr = try await DynamicRangeScanner.scanTrack(at: url)
@@ -1991,7 +1993,7 @@ public struct TagWorkbenchView: View {
                         scanned.append((track, dr, trackGainDb, trackPeak))
                     } catch {
                         if Task.isCancelled { break }
-                        errorMessage = "Could not scan \(track.displayTitle): \(UserFacingErrorFormatter.format(error, fallback: "Loudness analysis failed."))"
+                        errorMessage = String(localized: "Could not scan \(track.displayTitle): \(UserFacingErrorFormatter.format(error, fallback: "Loudness analysis failed."))")
                     }
                     doneTracks += 1
                     rgCompletedCount = doneTracks
@@ -2035,7 +2037,7 @@ public struct TagWorkbenchView: View {
         rgRows = rows
         rgScannedByTrackID = byID
         if Task.isCancelled {
-            appState.showToast("Loudness Scan Cancelled", detail: "\(rows.count) \(rows.count == 1 ? "track" : "tracks") scanned before stopping.")
+            appState.showToast(String(localized: "Loudness Scan Cancelled"), detail: String(localized: "\(countText(rows.count, "track")) scanned before stopping."))
         } else {
             rgProgress = 1.0
         }
@@ -2063,7 +2065,7 @@ public struct TagWorkbenchView: View {
 
         _ = await appState.requestTagEditCommit(
             updatedTracks: updated,
-            operationName: "Write ReplayGain & DR Tags (\(updated.count))"
+            operationName: String(localized: "Write ReplayGain & DR Tags (\(updated.count))")
         )
     }
 
@@ -2085,8 +2087,8 @@ public struct TagWorkbenchView: View {
         return
         #else
         guard appState.preferences.tagWritePolicy != .neverModifyFiles else {
-            errorMessage = "Library Only mode is on. Turn on Safe Tag Writing in Settings ▸ General."
-            appState.showToast("Library Only Mode", detail: "Turn on Safe Tag Writing in Settings ▸ General.", isError: true)
+            errorMessage = String(localized: "Library Only mode is on. Turn on Safe Tag Writing in Settings ▸ General.")
+            appState.showToast(String(localized: "Library Only Mode"), detail: String(localized: "Turn on Safe Tag Writing in Settings ▸ General."), isError: true)
             return
         }
         guard !rgRows.isEmpty else { return }
@@ -2103,7 +2105,7 @@ public struct TagWorkbenchView: View {
 
         // H6: Track the complete permanent-gain write operation and bind DB commits strictly to the originating library!
         guard appState.beginWriteOperation() else {
-            errorMessage = "Cannot rewrite audio gain while switching libraries."
+            errorMessage = String(localized: "Cannot rewrite audio gain while switching libraries.")
             return
         }
         defer { appState.endWriteOperation() }
@@ -2116,14 +2118,14 @@ public struct TagWorkbenchView: View {
         )
         permanentGainTotal = targets.count
         if targets.isEmpty {
-            errorMessage = "Permanent Gain changes whole files, so it cannot be used on tracks of a CUE album."
+            errorMessage = String(localized: "Permanent Gain changes whole files, so it cannot be used on tracks of a CUE album.")
         }
 
         for (idx, target) in targets.enumerated() {
             if Task.isCancelled || appState.activeLibraryGeneration != startLibraryGen { break }
             let track = target
             guard let row = scannedRows[track.id] else { continue }
-            permanentGainStatusText = "Adjusting \(track.displayTitle)…"
+            permanentGainStatusText = String(localized: "Adjusting \(track.displayTitle)…")
             let url = URL(fileURLWithPath: track.filePath)
             let gain = (rgScanMode == .album && rgUseAlbumGainForPermanent)
                 ? (row.albumGainDb ?? row.trackGainDb)
@@ -2152,7 +2154,7 @@ public struct TagWorkbenchView: View {
                 }
                 succeeded += 1
             } catch {
-                errorMessage = "Permanent gain failed on \(track.displayTitle): \(UserFacingErrorFormatter.format(error, fallback: "Could not rewrite audio gain."))"
+                errorMessage = String(localized: "Permanent gain failed on \(track.displayTitle): \(UserFacingErrorFormatter.format(error, fallback: "Could not rewrite audio gain."))")
             }
             permanentGainCompleted = idx + 1
         }
@@ -2163,12 +2165,12 @@ public struct TagWorkbenchView: View {
         if succeeded > 0 {
             await appState.reloadTracksFromDatabase()
             if Task.isCancelled {
-                appState.showToast("Permanent Gain Cancelled", detail: "Adjusted \(succeeded) \(succeeded == 1 ? "file" : "files") before stopping.")
+                appState.showToast(String(localized: "Permanent Gain Cancelled"), detail: String(localized: "Adjusted \(countText(succeeded, "file")) before stopping."))
             } else {
-                appState.showToast("Permanent Gain Applied", detail: "Adjusted \(succeeded) \(succeeded == 1 ? "file" : "files")")
+                appState.showToast(String(localized: "Permanent Gain Applied"), detail: String(localized: "Adjusted \(countText(succeeded, "file"))"))
             }
         } else if Task.isCancelled {
-            appState.showToast("Permanent Gain Cancelled", detail: "No files were modified.")
+            appState.showToast(String(localized: "Permanent Gain Cancelled"), detail: String(localized: "No files were modified."))
         }
         #endif
     }
@@ -2176,7 +2178,7 @@ public struct TagWorkbenchView: View {
     // MARK: - Tab 8: Snapshots & Undo
 
     private var snapshotsTab: some View {
-        WorkbenchCard(title: "Snapshots & Transactions (\(appState.tagTransactions.count))") {
+        WorkbenchCard(title: String(localized: "Snapshots & Transactions (\(appState.tagTransactions.count))")) {
             if appState.tagTransactions.isEmpty {
                 Text("No snapshots recorded yet.")
                     .font(.caption)
@@ -2227,7 +2229,7 @@ public struct TagWorkbenchView: View {
                                 .foregroundStyle(.tertiary)
                         }
                     }
-                    Text("\(WorkbenchFormatters.shortDateTime(tx.createdAt)) · \(tx.snapshots.count) \(tx.snapshots.count == 1 ? "snapshot" : "snapshots")\(tx.fileMoves.isEmpty ? "" : " · \(tx.fileMoves.count) \(tx.fileMoves.count == 1 ? "move" : "moves")")")
+                    Text("\(WorkbenchFormatters.shortDateTime(tx.createdAt)) · \(countText(tx.snapshots.count, "snapshot"))\(tx.fileMoves.isEmpty ? "" : " · \(countText(tx.fileMoves.count, "move"))")")
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }

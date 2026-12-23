@@ -10,14 +10,36 @@ xcrun simctl boot "$id" 2>/dev/null; xcrun simctl bootstatus "$id" -b > /dev/nul
 xcrun simctl install "$id" "$app"
 xcrun simctl spawn "$id" log stream --level error --predicate 'process == "SonoKeep"' > "$out/app-errors.log" 2>&1 &
 logger=$!
+# The steps run inside the simulator. They ask this loop for things only the Mac can do.
+# It also notes how busy the app is every two seconds.
+app_pid() { pgrep -f "/$id/.*/SonoKeep.app/SonoKeep" | head -1; }
+rm -f "$out/ask"
+(
+  turn=0
+  while true; do
+    if [ -f "$out/ask" ]; then
+      read -r verb rest < "$out/ask"
+      case $verb in
+        look) xcrun simctl ui "$id" appearance "$rest" ;;
+        sample) sample "$(app_pid)" 3 -mayDie -file "$out/sample $rest.txt" > /dev/null 2>&1 ;;
+      esac
+      rm -f "$out/ask"
+    fi
+    turn=$((turn + 1))
+    [ $((turn % 4)) -eq 0 ] && ps -o pcpu=,rss=,time= -p "$(app_pid)" 2>/dev/null \
+      | awk -v t="$(date +%T)" '{ printf "%s %5.1f %% %6.0f MB  %s\n", t, $1, $2 / 1024, $3 }' >> "$out/busy.txt"
+    sleep 0.5
+  done
+) &
+helper=$!
 (cd "$here" && xcodegen generate --quiet)
 export TEST_RUNNER_WALK_STEPS=$steps TEST_RUNNER_WALK_OUT=$out TEST_RUNNER_WALK_MUSIC=$music
 xcodebuild -project "$here/SonoKeepWalk.xcodeproj" -scheme Walk -destination "platform=iOS Simulator,id=$id" \
   -derivedDataPath "${RUNNER_TEMP:-/tmp}/walk-build" test > "$out/xcodebuild.log" 2>&1
 status=$?
-kill $logger 2>/dev/null
+kill $logger $helper 2>/dev/null
 find ~/Library/Logs/DiagnosticReports -name 'SonoKeep*' -newer "$app/Info.plist" -exec cp {} "$out/" \; 2>/dev/null
-grep -E "^\[WALK\] (FAIL|CRASH|     )" "$out/xcodebuild.log" || true
-grep -c "^\[WALK\] ok" "$out/xcodebuild.log" | sed 's/$/ steps fine/'
+grep -E "^\[WALK\] ([0-9:]+ FAIL|CRASH|     )" "$out/xcodebuild.log" || true
+grep -cE "^\[WALK\] [0-9:]+ ok" "$out/xcodebuild.log" | sed 's/$/ steps fine/'
 [ $status -ne 0 ] && ! grep -q "^\[WALK\]" "$out/xcodebuild.log" && tail -30 "$out/xcodebuild.log"
 exit $status

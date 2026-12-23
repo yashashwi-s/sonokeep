@@ -187,8 +187,8 @@ public struct MobileABXView: View {
                     .font(.system(.title2, design: .serif, weight: .semibold))
                 Spacer(minLength: 4)
                 MobileInfoPopoverButton(
-                    title: "Double-Blind ABX",
-                    message: "Audition A, B, hidden X, and complementary Y with isolated private playback. Output sample rate and telemetry stay locked, and trial identities remain strictly sealed until the session finishes.",
+                    title: String(localized: "Double-Blind ABX"),
+                    message: String(localized: "Audition A, B, hidden X, and complementary Y with isolated private playback. Output sample rate and telemetry stay locked, and trial identities remain strictly sealed until the session finishes."),
                     tint: palette.secondaryInk.color
                 )
             }
@@ -199,7 +199,7 @@ public struct MobileABXView: View {
             }
 
             if containsDSDTrack {
-                warningCallout("DSD tracks are decoded cleanly to high-resolution PCM on iPhone and iPad for loudness-matched blind audition.")
+                warningCallout(String(localized: "DSD tracks are decoded cleanly to high-resolution PCM on iPhone and iPad for loudness-matched blind audition."))
             }
 
             if let warning = currentConfig?.missingLoudnessMatchWarning {
@@ -225,14 +225,14 @@ public struct MobileABXView: View {
                     .frame(minHeight: 44)
 
                 if let override = loudnessMatchOverrideDb {
-                    Text(String(format: "Using measured master fingerprint trim for B: %+.2f dB", override))
+                    Text(String(localized: "Using measured master fingerprint trim for B: \(String(format: "%+.2f", override)) dB"))
                         .font(.system(.caption, design: .monospaced))
                         .monospacedDigit()
                         .foregroundStyle(palette.celadonHigh.color)
                 }
 
                 if abs(alignmentOffsetSeconds) > 1e-4 || abs(alignmentDriftPPM) > 1e-2 {
-                    Text(String(format: "Time alignment active: offset %+.3f s · drift %+.0f ppm", alignmentOffsetSeconds, alignmentDriftPPM))
+                    Text(String(localized: "Time alignment active: offset \(String(format: "%+.3f", alignmentOffsetSeconds)) s · drift \(String(format: "%+.0f", alignmentDriftPPM)) ppm"))
                         .font(.system(.caption, design: .monospaced))
                         .monospacedDigit()
                         .foregroundStyle(palette.secondaryInk.color)
@@ -298,7 +298,7 @@ public struct MobileABXView: View {
                     .background(slot == .a ? palette.primaryInk.color : palette.oxblood.color, in: RoundedRectangle(cornerRadius: 4))
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(track?.displayTitle ?? "Choose Song \(slot.rawValue)")
+                    Text(track?.displayTitle ?? String(localized: "Choose Song \(slot.rawValue)"))
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
                     if let track {
@@ -331,8 +331,8 @@ public struct MobileABXView: View {
                     .tracking(0.8)
                 Spacer()
                 Text(engine.config?.loudnessMatchEnabled == true
-                     ? String(format: "B trim %+.2f dB", engine.loudnessMatchGainDbForB)
-                     : "Loudness match OFF")
+                     ? String(localized: "B trim \(String(format: "%+.2f", engine.loudnessMatchGainDbForB)) dB")
+                     : String(localized: "Loudness match OFF"))
                     .font(.system(.caption2, design: .monospaced))
                     .monospacedDigit()
                     .foregroundStyle(palette.secondaryInk.color)
@@ -462,7 +462,7 @@ public struct MobileABXView: View {
                         .font(.system(.title2, design: .serif, weight: .semibold))
                         .monospacedDigit()
 
-                    Text(String(format: "One-tailed binomial p = %.4f", stats.pValue))
+                    Text(String(localized: "One-tailed binomial p = \(String(format: "%.4f", stats.pValue))"))
                         .font(.system(.subheadline, design: .monospaced, weight: .semibold))
                         .monospacedDigit()
                         .foregroundStyle(stats.pValue < 0.05 ? palette.celadonHigh.color : palette.secondaryInk.color)
@@ -476,8 +476,8 @@ public struct MobileABXView: View {
             }
 
             if let report = verificationReport {
-                ShareLink(item: report, subject: Text("SonoKeep ABX Verification Report")) {
-                    Label("Share Verification Report (SHA-256)", systemImage: "square.and.arrow.up")
+                ShareLink(item: report, subject: Text("SonoKeep Listening Test Report")) {
+                    Label("Share Report", systemImage: "square.and.arrow.up")
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity, minHeight: 48)
                         .overlay(RoundedRectangle(cornerRadius: 6).stroke(palette.primaryInk.color, lineWidth: hairline))
@@ -486,7 +486,7 @@ public struct MobileABXView: View {
             } else if isGeneratingReport {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("Computing SHA-256 verification report…")
+                    Text("Preparing report…")
                         .font(.caption)
                         .foregroundStyle(palette.secondaryInk.color)
                 }
@@ -554,10 +554,10 @@ public struct MobileABXView: View {
 
     private func slotCaption(_ slot: ABXAuditionSlot) -> String {
         switch slot {
-        case .a: return "Reference A"
-        case .b: return "Reference B"
-        case .x: return "Hidden Sample"
-        case .y: return "Opposite of X"
+        case .a: return String(localized: "Reference A")
+        case .b: return String(localized: "Reference B")
+        case .x: return String(localized: "Hidden Sample")
+        case .y: return String(localized: "Opposite of X")
         }
     }
 
@@ -585,7 +585,7 @@ public struct MobileABXView: View {
         guard let playback,
               let config = engine.config,
               let targetTrack = engine.trackForAuditionSlot(slot) else {
-            errorMessage = "Audio playback engine is unavailable."
+            errorMessage = String(localized: "Audio playback engine is unavailable.")
             return
         }
 
@@ -641,7 +641,7 @@ public struct MobileABXView: View {
                 if audioEngine.status != .playing {
                     self.isAuditioning = false
                     self.activeSlot = nil
-                    self.errorMessage = "Audio playback could not start."
+                    self.errorMessage = String(localized: "Audio playback could not start.")
                 }
             } catch {
                 guard !Task.isCancelled, self.auditionGeneration == gen else { return }
@@ -713,7 +713,7 @@ private struct ABXTrackPickerSheet: View {
                             .font(.body)
                         Text("\(track.artistDisplay) · \(track.album)")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.secondary)
                     }
                     .frame(minHeight: 44, alignment: .leading)
                 }

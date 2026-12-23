@@ -57,7 +57,7 @@ public final class MacOpenSubsonicServer: @unchecked Sendable {
         stop()
         guard !username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !password.isEmpty else {
-            throw OpenSubsonicError.serverError(code: 40, message: "Username and password are required to start OpenSubsonic server.")
+            throw OpenSubsonicError.serverError(code: 40, message: String(localized: "Username and password are required to start OpenSubsonic server."))
         }
 
         let params = NWParameters.tcp

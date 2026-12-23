@@ -99,8 +99,8 @@ struct MobileMasteringEQDeck: View {
                 Toggle("Phase ±180°", isOn: $phase)
                     .font(.subheadline.weight(.medium))
                 MobileInfoPopoverButton(
-                    title: "Mastering EQ Gestures",
-                    message: "Double-tap to add a filter or zero its gain. Drag a node to tune frequency and gain, pinch to adjust Q, or press and hold for filter type options."
+                    title: String(localized: "Mastering EQ Gestures"),
+                    message: String(localized: "Double-tap to add a filter or zero its gain. Drag a node to tune frequency and gain, pinch to adjust Q, or press and hold for filter type options.")
                 )
             }
             .frame(minHeight: 44)
@@ -112,7 +112,7 @@ struct MobileMasteringEQDeck: View {
                     MobileTelemetryDisplay(controller: controller) { frame in
                         spectrum(frame)
                             .onChange(of: frame.unavailableReason, initial: true) { _, reason in
-                                unavailable = frame.isAvailable ? nil : (reason ?? "Spectrum unavailable")
+                                unavailable = frame.isAvailable ? nil : NSLocalizedString(reason ?? "Spectrum unavailable", comment: "")
                             }
                             .onDisappear { unavailable = nil }
                     }
@@ -195,7 +195,7 @@ struct MobileMasteringEQDeck: View {
                     Label("Headphone correction", systemImage: "line.diagonal")
                 }
                 if spectrumUnavailable {
-                    Text(unavailable ?? "Output spectrum unavailable")
+                    Text(unavailable ?? String(localized: "Output spectrum unavailable"))
                     Text("Editing EQ curve without live spectrum")
                 } else if active {
                     Text(controller.isPlaying ? "Output spectrum · Mono sum" : "Output spectrum · Paused")
@@ -414,14 +414,14 @@ private struct DeckPlot: View {
 extension EQFilterType {
     var mobileFilterName: String {
         switch self {
-        case .peaking: "Peaking"
-        case .lowShelf: "Low Shelf"
-        case .highShelf: "High Shelf"
-        case .lowPass: "Low Pass"
-        case .highPass: "High Pass"
-        case .notch: "Notch"
-        case .bandPass: "Band Pass"
-        case .allPass: "All Pass"
+        case .peaking: String(localized: "Peaking")
+        case .lowShelf: String(localized: "Low Shelf")
+        case .highShelf: String(localized: "High Shelf")
+        case .lowPass: String(localized: "Low Pass")
+        case .highPass: String(localized: "High Pass")
+        case .notch: String(localized: "Notch")
+        case .bandPass: String(localized: "Band Pass")
+        case .allPass: String(localized: "All Pass")
         }
     }
 }
@@ -630,10 +630,10 @@ private struct DeckInput: UIViewRepresentable {
                         self?.update(id) { $0.filterType = type }
                     }
                 }
-                actions.append(UIAction(title: band.isEnabled ? "Disable" : "Enable") { [weak self] _ in
+                actions.append(UIAction(title: band.isEnabled ? String(localized: "Disable") : String(localized: "Enable")) { [weak self] _ in
                     self?.update(id) { $0.isEnabled.toggle() }
                 })
-                actions.append(UIAction(title: "Delete", attributes: .destructive) { [weak self] _ in
+                actions.append(UIAction(title: String(localized: "Delete"), attributes: .destructive) { [weak self] _ in
                     guard let self else { return }
                     self.input.replace(self.input.bands.filter { $0.id != id })
                 })

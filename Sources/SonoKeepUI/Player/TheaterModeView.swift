@@ -206,9 +206,9 @@ struct TheaterModeView: View {
                 }.frame(maxWidth: .infinity)
                 VStack(alignment: .leading, spacing: 10) {
                     Text("File").font(.headline)
-                    Text(state.signalPath.sourceSummary.isEmpty ? track.map { PlayerIcons.compactFormatSummary(for: $0) } ?? "No file" : state.signalPath.sourceSummary)
+                    Text(state.signalPath.sourceSummary.isEmpty ? track.map { PlayerIcons.compactFormatSummary(for: $0) } ?? String(localized: "No file") : state.signalPath.sourceSummary)
                     Text("Output").font(.headline)
-                    Text(state.activeOutputDevice?.name ?? "System Output")
+                    Text(state.activeOutputDevice?.name ?? String(localized: "System Output"))
                     if !state.signalPath.outputSummary.isEmpty { Text(state.signalPath.outputSummary) }
                     Divider()
                     SignalPathPopoverView(embedded: true)
@@ -292,7 +292,7 @@ struct TheaterModeView: View {
         let titleTracking: CGFloat = p.resolved?.typography == .editorialSerif ? 0 : -0.35
 
         let metadataColumn = VStack(alignment: .leading, spacing: 8) {
-            Text(track?.displayTitle ?? "Not Playing")
+            Text(track?.displayTitle ?? String(localized: "Not Playing"))
                 .font(titleFont)
                 .tracking(titleTracking)
                 .foregroundStyle(p.ink)
@@ -366,7 +366,7 @@ struct TheaterModeView: View {
             .onHover { sleeveHovered = $0 }
 
             VStack(spacing: 4) {
-                Text(track?.displayTitle ?? "Not Playing")
+                Text(track?.displayTitle ?? String(localized: "Not Playing"))
                     .font(p.resolved?.typography == .editorialSerif
                           ? .system(size: 24, weight: .semibold, design: .serif)
                           : .system(size: 24, weight: .semibold))
@@ -400,7 +400,7 @@ struct TheaterModeView: View {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .center, spacing: 16) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(track?.displayTitle ?? "Not Playing")
+                            Text(track?.displayTitle ?? String(localized: "Not Playing"))
                                 .font(.system(size: 22, weight: .semibold))
                                 .foregroundStyle(p.ink)
                                 .lineLimit(1)
@@ -421,7 +421,7 @@ struct TheaterModeView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(track?.displayTitle ?? "Not Playing")
+                        Text(track?.displayTitle ?? String(localized: "Not Playing"))
                             .font(.system(size: 20, weight: .semibold))
                             .foregroundStyle(p.ink)
                             .lineLimit(1)
@@ -478,7 +478,7 @@ struct TheaterModeView: View {
     private var albumReadout: some View {
         let template = state.studioWorkspace.transportMetadata
         let metadata = track.map { template.resolve(for: $0, virtualTags: state.virtualTags) }
-        let title = template.preset == .custom && template.line1Tokens.isEmpty ? "" : metadata?.line1 ?? "Not Playing"
+        let title = template.preset == .custom && template.line1Tokens.isEmpty ? "" : metadata?.line1 ?? String(localized: "Not Playing")
         let byline = metadata?.line2 ?? "SonoKeep"
         return VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
@@ -504,7 +504,7 @@ struct TheaterModeView: View {
     private var signalPathLine: some View {
         let detail = resolvedAudioSpecLine
         let warning = (state.signalPath.isResampling || state.signalPath.badge == .resampled) ? "Resampled · " : ""
-        let summary = warning + (detail.isEmpty ? "Signal Path" : detail)
+        let summary = warning + (detail.isEmpty ? String(localized: "Signal Path") : detail)
         return Button { showSignalPath.toggle() } label: {
             Text(summary)
                 .font(p.technicalFont(size: textSize.bodyFontSize))
@@ -529,7 +529,7 @@ struct TheaterModeView: View {
 
     private func credits(alignment: HorizontalAlignment) -> some View {
         VStack(alignment: alignment, spacing: 4) {
-            Text(track?.displayTitle ?? "Not Playing").font(.system(size: 28, weight: .bold))
+            Text(track?.displayTitle ?? String(localized: "Not Playing")).font(.system(size: 28, weight: .bold))
             Text(track?.artistDisplay ?? "SonoKeep").font(.title3.weight(.medium)).foregroundStyle(p.playerAccent)
             if let album = track?.album { Text(album).font(.body).foregroundStyle(p.secondaryInk) }
         }.lineLimit(1)
@@ -622,7 +622,7 @@ private struct TheaterAlbumSessionPillView: View {
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        let remText = progress.albumSessionSideRemainingSeconds.map { " · \(HeardInFullIndexEntry.formatDuration($0)) left" } ?? ""
+        let remText = progress.albumSessionSideRemainingSeconds.map { String(localized: " · \(HeardInFullIndexEntry.formatDuration($0)) left") } ?? ""
         HStack(spacing: 6) {
             Text(sideLabel + remText)
                 .font(.system(size: 11, weight: .medium, design: .monospaced))
@@ -701,7 +701,7 @@ struct StudioUpNext: View {
             Text("Up Next").font(.headline)
             if start == state.queueTrackIDs.count { Text("Queue is empty").foregroundStyle(.secondary) }
             ForEach(start..<state.queueTrackIDs.count, id: \.self) { index in
-                Button(state.queuedTrack(for: state.queueTrackIDs[index])?.displayTitle ?? "Track \(index + 1)") {
+                Button(state.queuedTrack(for: state.queueTrackIDs[index])?.displayTitle ?? String(localized: "Track \(index + 1)")) {
                     Task { await state.jumpToQueueIndex(index) }
                 }.buttonStyle(.plain).lineLimit(1)
             }

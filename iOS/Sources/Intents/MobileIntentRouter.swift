@@ -252,7 +252,7 @@ public final class MobileIntentRouter: ObservableObject {
     public func play(tracks: [Track], startingAt index: Int = 0, sourceLabel: String? = nil) async -> Bool {
         let playable = tracks.filter { !$0.isOffline }
         guard !playable.isEmpty else {
-            lastCommandError = "No local songs available to play."
+            lastCommandError = String(localized: "No local songs available to play.")
             return false
         }
 
@@ -321,12 +321,12 @@ public final class MobileIntentRouter: ObservableObject {
         do {
             let db = try resolveDatabase()
             guard let track = try await db.fetchTrack(id: id) else {
-                lastCommandError = "Song not found in library."
+                lastCommandError = String(localized: "Song not found in library.")
                 return false
             }
             return await play(tracks: [track], startingAt: 0)
         } catch {
-            lastCommandError = UserFacingErrorFormatter.format(error, fallback: "Could not play this song.")
+            lastCommandError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not play this song."))
             return false
         }
     }
@@ -336,7 +336,7 @@ public final class MobileIntentRouter: ObservableObject {
         do {
             let tracks = try await resolveAlbumTracks(albumKey: albumKey)
             guard !tracks.isEmpty else {
-                lastCommandError = "Album not found in library."
+                lastCommandError = String(localized: "Album not found in library.")
                 return false
             }
             if playbackController != nil {
@@ -346,7 +346,7 @@ public final class MobileIntentRouter: ObservableObject {
             postPlaybackCommandNotification(action: "playAlbum", extra: ["albumKey": albumKey])
             return true
         } catch {
-            lastCommandError = UserFacingErrorFormatter.format(error, fallback: "Could not play this album.")
+            lastCommandError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not play this album."))
             return false
         }
     }
@@ -356,7 +356,7 @@ public final class MobileIntentRouter: ObservableObject {
         do {
             let tracks = try await resolvePlaylistTracks(id: id, isSmart: isSmart)
             guard !tracks.isEmpty else {
-                lastCommandError = "Playlist has no playable songs."
+                lastCommandError = String(localized: "Playlist has no playable songs.")
                 return false
             }
             if playbackController != nil {
@@ -369,7 +369,7 @@ public final class MobileIntentRouter: ObservableObject {
             )
             return true
         } catch {
-            lastCommandError = UserFacingErrorFormatter.format(error, fallback: "Could not play this playlist.")
+            lastCommandError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not play this playlist."))
             return false
         }
     }
@@ -379,7 +379,7 @@ public final class MobileIntentRouter: ObservableObject {
         do {
             let tracks = try await resolveArtistTracks(artistName: name)
             guard !tracks.isEmpty else {
-                lastCommandError = "No songs found for \(name)."
+                lastCommandError = String(localized: "No songs found for \(name).")
                 return false
             }
             if playbackController != nil {
@@ -389,7 +389,7 @@ public final class MobileIntentRouter: ObservableObject {
             postPlaybackCommandNotification(action: "playArtist", extra: ["artistName": name])
             return true
         } catch {
-            lastCommandError = UserFacingErrorFormatter.format(error, fallback: "Could not play songs by \(name).")
+            lastCommandError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not play songs by \(name)."))
             return false
         }
     }
@@ -403,7 +403,7 @@ public final class MobileIntentRouter: ObservableObject {
             }
             await controller.switchToSavedQueue(id)
             guard controller.activeSavedQueueID == id else {
-                lastCommandError = concrete?.queueError ?? "Saved queue unavailable."
+                lastCommandError = concrete?.queueError ?? String(localized: "Saved queue unavailable.")
                 return false
             }
             lastCommandError = nil
@@ -414,14 +414,14 @@ public final class MobileIntentRouter: ObservableObject {
         do {
             let db = try resolveDatabase()
             guard try await db.fetchSavedQueue(id: id) != nil else {
-                lastCommandError = "Saved queue not found."
+                lastCommandError = String(localized: "Saved queue not found.")
                 return false
             }
             enqueueColdCommand(.switchSavedQueue(queueID: id))
             postPlaybackStateNotification(action: "switchSavedQueue", extra: ["queueID": id.uuidString])
             return true
         } catch {
-            lastCommandError = UserFacingErrorFormatter.format(error, fallback: "Could not open this saved queue.")
+            lastCommandError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not open this saved queue."))
             return false
         }
     }
@@ -513,7 +513,7 @@ public final class MobileIntentRouter: ObservableObject {
         if controller.savedQueues.isEmpty { await concrete?.refreshSavedQueues() }
         guard let id = targetSavedQueueID ?? controller.activeSavedQueueID
                 ?? controller.savedQueues.max(by: { $0.updatedAt < $1.updatedAt })?.id else {
-            lastCommandError = "No saved queues are available."
+            lastCommandError = String(localized: "No saved queues are available.")
             return false
         }
         if let concrete {
@@ -528,7 +528,7 @@ public final class MobileIntentRouter: ObservableObject {
             if controller.activeSavedQueueID == id, !controller.isPlaying { controller.togglePlayPause() }
         }
         guard controller.activeSavedQueueID == id else {
-            lastCommandError = "This saved queue no longer exists."
+            lastCommandError = String(localized: "This saved queue no longer exists.")
             queueResumeError = lastCommandError
             return false
         }
@@ -669,11 +669,11 @@ public final class MobileIntentRouter: ObservableObject {
         let elapsed = MobileLibraryFormatting.trackDuration(concrete.currentTime)
         let total = MobileLibraryFormatting.trackDuration(concrete.duration > 0 ? concrete.duration : track.effectiveDurationSeconds)
         if concrete.hideTrackTitleOnLockScreen {
-            let stateText = concrete.isPlaying ? "Private Listening" : "Paused"
-            return "SonoKeep · \(stateText) · \(elapsed) / \(total)"
+            let stateText = concrete.isPlaying ? String(localized: "Private Listening") : String(localized: "Paused")
+            return String(localized: "SonoKeep · \(stateText) · \(elapsed) / \(total)")
         }
         var parts: [String] = []
-        let artist = track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay
+        let artist = track.artistDisplay.isEmpty ? String(localized: "Unknown Artist") : track.artistDisplay
         parts.append("\(track.displayTitle) — \(artist)")
         if !track.album.isEmpty {
             parts.append(track.album)

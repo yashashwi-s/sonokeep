@@ -15,13 +15,13 @@ public enum MobileSongSortOption: String, CaseIterable, Identifiable, Sendable {
 
     public var title: String {
         switch self {
-        case .title: return "Title"
-        case .artist: return "Artist"
-        case .album: return "Album"
-        case .recentlyAdded: return "Recently Added"
-        case .mostPlayed: return "Most Played"
-        case .rating: return "Rating"
-        case .duration: return "Duration"
+        case .title: return String(localized: "Title")
+        case .artist: return String(localized: "Artist")
+        case .album: return String(localized: "Album")
+        case .recentlyAdded: return String(localized: "Recently Added")
+        case .mostPlayed: return String(localized: "Most Played")
+        case .rating: return String(localized: "Rating")
+        case .duration: return String(localized: "Duration")
         }
     }
 }
@@ -35,9 +35,9 @@ public enum MobileSongFilterOption: String, CaseIterable, Identifiable, Sendable
 
     public var title: String {
         switch self {
-        case .all: return "All Songs"
-        case .loved: return "Loved"
-        case .lossless: return "Lossless"
+        case .all: return String(localized: "All Songs")
+        case .loved: return String(localized: "Loved")
+        case .lossless: return String(localized: "Lossless")
         }
     }
 }
@@ -466,9 +466,9 @@ public struct SongsListView: View {
 
     private var navigationTitleText: String {
         if isSelecting {
-            return "\(selectedTrackIDs.count) Selected"
+            return String(localized: "\(selectedTrackIDs.count) Selected")
         }
-        return "Songs"
+        return String(localized: "Songs")
     }
 
     private nonisolated static func computeAlphabetAnchors(
@@ -677,8 +677,10 @@ public struct SongsListView: View {
                                         proxy.scrollTo(items[anchor.firstRowIndex].id, anchor: .top)
                                     }
                                 }
+                                .background(palette.surfaceBackground)
                             }
                         }
+                        .background(palette.canvasBackground.ignoresSafeArea())
                         .onChange(of: pendingScrollTrackID) { _, targetID in
                             guard let targetID else { return }
                             proxy.scrollTo(targetID, anchor: .top)
@@ -1074,6 +1076,7 @@ public struct SongsListView: View {
                                 proxy.scrollTo(items[anchor.firstRowIndex].id, anchor: .top)
                             }
                         }
+                        .background(palette.surfaceBackground)
                     }
                 }
                 .onChange(of: pendingScrollTrackID) { _, targetID in
@@ -1393,7 +1396,7 @@ public struct SongsListView: View {
             songActions(track: track, index: index, list: list)
         } label: {
             Image(systemName: "ellipsis")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.secondary)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -1526,7 +1529,7 @@ public struct SongsListView: View {
 
 private extension MobileSongSwipeAction {
     func label(loved: Bool) -> String {
-        self == .toggleLove ? (loved ? "Remove from Loved" : "Love Song") : title
+        self == .toggleLove ? (loved ? String(localized: "Remove from Loved") : String(localized: "Love Song")) : title
     }
 }
 

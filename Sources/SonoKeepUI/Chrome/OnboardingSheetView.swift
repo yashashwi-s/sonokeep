@@ -16,20 +16,20 @@ public enum OnboardingSetupChoice: String, CaseIterable, Identifiable, Sendable 
 
     public var title: String {
         switch self {
-        case .appleMusic: return "Apple Music"
-        case .anotherPlayer: return "Another player"
-        case .folder: return "A folder"
+        case .appleMusic: return String(localized: "Apple Music")
+        case .anotherPlayer: return String(localized: "Another player")
+        case .folder: return String(localized: "A folder")
         }
     }
 
     public var subtitle: String {
         switch self {
         case .appleMusic:
-            return "Import local songs, playlists, ratings, and play counts."
+            return String(localized: "Import local songs, playlists, ratings, and play counts.")
         case .anotherPlayer:
-            return "MusicBee, foobar2000, Swinsian 3, or Apple Music XML."
+            return String(localized: "MusicBee, foobar2000, Swinsian 3, or Apple Music XML.")
         case .folder:
-            return "Pick a folder on your Mac or external drive. Files are indexed in place."
+            return String(localized: "Pick a folder on your Mac or external drive. Files are indexed in place.")
         }
     }
 
@@ -43,9 +43,9 @@ public enum OnboardingSetupChoice: String, CaseIterable, Identifiable, Sendable 
 }
 
 public enum OnboardingSetupCopy {
-    public static let title = "Where's your music now?"
-    public static let appleMusicNotice = "Subscription downloads and copy-protected songs can't be played here."
-    public static let readOnlyFooterLine = "Your music files stay read-only unless you choose to write tags."
+    public static let title = String(localized: "Where's your music now?")
+    public static let appleMusicNotice = String(localized: "Subscription downloads and copy-protected songs can't be played here.")
+    public static let readOnlyFooterLine = String(localized: "Your music files stay read-only unless you choose to write tags.")
     public static let hasFileSafetyStep = false
     public static let stepCount = 1
 }
@@ -239,8 +239,8 @@ public struct OnboardingSheetView: View {
                     let needsAccess = preview.needsSandboxFolderAccess()
                     let count = preview.breakdown.playableLocalCount
                     let buttonTitle = needsAccess
-                        ? "Grant Folder Access & Import (\(count.formatted()))"
-                        : "Import \(count.formatted()) Local \(count == 1 ? "Song" : "Songs")"
+                        ? String(localized: "Grant Folder Access & Import (\(count.formatted()))")
+                        : String(localized: "Import \(countText(count, "Local Song"))")
 
                     Button(buttonTitle) {
                         Task { await commitAppleMusicImport(preview) }
@@ -385,7 +385,7 @@ public struct OnboardingSheetView: View {
                 }.value
                 pendingAppleMusicResult = result
             } catch {
-                appleMusicError = "Couldn't read Apple Music directly (\(error.localizedDescription)). You can import an exported Library.xml file instead."
+                appleMusicError = String(localized: "Couldn't read Apple Music directly (\(error.localizedDescription)). You can import an exported Library.xml file instead.")
             }
             isCheckingAppleMusic = false
         }
@@ -393,8 +393,8 @@ public struct OnboardingSheetView: View {
 
     private func pickAppleMusicXMLFallback() {
         let panel = NSOpenPanel()
-        panel.title = "Select Apple Music Library.xml"
-        panel.message = "In Apple Music, choose File ▸ Library ▸ Export Library… to save Library.xml."
+        panel.title = String(localized: "Select Apple Music Library.xml")
+        panel.message = String(localized: "In Apple Music, choose File ▸ Library ▸ Export Library… to save Library.xml.")
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
         panel.allowsMultipleSelection = false
@@ -429,9 +429,9 @@ public struct OnboardingSheetView: View {
         // on disk requires a user-selected folder grant via NSOpenPanel (supporting multi-drive libraries).
         if preview.needsSandboxFolderAccess() {
             let panel = NSOpenPanel()
-            panel.title = "Grant Music Folder Access"
-            panel.message = "Choose one or more music folders so SonoKeep can read and play your local audio files."
-            panel.prompt = "Grant Access"
+            panel.title = String(localized: "Grant Music Folder Access")
+            panel.message = String(localized: "Choose one or more music folders so SonoKeep can read and play your local audio files.")
+            panel.prompt = String(localized: "Grant Access")
             panel.canChooseDirectories = true
             panel.canChooseFiles = false
             panel.allowsMultipleSelection = true
@@ -449,14 +449,14 @@ public struct OnboardingSheetView: View {
         do {
             let summary = try await appState.applyAppleMusicDirectImport(preview)
             let trackDetail = summary.mergedExistingCount > 0
-                ? "\(summary.addedNewCount.formatted()) added, \(summary.mergedExistingCount.formatted()) merged"
+                ? String(localized: "\(summary.addedNewCount.formatted()) added, \(summary.mergedExistingCount.formatted()) merged")
                 : "\(summary.addedNewCount.formatted()) songs"
-            appleMusicCompletedSummary = "Imported \(trackDetail), \(summary.manualPlaylistCount) playlists, \(summary.folderCount) folders."
+            appleMusicCompletedSummary = String(localized: "Imported \(trackDetail), \(summary.manualPlaylistCount) playlists, \(summary.folderCount) folders.")
             pendingAppleMusicResult = nil
 
             appState.preferences.hasCompletedOnboarding = true
             appState.savePreferences()
-            appState.showToast("Apple Music Imported", detail: trackDetail)
+            appState.showToast(String(localized: "Apple Music Imported"), detail: trackDetail)
             completeOnboarding()
         } catch {
             appleMusicError = error.localizedDescription
@@ -476,8 +476,8 @@ public struct OnboardingSheetView: View {
 
     private func pickMusicFolderAndScan() {
         let panel = NSOpenPanel()
-        panel.title = "Choose Music Folder"
-        panel.message = "Choose a folder containing your music library. Files stay in place."
+        panel.title = String(localized: "Choose Music Folder")
+        panel.message = String(localized: "Choose a folder containing your music library. Files stay in place.")
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = true

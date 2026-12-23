@@ -126,8 +126,7 @@ public enum AudioFormat: String, Codable, CaseIterable, Sendable, Hashable {
     /// Plain-language notice explaining skipped WMA files in Mac App Store builds.
     public static func macAppStoreSkippedWMAMessage(count: Int) -> String? {
         guard count > 0 else { return nil }
-        let noun = count == 1 ? "file" : "files"
-        return "Skipped \(count) WMA \(noun). WMA playback is not supported in the Mac App Store build."
+        return String(localized: "Skipped \(countText(count, "WMA file")). WMA playback is not supported in the Mac App Store build.")
     }
 }
 

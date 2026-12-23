@@ -508,7 +508,7 @@ public struct EQAndDSPView: View {
 
             Picker("DSP Section", selection: $popoverTab) {
                 ForEach(PopoverDSPTab.allCases) { tab in
-                    Text(tab.rawValue).tag(tab)
+                    Text(LocalizedStringKey(tab.rawValue)).tag(tab)
                 }
             }
             .pickerStyle(.segmented)
@@ -858,12 +858,12 @@ public struct EQAndDSPView: View {
         let helpText: String = {
             if isEQOffByDeviceRule { return presetRouteHelp }
             if appState.isABXBlindSessionActive {
-                return "Equalizer is locked during an active Double-Blind ABX session."
+                return String(localized: "Equalizer is locked during an active Double-Blind ABX session.")
             }
             if protectedStatus.isBypassed {
-                return "Equalizer is bypassed during \(protectedStatus.protectedShortReason ?? "Protected") output."
+                return String(localized: "Equalizer is bypassed during \(protectedStatus.protectedShortReason ?? "Protected") output.")
             }
-            return "Toggle Equalizer"
+            return String(localized: "Toggle Equalizer")
         }()
         return Toggle("Equalizer", isOn: Binding(
             get: { appState.activeAutoEQRoute.effectiveEQEnabled },
@@ -889,13 +889,13 @@ public struct EQAndDSPView: View {
     private var presetRouteHelp: String {
         switch appState.activeAutoEQRoute.source {
         case .devicePreset(let deviceName, _, _):
-            return "Changes the EQ preset for \(deviceName), set under Routing"
+            return String(localized: "Changes the EQ preset for \(deviceName), set under Routing")
         case .genre(let genreName, _, _):
-            return "Changes the EQ preset for \(genreName) tracks, set under Routing"
+            return String(localized: "Changes the EQ preset for \(genreName) tracks, set under Routing")
         case .deviceDisabled(let deviceName):
-            return "A rule turns EQ off for \(deviceName). Change it under Routing."
+            return String(localized: "A rule turns EQ off for \(deviceName). Change it under Routing.")
         case .manual, .bypassed:
-            return "Choose an EQ preset"
+            return String(localized: "Choose an EQ preset")
         }
     }
 
@@ -945,7 +945,7 @@ public struct EQAndDSPView: View {
         }
         .controlSize(.small)
         .disabled(isProtectedOrBlind || isEQOffByDeviceRule)
-        .help(isEQOffByDeviceRule ? presetRouteHelp : "Set every band back to 0 dB")
+        .help(isEQOffByDeviceRule ? presetRouteHelp : String(localized: "Set every band back to 0 dB"))
 
         if !isPopover {
             Button("Import APO…") {
@@ -1277,7 +1277,7 @@ public struct EQAndDSPView: View {
 
             if let profile = activeProfile {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(String(format: "%@ · %@ · Preamp %+.1f dB · %d filters", profile.manufacturer, profile.source, profile.preampDb, profile.bands.count))
+                    Text(String(localized: "\(profile.manufacturer) · \(profile.source) · Preamp \(String(format: "%+.1f", profile.preampDb)) dB · \(countText(profile.bands.count, "filter"))"))
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(.secondary)
 
@@ -1356,7 +1356,7 @@ public struct EQAndDSPView: View {
             }
 
             labeledSliderRow(
-                title: "RG Preamp",
+                title: String(localized: "RG Preamp"),
                 value: Binding(
                     get: { rgPreamp },
                     set: { val in
@@ -1386,7 +1386,7 @@ public struct EQAndDSPView: View {
             .help("Extra level for tracks that have a ReplayGain value")
 
             labeledSliderRow(
-                title: "Non-RG Preamp",
+                title: String(localized: "Non-RG Preamp"),
                 value: Binding(
                     get: { nonRGPreamp },
                     set: { val in
@@ -1434,8 +1434,8 @@ public struct EQAndDSPView: View {
             .help("Holds back peaks that would distort, from ReplayGain, EQ or other effects")
 
             if let track = appState.currentTrack {
-                let trackGain = track.replayGainTrackDb.map { String(format: "%+.2f dB", $0) } ?? "Not set"
-                let albumGain = track.replayGainAlbumDb.map { String(format: "%+.2f dB", $0) } ?? "Not set"
+                let trackGain = track.replayGainTrackDb.map { String(format: "%+.2f dB", $0) } ?? String(localized: "Not set")
+                let albumGain = track.replayGainAlbumDb.map { String(format: "%+.2f dB", $0) } ?? String(localized: "Not set")
                 Text("Current track · Track \(trackGain) · Album \(albumGain)")
                     .font(SKTokens.monoCaption(textSize))
                     .foregroundStyle(palette.tertiaryInk)
@@ -1494,7 +1494,7 @@ public struct EQAndDSPView: View {
             .padding(.top, 2)
 
             labeledSliderRow(
-                title: "Pause Fade",
+                title: String(localized: "Pause Fade"),
                 value: Binding(
                     get: { pauseFadeMs },
                     set: { ms in
@@ -1522,7 +1522,7 @@ public struct EQAndDSPView: View {
             .disabled(isLocked)
 
             labeledSliderRow(
-                title: "Crossfade",
+                title: String(localized: "Crossfade"),
                 value: Binding(
                     get: { crossfadeSec },
                     set: { sec in
@@ -1538,7 +1538,7 @@ public struct EQAndDSPView: View {
                 range: 0.0...12.0,
                 step: 0.5,
                 formatted: crossfadeSec <= 0.05
-                    ? "Off"
+                    ? String(localized: "Off")
                     : String(format: "%.1f s", crossfadeSec),
                 onEditingChanged: { editing in
                     if editing {
@@ -1792,7 +1792,7 @@ public struct EQAndDSPView: View {
     }
 
     @discardableResult
-    private func persistLiveEQPresetNow(actionName: String = "Edit Equalizer", registerUndo: Bool = false) -> EQPreset? {
+    private func persistLiveEQPresetNow(actionName: String = String(localized: "Edit Equalizer"), registerUndo: Bool = false) -> EQPreset? {
         appState.commitRoutedEQEdit(
             preampDb: preampDb,
             graphicGainsDb: graphicGains,
@@ -1816,7 +1816,7 @@ public struct EQAndDSPView: View {
         )
         appState.saveEQPreset(preset)
         syncLocalStateFromEngine()
-        appState.showToast("Saved EQ Preset", detail: trimmed)
+        appState.showToast(String(localized: "Saved EQ Preset"), detail: trimmed)
     }
 
     private func deleteActiveCustomPreset() {
@@ -1825,7 +1825,7 @@ public struct EQAndDSPView: View {
         editSession.clearForExplicitPresetChange()
         appState.deleteEQPreset(id: target.id)
         syncLocalStateFromEngine()
-        appState.showToast("Deleted EQ Preset", detail: target.name)
+        appState.showToast(String(localized: "Deleted EQ Preset"), detail: target.name)
     }
 
     private func commitDeckEdit(_ next: [EQBand]) {
@@ -1837,7 +1837,7 @@ public struct EQAndDSPView: View {
         }
         flushPendingEQPersist()
         parametricBands = next
-        persistLiveEQPresetNow(actionName: "Edit Parametric EQ", registerUndo: true)
+        persistLiveEQPresetNow(actionName: String(localized: "Edit Parametric EQ"), registerUndo: true)
         syncLocalStateFromEngine()
     }
 
@@ -1886,7 +1886,7 @@ public struct EQAndDSPView: View {
 
     private func importAutoEQFile() {
         let panel = NSOpenPanel()
-        panel.title = "Import AutoEQ Headphone Profile (.txt)"
+        panel.title = String(localized: "Import AutoEQ Headphone Profile (.txt)")
         panel.allowedContentTypes = [.plainText]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
@@ -1899,8 +1899,8 @@ public struct EQAndDSPView: View {
                 .replacingOccurrences(of: " GraphicEQ", with: "")
             guard let parsed = HeadphoneProfile.parseAutoEQText(text, name: inferredName) else {
                 appState.showToast(
-                    "Invalid AutoEQ File",
-                    detail: "No ParametricEQ or GraphicEQ filter definitions found in \(url.lastPathComponent).",
+                    String(localized: "Invalid AutoEQ File"),
+                    detail: String(localized: "No ParametricEQ or GraphicEQ filter definitions found in \(url.lastPathComponent)."),
                     isError: true
                 )
                 return
@@ -1909,11 +1909,11 @@ public struct EQAndDSPView: View {
             appState.saveCustomHeadphoneProfile(parsed)
             curveRevision &+= 1
             appState.showToast(
-                "Imported AutoEQ Profile",
-                detail: "\(parsed.name) (\(parsed.bands.count) filters, preamp \(String(format: "%+.1f", parsed.preampDb)) dB)"
+                String(localized: "Imported AutoEQ Profile"),
+                detail: String(localized: "\(parsed.name) (\(countText(parsed.bands.count, "filter")), preamp \(String(format: "%+.1f", parsed.preampDb)) dB)")
             )
         } catch {
-            appState.showToast("AutoEQ Import Failed", detail: error.localizedDescription, isError: true)
+            appState.showToast(String(localized: "AutoEQ Import Failed"), detail: error.localizedDescription, isError: true)
         }
     }
 }

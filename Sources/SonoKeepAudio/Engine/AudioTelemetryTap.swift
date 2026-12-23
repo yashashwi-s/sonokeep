@@ -276,7 +276,7 @@ public final class AudioTelemetryTap: @unchecked Sendable {
             analyzerLock.withLock {
                 loudness.reset()
                 if distributedFrame != nil {
-                    distributedFrame = .unavailable(reason: "Meters unavailable for DoP DSD output")
+                    distributedFrame = .unavailable(reason: String(localized: "Meters unavailable for DoP DSD output"))
                 }
             }
         } else {
@@ -370,7 +370,7 @@ public final class AudioTelemetryTap: @unchecked Sendable {
             // A legacy spectrum may still be polling alongside a subscribed G5 meter.
             if isDoPActive.load(ordering: .acquiring) {
                 loudness.reset()
-                return .unavailable(reason: "Meters unavailable for DoP DSD output")
+                return .unavailable(reason: String(localized: "Meters unavailable for DoP DSD output"))
             }
             return distributedFrame ?? analyzeLocked(isPlaying: isPlaying)
         }
@@ -381,7 +381,7 @@ public final class AudioTelemetryTap: @unchecked Sendable {
             let frame: AudioTelemetryFrame
             if isDoPActive.load(ordering: .acquiring) {
                 loudness.reset()
-                frame = .unavailable(reason: "Meters unavailable for DoP DSD output")
+                frame = .unavailable(reason: String(localized: "Meters unavailable for DoP DSD output"))
             } else {
                 frame = analyzeLocked(isPlaying: true)
             }

@@ -265,10 +265,10 @@ public enum CDRipperError: Error, LocalizedError, Sendable, Equatable {
     public var errorDescription: String? {
         switch self {
         case .unavailableInSandbox(let notice): return notice
-        case .trackFileMissing(let n): return "Audio CD track \(n) file could not be located."
-        case .audioReadFailed(let msg): return "Failed reading CDDA PCM frames: \(msg)"
-        case .encodingFailed(let msg): return "Failed encoding ripped CD track: \(msg)"
-        case .accurateRipLookupFailed(let msg): return "AccurateRip lookup failed: \(msg)"
+        case .trackFileMissing(let n): return String(localized: "Audio CD track \(n) file could not be located.")
+        case .audioReadFailed(let msg): return String(localized: "Failed reading CDDA PCM frames: \(msg)")
+        case .encodingFailed(let msg): return String(localized: "Failed encoding ripped CD track: \(msg)")
+        case .accurateRipLookupFailed(let msg): return String(localized: "AccurateRip lookup failed: \(msg)")
         }
     }
 }
@@ -315,9 +315,9 @@ public actor CDRipperService {
 
     public static var availabilityNotice: String {
         if isAvailableInCurrentEnvironment {
-            return "Audio CD ripping and AccurateRip verification are available."
+            return String(localized: "Audio CD ripping and AccurateRip verification are available.")
         }
-        return "Audio CD ripping is unavailable in sandboxed App Store builds because macOS App Sandbox restricts direct optical drive and helper tool access. Use the direct-download macOS build to rip Audio CDs."
+        return String(localized: "Audio CD ripping is unavailable in sandboxed App Store builds because macOS App Sandbox restricts direct optical drive and helper tool access. Use the direct-download macOS build to rip Audio CDs.")
     }
 
     public nonisolated var isAvailable: Bool {
@@ -555,7 +555,7 @@ public actor CDRipperService {
                 isVerified: false,
                 matchedVersion: nil,
                 confidence: 0,
-                message: "Disc not present in AccurateRip database."
+                message: String(localized: "Disc not present in AccurateRip database.")
             )
         }
 
@@ -580,7 +580,7 @@ public actor CDRipperService {
                 isVerified: true,
                 matchedVersion: 2,
                 confidence: bestConfidenceV2,
-                message: "Accurately ripped (AccurateRip v2, confidence \(bestConfidenceV2), CRC \(checksums.v2Hex))."
+                message: String(localized: "Accurately ripped (AccurateRip v2, confidence \(bestConfidenceV2), CRC \(checksums.v2Hex)).")
             )
         }
         if bestConfidenceV1 > 0 {
@@ -590,7 +590,7 @@ public actor CDRipperService {
                 isVerified: true,
                 matchedVersion: 1,
                 confidence: bestConfidenceV1,
-                message: "Accurately ripped (AccurateRip v1, confidence \(bestConfidenceV1), CRC \(checksums.v1Hex))."
+                message: String(localized: "Accurately ripped (AccurateRip v1, confidence \(bestConfidenceV1), CRC \(checksums.v1Hex)).")
             )
         }
         return AccurateRipVerificationResult(
@@ -599,7 +599,7 @@ public actor CDRipperService {
             isVerified: false,
             matchedVersion: nil,
             confidence: 0,
-            message: "AccurateRip mismatch (v2=\(checksums.v2Hex), v1=\(checksums.v1Hex))."
+            message: String(localized: "AccurateRip mismatch (v2=\(checksums.v2Hex), v1=\(checksums.v1Hex)).")
         )
     }
 
@@ -770,7 +770,7 @@ public actor CDRipperService {
             trackNumber: entry.trackNumber,
             totalTracks: totalTracks,
             fractionCompleted: 0.1,
-            status: "Reading CDDA audio and computing AccurateRip checksums"
+            status: String(localized: "Reading CDDA audio and computing AccurateRip checksums")
         ))
 
         let sourceURL = URL(fileURLWithPath: sourcePath)
@@ -786,7 +786,7 @@ public actor CDRipperService {
             Self.verifyTrack(trackNumber: entry.trackNumber, checksums: checksums, against: chunks)
         }
 
-        let safeTitle = Self.sanitizeFilename(metadata.title.isEmpty ? "Track \(entry.trackNumber)" : metadata.title)
+        let safeTitle = Self.sanitizeFilename(metadata.title.isEmpty ? String(localized: "Track \(entry.trackNumber)") : metadata.title)
         let filename = String(format: "%02d - %@.%@", entry.trackNumber, safeTitle, preset.targetFormat.defaultFileExtension)
         let outputURL = outputDirectory.appendingPathComponent(filename)
 
@@ -794,7 +794,7 @@ public actor CDRipperService {
             trackNumber: entry.trackNumber,
             totalTracks: totalTracks,
             fractionCompleted: 0.45,
-            status: "Encoding \(preset.name)"
+            status: String(localized: "Encoding \(preset.name)")
         ))
 
         if let ffmpegPath = Self.locateFFmpeg() {
@@ -812,14 +812,14 @@ public actor CDRipperService {
                 format: preset.targetFormat
             )
         } else {
-            throw CDRipperError.encodingFailed("ffmpeg was not found in PATH or /opt/homebrew/bin; install ffmpeg to encode \(preset.targetFormat.displayName).")
+            throw CDRipperError.encodingFailed(String(localized: "ffmpeg was not found in PATH or /opt/homebrew/bin; install ffmpeg to encode \(preset.targetFormat.displayName)."))
         }
 
         progress?(CDRipProgress(
             trackNumber: entry.trackNumber,
             totalTracks: totalTracks,
             fractionCompleted: 1.0,
-            status: verification?.message ?? "Completed track \(entry.trackNumber)."
+            status: verification?.message ?? String(localized: "Completed track \(entry.trackNumber).")
         ))
 
         return CDRipTrackResult(
@@ -836,7 +836,7 @@ public actor CDRipperService {
         var extFile: ExtAudioFileRef?
         let openStatus = ExtAudioFileOpenURL(url as CFURL, &extFile)
         guard openStatus == noErr, let audioFile = extFile else {
-            throw CDRipperError.audioReadFailed("ExtAudioFileOpenURL failed with OSStatus \(openStatus)")
+            throw CDRipperError.audioReadFailed(String(localized: "ExtAudioFileOpenURL failed with OSStatus \(String(openStatus))"))
         }
         defer { ExtAudioFileDispose(audioFile) }
 
@@ -859,7 +859,7 @@ public actor CDRipperService {
             &clientFormat
         )
         guard propStatus == noErr else {
-            throw CDRipperError.audioReadFailed("ExtAudioFileSetProperty failed with OSStatus \(propStatus)")
+            throw CDRipperError.audioReadFailed(String(localized: "ExtAudioFileSetProperty failed with OSStatus \(String(propStatus))"))
         }
 
         let chunkFrames: UInt32 = 16_384
@@ -881,7 +881,7 @@ public actor CDRipperService {
                 return ExtAudioFileRead(audioFile, &frameCount, &bufferList)
             }
             guard readStatus == noErr else {
-                throw CDRipperError.audioReadFailed("ExtAudioFileRead failed with OSStatus \(readStatus)")
+                throw CDRipperError.audioReadFailed(String(localized: "ExtAudioFileRead failed with OSStatus \(String(readStatus))"))
             }
             if frameCount == 0 {
                 break
@@ -895,7 +895,7 @@ public actor CDRipperService {
         var extFile: ExtAudioFileRef?
         let openStatus = ExtAudioFileOpenURL(url as CFURL, &extFile)
         guard openStatus == noErr, let audioFile = extFile else {
-            throw CDRipperError.audioReadFailed("ExtAudioFileOpenURL failed with OSStatus \(openStatus)")
+            throw CDRipperError.audioReadFailed(String(localized: "ExtAudioFileOpenURL failed with OSStatus \(String(openStatus))"))
         }
         defer { ExtAudioFileDispose(audioFile) }
 
@@ -908,7 +908,7 @@ public actor CDRipperService {
             &lengthFrames
         )
         guard status == noErr else {
-            throw CDRipperError.audioReadFailed("ExtAudioFileGetProperty(FileLengthFrames) failed with \(status)")
+            throw CDRipperError.audioReadFailed(String(localized: "ExtAudioFileGetProperty(FileLengthFrames) failed with \(String(status))"))
         }
         return lengthFrames
     }
@@ -954,7 +954,7 @@ public actor CDRipperService {
             &outFile
         )
         guard createStatus == noErr, let created = outFile else {
-            throw CDRipperError.encodingFailed("ExtAudioFileCreateWithURL failed with OSStatus \(createStatus)")
+            throw CDRipperError.encodingFailed(String(localized: "ExtAudioFileCreateWithURL failed with OSStatus \(String(createStatus))"))
         }
         defer { ExtAudioFileDispose(created) }
 
@@ -965,7 +965,7 @@ public actor CDRipperService {
             &clientFormat
         )
         guard setStatus == noErr else {
-            throw CDRipperError.encodingFailed("ExtAudioFileSetProperty failed with OSStatus \(setStatus)")
+            throw CDRipperError.encodingFailed(String(localized: "ExtAudioFileSetProperty failed with OSStatus \(String(setStatus))"))
         }
 
         let frameCount = UInt32(pcm.count / 4)
@@ -981,7 +981,7 @@ public actor CDRipperService {
             return ExtAudioFileWrite(created, frameCount, &bufferList)
         }
         guard writeStatus == noErr else {
-            throw CDRipperError.encodingFailed("ExtAudioFileWrite failed with OSStatus \(writeStatus)")
+            throw CDRipperError.encodingFailed(String(localized: "ExtAudioFileWrite failed with OSStatus \(String(writeStatus))"))
         }
     }
 
@@ -1056,7 +1056,7 @@ public actor CDRipperService {
         process.waitUntilExit()
 
         guard process.terminationStatus == 0 else {
-            let errMsg = String(data: errData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "exit code \(process.terminationStatus)"
+            let errMsg = String(data: errData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? String(localized: "exit code \(String(process.terminationStatus))")
             throw CDRipperError.encodingFailed(errMsg)
         }
         #endif

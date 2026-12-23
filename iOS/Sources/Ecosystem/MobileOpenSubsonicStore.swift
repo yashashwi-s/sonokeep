@@ -16,10 +16,10 @@ public enum OpenSubsonicTranscodeProfile: String, Codable, CaseIterable, Sendabl
 
     public var displayName: String {
         switch self {
-        case .originalLossless: return "Original Lossless"
-        case .opus192: return "Opus 192 kbps"
-        case .aac192: return "AAC 192 kbps"
-        case .mp3128: return "MP3 128 kbps"
+        case .originalLossless: return String(localized: "Original Lossless")
+        case .opus192: return String(localized: "Opus 192 kbps")
+        case .aac192: return String(localized: "AAC 192 kbps")
+        case .mp3128: return String(localized: "MP3 128 kbps")
         }
     }
 
@@ -308,7 +308,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             throw OpenSubsonicError.invalidURL(serverURL)
         }
         let resolvedName = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? (parsed.host ?? "Music Server")
+            ? (parsed.host ?? String(localized: "Music Server"))
             : name.trimmingCharacters(in: .whitespacesAndNewlines)
 
         let profile: MobileOpenSubsonicServerProfile
@@ -339,7 +339,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             do {
                 try KeychainCredentialStore.save(key: profile.keychainPasswordKey, value: password)
             } catch {
-                lastError = "Could not save server password to Keychain: \(error.localizedDescription)"
+                lastError = String(localized: "Could not save server password to Keychain: \(error.localizedDescription)")
                 throw error
             }
         }
@@ -462,7 +462,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
 
     public func makeClient(for profile: MobileOpenSubsonicServerProfile? = nil) throws -> OpenSubsonicClient {
         guard let target = profile ?? activeProfile else {
-            throw OpenSubsonicError.invalidURL("No server selected.")
+            throw OpenSubsonicError.noServer
         }
         let password = KeychainCredentialStore.load(key: target.keychainPasswordKey) ?? ""
         return try OpenSubsonicClient(
@@ -482,7 +482,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             let client = try makeClient(for: profile)
             let pong = try await client.ping()
             let serverLabel = pong.serverType?.isEmpty == false ? pong.serverType! : "OpenSubsonic"
-            serverStatusMessage = "Connected · \(serverLabel) (API \(pong.version))"
+            serverStatusMessage = String(localized: "Connected · \(serverLabel) (API \(pong.version))")
             if let targetID = (profile ?? activeProfile)?.id,
                let idx = profiles.firstIndex(where: { $0.id == targetID }) {
                 profiles[idx].lastConnectedAt = Date()
@@ -490,7 +490,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             }
             return true
         } catch {
-            lastError = UserFacingErrorFormatter.format(error, fallback: "Couldn't reach this music server.")
+            lastError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Couldn't reach this music server."))
             serverStatusMessage = nil
             return false
         }
@@ -516,9 +516,9 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             loadOfflineCatalogSnapshot()
             if !albums.isEmpty {
                 isUsingOfflineCatalogSnapshot = true
-                serverStatusMessage = "Offline snapshot · showing cached catalog"
+                serverStatusMessage = String(localized: "Offline snapshot · showing cached catalog")
             } else {
-                lastError = UserFacingErrorFormatter.format(error, fallback: "Couldn't load catalog from server.")
+                lastError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Couldn't load catalog from server."))
             }
         }
     }
@@ -573,7 +573,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             let client = try makeClient()
             searchResult = try await client.search(query: trimmed)
         } catch {
-            lastError = UserFacingErrorFormatter.format(error, fallback: "Search failed on server.")
+            lastError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Search failed on server."))
         }
     }
 
@@ -812,7 +812,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             return
         } catch {
             if prefetchGeneration == generation {
-                lastError = UserFacingErrorFormatter.format(error, fallback: "Couldn't stream song from server.")
+                lastError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Couldn't stream song from server."))
             }
         }
     }

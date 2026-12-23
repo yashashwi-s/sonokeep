@@ -66,7 +66,7 @@ public struct ColumnConfigSheet: View {
 
                         Toggle(isOn: visibilityBinding(for: column)) {
                             HStack(spacing: 6) {
-                                Text(column.title)
+                                Text(column.displayTitle)
                                 if column.isVirtualTag {
                                     Text("Virtual Tag")
                                         .font(.caption2)
@@ -84,7 +84,7 @@ public struct ColumnConfigSheet: View {
 
                         HStack(spacing: 4) {
                             TextField(
-                                "\(column.title) width",
+                                "\(column.displayTitle) width",
                                 value: widthBinding(for: column),
                                 format: .number
                             )
@@ -93,12 +93,12 @@ public struct ColumnConfigSheet: View {
                             .monospacedDigit()
                             .frame(width: 58)
                             .controlSize(.small)
-                            .accessibilityLabel("\(column.title) width in points")
+                            .accessibilityLabel("\(column.displayTitle) width in points")
 
-                            Stepper("\(column.title) width", value: widthBinding(for: column), in: 34...650, step: 10)
+                            Stepper("\(column.displayTitle) width", value: widthBinding(for: column), in: 34...650, step: 10)
                                 .labelsHidden()
                                 .controlSize(.small)
-                                .accessibilityLabel("\(column.title) width stepper")
+                                .accessibilityLabel("\(column.displayTitle) width stepper")
                                 .accessibilityValue("\(Int(column.width)) points")
 
                             Text("pt")
@@ -118,7 +118,7 @@ public struct ColumnConfigSheet: View {
                             .buttonStyle(.borderless)
                             .disabled(index == 0)
                             .help("Move Up")
-                            .accessibilityLabel("Move \(column.title) up")
+                            .accessibilityLabel("Move \(column.displayTitle) up")
 
                             Button {
                                 moveColumn(from: index, delta: 1)
@@ -129,7 +129,7 @@ public struct ColumnConfigSheet: View {
                             .buttonStyle(.borderless)
                             .disabled(index >= mergedColumns.count - 1)
                             .help("Move Down")
-                            .accessibilityLabel("Move \(column.title) down")
+                            .accessibilityLabel("Move \(column.displayTitle) down")
                         }
                     }
                     .padding(.vertical, 2)

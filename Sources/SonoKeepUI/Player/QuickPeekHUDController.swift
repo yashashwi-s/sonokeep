@@ -150,7 +150,7 @@ private struct QuickPeekHUDView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(track?.displayTitle ?? "Nothing Playing")
+                    Text(track?.displayTitle ?? String(localized: "Nothing Playing"))
                         .font(SKTokens.bodyFont(textSize, weight: .semibold))
                         .foregroundStyle(palette.ink)
                         .lineLimit(1)

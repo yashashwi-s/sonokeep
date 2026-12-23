@@ -311,7 +311,7 @@ public struct LibraryManagerSheetView: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 HStack(spacing: 8) {
-                    Text(entry.trackCount == 1 ? "1 track" : "\(entry.trackCount) tracks")
+                    Text(countText(entry.trackCount, "track"))
                         .font(SKTokens.captionFont(textSize))
                         .monospacedDigit()
                         .foregroundStyle(palette.tertiaryInk)
@@ -381,7 +381,7 @@ public struct LibraryManagerSheetView: View {
             let created = try appState.createNewLibrary(name: newLibraryName)
             showNewLibraryForm = false
             newLibraryName = ""
-            appState.showToast("Library Created", detail: "\(created.name) ready to switch")
+            appState.showToast(String(localized: "Library Created"), detail: String(localized: "\(created.name) ready to switch"))
         } catch {
             localError = error.localizedDescription
         }
@@ -407,7 +407,7 @@ public struct LibraryManagerSheetView: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
-        panel.message = "Choose a folder containing a SonoKeep library.sqlite database."
+        panel.message = String(localized: "Choose a folder containing a SonoKeep library.sqlite database.")
         if panel.runModal() == .OK, let dir = panel.url {
             do {
                 let entry = try appState.openExistingLibrary(at: dir)
@@ -426,7 +426,7 @@ public struct LibraryManagerSheetView: View {
     private func backupLibraryPanel(for entry: LibraryCatalogEntry) {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [UTType(filenameExtension: "sqlite") ?? .data]
-        panel.message = "Creates a standalone backup of SonoKeep's SQLite catalog only (retaining existing media file references without copying audio files)."
+        panel.message = String(localized: "Creates a standalone backup of SonoKeep's SQLite catalog only (retaining existing media file references without copying audio files).")
         panel.nameFieldStringValue = "\(entry.name)-catalog-backup.sqlite"
         if panel.runModal() == .OK, let dest = panel.url {
             Task {

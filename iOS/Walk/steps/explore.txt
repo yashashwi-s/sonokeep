@@ -1,0 +1,159 @@
+# Bring music in through the browser page
+launch
+sleep 2
+tap~ More Ways
+sleep 1
+tap~ Transfer from Web Browser
+sleep 2
+allow
+upload all
+sleep 4
+
+# Play something first, so the pages have something to show
+launch
+sleep 4
+tab Library
+tap~ Songs,
+sleep 1
+tap~ Harbour
+sleep 5
+
+# Everything that opens from Now Playing
+tap~ Now Playing,
+sleep 2
+shot now playing
+tap Equalizer and Audio Lab
+sleep 2
+shot equalizer
+tree equalizer
+swipe up
+shot equalizer lower
+swipe up
+shot equalizer lowest
+launch
+sleep 4
+tap~ Now Playing,
+sleep 2
+tap Listening modes and signal path
+sleep 2
+shot listening modes
+tree listening modes
+launch
+sleep 4
+tap~ Now Playing,
+sleep 2
+tap Signal path
+sleep 2
+shot signal path
+tree signal path
+swipe up
+shot signal path lower
+launch
+sleep 4
+tap~ Now Playing,
+sleep 2
+tap Sleep timer
+sleep 1
+shot sleep timer
+launch
+sleep 4
+tap~ Now Playing,
+sleep 2
+tap Show lyrics
+sleep 1
+shot lyrics
+launch
+sleep 4
+tap~ Now Playing,
+sleep 2
+tap More song actions
+sleep 1
+shot song actions
+tree song actions
+
+# The explore pages in the library
+launch
+sleep 4
+tab Library
+sleep 1
+find Years & Formats
+tap~ Years & Formats
+sleep 3
+shot years & formats
+swipe up
+shot years & formats lower
+back
+sleep 1
+find Bookmarks
+tap~ Bookmarks
+sleep 3
+shot bookmarks
+swipe up
+shot bookmarks lower
+back
+sleep 1
+find Sonic Discover
+tap~ Sonic Discover
+sleep 3
+shot sonic discover
+swipe up
+shot sonic discover lower
+back
+sleep 1
+find Insights & Year
+tap~ Insights & Year
+sleep 3
+shot insights & year
+swipe up
+shot insights & year lower
+back
+sleep 1
+find Mastering Atlas
+tap~ Mastering Atlas
+sleep 3
+shot mastering atlas
+swipe up
+shot mastering atlas lower
+back
+sleep 1
+find Heard in Full
+tap~ Heard in Full
+sleep 3
+shot heard in full
+swipe up
+shot heard in full lower
+back
+sleep 1
+find Physical Shelf
+tap~ Physical Shelf
+sleep 3
+shot physical shelf
+swipe up
+shot physical shelf lower
+back
+sleep 1
+find OpenSubsonic
+tap~ OpenSubsonic
+sleep 3
+shot opensubsonic
+swipe up
+shot opensubsonic lower
+back
+sleep 1
+find Internet Radio
+tap~ Internet Radio
+sleep 3
+shot internet radio
+swipe up
+shot internet radio lower
+back
+sleep 1
+find Listening Journal
+tap~ Listening Journal
+sleep 3
+shot listening journal
+swipe up
+shot listening journal lower
+back
+sleep 1
+sample idle

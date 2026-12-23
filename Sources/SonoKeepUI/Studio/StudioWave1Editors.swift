@@ -22,7 +22,7 @@ struct StudioTransportMetadataEditor: View {
             bitDepth: 24,
             durationSeconds: 562,
             dynamicRangeDR: 13,
-            title: "So What",
+            title: String(localized: "So What"),
             artists: ["Miles Davis"],
             album: "Kind of Blue",
             albumArtists: ["Miles Davis"],
@@ -41,7 +41,7 @@ struct StudioTransportMetadataEditor: View {
         let preview = template.resolve(for: sampleTrack, virtualTags: state.virtualTags)
         VStack(alignment: .leading, spacing: 8) {
             studioPicker(
-                "Preset",
+                String(localized: "Preset"),
                 Binding(
                     get: { template.preset },
                     set: { preset in
@@ -84,13 +84,13 @@ struct StudioTransportMetadataEditor: View {
             }
 
             if template.preset == .custom {
-                tokenLineEditor(title: "Line 1", tokens: template.line1Tokens, customInput: $customFieldKeyLine1) { updated in
+                tokenLineEditor(title: String(localized: "Line 1"), tokens: template.line1Tokens, customInput: $customFieldKeyLine1) { updated in
                     state.editWorkspace {
                         $0.transportMetadata.preset = .custom
                         $0.transportMetadata.line1Tokens = StudioTransportMetadataTemplate.sanitized(updated)
                     }
                 }
-                tokenLineEditor(title: "Line 2", tokens: template.line2Tokens, customInput: $customFieldKeyLine2) { updated in
+                tokenLineEditor(title: String(localized: "Line 2"), tokens: template.line2Tokens, customInput: $customFieldKeyLine2) { updated in
                     state.editWorkspace {
                         $0.transportMetadata.preset = .custom
                         $0.transportMetadata.line2Tokens = StudioTransportMetadataTemplate.sanitized(updated)
@@ -156,14 +156,14 @@ struct StudioTransportMetadataEditor: View {
                 }
             }
             if tokens.isEmpty {
-                Text(title == "Line 1" ? "Empty (falls back to display title)" : "Empty (second line hidden)")
+                Text(title == String(localized: "Line 1") ? "Empty (falls back to display title)" : "Empty (second line hidden)")
                     .font(.caption2)
                     .foregroundStyle(p.secondaryInk)
             } else {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 94), spacing: 4)], alignment: .leading, spacing: 4) {
                     ForEach(Array(tokens.enumerated()), id: \.offset) { idx, token in
                         HStack(spacing: 4) {
-                            Text(token == .sampleRate ? "Rate" : token.displayName)
+                            Text(token == .sampleRate ? String(localized: "Rate") : token.displayName)
                                 .font(.caption2.weight(.medium))
                                 .lineLimit(1)
                             if idx > 0 {
@@ -327,7 +327,7 @@ struct StudioCustomFontsEditor: View {
         onChange: @escaping (StudioFontRoleSpec) -> Void
     ) -> some View {
         HStack(spacing: 6) {
-            Text(role.rawValue)
+            Text(LocalizedStringKey(role.rawValue))
                 .font(.caption)
                 .foregroundStyle(p.secondaryInk)
             Spacer()
@@ -335,7 +335,7 @@ struct StudioCustomFontsEditor: View {
                 searchText = ""
                 editingRole = role
             } label: {
-                Text(spec.familyName ?? "System Default")
+                Text(spec.familyName ?? String(localized: "System Default"))
                     .font(.caption.weight(.medium))
                     .foregroundStyle(p.ink)
                     .lineLimit(1)
@@ -393,7 +393,7 @@ struct StudioCustomFontsEditor: View {
         }()
 
         return VStack(alignment: .leading, spacing: 8) {
-            Text(role.rawValue).font(.headline)
+            Text(LocalizedStringKey(role.rawValue)).font(.headline)
             TextField("Search installed fonts…", text: $searchText)
                 .textFieldStyle(.roundedBorder)
             List {
@@ -480,7 +480,7 @@ struct StudioThemeInheritanceEditor: View {
             }
 
             studioPicker(
-                "Parent Skin",
+                String(localized: "Parent Skin"),
                 Binding(get: { look.skin }, set: { skin in state.editLook { $0.skin = skin } }),
                 \.displayName,
                 showPassBadge: !state.hasStudioPassEntitlement,
@@ -488,7 +488,7 @@ struct StudioThemeInheritanceEditor: View {
             )
 
             StudioSegmentedControl(
-                options: [(false, "Light Tokens"), (true, "Dark Tokens")],
+                options: [(false, String(localized: "Light Tokens")), (true, String(localized: "Dark Tokens"))],
                 selection: $editingDarkVariant
             )
             .onAppear {
@@ -503,16 +503,16 @@ struct StudioThemeInheritanceEditor: View {
                 }
             }
 
-            overrideColorRow("Canvas", currentHex: activeSet.canvasHex, fallback: baseSurfaces.canvas) { hex in
+            overrideColorRow(String(localized: "Canvas"), currentHex: activeSet.canvasHex, fallback: baseSurfaces.canvas) { hex in
                 updateSet { $0.canvasHex = hex }
             }
-            overrideColorRow("Surface", currentHex: activeSet.surfaceHex, fallback: baseSurfaces.surface) { hex in
+            overrideColorRow(String(localized: "Surface"), currentHex: activeSet.surfaceHex, fallback: baseSurfaces.surface) { hex in
                 updateSet { $0.surfaceHex = hex }
             }
-            overrideColorRow("Sidebar", currentHex: activeSet.sidebarHex, fallback: baseSurfaces.sidebar) { hex in
+            overrideColorRow(String(localized: "Sidebar"), currentHex: activeSet.sidebarHex, fallback: baseSurfaces.sidebar) { hex in
                 updateSet { $0.sidebarHex = hex }
             }
-            overrideColorRow("Accent", currentHex: activeSet.accentHex, fallback: p.resolved?.accent.fill ?? .init(hex: "#007AFF")!) { hex in
+            overrideColorRow(String(localized: "Accent"), currentHex: activeSet.accentHex, fallback: p.resolved?.accent.fill ?? .init(hex: "#007AFF")!) { hex in
                 updateSet { $0.accentHex = hex }
             }
 

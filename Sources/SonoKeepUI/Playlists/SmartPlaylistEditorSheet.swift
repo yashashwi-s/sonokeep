@@ -61,7 +61,7 @@ public struct SmartPlaylistEditorSheet: View {
 
     public init(existing: SmartPlaylist? = nil) {
         self.existing = existing
-        let initialName = existing?.name ?? "New Smart Playlist"
+        let initialName = existing?.name ?? String(localized: "New Smart Playlist")
         let initialFolderID = existing?.folderID
         let initialRootGroup = existing?.rootGroup ?? SmartRuleGroup(
             matchMode: .all,
@@ -122,10 +122,10 @@ public struct SmartPlaylistEditorSheet: View {
 
     private var validationError: String? {
         if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return "Enter a playlist name."
+            return String(localized: "Enter a playlist name.")
         }
         if limitEnabled && limitAmount < 1 {
-            return "Limit amount must be at least 1."
+            return String(localized: "Limit amount must be at least 1.")
         }
         return validateGroup(rootGroup)
     }
@@ -137,7 +137,7 @@ public struct SmartPlaylistEditorSheet: View {
                 if let err = validateGroup(sub) { return err }
             case .predicate(let pred):
                 if pred.field == .customField && (pred.fieldKey?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true) {
-                    return "Enter a custom field key for Custom Field rules."
+                    return String(localized: "Enter a custom field key for Custom Field rules.")
                 }
                 let needsValue: Bool = {
                     switch pred.op {
@@ -149,25 +149,25 @@ public struct SmartPlaylistEditorSheet: View {
                 let trimmed = pred.value.trimmingCharacters(in: .whitespacesAndNewlines)
                 if pred.op == .regexMatches || pred.op == .regexNotMatches {
                     if !trimmed.isEmpty, (try? NSRegularExpression(pattern: trimmed)) == nil {
-                        return "Fix invalid regular expression in \(pred.field.displayLabel) rule."
+                        return String(localized: "Fix invalid regular expression in \(pred.field.displayLabel) rule.")
                     }
                 }
                 if pred.op == .between {
                     let sec = (pred.secondaryValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                     if trimmed.isEmpty || sec.isEmpty {
-                        return "Enter both minimum and maximum values for \(pred.field.displayLabel) range."
+                        return String(localized: "Enter both minimum and maximum values for \(pred.field.displayLabel) range.")
                     }
                 }
                 switch pred.field {
                 case .year, .originalYear, .trackNumber, .discNumber, .bpm, .rating, .playCount, .skipCount,
                      .duration, .bitrate, .sampleRate, .bitDepth, .artworkWidth, .dynamicRange:
                     if !trimmed.isEmpty && Double(trimmed) == nil {
-                        return "Enter a valid number for \(pred.field.displayLabel)."
+                        return String(localized: "Enter a valid number for \(pred.field.displayLabel).")
                     }
                     if pred.op == .between {
                         let sec = (pred.secondaryValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                         if !sec.isEmpty && Double(sec) == nil {
-                            return "Enter a valid maximum number for \(pred.field.displayLabel)."
+                            return String(localized: "Enter a valid maximum number for \(pred.field.displayLabel).")
                         }
                     }
                 default:
@@ -195,7 +195,7 @@ public struct SmartPlaylistEditorSheet: View {
     private var draftPlaylist: SmartPlaylist {
         SmartPlaylist(
             id: existing?.id ?? UUID(),
-            name: name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Untitled Smart Playlist" : name.trimmingCharacters(in: .whitespacesAndNewlines),
+            name: name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? String(localized: "Untitled Smart Playlist") : name.trimmingCharacters(in: .whitespacesAndNewlines),
             folderID: folderID,
             rootGroup: rootGroup,
             sortBy: sortBy,
@@ -222,7 +222,7 @@ public struct SmartPlaylistEditorSheet: View {
                         ProgressView()
                             .controlSize(.mini)
                     }
-                    Text("\(previewTotalCount) track\(previewTotalCount == 1 ? "" : "s") · \(WorkbenchFormatters.duration(previewTotalDuration))")
+                    Text("\(countText(previewTotalCount, "track")) · \(WorkbenchFormatters.duration(previewTotalDuration))")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
@@ -272,7 +272,7 @@ public struct SmartPlaylistEditorSheet: View {
                     )
 
                     // Sorting, Limits & Options
-                    WorkbenchCard(title: "Sorting & Limits") {
+                    WorkbenchCard(title: String(localized: "Sorting & Limits")) {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack(spacing: 8) {
                                 Toggle("Limit to", isOn: $limitEnabled)
@@ -337,7 +337,7 @@ public struct SmartPlaylistEditorSheet: View {
                     }
 
                     // Compact Live Match Preview
-                    WorkbenchCard(title: "Match Preview (\(previewTotalCount))") {
+                    WorkbenchCard(title: String(localized: "Match Preview (\(previewTotalCount))")) {
                         if previewMatches.isEmpty {
                             Text(isEvaluating ? "Evaluating…" : "No matching tracks.")
                                 .font(.caption)
@@ -369,7 +369,7 @@ public struct SmartPlaylistEditorSheet: View {
                                 }
                                 if previewTotalCount > previewMatches.count {
                                     let remaining = previewTotalCount - previewMatches.count
-                                    Text("+ \(remaining) more \(remaining == 1 ? "track" : "tracks")")
+                                    Text("+ \(countText(remaining, "more track"))")
                                         .font(.caption2.monospacedDigit())
                                         .foregroundStyle(palette.secondaryInk)
                                         .frame(maxWidth: .infinity, alignment: .trailing)
@@ -410,7 +410,7 @@ public struct SmartPlaylistEditorSheet: View {
                     Task {
                         await appState.upsertSmartPlaylist(saved)
                         appState.destination = .smartPlaylist(saved.id)
-                        appState.showToast("Smart Playlist Saved", detail: "\(saved.name) (\(count) \(count == 1 ? "track" : "tracks"))")
+                        appState.showToast(String(localized: "Smart Playlist Saved"), detail: "\(saved.name) (\(countText(count, "track")))")
                         dismiss()
                     }
                 }
@@ -791,7 +791,7 @@ private struct PredicateRowEditor: View {
             if needsValueInput {
                 if predicate.field == .rating {
                     ratingStarPicker(
-                        label: predicate.op == .between ? "Minimum star rating" : "Star rating",
+                        label: predicate.op == .between ? String(localized: "Minimum star rating") : String(localized: "Star rating"),
                         rawValue: $predicate.value
                     )
                     if predicate.op == .between {
@@ -799,7 +799,7 @@ private struct PredicateRowEditor: View {
                             .font(.caption)
                             .foregroundStyle(palette.secondaryInk)
                         ratingStarPicker(
-                            label: "Maximum star rating",
+                            label: String(localized: "Maximum star rating"),
                             rawValue: Binding(
                                 get: { predicate.secondaryValue ?? "100" },
                                 set: { predicate.secondaryValue = $0 }
@@ -886,22 +886,22 @@ private struct PredicateRowEditor: View {
         case .inLastDays, .notInLastDays:
             return "e.g. 30"
         case .regexMatches, .regexNotMatches:
-            return "Regex…"
+            return String(localized: "Regex…")
         default:
             break
         }
         switch predicate.field {
-        case .rating: return "0 to 100 (80 = 4★)"
+        case .rating: return String(localized: "0 to 100 (80 = 4★)")
         case .year, .originalYear: return "e.g. 1995"
-        case .sampleRate: return "Hz (e.g. 96000)"
-        case .bitDepth: return "Bits (e.g. 24)"
-        case .bitrate: return "kbps (e.g. 320)"
+        case .sampleRate: return String(localized: "Hz (e.g. 96000)")
+        case .bitDepth: return String(localized: "Bits (e.g. 24)")
+        case .bitrate: return String(localized: "kbps (e.g. 320)")
         case .dynamicRange: return "e.g. 12"
-        case .integrity: return "suspect, upsampled, lossy, hires, lossless"
-        case .duration: return "Seconds"
-        case .lastPlayed, .dateAdded, .dateModified: return "YYYY-MM-DD"
-        case .format: return "FLAC, ALAC, DSD, MP3…"
-        default: return "Value…"
+        case .integrity: return String(localized: "suspect, upsampled, lossy, hires, lossless")
+        case .duration: return String(localized: "Seconds")
+        case .lastPlayed, .dateAdded, .dateModified: return String(localized: "YYYY-MM-DD")
+        case .format: return String(localized: "FLAC, ALAC, DSD, MP3…")
+        default: return String(localized: "Value…")
         }
     }
 }
@@ -936,57 +936,57 @@ private extension SmartRuleField {
 
     var displayLabel: String {
         switch self {
-        case .title: return "Title"
-        case .artist: return "Artist"
-        case .album: return "Album"
-        case .albumArtist: return "Album Artist"
-        case .genre: return "Genre"
-        case .composer: return "Composer"
-        case .work: return "Work"
-        case .movement: return "Movement"
-        case .conductor: return "Conductor"
-        case .performer: return "Performer"
-        case .comment: return "Comment"
-        case .grouping: return "Grouping"
-        case .recordLabel: return "Record Label"
-        case .mood: return "Mood"
-        case .style: return "Style"
-        case .year: return "Year"
-        case .originalYear: return "Original Year"
-        case .trackNumber: return "Track #"
-        case .discNumber: return "Disc #"
-        case .bpm: return "BPM"
-        case .rating: return "Rating"
-        case .playCount: return "Play Count"
-        case .skipCount: return "Skip Count"
-        case .isLoved: return "Is Loved"
-        case .isSkippedInAutomation: return "Skipped in Automation"
-        case .lastPlayed: return "Last Played"
-        case .dateAdded: return "Date Added"
-        case .dateModified: return "Date Modified"
-        case .duration: return "Duration (sec)"
-        case .format: return "Format"
-        case .bitrate: return "Bitrate (kbps)"
-        case .sampleRate: return "Sample Rate (Hz)"
-        case .bitDepth: return "Bit Depth"
-        case .isLossless: return "Is Lossless"
-        case .isHiRes: return "Is Hi-Res"
-        case .isOffline: return "Is Offline"
-        case .isCorrupt: return "Is Corrupt"
-        case .isCompilation: return "Is Compilation"
-        case .hasArtwork: return "Has Artwork"
-        case .artworkWidth: return "Artwork Width (px)"
-        case .hasLyrics: return "Has Lyrics"
-        case .hasReplayGain: return "Has ReplayGain"
-        case .dynamicRange: return "Dynamic Range (DR)"
-        case .integrity: return "Integrity"
-        case .filePath: return "File Path"
-        case .sourceID: return "Source ID"
-        case .sourceName: return "Library Source"
-        case .virtualTag: return "Virtual Tag"
-        case .customField: return "Custom Field"
-        case .playlist: return "Playlist"
-        case .anyText: return "Any Text Field"
+        case .title: return String(localized: "Title")
+        case .artist: return String(localized: "Artist")
+        case .album: return String(localized: "Album")
+        case .albumArtist: return String(localized: "Album Artist")
+        case .genre: return String(localized: "Genre")
+        case .composer: return String(localized: "Composer")
+        case .work: return String(localized: "Work")
+        case .movement: return String(localized: "Movement")
+        case .conductor: return String(localized: "Conductor")
+        case .performer: return String(localized: "Performer")
+        case .comment: return String(localized: "Comment")
+        case .grouping: return String(localized: "Grouping")
+        case .recordLabel: return String(localized: "Record Label")
+        case .mood: return String(localized: "Mood")
+        case .style: return String(localized: "Style")
+        case .year: return String(localized: "Year")
+        case .originalYear: return String(localized: "Original Year")
+        case .trackNumber: return String(localized: "Track #")
+        case .discNumber: return String(localized: "Disc #")
+        case .bpm: return String(localized: "BPM")
+        case .rating: return String(localized: "Rating")
+        case .playCount: return String(localized: "Play Count")
+        case .skipCount: return String(localized: "Skip Count")
+        case .isLoved: return String(localized: "Is Loved")
+        case .isSkippedInAutomation: return String(localized: "Skipped in Automation")
+        case .lastPlayed: return String(localized: "Last Played")
+        case .dateAdded: return String(localized: "Date Added")
+        case .dateModified: return String(localized: "Date Modified")
+        case .duration: return String(localized: "Duration (sec)")
+        case .format: return String(localized: "Format")
+        case .bitrate: return String(localized: "Bitrate (kbps)")
+        case .sampleRate: return String(localized: "Sample Rate (Hz)")
+        case .bitDepth: return String(localized: "Bit Depth")
+        case .isLossless: return String(localized: "Is Lossless")
+        case .isHiRes: return String(localized: "Is Hi-Res")
+        case .isOffline: return String(localized: "Is Offline")
+        case .isCorrupt: return String(localized: "Is Corrupt")
+        case .isCompilation: return String(localized: "Is Compilation")
+        case .hasArtwork: return String(localized: "Has Artwork")
+        case .artworkWidth: return String(localized: "Artwork Width (px)")
+        case .hasLyrics: return String(localized: "Has Lyrics")
+        case .hasReplayGain: return String(localized: "Has ReplayGain")
+        case .dynamicRange: return String(localized: "Dynamic Range (DR)")
+        case .integrity: return String(localized: "Integrity")
+        case .filePath: return String(localized: "File Path")
+        case .sourceID: return String(localized: "Source ID")
+        case .sourceName: return String(localized: "Library Source")
+        case .virtualTag: return String(localized: "Virtual Tag")
+        case .customField: return String(localized: "Custom Field")
+        case .playlist: return String(localized: "Playlist")
+        case .anyText: return String(localized: "Any Text Field")
         }
     }
 
@@ -1017,24 +1017,24 @@ private extension SmartRuleOperator {
     var displayLabel: String {
         switch self {
         case .equals: return "is"
-        case .notEquals: return "is not"
+        case .notEquals: return String(localized: "is not")
         case .contains: return "contains"
-        case .notContains: return "does not contain"
-        case .startsWith: return "starts with"
-        case .endsWith: return "ends with"
-        case .regexMatches: return "matches regex"
-        case .regexNotMatches: return "does not match regex"
-        case .greaterThan: return "is greater than"
-        case .greaterThanOrEqual: return "is at least (≥)"
-        case .lessThan: return "is less than"
-        case .lessThanOrEqual: return "is at most (≤)"
-        case .between: return "is between"
-        case .inLastDays: return "in the last N days"
-        case .notInLastDays: return "not in the last N days"
-        case .isEmpty: return "is empty"
-        case .isNotEmpty: return "is not empty"
-        case .isTrue: return "is true"
-        case .isFalse: return "is false"
+        case .notContains: return String(localized: "does not contain")
+        case .startsWith: return String(localized: "starts with")
+        case .endsWith: return String(localized: "ends with")
+        case .regexMatches: return String(localized: "matches regex")
+        case .regexNotMatches: return String(localized: "does not match regex")
+        case .greaterThan: return String(localized: "is greater than")
+        case .greaterThanOrEqual: return String(localized: "is at least (≥)")
+        case .lessThan: return String(localized: "is less than")
+        case .lessThanOrEqual: return String(localized: "is at most (≤)")
+        case .between: return String(localized: "is between")
+        case .inLastDays: return String(localized: "in the last N days")
+        case .notInLastDays: return String(localized: "not in the last N days")
+        case .isEmpty: return String(localized: "is empty")
+        case .isNotEmpty: return String(localized: "is not empty")
+        case .isTrue: return String(localized: "is true")
+        case .isFalse: return String(localized: "is false")
         }
     }
 }
@@ -1042,20 +1042,20 @@ private extension SmartRuleOperator {
 private extension SmartSortField {
     var displayLabel: String {
         switch self {
-        case .title: return "Title"
-        case .artist: return "Artist"
-        case .album: return "Album"
-        case .albumArtist: return "Album Artist"
-        case .year: return "Year"
-        case .rating: return "Rating"
-        case .playCount: return "Play Count"
-        case .skipCount: return "Skip Count"
-        case .dateAdded: return "Date Added"
-        case .lastPlayed: return "Last Played"
-        case .duration: return "Duration"
-        case .bitrate: return "Bitrate"
-        case .sampleRate: return "Sample Rate"
-        case .random: return "Random"
+        case .title: return String(localized: "Title")
+        case .artist: return String(localized: "Artist")
+        case .album: return String(localized: "Album")
+        case .albumArtist: return String(localized: "Album Artist")
+        case .year: return String(localized: "Year")
+        case .rating: return String(localized: "Rating")
+        case .playCount: return String(localized: "Play Count")
+        case .skipCount: return String(localized: "Skip Count")
+        case .dateAdded: return String(localized: "Date Added")
+        case .lastPlayed: return String(localized: "Last Played")
+        case .duration: return String(localized: "Duration")
+        case .bitrate: return String(localized: "Bitrate")
+        case .sampleRate: return String(localized: "Sample Rate")
+        case .random: return String(localized: "Random")
         }
     }
 }

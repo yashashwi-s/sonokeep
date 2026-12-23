@@ -68,7 +68,7 @@ public struct MacSyncPairingSheet: View {
                     #if canImport(UIKit)
                     UIAccessibility.post(
                         notification: .announcement,
-                        argument: "Still looking for your Mac. Troubleshooting options are available."
+                        argument: String(localized: "Still looking for your Mac. Troubleshooting options are available.")
                     )
                     #endif
                 }
@@ -89,7 +89,7 @@ public struct MacSyncPairingSheet: View {
     // MARK: - Step 1: Mac Discovery
 
     private var macDiscoveryListView: some View {
-        List {
+        MobileList {
             if syncManager.discoveredMacs.isEmpty {
                 Section {
                     VStack(spacing: 12) {
@@ -153,16 +153,16 @@ public struct MacSyncPairingSheet: View {
                             HStack(spacing: 12) {
                                 Image(systemName: "laptopcomputer")
                                     .font(.title3)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Color.secondary)
                                     .accessibilityHidden(true)
 
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(mac.displayName)
                                         .font(.body.weight(.medium))
-                                        .foregroundStyle(.primary)
+                                        .foregroundStyle(Color.primary)
                                     Text(statusSubtitle(for: mac, isAlreadyPaired: isAlreadyPaired))
                                         .font(.footnote)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(Color.secondary)
                                 }
 
                                 Spacer(minLength: 8)
@@ -170,11 +170,11 @@ public struct MacSyncPairingSheet: View {
                                 if isAlreadyPaired {
                                     Text("Paired")
                                         .font(.caption.weight(.medium))
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(Color.secondary)
                                 } else {
                                     Image(systemName: "chevron.right")
                                         .font(.footnote.weight(.semibold))
-                                        .foregroundStyle(.tertiary)
+                                        .foregroundStyle(Color(uiColor: .tertiaryLabel))
                                         .accessibilityHidden(true)
                                 }
                             }
@@ -365,13 +365,13 @@ public struct MacSyncPairingSheet: View {
             MobileHaptics.error(reduceMotion: reduceMotion)
             let formatted = UserFacingErrorFormatter.format(
                 error,
-                fallback: "Could not pair with this Mac. Check the 6-digit code and try again."
+                fallback: String(localized: "Could not pair with this Mac. Check the 6-digit code and try again.")
             )
             errorMessage = formatted
             isPairing = false
             isCodeFieldFocused = true
             #if canImport(UIKit)
-            UIAccessibility.post(notification: .announcement, argument: "Pairing error: \(formatted)")
+            UIAccessibility.post(notification: .announcement, argument: String(localized: "Pairing error: \(formatted)"))
             #endif
         }
     }
@@ -381,18 +381,18 @@ public struct MacSyncPairingSheet: View {
     }
 
     private var accessibleCodeValue: String {
-        guard !codeInput.isEmpty else { return "Empty" }
+        guard !codeInput.isEmpty else { return String(localized: "Empty") }
         let spaced = codeInput.map(String.init).joined(separator: " ")
-        return "\(codeInput.count) of 6 digits entered: \(spaced)"
+        return String(localized: "\(codeInput.count) of 6 digits entered: \(spaced)")
     }
 
     private func statusSubtitle(for mac: SyncDiscoveredMac, isAlreadyPaired: Bool) -> String {
         if isAlreadyPaired {
-            return "Already paired"
+            return String(localized: "Already paired")
         }
         if mac.isPairingOpen {
-            return "Pairing code open on Mac"
+            return String(localized: "Pairing code open on Mac")
         }
-        return "Available on local network"
+        return String(localized: "Available on local network")
     }
 }

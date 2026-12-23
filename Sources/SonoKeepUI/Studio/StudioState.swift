@@ -2,8 +2,29 @@ import SwiftUI
 import SonoKeepCore
 import SonoKeepSync
 
-enum StudioTab: String, CaseIterable { case look = "Look", layout = "Layout", modes = "Modes", starters = "Starters", profiles = "Profiles" }
-enum StudioZone: String, CaseIterable { case sidebar = "Sidebar", filters = "Filters", center = "Center View", right = "Right Side", player = "Transport", statusBar = "Status Bar" }
+enum StudioTab: String, CaseIterable { case look = "Look", layout = "Layout", modes = "Modes", starters = "Starters", profiles = "Profiles"
+    var title: String {
+        switch self {
+        case .look: return String(localized: "Look")
+        case .layout: return String(localized: "Layout")
+        case .modes: return String(localized: "Modes")
+        case .starters: return String(localized: "Starters")
+        case .profiles: return String(localized: "Profiles")
+        }
+    }
+}
+enum StudioZone: String, CaseIterable { case sidebar = "Sidebar", filters = "Filters", center = "Center View", right = "Right Side", player = "Transport", statusBar = "Status Bar"
+    var title: String {
+        switch self {
+        case .sidebar: return String(localized: "Sidebar")
+        case .filters: return String(localized: "Filters")
+        case .center: return String(localized: "Center View")
+        case .right: return String(localized: "Right Side")
+        case .player: return String(localized: "Transport")
+        case .statusBar: return String(localized: "Status Bar")
+        }
+    }
+}
 
 struct RememberedRightPanelArrangement: Equatable {
     var slots: [StudioRightPanelSlot]
@@ -75,8 +96,8 @@ struct StudioDraft: Equatable {
         if let frame = syncedArtworkFrame, frame.isStudioPass {
             appendUnique(StudioPassFeature.artworkFrame.displayName)
         }
-        if theater { appendUnique("Theater Mode") }
-        if patch.appearance?.accentScope == .fullAtmosphere { appendUnique("Full Atmosphere scope") }
+        if theater { appendUnique(String(localized: "Theater Mode")) }
+        if patch.appearance?.accentScope == .fullAtmosphere { appendUnique(String(localized: "Full Atmosphere scope")) }
         if let starter = patch.activeStarterID, starter.isStudioPass { appendUnique(starter.displayName) }
         return result
     }
@@ -377,7 +398,7 @@ extension AppState {
             return
         }
         theaterOriginTabID = activeTabID
-        openNewTab(destination: .theater, title: "Theater")
+        openNewTab(destination: .theater, title: String(localized: "Theater"))
         if !hasStudioPassEntitlement {
             previewCreatedTheaterTabIDs.insert(activeTabID)
         }
@@ -1177,90 +1198,90 @@ extension AppState {
 
         let baseApp = preferences.effectiveStudioAppearance.resolvedForEntitlement(hasStudioPass: false)
         if let a = free.patch.appearance {
-            if a.skin != baseApp.skin { items.append("\(a.skin.displayName) theme") }
-            if a.scheme != baseApp.scheme { items.append("\(a.scheme.displayName) brightness") }
-            if a.accentSource != baseApp.accentSource { items.append("\(a.accentSource.displayName) accent") }
+            if a.skin != baseApp.skin { items.append(String(localized: "\(a.skin.displayName) theme")) }
+            if a.scheme != baseApp.scheme { items.append(String(localized: "\(a.scheme.displayName) brightness")) }
+            if a.accentSource != baseApp.accentSource { items.append(String(localized: "\(a.accentSource.displayName) accent")) }
             if a.artworkMatching != baseApp.artworkMatching, !a.artworkMatching.isStudioPassOnMac {
-                items.append("Atmosphere: \(a.artworkMatching.displayName)")
+                items.append(String(localized: "Atmosphere: \(a.artworkMatching.displayName)"))
             }
             if a.coverCornerOverride != baseApp.coverCornerOverride, let corners = a.coverCornerOverride {
-                items.append("\(corners.displayName) cover corners")
+                items.append(String(localized: "\(corners.displayName) cover corners"))
             }
-            if a.zebraStyle != baseApp.zebraStyle { items.append("Alternating rows: \(a.zebraStyle.displayName)") }
+            if a.zebraStyle != baseApp.zebraStyle { items.append(String(localized: "Alternating rows: \(a.zebraStyle.displayName)")) }
             if a.waveformPresentation != baseApp.waveformPresentation {
-                items.append("Waveform: \(a.waveformPresentation.displayName)")
+                items.append(String(localized: "Waveform: \(a.waveformPresentation.displayName)"))
             }
         }
 
-        if free.text != preferences.textSize { items.append("Text size: \(free.text.displayName)") }
-        if free.density != preferences.rowDensity { items.append("Row spacing: \(free.density.displayName)") }
+        if free.text != preferences.textSize { items.append(String(localized: "Text size: \(free.text.displayName)")) }
+        if free.density != preferences.rowDensity { items.append(String(localized: "Row spacing: \(free.density.displayName)")) }
 
         let baseWork = activeLayout.effectiveStudioExtensions.resolvedForEntitlement(hasStudioPass: false)
-        if free.sidebar != activeLayout.showSidebar { items.append(free.sidebar ? "Show sidebar" : "Hide sidebar") }
-        if free.filters != showColumnBrowser { items.append(free.filters ? "Show Column Browser" : "Hide Column Browser") }
+        if free.sidebar != activeLayout.showSidebar { items.append(free.sidebar ? String(localized: "Show sidebar") : String(localized: "Hide sidebar")) }
+        if free.filters != showColumnBrowser { items.append(free.filters ? String(localized: "Show Column Browser") : String(localized: "Hide Column Browser")) }
         if let w = free.patch.workspace {
-            if w.viewMode != baseWork.viewMode { items.append("View: \(w.viewMode.displayName)") }
+            if w.viewMode != baseWork.viewMode { items.append(String(localized: "View: \(w.viewMode.displayName)")) }
             if w.rightPanelSlots != baseWork.rightPanelSlots {
                 if let slot = w.rightPanelSlots.first {
-                    items.append("Right panel: \(slot.content.displayName)")
+                    items.append(String(localized: "Right panel: \(slot.content.displayName)"))
                 } else {
-                    items.append("Hide right panel")
+                    items.append(String(localized: "Hide right panel"))
                 }
             }
             if w.browserPlacement != baseWork.browserPlacement {
-                items.append("Column Browser: \(w.browserPlacement.displayName)")
+                items.append(String(localized: "Column Browser: \(w.browserPlacement.displayName)"))
             }
             if w.browserPresentation != baseWork.browserPresentation {
-                items.append("Browser style: \(w.browserPresentation.displayName)")
+                items.append(String(localized: "Browser style: \(w.browserPresentation.displayName)"))
             }
-            if w.browserFacetKeys != baseWork.browserFacetKeys { items.append("Column Browser panes") }
+            if w.browserFacetKeys != baseWork.browserFacetKeys { items.append(String(localized: "Column Browser panes")) }
             if w.showAlphabetIndex != baseWork.showAlphabetIndex {
-                items.append(w.showAlphabetIndex ? "Show Alphabet Index" : "Hide Alphabet Index")
+                items.append(w.showAlphabetIndex ? String(localized: "Show Alphabet Index") : String(localized: "Hide Alphabet Index"))
             }
             if w.showStatusBar != baseWork.showStatusBar {
-                items.append(w.showStatusBar ? "Show Status Bar" : "Hide Status Bar")
+                items.append(w.showStatusBar ? String(localized: "Show Status Bar") : String(localized: "Hide Status Bar"))
             }
             if w.pinnedToolbarCommands != baseWork.pinnedToolbarCommands {
-                items.append("Toolbar quick commands")
+                items.append(String(localized: "Toolbar quick commands"))
             }
             if abs(w.albumCoverZoomPoints - baseWork.albumCoverZoomPoints) >= 1 {
-                items.append("Cover size: \(Int(w.albumCoverZoomPoints)) pt")
+                items.append(String(localized: "Cover size: \(Int(w.albumCoverZoomPoints)) pt"))
             }
             if w.albumCaptionTemplate != baseWork.albumCaptionTemplate {
-                items.append("Album grid captions")
+                items.append(String(localized: "Album grid captions"))
             }
             if w.transportPlacement != baseWork.transportPlacement {
-                items.append("Transport: \(w.transportPlacement.displayName)")
+                items.append(String(localized: "Transport: \(w.transportPlacement.displayName)"))
             }
             if w.transportHeight != baseWork.transportHeight {
-                items.append("Transport height: \(w.transportHeight.displayName)")
+                items.append(String(localized: "Transport height: \(w.transportHeight.displayName)"))
             }
             if w.transportMetadata != baseWork.transportMetadata {
-                items.append("Transport metadata: \(w.transportMetadata.preset.displayName)")
+                items.append(String(localized: "Transport metadata: \(w.transportMetadata.preset.displayName)"))
             }
             if w.seekbarStyle != baseWork.seekbarStyle {
-                items.append("Seekbar: \(w.seekbarStyle.displayName)")
+                items.append(String(localized: "Seekbar: \(w.seekbarStyle.displayName)"))
             }
-            if w.transportExtras != baseWork.transportExtras { items.append("Transport controls") }
+            if w.transportExtras != baseWork.transportExtras { items.append(String(localized: "Transport controls")) }
             if w.hideEmptySidebarSections != baseWork.hideEmptySidebarSections {
-                items.append(w.hideEmptySidebarSections ? "Hide empty sidebar sections" : "Show empty sidebar sections")
+                items.append(w.hideEmptySidebarSections ? String(localized: "Hide empty sidebar sections") : String(localized: "Show empty sidebar sections"))
             }
         }
-        if free.columns != nil { items.append("Track columns") }
+        if free.columns != nil { items.append(String(localized: "Track columns")) }
 
         let baseListening = preferences.effectiveStudioListening.resolvedForEntitlement(hasStudioPass: false)
         if let l = free.patch.listening {
             if l.miniPlayerDock != baseListening.miniPlayerDock {
-                items.append("Mini Player: \(l.miniPlayerDock.displayName)")
+                items.append(String(localized: "Mini Player: \(l.miniPlayerDock.displayName)"))
             }
             if l.miniPlayerAlwaysOnTop != baseListening.miniPlayerAlwaysOnTop {
-                items.append(l.miniPlayerAlwaysOnTop ? "Mini Player always on top" : "Mini Player normal window level")
+                items.append(l.miniPlayerAlwaysOnTop ? String(localized: "Mini Player always on top") : String(localized: "Mini Player normal window level"))
             }
             if l.miniPlayerShowQueue != baseListening.miniPlayerShowQueue {
-                items.append(l.miniPlayerShowQueue ? "Mini Player Up Next" : "Hide Mini Player Up Next")
+                items.append(l.miniPlayerShowQueue ? String(localized: "Mini Player Up Next") : String(localized: "Hide Mini Player Up Next"))
             }
             if l.theaterUseNativeFullScreen != baseListening.theaterUseNativeFullScreen {
-                items.append("Theater full-screen setting")
+                items.append(String(localized: "Theater full-screen setting"))
             }
         }
         return items
@@ -1460,7 +1481,7 @@ extension AppState {
     }
 
     private func registerStudioUndo(_ snapshot: StudioUndoSnapshot, changedLayout: Bool, entryID: UUID?) {
-        registerCustomisationUndo(actionName: "Customize") { state in
+        registerCustomisationUndo(actionName: String(localized: "Customize")) { state in
             state.restoreStudioSnapshot(snapshot, changedLayout: changedLayout, recordUndoManager: true, entryID: entryID)
         }
     }

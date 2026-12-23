@@ -1,0 +1,108 @@
+# Bring music in through the browser page
+launch
+sleep 2
+tap~ More Ways
+sleep 1
+tap~ Transfer from Web Browser
+sleep 2
+allow
+upload all
+sleep 4
+
+# german
+launch -AppleLanguages (de) -AppleLocale de_DE
+sleep 4
+shot german home
+tree german home
+swipe up
+shot german home 2
+swipe down
+tap music.note.list
+sleep 1
+shot german library
+tree german library
+swipe up
+shot german library 2
+launch -AppleLanguages (de) -AppleLocale de_DE
+sleep 4
+tap~ Low Tide
+sleep 1
+shot german album
+tree german album
+tap~ Harbour
+sleep 3
+point 0.35 0.845
+sleep 2
+shot german now playing
+tree german now playing
+tap slider.horizontal.3
+sleep 2
+shot german equalizer
+tree german equalizer
+swipe up
+shot german equalizer 2
+launch -AppleLanguages (de) -AppleLocale de_DE
+sleep 4
+tap gearshape
+sleep 1
+shot german settings
+tree german settings
+swipe up
+shot german settings 2
+swipe up
+shot german settings 3
+launch -AppleLanguages (de) -AppleLocale de_DE
+sleep 4
+tap plus
+sleep 1
+shot german add music
+tree german add music
+
+# japanese
+launch -AppleLanguages (ja) -AppleLocale ja_JP
+sleep 4
+shot japanese home
+tree japanese home
+swipe up
+shot japanese home 2
+swipe down
+tap music.note.list
+sleep 1
+shot japanese library
+tree japanese library
+swipe up
+shot japanese library 2
+launch -AppleLanguages (ja) -AppleLocale ja_JP
+sleep 4
+tap~ Low Tide
+sleep 1
+shot japanese album
+tree japanese album
+tap~ Harbour
+sleep 3
+point 0.35 0.845
+sleep 2
+shot japanese now playing
+tree japanese now playing
+tap slider.horizontal.3
+sleep 2
+shot japanese equalizer
+tree japanese equalizer
+swipe up
+shot japanese equalizer 2
+launch -AppleLanguages (ja) -AppleLocale ja_JP
+sleep 4
+tap gearshape
+sleep 1
+shot japanese settings
+tree japanese settings
+swipe up
+shot japanese settings 2
+swipe up
+shot japanese settings 3
+launch -AppleLanguages (ja) -AppleLocale ja_JP
+sleep 4
+tap plus
+sleep 1
+shot japanese add music
+tree japanese add music

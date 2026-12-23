@@ -208,14 +208,14 @@ public enum LibraryHealthIssueKind: String, Codable, CaseIterable, Sendable, Has
 
     public var displayName: String {
         switch self {
-        case .missingArtwork: return "Missing Artwork"
-        case .lowResArtwork: return "Low-Resolution Covers"
-        case .missingAlbumArtist: return "Missing Album Artist"
-        case .inconsistentAlbumNames: return "Inconsistent Album Names"
-        case .numberingGaps: return "Track Numbering Gaps"
-        case .mixedSampleRates: return "Mixed Sample Rates in Album"
-        case .corruptOrTruncated: return "Corrupt or Truncated Files"
-        case .movedOrMissingFiles: return "Moved or Missing Files"
+        case .missingArtwork: return String(localized: "Missing Artwork")
+        case .lowResArtwork: return String(localized: "Low-Resolution Covers")
+        case .missingAlbumArtist: return String(localized: "Missing Album Artist")
+        case .inconsistentAlbumNames: return String(localized: "Inconsistent Album Names")
+        case .numberingGaps: return String(localized: "Track Numbering Gaps")
+        case .mixedSampleRates: return String(localized: "Mixed Sample Rates in Album")
+        case .corruptOrTruncated: return String(localized: "Corrupt or Truncated Files")
+        case .movedOrMissingFiles: return String(localized: "Moved or Missing Files")
         }
     }
 }
@@ -430,17 +430,17 @@ public struct ConversionPreset: Codable, Sendable, Hashable, Identifiable {
 
     #if MAC_APP_STORE
     public static let defaults: [ConversionPreset] = [
-        ConversionPreset(id: "alac", name: "ALAC Lossless (M4A)", targetFormat: .alac),
-        ConversionPreset(id: "wav", name: "WAV Uncompressed", targetFormat: .wav),
-        ConversionPreset(id: "aiff", name: "AIFF Uncompressed", targetFormat: .aiff),
+        ConversionPreset(id: "alac", name: String(localized: "ALAC Lossless (M4A)"), targetFormat: .alac),
+        ConversionPreset(id: "wav", name: String(localized: "WAV Uncompressed"), targetFormat: .wav),
+        ConversionPreset(id: "aiff", name: String(localized: "AIFF Uncompressed"), targetFormat: .aiff),
         ConversionPreset(id: "aac-256", name: "AAC 256 kbps (M4A)", targetFormat: .aac, bitrateKbps: 256)
     ]
     #else
     public static let defaults: [ConversionPreset] = [
-        ConversionPreset(id: "flac-5", name: "FLAC Lossless (Level 5)", targetFormat: .flac, flacCompressionLevel: 5),
-        ConversionPreset(id: "alac", name: "ALAC Lossless (M4A)", targetFormat: .alac),
-        ConversionPreset(id: "wav", name: "WAV Uncompressed", targetFormat: .wav),
-        ConversionPreset(id: "aiff", name: "AIFF Uncompressed", targetFormat: .aiff),
+        ConversionPreset(id: "flac-5", name: String(localized: "FLAC Lossless (Level 5)"), targetFormat: .flac, flacCompressionLevel: 5),
+        ConversionPreset(id: "alac", name: String(localized: "ALAC Lossless (M4A)"), targetFormat: .alac),
+        ConversionPreset(id: "wav", name: String(localized: "WAV Uncompressed"), targetFormat: .wav),
+        ConversionPreset(id: "aiff", name: String(localized: "AIFF Uncompressed"), targetFormat: .aiff),
         ConversionPreset(id: "aac-256", name: "AAC 256 kbps (M4A)", targetFormat: .aac, bitrateKbps: 256),
         ConversionPreset(id: "mp3-320", name: "MP3 320 kbps CBR", targetFormat: .mp3, bitrateKbps: 320),
         ConversionPreset(id: "opus-192", name: "Opus 192 kbps", targetFormat: .opus, bitrateKbps: 192),
@@ -595,8 +595,8 @@ public struct TagActionGroup: Codable, Sendable, Hashable, Identifiable {
     public static let builtIns: [TagActionGroup] = [
         TagActionGroup(
             id: UUID(uuidString: "00000000-0000-0000-0000-000000000301")!,
-            name: "Standard Album Cleanup",
-            description: "Trim whitespace & NFC, smart title case, remove URL/ripping comments, generate sort tags",
+            name: String(localized: "Standard Album Cleanup"),
+            description: String(localized: "Trim whitespace & NFC, smart title case, remove URL/ripping comments, generate sort tags"),
             steps: [
                 TagActionStep(kind: .trimAndNormalize, fields: [.title, .artist, .album, .albumArtist, .genre]),
                 TagActionStep(kind: .normalizeCase, fields: [.title, .album], parameterA: "titleCase"),
@@ -607,8 +607,8 @@ public struct TagActionGroup: Codable, Sendable, Hashable, Identifiable {
         ),
         TagActionGroup(
             id: UUID(uuidString: "00000000-0000-0000-0000-000000000302")!,
-            name: "New Download Hygiene",
-            description: "Replace underscores with spaces, trim, split Artist - Title, auto-number tracks per disc",
+            name: String(localized: "New Download Hygiene"),
+            description: String(localized: "Replace underscores with spaces, trim, split Artist - Title, auto-number tracks per disc"),
             steps: [
                 TagActionStep(kind: .regexReplace, fields: [.title, .artist, .album], parameterA: "_", parameterB: " "),
                 TagActionStep(kind: .trimAndNormalize, fields: [.title, .artist, .album, .albumArtist]),
@@ -619,8 +619,8 @@ public struct TagActionGroup: Codable, Sendable, Hashable, Identifiable {
         ),
         TagActionGroup(
             id: UUID(uuidString: "00000000-0000-0000-0000-000000000303")!,
-            name: "Classical Cataloging",
-            description: "Trim classical fields, invert composer/artist sort tags (Last, First), format Work - Movement",
+            name: String(localized: "Classical Cataloging"),
+            description: String(localized: "Trim classical fields, invert composer/artist sort tags (Last, First), format Work - Movement"),
             steps: [
                 TagActionStep(kind: .trimAndNormalize, fields: [.title, .composer, .work, .movement, .conductor, .orchestra]),
                 TagActionStep(kind: .generateSortTags, fields: [], flag: true)
@@ -629,8 +629,8 @@ public struct TagActionGroup: Codable, Sendable, Hashable, Identifiable {
         ),
         TagActionGroup(
             id: UUID(uuidString: "00000000-0000-0000-0000-000000000304")!,
-            name: "Fill Album Artist & Sort",
-            description: "Copy primary artist into empty album artist and populate sort tags",
+            name: String(localized: "Fill Album Artist & Sort"),
+            description: String(localized: "Copy primary artist into empty album artist and populate sort tags"),
             steps: [
                 TagActionStep(kind: .formatField, fields: [.albumArtist], parameterA: "%artist%"),
                 TagActionStep(kind: .generateSortTags, fields: [], flag: false)

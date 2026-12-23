@@ -20,7 +20,7 @@ public struct MacSyncDetailView: View {
     }
 
     public var body: some View {
-        List {
+        MobileList {
             if !syncManager.pairedPeers.isEmpty || isStatusNotable {
                 statusSection
             }
@@ -79,7 +79,7 @@ public struct MacSyncDetailView: View {
         }
         .libraryChangeFeedback(removal)
         .alert(
-            "Remove \(pendingRemovalIDs.count) \(pendingRemovalIDs.count == 1 ? "Song" : "Songs")?",
+            "Remove \(countText(pendingRemovalIDs.count, "Song"))?",
             isPresented: Binding(
                 get: { !pendingRemovalIDs.isEmpty },
                 set: { if !$0 { pendingRemovalIDs = [] } }
@@ -87,7 +87,7 @@ public struct MacSyncDetailView: View {
             presenting: pendingRemovalIDs
         ) { ids in
             Button("Remove from Device", role: .destructive) {
-                removal.perform("Couldn’t remove these songs") {
+                removal.perform(String(localized: "Couldn’t remove these songs")) {
                     _ = try await syncManager.confirmPendingDeletions(ids)
                 }
             }
@@ -490,30 +490,30 @@ public struct MacSyncDetailView: View {
         let s = syncManager.scope
         var parts: [String] = []
         if s.syncEntireLibrary {
-            parts.append("Entire Library")
+            parts.append(String(localized: "Entire Library"))
         } else {
             if !s.albumKeys.isEmpty {
-                parts.append("\(s.albumKeys.count) \(s.albumKeys.count == 1 ? "album" : "albums")")
+                parts.append(countText(s.albumKeys.count, "album"))
             }
             if !s.artistNames.isEmpty {
-                parts.append("\(s.artistNames.count) \(s.artistNames.count == 1 ? "artist" : "artists")")
+                parts.append(countText(s.artistNames.count, "artist"))
             }
             let totalPlaylists = s.manualPlaylistIDs.count + s.smartPlaylistIDs.count
             if totalPlaylists > 0 {
-                parts.append("\(totalPlaylists) \(totalPlaylists == 1 ? "playlist" : "playlists")")
+                parts.append(countText(totalPlaylists, "playlist"))
             }
             if let mp = s.includeMostPlayedCount, mp > 0 {
-                parts.append("Top \(mp) most played")
+                parts.append(String(localized: "Top \(mp) most played"))
             }
             if let ra = s.includeRecentlyAddedCount, ra > 0 {
-                parts.append("\(ra) recently added")
+                parts.append(String(localized: "\(ra) recently added"))
             }
             if parts.isEmpty {
-                parts.append("No items selected")
+                parts.append(String(localized: "No items selected"))
             }
         }
         if let limit = s.spaceLimitBytes, limit > 0 {
-            parts.append("Limit \(formattedByteCount(limit))")
+            parts.append(String(localized: "Limit \(formattedByteCount(limit))"))
         }
         if s.saveSpaceTranscodeAAC256 {
             parts.append("AAC 256")
@@ -522,8 +522,6 @@ public struct MacSyncDetailView: View {
     }
 
     private func formattedByteCount(_ bytes: Int64) -> String {
-        let formatter = ByteCountFormatter()
-        formatter.countStyle = .file
-        return formatter.string(fromByteCount: max(0, bytes))
+        fileSizeText(bytes)
     }
 }

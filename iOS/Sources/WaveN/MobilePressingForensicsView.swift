@@ -120,10 +120,10 @@ public struct MobilePressingForensicsView: View {
 
     private var binaryComparatorCard: some View {
         instrumentCard(
-            title: "BIT COMPARATOR",
-            trailing: alignOffset ? "FFT ALIGN" : "OFFSET 0",
-            infoTitle: "Bit-Exact PCM Comparator",
-            infoMessage: "Decodes two local tracks to canonical stereo PCM and compares them bit-for-bit across FLAC, ALAC, WAV, AIFF, WavPack, APE, and DSD, with optional FFT integer-lag alignment."
+            title: String(localized: "BIT COMPARATOR"),
+            trailing: alignOffset ? String(localized: "FFT ALIGN") : String(localized: "OFFSET 0"),
+            infoTitle: String(localized: "Bit-Exact PCM Comparator"),
+            infoMessage: String(localized: "Decodes two local tracks to canonical stereo PCM and compares them bit-for-bit across FLAC, ALAC, WAV, AIFF, WavPack, APE, and DSD, with optional FFT integer-lag alignment.")
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 trackSlotButton(slot: .a, track: trackA)
@@ -173,10 +173,10 @@ public struct MobilePressingForensicsView: View {
             return palette.oxblood.color
         }()
         let verdictBadge: String = {
-            let suffix = result.wasTruncated ? " · PARTIAL" : ""
-            if result.isBitExact { return "BIT-EXACT" + suffix }
-            if result.isWithinTolerance { return "WITHIN TOLERANCE" + suffix }
-            return "DIFFERENT" + suffix
+            let suffix = result.wasTruncated ? " · " + String(localized: "PARTIAL") : ""
+            if result.isBitExact { return String(localized: "BIT-EXACT") + suffix }
+            if result.isWithinTolerance { return String(localized: "WITHIN TOLERANCE") + suffix }
+            return String(localized: "DIFFERENT") + suffix
         }()
         let verdictIcon: String = {
             if result.isBitExact { return "checkmark.seal.fill" }
@@ -185,17 +185,17 @@ public struct MobilePressingForensicsView: View {
         }()
         let verdictTitle: String = {
             if result.isBitExact {
-                return result.wasTruncated ? "Bit-Exact Match (Truncated Window)" : "Bit-Exact Decoded PCM Match"
+                return result.wasTruncated ? String(localized: "Bit-Exact Match (Truncated Window)") : String(localized: "Bit-Exact Decoded PCM Match")
             }
             if result.isWithinTolerance {
-                return result.wasTruncated ? "Within 24-Bit Tolerance (Truncated Window)" : "Match Within 24-Bit Tolerance"
+                return result.wasTruncated ? String(localized: "Within 24-Bit Tolerance (Truncated Window)") : String(localized: "Match Within 24-Bit Tolerance")
             }
-            return result.formatMismatchReason ?? "Sample Differences Detected"
+            return result.formatMismatchReason ?? String(localized: "Sample Differences Detected")
         }()
         let offsetMs = result.sampleRateA > 0 ? (Double(result.offsetFrames) / result.sampleRateA) * 1_000.0 : 0.0
 
         return instrumentCard(
-            title: "BINARY VERIFICATION REPORT",
+            title: String(localized: "BINARY VERIFICATION REPORT"),
             trailing: verdictBadge
         ) {
             VStack(alignment: .leading, spacing: 12) {
@@ -208,7 +208,7 @@ public struct MobilePressingForensicsView: View {
                 }
 
                 if result.wasTruncated {
-                    Text("Sample comparison reached the 10-minute window limit; full-file PCM SHA-256 hashes still cover EOF.")
+                    Text("Only the first 10 minutes were compared in detail. The whole song was still checked for an exact match.")
                         .font(.caption)
                         .foregroundStyle(palette.secondaryInk.color)
                 }
@@ -218,12 +218,12 @@ public struct MobilePressingForensicsView: View {
                     metricRow("Sample Offset", value: String(format: "%+d frames (%+.2f ms)", result.offsetFrames, offsetMs))
                     metricRow("Differing Samples", value: result.differingSamples.formatted())
                     metricRow("Max Sample Delta", value: String(format: "%.6g (%.1f dB)", result.maxSampleDelta, result.maxDeltaDB))
-                    metricRow("Stream A / B", value: "\(Int(result.sampleRateA)) Hz \(result.channelsA)ch · \(Int(result.sampleRateB)) Hz \(result.channelsB)ch")
+                    metricRow("Stream A / B", value: String(localized: "\(Int(result.sampleRateA)) Hz \(result.channelsA)ch · \(Int(result.sampleRateB)) Hz \(result.channelsB)ch"))
                 }
 
                 VStack(alignment: .leading, spacing: 6) {
-                    shaRow(label: "PCM SHA-256 A", hash: result.pcmSHA256A)
-                    shaRow(label: "PCM SHA-256 B", hash: result.pcmSHA256B)
+                    shaRow(label: String(localized: "PCM SHA-256 A"), hash: result.pcmSHA256A)
+                    shaRow(label: String(localized: "PCM SHA-256 B"), hash: result.pcmSHA256B)
                 }
             }
         }
@@ -233,17 +233,17 @@ public struct MobilePressingForensicsView: View {
 
     private var vaultIntegrityLedgerCard: some View {
         instrumentCard(
-            title: "VAULT LEDGER",
-            trailing: "\(ledgerEntries.count) RECORDS",
-            infoTitle: "Vault Integrity Ledger",
-            infoMessage: "Stores cryptographic SHA-256 digests of both the raw file and decoded PCM stream in SQLite so future audits catch silent bit-rot or pressing swaps."
+            title: String(localized: "VAULT LEDGER"),
+            trailing: countText(ledgerEntries.count, "RECORD", plural: "RECORDS"),
+            infoTitle: String(localized: "Vault Integrity Ledger"),
+            infoMessage: String(localized: "Stores cryptographic SHA-256 digests of both the raw file and decoded PCM stream in SQLite so future audits catch silent bit-rot or pressing swaps.")
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
-                        filterChip(title: "All", status: nil)
+                        filterChip(title: String(localized: "All"), status: nil)
                         ForEach(VaultVerificationStatus.allCases, id: \.self) { status in
-                            filterChip(title: status.rawValue.capitalized, status: status)
+                            filterChip(title: NSLocalizedString(status.rawValue.capitalized, comment: ""), status: status)
                         }
                     }
                 }
@@ -343,7 +343,7 @@ public struct MobilePressingForensicsView: View {
                     .background(slot == .a ? palette.primaryInk.color : palette.oxblood.color, in: RoundedRectangle(cornerRadius: 4))
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(track?.displayTitle ?? "Select Track \(slot.rawValue)")
+                    Text(track?.displayTitle ?? String(localized: "Select Track \(slot.rawValue)"))
                         .font(.subheadline.weight(.medium))
                         .lineLimit(1)
                     if let track {
@@ -403,7 +403,7 @@ public struct MobilePressingForensicsView: View {
         .buttonStyle(.plain)
     }
 
-    private func metricRow(_ label: String, value: String) -> some View {
+    private func metricRow(_ label: LocalizedStringKey, value: String) -> some View {
         HStack {
             Text(label)
                 .font(.caption)
@@ -475,11 +475,11 @@ public struct MobilePressingForensicsView: View {
     private func startBinaryCompare() {
         guard let a = trackA, let b = trackB else { return }
         guard let resolvedA = MobileTrackPathResolver.resolveFileURL(for: a)?.url else {
-            compareError = "Track A file is missing on device."
+            compareError = String(localized: "Track A file is missing on device.")
             return
         }
         guard let resolvedB = MobileTrackPathResolver.resolveFileURL(for: b)?.url else {
-            compareError = "Track B file is missing on device."
+            compareError = String(localized: "Track B file is missing on device.")
             return
         }
         compareTask?.cancel()
@@ -509,7 +509,7 @@ public struct MobilePressingForensicsView: View {
                 return
             } catch {
                 if !Task.isCancelled, compareGeneration == generation {
-                    compareError = "Comparison failed: \(error.localizedDescription)"
+                    compareError = String(localized: "Comparison failed: \(error.localizedDescription)")
                 }
             }
         }
@@ -547,7 +547,7 @@ public struct MobilePressingForensicsView: View {
                 }
             } catch {
                 if !Task.isCancelled, verifyGeneration == generation {
-                    vaultStatusMessage = "Could not persist ledger entry: \(error.localizedDescription)"
+                    vaultStatusMessage = String(localized: "Could not persist ledger entry: \(error.localizedDescription)")
                 }
             }
         }
@@ -605,7 +605,7 @@ public struct MobilePressingForensicsView: View {
             }
             await reloadLedger()
             if !Task.isCancelled, verifyGeneration == generation {
-                vaultStatusMessage = "Verified \(verifiedCount) track\(verifiedCount == 1 ? "" : "s") into Vault Integrity Ledger."
+                vaultStatusMessage = String(localized: "Verified \(countText(verifiedCount, "track")) into Vault Integrity Ledger.")
             }
         }
     }
@@ -617,7 +617,7 @@ public struct MobilePressingForensicsView: View {
                 filePath: track.filePath,
                 verifiedAt: Date(),
                 status: .missing,
-                detail: "File not found on device"
+                detail: String(localized: "File not found on device")
             )
         }
         let previous = try? await store.database.fetchLatestVaultLedgerEntry(trackID: track.id)
@@ -636,18 +636,18 @@ public struct MobilePressingForensicsView: View {
             if let pcmHash, !pcmHash.isEmpty {
                 if prevPCM != pcmHash {
                     status = .mismatch
-                    detail = "Decoded PCM SHA-256 changed since previous audit"
+                    detail = String(localized: "Decoded PCM SHA-256 changed since previous audit")
                 } else {
                     status = .verified
-                    detail = "Decoded PCM matches archival digest"
+                    detail = String(localized: "Decoded PCM matches archival digest")
                 }
             } else {
                 status = .mismatch
-                detail = "Previously verified PCM stream failed to decode (possible bit-rot)"
+                detail = String(localized: "Previously verified PCM stream failed to decode (possible bit-rot)")
             }
         } else if let pcmHash, !pcmHash.isEmpty {
             status = .verified
-            detail = "Decoded PCM & file digest recorded"
+            detail = String(localized: "Decoded PCM & file digest recorded")
         } else if let prev = previous,
                   let prevRaw = prev.sha256Hex,
                   !prevRaw.isEmpty,
@@ -655,10 +655,10 @@ public struct MobilePressingForensicsView: View {
                   !fileHash.isEmpty,
                   prevRaw != fileHash {
             status = .mismatch
-            detail = "Raw file SHA-256 changed since previous audit (PCM decode unavailable)"
+            detail = String(localized: "Raw file SHA-256 changed since previous audit (PCM decode unavailable)")
         } else {
             status = .unverified
-            detail = "File hash recorded; PCM decode unavailable"
+            detail = String(localized: "File hash recorded; PCM decode unavailable")
         }
 
         return VaultLedgerEntry(
@@ -808,7 +808,7 @@ private struct PressingForensicsTrackPickerSheet: View {
                 Text(track.displayTitle).font(.body)
                 Text("\(track.artistDisplay) · \(track.album) · \(track.format.displayName)")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.secondary)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)

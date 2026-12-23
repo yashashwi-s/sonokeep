@@ -8,7 +8,7 @@ public enum StudioTransportPlacement: String, Codable, CaseIterable, Sendable, H
 
     public var id: String { rawValue }
     public var isStudioPass: Bool { false }
-    public var displayName: String { self == .bottom ? "Bottom" : "Top" }
+    public var displayName: String { self == .bottom ? String(localized: "Bottom") : String(localized: "Top") }
     public var systemImage: String { self == .bottom ? "dock.arrow.down.rectangle" : "dock.arrow.up.rectangle" }
 }
 
@@ -39,7 +39,7 @@ public enum StudioBrowserPresentation: String, Codable, CaseIterable, Sendable, 
 
     public var id: String { rawValue }
     public var isStudioPass: Bool { false }
-    public var displayName: String { self == .text ? "Text" : "Thumbnails" }
+    public var displayName: String { self == .text ? String(localized: "Text") : String(localized: "Thumbnails") }
 }
 
 public enum StudioThumbnailSize: String, Codable, CaseIterable, Sendable, Hashable, Identifiable {
@@ -58,9 +58,9 @@ public enum StudioThumbnailSize: String, Codable, CaseIterable, Sendable, Hashab
 
     public var displayName: String {
         switch self {
-        case .small: return "Small (40 pt)"
-        case .medium: return "Medium (56 pt)"
-        case .large: return "Large (72 pt)"
+        case .small: return String(localized: "Small (40 pt)")
+        case .medium: return String(localized: "Medium (56 pt)")
+        case .large: return String(localized: "Large (72 pt)")
         }
     }
 }
@@ -77,11 +77,11 @@ public enum StudioTransportTemplatePreset: String, Codable, CaseIterable, Sendab
 
     public var displayName: String {
         switch self {
-        case .standard: return "Standard"
-        case .audiophile: return "Audiophile"
-        case .classical: return "Classical"
-        case .minimal: return "Minimal"
-        case .custom: return "Custom"
+        case .standard: return String(localized: "Standard")
+        case .audiophile: return String(localized: "Audiophile")
+        case .classical: return String(localized: "Classical")
+        case .minimal: return String(localized: "Minimal")
+        case .custom: return String(localized: "Custom")
         }
     }
 }
@@ -141,28 +141,28 @@ public enum StudioTransportToken: Codable, Sendable, Hashable, Identifiable {
 
     public var displayName: String {
         switch self {
-        case .title: return "Title"
-        case .artist: return "Artist"
-        case .album: return "Album"
-        case .albumArtist: return "Album Artist"
-        case .year: return "Year"
-        case .genre: return "Genre"
-        case .composer: return "Composer"
-        case .work: return "Work"
-        case .movement: return "Movement"
-        case .conductor: return "Conductor"
-        case .format: return "Format"
-        case .sampleRate: return "Sample Rate"
-        case .bitDepth: return "Bit Depth"
-        case .dynamicRange: return "DR Score"
-        case .bpm: return "BPM"
-        case .musicalKey: return "Key"
-        case .grouping: return "Grouping"
-        case .playCount: return "Play Count"
-        case .rating: return "Rating"
-        case .customField(let key): return "Custom: \(key)"
-        case .virtualTag(let key): return "Virtual: \(key)"
-        case .separator(let text): return "Separator (\(text))"
+        case .title: return String(localized: "Title")
+        case .artist: return String(localized: "Artist")
+        case .album: return String(localized: "Album")
+        case .albumArtist: return String(localized: "Album Artist")
+        case .year: return String(localized: "Year")
+        case .genre: return String(localized: "Genre")
+        case .composer: return String(localized: "Composer")
+        case .work: return String(localized: "Work")
+        case .movement: return String(localized: "Movement")
+        case .conductor: return String(localized: "Conductor")
+        case .format: return String(localized: "Format")
+        case .sampleRate: return String(localized: "Sample Rate")
+        case .bitDepth: return String(localized: "Bit Depth")
+        case .dynamicRange: return String(localized: "DR Score")
+        case .bpm: return String(localized: "BPM")
+        case .musicalKey: return String(localized: "Key")
+        case .grouping: return String(localized: "Grouping")
+        case .playCount: return String(localized: "Play Count")
+        case .rating: return String(localized: "Rating")
+        case .customField(let key): return String(localized: "Custom: \(key)")
+        case .virtualTag(let key): return String(localized: "Virtual: \(key)")
+        case .separator(let text): return String(localized: "Separator (\(text))")
         }
     }
 
@@ -241,22 +241,22 @@ public struct StudioTransportMetadataTemplate: Codable, Sendable, Hashable {
     public func validate() throws {
         func checkLine(_ tokens: [StudioTransportToken], field: String) throws {
             guard tokens.count <= Self.maxTokensPerLine else {
-                throw StudioDocumentError.invalidField(field: field, reason: "At most \(Self.maxTokensPerLine) tokens allowed per line.")
+                throw StudioDocumentError.invalidField(field: field, reason: String(localized: "At most \(Self.maxTokensPerLine) tokens allowed per line."))
             }
             for token in tokens {
                 switch token {
                 case .customField(let key):
                     guard Self.isValidCustomFieldKey(key) else {
-                        throw StudioDocumentError.invalidField(field: field, reason: "Invalid custom field key '\(key)'.")
+                        throw StudioDocumentError.invalidField(field: field, reason: String(localized: "Invalid custom field key '\(key)'."))
                     }
                 case .virtualTag(let key):
                     let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !trimmed.isEmpty, trimmed.count <= 48 else {
-                        throw StudioDocumentError.invalidField(field: field, reason: "Invalid virtual tag key '\(key)'.")
+                        throw StudioDocumentError.invalidField(field: field, reason: String(localized: "Invalid virtual tag key '\(key)'."))
                     }
                 case .separator(let raw):
                     guard !raw.isEmpty, raw.count <= 4, Self.allowedSeparators.contains(raw) else {
-                        throw StudioDocumentError.invalidField(field: field, reason: "Unsupported separator '\(raw)'.")
+                        throw StudioDocumentError.invalidField(field: field, reason: String(localized: "Unsupported separator '\(raw)'."))
                     }
                 default:
                     break
@@ -412,10 +412,10 @@ public enum StudioFontWeightChoice: String, Codable, CaseIterable, Sendable, Has
     public var id: String { rawValue }
     public var displayName: String {
         switch self {
-        case .regular: return "Regular"
-        case .medium: return "Medium"
-        case .semibold: return "Semibold"
-        case .bold: return "Bold"
+        case .regular: return String(localized: "Regular")
+        case .medium: return String(localized: "Medium")
+        case .semibold: return String(localized: "Semibold")
+        case .bold: return String(localized: "Bold")
         }
     }
 }
@@ -531,9 +531,9 @@ public enum StudioMiniPlayerDock: String, Codable, CaseIterable, Sendable, Hasha
 
     public var displayName: String {
         switch self {
-        case .floating: return "Floating"
-        case .topEdge: return "Top Edge"
-        case .bottomEdge: return "Bottom Edge"
+        case .floating: return String(localized: "Floating")
+        case .topEdge: return String(localized: "Top Edge")
+        case .bottomEdge: return String(localized: "Bottom Edge")
         }
     }
 }
@@ -547,8 +547,8 @@ public enum StudioTheaterPresentation: String, Codable, CaseIterable, Sendable, 
 
     public var displayName: String {
         switch self {
-        case .window: return "Full Window"
-        case .workspaceTab: return "Workspace Tab"
+        case .window: return String(localized: "Full Window")
+        case .workspaceTab: return String(localized: "Workspace Tab")
         }
     }
 }

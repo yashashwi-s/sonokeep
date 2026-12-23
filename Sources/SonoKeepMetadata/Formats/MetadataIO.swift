@@ -235,7 +235,7 @@ public enum MetadataIO {
         }
         let data = try Data(contentsOf: url, options: .mappedIfSafe)
         guard !data.isEmpty else {
-            throw SonoKeepError.corruptFile("Audio file is empty: \(url.lastPathComponent)")
+            throw SonoKeepError.corruptFile(String(localized: "Audio file is empty: \(url.lastPathComponent)"))
         }
 
         let format = detectFormat(data: data, fileExtension: url.pathExtension)
@@ -265,7 +265,7 @@ public enum MetadataIO {
         case .wma:
             (track, artworks) = try RIFFAndDSDCodec.readWMA(data: data, url: url, sourceID: sourceID)
         case .unknown:
-            throw SonoKeepError.unsupportedFormat("Unsupported audio file: \(url.lastPathComponent)")
+            throw SonoKeepError.unsupportedFormat(String(localized: "Unsupported audio file: \(url.lastPathComponent)"))
         }
 
         // Populate filesystem & volume metadata
@@ -298,7 +298,7 @@ public enum MetadataIO {
         }
         let data = try Data(contentsOf: url, options: .mappedIfSafe)
         guard !data.isEmpty else {
-            throw SonoKeepError.corruptFile("Audio file is empty: \(url.lastPathComponent)")
+            throw SonoKeepError.corruptFile(String(localized: "Audio file is empty: \(url.lastPathComponent)"))
         }
         return try inspectRawFrames(data: data, fileExtension: url.pathExtension)
     }
@@ -306,7 +306,7 @@ public enum MetadataIO {
     /// Parses raw tag frames directly from in-memory file bytes.
     public static func inspectRawFrames(data: Data, fileExtension: String) throws -> [RawTagFrame] {
         guard !data.isEmpty else {
-            throw SonoKeepError.corruptFile("Audio data is empty")
+            throw SonoKeepError.corruptFile(String(localized: "Audio data is empty"))
         }
         let format = detectFormat(data: data, fileExtension: fileExtension)
         switch format {
@@ -331,25 +331,25 @@ public enum MetadataIO {
         case .wma:
             return RIFFAndDSDCodec.inspectWMARawFrames(data: data)
         case .unknown:
-            throw SonoKeepError.unsupportedFormat("Unsupported audio format: .\(fileExtension)")
+            throw SonoKeepError.unsupportedFormat(String(localized: "Unsupported audio format: .\(fileExtension)"))
         }
     }
 
     /// Checks container headers, frame syncs, and chunk sizes for corruption or truncation.
     public static func validateFileIntegrity(at url: URL) -> (isCorrupt: Bool, reason: String?) {
         guard FileManager.default.fileExists(atPath: url.path) else {
-            return (true, "File not found on disk")
+            return (true, String(localized: "File not found on disk"))
         }
         if detectMagicFormat(at: url) == nil {
-            return (true, "Unrecognized or corrupt audio header in \(url.lastPathComponent)")
+            return (true, String(localized: "Unrecognized or corrupt audio header in \(url.lastPathComponent)"))
         }
         do {
             let (track, _) = try readTrack(at: url)
             if track.isCorrupt {
-                return (true, track.corruptionReason ?? "Container header integrity check failed")
+                return (true, track.corruptionReason ?? String(localized: "Container header integrity check failed"))
             }
             if track.fileSize == 0 {
-                return (true, "Empty 0-byte audio file")
+                return (true, String(localized: "Empty 0-byte audio file"))
             }
             return (false, nil)
         } catch {
@@ -421,7 +421,7 @@ public enum MetadataIO {
         case .dsf:
             return try RIFFAndDSDCodec.writeDSF(originalData: originalData, track: track, artworks: artworks)
         case .dff, .wma, .unknown:
-            throw SonoKeepError.unsupportedFormat("Tag writing is not supported for \(format.displayName)")
+            throw SonoKeepError.unsupportedFormat(String(localized: "Tag writing is not supported for \(format.displayName)"))
         }
     }
 }

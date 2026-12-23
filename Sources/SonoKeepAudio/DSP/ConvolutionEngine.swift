@@ -46,11 +46,11 @@ public enum ConvolutionError: LocalizedError, Sendable {
     public var errorDescription: String? {
         switch self {
         case .unreadableFile(let detail):
-            return "Could not read impulse response file: \(detail)"
+            return String(localized: "Could not read impulse response file: \(detail)")
         case .emptyImpulse:
-            return "Impulse response file contains no audio frames."
+            return String(localized: "Impulse response file contains no audio frames.")
         case .invalidImpulseLength:
-            return "Impulse response length is invalid."
+            return String(localized: "Impulse response length is invalid.")
         }
     }
 }
@@ -498,7 +498,7 @@ public final class ConvolutionEngine: @unchecked Sendable {
         right: [Float]? = nil,
         sampleRate: Double,
         filePath: String = "memory://impulse.wav",
-        displayName: String = "Custom Impulse"
+        displayName: String = String(localized: "Custom Impulse")
     ) throws -> LoadedImpulseInfo {
         guard !left.isEmpty else { throw ConvolutionError.emptyImpulse }
         let rightChannel = right ?? left

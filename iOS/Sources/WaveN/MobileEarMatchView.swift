@@ -158,8 +158,8 @@ public struct MobileEarMatchView: View {
                 .minimumScaleFactor(0.85)
             Spacer(minLength: 4)
             MobileInfoPopoverButton(
-                title: "Safe Limit ≤ −24 dBFS",
-                message: "All probe tones are mathematically capped at −24.0 dBFS with 25 ms raised-cosine ramps to protect hearing and drivers.",
+                title: String(localized: "Safe Limit ≤ −24 dBFS"),
+                message: String(localized: "All probe tones are mathematically capped at −24.0 dBFS with 25 ms raised-cosine ramps to protect hearing and drivers."),
                 tint: palette.celadonHigh.color
             )
         }
@@ -176,10 +176,10 @@ public struct MobileEarMatchView: View {
 
     private var probeGeneratorCard: some View {
         instrumentCard(
-            title: "PROBE GENERATOR",
+            title: String(localized: "PROBE GENERATOR"),
             trailing: formatFrequency(config.frequencyHz),
-            infoTitle: "Probe Generator",
-            infoMessage: "Generates hard-limited swept sine, 1/3-octave narrowband noise, phantom center balance, and bass roll-off probes to pinpoint ear-canal resonances and balance shifts."
+            infoTitle: String(localized: "Probe Generator"),
+            infoMessage: String(localized: "Generates hard-limited swept sine, 1/3-octave narrowband noise, phantom center balance, and bass roll-off probes to pinpoint ear-canal resonances and balance shifts.")
         ) {
             VStack(alignment: .leading, spacing: 14) {
                 // 4 Probe Modes
@@ -339,10 +339,10 @@ public struct MobileEarMatchView: View {
 
     private var notchPinsCard: some View {
         instrumentCard(
-            title: "NOTCH PINS",
-            trailing: "\(pins.count) \(pins.count == 1 ? "PIN" : "PINS")",
-            infoTitle: "Notch Pins",
-            infoMessage: "Tap Drop Pin while sweeping a piercing ear-canal peak (often 6–8 kHz on IEMs) to capture an exact parametric cut and fine-tune gain and Q."
+            title: String(localized: "NOTCH PINS"),
+            trailing: countText(pins.count, "PIN", plural: "PINS"),
+            infoTitle: String(localized: "Notch Pins"),
+            infoMessage: String(localized: "Tap Drop Pin while sweeping a piercing ear-canal peak (often 6–8 kHz on IEMs) to capture an exact parametric cut and fine-tune gain and Q.")
         ) {
             if pins.isEmpty {
                 Text("No pins yet — tap Drop Pin while auditioning.")
@@ -386,7 +386,7 @@ public struct MobileEarMatchView: View {
 
                             HStack(spacing: 12) {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(String(format: "Gain %+.1f dB", pin.gainDb))
+                                    Text(String(localized: "Gain \(String(format: "%+.1f", pin.gainDb)) dB"))
                                         .font(.caption2.monospacedDigit())
                                         .foregroundStyle(palette.secondaryInk.color)
                                     Slider(
@@ -436,10 +436,10 @@ public struct MobileEarMatchView: View {
 
     private var exportAndApplyCard: some View {
         instrumentCard(
-            title: "ROUTE EQ & APO",
+            title: String(localized: "ROUTE EQ & APO"),
             trailing: playback.telemetry.outputRouteName,
-            infoTitle: "Apply & Export EqualizerAPO",
-            infoMessage: "Applies dropped notch pins directly to the active output route's parametric EQ or exports a standard EqualizerAPO .txt profile."
+            infoTitle: String(localized: "Apply & Export EqualizerAPO"),
+            infoMessage: String(localized: "Applies dropped notch pins directly to the active output route's parametric EQ or exports a standard EqualizerAPO .txt profile.")
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 Button {
@@ -474,7 +474,7 @@ public struct MobileEarMatchView: View {
 
                     Button {
                         UIPasteboard.general.string = exportedAPOText
-                        statusMessage = "Copied EqualizerAPO profile to clipboard."
+                        statusMessage = String(localized: "Copied EqualizerAPO profile to clipboard.")
                         MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                     } label: {
                         Label("Copy APO Text", systemImage: "doc.on.doc")
@@ -505,7 +505,7 @@ public struct MobileEarMatchView: View {
 
     private func startPreview() {
         guard !isPrivateAuditionBlocking else {
-            statusMessage = "Finish blind ABX or private audition before running Ear-Match probes."
+            statusMessage = String(localized: "Finish blind ABX or private audition before running Ear-Match probes.")
             return
         }
         let token = UUID()
@@ -522,7 +522,7 @@ public struct MobileEarMatchView: View {
             guard !playback.hasPrivateAudition, !playback.privateListen.isActive else {
                 ownedPreviewToken = nil
                 playback.stopEarMatchPreview(token: token)
-                statusMessage = "Finish blind ABX or private audition before running Ear-Match probes."
+                statusMessage = String(localized: "Finish blind ABX or private audition before running Ear-Match probes.")
                 return
             }
             do {
@@ -534,7 +534,7 @@ public struct MobileEarMatchView: View {
             } catch {
                 if ownedPreviewToken == token {
                     ownedPreviewToken = nil
-                    statusMessage = "Probe failed: \(error.localizedDescription)"
+                    statusMessage = String(localized: "Probe failed: \(error.localizedDescription)")
                 }
             }
         }
@@ -567,13 +567,13 @@ public struct MobileEarMatchView: View {
         draftPins.append(pin)
         draftPins.sort { $0.frequencyHz < $1.frequencyHz }
         playback.earMatchPins = draftPins
-        statusMessage = "Pinned \(formatFrequency(pin.frequencyHz)) at −3.0 dB (Q 5.0)."
+        statusMessage = String(localized: "Pinned \(formatFrequency(pin.frequencyHz)) at −3.0 dB (Q 5.0).")
         MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
     }
 
     private func applyPinsToCurrentEQ() {
         guard !isPrivateAuditionBlocking else {
-            statusMessage = "Route EQ cannot be changed while a blind ABX or private audition is active."
+            statusMessage = String(localized: "Route EQ cannot be changed while a blind ABX or private audition is active.")
             return
         }
         flushDraftPins()
@@ -598,16 +598,16 @@ public struct MobileEarMatchView: View {
             for: playback.telemetry.outputRouteKind,
             deviceName: playback.telemetry.outputRouteName
         )
-        statusMessage = "Applied \(newBands.count) Ear-Match band\(newBands.count == 1 ? "" : "s") to \(playback.telemetry.outputRouteName)."
+        statusMessage = String(localized: "Applied \(countText(newBands.count, "Ear-Match band")) to \(playback.telemetry.outputRouteName).")
         MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
     }
 
     private func modeTitle(_ mode: EarMatchMode) -> String {
         switch mode {
-        case .sweptSine: return "Swept Sine"
-        case .narrowbandNoise: return "1/3-Oct Noise"
-        case .phantomCenterBalance: return "Phantom Balance"
-        case .bassRollOff: return "Bass Roll-Off"
+        case .sweptSine: return String(localized: "Swept Sine")
+        case .narrowbandNoise: return String(localized: "1/3-Oct Noise")
+        case .phantomCenterBalance: return String(localized: "Phantom Balance")
+        case .bassRollOff: return String(localized: "Bass Roll-Off")
         }
     }
 
@@ -619,7 +619,7 @@ public struct MobileEarMatchView: View {
     }
 
     private func balanceLabel(_ value: Double) -> String {
-        if abs(value) < 0.03 { return "Center (0)" }
+        if abs(value) < 0.03 { return String(localized: "Center (0)") }
         let pct = Int(clamped: (abs(value) * 100.0).rounded())
         return value < 0 ? "L \(pct)%" : "R \(pct)%"
     }

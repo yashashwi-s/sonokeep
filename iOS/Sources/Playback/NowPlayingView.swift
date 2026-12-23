@@ -154,15 +154,15 @@ private struct NowPlayingStage: View {
     private var activeRouteDSPAccessibilityValue: String {
         let settings = activeRouteEQSettings
         var activeParts: [String] = []
-        if controller.stereoMatrixSettings.isEffectivelyActive { activeParts.append("Stereo matrix on") }
-        if controller.convolutionSettings.isEffectivelyActive { activeParts.append("Convolution on") }
+        if controller.stereoMatrixSettings.isEffectivelyActive { activeParts.append(String(localized: "Stereo matrix on")) }
+        if controller.convolutionSettings.isEffectivelyActive { activeParts.append(String(localized: "Convolution on")) }
         if controller.isEQBypassedForCompare {
-            return (activeParts + ["Equalizer bypassed"]).joined(separator: ", ")
+            return (activeParts + [String(localized: "Equalizer bypassed")]).joined(separator: ", ")
         }
-        if settings.isEnabled { activeParts.append("Equalizer on") }
-        if settings.headphoneProfileID != nil { activeParts.append("Headphone profile on") }
-        if settings.crossfeedPreset != .off { activeParts.append("Crossfeed on") }
-        return activeParts.isEmpty ? "Off" : activeParts.joined(separator: ", ")
+        if settings.isEnabled { activeParts.append(String(localized: "Equalizer on")) }
+        if settings.headphoneProfileID != nil { activeParts.append(String(localized: "Headphone profile on")) }
+        if settings.crossfeedPreset != .off { activeParts.append(String(localized: "Crossfeed on")) }
+        return activeParts.isEmpty ? String(localized: "Off") : activeParts.joined(separator: ", ")
     }
 
     var body: some View {
@@ -618,7 +618,7 @@ private struct NowPlayingStage: View {
             return (line1, nil)
         }
         let line2 = resolved.line2.isEmpty
-            ? (track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay)
+            ? (track.artistDisplay.isEmpty ? String(localized: "Unknown Artist") : track.artistDisplay)
             : resolved.line2
         return (line1, line2)
     }
@@ -1018,7 +1018,7 @@ private struct NowPlayingStage: View {
             MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
             if controller.artworkSwipeNavigatesAlbums {
                 feedback = ArtworkFeedback(
-                    text: previous ? "Previous Album" : "Next Album",
+                    text: previous ? String(localized: "Previous Album") : String(localized: "Next Album"),
                     symbol: "square.stack"
                 )
                 Task {
@@ -1041,7 +1041,7 @@ private struct NowPlayingStage: View {
                 await controller.toggleLoveCurrentTrack()
                 guard controller.currentTrack?.id == trackID, controller.isCurrentTrackLoved == loved else { return }
                 MobileHaptics.loveToggled(isLoved: loved, reduceMotion: reduceMotion)
-                feedback = ArtworkFeedback(text: loved ? "Loved" : "Removed from Loved",
+                feedback = ArtworkFeedback(text: loved ? String(localized: "Loved") : String(localized: "Removed from Loved"),
                                            symbol: loved ? "heart.fill" : "heart")
             }
         case .addBookmark:
@@ -1049,7 +1049,7 @@ private struct NowPlayingStage: View {
             Task {
                 if let bookmark = await controller.addBookmark(at: position),
                    controller.currentTrackBookmarks.contains(where: { $0.id == bookmark.id }) {
-                    feedback = ArtworkFeedback(text: "Bookmark added", symbol: "bookmark.fill")
+                    feedback = ArtworkFeedback(text: String(localized: "Bookmark added"), symbol: "bookmark.fill")
                 }
             }
         }
@@ -1081,7 +1081,7 @@ private struct NowPlayingStage: View {
                     .lineLimit(1)
                 if !line2IntentionallyEmpty {
                     let artistLine = resolved.line2.isEmpty
-                        ? (track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay)
+                        ? (track.artistDisplay.isEmpty ? String(localized: "Unknown Artist") : track.artistDisplay)
                         : resolved.line2
                     Button {
                         jumpToArtist(for: track)
@@ -1116,7 +1116,7 @@ private struct NowPlayingStage: View {
 
                 if !line2IntentionallyEmpty {
                     let artistLine = resolved.line2.isEmpty
-                        ? (track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay)
+                        ? (track.artistDisplay.isEmpty ? String(localized: "Unknown Artist") : track.artistDisplay)
                         : resolved.line2
                     Button {
                         jumpToArtist(for: track)
@@ -1221,12 +1221,12 @@ private struct NowPlayingStage: View {
     }
 
     private var signalLabel: String {
-        if skin == .compactStudio && !showingLyrics { return "Signal Path" }
+        if skin == .compactStudio && !showingLyrics { return String(localized: "Signal Path") }
         var telemetry = controller.telemetry
         let flags = studio.value.badges
         if !flags.route { telemetry.outputRouteName = "" }
         let label = flags.file ? telemetry.formattedBadge : telemetry.outputRouteName
-        return label.isEmpty ? "Signal Path" : label
+        return label.isEmpty ? String(localized: "Signal Path") : label
     }
 
     // MARK: - Transport Controls (Shuffle, Previous, Play/Pause, Next, Repeat)
@@ -1419,9 +1419,9 @@ private struct NowPlayingStage: View {
 
     private var shuffleAccessibilityLabel: String {
         switch controller.shuffleMode {
-        case .off: return "Shuffle off"
-        case .tracks: return "Shuffle songs on"
-        case .albums: return "Shuffle albums on"
+        case .off: return String(localized: "Shuffle off")
+        case .tracks: return String(localized: "Shuffle songs on")
+        case .albums: return String(localized: "Shuffle albums on")
         }
     }
 
@@ -1434,9 +1434,9 @@ private struct NowPlayingStage: View {
 
     private var repeatAccessibilityLabel: String {
         switch controller.repeatMode {
-        case .off: return "Repeat off"
-        case .all: return "Repeat queue"
-        case .one: return "Repeat current song"
+        case .off: return String(localized: "Repeat off")
+        case .all: return String(localized: "Repeat queue")
+        case .one: return String(localized: "Repeat current song")
         }
     }
 }
@@ -1458,15 +1458,15 @@ private struct NowPlayingSleepTimerButton: View {
 
     private var accessibilityLabelText: String {
         if let songs = remainingSongs, songs > 0 {
-            return "Sleep timer, \(songs) \(songs == 1 ? "song" : "songs") remaining"
+            return String(localized: "Sleep timer, \(countText(songs, "song")) remaining")
         }
         if mode != .timed && mode != .off {
-            return "Sleep timer, \(mode.shortLabel)"
+            return String(localized: "Sleep timer, \(mode.shortLabel)")
         }
         if let rem = clock.sleepTimerRemainingSeconds {
-            return "Sleep timer, \(SleepTimerSheet.spokenCountdown(rem)) remaining"
+            return String(localized: "Sleep timer, \(SleepTimerSheet.spokenCountdown(rem)) remaining")
         }
-        return "Sleep timer"
+        return String(localized: "Sleep timer")
     }
 
     var body: some View {

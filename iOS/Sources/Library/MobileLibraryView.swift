@@ -10,6 +10,8 @@ public enum MobileCollectionDestination: String, CaseIterable, Hashable, Sendabl
     case heardInFull = "Heard in Full"
     case physicalShelf = "Physical Shelf"
 
+    var title: String { NSLocalizedString(rawValue, comment: "") }
+
     var icon: String {
         switch self {
         case .focus: "slider.horizontal.3"
@@ -55,7 +57,7 @@ public struct MobileLibraryView: View {
     }
 
     public var body: some View {
-        List {
+        MobileList {
             if let errorMessage = store.lastErrorMessage, !errorMessage.isEmpty {
                 Section {
                     MobileLibraryErrorBanner(
@@ -77,7 +79,7 @@ public struct MobileLibraryView: View {
                             Image(systemName: category.systemImage)
                                 .font(.body)
                                 .foregroundStyle(palette.accentColor)
-                                .frame(width: 26)
+                                .mobileIconColumn(26)
                                 .accessibilityHidden(true)
 
                             Text(category.title)
@@ -95,7 +97,7 @@ public struct MobileLibraryView: View {
                         }
                     }
                     .mobilePointerHover(.highlight)
-                    .accessibilityLabel("\(category.title), \(store.categoryCount(for: category)) \(store.categoryCount(for: category) == 1 ? "item" : "items")")
+                    .accessibilityLabel("\(category.title), \(countText(store.categoryCount(for: category), "item"))")
                 }
             }
 
@@ -104,7 +106,7 @@ public struct MobileLibraryView: View {
                     NavigationLink {
                         item.destination(store: store)
                     } label: {
-                        Label(item.rawValue, systemImage: item.icon).frame(minHeight: 44)
+                        Label(item.title, systemImage: item.icon)
                     }
                 }
             }
@@ -116,7 +118,7 @@ public struct MobileLibraryView: View {
                     if let servers {
                         ServerLibraryLabel(servers: servers)
                     } else {
-                        ExploreLabel("OpenSubsonic Servers", icon: "server.rack", detail: "Navidrome, Jellyfin, Gonic")
+                        ExploreLabel(String(localized: "OpenSubsonic Servers"), icon: "server.rack", detail: "Navidrome, Jellyfin, Gonic")
                     }
                 }
                 NavigationLink {
@@ -125,8 +127,8 @@ public struct MobileLibraryView: View {
                     if let radio {
                         RadioLibraryLabel(radio: radio)
                     } else {
-                        ExploreLabel("Internet Radio", icon: "antenna.radiowaves.left.and.right",
-                                     detail: "Lossless FLAC & Curated Streams")
+                        ExploreLabel(String(localized: "Internet Radio"), icon: "antenna.radiowaves.left.and.right",
+                                     detail: String(localized: "Lossless FLAC & Curated Streams"))
                     }
                 }
                 NavigationLink {
@@ -134,8 +136,8 @@ public struct MobileLibraryView: View {
                 } label: {
                     let plays = max(store.playHistoryStats.totalPlays, journalSummary?.totalPlays ?? 0)
                     let days = journalSummary?.currentStreakDays ?? 0
-                    ExploreLabel("Listening Journal", icon: "chart.line.uptrend.xyaxis",
-                                 detail: "\(plays) \(plays == 1 ? "play" : "plays") · \(days)-day streak")
+                    ExploreLabel(String(localized: "Listening Journal"), icon: "chart.line.uptrend.xyaxis",
+                                 detail: String(localized: "\(countText(plays, "play")) · \(days)-day streak"))
                 }
                 .task(id: store.playHistoryStats.totalPlays) {
                     let entries = await store.fetchRecentPlayHistory(limit: 400)
@@ -292,7 +294,7 @@ struct MobileStarRatingMenu: View {
                 Button {
                     onSelectStars(stars)
                 } label: {
-                    let label = stars == 1 ? "1 Star" : "\(stars) Stars"
+                    let label = countText(stars, "Star")
                     if currentStars == stars {
                         Label(label, systemImage: "checkmark")
                     } else {
@@ -319,7 +321,7 @@ private struct ServerLibraryLabel: View {
     @ObservedObject var servers: MobileOpenSubsonicStore
 
     var body: some View {
-        ExploreLabel("OpenSubsonic Servers", icon: "server.rack",
+        ExploreLabel(String(localized: "OpenSubsonic Servers"), icon: "server.rack",
                      detail: servers.activeProfile?.name ?? "Navidrome, Jellyfin, Gonic")
     }
 }
@@ -328,8 +330,8 @@ private struct RadioLibraryLabel: View {
     @ObservedObject var radio: MobileRadioStore
 
     var body: some View {
-        ExploreLabel("Internet Radio", icon: "antenna.radiowaves.left.and.right",
-                     detail: radio.activeStation?.name ?? "Lossless FLAC & Curated Streams")
+        ExploreLabel(String(localized: "Internet Radio"), icon: "antenna.radiowaves.left.and.right",
+                     detail: radio.activeStation?.name ?? String(localized: "Lossless FLAC & Curated Streams"))
     }
 }
 
@@ -340,14 +342,14 @@ private struct ExploreLabel: View {
     @Environment(\.mobileThemePalette) private var palette
 
     init(_ title: String, icon: String, detail: String) {
-        self.title = title
+        self.title = NSLocalizedString(title, comment: "")
         self.icon = icon
-        self.detail = detail
+        self.detail = NSLocalizedString(detail, comment: "")
     }
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: icon).foregroundStyle(palette.accentColor).frame(width: 26).accessibilityHidden(true)
+            Image(systemName: icon).foregroundStyle(palette.accentColor).mobileIconColumn(26).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
                 Text(detail).font(.caption).foregroundStyle(.secondary)

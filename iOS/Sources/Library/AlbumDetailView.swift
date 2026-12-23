@@ -80,7 +80,7 @@ public struct AlbumDetailView: View {
                 )
             }
         }
-        .navigationTitle(album?.title ?? "Album")
+        .navigationTitle(album?.title ?? String(localized: "Album"))
         .navigationBarTitleDisplayMode(.inline)
         .iPadNowPlayingToolbarItem()
         .musicHost()
@@ -230,39 +230,43 @@ public struct AlbumDetailView: View {
                     .listRowSeparator(.hidden)
             }
 
-            ForEach(sections) { section in
+            Group {
+                ForEach(sections) { section in
+                    Section {
+                        ForEach(section.tracks) { track in
+                            albumTrackRow(track: track, album: album)
+                        }
+                    } header: {
+                        if showDiscHeaders {
+                            Text("Disc \(section.discNumber)")
+                                .font(.subheadline.weight(.semibold))
+                        }
+                    }
+                }
+
                 Section {
-                    ForEach(section.tracks) { track in
-                        albumTrackRow(track: track, album: album)
+                    albumNotesFooterRow(album)
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(MobileLibraryFormatting.formatSummary(for: album))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        if !album.genres.isEmpty {
+                            Text(album.genres.joined(separator: ", "))
+                                .font(.caption)
+                                .foregroundStyle(.tertiary)
+                        }
                     }
-                } header: {
-                    if showDiscHeaders {
-                        Text("Disc \(section.discNumber)")
-                            .font(.subheadline.weight(.semibold))
-                    }
+                    .padding(.vertical, 4)
                 }
-            }
-
-            Section {
-                albumNotesFooterRow(album)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(MobileLibraryFormatting.formatSummary(for: album))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    if !album.genres.isEmpty {
-                        Text(album.genres.joined(separator: ", "))
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
-                    }
+                if let credits, credits.focalTrack.id == album.tracks.first?.id {
+                    creditsSection(credits)
                 }
-                .padding(.vertical, 4)
-            }
-            if let credits, credits.focalTrack.id == album.tracks.first?.id {
-                creditsSection(credits)
-            }
 
-            physicalCopiesSection(album)
+                physicalCopiesSection(album)
+            }
+            // The system row colour is pure black in dark mode; the page behind it is not.
+            .listRowBackground(palette.surfaceBackground)
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
@@ -417,7 +421,7 @@ public struct AlbumDetailView: View {
     }
 
     @ViewBuilder
-    private func connectionRows(_ title: String, items: [CreditConnectionItem]) -> some View {
+    private func connectionRows(_ title: LocalizedStringKey, items: [CreditConnectionItem]) -> some View {
         if !items.isEmpty {
             Text(title).font(.headline).accessibilityAddTraits(.isHeader)
             ForEach(items) { item in
@@ -561,7 +565,7 @@ public struct AlbumDetailView: View {
                         size: artEdge,
                         cornerRadius: 0,
                         cache: store.artworkCache,
-                        accessibilityLabelText: "Album artwork for \(album.title)",
+                        accessibilityLabelText: String(localized: "Album artwork for \(album.title)"),
                         showsBorder: false,
                         isRawFrameContent: true
                     )
@@ -607,7 +611,7 @@ public struct AlbumDetailView: View {
                         size: stackedEdge,
                         cornerRadius: 0,
                         cache: store.artworkCache,
-                        accessibilityLabelText: "Album artwork for \(album.title)",
+                        accessibilityLabelText: String(localized: "Album artwork for \(album.title)"),
                         showsBorder: false,
                         isRawFrameContent: true
                     )
@@ -809,9 +813,9 @@ public struct AlbumDetailView: View {
             parts.append(String(year))
         }
         if album.isHiRes {
-            parts.append("Hi-Res Lossless")
+            parts.append(String(localized: "Hi-Res Lossless"))
         } else if album.isLossless {
-            parts.append("Lossless")
+            parts.append(String(localized: "Lossless"))
         }
         return parts.joined(separator: " · ")
     }
@@ -902,7 +906,7 @@ public struct AlbumDetailView: View {
                 )
             } label: {
                 Image(systemName: "ellipsis")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.secondary)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -971,7 +975,7 @@ private struct MobileAlbumNoteEditorSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            MobileForm {
                 Section {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(album.title)
@@ -1024,7 +1028,7 @@ private struct MobileAlbumNoteEditorSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         if isBlank { confirmDelete = true }
-                        else { saveNote(note: noteText, acquired: acquiredNote, failureTitle: "Couldn't save this note") }
+                        else { saveNote(note: noteText, acquired: acquiredNote, failureTitle: String(localized: "Couldn't save this note")) }
                     }
                     .fontWeight(.semibold)
                     .disabled(!hasEdits)
@@ -1036,7 +1040,7 @@ private struct MobileAlbumNoteEditorSheet: View {
             }
             .confirmationDialog("Delete the note for \"\(album.title)\"?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete Note", role: .destructive) {
-                    saveNote(note: "", acquired: "", failureTitle: "Couldn't delete this note")
+                    saveNote(note: "", acquired: "", failureTitle: String(localized: "Couldn't delete this note"))
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
@@ -1085,7 +1089,7 @@ private struct EditionComparison: View {
         DisclosureGroup {
             let tracks = edition.trackIDs.compactMap { store.track(by: $0) }
             VStack(alignment: .leading, spacing: 10) {
-                LabeledContent("Average DR14", value: edition.averageDR.map { String(format: "%.1f", $0) } ?? "Unavailable")
+                LabeledContent("Average DR14", value: edition.averageDR.map { String(format: "%.1f", $0) } ?? String(localized: "Unavailable"))
                 ForEach(tracks) { track in
                     HStack {
                         Text("\(track.discNumber ?? 1).\(track.trackNumber ?? 0)")

@@ -108,10 +108,10 @@ public enum LoudnessTargetReference: String, Codable, CaseIterable, Sendable, Ha
 
     public var displayName: String {
         switch self {
-        case .replayGain18: return "ReplayGain (-18 LUFS)"
-        case .streaming14: return "Streaming (-14 LUFS)"
-        case .ebuR128: return "EBU R128 (-23 LUFS)"
-        case .appleSoundCheck16: return "Sound Check (-16 LUFS)"
+        case .replayGain18: return String(localized: "ReplayGain (-18 LUFS)")
+        case .streaming14: return String(localized: "Streaming (-14 LUFS)")
+        case .ebuR128: return String(localized: "EBU R128 (-23 LUFS)")
+        case .appleSoundCheck16: return String(localized: "Sound Check (-16 LUFS)")
         }
     }
 }

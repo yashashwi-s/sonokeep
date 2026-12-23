@@ -73,22 +73,22 @@ public struct AutoDJView: View {
 
     private var activeSeedSummary: String {
         switch selectedCategory {
-        case .neverPlayed: return "Never Played"
-        case .forgottenFavorites: return "Forgotten Favorites"
-        case .hiResDiscovery: return "Hi-Res"
+        case .neverPlayed: return String(localized: "Never Played")
+        case .forgottenFavorites: return String(localized: "Forgotten Favorites")
+        case .hiResDiscovery: return String(localized: "Hi-Res")
         case .track:
             if let tid = selectedSeedTrackID ?? appState.selectedTracks.first?.id ?? appState.currentTrack?.id,
                let t = appState.tracksByID[tid] {
-                return "Track Radio: \(t.displayTitle)"
+                return String(localized: "Track Radio: \(t.displayTitle)")
             }
-            return "Track Radio"
+            return String(localized: "Track Radio")
         case .artist:
-            return selectedArtist.isEmpty ? "Artist Radio" : "Artist Radio: \(selectedArtist)"
+            return selectedArtist.isEmpty ? String(localized: "Artist Radio") : String(localized: "Artist Radio: \(selectedArtist)")
         case .album:
             if let alb = cachedAlbums.first(where: { $0.id == selectedAlbumID }) {
-                return "Album Radio: \(alb.album)"
+                return String(localized: "Album Radio: \(alb.album)")
             }
-            return "Album Radio"
+            return String(localized: "Album Radio")
         }
     }
 
@@ -176,7 +176,7 @@ public struct AutoDJView: View {
             HStack(spacing: 12) {
                 Picker("Auto-DJ Mode", selection: $workspaceMode) {
                     ForEach(AutoDJWorkspaceMode.allCases) { mode in
-                        Text(mode.rawValue).tag(mode)
+                        Text(LocalizedStringKey(mode.rawValue)).tag(mode)
                     }
                 }
                 .pickerStyle(.segmented)
@@ -288,7 +288,7 @@ public struct AutoDJView: View {
                                                 .font(.caption.weight(isSel ? .semibold : .regular))
                                                 .foregroundStyle(isSel ? palette.accent : palette.ink)
                                                 .lineLimit(1)
-                                            Text(track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay)
+                                            Text(track.artistDisplay.isEmpty ? String(localized: "Unknown Artist") : track.artistDisplay)
                                                 .font(.caption2)
                                                 .foregroundStyle(palette.secondaryInk)
                                                 .lineLimit(1)
@@ -423,16 +423,16 @@ public struct AutoDJView: View {
 
     private var seedFilterPlaceholder: String {
         switch selectedCategory {
-        case .track: return "Filter tracks (top 50)…"
-        case .artist: return "Filter artists (top 50)…"
-        case .album: return "Filter albums (top 50)…"
-        default: return "Filter…"
+        case .track: return String(localized: "Filter tracks (top 50)…")
+        case .artist: return String(localized: "Filter artists (top 50)…")
+        case .album: return String(localized: "Filter albums (top 50)…")
+        default: return String(localized: "Filter…")
         }
     }
 
     private func seedModeRow(_ category: SeedCategory, count: Int?) -> some View {
         HStack {
-            Text(category.rawValue)
+            Text(LocalizedStringKey(category.rawValue))
                 .font(.caption)
                 .lineLimit(1)
             Spacer()
@@ -456,7 +456,7 @@ public struct AutoDJView: View {
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
                 if !previewTracks.isEmpty {
-                    Text("\(previewTracks.count) \(previewTracks.count == 1 ? "track" : "tracks") · \(WorkbenchFormatters.duration(totalDuration))")
+                    Text("\(countText(previewTracks.count, "track")) · \(WorkbenchFormatters.duration(totalDuration))")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(palette.secondaryInk)
                 }
@@ -791,8 +791,8 @@ public struct PlayQueueView: View {
                 Text(activeTab == .upNext ? "Play Queue" : "Listening History")
                     .font(.subheadline.weight(.semibold))
                 Text(activeTab == .upNext
-                     ? "\(upcomingQueueCount) upcoming · \(appState.queueTrackIDs.count) total \(appState.queueTrackIDs.count == 1 ? "track" : "tracks") · \(WorkbenchFormatters.duration(cachedQueueTotalDuration))"
-                     : "\(appState.playHistory.count) \(appState.playHistory.count == 1 ? "event" : "events")")
+                     ? String(localized: "\(upcomingQueueCount) upcoming · \(countText(appState.queueTrackIDs.count, "total track")) · \(WorkbenchFormatters.duration(cachedQueueTotalDuration))")
+                     : countText(appState.playHistory.count, "event"))
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
             }
@@ -805,7 +805,7 @@ public struct PlayQueueView: View {
 
             Picker("View", selection: $activeTab) {
                 ForEach(QueueTab.allCases) { tab in
-                    Text(tab.rawValue).tag(tab)
+                    Text(LocalizedStringKey(tab.rawValue)).tag(tab)
                 }
             }
             .pickerStyle(.segmented)
@@ -862,7 +862,7 @@ public struct PlayQueueView: View {
 
                 Menu {
                     Button("Save Current Session…") {
-                        newSessionName = "Session \(WorkbenchFormatters.shortDateTime(Date()))"
+                        newSessionName = String(localized: "Session \(WorkbenchFormatters.shortDateTime(Date()))")
                         showSaveSessionPopover = true
                     }
                     .disabled(appState.queueTrackIDs.isEmpty)
@@ -924,7 +924,7 @@ public struct PlayQueueView: View {
                 }
 
                 Button("Save as Playlist…") {
-                    newPlaylistName = "Queue \(WorkbenchFormatters.shortDateTime(Date()))"
+                    newPlaylistName = String(localized: "Queue \(WorkbenchFormatters.shortDateTime(Date()))")
                     showSavePlaylistPopover = true
                 }
                 .buttonStyle(.bordered)
@@ -1029,7 +1029,7 @@ public struct PlayQueueView: View {
                             )
 
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(track?.displayTitle ?? "Unknown Track")
+                                Text(track?.displayTitle ?? String(localized: "Unknown Track"))
                                     .font(.caption.weight(isCurrent ? .semibold : .regular))
                                     .foregroundStyle(isCurrent ? palette.accent : palette.ink)
                                     .lineLimit(1)

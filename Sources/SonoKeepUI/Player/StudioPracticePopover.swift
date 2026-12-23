@@ -125,12 +125,12 @@ public struct StudioPracticePopover: View {
                 canNudgePlus: canNudgeA(TrackPracticeLoop.nudgeStepSeconds),
                 onNudgeMinus: {
                     if let updated = appState.nudgeLoopA(by: -TrackPracticeLoop.nudgeStepSeconds) {
-                        announceVoiceOver("Loop point A \(TrackPracticeLoop.formatPreciseTime(updated))")
+                        announceVoiceOver(String(localized: "Loop point A \(TrackPracticeLoop.formatPreciseTime(updated))"))
                     }
                 },
                 onNudgePlus: {
                     if let updated = appState.nudgeLoopA(by: TrackPracticeLoop.nudgeStepSeconds) {
-                        announceVoiceOver("Loop point A \(TrackPracticeLoop.formatPreciseTime(updated))")
+                        announceVoiceOver(String(localized: "Loop point A \(TrackPracticeLoop.formatPreciseTime(updated))"))
                     }
                 }
             )
@@ -144,12 +144,12 @@ public struct StudioPracticePopover: View {
                 canNudgePlus: canNudgeB(TrackPracticeLoop.nudgeStepSeconds),
                 onNudgeMinus: {
                     if let updated = appState.nudgeLoopB(by: -TrackPracticeLoop.nudgeStepSeconds) {
-                        announceVoiceOver("Loop point B \(TrackPracticeLoop.formatPreciseTime(updated))")
+                        announceVoiceOver(String(localized: "Loop point B \(TrackPracticeLoop.formatPreciseTime(updated))"))
                     }
                 },
                 onNudgePlus: {
                     if let updated = appState.nudgeLoopB(by: TrackPracticeLoop.nudgeStepSeconds) {
-                        announceVoiceOver("Loop point B \(TrackPracticeLoop.formatPreciseTime(updated))")
+                        announceVoiceOver(String(localized: "Loop point B \(TrackPracticeLoop.formatPreciseTime(updated))"))
                     }
                 }
             )
@@ -259,9 +259,9 @@ public struct StudioPracticePopover: View {
     }
 
     private var statusLabel: String {
-        if appState.abLoop.isActive { return "Active" }
-        if pointA != nil || pointB != nil { return "Incomplete" }
-        return "Off"
+        if appState.abLoop.isActive { return String(localized: "Active") }
+        if pointA != nil || pointB != nil { return String(localized: "Incomplete") }
+        return String(localized: "Off")
     }
 
     private func endpointRow(

@@ -97,7 +97,7 @@ struct NowPlayingSongMenu: View {
         } label: {
             Image(systemName: "ellipsis.circle")
                 .font(.headline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.secondary)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }

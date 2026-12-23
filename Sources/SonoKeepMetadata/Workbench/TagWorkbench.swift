@@ -148,7 +148,7 @@ public enum TagWorkbench {
     public static func batchEdit(
         tracks: [Track],
         changes: BatchTagChange,
-        operationName: String = "Batch Tag Edit"
+        operationName: String = String(localized: "Batch Tag Edit")
     ) -> (updatedTracks: [Track], preview: TagDiffPreview) {
         var updated: [Track] = []
         updated.reserveCapacity(tracks.count)
@@ -405,7 +405,7 @@ public enum TagWorkbench {
             tracks: tracks,
             fields: fields,
             customKey: customKey,
-            operationName: "Normalize Case (\(style.rawValue))"
+            operationName: String(localized: "Normalize Case (\(style.rawValue))")
         ) { value in
             normalizeStringCase(value, style: style)
         }
@@ -768,7 +768,7 @@ public enum TagWorkbench {
         let preview = buildDiffPreview(
             before: tracks,
             after: updated,
-            operationName: "Format \(targetField.rawValue) from '\(template)'"
+            operationName: String(localized: "Format \(targetField.rawValue) from '\(template)'")
         )
         return (updated, preview)
     }
@@ -863,7 +863,7 @@ public enum TagWorkbench {
         let matches = tokenRegex.matches(in: pattern, range: NSRange(location: 0, length: nsPattern.length))
 
         guard !matches.isEmpty else {
-            throw SonoKeepError.invalidExpression("Filename pattern must contain at least one placeholder like %title% or %artist%")
+            throw SonoKeepError.invalidExpression(String(localized: "Filename pattern must contain at least one placeholder like %title% or %artist%"))
         }
 
         var regexStr = "^"
@@ -910,7 +910,7 @@ public enum TagWorkbench {
 
             let nsSubject = subject as NSString
             guard let match = compiledRegex.firstMatch(in: subject, range: NSRange(location: 0, length: nsSubject.length)) else {
-                warnings.append("No pattern match for '\(subject)'")
+                warnings.append(String(localized: "No pattern match for '\(subject)'"))
                 continue
             }
 
@@ -941,7 +941,7 @@ public enum TagWorkbench {
             }
         }
 
-        var preview = buildDiffPreview(before: tracks, after: updated, operationName: "Tag from Filename '\(pattern)'")
+        var preview = buildDiffPreview(before: tracks, after: updated, operationName: String(localized: "Tag from Filename '\(pattern)'"))
         preview.warnings = warnings
         return (updated, preview)
     }

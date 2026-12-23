@@ -197,7 +197,7 @@ public struct ClassicalBrowserView: View {
                             .font(SKTokens.bodyFont(textSize, weight: .medium))
                             .foregroundStyle(palette.ink)
                             .lineLimit(1)
-                        Text("\(comp.workCount) work\(comp.workCount == 1 ? "" : "s") · \(comp.movementCount) \(comp.movementCount == 1 ? "mvt" : "mvts")")
+                        Text("\(countText(comp.workCount, "work")) · \(countText(comp.movementCount, "mvt"))")
                             .font(SKTokens.captionFont(textSize).monospacedDigit())
                             .foregroundStyle(palette.secondaryInk)
                     }
@@ -270,7 +270,7 @@ public struct ClassicalBrowserView: View {
                     .font(SKTokens.captionFont(textSize, weight: .semibold))
                     .foregroundStyle(palette.secondaryInk)
                 Spacer()
-                Text("\(activeWorkGroups.count) work\(activeWorkGroups.count == 1 ? "" : "s")")
+                Text(countText(activeWorkGroups.count, "work"))
                     .font(SKTokens.captionFont(textSize).monospacedDigit())
                     .foregroundStyle(palette.secondaryInk)
             }
@@ -307,7 +307,7 @@ public struct ClassicalBrowserView: View {
         let ensembleLine = [rec.conductor, rec.orchestra]
             .filter { !$0.isEmpty }
             .joined(separator: " · ")
-        let displayTitle = ensembleLine.isEmpty ? (rec.album.isEmpty ? "Recording" : rec.album) : ensembleLine
+        let displayTitle = ensembleLine.isEmpty ? (rec.album.isEmpty ? String(localized: "Recording") : rec.album) : ensembleLine
         let movementWord = rec.movementCount == 1 ? "mvt" : "mvts"
         let movementWordFull = rec.movementCount == 1 ? "movement" : "movements"
         let rowBg: Color = isSelected ? palette.selectionBackground : palette.background.opacity(0.6)
@@ -436,7 +436,7 @@ public struct ClassicalBrowserView: View {
                                     .lineLimit(1)
                                 Text("·")
                             }
-                            Text("\(activeMovements.count) \(activeMovements.count == 1 ? "movement" : "movements")").monospacedDigit()
+                            Text(countText(activeMovements.count, "movement")).monospacedDigit()
                             Text("·")
                             Text(SonoKeepFormatters.duration(summary.totalDurationSeconds)).monospacedDigit()
                             if recording.isHiRes {
@@ -719,7 +719,7 @@ public struct ClassicalBrowserView: View {
             guard let first = ordered.first else { continue }
             summaries.append(ClassicalWorkSummary(
                 composer: first.composerDisplay,
-                work: first.album.isEmpty ? "Standalone Pieces" : first.album,
+                work: first.album.isEmpty ? String(localized: "Standalone Pieces") : first.album,
                 conductor: first.conductorDisplay,
                 orchestra: first.orchestra ?? "",
                 album: first.album,

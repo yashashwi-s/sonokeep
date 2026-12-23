@@ -1,47 +1,124 @@
 # First start with an empty library
 launch
-sleep 4
+wait 60 From Files
 shot first start
 tree first start
+tap~ Listening Room
+sleep 1
+shot listening room loading
+wait 200 Play Morning Light
+shot listening room
 swipe up
-shot first start lower
-find Add music
-tree add music buttons
-launch
-sleep 2
+shot listening room lower
+tree listening room
+swipe down
+swipe down
+tap Done
+sleep 1
+shot first start again
+swipe up
 tap Settings
 sleep 1
-shot settings empty library
-tree settings
+shot settings
 swipe up
 shot settings 2
 swipe up
 shot settings 3
+swipe up
+shot settings 4
+
+# Bring music in through the browser page
 launch
 sleep 2
+tap Add Music
+sleep 1
+sample add music from the sidebar
+shot add music
+swipe up
+tap Home
+sleep 1
 tap~ More Ways
 sleep 1
 shot import hub
-tree import hub
+sample import hub
+swipe up
+shot import hub lower
+swipe down
 tap~ Transfer from Web Browser
 sleep 2
 allow
 shot browser transfer
 upload all
-sleep 3
+sleep 4
 shot browser transfer after
-tree browser transfer after
+
+# Look around the library
 launch
 sleep 4
 shot home
 tree home
 swipe up
 shot home 2
-tap~ Library
+tap Albums
 sleep 1
-shot library
-tree library
+shot albums
+tree albums
+tap~ Low Tide
+sleep 1
+shot album page
+tree album page
+tap Play
+sleep 3
+shot playing
+tree playing
+tap~ Now Playing:
+sleep 2
+shot now playing
+tree now playing
+launch
+sleep 3
+tap Songs
+sleep 1
+shot songs
+tap Artists
+sleep 1
+shot artists
+tap~ Ada Brennan
+sleep 1
+shot artist page
+tap Playlists
+sleep 1
+shot playlists
 tap Search
 sleep 1
 shot search
-tree search
+tap Settings
+sleep 1
+tap~ Appearance
+sleep 1
+shot appearance
+tap Home
+sleep 1
+shot home after settings
+rotate left
+sleep 2
+shot sideways home
+tap~ Albums
+sleep 1
+shot sideways albums
+rotate portrait
+look dark
+sleep 2
+shot turned dark
+launch
+sleep 3
+shot dark home
+tap Albums
+sleep 1
+tap~ Night Bus
+sleep 1
+shot dark album page
+look light
+launch -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+sleep 3
+shot large text home

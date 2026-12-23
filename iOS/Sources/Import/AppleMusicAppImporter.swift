@@ -102,7 +102,7 @@ public struct AppleMusicImportSummary: Sendable, Equatable {
 /// and items without a readable `assetURL`, reporting exact counts.
 public struct AppleMusicAppImporter: Sendable {
     public static let disclosureText =
-        "Only local, non-DRM songs downloaded to this device can be imported from the Music app. Apple Music streaming tracks and DRM-protected purchases are skipped."
+        String(localized: "Only local, non-DRM songs downloaded to this device can be imported from the Music app. Apple Music streaming tracks and DRM-protected purchases are skipped.")
 
     public init() {}
 
@@ -131,23 +131,19 @@ public struct AppleMusicAppImporter: Sendable {
         failed: Int
     ) -> String {
         if totalInspected == 0 {
-            return "No songs were found in the Music app on this device."
+            return String(localized: "No songs were found in the Music app on this device.")
         }
 
-        let songNoun = imported == 1 ? "song" : "songs"
-        var parts: [String] = ["Imported \(imported) \(songNoun) from the Music app."]
+        var parts: [String] = [String(localized: "Imported \(countText(imported, "song")) from the Music app.")]
 
         if duplicatesSkipped > 0 {
-            let dupNoun = duplicatesSkipped == 1 ? "duplicate" : "duplicates"
-            parts.append("Skipped \(duplicatesSkipped) \(dupNoun) already in your library.")
+            parts.append(String(localized: "Skipped \(countText(duplicatesSkipped, "duplicate")) already in your library."))
         }
         if skippedDRMOrCloud > 0 {
-            let itemNoun = skippedDRMOrCloud == 1 ? "item" : "items"
-            parts.append("Skipped \(skippedDRMOrCloud) streaming or DRM-protected \(itemNoun).")
+            parts.append(String(localized: "Skipped \(countText(skippedDRMOrCloud, "streaming or DRM-protected item"))."))
         }
         if failed > 0 {
-            let failNoun = failed == 1 ? "item" : "items"
-            parts.append("\(failed) \(failNoun) could not be exported.")
+            parts.append(String(localized: "\(countText(failed, "item")) could not be exported."))
         }
         return parts.joined(separator: " ")
     }
@@ -163,16 +159,16 @@ public struct AppleMusicAppImporter: Sendable {
             let msg: String
             switch authStatus {
             case .denied:
-                msg = "Media library access is turned off. Enable Media and Apple Music access in Settings to import local songs."
+                msg = String(localized: "Media library access is turned off. Enable Media and Apple Music access in Settings to import local songs.")
             case .restricted:
-                msg = "Media library access is restricted on this device."
+                msg = String(localized: "Media library access is restricted on this device.")
             default:
-                msg = "Media library permission is required to inspect local songs in the Music app."
+                msg = String(localized: "Media library permission is required to inspect local songs in the Music app.")
             }
             return AppleMusicImportSummary(imported: 0, skippedDRMOrCloud: 0, message: msg)
         }
 
-        await progress?("Inspecting Music app library")
+        await progress?(String(localized: "Inspecting Music app library"))
         var (descriptors, eligibleMediaItems) = loadMediaLibraryCandidates()
         let (eligible, skippedDRMOrCloud) = Self.classifyItems(descriptors)
         let totalInspected = descriptors.count
@@ -189,7 +185,7 @@ public struct AppleMusicAppImporter: Sendable {
         defer { try? FileManager.default.removeItem(at: tempRoot) }
 
         for (index, item) in eligible.enumerated() {
-            await progress?("Importing \(index + 1) of \(totalEligible) from Music app")
+            await progress?(String(localized: "Importing \(index + 1) of \(totalEligible) from Music app"))
             let mediaItem = eligibleMediaItems.removeValue(forKey: item.persistentID)
             guard let assetURL = item.assetURL else {
                 failedCount += 1
@@ -460,7 +456,7 @@ public struct AppleMusicAppImporter: Sendable {
             updated,
             artworks: artworksToWrite,
             policy: .canWriteTags,
-            operationName: "Music App Import Metadata"
+            operationName: String(localized: "Music App Import Metadata")
         )
     }
 

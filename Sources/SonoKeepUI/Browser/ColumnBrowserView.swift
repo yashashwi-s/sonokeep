@@ -79,15 +79,15 @@ public struct ColumnBrowserView: View {
     public init() {}
 
     public static func paneAccessibilityLabel(for field: BrowserPaneField) -> String {
-        "\(field.displayName) column browser"
+        String(localized: "\(field.displayName) column browser")
     }
 
     public static func paneListAccessibilityLabel(for field: BrowserPaneField) -> String {
-        "\(field.displayName) list"
+        String(localized: "\(field.displayName) list")
     }
 
     public static func allRowAccessibilityLabel(for field: BrowserPaneField, count: Int) -> String {
-        "All \(field.displayName) (\(count) \(count == 1 ? "item" : "items"))"
+        String(localized: "All \(field.displayName) (\(countText(count, "item")))")
     }
 
     private var keys: [String] { appState.studioWorkspace.browserFacetKeys }
@@ -502,7 +502,7 @@ public struct ColumnBrowserView: View {
             if let decadeDef {
                 return [vEngine.evaluate(definition: decadeDef, for: track)]
             }
-            return [track.year.map { "\(($0 / 10) * 10)s" } ?? "Unknown"]
+            return [track.year.map { "\(($0 / 10) * 10)s" } ?? String(localized: "Unknown")]
         case .format: return [track.format.displayName]
         case .hiRes: return [track.computedIsHiRes ? "Hi-Res" : (track.isLossless ? "CD Lossless" : "Lossy")]
         case .recordLabel: return [track.recordLabel?.isEmpty == false ? track.recordLabel! : "(No Label)"]
@@ -1015,7 +1015,7 @@ private struct ColumnBrowserPane: View {
                                     onOpenGenreCleanup()
                                 } label: {
                                     HStack {
-                                        Text("\(variantCount) case variant\(variantCount == 1 ? "" : "s") · Clean Up…")
+                                        Text("\(countText(variantCount, "case variant")) · Clean Up…")
                                             .font(.caption)
                                             .foregroundStyle(palette.secondaryInk)
                                             .lineLimit(1)
@@ -1026,7 +1026,7 @@ private struct ColumnBrowserPane: View {
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
-                                .accessibilityLabel("Clean up \(variantCount) genre case \(variantCount == 1 ? "variant" : "variants")")
+                                .accessibilityLabel("Clean up \(countText(variantCount, "genre case variant"))")
                             }
                         }
                         .padding(.vertical, 2)

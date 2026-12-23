@@ -448,9 +448,9 @@ public enum SoundMapError: Error, LocalizedError, Sendable, Equatable {
     public var errorDescription: String? {
         switch self {
         case .noCoverage:
-            return "No measured or provisional tracks are available to project onto the Sound Map."
+            return String(localized: "No measured or provisional tracks are available to project onto the Sound Map.")
         case .invalidBasis:
-            return "The supplied Sound Map basis does not match the 29-column feature schema."
+            return String(localized: "The supplied Sound Map basis does not match the 29-column feature schema.")
         }
     }
 }

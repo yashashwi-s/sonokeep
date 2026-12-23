@@ -110,17 +110,17 @@ public enum ListeningFlightImportError: Error, LocalizedError, Sendable, Equatab
     public var errorDescription: String? {
         switch self {
         case .emptyPackID:
-            return "Listening Flight pack identifier must not be empty."
+            return String(localized: "Listening Flight pack identifier must not be empty.")
         case .emptyEntries:
-            return "Listening Flight import must contain at least one catalogue entry."
+            return String(localized: "Listening Flight import must contain at least one catalogue entry.")
         case .duplicateCatalogueKey(let key):
-            return "Duplicate catalogue key '\(key)' in Listening Flight import."
+            return String(localized: "Duplicate catalogue key '\(key)' in Listening Flight import.")
         case .mismatchedTrackEntries:
-            return "Every Listening Flight receipt entry must match a prepared track."
+            return String(localized: "Every Listening Flight receipt entry must match a prepared track.")
         case .invalidContentDigest(let key):
-            return "Missing content digest for Listening Flight entry '\(key)'."
+            return String(localized: "Missing content digest for Listening Flight entry '\(key)'.")
         case .filePathCollision(let path):
-            return "Existing user file at '\(path)' has different audio content and will not be overwritten."
+            return String(localized: "Existing user file at '\(path)' has different audio content and will not be overwritten.")
         }
     }
 }

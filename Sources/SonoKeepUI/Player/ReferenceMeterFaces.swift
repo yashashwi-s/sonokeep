@@ -134,8 +134,9 @@ struct ReferenceMeterFaces: View {
                         }
                     }
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Text(verbatim: String(format: "%@ sample peak %.1f dBFS, held %.1f dBFS%@",
-                        channel.label, channel.peak, channel.held, channel.overload ? ", overload" : "")))
+                    .accessibilityLabel(Text(verbatim: channel.overload
+                        ? String(localized: "\(channel.label) sample peak \(String(format: "%.1f", channel.peak)) dBFS, held \(String(format: "%.1f", channel.held)) dBFS, overload")
+                        : String(localized: "\(channel.label) sample peak \(String(format: "%.1f", channel.peak)) dBFS, held \(String(format: "%.1f", channel.held)) dBFS")))
                 }
                 peakScale.padding(.leading, 13).padding(.trailing, 58)
             }
@@ -173,8 +174,7 @@ struct ReferenceMeterFaces: View {
             .font(.system(size: 14, weight: .medium)).monospacedDigit()
             .lineLimit(1).minimumScaleFactor(0.72)
             .frame(maxWidth: .infinity)
-            .accessibilityLabel(Text(verbatim: String(format: "%@ %.1f VU, RMS %.1f dBFS, sample peak %.1f dBFS",
-                                                       channel.label, channel.vu, channel.rms, channel.peak)))
+            .accessibilityLabel(Text(verbatim: String(localized: "\(channel.label) \(String(format: "%.1f", channel.vu)) VU, RMS \(String(format: "%.1f", channel.rms)) dBFS, sample peak \(String(format: "%.1f", channel.peak)) dBFS")))
     }
 
     private var peakScale: some View {

@@ -878,7 +878,7 @@ public enum MobileDesignTokens {
         let artist = track.artistDisplay.trimmingCharacters(in: .whitespacesAndNewlines)
         if !artist.isEmpty { return artist }
         let albumArtist = track.albumArtistDisplay.trimmingCharacters(in: .whitespacesAndNewlines)
-        return albumArtist.isEmpty ? "Unknown Artist" : albumArtist
+        return albumArtist.isEmpty ? String(localized: "Unknown Artist") : albumArtist
     }
 
     /// Plain summary string for a `Track` title.
@@ -977,6 +977,50 @@ private struct MobileProminentButtonTintModifier: ViewModifier {
             .tint(palette.buttonTint)
             .listItemTint(.fixed(palette.onFill))
             .foregroundStyle(palette.onFill)
+    }
+}
+
+private struct MobileIconColumnModifier: ViewModifier {
+    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
+    let width: CGFloat
+
+    func body(content: Content) -> some View {
+        content.frame(width: width * scale)
+    }
+}
+
+/// A grouped list whose cards use the theme's own surface colour, so they match the page in light and dark mode.
+/// A row that sets its own background keeps it.
+struct MobileList<Content: View>: View {
+    @Environment(\.mobileThemePalette) private var palette
+    private let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        List {
+            Group { content }
+                .listRowBackground(palette.surfaceBackground)
+        }
+    }
+}
+
+/// The same as `MobileList`, for forms.
+struct MobileForm<Content: View>: View {
+    @Environment(\.mobileThemePalette) private var palette
+    private let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        Form {
+            Group { content }
+                .listRowBackground(palette.surfaceBackground)
+        }
     }
 }
 
@@ -1106,6 +1150,11 @@ public extension View {
     /// Applies the WCAG-AA white-text-safe button fill tint to `.borderedProminent` CTAs.
     func mobileProminentButtonTint() -> some View {
         modifier(MobileProminentButtonTintModifier())
+    }
+
+    /// A fixed icon column that grows with the reader's text size, so a larger icon never touches its label.
+    func mobileIconColumn(_ width: CGFloat) -> some View {
+        modifier(MobileIconColumnModifier(width: width))
     }
 
     /// Paints the active custom theme's grouped background behind `Form` and grouped `List` views.

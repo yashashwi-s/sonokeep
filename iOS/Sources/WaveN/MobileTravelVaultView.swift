@@ -154,10 +154,10 @@ public struct MobileTravelVaultView: View {
         let shownGB = displayedBudgetGB
         let shownBytes = Int64((shownGB * Self.bytesPerGB).rounded())
         return instrumentCard(
-            title: "STORAGE BUDGET & TAIL TRANSCODE",
-            trailing: String(format: "%.0f GB TARGET", shownGB),
-            infoTitle: "Offline Storage Budget",
-            infoMessage: "Sets your decimal GB target (matching iOS Storage). Pinned albums and tracks stay lossless; remaining space packs unpinned tracks at the chosen tail bitrate."
+            title: String(localized: "STORAGE BUDGET & TAIL TRANSCODE"),
+            trailing: String(localized: "\(String(format: "%.0f", shownGB)) GB TARGET"),
+            infoTitle: String(localized: "Offline Storage Budget"),
+            infoMessage: String(localized: "Sets your decimal GB target (matching iOS Storage). Pinned albums and tracks stay lossless; remaining space packs unpinned tracks at the chosen tail bitrate.")
         ) {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
@@ -233,10 +233,10 @@ public struct MobileTravelVaultView: View {
         let shortfallFrac = Double(currentPlan.shortfallBytes) / denominator
 
         return instrumentCard(
-            title: "TIERED ALLOCATION PLAN",
-            trailing: currentPlan.fitsBudget ? "FITS BUDGET" : "OVER BY \(formatBytes(currentPlan.shortfallBytes))",
-            infoTitle: "Tiered Allocation Plan",
-            infoMessage: "Prussian shows lossless pins within budget, Celadon shows transcoded tail tracks, and Oxblood highlights any pinned over-budget shortfall."
+            title: String(localized: "TIERED ALLOCATION PLAN"),
+            trailing: currentPlan.fitsBudget ? String(localized: "FITS BUDGET") : String(localized: "OVER BY \(formatBytes(currentPlan.shortfallBytes))"),
+            infoTitle: String(localized: "Tiered Allocation Plan"),
+            infoMessage: String(localized: "Prussian shows lossless pins within budget, Celadon shows transcoded tail tracks, and Oxblood highlights any pinned over-budget shortfall.")
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 GeometryReader { geo in
@@ -285,8 +285,8 @@ public struct MobileTravelVaultView: View {
                             title: "Excluded",
                             tracks: currentPlan.excludedTrackIDs.count,
                             bytes: currentPlan.fitsBudget
-                                ? "Headroom \(formatBytes(max(0, policy.targetBudgetBytes - currentPlan.totalEstimatedBytes)))"
-                                : "Shortfall \(formatBytes(currentPlan.shortfallBytes))"
+                                ? String(localized: "Headroom \(formatBytes(max(0, policy.targetBudgetBytes - currentPlan.totalEstimatedBytes)))")
+                                : String(localized: "Shortfall \(formatBytes(currentPlan.shortfallBytes))")
                         )
                     }
                 } else {
@@ -308,8 +308,8 @@ public struct MobileTravelVaultView: View {
                             title: "Excluded",
                             tracks: currentPlan.excludedTrackIDs.count,
                             bytes: currentPlan.fitsBudget
-                                ? "Headroom \(formatBytes(max(0, policy.targetBudgetBytes - currentPlan.totalEstimatedBytes)))"
-                                : "Shortfall \(formatBytes(currentPlan.shortfallBytes))"
+                                ? String(localized: "Headroom \(formatBytes(max(0, policy.targetBudgetBytes - currentPlan.totalEstimatedBytes)))")
+                                : String(localized: "Shortfall \(formatBytes(currentPlan.shortfallBytes))")
                         )
                     }
                 }
@@ -331,15 +331,15 @@ public struct MobileTravelVaultView: View {
 
     private var pinSelectionCard: some View {
         instrumentCard(
-            title: "PIN LOSSLESS FAVORITES",
-            trailing: "\(policy.pinnedAlbumKeys.count) ALBUMS · \(policy.pinnedTrackIDs.count) TRACKS",
-            infoTitle: "Pinned Lossless Favorites",
-            infoMessage: "Pinned albums and tracks are always reserved first at original bit-exact lossless quality before unpinned tracks are transcoded to fit the remaining budget."
+            title: String(localized: "PIN LOSSLESS FAVORITES"),
+            trailing: "\(countText(policy.pinnedAlbumKeys.count, "ALBUM", plural: "ALBUMS")) · \(countText(policy.pinnedTrackIDs.count, "TRACK", plural: "TRACKS"))",
+            infoTitle: String(localized: "Pinned Lossless Favorites"),
+            infoMessage: String(localized: "Pinned albums and tracks are always reserved first at original bit-exact lossless quality before unpinned tracks are transcoded to fit the remaining budget.")
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 Picker("Selection", selection: $activeTab) {
                     ForEach(SelectionTab.allCases, id: \.self) { tab in
-                        Text(tab.rawValue).tag(tab)
+                        Text(LocalizedStringKey(tab.rawValue)).tag(tab)
                     }
                 }
                 .pickerStyle(.segmented)
@@ -370,7 +370,7 @@ public struct MobileTravelVaultView: View {
                                     HStack(spacing: 10) {
                                         Image(systemName: isPinned ? "pin.fill" : "pin")
                                             .foregroundStyle(isPinned ? palette.prussian.color : palette.secondaryInk.color)
-                                            .frame(width: 24)
+                                            .mobileIconColumn(24)
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(album.title)
                                                 .font(.subheadline.weight(.medium))
@@ -416,7 +416,7 @@ public struct MobileTravelVaultView: View {
                                     HStack(spacing: 10) {
                                         Image(systemName: isPinned ? "pin.fill" : "pin")
                                             .foregroundStyle(isPinned ? palette.prussian.color : palette.secondaryInk.color)
-                                            .frame(width: 24)
+                                            .mobileIconColumn(24)
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(track.displayTitle)
                                                 .font(.subheadline.weight(.medium))
@@ -449,7 +449,7 @@ public struct MobileTravelVaultView: View {
 
     // MARK: - Helpers
 
-    private func legendMetric(swatch: Color, title: String, tracks: Int, bytes: String) -> some View {
+    private func legendMetric(swatch: Color, title: LocalizedStringKey, tracks: Int, bytes: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 5) {
                 Circle().fill(swatch).frame(width: 7, height: 7)
@@ -472,7 +472,7 @@ public struct MobileTravelVaultView: View {
         .overlay(RoundedRectangle(cornerRadius: 3).stroke(palette.steelReference.color.opacity(0.28), lineWidth: hairline))
     }
 
-    private func legendMetricCompact(swatch: Color, title: String, tracks: Int, bytes: String) -> some View {
+    private func legendMetricCompact(swatch: Color, title: LocalizedStringKey, tracks: Int, bytes: String) -> some View {
         HStack(spacing: 8) {
             Circle().fill(swatch).frame(width: 8, height: 8)
             Text(title)
@@ -513,7 +513,7 @@ public struct MobileTravelVaultView: View {
     }
 
     private func formatBytes(_ bytes: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: max(0, bytes), countStyle: .file)
+        fileSizeText(max(0, bytes))
     }
 
     private func loadPersistedPolicy() {

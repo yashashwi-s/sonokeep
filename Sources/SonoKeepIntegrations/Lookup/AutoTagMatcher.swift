@@ -91,10 +91,10 @@ public struct AutoTagDiffPlan: Codable, Sendable, Hashable {
         let chosen = onlySelected ? selectedItems.map(\.entry) : items.map(\.entry)
         var warnings: [String] = []
         if candidate.confidence < 0.65 {
-            warnings.append("Low confidence match (\(Int(clamped: (candidate.confidence * 100).rounded()))%). Review fields carefully.")
+            warnings.append(String(localized: "Low confidence match (\(Int(clamped: (candidate.confidence * 100).rounded()))%). Review fields carefully."))
         }
         return TagDiffPreview(
-            operationName: "Auto-Tag from \(candidate.sourceName)",
+            operationName: String(localized: "Auto-Tag from \(candidate.sourceName)"),
             entries: chosen,
             affectedTrackCount: chosen.isEmpty ? 0 : 1,
             warnings: warnings

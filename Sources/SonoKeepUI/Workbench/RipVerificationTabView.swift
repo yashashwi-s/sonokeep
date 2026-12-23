@@ -63,71 +63,71 @@ public struct RipVerificationTally: Sendable, Equatable {
 
     public var summary: String {
         var parts = [
-            "\(accurate) accurate",
-            "\(mismatched) mismatched",
-            "\(notInDatabase) not in database",
-            "\(failed) failed"
+            String(localized: "\(accurate) accurate"),
+            String(localized: "\(mismatched) mismatched"),
+            String(localized: "\(notInDatabase) not in database"),
+            String(localized: "\(failed) failed")
         ]
         if notChecked > 0 {
-            parts.append("\(notChecked) not checked online")
+            parts.append(String(localized: "\(notChecked) not checked online"))
         }
-        return "AccurateRip: " + parts.joined(separator: ", ") + "."
+        return String(localized: "AccurateRip: ") + parts.joined(separator: ", ") + "."
     }
 }
 
 public enum RipVerificationPresentation {
-    public static let privacyDisclosureText = "Checks rip checksums against the AccurateRip database. Sends disc IDs and checksums only."
+    public static let privacyDisclosureText = String(localized: "Checks rip checksums against the AccurateRip database. Sends disc IDs and checksums only.")
 
     /// Formats `RipVerificationOutcome` strictly per Opus Spec §9.9 (no em/en dashes, no green).
     public static func outcomeLabel(for outcome: RipVerificationOutcome) -> String {
         switch outcome {
         case .accurate(let confidence):
-            return "✓ Accurate (confidence \(confidence))"
+            return String(localized: "✓ Accurate (confidence \(confidence))")
         case .notInDatabase:
-            return "Not in database"
+            return String(localized: "Not in database")
         case .mismatch(let tracks):
             if tracks.count == 1, let first = tracks.first {
-                return "✕ Mismatch · track \(first)"
+                return String(localized: "✕ Mismatch · track \(first)")
             } else if !tracks.isEmpty {
                 let list = tracks.map(String.init).joined(separator: ", ")
-                return "✕ Mismatch · tracks \(list)"
+                return String(localized: "✕ Mismatch · tracks \(list)")
             }
-            return "✕ Mismatch"
+            return String(localized: "✕ Mismatch")
         case .localChecksumsOnly:
-            return "Local checksums only"
+            return String(localized: "Local checksums only")
         }
     }
 
     public static func cleanOutcomeText(for outcome: RipVerificationOutcome) -> String {
         switch outcome {
         case .accurate(let confidence):
-            return "Accurate (confidence \(confidence))"
+            return String(localized: "Accurate (confidence \(confidence))")
         case .notInDatabase:
-            return "Not in database"
+            return String(localized: "Not in database")
         case .mismatch(let tracks):
             if tracks.count == 1, let first = tracks.first {
-                return "Mismatch · track \(first)"
+                return String(localized: "Mismatch · track \(first)")
             } else if !tracks.isEmpty {
                 let list = tracks.map(String.init).joined(separator: ", ")
-                return "Mismatch · tracks \(list)"
+                return String(localized: "Mismatch · tracks \(list)")
             }
-            return "Mismatch"
+            return String(localized: "Mismatch")
         case .localChecksumsOnly:
-            return "Local checksums only"
+            return String(localized: "Local checksums only")
         }
     }
 
     public static func accessibilitySummary(for outcome: RipVerificationOutcome) -> String {
         switch outcome {
         case .accurate(let confidence):
-            return "Accurate rip verified with confidence \(confidence)"
+            return String(localized: "Accurate rip verified with confidence \(confidence)")
         case .notInDatabase:
-            return "Album not found in AccurateRip database"
+            return String(localized: "Album not found in AccurateRip database")
         case .mismatch(let tracks):
             let list = tracks.map(String.init).joined(separator: ", ")
-            return "Rip verification mismatch on track \(list)"
+            return String(localized: "Rip verification mismatch on track \(list)")
         case .localChecksumsOnly:
-            return "Local checksums computed without AccurateRip network lookup"
+            return String(localized: "Local checksums computed without AccurateRip network lookup")
         }
     }
 
@@ -140,7 +140,7 @@ public enum RipVerificationPresentation {
             return false
         }.count
         guard accurateCount > 0, accurateCount < log.tracks.count else { return nil }
-        return "\(accurateCount) of \(log.tracks.count) tracks accurate"
+        return String(localized: "\(accurateCount) of \(log.tracks.count) tracks accurate")
     }
 }
 
@@ -291,14 +291,14 @@ public struct RipVerificationTabView: View {
 
                 if isBatchVerifying {
                     WorkbenchBatchProgressBar(
-                        title: "Verifying albums against AccurateRip…",
+                        title: String(localized: "Verifying albums against AccurateRip…"),
                         completed: batchCompleted,
                         total: batchTotal,
                         onCancel: {
                             batchTask?.cancel()
                             batchTask = nil
                             isBatchVerifying = false
-                            statusBanner = "AccurateRip verification cancelled after \(batchCompleted) of \(batchTotal) albums."
+                            statusBanner = String(localized: "AccurateRip verification cancelled after \(batchCompleted) of \(batchTotal) albums.")
                         }
                     )
                 }
@@ -421,7 +421,7 @@ public struct RipVerificationTabView: View {
     private func parsedLogRow(_ log: ParsedRipLog) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: SKTokens.space12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(log.albumTitle ?? log.sourceFileName ?? "Rip Log")
+                Text(log.albumTitle ?? log.sourceFileName ?? String(localized: "Rip Log"))
                     .font(SKTokens.bodyFont(textSize, weight: .medium))
                     .foregroundStyle(palette.ink)
                     .lineLimit(1)
@@ -429,8 +429,8 @@ public struct RipVerificationTabView: View {
                 let detailParts = [
                     log.tool.displayName,
                     log.readMode,
-                    "\(log.tracks.count) \(log.tracks.count == 1 ? "track" : "tracks")",
-                    log.hasNoErrorsFooter ? "No errors occurred" : nil
+                    countText(log.tracks.count, "track"),
+                    log.hasNoErrorsFooter ? String(localized: "No errors occurred") : nil
                 ].compactMap { $0 }
 
                 Text(detailParts.joined(separator: " · "))
@@ -463,7 +463,7 @@ public struct RipVerificationTabView: View {
                     .foregroundStyle(palette.secondaryInk)
                 Spacer()
                 if skippedDiscImageCount > 0 {
-                    Text("\(skippedDiscImageCount) single-file \(skippedDiscImageCount == 1 ? "disc" : "discs") left out")
+                    Text("\(countText(skippedDiscImageCount, "single-file disc")) left out")
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.tertiaryInk)
                         .lineLimit(1)
@@ -500,7 +500,7 @@ public struct RipVerificationTabView: View {
                         .font(SKTokens.bodyFont(textSize, weight: .medium))
                         .foregroundStyle(palette.ink)
                         .lineLimit(1)
-                    Text("\(album.artist)\(album.discNumber.map { " · Disc \($0)" } ?? "") · \(album.trackURLs.count) \(album.trackURLs.count == 1 ? "track" : "tracks")\(album.localLogURL != nil ? " · local .log found" : "")")
+                    Text("\(album.artist)\(album.discNumber.map { " · Disc \($0)" } ?? "") · \(countText(album.trackURLs.count, "track"))\(album.localLogURL != nil ? " · local .log found" : "")")
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.secondaryInk)
                         .lineLimit(1)
@@ -647,7 +647,7 @@ public struct RipVerificationTabView: View {
 
     private func pickAndParseLocalLogs() {
         let urls = NativeFilePanels.chooseMultipleFiles(
-            title: "Choose EAC or XLD Rip Log Files",
+            title: String(localized: "Choose EAC or XLD Rip Log Files"),
             allowedExtensions: ["log", "txt"]
         )
         for url in urls {
@@ -661,9 +661,9 @@ public struct RipVerificationTabView: View {
             let guardObj = RipVerificationGuard(isAccurateRipEnabled: false)
             let parsed = try guardObj.parseOfflineLog(at: url, using: verificationService)
             standaloneParsedLogs.insert(parsed, at: 0)
-            statusBanner = "Parsed \(parsed.tool.displayName) log (\(url.lastPathComponent)) offline."
+            statusBanner = String(localized: "Parsed \(parsed.tool.displayName) log (\(url.lastPathComponent)) offline.")
         } catch {
-            errorBanner = UserFacingErrorFormatter.format(error, fallback: "Could not parse log \(url.lastPathComponent).")
+            errorBanner = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not parse log \(url.lastPathComponent)."))
         }
     }
 
@@ -683,7 +683,7 @@ public struct RipVerificationTabView: View {
             reportsByAlbumID[album.id] = report
             statusBanner = "\(album.album): \(RipVerificationPresentation.cleanOutcomeText(for: report.outcome))"
         } catch {
-            errorBanner = UserFacingErrorFormatter.format(error, fallback: "Could not verify \(album.album).")
+            errorBanner = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not verify \(album.album)."))
         }
     }
 

@@ -134,10 +134,10 @@ public struct MobileHeardInFullView: View {
                     .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.steelReference.color.opacity(0.5), lineWidth: hairline))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Select year, currently \(selectedYear)")
+                .accessibilityLabel("Select year, currently \(String(selectedYear))")
             }
 
-            Text("\(entries.count) \(entries.count == 1 ? "ALBUM" : "ALBUMS") · \(HeardInFullIndexEntry.formatDuration(totalSeconds))")
+            Text("\(countText(entries.count, "ALBUM", plural: "ALBUMS")) · \(HeardInFullIndexEntry.formatDuration(totalSeconds))")
                 .font(.system(.caption, design: .monospaced, weight: .medium))
                 .monospacedDigit()
                 .foregroundStyle(palette.secondaryInk.color)
@@ -167,7 +167,7 @@ public struct MobileHeardInFullView: View {
         if let data = renderedPNGData {
             ShareLink(
                 item: HeardInFullPNGExport(pngData: data),
-                preview: SharePreview("Heard in Full · \(selectedYear)")
+                preview: SharePreview("Heard in Full · \(String(selectedYear))")
             ) {
                 Label("Export PNG", systemImage: "square.and.arrow.up")
                     .font(.system(.caption, design: .monospaced, weight: .semibold))
@@ -255,7 +255,7 @@ public struct MobileHeardInFullView: View {
                                         .foregroundStyle(palette.secondaryInk.color)
                                         .lineLimit(1)
                                 }
-                                if let path = entry.signalPathSummary, !path.isEmpty {
+                                if let path = AlbumSessionRecord.shownSummary(entry.signalPathSummary), !path.isEmpty {
                                     Text(path)
                                         .font(.system(.caption2, design: .monospaced))
                                         .foregroundStyle(palette.secondaryInk.color)

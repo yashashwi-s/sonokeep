@@ -25,11 +25,11 @@ public enum BenchError: Error, LocalizedError, Sendable, Equatable {
 
     public var errorDescription: String? {
         switch self {
-        case .unavailable: return "Bench or private audition is unavailable on the current output."
-        case .stale: return "The captured audio epoch is no longer current."
-        case .uncertain: return "Source mapping or capture continuity is uncertain."
-        case .busy: return "Private audio replay buffer is busy."
-        case .unsupported: return "Unsupported audio format or parameter."
+        case .unavailable: return String(localized: "Bench or private audition is unavailable on the current output.")
+        case .stale: return String(localized: "The captured audio epoch is no longer current.")
+        case .uncertain: return String(localized: "Source mapping or capture continuity is uncertain.")
+        case .busy: return String(localized: "Private audio replay buffer is busy.")
+        case .unsupported: return String(localized: "Unsupported audio format or parameter.")
         }
     }
 }

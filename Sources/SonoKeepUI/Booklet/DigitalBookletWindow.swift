@@ -117,7 +117,7 @@ public enum DigitalBookletItemLoader {
             let pageCount = max(1, pdfAsset.pageCount ?? PDFDocument(url: pdfAsset.url)?.pageCount ?? 1)
             for pageIdx in 0..<pageCount {
                 let id = "pdf:\(pdfAsset.url.path)#\(pageIdx)"
-                let label = "Page \(pageIdx + 1)"
+                let label = String(localized: "Page \(pageIdx + 1)")
                 let subtitle = discovery.pdfBooklets.count > 1 ? pdfAsset.displayName : "PDF"
                 items.append(
                     DigitalBookletItem(
@@ -643,7 +643,7 @@ public struct DigitalBookletWindowView: View {
             if session.currentItem?.isPDFPage == true {
                 Picker("Layout", selection: $session.pdfDisplayMode) {
                     ForEach(BookletPDFDisplayMode.allCases) { mode in
-                        Text(mode.rawValue).tag(mode)
+                        Text(LocalizedStringKey(mode.rawValue)).tag(mode)
                     }
                 }
                 .pickerStyle(.segmented)
@@ -910,7 +910,7 @@ public final class DigitalBookletWindowController: NSWindowController, NSWindowD
             backing: .buffered,
             defer: false
         )
-        window.title = albumTitle.isEmpty ? "Digital Booklet" : "\(albumTitle) - Digital Booklet"
+        window.title = albumTitle.isEmpty ? String(localized: "Digital Booklet") : String(localized: "\(albumTitle) - Digital Booklet")
         window.minSize = NSSize(width: 680, height: 500)
         window.setContentSize(NSSize(width: 900, height: 700))
         window.center()

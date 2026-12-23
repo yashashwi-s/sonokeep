@@ -60,7 +60,7 @@ struct MobileArchiveEditionSheet: View {
     var body: some View {
         let request = composition
         NavigationStack {
-            List {
+            MobileList {
                 Section {
                     preview(request)
                     controls

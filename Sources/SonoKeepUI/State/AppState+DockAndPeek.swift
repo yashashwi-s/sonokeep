@@ -45,10 +45,10 @@ public extension AppState {
         preferences.sidebarConfig.normalize()
         savePreferences()
         showToast(
-            mode == .standard ? "Calm Mode Enabled" : "Studio & Power Mode Enabled",
+            mode == .standard ? String(localized: "Calm Mode Enabled") : String(localized: "Studio & Power Mode Enabled"),
             detail: mode == .standard
-                ? "Simplified sidebar active. Press ⌘K anytime for Workbench and tools."
-                : "Full Workbench, Browse facets, and Studio controls restored."
+                ? String(localized: "Simplified sidebar active. Press ⌘K anytime for Workbench and tools.")
+                : String(localized: "Full Workbench, Browse facets, and Studio controls restored.")
         )
     }
 

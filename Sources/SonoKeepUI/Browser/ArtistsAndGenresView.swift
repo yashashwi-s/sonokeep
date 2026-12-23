@@ -186,7 +186,7 @@ public struct ArtistsView: View {
                                             .font(SKTokens.bodyFont(textSize, weight: .medium))
                                             .foregroundStyle(palette.ink)
                                             .lineLimit(1)
-                                        Text("\(entry.albumCount) album\(entry.albumCount == 1 ? "" : "s") · \(entry.trackCount) track\(entry.trackCount == 1 ? "" : "s")")
+                                        Text("\(countText(entry.albumCount, "album")) · \(countText(entry.trackCount, "track"))")
                                             .font(SKTokens.captionFont(textSize).monospacedDigit())
                                             .foregroundStyle(palette.secondaryInk)
                                     }
@@ -407,9 +407,9 @@ public struct ArtistsView: View {
                     .foregroundStyle(palette.ink)
                     .lineLimit(1)
                 HStack(spacing: 6) {
-                    Text("\(entry.albumCount) \(entry.albumCount == 1 ? "Album" : "Albums")").monospacedDigit()
+                    Text(countText(entry.albumCount, "Album")).monospacedDigit()
                     Text("·")
-                    Text("\(entry.trackCount) \(entry.trackCount == 1 ? "Track" : "Tracks")").monospacedDigit()
+                    Text(countText(entry.trackCount, "Track")).monospacedDigit()
                     Text("·")
                     Text(SonoKeepFormatters.longDuration(entry.totalDuration)).monospacedDigit()
                     if entry.hiResCount > 0 {
@@ -516,7 +516,7 @@ public struct ArtistsView: View {
                                         .font(SKTokens.captionFont(textSize, weight: .semibold))
                                         .foregroundStyle(palette.ink)
                                         .lineLimit(1)
-                                    Text(track.playCount > 0 ? "\(track.playCount) play\(track.playCount == 1 ? "" : "s") · \(track.album)" : track.album)
+                                    Text(track.playCount > 0 ? "\(countText(track.playCount, "play")) · \(track.album)" : track.album)
                                         .font(.caption2)
                                         .foregroundStyle(palette.secondaryInk)
                                         .lineLimit(1)
@@ -593,7 +593,7 @@ public struct ArtistsView: View {
             useAlbumArtistsOnly = false
             return
         }
-        appState.showToast("No Artist Page for “\(person)”", detail: "Only listed in composer, conductor, or performer credits.")
+        appState.showToast(String(localized: "No Artist Page for “\(person)”"), detail: String(localized: "Only listed in composer, conductor, or performer credits."))
     }
 
     private var discographySection: some View {
@@ -611,7 +611,7 @@ public struct ArtistsView: View {
                             selectedReleaseFilter = mode
                             selectedAlbumFilterID = nil
                         } label: {
-                            Text(mode.rawValue)
+                            Text(LocalizedStringKey(mode.rawValue))
                                 .font(SKTokens.captionFont(textSize, weight: isOn ? .semibold : .regular))
                                 .foregroundStyle(isOn ? palette.accentText : palette.secondaryInk)
                                 .padding(.horizontal, 8)
@@ -629,7 +629,7 @@ public struct ArtistsView: View {
 
             if albums.isEmpty && selectedReleaseFilter != .all {
                 HStack(spacing: 8) {
-                    Text("No \(selectedReleaseFilter.rawValue) for this artist.")
+                    Text("No \(NSLocalizedString(selectedReleaseFilter.rawValue, comment: "")) for this artist.")
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.secondaryInk)
                     Button("Show All") {
@@ -1040,7 +1040,7 @@ public struct GenresView: View {
                                     .font(SKTokens.bodyFont(textSize, weight: .medium))
                                     .foregroundStyle(palette.ink)
                                     .lineLimit(1)
-                                Text("\(entry.albumCount) \(entry.albumCount == 1 ? "album" : "albums") · \(entry.artistCount) \(entry.artistCount == 1 ? "artist" : "artists")")
+                                Text("\(countText(entry.albumCount, "album")) · \(countText(entry.artistCount, "artist"))")
                                     .font(SKTokens.captionFont(textSize).monospacedDigit())
                                     .foregroundStyle(palette.secondaryInk)
                             }
@@ -1211,11 +1211,11 @@ public struct GenresView: View {
                 .foregroundStyle(palette.ink)
                 .lineLimit(1)
             HStack(spacing: 6) {
-                Text("\(entry.trackCount) \(entry.trackCount == 1 ? "Track" : "Tracks")").monospacedDigit()
+                Text(countText(entry.trackCount, "Track")).monospacedDigit()
                 Text("·")
-                Text("\(entry.albumCount) \(entry.albumCount == 1 ? "Album" : "Albums")").monospacedDigit()
+                Text(countText(entry.albumCount, "Album")).monospacedDigit()
                 Text("·")
-                Text("\(entry.artistCount) \(entry.artistCount == 1 ? "Artist" : "Artists")").monospacedDigit()
+                Text(countText(entry.artistCount, "Artist")).monospacedDigit()
                 Text("·")
                 Text(SonoKeepFormatters.longDuration(entry.totalDuration)).monospacedDigit()
             }
@@ -1485,7 +1485,7 @@ private struct MiniAlbumStripView: View {
                                 .font(SKTokens.captionFont(textSize, weight: .medium))
                                 .foregroundStyle(palette.ink)
                                 .lineLimit(1)
-                            Text(album.year.map(String.init) ?? "\(album.trackCount) \(album.trackCount == 1 ? "track" : "tracks")")
+                            Text(album.year.map(String.init) ?? countText(album.trackCount, "track"))
                                 .font(SKTokens.monoCaption(textSize))
                                 .foregroundStyle(palette.secondaryInk)
                         }

@@ -17,10 +17,10 @@ public enum ImportWizardStep: Int, CaseIterable, Sendable, Hashable, Identifiabl
 
     public var title: String {
         switch self {
-        case .source: return "Source"
-        case .changes: return "Changes"
-        case .options: return "Options"
-        case .apply: return "Apply"
+        case .source: return String(localized: "Source")
+        case .changes: return String(localized: "Changes")
+        case .options: return String(localized: "Options")
+        case .apply: return String(localized: "Apply")
         }
     }
 }
@@ -35,7 +35,7 @@ public enum ImportSourceKind: String, CaseIterable, Sendable, Hashable, Identifi
 
     public var displayName: String {
         switch self {
-        case .appleMusic: return "Apple Music"
+        case .appleMusic: return String(localized: "Apple Music")
         case .musicBee: return "MusicBee"
         case .foobar2000: return "foobar2000"
         case .swinsian: return "Swinsian 3"
@@ -44,10 +44,10 @@ public enum ImportSourceKind: String, CaseIterable, Sendable, Hashable, Identifi
 
     public var subtitle: String {
         switch self {
-        case .appleMusic: return "Library.xml with incremental diff and playlists"
-        case .musicBee: return "MusicBee XML library and .m3u8/.xspf playlists"
-        case .foobar2000: return "Binary .fpl playlists and foo_playcount XML stats"
-        case .swinsian: return "Read-only Swinsian 3 Library.sqlite database"
+        case .appleMusic: return String(localized: "Library.xml with incremental diff and playlists")
+        case .musicBee: return String(localized: "MusicBee XML library and .m3u8/.xspf playlists")
+        case .foobar2000: return String(localized: "Binary .fpl playlists and foo_playcount XML stats")
+        case .swinsian: return String(localized: "Read-only Swinsian 3 Library.sqlite database")
         }
     }
 
@@ -307,7 +307,7 @@ public enum ImportWizardEngine {
                         fieldDiffs.append(ImportFieldDiff(
                             trackTitle: oldT.displayTitle,
                             filePath: oldT.filePath,
-                            fieldName: "Play Count",
+                            fieldName: String(localized: "Play Count"),
                             oldValue: "\(oldT.playCount)",
                             newValue: "\(newT.playCount)"
                         ))
@@ -316,14 +316,14 @@ public enum ImportWizardEngine {
                         fieldDiffs.append(ImportFieldDiff(
                             trackTitle: oldT.displayTitle,
                             filePath: oldT.filePath,
-                            fieldName: "Rating",
+                            fieldName: String(localized: "Rating"),
                             oldValue: "\(oldT.rating)",
                             newValue: "\(newT.rating)"
                         ))
                     }
                 }
                 if !mergeResult.unmatchedPaths.isEmpty {
-                    warnings.append("\(mergeResult.unmatchedPaths.count) foo_playcount entries did not match library paths.")
+                    warnings.append(String(localized: "\(mergeResult.unmatchedPaths.count) foo_playcount entries did not match library paths."))
                 }
                 return ImportDryRunSummary(
                     source: .foobar2000,
@@ -598,7 +598,7 @@ public enum ImportWizardEngine {
                 diffs.append(ImportFieldDiff(
                     trackTitle: existing.displayTitle,
                     filePath: existing.filePath,
-                    fieldName: "Rating",
+                    fieldName: String(localized: "Rating"),
                     oldValue: "\(existing.rating)",
                     newValue: "\(incoming.rating)"
                 ))
@@ -617,7 +617,7 @@ public enum ImportWizardEngine {
                 diffs.append(ImportFieldDiff(
                     trackTitle: existing.displayTitle,
                     filePath: existing.filePath,
-                    fieldName: "Play Count",
+                    fieldName: String(localized: "Play Count"),
                     oldValue: "\(existing.playCount)",
                     newValue: "\(nextPlays)"
                 ))
@@ -628,7 +628,7 @@ public enum ImportWizardEngine {
                     diffs.append(ImportFieldDiff(
                         trackTitle: existing.displayTitle,
                         filePath: existing.filePath,
-                        fieldName: "Title",
+                        fieldName: String(localized: "Title"),
                         oldValue: existing.title,
                         newValue: incoming.title
                     ))
@@ -638,7 +638,7 @@ public enum ImportWizardEngine {
                     diffs.append(ImportFieldDiff(
                         trackTitle: existing.displayTitle,
                         filePath: existing.filePath,
-                        fieldName: "Album",
+                        fieldName: String(localized: "Album"),
                         oldValue: existing.album,
                         newValue: incoming.album
                     ))
@@ -683,7 +683,7 @@ public enum ImportWizardEngine {
                 out.append(ImportFieldDiff(
                     trackTitle: ch.title,
                     filePath: ch.filePath,
-                    fieldName: "Rating",
+                    fieldName: String(localized: "Rating"),
                     oldValue: "\(ch.oldRating)",
                     newValue: "\(ch.newRating)"
                 ))
@@ -692,7 +692,7 @@ public enum ImportWizardEngine {
                 out.append(ImportFieldDiff(
                     trackTitle: ch.title,
                     filePath: ch.filePath,
-                    fieldName: "Play Count",
+                    fieldName: String(localized: "Play Count"),
                     oldValue: "\(ch.oldPlayCount)",
                     newValue: "\(ch.newPlayCount)"
                 ))
@@ -701,9 +701,9 @@ public enum ImportWizardEngine {
                 out.append(ImportFieldDiff(
                     trackTitle: ch.title,
                     filePath: ch.filePath,
-                    fieldName: "Loved",
-                    oldValue: ch.oldIsLoved ? "Yes" : "No",
-                    newValue: ch.newIsLoved ? "Yes" : "No"
+                    fieldName: String(localized: "Loved"),
+                    oldValue: ch.oldIsLoved ? String(localized: "Yes") : String(localized: "No"),
+                    newValue: ch.newIsLoved ? String(localized: "Yes") : String(localized: "No")
                 ))
             }
         }
@@ -964,12 +964,12 @@ public struct ImportWizardSheet: View {
             } else if let summary = state.dryRunSummary {
                 // Counts strip: Added / Changed / Removed + Playlists + Protected Art
                 HStack(spacing: SKTokens.space16) {
-                    countMetric("Added", value: summary.addedTrackCount)
-                    countMetric("Changed", value: summary.changedTrackCount)
-                    countMetric("Removed", value: summary.removedTrackCount)
+                    countMetric(String(localized: "Added"), value: summary.addedTrackCount)
+                    countMetric(String(localized: "Changed"), value: summary.changedTrackCount)
+                    countMetric(String(localized: "Removed"), value: summary.removedTrackCount)
                     Divider().frame(height: 28)
-                    countMetric("New Playlists", value: summary.addedPlaylistCount)
-                    countMetric("Protected Art", value: summary.protectedArtworkCount)
+                    countMetric(String(localized: "New Playlists"), value: summary.addedPlaylistCount)
+                    countMetric(String(localized: "Protected Art"), value: summary.protectedArtworkCount)
                     Spacer()
                 }
                 .skCard(padding: SKTokens.space12)
@@ -1012,7 +1012,7 @@ public struct ImportWizardSheet: View {
                                             .foregroundStyle(palette.ink)
                                             .lineLimit(1)
                                         Spacer()
-                                        Text("\(diffs.count) \(diffs.count == 1 ? "field" : "fields")")
+                                        Text(countText(diffs.count, "field"))
                                             .font(SKTokens.monoCaption(textSize).monospacedDigit())
                                             .foregroundStyle(palette.secondaryInk)
                                     }
@@ -1027,14 +1027,14 @@ public struct ImportWizardSheet: View {
                                                 .font(SKTokens.captionFont(textSize))
                                                 .foregroundStyle(palette.secondaryInk)
                                                 .frame(width: 88, alignment: .leading)
-                                            Text(d.oldValue.isEmpty ? "(empty)" : d.oldValue)
+                                            Text(d.oldValue.isEmpty ? String(localized: "(empty)") : d.oldValue)
                                                 .font(SKTokens.monoCaption(textSize))
                                                 .foregroundStyle(palette.tertiaryInk)
                                                 .strikethrough(!d.oldValue.isEmpty)
                                             Text("→")
                                                 .font(SKTokens.monoCaption(textSize))
                                                 .foregroundStyle(palette.tertiaryInk)
-                                            Text(d.newValue.isEmpty ? "(empty)" : d.newValue)
+                                            Text(d.newValue.isEmpty ? String(localized: "(empty)") : d.newValue)
                                                 .font(SKTokens.monoCaption(textSize))
                                                 .foregroundStyle(palette.ink)
                                             Spacer()
@@ -1273,7 +1273,7 @@ public struct ImportWizardSheet: View {
 
     private func pickPrimarySourceFile() {
         if let url = NativeFilePanels.chooseFile(
-            title: "Choose \(state.source.displayName) Export",
+            title: String(localized: "Choose \(state.source.displayName) Export"),
             allowedExtensions: state.source.allowedExtensions
         ) {
             state.primaryFileURL = url
@@ -1285,7 +1285,7 @@ public struct ImportWizardSheet: View {
     private func pickAuxiliaryFiles() {
         let exts = state.source == .musicBee ? ["m3u8", "m3u", "xspf"] : ["xml"]
         let urls = NativeFilePanels.chooseMultipleFiles(
-            title: state.source == .musicBee ? "Choose Playlists" : "Choose foo_playcount XML",
+            title: state.source == .musicBee ? String(localized: "Choose Playlists") : String(localized: "Choose foo_playcount XML"),
             allowedExtensions: exts
         )
         if !urls.isEmpty {
@@ -1328,7 +1328,7 @@ public struct ImportWizardSheet: View {
             }.value
             state.dryRunSummary = summary
         } catch {
-            errorMessage = UserFacingErrorFormatter.format(error, fallback: "Could not compute import preview.")
+            errorMessage = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not compute import preview."))
         }
     }
 
@@ -1378,7 +1378,7 @@ public struct ImportWizardSheet: View {
                 appState.manualPlaylists = (try? await appState.database.fetchManualPlaylists()) ?? appState.manualPlaylists
                 appState.smartPlaylists = (try? await appState.database.fetchSmartPlaylists()) ?? appState.smartPlaylists
                 await appState.reloadTracksFromDatabase()
-                applyCompletedMessage = "Added \(applyRes.addedTracks.count) \(applyRes.addedTracks.count == 1 ? "track" : "tracks"), updated \(applyRes.updatedTracks.count) \(applyRes.updatedTracks.count == 1 ? "track" : "tracks"), and protected \(applyRes.artworkProtectionsEnforced) existing manual \(applyRes.artworkProtectionsEnforced == 1 ? "artwork" : "artworks")."
+                applyCompletedMessage = String(localized: "Added \(countText(applyRes.addedTracks.count, "track")), updated \(countText(applyRes.updatedTracks.count, "track")), and kept \(countText(applyRes.artworkProtectionsEnforced, "cover")) you had chosen yourself.")
             } else {
                 let merged = await Task.detached(priority: .userInitiated) {
                     ImportWizardEngine.mergeNonAppleMusicImport(
@@ -1409,13 +1409,13 @@ public struct ImportWizardSheet: View {
                 let addedCount = merged.addedTracks.count
                 let updatedCount = merged.updatedTracks.count
                 let playlistTotal = merged.addedPlaylistCount + merged.updatedPlaylistCount + summary.incomingSmartPlaylists.count
-                let addedLabel = addedCount == 1 ? "new track" : "new tracks"
+                let addedLabel = addedCount == 1 ? String(localized: "new track") : String(localized: "new tracks")
                 let updatedLabel = updatedCount == 1 ? "track" : "tracks"
                 let plLabel = playlistTotal == 1 ? "playlist" : "playlists"
-                applyCompletedMessage = "Imported \(addedCount) \(addedLabel), updated \(updatedCount) \(updatedLabel), and imported \(playlistTotal) \(plLabel). Manual artwork was preserved."
+                applyCompletedMessage = String(localized: "Imported \(addedCount) \(addedLabel), updated \(updatedCount) \(updatedLabel), and imported \(playlistTotal) \(plLabel). Manual artwork was preserved.")
             }
         } catch {
-            errorMessage = UserFacingErrorFormatter.format(error, fallback: "Could not complete the library import.")
+            errorMessage = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not complete the library import."))
         }
     }
 }
@@ -1451,12 +1451,12 @@ public struct ReimportSourceCardView: View {
     private var statusSummaryLine: String {
         var parts: [String] = [source.displayName]
         if let lastImportedAt {
-            parts.append("last imported \(WorkbenchFormatters.relativeDate(lastImportedAt))")
+            parts.append(String(localized: "last imported \(WorkbenchFormatters.relativeDate(lastImportedAt))"))
         } else {
-            parts.append("not imported yet")
+            parts.append(String(localized: "not imported yet"))
         }
         if let count = pendingChangeCount {
-            parts.append("\(count) \(count == 1 ? "change" : "changes")")
+            parts.append(countText(count, "change"))
         }
         return parts.joined(separator: " · ")
     }

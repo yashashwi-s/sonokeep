@@ -17,9 +17,9 @@ public enum AlbumSideMedium: String, Codable, Sendable, Hashable, CaseIterable, 
 
     public var displayName: String {
         switch self {
-        case .vinylLP12: return "12″ LP"
-        case .cassette: return "Cassette"
-        case .cd: return "CD"
+        case .vinylLP12: return String(localized: "12″ LP")
+        case .cassette: return String(localized: "Cassette")
+        case .cd: return String(localized: "CD")
         }
     }
 }
@@ -43,7 +43,7 @@ public struct AlbumSide: Codable, Sendable, Hashable, Identifiable {
 
     /// `"Side A"` style label for a zero-based side index (`A…Z`, then `AA`, `AB`, …).
     public static func sideLabel(index: Int) -> String {
-        "Side \(letters(for: index))"
+        String(localized: "Side \(letters(for: index))")
     }
 
     static func letters(for index: Int) -> String {
@@ -118,7 +118,7 @@ public struct AlbumSessionPlan: Codable, Sendable, Hashable {
     public func glanceLabel(forTrackID trackID: UUID) -> String? {
         guard let side = side(containingTrackID: trackID),
               let position = side.trackIDs.firstIndex(of: trackID) else { return nil }
-        return "\(side.label) · \(position + 1) of \(side.trackIDs.count)"
+        return String(localized: "\(side.label) · \(position + 1) of \(side.trackIDs.count)")
     }
 }
 
@@ -155,7 +155,7 @@ public enum AlbumSessionPlanner {
             let sides = groups.enumerated().map { index, group in
                 AlbumSide(
                     index: index,
-                    label: "Disc \(group.disc)",
+                    label: String(localized: "Disc \(group.disc)"),
                     trackIDs: group.items.map(\.trackID),
                     totalDurationSeconds: group.items.reduce(0) { $0 + $1.durationSeconds }
                 )
@@ -344,6 +344,11 @@ public struct AlbumSessionRecord: Codable, Sendable, Equatable, Hashable, Identi
 extension AlbumSessionRecord {
     /// Added only when every moment of the session was bit-perfect.
     public static let bitPerfectSuffix = "· bit-perfect throughout"
+
+    /// The saved text is always English; this is how it is shown.
+    public static func shownSummary(_ summary: String?) -> String? {
+        summary?.replacingOccurrences(of: bitPerfectSuffix, with: String(localized: "· bit-perfect throughout"))
+    }
 
     /// Version 1.0 wrote "· bit-perfect" for every session in Exclusive Mode, MP3s included. It proves nothing.
     static func withoutUnprovenClaim(_ summary: String?) -> String? {

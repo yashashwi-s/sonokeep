@@ -58,7 +58,7 @@ public enum PlaylistFileIO {
             throw SonoKeepError.fileNotFound(url.path)
         }
         guard let format = PlaylistFileFormat.from(fileExtension: url.pathExtension) else {
-            throw SonoKeepError.unsupportedFormat("Unsupported playlist format: .\(url.pathExtension)")
+            throw SonoKeepError.unsupportedFormat(String(localized: "Unsupported playlist format: .\(url.pathExtension)"))
         }
 
         let baseDir = url.deletingLastPathComponent()
@@ -353,7 +353,7 @@ public enum PlaylistFileIO {
         let parser = XMLParser(data: data)
         parser.delegate = delegate
         guard parser.parse() else {
-            throw SonoKeepError.tagParseFailure("Failed to parse XSPF XML: \(parser.parserError?.localizedDescription ?? "Unknown error")")
+            throw SonoKeepError.tagParseFailure(String(localized: "Failed to parse XSPF XML: \(parser.parserError?.localizedDescription ?? String(localized: "Unknown error"))"))
         }
         return ImportedPlaylist(
             name: delegate.playlistTitle ?? defaultName,

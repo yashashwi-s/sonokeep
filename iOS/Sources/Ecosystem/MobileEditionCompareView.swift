@@ -433,7 +433,7 @@ public struct MobileEditionCompareView: View {
                     .monospacedDigit()
                     .foregroundStyle(alignment?.isReliable == true ? inks.editionA.color : inks.cut.color)
                 if abs(manualNudgeSeconds) > 1e-6 {
-                    Text(String(format: "Manual nudge %+.0f ms", manualNudgeSeconds * 1000.0))
+                    Text(String(localized: "Manual nudge \(String(format: "%+.0f", manualNudgeSeconds * 1000.0)) ms"))
                         .font(.system(.caption2, design: .monospaced))
                         .monospacedDigit()
                         .foregroundStyle(inks.secondary.color)
@@ -496,7 +496,7 @@ public struct MobileEditionCompareView: View {
         let playXFraction = max(0, min(1, auditionPositionA / span))
 
         return panelCard(
-            title: "LOUDNESS TIMELINE",
+            title: String(localized: "LOUDNESS TIMELINE"),
             trailing: "\(EditionVerdictFormat.signed(diff.deltaIntegratedLU)) LU"
         ) {
             Canvas { ctx, size in
@@ -605,7 +605,7 @@ public struct MobileEditionCompareView: View {
         let meterTint = meterFaceAccent(studio.value.look.meterFace)
 
         return panelCard(
-            title: "DYNAMICS RULER",
+            title: String(localized: "DYNAMICS RULER"),
             trailing: "DR \(Int(clamped: fpA.dynamicRangeDR.rounded())) → \(Int(clamped: fpB.dynamicRangeDR.rounded()))"
         ) {
             VStack(spacing: 12) {
@@ -690,9 +690,9 @@ public struct MobileEditionCompareView: View {
 
     private func thirdOctaveDeltaPanel(diff: EditionDiff) -> some View {
         let rangeDB = EditionCompareLayout.fittedDeltaRangeDB(for: diff.normalizedThirdOctaveDeltaDB)
-        let tiltText = String(format: "Tilt %@ dB/oct", EditionVerdictFormat.signed(diff.spectralTiltDBPerOctave, decimals: 2))
+        let tiltText = String(localized: "Tilt \(EditionVerdictFormat.signed(diff.spectralTiltDBPerOctave, decimals: 2)) dB/oct")
 
-        return panelCard(title: "1/3-OCTAVE DELTA (B − A)", trailing: tiltText) {
+        return panelCard(title: String(localized: "1/3-OCTAVE DELTA (B − A)"), trailing: tiltText) {
             VStack(spacing: 6) {
                 Canvas { ctx, size in
                     let w = Double(size.width)
@@ -778,9 +778,9 @@ public struct MobileEditionCompareView: View {
         fpA: MasterFingerprint,
         fpB: MasterFingerprint
     ) -> some View {
-        let clippedLabel = "Clips A:\(fpA.clippedRunCount) · B:\(fpB.clippedRunCount)"
+        let clippedLabel = String(localized: "Clips A:\(fpA.clippedRunCount) · B:\(fpB.clippedRunCount)")
 
-        return panelCard(title: "AMPLITUDE HISTOGRAM (−24…0 dBFS)", trailing: clippedLabel) {
+        return panelCard(title: String(localized: "AMPLITUDE HISTOGRAM (−24…0 dBFS)"), trailing: clippedLabel) {
             VStack(spacing: 8) {
                 Canvas { ctx, size in
                     let w = Double(size.width)
@@ -826,13 +826,7 @@ public struct MobileEditionCompareView: View {
                 .frame(height: 88)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(
-                    String(
-                        format: "Amplitude histogram. Edition A ceiling mass %.1f percent, %d clipped runs. Edition B ceiling mass %.1f percent, %d clipped runs.",
-                        fpA.ceilingConcentration() * 100.0,
-                        fpA.clippedRunCount,
-                        fpB.ceilingConcentration() * 100.0,
-                        fpB.clippedRunCount
-                    )
+                    String(localized: "Amplitude histogram. Edition A ceiling mass \(String(format: "%.1f", fpA.ceilingConcentration() * 100.0)) percent, \(fpA.clippedRunCount) clipped runs. Edition B ceiling mass \(String(format: "%.1f", fpB.ceilingConcentration() * 100.0)) percent, \(fpB.clippedRunCount) clipped runs.")
                 )
 
                 HStack {
@@ -898,7 +892,7 @@ public struct MobileEditionCompareView: View {
         let fractionB = max(0, min(1, posB / durB))
 
         return panelCard(
-            title: "ALIGNED K1 SPECTRAL WAVEFORM",
+            title: String(localized: "ALIGNED K1 SPECTRAL WAVEFORM"),
             trailing: HeardInFullIndexEntry.formatDuration(auditionPositionA)
         ) {
             GeometryReader { geo in
@@ -1247,7 +1241,7 @@ public struct MobileEditionCompareView: View {
 
     private var cosmeticFinishSheet: some View {
         NavigationStack {
-            Form {
+            MobileForm {
                 Section("Sheet Paper Finish") {
                     Picker("Paper Finish", selection: studio.listeningChoice(\.linerTreatment)) {
                         ForEach(StudioLinerTreatment.allCases, id: \.self) { style in
@@ -1266,6 +1260,7 @@ public struct MobileEditionCompareView: View {
                     .pickerStyle(.inline)
                 }
             }
+            .mobileGroupedListSurface()
             .navigationTitle("Sheet Finish")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1533,7 +1528,7 @@ private struct EditionCompareTrackPickerSheet: View {
                                                 .font(.body.weight(.medium))
                                             Text("\(candidate.track.album) · \(candidate.confidence.displayName)")
                                                 .font(.caption)
-                                                .foregroundStyle(.secondary)
+                                                .foregroundStyle(Color.secondary)
                                         }
                                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                                         .contentShape(Rectangle())
@@ -1552,7 +1547,7 @@ private struct EditionCompareTrackPickerSheet: View {
                                             .font(.body)
                                         Text("\(candidate.artistDisplay) · \(candidate.album)")
                                             .font(.caption)
-                                            .foregroundStyle(.secondary)
+                                            .foregroundStyle(Color.secondary)
                                     }
                                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                                     .contentShape(Rectangle())
@@ -1584,26 +1579,26 @@ private struct LoudnessTimelineChartDescriptor: AXChartDescriptorRepresentable {
     func makeChartDescriptor() -> AXChartDescriptor {
         let count = max(1, max(fpA.shortTermLUFSTimeline.count, fpB.shortTermLUFSTimeline.count))
         let xAxis = AXNumericDataAxisDescriptor(
-            title: "Time",
+            title: String(localized: "Time"),
             range: 0...Double(count),
             gridlinePositions: []
-        ) { "\(Int($0)) seconds" }
+        ) { String(localized: "\(Int($0)) seconds") }
 
         let yAxis = AXNumericDataAxisDescriptor(
-            title: "Short-Term Loudness",
+            title: String(localized: "Short-Term Loudness"),
             range: -40...0,
             gridlinePositions: []
         ) { String(format: "%.1f LUFS", $0) }
 
         let seriesA = AXDataSeriesDescriptor(
-            name: "Edition A",
+            name: String(localized: "Edition A"),
             isContinuous: true,
             dataPoints: fpA.shortTermLUFSTimeline.enumerated().map {
                 AXDataPoint(x: Double($0.offset), y: Double($0.element))
             }
         )
         let seriesB = AXDataSeriesDescriptor(
-            name: "Edition B",
+            name: String(localized: "Edition B"),
             isContinuous: true,
             dataPoints: fpB.shortTermLUFSTimeline.enumerated().map {
                 AXDataPoint(x: Double($0.offset), y: Double($0.element))
@@ -1611,7 +1606,7 @@ private struct LoudnessTimelineChartDescriptor: AXChartDescriptorRepresentable {
         )
 
         return AXChartDescriptor(
-            title: "Loudness Timeline",
+            title: String(localized: "Loudness Timeline"),
             summary: EditionCompareLayout.accessibilitySummary(diff: diff, editionA: fpA, editionB: fpB),
             xAxis: xAxis,
             yAxis: yAxis,
@@ -1626,7 +1621,7 @@ private struct ThirdOctaveDeltaChartDescriptor: AXChartDescriptorRepresentable {
 
     func makeChartDescriptor() -> AXChartDescriptor {
         let xAxis = AXNumericDataAxisDescriptor(
-            title: "Frequency",
+            title: String(localized: "Frequency"),
             range: 20...20_000,
             gridlinePositions: []
         ) { value in
@@ -1635,7 +1630,7 @@ private struct ThirdOctaveDeltaChartDescriptor: AXChartDescriptorRepresentable {
 
         let range = EditionCompareLayout.fittedDeltaRangeDB(for: diff.normalizedThirdOctaveDeltaDB)
         let yAxis = AXNumericDataAxisDescriptor(
-            title: "Level Delta",
+            title: String(localized: "Level Delta"),
             range: -range...range,
             gridlinePositions: []
         ) { String(format: "%+.1f dB", $0) }
@@ -1647,11 +1642,11 @@ private struct ThirdOctaveDeltaChartDescriptor: AXChartDescriptorRepresentable {
                 label: "\(ThirdOctaveBands.labels[idx]) Hz"
             )
         }
-        let series = AXDataSeriesDescriptor(name: "Edition B minus A", isContinuous: true, dataPoints: points)
+        let series = AXDataSeriesDescriptor(name: String(localized: "Edition B minus A"), isContinuous: true, dataPoints: points)
 
         return AXChartDescriptor(
-            title: "One-Third Octave Spectral Delta",
-            summary: String(format: "Spectral tilt %+.2f dB per octave", diff.spectralTiltDBPerOctave),
+            title: String(localized: "One-Third Octave Spectral Delta"),
+            summary: String(localized: "Spectral tilt \(String(format: "%+.2f", diff.spectralTiltDBPerOctave)) dB per octave"),
             xAxis: xAxis,
             yAxis: yAxis,
             additionalAxes: [],

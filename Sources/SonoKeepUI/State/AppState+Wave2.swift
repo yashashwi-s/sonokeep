@@ -25,7 +25,7 @@ extension AppState {
             return
         }
         guard !track.isOffline else {
-            showToast("Track Offline", detail: "Reconnect the drive containing \(track.displayTitle).", isError: true)
+            showToast(String(localized: "Track Offline"), detail: String(localized: "Reconnect the drive containing \(track.displayTitle)."), isError: true)
             return
         }
         switch preferences.playbackGestures.doubleClickAction {
@@ -61,35 +61,35 @@ extension AppState {
         case .playNowKeepQueue:
             guard let track = await resolveFullTrack(id: id) else { return }
             guard !track.isOffline else {
-                showToast("Track Offline", detail: "Reconnect the drive containing \(track.displayTitle).", isError: true)
+                showToast(String(localized: "Track Offline"), detail: String(localized: "Reconnect the drive containing \(track.displayTitle)."), isError: true)
                 return
             }
             await playTrackNowKeepingUpcoming(track)
         case .playNowReplaceQueue:
             guard let track = await resolveFullTrack(id: id) else { return }
             guard !track.isOffline else {
-                showToast("Track Offline", detail: "Reconnect the drive containing \(track.displayTitle).", isError: true)
+                showToast(String(localized: "Track Offline"), detail: String(localized: "Reconnect the drive containing \(track.displayTitle)."), isError: true)
                 return
             }
             await playTracks([track], startAt: 0)
         case .playNext:
             guard let track = await resolveFullTrack(id: id) else { return }
             guard !track.isOffline else {
-                showToast("Track Offline", detail: "Reconnect the drive containing \(track.displayTitle).", isError: true)
+                showToast(String(localized: "Track Offline"), detail: String(localized: "Reconnect the drive containing \(track.displayTitle)."), isError: true)
                 return
             }
             playNext([track])
         case .playLast:
             guard let track = await resolveFullTrack(id: id) else { return }
             guard !track.isOffline else {
-                showToast("Track Offline", detail: "Reconnect the drive containing \(track.displayTitle).", isError: true)
+                showToast(String(localized: "Track Offline"), detail: String(localized: "Reconnect the drive containing \(track.displayTitle)."), isError: true)
                 return
             }
             appendToQueue([track])
         case .playAlbum:
             guard let track = await resolveFullTrack(id: id) else { return }
             guard !track.isOffline else {
-                showToast("Track Offline", detail: "Reconnect the drive containing \(track.displayTitle).", isError: true)
+                showToast(String(localized: "Track Offline"), detail: String(localized: "Reconnect the drive containing \(track.displayTitle)."), isError: true)
                 return
             }
             await playContainingAlbum(for: track)
@@ -104,7 +104,7 @@ extension AppState {
             return await primary.playTrackNowKeepingUpcoming(track)
         }
         guard !track.isOffline else {
-            showToast("Track Offline", detail: "Reconnect the drive containing \(track.displayTitle).", isError: true)
+            showToast(String(localized: "Track Offline"), detail: String(localized: "Reconnect the drive containing \(track.displayTitle)."), isError: true)
             return false
         }
         cacheResolvedTrack(track)
@@ -324,10 +324,10 @@ extension AppState {
             return primary.assignShortcut(combo, scope: scope, for: commandID, replaceConflicts: replaceConflicts)
         }
         guard commandID.isAvailableInCurrentBuild else {
-            return .reservedSystem(reason: "\(commandID.title) is not available in this build.")
+            return .reservedSystem(reason: String(localized: "\(commandID.title) is not available in this build."))
         }
         if scope == .global && !commandID.supportsGlobalShortcut {
-            let reason = "\(commandID.title) only applies inside SonoKeep and cannot be assigned as a Global shortcut."
+            let reason = String(localized: "\(commandID.title) only applies inside SonoKeep and cannot be assigned as a Global shortcut.")
             shortcutStatusError = reason
             return .reservedSystem(reason: reason)
         }
@@ -390,7 +390,7 @@ extension AppState {
                 if let prevOwn = previousOwnGlobalCombo {
                     _ = registerGlobal(commandID, prevOwn)
                 }
-                let reason = "macOS rejected \(combo.displayString) for global registration (already reserved by the system or another app). Kept the previous working binding."
+                let reason = String(localized: "macOS rejected \(combo.displayString) for global registration (already reserved by the system or another app). Kept the previous working binding.")
                 shortcutStatusError = reason
                 return .systemRejected(reason: reason)
             }
@@ -425,7 +425,7 @@ extension AppState {
             return primary.updateShortcutScope(scope, for: commandID)
         }
         if scope == .global && !commandID.supportsGlobalShortcut {
-            let reason = "\(commandID.title) only applies inside SonoKeep and cannot be assigned as a Global shortcut."
+            let reason = String(localized: "\(commandID.title) only applies inside SonoKeep and cannot be assigned as a Global shortcut.")
             shortcutStatusError = reason
             return .reservedSystem(reason: reason)
         }
@@ -524,7 +524,7 @@ extension AppState {
         let failed = manager.syncGlobalCommands(globalBindings)
         if !failed.isEmpty {
             let names = failed.map(\.title).joined(separator: ", ")
-            shortcutStatusError = "macOS could not register global shortcuts for: \(names)."
+            shortcutStatusError = String(localized: "macOS could not register global shortcuts for: \(names).")
         }
     }
 
@@ -609,7 +609,7 @@ extension AppState {
         do {
             try await database.updateTrackSkipInAutomation(trackIDs: resolvedIDs, isSkipped: isSkipped)
         } catch {
-            showToast("Update Failed", detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Update Failed"), detail: error.localizedDescription, isError: true)
             return
         }
         var patched: [Track] = []
@@ -637,11 +637,11 @@ extension AppState {
             registerSkipInAutomationUndo(previous: previousStates, next: nextStates, on: undoManager)
         }
 
-        let title = isSkipped ? "Skipped in Automation" : "Allowed in Automation"
+        let title = isSkipped ? String(localized: "Skipped in Automation") : String(localized: "Allowed in Automation")
         let detail = isSkipped
-            ? "Skipped in Shuffle and Auto-DJ. You can still play this track manually."
-            : "Included in Shuffle and Auto-DJ again."
-        showToast(title, detail: detail, actionTitle: "Undo", durationSeconds: 5.0) { [weak self] in
+            ? String(localized: "Skipped in Shuffle and Auto-DJ. You can still play this track manually.")
+            : String(localized: "Included in Shuffle and Auto-DJ again.")
+        showToast(title, detail: detail, actionTitle: String(localized: "Undo"), durationSeconds: 5.0) { [weak self] in
             guard let self else { return }
             Task { @MainActor in
                 await self.applyIndividualSkipInAutomationStates(previousStates)
@@ -656,7 +656,7 @@ extension AppState {
                 await target.applyIndividualSkipInAutomationStates(previous)
             }
         }
-        undoManager.setActionName("Skip in Automation")
+        undoManager.setActionName(String(localized: "Skip in Automation"))
     }
 
     private func applyIndividualSkipInAutomationStates(_ pairs: [(UUID, Bool)]) async {
@@ -741,7 +741,7 @@ extension AppState {
         }
         preferences.weightedMixPresets = list
         savePreferences()
-        showToast("Mix Saved", detail: preset.name)
+        showToast(String(localized: "Mix Saved"), detail: preset.name)
     }
 
     public func deleteWeightedMixPreset(id: UUID) {
@@ -816,7 +816,7 @@ extension AppState {
                         }
                         pools[src.id] = (pl.name, true, tracks)
                     } else {
-                        pools[src.id] = ("Deleted Playlist", false, [])
+                        pools[src.id] = (String(localized: "Deleted Playlist"), false, [])
                     }
                 case .smartPlaylist(let spid):
                     if let sp = smarts.first(where: { $0.id == spid }) {
@@ -831,7 +831,7 @@ extension AppState {
                         )
                         pools[src.id] = (sp.name, true, tracks)
                     } else {
-                        pools[src.id] = ("Deleted Smart Playlist", false, [])
+                        pools[src.id] = (String(localized: "Deleted Smart Playlist"), false, [])
                     }
                 case .builtInRule(let builtIn):
                     let pool = await loadFullLibrary()
@@ -870,7 +870,7 @@ extension AppState {
             self.autoDJPreviewTracks = Array(result.tracks.prefix(5))
             self.autoDJSourceWarnings = result.warnings
             self.autoDJConstraintNote = result.constraintNote
-            self.autoDJStatusMessage = result.tracks.isEmpty ? (result.emptyReason ?? "No matching tracks") : nil
+            self.autoDJStatusMessage = result.tracks.isEmpty ? (result.emptyReason ?? String(localized: "No matching tracks")) : nil
         }
     }
 
@@ -930,8 +930,8 @@ extension AppState {
         }
 
         guard !eligible.isEmpty else {
-            self.autoDJStatusMessage = "No matching tracks"
-            showToast("No Matching Tracks", detail: "None of the previewed tracks remain eligible under current rules.", isError: true)
+            self.autoDJStatusMessage = String(localized: "No matching tracks")
+            showToast(String(localized: "No Matching Tracks"), detail: String(localized: "None of the previewed tracks remain eligible under current rules."), isError: true)
             return
         }
         self.autoDJStatusMessage = nil
@@ -1004,10 +1004,10 @@ extension AppState {
         self.autoDJPreviewTracks = Array(result.tracks.prefix(5))
 
         guard !result.tracks.isEmpty else {
-            let reason = result.emptyReason ?? "No matching tracks"
+            let reason = result.emptyReason ?? String(localized: "No matching tracks")
             self.autoDJRunState = .pausedEmpty(reason)
-            self.autoDJStatusMessage = "No matching tracks"
-            showToast("No matching tracks", detail: result.emptyReason ?? "Edit Auto-DJ rules to widen eligible tracks.", isError: true)
+            self.autoDJStatusMessage = String(localized: "No matching tracks")
+            showToast(String(localized: "No matching tracks"), detail: result.emptyReason ?? String(localized: "Edit Auto-DJ rules to widen eligible tracks."), isError: true)
             return
         }
 
@@ -1030,7 +1030,7 @@ extension AppState {
                 await startPlaybackOfCurrentQueueTrack()
             }
         }
-        showToast("Auto-DJ Active", detail: "Appended \(result.tracks.count) tracks")
+        showToast(String(localized: "Auto-DJ Active"), detail: String(localized: "Appended \(result.tracks.count) tracks"))
     }
 
     /// Turns Continuous Auto-DJ off and invalidates any pending activation or refill work, leaving already queued tracks intact (B4).
@@ -1068,10 +1068,10 @@ extension AppState {
 
             if result.tracks.isEmpty {
                 // Pause cleanly with "No matching tracks"; never loosen rules or enter a retry loop (B4).
-                let reason = result.emptyReason ?? "No matching tracks"
+                let reason = result.emptyReason ?? String(localized: "No matching tracks")
                 self.autoDJRunState = .pausedEmpty(reason)
                 self.autoDJPreviewTracks = []
-                self.autoDJStatusMessage = "No matching tracks"
+                self.autoDJStatusMessage = String(localized: "No matching tracks")
                 self.autoDJSourceWarnings = result.warnings
                 self.autoDJConstraintNote = result.constraintNote
                 return
@@ -1179,7 +1179,7 @@ extension AppState {
             return reason
         }
         if currentTrack?.cueSheetPath != nil {
-            return "Shared-file and CUE album boundaries stay gapless."
+            return String(localized: "Shared-file and CUE album boundaries stay gapless.")
         }
         return nil
     }
@@ -1264,7 +1264,7 @@ extension AppState {
         let mediaTime = max(0, min(track.effectiveDurationSeconds > 0 ? track.effectiveDurationSeconds : rawLiveTime, rawLiveTime))
         let existingCount = currentTrackBookmarks.count + 1
         let defaultName = customName?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let resolvedName = (defaultName?.isEmpty == false) ? defaultName! : "Bookmark \(existingCount)"
+        let resolvedName = (defaultName?.isEmpty == false) ? defaultName! : String(localized: "Bookmark \(existingCount)")
 
         let bookmark = TrackBookmark(
             trackID: track.id,
@@ -1278,7 +1278,7 @@ extension AppState {
         do {
             try await database.upsertBookmark(bookmark)
         } catch {
-            showToast("Bookmark Failed", detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Bookmark Failed"), detail: error.localizedDescription, isError: true)
             return nil
         }
 
@@ -1292,7 +1292,7 @@ extension AppState {
                     await target.deleteBookmark(id: bookmark.id, registerUndo: false)
                 }
             }
-            um.setActionName("Add Bookmark")
+            um.setActionName(String(localized: "Add Bookmark"))
         }
         return bookmark
     }
@@ -1363,7 +1363,7 @@ extension AppState {
                     await target.reloadBookmarksCaches()
                 }
             }
-            um.setActionName("Delete Bookmark")
+            um.setActionName(String(localized: "Delete Bookmark"))
         }
     }
 
@@ -1377,7 +1377,7 @@ extension AppState {
            playbackEngine.currentTrack?.id == current.id,
            playbackStatus != .stopped {
             guard !current.isOffline else {
-                showToast("Track Offline", detail: "Reconnect the drive containing \(current.displayTitle).", isError: true)
+                showToast(String(localized: "Track Offline"), detail: String(localized: "Reconnect the drive containing \(current.displayTitle)."), isError: true)
                 return
             }
             seek(to: bookmark.positionSeconds)
@@ -1394,11 +1394,11 @@ extension AppState {
             )
         }
         guard let target = resolved else {
-            showToast("Bookmark Track Missing", detail: "Could not locate the bookmarked track in your library.", isError: true)
+            showToast(String(localized: "Bookmark Track Missing"), detail: String(localized: "Could not locate the bookmarked track in your library."), isError: true)
             return
         }
         guard !target.isOffline else {
-            showToast("Track Offline", detail: "Reconnect the drive containing \(target.displayTitle).", isError: true)
+            showToast(String(localized: "Track Offline"), detail: String(localized: "Reconnect the drive containing \(target.displayTitle)."), isError: true)
             return
         }
         let started = await playTrackNowKeepingUpcoming(target)

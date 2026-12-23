@@ -35,8 +35,8 @@ public enum AudioHALIntegerFormat: String, Sendable, Equatable, CaseIterable {
 
     public var displayName: String {
         switch self {
-        case .int24Packed: return "Direct HAL 24-bit Signed Integer"
-        case .int32Packed: return "Direct HAL 32-bit Signed Integer"
+        case .int24Packed: return String(localized: "Direct HAL 24-bit Signed Integer")
+        case .int32Packed: return String(localized: "Direct HAL 32-bit Signed Integer")
         }
     }
 
@@ -169,7 +169,7 @@ public final class AudioHALOutputStream: @unchecked Sendable {
         renderHandler: @escaping DirectHALRenderCallback
     ) throws {
         guard deviceID != kAudioObjectUnknown else {
-            throw SonoKeepError.audioEngineError("Cannot open direct HAL output for unknown AudioDeviceID (0)")
+            throw SonoKeepError.audioEngineError(String(localized: "Cannot open direct HAL output for unknown AudioDeviceID (0)"))
         }
 
         let clampedRate = max(8000.0, sampleRate)
@@ -197,13 +197,13 @@ public final class AudioHALOutputStream: @unchecked Sendable {
             componentFlagsMask: 0
         )
         guard let component = AudioComponentFindNext(nil, &desc) else {
-            throw SonoKeepError.audioEngineError("CoreAudio kAudioUnitSubType_HALOutput component not found")
+            throw SonoKeepError.audioEngineError(String(localized: "CoreAudio kAudioUnitSubType_HALOutput component not found"))
         }
 
         var rawUnit: AudioUnit?
         let newStatus = AudioComponentInstanceNew(component, &rawUnit)
         guard newStatus == noErr, let unit = rawUnit else {
-            throw SonoKeepError.audioEngineError("AudioComponentInstanceNew(HALOutput) failed (OSStatus \(newStatus))")
+            throw SonoKeepError.audioEngineError(String(localized: "AudioComponentInstanceNew(HALOutput) failed (OSStatus \(String(newStatus)))"))
         }
 
         // Ensure AUHAL and any modified physical stream format are cleaned up on initialization failure
@@ -253,7 +253,7 @@ public final class AudioHALOutputStream: @unchecked Sendable {
             UInt32(MemoryLayout<UInt32>.size)
         )
         guard outEnableStatus == noErr else {
-            throw SonoKeepError.audioEngineError("Failed to enable HAL output bus (OSStatus \(outEnableStatus))")
+            throw SonoKeepError.audioEngineError(String(localized: "Failed to enable HAL output bus (OSStatus \(String(outEnableStatus)))"))
         }
 
         var enableInput: UInt32 = 0
@@ -266,7 +266,7 @@ public final class AudioHALOutputStream: @unchecked Sendable {
             UInt32(MemoryLayout<UInt32>.size)
         )
         guard inDisableStatus == noErr else {
-            throw SonoKeepError.audioEngineError("Failed to disable HAL input bus (OSStatus \(inDisableStatus))")
+            throw SonoKeepError.audioEngineError(String(localized: "Failed to disable HAL input bus (OSStatus \(String(inDisableStatus)))"))
         }
 
         // Bind explicitly to the target AudioDeviceID (never silently ignore errors!)
@@ -281,7 +281,7 @@ public final class AudioHALOutputStream: @unchecked Sendable {
         )
         guard bindStatus == noErr else {
             throw SonoKeepError.audioEngineError(
-                "Failed to bind HALOutput AudioUnit to device \(deviceID) (OSStatus \(bindStatus))"
+                String(localized: "Failed to bind HALOutput AudioUnit to device \(String(deviceID)) (OSStatus \(String(bindStatus)))")
             )
         }
 
@@ -300,7 +300,7 @@ public final class AudioHALOutputStream: @unchecked Sendable {
         )
         guard cbStatus == noErr else {
             throw SonoKeepError.audioEngineError(
-                "Failed to install HALOutput render callback (OSStatus \(cbStatus))"
+                String(localized: "Failed to install HALOutput render callback (OSStatus \(String(cbStatus)))")
             )
         }
 
@@ -338,7 +338,7 @@ public final class AudioHALOutputStream: @unchecked Sendable {
 
         guard negotiated else {
             throw SonoKeepError.audioEngineError(
-                "Device \(deviceID) rejected direct integer HAL stream format at \(clampedRate) Hz (OSStatus \(lastErrorStatus))"
+                String(localized: "Device \(String(deviceID)) rejected direct integer HAL stream format at \(String(clampedRate)) Hz (OSStatus \(String(lastErrorStatus)))")
             )
         }
 
@@ -350,7 +350,7 @@ public final class AudioHALOutputStream: @unchecked Sendable {
         )
         if isDoP && !verifiedState.supportsBitExact24BitOutput {
             throw SonoKeepError.audioEngineError(
-                "Device \(deviceID) physical HAL stream format is not verified 24-bit or 32-bit signed integer; refusing DoP output"
+                String(localized: "Device \(String(deviceID)) physical HAL stream format is not verified 24-bit or 32-bit signed integer; refusing DoP output")
             )
         }
 
@@ -370,12 +370,12 @@ public final class AudioHALOutputStream: @unchecked Sendable {
         lifecycleLock.lock()
         defer { lifecycleLock.unlock() }
         guard let unit = audioUnit else {
-            throw SonoKeepError.audioEngineError("Cannot start closed AudioHALOutputStream")
+            throw SonoKeepError.audioEngineError(String(localized: "Cannot start closed AudioHALOutputStream"))
         }
         guard !_isRunning else { return }
         let status = AudioOutputUnitStart(unit)
         guard status == noErr else {
-            throw SonoKeepError.audioEngineError("AudioOutputUnitStart failed (OSStatus \(status))")
+            throw SonoKeepError.audioEngineError(String(localized: "AudioOutputUnitStart failed (OSStatus \(String(status)))"))
         }
         _isRunning = true
     }
@@ -638,11 +638,11 @@ public final class AudioHALOutputStream: @unchecked Sendable {
         isDoP: Bool = false,
         renderHandler: @escaping DirectHALRenderCallback
     ) throws {
-        throw SonoKeepError.audioEngineError("Direct CoreAudio HAL output is only supported on macOS.")
+        throw SonoKeepError.audioEngineError(String(localized: "Direct CoreAudio HAL output is only supported on macOS."))
     }
 
     public func start() throws {
-        throw SonoKeepError.audioEngineError("Direct CoreAudio HAL output is only supported on macOS.")
+        throw SonoKeepError.audioEngineError(String(localized: "Direct CoreAudio HAL output is only supported on macOS."))
     }
 
     public func pause() {}

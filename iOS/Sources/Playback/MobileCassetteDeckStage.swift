@@ -165,13 +165,13 @@ private struct CassetteShellView: View, Equatable {
     }
 
     private var titleText: String {
-        guard let track else { return "SonoKeep Reference Cassette" }
+        guard let track else { return String(localized: "SonoKeep Reference Cassette") }
         let album = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
         return album.isEmpty ? track.displayTitle : album
     }
 
     private var subtitleText: String {
-        guard let track else { return "High-Bias Master" }
+        guard let track else { return String(localized: "High-Bias Master") }
         let artist = MobileDesignTokens.artistDisplayName(for: track)
         return "\(artist) · \(track.displayTitle)"
     }

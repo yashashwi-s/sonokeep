@@ -147,12 +147,12 @@ public struct MobileNightContourView: View {
     private var nightContourCard: some View {
         let settings = displayedNightContourSettings
         return instrumentCard(
-            title: "NIGHT CONTOUR",
+            title: String(localized: "NIGHT CONTOUR"),
             trailing: settings.isEffectivelyActive
                 ? String(format: "+%.1f / +%.1f dB", settings.computedBassBoostDb, settings.computedTrebleBoostDb)
-                : "0.00 dB BYPASS",
-            infoTitle: "ISO 226:2023 Night Contour",
-            infoMessage: "Restores low-level bass (80 Hz) and air (10 kHz) below your reference SPL using ISO 226:2023 equal-loudness contours. Exact 0.00 dB bypass at or above reference."
+                : String(localized: "0.00 dB BYPASS"),
+            infoTitle: String(localized: "ISO 226:2023 Night Contour"),
+            infoMessage: String(localized: "Restores low-level bass (80 Hz) and air (10 kHz) below your reference SPL using ISO 226:2023 equal-loudness contours. Exact 0.00 dB bypass at or above reference.")
         ) {
             VStack(alignment: .leading, spacing: 14) {
                 Toggle(isOn: Binding(
@@ -181,24 +181,24 @@ public struct MobileNightContourView: View {
                     Grid(horizontalSpacing: 10, verticalSpacing: 10) {
                         GridRow {
                             telemetryCell(
-                                label: "EST. SPL",
+                                label: String(localized: "EST. SPL"),
                                 value: String(format: "%.1f dB", settings.estimatedSPLdB),
                                 accent: palette.primaryInk.color
                             )
                             telemetryCell(
-                                label: "BELOW REF",
-                                value: String(format: "−%.1f dB", settings.attenuationBelowReferenceDb),
+                                label: String(localized: "BELOW REF"),
+                                value: reductionText(settings.attenuationBelowReferenceDb),
                                 accent: palette.secondaryInk.color
                             )
                         }
                         GridRow {
                             telemetryCell(
-                                label: "80 Hz SHELF",
+                                label: String(localized: "80 Hz SHELF"),
                                 value: String(format: "+%.2f dB", settings.computedBassBoostDb),
                                 accent: settings.computedBassBoostDb > 0.01 ? cautionAlertColor : palette.secondaryInk.color
                             )
                             telemetryCell(
-                                label: "10 kHz SHELF",
+                                label: String(localized: "10 kHz SHELF"),
                                 value: String(format: "+%.2f dB", settings.computedTrebleBoostDb),
                                 accent: settings.computedTrebleBoostDb > 0.01 ? palette.prussian.color : palette.secondaryInk.color
                             )
@@ -207,22 +207,22 @@ public struct MobileNightContourView: View {
                 } else {
                     HStack(spacing: 10) {
                         telemetryCell(
-                            label: "EST. SPL",
+                            label: String(localized: "EST. SPL"),
                             value: String(format: "%.1f dB", settings.estimatedSPLdB),
                             accent: palette.primaryInk.color
                         )
                         telemetryCell(
-                            label: "BELOW REF",
-                            value: String(format: "−%.1f dB", settings.attenuationBelowReferenceDb),
+                            label: String(localized: "BELOW REF"),
+                            value: reductionText(settings.attenuationBelowReferenceDb),
                             accent: palette.secondaryInk.color
                         )
                         telemetryCell(
-                            label: "80 Hz SHELF",
+                            label: String(localized: "80 Hz SHELF"),
                             value: String(format: "+%.2f dB", settings.computedBassBoostDb),
                             accent: settings.computedBassBoostDb > 0.01 ? cautionAlertColor : palette.secondaryInk.color
                         )
                         telemetryCell(
-                            label: "10 kHz SHELF",
+                            label: String(localized: "10 kHz SHELF"),
                             value: String(format: "+%.2f dB", settings.computedTrebleBoostDb),
                             accent: settings.computedTrebleBoostDb > 0.01 ? palette.prussian.color : palette.secondaryInk.color
                         )
@@ -236,7 +236,7 @@ public struct MobileNightContourView: View {
                             .font(.caption)
                             .foregroundStyle(palette.secondaryInk.color)
                         Spacer()
-                        Text(String(format: "%.0f%% (−%.1f dB)", settings.listeningVolumeLinear * 100.0, settings.volumeAttenuationDb))
+                        Text("\(Int((settings.listeningVolumeLinear * 100).rounded()))% (\(reductionText(settings.volumeAttenuationDb)))")
                             .font(.system(.caption, design: .monospaced, weight: .semibold))
                             .monospacedDigit()
                     }
@@ -256,7 +256,7 @@ public struct MobileNightContourView: View {
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("Hardware output volume")
-                .accessibilityValue(String(format: "%.0f percent, minus %.1f decibels", settings.listeningVolumeLinear * 100.0, settings.volumeAttenuationDb))
+                .accessibilityValue(String(localized: "\(String(format: "%.0f", settings.listeningVolumeLinear * 100.0)) percent, minus \(String(format: "%.1f", settings.volumeAttenuationDb)) decibels"))
 
                 sliderRow(
                     title: "Reference SPL",
@@ -296,10 +296,10 @@ public struct MobileNightContourView: View {
     private var fineDigitalTrimCard: some View {
         let trimDb = displayedFineTrimDb
         return instrumentCard(
-            title: "FINE VOLUME TRIM",
-            trailing: abs(trimDb) < 0.05 ? "0.0 dB UNITY" : String(format: "%.1f dB", trimDb),
-            infoTitle: "Fine Volume Trim",
-            infoMessage: "Precision 0.5 dB attenuation between coarse 16-step iOS USB-C DAC volume detents. Saved independently per output device."
+            title: String(localized: "FINE VOLUME TRIM"),
+            trailing: abs(trimDb) < 0.05 ? String(localized: "0.0 dB UNITY") : String(format: "%.1f dB", trimDb),
+            infoTitle: String(localized: "Fine Volume Trim"),
+            infoMessage: String(localized: "Precision 0.5 dB attenuation between coarse 16-step iOS USB-C DAC volume detents. Saved independently per output device.")
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
@@ -395,10 +395,10 @@ public struct MobileNightContourView: View {
             : 0.0
 
         return instrumentCard(
-            title: "CLIP GUARD",
-            trailing: clipped ? "OVERLOAD" : "CLEAN",
-            infoTitle: "Post-DSP Clip Guard",
-            infoMessage: "Counts post-DSP digital overs above 0 dBFS and trims upstream Stereo Matrix headroom before the detector while keeping your per-DAC fine volume trim intact."
+            title: String(localized: "CLIP GUARD"),
+            trailing: clipped ? String(localized: "OVERLOAD") : String(localized: "CLEAN"),
+            infoTitle: String(localized: "Post-DSP Clip Guard"),
+            infoMessage: String(localized: "Counts post-DSP digital overs above 0 dBFS and trims upstream Stereo Matrix headroom before the detector while keeping your per-DAC fine volume trim intact.")
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 12) {
@@ -418,9 +418,7 @@ public struct MobileNightContourView: View {
                              : "0 clipped samples")
                             .font(.system(.subheadline, design: .monospaced, weight: .semibold))
                             .foregroundStyle(clipped ? criticalAlertColor : palette.primaryInk.color)
-                        Text(String(format: "Peak %+.2f dBFS · Headroom %.1f dB",
-                                    peakDB,
-                                    matrixHeadroomDb))
+                        Text(String(localized: "Peak \(String(format: "%+.2f", peakDB)) dBFS · Headroom \(String(format: "%.1f", matrixHeadroomDb)) dB"))
                             .font(.system(.caption, design: .monospaced))
                             .foregroundStyle(palette.secondaryInk.color)
                             .lineLimit(1)
@@ -447,11 +445,11 @@ public struct MobileNightContourView: View {
                         Button {
                             guard !isDSPLocked else { return }
                             let applied = playback.applySuggestedHeadroomAttenuation()
-                            headroomStatusMessage = String(format: "Upstream Stereo Matrix headroom set to %.1f dB.", applied)
+                            headroomStatusMessage = String(localized: "Upstream Stereo Matrix headroom set to \(String(format: "%.1f", applied)) dB.")
                             MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                         } label: {
                             Label(
-                                String(format: "Trim %.1f dB", metrics.suggestedAttenuationDb),
+                                String(localized: "Trim \(String(format: "%.1f", metrics.suggestedAttenuationDb)) dB"),
                                 systemImage: "dial.low"
                             )
                             .font(.caption.weight(.semibold))
@@ -479,20 +477,20 @@ public struct MobileNightContourView: View {
     private var hearingDoseCard: some View {
         let record = metersState.todayHearingDose ?? HearingDoseDailyRecord(dayKey: HearingDoseMath.dayKey(for: Date()))
         return instrumentCard(
-            title: "HEARING DOSE",
+            title: String(localized: "HEARING DOSE"),
             trailing: record.dayKey,
-            infoTitle: "Daily Hearing Dose",
-            infoMessage: "Estimates cumulative on-device exposure using NIOSH REL (85 dB · 8h/day, 3 dB exchange rate) and WHO-ITU safe listening (80 dB · 40h/wk)."
+            infoTitle: String(localized: "Daily Hearing Dose"),
+            infoMessage: String(localized: "Estimates cumulative on-device exposure using NIOSH REL (85 dB · 8h/day, 3 dB exchange rate) and WHO-ITU safe listening (80 dB · 40h/wk).")
         ) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 12) {
                     telemetryCell(
-                        label: "TODAY",
+                        label: String(localized: "TODAY"),
                         value: formattedHoursMinutes(record.listeningSeconds),
                         accent: palette.primaryInk.color
                     )
                     telemetryCell(
-                        label: "EQ. LEVEL (L_eq)",
+                        label: String(localized: "EQ. LEVEL (L_eq)"),
                         value: record.listeningSeconds > 0
                             ? String(format: "%.1f dB(A)", record.estimatedEquivalentSPLdB)
                             : "—",
@@ -501,12 +499,12 @@ public struct MobileNightContourView: View {
                 }
 
                 doseGaugeBar(
-                    title: "NIOSH (85 dB · 8h)",
+                    title: String(localized: "NIOSH (85 dB · 8h)"),
                     percent: record.nioshDosePercent
                 )
 
                 doseGaugeBar(
-                    title: "WHO-ITU (80 dB · 40h/wk)",
+                    title: String(localized: "WHO-ITU (80 dB · 40h/wk)"),
                     percent: record.whoDosePercent
                 )
 
@@ -652,6 +650,11 @@ public struct MobileNightContourView: View {
         )
     }
 
+    /// "−6.0 dB", and "0.0 dB" when nothing is taken away.
+    private func reductionText(_ decibels: Double) -> String {
+        decibels < 0.05 ? "0.0 dB" : String(format: "−%.1f dB", decibels)
+    }
+
     private func telemetryCell(label: String, value: String, accent: Color) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label)
@@ -673,7 +676,7 @@ public struct MobileNightContourView: View {
     }
 
     private func sliderRow(
-        title: String,
+        title: LocalizedStringKey,
         valueText: String,
         value: Binding<Double>,
         range: ClosedRange<Double>,
@@ -762,7 +765,7 @@ public struct MobileNightContourView: View {
             recentDoseHistory = await playback.fetchRecentHearingDoseHistory(limit: 7)
             statusMessage = nil
         } catch {
-            statusMessage = "Could not save hearing dose: \(error.localizedDescription)"
+            statusMessage = String(localized: "Could not save hearing dose: \(error.localizedDescription)")
         }
     }
 
@@ -772,7 +775,7 @@ public struct MobileNightContourView: View {
             recentDoseHistory = await playback.fetchRecentHearingDoseHistory(limit: 7)
             statusMessage = nil
         } catch {
-            statusMessage = "Could not reset today's dose: \(error.localizedDescription)"
+            statusMessage = String(localized: "Could not reset today's dose: \(error.localizedDescription)")
         }
     }
 

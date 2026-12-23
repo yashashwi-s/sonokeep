@@ -99,33 +99,33 @@ public final class SafeTagWriter: Sendable {
         policy: TagWritePolicy
     ) -> (isReady: Bool, reason: String?) {
         guard policy == .canWriteTags else {
-            return (false, "Read-Only Library Mode is active. Enable Safe Tag Writing in Settings.")
+            return (false, String(localized: "Read-Only Library Mode is active. Enable Safe Tag Writing in Settings."))
         }
         guard !track.isOffline else {
-            return (false, "Track is marked offline and cannot be written on disk.")
+            return (false, String(localized: "Track is marked offline and cannot be written on disk."))
         }
         guard track.cueSheetPath == nil && track.cueTrackNumber == nil else {
-            return (false, "CUE sub-tracks share one audio file on disk and cannot be raw-edited.")
+            return (false, String(localized: "CUE sub-tracks share one audio file on disk and cannot be raw-edited."))
         }
         let url = URL(fileURLWithPath: track.filePath)
         let fm = FileManager.default
         guard fm.fileExists(atPath: url.path) else {
-            return (false, "Audio file not found on disk at \(url.lastPathComponent).")
+            return (false, String(localized: "Audio file not found on disk at \(url.lastPathComponent)."))
         }
         guard fm.isReadableFile(atPath: url.path) && fm.isWritableFile(atPath: url.path) else {
-            return (false, "SonoKeep does not have read/write permission for \(url.lastPathComponent).")
+            return (false, String(localized: "SonoKeep does not have read/write permission for \(url.lastPathComponent)."))
         }
         do {
             let mapped = try Data(contentsOf: url, options: .mappedIfSafe)
             if let payload = try Self.extractTagRegionBackup(from: mapped, fileExtension: url.pathExtension) {
                 let encoded = try Self.encodeTagRegionBackup(payload)
                 guard Self.decodeTagRegionBackupIfValid(encoded) != nil else {
-                    return (false, "Could not validate rollback snapshot encoding for \(url.lastPathComponent).")
+                    return (false, String(localized: "Could not validate rollback snapshot encoding for \(url.lastPathComponent)."))
                 }
             }
             return (true, nil)
         } catch {
-            return (false, "Rollback snapshot precheck failed: \(error.localizedDescription)")
+            return (false, String(localized: "Rollback snapshot precheck failed: \(error.localizedDescription)"))
         }
     }
 
@@ -138,13 +138,13 @@ public final class SafeTagWriter: Sendable {
         transactionID: UUID = UUID()
     ) throws -> TagSnapshot {
         guard policy == .canWriteTags else {
-            throw SonoKeepError.readOnlyPolicyViolation("Refused to prepare rollback snapshot for '\(track.displayTitle)' (\(operationName))")
+            throw SonoKeepError.readOnlyPolicyViolation(String(localized: "Refused to prepare rollback snapshot for '\(track.displayTitle)' (\(operationName))"))
         }
         guard !track.isOffline else {
-            throw SonoKeepError.fileNotFound("Track '\(track.displayTitle)' is offline: \(track.filePath)")
+            throw SonoKeepError.fileNotFound(String(localized: "Track '\(track.displayTitle)' is offline: \(track.filePath)"))
         }
         guard track.cueSheetPath == nil && track.cueTrackNumber == nil else {
-            throw SonoKeepError.readOnlyPolicyViolation("CUE sub-tracks share one audio file on disk; edits for '\(track.displayTitle)' must remain library-only.")
+            throw SonoKeepError.readOnlyPolicyViolation(String(localized: "CUE sub-tracks share one audio file on disk; edits for '\(track.displayTitle)' must remain library-only."))
         }
 
         let url = URL(fileURLWithPath: track.filePath)
@@ -179,7 +179,7 @@ public final class SafeTagWriter: Sendable {
             if let tagPayload = try Self.extractTagRegionBackup(from: mappedData, fileExtension: url.pathExtension) {
                 let encoded = try Self.encodeTagRegionBackup(tagPayload)
                 guard Self.decodeTagRegionBackupIfValid(encoded) != nil else {
-                    throw SonoKeepError.tagWriteFailure("Rollback snapshot verification failed for '\(url.lastPathComponent)'; left file untouched.")
+                    throw SonoKeepError.tagWriteFailure(String(localized: "Rollback snapshot verification failed for '\(url.lastPathComponent)'; left file untouched."))
                 }
                 let backupURL = txDir.appendingPathComponent("\(snapshotID.uuidString).sktagbak")
                 try encoded.write(to: backupURL, options: [.atomic])
@@ -252,10 +252,10 @@ public final class SafeTagWriter: Sendable {
         id3Version: ID3Version? = nil
     ) throws {
         guard policy == .canWriteTags else {
-            throw SonoKeepError.readOnlyPolicyViolation("Refused to write play statistics for '\(track.displayTitle)'")
+            throw SonoKeepError.readOnlyPolicyViolation(String(localized: "Refused to write play statistics for '\(track.displayTitle)'"))
         }
         guard track.cueSheetPath == nil && track.cueTrackNumber == nil else {
-            throw SonoKeepError.readOnlyPolicyViolation("CUE sub-tracks share one audio file on disk; edits for '\(track.displayTitle)' must remain library-only.")
+            throw SonoKeepError.readOnlyPolicyViolation(String(localized: "CUE sub-tracks share one audio file on disk; edits for '\(track.displayTitle)' must remain library-only."))
         }
         let fileTags = try MetadataIO.readTrack(at: URL(fileURLWithPath: track.filePath), sourceID: track.sourceID).track
         var updated = fileTags
@@ -269,7 +269,7 @@ public final class SafeTagWriter: Sendable {
             base: fileTags,
             artworks: nil,
             policy: policy,
-            operationName: "Update Play Statistics",
+            operationName: String(localized: "Update Play Statistics"),
             transactionID: UUID(),
             id3Version: id3Version,
             keepsBackup: false,
@@ -291,12 +291,12 @@ public final class SafeTagWriter: Sendable {
         beforeAudioFileMutation: ((TagSnapshot) throws -> Void)?
     ) throws -> TagSnapshot {
         guard policy == .canWriteTags else {
-            throw SonoKeepError.readOnlyPolicyViolation("Refused to write tags for '\(track.displayTitle)' (\(operationName))")
+            throw SonoKeepError.readOnlyPolicyViolation(String(localized: "Refused to write tags for '\(track.displayTitle)' (\(operationName))"))
         }
 
         // CUE sub-tracks share a single backing audio file on disk; never overwrite the shared file's tags.
         guard track.cueSheetPath == nil && track.cueTrackNumber == nil else {
-            throw SonoKeepError.readOnlyPolicyViolation("CUE sub-tracks share one audio file on disk; edits for '\(track.displayTitle)' must remain library-only.")
+            throw SonoKeepError.readOnlyPolicyViolation(String(localized: "CUE sub-tracks share one audio file on disk; edits for '\(track.displayTitle)' must remain library-only."))
         }
 
         let url = URL(fileURLWithPath: track.filePath)
@@ -429,7 +429,7 @@ public final class SafeTagWriter: Sendable {
         onTransactionPersisted: (@Sendable (TagEditTransaction) -> Void)? = nil
     ) throws -> TagEditTransaction {
         guard policy == .canWriteTags else {
-            throw SonoKeepError.readOnlyPolicyViolation("Refused batch tag write '\(operationName)' for \(tracks.count) tracks")
+            throw SonoKeepError.readOnlyPolicyViolation(String(localized: "Refused batch tag write '\(operationName)' for \(tracks.count) tracks"))
         }
 
         var transaction = TagEditTransaction(
@@ -609,7 +609,7 @@ public final class SafeTagWriter: Sendable {
         let result = try restoreTransactionCollectingErrors(transaction, policy: policy)
         if !result.errors.isEmpty {
             throw SonoKeepError.tagWriteFailure(
-                "Transaction '\(transaction.operationName)' restored \(result.restoredTracks.count) track(s) with \(result.errors.count) error(s): \(result.errors.joined(separator: "; "))"
+                String(localized: "Transaction '\(transaction.operationName)' restored \(result.restoredTracks.count) track(s) with \(result.errors.count) error(s): \(result.errors.joined(separator: "; "))")
             )
         }
         return result.restoredTracks
@@ -621,7 +621,7 @@ public final class SafeTagWriter: Sendable {
         policy: TagWritePolicy
     ) throws -> RestoreTransactionResult {
         guard policy == .canWriteTags else {
-            throw SonoKeepError.readOnlyPolicyViolation("Cannot restore transaction '\(transaction.operationName)' while in read-only mode")
+            throw SonoKeepError.readOnlyPolicyViolation(String(localized: "Cannot restore transaction '\(transaction.operationName)' while in read-only mode"))
         }
 
         let fm = FileManager.default
@@ -662,7 +662,7 @@ public final class SafeTagWriter: Sendable {
                     remappedPaths[currentURL.path] = originalURL.path
                 }
             } catch {
-                collectedErrors.append("Move undo failed for \(currentURL.lastPathComponent): \(error.localizedDescription)")
+                collectedErrors.append(String(localized: "Move undo failed for \(currentURL.lastPathComponent): \(error.localizedDescription)"))
             }
         }
 
@@ -687,7 +687,7 @@ public final class SafeTagWriter: Sendable {
                         // #3: Never overwrite the user's audio file with raw bytes from an unreadable or newer-version .sktagbak!
                         guard let payload = Self.decodeTagRegionBackupIfValid(backupBytes) else {
                             throw SonoKeepError.tagWriteFailure(
-                                "Rollback snapshot '\(backupURL.lastPathComponent)' is damaged or from a newer version; left '\(targetURL.lastPathComponent)' untouched."
+                                String(localized: "Rollback snapshot '\(backupURL.lastPathComponent)' is damaged or from a newer version; left '\(targetURL.lastPathComponent)' untouched.")
                             )
                         }
                         try Self.restoreTagRegionBackup(payload, into: targetURL)
@@ -698,7 +698,7 @@ public final class SafeTagWriter: Sendable {
                         let targetFormat = MetadataIO.detectFormat(data: Data(targetHead), fileExtension: targetURL.pathExtension)
                         guard backupFormat == targetFormat && backupFormat != .unknown else {
                             throw SonoKeepError.tagWriteFailure(
-                                "Backup file '\(backupURL.lastPathComponent)' format (\(backupFormat.displayName)) does not match '\(targetURL.lastPathComponent)' (\(targetFormat.displayName)); left audio untouched."
+                                String(localized: "Backup file '\(backupURL.lastPathComponent)' format (\(backupFormat.displayName)) does not match '\(targetURL.lastPathComponent)' (\(targetFormat.displayName)); left audio untouched.")
                             )
                         }
                         try Self.atomicReplace(at: targetURL, with: backupBytes)
@@ -1299,7 +1299,7 @@ public final class SafeTagWriter: Sendable {
             }
         } catch {
             try? fm.removeItem(at: tempURL)
-            throw SonoKeepError.tagWriteFailure("Atomic write failed for \(targetURL.lastPathComponent): \(error.localizedDescription)")
+            throw SonoKeepError.tagWriteFailure(String(localized: "Atomic write failed for \(targetURL.lastPathComponent): \(error.localizedDescription)"))
         }
     }
 }

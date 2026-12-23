@@ -22,18 +22,18 @@ public struct MenuBarMiniPlayerView: View {
 
     private var playPauseAccessibilityLabel: String {
         switch appState.playbackStatus {
-        case .loading: return "Loading track"
-        case .playing: return "Pause"
-        case .paused, .stopped: return "Play"
+        case .loading: return String(localized: "Loading track")
+        case .playing: return String(localized: "Pause")
+        case .paused, .stopped: return String(localized: "Play")
         }
     }
 
     private var playPauseAccessibilityValue: String {
         switch appState.playbackStatus {
-        case .loading: return "Loading"
-        case .playing: return "Playing"
-        case .paused: return "Paused"
-        case .stopped: return "Stopped"
+        case .loading: return String(localized: "Loading")
+        case .playing: return String(localized: "Playing")
+        case .paused: return String(localized: "Paused")
+        case .stopped: return String(localized: "Stopped")
         }
     }
 
@@ -67,14 +67,14 @@ public struct MenuBarMiniPlayerView: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     let radio = appState.internetRadioPlayer
-                    let radioTitle = radio.liveTitle.isEmpty ? radio.activeStation?.name ?? "Radio" : radio.liveTitle
+                    let radioTitle = radio.liveTitle.isEmpty ? radio.activeStation?.name ?? String(localized: "Radio") : radio.liveTitle
                     let title = liveRadio ? radioTitle : visibleTrack?.displayTitle ?? "SonoKeep"
-                    let artist = liveRadio ? (radio.liveArtist.isEmpty ? "Live Radio" : radio.liveArtist)
-                        : visibleTrack.map(artistAlbumLine) ?? "Not Playing"
-                    Text(appState.isABXBlindSessionActive ? "Double-Blind ABX" : title)
+                    let artist = liveRadio ? (radio.liveArtist.isEmpty ? String(localized: "Live Radio") : radio.liveArtist)
+                        : visibleTrack.map(artistAlbumLine) ?? String(localized: "Not Playing")
+                    Text(appState.isABXBlindSessionActive ? String(localized: "Double-Blind ABX") : title)
                         .font(palette.headingFont(size: textSize.bodyFontSize + 1))
                         .foregroundStyle(palette.ink)
-                    Text(appState.isABXBlindSessionActive ? "Private Listening" : artist)
+                    Text(appState.isABXBlindSessionActive ? String(localized: "Private Listening") : artist)
                         .font(palette.bodyFont(size: textSize.bodyFontSize - 1))
                         .foregroundStyle(palette.secondaryInk)
                 }
@@ -143,9 +143,9 @@ public struct MenuBarMiniPlayerView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(isEmptyUnplayable)
-                .help(liveRadio ? "Stop Internet Radio" : (isEmptyUnplayable ? "Add music to play" : playPauseAccessibilityLabel))
-                .accessibilityLabel(liveRadio ? "Stop Internet Radio" : (isEmptyUnplayable ? "Add music to play" : playPauseAccessibilityLabel))
-                .accessibilityValue(liveRadio ? "Live" : playPauseAccessibilityValue)
+                .help(liveRadio ? String(localized: "Stop Internet Radio") : (isEmptyUnplayable ? String(localized: "Add music to play") : playPauseAccessibilityLabel))
+                .accessibilityLabel(liveRadio ? String(localized: "Stop Internet Radio") : (isEmptyUnplayable ? String(localized: "Add music to play") : playPauseAccessibilityLabel))
+                .accessibilityValue(liveRadio ? String(localized: "Live") : playPauseAccessibilityValue)
 
                 Button {
                     Task { await appState.nextTrack() }
@@ -245,7 +245,7 @@ public struct MenuBarMiniPlayerView: View {
                             Image(systemName: appState.activeOutputDevice.map { PlayerIcons.symbol(for: $0.transportType) } ?? "hifispeaker")
                                 .font(SKTokens.captionFont(textSize))
                                 .foregroundStyle(palette.secondaryInk)
-                            Text(appState.activeOutputDevice?.name ?? "System Output")
+                            Text(appState.activeOutputDevice?.name ?? String(localized: "System Output"))
                                 .font(SKTokens.captionFont(textSize))
                                 .foregroundStyle(palette.ink)
                                 .lineLimit(1)
@@ -277,7 +277,7 @@ public struct MenuBarMiniPlayerView: View {
     }
 
     private func artistAlbumLine(for track: Track) -> String {
-        let artist = track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay
+        let artist = track.artistDisplay.isEmpty ? String(localized: "Unknown Artist") : track.artistDisplay
         if track.album.isEmpty { return artist }
         return "\(artist) · \(track.album)"
     }
@@ -305,7 +305,7 @@ private struct MiniPlayerFormatReadoutView: View {
     private var albumSessionSideProgressLine: String? {
         guard let side = activeSideLabel else { return nil }
         if let rem = progress.albumSessionSideRemainingSeconds {
-            return "\(side) · \(HeardInFullIndexEntry.formatDuration(rem)) left"
+            return String(localized: "\(side) · \(HeardInFullIndexEntry.formatDuration(rem)) left")
         }
         return side
     }
@@ -358,21 +358,21 @@ struct FloatingPlayerView: View {
     }
 
     private var displayTitle: String {
-        if state.isABXBlindSessionActive { return "Double-Blind ABX" }
+        if state.isABXBlindSessionActive { return String(localized: "Double-Blind ABX") }
         if liveRadio {
             let radio = state.internetRadioPlayer
-            return radio.liveTitle.isEmpty ? (radio.activeStation?.name ?? "Live Radio") : radio.liveTitle
+            return radio.liveTitle.isEmpty ? (radio.activeStation?.name ?? String(localized: "Live Radio")) : radio.liveTitle
         }
         return visibleTrack?.displayTitle ?? "SonoKeep"
     }
 
     private var displaySubtitle: String {
-        if state.isABXBlindSessionActive { return "Private Listening" }
+        if state.isABXBlindSessionActive { return String(localized: "Private Listening") }
         if liveRadio {
             let radio = state.internetRadioPlayer
-            return radio.liveArtist.isEmpty ? (radio.activeStation?.name ?? "Live Radio") : radio.liveArtist
+            return radio.liveArtist.isEmpty ? (radio.activeStation?.name ?? String(localized: "Live Radio")) : radio.liveArtist
         }
-        return visibleTrack?.artistDisplay ?? "Not Playing"
+        return visibleTrack?.artistDisplay ?? String(localized: "Not Playing")
     }
 
     var body: some View {
@@ -583,7 +583,7 @@ struct FloatingPlayerView: View {
                     .font(.caption)
                     .foregroundStyle(p.secondaryInk)
             } else {
-                Text(state.activeOutputDevice?.name ?? "System Output")
+                Text(state.activeOutputDevice?.name ?? String(localized: "System Output"))
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .frame(maxWidth: 165, alignment: .leading)
@@ -591,7 +591,7 @@ struct FloatingPlayerView: View {
         }
         .menuStyle(.borderlessButton)
         .fixedSize(horizontal: compactIconOnly, vertical: true)
-        .help("Audio Output: \(state.activeOutputDevice?.name ?? "System Output")")
+        .help("Audio Output: \(state.activeOutputDevice?.name ?? String(localized: "System Output"))")
         .accessibilityLabel("Output device menu")
     }
     private var more: some View {
@@ -774,7 +774,7 @@ public final class MenuBarMiniPlayerController: NSObject, NSMenuDelegate {
                 button.target = self
                 button.action = #selector(statusItemClicked(_:))
                 button.sendAction(on: [.leftMouseUp, .rightMouseUp])
-                button.setAccessibilityLabel("SonoKeep Mini Player")
+                button.setAccessibilityLabel(String(localized: "SonoKeep Mini Player"))
             }
             self.statusItem = item
             updateStatusItemAppearance()
@@ -836,7 +836,7 @@ public final class MenuBarMiniPlayerController: NSObject, NSMenuDelegate {
         let isEmptyUnplayable = !liveRadio && !appState.isABXBlindSessionActive
             && appState.currentTrack == nil && appState.queueTrackIDs.isEmpty && appState.shouldShowEmptyLibrary
 
-        let playPauseTitle = liveRadio ? "Stop Internet Radio" : (isPlaying ? "Pause" : "Play")
+        let playPauseTitle = liveRadio ? String(localized: "Stop Internet Radio") : (isPlaying ? String(localized: "Pause") : String(localized: "Play"))
         let playPauseItem = NSMenuItem(
             title: playPauseTitle,
             action: #selector(menuTogglePlayPause(_:)),
@@ -847,7 +847,7 @@ public final class MenuBarMiniPlayerController: NSObject, NSMenuDelegate {
         menu.addItem(playPauseItem)
 
         let nextItem = NSMenuItem(
-            title: "Next Track",
+            title: String(localized: "Next Track"),
             action: #selector(menuNextTrack(_:)),
             keyEquivalent: ""
         )
@@ -856,7 +856,7 @@ public final class MenuBarMiniPlayerController: NSObject, NSMenuDelegate {
         menu.addItem(nextItem)
 
         let previousItem = NSMenuItem(
-            title: "Previous Track",
+            title: String(localized: "Previous Track"),
             action: #selector(menuPreviousTrack(_:)),
             keyEquivalent: ""
         )
@@ -867,7 +867,7 @@ public final class MenuBarMiniPlayerController: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
 
         let openItem = NSMenuItem(
-            title: "Open SonoKeep",
+            title: String(localized: "Open SonoKeep"),
             action: #selector(menuOpenMainWindow(_:)),
             keyEquivalent: ""
         )
@@ -877,7 +877,7 @@ public final class MenuBarMiniPlayerController: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
 
         let quitItem = NSMenuItem(
-            title: "Quit SonoKeep",
+            title: String(localized: "Quit SonoKeep"),
             action: #selector(menuQuitApp(_:)),
             keyEquivalent: ""
         )
@@ -976,29 +976,29 @@ public final class MenuBarMiniPlayerController: NSObject, NSMenuDelegate {
         let isPlaying = (appState.playbackStatus == .playing) || liveRadio
         let tooltip: String
         if appState.isABXBlindSessionActive {
-            tooltip = "SonoKeep · Double-Blind ABX"
+            tooltip = String(localized: "SonoKeep · Double-Blind ABX")
         } else if liveRadio {
             let radio = appState.internetRadioPlayer
-            let name = radio.liveTitle.isEmpty ? (radio.activeStation?.name ?? "Internet Radio") : radio.liveTitle
-            tooltip = radio.isBuffering ? "SonoKeep (Buffering Radio): \(name)" : "SonoKeep (Live Radio): \(name)"
+            let name = radio.liveTitle.isEmpty ? (radio.activeStation?.name ?? String(localized: "Internet Radio")) : radio.liveTitle
+            tooltip = radio.isBuffering ? String(localized: "SonoKeep (Buffering Radio): \(name)") : String(localized: "SonoKeep (Live Radio): \(name)")
         } else {
             switch appState.playbackStatus {
             case .playing:
                 if let track = appState.currentTrack {
                     let artist = track.artistDisplay.isEmpty ? "" : " · \(track.artistDisplay)"
-                    tooltip = "SonoKeep (Playing): \(track.displayTitle)\(artist)"
+                    tooltip = String(localized: "SonoKeep (Playing): \(track.displayTitle)\(artist)")
                 } else {
-                    tooltip = "SonoKeep · Playing"
+                    tooltip = String(localized: "SonoKeep · Playing")
                 }
             case .paused:
                 if let track = appState.currentTrack {
                     let artist = track.artistDisplay.isEmpty ? "" : " · \(track.artistDisplay)"
-                    tooltip = "SonoKeep (Paused): \(track.displayTitle)\(artist)"
+                    tooltip = String(localized: "SonoKeep (Paused): \(track.displayTitle)\(artist)")
                 } else {
-                    tooltip = "SonoKeep · Paused"
+                    tooltip = String(localized: "SonoKeep · Paused")
                 }
             case .loading:
-                tooltip = "SonoKeep · Loading Track…"
+                tooltip = String(localized: "SonoKeep · Loading Track…")
             case .stopped:
                 tooltip = "SonoKeep"
             }
@@ -1292,7 +1292,7 @@ public final class FloatingMiniPlayerController: NSObject, NSWindowDelegate {
             }
             if undocking || panel.styleMask != desiredMask {
                 panel.styleMask = desiredMask
-                panel.title = "Mini Player"
+                panel.title = String(localized: "Mini Player")
                 panel.titlebarAppearsTransparent = true
             }
             panel.standardWindowButton(.zoomButton)?.isEnabled = false
@@ -1359,7 +1359,7 @@ public final class FloatingMiniPlayerController: NSObject, NSWindowDelegate {
                 backing: .buffered,
                 defer: false
             )
-            newPanel.title = "Mini Player"
+            newPanel.title = String(localized: "Mini Player")
             newPanel.isFloatingPanel = true
             newPanel.level = .floating
             newPanel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]

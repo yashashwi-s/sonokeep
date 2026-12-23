@@ -56,8 +56,8 @@ public struct AlbumLinerSpec: Sendable, Hashable {
         var parts: [String] = []
         if format != .unknown { parts.append(format.displayName) }
         if sampleRateHz > 0 { parts.append(CollectionFormatSummary.formatSampleRateLabel(sampleRateHz)) }
-        if bitDepth > 0 { parts.append("\(bitDepth)-bit") }
-        if channels > 0 { parts.append("\(channels) ch") }
+        if bitDepth > 0 { parts.append(String(localized: "\(bitDepth)-bit")) }
+        if channels > 0 { parts.append(String(localized: "\(channels) ch")) }
         return parts.joined(separator: " · ")
     }
 }
@@ -106,7 +106,7 @@ public struct AlbumLinerDiscSection: Sendable, Hashable, Identifiable {
 }
 
 public struct AlbumEditionComparisonItem: Sendable, Hashable, Identifiable {
-    public static let sectionTitle = "Local versions"
+    public static let sectionTitle = String(localized: "Local versions")
     public var id: UUID { representativeTrackID }
     public let representativeTrackID: UUID
     public let title: String

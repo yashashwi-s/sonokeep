@@ -46,7 +46,7 @@ public struct EarMatchAndToneConsoleView: View {
     private var sectionPicker: some View {
         Picker("EQ Tool", selection: $activeSection) {
             ForEach(Section.allCases) { sec in
-                Text(sec.rawValue).tag(sec)
+                Text(LocalizedStringKey(sec.rawValue)).tag(sec)
             }
         }
         .pickerStyle(.segmented)
@@ -90,7 +90,7 @@ public struct EarMatchAndToneConsoleView: View {
                     pinQDraft: $pinQDraft,
                     containerWidth: containerWidth,
                     onExportAPO: { text in
-                        exportAPOFile(text: text, suggestedName: "SonoKeep-EarMatch-Notches.txt")
+                        exportAPOFile(text: text, suggestedName: String(localized: "SonoKeep-EarMatch-Notches.txt"))
                     }
                 )
             }
@@ -135,8 +135,8 @@ public struct EarMatchAndToneConsoleView: View {
                     .font(SKTokens.bodyFont(textSize, weight: .semibold))
                     .foregroundStyle(palette.ink)
                 InfoPopoverButton(
-                    title: "Tone Console",
-                    message: "Six everyday tone controls. Press Apply to EQ to hear them: each one adds a filter to your EQ, and the level drops a little if needed so boosts don't distort. Reset Flat takes them out again."
+                    title: String(localized: "Tone Console"),
+                    message: String(localized: "Six everyday tone controls. Press Apply to EQ to hear them: each one adds a filter to your EQ, and the level drops a little if needed so boosts don't distort. Reset Flat takes them out again.")
                 )
                 Spacer()
                 Button("Reset Flat") {
@@ -168,8 +168,8 @@ public struct EarMatchAndToneConsoleView: View {
             ) {
                 toneMacroSlider(
                     id: "subBass",
-                    title: "Sub-Bass",
-                    frequencyBadge: "55 Hz Shelf",
+                    title: String(localized: "Sub-Bass"),
+                    frequencyBadge: String(localized: "55 Hz Shelf"),
                     value: Binding(
                         get: { activeTone.subBass },
                         set: { v in mutateToneMacro(id: "subBass") { $0.subBass = v } }
@@ -179,8 +179,8 @@ public struct EarMatchAndToneConsoleView: View {
                 )
                 toneMacroSlider(
                     id: "warmth",
-                    title: "Warmth",
-                    frequencyBadge: "180 Hz Peak",
+                    title: String(localized: "Warmth"),
+                    frequencyBadge: String(localized: "180 Hz Peak"),
                     value: Binding(
                         get: { activeTone.warmth },
                         set: { v in mutateToneMacro(id: "warmth") { $0.warmth = v } }
@@ -190,8 +190,8 @@ public struct EarMatchAndToneConsoleView: View {
                 )
                 toneMacroSlider(
                     id: "vocalPresence",
-                    title: "Vocal Presence",
-                    frequencyBadge: "2.4 kHz Peak",
+                    title: String(localized: "Vocal Presence"),
+                    frequencyBadge: String(localized: "2.4 kHz Peak"),
                     value: Binding(
                         get: { activeTone.vocalPresence },
                         set: { v in mutateToneMacro(id: "vocalPresence") { $0.vocalPresence = v } }
@@ -201,7 +201,7 @@ public struct EarMatchAndToneConsoleView: View {
                 )
                 toneMacroSlider(
                     id: "sibilanceDeEss",
-                    title: "Sibilance De-Ess",
+                    title: String(localized: "Sibilance De-Ess"),
                     frequencyBadge: "6.8 kHz Q2.8",
                     value: Binding(
                         get: { activeTone.sibilanceDeEss },
@@ -212,8 +212,8 @@ public struct EarMatchAndToneConsoleView: View {
                 )
                 toneMacroSlider(
                     id: "trebleSparkle",
-                    title: "Treble Sparkle",
-                    frequencyBadge: "9.5 kHz Peak",
+                    title: String(localized: "Treble Sparkle"),
+                    frequencyBadge: String(localized: "9.5 kHz Peak"),
                     value: Binding(
                         get: { activeTone.trebleSparkle },
                         set: { v in mutateToneMacro(id: "trebleSparkle") { $0.trebleSparkle = v } }
@@ -223,8 +223,8 @@ public struct EarMatchAndToneConsoleView: View {
                 )
                 toneMacroSlider(
                     id: "air",
-                    title: "Air",
-                    frequencyBadge: "14.5 kHz Shelf",
+                    title: String(localized: "Air"),
+                    frequencyBadge: String(localized: "14.5 kHz Shelf"),
                     value: Binding(
                         get: { activeTone.air },
                         set: { v in mutateToneMacro(id: "air") { $0.air = v } }
@@ -256,7 +256,7 @@ public struct EarMatchAndToneConsoleView: View {
                     .foregroundStyle(palette.ink)
                     .lineLimit(1)
                     Spacer()
-                    Text(String(format: "Preamp %.1f dB", recPreamp))
+                    Text("Preamp \(String(format: "%.1f", recPreamp)) dB")
                         .font(SKTokens.monoCaption(textSize, weight: .semibold))
                         .foregroundStyle(recPreamp < -0.05 ? palette.accentText : palette.secondaryInk)
                 }
@@ -347,15 +347,15 @@ public struct EarMatchAndToneConsoleView: View {
 
     private func exportAPOFile(text: String, suggestedName: String) {
         let panel = NSSavePanel()
-        panel.title = "Export EqualizerAPO Profile (.txt)"
+        panel.title = String(localized: "Export EqualizerAPO Profile (.txt)")
         panel.nameFieldStringValue = suggestedName
         panel.allowedContentTypes = [.plainText]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             try Data(text.utf8).write(to: url, options: .atomic)
-            appState.showToast("Exported EqualizerAPO", detail: url.lastPathComponent)
+            appState.showToast(String(localized: "Exported EqualizerAPO"), detail: url.lastPathComponent)
         } catch {
-            appState.showToast("Export Failed", detail: error.localizedDescription, isError: true)
+            appState.showToast(String(localized: "Export Failed"), detail: error.localizedDescription, isError: true)
         }
     }
 }
@@ -464,10 +464,10 @@ public struct EarMatchBenchView: View {
 
     private func modeLabel(_ mode: EarMatchMode) -> String {
         switch mode {
-        case .sweptSine: return "Swept Sine"
-        case .narrowbandNoise: return "1/3-Oct Noise"
-        case .phantomCenterBalance: return "Phantom Center"
-        case .bassRollOff: return "Bass Roll-Off"
+        case .sweptSine: return String(localized: "Swept Sine")
+        case .narrowbandNoise: return String(localized: "1/3-Oct Noise")
+        case .phantomCenterBalance: return String(localized: "Phantom Center")
+        case .bassRollOff: return String(localized: "Bass Roll-Off")
         }
     }
 
@@ -484,8 +484,8 @@ public struct EarMatchBenchView: View {
                     .font(SKTokens.bodyFont(textSize, weight: .semibold))
                     .foregroundStyle(palette.ink)
                 InfoPopoverButton(
-                    title: "Ear-Match Bench",
-                    message: "Locate ear-canal resonance peaks, channel imbalance, and sub-bass seal roll-off using raised-cosine click-free diagnostic tones."
+                    title: String(localized: "Ear-Match Bench"),
+                    message: String(localized: "Locate ear-canal resonance peaks, channel imbalance, and sub-bass seal roll-off using raised-cosine click-free diagnostic tones.")
                 )
                 Spacer()
                 HStack(spacing: 4) {
@@ -680,7 +680,7 @@ public struct EarMatchBenchView: View {
 
             // Drop Resonance Notch Pin Row (wraps cleanly on narrow widths)
             let pinControls = HStack(spacing: 8) {
-                Stepper(String(format: "Gain %.1f dB", pinGainDraft), value: $pinGainDraft, in: -12.0...6.0, step: 0.5)
+                Stepper(String(localized: "Gain \(String(format: "%.1f", pinGainDraft)) dB"), value: $pinGainDraft, in: -12.0...6.0, step: 0.5)
                     .font(SKTokens.monoCaption(textSize))
                     .controlSize(.small)
 
@@ -801,7 +801,7 @@ public struct EarMatchBenchView: View {
     }
 
     private func balanceText(_ balance: Double) -> String {
-        if abs(balance) < 0.025 { return "Center" }
+        if abs(balance) < 0.025 { return String(localized: "Center") }
         return balance < 0
             ? String(format: "L %.0f%%", abs(balance) * 100.0)
             : String(format: "R %.0f%%", balance * 100.0)

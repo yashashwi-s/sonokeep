@@ -16,19 +16,19 @@ public enum SyncPairingError: Error, LocalizedError, Sendable, Equatable {
     public var errorDescription: String? {
         switch self {
         case .noActiveSession:
-            return "No active pairing session on Mac."
+            return String(localized: "No active pairing session on Mac.")
         case .expired:
-            return "Pairing code expired. Generate a new 6-digit code on your Mac."
+            return String(localized: "Pairing code expired. Generate a new 6-digit code on your Mac.")
         case .lockedOut:
-            return "Too many incorrect pairing attempts. Generate a new 6-digit code on your Mac."
+            return String(localized: "Too many incorrect pairing attempts. Generate a new 6-digit code on your Mac.")
         case .alreadyConsumed:
-            return "This 6-digit pairing code has already been used."
+            return String(localized: "This 6-digit pairing code has already been used.")
         case .invalidCode(let remaining):
-            return "Incorrect pairing code (\(remaining) attempts remaining)."
+            return String(localized: "Incorrect pairing code (\(remaining) attempts remaining).")
         case .invalidKeyMaterial(let msg):
-            return "Invalid pairing key material: \(msg)"
+            return String(localized: "Invalid pairing key material: \(msg)")
         case .invalidServerProof:
-            return "Server pairing confirmation failed. Verify the 6-digit code and try again."
+            return String(localized: "Server pairing confirmation failed. Verify the 6-digit code and try again.")
         }
     }
 }

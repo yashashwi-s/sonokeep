@@ -16,12 +16,12 @@ struct MobileDriveModeView: View {
             ScrollView {
                 VStack(spacing: space.size.height < 420 ? 10 : 28) {
                     HStack {
-                        driveButton("xmark", "Exit Drive Mode", size: 56) { dismiss() }
+                        driveButton("xmark", String(localized: "Exit Drive Mode"), size: 56) { dismiss() }
                         Spacer()
                         Text("Drive Mode").font(.headline)
                         Spacer()
                         driveButton(controller.isCurrentTrackLoved ? "heart.fill" : "heart",
-                                    controller.isCurrentTrackLoved ? "Remove from Loved" : "Love song",
+                                    controller.isCurrentTrackLoved ? String(localized: "Remove from Loved") : String(localized: "Love song"),
                                     size: 56) {
                             MobileHaptics.loveToggled(isLoved: !controller.isCurrentTrackLoved, reduceMotion: reduceMotion)
                             Task { await controller.toggleLoveCurrentTrack() }
@@ -70,7 +70,7 @@ struct MobileDriveModeView: View {
 
     private var metadata: some View {
         VStack(spacing: 8) {
-            Text(controller.currentTrack?.displayTitle ?? "Not Playing")
+            Text(controller.currentTrack?.displayTitle ?? String(localized: "Not Playing"))
                 .font(.largeTitle.bold())
             if let track = controller.currentTrack {
                 Text(track.artistDisplay).font(.title2.weight(.medium))
@@ -86,14 +86,14 @@ struct MobileDriveModeView: View {
         VStack(spacing: 18) {
             ListeningProgress(clock: controller.clock)
             HStack(spacing: 0) {
-                driveButton("backward.fill", "Previous song", size: 60) { skip(forward: false) }
+                driveButton("backward.fill", String(localized: "Previous song"), size: 60) { skip(forward: false) }
                 Spacer(minLength: 4)
                 driveButton(controller.isPlaying ? "pause.fill" : "play.fill",
-                            controller.isPlaying ? "Pause" : "Play", size: 76) {
+                            controller.isPlaying ? String(localized: "Pause") : String(localized: "Play"), size: 76) {
                     controller.togglePlayPause()
                 }
                 Spacer(minLength: 4)
-                driveButton("forward.fill", "Next song", size: 60) { skip(forward: true) }
+                driveButton("forward.fill", String(localized: "Next song"), size: 60) { skip(forward: true) }
             }
             .frame(maxWidth: 390)
             .disabled(controller.currentTrack == nil)
@@ -192,7 +192,7 @@ struct MobilePracticePanel: View {
     @State private var isEditingSpeed = false
 
     var body: some View {
-        List {
+        MobileList {
             speed
             Section("Quick Jumps") {
                 ListeningProgress(clock: controller.clock)
@@ -423,8 +423,8 @@ struct MobilePracticePanel: View {
             HStack(spacing: 6) {
                 Text("A–B Loop")
                 MobileInfoPopoverButton(
-                    title: "A–B Loop",
-                    message: "Tap A or B to mark the current time, nudge in quarter-second steps, or save named passages for this song."
+                    title: String(localized: "A–B Loop"),
+                    message: String(localized: "Tap A or B to mark the current time, nudge in quarter-second steps, or save named passages for this song.")
                 )
                 Spacer()
                 if controller.isABLoopActive {
@@ -445,7 +445,7 @@ struct MobilePracticePanel: View {
         onSetHere: @escaping () -> Void,
         onNudge: @escaping (Double) -> Void
     ) -> some View {
-        let formatted = value.map(TrackPracticeLoop.formatPreciseTime) ?? "Unset"
+        let formatted = value.map(TrackPracticeLoop.formatPreciseTime) ?? String(localized: "Unset")
         let mainButton = Button(action: onSetHere) {
             HStack(spacing: 10) {
                 Text(tag)
@@ -530,7 +530,7 @@ struct MobilePracticePanel: View {
                     }()
                     Button {
                         controller.applyPracticeLoop(savedLoop)
-                        UIAccessibility.post(notification: .announcement, argument: "Applied \(savedLoop.name), \(savedLoop.formattedRange)")
+                        UIAccessibility.post(notification: .announcement, argument: String(localized: "Applied \(savedLoop.name), \(savedLoop.formattedRange)"))
                     } label: {
                         HStack(spacing: 10) {
                             Text(savedLoop.name)

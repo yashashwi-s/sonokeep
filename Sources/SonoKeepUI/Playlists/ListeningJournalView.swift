@@ -79,14 +79,14 @@ public struct ListeningJournalView: View {
             if !activeHistory.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) {
-                        streakChip("Streak", "\(summary.currentStreakDays)d")
-                        streakChip("Best", "\(summary.longestStreakDays)d")
-                        streakChip("Plays", "\(summary.completedPlays)")
+                        streakChip(String(localized: "Streak"), "\(summary.currentStreakDays)d")
+                        streakChip(String(localized: "Best"), "\(summary.longestStreakDays)d")
+                        streakChip(String(localized: "Plays"), "\(summary.completedPlays)")
                         if summary.skippedPlays > 0 {
-                            streakChip("Skips", "\(summary.skippedPlays)")
+                            streakChip(String(localized: "Skips"), "\(summary.skippedPlays)")
                         }
                         if let peak = summary.peakHourOfDay {
-                            streakChip("Peak", String(format: "%02d:00", peak))
+                            streakChip(String(localized: "Peak"), String(format: "%02d:00", peak))
                         }
                         Spacer()
                         Menu("Export…") {
@@ -184,7 +184,7 @@ public struct ListeningJournalView: View {
                                 Text(section.displayTitle)
                                     .font(.caption.weight(.semibold))
                                 Spacer()
-                                Text("\(section.entries.count) \(section.entries.count == 1 ? "entry" : "entries")")
+                                Text(countText(section.entries.count, "entry", plural: "entries"))
                                     .font(.caption2.monospacedDigit())
                                     .foregroundStyle(.secondary)
                             }
@@ -251,7 +251,7 @@ public struct ListeningJournalView: View {
 
     private func exportCSV() {
         let panel = NSSavePanel()
-        panel.title = "Export Listening Journal CSV"
+        panel.title = String(localized: "Export Listening Journal CSV")
         panel.nameFieldStringValue = "SonoKeep-Listening-Journal.csv"
         panel.allowedContentTypes = [.commaSeparatedText]
         guard panel.runModal() == .OK, let url = panel.url else { return }
@@ -260,16 +260,16 @@ public struct ListeningJournalView: View {
             let csv = ListeningJournalService.exportCSV(all)
             do {
                 try Data(csv.utf8).write(to: url, options: .atomic)
-                appState.showToast("Listening Journal Exported", detail: "\(all.count) entries saved to \(url.lastPathComponent)")
+                appState.showToast(String(localized: "Listening Journal Exported"), detail: String(localized: "\(all.count) entries saved to \(url.lastPathComponent)"))
             } catch {
-                appState.showToast("Export Failed", detail: error.localizedDescription, isError: true)
+                appState.showToast(String(localized: "Export Failed"), detail: error.localizedDescription, isError: true)
             }
         }
     }
 
     private func exportJSON() {
         let panel = NSSavePanel()
-        panel.title = "Export Listening Journal JSON"
+        panel.title = String(localized: "Export Listening Journal JSON")
         panel.nameFieldStringValue = "SonoKeep-Listening-Journal.json"
         panel.allowedContentTypes = [.json]
         guard panel.runModal() == .OK, let url = panel.url else { return }
@@ -278,9 +278,9 @@ public struct ListeningJournalView: View {
             do {
                 let data = try ListeningJournalService.exportJSON(all)
                 try data.write(to: url, options: .atomic)
-                appState.showToast("Listening Journal Exported", detail: "\(all.count) entries saved to \(url.lastPathComponent)")
+                appState.showToast(String(localized: "Listening Journal Exported"), detail: String(localized: "\(all.count) entries saved to \(url.lastPathComponent)"))
             } catch {
-                appState.showToast("Export Failed", detail: error.localizedDescription, isError: true)
+                appState.showToast(String(localized: "Export Failed"), detail: error.localizedDescription, isError: true)
             }
         }
     }

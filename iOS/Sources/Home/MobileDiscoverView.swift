@@ -55,7 +55,7 @@ public struct MobileDiscoverView: View {
     }
 
     public var body: some View {
-        List {
+        MobileList {
             Picker("Discovery", selection: $tab) {
                 Text("Mood Map").tag(Tab.mood)
                 Text("Journey").tag(Tab.journey)
@@ -115,9 +115,9 @@ public struct MobileDiscoverView: View {
                 Task {
                     do {
                         let saved = try await store.createManualPlaylist(name: name, trackIDs: trackIDs)
-                        status = "Saved “\(saved.name)”"
+                        status = String(localized: "Saved “\(saved.name)”")
                     } catch {
-                        status = "Couldn’t save the playlist. \(error.localizedDescription)"
+                        status = String(localized: "Couldn’t save the playlist. \(error.localizedDescription)")
                     }
                 }
             }
@@ -195,7 +195,7 @@ public struct MobileDiscoverView: View {
         Array(repeating: GridItem(.flexible()), count: typeSize.isAccessibilitySize ? 1 : 2)
     }
 
-    private func moodSlider(_ title: String, value: Binding<Double>) -> some View {
+    private func moodSlider(_ title: LocalizedStringKey, value: Binding<Double>) -> some View {
         VStack(spacing: 0) {
             LabeledContent(title, value: value.wrappedValue.formatted(.percent.precision(.fractionLength(0))))
                 .font(.subheadline.monospacedDigit()).accessibilityHidden(true)
@@ -204,7 +204,7 @@ public struct MobileDiscoverView: View {
         }
     }
 
-    private func preset(_ title: String, _ e: Double, _ w: Double) -> some View {
+    private func preset(_ title: LocalizedStringKey, _ e: Double, _ w: Double) -> some View {
         Button {
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
                 energy = e
@@ -229,7 +229,7 @@ public struct MobileDiscoverView: View {
 
     @ViewBuilder private var mixControls: some View {
         Picker("Mix", selection: $mix) {
-            ForEach(Mix.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            ForEach(Mix.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
         }
         if mix == .deepCuts {
             Text("Find songs played less often than the rest of their album, based on local play counts.")
@@ -243,7 +243,7 @@ public struct MobileDiscoverView: View {
         Button { picker = selection } label: {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(selection.rawValue).font(.subheadline).foregroundStyle(.secondary)
+                    Text(LocalizedStringKey(selection.rawValue)).font(.subheadline).foregroundStyle(.secondary)
                     if let id, let track = store.track(by: id) {
                         Text(selection == .artist ? track.primaryArtist : track.displayTitle)
                             .font(.headline)
@@ -310,11 +310,11 @@ public struct MobileDiscoverView: View {
                         }
                         Button("Play Next", systemImage: "text.insert") {
                             store.playNext([item.track])
-                            status = "Playing next · \(item.track.displayTitle)"
+                            status = String(localized: "Playing next · \(item.track.displayTitle)")
                         }
                         Button("Add to Queue", systemImage: "text.append") {
                             store.addToQueue([item.track])
-                            status = "Added \(item.track.displayTitle) to the queue"
+                            status = String(localized: "Added \(item.track.displayTitle) to the queue")
                         }
                     }
                     .accessibilityElement(children: .combine)
@@ -348,13 +348,13 @@ public struct MobileDiscoverView: View {
             LazyVGrid(columns: columns) {
                 Button {
                     store.playNext(tracks)
-                    status = "Playing next · \(tracks.count) tracks"
+                    status = String(localized: "Playing next · \(tracks.count) tracks")
                 } label: {
                     Label("Play Next", systemImage: "text.insert").frame(minHeight: 44)
                 }
                 Button {
                     store.addToQueue(tracks)
-                    status = "Added \(tracks.count) tracks to the queue"
+                    status = String(localized: "Added \(tracks.count) tracks to the queue")
                 } label: {
                     Label("Add to Queue", systemImage: "text.append").frame(minHeight: 44)
                 }
@@ -434,7 +434,7 @@ private struct DiscoverySeedPicker: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            MobileList {
                 if let matches {
                     if matches.isEmpty { ContentUnavailableView.search(text: query) }
                     ForEach(matches, id: \.self) { id in
@@ -461,12 +461,12 @@ private struct DiscoverySeedPicker: View {
                 }
             }
             .mobileGroupedListSurface()
-            .navigationTitle(selection.rawValue)
+            .navigationTitle(LocalizedStringKey(selection.rawValue))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             }
-            .searchable(text: $query, prompt: selection == .artist ? "Artist" : "Song, artist or album")
+            .searchable(text: $query, prompt: selection == .artist ? String(localized: "Artist") : String(localized: "Song, artist or album"))
             .task(id: Query(text: query, revision: store.searchIndexVersion)) {
                 if !query.isEmpty { try? await Task.sleep(for: .milliseconds(160)) }
                 guard !Task.isCancelled else { return }
@@ -555,11 +555,11 @@ private actor DiscoveryWorker {
             let tracks = SonicJourneyEngine.moodQuadrantTracks(
                 in: available, targetEnergy: energy, targetWarmth: 1 - warmth
             )
-            return DiscoveryPreview(request: request, name: "Mood Map",
+            return DiscoveryPreview(request: request, name: String(localized: "Mood Map"),
                                     items: tracks.map { .init(track: $0, reason: $0.genreDisplay) })
         case .deepCuts:
             let tracks = SonicJourneyEngine.deepCuts(in: available)
-            return DiscoveryPreview(request: request, name: "Deep Cuts",
+            return DiscoveryPreview(request: request, name: String(localized: "Deep Cuts"),
                                     items: tracks.map { .init(track: $0, reason: $0.album) })
         case let .radio(_, id, mix):
             guard let seed = available.first(where: { $0.id == id }) else {
@@ -577,24 +577,24 @@ private actor DiscoveryWorker {
             let detail: String
             switch radio.mode {
             case .sonic:
-                detail = "Matching acoustic profiles on this device."
+                detail = String(localized: "Matching acoustic profiles on this device.")
             case .metadata(.libraryUnderThreshold, _, _):
-                detail = "Using genre, era and artist. Acoustic radio needs \(minimum) eligible songs."
+                detail = String(localized: "Using genre, era and artist. Acoustic radio needs \(minimum) eligible songs.")
             case .metadata:
-                detail = "Using genre, era and artist. Acoustic radio needs a matching seed profile and \(minimum) analyzed songs."
+                detail = String(localized: "Using genre, era and artist. Acoustic radio needs a matching seed profile and \(minimum) analyzed songs.")
             }
-            return DiscoveryPreview(request: request, name: "\(title) Radio",
+            return DiscoveryPreview(request: request, name: String(localized: "\(title) Radio"),
                                     items: radio.items.map { .init(track: $0.track, reason: $0.reason) },
                                     note: detail)
         case let .journey(_, startID, endID, length):
             guard let start = available.first(where: { $0.id == startID }),
                   let end = available.first(where: { $0.id == endID }) else {
-                return DiscoveryPreview(request: request, name: "Sonic Journey", items: [])
+                return DiscoveryPreview(request: request, name: String(localized: "Sonic Journey"), items: [])
             }
             let path = journey(start, end, length: length, tracks: available, vectors: vectors.mapValues(\.values))
             return DiscoveryPreview(request: request, name: "\(start.displayTitle) → \(end.displayTitle)",
                                     items: path.map { .init(track: $0.track, reason: $0.bridgeReason) },
-                                    note: path.count < length ? "Only \(path.count) eligible songs are available." : nil)
+                                    note: path.count < length ? String(localized: "Only \(path.count) eligible songs are available.") : nil)
         }
     }
 
@@ -629,7 +629,7 @@ private actor DiscoveryWorker {
             // Keep the engine's updated transition caption without marking a mid-route song as the destination.
             let next = split[2]
             let reason = index == path.count - 1 ? next.bridgeReason :
-                next.bridgeReason.replacingOccurrences(of: "Destination · ", with: "")
+                next.bridgeReason.replacingOccurrences(of: String(localized: "Destination · \("")"), with: "")
             path[index] = SonicJourneyStep(track: next.track, stepIndex: index + 1,
                                           smoothnessFromPrevious: next.smoothnessFromPrevious, bridgeReason: reason)
             path.insert(split[1], at: index)

@@ -121,7 +121,7 @@ public struct MobileYearsAndFormatsView: View {
 
     public var body: some View {
         let query = Query(version: store.searchIndexVersion, loved: store.lovedVersion, filter: filter)
-        List {
+        MobileList {
             if let summary, let results {
                 overview(summary)
                 if summary.totalTracks > 0 {
@@ -184,9 +184,9 @@ public struct MobileYearsAndFormatsView: View {
                     defer { saving = false }
                     do {
                         try await store.upsertSmartPlaylist(playlist)
-                        message = "Saved “\(playlist.name)” in Playlists."
+                        message = String(localized: "Saved “\(playlist.name)” in Playlists.")
                     } catch {
-                        message = "Couldn’t save the playlist. \(error.localizedDescription)"
+                        message = String(localized: "Couldn’t save the playlist. \(error.localizedDescription)")
                     }
                 }
             }
@@ -200,13 +200,13 @@ public struct MobileYearsAndFormatsView: View {
                 metric("Lossless", effectiveLosslessTotal.formatted())
                 metric("Hi-Res", effectiveHiResTotal.formatted())
                 metric("DSD", summary.dsdTrackCount.formatted())
-                metric("Total size", ByteCountFormatter.string(fromByteCount: summary.totalBytes, countStyle: .file))
+                metric("Total size", fileSizeText(summary.totalBytes))
             }
             .padding(.vertical, 4)
         }
     }
 
-    private func metric(_ label: String, _ value: String) -> some View {
+    private func metric(_ label: LocalizedStringKey, _ value: String) -> some View {
         VStack(alignment: .leading) {
             Text(value).font(.headline.monospacedDigit())
             Text(label).font(.caption).foregroundStyle(.secondary)
@@ -216,18 +216,18 @@ public struct MobileYearsAndFormatsView: View {
 
     private func focusControls(_ summary: CollectionFormatSummary, _ counts: FocusResults) -> some View {
         Section {
-            strip("Quality") {
-                chip("Lossless", counts.lossless, filter.onlyLossless) { filter.onlyLossless.toggle() }
-                chip("Hi-Res", counts.hiRes, filter.onlyHiRes) { filter.onlyHiRes.toggle() }
+            strip(String(localized: "Quality")) {
+                chip(String(localized: "Lossless"), counts.lossless, filter.onlyLossless) { filter.onlyLossless.toggle() }
+                chip(String(localized: "Hi-Res"), counts.hiRes, filter.onlyHiRes) { filter.onlyHiRes.toggle() }
                 chip("DSD", counts.dsd, filter.onlyDSD) { filter.onlyDSD.toggle() }
-                chip("Loved", counts.loved, filter.onlyLoved) { filter.onlyLoved.toggle() }
-                chip("Has Lyrics", counts.lyrics, filter.onlyWithLyrics) { filter.onlyWithLyrics.toggle() }
+                chip(String(localized: "Loved"), counts.loved, filter.onlyLoved) { filter.onlyLoved.toggle() }
+                chip(String(localized: "Has Lyrics"), counts.lyrics, filter.onlyWithLyrics) { filter.onlyWithLyrics.toggle() }
             }
-            facet("Decades", summary.decades, counts.decades, $filter.decades)
-            facet("Years", summary.years, counts.years, $filter.years)
-            facet("Formats", summary.formats, counts.formats, $filter.formats)
-            facet("Sample Rates", summary.sampleRates, counts.rates, $filter.sampleRatesHz)
-            facet("Bit Depths", summary.bitDepths, counts.depths, $filter.bitDepths)
+            facet(String(localized: "Decades"), summary.decades, counts.decades, $filter.decades)
+            facet(String(localized: "Years"), summary.years, counts.years, $filter.years)
+            facet(String(localized: "Formats"), summary.formats, counts.formats, $filter.formats)
+            facet(String(localized: "Sample Rates"), summary.sampleRates, counts.rates, $filter.sampleRatesHz)
+            facet(String(localized: "Bit Depths"), summary.bitDepths, counts.depths, $filter.bitDepths)
             if !filter.isEmpty {
                 Button("Clear Filter") { filter = CollectionFocusFilter() }
                 Button {
@@ -350,7 +350,7 @@ public struct MobileBookmarksHubView: View {
     public init(store: MobileLibraryStore) { self.store = store }
 
     public var body: some View {
-        List {
+        MobileList {
             if let errorMessage { Text(errorMessage).foregroundStyle(.secondary) }
             if let groups {
                 if groups.isEmpty {
@@ -363,7 +363,7 @@ public struct MobileBookmarksHubView: View {
                             Button {
                                 guard let track = group.track, let playback else { return }
                                 Task {
-                                    await playback.play(tracks: [track], startingAt: 0, sourceLabel: "Bookmarks",
+                                    await playback.play(tracks: [track], startingAt: 0, sourceLabel: String(localized: "Bookmarks"),
                                                         elapsedSeconds: item.positionSeconds)
                                 }
                             } label: {
@@ -391,7 +391,7 @@ public struct MobileBookmarksHubView: View {
                         }
                     } header: {
                         VStack(alignment: .leading) {
-                            Text(group.track?.displayTitle ?? "Unavailable Track").font(.headline)
+                            Text(group.track?.displayTitle ?? String(localized: "Unavailable Track")).font(.headline)
                             if let track = group.track { Text("\(track.artistDisplay) · \(track.album)") }
                             else if let path = group.items.first?.trackPath { Text(URL(fileURLWithPath: path).lastPathComponent) }
                         }.textCase(nil)

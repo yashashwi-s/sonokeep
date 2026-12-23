@@ -138,7 +138,7 @@ public final class StudioLinkSessionController: ObservableObject {
         handoffStatus = nil
 
         guard let newSession = syncManager.makeStudioLinkSession(forPeerID: peer.peerID) else {
-            let message = "\(peer.displayName) is not in range on local Wi-Fi."
+            let message = String(localized: "\(peer.displayName) is not in range on local Wi-Fi.")
             connectionState = .failed(message)
             lastError = message
             return
@@ -168,7 +168,7 @@ public final class StudioLinkSessionController: ObservableObject {
             guard connectionGeneration == gen else { return }
             let message = UserFacingErrorFormatter.format(
                 error,
-                fallback: "Could not establish encrypted TLS-PSK link to \(peer.displayName)."
+                fallback: String(localized: "Could not connect to \(peer.displayName).")
             )
             connectionState = .failed(message)
             lastError = message
@@ -200,7 +200,7 @@ public final class StudioLinkSessionController: ObservableObject {
             guard connectionGeneration == gen else { return nil }
             let ack = updated.controlAck ?? StudioLinkControlAck(accepted: true)
             if !ack.accepted {
-                lastError = ack.errorMessage ?? "Mac rejected control command."
+                lastError = ack.errorMessage ?? String(localized: "Mac rejected control command.")
                 if Self.hasTelemetryData(updated) {
                     applyIncomingMeters(updated)
                 }
@@ -217,7 +217,7 @@ public final class StudioLinkSessionController: ObservableObject {
             return ack
         } catch {
             guard connectionGeneration == gen else { return nil }
-            lastError = UserFacingErrorFormatter.format(error, fallback: "Control command failed.")
+            lastError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Control command failed."))
             return nil
         }
     }
@@ -234,7 +234,7 @@ public final class StudioLinkSessionController: ObservableObject {
         isHandingOff = true
         defer { isHandingOff = false }
         let gen = connectionGeneration
-        handoffStatus = "Requesting queue from Mac…"
+        handoffStatus = String(localized: "Requesting queue from Mac…")
         lastError = nil
         do {
             let requestPayload = StudioLinkHandoffPayload(
@@ -248,7 +248,7 @@ public final class StudioLinkSessionController: ObservableObject {
             guard connectionGeneration == gen else { return }
 
             if let ack = remote.controlAck, !ack.accepted {
-                let message = ack.errorMessage ?? "Mac declined playback handoff."
+                let message = ack.errorMessage ?? String(localized: "Mac declined playback handoff.")
                 lastError = message
                 handoffStatus = nil
                 return
@@ -264,7 +264,7 @@ public final class StudioLinkSessionController: ObservableObject {
                     return track
                 }
             ) else {
-                handoffStatus = "No matching synced tracks found on this device for Mac's active queue."
+                handoffStatus = String(localized: "No matching synced tracks found on this device for Mac's active queue.")
                 return
             }
 
@@ -274,7 +274,7 @@ public final class StudioLinkSessionController: ObservableObject {
             await playback.play(
                 tracks: resolved.tracks,
                 startingAt: resolved.activeIndex,
-                sourceLabel: remote.originDeviceName.isEmpty ? "Mac Handoff" : remote.originDeviceName,
+                sourceLabel: remote.originDeviceName.isEmpty ? String(localized: "Mac Handoff") : remote.originDeviceName,
                 elapsedSeconds: startSeconds,
                 startPaused: !remote.isPlaying
             )
@@ -287,13 +287,13 @@ public final class StudioLinkSessionController: ObservableObject {
 
             let sourceName = remote.originDeviceName.isEmpty ? "Mac" : remote.originDeviceName
             if resolved.activeTrackMatched {
-                handoffStatus = "Handed off \(resolved.tracks.count) tracks from \(sourceName)."
+                handoffStatus = String(localized: "Handed off \(resolved.tracks.count) tracks from \(sourceName).")
             } else {
-                handoffStatus = "Active track from \(sourceName) isn't synced here; loaded \(resolved.tracks.count) available tracks."
+                handoffStatus = String(localized: "Active track from \(sourceName) isn't synced here; loaded \(resolved.tracks.count) available tracks.")
             }
         } catch {
             guard connectionGeneration == gen else { return }
-            lastError = UserFacingErrorFormatter.format(error, fallback: "Could not complete handoff from Mac.")
+            lastError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not complete handoff from Mac."))
             handoffStatus = nil
         }
     }
@@ -307,7 +307,7 @@ public final class StudioLinkSessionController: ObservableObject {
         guard !isHandingOff else { return }
         guard let session else { return }
         guard !playback.queue.isEmpty else {
-            handoffStatus = "Local queue is empty."
+            handoffStatus = String(localized: "Local queue is empty.")
             return
         }
         isHandingOff = true
@@ -315,7 +315,7 @@ public final class StudioLinkSessionController: ObservableObject {
         let gen = connectionGeneration
         let initialTrackID = playback.currentTrack?.id
         let initialWasPlaying = playback.isPlaying
-        handoffStatus = "Sending queue to Mac…"
+        handoffStatus = String(localized: "Sending queue to Mac…")
         lastError = nil
         let clampedIndex = max(0, min(playback.queue.count - 1, playback.currentQueueIndex))
         let albumKey = playback.currentTrack.map { AlbumGrouper.canonicalAlbumKey(for: $0) }
@@ -332,7 +332,7 @@ public final class StudioLinkSessionController: ObservableObject {
             let ack = try await session.sendStudioLinkHandoffAck(payload)
             guard connectionGeneration == gen else { return }
             guard ack.accepted else {
-                let message = ack.errorMessage ?? "Mac could not accept the playback handoff."
+                let message = ack.errorMessage ?? String(localized: "Mac could not accept the playback handoff.")
                 lastError = message
                 handoffStatus = message
                 return
@@ -340,10 +340,10 @@ public final class StudioLinkSessionController: ObservableObject {
             if initialWasPlaying && playback.isPlaying && playback.currentTrack?.id == initialTrackID {
                 playback.pausePlayback()
             }
-            handoffStatus = "Sent \(payload.queueTrackIDs.count) tracks to Mac."
+            handoffStatus = String(localized: "Sent \(payload.queueTrackIDs.count) tracks to Mac.")
         } catch {
             guard connectionGeneration == gen else { return }
-            lastError = UserFacingErrorFormatter.format(error, fallback: "Could not send queue to Mac.")
+            lastError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not send queue to Mac."))
             handoffStatus = nil
         }
     }
@@ -442,7 +442,7 @@ public final class StudioLinkSessionController: ObservableObject {
         availableOutputDevices = []
         currentOutputUID = nil
         connectionState = .failed("Connection to Mac interrupted.")
-        lastError = "Connection to Mac interrupted."
+        lastError = String(localized: "Connection to Mac interrupted.")
         Task { await failedSession.disconnect() }
     }
 
@@ -549,12 +549,12 @@ public struct StudioLinkConsoleView: View {
 
     private var connectionHeaderCard: some View {
         consoleCard(
-            title: "STUDIO LINK · TLS 1.2 PSK",
+            title: String(localized: "ENCRYPTED CONNECTION"),
             trailing: console.connectionState.isConnected
-                ? (console.isPollingActive ? "ENCRYPTED · 30 Hz" : "ENCRYPTED · PAUSED")
-                : "STANDBY",
-            infoTitle: "Encrypted Studio Link",
-            infoMessage: "Pair with SonoKeep on your Mac in Mac Sync to unlock encrypted TLS-PSK remote control, 30 Hz live meters, HAL output switching, and one-tap handoff."
+                ? (console.isPollingActive ? String(localized: "LIVE") : String(localized: "PAUSED"))
+                : String(localized: "STANDBY"),
+            infoTitle: String(localized: "Encrypted Studio Link"),
+            infoMessage: String(localized: "Pair with SonoKeep on your Mac in Mac Sync. Then you can control playback, see live meters, choose the output and move your music between devices. The connection is encrypted.")
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 if let syncManager {
@@ -577,7 +577,7 @@ public struct StudioLinkConsoleView: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(peer.displayName)
                                         .font(.subheadline.weight(.semibold))
-                                    Text(isActivePeer ? "Encrypted TLS-PSK active" : (inRange ? "In range on Wi-Fi" : "Not discovered yet"))
+                                    Text(isActivePeer ? "Connected and encrypted" : (inRange ? "In range on Wi-Fi" : "Not discovered yet"))
                                         .font(.caption2)
                                         .foregroundStyle(palette.secondaryInk.color)
                                 }
@@ -635,10 +635,10 @@ public struct StudioLinkConsoleView: View {
 
     private var handoffCard: some View {
         consoleCard(
-            title: "SEAMLESS PLAYBACK HANDOFF",
-            trailing: "QUEUE + PLAYHEAD",
-            infoTitle: "Playback Handoff",
-            infoMessage: "Transfers your exact queue order and playhead position over encrypted TLS-PSK between your Mac and this device."
+            title: String(localized: "PLAYBACK HANDOFF"),
+            trailing: String(localized: "QUEUE + PLAYHEAD"),
+            infoTitle: String(localized: "Playback Handoff"),
+            infoMessage: String(localized: "Moves your queue and your place in the song between your Mac and this device.")
         ) {
             VStack(alignment: .leading, spacing: 10) {
                 ViewThatFits(in: .horizontal) {
@@ -784,12 +784,12 @@ private struct StudioLinkLiveTelemetrySection: View {
             : min(duration, max(0, m.currentTimeSeconds))
 
         return consoleCard(
-            title: "MAC TRANSPORT",
-            trailing: m.isPlaying ? "PLAYING" : "PAUSED"
+            title: String(localized: "MAC TRANSPORT"),
+            trailing: m.isPlaying ? String(localized: "PLAYING") : String(localized: "PAUSED")
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(m.trackTitle.isEmpty ? "Not Playing" : m.trackTitle)
+                    Text(m.trackTitle.isEmpty ? String(localized: "Not Playing") : m.trackTitle)
                         .font(.headline)
                         .lineLimit(1)
                     Text(m.albumName.isEmpty ? m.artistName : "\(m.artistName) · \(m.albumName)")
@@ -835,16 +835,16 @@ private struct StudioLinkLiveTelemetrySection: View {
                 }
 
                 HStack(spacing: 14) {
-                    transportButton(icon: "backward.fill", label: "Previous") {
+                    transportButton(icon: "backward.fill", label: String(localized: "Previous")) {
                         _ = await console.sendControl(StudioLinkControlCommand(action: .previous))
                     }
-                    transportButton(icon: m.isPlaying ? "pause.fill" : "play.fill", label: m.isPlaying ? "Pause" : "Play", prominent: true) {
+                    transportButton(icon: m.isPlaying ? "pause.fill" : "play.fill", label: m.isPlaying ? String(localized: "Pause") : String(localized: "Play"), prominent: true) {
                         _ = await console.sendControl(StudioLinkControlCommand(action: .togglePlayPause))
                     }
-                    transportButton(icon: "forward.fill", label: "Next") {
+                    transportButton(icon: "forward.fill", label: String(localized: "Next")) {
                         _ = await console.sendControl(StudioLinkControlCommand(action: .next))
                     }
-                    transportButton(icon: "stop.fill", label: "Stop") {
+                    transportButton(icon: "stop.fill", label: String(localized: "Stop")) {
                         _ = await console.sendControl(StudioLinkControlCommand(action: .stop))
                     }
                 }
@@ -882,8 +882,8 @@ private struct StudioLinkLiveTelemetrySection: View {
     private var liveVUMetersCard: some View {
         let m = metersState.payload
         return consoleCard(
-            title: "LIVE VU & PEAK METERS (30 Hz)",
-            trailing: m.clippedSampleCount > 0 ? "CLIP \(m.clippedSampleCount)" : "HEADROOM OK"
+            title: String(localized: "LIVE METERS"),
+            trailing: m.clippedSampleCount > 0 ? String(localized: "CLIP \(m.clippedSampleCount)") : String(localized: "HEADROOM OK")
         ) {
             VStack(alignment: .leading, spacing: 10) {
                 channelMeterBar(label: "L", rmsDB: m.leftRMSdBFS, peakDB: m.leftPeakdBFS)
@@ -947,14 +947,14 @@ private struct StudioLinkLiveTelemetrySection: View {
         let corr = max(-1.0, min(1.0, m.correlation.isFinite ? m.correlation : 0.0))
 
         return consoleCard(
-            title: "EBU R128 LOUDNESS & CORRELATION",
+            title: String(localized: "EBU R128 LOUDNESS & CORRELATION"),
             trailing: String(format: "Φ %+.2f", corr)
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 10) {
-                    lufsCell("MOMENTARY", value: m.momentaryLUFS)
-                    lufsCell("SHORT-TERM", value: m.shortTermLUFS)
-                    lufsCell("INTEGRATED", value: m.integratedLUFS)
+                    lufsCell(String(localized: "MOMENTARY"), value: m.momentaryLUFS)
+                    lufsCell(String(localized: "SHORT-TERM"), value: m.shortTermLUFS)
+                    lufsCell(String(localized: "INTEGRATED"), value: m.integratedLUFS)
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
@@ -1000,8 +1000,8 @@ private struct StudioLinkLiveTelemetrySection: View {
             : "\(Int(m.sampleRateHz)) Hz"
 
         return consoleCard(
-            title: "SIGNAL PATH & HAL OUTPUT",
-            trailing: m.isBitPerfect ? "BIT-PERFECT" : "DSP ACTIVE"
+            title: String(localized: "SIGNAL PATH & OUTPUT"),
+            trailing: m.isBitPerfect ? String(localized: "BIT-PERFECT") : String(localized: "DSP ACTIVE")
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
@@ -1017,7 +1017,7 @@ private struct StudioLinkLiveTelemetrySection: View {
                 // HAL Device Switcher populated strictly from Mac-advertised `availableOutputs` (uid, name).
                 if console.availableOutputDevices.isEmpty {
                     HStack {
-                        Label("HAL Output Device", systemImage: "hifispeaker.2")
+                        Label("Mac Output", systemImage: "hifispeaker.2")
                             .font(.subheadline)
                         Spacer()
                         Text("No Mac outputs reported")
@@ -1044,10 +1044,10 @@ private struct StudioLinkLiveTelemetrySection: View {
                         }
                     } label: {
                         HStack {
-                            Label("HAL Output Device", systemImage: "hifispeaker.2")
+                            Label("Mac Output", systemImage: "hifispeaker.2")
                                 .font(.subheadline)
                             Spacer()
-                            Text(activeOutputDisplayName.isEmpty ? "Select Output" : activeOutputDisplayName)
+                            Text(activeOutputDisplayName.isEmpty ? String(localized: "Select Output") : activeOutputDisplayName)
                                 .font(.caption.monospaced())
                                 .foregroundStyle(palette.secondaryInk.color)
                                 .lineLimit(1)

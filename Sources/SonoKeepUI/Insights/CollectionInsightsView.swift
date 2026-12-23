@@ -341,7 +341,7 @@ public enum CollectionInsightsAggregator {
             filter.onlyLossless = true
             filter.onlyHiRes = kind.isHiResBucket
         }
-        return ("Resolution: \(kind.displayLabel)", filter)
+        return (String(localized: "Resolution: \(kind.displayLabel)"), filter)
     }
 
     public static func searchQuery(forResolution kind: ResolutionBucketKind) -> String {
@@ -373,7 +373,7 @@ public enum CollectionInsightsAggregator {
         case .drHigh:
             filter.minDR = 13
         }
-        return ("Dynamic Range: \(kind.displayLabel)", filter)
+        return (String(localized: "Dynamic Range: \(kind.displayLabel)"), filter)
     }
 
     public static func searchQuery(forDynamicRange kind: DynamicRangeBucketKind) -> String? {
@@ -404,7 +404,7 @@ public enum CollectionInsightsAggregator {
         case .inconclusive, .unscanned:
             break
         }
-        return ("Integrity: \(kind.displayLabel)", filter)
+        return (String(localized: "Integrity: \(kind.displayLabel)"), filter)
     }
 
     /// Finds exactly the files counted in one segment. A focus filter only knows the file type, not the scan result.
@@ -535,7 +535,7 @@ public struct InsightsContainerView: View {
             HStack(spacing: SKTokens.space16) {
                 Picker("Insights Section", selection: selectedTabBinding) {
                     ForEach(InsightsTab.allCases) { tab in
-                        Text(tab.rawValue).tag(tab)
+                        Text(LocalizedStringKey(tab.rawValue)).tag(tab)
                     }
                 }
                 .pickerStyle(.segmented)
@@ -680,7 +680,7 @@ public struct CollectionInsightsView: View {
                     .font(SKTokens.bodyFont(textSize, weight: .semibold))
                     .foregroundStyle(palette.ink)
                     .accessibilityAddTraits(.isHeader)
-                Text("\(snapshot.totalTrackCount) \(snapshot.totalTrackCount == 1 ? "track" : "tracks") · click any bar or choose Filter to open a filtered tab")
+                Text("\(countText(snapshot.totalTrackCount, "track")) · click any bar or choose Filter to open a filtered tab")
                     .font(SKTokens.captionFont(textSize))
                     .foregroundStyle(palette.secondaryInk)
                     .monospacedDigit()
@@ -724,8 +724,8 @@ public struct CollectionInsightsView: View {
         let formatCount = snapshot.formatBuckets.count
         let maxVal = max(1.0, Double(items.map(\.trackCount).max() ?? 1))
         return insightCard(
-            title: "Format",
-            subtitle: "\(formatCount) \(formatCount == 1 ? "format" : "formats") in library",
+            title: String(localized: "Format"),
+            subtitle: String(localized: "\(countText(formatCount, "format")) in library"),
             trailing: {
                 if !items.isEmpty {
                     Menu("Filter") {
@@ -762,8 +762,8 @@ public struct CollectionInsightsView: View {
             .chartYScale(range: .plotDimension(padding: 8))
             .chartXAxis(.hidden)
             .chartYAxis {
-                AxisMarks { _ in
-                    AxisValueLabel(centered: true)
+                AxisMarks(values: items.map(\.label)) { _ in
+                    AxisValueLabel(centered: true, collisionResolution: .disabled)
                         .font(SKTokens.monoCaption(textSize))
                         .foregroundStyle(palette.ink)
                 }
@@ -789,11 +789,11 @@ public struct CollectionInsightsView: View {
             .frame(minHeight: 220, alignment: .top)
             .accessibilityChartDescriptor(
                 SKBarChartAXDescriptor(
-                    title: "Format distribution",
-                    summary: items.first.map { "Top format: \($0.label) with \($0.trackCount) tracks." } ?? "No tracks.",
-                    categoryAxisTitle: "Format",
-                    valueAxisTitle: "Tracks",
-                    valueUnitSuffix: " tracks",
+                    title: String(localized: "Format distribution"),
+                    summary: items.first.map { String(localized: "Top format: \($0.label) with \(countText($0.trackCount, "track")).") } ?? String(localized: "No tracks."),
+                    categoryAxisTitle: String(localized: "Format"),
+                    valueAxisTitle: String(localized: "Tracks"),
+                    valueUnitSuffix: String(localized: " tracks"),
                     points: items.map { ($0.label, Double($0.trackCount)) }
                 )
             )
@@ -807,8 +807,8 @@ public struct CollectionInsightsView: View {
         let peakBucket = items.max(by: { $0.trackCount < $1.trackCount })
         let nonZeroItems = items.filter { $0.trackCount > 0 }
         return insightCard(
-            title: "Resolution",
-            subtitle: "Bit depth and sample rate",
+            title: String(localized: "Resolution"),
+            subtitle: String(localized: "Bit depth and sample rate"),
             trailing: {
                 if !nonZeroItems.isEmpty {
                     Menu("Filter") {
@@ -870,11 +870,11 @@ public struct CollectionInsightsView: View {
             .frame(height: 220)
             .accessibilityChartDescriptor(
                 SKBarChartAXDescriptor(
-                    title: "Resolution breakdown",
-                    summary: peakBucket.map { "Most common resolution: \($0.kind.displayLabel) with \($0.trackCount) tracks." } ?? "No tracks.",
-                    categoryAxisTitle: "Resolution",
-                    valueAxisTitle: "Tracks",
-                    valueUnitSuffix: " tracks",
+                    title: String(localized: "Resolution breakdown"),
+                    summary: peakBucket.map { String(localized: "Most common resolution: \($0.kind.displayLabel) with \(countText($0.trackCount, "track")).") } ?? String(localized: "No tracks."),
+                    categoryAxisTitle: String(localized: "Resolution"),
+                    valueAxisTitle: String(localized: "Tracks"),
+                    valueUnitSuffix: String(localized: " tracks"),
                     points: items.map { ($0.kind.displayLabel, Double($0.trackCount)) }
                 )
             )
@@ -887,10 +887,10 @@ public struct CollectionInsightsView: View {
         let items = snapshot.dynamicRangeBuckets
         let nonZeroItems = items.filter { $0.trackCount > 0 }
         return insightCard(
-            title: "Dynamic Range",
+            title: String(localized: "Dynamic Range"),
             subtitle: snapshot.measuredDRTrackCount == 0
-                ? "Not measured yet"
-                : "\(snapshot.measuredDRTrackCount) \(snapshot.measuredDRTrackCount == 1 ? "track" : "tracks") measured",
+                ? String(localized: "Not measured yet")
+                : String(localized: "\(countText(snapshot.measuredDRTrackCount, "track")) measured"),
             trailing: {
                 if !nonZeroItems.isEmpty {
                     Menu("Filter") {
@@ -964,11 +964,11 @@ public struct CollectionInsightsView: View {
                 .frame(height: 220)
                 .accessibilityChartDescriptor(
                     SKBarChartAXDescriptor(
-                        title: "Dynamic Range histogram",
-                        summary: "Dynamic range distribution across \(snapshot.measuredDRTrackCount) measured tracks.",
-                        categoryAxisTitle: "DR Bucket",
-                        valueAxisTitle: "Tracks",
-                        valueUnitSuffix: " tracks",
+                        title: String(localized: "Dynamic Range histogram"),
+                        summary: String(localized: "Dynamic range distribution across \(snapshot.measuredDRTrackCount) measured tracks."),
+                        categoryAxisTitle: String(localized: "DR Bucket"),
+                        valueAxisTitle: String(localized: "Tracks"),
+                        valueUnitSuffix: String(localized: " tracks"),
                         points: items.map { ($0.kind.displayLabel, Double($0.trackCount)) }
                     )
                 )
@@ -998,7 +998,7 @@ public struct CollectionInsightsView: View {
                         .controlSize(.small)
                 }
             } else {
-                Button("Measure \(snapshot.totalTrackCount) \(snapshot.totalTrackCount == 1 ? "Track" : "Tracks")") {
+                Button("Measure \(countText(snapshot.totalTrackCount, "Track"))") {
                     appState.measureMissingMasteringAtlasTracks()
                 }
                 .buttonStyle(.bordered)
@@ -1015,13 +1015,12 @@ public struct CollectionInsightsView: View {
     private var spectralIntegrityCard: some View {
         let segments = snapshot.integritySegments
         let suspectCount = snapshot.suspectFileCount
-        let suspectNoun = suspectCount == 1 ? "suspect file" : "suspect files"
         let checkedCount = snapshot.checkedFileCount
         return insightCard(
-            title: "Spectral Integrity",
+            title: String(localized: "Spectral Integrity"),
             subtitle: suspectCount > 0
-                ? "\(suspectCount) \(suspectNoun) detected"
-                : (checkedCount > 0 ? "0 suspect files in \(checkedCount) checked" : "Not checked yet"),
+                ? String(localized: "\(countText(suspectCount, "suspect file")) detected")
+                : (checkedCount > 0 ? String(localized: "0 suspect files in \(checkedCount) checked") : String(localized: "Not checked yet")),
             subtitleIcon: suspectCount > 0 ? "exclamationmark.triangle" : (checkedCount > 0 ? "checkmark" : nil),
             subtitleIconColor: suspectCount > 0 ? palette.cautionTextColor : palette.tertiaryInk,
             trailing: {
@@ -1072,11 +1071,11 @@ public struct CollectionInsightsView: View {
                 .clipShape(RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous))
                 .accessibilityChartDescriptor(
                     SKBarChartAXDescriptor(
-                        title: "Spectral integrity breakdown",
-                        summary: "\(suspectCount) \(suspectNoun) out of \(snapshot.totalTrackCount) tracks.",
-                        categoryAxisTitle: "Verdict",
-                        valueAxisTitle: "Tracks",
-                        valueUnitSuffix: " tracks",
+                        title: String(localized: "Spectral integrity breakdown"),
+                        summary: String(localized: "\(countText(suspectCount, "suspect file")) out of \(snapshot.totalTrackCount) tracks."),
+                        categoryAxisTitle: String(localized: "Verdict"),
+                        valueAxisTitle: String(localized: "Tracks"),
+                        valueUnitSuffix: String(localized: " tracks"),
                         points: segments.map { ($0.kind.displayLabel, Double($0.trackCount)) }
                     )
                 )
@@ -1122,7 +1121,7 @@ public struct CollectionInsightsView: View {
                             openIntegrityDrillDown(.suspect)
                         } label: {
                             HStack(spacing: SKTokens.space4) {
-                                Text("Review \(suspectCount) \(suspectNoun)")
+                                Text("Review \(countText(suspectCount, "suspect file"))")
                                     .font(SKTokens.captionFont(textSize, weight: .semibold))
                                 Image(systemName: "arrow.right")
                                     .font(.caption2.weight(.semibold))
@@ -1131,7 +1130,7 @@ public struct CollectionInsightsView: View {
                             .frame(minHeight: 24)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("Review \(suspectCount) \(suspectNoun)")
+                        .accessibilityLabel("Review \(countText(suspectCount, "suspect file"))")
                     }
                     Spacer()
                     if unscannedCount > 0 {
@@ -1164,11 +1163,11 @@ public struct CollectionInsightsView: View {
     private var storageCard: some View {
         let items = Array(snapshot.storageBuckets.prefix(6))
         let totalText = WorkbenchFormatters.byteCount(snapshot.totalLibraryBytes)
-        let freeText = snapshot.volumeFreeBytes.map { " · \(WorkbenchFormatters.byteCount($0)) free" } ?? ""
+        let freeText = snapshot.volumeFreeBytes.map { String(localized: " · \(WorkbenchFormatters.byteCount($0)) free") } ?? ""
         let maxGB = max(0.1, items.map(\.gigabytes).max() ?? 0.1)
         return insightCard(
-            title: "Storage",
-            subtitle: "\(totalText) total\(freeText)",
+            title: String(localized: "Storage"),
+            subtitle: String(localized: "\(totalText) total\(freeText)"),
             trailing: {
                 if !items.isEmpty {
                     Menu("Filter") {
@@ -1205,8 +1204,8 @@ public struct CollectionInsightsView: View {
             .chartYScale(range: .plotDimension(padding: 8))
             .chartXAxis(.hidden)
             .chartYAxis {
-                AxisMarks { _ in
-                    AxisValueLabel(centered: true)
+                AxisMarks(values: items.map(\.label)) { _ in
+                    AxisValueLabel(centered: true, collisionResolution: .disabled)
                         .font(SKTokens.monoCaption(textSize))
                         .foregroundStyle(palette.ink)
                 }
@@ -1232,10 +1231,10 @@ public struct CollectionInsightsView: View {
             .frame(minHeight: 220, alignment: .top)
             .accessibilityChartDescriptor(
                 SKBarChartAXDescriptor(
-                    title: "Storage by format",
-                    summary: "Total library size \(totalText)\(freeText).",
-                    categoryAxisTitle: "Format",
-                    valueAxisTitle: "Size (GB)",
+                    title: String(localized: "Storage by format"),
+                    summary: String(localized: "Total library size \(totalText)\(freeText)."),
+                    categoryAxisTitle: String(localized: "Format"),
+                    valueAxisTitle: String(localized: "Size (GB)"),
                     valueUnitSuffix: " GB",
                     points: items.map { ($0.label, $0.gigabytes) }
                 )
@@ -1249,8 +1248,8 @@ public struct CollectionInsightsView: View {
         let items = artistSortMode == .byPlays ? snapshot.topArtistsByPlays : snapshot.topArtistsByTracks
         let maxVal = max(1.0, Double(items.map { artistSortMode == .byPlays ? $0.playCount : $0.trackCount }.max() ?? 1))
         return insightCard(
-            title: "Top Artists",
-            subtitle: "Top \(items.count) in library",
+            title: String(localized: "Top Artists"),
+            subtitle: String(localized: "Top \(items.count) in library"),
             trailing: {
                 HStack(spacing: SKTokens.space8) {
                     if !items.isEmpty {
@@ -1270,7 +1269,7 @@ public struct CollectionInsightsView: View {
 
                     Picker("Sort", selection: $artistSortMode) {
                         ForEach(TopArtistSortMode.allCases) { mode in
-                            Text(mode.rawValue).tag(mode)
+                            Text(LocalizedStringKey(mode.rawValue)).tag(mode)
                         }
                     }
                     .pickerStyle(.segmented)
@@ -1300,8 +1299,8 @@ public struct CollectionInsightsView: View {
             .chartYScale(range: .plotDimension(padding: 6))
             .chartXAxis(.hidden)
             .chartYAxis {
-                AxisMarks { _ in
-                    AxisValueLabel()
+                AxisMarks(values: items.map(\.artist)) { _ in
+                    AxisValueLabel(collisionResolution: .disabled)
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.ink)
                 }
@@ -1325,11 +1324,11 @@ public struct CollectionInsightsView: View {
             .frame(minHeight: 220, alignment: .top)
             .accessibilityChartDescriptor(
                 SKBarChartAXDescriptor(
-                    title: "Top artists \(artistSortMode.rawValue.lowercased())",
-                    summary: items.first.map { "Top artist: \($0.artist)." } ?? "No artists.",
-                    categoryAxisTitle: "Artist",
-                    valueAxisTitle: artistSortMode == .byPlays ? "Plays" : "Tracks",
-                    valueUnitSuffix: artistSortMode == .byPlays ? " plays" : " tracks",
+                    title: String(localized: "Top artists \(artistSortMode.rawValue.lowercased())"),
+                    summary: items.first.map { String(localized: "Top artist: \($0.artist).") } ?? String(localized: "No artists."),
+                    categoryAxisTitle: String(localized: "Artist"),
+                    valueAxisTitle: artistSortMode == .byPlays ? String(localized: "Plays") : String(localized: "Tracks"),
+                    valueUnitSuffix: artistSortMode == .byPlays ? String(localized: " plays") : String(localized: " tracks"),
                     points: items.map { ($0.artist, Double(artistSortMode == .byPlays ? $0.playCount : $0.trackCount)) }
                 )
             )
@@ -1402,12 +1401,12 @@ public struct CollectionInsightsView: View {
 
     private func openResolutionDrillDown(_ kind: ResolutionBucketKind) {
         let query = CollectionInsightsAggregator.searchQuery(forResolution: kind)
-        openSearchFilter(title: "Resolution: \(kind.displayLabel)", query: query)
+        openSearchFilter(title: String(localized: "Resolution: \(kind.displayLabel)"), query: query)
     }
 
     private func openDynamicRangeDrillDown(_ kind: DynamicRangeBucketKind) {
         if let query = CollectionInsightsAggregator.searchQuery(forDynamicRange: kind) {
-            openSearchFilter(title: "Dynamic Range: \(kind.displayLabel)", query: query)
+            openSearchFilter(title: String(localized: "Dynamic Range: \(kind.displayLabel)"), query: query)
         } else {
             let target = CollectionInsightsAggregator.focusFilter(forDynamicRange: kind)
             dispatchFocusFilter(title: target.title, filter: target.filter)
@@ -1420,10 +1419,10 @@ public struct CollectionInsightsView: View {
             if let onReviewSuspectFiles {
                 onReviewSuspectFiles()
             } else {
-                openSearchFilter(title: "Suspect Files", query: query)
+                openSearchFilter(title: String(localized: "Suspect Files"), query: query)
             }
         } else {
-            openSearchFilter(title: "Integrity: \(kind.displayLabel)", query: query)
+            openSearchFilter(title: String(localized: "Integrity: \(kind.displayLabel)"), query: query)
         }
     }
 

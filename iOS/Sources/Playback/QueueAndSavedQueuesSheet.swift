@@ -84,9 +84,8 @@ public struct QueueAndSavedQueuesSheet: View {
                     recomputeQueueDisplayCache()
                 }
                 .onChange(of: controller.queueUndoRevision) { _, _ in
-                    guard controller.canUndoQueueMutation,
-                          let label = controller.queueUndoDescription,
-                          label.hasPrefix("Clear") || label.hasPrefix("Remove") || label.hasPrefix("Move") else {
+                    guard controller.canUndoQueueMutation, controller.queueUndoOffersToast,
+                          let label = controller.queueUndoDescription else {
                         return
                     }
                     showFloatingUndoToast(label: label)
@@ -103,7 +102,7 @@ public struct QueueAndSavedQueuesSheet: View {
             messageBanner
             Picker("Queue View", selection: $selectedTab) {
                 ForEach(Tab.allCases) { tab in
-                    Text(tab.rawValue).tag(tab)
+                    Text(LocalizedStringKey(tab.rawValue)).tag(tab)
                 }
             }
             .pickerStyle(.segmented)
@@ -156,7 +155,7 @@ public struct QueueAndSavedQueuesSheet: View {
                     if let library, !ids.isEmpty {
                         Task {
                             if let created = try? await library.createManualPlaylist(name: name, trackIDs: ids) {
-                                savedPlaylistConfirmation = "Saved \"\(created.name)\" (\(ids.count) songs)"
+                                savedPlaylistConfirmation = String(localized: "Saved \"\(created.name)\" (\(countText(ids.count, "song")))")
                             }
                         }
                     }
@@ -416,7 +415,7 @@ public struct QueueAndSavedQueuesSheet: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(queue.name), \(MobileLibraryFormatting.songCountLabel(count))")
-                    .accessibilityValue([shuffle ? "Shuffle" : "", mode == .off ? "" : "Repeat \(mode.rawValue)"]
+                    .accessibilityValue([shuffle ? String(localized: "Shuffle") : "", mode == .off ? "" : (mode == .all ? String(localized: "Repeat all") : String(localized: "Repeat one"))]
                         .filter { !$0.isEmpty }.joined(separator: ", "))
                     .accessibilityAddTraits(active ? .isSelected : [])
                 }
@@ -444,7 +443,7 @@ public struct QueueAndSavedQueuesSheet: View {
                     : Array((currentIdx + 1)..<tracks.count)
 
                 ScrollViewReader { scrollProxy in
-                    List {
+                    MobileList {
                         if currentIdx > 0 && query.isEmpty {
                             Section("Before This Song") {
                                 ForEach(0..<currentIdx, id: \.self) { index in
@@ -554,6 +553,7 @@ public struct QueueAndSavedQueuesSheet: View {
                         }
                     }
                     .listStyle(.insetGrouped)
+                    .mobileGroupedListSurface()
                     .contentMargins(.bottom, 24, for: .scrollContent)
                     .onAppear {
                         DispatchQueue.main.async {
@@ -578,13 +578,13 @@ public struct QueueAndSavedQueuesSheet: View {
                     Image(systemName: controller.isPlaying ? "waveform" : "speaker.wave.2.fill")
                         .font(.subheadline)
                         .foregroundStyle(palette.accentColor)
-                        .frame(width: 22)
+                        .mobileIconColumn(22)
                         .accessibilityHidden(true)
                 } else {
                     Text("\(index + 1)")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(palette.secondaryInk)
-                        .frame(width: 22)
+                        .lineLimit(1).minimumScaleFactor(0.6).mobileIconColumn(22)
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
@@ -661,7 +661,7 @@ public struct QueueAndSavedQueuesSheet: View {
     }
 
     private var savedQueuesList: some View {
-        List {
+        MobileList {
             if controller.savedQueues.isEmpty {
                 Section {
                     ContentUnavailableView {
@@ -758,27 +758,28 @@ public struct QueueAndSavedQueuesSheet: View {
             }
         }
         .listStyle(.insetGrouped)
+        .mobileGroupedListSurface()
     }
 
     private func defaultNewQueueName() -> String {
         if let album = controller.currentTrack?.album, !album.isEmpty {
             return album
         }
-        return "Queue \(controller.savedQueues.count + 1)"
+        return String(localized: "Queue \(controller.savedQueues.count + 1)")
     }
 
     private func trackSubtitle(_ track: Track) -> String {
-        let artist = track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay
+        let artist = track.artistDisplay.isEmpty ? String(localized: "Unknown Artist") : track.artistDisplay
         if track.album.isEmpty { return artist }
         return "\(artist) · \(track.album)"
     }
 
     private func savedQueueSummary(_ saved: SavedQueue) -> String {
-        let countLabel = "\(saved.trackIDs.count) \(saved.trackIDs.count == 1 ? "song" : "songs")"
+        let countLabel = countText(saved.trackIDs.count, "song")
         guard !saved.trackIDs.isEmpty else { return countLabel }
         let songNum = min(saved.trackIDs.count, max(1, saved.currentIndex + 1))
         let pos = formatDuration(saved.currentPositionSeconds)
-        return "\(countLabel) · Song \(songNum) at \(pos)"
+        return String(localized: "\(countLabel) · Song \(songNum) at \(pos)")
     }
 
     private func formatDuration(_ seconds: Double) -> String {

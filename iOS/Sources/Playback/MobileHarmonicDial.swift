@@ -86,15 +86,15 @@ public struct MobileHarmonicDial: View {
 
     private var dialAccessibilitySummary: String {
         guard let key = effectiveFocusKey else {
-            return "Harmonic dial, no musical key detected yet"
+            return String(localized: "Harmonic dial, no musical key detected yet")
         }
         let confText: String
         if let analysis = currentAnalysis {
             confText = confidenceDescription(analysis.confidence)
         } else {
-            confText = "from tag"
+            confText = String(localized: "from tag")
         }
-        return "Current key \(key.camelotCode), \(key.standardName), confidence \(confText); \(cachedCompatibleTracks.count) compatible tracks"
+        return String(localized: "Current key \(key.camelotCode), \(key.standardName), confidence \(confText); \(cachedCompatibleTracks.count) compatible tracks")
     }
 
     public var body: some View {
@@ -134,7 +134,7 @@ public struct MobileHarmonicDial: View {
                 scanTask?.cancel()
                 scanTask = nil
                 isScanningLibrary = false
-                statusMessage = "Paused while in background."
+                statusMessage = String(localized: "Paused while in background.")
             }
         }
         .onDisappear {
@@ -292,7 +292,7 @@ public struct MobileHarmonicDial: View {
                     Text(focus?.camelotCode ?? "—")
                         .font(.system(embedded ? .headline : .title3, design: .monospaced, weight: .bold))
                         .monospacedDigit()
-                    Text(focus?.shortName ?? "Unset")
+                    Text(focus?.shortName ?? String(localized: "Unset"))
                         .font(.system(.caption2, design: .monospaced))
                         .foregroundStyle(dialSecondaryInk)
                 }
@@ -662,12 +662,12 @@ public struct MobileHarmonicDial: View {
         statusMessage = nil
 
         if ProcessInfo.processInfo.isLowPowerModeEnabled {
-            statusMessage = "Paused in Low Power Mode."
+            statusMessage = String(localized: "Paused in Low Power Mode.")
             return
         }
         let thermal = ProcessInfo.processInfo.thermalState
         if thermal == .serious || thermal == .critical {
-            statusMessage = "Paused to keep your device cool."
+            statusMessage = String(localized: "Paused to keep your device cool.")
             return
         }
 
@@ -711,7 +711,7 @@ public struct MobileHarmonicDial: View {
                 if ProcessInfo.processInfo.isLowPowerModeEnabled {
                     await flushBatchIfNeeded(force: true)
                     await MainActor.run {
-                        self.statusMessage = "Paused automatically in Low Power Mode."
+                        self.statusMessage = String(localized: "Paused automatically in Low Power Mode.")
                         self.isScanningLibrary = false
                     }
                     break
@@ -720,7 +720,7 @@ public struct MobileHarmonicDial: View {
                 if state == .serious || state == .critical {
                     await flushBatchIfNeeded(force: true)
                     await MainActor.run {
-                        self.statusMessage = "Paused automatically due to device thermal state."
+                        self.statusMessage = String(localized: "Paused automatically due to device thermal state.")
                         self.isScanningLibrary = false
                     }
                     break

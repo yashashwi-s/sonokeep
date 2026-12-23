@@ -234,7 +234,7 @@ public struct StereoGoniometerPanel: View {
             updateTrail(with: next)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text(verbatim: "Stereo goniometer, phase correlation \(correlationText.trimmingCharacters(in: .whitespaces)), stereo balance \(balanceText)"))
+        .accessibilityLabel(Text(verbatim: String(localized: "Stereo goniometer, phase correlation \(correlationText.trimmingCharacters(in: .whitespaces)), stereo balance \(balanceText)")))
     }
 
     private func updateTrail(with next: AudioTelemetryFrame) {

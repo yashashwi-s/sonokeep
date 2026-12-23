@@ -178,7 +178,7 @@ private final class MacServerHandlerBridge: SyncServerHandler, @unchecked Sendab
 
     private func requireServer() throws -> MacCompanionSyncServer {
         guard let server else {
-            throw SyncErrorMessage(code: .internalError, message: "Mac sync server is no longer running.")
+            throw SyncErrorMessage(code: .internalError, message: String(localized: "Mac sync server is no longer running."))
         }
         return server
     }
@@ -1172,7 +1172,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
                                     uniquingKeysWith: { first, _ in first }
                                 ),
                                 policy: .canWriteTags,
-                                operationName: "iPhone Sync Tag Edit"
+                                operationName: String(localized: "iPhone Sync Tag Edit")
                             )
                             wroteAudioFilesToDisk = true
                         } catch {
@@ -1351,7 +1351,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
             }
         }
 
-        throw SyncErrorMessage(code: .artworkNotFound, message: "Artwork not found for \(req.artworkSHA256).")
+        throw SyncErrorMessage(code: .artworkNotFound, message: String(localized: "Artwork not found for \(req.artworkSHA256)."))
     }
 
     public func handleStorageFull(_ notice: SyncStorageFullMessage, fromPeerID: String) async {
@@ -1381,7 +1381,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
             return StudioLinkMeterPayload(
                 controlAck: StudioLinkControlAck(
                     accepted: false,
-                    errorMessage: "Studio Link control handler is not available."
+                    errorMessage: String(localized: "Studio Link control handler is not available.")
                 )
             )
         }
@@ -1408,7 +1408,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
                 originDeviceName: serverDisplayName,
                 controlAck: StudioLinkControlAck(
                     accepted: false,
-                    errorMessage: "Studio Link handoff handler is not available."
+                    errorMessage: String(localized: "Studio Link handoff handler is not available.")
                 )
             )
         }
@@ -1736,7 +1736,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
            let byID = try await database.fetchTrack(id: cachedID) {
             return byID
         }
-        throw SyncErrorMessage(code: .fileNotFound, message: "No track found for content hash \(contentSHA256).")
+        throw SyncErrorMessage(code: .fileNotFound, message: String(localized: "No track found for content hash \(contentSHA256)."))
     }
 
     // MARK: - Playlist Snapshot Helpers
@@ -1837,7 +1837,7 @@ public actor MacCompanionSyncServer: SyncServerHandler {
         guard !isShuttingDown else {
             throw SyncErrorMessage(
                 code: .internalError,
-                message: "Mac sync server is shutting down for library switch.",
+                message: String(localized: "Mac sync server is shutting down for library switch."),
                 retryable: true
             )
         }
@@ -1906,17 +1906,17 @@ public actor MacCompanionSyncServer: SyncServerHandler {
     private static func formatSkippedUnsupportedSummary(dsdCount: Int, wmaCount: Int, otherCount: Int) -> String? {
         var parts: [String] = []
         if dsdCount > 0 {
-            parts.append("\(dsdCount) DSD \(dsdCount == 1 ? "file" : "files")")
+            parts.append(countText(dsdCount, "DSD file"))
         }
         if wmaCount > 0 {
-            parts.append("\(wmaCount) WMA \(wmaCount == 1 ? "file" : "files")")
+            parts.append(countText(wmaCount, "WMA file"))
         }
         if otherCount > 0 {
-            parts.append("\(otherCount) unsupported \(otherCount == 1 ? "file" : "files")")
+            parts.append(countText(otherCount, "unsupported file"))
         }
         guard !parts.isEmpty else { return nil }
-        let list = parts.joined(separator: " and ")
-        return "Skipped \(list) not supported on iPhone and iPad."
+        let list = parts.formatted(.list(type: .and))
+        return String(localized: "Skipped \(list) not supported on iPhone and iPad.")
     }
 
     private static func loadOrCreateServerPeerID(in dir: URL) -> String {

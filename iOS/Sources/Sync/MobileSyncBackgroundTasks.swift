@@ -367,7 +367,7 @@ public final class MobileSyncBackgroundTasks {
         let subtitle = formatSubtitle(completed: completed, total: total, currentTrackTitle: currentTrackTitle)
         let request = BGContinuedProcessingTaskRequest(
             identifier: continuedSyncIdentifier,
-            title: "Syncing with Mac",
+            title: String(localized: "Syncing with Mac"),
             subtitle: subtitle
         )
         request.strategy = .queue
@@ -400,7 +400,7 @@ public final class MobileSyncBackgroundTasks {
         } catch {
             lastBackgroundSubmissionError = UserFacingErrorFormatter.format(
                 error,
-                fallback: "Could not continue syncing in the background."
+                fallback: String(localized: "Could not continue syncing in the background.")
             )
         }
         #else
@@ -458,7 +458,7 @@ public final class MobileSyncBackgroundTasks {
         )
         handle.progress.localizedDescription = "Syncing with Mac"
         handle.progress.localizedAdditionalDescription = subtitle
-        handle.updateTitle("Syncing with Mac", subtitle: subtitle)
+        handle.updateTitle(String(localized: "Syncing with Mac"), subtitle: subtitle)
     }
 
     /// Marks the active continued processing task completed cleanly.
@@ -502,7 +502,7 @@ public final class MobileSyncBackgroundTasks {
                 isOvernightTopUpScheduled = false
                 lastBackgroundSubmissionError = UserFacingErrorFormatter.format(
                     error,
-                    fallback: "Could not schedule overnight charging top-up."
+                    fallback: String(localized: "Could not schedule overnight charging top-up.")
                 )
             }
         } else {
@@ -561,11 +561,11 @@ public final class MobileSyncBackgroundTasks {
         let safeTotal = max(0, total)
         let safeCompleted = max(0, min(completed, safeTotal))
         if safeTotal == 0 {
-            return "Checking for changes"
+            return String(localized: "Checking for changes")
         }
         if let title = currentTrackTitle, !title.isEmpty {
-            return "\(safeCompleted) of \(safeTotal) · \(title)"
+            return String(localized: "\(safeCompleted) of \(safeTotal) · \(title)")
         }
-        return "\(safeCompleted) of \(safeTotal) songs"
+        return String(localized: "\(safeCompleted) of \(safeTotal) songs")
     }
 }

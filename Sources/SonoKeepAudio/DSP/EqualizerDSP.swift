@@ -9,70 +9,70 @@ public extension EQPreset {
     static let builtIns: [EQPreset] = [
         EQPreset(
             id: "flat",
-            name: "Flat",
+            name: String(localized: "Flat"),
             preampDb: 0.0,
             graphicGainsDb: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
             isBuiltIn: true
         ),
         EQPreset(
             id: "acoustic",
-            name: "Acoustic",
+            name: String(localized: "Acoustic"),
             preampDb: -3.4,
             graphicGainsDb: [2.5, 2.0, 1.5, 0.5, 1.0, 1.5, 2.0, 2.5, 2.0, 1.5],
             isBuiltIn: true
         ),
         EQPreset(
             id: "bass_boost",
-            name: "Bass Boost",
+            name: String(localized: "Bass Boost"),
             preampDb: -7.2,
             graphicGainsDb: [6.0, 5.0, 3.5, 1.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
             isBuiltIn: true
         ),
         EQPreset(
             id: "classical",
-            name: "Classical",
+            name: String(localized: "Classical"),
             preampDb: -3.5,
             graphicGainsDb: [3.0, 2.0, 1.0, 0.0, -0.5, -0.5, 0.0, 1.5, 2.5, 3.0],
             isBuiltIn: true
         ),
         EQPreset(
             id: "electronic",
-            name: "Electronic",
+            name: String(localized: "Electronic"),
             preampDb: -5.4,
             graphicGainsDb: [4.5, 3.5, 1.5, 0.0, -1.5, 0.5, 1.5, 3.0, 4.0, 4.5],
             isBuiltIn: true
         ),
         EQPreset(
             id: "jazz",
-            name: "Jazz",
+            name: String(localized: "Jazz"),
             preampDb: -3.2,
             graphicGainsDb: [2.0, 1.5, 0.5, 1.5, -1.0, -1.0, 0.5, 1.5, 2.5, 2.0],
             isBuiltIn: true
         ),
         EQPreset(
             id: "late_night",
-            name: "Late Night",
+            name: String(localized: "Late Night"),
             preampDb: -4.1,
             graphicGainsDb: [3.5, 2.5, 1.5, 0.5, 0.0, 0.0, 0.5, 1.5, 2.5, 3.0],
             isBuiltIn: true
         ),
         EQPreset(
             id: "vocal_clarity",
-            name: "Vocal Clarity",
+            name: String(localized: "Vocal Clarity"),
             preampDb: -4.6,
             graphicGainsDb: [-2.0, -1.5, -0.5, 0.5, 2.0, 3.5, 3.5, 2.0, 0.5, -0.5],
             isBuiltIn: true
         ),
         EQPreset(
             id: "warm_studio",
-            name: "Warm Studio",
+            name: String(localized: "Warm Studio"),
             preampDb: -3.3,
             graphicGainsDb: [2.0, 2.5, 2.0, 1.0, 0.0, -0.5, -1.0, -1.5, -2.0, -2.5],
             isBuiltIn: true
         ),
         EQPreset(
             id: "treble_boost",
-            name: "Treble Boost",
+            name: String(localized: "Treble Boost"),
             preampDb: -6.9,
             graphicGainsDb: [0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 2.5, 4.0, 5.0, 5.5],
             isBuiltIn: true
@@ -439,7 +439,7 @@ public extension HeadphoneProfile {
     ///    ```
     static func parseAutoEQText(_ text: String, name: String) -> HeadphoneProfile? {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let profileName = trimmedName.isEmpty ? "Imported Headphone Profile" : trimmedName
+        let profileName = trimmedName.isEmpty ? String(localized: "Imported Headphone Profile") : trimmedName
 
         var parsedPreampDb: Double? = nil
         var parsedBands: [EQBand] = []
@@ -590,7 +590,7 @@ public extension HeadphoneProfile {
             manufacturer: manufacturer,
             preampDb: parsedPreampDb ?? 0.0,
             bands: parsedBands,
-            source: "AutoEQ Import"
+            source: String(localized: "AutoEQ Import")
         )
         registerCustom(profile)
         return profile

@@ -98,7 +98,7 @@ public struct MobileHomeView: View {
             case .radio: MobileInternetRadioView()
             }
         }
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(selectSidebarDestination == nil ? .large : .inline)
         .sheet(isPresented: $showingSectionEditor) {
             HomeSectionEditorSheet(store: store)
                 .mobileSheetTheme()
@@ -324,7 +324,7 @@ public struct MobileHomeView: View {
                     footerLayout {
                         if !store.tracks.isEmpty {
                             Button {
-                                runOffMainMix(title: "Shuffle Library") { tracks in
+                                runOffMainMix(title: String(localized: "Shuffle Library")) { tracks in
                                     tracks.shuffled()
                                 }
                             } label: {
@@ -437,7 +437,7 @@ public struct MobileHomeView: View {
             emptySection(item)
         } else {
             let plays = store.playHistoryStats.totalPlays
-            let subtitle = item.kind == .mostPlayed && plays > 0 ? "\(plays) plays on this device" : nil
+            let subtitle = item.kind == .mostPlayed && plays > 0 ? String(localized: "\(plays) plays on this device") : nil
             VStack(alignment: .leading, spacing: 8) {
                 sectionHeader(title: item.displayTitle, subtitle: subtitle) {
                     if case .smartPlaylist(let id) = item.kind {
@@ -521,7 +521,7 @@ public struct MobileHomeView: View {
         case .compactList:
             adaptiveCardList(items: tracks, dividerLeading: 72) { index, track in
                 let duration = MobileLibraryFormatting.trackDuration(track.effectiveDurationSeconds)
-                let count = "\(track.playCount) \(track.playCount == 1 ? "play" : "plays")"
+                let count = countText(track.playCount, "play")
                 let position = isContinueListening ? track.resumePositionSeconds : nil
                 let trailing = position.map { MobileLibraryFormatting.trackDuration($0) }
                 compactTrackRow(track: track, trailingText: trailing ?? (isMostPlayed ? count : duration),
@@ -833,7 +833,7 @@ public struct MobileHomeView: View {
     private var defaultSmartPlaylistsShelf: some View {
         let shown = Array(store.smartPlaylists.prefix(usesTwoColumnGrid ? 6 : 5))
         return VStack(alignment: .leading, spacing: 8) {
-            sectionHeader(title: "Smart Playlists", subtitle: nil) {
+            sectionHeader(title: String(localized: "Smart Playlists"), subtitle: nil) {
                 seeAllDestinationButton(sidebarDestination: .library(.playlists)) {
                     PlaylistsView(store: store)
                 }
@@ -933,7 +933,7 @@ public struct MobileHomeView: View {
         }
     }
 
-    private func sectionTrailingButton(_ title: String, action: @escaping () -> Void) -> some View {
+    private func sectionTrailingButton(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
                 .font(.subheadline)
@@ -1205,12 +1205,12 @@ public struct MobileHomeView: View {
         let subtitle = track.artistDisplay.isEmpty ? track.album : track.artistDisplay
         if !subtitle.isEmpty { parts.append(subtitle) }
         parts.append(trailingText)
-        if track.isLoved { parts.append("Loved") }
-        if isPlayingThis { parts.append(store.isPlaybackPlaying ? "Playing" : "Paused") }
+        if track.isLoved { parts.append(String(localized: "Loved")) }
+        if isPlayingThis { parts.append(store.isPlaybackPlaying ? String(localized: "Playing") : String(localized: "Paused")) }
         return parts.joined(separator: ", ")
     }
 
-    private func quietEmptyHint(_ text: String) -> some View {
+    private func quietEmptyHint(_ text: LocalizedStringKey) -> some View {
         Text(text)
             .font(.footnote)
             .foregroundStyle(.secondary)
@@ -1220,10 +1220,10 @@ public struct MobileHomeView: View {
     private var mobileTimeOfDayTitle: String {
         let hour = Calendar.current.component(.hour, from: Date())
         switch hour {
-        case 5..<11: return "Morning Focus"
-        case 11..<17: return "Afternoon Energy"
-        case 17..<22: return "Evening Unwind"
-        default: return "Late-Night Chill"
+        case 5..<11: return String(localized: "Morning Focus")
+        case 11..<17: return String(localized: "Afternoon Energy")
+        case 17..<22: return String(localized: "Evening Unwind")
+        default: return String(localized: "Late-Night Chill")
         }
     }
 
@@ -1240,8 +1240,8 @@ public struct MobileHomeView: View {
     private var mobileInstantMixesHeader: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
-                instantMixChip(title: "Sonic Discover", icon: "waveform") { discovery = .sonic }
-                instantMixChip(title: "Insights & Year in Review", icon: "chart.bar") { discovery = .insights }
+                instantMixChip(title: String(localized: "Sonic Discover"), icon: "waveform") { discovery = .sonic }
+                instantMixChip(title: String(localized: "Insights & Year in Review"), icon: "chart.bar") { discovery = .insights }
 
                 instantMixChip(title: mobileTimeOfDayTitle, icon: mobileTimeOfDayIcon) {
                     let hour = Calendar.current.component(.hour, from: Date())
@@ -1259,9 +1259,9 @@ public struct MobileHomeView: View {
                     }
                 }
 
-                instantMixChip(title: "Rediscover", icon: "diamond") {
+                instantMixChip(title: String(localized: "Rediscover"), icon: "diamond") {
                     let cutoff = Date().addingTimeInterval(-30 * 86_400)
-                    runOffMainMix(title: "Rediscover") { tracks in
+                    runOffMainMix(title: String(localized: "Rediscover")) { tracks in
                         var picks = tracks.filter {
                             ($0.lastPlayed == nil || ($0.lastPlayed ?? .distantFuture) < cutoff)
                                 && ($0.isLoved || $0.rating >= 60 || $0.playCount >= 2)
@@ -1276,8 +1276,8 @@ public struct MobileHomeView: View {
                     }
                 }
 
-                instantMixChip(title: "Heavy Rotation", icon: "flame") {
-                    runOffMainMix(title: "Heavy Rotation") { tracks in
+                instantMixChip(title: String(localized: "Heavy Rotation"), icon: "flame") {
+                    runOffMainMix(title: String(localized: "Heavy Rotation")) { tracks in
                         let top = Array(
                             tracks
                                 .filter { $0.playCount > 0 }
@@ -1289,8 +1289,8 @@ public struct MobileHomeView: View {
                 }
 
                 if hasHiResTracks {
-                    instantMixChip(title: "Hi-Res Masters", icon: "hifispeaker") {
-                        runOffMainMix(title: "Hi-Res Masters") { tracks in
+                    instantMixChip(title: String(localized: "Hi-Res Masters"), icon: "hifispeaker") {
+                        runOffMainMix(title: String(localized: "Hi-Res Masters")) { tracks in
                             Array(tracks.filter { $0.computedIsHiRes || $0.format.isDSD }.shuffled().prefix(35))
                         }
                     }

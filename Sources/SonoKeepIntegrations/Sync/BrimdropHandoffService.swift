@@ -270,7 +270,7 @@ public final class BrimdropHandoffService: Sendable {
     ) throws -> BrimdropAlbumPackage {
         let validTracks = tracks.filter { !$0.filePath.isEmpty }
         guard !validTracks.isEmpty else {
-            throw SonoKeepError.invalidExpression("Cannot stage an empty album for Brimdrop handoff")
+            throw SonoKeepError.invalidExpression(String(localized: "Cannot stage an empty album for Brimdrop handoff"))
         }
 
         let orderedTracks = validTracks.sorted { lhs, rhs in

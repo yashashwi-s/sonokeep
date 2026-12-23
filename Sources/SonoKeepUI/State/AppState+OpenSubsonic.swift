@@ -40,7 +40,7 @@ public final class OpenSubsonicBridgeCoordinator: ObservableObject {
         self.server = srv
         self.isServerRunning = true
         self.activeServerPort = bound
-        self.lastStatusMessage = "Listening on LAN port \(bound) (OpenSubsonic 1.16.1)"
+        self.lastStatusMessage = String(localized: "Listening on LAN port \(String(bound)) (OpenSubsonic 1.16.1)")
         return bound
     }
 
@@ -79,12 +79,12 @@ public extension AppState {
                     Task { await self?.showChangesMadeOutside(to: ids) }
                 },
                 onUnexpectedStop: { [weak self] error in
-                    self?.showToast("OpenSubsonic Server Stopped", detail: error.localizedDescription, isError: true)
+                    self?.showToast(String(localized: "OpenSubsonic Server Stopped"), detail: error.localizedDescription, isError: true)
                 }
             )
-            showToast("OpenSubsonic Server Running", detail: "Port \(bound). Connect a Subsonic app such as Symfonium, Tempo, or Feishin on the same network.")
+            showToast(String(localized: "OpenSubsonic Server Running"), detail: String(localized: "Port \(String(bound)). Connect a Subsonic app such as Symfonium, Tempo, or Feishin on the same network."))
         } catch {
-            showToast("OpenSubsonic Server Error", detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "OpenSubsonic Server Error"), detail: error.localizedDescription, isError: true)
         }
     }
 
@@ -97,6 +97,6 @@ public extension AppState {
 
     func stopOpenSubsonicLANServer() {
         OpenSubsonicBridgeCoordinator.shared.stopServer()
-        showToast("OpenSubsonic Server Stopped")
+        showToast(String(localized: "OpenSubsonic Server Stopped"))
     }
 }

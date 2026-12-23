@@ -42,7 +42,7 @@ public struct MobileStorageUsage: Sendable, Equatable {
     }
 
     public static func formatBytes(_ bytes: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: max(0, bytes), countStyle: .file)
+        fileSizeText(max(0, bytes))
     }
 
     /// Scans SonoKeep's App Group directories off the main thread.
@@ -202,7 +202,7 @@ public struct MobileStorageAndPrivacyView: View {
     }
 
     public var body: some View {
-        Form {
+        MobileForm {
             storageBreakdownSection
                 .listRowBackground(customRowBackground)
             cacheMaintenanceSection
@@ -283,7 +283,7 @@ public struct MobileStorageAndPrivacyView: View {
         }
     }
 
-    private func storageRow(title: String, systemImage: String, bytes: Int64) -> some View {
+    private func storageRow(title: LocalizedStringKey, systemImage: String, bytes: Int64) -> some View {
         let valueText = hasLoadedUsage ? MobileStorageUsage.formatBytes(bytes) : "..."
         return LabeledContent {
             Text(valueText)
@@ -295,7 +295,7 @@ public struct MobileStorageAndPrivacyView: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(title)
-        .accessibilityValue(hasLoadedUsage ? valueText : "Calculating")
+        .accessibilityValue(hasLoadedUsage ? valueText : String(localized: "Calculating"))
     }
 
     // MARK: - Clear Artwork Cache
@@ -346,7 +346,7 @@ public struct MobileStorageAndPrivacyView: View {
                     preview: SharePreview("SonoKeep Album Notes.md", image: Image(systemName: "doc.text"))
                 ) {
                     LabeledContent {
-                        Text("\(albumNotesCount) \(albumNotesCount == 1 ? "note" : "notes")")
+                        Text(countText(albumNotesCount, "note"))
                             .font(.subheadline.monospacedDigit())
                             .foregroundStyle(palette.secondaryInk)
                     } label: {
@@ -403,12 +403,12 @@ public struct MobileStorageAndPrivacyView: View {
         }
     }
 
-    private func privacyDetailRow(title: String, detail: String, systemImage: String) -> some View {
+    private func privacyDetailRow(title: LocalizedStringKey, detail: LocalizedStringKey, systemImage: String) -> some View {
         HStack(alignment: .top, spacing: MobileDesignTokens.space12) {
             Image(systemName: systemImage)
                 .font(.body)
                 .foregroundStyle(palette.secondaryInk)
-                .frame(width: 22)
+                .mobileIconColumn(22)
                 .padding(.top, 2)
                 .accessibilityHidden(true)
 
@@ -453,12 +453,12 @@ public struct MobileStorageAndPrivacyView: View {
             let updated = await measureUsage()
             usage = updated
             hasLoadedUsage = true
-            statusMessage = "Artwork cache cleared."
+            statusMessage = String(localized: "Artwork cache cleared.")
             MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
         } catch {
             statusMessage = UserFacingErrorFormatter.format(
                 error,
-                fallback: "Could not clear the artwork cache."
+                fallback: String(localized: "Could not clear the artwork cache.")
             )
             isErrorStatus = true
             MobileHaptics.error(reduceMotion: reduceMotion)

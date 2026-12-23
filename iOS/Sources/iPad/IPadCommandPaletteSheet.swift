@@ -92,29 +92,29 @@ struct IPadCommandPaletteSheet: View {
         let hasTrack = state.currentTrack != nil
         let loved = state.currentTrack?.isLoved == true
         var commands: [Result] = [
-            Result(.togglePlayback, state.isPlaying ? "Pause" : "Play", state.isPlaying ? "pause.fill" : "play.fill", keywords: "Play Pause")
+            Result(.togglePlayback, state.isPlaying ? String(localized: "Pause") : String(localized: "Play"), state.isPlaying ? "pause.fill" : "play.fill", keywords: "Play Pause")
         ]
         if music != nil { commands += MusicSurface.allCases.map(Result.init(surface:)) }
         if hasTrack {
-            commands.append(Result(.next, "Next Song", "forward.fill", keywords: "track"))
-            commands.append(Result(.previous, "Previous Song", "backward.fill", keywords: "track"))
-            commands.append(Result(.love, loved ? "Remove from Loved" : "Love Current Song", loved ? "heart.fill" : "heart", keywords: "love current song"))
+            commands.append(Result(.next, String(localized: "Next Song"), "forward.fill", keywords: "track"))
+            commands.append(Result(.previous, String(localized: "Previous Song"), "backward.fill", keywords: "track"))
+            commands.append(Result(.love, loved ? String(localized: "Remove from Loved") : String(localized: "Love Current Song"), loved ? "heart.fill" : "heart", keywords: "love current song"))
         }
         commands.append(contentsOf: [
-            Result(.shuffle, "Toggle Shuffle", "shuffle"),
-            Result(.repeatMode, "Cycle Repeat", "repeat"),
-            Result(.inspector, "Toggle Listening Inspector", "sidebar.right"),
-            Result(.audioLab, "Open Sound & EQ", "slider.horizontal.3", keywords: "Audio Lab Equalizer"),
-            Result(.signalPath, "Open Signal Path", "waveform.path"),
-            Result(.nowPlaying, "Open Full Now Playing", "play.rectangle")
+            Result(.shuffle, String(localized: "Toggle Shuffle"), "shuffle"),
+            Result(.repeatMode, String(localized: "Cycle Repeat"), "repeat"),
+            Result(.inspector, String(localized: "Toggle Listening Inspector"), "sidebar.right"),
+            Result(.audioLab, String(localized: "Open Sound & EQ"), "slider.horizontal.3", keywords: "Audio Lab Equalizer"),
+            Result(.signalPath, String(localized: "Open Signal Path"), "waveform.path"),
+            Result(.nowPlaying, String(localized: "Open Full Now Playing"), "play.rectangle")
         ])
         if supportsWindows {
-            commands.append(Result(.newWindow, "New Window", "macwindow.badge.plus"))
-            commands.append(Result(.playerWindow, "New Player Window", "rectangle.split.2x1"))
+            commands.append(Result(.newWindow, String(localized: "New Window"), "macwindow.badge.plus"))
+            commands.append(Result(.playerWindow, String(localized: "New Player Window"), "rectangle.split.2x1"))
         }
         let sessions = state.savedQueues.map { queue in
             Result(.session(queue.id), queue.name, queue.id == state.activeSavedQueueID ? "checkmark.circle" : "list.bullet",
-                   detail: MobileLibraryFormatting.songCountLabel(queue.trackIDs.count), keywords: "Saved Queue Session")
+                   detail: MobileLibraryFormatting.songCountLabel(queue.trackIDs.count), keywords: String(localized: "Saved Queue Session"))
         }
         var sections = [
             Grouping(id: "Navigate", rows: filtered(navigation)),
@@ -165,7 +165,7 @@ struct IPadCommandPaletteSheet: View {
                 ScrollViewReader { proxy in
                     List {
                         ForEach(sections) { section in
-                            Section(section.id) {
+                            Section(LocalizedStringKey(section.id)) {
                                 ForEach(section.rows) { row in
                                     resultRow(row, highlighted: row.id == current)
                                         .id(row.id)
@@ -216,7 +216,7 @@ struct IPadCommandPaletteSheet: View {
     private func resultRow(_ row: Result, highlighted: Bool) -> some View {
         Button { choose(row.id) } label: {
             HStack {
-                Image(systemName: row.icon).frame(width: 28).foregroundStyle(palette.accentColor)
+                Image(systemName: row.icon).mobileIconColumn(28).foregroundStyle(palette.accentColor)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(row.title)
                     if !row.detail.isEmpty { Text(row.detail).font(.caption).foregroundStyle(.secondary) }

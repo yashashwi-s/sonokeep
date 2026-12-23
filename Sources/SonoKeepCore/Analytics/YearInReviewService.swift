@@ -172,21 +172,21 @@ public struct YearInReviewReport: Codable, Sendable, Hashable {
     public var accessibilityTextSummary: String {
         let hoursStr = String(format: "%.1f", totalListeningHours)
         var parts: [String] = [
-            "SonoKeep \(year) Year in Review (computed locally on device).",
-            "\(hoursStr) hours across \(totalPlayCount) plays."
+            String(localized: "SonoKeep \(String(year)) Year in Review (computed locally on device)."),
+            String(localized: "\(hoursStr) hours across \(countText(totalPlayCount, "play")).")
         ]
         if let topArtist = topArtists.first {
-            parts.append("Top artist: \(topArtist.artist).")
+            parts.append(String(localized: "Top artist: \(topArtist.artist)."))
         }
         if let dr = averageDR14 {
-            parts.append(String(format: "Average DR %.1f.", dr))
+            parts.append(String(localized: "Average DR \(String(format: "%.1f", dr))."))
         }
-        parts.append(String(format: "%.0f%% lossless, %.0f%% hi-res.", purity.losslessPercent, purity.trueHiResPercent))
+        parts.append(String(localized: "\(String(format: "%.0f", purity.losslessPercent))% lossless, \(String(format: "%.0f", purity.trueHiResPercent))% hi-res."))
         if longestStreakDays > 0 {
-            parts.append("Longest streak: \(longestStreakDays) days.")
+            parts.append(String(localized: "Longest streak: \(longestStreakDays) days."))
         }
         if albumsHeardInFullCount > 0 {
-            parts.append("Albums heard in full: \(albumsHeardInFullCount).")
+            parts.append(String(localized: "Albums heard in full: \(albumsHeardInFullCount)."))
         }
         parts.append(peakSummary + ".")
         return parts.joined(separator: " ")
@@ -477,10 +477,10 @@ public struct YearInReviewService: Sendable {
                 }
             }
         }
-        let weekdayPlurals = ["Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays", "Sundays"]
+        let weekdayPlurals = [String(localized: "Mondays"), String(localized: "Tuesdays"), String(localized: "Wednesdays"), String(localized: "Thursdays"), String(localized: "Fridays"), String(localized: "Saturdays"), String(localized: "Sundays")]
         let peakSummary: String = peakCount > 0
-            ? String(format: "Peak: %@, %02d:00", weekdayPlurals[peakWeekday], peakHour)
-            : "Peak: No plays recorded"
+            ? String(localized: "Peak: \(weekdayPlurals[peakWeekday]), \(String(format: "%02d", peakHour)):00")
+            : String(localized: "Peak: No plays recorded")
 
         // Audio Purity breakdown
         let denom = max(1, matchedPlays)
@@ -636,9 +636,9 @@ public enum YearInReviewCardPreset: String, Codable, CaseIterable, Sendable, Has
 
     public var displayName: String {
         switch self {
-        case .story1080x1920: return "Story (1080×1920)"
-        case .square1200x1200: return "Square (1200×1200)"
-        case .wide1600x900: return "Wide (1600×900)"
+        case .story1080x1920: return String(localized: "Story (1080×1920)")
+        case .square1200x1200: return String(localized: "Square (1200×1200)")
+        case .wide1600x900: return String(localized: "Wide (1600×900)")
         }
     }
 }
@@ -820,7 +820,7 @@ public enum YearInReviewCardRenderer {
         y += 28
 
         // Top Albums Cover Row (up to 5 covers)
-        drawSectionLabel(ctx: ctx, text: "TOP ALBUMS", x: pad, y: y, color: palette.secondaryInk)
+        drawSectionLabel(ctx: ctx, text: String(localized: "TOP ALBUMS"), x: pad, y: y, color: palette.secondaryInk)
         y += 30
         drawAlbumCoversRow(ctx: ctx, x: pad, y: y, width: contentW, maxCovers: 4, albums: report.topAlbums, artwork: artwork, palette: palette)
         y += 290
@@ -828,7 +828,7 @@ public enum YearInReviewCardRenderer {
         y += 28
 
         // Top Artists
-        drawSectionLabel(ctx: ctx, text: "TOP ARTISTS", x: pad, y: y, color: palette.secondaryInk)
+        drawSectionLabel(ctx: ctx, text: String(localized: "TOP ARTISTS"), x: pad, y: y, color: palette.secondaryInk)
         y += 32
         drawTopArtistsList(ctx: ctx, x: pad, y: &y, width: contentW, artists: Array(report.topArtists.prefix(5)), palette: palette)
         y += 28
@@ -837,7 +837,7 @@ public enum YearInReviewCardRenderer {
 
         // Top Tracks (unless hidden for privacy)
         if !options.hideTrackTitles && !report.topTracks.isEmpty {
-            drawSectionLabel(ctx: ctx, text: "TOP TRACKS", x: pad, y: y, color: palette.secondaryInk)
+            drawSectionLabel(ctx: ctx, text: String(localized: "TOP TRACKS"), x: pad, y: y, color: palette.secondaryInk)
             y += 32
             drawTopTracksList(ctx: ctx, x: pad, y: &y, width: contentW, tracks: Array(report.topTracks.prefix(5)), palette: palette)
             y += 28
@@ -846,7 +846,7 @@ public enum YearInReviewCardRenderer {
         }
 
         // Peak Listening 7x24 Heatmap
-        drawSectionLabel(ctx: ctx, text: "PEAK LISTENING · \(report.peakSummary.uppercased())", x: pad, y: y, color: palette.secondaryInk)
+        drawSectionLabel(ctx: ctx, text: String(localized: "PEAK LISTENING · \(report.peakSummary.uppercased())"), x: pad, y: y, color: palette.secondaryInk)
         y += 30
         drawHeatmap(ctx: ctx, rect: CGRect(x: pad, y: y, width: contentW, height: 150), heatmap: report.peakListeningHeatmap, palette: palette)
         y += 178
@@ -886,24 +886,24 @@ public enum YearInReviewCardRenderer {
         let rightW = contentW - leftW - gutter
 
         var leftY = y
-        drawSectionLabel(ctx: ctx, text: "TOP ARTISTS", x: pad, y: leftY, color: palette.secondaryInk)
+        drawSectionLabel(ctx: ctx, text: String(localized: "TOP ARTISTS"), x: pad, y: leftY, color: palette.secondaryInk)
         leftY += 28
         drawTopArtistsList(ctx: ctx, x: pad, y: &leftY, width: leftW, artists: Array(report.topArtists.prefix(5)), palette: palette)
 
         if !options.hideTrackTitles && !report.topTracks.isEmpty {
             leftY += 24
-            drawSectionLabel(ctx: ctx, text: "TOP TRACKS", x: pad, y: leftY, color: palette.secondaryInk)
+            drawSectionLabel(ctx: ctx, text: String(localized: "TOP TRACKS"), x: pad, y: leftY, color: palette.secondaryInk)
             leftY += 28
             drawTopTracksList(ctx: ctx, x: pad, y: &leftY, width: leftW, tracks: Array(report.topTracks.prefix(5)), palette: palette)
         }
 
         var rightY = y
-        drawSectionLabel(ctx: ctx, text: "TOP ALBUMS", x: rightX, y: rightY, color: palette.secondaryInk)
+        drawSectionLabel(ctx: ctx, text: String(localized: "TOP ALBUMS"), x: rightX, y: rightY, color: palette.secondaryInk)
         rightY += 28
         drawAlbumCoversRow(ctx: ctx, x: rightX, y: rightY, width: rightW, maxCovers: 3, albums: report.topAlbums, artwork: artwork, palette: palette)
         rightY += 235
 
-        drawSectionLabel(ctx: ctx, text: "PEAK LISTENING · \(report.peakSummary.uppercased())", x: rightX, y: rightY, color: palette.secondaryInk)
+        drawSectionLabel(ctx: ctx, text: String(localized: "PEAK LISTENING · \(report.peakSummary.uppercased())"), x: rightX, y: rightY, color: palette.secondaryInk)
         rightY += 28
         drawHeatmap(ctx: ctx, rect: CGRect(x: rightX, y: rightY, width: rightW, height: 155), heatmap: report.peakListeningHeatmap, palette: palette)
 
@@ -945,32 +945,32 @@ public enum YearInReviewCardRenderer {
 
         // Col 1: Top Artists
         var c1Y = y
-        drawSectionLabel(ctx: ctx, text: "TOP ARTISTS", x: pad, y: c1Y, color: palette.secondaryInk)
+        drawSectionLabel(ctx: ctx, text: String(localized: "TOP ARTISTS"), x: pad, y: c1Y, color: palette.secondaryInk)
         c1Y += 26
         drawTopArtistsList(ctx: ctx, x: pad, y: &c1Y, width: col1W, artists: Array(report.topArtists.prefix(5)), palette: palette)
 
         // Col 2: Top Albums + Peak Heatmap
         var c2Y = y
-        drawSectionLabel(ctx: ctx, text: "TOP ALBUMS", x: col2X, y: c2Y, color: palette.secondaryInk)
+        drawSectionLabel(ctx: ctx, text: String(localized: "TOP ALBUMS"), x: col2X, y: c2Y, color: palette.secondaryInk)
         c2Y += 26
         drawAlbumCoversRow(ctx: ctx, x: col2X, y: c2Y, width: col2W, maxCovers: 3, albums: report.topAlbums, artwork: artwork, palette: palette)
         c2Y += 215
-        drawSectionLabel(ctx: ctx, text: "PEAK LISTENING · \(report.peakSummary.uppercased())", x: col2X, y: c2Y, color: palette.secondaryInk)
+        drawSectionLabel(ctx: ctx, text: String(localized: "PEAK LISTENING · \(report.peakSummary.uppercased())"), x: col2X, y: c2Y, color: palette.secondaryInk)
         c2Y += 24
         drawHeatmap(ctx: ctx, rect: CGRect(x: col2X, y: c2Y, width: col2W, height: 112), heatmap: report.peakListeningHeatmap, palette: palette)
 
         // Col 3: Top Tracks or Hidden Gems
         var c3Y = y
         if !options.hideTrackTitles && !report.topTracks.isEmpty {
-            drawSectionLabel(ctx: ctx, text: "TOP TRACKS", x: col3X, y: c3Y, color: palette.secondaryInk)
+            drawSectionLabel(ctx: ctx, text: String(localized: "TOP TRACKS"), x: col3X, y: c3Y, color: palette.secondaryInk)
             c3Y += 26
             drawTopTracksList(ctx: ctx, x: col3X, y: &c3Y, width: col3W, tracks: Array(report.topTracks.prefix(6)), palette: palette)
         } else {
-            drawSectionLabel(ctx: ctx, text: "AUDIO PURITY", x: col3X, y: c3Y, color: palette.secondaryInk)
+            drawSectionLabel(ctx: ctx, text: String(localized: "AUDIO PURITY"), x: col3X, y: c3Y, color: palette.secondaryInk)
             c3Y += 26
-            drawText(ctx: ctx, text: String(format: "%.0f%% Lossless Plays", report.purity.losslessPercent), x: col3X, y: c3Y, fontSize: 22, weight: .medium, color: palette.ink)
+            drawText(ctx: ctx, text: String(localized: "\(String(format: "%.0f", report.purity.losslessPercent))% Lossless Plays"), x: col3X, y: c3Y, fontSize: 22, weight: .medium, color: palette.ink)
             c3Y += 34
-            drawText(ctx: ctx, text: String(format: "%.0f%% Hi-Res", report.purity.trueHiResPercent), x: col3X, y: c3Y, fontSize: 18, weight: .regular, color: palette.secondaryInk)
+            drawText(ctx: ctx, text: String(localized: "\(String(format: "%.0f", report.purity.trueHiResPercent))% Hi-Res"), x: col3X, y: c3Y, fontSize: 18, weight: .regular, color: palette.secondaryInk)
         }
 
         // Bottom Purity Strip + Footer
@@ -988,7 +988,7 @@ public enum YearInReviewCardRenderer {
         ctx.fill(CGRect(x: x, y: y, width: 48, height: 5))
         y += 18
 
-        drawText(ctx: ctx, text: "\(year) YEAR IN REVIEW", x: x, y: y, fontSize: 38, weight: .light, color: palette.ink)
+        drawText(ctx: ctx, text: String(localized: "\(String(year)) YEAR IN REVIEW"), x: x, y: y, fontSize: 38, weight: .light, color: palette.ink)
         drawRightAlignedText(ctx: ctx, text: "SONOKEEP", rightX: x + width, y: y + 10, fontSize: 16, weight: .semibold, color: palette.secondaryInk, monospaced: true)
         y += 54
         drawHairline(ctx: ctx, x: x, y: y, width: width, color: palette.hairline)
@@ -1009,18 +1009,18 @@ public enum YearInReviewCardRenderer {
         let playsSub: String = {
             if let delta = report.playCountDeltaPercent {
                 let sign = delta >= 0 ? "+" : ""
-                return String(format: "%@%.0f%% vs %d", sign, delta, report.year - 1)
+                return String(localized: "\(sign)\(String(format: "%.0f", delta))% vs \(String(report.year - 1))")
             }
-            return "total plays"
+            return String(localized: "total plays")
         }()
         let drValue = report.averageDR14.map { String(format: "DR %.1f", $0) } ?? "-"
         let streakValue = "\(report.longestStreakDays) d"
 
         let metrics: [(value: String, label: String, accent: Bool)] = [
-            (hoursValue, "listening time", true),
+            (hoursValue, String(localized: "listening time"), true),
             (formatInt(report.totalPlayCount), playsSub, false),
-            (drValue, "avg dynamic range", false),
-            (streakValue, "longest streak", false)
+            (drValue, String(localized: "avg dynamic range"), false),
+            (streakValue, String(localized: "longest streak"), false)
         ]
 
         let colW = width / CGFloat(columns)
@@ -1060,7 +1060,7 @@ public enum YearInReviewCardRenderer {
     ) {
         let visible = Array(albums.prefix(maxCovers))
         guard !visible.isEmpty else {
-            drawText(ctx: ctx, text: "No album plays recorded", x: x, y: y + 12, fontSize: 16, weight: .regular, color: palette.tertiaryInk)
+            drawText(ctx: ctx, text: String(localized: "No album plays recorded"), x: x, y: y + 12, fontSize: 16, weight: .regular, color: palette.tertiaryInk)
             return
         }
 
@@ -1216,17 +1216,12 @@ public enum YearInReviewCardRenderer {
         ctx.setFillColor(palette.accent)
         ctx.fill(CGRect(x: x, y: y + 4, width: barW * fillRatio, height: barH))
 
-        let summary = String(
-            format: "PURITY  %.0f%% lossless · %.0f%% hi-res · %.0f%% suspect",
-            report.purity.losslessPercent,
-            report.purity.trueHiResPercent,
-            report.purity.suspectPercent
-        )
+        let summary = String(localized: "PURITY  \(String(format: "%.0f", report.purity.losslessPercent))% lossless · \(String(format: "%.0f", report.purity.trueHiResPercent))% hi-res · \(String(format: "%.0f", report.purity.suspectPercent))% suspect")
         drawText(ctx: ctx, text: summary, x: x + barW + 18, y: y + 2, fontSize: 14, weight: .medium, color: palette.ink, monospaced: true)
     }
 
     private static func drawFooter(ctx: CGContext, x: CGFloat, y: CGFloat, width: CGFloat, palette: YearInReviewCardTheme.Palette) {
-        drawText(ctx: ctx, text: "Computed 100% locally on Mac · Nothing leaves your library", x: x, y: y, fontSize: 13, weight: .regular, color: palette.tertiaryInk)
+        drawText(ctx: ctx, text: String(localized: "Computed 100% locally on Mac · Nothing leaves your library"), x: x, y: y, fontSize: 13, weight: .regular, color: palette.tertiaryInk)
         drawRightAlignedText(ctx: ctx, text: "sonokeep.app", rightX: x + width, y: y, fontSize: 13, weight: .medium, color: palette.tertiaryInk, monospaced: true)
     }
 

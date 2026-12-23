@@ -213,7 +213,7 @@ public struct FilterBar: View {
             } else {
                 ForEach(availableDecades, id: \.self) { decade in
                     Toggle(
-                        "\(decade)s",
+                        "\(String(decade))s",
                         isOn: Binding(
                             get: { appState.focusFilter.decades.contains(decade) },
                             set: { isOn in
@@ -231,7 +231,7 @@ public struct FilterBar: View {
                 Menu("Exclude Decade (NOT)") {
                     ForEach(availableDecades, id: \.self) { decade in
                         Toggle(
-                            "\(decade)s",
+                            "\(String(decade))s",
                             isOn: Binding(
                                 get: { appState.focusFilter.excludedDecades.contains(decade) },
                                 set: { isOn in
@@ -356,7 +356,7 @@ public struct FilterBar: View {
             invertibleFocusChip(
                 label: fmt.displayName,
                 isExcluded: false,
-                accessibilityTitle: "Format \(fmt.displayName). Click to invert to NOT \(fmt.displayName).",
+                accessibilityTitle: String(localized: "Format \(fmt.displayName). Click to invert to NOT \(fmt.displayName)."),
                 onToggleInvert: {
                     appState.focusFilter.formats.remove(fmt)
                     appState.focusFilter.excludedFormats.insert(fmt)
@@ -366,9 +366,9 @@ public struct FilterBar: View {
         }
         ForEach(appState.focusFilter.excludedFormats.sorted(by: { $0.rawValue < $1.rawValue }), id: \.self) { fmt in
             invertibleFocusChip(
-                label: "NOT \(fmt.displayName)",
+                label: String(localized: "NOT \(fmt.displayName)"),
                 isExcluded: true,
-                accessibilityTitle: "Exclude format \(fmt.displayName). Click to switch back to include.",
+                accessibilityTitle: String(localized: "Exclude format \(fmt.displayName). Click to switch back to include."),
                 onToggleInvert: {
                     appState.focusFilter.excludedFormats.remove(fmt)
                     appState.focusFilter.formats.insert(fmt)
@@ -378,9 +378,9 @@ public struct FilterBar: View {
         }
         ForEach(appState.focusFilter.decades.sorted(), id: \.self) { decade in
             invertibleFocusChip(
-                label: "\(decade)s",
+                label: "\(String(decade))s",
                 isExcluded: false,
-                accessibilityTitle: "Year \(decade)s. Click to invert to NOT \(decade)s.",
+                accessibilityTitle: String(localized: "Year \(String(decade))s. Click to invert to NOT \(String(decade))s."),
                 onToggleInvert: {
                     appState.focusFilter.decades.remove(decade)
                     appState.focusFilter.excludedDecades.insert(decade)
@@ -390,9 +390,9 @@ public struct FilterBar: View {
         }
         ForEach(appState.focusFilter.excludedDecades.sorted(), id: \.self) { decade in
             invertibleFocusChip(
-                label: "NOT \(decade)s",
+                label: String(localized: "NOT \(String(decade))s"),
                 isExcluded: true,
-                accessibilityTitle: "Exclude year \(decade)s. Click to switch back to include.",
+                accessibilityTitle: String(localized: "Exclude year \(String(decade))s. Click to switch back to include."),
                 onToggleInvert: {
                     appState.focusFilter.excludedDecades.remove(decade)
                     appState.focusFilter.decades.insert(decade)
@@ -404,7 +404,7 @@ public struct FilterBar: View {
             invertibleFocusChip(
                 label: genre,
                 isExcluded: false,
-                accessibilityTitle: "Genre \(genre). Click to invert to NOT \(genre).",
+                accessibilityTitle: String(localized: "Genre \(genre). Click to invert to NOT \(genre)."),
                 onToggleInvert: {
                     appState.focusFilter.genres.remove(genre)
                     appState.focusFilter.excludedGenres.insert(genre)
@@ -414,9 +414,9 @@ public struct FilterBar: View {
         }
         ForEach(appState.focusFilter.excludedGenres.sorted(), id: \.self) { genre in
             invertibleFocusChip(
-                label: "NOT \(genre)",
+                label: String(localized: "NOT \(genre)"),
                 isExcluded: true,
-                accessibilityTitle: "Exclude genre \(genre). Click to switch back to include.",
+                accessibilityTitle: String(localized: "Exclude genre \(genre). Click to switch back to include."),
                 onToggleInvert: {
                     appState.focusFilter.excludedGenres.remove(genre)
                     appState.focusFilter.genres.insert(genre)
@@ -526,14 +526,14 @@ public struct FilterBar: View {
             return cleaned.count <= 32 ? cleaned : String(cleaned.prefix(32)) + "…"
         }
         var parts: [String] = []
-        if appState.focusFilter.onlyHiRes { parts.append("Hi-Res") }
-        else if appState.focusFilter.onlyLossless { parts.append("Lossless") }
-        if appState.focusFilter.minDR > 0 { parts.append("DR\(appState.focusFilter.minDR)+") }
+        if appState.focusFilter.onlyHiRes { parts.append(String(localized: "Hi-Res")) }
+        else if appState.focusFilter.onlyLossless { parts.append(String(localized: "Lossless")) }
+        if appState.focusFilter.minDR > 0 { parts.append(String(localized: "DR\(appState.focusFilter.minDR)+")) }
         if !appState.focusFilter.genres.isEmpty { parts.append(appState.focusFilter.genres.sorted().prefix(2).joined(separator: ", ")) }
         if !appState.focusFilter.decades.isEmpty { parts.append(appState.focusFilter.decades.sorted().map { "\($0)s" }.joined(separator: ", ")) }
-        if appState.focusFilter.onlyUnplayed { parts.append("Unplayed") }
-        if appState.focusFilter.hideSuspectFiles { parts.append("Hiding suspect") }
-        return parts.isEmpty ? "Focused Mix" : parts.joined(separator: " ")
+        if appState.focusFilter.onlyUnplayed { parts.append(String(localized: "Unplayed")) }
+        if appState.focusFilter.hideSuspectFiles { parts.append(String(localized: "Hiding suspect")) }
+        return parts.isEmpty ? String(localized: "Focused Mix") : parts.joined(separator: " ")
     }
 
     private func commitSaveSmartPlaylist() {

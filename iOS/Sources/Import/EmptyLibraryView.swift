@@ -28,6 +28,7 @@ public struct EmptyLibraryView: View {
     public let onTrySampleMusic: () -> Void
 
     @Environment(\.openMobileImportHub) private var openImportHub
+    @Environment(\.iPadSelectSidebarDestination) private var selectSidebarDestination
     @Environment(\.mobileThemePalette) private var palette
 
     public init(
@@ -53,7 +54,7 @@ public struct EmptyLibraryView: View {
     }
 
     public var body: some View {
-        List {
+        MobileList {
             Section {
                 VStack(alignment: .leading, spacing: 8) {
                     Image(systemName: "music.note.house")
@@ -79,7 +80,7 @@ public struct EmptyLibraryView: View {
                 Section("Progress") {
                     HStack(spacing: 12) {
                         ProgressView()
-                        Text(progressText ?? "Adding music")
+                        Text(progressText ?? String(localized: "Adding music"))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -127,13 +128,6 @@ public struct EmptyLibraryView: View {
                     action: onFromFiles
                 )
 
-                choiceButton(
-                    title: wm("flight.title"),
-                    subtitle: wm("flight.count"),
-                    systemImage: "waveform",
-                    action: onTrySampleMusic
-                )
-
                 if let openSources = onOpenMoreSources ?? openImportHub {
                     choiceButton(
                         title: "More Ways to Add Music",
@@ -145,16 +139,25 @@ public struct EmptyLibraryView: View {
             } header: {
                 Text("Choose a Source")
             }
+
+            Section {
+                choiceButton(
+                    title: LocalizedStringKey(wm("flight.title")),
+                    subtitle: LocalizedStringKey(wm("flight.invite")),
+                    systemImage: "headphones",
+                    action: onTrySampleMusic
+                )
+            }
         }
         .listStyle(.insetGrouped)
         .mobileGroupedListSurface()
         .mobileReadableFormMargins()
         .navigationTitle("SonoKeep")
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(selectSidebarDestination == nil ? .large : .inline)
         .onChange(of: errorMessage) { _, message in
             guard let message, !message.isEmpty else { return }
             #if canImport(UIKit)
-            UIAccessibility.post(notification: .announcement, argument: "Import failed. " + message)
+            UIAccessibility.post(notification: .announcement, argument: String(localized: "Import failed. \(message)"))
             #endif
         }
         .onChange(of: refusalMessage) { _, message in
@@ -172,8 +175,8 @@ public struct EmptyLibraryView: View {
     }
 
     private func choiceButton(
-        title: String,
-        subtitle: String,
+        title: LocalizedStringKey,
+        subtitle: LocalizedStringKey,
         systemImage: String,
         action: @escaping () -> Void
     ) -> some View {
@@ -186,12 +189,14 @@ public struct EmptyLibraryView: View {
                     .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 3) {
+                    // Inside a button, .primary and .secondary turn into shades of the accent colour,
+                    // which made the description too pale to read.
                     Text(title)
                         .font(.headline)
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(palette.primaryInk)
                     Text(subtitle)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryInk)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
@@ -199,7 +204,7 @@ public struct EmptyLibraryView: View {
 
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(palette.tertiaryInk)
                     .accessibilityHidden(true)
             }
             .padding(.vertical, 6)

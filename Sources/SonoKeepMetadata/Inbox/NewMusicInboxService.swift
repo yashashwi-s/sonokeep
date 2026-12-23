@@ -92,7 +92,7 @@ public enum PureSwiftZipExtractor {
         to destinationDirectory: URL
     ) throws -> ExtractedZipRecord {
         guard data.count >= 22 else {
-            throw SonoKeepError.corruptFile("ZIP archive '\(archiveURL.lastPathComponent)' is too small")
+            throw SonoKeepError.corruptFile(String(localized: "ZIP archive '\(archiveURL.lastPathComponent)' is too small"))
         }
 
         let fm = FileManager.default
@@ -102,7 +102,7 @@ public enum PureSwiftZipExtractor {
 
         // 1. Locate End of Central Directory (EOCD) scanning backwards up to 64KB + 22 bytes
         guard let eocdOffset = findEOCDOffset(in: data) else {
-            throw SonoKeepError.corruptFile("ZIP archive '\(archiveURL.lastPathComponent)' is missing End of Central Directory")
+            throw SonoKeepError.corruptFile(String(localized: "ZIP archive '\(archiveURL.lastPathComponent)' is missing End of Central Directory"))
         }
 
         var eocdReader = BinaryReader(data: data, offset: eocdOffset + 4)
@@ -145,7 +145,7 @@ public enum PureSwiftZipExtractor {
               cdSize <= UInt64(Int.max),
               totalEntries <= 250_000,
               Int(cdOffset) + Int(cdSize) <= data.count else {
-            throw SonoKeepError.corruptFile("ZIP Central Directory bounds exceed archive length")
+            throw SonoKeepError.corruptFile(String(localized: "ZIP Central Directory bounds exceed archive length"))
         }
 
         // 2. Parse Central Directory entries
@@ -157,11 +157,11 @@ public enum PureSwiftZipExtractor {
 
         for _ in 0..<Int(totalEntries) {
             guard cdReader.remaining >= 46 else {
-                throw SonoKeepError.corruptFile("ZIP Central Directory entry truncated")
+                throw SonoKeepError.corruptFile(String(localized: "ZIP Central Directory entry truncated"))
             }
             let sig = try cdReader.readUInt32LE()
             guard sig == centralHeaderSignature else {
-                throw SonoKeepError.corruptFile("Invalid ZIP Central Directory signature")
+                throw SonoKeepError.corruptFile(String(localized: "Invalid ZIP Central Directory signature"))
             }
             _ = try cdReader.readUInt16LE() // versionMadeBy
             _ = try cdReader.readUInt16LE() // versionNeeded
@@ -195,7 +195,7 @@ public enum PureSwiftZipExtractor {
             }
 
             if (flags & 0x01) != 0 {
-                throw SonoKeepError.unsupportedFormat("Encrypted ZIP archives are not supported: \(archiveURL.lastPathComponent)")
+                throw SonoKeepError.unsupportedFormat(String(localized: "Encrypted ZIP archives are not supported: \(archiveURL.lastPathComponent)"))
             }
 
             let rawName: String
@@ -245,7 +245,7 @@ public enum PureSwiftZipExtractor {
             guard compressedSize <= UInt64(Int.max),
                   payloadStart >= 0,
                   payloadStart + Int(compressedSize) <= data.count else {
-                throw SonoKeepError.corruptFile("ZIP payload bounds invalid for '\(normalizedRel)'")
+                throw SonoKeepError.corruptFile(String(localized: "ZIP payload bounds invalid for '\(normalizedRel)'"))
             }
 
             let startIdx = data.startIndex + payloadStart
@@ -254,10 +254,10 @@ public enum PureSwiftZipExtractor {
 
             let maxEntryBytes: UInt64 = 4 * 1024 * 1024 * 1024 // 4 GB single entry ceiling
             guard uncompressedSize <= maxEntryBytes else {
-                throw SonoKeepError.corruptFile("ZIP entry '\(normalizedRel)' exceeds 4 GB safety limit")
+                throw SonoKeepError.corruptFile(String(localized: "ZIP entry '\(normalizedRel)' exceeds 4 GB safety limit"))
             }
             if compressedSize >= 1024 && uncompressedSize > compressedSize &* 1000 {
-                throw SonoKeepError.corruptFile("ZIP entry '\(normalizedRel)' exceeds safe compression ratio (possible zip bomb)")
+                throw SonoKeepError.corruptFile(String(localized: "ZIP entry '\(normalizedRel)' exceeds safe compression ratio (possible zip bomb)"))
             }
 
             let uncompressedData: Data
@@ -275,17 +275,17 @@ public enum PureSwiftZipExtractor {
                     maxOutputBytes: Int(min(inflateLimit, UInt64(Int.max)))
                 )
             default:
-                throw SonoKeepError.unsupportedFormat("Unsupported ZIP compression method \(compressionMethod) for '\(normalizedRel)'")
+                throw SonoKeepError.unsupportedFormat(String(localized: "Unsupported ZIP compression method \(String(compressionMethod)) for '\(normalizedRel)'"))
             }
             totalExtractedBytes += UInt64(uncompressedData.count)
             guard totalExtractedBytes <= maxTotalArchiveBytes else {
-                throw SonoKeepError.corruptFile("ZIP archive '\(archiveURL.lastPathComponent)' exceeds 8 GB extracted safety limit")
+                throw SonoKeepError.corruptFile(String(localized: "ZIP archive '\(archiveURL.lastPathComponent)' exceeds 8 GB extracted safety limit"))
             }
 
             // Verify CRC-32 integrity
             let actualCRC = crc32(uncompressedData)
             if actualCRC != expectedCRC {
-                throw SonoKeepError.corruptFile("ZIP CRC-32 mismatch for '\(normalizedRel)' (expected \(String(expectedCRC, radix: 16)), got \(String(actualCRC, radix: 16)))")
+                throw SonoKeepError.corruptFile(String(localized: "ZIP CRC-32 mismatch for '\(normalizedRel)' (expected \(String(expectedCRC, radix: 16)), got \(String(actualCRC, radix: 16)))"))
             }
 
             try fm.createDirectory(at: safeTargetURL.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -437,7 +437,7 @@ public enum PureSwiftZipExtractor {
                 let produced = chunkSize - stream.dst_size
                 if produced > 0 {
                     if output.count + produced > ratioCeiling {
-                        throw SonoKeepError.corruptFile("ZIP DEFLATE stream exceeded safe expansion limit (possible zip bomb)")
+                        throw SonoKeepError.corruptFile(String(localized: "ZIP DEFLATE stream exceeded safe expansion limit (possible zip bomb)"))
                     }
                     output.append(outBuffer, count: produced)
                 }
@@ -446,11 +446,11 @@ public enum PureSwiftZipExtractor {
                     break
                 } else if status == COMPRESSION_STATUS_OK {
                     if produced == 0 && stream.src_size == 0 {
-                        throw SonoKeepError.corruptFile("Truncated DEFLATE stream inside ZIP")
+                        throw SonoKeepError.corruptFile(String(localized: "Truncated DEFLATE stream inside ZIP"))
                     }
                     continue
                 } else {
-                    throw SonoKeepError.corruptFile("Corrupt DEFLATE stream inside ZIP")
+                    throw SonoKeepError.corruptFile(String(localized: "Corrupt DEFLATE stream inside ZIP"))
                 }
             }
         }
@@ -502,7 +502,7 @@ public enum PureSwiftZipExtractor {
                 } else if status == COMPRESSION_STATUS_OK {
                     continue
                 } else {
-                    throw SonoKeepError.tagWriteFailure("DEFLATE compression failed")
+                    throw SonoKeepError.tagWriteFailure(String(localized: "DEFLATE compression failed"))
                 }
             }
         }
@@ -574,16 +574,16 @@ public enum PureSwiftZipExtractor {
         destRootPath: String
     ) throws -> URL {
         if relativePath.hasPrefix("/") || ImporterPathRemapper.isWindowsDrivePath(relativePath) {
-            throw SonoKeepError.corruptFile("ZIP entry uses unsafe absolute path: '\(relativePath)'")
+            throw SonoKeepError.corruptFile(String(localized: "ZIP entry uses unsafe absolute path: '\(relativePath)'"))
         }
         let components = relativePath.split(separator: "/").map(String.init)
         if components.contains("..") {
-            throw SonoKeepError.corruptFile("ZIP entry attempts directory traversal (Zip-Slip): '\(relativePath)'")
+            throw SonoKeepError.corruptFile(String(localized: "ZIP entry attempts directory traversal (Zip-Slip): '\(relativePath)'"))
         }
         let candidate = destRoot.appendingPathComponent(relativePath).standardizedFileURL
         let candidatePath = candidate.path
         guard candidatePath == destRoot.path || candidatePath.hasPrefix(destRootPath) else {
-            throw SonoKeepError.corruptFile("ZIP entry escapes destination directory: '\(relativePath)'")
+            throw SonoKeepError.corruptFile(String(localized: "ZIP entry escapes destination directory: '\(relativePath)'"))
         }
         return candidate
     }
@@ -1212,7 +1212,7 @@ public final class NewMusicInboxService: @unchecked Sendable {
                     issues.append(InboxIssue(
                         kind: .corruptFile,
                         severity: .critical,
-                        message: "\(countText(corruptCount, "audio file")) could not be read and may be damaged"
+                        message: String(localized: "\(countText(corruptCount, "audio file")) could not be read and may be damaged")
                     ))
                 }
 
@@ -1221,7 +1221,7 @@ public final class NewMusicInboxService: @unchecked Sendable {
                     issues.append(InboxIssue(
                         kind: .messyBandcampFilename,
                         severity: .info,
-                        message: "Cleaned Bandcamp naming on \(countText(bandcampNamedCount, "track"))"
+                        message: String(localized: "Cleaned Bandcamp naming on \(countText(bandcampNamedCount, "track"))")
                     ))
                 }
 
@@ -1231,7 +1231,7 @@ public final class NewMusicInboxService: @unchecked Sendable {
                     issues.append(InboxIssue(
                         kind: .missingArtwork,
                         severity: .warning,
-                        message: "No embedded cover art or sidecar cover image found"
+                        message: String(localized: "No embedded cover art or sidecar cover image found")
                     ))
                 } else {
                     let maxEmbeddedDim = tracks.map { max($0.artworkWidth, $0.artworkHeight) }.max() ?? 0
@@ -1247,7 +1247,7 @@ public final class NewMusicInboxService: @unchecked Sendable {
                         issues.append(InboxIssue(
                             kind: .lowResArtwork,
                             severity: .warning,
-                            message: "Artwork resolution is low (\(bestDim)px; recommended >= 500px)"
+                            message: String(localized: "Artwork resolution is low (\(bestDim)px; recommended >= 500px)")
                         ))
                     }
                 }
@@ -1261,7 +1261,7 @@ public final class NewMusicInboxService: @unchecked Sendable {
                     issues.append(InboxIssue(
                         kind: .missingTags,
                         severity: .warning,
-                        message: "\(countText(missingTagTracks.count, "track")) missing title, artist or album tags"
+                        message: String(localized: "\(countText(missingTagTracks.count, "track")) missing title, artist or album tags")
                     ))
                 }
 
@@ -1269,7 +1269,7 @@ public final class NewMusicInboxService: @unchecked Sendable {
                     issues.append(InboxIssue(
                         kind: .numberingGap,
                         severity: .warning,
-                        message: "Track numbering gap or duplicate track number detected"
+                        message: String(localized: "Track numbering gap or duplicate track number detected")
                     ))
                 }
 
@@ -1278,7 +1278,7 @@ public final class NewMusicInboxService: @unchecked Sendable {
                     issues.append(InboxIssue(
                         kind: .mixedAudioFormats,
                         severity: .info,
-                        message: "Album contains mixed audio formats (\(distinctFormats.map(\.displayName).sorted().joined(separator: ", ")))"
+                        message: String(localized: "Album contains mixed audio formats (\(distinctFormats.map(\.displayName).sorted().joined(separator: ", ")))")
                     ))
                 }
 
@@ -1288,7 +1288,7 @@ public final class NewMusicInboxService: @unchecked Sendable {
                     issues.append(InboxIssue(
                         kind: .duplicateInLibrary,
                         severity: .warning,
-                        message: "An album matching '\(albumArtist) - \(albumTitle)' already exists in your library"
+                        message: String(localized: "An album matching '\(albumArtist) - \(albumTitle)' already exists in your library")
                     ))
                 }
 
@@ -1404,7 +1404,7 @@ public final class NewMusicInboxService: @unchecked Sendable {
         policy: TagWritePolicy = .canWriteTags
     ) throws -> [InboxFilingTransaction] {
         guard policy == .canWriteTags else {
-            throw SonoKeepError.readOnlyPolicyViolation("Refused to file \(groups.count) inbox album(s) while in read-only mode")
+            throw SonoKeepError.readOnlyPolicyViolation(String(localized: "Refused to file \(groups.count) inbox album(s) while in read-only mode"))
         }
 
         let previews = previewFileIntoLibrary(
@@ -1522,7 +1522,7 @@ public final class NewMusicInboxService: @unchecked Sendable {
 
     public func undoLastFiling(policy: TagWritePolicy = .canWriteTags) throws -> [InboxFilingTransaction] {
         guard policy == .canWriteTags else {
-            throw SonoKeepError.readOnlyPolicyViolation("Refused to undo inbox filing while in read-only mode")
+            throw SonoKeepError.readOnlyPolicyViolation(String(localized: "Refused to undo inbox filing while in read-only mode"))
         }
 
         guard let batch = stateLock.withLock({ state -> [InboxFilingTransaction]? in
@@ -1577,13 +1577,13 @@ public final class NewMusicInboxService: @unchecked Sendable {
     @discardableResult
     public func undoTransaction(id: UUID, policy: TagWritePolicy = .canWriteTags) throws -> InboxFilingTransaction {
         guard policy == .canWriteTags else {
-            throw SonoKeepError.readOnlyPolicyViolation("Refused to undo inbox filing transaction while in read-only mode")
+            throw SonoKeepError.readOnlyPolicyViolation(String(localized: "Refused to undo inbox filing transaction while in read-only mode"))
         }
 
         guard let tx = stateLock.withLock({ state in
             state.allTransactions.first(where: { $0.id == id && !$0.isUndone })
         }) else {
-            throw SonoKeepError.fileNotFound("Inbox filing transaction \(id.uuidString) not found or already undone")
+            throw SonoKeepError.fileNotFound(String(localized: "Inbox filing transaction \(id.uuidString) not found or already undone"))
         }
 
         if !tx.sidecarMoves.isEmpty {

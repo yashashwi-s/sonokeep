@@ -35,28 +35,28 @@ public enum MobileCosmeticColors {
 
     public static func themeDescription(for preset: SKThemePreset) -> String {
         switch preset {
-        case .studio: return "Follows system Light and Dark appearance"
-        case .braunPaper: return "Warm light surface palette"
-        case .braunGraphite: return "Low-glare dark graphite palette"
-        case .studioMono: return "Neutral monochrome chrome"
+        case .studio: return String(localized: "Follows system Light and Dark appearance")
+        case .braunPaper: return String(localized: "Warm light surface palette")
+        case .braunGraphite: return String(localized: "Low-glare dark graphite palette")
+        case .studioMono: return String(localized: "Neutral monochrome chrome")
         }
     }
 
     public static func supporterThemeDescription(for preset: SupporterThemePreset) -> String {
         switch preset {
-        case .midnightOLED: return "True black dark mode for OLED screens"
-        case .warmVinyl: return "Warm low-contrast dark mode"
-        case .nordicFrost: return "Crisp cool light palette"
-        case .sepiaTape: return "Soft archival paper light palette"
+        case .midnightOLED: return String(localized: "True black dark mode for OLED screens")
+        case .warmVinyl: return String(localized: "Warm low-contrast dark mode")
+        case .nordicFrost: return String(localized: "Crisp cool light palette")
+        case .sepiaTape: return String(localized: "Soft archival paper light palette")
         }
     }
 
     public static func nowPlayingStyleDescription(for style: NowPlayingStyle) -> String {
         switch style {
-        case .standard: return "Balanced square artwork and format details"
-        case .vinylDisc: return "Centered circular disc artwork layout"
-        case .technicalConsole: return "Compact artwork with a structured format readout"
-        case .fullBleedArtwork: return "Expanded edge-to-edge album artwork"
+        case .standard: return String(localized: "Balanced square artwork and format details")
+        case .vinylDisc: return String(localized: "Centered circular disc artwork layout")
+        case .technicalConsole: return String(localized: "Compact artwork with a structured format readout")
+        case .fullBleedArtwork: return String(localized: "Expanded edge-to-edge album artwork")
         }
     }
 
@@ -282,12 +282,12 @@ public final class SupporterStoreManager: ObservableObject {
             let products = try await Product.products(for: [SupporterProduct.productID])
             product = products.first(where: { $0.id == SupporterProduct.productID })
             if product == nil {
-                errorMessage = "Studio Pass details are currently unavailable. Check your App Store connection and try again."
+                errorMessage = String(localized: "Studio Pass details are currently unavailable. Check your App Store connection and try again.")
             }
         } catch {
             errorMessage = UserFacingErrorFormatter.format(
                 error,
-                fallback: "Could not load App Store product details."
+                fallback: String(localized: "Could not load App Store product details.")
             )
         }
     }
@@ -315,7 +315,7 @@ public final class SupporterStoreManager: ObservableObject {
     public func purchase() async {
         guard !isPurchasing && !isRestoring else { return }
         guard let product else {
-            errorMessage = "Studio Pass purchase is currently unavailable. Check your App Store connection and try again."
+            errorMessage = String(localized: "Studio Pass purchase is currently unavailable. Check your App Store connection and try again.")
             return
         }
 
@@ -338,21 +338,21 @@ public final class SupporterStoreManager: ObservableObject {
                         isFamilyShared: transaction.ownershipType == .familyShared
                     )
                     applyEntitlement(updated)
-                    statusMessage = "Thank you for supporting SonoKeep. Extra appearance options are now unlocked."
+                    statusMessage = String(localized: "Thank you for supporting SonoKeep. Extra appearance options are now unlocked.")
                 case .unverified:
-                    errorMessage = "Purchase could not be verified with the App Store."
+                    errorMessage = String(localized: "Purchase could not be verified with the App Store.")
                 }
             case .userCancelled:
                 statusMessage = nil
             case .pending:
-                statusMessage = "Purchase is pending approval."
+                statusMessage = String(localized: "Purchase is pending approval.")
             @unknown default:
                 break
             }
         } catch {
             errorMessage = UserFacingErrorFormatter.format(
                 error,
-                fallback: "Purchase could not be completed. Please try again."
+                fallback: String(localized: "Purchase could not be completed. Please try again.")
             )
         }
     }
@@ -368,14 +368,14 @@ public final class SupporterStoreManager: ObservableObject {
             try await AppStore.sync()
             await refreshEntitlement()
             if entitlement.isSupporter {
-                statusMessage = "Studio Pass purchase restored."
+                statusMessage = String(localized: "Studio Pass purchase restored.")
             } else {
-                statusMessage = "No previous Studio Pass purchase was found for this Apple Account."
+                statusMessage = String(localized: "No previous Studio Pass purchase was found for this Apple Account.")
             }
         } catch {
             errorMessage = UserFacingErrorFormatter.format(
                 error,
-                fallback: "Could not restore purchases. Please try again."
+                fallback: String(localized: "Could not restore purchases. Please try again.")
             )
         }
     }
@@ -391,13 +391,13 @@ public final class SupporterStoreManager: ObservableObject {
         updating preferences: inout CosmeticPreferences
     ) async -> Bool {
         if icon.isSupporterOnly && !entitlement.isSupporter {
-            statusMessage = "Alternate app icons are included with Studio Pass."
+            statusMessage = String(localized: "Alternate app icons are included with Studio Pass.")
             return false
         }
 
         guard UIApplication.shared.supportsAlternateIcons else {
             statusMessage = nil
-            errorMessage = "Alternate icons unavailable on this device"
+            errorMessage = String(localized: "Alternate icons unavailable on this device")
             return false
         }
 
@@ -410,7 +410,7 @@ public final class SupporterStoreManager: ObservableObject {
         } catch {
             errorMessage = UserFacingErrorFormatter.format(
                 error,
-                fallback: "Could not change the app icon on this device."
+                fallback: String(localized: "Could not change the app icon on this device.")
             )
             return false
         }

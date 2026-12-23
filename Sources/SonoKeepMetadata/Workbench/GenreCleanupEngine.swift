@@ -127,7 +127,7 @@ public enum GenreCleanupEngine {
                     suggestions.append(GenreSuggestion(
                         sourceGenre: stat.name,
                         suggestedTargets: normalized,
-                        reason: "Compound genre separated by '\(delim)'",
+                        reason: String(localized: "Compound genre separated by '\(delim)'"),
                         affectedCount: stat.count
                     ))
                     alreadySuggested.insert(stat.name)
@@ -144,7 +144,7 @@ public enum GenreCleanupEngine {
                 suggestions.append(GenreSuggestion(
                     sourceGenre: stat.name,
                     suggestedTargets: [canonical],
-                    reason: "Standard alias / formatting normalization",
+                    reason: String(localized: "Standard alias / formatting normalization"),
                     affectedCount: stat.count
                 ))
                 alreadySuggested.insert(stat.name)
@@ -165,7 +165,7 @@ public enum GenreCleanupEngine {
                 suggestions.append(GenreSuggestion(
                     sourceGenre: variant.name,
                     suggestedTargets: [canonical],
-                    reason: "Variant of '\(canonical)' (case/spacing/hyphen mismatch)",
+                    reason: String(localized: "Variant of '\(canonical)' (case/spacing/hyphen mismatch)"),
                     affectedCount: variant.count
                 ))
                 alreadySuggested.insert(variant.name)

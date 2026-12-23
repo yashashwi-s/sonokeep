@@ -24,7 +24,7 @@ struct CustomisationStudioView: View {
                     .buttonStyle(.plain).accessibilityLabel("Close Studio")
             }.padding(12)
             StudioSegmentedControl(
-                options: StudioTab.allCases.map { ($0, $0.rawValue) },
+                options: StudioTab.allCases.map { ($0, $0.title) },
                 selection: $state.studioTab
             )
             .accessibilityLabel("Customisation Studio sections")
@@ -154,7 +154,7 @@ struct CustomisationStudioView: View {
         guard totalInspectors <= 1,
               w.browserFacetKeys.allSatisfy({ BrowserPaneField(rawValue: $0) != nil || $0.hasPrefix("virtual:") || $0.hasPrefix("custom:") })
         else {
-            throw StudioDocumentError.invalidField(field: "layout", reason: "Invalid facets or duplicate Inspector.")
+            throw StudioDocumentError.invalidField(field: "layout", reason: String(localized: "Invalid facets or duplicate Inspector."))
         }
         // Preserve full slot IDs, ordered tabs, activeTabIDs, and per-tab sources through centralized validation.
         w.rightPanelSlots = StudioWorkspaceExtensions.validatedRightPanelSlots(w.rightPanelSlots)
@@ -434,13 +434,13 @@ struct StudioProfilesView: View {
             }
 
             HStack(spacing: 6) {
-                if profile.macOverride != nil { devicePill("Mac") }
+                if profile.macOverride != nil { devicePill(String(localized: "Mac")) }
                 if profile.iPhoneOverride != nil {
-                    devicePill("iPhone")
+                    devicePill(String(localized: "iPhone"))
                         .help(otherDevicePaid ? "Includes Studio Pass cosmetics on iPhone; applies free on Mac" : "iPhone device override")
                 }
                 if profile.iPadOverride != nil {
-                    devicePill("iPad")
+                    devicePill(String(localized: "iPad"))
                         .help(otherDevicePaid ? "Includes Studio Pass cosmetics on iPad; applies free on Mac" : "iPad device override")
                 }
                 Spacer()

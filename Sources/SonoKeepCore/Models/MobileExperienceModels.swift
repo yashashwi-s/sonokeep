@@ -44,22 +44,22 @@ public enum HomeSectionKind: Codable, Sendable, Hashable, Identifiable {
 
     public var defaultTitle: String {
         switch self {
-        case .continueListening: return "Continue Listening"
-        case .recentlyAdded: return "Recently Added"
-        case .recentlyPlayed: return "Recently Played"
-        case .mostPlayed: return "Most Played"
-        case .loved: return "Loved"
-        case .unplayedAlbums: return "Unplayed Albums"
-        case .rediscover: return "Rediscover"
-        case .favoriteArtists: return "Favorite Artists"
-        case .hiResAudio: return "Hi-Res Audio"
-        case .availableOffline: return "Available Offline"
-        case .bookmarks: return "Bookmarks"
-        case .thisTimeLastYear: return "This Time Last Year"
-        case .smartPlaylist: return "Smart Playlist"
+        case .continueListening: return String(localized: "Continue Listening")
+        case .recentlyAdded: return String(localized: "Recently Added")
+        case .recentlyPlayed: return String(localized: "Recently Played")
+        case .mostPlayed: return String(localized: "Most Played")
+        case .loved: return String(localized: "Loved")
+        case .unplayedAlbums: return String(localized: "Unplayed Albums")
+        case .rediscover: return String(localized: "Rediscover")
+        case .favoriteArtists: return String(localized: "Favorite Artists")
+        case .hiResAudio: return String(localized: "Hi-Res Audio")
+        case .availableOffline: return String(localized: "Available Offline")
+        case .bookmarks: return String(localized: "Bookmarks")
+        case .thisTimeLastYear: return String(localized: "This Time Last Year")
+        case .smartPlaylist: return String(localized: "Smart Playlist")
         case .genre(let name): return name
-        case .savedQueues: return "Saved Queues"
-        case .albums: return "Albums"
+        case .savedQueues: return String(localized: "Saved Queues")
+        case .albums: return String(localized: "Albums")
         }
     }
 
@@ -117,13 +117,13 @@ public enum HomeSectionSortMode: String, Codable, CaseIterable, Sendable, Hashab
 
     public var displayName: String {
         switch self {
-        case .default: return "Default"
-        case .recentlyAdded: return "Recently Added"
-        case .recentlyPlayed: return "Recently Played"
-        case .mostPlayed: return "Most Played"
-        case .titleAscending: return "Title (A–Z)"
-        case .yearDescending: return "Newest Year"
-        case .leastPlayed: return "Least Played"
+        case .default: return String(localized: "Default")
+        case .recentlyAdded: return String(localized: "Recently Added")
+        case .recentlyPlayed: return String(localized: "Recently Played")
+        case .mostPlayed: return String(localized: "Most Played")
+        case .titleAscending: return String(localized: "Title (A–Z)")
+        case .yearDescending: return String(localized: "Newest Year")
+        case .leastPlayed: return String(localized: "Least Played")
         }
     }
 }
@@ -180,21 +180,21 @@ public enum HomeLayoutPreset: String, Codable, CaseIterable, Sendable, Hashable,
 
     public var displayName: String {
         switch self {
-        case .essentials: return "Essentials"
-        case .collector: return "Collector"
-        case .discovery: return "Discovery"
-        case .classical: return "Classical & Liner Notes"
-        case .powerLibrary: return "Power Library"
+        case .essentials: return String(localized: "Essentials")
+        case .collector: return String(localized: "Collector")
+        case .discovery: return String(localized: "Discovery")
+        case .classical: return String(localized: "Classical & Liner Notes")
+        case .powerLibrary: return String(localized: "Power Library")
         }
     }
 
     public var subtitle: String {
         switch self {
-        case .essentials: return "Continue Listening, Recently Added, Albums, Loved & Saved Queues"
-        case .collector: return "Hi-Res Audio, Unplayed Albums, Recently Added, Lossless Focus"
-        case .discovery: return "Rediscover, Unplayed Albums, This Time Last Year & Favorite Artists"
-        case .classical: return "Continue Listening, Bookmarks, Albums & Long-Form Sessions"
-        case .powerLibrary: return "Saved Queues, Recently Played, Most Played, Available Offline & Smart Shelves"
+        case .essentials: return String(localized: "Continue Listening, Recently Added, Albums, Loved & Saved Queues")
+        case .collector: return String(localized: "Hi-Res Audio, Unplayed Albums, Recently Added, Lossless Focus")
+        case .discovery: return String(localized: "Rediscover, Unplayed Albums, This Time Last Year & Favorite Artists")
+        case .classical: return String(localized: "Continue Listening, Bookmarks, Albums & Long-Form Sessions")
+        case .powerLibrary: return String(localized: "Saved Queues, Recently Played, Most Played, Available Offline & Smart Shelves")
         }
     }
 }
@@ -372,13 +372,13 @@ public enum AudioOutputRouteKind: String, Codable, CaseIterable, Sendable, Hasha
 
     public var displayName: String {
         switch self {
-        case .usbDAC: return "USB DAC"
-        case .airPods: return "AirPods"
-        case .wiredHeadphones: return "Wired Headphones"
+        case .usbDAC: return String(localized: "USB DAC")
+        case .airPods: return String(localized: "AirPods")
+        case .wiredHeadphones: return String(localized: "Wired Headphones")
         case .carPlay: return "CarPlay"
-        case .airPlay: return "AirPlay"
+        case .airPlay: return String(localized: "AirPlay")
         case .bluetooth: return "Bluetooth"
-        case .speaker: return "Speaker"
+        case .speaker: return String(localized: "Speaker")
         }
     }
 
@@ -547,13 +547,13 @@ public enum MobileArtworkGestureAction: String, Codable, CaseIterable, Sendable,
 
     public var displayName: String {
         switch self {
-        case .none: return "Off"
-        case .nextPreviousTrack: return "Previous / Next Song"
-        case .playPause: return "Play / Pause"
-        case .loveTrack: return "Love Song"
-        case .toggleLyrics: return "Show / Hide Lyrics"
-        case .showSignalPath: return "Signal Path"
-        case .addBookmark: return "Add Bookmark"
+        case .none: return String(localized: "Off")
+        case .nextPreviousTrack: return String(localized: "Previous / Next Song")
+        case .playPause: return String(localized: "Play / Pause")
+        case .loveTrack: return String(localized: "Love Song")
+        case .toggleLyrics: return String(localized: "Show / Hide Lyrics")
+        case .showSignalPath: return String(localized: "Signal Path")
+        case .addBookmark: return String(localized: "Add Bookmark")
         }
     }
 }
@@ -590,11 +590,11 @@ public enum MobileSleepTimerMode: String, Codable, Sendable, Hashable {
 
     public var shortLabel: String {
         switch self {
-        case .off: return "Off"
-        case .timed: return "Timer"
-        case .endOfSong: return "End of song"
-        case .endOfAlbum: return "End of album"
-        case .endOfQueue: return "End of queue"
+        case .off: return String(localized: "Off")
+        case .timed: return String(localized: "Timer")
+        case .endOfSong: return String(localized: "End of song")
+        case .endOfAlbum: return String(localized: "End of album")
+        case .endOfQueue: return String(localized: "End of queue")
         }
     }
 }
@@ -610,29 +610,29 @@ public enum MobileSignalPathVerdict: String, Codable, Sendable, Hashable {
 
     public var displayName: String {
         switch self {
-        case .losslessDirect: return "Lossless Direct"
-        case .losslessProcessed: return "Lossless + DSP"
-        case .dsdToPCM: return "DSD → PCM"
-        case .resampled: return "Resampled"
-        case .lossyWireless: return "Bluetooth Wireless"
-        case .lossySource: return "Lossy Source"
+        case .losslessDirect: return String(localized: "Lossless Direct")
+        case .losslessProcessed: return String(localized: "Lossless + DSP")
+        case .dsdToPCM: return String(localized: "DSD → PCM")
+        case .resampled: return String(localized: "Resampled")
+        case .lossyWireless: return String(localized: "Bluetooth Wireless")
+        case .lossySource: return String(localized: "Lossy Source")
         }
     }
 
     public var summaryExplanation: String {
         switch self {
         case .losslessDirect:
-            return "Bit-depth and sample rate match the active iOS output with no DSP alteration."
+            return String(localized: "Bit-depth and sample rate match the active iOS output with no DSP alteration.")
         case .losslessProcessed:
-            return "Lossless source running through active SonoKeep DSP in 32-bit floating-point precision."
+            return String(localized: "Lossless source running through active SonoKeep DSP in 32-bit floating-point precision.")
         case .dsdToPCM:
-            return "Native 1-bit DSD stream decimated on-device to high-resolution PCM in pure Swift."
+            return String(localized: "Native 1-bit DSD stream decimated on-device to high-resolution PCM in pure Swift.")
         case .resampled:
-            return "Sample rate converted to match the active hardware output rate."
+            return String(localized: "Sample rate converted to match the active hardware output rate.")
         case .lossyWireless:
-            return "iOS compresses audio over Bluetooth (AAC/SBC) regardless of lossless source files."
+            return String(localized: "iOS compresses audio over Bluetooth (AAC/SBC) regardless of lossless source files.")
         case .lossySource:
-            return "Playing a lossy-compressed source file."
+            return String(localized: "Playing a lossy-compressed source file.")
         }
     }
 }
@@ -734,12 +734,12 @@ public enum SupporterAccentColor: String, Codable, CaseIterable, Sendable, Hasha
 
     public var displayName: String {
         switch self {
-        case .amber: return "Amber"
-        case .cobalt: return "Cobalt"
-        case .rosewood: return "Rosewood"
-        case .sage: return "Sage"
-        case .copper: return "Copper"
-        case .plum: return "Plum"
+        case .amber: return String(localized: "Amber")
+        case .cobalt: return String(localized: "Cobalt")
+        case .rosewood: return String(localized: "Rosewood")
+        case .sage: return String(localized: "Sage")
+        case .copper: return String(localized: "Copper")
+        case .plum: return String(localized: "Plum")
         }
     }
 }
@@ -755,10 +755,10 @@ public enum SupporterThemePreset: String, Codable, CaseIterable, Sendable, Hasha
 
     public var displayName: String {
         switch self {
-        case .midnightOLED: return "Midnight OLED"
-        case .warmVinyl: return "Warm Vinyl"
-        case .nordicFrost: return "Nordic Frost"
-        case .sepiaTape: return "Sepia Tape"
+        case .midnightOLED: return String(localized: "Midnight OLED")
+        case .warmVinyl: return String(localized: "Warm Vinyl")
+        case .nordicFrost: return String(localized: "Nordic Frost")
+        case .sepiaTape: return String(localized: "Sepia Tape")
         }
     }
 }
@@ -779,11 +779,11 @@ public enum AlternateAppIcon: String, Codable, CaseIterable, Sendable, Hashable,
 
     public var displayName: String {
         switch self {
-        case .standard: return "Default"
-        case .braunDial: return "Studio Dial"
-        case .reelToReel: return "Reel to Reel"
-        case .monochrome: return "Monochrome"
-        case .vermilionSquare: return "Vermilion Dial"
+        case .standard: return String(localized: "Default")
+        case .braunDial: return String(localized: "Studio Dial")
+        case .reelToReel: return String(localized: "Reel to Reel")
+        case .monochrome: return String(localized: "Monochrome")
+        case .vermilionSquare: return String(localized: "Vermilion Dial")
         }
     }
 
@@ -807,10 +807,10 @@ public enum NowPlayingStyle: String, Codable, CaseIterable, Sendable, Hashable, 
 
     public var displayName: String {
         switch self {
-        case .standard: return "Standard"
-        case .vinylDisc: return "Turntable"
-        case .technicalConsole: return "Technical"
-        case .fullBleedArtwork: return "Full Bleed"
+        case .standard: return String(localized: "Standard")
+        case .vinylDisc: return String(localized: "Turntable")
+        case .technicalConsole: return String(localized: "Technical")
+        case .fullBleedArtwork: return String(localized: "Full Bleed")
         }
     }
 }
@@ -990,10 +990,10 @@ public enum SupportedMobileFormats {
         "DSD files (.dsf, .dff) are decoded to high-resolution PCM on device."
 
     public static let wmaRefusalReason =
-        "WMA files (.wma) are not supported on iPhone and iPad."
+        String(localized: "WMA files (.wma) are not supported on iPhone and iPad.")
 
     public static let unknownRefusalReason =
-        "This audio format is not supported on iPhone and iPad."
+        String(localized: "This audio format is not supported on iPhone and iPad.")
 
     public static func isSupported(format: AudioFormat) -> Bool {
         supportedFormats.contains(format)

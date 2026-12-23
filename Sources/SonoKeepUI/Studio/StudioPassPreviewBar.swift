@@ -59,7 +59,7 @@ final class StudioPassManager: ObservableObject {
         defer { busy = false }
         do {
             product = try await Product.products(for: [id]).first { $0.id == id && $0.type == .nonConsumable }
-            message = product == nil ? "Price unavailable. Try again later." : nil
+            message = product == nil ? String(localized: "Price unavailable. Try again later.") : nil
         } catch { message = error.localizedDescription }
     }
 
@@ -72,7 +72,7 @@ final class StudioPassManager: ObservableObject {
             if restore {
                 try await AppStore.sync()
                 await reconcile()
-                if !owned { message = "No Studio Pass purchase found." }
+                if !owned { message = String(localized: "No Studio Pass purchase found.") }
             } else if let product {
                 // StoreKit never reports a declined request, so a pending purchase must stay possible to ask for again.
                 pending = false
@@ -82,7 +82,7 @@ final class StudioPassManager: ObservableObject {
                     await t.finish()
                 case .pending: pending = true
                 case .userCancelled: break
-                default: message = "Could not verify this purchase. Try Restore Purchases."
+                default: message = String(localized: "Could not verify this purchase. Try Restore Purchases.")
                 }
             }
         } catch { message = error.localizedDescription }
@@ -121,7 +121,7 @@ struct StudioPassPreviewBar: View {
                         .lineLimit(1)
                     let paid = state.studioDraft?.additions ?? []
                     let freeItems = state.freeStudioChangesSummary
-                    Menu("\(paid.count) Studio Pass \(paid.count == 1 ? "option" : "options")") {
+                    Menu("\(countText(paid.count, "Studio Pass option"))") {
                         Section("Requires Studio Pass") {
                             ForEach(paid, id: \.self) { Text($0) }
                         }
@@ -141,9 +141,9 @@ struct StudioPassPreviewBar: View {
                     }
                     Button("Unlock") { unlock = true }.buttonStyle(StudioPrimaryButton())
                 } else {
-                    Text(state.studioDraft?.previewLabel.map { "Previewing \($0)" }
+                    Text(state.studioDraft?.previewLabel.map { String(localized: "Previewing \($0)") }
                          ?? state.studioDraft?.name
-                         ?? "Previewing changes")
+                         ?? String(localized: "Previewing changes"))
                         .fontWeight(.medium)
                         .lineLimit(1)
                     Spacer()

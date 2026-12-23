@@ -314,16 +314,16 @@ public enum ReplayGainScanner {
         policy: TagWritePolicy = .canWriteTags
     ) async throws -> URL {
         guard policy == .canWriteTags else {
-            throw SonoKeepError.readOnlyPolicyViolation("Refused permanent gain adjustment on '\(url.lastPathComponent)' while in read-only mode")
+            throw SonoKeepError.readOnlyPolicyViolation(String(localized: "Refused permanent gain adjustment on '\(url.lastPathComponent)' while in read-only mode"))
         }
         #if MAC_APP_STORE
-        throw SonoKeepError.unsupportedFormat("Permanent audio gain baking is unavailable in Mac App Store builds.")
+        throw SonoKeepError.unsupportedFormat(String(localized: "Permanent audio gain baking is unavailable in Mac App Store builds."))
         #else
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw SonoKeepError.fileNotFound(url.path)
         }
         guard let ffmpeg = ExternalToolLocator.ffmpegURL else {
-            throw SonoKeepError.audioEngineError("ffmpeg is required for permanent audio gain adjustment")
+            throw SonoKeepError.audioEngineError(String(localized: "ffmpeg is required for permanent audio gain adjustment"))
         }
 
         let fm = FileManager.default
@@ -380,7 +380,7 @@ public enum ReplayGainScanner {
         )
         guard res.exitCode == 0 else {
             let err = String(decoding: res.stderr, as: UTF8.self)
-            throw SonoKeepError.audioEngineError("ffmpeg permanent gain adjustment failed: \(err)")
+            throw SonoKeepError.audioEngineError(String(localized: "ffmpeg permanent gain adjustment failed: \(err)"))
         }
 
         // Preserve tags (clearing old ReplayGain values since gain is now baked in) + artwork
@@ -487,7 +487,7 @@ public enum ReplayGainScanner {
         var fileFormat = AudioStreamBasicDescription()
         var propSize = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
         guard ExtAudioFileGetProperty(file, kExtAudioFileProperty_FileDataFormat, &propSize, &fileFormat) == noErr else {
-            throw SonoKeepError.audioEngineError("Failed to read file audio format")
+            throw SonoKeepError.audioEngineError(String(localized: "Failed to read file audio format"))
         }
 
         let sampleRate = fileFormat.mSampleRate > 0 ? fileFormat.mSampleRate : 44100.0

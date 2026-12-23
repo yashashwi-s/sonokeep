@@ -18,13 +18,13 @@ public enum GlobalHotkeyAction: String, Codable, CaseIterable, Sendable, Hashabl
 
     public var displayName: String {
         switch self {
-        case .playPause: return "Play / Pause"
-        case .nextTrack: return "Next Track"
-        case .previousTrack: return "Previous Track"
-        case .stop: return "Stop"
-        case .loveTrack: return "Love Current Track"
-        case .toggleMiniPlayer: return "Toggle Mini Player"
-        case .commandPalette: return "Open Command Palette"
+        case .playPause: return String(localized: "Play / Pause")
+        case .nextTrack: return String(localized: "Next Track")
+        case .previousTrack: return String(localized: "Previous Track")
+        case .stop: return String(localized: "Stop")
+        case .loveTrack: return String(localized: "Love Current Track")
+        case .toggleMiniPlayer: return String(localized: "Toggle Mini Player")
+        case .commandPalette: return String(localized: "Open Command Palette")
         }
     }
 

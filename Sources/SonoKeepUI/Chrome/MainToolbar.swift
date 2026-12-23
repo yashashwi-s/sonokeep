@@ -9,21 +9,21 @@ public struct SearchScopeToken: Identifiable, Sendable {
     public let description: String
 
     public static let builtIns: [SearchScopeToken] = [
-        SearchScopeToken(id: "artist", label: "artist:", token: "artist:", description: "Filter by track or album artist"),
-        SearchScopeToken(id: "album", label: "album:", token: "album:", description: "Filter by album title"),
-        SearchScopeToken(id: "composer", label: "composer:", token: "composer:", description: "Filter by composer"),
-        SearchScopeToken(id: "work", label: "work:", token: "work:", description: "Filter by classical work"),
-        SearchScopeToken(id: "genre", label: "genre:", token: "genre:", description: "Filter by genre"),
-        SearchScopeToken(id: "year", label: "year:1970..1979", token: "year:1970..1979", description: "Inclusive year range"),
-        SearchScopeToken(id: "format", label: "format:flac", token: "format:flac", description: "Audio format filter"),
-        SearchScopeToken(id: "hires", label: "hires:true", token: "hires:true", description: "Hi-Res lossless tracks only"),
-        SearchScopeToken(id: "rating", label: "rating:>=4", token: "rating:>=4", description: "Rated 4 stars or higher"),
-        SearchScopeToken(id: "dr", label: "dr:>=10", token: "dr:>=10", description: "Dynamic Range DR10 or higher"),
-        SearchScopeToken(id: "integrity", label: "integrity:suspect", token: "integrity:suspect", description: "Filter by spectral integrity (suspect, upsampled, lossy, hires, lossless)"),
-        SearchScopeToken(id: "replaygain", label: "has:replaygain", token: "has:replaygain", description: "Tracks with ReplayGain metadata"),
-        SearchScopeToken(id: "negate", label: "-genre:Live", token: "-genre:Live", description: "Exclude matching tracks"),
-        SearchScopeToken(id: "virtual", label: "virtual:decade:", token: "virtual:decade:", description: "Filter by Virtual Tag value"),
-        SearchScopeToken(id: "regex", label: "/pattern/i", token: "/pattern/i", description: "Regular expression search")
+        SearchScopeToken(id: "artist", label: "artist:", token: "artist:", description: String(localized: "Filter by track or album artist")),
+        SearchScopeToken(id: "album", label: "album:", token: "album:", description: String(localized: "Filter by album title")),
+        SearchScopeToken(id: "composer", label: "composer:", token: "composer:", description: String(localized: "Filter by composer")),
+        SearchScopeToken(id: "work", label: "work:", token: "work:", description: String(localized: "Filter by classical work")),
+        SearchScopeToken(id: "genre", label: "genre:", token: "genre:", description: String(localized: "Filter by genre")),
+        SearchScopeToken(id: "year", label: "year:1970..1979", token: "year:1970..1979", description: String(localized: "Inclusive year range")),
+        SearchScopeToken(id: "format", label: "format:flac", token: "format:flac", description: String(localized: "Audio format filter")),
+        SearchScopeToken(id: "hires", label: "hires:true", token: "hires:true", description: String(localized: "Hi-Res lossless tracks only")),
+        SearchScopeToken(id: "rating", label: String(localized: "rating:>=4"), token: "rating:>=4", description: String(localized: "Rated 4 stars or higher")),
+        SearchScopeToken(id: "dr", label: String(localized: "dr:>=10"), token: "dr:>=10", description: String(localized: "Dynamic Range DR10 or higher")),
+        SearchScopeToken(id: "integrity", label: "integrity:suspect", token: "integrity:suspect", description: String(localized: "Filter by spectral integrity (suspect, upsampled, lossy, hires, lossless)")),
+        SearchScopeToken(id: "replaygain", label: "has:replaygain", token: "has:replaygain", description: String(localized: "Tracks with ReplayGain metadata")),
+        SearchScopeToken(id: "negate", label: String(localized: "-genre:Live"), token: "-genre:Live", description: String(localized: "Exclude matching tracks")),
+        SearchScopeToken(id: "virtual", label: "virtual:decade:", token: "virtual:decade:", description: String(localized: "Filter by Virtual Tag value")),
+        SearchScopeToken(id: "regex", label: "/pattern/i", token: "/pattern/i", description: String(localized: "Regular expression search"))
     ]
 }
 
@@ -34,13 +34,13 @@ public struct MainToolbarContent: CustomizableToolbarContent {
     @Environment(\.skPalette) private var palette
 
     private static let groupByOptions: [(String, String?)] = [
-        ("None", nil),
-        ("Album", "album"),
-        ("Artist", "artist"),
-        ("Composer", "composer"),
-        ("Work", "work"),
-        ("Genre", "genre"),
-        ("Year", "year")
+        (String(localized: "None"), nil),
+        (String(localized: "Album"), "album"),
+        (String(localized: "Artist"), "artist"),
+        (String(localized: "Composer"), "composer"),
+        (String(localized: "Work"), "work"),
+        (String(localized: "Genre"), "genre"),
+        (String(localized: "Year"), "year")
     ]
 
     public init(appState: AppState) {
@@ -53,8 +53,8 @@ public struct MainToolbarContent: CustomizableToolbarContent {
             ToolbarItem(id: "scan-status", placement: .status) {
                 ProgressView()
                     .controlSize(.small)
-                    .help(appState.scanStatusText.isEmpty ? "Scanning library…" : appState.scanStatusText)
-                    .accessibilityLabel(appState.scanStatusText.isEmpty ? "Scanning library" : appState.scanStatusText)
+                    .help(appState.scanStatusText.isEmpty ? String(localized: "Scanning library…") : appState.scanStatusText)
+                    .accessibilityLabel(appState.scanStatusText.isEmpty ? String(localized: "Scanning library") : appState.scanStatusText)
             }
         }
 
@@ -322,7 +322,7 @@ public struct MainToolbarContent: CustomizableToolbarContent {
             Button {
                 appState.setStudioRightPanel(mode)
             } label: {
-                let title = mode == .lyrics ? "Live Lyrics" : mode.displayName
+                let title = mode == .lyrics ? String(localized: "Live Lyrics") : mode.displayName
                 if isChecked {
                     Label(title, systemImage: "checkmark")
                 } else {
@@ -337,7 +337,7 @@ public struct MainToolbarContent: CustomizableToolbarContent {
         let showPassSuffix = !appState.hasStudioPassEntitlement
         Picker("Theme", selection: Binding(get: { appState.studioAppearance.skin }, set: { v in appState.editLook { $0.skin = v } })) {
             ForEach(StudioSkinID.allCases) { skin in
-                Text(skin.shortName + (showPassSuffix && skin.isStudioPass ? " · Studio Pass" : "")).tag(skin)
+                Text(showPassSuffix && skin.isStudioPass ? String(localized: "\(skin.shortName) · Studio Pass") : skin.shortName).tag(skin)
             }
         }.pickerStyle(.inline).labelsHidden()
     }
@@ -354,7 +354,7 @@ public struct MainToolbarContent: CustomizableToolbarContent {
         }()
         Picker("Accent", selection: Binding(get: { appState.studioAppearance.accentSource }, set: { v in appState.editLook { $0.accentSource = v } })) {
             ForEach(sources, id: \.self) { source in
-                Text(source.displayName + (showPassSuffix && source.isStudioPass ? " · Studio Pass" : "")).tag(source)
+                Text(showPassSuffix && source.isStudioPass ? String(localized: "\(source.displayName) · Studio Pass") : source.displayName).tag(source)
             }
         }.pickerStyle(.inline).labelsHidden()
         Button("Custom Color…") { appState.studioTab = .look; appState.studioPresented = true }
@@ -426,14 +426,14 @@ public struct SearchSyntaxCheatSheetView: View {
     public init() {}
 
     private let rows: [(String, String)] = [
-        ("artist:\"Miles Vance\"", "Scoped phrase match"),
-        ("year:1970..1979", "Inclusive numeric range"),
-        ("dr:>=10  rating:>=4", "DR10 or higher and 4★ or higher"),
-        ("has:replaygain  hires:true", "Audio & metadata flags"),
-        ("-genre:Live  NOT vinyl", "Negate / exclude terms"),
-        ("/movement \\d+/i", "Case-insensitive regex"),
-        ("flac OR alac", "Boolean OR grouping"),
-        ("virtual:decade:1970s", "Match a Virtual Tag value")
+        ("artist:\"Miles Vance\"", String(localized: "Scoped phrase match")),
+        ("year:1970..1979", String(localized: "Inclusive numeric range")),
+        ("dr:>=10  rating:>=4", String(localized: "DR10 or higher and 4★ or higher")),
+        ("has:replaygain  hires:true", String(localized: "Audio & metadata flags")),
+        ("-genre:Live  NOT vinyl", String(localized: "Negate / exclude terms")),
+        ("/movement \\d+/i", String(localized: "Case-insensitive regex")),
+        ("flac OR alac", String(localized: "Boolean OR grouping")),
+        ("virtual:decade:1970s", String(localized: "Match a Virtual Tag value"))
     ]
 
     public var body: some View {

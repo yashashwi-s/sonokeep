@@ -7,6 +7,9 @@ import XCTest
 ///   launch [arguments] | quit | home | open <web address>
 ///   tap <text> | tap~ <part of text> | hold <text> | wait <seconds> <text> | gone <seconds> <text>
 ///   type <text> | key return | swipe up|down|left|right | find <text> (scrolls down to it)
+///   tab <name> (scrolls up until the tab bar is back) | look dark|light
+///   side <name> (scrolls the iPad sidebar until the row is there and taps it)
+///   sample <name> (saves what the app is busy with for 3 seconds)
 ///   back | rotate left|portrait | point <x> <y> (0 to 1) | drag <x1> <y1> <x2> <y2>
 ///   sleep <seconds> | shot <name> | tree <name> | allow | upload <folder>
 final class Walk: XCTestCase {
@@ -14,6 +17,11 @@ final class Walk: XCTestCase {
     private let out = URL(fileURLWithPath: ProcessInfo.processInfo.environment["WALK_OUT"] ?? "/tmp/walk")
     private var log = ""
     private var number = 0
+    private let clock: DateFormatter = {
+        let format = DateFormatter()
+        format.dateFormat = "HH:mm:ss"
+        return format
+    }()
 
     override func setUp() {
         continueAfterFailure = true
@@ -29,7 +37,7 @@ final class Walk: XCTestCase {
             let parts = line.split(separator: " ", maxSplits: 1).map(String.init)
             let start = Date()
             let result = run(parts[0], parts.count > 1 ? parts[1] : "")
-            note(String(format: "%@ [%.1f s] %@", result == nil ? "ok  " : "FAIL", Date().timeIntervalSince(start), line)
+            note(clock.string(from: start) + String(format: " %@ [%.1f s] %@", result == nil ? "ok  " : "FAIL", Date().timeIntervalSince(start), line)
                 + (result.map { " -> " + $0 } ?? ""))
             if let result {
                 shot("FAIL")
@@ -67,11 +75,16 @@ final class Walk: XCTestCase {
         let predicate = partly
             ? NSPredicate(format: "label CONTAINS[c] %@ OR identifier CONTAINS[c] %@", text, text)
             : NSPredicate(format: "label ==[c] %@ OR identifier ==[c] %@ OR placeholderValue ==[c] %@", text, text, text)
+        let screen = app.frame
         for type in [XCUIElement.ElementType.button, .cell, .switch, .slider, .searchField, .textField, .tab, .menuItem, .link, .staticText, .any] {
             let matches = app.descendants(matching: type).matching(predicate)
             for index in 0..<min(matches.count, 6) {
                 let candidate = matches.element(boundBy: index)
-                if candidate.exists, candidate.isHittable { return candidate }
+                // Asking isHittable about something without a place on screen (mid-animation) ends the whole walk.
+                guard candidate.exists else { continue }
+                let place = candidate.frame
+                guard place.width > 1, place.height > 1, screen.contains(CGPoint(x: place.midX, y: place.midY)) else { continue }
+                if candidate.isHittable { return candidate }
             }
         }
         return nil
@@ -83,6 +96,18 @@ final class Walk: XCTestCase {
             if let found = element(text, partly: partly) { return found }
             Thread.sleep(forTimeInterval: 0.3)
         } while Date() < end
+        return nil
+    }
+
+    /// walk.sh does the things that only the Mac can do and removes the file when it is done.
+    private func ask(_ request: String) -> String? {
+        let file = out.appendingPathComponent("ask")
+        guard (try? (request + "\n").write(to: file, atomically: true, encoding: .utf8)) != nil else { return "could not ask" }
+        let end = Date().addingTimeInterval(120)
+        while FileManager.default.fileExists(atPath: file.path) {
+            if Date() > end { return "no answer from walk.sh" }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
         return nil
     }
 
@@ -142,6 +167,25 @@ final class Walk: XCTestCase {
             let n = numbers(rest)
             guard n.count == 4 else { return "bad step" }
             at(n[0], n[1]).press(forDuration: 0.1, thenDragTo: at(n[2], n[3]))
+        case "tab":
+            for _ in 0..<3 {
+                if let found = waitFor(rest, seconds: 2) { found.tap(); return nil }
+                app.swipeDown()
+            }
+            return "no such tab"
+        case "look", "sample": return ask(verb + " " + rest)
+        case "side":
+            // The iPad's sidebar is long: scroll it down, then back up, until the row is there.
+            for turn in 0..<16 {
+                let matches = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", rest))
+                for index in 0..<min(matches.count, 6) {
+                    let row = matches.element(boundBy: index)
+                    if row.exists, row.isHittable, row.frame.midX < app.frame.width * 0.25 { row.tap(); return nil }
+                }
+                let down = turn < 8
+                at(0.12, down ? 0.75 : 0.4).press(forDuration: 0.05, thenDragTo: at(0.12, down ? 0.4 : 0.75))
+            }
+            return "not in the sidebar"
         case "back":
             let button = app.navigationBars.buttons.firstMatch
             guard button.exists, button.isHittable else { return "no back button" }

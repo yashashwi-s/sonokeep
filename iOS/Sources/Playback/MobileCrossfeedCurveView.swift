@@ -71,7 +71,7 @@ public struct MobileCrossfeedCurveView: View {
         let crossColor = isDark ? Color(red: 0.95, green: 0.62, blue: 0.25) : Color(red: 0.78, green: 0.36, blue: 0.08)
 
         VStack(alignment: .leading, spacing: 8) {
-            let readoutText = active ? String(format: "%.0f Hz · %.1f dB", cutoffHz, feedLevelDb) : "Bypassed"
+            let readoutText = active ? String(format: "%.0f Hz · %.1f dB", cutoffHz, feedLevelDb) : String(localized: "Bypassed")
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) {
                     legendItems(directColor: directColor, crossColor: crossColor)
@@ -241,8 +241,8 @@ public struct MobileCrossfeedCurveView: View {
         .accessibilityLabel("Crossfeed Frequency Response")
         .accessibilityValue(
             active
-                ? String(format: "Active, cutoff %.0f hertz, feed level %.1f decibels", cutoffHz, feedLevelDb)
-                : "Bypassed"
+                ? String(localized: "Active, cutoff \(String(format: "%.0f", cutoffHz)) hertz, feed level \(String(format: "%.1f", feedLevelDb)) decibels")
+                : String(localized: "Bypassed")
         )
         .onChange(of: curveKey, initial: true) { _, next in
             cachedPoints = CrossfeedFrequencyCurve.compute(

@@ -40,7 +40,7 @@ public struct FileOrganizerRollbackError: Error, LocalizedError, Sendable {
     }
 
     public var errorDescription: String? {
-        "File organization failed (\(primaryErrorDescription)); rollback encountered \(rollbackFailures.count) error(s): \(rollbackFailures.joined(separator: "; "))"
+        String(localized: "File organization failed (\(primaryErrorDescription)); rollback encountered \(rollbackFailures.count) error(s): \(rollbackFailures.joined(separator: "; "))")
     }
 }
 
@@ -310,7 +310,7 @@ public enum FileOrganizer {
         preserveAlbumSidecars: Bool = true
     ) throws -> [FileMoveRecord] {
         guard policy == .canWriteTags else {
-            throw SonoKeepError.readOnlyPolicyViolation("Refused to move or organize \(moves.count) file(s) while in read-only mode")
+            throw SonoKeepError.readOnlyPolicyViolation(String(localized: "Refused to move or organize \(moves.count) file(s) while in read-only mode"))
         }
 
         let fm = FileManager.default
@@ -461,7 +461,7 @@ public enum FileOrganizer {
                 }
                 pruneEmptyDirectory(currentURL.deletingLastPathComponent())
             } catch {
-                failures.append("Failed to restore '\(currentURL.path)' to '\(originalURL.path)': \(error.localizedDescription)")
+                failures.append(String(localized: "Failed to restore '\(currentURL.path)' to '\(originalURL.path)': \(error.localizedDescription)"))
             }
         }
         return failures
@@ -527,7 +527,7 @@ public enum FileOrganizer {
         policy: TagWritePolicy = .canWriteTags
     ) throws -> [FileMoveRecord] {
         guard policy == .canWriteTags else {
-            throw SonoKeepError.readOnlyPolicyViolation("Refused to undo \(moves.count) file move(s) while in read-only mode")
+            throw SonoKeepError.readOnlyPolicyViolation(String(localized: "Refused to undo \(moves.count) file move(s) while in read-only mode"))
         }
 
         let fm = FileManager.default

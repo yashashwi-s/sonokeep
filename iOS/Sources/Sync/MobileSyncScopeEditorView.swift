@@ -46,7 +46,7 @@ public struct MobileSyncScopeEditorView: View {
     }
 
     public var body: some View {
-        Form {
+        MobileForm {
             libraryScopeSection
 
             if !draftScope.syncEntireLibrary {
@@ -273,7 +273,7 @@ public struct MobileSyncScopeEditorView: View {
                 }
                 .padding(.vertical, 4)
             } else {
-                LabeledContent("Space Limit", value: "Unlimited")
+                LabeledContent("Space Limit", value: String(localized: "Unlimited"))
             }
 
             if let availableBytes {
@@ -312,13 +312,11 @@ public struct MobileSyncScopeEditorView: View {
     }
 
     private func selectionCountLabel(_ count: Int) -> String {
-        count == 0 ? "None" : "\(count) selected"
+        count == 0 ? String(localized: "None") : String(localized: "\(count) selected")
     }
 
     private func formattedBytes(_ bytes: Int64) -> String {
-        let formatter = ByteCountFormatter()
-        formatter.countStyle = .file
-        return formatter.string(fromByteCount: max(0, bytes))
+        fileSizeText(bytes)
     }
 }
 
@@ -340,7 +338,7 @@ private struct ScopeAlbumPickerView: View {
     }
 
     var body: some View {
-        List {
+        MobileList {
             if filteredAlbums.isEmpty {
                 ContentUnavailableView(
                     "No Albums Available",
@@ -360,10 +358,10 @@ private struct ScopeAlbumPickerView: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(album.title)
-                                    .foregroundStyle(.primary)
+                                    .foregroundStyle(Color.primary)
                                 Text(album.albumArtist)
                                     .font(.footnote)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Color.secondary)
                             }
                             Spacer(minLength: 8)
                             if isSelected {
@@ -409,7 +407,7 @@ private struct ScopeArtistPickerView: View {
     }
 
     var body: some View {
-        List {
+        MobileList {
             Section("Add Artist Name") {
                 HStack(spacing: 12) {
                     TextField("Artist name on Mac", text: $customArtistName)
@@ -475,7 +473,7 @@ private struct ScopeManualPlaylistPickerView: View {
     @Environment(\.mobileThemePalette) private var palette
 
     var body: some View {
-        List {
+        MobileList {
             if playlists.isEmpty {
                 ContentUnavailableView(
                     "No Playlists",
@@ -495,10 +493,10 @@ private struct ScopeManualPlaylistPickerView: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(playlist.name)
-                                    .foregroundStyle(.primary)
+                                    .foregroundStyle(Color.primary)
                                 Text(MobileLibraryFormatting.songCountLabel(playlist.trackIDs.count))
                                     .font(.footnote)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Color.secondary)
                                     .monospacedDigit()
                             }
                             Spacer(minLength: 8)
@@ -527,7 +525,7 @@ private struct ScopeSmartPlaylistPickerView: View {
     @Environment(\.mobileThemePalette) private var palette
 
     var body: some View {
-        List {
+        MobileList {
             if playlists.isEmpty {
                 ContentUnavailableView(
                     "No Smart Playlists",

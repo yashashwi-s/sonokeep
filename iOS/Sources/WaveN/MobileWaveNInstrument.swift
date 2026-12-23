@@ -14,21 +14,21 @@ public enum MobileWaveNInstrument: String, CaseIterable, Identifiable, Hashable,
 
     public var title: String {
         switch self {
-        case .nightContour: return "Night Contour"
-        case .earMatch: return "Ear-Match Bench"
-        case .pressingForensics: return "Pressing Forensics"
-        case .annotatedFolio: return "Annotated Folio"
-        case .travelVault: return "Travel Vault"
+        case .nightContour: return String(localized: "Night Contour")
+        case .earMatch: return String(localized: "Ear-Match Bench")
+        case .pressingForensics: return String(localized: "Pressing Forensics")
+        case .annotatedFolio: return String(localized: "Annotated Folio")
+        case .travelVault: return String(localized: "Travel Vault")
         }
     }
 
     public var subtitle: String {
         switch self {
-        case .nightContour: return "ISO 226:2023 loudness, hearing dose, clip guard & DAC trim"
-        case .earMatch: return "≤ −24 dBFS ear-canal resonance sweep & EqualizerAPO export"
-        case .pressingForensics: return "Bit-exact PCM comparator & Vault Integrity Ledger"
-        case .annotatedFolio: return "Time-coded listening marginalia & booklet page anchors"
-        case .travelVault: return "Tiered lossless + transcoded offline storage planner"
+        case .nightContour: return String(localized: "ISO 226:2023 loudness, hearing dose, clip guard & DAC trim")
+        case .earMatch: return String(localized: "≤ −24 dBFS ear-canal resonance sweep & EqualizerAPO export")
+        case .pressingForensics: return String(localized: "Bit-exact PCM comparator & Vault Integrity Ledger")
+        case .annotatedFolio: return String(localized: "Time-coded listening marginalia & booklet page anchors")
+        case .travelVault: return String(localized: "Tiered lossless + transcoded offline storage planner")
         }
     }
 

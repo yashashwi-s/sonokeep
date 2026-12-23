@@ -56,7 +56,7 @@ public struct ComposersListView: View {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(composer.composer).font(.headline)
                                     let works = composer.works.count
-                                    Text("\(works) \(works == 1 ? "work" : "works") · \(recordingSummary(composer.recordingCount, composer.totalDurationSeconds))")
+                                    Text("\(countText(works, "work")) · \(recordingSummary(composer.recordingCount, composer.totalDurationSeconds))")
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
                             }
@@ -90,7 +90,7 @@ public struct ComposersListView: View {
 }
 
 private func recordingSummary(_ count: Int, _ duration: Double) -> String {
-    "\(count) \(count == 1 ? "recording" : "recordings") · \(MobileLibraryFormatting.totalDurationSummary(duration))"
+    "\(countText(count, "recording")) · \(MobileLibraryFormatting.totalDurationSummary(duration))"
 }
 
 private struct ComposerWorks: View {
@@ -121,7 +121,7 @@ private struct ComposerWorks: View {
                     ($0.work ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
                     ($0.grouping ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 }
-                List {
+                MobileList {
                     MobilePlayShuffleBar(playTitle: "Play All", isDisabled: tracks.isEmpty,
                                          onPlay: { store.play(tracks: tracks) },
                                          onShuffle: { store.play(tracks: tracks.shuffled()) })
@@ -218,7 +218,7 @@ private struct WorkRecordings: View {
     var body: some View {
         Group {
             if let work {
-                List {
+                MobileList {
                     ForEach(work.recordings) { recording in
                         Section {
                             VStack(alignment: .leading, spacing: 6) {
@@ -247,7 +247,7 @@ private struct WorkRecordings: View {
                                 )
                             } label: {
                                 let count = recording.movements.count
-                                Text("\(count) \(count == 1 ? "movement" : "movements") · \(MobileLibraryFormatting.totalDurationSummary(recording.totalDurationSeconds))")
+                                Text("\(countText(count, "movement")) · \(MobileLibraryFormatting.totalDurationSummary(recording.totalDurationSeconds))")
                                     .font(.subheadline)
                                     .frame(minHeight: 44)
                             }
@@ -292,7 +292,7 @@ private struct WorkRecordings: View {
         }
     }
 
-    private func badge(_ title: String) -> some View {
+    private func badge(_ title: LocalizedStringKey) -> some View {
         Text(title).padding(.horizontal, 8).padding(.vertical, 4)
             .background(Color.accentColor.opacity(0.12), in: Capsule())
     }
@@ -350,7 +350,7 @@ private struct RecordingMovements: View {
     var body: some View {
         Group {
             if let recording {
-                List {
+                MobileList {
                     Section {
                         RecordingActions(recording: recording, store: store)
                     } header: {
@@ -366,7 +366,7 @@ private struct RecordingMovements: View {
                             } label: {
                                 HStack(spacing: 12) {
                                     if let number = item.movementNumber ?? item.trackNumber {
-                                        Text(String(number)).monospacedDigit().foregroundStyle(.secondary)
+                                        Text(String(number)).monospacedDigit().foregroundStyle(Color.secondary)
                                     }
                                     VStack(alignment: .leading, spacing: 5) {
                                         Text(item.title)
@@ -374,7 +374,7 @@ private struct RecordingMovements: View {
                                             if let disc = item.discNumber { Text("Disc \(disc)") }
                                             Text(item.formatBadge).padding(.horizontal, 6).padding(.vertical, 3)
                                                 .background(Color.secondary.opacity(0.1), in: Capsule())
-                                        }.font(.caption).foregroundStyle(.secondary)
+                                        }.font(.caption).foregroundStyle(Color.secondary)
                                     }
                                     Spacer()
                                     Text(MobileLibraryFormatting.trackDuration(item.durationSeconds))
@@ -439,7 +439,7 @@ private struct CategoryBrowser: View {
     var body: some View {
         Group {
             if groups.isEmpty {
-                ContentUnavailableView("No \(title)", systemImage: symbol, description: Text(emptyHint))
+                ContentUnavailableView("No \(NSLocalizedString(title, comment: ""))", systemImage: symbol, description: Text(LocalizedStringKey(emptyHint)))
             } else if sizeClass == .regular && !typeSize.isAccessibilitySize {
                 ScrollView {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: max(260, tileWidth)), spacing: 16, alignment: .top)],
@@ -467,6 +467,7 @@ private struct CategoryBrowser: View {
                     } label: {
                         row(for: group, artSize: 44)
                     }
+                    .listRowBackground(palette.surfaceBackground)
                     .mobilePointerHover(.highlight)
                 }
                 .listStyle(.plain)
@@ -474,7 +475,7 @@ private struct CategoryBrowser: View {
                 .background(palette.canvasBackground)
             }
         }
-        .navigationTitle(title)
+        .navigationTitle(LocalizedStringKey(title))
     }
 
     private func detail(for group: MobileCategoryGroup) -> some View {
@@ -711,7 +712,7 @@ public struct MobileCategoryDetailView: View {
 
     private func compactCategoryDetailBody(_ current: MobileCategoryGroup) -> some View {
         let liveTracks = current.tracks.map { store.track(by: $0.id) ?? $0 }
-        return List {
+        return MobileList {
             Section {
                 MobilePlayShuffleBar(
                     playTitle: "Play All",

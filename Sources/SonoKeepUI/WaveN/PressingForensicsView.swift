@@ -75,8 +75,8 @@ public struct PressingForensicsView: View {
                         .font(.headline)
                         .foregroundStyle(palette.ink)
                     InfoPopoverButton(
-                        title: "Pressing Forensics",
-                        message: "Bit Comparator checks whether two files hold exactly the same audio. Vault Ledger looks for damaged or changed files. Pressing Dossier puts the editions of an album you own side by side."
+                        title: String(localized: "Pressing Forensics"),
+                        message: String(localized: "Bit Comparator checks whether two files hold exactly the same audio. Vault Ledger looks for damaged or changed files. Pressing Dossier puts the editions of an album you own side by side.")
                     )
                 }
 
@@ -84,7 +84,7 @@ public struct PressingForensicsView: View {
 
                 Picker("Forensics Instrument", selection: $activeTab) {
                     ForEach(ForensicsTab.allCases) { tab in
-                        Text(tab.rawValue).tag(tab)
+                        Text(LocalizedStringKey(tab.rawValue)).tag(tab)
                     }
                 }
                 .pickerStyle(.segmented)
@@ -185,12 +185,12 @@ public struct PressingForensicsView: View {
         return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 16) {
                 comparatorSourceBox(
-                    label: "SOURCE A",
+                    label: String(localized: "SOURCE A"),
                     selectedTrackID: $trackAID,
                     customURL: $customURLA
                 )
                 comparatorSourceBox(
-                    label: "SOURCE B",
+                    label: String(localized: "SOURCE B"),
                     selectedTrackID: $trackBID,
                     customURL: $customURLB
                 )
@@ -312,35 +312,35 @@ public struct PressingForensicsView: View {
     private func compareResultCard(_ result: BinaryPCMCompareResult) -> some View {
         let isZeroDiffMatch = result.formatMismatchReason == nil && result.differingSamples == 0 && result.comparedFrames > 0
         let isMatch = result.isBitExact || (isZeroDiffMatch && result.isWithinTolerance)
-        let channelDesc = result.channelsA == 1 ? "mono" : (result.channelsA == 2 ? "stereo" : "\(result.channelsA)-channel")
+        let channelDesc = result.channelsA == 1 ? String(localized: "mono") : (result.channelsA == 2 ? String(localized: "stereo") : String(localized: "\(result.channelsA)-channel"))
         let headline: String = {
-            if result.formatMismatchReason != nil { return "NOT COMPARED" }
-            if result.isBitExact { return "BIT-EXACT MATCH" }
-            if isZeroDiffMatch && result.wasTruncated { return "BIT-EXACT MATCH (FIRST \(result.comparedFrames.formatted()) FRAMES)" }
-            if isZeroDiffMatch && result.offsetFrames != 0 { return "BIT-EXACT MATCH (OFFSET ALIGNED)" }
-            if isZeroDiffMatch { return "BIT-EXACT MATCH (LENGTH DIFFERS)" }
-            return "THE AUDIO DIFFERS"
+            if result.formatMismatchReason != nil { return String(localized: "NOT COMPARED") }
+            if result.isBitExact { return String(localized: "BIT-EXACT MATCH") }
+            if isZeroDiffMatch && result.wasTruncated { return String(localized: "BIT-EXACT MATCH (FIRST \(result.comparedFrames.formatted()) FRAMES)") }
+            if isZeroDiffMatch && result.offsetFrames != 0 { return String(localized: "BIT-EXACT MATCH (OFFSET ALIGNED)") }
+            if isZeroDiffMatch { return String(localized: "BIT-EXACT MATCH (LENGTH DIFFERS)") }
+            return String(localized: "THE AUDIO DIFFERS")
         }()
         let detailLine: String = {
             if let mismatch = result.formatMismatchReason {
-                return "\(mismatch). The two files can only be compared when both have the same format."
+                return String(localized: "\(mismatch). The two files can only be compared when both have the same format.")
             }
             if result.isBitExact {
-                return "Decoded canonical PCM streams match identically within 24-bit precision."
+                return String(localized: "Decoded canonical PCM streams match identically within 24-bit precision.")
             }
             if isZeroDiffMatch {
                 var notes: [String] = []
                 if result.offsetFrames != 0 {
-                    notes.append("aligned by \(result.offsetFrames >= 0 ? "+" : "")\(result.offsetFrames) samples")
+                    notes.append(String(localized: "aligned by \(String(format: "%+ld", result.offsetFrames)) samples"))
                 }
                 if result.wasTruncated {
-                    notes.append("compared first \(result.comparedFrames.formatted()) \(channelDesc) frames")
+                    notes.append(String(localized: "compared first \(result.comparedFrames.formatted()) \(channelDesc) frames"))
                 } else {
-                    notes.append("all \(result.comparedFrames.formatted()) overlapping \(channelDesc) frames match identically")
+                    notes.append(String(localized: "all \(result.comparedFrames.formatted()) overlapping \(channelDesc) frames match identically"))
                 }
                 return notes.joined(separator: " · ").prefix(1).uppercased() + notes.joined(separator: " · ").dropFirst() + "."
             }
-            return "\(result.differingSamples.formatted()) differing samples across \(result.comparedFrames.formatted()) compared \(channelDesc) frames."
+            return String(localized: "\(result.differingSamples.formatted()) differing samples across \(result.comparedFrames.formatted()) compared \(channelDesc) frames.")
         }()
         let deltaText: String = result.formatMismatchReason != nil ? "—" : (!result.maxDeltaDB.isFinite || result.maxDeltaDB <= -199.0)
             ? "−∞ dB"
@@ -371,17 +371,17 @@ public struct PressingForensicsView: View {
                 ],
                 spacing: 10
             ) {
-                metricBox("COMPARED FRAMES", result.comparedFrames.formatted())
-                metricBox("DIFFERING SAMPLES", result.formatMismatchReason != nil ? "—" : result.differingSamples.formatted(), alert: result.differingSamples > 0)
-                metricBox("MAX DELTA", deltaText)
-                metricBox("SAMPLE OFFSET", "\(result.offsetFrames >= 0 ? "+" : "")\(result.offsetFrames) smp")
+                metricBox(String(localized: "COMPARED FRAMES"), result.comparedFrames.formatted())
+                metricBox(String(localized: "DIFFERING SAMPLES"), result.formatMismatchReason != nil ? "—" : result.differingSamples.formatted(), alert: result.differingSamples > 0)
+                metricBox(String(localized: "MAX DELTA"), deltaText)
+                metricBox(String(localized: "SAMPLE OFFSET"), "\(result.offsetFrames >= 0 ? "+" : "")\(result.offsetFrames) smp")
             }
 
             hairline
 
             VStack(alignment: .leading, spacing: 6) {
-                shaRow(label: "PCM SHA-256 (A)", hash: result.pcmSHA256A, spec: "\(Int(result.sampleRateA)) Hz · \(result.channelsA)ch")
-                shaRow(label: "PCM SHA-256 (B)", hash: result.pcmSHA256B, spec: "\(Int(result.sampleRateB)) Hz · \(result.channelsB)ch")
+                shaRow(label: String(localized: "PCM SHA-256 (A)"), hash: result.pcmSHA256A, spec: String(localized: "\(Int(result.sampleRateA)) Hz · \(result.channelsA)ch"))
+                shaRow(label: String(localized: "PCM SHA-256 (B)"), hash: result.pcmSHA256B, spec: String(localized: "\(Int(result.sampleRateB)) Hz · \(result.channelsB)ch"))
             }
         }
         .padding(14)
@@ -444,7 +444,7 @@ public struct PressingForensicsView: View {
 
     private func chooseAudioFile() -> URL? {
         let panel = NSOpenPanel()
-        panel.title = "Choose Local Audio File to Compare"
+        panel.title = String(localized: "Choose Local Audio File to Compare")
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
@@ -459,10 +459,10 @@ public struct PressingForensicsView: View {
 
     private func vaultStatusLabel(for entry: VaultLedgerEntry) -> String {
         switch entry.status {
-        case .verified: return "DECODES OK"
-        case .mismatch: return AppState.isVaultChange(entry) ? "CHANGED" : "PROBLEM"
-        case .missing: return "MISSING"
-        case .unverified: return "NOT CHECKED"
+        case .verified: return String(localized: "DECODES OK")
+        case .mismatch: return AppState.isVaultChange(entry) ? String(localized: "CHANGED") : String(localized: "PROBLEM")
+        case .missing: return String(localized: "MISSING")
+        case .unverified: return String(localized: "NOT CHECKED")
         }
     }
 
@@ -475,10 +475,10 @@ public struct PressingForensicsView: View {
 
         return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
-                metricBox("DECODES OK", "\(verifiedCount)")
-                metricBox("PROBLEMS", "\(mismatchCount)", alert: mismatchCount > 0)
-                metricBox("MISSING", "\(missingCount)", alert: missingCount > 0)
-                metricBox("TRACKS CHECKED", "\(entries.count)")
+                metricBox(String(localized: "DECODES OK"), "\(verifiedCount)")
+                metricBox(String(localized: "PROBLEMS"), "\(mismatchCount)", alert: mismatchCount > 0)
+                metricBox(String(localized: "MISSING"), "\(missingCount)", alert: missingCount > 0)
+                metricBox(String(localized: "TRACKS CHECKED"), "\(entries.count)")
             }
 
             HStack(spacing: 10) {
@@ -685,7 +685,7 @@ public struct PressingForensicsView: View {
 
                 Picker("Album Dossier", selection: $selectedAlbumBaseKey) {
                     ForEach(groups.prefix(200)) { grp in
-                        Text("\(grp.artist) — \(grp.displayTitle) (\(grp.editions.count) \(grp.editions.count == 1 ? "edition" : "editions"))")
+                        Text("\(grp.artist) — \(grp.displayTitle) (\(countText(grp.editions.count, "edition")))")
                             .tag(grp.baseKey)
                     }
                 }
@@ -750,15 +750,15 @@ public struct PressingForensicsView: View {
 
             hairline
 
-            dossierRow("FORMAT", rep?.formatBadge ?? "—")
-            dossierRow("TRACKS", "\(edition.trackCount) · \(SonoKeepFormatters.duration(edition.totalDurationSeconds))")
-            dossierRow("DR14", avgDR)
+            dossierRow(String(localized: "FORMAT"), rep?.formatBadge ?? "—")
+            dossierRow(String(localized: "TRACKS"), "\(edition.trackCount) · \(SonoKeepFormatters.duration(edition.totalDurationSeconds))")
+            dossierRow(String(localized: "DR14"), avgDR)
                 .help("Dynamic range: the gap between the loud and the average parts. Higher means less compressed.")
-            dossierRow("LOUDNESS (TAG)", avgLUFS)
+            dossierRow(String(localized: "LOUDNESS (TAG)"), avgLUFS)
                 .help("Average loudness, worked out from the ReplayGain tags in the files. Closer to zero is louder.")
-            dossierRow("PEAK (TAG)", maxPeakDBFS)
+            dossierRow(String(localized: "PEAK (TAG)"), maxPeakDBFS)
                 .help("The highest level, read from the ReplayGain tags in the files. It is not measured here.")
-            dossierRow("MATRIX RUNOUT", matrixRunout.isEmpty ? "Unlinked" : matrixRunout)
+            dossierRow(String(localized: "MATRIX RUNOUT"), matrixRunout.isEmpty ? String(localized: "Unlinked") : matrixRunout)
 
             HStack {
                 Button("Play Edition") {

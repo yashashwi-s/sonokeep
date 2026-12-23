@@ -43,7 +43,7 @@ public struct MobileSettingsState: Sendable, Equatable {
         activeRouteKind: AudioOutputRouteKind = .speaker,
         activeRouteName: String = "Speaker",
         perRouteEQ: PerRouteEQStore = PerRouteEQStore(),
-        sleepTimerStatusText: String = "Off",
+        sleepTimerStatusText: String = String(localized: "Off"),
         sleepTimerEndOfSong: Bool = false,
         isImporting: Bool = false,
         importProgressText: String? = nil,
@@ -221,7 +221,10 @@ public struct MobileSettingsView: View {
     private func matchesSearch(_ keywords: [String]) -> Bool {
         let q = normalizedSearchQuery
         guard !q.isEmpty else { return true }
-        return keywords.contains { $0.lowercased().contains(q) }
+        // English always works; the words also match as the app shows them in its own language.
+        return keywords.contains { word in
+            word.contains(q) || NSLocalizedString(word.prefix(1).uppercased() + word.dropFirst(), comment: "").lowercased().contains(q)
+        }
     }
 
     private var hasAnySearchMatch: Bool {
@@ -238,7 +241,7 @@ public struct MobileSettingsView: View {
     }
 
     public var body: some View {
-        Form {
+        MobileForm {
             if !hasAnySearchMatch {
                 ContentUnavailableView.search(text: settingsSearchText)
                     .listRowBackground(Color.clear)
@@ -424,7 +427,7 @@ public struct MobileSettingsView: View {
                     .contentShape(Rectangle())
                 }
                 .mobilePointerHover(.highlight)
-                .accessibilityValue(state.isWiFiTransferRunning ? (state.wifiTransferURL ?? "Active") : "Stopped")
+                .accessibilityValue(state.isWiFiTransferRunning ? (state.wifiTransferURL ?? String(localized: "Active")) : String(localized: "Stopped"))
             }
         } header: {
             Text("Library")
@@ -455,7 +458,7 @@ public struct MobileSettingsView: View {
         let primaryPeer = state.pairedPeers.first
         let isPaired = primaryPeer != nil
         let peerTitle: String = {
-            guard let primaryPeer else { return "Pair with Mac" }
+            guard let primaryPeer else { return String(localized: "Pair with Mac") }
             if state.pairedPeers.count > 1 {
                 return "\(primaryPeer.displayName) +\(state.pairedPeers.count - 1)"
             }
@@ -675,7 +678,7 @@ public struct MobileSettingsView: View {
             .padding(.vertical, MobileDesignTokens.space4)
             .accessibilityElement(children: .combine)
         } header: {
-            Text("SonoKeep Charter")
+            Text("Your Music Stays Yours")
         }
     }
 
@@ -731,26 +734,26 @@ public struct MobileSettingsView: View {
 
     private var playbackSummary: String {
         var items: [String] = []
-        if loudnessLevellingEnabled { items.append("Loudness On") }
-        if crossfadeEnabled { items.append(String(format: "Crossfade %.0fs", crossfadeDurationSeconds)) }
+        if loudnessLevellingEnabled { items.append(String(localized: "Loudness On")) }
+        if crossfadeEnabled { items.append(String(localized: "Crossfade \(String(format: "%.0f", crossfadeDurationSeconds)) s")) }
         let resolvedDeviceName = playback?.telemetry.outputRouteName ?? state.activeRouteName
         let activeEQ = state.perRouteEQ.settings(for: state.activeRouteKind, deviceName: resolvedDeviceName)
         if activeEQ.isEnabled || activeEQ.headphoneProfileID != nil || activeEQ.crossfeedPreset != .off {
-            items.append("EQ On")
+            items.append(String(localized: "EQ On"))
         }
-        return items.isEmpty ? "Standard" : items.joined(separator: " · ")
+        return items.isEmpty ? String(localized: "Standard") : items.joined(separator: " · ")
     }
 
     private func macSyncSubtitle(primaryPeer: SyncPeerRecord?) -> String {
         guard primaryPeer != nil else {
-            return "Not paired"
+            return String(localized: "Not paired")
         }
         if state.syncPhase != .idle {
             return state.syncPhase.statusLine
         }
         if let lastDate = state.lastSyncDate {
             let formatted = lastDate.formatted(.relative(presentation: .named))
-            return "Last synced \(formatted)"
+            return String(localized: "Last synced \(formatted)")
         }
         return state.syncPhase.statusLine
     }
@@ -769,16 +772,16 @@ public struct MobileSettingsView: View {
     private var syncScopeSummary: String {
         var parts: [String] = []
         if syncScope.syncEntireLibrary {
-            parts.append("Entire Library")
+            parts.append(String(localized: "Entire Library"))
         } else {
             let count = syncScope.albumKeys.count
                 + syncScope.artistNames.count
                 + syncScope.manualPlaylistIDs.count
                 + syncScope.smartPlaylistIDs.count
-            parts.append(count == 0 ? "Selected items" : "\(count) selected")
+            parts.append(count == 0 ? String(localized: "Selected items") : String(localized: "\(count) selected"))
         }
         if let limit = syncScope.spaceLimitBytes, limit > 0 {
-            parts.append("Limit \(MobileStorageUsage.formatBytes(limit))")
+            parts.append(String(localized: "Limit \(MobileStorageUsage.formatBytes(limit))"))
         }
         return parts.joined(separator: " · ")
     }
@@ -814,8 +817,8 @@ private struct NavigationAndGesturesSection: View {
                     Label("iPhone Tab Bar", systemImage: "rectangle.bottomthird.inset.filled")
                 }
             }
-            swipePicker("Leading Swipe", selection: $leading, edge: direction == .leftToRight ? "left" : "right")
-            swipePicker("Trailing Swipe", selection: $trailing, edge: direction == .leftToRight ? "right" : "left")
+            swipePicker(String(localized: "Leading Swipe"), selection: $leading, fromLeft: direction == .leftToRight)
+            swipePicker(String(localized: "Trailing Swipe"), selection: $trailing, fromLeft: direction != .leftToRight)
         } header: {
             Text("Navigation & Gestures")
         } footer: {
@@ -823,7 +826,17 @@ private struct NavigationAndGesturesSection: View {
         }
     }
 
-    private func swipePicker(_ title: String, selection: Binding<MobileSongSwipeAction>, edge: String) -> some View {
+    // Four whole sentences, because "left" and "right" change form in other languages.
+    private func swipeExplanation(_ action: MobileSongSwipeAction, fromLeft: Bool) -> Text {
+        if action == .none {
+            return fromLeft ? Text("Swiping from the left edge is off.") : Text("Swiping from the right edge is off.")
+        }
+        return fromLeft
+            ? Text("Swipe from the left edge for \(action.title).")
+            : Text("Swipe from the right edge for \(action.title).")
+    }
+
+    private func swipePicker(_ title: String, selection: Binding<MobileSongSwipeAction>, fromLeft: Bool) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Picker(title, selection: selection) {
                 ForEach(MobileSongSwipeAction.allCases) { action in
@@ -832,9 +845,7 @@ private struct NavigationAndGesturesSection: View {
             }
             .pickerStyle(.menu)
             .frame(minHeight: 44)
-            Text(selection.wrappedValue == .none
-                 ? "Swiping from the \(edge) edge is off."
-                 : "Swipe from the \(edge) edge for \(selection.wrappedValue.title).")
+            swipeExplanation(selection.wrappedValue, fromLeft: fromLeft)
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -845,7 +856,7 @@ private struct MobileTabBarSettings: View {
     @AppStorage(MobileTabConfiguration.defaultsKey) private var configuration = MobileTabConfiguration()
 
     var body: some View {
-        List {
+        MobileList {
             Section {
                 ForEach(configuration.tabs) { tab in
                     if tab.isRequired {
@@ -928,7 +939,7 @@ private struct MobileScrobbleSection: View {
         } header: {
             Text("Scrobbling (Optional)").textCase(nil)
         } footer: {
-            Text("Off by default · Zero network unless enabled")
+            Text("Off by default. Nothing is sent unless you turn it on.")
         }
     }
 }
@@ -944,19 +955,19 @@ private struct MobileScrobblePreferences: View {
     }
 
     var body: some View {
-        Form {
+        MobileForm {
             Section {
                 LabeledContent("Active services", value: playback.scrobbleStatusSummary)
             } header: {
                 HStack(spacing: 6) {
                     Text("Status")
                     MobileInfoPopoverButton(
-                        title: "Scrobbling Privacy",
-                        message: "Off by default with zero network traffic unless enabled. Saving an enabled service shares song titles, artists, albums, and listening times with that service, including queued listens."
+                        title: String(localized: "Scrobbling Privacy"),
+                        message: String(localized: "Off by default with zero network traffic unless enabled. Saving an enabled service shares song titles, artists, albums, and listening times with that service, including queued listens.")
                     )
                 }
             } footer: {
-                Text("Off by default · Zero network unless enabled.")
+                Text("Off by default. Nothing is sent unless you turn it on.")
             }
 
             Section {
@@ -1031,7 +1042,7 @@ private struct MobileScrobblePreferences: View {
         do {
             try playback.updateScrobbleConfiguration(settings.configuration, listenBrainzServer: settings.listenBrainzServer)
             draft = playback.scrobbleSettings
-            message = "Saved. Scrobbling is \(playback.scrobbleStatusSummary)."
+            message = String(localized: "Saved. Scrobbling is \(playback.scrobbleStatusSummary).")
         } catch {
             message = error.localizedDescription
         }

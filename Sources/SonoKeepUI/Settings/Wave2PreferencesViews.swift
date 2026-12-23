@@ -23,9 +23,9 @@ public struct PlaybackSettingsView: View {
 
     public var body: some View {
         SettingsPaneScaffold(pane: .playback) {
-            SettingsSectionCard(title: "Track Actions") {
+            SettingsSectionCard(title: String(localized: "Track Actions")) {
                 VStack(alignment: .leading, spacing: 8) {
-                    SettingsRow(label: "Double-click track") {
+                    SettingsRow(label: String(localized: "Double-click track")) {
                         Picker("Double-click track", selection: Binding(
                             get: { appState.preferences.playbackGestures.doubleClickAction },
                             set: { next in
@@ -52,8 +52,8 @@ public struct PlaybackSettingsView: View {
                 SettingsCardDivider()
 
                 SettingsRow(
-                    label: "Middle-click metadata cell",
-                    subtitle: "Apply an exact-value filter chip in the current workspace tab without clearing unrelated filters."
+                    label: String(localized: "Middle-click metadata cell"),
+                    subtitle: String(localized: "Apply an exact-value filter chip in the current workspace tab without clearing unrelated filters.")
                 ) {
                     Toggle("Middle-click metadata cell filters current tab", isOn: Binding(
                         get: { appState.preferences.playbackGestures.middleClickFiltersMetadata },
@@ -68,8 +68,8 @@ public struct PlaybackSettingsView: View {
                 SettingsCardDivider()
 
                 SettingsRow(
-                    label: "Middle-click sidebar item",
-                    subtitle: "Open a sidebar destination or playlist in a new workspace tab."
+                    label: String(localized: "Middle-click sidebar item"),
+                    subtitle: String(localized: "Open a sidebar destination or playlist in a new workspace tab.")
                 ) {
                     Toggle("Middle-click sidebar opens in new tab", isOn: Binding(
                         get: { appState.preferences.playbackGestures.middleClickOpensSidebarInNewTab },
@@ -82,8 +82,8 @@ public struct PlaybackSettingsView: View {
                 }
             }
 
-            SettingsSectionCard(title: "Transitions") {
-                SettingsRow(label: "Crossfade") {
+            SettingsSectionCard(title: String(localized: "Transitions")) {
+                SettingsRow(label: String(localized: "Crossfade")) {
                     HStack(spacing: 8) {
                         Slider(
                             value: Binding(
@@ -105,13 +105,13 @@ public struct PlaybackSettingsView: View {
                         .accessibilityLabel("Crossfade")
                         .accessibilityValue(
                             appState.preferences.crossfadeSeconds <= 0.05
-                                ? "Off"
+                                ? String(localized: "Off")
                                 : String(format: "%.1f seconds", appState.preferences.crossfadeSeconds)
                         )
                         .frame(minWidth: 140, idealWidth: 185, maxWidth: 200)
 
                         Text(appState.preferences.crossfadeSeconds <= 0.05
-                            ? "Off"
+                            ? String(localized: "Off")
                             : String(format: "%.1f s", appState.preferences.crossfadeSeconds))
                             .font(SKTokens.monoCaption(textSize))
                             .monospacedDigit()
@@ -123,8 +123,8 @@ public struct PlaybackSettingsView: View {
                 SettingsCardDivider()
 
                 SettingsRow(
-                    label: "Skip crossfade on consecutive album tracks",
-                    subtitle: "Keep consecutive tracks from the same album and CUE sheet boundaries gapless even when crossfade is on."
+                    label: String(localized: "Skip crossfade on consecutive album tracks"),
+                    subtitle: String(localized: "Keep consecutive tracks from the same album and CUE sheet boundaries gapless even when crossfade is on.")
                 ) {
                     Toggle("Skip crossfade on consecutive album tracks", isOn: Binding(
                         get: { appState.preferences.playbackGestures.skipCrossfadeOnConsecutiveAlbumTracks },
@@ -157,8 +157,8 @@ public struct PlaybackSettingsView: View {
                 if let onOpenAudioSettings {
                     SettingsCardDivider()
                     SettingsRow(
-                        label: "Audio output and pause fade",
-                        subtitle: "Configure DAC hardware, exclusive mode, ReplayGain, and pause fade in Audio settings."
+                        label: String(localized: "Audio output and pause fade"),
+                        subtitle: String(localized: "Configure DAC hardware, exclusive mode, ReplayGain, and pause fade in Audio settings.")
                     ) {
                         Button("Open Audio Settings…") {
                             onOpenAudioSettings()
@@ -424,7 +424,7 @@ public struct ShortcutsSettingsView: View {
                         if tab == .conflicts && !conflictingIDs.isEmpty {
                             Text("\(tab.rawValue) (\(conflictingIDs.count))").tag(tab)
                         } else {
-                            Text(tab.rawValue).tag(tab)
+                            Text(LocalizedStringKey(tab.rawValue)).tag(tab)
                         }
                     }
                 }
@@ -591,7 +591,7 @@ public struct ShortcutsSettingsView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(cmd.title) shortcut")
-                .accessibilityValue(isRecordingThis ? "Press shortcut" : (assignment.combo?.displayString ?? "Unassigned"))
+                .accessibilityValue(isRecordingThis ? String(localized: "Press shortcut") : (assignment.combo?.displayString ?? String(localized: "Unassigned")))
 
                 if !isRecordingThis && assignment.combo != nil {
                     Button {
@@ -746,11 +746,11 @@ public struct ShortcutsSettingsView: View {
             let isFunctionKey = (code >= 96 && code <= 122)
             let currentScope = appState.shortcutAssignment(for: cmd).scope
             if bits == 0 && !isFunctionKey {
-                appState.shortcutStatusError = "Include at least one modifier key (⌘, ⌥, ⌃, or ⇧) or press a function key (F1 to F12)."
+                appState.shortcutStatusError = String(localized: "Include at least one modifier key (⌘, ⌥, ⌃, or ⇧) or press a function key (F1 to F12).")
                 return nil
             }
             if currentScope == .global && bits == ShortcutKeyCombo.shiftBit && !isFunctionKey {
-                appState.shortcutStatusError = "Global shortcuts require ⌘, ⌥, or ⌃ (or a function key) so typing in other apps is unaffected."
+                appState.shortcutStatusError = String(localized: "Global shortcuts require ⌘, ⌥, or ⌃ (or a function key) so typing in other apps is unaffected.")
                 return nil
             }
 

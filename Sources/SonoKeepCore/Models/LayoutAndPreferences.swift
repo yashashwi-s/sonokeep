@@ -37,6 +37,11 @@ public struct TableColumnConfig: Codable, Sendable, Hashable, Identifiable {
         self.isVirtualTag = isVirtualTag
     }
 
+    /// The heading in the app's language. A name the user gave a column stays as written.
+    public var displayTitle: String {
+        Self.defaults.contains { $0.id == id && $0.title == title } ? NSLocalizedString(title, comment: "") : title
+    }
+
     public static let defaults: [TableColumnConfig] = [
         TableColumnConfig(id: "trackNumber", title: "#", width: 34, isVisible: true),
         TableColumnConfig(id: "title", title: "Title", width: 236, isVisible: true),
@@ -87,19 +92,19 @@ public enum BuiltInLayoutKind: String, Codable, Sendable, CaseIterable, Hashable
 
     public var displayName: String {
         switch self {
-        case .classic: return "Classic"
-        case .songs: return "Songs"
-        case .albums: return "Albums"
-        case .nowPlaying: return "Now Playing"
+        case .classic: return String(localized: "Classic")
+        case .songs: return String(localized: "Songs")
+        case .albums: return String(localized: "Albums")
+        case .nowPlaying: return String(localized: "Now Playing")
         }
     }
 
     public var roleSubtitle: String {
         switch self {
-        case .classic: return "Collector"
-        case .songs: return "Browser"
-        case .albums: return "Gallery"
-        case .nowPlaying: return "Focus"
+        case .classic: return String(localized: "Collector")
+        case .songs: return String(localized: "Browser")
+        case .albums: return String(localized: "Gallery")
+        case .nowPlaying: return String(localized: "Focus")
         }
     }
 
@@ -176,17 +181,17 @@ public enum WorkspaceComplexityPreset: String, Codable, Sendable, CaseIterable, 
 
     public var displayName: String {
         switch self {
-        case .standard: return "Calm (Standard)"
-        case .studio: return "Studio & Power"
+        case .standard: return String(localized: "Calm (Standard)")
+        case .studio: return String(localized: "Studio & Power")
         }
     }
 
     public var subtitle: String {
         switch self {
         case .standard:
-            return "Focused library, playlists, and listening without workbench clutter. All tools stay in Command Palette (⌘K)."
+            return String(localized: "Focused library, playlists, and listening without workbench clutter. All tools stay in Command Palette (⌘K).")
         case .studio:
-            return "Full sidebar with Workbench, Smart Playlists, Browse facets, and Studio layout controls."
+            return String(localized: "Full sidebar with Workbench, Smart Playlists, Browse facets, and Studio layout controls.")
         }
     }
 }
@@ -201,19 +206,19 @@ public enum RightPanelMode: String, Codable, Sendable, CaseIterable, Hashable, I
 
     public var displayName: String {
         switch self {
-        case .none: return "None"
-        case .queue: return "Queue"
-        case .lyrics: return "Lyrics"
-        case .artworkInspector: return "Artwork & Inspector"
+        case .none: return String(localized: "None")
+        case .queue: return String(localized: "Queue")
+        case .lyrics: return String(localized: "Lyrics")
+        case .artworkInspector: return String(localized: "Artwork & Inspector")
         }
     }
 
     public var shortDisplayName: String {
         switch self {
-        case .none: return "None"
-        case .queue: return "Queue"
-        case .lyrics: return "Lyrics"
-        case .artworkInspector: return "Inspector"
+        case .none: return String(localized: "None")
+        case .queue: return String(localized: "Queue")
+        case .lyrics: return String(localized: "Lyrics")
+        case .artworkInspector: return String(localized: "Inspector")
         }
     }
 
@@ -323,14 +328,14 @@ public struct WorkspaceLayout: Codable, Sendable, Hashable, Identifiable {
         var parts: [String] = []
         switch presentationMode {
         case .nowPlaying:
-            parts.append("Full canvas")
+            parts.append(String(localized: "Full canvas"))
         case .gallery:
-            parts.append("Album grid")
+            parts.append(String(localized: "Album grid"))
         case .standard:
             if showColumnBrowser {
-                parts.append("Columns · Table")
+                parts.append(String(localized: "Columns · Table"))
             } else {
-                parts.append("Table")
+                parts.append(String(localized: "Table"))
             }
         }
         if rightPanel != .none {
@@ -789,10 +794,10 @@ public enum SKThemePreset: String, Codable, Sendable, CaseIterable, Hashable, Id
 
     public var displayName: String {
         switch self {
-        case .braunPaper: return "Paper"
-        case .braunGraphite: return "Graphite Dark"
-        case .studio: return "Studio"
-        case .studioMono: return "Studio Mono"
+        case .braunPaper: return String(localized: "Paper")
+        case .braunGraphite: return String(localized: "Graphite Dark")
+        case .studio: return String(localized: "Studio")
+        case .studioMono: return String(localized: "Studio Mono")
         }
     }
 }
@@ -807,10 +812,10 @@ public enum SKTextSize: String, Codable, Sendable, CaseIterable, Hashable, Ident
 
     public var displayName: String {
         switch self {
-        case .compact: return "Compact"
-        case .standard: return "Standard"
-        case .large: return "Large"
-        case .extraLarge: return "Extra Large"
+        case .compact: return String(localized: "Compact")
+        case .standard: return String(localized: "Standard")
+        case .large: return String(localized: "Large")
+        case .extraLarge: return String(localized: "Extra Large")
         }
     }
 
@@ -862,9 +867,9 @@ public enum SKRowDensity: String, Codable, Sendable, CaseIterable, Hashable, Ide
 
     public var displayName: String {
         switch self {
-        case .compact: return "Compact"
-        case .standard: return "Standard"
-        case .comfortable: return "Comfortable"
+        case .compact: return String(localized: "Compact")
+        case .standard: return String(localized: "Standard")
+        case .comfortable: return String(localized: "Comfortable")
         }
     }
 
@@ -915,11 +920,11 @@ public enum SKAccentColor: String, Codable, Sendable, CaseIterable, Hashable, Id
 
     public var displayName: String {
         switch self {
-        case .system: return "System"
-        case .vermilion: return "Vermilion"
-        case .slateBlue: return "Slate Blue"
-        case .forest: return "Forest"
-        case .graphite: return "Graphite"
+        case .system: return String(localized: "System")
+        case .vermilion: return String(localized: "Vermilion")
+        case .slateBlue: return String(localized: "Slate Blue")
+        case .forest: return String(localized: "Forest")
+        case .graphite: return String(localized: "Graphite")
         }
     }
 
@@ -945,14 +950,14 @@ public enum SidebarSectionID: String, Codable, Sendable, CaseIterable, Hashable,
 
     public var displayName: String {
         switch self {
-        case .library: return "Library"
-        case .listen: return "Listen"
-        case .browse: return "Browse"
-        case .playlists: return "Playlists"
-        case .smartPlaylists: return "Smart Playlists"
-        case .devices: return "Devices"
-        case .tools: return "Tools"
-        case .sources: return "Sources"
+        case .library: return String(localized: "Library")
+        case .listen: return String(localized: "Listen")
+        case .browse: return String(localized: "Browse")
+        case .playlists: return String(localized: "Playlists")
+        case .smartPlaylists: return String(localized: "Smart Playlists")
+        case .devices: return String(localized: "Devices")
+        case .tools: return String(localized: "Tools")
+        case .sources: return String(localized: "Sources")
         }
     }
 
@@ -1001,25 +1006,25 @@ public enum SidebarItemID: String, Codable, Sendable, CaseIterable, Hashable, Id
 
     public var displayName: String {
         switch self {
-        case .home: return "Home"
-        case .allTracks: return "All Tracks"
-        case .recentlyAdded: return "Recently Added"
-        case .albums: return "Albums"
-        case .artists: return "Artists"
-        case .genres: return "Genres"
-        case .classical: return "Classical"
-        case .radio: return "Radio"
-        case .insights: return "Insights"
-        case .folders: return "Folders"
-        case .yearsAndDecades: return "Years & Decades"
-        case .hiResAndFormats: return "Formats & Hi-Res"
-        case .tagWorkbench: return "Tag Workbench"
-        case .libraryHealth: return "Library Health"
-        case .duplicateFinder: return "Duplicates"
-        case .importExport: return "Import & Export"
-        case .genreCleanup: return "Genre Cleanup"
-        case .virtualTags: return "Virtual Tags"
-        case .cueAndConverter: return "CUE & Convert"
+        case .home: return String(localized: "Home")
+        case .allTracks: return String(localized: "All Tracks")
+        case .recentlyAdded: return String(localized: "Recently Added")
+        case .albums: return String(localized: "Albums")
+        case .artists: return String(localized: "Artists")
+        case .genres: return String(localized: "Genres")
+        case .classical: return String(localized: "Classical")
+        case .radio: return String(localized: "Radio")
+        case .insights: return String(localized: "Insights")
+        case .folders: return String(localized: "Folders")
+        case .yearsAndDecades: return String(localized: "Years & Decades")
+        case .hiResAndFormats: return String(localized: "Formats & Hi-Res")
+        case .tagWorkbench: return String(localized: "Tag Workbench")
+        case .libraryHealth: return String(localized: "Library Health")
+        case .duplicateFinder: return String(localized: "Duplicates")
+        case .importExport: return String(localized: "Import & Export")
+        case .genreCleanup: return String(localized: "Genre Cleanup")
+        case .virtualTags: return String(localized: "Virtual Tags")
+        case .cueAndConverter: return String(localized: "CUE & Convert")
         }
     }
 
@@ -1243,10 +1248,10 @@ public enum SKLayoutPreset: String, Codable, Sendable, CaseIterable, Hashable, I
 
     public var displayName: String {
         switch self {
-        case .classic: return "Classic"
-        case .browser: return "Browser"
-        case .gallery: return "Gallery"
-        case .focus: return "Focus"
+        case .classic: return String(localized: "Classic")
+        case .browser: return String(localized: "Browser")
+        case .gallery: return String(localized: "Gallery")
+        case .focus: return String(localized: "Focus")
         }
     }
 

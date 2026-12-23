@@ -192,11 +192,17 @@ public struct MobileTagEditorSheet: View {
 
     private var preview: String {
         var lines = classicalChanges.map { tag in
-            let value = classicalModes[tag] == .clear ? "Clear" : classicalText[tag, default: ""]
+            let value = classicalModes[tag] == .clear ? String(localized: "Clear") : classicalText[tag, default: ""]
             return "\(tag.rawValue) → \(value)"
         }
-        if !clearedFormats.isEmpty { lines.append("Clear \(clearedFormats)") }
-        lines.append("This will also save your other tag changes.")
+        if plainMode == .clear && syncedMode == .clear {
+            lines.append(String(localized: "Clear plain lyrics and synced lyrics (LRC)"))
+        } else if plainMode == .clear {
+            lines.append(String(localized: "Clear plain lyrics"))
+        } else if syncedMode == .clear {
+            lines.append(String(localized: "Clear synced lyrics (LRC)"))
+        }
+        lines.append(String(localized: "This will also save your other tag changes."))
         return lines.joined(separator: "\n")
     }
 
@@ -213,17 +219,17 @@ public struct MobileTagEditorSheet: View {
     }
 
     private var sheetTitle: String {
-        if !isBatchEdit { return "Edit Tags" }
+        if !isBatchEdit { return String(localized: "Edit Tags") }
         let uniqueAlbums = Set(tracks.map { $0.album.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty })
         if uniqueAlbums.count == 1 {
-            return "Edit Album (\(tracks.count) Songs)"
+            return String(localized: "Edit Album (\(tracks.count) Songs)")
         }
-        return "Edit \(tracks.count) Songs"
+        return String(localized: "Edit \(tracks.count) Songs")
     }
 
     public var body: some View {
         NavigationStack {
-            Form {
+            MobileForm {
                 if let errorMessage, !errorMessage.isEmpty {
                     Section {
                         HStack(alignment: .top, spacing: 10) {
@@ -271,7 +277,7 @@ public struct MobileTagEditorSheet: View {
                     .fontWeight(.semibold)
                     .disabled(isSaving || readingLRC || isProcessingArtwork || !hasUnsavedChanges || missingReplacement || invalidClassicalReplacement)
                     .confirmationDialog(
-                        "Review changes to \(tracks.count) \(tracks.count == 1 ? "track" : "tracks")",
+                        "Review changes to \(countText(tracks.count, "track"))",
                         isPresented: $showingClearConfirmation,
                         titleVisibility: .visible
                     ) {
@@ -455,24 +461,24 @@ public struct MobileTagEditorSheet: View {
         Section("Track & Disc") {
             numberPairRow(
                 rowLabel: "Track",
-                numberPlaceholder: "Track",
-                numberAccessibility: "Track number",
+                numberPlaceholder: String(localized: "Track"),
+                numberAccessibility: String(localized: "Track number"),
                 numberText: $trackNumberText,
                 numberKey: .trackNumber,
-                totalPlaceholder: "Total",
-                totalAccessibility: "Total tracks",
+                totalPlaceholder: String(localized: "Total"),
+                totalAccessibility: String(localized: "Total tracks"),
                 totalText: $trackTotalText,
                 totalKey: .trackTotal
             )
 
             numberPairRow(
                 rowLabel: "Disc",
-                numberPlaceholder: "Disc",
-                numberAccessibility: "Disc number",
+                numberPlaceholder: String(localized: "Disc"),
+                numberAccessibility: String(localized: "Disc number"),
                 numberText: $discNumberText,
                 numberKey: .discNumber,
-                totalPlaceholder: "Total",
-                totalAccessibility: "Total discs",
+                totalPlaceholder: String(localized: "Total"),
+                totalAccessibility: String(localized: "Total discs"),
                 totalText: $discTotalText,
                 totalKey: .discTotal
             )
@@ -533,11 +539,11 @@ public struct MobileTagEditorSheet: View {
                     get: { classicalModes[tag, default: .keep] },
                     set: { classicalModes[tag] = $0 }
                 )) {
-                    ForEach(BatchEditMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    ForEach(BatchEditMode.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
                 }
                 .frame(minHeight: 44)
             } else {
-                Text(tag.rawValue).font(.subheadline).foregroundStyle(.secondary)
+                Text(LocalizedStringKey(tag.rawValue)).font(.subheadline).foregroundStyle(.secondary)
             }
             if !isBatchEdit || mode == .replace {
                 TextField(tag.rawValue, text: Binding(
@@ -561,8 +567,8 @@ public struct MobileTagEditorSheet: View {
                 .keyboardType(tag.numeric ? .numberPad : .default)
                 .frame(minHeight: 44)
             } else if mode == .keep {
-                let current = isMixedField.contains(.classical(tag)) ? "Multiple Values" : tag.value(in: tracks.first)
-                Text(current.isEmpty ? "Empty" : current).font(.caption).foregroundStyle(.secondary)
+                let current = isMixedField.contains(.classical(tag)) ? String(localized: "Multiple Values") : tag.value(in: tracks.first)
+                Text(current.isEmpty ? String(localized: "Empty") : current).font(.caption).foregroundStyle(.secondary)
             }
         }
     }
@@ -570,8 +576,8 @@ public struct MobileTagEditorSheet: View {
     private var lyricsSection: some View {
         Section {
             if isBatchEdit {
-                batchLyricsPicker("Plain Lyrics", mode: $plainMode, format: .plain)
-                batchLyricsPicker("Synced Lyrics (LRC)", mode: $syncedMode, format: .synced)
+                batchLyricsPicker(String(localized: "Plain Lyrics"), mode: $plainMode, format: .plain)
+                batchLyricsPicker(String(localized: "Synced Lyrics (LRC)"), mode: $syncedMode, format: .synced)
                 if missingReplacement {
                     Text("Enter replacement lyrics or choose Keep Existing. Only Clear removes lyrics.")
                         .font(.footnote)
@@ -580,7 +586,7 @@ public struct MobileTagEditorSheet: View {
             } else {
                 Picker("Lyrics Format", selection: $lyricsTab) {
                     ForEach(LyricsEditorTab.allCases) { tab in
-                        Text(tab.rawValue).tag(tab)
+                        Text(LocalizedStringKey(tab.rawValue)).tag(tab)
                     }
                 }
                 .pickerStyle(.segmented)
@@ -620,7 +626,7 @@ public struct MobileTagEditorSheet: View {
     private func batchLyricsPicker(_ title: String, mode: Binding<BatchEditMode>, format: LyricsEditorTab) -> some View {
         Picker(title, selection: mode) {
             ForEach(BatchEditMode.allCases, id: \.self) { choice in
-                Text(choice.rawValue).tag(choice)
+                Text(LocalizedStringKey(choice.rawValue)).tag(choice)
             }
         }
         .frame(minHeight: MobileDesignTokens.minTapTarget)
@@ -725,14 +731,15 @@ public struct MobileTagEditorSheet: View {
 
     @ViewBuilder
     private func labeledTextField(
-        _ label: String,
+        _ name: String,
         text: Binding<String>,
         key: EditableFieldKey,
         keyboard: UIKeyboardType = .default
     ) -> some View {
+        let label = NSLocalizedString(name, comment: "")
         let placeholder: String = {
-            if explicitlyClearedMixedFields.contains(key) { return "Will Clear" }
-            return isMixedField.contains(key) ? "Multiple Values" : label
+            if explicitlyClearedMixedFields.contains(key) { return String(localized: "Will Clear") }
+            return isMixedField.contains(key) ? String(localized: "Multiple Values") : label
         }()
         let fieldBinding = Binding(
             get: { text.wrappedValue },
@@ -768,7 +775,7 @@ public struct MobileTagEditorSheet: View {
 
     @ViewBuilder
     private func numberPairRow(
-        rowLabel: String,
+        rowLabel: LocalizedStringKey,
         numberPlaceholder: String,
         numberAccessibility: String,
         numberText: Binding<String>,
@@ -829,8 +836,8 @@ public struct MobileTagEditorSheet: View {
         key: EditableFieldKey
     ) -> some View {
         let placeholder: String = {
-            if explicitlyClearedMixedFields.contains(key) { return "Clear" }
-            return isMixedField.contains(key) ? "Multiple Values" : placeholderLabel
+            if explicitlyClearedMixedFields.contains(key) { return String(localized: "Clear") }
+            return isMixedField.contains(key) ? String(localized: "Multiple Values") : placeholderLabel
         }()
         return TextField(placeholder, text: Binding(
             get: { text.wrappedValue },
@@ -889,11 +896,11 @@ public struct MobileTagEditorSheet: View {
         var errorDescription: String? {
             switch self {
             case .tooLarge:
-                return "Choose an image smaller than 32 MB."
+                return String(localized: "Choose an image smaller than 32 MB.")
             case .unreadable:
-                return "Couldn't read the selected image file."
+                return String(localized: "Couldn't read the selected image file.")
             case .unsupported:
-                return "The selected file is not a supported image."
+                return String(localized: "The selected file is not a supported image.")
             }
         }
     }
@@ -1026,7 +1033,7 @@ public struct MobileTagEditorSheet: View {
             errorMessage = nil
         } catch {
             guard artworkPickGeneration == gen else { return }
-            errorMessage = (error as? ArtworkImportError)?.errorDescription ?? "Couldn't load the selected photo."
+            errorMessage = (error as? ArtworkImportError)?.errorDescription ?? String(localized: "Couldn't load the selected photo.")
             MobileHaptics.error(reduceMotion: reduceMotion)
         }
     }
@@ -1056,7 +1063,7 @@ public struct MobileTagEditorSheet: View {
             errorMessage = nil
         } catch {
             if (error as? CocoaError)?.code == .userCancelled { return }
-            errorMessage = "Couldn’t import lyrics. Choose a UTF-8 .lrc file up to 2 MB with timestamped lines."
+            errorMessage = String(localized: "Couldn’t import lyrics. Choose a UTF-8 .lrc file up to 2 MB with timestamped lines.")
             MobileHaptics.error(reduceMotion: reduceMotion)
         }
     }
@@ -1097,12 +1104,12 @@ public struct MobileTagEditorSheet: View {
                 errorMessage = nil
             } catch {
                 guard artworkPickGeneration == gen else { return }
-                errorMessage = (error as? ArtworkImportError)?.errorDescription ?? "Couldn't read the selected image file."
+                errorMessage = (error as? ArtworkImportError)?.errorDescription ?? String(localized: "Couldn't read the selected image file.")
                 MobileHaptics.error(reduceMotion: reduceMotion)
             }
         case .failure(let error):
             if let cocoa = error as? CocoaError, cocoa.code == .userCancelled { return }
-            errorMessage = UserFacingErrorFormatter.format(error, fallback: "Couldn't open the selected image file.")
+            errorMessage = UserFacingErrorFormatter.format(error, fallback: String(localized: "Couldn't open the selected image file."))
             MobileHaptics.error(reduceMotion: reduceMotion)
         }
     }
@@ -1117,7 +1124,7 @@ public struct MobileTagEditorSheet: View {
             return .some(nil)
         }
         guard let parsed = Int(trimmed), range.contains(parsed) else {
-            errorMessage = "Enter a valid \(fieldName) between \(range.lowerBound) and \(range.upperBound), or leave it blank."
+            errorMessage = String(localized: "Enter a valid \(fieldName) between \(range.lowerBound) and \(range.upperBound), or leave it blank.")
             MobileHaptics.error(reduceMotion: reduceMotion)
             return nil
         }
@@ -1153,23 +1160,23 @@ public struct MobileTagEditorSheet: View {
             draft.genres = .set(MobileLibraryFormatting.parseMultiValueTag(genreText))
         }
         if dirtyFields.contains(.year) {
-            guard let parsed = validatedOptionalInt(yearText, fieldName: "year", range: 1...9999) else { return }
+            guard let parsed = validatedOptionalInt(yearText, fieldName: String(localized: "year"), range: 1...9999) else { return }
             draft.year = .set(parsed)
         }
         if dirtyFields.contains(.trackNumber) {
-            guard let parsed = validatedOptionalInt(trackNumberText, fieldName: "track number", range: 1...999) else { return }
+            guard let parsed = validatedOptionalInt(trackNumberText, fieldName: String(localized: "track number"), range: 1...999) else { return }
             draft.trackNumber = .set(parsed)
         }
         if dirtyFields.contains(.trackTotal) {
-            guard let parsed = validatedOptionalInt(trackTotalText, fieldName: "total tracks", range: 1...999) else { return }
+            guard let parsed = validatedOptionalInt(trackTotalText, fieldName: String(localized: "total tracks"), range: 1...999) else { return }
             draft.trackTotal = .set(parsed)
         }
         if dirtyFields.contains(.discNumber) {
-            guard let parsed = validatedOptionalInt(discNumberText, fieldName: "disc number", range: 1...999) else { return }
+            guard let parsed = validatedOptionalInt(discNumberText, fieldName: String(localized: "disc number"), range: 1...999) else { return }
             draft.discNumber = .set(parsed)
         }
         if dirtyFields.contains(.discTotal) {
-            guard let parsed = validatedOptionalInt(discTotalText, fieldName: "total discs", range: 1...999) else { return }
+            guard let parsed = validatedOptionalInt(discTotalText, fieldName: String(localized: "total discs"), range: 1...999) else { return }
             draft.discTotal = .set(parsed)
         }
         if dirtyFields.contains(.isCompilation) {
@@ -1223,7 +1230,7 @@ public struct MobileTagEditorSheet: View {
             onSaved?()
             dismiss()
         } catch {
-            errorMessage = UserFacingErrorFormatter.format(error, fallback: "Couldn't save your tag edits. Try again.")
+            errorMessage = UserFacingErrorFormatter.format(error, fallback: String(localized: "Couldn't save your tag edits. Try again."))
             MobileHaptics.error(reduceMotion: reduceMotion)
         }
     }

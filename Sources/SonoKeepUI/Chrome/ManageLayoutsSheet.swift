@@ -74,7 +74,7 @@ public struct ManageLayoutsSheet: View {
                     showSaveNewPrompt = true
                 }
                 Spacer()
-                Text("\(appState.savedLayouts.count) \(appState.savedLayouts.count == 1 ? "layout" : "layouts")")
+                Text(countText(appState.savedLayouts.count, "layout"))
                     .font(SKTokens.captionFont(textSize))
                     .foregroundStyle(palette.secondaryInk)
             }
@@ -85,9 +85,9 @@ public struct ManageLayoutsSheet: View {
         .background(palette.background)
         .sheet(isPresented: $showSaveNewPrompt) {
             layoutNamePromptSheet(
-                title: "Save Current Layout",
-                placeholder: "Layout name",
-                confirmTitle: "Save",
+                title: String(localized: "Save Current Layout"),
+                placeholder: String(localized: "Layout name"),
+                confirmTitle: String(localized: "Save"),
                 text: $newLayoutNameDraft
             ) { name in
                 showSaveNewPrompt = false
@@ -99,9 +99,9 @@ public struct ManageLayoutsSheet: View {
         }
         .sheet(item: $renamingLayout) { layout in
             layoutNamePromptSheet(
-                title: "Rename Layout",
-                placeholder: "Layout name",
-                confirmTitle: "Rename",
+                title: String(localized: "Rename Layout"),
+                placeholder: String(localized: "Layout name"),
+                confirmTitle: String(localized: "Rename"),
                 text: $renameDraft
             ) { name in
                 renamingLayout = nil

@@ -47,7 +47,7 @@ public struct TrackTableView: View {
             cols.insert(
                 TableColumnConfig(
                     id: "integrity",
-                    title: "Integrity",
+                    title: String(localized: "Integrity"),
                     width: 132,
                     isVisible: appState.destination == .hiResAndFormats || appState.destination == .inbox
                 ),
@@ -130,13 +130,13 @@ public struct TrackTableView: View {
         cols.insert(
             TableColumnConfig(
                 id: "integrity",
-                title: "Integrity",
+                title: String(localized: "Integrity"),
                 width: 132,
                 isVisible: appState.destination == .hiResAndFormats || appState.destination == .inbox
             ),
             at: insertIdx
         )
-        appState.updateActiveLayoutColumns(cols, actionName: "Configure Columns", recordUndo: false)
+        appState.updateActiveLayoutColumns(cols, actionName: String(localized: "Configure Columns"), recordUndo: false)
     }
 
     public static func isImportableFileOrFolder(
@@ -650,9 +650,9 @@ public struct TrackContextMenuContext: Equatable, Sendable {
 
     public var filterCandidates: [(label: String, value: String, scope: String)] {
         [
-            ("Artist", primaryArtist, "artist"),
-            ("Album", primaryAlbum, "album"),
-            ("Composer", primaryComposer, "composer")
+            (String(localized: "Artist"), primaryArtist, "artist"),
+            (String(localized: "Album"), primaryAlbum, "album"),
+            (String(localized: "Composer"), primaryComposer, "composer")
         ].filter { !$0.1.isEmpty }
     }
 
@@ -745,88 +745,88 @@ public enum TrackContextMenuDescriptor {
         let plural = context.targetCount > 1 ? " (\(context.targetCount))" : ""
         var items: [TrackContextMenuDescriptorItem] = []
 
-        items.append(.init(action: .play, title: "Play\(plural)", symbolName: "play.fill"))
-        items.append(.init(action: .playNext, title: "Play Next", symbolName: "text.insert"))
-        items.append(.init(action: .addToQueue, title: "Add to Queue", symbolName: "text.badge.plus"))
+        items.append(.init(action: .play, title: String(localized: "Play\(plural)"), symbolName: "play.fill"))
+        items.append(.init(action: .playNext, title: String(localized: "Play Next"), symbolName: "text.insert"))
+        items.append(.init(action: .addToQueue, title: String(localized: "Add to Queue"), symbolName: "text.badge.plus"))
 
         if context.canRestartTrack {
-            items.append(.init(action: .restartTrack, title: "Restart Track", symbolName: "backward.end"))
+            items.append(.init(action: .restartTrack, title: String(localized: "Restart Track"), symbolName: "backward.end"))
         }
 
-        items.append(.init(action: .startRadio, title: "Start Radio", symbolName: "dot.radiowaves.left.and.right"))
-        items.append(.init(action: .showSpectrogram, title: "Show Spectrogram", symbolName: "waveform.path.ecg"))
+        items.append(.init(action: .startRadio, title: String(localized: "Start Radio"), symbolName: "dot.radiowaves.left.and.right"))
+        items.append(.init(action: .showSpectrogram, title: String(localized: "Show Spectrogram"), symbolName: "waveform.path.ecg"))
 
         if !context.primaryAlbum.isEmpty {
-            items.append(.init(action: .goToAlbum, title: "Go to Album", symbolName: "square.stack"))
+            items.append(.init(action: .goToAlbum, title: String(localized: "Go to Album"), symbolName: "square.stack"))
         }
 
         if !context.artistTarget.isEmpty {
-            items.append(.init(action: .goToArtist, title: "Go to Artist", symbolName: "music.mic"))
+            items.append(.init(action: .goToArtist, title: String(localized: "Go to Artist"), symbolName: "music.mic"))
         }
 
         if context.canShowInFolderView {
-            items.append(.init(action: .showInFolderView, title: "Show in Folder View", symbolName: "folder"))
+            items.append(.init(action: .showInFolderView, title: String(localized: "Show in Folder View"), symbolName: "folder"))
         }
 
         if !context.filterCandidates.isEmpty {
-            items.append(.init(action: .filterLibrary, title: "Filter by Metadata (Middle-click)…", symbolName: "line.3.horizontal.decrease"))
+            items.append(.init(action: .filterLibrary, title: String(localized: "Filter by Metadata (Middle-click)…"), symbolName: "line.3.horizontal.decrease"))
         }
 
-        items.append(.init(action: .openInNewTab, title: "Open in New Tab", symbolName: "plus.square.on.square"))
+        items.append(.init(action: .openInNewTab, title: String(localized: "Open in New Tab"), symbolName: "plus.square.on.square"))
 
         items.append(.init(action: .separator))
 
-        items.append(.init(action: .rating, title: "Rating", symbolName: nil))
+        items.append(.init(action: .rating, title: String(localized: "Rating"), symbolName: nil))
 
         let loveTitle: String
         let loveSymbol: String
         if let allLoved = context.allLoved {
-            loveTitle = allLoved ? "Unlove" : "Love"
+            loveTitle = allLoved ? String(localized: "Unlove") : String(localized: "Love")
             loveSymbol = allLoved ? "heart.slash" : "heart"
         } else {
-            loveTitle = "Toggle Love"
+            loveTitle = String(localized: "Toggle Love")
             loveSymbol = "heart"
         }
         items.append(.init(action: .toggleLove, title: loveTitle, symbolName: loveSymbol))
 
         let skipTitle: String
         if let allSkipped = context.allSkippedInAutomation {
-            skipTitle = allSkipped ? "Allow in Automation" : "Skip in Automation"
+            skipTitle = allSkipped ? String(localized: "Allow in Automation") : String(localized: "Skip in Automation")
         } else {
-            skipTitle = "Skip in Automation"
+            skipTitle = String(localized: "Skip in Automation")
         }
         items.append(.init(action: .toggleSkipInAutomation, title: skipTitle, symbolName: "nosign"))
 
-        items.append(.init(action: .addToPlaylist, title: "Add to Playlist", symbolName: "music.note.list"))
-        items.append(.init(action: .showInPlaylists, title: "Show in Playlists", symbolName: "checklist"))
+        items.append(.init(action: .addToPlaylist, title: String(localized: "Add to Playlist"), symbolName: "music.note.list"))
+        items.append(.init(action: .showInPlaylists, title: String(localized: "Show in Playlists"), symbolName: "checklist"))
 
         if context.manualPlaylistDestinationID != nil {
-            items.append(.init(action: .removeFromPlaylist, title: "Remove from Playlist\(plural)", symbolName: "minus.circle"))
+            items.append(.init(action: .removeFromPlaylist, title: String(localized: "Remove from Playlist\(plural)"), symbolName: "minus.circle"))
         }
 
         items.append(.init(action: .separator))
 
-        items.append(.init(action: .getInfo, title: "Get Info", symbolName: "info.circle"))
+        items.append(.init(action: .getInfo, title: String(localized: "Get Info"), symbolName: "info.circle"))
 
         if context.isSingleNonCUETrack {
-            items.append(.init(action: .editInline, title: "Edit Inline", symbolName: "pencil"))
+            items.append(.init(action: .editInline, title: String(localized: "Edit Inline"), symbolName: "pencil"))
         }
 
-        items.append(.init(action: .openInTagWorkbench, title: "Open in Tag Workbench", symbolName: "tag"))
-        items.append(.init(action: .autoTag, title: "Auto-Tag (MusicBrainz / Discogs)…", symbolName: "magnifyingglass"))
-        items.append(.init(action: .reloadTagsFromFile, title: "Reload Tags from File", symbolName: "arrow.clockwise", isEnabled: context.hasOnlineTarget))
+        items.append(.init(action: .openInTagWorkbench, title: String(localized: "Open in Tag Workbench"), symbolName: "tag"))
+        items.append(.init(action: .autoTag, title: String(localized: "Auto-Tag (MusicBrainz / Discogs)…"), symbolName: "magnifyingglass"))
+        items.append(.init(action: .reloadTagsFromFile, title: String(localized: "Reload Tags from File"), symbolName: "arrow.clockwise", isEnabled: context.hasOnlineTarget))
 
         items.append(.init(action: .separator))
 
-        items.append(.init(action: .showInFinder, title: "Reveal in Finder", symbolName: "folder", isEnabled: context.hasOnlineTarget))
-        items.append(.init(action: .quickLook, title: "Quick Look", symbolName: "eye", isEnabled: context.hasOnlineTarget))
-        items.append(.init(action: .openWithApp, title: "Send To / Open With…", symbolName: "arrow.up.forward.app", isEnabled: context.hasOnlineTarget))
-        items.append(.init(action: .copyTrackInfo, title: "Copy Track Info", symbolName: "list.clipboard"))
-        items.append(.init(action: .copyFilePath, title: context.targetCount == 1 ? "Copy File Path" : "Copy File Paths", symbolName: "doc.on.doc"))
+        items.append(.init(action: .showInFinder, title: String(localized: "Reveal in Finder"), symbolName: "folder", isEnabled: context.hasOnlineTarget))
+        items.append(.init(action: .quickLook, title: String(localized: "Quick Look"), symbolName: "eye", isEnabled: context.hasOnlineTarget))
+        items.append(.init(action: .openWithApp, title: String(localized: "Send To / Open With…"), symbolName: "arrow.up.forward.app", isEnabled: context.hasOnlineTarget))
+        items.append(.init(action: .copyTrackInfo, title: String(localized: "Copy Track Info"), symbolName: "list.clipboard"))
+        items.append(.init(action: .copyFilePath, title: context.targetCount == 1 ? String(localized: "Copy File Path") : String(localized: "Copy File Paths"), symbolName: "doc.on.doc"))
 
         items.append(.init(action: .separator))
 
-        items.append(.init(action: .removeFromLibrary, title: "Remove from Library\(plural)…", symbolName: "trash"))
+        items.append(.init(action: .removeFromLibrary, title: String(localized: "Remove from Library\(plural)…"), symbolName: "trash"))
 
         return items
     }
@@ -1292,7 +1292,7 @@ internal final class StarRatingCellView: NSTableCellView {
     private static var glyphImageCache: [String: NSImage] = [:]
     private static let skippedIndicatorImage: NSImage? = {
         let cfg = NSImage.SymbolConfiguration(pointSize: 9.5, weight: .semibold)
-        return NSImage(systemSymbolName: "nosign", accessibilityDescription: "Skipped in Automation")?
+        return NSImage(systemSymbolName: "nosign", accessibilityDescription: String(localized: "Skipped in Automation"))?
             .withSymbolConfiguration(cfg)
     }()
 
@@ -1432,7 +1432,7 @@ internal final class StarRatingCellView: NSTableCellView {
             btn.tag = i
             btn.target = self
             btn.action = #selector(starClicked(_:))
-            btn.setAccessibilityLabel("Rate \(i) star\(i == 1 ? "" : "s")")
+            btn.setAccessibilityLabel(String(localized: "Rate \(countText(i, "star"))"))
             btn.translatesAutoresizingMaskIntoConstraints = false
             NSLayoutConstraint.activate([
                 btn.widthAnchor.constraint(equalToConstant: 13),
@@ -1445,8 +1445,8 @@ internal final class StarRatingCellView: NSTableCellView {
         skippedIndicatorView.translatesAutoresizingMaskIntoConstraints = false
         skippedIndicatorView.isHidden = true
         skippedIndicatorView.image = Self.skippedIndicatorImage
-        skippedIndicatorView.toolTip = "Skipped in Shuffle and Auto-DJ. You can still play this track manually."
-        skippedIndicatorView.setAccessibilityLabel("Skipped in Automation")
+        skippedIndicatorView.toolTip = String(localized: "Skipped in Shuffle and Auto-DJ. You can still play this track manually.")
+        skippedIndicatorView.setAccessibilityLabel(String(localized: "Skipped in Automation"))
         NSLayoutConstraint.activate([
             skippedIndicatorView.widthAnchor.constraint(equalToConstant: 11),
             skippedIndicatorView.heightAnchor.constraint(equalToConstant: 11)
@@ -1454,7 +1454,7 @@ internal final class StarRatingCellView: NSTableCellView {
         stackView.addArrangedSubview(skippedIndicatorView)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        setAccessibilityLabel("Track rating")
+        setAccessibilityLabel(String(localized: "Track rating"))
     }
 
     override func updateTrackingAreas() {
@@ -2249,7 +2249,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         tableView.setDraggingSourceOperationMask([.copy, .move], forLocal: true)
         tableView.registerForDraggedTypes([.sonoKeepTrackID, .fileURL])
 
-        let headerMenu = NSMenu(title: "Columns")
+        let headerMenu = NSMenu(title: String(localized: "Columns"))
         headerMenu.delegate = context.coordinator
         tableView.headerView?.menu = headerMenu
 
@@ -2444,10 +2444,10 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         private var monoRegularFont: NSFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)
         private var monoSemiboldFont: NSFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
         private var firstVisibleColID: String?
-        private var playingIconImage: NSImage? = NSImage(systemSymbolName: "speaker.wave.2.fill", accessibilityDescription: "Now Playing")
-        private var pausedIconImage: NSImage? = NSImage(systemSymbolName: "pause.fill", accessibilityDescription: "Paused")
-        private var lovedIconImage: NSImage? = NSImage(systemSymbolName: "heart.fill", accessibilityDescription: "Loved")
-        private var offlineIconImage: NSImage? = NSImage(systemSymbolName: "externaldrive.badge.xmark", accessibilityDescription: "Offline Drive")
+        private var playingIconImage: NSImage? = NSImage(systemSymbolName: "speaker.wave.2.fill", accessibilityDescription: String(localized: "Now Playing"))
+        private var pausedIconImage: NSImage? = NSImage(systemSymbolName: "pause.fill", accessibilityDescription: String(localized: "Paused"))
+        private var lovedIconImage: NSImage? = NSImage(systemSymbolName: "heart.fill", accessibilityDescription: String(localized: "Loved"))
+        private var offlineIconImage: NSImage? = NSImage(systemSymbolName: "externaldrive.badge.xmark", accessibilityDescription: String(localized: "Offline Drive"))
         private var accentNSColor: NSColor = .controlAccentColor
         private var inkNSColor: NSColor = .labelColor
         private var secondaryInkNSColor: NSColor = .secondaryLabelColor
@@ -3154,30 +3154,30 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         private static func groupTitle(for track: Track, field: String) -> String {
             switch field {
             case "album":
-                return track.album.isEmpty ? "(No Album)" : track.album
+                return track.album.isEmpty ? String(localized: "(No Album)") : track.album
             case "artist":
                 let val = track.artistDisplay
-                return val.isEmpty ? "(Unknown Artist)" : val
+                return val.isEmpty ? String(localized: "(Unknown Artist)") : val
             case "composer":
                 let val = track.composerDisplay
-                return val.isEmpty ? "(No Composer)" : val
+                return val.isEmpty ? String(localized: "(No Composer)") : val
             case "work":
                 let val = track.work ?? ""
-                return val.isEmpty ? "(No Work)" : val
+                return val.isEmpty ? String(localized: "(No Work)") : val
             case "genre":
                 let val = track.genreDisplay
-                return val.isEmpty ? "(No Genre)" : val
+                return val.isEmpty ? String(localized: "(No Genre)") : val
             case "year":
-                return track.year.map(String.init) ?? "(Unknown Year)"
+                return track.year.map(String.init) ?? String(localized: "(Unknown Year)")
             default:
-                return track.album.isEmpty ? "(No Album)" : track.album
+                return track.album.isEmpty ? String(localized: "(No Album)") : track.album
             }
         }
 
         private static func groupSubtitle(for groupTracks: [Track]) -> String {
-            let countStr = "\(groupTracks.count) track\(groupTracks.count == 1 ? "" : "s")"
+            let countStr = countText(groupTracks.count, "track")
             let formats = Set(groupTracks.map { $0.format.displayName })
-            let formatStr = formats.count == 1 ? (formats.first ?? "") : "\(formats.count) formats"
+            let formatStr = formats.count == 1 ? (formats.first ?? "") : String(localized: "\(formats.count) formats")
             let totalDuration = groupTracks.reduce(0.0) { $0 + $1.effectiveDurationSeconds }
             let durationStr = SonoKeepFormatters.duration(totalDuration)
             return [countStr, formatStr, durationStr].filter { !$0.isEmpty }.joined(separator: " · ")
@@ -3310,14 +3310,14 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 var existingSet = Set(tableView.tableColumns.map(\.identifier.rawValue))
                 for cfg in visibleConfigs where !existingSet.contains(cfg.id) {
                     let col = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(cfg.id))
-                    col.title = cfg.title
+                    col.title = cfg.displayTitle
                     col.width = CGFloat(max(34.0, min(650.0, cfg.width)))
                     col.minWidth = 34
                     col.maxWidth = CGFloat(max(480, cfg.width))
                     col.resizingMask = .userResizingMask
                     col.headerCell.alignment = cfg.id == "duration" ? .right : .left
                     if cfg.id == "trackNumber" {
-                        col.headerToolTip = "Track Number / Position"
+                        col.headerToolTip = String(localized: "Track Number / Position")
                     }
                     tableView.addTableColumn(col)
                     existingSet.insert(cfg.id)
@@ -3332,8 +3332,8 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
 
             for (idx, cfg) in visibleConfigs.enumerated() where idx < tableView.tableColumns.count {
                 let col = tableView.tableColumns[idx]
-                if col.title != cfg.title {
-                    col.title = cfg.title
+                if col.title != cfg.displayTitle {
+                    col.title = cfg.displayTitle
                 }
                 col.minWidth = 34
                 // Saved widths stop at 480, so a wider drag would spring back on release.
@@ -3348,7 +3348,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
 
         private func applySortIndicator(_ spec: TrackSortSpec, on tableView: NSTableView) {
             let arrowName = spec.ascending ? "chevron.up" : "chevron.down"
-            let indicator = NSImage(systemSymbolName: arrowName, accessibilityDescription: spec.ascending ? "Ascending" : "Descending")?
+            let indicator = NSImage(systemSymbolName: arrowName, accessibilityDescription: spec.ascending ? String(localized: "Ascending") : String(localized: "Descending"))?
                 .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 9, weight: .semibold))
             for col in tableView.tableColumns {
                 if col.identifier.rawValue == spec.field {
@@ -3859,7 +3859,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     if cell.toolTip != nil { cell.toolTip = nil }
                 } else if isTitleCol && track.isOffline {
                     cell.setIcon(offlineIconImage, tint: secondaryInkNSColor, reserveSlot: true)
-                    let tip = "Offline drive · file preserved in library (\(track.filePath))"
+                    let tip = String(localized: "Offline drive · file preserved in library (\(track.filePath))")
                     if cell.toolTip != tip { cell.toolTip = tip }
                 } else if isTitleCol && track.isLoved {
                     cell.setIcon(lovedIconImage, tint: accentNSColor, reserveSlot: true)
@@ -4378,12 +4378,12 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                           virtualizedSourceID == sourceID, tableView?.selectedRowIndexes == indexes
                     else { return }
                     guard ids.count == indexes.count, !needsTracks || ids.count == selected.count else {
-                        appState.showToast("Selection changed", detail: "Select the tracks again.", isError: true)
+                        appState.showToast(String(localized: "Selection changed"), detail: String(localized: "Select the tracks again."), isError: true)
                         return
                     }
                     perform(ids, selected)
                 } catch {
-                    appState.showToast("Couldn’t load selected tracks", detail: error.localizedDescription, isError: true)
+                    appState.showToast(String(localized: "Couldn’t load selected tracks"), detail: error.localizedDescription, isError: true)
                 }
             }
         }
@@ -4407,7 +4407,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             withTableSelection { [weak self] _, selected in
                 guard pb.changeCount == change else { return }
                 if !Self.copy(selected, to: pb) {
-                    self?.appState.showToast("Couldn’t copy tracks", isError: true)
+                    self?.appState.showToast(String(localized: "Couldn’t copy tracks"), isError: true)
                 }
             }
         }
@@ -4436,7 +4436,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             let selected = selectedTracksInTable()
             guard !selected.isEmpty else { return }
             guard Self.copy(selected, to: .general) else {
-                appState.showToast("Couldn’t copy tracks", detail: "Your playlist is unchanged.", isError: true)
+                appState.showToast(String(localized: "Couldn’t copy tracks"), detail: String(localized: "Your playlist is unchanged."), isError: true)
                 return
             }
             removeSelectedCopies(fromManualPlaylist: playlistID)
@@ -4501,17 +4501,17 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             let alert = NSAlert()
             alert.alertStyle = .warning
             if ids.count == 1, let singleTitle {
-                alert.messageText = "Remove “\(singleTitle)” from Library?"
+                alert.messageText = String(localized: "Remove “\(singleTitle)” from Library?")
             } else {
-                alert.messageText = "Remove \(ids.count) tracks from Library?"
+                alert.messageText = String(localized: "Remove \(ids.count) tracks from Library?")
             }
-            alert.informativeText = "This removes the selection from your library and playlists. Your audio files will stay on disk."
-            let remove = alert.addButton(withTitle: "Remove from Library")
+            alert.informativeText = String(localized: "This removes the selection from your library and playlists. Your audio files will stay on disk.")
+            let remove = alert.addButton(withTitle: String(localized: "Remove from Library"))
             remove.hasDestructiveAction = true
             remove.keyEquivalent = ""
-            alert.addButton(withTitle: "Cancel").keyEquivalent = "\r"
+            alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = "\r"
             alert.showsSuppressionButton = true
-            alert.suppressionButton?.title = "Do not ask again"
+            alert.suppressionButton?.title = String(localized: "Do not ask again")
             let handleResponse: (NSApplication.ModalResponse) -> Void = { [weak self] response in
                 guard response == .alertFirstButtonReturn, let self else { return }
                 if alert.suppressionButton?.state == .on {
@@ -4535,7 +4535,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             withTableSelection { [weak self] _, tracks in
                 let online = tracks.filter { !$0.isOffline && !$0.filePath.isEmpty }
                 guard !online.isEmpty else {
-                    self?.appState.showToast("No files available to preview", detail: "Reconnect the music folder and try again.")
+                    self?.appState.showToast(String(localized: "No files available to preview"), detail: String(localized: "Reconnect the music folder and try again."))
                     return
                 }
                 QuickLookPreviewController.shared.showPreviewPanel(for: online)
@@ -4575,7 +4575,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             guard let tableView else { return }
             if track.cueSheetPath != nil || track.cueTrackNumber != nil {
                 NSSound.beep()
-                appState.showToast("CUE Track", detail: "Edit CUE track tags in the Inspector (saved to library only).")
+                appState.showToast(String(localized: "CUE Track"), detail: String(localized: "Edit CUE track tags in the Inspector (saved to library only)."))
                 return
             }
 
@@ -4693,19 +4693,19 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             switch colID {
             case "title":
                 updated.title = newText
-                opLabel = "Edit Title"
+                opLabel = String(localized: "Edit Title")
             case "artist":
                 updated.artists = splitMultiValue(newText)
-                opLabel = "Edit Artist"
+                opLabel = String(localized: "Edit Artist")
             case "album":
                 updated.album = newText
-                opLabel = "Edit Album"
+                opLabel = String(localized: "Edit Album")
             case "albumArtist":
                 updated.albumArtists = splitMultiValue(newText)
-                opLabel = "Edit Album Artist"
+                opLabel = String(localized: "Edit Album Artist")
             case "genre":
                 updated.genres = splitMultiValue(newText)
-                opLabel = "Edit Genre"
+                opLabel = String(localized: "Edit Genre")
             case "year":
                 if newText.isEmpty {
                     updated.year = nil
@@ -4726,19 +4726,19 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     if let tableView { tableView.window?.makeFirstResponder(tableView) }
                     return
                 }
-                opLabel = "Edit Year"
+                opLabel = String(localized: "Edit Year")
             case "composer":
                 updated.composers = splitMultiValue(newText)
-                opLabel = "Edit Composer"
+                opLabel = String(localized: "Edit Composer")
             case "work":
                 updated.work = newText.isEmpty ? nil : newText
-                opLabel = "Edit Work"
+                opLabel = String(localized: "Edit Work")
             case "movement":
                 updated.movement = newText.isEmpty ? nil : newText
-                opLabel = "Edit Movement"
+                opLabel = String(localized: "Edit Movement")
             case "conductor":
                 updated.conductors = splitMultiValue(newText)
-                opLabel = "Edit Conductor"
+                opLabel = String(localized: "Edit Conductor")
             default:
                 if let tableView { tableView.window?.makeFirstResponder(tableView) }
                 return
@@ -4775,7 +4775,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             let existingByID = Dictionary(appState.activeLayout.columns.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
             let standardIDs = TableColumnConfig.defaults.filter { !$0.isVirtualTag }
-            let headerStandard = NSMenuItem(title: "Columns", action: nil, keyEquivalent: "")
+            let headerStandard = NSMenuItem(title: String(localized: "Columns"), action: nil, keyEquivalent: "")
             headerStandard.isEnabled = false
             menu.addItem(headerStandard)
 
@@ -4790,7 +4790,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
 
             if !appState.virtualTags.isEmpty {
                 menu.addItem(.separator())
-                let vHeader = NSMenuItem(title: "Virtual Tags", action: nil, keyEquivalent: "")
+                let vHeader = NSMenuItem(title: String(localized: "Virtual Tags"), action: nil, keyEquivalent: "")
                 vHeader.isEnabled = false
                 menu.addItem(vHeader)
 
@@ -4813,7 +4813,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
 
             menu.addItem(.separator())
             let configureItem = NSMenuItem(
-                title: "Configure Columns…",
+                title: String(localized: "Configure Columns…"),
                 action: #selector(openConfigureColumnsSheet(_:)),
                 keyEquivalent: ""
             )
@@ -4942,19 +4942,19 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             if case .groupHeader(_, let groupTitle, _, let trackIDs) = rows[clickedRow] {
                 let groupTracks = trackIDs.compactMap { trackByID[$0] }
                 guard !groupTracks.isEmpty else { return nil }
-                let groupMenu = NSMenu(title: "Group Actions")
-                groupMenu.addItem(makeActionItem("Play Group", symbol: "play.fill") { [weak self] in
+                let groupMenu = NSMenu(title: String(localized: "Group Actions"))
+                groupMenu.addItem(makeActionItem(String(localized: "Play Group"), symbol: "play.fill") { [weak self] in
                     guard let self else { return }
                     Task { await self.appState.playTracks(groupTracks, startAt: 0) }
                 })
-                groupMenu.addItem(makeActionItem("Play Next", symbol: "text.insert") { [weak self] in
+                groupMenu.addItem(makeActionItem(String(localized: "Play Next"), symbol: "text.insert") { [weak self] in
                     self?.appState.playNext(groupTracks)
                 })
-                groupMenu.addItem(makeActionItem("Queue Group", symbol: "text.badge.plus") { [weak self] in
+                groupMenu.addItem(makeActionItem(String(localized: "Queue Group"), symbol: "text.badge.plus") { [weak self] in
                     self?.appState.appendToQueue(groupTracks)
                 })
                 groupMenu.addItem(.separator())
-                groupMenu.addItem(makeActionItem("Select All in Group (\(groupTracks.count))", symbol: "checkmark.circle") { [weak self] in
+                groupMenu.addItem(makeActionItem(String(localized: "Select All in Group (\(groupTracks.count))"), symbol: "checkmark.circle") { [weak self] in
                     guard let self else { return }
                     self.appState.selectedTrackIDs = Set(trackIDs)
                     if let tableView = self.tableView {
@@ -5000,7 +5000,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             resolver: TrackContextMenuResolver
         ) -> NSMenu {
             let descriptor = TrackContextMenuDescriptor.build(context: context)
-            let menu = NSMenu(title: "Track Actions")
+            let menu = NSMenu(title: String(localized: "Track Actions"))
             // AppKit would otherwise re-enable every item that has a target and an action.
             menu.autoenablesItems = false
 
@@ -5110,7 +5110,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     }
                     let filterMenu = NSMenu(title: entry.title)
                     for candidate in context.filterCandidates {
-                        filterMenu.addItem(makeActionItem("\(candidate.label): \(candidate.value)  (Middle-click)", symbol: nil) { [weak self] in
+                        filterMenu.addItem(makeActionItem(String(localized: "\(candidate.label): \(candidate.value)  (Middle-click)"), symbol: nil) { [weak self] in
                             guard let self else { return }
                             if let field = MetadataPivotField.fromTableColumnID(candidate.scope) {
                                 self.appState.applyMetadataPivotFilter(field: field, value: candidate.value)
@@ -5204,7 +5204,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     let playlistMenu = NSMenu(title: entry.title)
                     playlistMenu.autoenablesItems = false
                     if context.manualPlaylists.isEmpty {
-                        let empty = NSMenuItem(title: "No Manual Playlists", action: nil, keyEquivalent: "")
+                        let empty = NSMenuItem(title: String(localized: "No Manual Playlists"), action: nil, keyEquivalent: "")
                         empty.isEnabled = false
                         playlistMenu.addItem(empty)
                     } else {
@@ -5221,7 +5221,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                         }
                     }
                     playlistMenu.addItem(.separator())
-                    playlistMenu.addItem(makeActionItem("New Playlist from Selection", symbol: "plus") { [weak self] in
+                    playlistMenu.addItem(makeActionItem(String(localized: "New Playlist from Selection"), symbol: "plus") { [weak self] in
                         guard let self else { return }
                         let defaultName = context.primaryAlbum.isEmpty ? context.primaryDisplayTitle : context.primaryAlbum
                         Task {
@@ -5244,13 +5244,13 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     let targetID = context.primaryTrackID
                     let allManual = appState.manualPlaylists
                     if allManual.isEmpty {
-                        let empty = NSMenuItem(title: "No Manual Playlists", action: nil, keyEquivalent: "")
+                        let empty = NSMenuItem(title: String(localized: "No Manual Playlists"), action: nil, keyEquivalent: "")
                         empty.isEnabled = false
                         showInMenu.addItem(empty)
                     } else {
                         let containing = allManual.filter { $0.trackIDs.contains(targetID) }
                         if containing.isEmpty {
-                            let noneItem = NSMenuItem(title: "Not in any manual playlist", action: nil, keyEquivalent: "")
+                            let noneItem = NSMenuItem(title: String(localized: "Not in any manual playlist"), action: nil, keyEquivalent: "")
                             noneItem.isEnabled = false
                             showInMenu.addItem(noneItem)
                         } else {
@@ -5302,15 +5302,15 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     let editMenu = NSMenu(title: entry.title)
                     editMenu.autoenablesItems = false
                     let inlineFields: [(String, String)] = [
-                        ("Title", "title"),
-                        ("Artist", "artist"),
-                        ("Album", "album"),
-                        ("Genre", "genre"),
-                        ("Year", "year")
+                        (String(localized: "Title"), "title"),
+                        (String(localized: "Artist"), "artist"),
+                        (String(localized: "Album"), "album"),
+                        (String(localized: "Genre"), "genre"),
+                        (String(localized: "Year"), "year")
                     ]
                     for (title, colID) in inlineFields {
                         let hasCol = context.visibleColumnIDs.contains(colID)
-                        let item = makeActionItem("Edit \(title)", symbol: nil) { [weak self] in
+                        let item = makeActionItem(String(localized: "Edit \(title)"), symbol: nil) { [weak self] in
                             self?.beginInlineEditForSelectedRow(preferredColumnID: colID)
                         }
                         item.isEnabled = hasCol
@@ -5350,8 +5350,8 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                                 let ok = await self.appState.resyncTracksFromDisk(orderedIDs)
                                 if ok {
                                     self.appState.showToast(
-                                        "Reloaded Tags from File",
-                                        detail: orderedIDs.count == 1 ? "Synced 1 track from disk" : "Synced \(orderedIDs.count) tracks from disk"
+                                        String(localized: "Reloaded Tags from File"),
+                                        detail: orderedIDs.count == 1 ? String(localized: "Synced 1 track from disk") : String(localized: "Synced \(orderedIDs.count) tracks from disk")
                                     )
                                 }
                             }
@@ -5441,7 +5441,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                             pb.setString(paths, forType: .string)
                             let detail = tracks.count == 1
                                 ? URL(fileURLWithPath: tracks[0].filePath).lastPathComponent
-                                : "\(tracks.count) paths copied"
+                                : String(localized: "\(tracks.count) paths copied")
                             self.appState.showToast(copyPathTitle, detail: detail)
                         }
                     })
@@ -5476,7 +5476,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                             .localizedStandardCompare($1.deletingPathExtension().lastPathComponent) == .orderedAscending
                     }
                 if appURLs.isEmpty {
-                    let empty = NSMenuItem(title: "No compatible applications found", action: nil, keyEquivalent: "")
+                    let empty = NSMenuItem(title: String(localized: "No compatible applications found"), action: nil, keyEquivalent: "")
                     empty.isEnabled = false
                     menu.addItem(empty)
                 } else {
@@ -5498,7 +5498,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     }
                 }
             } else {
-                menu.addItem(makeActionItem("Open in Default Application", symbol: "arrow.up.forward.app") {
+                menu.addItem(makeActionItem(String(localized: "Open in Default Application"), symbol: "arrow.up.forward.app") {
                     Task {
                         let tracks = await resolver.resolveTargetTracks()
                         let urls = tracks.filter { !$0.isOffline }.map { URL(fileURLWithPath: $0.filePath) }
@@ -5530,17 +5530,17 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         private func presentFilePathAlert(for tracks: [Track]) {
             let paths = tracks.map(\.filePath)
             let alert = NSAlert()
-            alert.messageText = tracks.count == 1 ? tracks[0].displayTitle : "\(tracks.count) Selected Track Paths"
-            alert.informativeText = paths.prefix(10).joined(separator: "\n") + (paths.count > 10 ? "\n…and \(paths.count - 10) more" : "")
-            alert.addButton(withTitle: tracks.count == 1 ? "Copy Path" : "Copy Paths")
-            alert.addButton(withTitle: "Reveal in Finder")
-            alert.addButton(withTitle: "Close")
+            alert.messageText = tracks.count == 1 ? tracks[0].displayTitle : String(localized: "\(tracks.count) Selected Track Paths")
+            alert.informativeText = paths.prefix(10).joined(separator: "\n") + (paths.count > 10 ? String(localized: "\n…and \(paths.count - 10) more") : "")
+            alert.addButton(withTitle: tracks.count == 1 ? String(localized: "Copy Path") : String(localized: "Copy Paths"))
+            alert.addButton(withTitle: String(localized: "Reveal in Finder"))
+            alert.addButton(withTitle: String(localized: "Close"))
             let handleResponse: (NSApplication.ModalResponse) -> Void = { [weak self] response in
                 guard let self else { return }
                 if response == .alertFirstButtonReturn {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(paths.joined(separator: "\n"), forType: .string)
-                    self.appState.showToast("Copied File Path", detail: paths.first)
+                    self.appState.showToast(String(localized: "Copied File Path"), detail: paths.first)
                 } else if response == .alertSecondButtonReturn {
                     FinderIntegration.revealInFinder(tracks: tracks)
                 }
@@ -5716,7 +5716,7 @@ private final class MenuStarRatingView: NSView {
         super.init(frame: NSRect(x: 0, y: 0, width: 224, height: 28))
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        setAccessibilityLabel("Rating")
+        setAccessibilityLabel(String(localized: "Rating"))
         setAccessibilityValue(HalfStarRating.spokenAccessibilityValue(for: self.currentRating))
     }
 
@@ -5741,7 +5741,7 @@ private final class MenuStarRatingView: NSView {
             let element = MenuStarAccessibilityElement(
                 parent: self,
                 frameInScreen: screenRect,
-                label: "Rate \(HalfStarRating.compactLabel(for: ratingPoints)) stars",
+                label: String(localized: "Rate \(HalfStarRating.compactLabel(for: ratingPoints)) stars"),
                 onPress: { [weak self] in
                     guard let self else { return }
                     let nextRating = HalfStarRating.toggled(current: self.currentRating, target: ratingPoints)
@@ -5757,7 +5757,7 @@ private final class MenuStarRatingView: NSView {
             let clearElement = MenuStarAccessibilityElement(
                 parent: self,
                 frameInScreen: screenRect,
-                label: "Clear Rating",
+                label: String(localized: "Clear Rating"),
                 onPress: { [weak self] in
                     guard let self else { return }
                     self.onSelectRating(0)
@@ -5792,7 +5792,7 @@ private final class MenuStarRatingView: NSView {
             .font: NSFont.menuFont(ofSize: 13),
             .foregroundColor: NSColor.labelColor
         ]
-        let labelStr = NSAttributedString(string: "Rating", attributes: labelAttrs)
+        let labelStr = NSAttributedString(string: String(localized: "Rating"), attributes: labelAttrs)
         let labelSize = labelStr.size()
         labelStr.draw(at: NSPoint(x: labelOriginX, y: (bounds.height - labelSize.height) * 0.5))
 
@@ -5822,7 +5822,7 @@ private final class MenuStarRatingView: NSView {
         }
 
         if currentRating > 0,
-           let xBase = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: "Clear Rating")?
+           let xBase = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: String(localized: "Clear Rating"))?
             .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 11.5, weight: .regular)) {
             let xImg = tintedSymbol(xBase, color: isHoveringClear ? .labelColor : .tertiaryLabelColor)
             let drawRect = NSRect(

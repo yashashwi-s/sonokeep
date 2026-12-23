@@ -70,7 +70,7 @@ public struct YearsAndDecadesView: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 4) {
                             filterButton(
-                                label: "All Years",
+                                label: String(localized: "All Years"),
                                 count: appState.effectiveDisplayedTrackCount,
                                 isSelected: !hasYearFilter
                             ) {
@@ -202,9 +202,9 @@ public struct YearsAndDecadesView: View {
 
     private var chartHeading: String {
         if let dec = selectedDecade {
-            return "Tracks by Year · \(dec)s"
+            return String(localized: "Tracks by Year · \(String(dec))s")
         }
-        return "Tracks by Year"
+        return String(localized: "Tracks by Year")
     }
 
     private func filterButton(label: String, count: Int, isSelected: Bool, action: @escaping () -> Void) -> some View {
@@ -232,7 +232,7 @@ public struct YearsAndDecadesView: View {
             )
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(label), \(count) \(count == 1 ? "track" : "tracks")")
+        .accessibilityLabel("\(label), \(countText(count, "track"))")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
@@ -281,7 +281,7 @@ public struct YearsAndDecadesView: View {
             DecadeBucket(decade: d, label: "\(d)s", trackCount: decadeCounts[d] ?? 0)
         }
         if unknownCount > 0 {
-            decades.append(DecadeBucket(decade: nil, label: "Unknown", trackCount: unknownCount))
+            decades.append(DecadeBucket(decade: nil, label: String(localized: "Unknown"), trackCount: unknownCount))
         }
         return (decades, yearCounts)
     }
@@ -377,11 +377,11 @@ private struct YearHistogramChartView: View {
                     .foregroundStyle(palette.secondaryInk)
                 Spacer()
                 if let hovered = hoveredYear, let count = allYearCounts[hovered] {
-                    Text("\(hovered): \(count) track\(count == 1 ? "" : "s")")
+                    Text("\(String(hovered)): \(countText(count, "track"))")
                         .font(SKTokens.captionFont(textSize, weight: .medium).monospacedDigit())
                         .foregroundStyle(palette.ink)
                 } else if let selY = selectedYear {
-                    Button("Clear \(selY)") {
+                    Button("Clear \(String(selY))") {
                         selectedYear = nil
                     }
                     .buttonStyle(.borderless)
@@ -425,7 +425,7 @@ private struct YearHistogramChartView: View {
                         .onHover { hovering in
                             hoveredYear = hovering ? bucket.year : (hoveredYear == bucket.year ? nil : hoveredYear)
                         }
-                        .accessibilityLabel("\(bucket.year): \(bucket.trackCount) \(bucket.trackCount == 1 ? "track" : "tracks")")
+                        .accessibilityLabel("\(String(bucket.year)): \(countText(bucket.trackCount, "track"))")
                         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
                     }
                 }
@@ -663,7 +663,7 @@ public struct FormatsAndHiResView: View {
                 // Row 2: Audio Formats
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 4) {
-                        rowLabel("Format")
+                        rowLabel(String(localized: "Format"))
                         ForEach(Self.formatsToShow, id: \.self) { fmt in
                             let count = histograms.formats[fmt, default: 0]
                             let isSelected = selectedFormats.contains(fmt)
@@ -682,7 +682,7 @@ public struct FormatsAndHiResView: View {
                 // Row 3: Sample Rates
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 4) {
-                        rowLabel("Sample Rate")
+                        rowLabel(String(localized: "Sample Rate"))
                         ForEach(SampleRateBucket.allCases) { bucket in
                             let count = histograms.sampleRates[bucket, default: 0]
                             let isSelected = selectedSampleRates.contains(bucket)
@@ -702,7 +702,7 @@ public struct FormatsAndHiResView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 12) {
                         HStack(spacing: 4) {
-                            rowLabel("Bit Depth")
+                            rowLabel(String(localized: "Bit Depth"))
                             ForEach(BitDepthBucket.allCases) { bd in
                                 let count = histograms.bitDepths[bd, default: 0]
                                 let isSelected = selectedBitDepths.contains(bd)
@@ -832,7 +832,7 @@ public struct FormatsAndHiResView: View {
             .opacity(dimmed ? 0.45 : 1.0)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(title), \(count) \(count == 1 ? "track" : "tracks")")
+        .accessibilityLabel("\(title), \(countText(count, "track"))")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 

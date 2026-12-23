@@ -9,8 +9,8 @@ public enum MobileFolderBrowseMode: String, CaseIterable, Identifiable, Sendable
 
     public var title: String {
         switch self {
-        case .hierarchical: return "Hierarchical"
-        case .flat: return "Flat / Linear"
+        case .hierarchical: return String(localized: "Hierarchical")
+        case .flat: return String(localized: "Flat / Linear")
         }
     }
 
@@ -31,9 +31,9 @@ public enum MobileFolderSortOption: String, CaseIterable, Identifiable, Sendable
 
     public var title: String {
         switch self {
-        case .name: return "Name"
-        case .trackCount: return "Track Count"
-        case .date: return "Date Added"
+        case .name: return String(localized: "Name")
+        case .trackCount: return String(localized: "Track Count")
+        case .date: return String(localized: "Date Added")
         }
     }
 }
@@ -175,6 +175,7 @@ public struct FoldersBrowserView: View {
                     } label: {
                         folderRowLabel(folder)
                     }
+                    .listRowBackground(palette.surfaceBackground)
                     .mobilePointerHover(.highlight)
                 }
                 .listStyle(.plain)
@@ -242,7 +243,7 @@ public struct FoldersBrowserView: View {
             Image(systemName: folder.isLinkedSource ? "folder.badge.gearshape" : "folder")
                 .font(.title3)
                 .foregroundStyle(palette.accentColor)
-                .frame(width: 28)
+                .mobileIconColumn(28)
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 2) {
@@ -257,7 +258,7 @@ public struct FoldersBrowserView: View {
                 } else {
                     let subfolderSummary = folder.subfolders.isEmpty
                         ? MobileLibraryFormatting.songCountLabel(folder.totalTrackCount)
-                        : "\(folder.subfolders.count) \(folder.subfolders.count == 1 ? "folder" : "folders") · \(MobileLibraryFormatting.songCountLabel(folder.totalTrackCount))"
+                        : "\(countText(folder.subfolders.count, "folder")) · \(MobileLibraryFormatting.songCountLabel(folder.totalTrackCount))"
                     Text(subfolderSummary)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -289,7 +290,7 @@ public struct FolderNodeDetailView: View {
     public var body: some View {
         Group {
             if let current = liveNode {
-                List {
+                MobileList {
                     if current.totalTrackCount > 0 {
                         Section {
                             MobilePlayShuffleBar(
@@ -319,7 +320,7 @@ public struct FolderNodeDetailView: View {
                                     HStack(spacing: 12) {
                                         Image(systemName: "folder")
                                             .foregroundStyle(palette.accentColor)
-                                            .frame(width: 26)
+                                            .mobileIconColumn(26)
                                             .accessibilityHidden(true)
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(child.name)

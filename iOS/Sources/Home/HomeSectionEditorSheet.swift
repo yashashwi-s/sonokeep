@@ -57,11 +57,11 @@ public struct HomeSectionEditorSheet: View {
 
     public var body: some View {
         NavigationStack {
-            List {
+            MobileList {
                 starterLayouts
                 Section("Home shelves") {
                     Picker("Smart Playlists", selection: $draftSmart) {
-                        ForEach(SmartShelfVisibility.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
+                        ForEach(SmartShelfVisibility.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue.capitalized)).tag($0) }
                     }
                     Picker("Album cards", selection: $draftShelf) {
                         ForEach(StudioHomeShelfStyle.allCases) {
@@ -431,7 +431,7 @@ public struct HomeSectionEditorSheet: View {
 
     private var smartPlaylistPickerSheet: some View {
         NavigationStack {
-            List {
+            MobileList {
                 if store.smartPlaylists.isEmpty {
                     ContentUnavailableView(
                         "No Smart Playlists",
@@ -450,10 +450,10 @@ public struct HomeSectionEditorSheet: View {
                             HStack {
                                 Label {
                                     Text(playlist.name)
-                                        .foregroundStyle(.primary)
+                                        .foregroundStyle(Color.primary)
                                 } icon: {
                                     Image(systemName: "gearshape.2")
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(Color.secondary)
                                         .accessibilityHidden(true)
                                 }
                                 Spacer()
@@ -487,7 +487,7 @@ public struct HomeSectionEditorSheet: View {
 
     private var genrePickerSheet: some View {
         NavigationStack {
-            List {
+            MobileList {
                 if store.genres.isEmpty {
                     ContentUnavailableView(
                         "No Genres",
@@ -505,11 +505,11 @@ public struct HomeSectionEditorSheet: View {
                         } label: {
                             HStack {
                                 Text(genre.name)
-                                    .foregroundStyle(.primary)
+                                    .foregroundStyle(Color.primary)
                                 Spacer()
                                 Text(MobileLibraryFormatting.songCountLabel(genre.tracks.count))
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Color.secondary)
                                 if alreadyAdded {
                                     Image(systemName: "checkmark")
                                         .foregroundStyle(palette.accentColor)
@@ -540,7 +540,7 @@ public struct HomeSectionEditorSheet: View {
 
     private var manualPlaylistPickerSheet: some View {
         NavigationStack {
-            List {
+            MobileList {
                 if store.manualPlaylists.isEmpty {
                     ContentUnavailableView(
                         "No Playlists",
@@ -561,9 +561,9 @@ public struct HomeSectionEditorSheet: View {
                         } label: {
                             HStack {
                                 Label {
-                                    Text(playlist.name).foregroundStyle(.primary)
+                                    Text(playlist.name).foregroundStyle(Color.primary)
                                 } icon: {
-                                    Image(systemName: "music.note.list").foregroundStyle(.secondary)
+                                    Image(systemName: "music.note.list").foregroundStyle(Color.secondary)
                                 }
                                 Spacer()
                                 if alreadyAdded {
@@ -591,7 +591,7 @@ public struct HomeSectionEditorSheet: View {
     private var folderPickerSheet: some View {
         let allFolders = store.allFlattenedFolders()
         return NavigationStack {
-            List {
+            MobileList {
                 if allFolders.isEmpty {
                     ContentUnavailableView(
                         "No Folders",
@@ -612,10 +612,10 @@ public struct HomeSectionEditorSheet: View {
                         } label: {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(folder.name).foregroundStyle(.primary)
+                                    Text(folder.name).foregroundStyle(Color.primary)
                                     Text("\(MobileLibraryFormatting.songCountLabel(folder.totalTrackCount)) · \(folder.path)")
                                         .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(Color.secondary)
                                         .lineLimit(1)
                                 }
                                 Spacer()
@@ -654,7 +654,7 @@ private struct HomeSectionRuleEditorView: View {
     @Binding var presentation: MobileHomeSectionPresentation
 
     var body: some View {
-        Form {
+        MobileForm {
             Section("Custom Title") {
                 TextField(item.kind.defaultTitle, text: Binding(
                     get: { item.customTitle ?? "" },
@@ -704,7 +704,7 @@ private struct PinnedHomeSectionEditorView: View {
     @Binding var section: MobilePinnedHomeSection
 
     var body: some View {
-        Form {
+        MobileForm {
             Section("Title") {
                 TextField("Section Title", text: $section.title)
             }

@@ -90,9 +90,9 @@ public enum ListeningJournalService {
                 let totalDur = sortedEntries.reduce(0.0) { $0 + max(0, $1.durationPlayedSeconds) }
                 let title: String
                 if calendar.isDateInToday(value.date) {
-                    title = "Today"
+                    title = String(localized: "Today")
                 } else if calendar.isDateInYesterday(value.date) {
-                    title = "Yesterday"
+                    title = String(localized: "Yesterday")
                 } else {
                     title = titleFormatter.string(from: value.date)
                 }

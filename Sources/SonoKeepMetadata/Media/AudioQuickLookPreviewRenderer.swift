@@ -78,24 +78,24 @@ public enum AudioQuickLookPreviewRenderer {
         if let artData = artwork?.data, !artData.isEmpty {
             let mime = artwork?.mimeType.nilIfEmpty ?? "image/jpeg"
             let b64 = artData.base64EncodedString()
-            artworkBlock = "<img class=\"art\" src=\"data:\(escapeHTML(mime));base64,\(b64)\" alt=\"Album cover\" />"
+            artworkBlock = "<img class=\"art\" src=\"data:\(escapeHTML(mime));base64,\(b64)\" alt=\"\(escapeHTML(String(localized: "Album cover")))\" />"
         } else {
             artworkBlock = "<div class=\"art placeholder\">♪</div>"
         }
 
         var rows: [(String, String)] = []
-        if !album.isEmpty { rows.append(("Album", album)) }
-        if let year = track?.year, year > 0 { rows.append(("Year", "\(year)")) }
+        if !album.isEmpty { rows.append((String(localized: "Album"), album)) }
+        if let year = track?.year, year > 0 { rows.append((String(localized: "Year"), "\(year)")) }
         if let genres = track?.genres, !genres.isEmpty {
-            rows.append(("Genre", genres.joined(separator: ", ")))
+            rows.append((String(localized: "Genre"), genres.joined(separator: ", ")))
         }
         if let composers = track?.composers, !composers.isEmpty {
-            rows.append(("Composer", composers.joined(separator: ", ")))
+            rows.append((String(localized: "Composer"), composers.joined(separator: ", ")))
         }
         if let rg = track?.replayGainTrackDb {
             rows.append(("ReplayGain", String(format: "%+.2f dB", rg)))
         }
-        rows.append(("File", url.lastPathComponent))
+        rows.append((String(localized: "File"), url.lastPathComponent))
 
         let tableHTML = rows.map { k, v in
             "<tr><th>\(escapeHTML(k))</th><td>\(escapeHTML(v))</td></tr>"
@@ -117,7 +117,7 @@ public enum AudioQuickLookPreviewRenderer {
             <div class="hero">
               \(artworkBlock)
               <div class="meta">
-                <div class="kicker">SONOKEEP AUDIO PREVIEW</div>
+                <div class="kicker">\(escapeHTML(String(localized: "SONOKEEP AUDIO PREVIEW")))</div>
                 <h1>\(escapeHTML(title))</h1>
                 <div class="artist">\(escapeHTML(artist))</div>
                 <div class="pills">\(badgesHTML)</div>
@@ -146,7 +146,7 @@ public enum AudioQuickLookPreviewRenderer {
 
         func flushTrack() {
             if let num = curNum {
-                tracks.append((num, curTitle.isEmpty ? "Track \(num)" : curTitle, curPerf, curIdx))
+                tracks.append((num, curTitle.isEmpty ? String(localized: "Track \(num)") : curTitle, curPerf, curIdx))
             }
             curNum = nil; curTitle = ""; curPerf = ""; curIdx = ""
         }
@@ -184,10 +184,10 @@ public enum AudioQuickLookPreviewRenderer {
         </head>
         <body>
           <main class="card">
-            <div class="kicker">SONOKEEP CUE SHEET PREVIEW</div>
+            <div class="kicker">\(escapeHTML(String(localized: "SONOKEEP CUE SHEET PREVIEW")))</div>
             <h1>\(escapeHTML(albumTitle))</h1>
             <div class="artist">\(escapeHTML(albumPerformer.isEmpty ? url.lastPathComponent : albumPerformer))</div>
-            <div class="pills"><span class="pill">CUE</span> <span class="pill">\(tracks.count) tracks</span></div>
+            <div class="pills"><span class="pill">CUE</span> <span class="pill">\(escapeHTML(countText(tracks.count, "track")))</span></div>
             <table>\(trackRows)</table>
           </main>
         </body>

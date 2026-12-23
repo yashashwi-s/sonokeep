@@ -122,11 +122,11 @@ public enum DigitalMixtapeExportError: Error, LocalizedError, Sendable, Equatabl
     public var errorDescription: String? {
         switch self {
         case .emptyTrackList:
-            return "Select at least one track to export a Digital Mixtape."
+            return String(localized: "Select at least one track to export a Digital Mixtape.")
         case .destinationCreationFailed(let detail):
-            return "Could not create mixtape folder: \(detail)"
+            return String(localized: "Could not create mixtape folder: \(detail)")
         case .writeFailed(let detail):
-            return "Failed to write mixtape file: \(detail)"
+            return String(localized: "Failed to write mixtape file: \(detail)")
         }
     }
 }
@@ -254,7 +254,7 @@ public enum DigitalMixtapeExporter {
             let content = renderM3U8(title: cleanTitle, copiedTracks: copiedTracks)
             let url = exportFolderURL.appendingPathComponent("playlist.m3u8")
             guard let data = content.data(using: .utf8) else {
-                throw DigitalMixtapeExportError.writeFailed("playlist.m3u8 UTF-8 encoding failed")
+                throw DigitalMixtapeExportError.writeFailed(String(localized: "playlist.m3u8 UTF-8 encoding failed"))
             }
             do {
                 try data.write(to: url, options: [.atomic])
@@ -277,7 +277,7 @@ public enum DigitalMixtapeExporter {
             )
             let url = exportFolderURL.appendingPathComponent("LINER_NOTES.txt")
             guard let data = content.data(using: .utf8) else {
-                throw DigitalMixtapeExportError.writeFailed("LINER_NOTES.txt UTF-8 encoding failed")
+                throw DigitalMixtapeExportError.writeFailed(String(localized: "LINER_NOTES.txt UTF-8 encoding failed"))
             }
             do {
                 try data.write(to: url, options: [.atomic])

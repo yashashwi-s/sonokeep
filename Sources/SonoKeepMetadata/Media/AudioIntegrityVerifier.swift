@@ -104,7 +104,7 @@ public enum AudioIntegrityVerifier {
                 decodedFrames: 0,
                 expectedDurationSeconds: track.durationSeconds,
                 decodedDurationSeconds: 0,
-                detail: "File not found on disk"
+                detail: String(localized: "File not found on disk")
             )
         }
 
@@ -119,7 +119,7 @@ public enum AudioIntegrityVerifier {
                 decodedFrames: 0,
                 expectedDurationSeconds: track.durationSeconds,
                 decodedDurationSeconds: 0,
-                detail: "Zero-byte file"
+                detail: String(localized: "Zero-byte file")
             )
         }
 
@@ -183,7 +183,7 @@ public enum AudioIntegrityVerifier {
                     decodedFrames: 0,
                     expectedDurationSeconds: track.durationSeconds,
                     decodedDurationSeconds: 0,
-                    detail: "Audio container declares 0 frames"
+                    detail: String(localized: "Audio container declares 0 frames")
                 )
             }
 
@@ -203,7 +203,7 @@ public enum AudioIntegrityVerifier {
                     decodedFrames: 0,
                     expectedDurationSeconds: track.durationSeconds,
                     decodedDurationSeconds: 0,
-                    detail: "Invalid PCM audio format"
+                    detail: String(localized: "Invalid PCM audio format")
                 )
             }
 
@@ -230,7 +230,7 @@ public enum AudioIntegrityVerifier {
                     decodedFrames: 0,
                     expectedDurationSeconds: track.durationSeconds,
                     decodedDurationSeconds: 0,
-                    detail: "Stream produced zero decodable frames"
+                    detail: String(localized: "Stream produced zero decodable frames")
                 )
             }
 
@@ -258,7 +258,7 @@ public enum AudioIntegrityVerifier {
                 decodedFrames: decodedTotal,
                 expectedDurationSeconds: track.durationSeconds > 0 ? track.durationSeconds : declaredSec,
                 decodedDurationSeconds: decodedSec,
-                detail: "Stream decoded cleanly (\(decodedTotal.formatted()) frames)"
+                detail: String(localized: "Stream decoded cleanly (\(decodedTotal.formatted()) frames)")
             )
         } catch {
             return AudioIntegrityResult(
@@ -270,7 +270,7 @@ public enum AudioIntegrityVerifier {
                 decodedFrames: 0,
                 expectedDurationSeconds: track.durationSeconds,
                 decodedDurationSeconds: 0,
-                detail: "Decode failed: \(error.localizedDescription)"
+                detail: String(localized: "Decode failed: \(error.localizedDescription)")
             )
         }
     }
@@ -301,7 +301,7 @@ public enum AudioIntegrityVerifier {
                     decodedFrames: 0,
                     expectedDurationSeconds: track.durationSeconds,
                     decodedDurationSeconds: 0,
-                    detail: "Native codec decoded 0 frames"
+                    detail: String(localized: "Native codec decoded 0 frames")
                 )
             }
             let decodedDuration = Double(decodedTotal) / info.sampleRate
@@ -327,7 +327,7 @@ public enum AudioIntegrityVerifier {
                 decodedFrames: decodedTotal,
                 expectedDurationSeconds: track.durationSeconds > 0 ? track.durationSeconds : info.durationSeconds,
                 decodedDurationSeconds: decodedDuration,
-                detail: "Native codec decoded cleanly (\(decodedTotal.formatted()) frames)"
+                detail: String(localized: "Native codec decoded cleanly (\(decodedTotal.formatted()) frames)")
             )
         } catch {
             return AudioIntegrityResult(
@@ -339,7 +339,7 @@ public enum AudioIntegrityVerifier {
                 decodedFrames: 0,
                 expectedDurationSeconds: track.durationSeconds,
                 decodedDurationSeconds: 0,
-                detail: "Native codec verification failed: \(error.localizedDescription)"
+                detail: String(localized: "Native codec verification failed: \(error.localizedDescription)")
             )
         }
     }
@@ -355,7 +355,7 @@ public enum AudioIntegrityVerifier {
                 decodedFrames: 0,
                 expectedDurationSeconds: track.durationSeconds,
                 decodedDurationSeconds: 0,
-                detail: "Truncated DSD header"
+                detail: String(localized: "Truncated DSD header")
             )
         }
         return AudioIntegrityResult(
@@ -367,51 +367,51 @@ public enum AudioIntegrityVerifier {
             decodedFrames: 0,
             expectedDurationSeconds: track.durationSeconds,
             decodedDurationSeconds: track.durationSeconds,
-            detail: "DSD container header verified (\(ByteCountFormatter.string(fromByteCount: fileSize, countStyle: .file)))"
+            detail: String(localized: "DSD container header verified (\(ByteCountFormatter.string(fromByteCount: fileSize, countStyle: .file)))")
         )
     }
 
     private static func checkContainerMagic(url: URL, expectedFormat: AudioFormat) -> String? {
         guard let handle = try? FileHandle(forReadingFrom: url) else {
-            return "Cannot open file for reading"
+            return String(localized: "Cannot open file for reading")
         }
         defer { try? handle.close() }
         let header = handle.readData(ofLength: 16)
-        guard header.count >= 4 else { return "File truncated (< 4 bytes)" }
+        guard header.count >= 4 else { return String(localized: "File truncated (< 4 bytes)") }
         let magic4 = String(decoding: header.prefix(4), as: UTF8.self)
         switch expectedFormat {
         case .flac:
             // FLAC files either start with "fLaC" or an ID3v2 tag ("ID3") preceding "fLaC"
             if magic4 != "fLaC" && !magic4.hasPrefix("ID3") {
-                return "Invalid FLAC signature (expected 'fLaC', found '\(magic4)')"
+                return String(localized: "Invalid FLAC signature (expected 'fLaC', found '\(magic4)')")
             }
         case .wav:
             if !["RIFF", "RF64", "BW64"].contains(magic4) {
-                return "Invalid WAV signature (expected 'RIFF')"
+                return String(localized: "Invalid WAV signature (expected 'RIFF')")
             }
         case .aiff:
             if magic4 != "FORM" {
-                return "Invalid AIFF signature (expected 'FORM')"
+                return String(localized: "Invalid AIFF signature (expected 'FORM')")
             }
         case .ogg, .opus:
             if magic4 != "OggS" {
-                return "Invalid Ogg container signature (expected 'OggS')"
+                return String(localized: "Invalid Ogg container signature (expected 'OggS')")
             }
         case .wavpack:
             if magic4 != "wvpk" {
-                return "Invalid WavPack signature (expected 'wvpk')"
+                return String(localized: "Invalid WavPack signature (expected 'wvpk')")
             }
         case .ape:
             if magic4 != "MAC " {
-                return "Invalid Monkey's Audio signature (expected 'MAC ')"
+                return String(localized: "Invalid Monkey's Audio signature (expected 'MAC ')")
             }
         case .dsf:
             if magic4 != "DSD " {
-                return "Invalid DSF signature (expected 'DSD ')"
+                return String(localized: "Invalid DSF signature (expected 'DSD ')")
             }
         case .dff:
             if magic4 != "FRM8" {
-                return "Invalid DSDIFF signature (expected 'FRM8')"
+                return String(localized: "Invalid DSDIFF signature (expected 'FRM8')")
             }
         default:
             break

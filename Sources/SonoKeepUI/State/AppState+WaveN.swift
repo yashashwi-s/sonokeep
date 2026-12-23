@@ -21,9 +21,9 @@ public enum TrackCopyFormat: String, CaseIterable, Identifiable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .artistTitleSpec: return "Artist – Title [Format · DR]"
-        case .markdownTracklist: return "Markdown Tracklist"
-        case .tabSeparated: return "Tab-Separated"
+        case .artistTitleSpec: return String(localized: "Artist – Title [Format · DR]")
+        case .markdownTracklist: return String(localized: "Markdown Tracklist")
+        case .tabSeparated: return String(localized: "Tab-Separated")
         }
     }
 }
@@ -180,7 +180,7 @@ public extension AppState {
             if idleSleepActivityToken == nil {
                 idleSleepActivityToken = ProcessInfo.processInfo.beginActivity(
                     options: [.idleSystemSleepDisabled],
-                    reason: "SonoKeep active audio playback"
+                    reason: String(localized: "SonoKeep active audio playback")
                 )
             }
         } else {
@@ -252,7 +252,7 @@ public extension AppState {
             let playable = sourcePool.filter { !$0.isOffline }
             guard !playable.isEmpty else {
                 isNeedleDropActive = false
-                showToast("Needle Drop", detail: "No playable tracks available")
+                showToast(String(localized: "Needle Drop"), detail: String(localized: "No playable tracks available"))
                 return
             }
             cacheResolvedTracks(playable)
@@ -336,8 +336,8 @@ public extension AppState {
         }
 
         showToast(
-            "Needle Drop Active",
-            detail: "\(Int(clamped: clampedDuration.rounded()))s per track · starts at \(Int((clampedFraction * 100).rounded()))%"
+            String(localized: "Needle Drop Active"),
+            detail: String(localized: "\(Int(clamped: clampedDuration.rounded()))s per track · starts at \(Int((clampedFraction * 100).rounded()))%")
         )
     }
 
@@ -499,7 +499,7 @@ public extension AppState {
         let playablePool = poolSource.filter { !$0.isOffline }
         let allGrouped = AlbumGrouper.group(tracks: playablePool).filter { !$0.tracks.isEmpty }
         guard !allGrouped.isEmpty else {
-            showToast("Play Random Album", detail: "No playable albums in current view")
+            showToast(String(localized: "Play Random Album"), detail: String(localized: "No playable albums in current view"))
             return nil
         }
 
@@ -530,7 +530,7 @@ public extension AppState {
             artist: picked.albumArtist,
             tracks: picked.tracks
         )
-        showToast("Random Album", detail: "\(picked.title) — \(picked.albumArtist)")
+        showToast(String(localized: "Random Album"), detail: "\(picked.title) — \(picked.albumArtist)")
         return picked
     }
 
@@ -543,11 +543,11 @@ public extension AppState {
         }
         if stopAfterTrackID == trackID {
             stopAfterTrackID = nil
-            showToast("Stop Fence Cleared")
+            showToast(String(localized: "Stop Fence Cleared"))
         } else {
             stopAfterTrackID = trackID
-            let name = queuedTrack(for: trackID)?.displayTitle ?? "selected track"
-            showToast("Will Stop After", detail: name)
+            let name = queuedTrack(for: trackID)?.displayTitle ?? String(localized: "selected track")
+            showToast(String(localized: "Will Stop After"), detail: name)
         }
     }
 
@@ -839,8 +839,8 @@ public extension AppState {
         updateStereoMatrixSettings(matrix)
         resetClippingCounter()
         showToast(
-            "Headroom Applied",
-            detail: String(format: "Digital headroom set to %.1f dB", appliedHeadroom)
+            String(localized: "Headroom Applied"),
+            detail: String(localized: "Digital headroom set to \(String(format: "%.1f", appliedHeadroom)) dB")
         )
         return appliedHeadroom
     }
@@ -897,13 +897,13 @@ public extension AppState {
         }
         if playbackEngine.protectedOutputDSPStatus.isBypassed {
             showToast(
-                "Tone Console Bypassed",
-                detail: playbackEngine.protectedOutputDSPStatus.protectedShortReason ?? "EQ is bypassed during bit-perfect/protected output."
+                String(localized: "Tone Console Bypassed"),
+                detail: playbackEngine.protectedOutputDSPStatus.protectedShortReason ?? String(localized: "EQ is bypassed during bit-perfect/protected output.")
             )
             return
         }
         if isABXBlindSessionActive || playbackEngine.isPrivateABXAuditionActive {
-            showToast("Tone Console Locked", detail: "EQ changes are disabled during an active ABX blind test.")
+            showToast(String(localized: "Tone Console Locked"), detail: String(localized: "EQ changes are disabled during an active ABX blind test."))
             return
         }
 
@@ -925,12 +925,12 @@ public extension AppState {
         UserDefaults.standard.set([basePreamp, resolvedPreamp], forKey: WaveNDefaultsKey.toneConsolePreampPair)
         persistLiveEqualizerSettings(enableEQ: true)
         if case .deviceDisabled(let deviceName) = activeAutoEQRoute.source {
-            showToast("Tone Console Saved", detail: "You won't hear it yet: a rule turns EQ off for \(deviceName).")
+            showToast(String(localized: "Tone Console Saved"), detail: String(localized: "You won't hear it yet: a rule turns EQ off for \(deviceName)."))
             return
         }
         showToast(
-            "Tone Console Applied",
-            detail: toneBands.isEmpty ? "Flat neutral response" : "\(toneBands.count) mastering bands · Preamp \(String(format: "%.1f dB", resolvedPreamp))"
+            String(localized: "Tone Console Applied"),
+            detail: toneBands.isEmpty ? String(localized: "Flat neutral response") : String(localized: "\(toneBands.count) mastering bands · Preamp \(String(format: "%.1f dB", resolvedPreamp))")
         )
     }
 
@@ -978,13 +978,13 @@ public extension AppState {
     }
 
     @discardableResult
-    public func importEqualizerAPOText(_ text: String, defaultName: String = "Imported APO Profile") -> EqualizerAPOParsedProfile {
+    public func importEqualizerAPOText(_ text: String, defaultName: String = String(localized: "Imported APO Profile")) -> EqualizerAPOParsedProfile {
         if let primary = primaryState {
             return primary.importEqualizerAPOText(text, defaultName: defaultName)
         }
         let parsed = EqualizerAPOCodec.parse(text, defaultName: defaultName)
         guard !parsed.bands.isEmpty else {
-            showToast("EqualizerAPO Import", detail: "No valid Filter lines found.", isError: true)
+            showToast(String(localized: "EqualizerAPO Import"), detail: String(localized: "No valid Filter lines found."), isError: true)
             return parsed
         }
         let preset = EQPreset(
@@ -1004,21 +1004,21 @@ public extension AppState {
         saveEQPreset(preset)
         if case .deviceDisabled(let deviceName) = activeAutoEQRoute.source {
             showToast(
-                "Imported EqualizerAPO Profile",
-                detail: "\(preset.name) is saved, but a rule turns EQ off for \(deviceName)."
+                String(localized: "Imported EqualizerAPO Profile"),
+                detail: String(localized: "\(preset.name) is saved, but a rule turns EQ off for \(deviceName).")
             )
             return parsed
         }
         showToast(
-            "Imported EqualizerAPO Profile",
-            detail: "\(preset.name) (\(parsed.bands.count) bands · \(String(format: "%.1f dB", parsed.preampDb)))"
+            String(localized: "Imported EqualizerAPO Profile"),
+            detail: String(localized: "\(preset.name) (\(parsed.bands.count) bands · \(String(format: "%.1f dB", parsed.preampDb)))")
         )
         return parsed
     }
 
     public func presentImportEqualizerAPOPanel() {
         let panel = NSOpenPanel()
-        panel.title = "Import EqualizerAPO / AutoEQ Profile (.txt)"
+        panel.title = String(localized: "Import EqualizerAPO / AutoEQ Profile (.txt)")
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
@@ -1029,7 +1029,7 @@ public extension AppState {
             let baseName = url.deletingPathExtension().lastPathComponent
             _ = importEqualizerAPOText(text, defaultName: baseName)
         } catch {
-            showToast("EqualizerAPO Import Failed", detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "EqualizerAPO Import Failed"), detail: error.localizedDescription, isError: true)
         }
     }
 
@@ -1069,7 +1069,7 @@ public extension AppState {
             if earMatchPreviewToken == expectedToken {
                 isEarMatchPreviewActive = false
             }
-            showToast("EarMatch Probe Unavailable", detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "EarMatch Probe Unavailable"), detail: error.localizedDescription, isError: true)
         }
     }
 
@@ -1121,7 +1121,7 @@ public extension AppState {
         bands.append(contentsOf: pinBands)
         playbackEngine.equalizer.parametricBands = bands
         persistLiveEqualizerSettings(enableEQ: true)
-        showToast("EarMatch Notches Applied", detail: "\(pinBands.count) resonance filters added to Parametric EQ")
+        showToast(String(localized: "EarMatch Notches Applied"), detail: String(localized: "\(pinBands.count) resonance filters added to Parametric EQ"))
     }
 
     public func exportEarMatchNotchesAsAPO() -> String {
@@ -1275,7 +1275,7 @@ public extension AppState {
             return item
         } catch {
             if waveNLibraryGeneration == expectedGen && ObjectIdentifier(database) == expectedDBID {
-                showToast("Marginalia Save Failed", detail: error.localizedDescription, isError: true)
+                showToast(String(localized: "Marginalia Save Failed"), detail: error.localizedDescription, isError: true)
             }
             return nil
         }
@@ -1323,7 +1323,7 @@ public extension AppState {
             }
         } catch {
             if waveNLibraryGeneration == expectedGen && ObjectIdentifier(database) == expectedDBID {
-                showToast("Marginalia Delete Failed", detail: error.localizedDescription, isError: true)
+                showToast(String(localized: "Marginalia Delete Failed"), detail: error.localizedDescription, isError: true)
             }
         }
     }
@@ -1543,7 +1543,7 @@ public extension AppState {
         guard let lastGood, let oldFile = lastGood.sha256Hex, let newFile = fileSHA256 else { return nil }
         let date = lastGood.verifiedAt.formatted(date: .abbreviated, time: .omitted)
         if oldFile == newFile {
-            return (.verified, "Decodes OK. The file is the same as on \(date).")
+            return (.verified, String(localized: "Decodes OK. The file is the same as on \(date)."))
         }
         // A different file at a new location is a first check, not a change.
         guard lastGood.filePath == filePath else { return nil }
@@ -1551,7 +1551,7 @@ public extension AppState {
             return (.mismatch, "\(vaultChangeDetailPrefix)\(date). The audio could not be compared.")
         }
         return oldAudio == newAudio
-            ? (.verified, "Decodes OK. Tags or artwork have changed since \(date), the audio has not.")
+            ? (.verified, String(localized: "Decodes OK. Tags or artwork have changed since \(date), the audio has not."))
             : (.mismatch, "\(vaultChangeDetailPrefix)\(date). The audio is different.")
     }
 
@@ -1576,7 +1576,7 @@ public extension AppState {
                 sha256Hex: nil,
                 decodedPCMSHA256: nil,
                 status: .missing,
-                detail: "File not found on disk"
+                detail: String(localized: "File not found on disk")
             )
         }
 
@@ -1689,7 +1689,7 @@ public extension AppState {
         switch format {
         case .artistTitleSpec:
             return tracks.map { track in
-                let artist = track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay
+                let artist = track.artistDisplay.isEmpty ? String(localized: "Unknown Artist") : track.artistDisplay
                 var specParts: [String] = [track.formatBadge]
                 if let dr = track.dynamicRangeDR {
                     specParts.append("DR\(dr)")
@@ -1737,7 +1737,7 @@ public extension AppState {
         guard !text.isEmpty else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
-        showToast("Copied Track Info", detail: "\(resolved.count) \(resolved.count == 1 ? "track" : "tracks") · \(format.displayName)")
+        showToast(String(localized: "Copied Track Info"), detail: "\(countText(resolved.count, "track")) · \(format.displayName)")
     }
 
     // MARK: - 15. Scratch "Play Without Importing" (Option-Drop)
@@ -1763,7 +1763,7 @@ public extension AppState {
         }.value
 
         guard !parsedTracks.isEmpty else {
-            showToast("Scratch Playback", detail: "Could not read dropped audio files.", isError: true)
+            showToast(String(localized: "Scratch Playback"), detail: String(localized: "Could not read dropped audio files."), isError: true)
             return
         }
 
@@ -1777,8 +1777,8 @@ public extension AppState {
         syncQueueSnapshot()
         await startPlaybackOfCurrentQueueTrack(ignoreSavedResume: true)
         showToast(
-            "Playing Without Importing",
-            detail: parsedTracks.count == 1 ? parsedTracks[0].displayTitle : "\(parsedTracks.count) scratch tracks"
+            String(localized: "Playing Without Importing"),
+            detail: parsedTracks.count == 1 ? parsedTracks[0].displayTitle : String(localized: "\(parsedTracks.count) scratch tracks")
         )
     }
 
@@ -1880,7 +1880,7 @@ public extension AppState {
         }
         noteStudioLinkMeterActivity()
         let telemetry = isBlindTestRunning
-            ? AudioTelemetryFrame.unavailable(reason: "Hidden during a blind test")
+            ? AudioTelemetryFrame.unavailable(reason: String(localized: "Hidden during a blind test"))
             : playbackEngine.telemetryTap.distributor.latestSnapshot
         let track = currentTrack
         let liveDevices = playbackEngine.deviceManager.enumerateOutputDevices()
@@ -1914,7 +1914,7 @@ public extension AppState {
             clippedSampleCount: Int(min(UInt64(Int.max), clippingMetrics.clippedSampleCount)),
             sampleRateHz: activeRate,
             bitDepth: track?.storedBitDepth ?? 0,
-            outputDeviceName: resolvedActiveDevice?.name ?? "System Output",
+            outputDeviceName: resolvedActiveDevice?.name ?? String(localized: "System Output"),
             isBitPerfect: signalPath.badge == .bitPerfect,
             trackTitle: track?.displayTitle ?? "",
             artistName: track?.artistDisplay ?? "",
@@ -1939,7 +1939,7 @@ public extension AppState {
             return StudioLinkMeterPayload(
                 controlAck: StudioLinkControlAck(
                     accepted: false,
-                    errorMessage: "Library switch in progress."
+                    errorMessage: String(localized: "Library switch in progress.")
                 )
             )
         }
@@ -1962,14 +1962,14 @@ public extension AppState {
         case .seek:
             guard let seconds = command.doubleValue, seconds.isFinite, seconds >= 0 else {
                 return makeStudioLinkMeterPayload(
-                    controlAck: StudioLinkControlAck(accepted: false, errorMessage: "Invalid seek position.")
+                    controlAck: StudioLinkControlAck(accepted: false, errorMessage: String(localized: "Invalid seek position."))
                 )
             }
             seek(to: seconds)
         case .setVolume:
             guard let vol = command.doubleValue, vol.isFinite else {
                 return makeStudioLinkMeterPayload(
-                    controlAck: StudioLinkControlAck(accepted: false, errorMessage: "Invalid volume value.")
+                    controlAck: StudioLinkControlAck(accepted: false, errorMessage: String(localized: "Invalid volume value."))
                 )
             }
             isMuted = false
@@ -1978,14 +1978,14 @@ public extension AppState {
             guard let requestedUID = command.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
                   !requestedUID.isEmpty else {
                 return makeStudioLinkMeterPayload(
-                    controlAck: StudioLinkControlAck(accepted: false, errorMessage: "Output device not available")
+                    controlAck: StudioLinkControlAck(accepted: false, errorMessage: String(localized: "Output device not available"))
                 )
             }
             let liveDevices = playbackEngine.deviceManager.enumerateOutputDevices()
             let candidates = liveDevices.isEmpty ? outputDevices : liveDevices
             guard let device = candidates.first(where: { $0.uid == requestedUID }) else {
                 return makeStudioLinkMeterPayload(
-                    controlAck: StudioLinkControlAck(accepted: false, errorMessage: "Output device not available")
+                    controlAck: StudioLinkControlAck(accepted: false, errorMessage: String(localized: "Output device not available"))
                 )
             }
             let settings = preferences.perDeviceAudioSettings[device.uid] ?? PerDeviceAudioSettings(deviceUID: device.uid)
@@ -1996,7 +1996,7 @@ public extension AppState {
                     self.outputDevices = liveDevices
                 }
                 recomputeAutoEQRouting()
-                showToast("Audio Output", detail: device.name)
+                showToast(String(localized: "Audio Output"), detail: device.name)
             } catch {
                 return makeStudioLinkMeterPayload(
                     controlAck: StudioLinkControlAck(accepted: false, errorMessage: error.localizedDescription)
@@ -2007,7 +2007,7 @@ public extension AppState {
                 return makeStudioLinkMeterPayload(
                     controlAck: StudioLinkControlAck(
                         accepted: false,
-                        errorMessage: "EQ is bypassed during bit-perfect/protected output."
+                        errorMessage: String(localized: "EQ is bypassed during bit-perfect/protected output.")
                     )
                 )
             }
@@ -2022,7 +2022,7 @@ public extension AppState {
             return StudioLinkMeterPayload(
                 controlAck: StudioLinkControlAck(
                     accepted: false,
-                    errorMessage: "Mac switched libraries during control command."
+                    errorMessage: String(localized: "Mac switched libraries during control command.")
                 )
             )
         }
@@ -2039,7 +2039,7 @@ public extension AppState {
         guard !isSwitchingLibrary else {
             return StudioLinkHandoffPayload(
                 originDeviceName: hostName,
-                controlAck: StudioLinkControlAck(accepted: false, errorMessage: "Library switch in progress.")
+                controlAck: StudioLinkControlAck(accepted: false, errorMessage: String(localized: "Library switch in progress."))
             )
         }
         let capturedDB = database
@@ -2058,7 +2058,7 @@ public extension AppState {
                 capturedAt: Date(),
                 controlAck: StudioLinkControlAck(
                     accepted: !queueTrackIDs.isEmpty,
-                    errorMessage: queueTrackIDs.isEmpty ? "Mac queue is empty." : nil,
+                    errorMessage: queueTrackIDs.isEmpty ? String(localized: "Mac queue is empty.") : nil,
                     activeTrackID: currentTrack?.id
                 )
             )
@@ -2095,7 +2095,7 @@ public extension AppState {
               ObjectIdentifier(database) == expectedDBID else {
             return StudioLinkHandoffPayload(
                 originDeviceName: hostName,
-                controlAck: StudioLinkControlAck(accepted: false, errorMessage: "Mac switched libraries during handoff.")
+                controlAck: StudioLinkControlAck(accepted: false, errorMessage: String(localized: "Mac switched libraries during handoff."))
             )
         }
 
@@ -2115,7 +2115,7 @@ public extension AppState {
                 capturedAt: Date(),
                 controlAck: StudioLinkControlAck(
                     accepted: false,
-                    errorMessage: "None of the handoff tracks exist in this Mac library."
+                    errorMessage: String(localized: "None of the handoff tracks exist in this Mac library.")
                 )
             )
         }
@@ -2145,7 +2145,7 @@ public extension AppState {
               ObjectIdentifier(database) == expectedDBID else {
             return StudioLinkHandoffPayload(
                 originDeviceName: hostName,
-                controlAck: StudioLinkControlAck(accepted: false, errorMessage: "Mac switched libraries during handoff.")
+                controlAck: StudioLinkControlAck(accepted: false, errorMessage: String(localized: "Mac switched libraries during handoff."))
             )
         }
 

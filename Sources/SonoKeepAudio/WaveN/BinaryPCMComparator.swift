@@ -113,10 +113,10 @@ public enum BinaryPCMComparator {
 
         let fmt = decoder.format
         guard fmt.sampleRate.isFinite, fmt.sampleRate > 0.0 else {
-            throw SonoKeepError.corruptFile("Invalid audio sample rate (\(fmt.sampleRate) Hz)")
+            throw SonoKeepError.corruptFile(String(localized: "Invalid audio sample rate (\(String(fmt.sampleRate)) Hz)"))
         }
         guard fmt.channels >= 1 else {
-            throw SonoKeepError.corruptFile("Invalid audio channel count (\(fmt.channels))")
+            throw SonoKeepError.corruptFile(String(localized: "Invalid audio channel count (\(String(fmt.channels)))"))
         }
 
         let channels = fmt.channels
@@ -136,7 +136,7 @@ public enum BinaryPCMComparator {
             for idx in 0..<sampleCount {
                 let raw = interleaved[idx]
                 guard raw.isFinite else {
-                    throw SonoKeepError.corruptFile("Audio stream contains non-finite PCM sample at frame \(totalFrames + idx / channels)")
+                    throw SonoKeepError.corruptFile(String(localized: "Audio stream contains non-finite PCM sample at frame \(String(totalFrames + idx / channels))"))
                 }
                 let s: Float = (raw == 0.0) ? 0.0 : raw
                 hashWords[idx] = s.bitPattern.littleEndian
@@ -148,7 +148,7 @@ public enum BinaryPCMComparator {
         }
 
         guard totalFrames > 0 else {
-            throw SonoKeepError.corruptFile("Empty audio stream")
+            throw SonoKeepError.corruptFile(String(localized: "Empty audio stream"))
         }
 
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
@@ -228,7 +228,7 @@ public enum BinaryPCMComparator {
 
         // 1. Validate format compatibility
         if abs(scanA.sampleRate - scanB.sampleRate) >= 1.0 {
-            let reason = String(format: "Sample rate mismatch (%.0f Hz vs %.0f Hz)", scanA.sampleRate, scanB.sampleRate)
+            let reason = String(localized: "Sample rate mismatch (\(String(format: "%.0f", scanA.sampleRate)) Hz vs \(String(format: "%.0f", scanB.sampleRate)) Hz)")
             return BinaryPCMCompareResult(
                 isBitExact: false,
                 comparedFrames: 0,
@@ -249,7 +249,7 @@ public enum BinaryPCMComparator {
         }
 
         if scanA.channels != scanB.channels {
-            let reason = "Channel count mismatch (\(scanA.channels)ch vs \(scanB.channels)ch)"
+            let reason = String(localized: "Channel count mismatch (\(scanA.channels)ch vs \(scanB.channels)ch)")
             return BinaryPCMCompareResult(
                 isBitExact: false,
                 comparedFrames: 0,
@@ -284,7 +284,7 @@ public enum BinaryPCMComparator {
                 sampleRateB: scanB.sampleRate,
                 channelsA: scanA.channels,
                 channelsB: scanB.channels,
-                formatMismatchReason: "Empty audio stream",
+                formatMismatchReason: String(localized: "Empty audio stream"),
                 wasTruncated: false,
                 isWithinTolerance: false
             )
@@ -416,10 +416,10 @@ public enum BinaryPCMComparator {
 
         let fmt = decoder.format
         guard fmt.sampleRate.isFinite, fmt.sampleRate > 0.0 else {
-            throw SonoKeepError.corruptFile("Invalid audio sample rate (\(fmt.sampleRate) Hz)")
+            throw SonoKeepError.corruptFile(String(localized: "Invalid audio sample rate (\(String(fmt.sampleRate)) Hz)"))
         }
         guard fmt.channels >= 1 else {
-            throw SonoKeepError.corruptFile("Invalid audio channel count (\(fmt.channels))")
+            throw SonoKeepError.corruptFile(String(localized: "Invalid audio channel count (\(String(fmt.channels)))"))
         }
         let sampleRate = fmt.sampleRate
         let channels = fmt.channels
@@ -795,7 +795,7 @@ public enum BinaryPCMComparator {
                 sampleRateB: sampleRateB,
                 channelsA: channelsA,
                 channelsB: channelsB,
-                formatMismatchReason: "Invalid sample rate",
+                formatMismatchReason: String(localized: "Invalid sample rate"),
                 wasTruncated: false,
                 isWithinTolerance: false
             )
@@ -815,14 +815,14 @@ public enum BinaryPCMComparator {
                 sampleRateB: sampleRateB,
                 channelsA: channelsA,
                 channelsB: channelsB,
-                formatMismatchReason: "Invalid channel count",
+                formatMismatchReason: String(localized: "Invalid channel count"),
                 wasTruncated: false,
                 isWithinTolerance: false
             )
         }
 
         if abs(sampleRateA - sampleRateB) >= 1.0 {
-            let reason = String(format: "Sample rate mismatch (%.0f Hz vs %.0f Hz)", sampleRateA, sampleRateB)
+            let reason = String(localized: "Sample rate mismatch (\(String(format: "%.0f", sampleRateA)) Hz vs \(String(format: "%.0f", sampleRateB)) Hz)")
             return BinaryPCMCompareResult(
                 isBitExact: false,
                 comparedFrames: 0,
@@ -843,7 +843,7 @@ public enum BinaryPCMComparator {
         }
 
         if channelsA != channelsB {
-            let reason = "Channel count mismatch (\(channelsA)ch vs \(channelsB)ch)"
+            let reason = String(localized: "Channel count mismatch (\(channelsA)ch vs \(channelsB)ch)")
             return BinaryPCMCompareResult(
                 isBitExact: false,
                 comparedFrames: 0,
@@ -877,7 +877,7 @@ public enum BinaryPCMComparator {
                 sampleRateB: sampleRateB,
                 channelsA: channelsA,
                 channelsB: channelsB,
-                formatMismatchReason: "Empty audio stream",
+                formatMismatchReason: String(localized: "Empty audio stream"),
                 wasTruncated: false,
                 isWithinTolerance: false
             )

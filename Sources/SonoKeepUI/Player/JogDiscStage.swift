@@ -330,8 +330,8 @@ private struct JogDiscChassis: View {
         }
         .aspectRatio(1.0, contentMode: .fit)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: "Machined aluminum jog disc, \(track?.displayTitle ?? "Ready"), \(formatSpecText)"))
-        .accessibilityValue(Text(verbatim: "\(geometry.counterText), \(Int((geometry.progressFraction * 100).rounded())) percent"))
+        .accessibilityLabel(Text(verbatim: String(localized: "Machined aluminum jog disc, \(track?.displayTitle ?? String(localized: "Ready")), \(formatSpecText)")))
+        .accessibilityValue(Text(verbatim: String(localized: "\(geometry.counterText), \(Int((geometry.progressFraction * 100).rounded())) percent")))
         .accessibilityAdjustableAction { direction in
             onStepSeek(direction == .increment ? 5.0 : -5.0)
         }

@@ -10,48 +10,48 @@ import SonoKeepMetadata
 extension TagField {
     var displayLabel: String {
         switch self {
-        case .title: return "Title"
-        case .artist: return "Artist"
-        case .album: return "Album"
-        case .albumArtist: return "Album Artist"
-        case .genre: return "Genre"
-        case .composer: return "Composer"
-        case .work: return "Work"
-        case .movement: return "Movement"
-        case .movementNumber: return "Movement #"
-        case .movementTotal: return "Movement Total"
-        case .conductor: return "Conductor"
-        case .performer: return "Performer"
-        case .orchestra: return "Orchestra"
-        case .trackNumber: return "Track #"
-        case .trackTotal: return "Track Total"
-        case .discNumber: return "Disc #"
-        case .discTotal: return "Disc Total"
-        case .year: return "Year"
-        case .originalYear: return "Original Year"
-        case .releaseDate: return "Release Date"
-        case .comment: return "Comment"
-        case .grouping: return "Grouping"
-        case .copyright: return "Copyright"
-        case .isrc: return "ISRC"
-        case .barcode: return "Barcode"
-        case .catalogNumber: return "Catalog #"
-        case .recordLabel: return "Record Label"
-        case .bpm: return "BPM"
-        case .musicalKey: return "Musical Key"
-        case .mood: return "Mood"
-        case .style: return "Style"
-        case .sortTitle: return "Sort Title"
-        case .sortArtist: return "Sort Artist"
-        case .sortAlbum: return "Sort Album"
-        case .sortAlbumArtist: return "Sort Album Artist"
-        case .sortComposer: return "Sort Composer"
-        case .lyricsPlain: return "Plain Lyrics"
-        case .lyricsSynced: return "Synced Lyrics"
-        case .rating: return "Rating"
-        case .playCount: return "Play Count"
-        case .compilation: return "Compilation"
-        case .custom: return "Custom Field"
+        case .title: return String(localized: "Title")
+        case .artist: return String(localized: "Artist")
+        case .album: return String(localized: "Album")
+        case .albumArtist: return String(localized: "Album Artist")
+        case .genre: return String(localized: "Genre")
+        case .composer: return String(localized: "Composer")
+        case .work: return String(localized: "Work")
+        case .movement: return String(localized: "Movement")
+        case .movementNumber: return String(localized: "Movement #")
+        case .movementTotal: return String(localized: "Movement Total")
+        case .conductor: return String(localized: "Conductor")
+        case .performer: return String(localized: "Performer")
+        case .orchestra: return String(localized: "Orchestra")
+        case .trackNumber: return String(localized: "Track #")
+        case .trackTotal: return String(localized: "Track Total")
+        case .discNumber: return String(localized: "Disc #")
+        case .discTotal: return String(localized: "Disc Total")
+        case .year: return String(localized: "Year")
+        case .originalYear: return String(localized: "Original Year")
+        case .releaseDate: return String(localized: "Release Date")
+        case .comment: return String(localized: "Comment")
+        case .grouping: return String(localized: "Grouping")
+        case .copyright: return String(localized: "Copyright")
+        case .isrc: return String(localized: "ISRC")
+        case .barcode: return String(localized: "Barcode")
+        case .catalogNumber: return String(localized: "Catalog #")
+        case .recordLabel: return String(localized: "Record Label")
+        case .bpm: return String(localized: "BPM")
+        case .musicalKey: return String(localized: "Musical Key")
+        case .mood: return String(localized: "Mood")
+        case .style: return String(localized: "Style")
+        case .sortTitle: return String(localized: "Sort Title")
+        case .sortArtist: return String(localized: "Sort Artist")
+        case .sortAlbum: return String(localized: "Sort Album")
+        case .sortAlbumArtist: return String(localized: "Sort Album Artist")
+        case .sortComposer: return String(localized: "Sort Composer")
+        case .lyricsPlain: return String(localized: "Plain Lyrics")
+        case .lyricsSynced: return String(localized: "Synced Lyrics")
+        case .rating: return String(localized: "Rating")
+        case .playCount: return String(localized: "Play Count")
+        case .compilation: return String(localized: "Compilation")
+        case .custom: return String(localized: "Custom Field")
         }
     }
 
@@ -76,10 +76,10 @@ extension TagField {
 extension CaseStyle {
     var displayLabel: String {
         switch self {
-        case .titleCase: return "Title Case"
-        case .sentenceCase: return "Sentence case"
-        case .upperCase: return "UPPER CASE"
-        case .lowerCase: return "lower case"
+        case .titleCase: return String(localized: "Title Case")
+        case .sentenceCase: return String(localized: "Sentence case")
+        case .upperCase: return String(localized: "UPPER CASE")
+        case .lowerCase: return String(localized: "lower case")
         }
     }
 
@@ -87,7 +87,7 @@ extension CaseStyle {
         switch self {
         case .titleCase: return "Symphony No. 9 in D Minor (feat. DJ Shadow)"
         case .sentenceCase: return "Symphony no. 9 in d minor (feat. dj shadow)"
-        case .upperCase: return "SYMPHONY NO. 9 IN D MINOR (FEAT. DJ SHADOW)"
+        case .upperCase: return String(localized: "SYMPHONY NO. 9 IN D MINOR (FEAT. DJ SHADOW)")
         case .lowerCase: return "symphony no. 9 in d minor (feat. dj shadow)"
         }
     }
@@ -112,9 +112,9 @@ extension IssueSeverity {
 
     var label: String {
         switch self {
-        case .critical: return "Critical"
-        case .warning: return "Warning"
-        case .info: return "Info"
+        case .critical: return String(localized: "Critical")
+        case .warning: return String(localized: "Warning")
+        case .info: return String(localized: "Info")
         }
     }
 
@@ -130,12 +130,12 @@ extension IssueSeverity {
 extension ArtworkKind {
     var displayName: String {
         switch self {
-        case .frontCover: return "Front Cover"
-        case .backCover: return "Back Cover"
-        case .booklet: return "Booklet"
-        case .media: return "Media"
-        case .artist: return "Artist"
-        case .other: return "Other"
+        case .frontCover: return String(localized: "Front Cover")
+        case .backCover: return String(localized: "Back Cover")
+        case .booklet: return String(localized: "Booklet")
+        case .media: return String(localized: "Media")
+        case .artist: return String(localized: "Artist")
+        case .other: return String(localized: "Other")
         }
     }
 }
@@ -148,6 +148,7 @@ enum WorkbenchFormatters {
         let f = ByteCountFormatter()
         f.allowedUnits = [.useKB, .useMB, .useGB]
         f.countStyle = .file
+        f.allowsNonnumericFormatting = false
         return f
     }()
 
@@ -196,7 +197,7 @@ enum WorkbenchFormatters {
 
 @MainActor
 enum NativeFilePanels {
-    static func chooseDirectory(title: String = "Choose Folder", initialURL: URL? = nil) -> URL? {
+    static func chooseDirectory(title: String = String(localized: "Choose Folder"), initialURL: URL? = nil) -> URL? {
         let panel = NSOpenPanel()
         panel.title = title
         panel.canChooseDirectories = true
@@ -209,7 +210,7 @@ enum NativeFilePanels {
         return panel.runModal() == .OK ? panel.url : nil
     }
 
-    static func chooseDirectories(title: String = "Choose Folders", initialURL: URL? = nil) -> [URL] {
+    static func chooseDirectories(title: String = String(localized: "Choose Folders"), initialURL: URL? = nil) -> [URL] {
         let panel = NSOpenPanel()
         panel.title = title
         panel.canChooseDirectories = true
@@ -561,7 +562,7 @@ struct TagDiffPreviewPanel: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(palette.ink)
                     .lineLimit(1)
-                Text("\(preview.entries.count) \(preview.entries.count == 1 ? "change" : "changes") · \(preview.affectedTrackCount) \(preview.affectedTrackCount == 1 ? "track" : "tracks")")
+                Text("\(countText(preview.entries.count, "change")) · \(countText(preview.affectedTrackCount, "track"))")
                     .font(.caption)
                     .foregroundStyle(palette.secondaryInk)
                     .monospacedDigit()
@@ -605,7 +606,7 @@ struct TagDiffPreviewPanel: View {
                             .foregroundStyle(palette.cautionTextColor)
                     }
                     if preview.warnings.count > 4 {
-                        Text("+ \(preview.warnings.count - 4) more \(preview.warnings.count - 4 == 1 ? "warning" : "warnings")")
+                        Text("+ \(countText(preview.warnings.count - 4, "more warning"))")
                             .font(.caption2)
                             .foregroundStyle(palette.tertiaryInk)
                     }
@@ -652,7 +653,7 @@ struct TagDiffPreviewPanel: View {
                                     .lineLimit(1)
                                     .frame(width: 170, alignment: .leading)
 
-                                Text(entry.field == .custom ? (entry.customKey ?? "Custom") : entry.field.displayLabel)
+                                Text(entry.field == .custom ? (entry.customKey ?? String(localized: "Custom")) : entry.field.displayLabel)
                                     .font(.caption)
                                     .foregroundStyle(palette.secondaryInk)
                                     .lineLimit(1)

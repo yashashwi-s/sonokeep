@@ -164,7 +164,7 @@ struct StudioLook: View {
                 VStack(alignment: .leading, spacing: 10) {
                     VStack(alignment: .leading, spacing: 4) {
                         studioPicker(
-                            "Artwork Frame",
+                            String(localized: "Artwork Frame"),
                             Binding(
                                 get: { state.studioArtworkFrame },
                                 set: { state.editArtworkFrame($0) }
@@ -205,15 +205,15 @@ struct StudioLook: View {
 
             DisclosureGroup("Typography & details", isExpanded: $craft) {
                 VStack(alignment: .leading, spacing: 9) {
-                    studioPicker("Typography", override(\.typographyOverride, a.skin.defaultTypography), \.displayName, showPassBadge: showBadge) { $0 != a.skin.defaultTypography }
+                    studioPicker(String(localized: "Typography"), override(\.typographyOverride, a.skin.defaultTypography), \.displayName, showPassBadge: showBadge) { $0 != a.skin.defaultTypography }
                     StudioCustomFontsEditor()
                     Divider()
-                    studioPicker("Cover Corners", override(\.coverCornerOverride, a.skin.defaultCoverCorner), \.displayName, showPassBadge: showBadge, isStudioPass: \.isStudioPass)
-                    studioPicker("Panel style", override(\.chromeStyleOverride, a.skin.defaultChromeStyle), \.displayName, showPassBadge: showBadge, isStudioPass: \.isStudioPass)
-                    studioPicker("Alternating rows", binding(\.zebraStyle), \.displayName)
-                    studioPicker("Rating Glyphs", binding(\.ratingGlyph), \.displayName, showPassBadge: showBadge, isStudioPass: \.isStudioPass)
-                    studioPicker("Text Size", Binding(get: { state.studioText }, set: { v in state.editDetails { $0.text = v } }), \.displayName)
-                    studioPicker("Row Spacing", Binding(get: { state.studioDensity }, set: { v in state.editDetails { $0.density = v } }), \.displayName)
+                    studioPicker(String(localized: "Cover Corners"), override(\.coverCornerOverride, a.skin.defaultCoverCorner), \.displayName, showPassBadge: showBadge, isStudioPass: \.isStudioPass)
+                    studioPicker(String(localized: "Panel style"), override(\.chromeStyleOverride, a.skin.defaultChromeStyle), \.displayName, showPassBadge: showBadge, isStudioPass: \.isStudioPass)
+                    studioPicker(String(localized: "Alternating rows"), binding(\.zebraStyle), \.displayName)
+                    studioPicker(String(localized: "Rating Glyphs"), binding(\.ratingGlyph), \.displayName, showPassBadge: showBadge, isStudioPass: \.isStudioPass)
+                    studioPicker(String(localized: "Text Size"), Binding(get: { state.studioText }, set: { v in state.editDetails { $0.text = v } }), \.displayName)
+                    studioPicker(String(localized: "Row Spacing"), Binding(get: { state.studioDensity }, set: { v in state.editDetails { $0.density = v } }), \.displayName)
                 }.padding(.top, 8)
             }
 
@@ -454,7 +454,9 @@ struct StudioLook: View {
                     }
                     .buttonStyle(.plain)
                     .help(icon.displayName + (!state.hasStudioPassEntitlement && icon.isSupporterOnly ? " · Studio Pass" : ""))
-                    .accessibilityLabel("\(icon.displayName) app icon\(icon.isSupporterOnly && !state.hasStudioPassEntitlement ? ", Studio Pass preview" : "")")
+                    .accessibilityLabel(icon.isSupporterOnly && !state.hasStudioPassEntitlement
+                        ? String(localized: "\(icon.displayName) app icon, Studio Pass preview")
+                        : String(localized: "\(icon.displayName) app icon"))
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
@@ -465,14 +467,14 @@ struct StudioLook: View {
         let showBadge = !state.hasStudioPassEntitlement
         return VStack(alignment: .leading, spacing: 8) {
             studioPicker(
-                "Backdrop Atmosphere",
+                String(localized: "Backdrop Atmosphere"),
                 binding(\.artworkMatching, label: { $0.isStudioPassOnMac ? $0.displayName : nil }),
                 \.displayName,
                 showPassBadge: showBadge,
                 isStudioPass: \.isStudioPassOnMac
             )
             studioPicker(
-                "Accent Scope",
+                String(localized: "Accent Scope"),
                 binding(\.accentScope, label: { $0 == .fullAtmosphere ? $0.displayName : nil }),
                 \.displayName,
                 showPassBadge: showBadge

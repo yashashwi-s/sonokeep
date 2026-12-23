@@ -271,7 +271,7 @@ public struct MobileDraggableTrackPreview: View {
             .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.title.isEmpty ? "Track" : item.title)
+                Text(item.title.isEmpty ? String(localized: "Track") : item.title)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.primary)
                     .lineLimit(1)

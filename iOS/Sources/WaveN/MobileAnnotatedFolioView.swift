@@ -135,12 +135,12 @@ public struct MobileAnnotatedFolioView: View {
 
     private var trackHeaderCard: some View {
         instrumentCard(
-            title: "ANNOTATED TRACK",
+            title: String(localized: "ANNOTATED TRACK"),
             trailing: selectedTrack.map { MobileLibraryFormatting.trackDuration($0.effectiveDurationSeconds) } ?? "—"
         ) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(selectedTrack?.displayTitle ?? "Choose a Song")
+                    Text(selectedTrack?.displayTitle ?? String(localized: "Choose a Song"))
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
                     if let selectedTrack {
@@ -184,10 +184,10 @@ public struct MobileAnnotatedFolioView: View {
         let duration = max(1.0, track.effectiveDurationSeconds)
 
         return instrumentCard(
-            title: "MARGINALIA TIMELINE",
-            trailing: "\(marginalia.count) \(marginalia.count == 1 ? "PIN" : "PINS")",
-            infoTitle: "Marginalia Timeline",
-            infoMessage: "Hairline pins sit at exact track timestamps. Tap any pin to jump directly to that moment without restarting from 0:00."
+            title: String(localized: "MARGINALIA TIMELINE"),
+            trailing: countText(marginalia.count, "PIN", plural: "PINS"),
+            infoTitle: String(localized: "Marginalia Timeline"),
+            infoMessage: String(localized: "Hairline pins sit at exact track timestamps. Tap any pin to jump directly to that moment without restarting from 0:00.")
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 GeometryReader { geo in
@@ -271,7 +271,7 @@ public struct MobileAnnotatedFolioView: View {
     // MARK: - Notes List
 
     private func notesListCard(track: Track) -> some View {
-        instrumentCard(title: "FOLIO ENTRIES", trailing: "TIME-ORDERED") {
+        instrumentCard(title: String(localized: "FOLIO ENTRIES"), trailing: String(localized: "TIME-ORDERED")) {
             if marginalia.isEmpty {
                 Text("No marginalia anchored to this track yet. Record mastering observations, score cues, or liner booklet page references.")
                     .font(.caption)
@@ -362,10 +362,10 @@ public struct MobileAnnotatedFolioView: View {
         let markdownPayload = LazyMarginaliaMarkdownExport(track: track, items: marginalia)
         let jsonPayload = LazyMarginaliaJSONExport(track: track, items: marginalia)
         return instrumentCard(
-            title: "OPEN ARCHIVAL EXPORT",
-            trailing: "ZERO LOCK-IN",
-            infoTitle: "Open Archival Export",
-            infoMessage: "Generates plain Markdown or structured JSON on demand when shared so your listening notes stay portable and never lock you in."
+            title: String(localized: "OPEN ARCHIVAL EXPORT"),
+            trailing: String(localized: "ZERO LOCK-IN"),
+            infoTitle: String(localized: "Open Archival Export"),
+            infoMessage: String(localized: "Generates plain Markdown or structured JSON on demand when shared so your listening notes stay portable and never lock you in.")
         ) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 10) {
@@ -424,10 +424,10 @@ public struct MobileAnnotatedFolioView: View {
         do {
             try await store.database.upsertTrackMarginalia(item)
             await reloadSelectedTrackData()
-            statusMessage = "Saved marginalia pin."
+            statusMessage = String(localized: "Saved marginalia pin.")
             MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
         } catch {
-            statusMessage = "Could not save note: \(error.localizedDescription)"
+            statusMessage = String(localized: "Could not save note: \(error.localizedDescription)")
         }
     }
 
@@ -442,7 +442,7 @@ public struct MobileAnnotatedFolioView: View {
             ))
             await reloadSelectedTrackData()
         } catch {
-            statusMessage = "Could not delete note: \(error.localizedDescription)"
+            statusMessage = String(localized: "Could not delete note: \(error.localizedDescription)")
         }
     }
 
@@ -464,10 +464,10 @@ public struct MobileAnnotatedFolioView: View {
 
     private func categoryTitle(_ category: MarginaliaCategory) -> String {
         switch category {
-        case .listening: return "Listening"
-        case .mastering: return "Mastering"
-        case .scoreCue: return "Score Cue"
-        case .bookletAnchor: return "Booklet Anchor"
+        case .listening: return String(localized: "Listening")
+        case .mastering: return String(localized: "Mastering")
+        case .scoreCue: return String(localized: "Score Cue")
+        case .bookletAnchor: return String(localized: "Booklet Anchor")
         }
     }
 
@@ -617,7 +617,7 @@ private struct MarginaliaEditorSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            MobileForm {
                 Section("Timecode") {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
@@ -652,6 +652,7 @@ private struct MarginaliaEditorSheet: View {
                     }
                 }
             }
+            .mobileGroupedListSurface()
             .navigationTitle(existing == nil ? "New Marginalia Pin" : "Edit Marginalia Pin")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -683,7 +684,7 @@ private struct MarginaliaEditorSheet: View {
         .mobilePresentationSizingForm()
     }
 
-    private func categoryPill(_ value: MarginaliaCategory, title: String) -> some View {
+    private func categoryPill(_ value: MarginaliaCategory, title: LocalizedStringKey) -> some View {
         let selected = category == value
         return Button {
             category = value
@@ -731,7 +732,7 @@ private struct AnnotatedFolioTrackPickerSheet: View {
                                 Text(track.displayTitle).font(.body)
                                 Text("\(track.artistDisplay) · \(track.album)")
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Color.secondary)
                                     .lineLimit(1)
                             }
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)

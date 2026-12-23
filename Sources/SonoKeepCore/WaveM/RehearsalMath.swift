@@ -150,13 +150,13 @@ public enum RehearsalMathError: Error, LocalizedError, Sendable, Equatable {
     public var errorDescription: String? {
         switch self {
         case .invalidRate(let rate):
-            return "Unsupported playback rate: \(rate)"
+            return String(localized: "Unsupported playback rate: \(rate.formatted())")
         case .invalidReferenceHz(let hz):
-            return "Invalid reference pitch frequency: \(hz) Hz"
+            return String(localized: "Invalid reference pitch frequency: \(hz.formatted()) Hz")
         case .unsupportedStretchRatio(let ratio):
-            return "Unsupported time-stretch ratio: \(ratio)"
+            return String(localized: "Unsupported time-stretch ratio: \(ratio.formatted())")
         case .invalidTrainingPlan:
-            return "Invalid speed training plan"
+            return String(localized: "Invalid speed training plan")
         }
     }
 }

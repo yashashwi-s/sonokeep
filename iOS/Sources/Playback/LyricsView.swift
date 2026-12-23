@@ -191,8 +191,8 @@ public struct LyricsView: View {
                             }
                         }
                         .id(idx)
-                        .accessibilityLabel(line.text.isEmpty ? "Instrumental break" : line.text)
-                        .accessibilityValue(isActive ? "Current line" : formatTimestampForVoiceOver(line.timestampSeconds))
+                        .accessibilityLabel(line.text.isEmpty ? String(localized: "Instrumental break") : line.text)
+                        .accessibilityValue(isActive ? String(localized: "Current line") : formatTimestampForVoiceOver(line.timestampSeconds))
                         .accessibilityHint("Double tap to jump to this lyric")
                         .accessibilityAddTraits(isActive ? [.isSelected] : [])
                     }
@@ -277,7 +277,7 @@ public struct LyricsView: View {
                         .frame(height: 0)
                         .id("unsynced-lyrics-top")
                     if let source = lyrics.source, !source.isEmpty {
-                        Text(source == "embedded" ? "Embedded lyrics" : source)
+                        Text(source == "embedded" ? String(localized: "Embedded lyrics") : source)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -372,8 +372,8 @@ public struct LyricsView: View {
         let total = max(0, Int(clamped: seconds.rounded(.down)))
         let mins = total / 60
         let secs = total % 60
-        let minLabel = mins == 1 ? "1 minute" : "\(mins) minutes"
-        let secLabel = secs == 1 ? "1 second" : "\(secs) seconds"
+        let minLabel = mins == 1 ? String(localized: "1 minute") : String(localized: "\(mins) minutes")
+        let secLabel = secs == 1 ? String(localized: "1 second") : String(localized: "\(secs) seconds")
         if mins == 0 {
             return secLabel
         }
@@ -464,7 +464,7 @@ struct MobileTapToSyncLyricsSheet: View {
                     Text(source.track.displayTitle).font(.headline)
                     if !isDestinationWritable {
                         Label(
-                            "This song's folder is read-only. SonoKeep cannot save a .lrc sidecar file here.",
+                            "This song's folder is read-only, so SonoKeep can't save a lyrics file next to it.",
                             systemImage: "lock.slash"
                         )
                         .font(.callout)
@@ -482,7 +482,7 @@ struct MobileTapToSyncLyricsSheet: View {
                         Label("All lines timed", systemImage: "checkmark.circle")
                             .font(.title2.bold())
                     } else if source.lines.indices.contains(stamps.count) {
-                        Text(source.lines[stamps.count].isEmpty ? "Instrumental break" : source.lines[stamps.count])
+                        Text(source.lines[stamps.count].isEmpty ? String(localized: "Instrumental break") : source.lines[stamps.count])
                             .font(.title2.bold())
                             .accessibilityAddTraits(.updatesFrequently)
                         if stamps.count + 1 < source.lines.count {
@@ -557,7 +557,7 @@ struct MobileTapToSyncLyricsSheet: View {
         guard sameTrack, source.lines.indices.contains(stamps.count) else { return }
         let tick = Int(clamped: (max(0, controller.currentTime) * 100).rounded())
         guard tick > (stamps.last ?? -1) else {
-            errorMessage = "Play past the previous line or undo its timestamp."
+            errorMessage = String(localized: "Play past the previous line or undo its timestamp.")
             return
         }
         errorMessage = nil

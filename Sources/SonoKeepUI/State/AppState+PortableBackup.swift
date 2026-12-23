@@ -134,24 +134,24 @@ public extension AppState {
 
     func presentExportPortableSetupPanel() {
         let panel = NSSavePanel()
-        panel.title = "Export Portable Setup"
-        panel.message = "Saves layouts, Studio theme, smart playlists, virtual tags, and shortcuts without any credentials."
+        panel.title = String(localized: "Export Portable Setup")
+        panel.message = String(localized: "Saves layouts, Studio theme, smart playlists, virtual tags, and shortcuts without any credentials.")
         panel.nameFieldStringValue = "SonoKeep-Setup.sksetup"
         panel.allowedContentTypes = [UTType(filenameExtension: "sksetup") ?? .json]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             let data = try exportPortableSetupData()
             try data.write(to: url, options: .atomic)
-            showToast("Setup Exported", detail: url.lastPathComponent)
+            showToast(String(localized: "Setup Exported"), detail: url.lastPathComponent)
         } catch {
-            showToast("Setup Export Failed", detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Setup Export Failed"), detail: error.localizedDescription, isError: true)
         }
     }
 
     func presentImportPortableSetupPanel() {
         let panel = NSOpenPanel()
-        panel.title = "Import Portable Setup"
-        panel.message = "Choose a .sksetup file to restore layouts, themes, smart playlists, virtual tags, and shortcuts."
+        panel.title = String(localized: "Import Portable Setup")
+        panel.message = String(localized: "Choose a .sksetup file to restore layouts, themes, smart playlists, virtual tags, and shortcuts.")
         panel.allowedContentTypes = [UTType(filenameExtension: "sksetup") ?? .json, .json]
         panel.allowsMultipleSelection = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
@@ -160,19 +160,19 @@ public extension AppState {
                 let data = try Data(contentsOf: url)
                 let summary = try await importPortableSetupData(data)
                 showToast(
-                    "Setup Imported",
-                    detail: "\(summary.layoutsImported) layouts · \(summary.smartPlaylistsImported) smart playlists · \(summary.virtualTagsImported) virtual tags"
+                    String(localized: "Setup Imported"),
+                    detail: String(localized: "\(summary.layoutsImported) layouts · \(summary.smartPlaylistsImported) smart playlists · \(summary.virtualTagsImported) virtual tags")
                 )
             } catch {
-                showToast("Setup Import Failed", detail: error.localizedDescription, isError: true)
+                showToast(String(localized: "Setup Import Failed"), detail: error.localizedDescription, isError: true)
             }
         }
     }
 
     func presentExportShareableSkinPanel() {
         let panel = NSSavePanel()
-        panel.title = "Export Shareable Skin"
-        panel.message = "Creates a community-shareable .sktheme skin bundle."
+        panel.title = String(localized: "Export Shareable Skin")
+        panel.message = String(localized: "Creates a community-shareable .sktheme skin bundle.")
         let baseName = preferences.effectiveStudioAppearance.skin.displayName.replacingOccurrences(of: " ", with: "-")
         panel.nameFieldStringValue = "\(baseName).sktheme"
         panel.allowedContentTypes = [UTType(filenameExtension: "sktheme") ?? .json]
@@ -180,25 +180,25 @@ public extension AppState {
         do {
             let data = try exportShareableSkinData(name: url.deletingPathExtension().lastPathComponent)
             try data.write(to: url, options: .atomic)
-            showToast("Skin Exported", detail: url.lastPathComponent)
+            showToast(String(localized: "Skin Exported"), detail: url.lastPathComponent)
         } catch {
-            showToast("Skin Export Failed", detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Skin Export Failed"), detail: error.localizedDescription, isError: true)
         }
     }
 
     func presentImportShareableSkinPanel() {
         let panel = NSOpenPanel()
-        panel.title = "Import Shareable Skin"
-        panel.message = "Choose a .sktheme skin file to apply or preview."
+        panel.title = String(localized: "Import Shareable Skin")
+        panel.message = String(localized: "Choose a .sktheme skin file to apply or preview.")
         panel.allowedContentTypes = [UTType(filenameExtension: "sktheme") ?? .json, .json]
         panel.allowsMultipleSelection = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             let data = try Data(contentsOf: url)
             let bundle = try importShareableSkinData(data)
-            showToast("Skin Loaded", detail: bundle.theme.name)
+            showToast(String(localized: "Skin Loaded"), detail: bundle.theme.name)
         } catch {
-            showToast("Skin Import Failed", detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Skin Import Failed"), detail: error.localizedDescription, isError: true)
         }
     }
 }

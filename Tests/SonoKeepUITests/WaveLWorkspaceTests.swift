@@ -264,6 +264,7 @@ final class WaveLWorkspaceTests: XCTestCase {
         XCTAssertFalse(state.preferences.transitionIntelligence.skipSilenceEnabled)
         XCTAssertNotNil(state.activeAlbumSessionTracker)
         XCTAssertNotNil(state.activeAlbumSessionSideLabel)
+        XCTAssertEqual(state.activeAlbumSessionSideIndex, 0, "The cassette shows side A from this number, not from the words")
         XCTAssertEqual(state.activeAlbumSessionTracker?.plan.sides.count, 2,
                        "32-minute 4-track LP must partition into Side A and Side B")
 

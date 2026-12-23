@@ -202,13 +202,13 @@ public actor CoverArtArchiveClient {
         if let lengthHeader = response.headerValue(for: "Content-Length"),
            let declaredBytes = Int(lengthHeader.trimmingCharacters(in: .whitespacesAndNewlines)),
            declaredBytes > Self.maxImageBytes {
-            throw SonoKeepError.networkError("Artwork exceeds maximum allowed size of 25 MiB (\(declaredBytes) bytes)")
+            throw SonoKeepError.networkError(String(localized: "Artwork exceeds maximum allowed size of 25 MiB (\(declaredBytes) bytes)"))
         }
         guard response.data.count <= Self.maxImageBytes else {
-            throw SonoKeepError.networkError("Artwork exceeds maximum allowed size of 25 MiB (\(response.data.count) bytes)")
+            throw SonoKeepError.networkError(String(localized: "Artwork exceeds maximum allowed size of 25 MiB (\(response.data.count) bytes)"))
         }
         guard !response.data.isEmpty else {
-            throw SonoKeepError.networkError("Artwork download returned empty image data")
+            throw SonoKeepError.networkError(String(localized: "Artwork download returned empty image data"))
         }
 
         let mime = Self.detectMimeType(data: response.data, contentTypeHeader: response.headerValue(for: "Content-Type"))

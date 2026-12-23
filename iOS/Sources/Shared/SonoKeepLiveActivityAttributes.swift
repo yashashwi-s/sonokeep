@@ -116,14 +116,14 @@ public struct SonoKeepPlaybackAttributes: ActivityAttributes {
         /// Privacy-aware subtitle for Lock Screen and Dynamic Island surfaces.
         public var displaySubtitle: String {
             if hideTrackTitleOnLockScreen {
-                return isPlaying ? "Private Listening" : "Paused"
+                return isPlaying ? String(localized: "Private Listening") : String(localized: "Paused")
             }
             return albumName.isEmpty ? artistName : "\(artistName) · \(albumName)"
         }
 
         /// Privacy-aware artist line for compact Dynamic Island views.
         public var displayArtist: String {
-            hideTrackTitleOnLockScreen ? (isPlaying ? "Playing" : "Paused") : artistName
+            hideTrackTitleOnLockScreen ? (isPlaying ? String(localized: "Playing") : String(localized: "Paused")) : artistName
         }
 
         /// Old activity payloads may still carry a format while private.
@@ -155,7 +155,7 @@ public struct SonoKeepPlaybackAttributes: ActivityAttributes {
                 let m = (total % 3600) / 60
                 let s = total % 60
                 let timeText = h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
-                return "\(label) · \(timeText) left"
+                return String(localized: "\(label) · \(timeText) left")
             }
             return label
         }

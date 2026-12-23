@@ -183,12 +183,12 @@ struct MasteringEQDeck: View {
     }
 
     private var readout: String {
-        guard !protected else { return "Editing unavailable" }
-        guard let index else { return "Double-click to add a peaking filter" }
+        guard !protected else { return String(localized: "Editing unavailable") }
+        guard let index else { return String(localized: "Double-click to add a peaking filter") }
         let band = displayed[index]
-        let gain = Plot.supportsGainAdjustment(band.filterType) ? String(format: "%+.1f dB", band.gainDb) : "Gain locked"
+        let gain = Plot.supportsGainAdjustment(band.filterType) ? String(format: "%+.1f dB", band.gainDb) : String(localized: "Gain locked")
         return String(format: "%02d   %.1f Hz   %@   Q %.2f", index + 1, band.frequencyHz, gain, band.q)
-            + (band.isEnabled ? "" : "   Off")
+            + (band.isEnabled ? "" : String(localized: "   Off"))
     }
 
     private var plot: some View {
@@ -398,14 +398,14 @@ struct MasteringEQDeck: View {
     private func menu(at point: CGPoint, _ rect: CGRect) -> [EQMenuCommand] {
         guard let id = hit(point, rect, cycle: false), let band = displayed.first(where: { $0.id == id }) else { return [] }
         selected = id
-        let filters: [(String, EQFilterType)] = [("Peaking", .peaking), ("Low Shelf", .lowShelf),
-                                                 ("High Shelf", .highShelf), ("High Pass", .highPass), ("Low Pass", .lowPass),
-                                                 ("Notch", .notch), ("Band Pass", .bandPass), ("All Pass", .allPass)]
+        let filters: [(String, EQFilterType)] = [(String(localized: "Peaking"), .peaking), (String(localized: "Low Shelf"), .lowShelf),
+                                                 (String(localized: "High Shelf"), .highShelf), (String(localized: "High Pass"), .highPass), (String(localized: "Low Pass"), .lowPass),
+                                                 (String(localized: "Notch"), .notch), (String(localized: "Band Pass"), .bandPass), (String(localized: "All Pass"), .allPass)]
         var items = filters.map { name, type in
             EQMenuCommand(name, checked: type == band.filterType) { edit(id) { $0.filterType = type } }
         }
-        items.append(EQMenuCommand(band.isEnabled ? "Disable" : "Enable") { edit(id) { $0.isEnabled.toggle() } })
-        items.append(EQMenuCommand("Delete Filter") { cancel(); commit(bands.filter { $0.id != id }) })
+        items.append(EQMenuCommand(band.isEnabled ? String(localized: "Disable") : String(localized: "Enable")) { edit(id) { $0.isEnabled.toggle() } })
+        items.append(EQMenuCommand(String(localized: "Delete Filter")) { cancel(); commit(bands.filter { $0.id != id }) })
         return items
     }
 }
@@ -504,7 +504,7 @@ private struct EQDeckSpectrum: View {
                 }
             }
             if !protected {
-                Text(current.isAvailable ? "Output spectrum · Mono sum" : current.unavailableReason ?? "Output spectrum unavailable")
+                Text(current.isAvailable ? String(localized: "Output spectrum · Mono sum") : current.unavailableReason ?? String(localized: "Output spectrum unavailable"))
                     .lineLimit(1)
                     .foregroundStyle(current.isAvailable ? ref.steelReference.color : ref.terracottaLow.color)
                     .padding(.horizontal, 12)

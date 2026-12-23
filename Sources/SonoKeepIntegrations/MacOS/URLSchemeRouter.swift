@@ -51,13 +51,13 @@ public enum URLSchemeParseError: Error, LocalizedError, Sendable, Equatable {
     public var errorDescription: String? {
         switch self {
         case .unsupportedScheme(let scheme):
-            return "Unsupported URL scheme: \(scheme ?? "<none>") (expected sonokeep://)"
+            return String(localized: "Unsupported URL scheme: \(scheme ?? "<none>") (expected sonokeep://)")
         case .unknownRoute(let route):
-            return "Unknown SonoKeep URL route: \(route)"
+            return String(localized: "Unknown SonoKeep URL route: \(route)")
         case .missingParameter(let name):
-            return "Missing required URL parameter: \(name)"
+            return String(localized: "Missing required URL parameter: \(name)")
         case .invalidParameter(let name, let value):
-            return "Invalid value for URL parameter '\(name)': \(value)"
+            return String(localized: "Invalid value for URL parameter '\(name)': \(value)")
         }
     }
 }

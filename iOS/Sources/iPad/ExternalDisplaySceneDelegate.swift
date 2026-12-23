@@ -19,7 +19,7 @@ public final class MobileExternalDisplayCoordinator: ObservableObject {
     public func didConnect(sceneID: String = "default", bounds: CGRect, scale: CGFloat) {
         let pxW = Int((bounds.width * scale).rounded())
         let pxH = Int((bounds.height * scale).rounded())
-        let description = pxW > 0 && pxH > 0 ? "\(pxW) × \(pxH)" : "External Display"
+        let description = pxW > 0 && pxH > 0 ? "\(pxW) × \(pxH)" : String(localized: "External Display")
         activeResolutionsBySceneID[sceneID] = description
         resolutionDescription = description
         isExternalDisplayConnected = true

@@ -15,27 +15,27 @@ public enum AlbumType: String, Codable, CaseIterable, Sendable, Hashable {
 
     public var displayName: String {
         switch self {
-        case .studio: return "Studio"
-        case .live: return "Live"
-        case .ep: return "EP"
-        case .single: return "Single"
-        case .demo: return "Demo"
-        case .compilation: return "Compilation"
-        case .soundtrack: return "Soundtrack"
-        case .remix: return "Remix"
+        case .studio: return String(localized: "Studio")
+        case .live: return String(localized: "Live")
+        case .ep: return String(localized: "EP")
+        case .single: return String(localized: "Single")
+        case .demo: return String(localized: "Demo")
+        case .compilation: return String(localized: "Compilation")
+        case .soundtrack: return String(localized: "Soundtrack")
+        case .remix: return String(localized: "Remix")
         }
     }
 
     public var pluralDisplayName: String {
         switch self {
-        case .studio: return "Studio Albums"
-        case .live: return "Live Albums"
+        case .studio: return String(localized: "Studio Albums")
+        case .live: return String(localized: "Live Albums")
         case .ep: return "EPs"
-        case .single: return "Singles"
-        case .demo: return "Demos"
-        case .compilation: return "Compilations"
-        case .soundtrack: return "Soundtracks"
-        case .remix: return "Remixes"
+        case .single: return String(localized: "Singles")
+        case .demo: return String(localized: "Demos")
+        case .compilation: return String(localized: "Compilations")
+        case .soundtrack: return String(localized: "Soundtracks")
+        case .remix: return String(localized: "Remixes")
         }
     }
 }
@@ -487,8 +487,7 @@ public enum OnThisDayCalculator {
             let albumArtist = representative.albumArtistDisplay.isEmpty ? "Unknown Artist" : representative.albumArtistDisplay
             let monthName = shortMonthNames[date.month - 1]
             let formattedDate = "\(date.day) \(monthName) \(date.year)"
-            let yearWord = yearsAgo == 1 ? "year" : "years"
-            let caption = "\(yearsAgo) \(yearWord) · \(formattedDate)"
+            let caption = "\(countText(yearsAgo, "year")) · \(formattedDate)"
 
             let totalPlays = albumTracks.reduce(0) { $0 + $1.playCount }
             let rated = albumTracks.filter { $0.rating > 0 }

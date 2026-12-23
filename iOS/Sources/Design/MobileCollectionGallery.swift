@@ -17,7 +17,7 @@ struct MobileLookbookSample: Equatable {
     static let empty = MobileLookbookSample(
         image: nil,
         seed: nil,
-        title: "Archival Study",
+        title: String(localized: "Archival Study"),
         artist: "SonoKeep Reference",
         technicalLine: "FLAC · 24-bit · 96 kHz",
         sourceKey: "empty"
@@ -30,7 +30,7 @@ struct MobileLookbookSample: Equatable {
         if let bitDepth = track.storedBitDepth { parts.append("\(bitDepth)-bit") }
         if track.sampleRate > 0 { parts.append(MobileDesignTokens.formatSampleRate(hz: track.sampleRate)) }
         if let dr = track.dynamicRangeDR, dr > 0 { parts.append("DR\(dr)") }
-        return parts.isEmpty ? "Lossless Audio" : parts.joined(separator: " · ")
+        return parts.isEmpty ? String(localized: "Lossless Audio") : parts.joined(separator: " · ")
     }
 
     @MainActor
@@ -113,7 +113,7 @@ struct MobileLookbookSample: Equatable {
                     } else {
                         seed = nil
                     }
-                    let tech = album.tracks.first.map(technicalSummary(for:)) ?? (album.isHiRes ? "Hi-Res Lossless" : album.isLossless ? "Lossless" : "Local Library")
+                    let tech = album.tracks.first.map(technicalSummary(for:)) ?? (album.isHiRes ? String(localized: "Hi-Res Lossless") : album.isLossless ? String(localized: "Lossless") : String(localized: "Local Library"))
                     return MobileLookbookSample(
                         image: img,
                         seed: seed,

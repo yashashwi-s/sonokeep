@@ -1795,7 +1795,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         }
 
         guard existsOnDisk else {
-            let msg = "Audio file not found for \(track.displayTitle)."
+            let msg = String(localized: "Audio file not found for \(track.displayTitle).")
             status = .stopped
             isPrivateAuditionActive = false
             setAuditionGainTrimDb(0.0)
@@ -1846,7 +1846,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         try ensureAudioGraphConfigured(outputSampleRate: targetOutputRate)
 
         guard let ctx = renderContext else {
-            throw SonoKeepError.audioEngineError("Mobile audio render context failed to initialize.")
+            throw SonoKeepError.audioEngineError(String(localized: "Mobile audio render context failed to initialize."))
         }
         ctx.setAuditionLinearGain(currentAuditionLinearGain)
         ctx.setFineDigitalTrimLinearGain(currentFineDigitalTrimLinearGain)
@@ -2690,7 +2690,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         try ensureAudioGraphConfigured(outputSampleRate: targetRate)
         if audioEngine?.isRunning != true {
             guard startAudioEngineIfNeeded() else {
-                throw SonoKeepError.audioEngineError("Unable to start audio output for private preview.")
+                throw SonoKeepError.audioEngineError(String(localized: "Unable to start audio output for private preview."))
             }
             isPrivateOnlyEngineRunning = true
         } else if status != .playing {
@@ -2764,39 +2764,39 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             labels.append("ReplayGain")
         }
         if !isPrivateAuditionActive && abs(auditionGainTrimDb) >= 0.005 {
-            labels.append(String(format: "Audition Trim %+.2f dB", auditionGainTrimDb))
+            labels.append(String(localized: "Audition Trim \(String(format: "%+.2f", auditionGainTrimDb)) dB"))
         }
         if equalizerDSP.isEffectivelyActive {
-            labels.append("Equalizer")
+            labels.append(String(localized: "Equalizer"))
         }
         if nightContourDSP.isAudioThreadActive || nightContourSettings.isEffectivelyActive {
-            labels.append("Night Contour")
+            labels.append(String(localized: "Night Contour"))
         }
         if convolutionEngine.isAudioThreadActive || convolutionEngine.currentSettings.isEffectivelyActive {
-            labels.append("Convolution (\(convolutionEngine.currentSettings.effectiveDisplayName))")
+            labels.append(String(localized: "Convolution (\(convolutionEngine.currentSettings.effectiveDisplayName))"))
         }
         if stereoMatrixDSP.currentSettings.isEffectivelyActive {
-            labels.append("Stereo Matrix (\(stereoMatrixDSP.currentSettings.activeSummary))")
+            labels.append(String(localized: "Stereo Matrix (\(stereoMatrixDSP.currentSettings.activeSummary))"))
         }
         if crossfeedDSP.isActive {
-            labels.append("Crossfeed")
+            labels.append(String(localized: "Crossfeed"))
         }
         if fineDigitalTrimDb < -0.005 {
-            labels.append(String(format: "Fine Trim %.1f dB", fineDigitalTrimDb))
+            labels.append(String(localized: "Fine Trim \(String(format: "%.1f", fineDigitalTrimDb)) dB"))
         }
         if practiceController.session.active {
             let hasRate = abs(effectivePracticeRatios.effectiveMediaRate - 1.0) > 1e-6
             let hasPitch = effectivePracticeRatios.appliedPitchCents != 0.0
             if hasRate && hasPitch {
-                let prefix = practiceDrive.mode == .tape ? "Tape" : "Practice"
+                let prefix = practiceDrive.mode == .tape ? String(localized: "Tape") : String(localized: "Practice")
                 labels.append(String(format: "%@ %.3g× (%+.2f¢)", prefix, effectivePracticeRatios.effectiveMediaRate, effectivePracticeRatios.appliedPitchCents))
             } else if hasPitch {
-                labels.append(String(format: "Pitch Tuning (%+.2f¢)", effectivePracticeRatios.appliedPitchCents))
+                labels.append(String(localized: "Pitch Tuning (\(String(format: "%+.2f", effectivePracticeRatios.appliedPitchCents))¢)"))
             } else if hasRate {
-                labels.append(String(format: "Speed %.3g×", effectivePracticeRatios.effectiveMediaRate))
+                labels.append(String(localized: "Speed \(String(format: "%.3g", effectivePracticeRatios.effectiveMediaRate))×"))
             }
         } else if abs(playbackRate - 1.0) > 0.005 {
-            labels.append(String(format: "Speed %.2gx", playbackRate))
+            labels.append(String(localized: "Speed \(String(format: "%.2g", playbackRate))x"))
         }
         return labels
     }
@@ -3274,7 +3274,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             channels: 2,
             interleaved: false
         ) else {
-            throw SonoKeepError.audioEngineError("Unable to create stereo Float32 AVAudioFormat at \(clampedRate) Hz.")
+            throw SonoKeepError.audioEngineError(String(localized: "Unable to create stereo Float32 AVAudioFormat at \(String(clampedRate)) Hz."))
         }
 
         let meter = telemetryTap
@@ -3322,7 +3322,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             channels: 2,
             interleaved: false
         ) else {
-            throw SonoKeepError.audioEngineError("Unable to create stereo Float32 AVAudioFormat at \(clampedRate) Hz.")
+            throw SonoKeepError.audioEngineError(String(localized: "Unable to create stereo Float32 AVAudioFormat at \(String(clampedRate)) Hz."))
         }
 
         let meter = telemetryTap
@@ -3372,7 +3372,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                 return true
             }
             #endif
-            onError?("Unable to start audio output: \(error.localizedDescription)")
+            onError?(String(localized: "Unable to start audio output: \(error.localizedDescription)"))
             return false
         }
     }

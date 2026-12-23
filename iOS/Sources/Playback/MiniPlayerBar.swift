@@ -8,7 +8,7 @@ private struct MiniPlayerMetadata {
 
     init(track: Track?, template: StudioTransportMetadataTemplate) {
         guard let track else {
-            title = "Not Playing"
+            title = String(localized: "Not Playing")
             subtitle = nil
             label = title
             return
@@ -19,7 +19,7 @@ private struct MiniPlayerMetadata {
         title = text.line1.isEmpty ? trackTitle : text.line1
         subtitle = template.preset == .custom && template.line2Tokens.isEmpty
             ? nil : (text.line2.isEmpty ? artist : text.line2)
-        label = "Now Playing, \(trackTitle) by \(artist)"
+        label = String(localized: "Now Playing, \(trackTitle) by \(artist)")
     }
 }
 

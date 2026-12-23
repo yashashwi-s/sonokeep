@@ -77,7 +77,7 @@ public struct HeardInFullIndexView: View {
                         .foregroundStyle(surface.primaryInk)
                         .accessibilityAddTraits(.isHeader)
 
-                    Text("\(rows.count) \(rows.count == 1 ? "album" : "albums") · \(HeardInFullIndexEntry.formatDuration(totalSeconds)) · every track ≥90% in order, zero skips")
+                    Text("\(countText(rows.count, "album")) · \(HeardInFullIndexEntry.formatDuration(totalSeconds)) · every track ≥90% in order, zero skips")
                         .font(.system(size: 11, design: .monospaced))
                         .monospacedDigit()
                         .foregroundStyle(surface.secondaryInk)
@@ -196,7 +196,7 @@ public struct HeardInFullIndexView: View {
         let titleLine = artist.isEmpty ? entry.albumTitle : "\(entry.albumTitle) — \(artist)"
         let dateText = Self.rowDateFormatter.string(from: entry.date).uppercased()
         let durText = HeardInFullIndexEntry.formatDuration(entry.durationSeconds)
-        let pathText = entry.signalPathSummary ?? "—"
+        let pathText = AlbumSessionRecord.shownSummary(entry.signalPathSummary) ?? "—"
 
         return VStack(spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -239,7 +239,7 @@ public struct HeardInFullIndexView: View {
     private func exportIndexPNG() {
         exportError = nil
         let panel = NSSavePanel()
-        panel.title = "Export Heard in Full Index"
+        panel.title = String(localized: "Export Heard in Full Index")
         panel.nameFieldStringValue = "SonoKeep-HeardInFull-\(selectedYear).png"
         panel.allowedContentTypes = [.png]
         guard panel.runModal() == .OK, let url = panel.url else { return }
@@ -265,11 +265,11 @@ public struct HeardInFullIndexView: View {
                 )
             }
             guard let pngData else {
-                exportError = "Could not render PNG image."
+                exportError = String(localized: "Could not render PNG image.")
                 return
             }
             try pngData.write(to: url, options: .atomic)
-            appState.showToast("Heard in Full Index Exported", detail: url.lastPathComponent)
+            appState.showToast(String(localized: "Heard in Full Index Exported"), detail: url.lastPathComponent)
         } catch {
             exportError = error.localizedDescription
         }

@@ -33,7 +33,7 @@ public struct MobileRemoteControlView: View {
     }
 
     public var body: some View {
-        List {
+        MobileList {
             studioLinkEntrySection
 
             if !client.canDisconnect { nearbySection }
@@ -52,18 +52,18 @@ public struct MobileRemoteControlView: View {
                                 HStack {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(item.title)
-                                            .foregroundStyle(.primary)
+                                            .foregroundStyle(Color.primary)
                                             .lineLimit(1)
                                         Text("\(item.artist) · \(item.album)")
                                             .font(.caption)
-                                            .foregroundStyle(.secondary)
+                                            .foregroundStyle(Color.secondary)
                                             .lineLimit(1)
                                     }
                                     Spacer()
                                     if !item.formatBadge.isEmpty {
                                         Text(item.formatBadge)
                                             .font(.caption2.monospaced())
-                                            .foregroundStyle(.secondary)
+                                            .foregroundStyle(Color.secondary)
                                     }
                                 }
                             }
@@ -73,6 +73,7 @@ public struct MobileRemoteControlView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .mobileGroupedListSurface()
         .navigationTitle("Mac Remote")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
@@ -136,11 +137,11 @@ public struct MobileRemoteControlView: View {
                         .font(.title3)
                         .foregroundStyle(Color.accentColor)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Studio Link Console (TLS-PSK)")
+                        Text("Studio Link")
                             .font(.headline)
                         Text(studioLink.connectionState.isConnected
-                             ? "Connected · 30 Hz live VU, LUFS, HAL switcher & handoff"
-                             : "Encrypted 30 Hz Mac Hi-Fi Console, HAL output & one-tap handoff")
+                             ? "Connected · Live meters, output choice and handoff"
+                             : "See live meters, choose the Mac's output and move your music between devices")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -177,7 +178,7 @@ public struct MobileRemoteControlView: View {
                 .accessibilityHint("Uses the advertised address and connects if already paired.")
             }
             if client.nearbyMacs.isEmpty {
-                Text(client.discoveryMessage ?? "No Macs found yet. You can also enter an address below.")
+                Text(client.discoveryMessage ?? String(localized: "No Macs found yet. You can also enter an address below."))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -270,12 +271,12 @@ public struct MobileRemoteControlView: View {
                 Text("Local Wi-Fi Connection")
                 MobileInfoPopoverButton(
                     title: "Local Wi-Fi HTTP Remote",
-                    message: "Enable Remote Control in SonoKeep on your Mac under Settings ▸ Integrations. Uses unencrypted HTTP on your local Wi-Fi — prefer Encrypted Studio Link (TLS-PSK) above when paired. Connection stays active across tabs until you tap Disconnect."
+                    message: "Turn on Remote Control in SonoKeep on your Mac under Settings ▸ Integrations. This connection is not encrypted, so use it only on Wi-Fi you trust, or use Studio Link above. It stays connected until you tap Disconnect."
                 )
             }
         } footer: {
             if !client.canDisconnect {
-                Text("Cleartext HTTP on local Wi-Fi only. Prefer Encrypted Studio Link (TLS-PSK) above when paired.")
+                Text("Not encrypted, so use it only on Wi-Fi you trust. Studio Link above is encrypted.")
             }
         }
     }
@@ -372,7 +373,7 @@ public struct MobileRemoteControlView: View {
 
                 HStack(spacing: 10) {
                     transportButton(.toggleMute, icon: s.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
-                                    label: s.isMuted ? "Unmute" : "Mute", value: s.isMuted ? "Muted" : "Sound on")
+                                    label: s.isMuted ? String(localized: "Unmute") : String(localized: "Mute"), value: s.isMuted ? String(localized: "Muted") : String(localized: "Sound on"))
                     Slider(value: $draftVolume, in: 0...1) { editing in
                         isDraggingVolume = editing
                         if !editing { commitVolume() }
@@ -401,7 +402,7 @@ public struct MobileRemoteControlView: View {
         Section("Mac Output & DSP") {
             if studioLink.availableOutputDevices.isEmpty {
                 HStack {
-                    Text("HAL Output Device")
+                    Text("Mac Output")
                     Spacer()
                     if studioLink.connectionState.isConnected {
                         Text("No Mac outputs reported")
@@ -421,7 +422,7 @@ public struct MobileRemoteControlView: View {
                 }
             } else {
                 Picker(
-                    "HAL Output Device",
+                    "Mac Output",
                     selection: Binding<String>(
                         get: {
                             studioLink.currentOutputUID
@@ -519,21 +520,21 @@ public struct MobileRemoteControlView: View {
 
     private func playbackButtons(_ s: RemoteNowPlayingSnapshot) -> some View {
         HStack(spacing: 0) {
-            transportButton(.previous, icon: "backward.fill", label: "Previous track")
+            transportButton(.previous, icon: "backward.fill", label: String(localized: "Previous track"))
             transportButton(.togglePlayPause, icon: s.isPlaying ? "pause.circle.fill" : "play.circle.fill",
-                            label: s.isPlaying ? "Pause" : "Play", value: s.isPlaying ? "Playing" : "Paused")
-            transportButton(.next, icon: "forward.fill", label: "Next track")
+                            label: s.isPlaying ? String(localized: "Pause") : String(localized: "Play"), value: s.isPlaying ? String(localized: "Playing") : String(localized: "Paused"))
+            transportButton(.next, icon: "forward.fill", label: String(localized: "Next track"))
         }
     }
 
     private func shuffleButton(_ s: RemoteNowPlayingSnapshot) -> some View {
-        transportButton(.toggleShuffle, icon: "shuffle", label: "Shuffle",
-                        value: s.shuffleEnabled ? "On" : "Off", active: s.shuffleEnabled)
+        transportButton(.toggleShuffle, icon: "shuffle", label: String(localized: "Shuffle"),
+                        value: s.shuffleEnabled ? String(localized: "On") : String(localized: "Off"), active: s.shuffleEnabled)
     }
 
     private func repeatButton(_ s: RemoteNowPlayingSnapshot) -> some View {
-        transportButton(.cycleRepeat, icon: s.repeatMode == "one" ? "repeat.1" : "repeat", label: "Repeat",
-                        value: s.repeatMode == "one" ? "One track" : (s.repeatMode == "off" ? "Off" : "All tracks"),
+        transportButton(.cycleRepeat, icon: s.repeatMode == "one" ? "repeat.1" : "repeat", label: String(localized: "Repeat"),
+                        value: s.repeatMode == "one" ? String(localized: "One track") : (s.repeatMode == "off" ? "Off" : "All tracks"),
                         active: s.repeatMode != "off")
     }
 
@@ -587,11 +588,11 @@ public struct MobileRemoteControlView: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(item.title)
-                                .foregroundStyle(.primary)
+                                .foregroundStyle(Color.primary)
                                 .lineLimit(1)
                             Text("\(item.artist) · \(item.album)")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.secondary)
                                 .lineLimit(1)
                         }
                     }

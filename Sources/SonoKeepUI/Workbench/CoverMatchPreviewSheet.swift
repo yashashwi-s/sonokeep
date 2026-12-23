@@ -71,7 +71,7 @@ public struct CoverMatchPreviewSheet: View {
                     .font(.headline)
 
                 if let req = model.activeRequest {
-                    Text("\(req.displayTitle) · \(req.displayArtist) · \(req.targetTrackCount) \(req.targetTrackCount == 1 ? "track" : "tracks")")
+                    Text("\(req.displayTitle) · \(req.displayArtist) · \(countText(req.targetTrackCount, "track"))")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -218,9 +218,9 @@ public struct CoverMatchPreviewSheet: View {
     public static func candidateAccessibilityLabel(for candidate: CoverMatchCandidate) -> String {
         var parts: [String] = []
         let title = candidate.albumTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        parts.append(title.isEmpty ? "Untitled" : title)
+        parts.append(title.isEmpty ? String(localized: "Untitled") : title)
         let artist = candidate.artistName.trimmingCharacters(in: .whitespacesAndNewlines)
-        parts.append(artist.isEmpty ? "Unknown Artist" : artist)
+        parts.append(artist.isEmpty ? String(localized: "Unknown Artist") : artist)
         if let year = candidate.year {
             parts.append(String(year))
         }
@@ -264,11 +264,11 @@ public struct CoverMatchPreviewSheet: View {
                 )
 
                 VStack(alignment: .leading, spacing: 1.5) {
-                    Text(candidate.albumTitle.isEmpty ? "Untitled" : candidate.albumTitle)
+                    Text(candidate.albumTitle.isEmpty ? String(localized: "Untitled") : candidate.albumTitle)
                         .font(.caption.weight(.medium))
                         .foregroundStyle(palette.ink)
                         .lineLimit(1)
-                    Text(candidate.artistName.isEmpty ? "Unknown Artist" : candidate.artistName)
+                    Text(candidate.artistName.isEmpty ? String(localized: "Unknown Artist") : candidate.artistName)
                         .font(.caption2)
                         .foregroundStyle(palette.secondaryInk)
                         .lineLimit(1)
@@ -318,7 +318,7 @@ public struct CoverMatchPreviewSheet: View {
                     }
 
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(selected.albumTitle.isEmpty ? "Untitled" : selected.albumTitle)
+                        Text(selected.albumTitle.isEmpty ? String(localized: "Untitled") : selected.albumTitle)
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(palette.ink)
                             .lineLimit(2)
@@ -333,14 +333,14 @@ public struct CoverMatchPreviewSheet: View {
                     Divider()
 
                     VStack(alignment: .leading, spacing: 5) {
-                        metaRow("Resolution", "\(selected.dimensionsLabel) px")
-                        metaRow("Source", selected.source.displayBadge)
-                        metaRow("Format", "\(selected.formatLabel) · \(WorkbenchFormatters.byteCount(Int64(selected.imageData.count)))")
+                        metaRow(String(localized: "Resolution"), String(localized: "\(selected.dimensionsLabel) px"))
+                        metaRow(String(localized: "Source"), selected.source.displayBadge)
+                        metaRow(String(localized: "Format"), "\(selected.formatLabel) · \(WorkbenchFormatters.byteCount(Int64(selected.imageData.count)))")
                         if let year = selected.year {
-                            metaRow("Year", String(year))
+                            metaRow(String(localized: "Year"), String(year))
                         }
                         if let note = selected.note, !note.isEmpty {
-                            metaRow(selected.source == .localFile ? "File" : "Region", note)
+                            metaRow(selected.source == .localFile ? String(localized: "File") : String(localized: "Region"), note)
                         }
                     }
                 } else {
@@ -386,7 +386,7 @@ public struct CoverMatchPreviewSheet: View {
                         .controlSize(.small)
                         .font(.caption)
                     Text(model.embedIntoFilesWhenAllowed
-                         ? "Saves in SonoKeep and embeds into audio files."
+                         ? String(localized: "Saves in SonoKeep and embeds into audio files.")
                          : CoverArtWorkflowNotice.readOnlySaved)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
@@ -435,14 +435,14 @@ public struct CoverMatchPreviewSheet: View {
 
     private var applyButtonTitle: String {
         if !isLibraryOnly && model.embedIntoFilesWhenAllowed {
-            return "Apply & Embed Cover"
+            return String(localized: "Apply & Embed Cover")
         }
-        return "Apply Cover"
+        return String(localized: "Apply Cover")
     }
 
     private func chooseLocalImage() {
         guard let imgURL = NativeFilePanels.chooseFile(
-            title: "Choose Cover Art Image",
+            title: String(localized: "Choose Cover Art Image"),
             allowedContentTypes: [.jpeg, .png, .webP]
         ) else { return }
         _ = model.addLocalImage(url: imgURL)

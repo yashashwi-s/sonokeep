@@ -32,7 +32,8 @@ final class SonoKeepMobileAppDelegate: NSObject, UIApplicationDelegate {
 /// sheet or file-importer bindings (`IPD-B2`).
 @MainActor
 final class MobileScenePresentationState: ObservableObject {
-    @Published var showingListeningRoom = true
+    /// The sample albums are an extra. A first start always opens on "Add your music".
+    @Published var showingListeningRoom = false
     @Published var activeSheet: MobileAppContainer.ActiveUtilitySheet?
     @Published var compactNestedSheet: MobileAppContainer.ActiveUtilitySheet?
     @Published var isCompactSheetPresented = false
@@ -126,7 +127,7 @@ final class MobileAppContainer: ObservableObject {
             }
         }
         if db == nil && openFailureMessage == nil {
-            openFailureMessage = "SonoKeep couldn't open your library database on this device."
+            openFailureMessage = String(localized: "SonoKeep couldn't open your library database on this device.")
         }
 
         let defaults = isRunningUnitTests
@@ -285,7 +286,7 @@ final class MobileAppContainer: ObservableObject {
         } catch {
             databaseOpenError = UserFacingErrorFormatter.format(
                 error,
-                fallback: "SonoKeep still couldn't open your library database. Check available device storage and try again."
+                fallback: String(localized: "SonoKeep still couldn't open your library database. Check available device storage and try again.")
             )
         }
     }
@@ -531,7 +532,7 @@ private struct SonoKeepMainSceneContainer: View {
             )
         } else {
             MobileDatabaseRecoveryView(
-                errorMessage: "SonoKeep couldn't open your library database on this device.",
+                errorMessage: String(localized: "SonoKeep couldn't open your library database on this device."),
                 databaseURL: MobileAppGroup.databaseURL,
                 onRetry: { container.retryDurableDatabaseAccess() }
             )
@@ -578,7 +579,7 @@ private struct SonoKeepNowPlayingSceneContainer: View {
             )
         } else {
             MobileDatabaseRecoveryView(
-                errorMessage: "SonoKeep couldn't open your library database on this device.",
+                errorMessage: String(localized: "SonoKeep couldn't open your library database on this device."),
                 databaseURL: MobileAppGroup.databaseURL,
                 onRetry: { container.retryDurableDatabaseAccess() }
             )
@@ -703,7 +704,7 @@ private struct SonoKeepMainSceneRoot: View {
                 }
             },
             onDropTracksToPlaylist: { trackIDs, playlistID in
-                dropChange.perform("Could not add the dropped songs") {
+                dropChange.perform(String(localized: "Could not add the dropped songs")) {
                     try await libraryStore.addTracks(trackIDs, toManualPlaylist: playlistID)
                 }
             },
@@ -843,7 +844,7 @@ private struct SonoKeepMainSceneRoot: View {
             case .failure(let error):
                 fileImporterErrorMessage = UserFacingErrorFormatter.format(
                     error,
-                    fallback: "Couldn't open the selected files. Try again."
+                    fallback: String(localized: "Couldn't open the selected files. Try again.")
                 )
             }
         }
@@ -889,9 +890,9 @@ private struct EmptyLibrarySceneHost: View {
             MobileListeningFlightView(room: music.flight, done: {
                 presentation.showingListeningRoom = false
                 Task { await libraryStore.reload() }
-            }, add: { presentation.presentUtilitySheet(.importHub) },
-               files: { presentation.presentFilePickerForImport() },
-               mac: { container.handleEmptyStateAction(.fromMac, presentation: presentation) })
+            })
+            // The room has its own title and Done button.
+            .toolbar(.hidden, for: .navigationBar)
         } else {
             EmptyLibraryView(
                 isImporting: importManager.isImporting,
@@ -927,14 +928,14 @@ private struct MobileSettingsSceneHost: View {
 
     private var sleepTimerStaticStatusText: String {
         if let songs = playback.sleepTimerRemainingSongs, songs > 0 {
-            return songs == 1 ? "After 1 song" : "After \(songs) songs"
+            return songs == 1 ? String(localized: "After 1 song") : String(localized: "After \(songs) songs")
         }
         switch playback.sleepTimerMode {
-        case .endOfSong: return "End of this song"
-        case .endOfAlbum: return "End of this album"
-        case .endOfQueue: return "End of queue"
-        case .timed: return "Timer active"
-        case .off: return playback.sleepTimerEndOfSong ? "End of this song" : "Off"
+        case .endOfSong: return String(localized: "End of this song")
+        case .endOfAlbum: return String(localized: "End of this album")
+        case .endOfQueue: return String(localized: "End of queue")
+        case .timed: return String(localized: "Timer active")
+        case .off: return playback.sleepTimerEndOfSong ? String(localized: "End of this song") : String(localized: "Off")
         }
     }
 
@@ -981,7 +982,7 @@ private struct MobileSettingsSceneHost: View {
                         libraryStore.updateCosmetics(updated)
                         return nil
                     }
-                    return supporter.errorMessage ?? "Could not change the app icon on this device."
+                    return supporter.errorMessage ?? String(localized: "Could not change the app icon on this device.")
                 },
                 onStartLoudnessScan: { playback.startBackgroundLoudnessScan() },
                 onStopLoudnessScan: {
@@ -1127,7 +1128,7 @@ private struct MobileDatabaseRecoveryView: View {
                 forKeys: [.volumeAvailableCapacityForImportantUsageKey]
             )
             if let bytes = values?.volumeAvailableCapacityForImportantUsage {
-                freeSpaceText = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+                freeSpaceText = fileSizeText(bytes)
             }
         }
     }
@@ -1217,19 +1218,22 @@ private struct MobileDeepLinkDestinationView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .listRowBackground(palette.surfaceBackground)
                         .mobilePointerHover(.highlight)
                     }
                 }
             }
         }
         .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(palette.canvasBackground)
         .navigationTitle("Loved")
         .iPadNowPlayingToolbarItem()
     }
 
     private var recentlyAddedList: some View {
         let recent = store.recentlyAddedAlbums(limit: 40)
-        return List {
+        return MobileList {
             if recent.isEmpty {
                 ContentUnavailableView(
                     "No Recently Added Albums",
@@ -1443,7 +1447,7 @@ private struct CompactNestedSheetHost<Content: View>: View {
                     case .failure(let error):
                         nestedFileImporterErrorMessage = UserFacingErrorFormatter.format(
                             error,
-                            fallback: "Couldn't open the selected files. Try again."
+                            fallback: String(localized: "Couldn't open the selected files. Try again.")
                         )
                     }
                 }

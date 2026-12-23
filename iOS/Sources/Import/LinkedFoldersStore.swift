@@ -12,15 +12,15 @@ public enum LinkedFolderProviderKind: String, Codable, Sendable, Hashable, CaseI
     public var displayName: String {
         switch self {
         case .onDevice:
-            return "On This Device"
+            return String(localized: "On This Device")
         case .iCloudDrive:
-            return "iCloud Drive"
+            return String(localized: "iCloud Drive")
         case .externalDrive:
-            return "External Drive"
+            return String(localized: "External Drive")
         case .networkServer:
-            return "Network Server"
+            return String(localized: "Network Server")
         case .cloudProvider:
-            return "Cloud Folder"
+            return String(localized: "Cloud Folder")
         }
     }
 
@@ -307,13 +307,13 @@ public final class LinkedFoldersStore: @unchecked Sendable {
             let standardized = scopedURL.standardizedFileURL
             let resourceValues = try? standardized.resourceValues(forKeys: [.isDirectoryKey, .localizedNameKey])
             guard resourceValues?.isDirectory == true else {
-                return .fallbackToCopy(reason: "The selected item is not a linkable folder. Files will be copied into SonoKeep.")
+                return .fallbackToCopy(reason: String(localized: "The selected item is not a linkable folder. Files will be copied into SonoKeep."))
             }
 
             // Transient Inbox directories delivered by the system cannot be stably linked in place.
             let pathComponents = standardized.pathComponents
             if pathComponents.contains("Inbox") || pathComponents.contains("ShareInbox") {
-                return .fallbackToCopy(reason: "This temporary location does not allow linked folders. Files will be copied into SonoKeep.")
+                return .fallbackToCopy(reason: String(localized: "This temporary location does not allow linked folders. Files will be copied into SonoKeep."))
             }
 
             let bookmarkData: Data
@@ -325,7 +325,7 @@ public final class LinkedFoldersStore: @unchecked Sendable {
                 )
             } catch {
                 return .fallbackToCopy(
-                    reason: "This storage provider does not allow persistent folder links. Files were copied into SonoKeep instead."
+                    reason: String(localized: "This storage provider does not allow persistent folder links. Files were copied into SonoKeep instead.")
                 )
             }
 
@@ -341,7 +341,7 @@ public final class LinkedFoldersStore: @unchecked Sendable {
                 )
             } catch {
                 return .fallbackToCopy(
-                    reason: "This storage provider does not support direct in-place reads. Files were copied into SonoKeep instead."
+                    reason: String(localized: "This storage provider does not support direct in-place reads. Files were copied into SonoKeep instead.")
                 )
             }
 
@@ -358,7 +358,7 @@ public final class LinkedFoldersStore: @unchecked Sendable {
 
             guard canReadResolved else {
                 return .fallbackToCopy(
-                    reason: "This folder could not be read directly in place. Files were copied into SonoKeep instead."
+                    reason: String(localized: "This folder could not be read directly in place. Files were copied into SonoKeep instead.")
                 )
             }
 

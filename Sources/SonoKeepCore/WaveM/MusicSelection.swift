@@ -71,10 +71,10 @@ public enum MusicSurface: String, Codable, Sendable, CaseIterable, Hashable {
 
     public var displayName: String {
         switch self {
-        case .map: return "Sound Map"
-        case .bench: return "Hold"
-        case .lines: return "Session Lines"
-        case .rehearsal: return "Rehearsal"
+        case .map: return String(localized: "Sound Map")
+        case .bench: return String(localized: "Hold")
+        case .lines: return String(localized: "Session Lines")
+        case .rehearsal: return String(localized: "Rehearsal")
         }
     }
 }

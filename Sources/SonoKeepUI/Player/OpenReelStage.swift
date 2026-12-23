@@ -189,7 +189,7 @@ private struct ReelDeck: View {
             drawFlange(&context, center: Geometry.supplyCenter, angle: -mechanism.supplyAngleRadians, pixel: pixel)
             drawFlange(&context, center: Geometry.takeUpCenter, angle: -mechanism.takeUpAngleRadians, pixel: pixel)
             if let sideLabel = sessionSideLabel {
-                let badgeText = isNearSideTail ? "\(sideLabel.uppercased()) · TAIL LEADER" : sideLabel.uppercased()
+                let badgeText = isNearSideTail ? String(localized: "\(sideLabel.uppercased()) · TAIL LEADER") : sideLabel.uppercased()
                 let badge = Text(verbatim: badgeText)
                     .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
                     .tracking(0.6)

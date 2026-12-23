@@ -42,33 +42,33 @@ public enum SidebarDestination: Hashable, Sendable {
 
     public var title: String {
         switch self {
-        case .home: return "Home"
-        case .allTracks: return "All Tracks"
-        case .inbox: return "Inbox"
-        case .albums: return "Albums"
-        case .artists: return "Artists"
-        case .genres: return "Genres"
-        case .classical: return "Classical"
-        case .folders: return "Folders"
-        case .yearsAndDecades: return "Years & Decades"
-        case .hiResAndFormats: return "Formats & Hi-Res"
-        case .recentlyAdded: return "Recently Added"
-        case .radio: return "Radio"
-        case .insights(let tab): return tab == .yearInReview ? "Year in Review" : "Insights"
-        case .devices, .device: return "Devices"
-        case .tagWorkbench: return "Tag Workbench"
-        case .libraryHealth: return "Library Health"
-        case .duplicateFinder: return "Duplicates"
-        case .genreCleanup: return "Genre Cleanup"
-        case .virtualTags: return "Virtual Tags"
-        case .cueAndConverter: return "CUE & Convert"
-        case .importExport: return "Import & Export"
-        case .eqAndDSP: return "EQ & Audio DSP"
-        case .playQueue: return "Queue & History"
-        case .theater: return "Theater"
-        case .manualPlaylist: return "Playlist"
-        case .smartPlaylist: return "Smart Playlist"
-        case .source: return "Source"
+        case .home: return String(localized: "Home")
+        case .allTracks: return String(localized: "All Tracks")
+        case .inbox: return String(localized: "Inbox")
+        case .albums: return String(localized: "Albums")
+        case .artists: return String(localized: "Artists")
+        case .genres: return String(localized: "Genres")
+        case .classical: return String(localized: "Classical")
+        case .folders: return String(localized: "Folders")
+        case .yearsAndDecades: return String(localized: "Years & Decades")
+        case .hiResAndFormats: return String(localized: "Formats & Hi-Res")
+        case .recentlyAdded: return String(localized: "Recently Added")
+        case .radio: return String(localized: "Radio")
+        case .insights(let tab): return tab == .yearInReview ? String(localized: "Year in Review") : String(localized: "Insights")
+        case .devices, .device: return String(localized: "Devices")
+        case .tagWorkbench: return String(localized: "Tag Workbench")
+        case .libraryHealth: return String(localized: "Library Health")
+        case .duplicateFinder: return String(localized: "Duplicates")
+        case .genreCleanup: return String(localized: "Genre Cleanup")
+        case .virtualTags: return String(localized: "Virtual Tags")
+        case .cueAndConverter: return String(localized: "CUE & Convert")
+        case .importExport: return String(localized: "Import & Export")
+        case .eqAndDSP: return String(localized: "EQ & Audio DSP")
+        case .playQueue: return String(localized: "Queue & History")
+        case .theater: return String(localized: "Theater")
+        case .manualPlaylist: return String(localized: "Playlist")
+        case .smartPlaylist: return String(localized: "Smart Playlist")
+        case .source: return String(localized: "Source")
         }
     }
 
@@ -187,10 +187,10 @@ public enum InspectorTab: String, CaseIterable, Hashable, Sendable, Identifiable
 
     public var displayName: String {
         switch self {
-        case .tags: return "Tags"
-        case .artwork: return "Artwork"
-        case .lyrics: return "Edit Lyrics"
-        case .details: return "Details"
+        case .tags: return String(localized: "Tags")
+        case .artwork: return String(localized: "Artwork")
+        case .lyrics: return String(localized: "Edit Lyrics")
+        case .details: return String(localized: "Details")
         }
     }
 }
@@ -223,7 +223,7 @@ public struct WorkspaceTab: Identifiable, Hashable, Sendable {
 
     public init(
         id: UUID = UUID(),
-        title: String = "All Tracks",
+        title: String = String(localized: "All Tracks"),
         destination: SidebarDestination = .allTracks,
         searchQuery: String = "",
         focusFilter: FocusFilterState = FocusFilterState(),

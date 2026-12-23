@@ -8,9 +8,9 @@ import SonoKeepAudio
 /// Pure formatting and stepping helpers for the dedicated in-app volume control (Opus Spec 9.6).
 public enum AppVolumeFormatter {
     /// Shown while a DSD stream is sent untouched to the DAC, the only case where the app cannot change the level.
-    public static let dsdVolumeLockedLabel = "DSD: set the volume on your DAC"
+    public static let dsdVolumeLockedLabel = String(localized: "DSD: set the volume on your DAC")
     /// Shown for exclusive PCM output while the slider is below 100%.
-    public static let bitPerfectVolumeHint = "Set to 100% for bit-perfect"
+    public static let bitPerfectVolumeHint = String(localized: "Set to 100% for bit-perfect")
     public static let defaultStepDelta: Float = 0.05
 
     /// Clamps a raw volume scalar into `0.0...1.0`, mapping NaN/negative to `0.0`.
@@ -89,14 +89,14 @@ public enum AppVolumeFormatter {
         isVolumeLocked: Bool = false
     ) -> String {
         if isMuted {
-            return "Muted"
+            return String(localized: "Muted")
         }
         if isVolumeLocked {
             return dsdVolumeLockedLabel
         }
         let pct = percentage(for: volume, isMuted: false)
         let db = formattedDecibels(for: volume, isMuted: false)
-        return "\(pct) percent, \(db)"
+        return String(localized: "\(pct) percent, \(db)")
     }
 }
 
@@ -177,10 +177,10 @@ public struct AppVolumeControlView: View {
 
     private var sliderHelp: String {
         if isVolumeLocked {
-            return "DSD plays untouched, so the app cannot change its level. Use the volume on your DAC or amplifier. Mute still works."
+            return String(localized: "DSD plays untouched, so the app cannot change its level. Use the volume on your DAC or amplifier. Mute still works.")
         }
         let readout = AppVolumeFormatter.formattedReadout(for: shownVolume, isMuted: isMuted)
-        let base = "In-app volume (⌘↑ / ⌘↓): \(readout)"
+        let base = String(localized: "In-app volume (⌘↑ / ⌘↓): \(readout)")
         return note.map { "\(base). \($0)" } ?? base
     }
 
@@ -294,8 +294,8 @@ public struct AppVolumeControlView: View {
     }
 
     private var muteButtonHelp: String {
-        if isMuted { return "Unmute in-app audio" }
-        return systemSilence.map(SystemOutputSilenceText.help) ?? "Mute in-app audio"
+        if isMuted { return String(localized: "Unmute in-app audio") }
+        return systemSilence.map(SystemOutputSilenceText.help) ?? String(localized: "Mute in-app audio")
     }
 
     private var speakerSymbolName: String {
@@ -347,8 +347,8 @@ public struct TransportAppVolumeControlView: View {
 /// its own engine. The speaker would look selected while the Mac kept playing.
 struct AirPlaySoundSettingsButton: View {
     static let settingsURL = URL(string: "x-apple.systempreferences:com.apple.Sound-Settings.extension")
-    static let explanation = "Connect an AirPlay speaker in macOS Sound settings. It then appears here as an output."
-    static let unconnectedSpeakerNote = "Connect in Sound settings"
+    static let explanation = String(localized: "Connect an AirPlay speaker in macOS Sound settings. It then appears here as an output.")
+    static let unconnectedSpeakerNote = String(localized: "Connect in Sound settings")
 
     var body: some View {
         Button("Open Sound Settings") {
@@ -365,8 +365,8 @@ struct AirPlaySoundSettingsButton: View {
 /// - **AirPlay**: speakers macOS is connected to, a way to connect one, speakers found on the network, and the note `"AirPlay · resampled, not bit-perfect"`.
 public struct AudioOutputPopoverView: View {
     public static let bitPerfectBadgeLabel = "BIT-PERFECT"
-    public static let bitPerfectCapableLabel = "Bit-perfect capable"
-    public static let airPlayResampledNote = "AirPlay · resampled, not bit-perfect"
+    public static let bitPerfectCapableLabel = String(localized: "Bit-perfect capable")
+    public static let airPlayResampledNote = String(localized: "AirPlay · resampled, not bit-perfect")
     public static let shortcutHint = "⌥⌘O"
 
     @EnvironmentObject private var appState: AppState
@@ -570,15 +570,15 @@ public struct AudioOutputPopoverView: View {
     }
 
     internal static func savedSettingsSummary(_ settings: PerDeviceAudioSettings?) -> String {
-        guard let settings else { return "Saved DAC profile" }
+        guard let settings else { return String(localized: "Saved DAC profile") }
         var tags: [String] = []
-        if settings.bitPerfectEnabled { tags.append("Bit-Perfect") }
-        if settings.exclusiveModeEnabled { tags.append("Exclusive") }
-        if settings.dsdOverPCM { tags.append("DoP") }
+        if settings.bitPerfectEnabled { tags.append(String(localized: "Bit-Perfect")) }
+        if settings.exclusiveModeEnabled { tags.append(String(localized: "Exclusive")) }
+        if settings.dsdOverPCM { tags.append(String(localized: "DoP")) }
         if let maxRate = settings.maxSampleRateHz, maxRate > 0 {
-            tags.append("Max \(PlayerIcons.formatSampleRate(maxRate))")
+            tags.append(String(localized: "Max \(PlayerIcons.formatSampleRate(maxRate))"))
         }
-        return tags.isEmpty ? "Saved profile · waiting for reconnect" : tags.joined(separator: " · ")
+        return tags.isEmpty ? String(localized: "Saved profile · waiting for reconnect") : tags.joined(separator: " · ")
     }
 
     private func coreAudioDeviceRow(_ device: AudioDeviceInfo) -> some View {
@@ -687,19 +687,19 @@ public struct AudioOutputPopoverView: View {
             "\(device.outputChannels)ch"
         ]
         if device.supportsHogMode {
-            parts.append("Exclusive capable")
+            parts.append(String(localized: "Exclusive capable"))
         }
         return parts.joined(separator: " · ")
     }
 
     private var exclusiveActiveText: String {
         if appState.playbackEngine.isDoPActive {
-            return "Exclusive · set the volume on your DAC"
+            return String(localized: "Exclusive · set the volume on your DAC")
         }
         if AppVolumeFormatter.clamped(appState.volume) < 0.9999 {
-            return "Exclusive · set volume to 100% for bit-perfect"
+            return String(localized: "Exclusive · set volume to 100% for bit-perfect")
         }
-        return "Exclusive Mode active"
+        return String(localized: "Exclusive Mode active")
     }
 
     private func activeDeviceBitPerfectStrip(for device: AudioDeviceInfo) -> some View {
@@ -956,7 +956,7 @@ public struct AudioOutputPopoverView: View {
                 networkRendererRowContent(
                     renderer: renderer,
                     matchedCoreAudio: coreAudioDev,
-                    trailingText: isActive ? nil : "Select",
+                    trailingText: isActive ? nil : String(localized: "Select"),
                     isActive: isActive
                 )
             }
@@ -967,7 +967,7 @@ public struct AudioOutputPopoverView: View {
         } else {
             let statusLabel: String = (renderer.rendererProtocol == .airPlay || renderer.rendererProtocol == .raop)
                 ? AirPlaySoundSettingsButton.unconnectedSpeakerNote
-                : "Detected (read-only)"
+                : String(localized: "Detected (read-only)")
             networkRendererRowContent(
                 renderer: renderer,
                 matchedCoreAudio: nil,
@@ -1036,7 +1036,7 @@ public struct AudioOutputPopoverView: View {
     ) -> String {
         var parts = [renderer.rendererProtocol.displayName]
         if matchedCoreAudio != nil {
-            parts.append("Ready")
+            parts.append(String(localized: "Ready"))
         } else if let host = renderer.host, !host.isEmpty {
             parts.append(host)
         } else if let model = renderer.model, !model.isEmpty {
@@ -1056,11 +1056,11 @@ enum AudioOutputWording {
     /// Bit-Perfect Mode does its work only together with Exclusive Mode, so the text says which of the two is missing.
     static func bitPerfect(device: AudioDeviceInfo, settings: PerDeviceAudioSettings) -> String {
         if settings.exclusiveModeEnabled, device.supportsHogMode {
-            return "Sends the file's audio unchanged. EQ, ReplayGain and other effects are skipped."
+            return String(localized: "Sends the file's audio unchanged. EQ, ReplayGain and other effects are skipped.")
         }
         return device.supportsHogMode
-            ? "Works together with Exclusive Mode. Until that is on, EQ and other effects still apply."
-            : "This device has no Exclusive Mode, so EQ and other effects still apply."
+            ? String(localized: "Works together with Exclusive Mode. Until that is on, EQ and other effects still apply.")
+            : String(localized: "This device has no Exclusive Mode, so EQ and other effects still apply.")
     }
 }
 
@@ -1068,22 +1068,22 @@ enum AudioOutputWording {
 enum SystemOutputSilenceText {
     static func title(_ silence: SystemOutputSilence, deviceName: String) -> String {
         switch silence {
-        case .muted: return "“\(deviceName)” is muted in macOS"
-        case .turnedDown: return "“\(deviceName)” is turned all the way down in macOS"
+        case .muted: return String(localized: "“\(deviceName)” is muted in macOS")
+        case .turnedDown: return String(localized: "“\(deviceName)” is turned all the way down in macOS")
         }
     }
 
     static func action(_ silence: SystemOutputSilence) -> String {
-        silence == .muted ? "Unmute" : "Turn Up"
+        silence == .muted ? String(localized: "Unmute") : String(localized: "Turn Up")
     }
 
     static func readout(_ silence: SystemOutputSilence) -> String {
-        silence == .muted ? "Muted by macOS" : "Turned down"
+        silence == .muted ? String(localized: "Muted by macOS") : String(localized: "Turned down")
     }
 
     static func help(_ silence: SystemOutputSilence) -> String {
         silence == .muted
-            ? "This output is muted in macOS. Click to unmute it."
-            : "The volume of this output is at zero in macOS. Click to turn it up."
+            ? String(localized: "This output is muted in macOS. Click to unmute it.")
+            : String(localized: "The volume of this output is at zero in macOS. Click to turn it up.")
     }
 }

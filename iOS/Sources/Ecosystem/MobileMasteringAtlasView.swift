@@ -92,7 +92,7 @@ public struct MobileMasteringAtlasView: View {
                     .monospacedDigit()
                     .foregroundStyle(palette.secondaryInk.color)
                 if let medianDR = MasteringAtlasBuilder.median(summary.points.map(\.medianDR)) {
-                    Text(String(format: "· Median DR %.1f", medianDR))
+                    Text(String(localized: "· Median DR \(String(format: "%.1f", medianDR))"))
                         .font(.system(.caption, design: .monospaced, weight: .semibold))
                         .monospacedDigit()
                         .foregroundStyle(palette.terracottaLow.color)
@@ -180,7 +180,7 @@ public struct MobileMasteringAtlasView: View {
                     .tracking(0.8)
                     .foregroundStyle(palette.secondaryInk.color)
                 Spacer()
-                Text("\(minYear)–\(span.upperBound)")
+                Text(verbatim: "\(minYear)–\(span.upperBound)")
                     .font(.system(.caption2, design: .monospaced))
                     .monospacedDigit()
                     .foregroundStyle(palette.secondaryInk.color)
@@ -343,7 +343,7 @@ public struct MobileMasteringAtlasView: View {
                 if let lufs = point.medianLUFS {
                     Text(String(format: "%.1f LUFS", lufs))
                 }
-                Text("\(point.trackCount) \(point.trackCount == 1 ? "track" : "tracks")")
+                Text(countText(point.trackCount, "track"))
             }
             .font(.system(.caption, design: .monospaced))
             .monospacedDigit()
@@ -455,17 +455,17 @@ public struct MobileMasteringAtlasView: View {
 
         let pending = store.tracks.filter { !$0.isOffline && !$0.isCorrupt && !$0.format.isDSD && ($0.dynamicRangeDR ?? 0) <= 0 }
         guard !pending.isEmpty else {
-            scanPauseReason = "No local decodable PCM tracks remain to measure (offline, corrupt, or DSD tracks are skipped)."
+            scanPauseReason = String(localized: "No local decodable PCM tracks remain to measure (offline, corrupt, or DSD tracks are skipped).")
             return
         }
 
         if ProcessInfo.processInfo.isLowPowerModeEnabled {
-            scanPauseReason = "Paused in Low Power Mode. Turn off Low Power Mode to measure missing albums."
+            scanPauseReason = String(localized: "Paused in Low Power Mode. Turn off Low Power Mode to measure missing albums.")
             return
         }
         let thermal = ProcessInfo.processInfo.thermalState
         if thermal == .serious || thermal == .critical {
-            scanPauseReason = "Paused to keep your device cool. Try again once temperatures drop."
+            scanPauseReason = String(localized: "Paused to keep your device cool. Try again once temperatures drop.")
             return
         }
 
@@ -490,14 +490,14 @@ public struct MobileMasteringAtlasView: View {
                 // Respect Low Power Mode & thermal headroom between files
                 if ProcessInfo.processInfo.isLowPowerModeEnabled {
                     await MainActor.run {
-                        self.scanPauseReason = "Paused automatically in Low Power Mode."
+                        self.scanPauseReason = String(localized: "Paused automatically in Low Power Mode.")
                     }
                     break
                 }
                 let state = ProcessInfo.processInfo.thermalState
                 if state == .serious || state == .critical {
                     await MainActor.run {
-                        self.scanPauseReason = "Paused automatically due to device thermal state."
+                        self.scanPauseReason = String(localized: "Paused automatically due to device thermal state.")
                     }
                     break
                 }
@@ -535,13 +535,13 @@ private struct MasteringAtlasChartDescriptor: AXChartDescriptorRepresentable {
     func makeChartDescriptor() -> AXChartDescriptor {
         let span = summary.yearSpan ?? (1970...2026)
         let xAxis = AXNumericDataAxisDescriptor(
-            title: "Release Year",
+            title: String(localized: "Release Year"),
             range: Double(span.lowerBound)...Double(max(span.lowerBound + 1, span.upperBound)),
             gridlinePositions: []
         ) { "\(Int($0))" }
 
         let yAxis = AXNumericDataAxisDescriptor(
-            title: "Median Dynamic Range",
+            title: String(localized: "Median Dynamic Range"),
             range: 0...20,
             gridlinePositions: []
         ) { String(format: "DR %.1f", $0) }
@@ -550,14 +550,14 @@ private struct MasteringAtlasChartDescriptor: AXChartDescriptorRepresentable {
             AXDataPoint(
                 x: Double(band.year),
                 y: band.medianDR,
-                label: "\(band.year), \(band.albumCount) albums"
+                label: String(localized: "\(String(band.year)), \(countText(band.albumCount, "album"))")
             )
         }
-        let series = AXDataSeriesDescriptor(name: "Median DR by Year", isContinuous: true, dataPoints: medianPoints)
+        let series = AXDataSeriesDescriptor(name: String(localized: "Median DR by Year"), isContinuous: true, dataPoints: medianPoints)
 
         return AXChartDescriptor(
-            title: "Mastering Atlas",
-            summary: "\(summary.measuredAlbumCount) of \(summary.totalAlbumCount) albums measured.",
+            title: String(localized: "Mastering Atlas"),
+            summary: String(localized: "\(summary.measuredAlbumCount) of \(summary.totalAlbumCount) albums measured."),
             xAxis: xAxis,
             yAxis: yAxis,
             additionalAxes: [],

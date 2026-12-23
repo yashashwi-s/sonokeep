@@ -63,7 +63,7 @@ private struct ServerBrowser: View {
     }
 
     var body: some View {
-        List {
+        MobileList {
             serverSection
             if let profile = servers.activeProfile {
                 catalogControls(profile)
@@ -171,7 +171,7 @@ private struct ServerBrowser: View {
                 if tab == .albums {
                     Picker("Album order", selection: $order) {
                         ForEach(AlbumOrder.allCases, id: \.self) { value in
-                            Text(value.rawValue).tag(value)
+                            Text(LocalizedStringKey(value.rawValue)).tag(value)
                         }
                     }
                 }
@@ -204,7 +204,7 @@ private struct ServerBrowser: View {
         switch tab {
         case .albums:
             if !servers.albums.isEmpty || loadedOrder != nil {
-                albumRows(servers.albums, title: servers.isUsingOfflineCatalogSnapshot ? "Offline Catalog Snapshot" : (loadedOrder?.rawValue ?? "Albums"))
+                albumRows(servers.albums, title: servers.isUsingOfflineCatalogSnapshot ? String(localized: "Offline Catalog Snapshot") : (loadedOrder?.rawValue ?? String(localized: "Albums")))
             }
         case .artists:
             if !servers.artists.isEmpty || loadedOrder != nil { artistRows(servers.artists) }
@@ -236,7 +236,7 @@ private struct ServerBrowser: View {
                         ServerSongRows(servers: servers, playback: playback, songs: results.songs, profileID: id)
                     }
                 }
-                if !results.albums.isEmpty { albumRows(results.albums, title: "Albums") }
+                if !results.albums.isEmpty { albumRows(results.albums, title: String(localized: "Albums")) }
                 if !results.artists.isEmpty { artistRows(results.artists) }
             }
         }
@@ -266,7 +266,7 @@ private struct ServerBrowser: View {
             if artists.isEmpty { Text("No artists").foregroundStyle(.secondary) }
             ForEach(artists) { artist in
                 Button { search(artist.name) } label: {
-                    catalogLabel(artist.name, subtitle: "\(artist.albumCount) albums", icon: "magnifyingglass")
+                    catalogLabel(artist.name, subtitle: String(localized: "\(artist.albumCount) albums"), icon: "magnifyingglass")
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Searches this server for the artist")
@@ -277,7 +277,7 @@ private struct ServerBrowser: View {
 
     private func catalogLabel(_ title: String, subtitle: String, icon: String) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: icon).foregroundStyle(.secondary).frame(width: 24).accessibilityHidden(true)
+            Image(systemName: icon).foregroundStyle(.secondary).mobileIconColumn(24).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.body.weight(.medium))
                 if !subtitle.isEmpty { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
@@ -312,7 +312,7 @@ private struct ServerBrowser: View {
                 guard id == servers.activeProfile?.id else { return }
                 detail = SongList(title: title, songs: songs, profileID: id)
             } catch {
-                detailError = UserFacingErrorFormatter.format(error, fallback: "Couldn’t load songs.")
+                detailError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Couldn’t load songs."))
             }
         }
     }
@@ -347,8 +347,8 @@ private struct ServerBrowser: View {
                 Label("Downloads & Pinned Cache", systemImage: "pin.circle").frame(minHeight: 44)
             }
 
-            let pinnedText = ByteCountFormatter.string(fromByteCount: servers.pinnedCacheBytes, countStyle: .file)
-            let rollingText = ByteCountFormatter.string(fromByteCount: servers.rollingCacheBytes, countStyle: .file)
+            let pinnedText = fileSizeText(servers.pinnedCacheBytes)
+            let rollingText = fileSizeText(servers.rollingCacheBytes)
             let budget = ByteCountFormatter.string(fromByteCount: Int64(profile.maxOfflineCacheMB) * 1_048_576,
                                                    countStyle: .file)
             VStack(alignment: .leading, spacing: 3) {
@@ -397,7 +397,7 @@ private struct AddServerSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            MobileForm {
                 Section {
                     TextField("Name", text: $name)
                     TextField("Server URL", text: $address, prompt: Text("https://music.example.com"))
@@ -432,6 +432,7 @@ private struct AddServerSheet: View {
                     if let status { Text(status).font(.callout) }
                 }
             }
+            .mobileGroupedListSurface()
             .disabled(testing)
             .onChange(of: address) { _, _ in status = nil }
             .onChange(of: username) { _, _ in status = nil }
@@ -449,7 +450,7 @@ private struct AddServerSheet: View {
                             servers.selectProfile(profile.id)
                             dismiss()
                         } catch {
-                            status = UserFacingErrorFormatter.format(error, fallback: "Couldn’t save server.")
+                            status = UserFacingErrorFormatter.format(error, fallback: String(localized: "Couldn’t save server."))
                         }
                     }
                     .disabled(testing || url == nil)
@@ -469,9 +470,9 @@ private struct AddServerSheet: View {
             defer { testing = false }
             do {
                 let reply = try await client.ping()
-                status = "Connected · \(reply.serverType ?? "OpenSubsonic") · API \(reply.version)"
+                status = String(localized: "Connected · \(reply.serverType ?? "OpenSubsonic") · API \(reply.version)")
             } catch {
-                status = UserFacingErrorFormatter.format(error, fallback: "Couldn’t connect to this server.")
+                status = UserFacingErrorFormatter.format(error, fallback: String(localized: "Couldn’t connect to this server."))
             }
         }
     }
@@ -485,7 +486,7 @@ private struct ServerSongList: View {
     let profileID: UUID
 
     var body: some View {
-        List {
+        MobileList {
             if songs.isEmpty {
                 ContentUnavailableView("No Songs", systemImage: "music.note")
             } else {
@@ -519,7 +520,7 @@ private struct ServerSongRows: View {
                     Task {
                         if offlineOnly {
                             guard let file = servers.cachedFileURL(forSongID: song.id) else {
-                                message = "This download is no longer available."
+                                message = String(localized: "This download is no longer available.")
                                 return
                             }
                             let track = servers.makeTrack(from: song, localURL: file)
@@ -604,14 +605,14 @@ private struct ServerSongRows: View {
             do {
                 try await servers.downloadSongForOffline(song, pinned: pinned)
                 guard servers.isSongCachedOffline(song.id) else {
-                    message = "The song didn’t fit in the offline cache."
+                    message = String(localized: "The song didn’t fit in the offline cache.")
                     return
                 }
                 ServerDownloads.record(song, profileID: profileID, paths: servers.cachedSongPathsByID)
                 downloadedIDs.insert(song.id)
                 MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
             } catch {
-                message = UserFacingErrorFormatter.format(error, fallback: "Couldn’t download this song.")
+                message = UserFacingErrorFormatter.format(error, fallback: String(localized: "Couldn’t download this song."))
             }
         }
     }
@@ -682,7 +683,7 @@ private struct ServerDownloadsView: View {
 
     var body: some View {
         let songs = downloads.filter { servers.cachedSongPathsByID[$0.id] != nil }
-        List {
+        MobileList {
             if songs.isEmpty {
                 ContentUnavailableView("No Downloads", systemImage: "arrow.down.circle",
                     description: Text("Use the download button beside a song to keep an offline copy."))

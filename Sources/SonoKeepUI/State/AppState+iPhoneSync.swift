@@ -57,18 +57,18 @@ public enum MacSyncSpaceLimitPreset: CaseIterable, Identifiable, Sendable, Hasha
 
     public var displayName: String {
         switch self {
-        case .unlimited: return "Unlimited"
-        case .gb8: return "8 GB"
-        case .gb16: return "16 GB"
-        case .gb32: return "32 GB"
-        case .gb64: return "64 GB"
-        case .gb128: return "128 GB"
-        case .gb256: return "256 GB"
-        case .gb512: return "512 GB"
+        case .unlimited: return String(localized: "Unlimited")
+        case .gb8: return String(localized: "8 GB")
+        case .gb16: return String(localized: "16 GB")
+        case .gb32: return String(localized: "32 GB")
+        case .gb64: return String(localized: "64 GB")
+        case .gb128: return String(localized: "128 GB")
+        case .gb256: return String(localized: "256 GB")
+        case .gb512: return String(localized: "512 GB")
         case .custom(let value):
             let gb = Double(value) / 1_000_000_000.0
             if abs(gb - gb.rounded()) < 0.05 {
-                return "\(Int(gb.rounded())) GB (Custom)"
+                return String(localized: "\(Int(gb.rounded())) GB (Custom)")
             }
             return String(format: "%.1f GB (Custom)", gb)
         }
@@ -197,7 +197,7 @@ public final class MacIPhoneSyncController: ObservableObject {
                 }) else {
                     throw SyncErrorMessage(
                         code: .internalError,
-                        message: "Mac switched libraries; retry sync against the active library.",
+                        message: String(localized: "Mac switched libraries; retry sync against the active library."),
                         retryable: true
                     )
                 }
@@ -211,8 +211,8 @@ public final class MacIPhoneSyncController: ObservableObject {
                     throw SyncErrorMessage(
                         code: .internalError,
                         message: switchedLibrary
-                            ? "Mac switched libraries; retry sync against the active library."
-                            : "SonoKeep could not write to the audio files.",
+                            ? String(localized: "Mac switched libraries; retry sync against the active library.")
+                            : String(localized: "SonoKeep could not write to the audio files."),
                         retryable: switchedLibrary
                     )
                 }
@@ -298,7 +298,7 @@ public final class MacIPhoneSyncController: ObservableObject {
                 }) else {
                     throw SyncErrorMessage(
                         code: .internalError,
-                        message: "Mac switched libraries; retry Studio Link control against the active library.",
+                        message: String(localized: "Mac switched libraries; retry Studio Link control against the active library."),
                         retryable: true
                     )
                 }
@@ -313,7 +313,7 @@ public final class MacIPhoneSyncController: ObservableObject {
                           !state.isSwitchingLibrary else {
                         throw SyncErrorMessage(
                             code: .internalError,
-                            message: "Mac switched libraries; reconnect Studio Link meters to the active library.",
+                            message: String(localized: "Mac switched libraries; reconnect Studio Link meters to the active library."),
                             retryable: true
                         )
                     }
@@ -334,7 +334,7 @@ public final class MacIPhoneSyncController: ObservableObject {
                 }) else {
                     throw SyncErrorMessage(
                         code: .internalError,
-                        message: "Mac switched libraries; retry handoff against the active library.",
+                        message: String(localized: "Mac switched libraries; retry handoff against the active library."),
                         retryable: true
                     )
                 }
@@ -353,7 +353,7 @@ public final class MacIPhoneSyncController: ObservableObject {
                 }) else {
                     throw SyncErrorMessage(
                         code: .internalError,
-                        message: "Mac switched libraries; retry sidecar sync against the active library.",
+                        message: String(localized: "Mac switched libraries; retry sidecar sync against the active library."),
                         retryable: true
                     )
                 }
@@ -368,7 +368,7 @@ public final class MacIPhoneSyncController: ObservableObject {
                 } catch is CancellationError {
                     throw SyncErrorMessage(
                         code: .internalError,
-                        message: "Mac switched libraries during sidecar sync; retry against the active library.",
+                        message: String(localized: "Mac switched libraries during sidecar sync; retry against the active library."),
                         retryable: true
                     )
                 }
@@ -444,7 +444,7 @@ public final class MacIPhoneSyncController: ObservableObject {
             self.statusError = nil
         } catch {
             self.statusError = error.localizedDescription
-            recordActivity(title: "Wi-Fi Sync server failed to start", detail: error.localizedDescription, isError: true)
+            recordActivity(title: String(localized: "Wi-Fi Sync server failed to start"), detail: error.localizedDescription, isError: true)
         }
     }
 
@@ -496,13 +496,13 @@ public final class MacIPhoneSyncController: ObservableObject {
             self.pairingSecondsRemaining = max(0, Int(ceil(info.expiresAt.timeIntervalSinceNow)))
             startPairingCountdown(expiresAt: info.expiresAt)
             recordActivity(
-                title: "Pairing code generated",
-                detail: "Single-use code active for 3 minutes.",
+                title: String(localized: "Pairing code generated"),
+                detail: String(localized: "Single-use code active for 3 minutes."),
                 isError: false
             )
         } catch {
             statusError = error.localizedDescription
-            recordActivity(title: "Could not start pairing", detail: error.localizedDescription, isError: true)
+            recordActivity(title: String(localized: "Could not start pairing"), detail: error.localizedDescription, isError: true)
         }
     }
 
@@ -542,8 +542,8 @@ public final class MacIPhoneSyncController: ObservableObject {
         try? await Task.sleep(nanoseconds: 1_000_000_000)
         guard !Task.isCancelled, activePairingSession != nil else { return }
         await cancelPairingSession()
-        statusError = "Pairing stopped after too many wrong codes. Start again to get a new code."
-        recordActivity(title: "Pairing stopped", detail: "Too many wrong codes were entered.", isError: true)
+        statusError = String(localized: "Pairing stopped after too many wrong codes. Start again to get a new code.")
+        recordActivity(title: String(localized: "Pairing stopped"), detail: String(localized: "Too many wrong codes were entered."), isError: true)
     }
 
     // MARK: - Paired Peers & Scope Management
@@ -623,8 +623,8 @@ public final class MacIPhoneSyncController: ObservableObject {
             self.isServerRunning = true
             let name = pairedPeers.first(where: { $0.peerID == peerID })?.displayName ?? "iPhone"
             recordActivity(
-                title: "Ready to sync \(name)",
-                detail: "Waiting for \(name) on local Wi-Fi.",
+                title: String(localized: "Ready to sync \(name)"),
+                detail: String(localized: "Waiting for \(name) on local Wi-Fi."),
                 isError: false
             )
             if let peer = pairedPeers.first(where: { $0.peerID == peerID }) {
@@ -632,7 +632,7 @@ public final class MacIPhoneSyncController: ObservableObject {
             }
         } catch {
             statusError = error.localizedDescription
-            recordActivity(title: "Sync preparation failed", detail: error.localizedDescription, isError: true)
+            recordActivity(title: String(localized: "Sync preparation failed"), detail: error.localizedDescription, isError: true)
         }
     }
 
@@ -646,14 +646,14 @@ public final class MacIPhoneSyncController: ObservableObject {
             scopeSummaryByPeerID.removeValue(forKey: peerID)
             await refreshPeers()
             recordActivity(
-                title: "Unpaired \(peerName)",
-                detail: "Removed pairing key from Keychain.",
+                title: String(localized: "Unpaired \(peerName)"),
+                detail: String(localized: "Removed pairing key from Keychain."),
                 isError: false
             )
-            appState?.showToast("Device Unpaired", detail: peerName)
+            appState?.showToast(String(localized: "Device Unpaired"), detail: peerName)
         } catch {
             statusError = error.localizedDescription
-            recordActivity(title: "Unpair failed", detail: error.localizedDescription, isError: true)
+            recordActivity(title: String(localized: "Unpair failed"), detail: error.localizedDescription, isError: true)
         }
     }
 
@@ -663,8 +663,8 @@ public final class MacIPhoneSyncController: ObservableObject {
             try await transcodeCache.clearCache()
             transcodeCacheBytes = 0
             recordActivity(
-                title: "Cleared AAC 256 cache",
-                detail: "Original audio files remain untouched.",
+                title: String(localized: "Cleared AAC 256 cache"),
+                detail: String(localized: "Original audio files remain untouched."),
                 isError: false
             )
         } catch {
@@ -687,11 +687,11 @@ public final class MacIPhoneSyncController: ObservableObject {
         }
         selectedPeerID = peer.peerID
         recordActivity(
-            title: "Paired \(peer.displayName)",
-            detail: "256-bit key saved in Keychain. Single-use code invalidated.",
+            title: String(localized: "Paired \(peer.displayName)"),
+            detail: String(localized: "256-bit key saved in Keychain. Single-use code invalidated."),
             isError: false
         )
-        appState?.showToast("Paired \(peer.displayName)", detail: "Wi-Fi Sync is ready.")
+        appState?.showToast(String(localized: "Paired \(peer.displayName)"), detail: String(localized: "Wi-Fi Sync is ready."))
 
         Task {
             await refreshScopeSummary(for: peer)
@@ -701,34 +701,35 @@ public final class MacIPhoneSyncController: ObservableObject {
     private func handleLibraryMutation(_ summary: MacSyncMutationSummary) {
         var parts: [String] = []
         if summary.playsAdded > 0 {
-            parts.append("+\(summary.playsAdded) \(summary.playsAdded == 1 ? "play" : "plays")")
+            parts.append("+\(countText(summary.playsAdded, "play"))")
         }
         if summary.ratingsUpdated > 0 {
-            parts.append("\(summary.ratingsUpdated) \(summary.ratingsUpdated == 1 ? "rating" : "ratings")")
+            parts.append(countText(summary.ratingsUpdated, "rating"))
         }
         if summary.lovedUpdated > 0 {
-            parts.append("\(summary.lovedUpdated) loved")
+            parts.append(String(localized: "\(summary.lovedUpdated) loved"))
         }
         if summary.playlistsMerged > 0 {
-            parts.append("\(summary.playlistsMerged) \(summary.playlistsMerged == 1 ? "playlist" : "playlists")")
+            parts.append(countText(summary.playlistsMerged, "playlist"))
         }
         if summary.tagEditsApplied > 0 {
-            let modeLabel = summary.wroteAudioFilesToDisk ? "tags written to files" : "tags in library only"
-            parts.append("\(summary.tagEditsApplied) \(modeLabel)")
+            parts.append(summary.wroteAudioFilesToDisk
+                ? String(localized: "\(summary.tagEditsApplied) tags written to files")
+                : String(localized: "\(summary.tagEditsApplied) tags in library only"))
         }
 
         let peerName = pairedPeers.first(where: { $0.peerID == summary.peerID })?.displayName ?? "iPhone"
         if !parts.isEmpty {
             recordActivity(
-                title: "Synced changes from \(peerName)",
+                title: String(localized: "Synced changes from \(peerName)"),
                 detail: parts.joined(separator: " · "),
                 isError: false
             )
         }
         if let tagWriteError = summary.tagWriteError {
             recordActivity(
-                title: "Tags not written to files",
-                detail: "The edits from \(peerName) are saved in your library only. \(tagWriteError)",
+                title: String(localized: "Tags not written to files"),
+                detail: String(localized: "The edits from \(peerName) are saved in your library only. \(tagWriteError)"),
                 isError: true
             )
         }
@@ -947,7 +948,7 @@ public extension AppState {
         let activePolicy = preferences.tagWritePolicy
         let ok = await commitTagEdits(
             updatedTracks: tracksToCommit,
-            operationName: "iPhone Sync Tag Edit"
+            operationName: String(localized: "iPhone Sync Tag Edit")
         )
         guard ok, self.activeLibraryGeneration == startGen, !isSwitchingLibrary else { return false }
 
@@ -973,7 +974,7 @@ public extension AppState {
             return existing
         }
         let descriptor = PairedDeviceDescriptor(
-            name: "Your iPhone",
+            name: String(localized: "Your iPhone"),
             kind: .iphoneCompanion,
             mountURL: nil,
             isConnected: true

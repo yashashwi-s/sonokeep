@@ -223,17 +223,17 @@ public enum DuplicateQualityMatrixBuilder {
         if track.year == nil { missing += 1 }
         if track.trackNumber == nil { missing += 1 }
         if missing == 0 {
-            return "Complete"
+            return String(localized: "Complete")
         }
-        return "\(missing) missing"
+        return String(localized: "\(missing) missing")
     }
 
     private static func artworkCellText(_ track: Track) -> String {
         let dim = max(track.artworkWidth, track.artworkHeight)
         if dim > 0 {
-            return "\(dim)px"
+            return String(localized: "\(dim)px")
         }
-        return track.hasFrontCover ? "Embedded" : "none"
+        return track.hasFrontCover ? String(localized: "Embedded") : "none"
     }
 
     private static func playsRatingCellText(_ track: Track) -> String {
@@ -273,7 +273,7 @@ public final class DuplicateUndoSessionStore: ObservableObject {
                     }
                 }
             } catch {
-                lastError = "Could not restore \(pair.originalURL.lastPathComponent): \(UserFacingErrorFormatter.format(error, fallback: "File restore failed."))"
+                lastError = String(localized: "Could not restore \(pair.originalURL.lastPathComponent): \(UserFacingErrorFormatter.format(error, fallback: "File restore failed."))")
             }
         }
 
@@ -295,7 +295,7 @@ public final class DuplicateUndoSessionStore: ObservableObject {
             do {
                 try await appState.database.upsertTracks(toUpsert)
             } catch {
-                lastError = "Could not restore the library entries: \(UserFacingErrorFormatter.format(error, fallback: "Database error."))"
+                lastError = String(localized: "Could not restore the library entries: \(UserFacingErrorFormatter.format(error, fallback: "Database error."))")
             }
             await appState.reloadTracksFromDatabase()
         }
@@ -311,8 +311,8 @@ public final class DuplicateUndoSessionStore: ObservableObject {
             appState.manualPlaylists = (try? await appState.database.fetchManualPlaylists()) ?? appState.manualPlaylists
         }
         appState.latestDuplicateGroups = batch.previousGroups
-        let status = "Restored \(restoredFiles) \(restoredFiles == 1 ? "file" : "files") and \(batch.removedTracks.count) library \(batch.removedTracks.count == 1 ? "entry" : "entries")."
-        appState.showToast("Undo Move to Trash", detail: status, isError: lastError != nil)
+        let status = String(localized: "Restored \(countText(restoredFiles, "file")) and \(countText(batch.removedTracks.count, "library entry", plural: "library entries")).")
+        appState.showToast(String(localized: "Undo Move to Trash"), detail: status, isError: lastError != nil)
         return (status, lastError)
     }
 
@@ -363,7 +363,7 @@ public struct DuplicateQualityMatrixView: View {
         appState.preferences.tagWritePolicy == .neverModifyFiles
     }
 
-    private let libraryOnlyTrashHelp = "Turn on Safe Tag Writing in Settings ▸ General to move files to Trash"
+    private let libraryOnlyTrashHelp = String(localized: "Turn on Safe Tag Writing in Settings ▸ General to move files to Trash")
 
     private var undoStack: [TrashedDuplicateUndoBatch] {
         sessionStore.undoStack
@@ -440,7 +440,7 @@ public struct DuplicateQualityMatrixView: View {
                                 scanTask?.cancel()
                                 scanTask = nil
                                 isScanning = false
-                                statusBanner = "Duplicate scan cancelled."
+                                statusBanner = String(localized: "Duplicate scan cancelled.")
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
@@ -601,7 +601,7 @@ public struct DuplicateQualityMatrixView: View {
                     scanTask?.cancel()
                     scanTask = nil
                     isScanning = false
-                    statusBanner = "Duplicate scan cancelled."
+                    statusBanner = String(localized: "Duplicate scan cancelled.")
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
@@ -627,7 +627,7 @@ public struct DuplicateQualityMatrixView: View {
         let sizeText = WorkbenchFormatters.byteCount(reclaimableBytes)
 
         return HStack(spacing: SKTokens.space12) {
-            Text("\(clusters.count) \(clusters.count == 1 ? "cluster" : "clusters") · \(count) non-kept (\(sizeText))")
+            Text("\(countText(clusters.count, "cluster")) · \(count) non-kept (\(sizeText))")
                 .font(SKTokens.monoCaption(textSize).monospacedDigit())
                 .foregroundStyle(palette.secondaryInk)
 
@@ -652,14 +652,14 @@ public struct DuplicateQualityMatrixView: View {
                 if isTrashing {
                     ProgressView().controlSize(.small)
                 } else {
-                    Text("Move \(count) \(count == 1 ? "file" : "files") (\(sizeText)) to Trash")
+                    Text("Move \(countText(count, "file")) (\(sizeText)) to Trash")
                 }
             }
             .buttonStyle(.borderedProminent)
             .tint(palette.buttonTint)
             .controlSize(.regular)
             .disabled(isLibraryOnly || count == 0 || isTrashing)
-            .help(isLibraryOnly ? libraryOnlyTrashHelp : "Move non-kept duplicate copies to macOS Trash")
+            .help(isLibraryOnly ? libraryOnlyTrashHelp : String(localized: "Move non-kept duplicate copies to macOS Trash"))
         }
         .skCard(padding: SKTokens.space12)
     }
@@ -708,7 +708,7 @@ public struct DuplicateQualityMatrixView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .disabled(isLibraryOnly || cluster.copies.count <= 1 || isTrashing)
-                .help(isLibraryOnly ? libraryOnlyTrashHelp : "Move non-kept copies in this cluster to Trash")
+                .help(isLibraryOnly ? libraryOnlyTrashHelp : String(localized: "Move non-kept copies in this cluster to Trash"))
             }
 
             // Matrix: fixed attribute labels + horizontally scrollable copy columns (adapts cleanly on narrow windows)
@@ -850,14 +850,14 @@ public struct DuplicateQualityMatrixView: View {
 
             Divider()
 
-            matrixRowLabel("Format")
-            matrixRowLabel("Resolution")
-            matrixRowLabel("Integrity")
+            matrixRowLabel(String(localized: "Format"))
+            matrixRowLabel(String(localized: "Resolution"))
+            matrixRowLabel(String(localized: "Integrity"))
             matrixRowLabel("DR")
-            matrixRowLabel("Tags")
-            matrixRowLabel("Artwork")
-            matrixRowLabel("Plays · Rating")
-            matrixRowLabel("Path")
+            matrixRowLabel(String(localized: "Tags"))
+            matrixRowLabel(String(localized: "Artwork"))
+            matrixRowLabel(String(localized: "Plays · Rating"))
+            matrixRowLabel(String(localized: "Path"))
 
             // Footer action spacer
             Color.clear.frame(height: 36)
@@ -1028,7 +1028,7 @@ public struct DuplicateQualityMatrixView: View {
         let sizeText = WorkbenchFormatters.byteCount(bytesToReclaim)
 
         return VStack(alignment: .leading, spacing: SKTokens.space16) {
-            Text("Move \(count) \(count == 1 ? "file" : "files") (\(sizeText)) to Trash")
+            Text("Move \(countText(count, "file")) (\(sizeText)) to Trash")
                 .font(SKTokens.bodyFont(textSize, weight: .semibold))
                 .foregroundStyle(palette.ink)
 
@@ -1050,7 +1050,7 @@ public struct DuplicateQualityMatrixView: View {
                 .controlSize(.small)
                 .keyboardShortcut(.cancelAction)
 
-                Button("Move \(count) \(count == 1 ? "file" : "files") to Trash", role: .destructive) {
+                Button("Move \(countText(count, "file")) to Trash", role: .destructive) {
                     onDismiss()
                     Task { await trashNonKeptDuplicates(in: clustersToProcess) }
                 }
@@ -1087,7 +1087,7 @@ public struct DuplicateQualityMatrixView: View {
         guard cluster.copies.indices.contains(focusedCopyIndex) else { return }
         let target = cluster.copies[focusedCopyIndex]
         keepOverrides[cluster.groupID] = target.track.id
-        statusBanner = "Keep copy set to \(target.formatLabel) (\(target.resolutionLabel)) for \(cluster.title)."
+        statusBanner = String(localized: "Keep copy set to \(target.formatLabel) (\(target.resolutionLabel)) for \(cluster.title).")
     }
 
     private func promptTrashForFocusedCluster() {
@@ -1138,13 +1138,13 @@ public struct DuplicateQualityMatrixView: View {
         sessionStore.hasScanned = true
         appState.latestDuplicateGroups = foundGroups
         statusBanner = foundGroups.isEmpty
-            ? "No duplicate clusters found across \(tracks.count) tracks."
-            : "Found \(foundGroups.count) duplicate \(foundGroups.count == 1 ? "cluster" : "clusters")."
+            ? String(localized: "No duplicate clusters found across \(tracks.count) tracks.")
+            : String(localized: "Found \(countText(foundGroups.count, "duplicate cluster")).")
     }
 
     private func trashNonKeptDuplicates(in targetClusters: [DuplicateMatrixCluster]) async {
         guard appState.preferences.tagWritePolicy != .neverModifyFiles else {
-            errorBanner = "Library Only mode is on. Switch from Library Only in Settings to move files to Trash."
+            errorBanner = String(localized: "Library Only mode is on. Switch from Library Only in Settings to move files to Trash.")
             return
         }
 
@@ -1173,9 +1173,9 @@ public struct DuplicateQualityMatrixView: View {
         let leftCount = plan.leftInPlace.count
         let leftNote = leftCount == 0
             ? ""
-            : " Left \(leftCount) \(leftCount == 1 ? "track" : "tracks") in place because the file also holds other tracks."
+            : String(localized: " Left \(countText(leftCount, "track")) in place because the file also holds other tracks.")
         guard !removedTracks.isEmpty else {
-            statusBanner = "Nothing was moved to Trash.\(leftNote)"
+            statusBanner = String(localized: "Nothing was moved to Trash.\(leftNote)")
             return
         }
 
@@ -1263,19 +1263,18 @@ public struct DuplicateQualityMatrixView: View {
                 _ = await target.undoLastTrashBatch(appState: capturedAppState)
             }
         }
-        undoManager?.setActionName("Move Duplicates to Trash")
+        undoManager?.setActionName(String(localized: "Move Duplicates to Trash"))
 
         if failedCount == 0 {
             appState.latestDuplicateGroups = previousGroups.filter { !processedGroupIDs.contains($0.id) }
-            let noun = succeededPairs.count == 1 ? "file" : "files"
             let undoHint = (AppDistribution.isMacAppStore && holdingCopyByOriginal.count < succeededPairs.count)
-                ? "Restore from Finder › Trash › Put Back."
-                : "Press ⌘Z to undo."
-            let msg = "Moved \(succeededPairs.count) \(noun) to Trash. \(undoHint)\(leftNote)"
+                ? String(localized: "Restore from Finder › Trash › Put Back.")
+                : String(localized: "Press ⌘Z to undo.")
+            let msg = String(localized: "Moved \(countText(succeededPairs.count, "file")) to Trash. \(undoHint)\(leftNote)")
             statusBanner = msg
-            appState.showToast("Duplicates Moved to Trash", detail: msg)
+            appState.showToast(String(localized: "Duplicates Moved to Trash"), detail: msg)
         } else {
-            errorBanner = "Moved \(succeededPairs.count) to Trash, but \(failedCount) could not be moved. Undo (⌘Z) restores the moved files."
+            errorBanner = String(localized: "Moved \(succeededPairs.count) to Trash, but \(failedCount) could not be moved. Undo (⌘Z) restores the moved files.")
         }
     }
 

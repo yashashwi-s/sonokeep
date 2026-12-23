@@ -256,16 +256,16 @@ public struct AppleMusicDirectImportBreakdown: Codable, Sendable, Hashable {
     }
 
     public var plainSummary: String {
-        let localLabel = playableLocalCount == 1 ? "song" : "songs"
+        let local = countText(playableLocalCount, "local song")
         let skipped = skippedSubscriptionOrProtectedCount
         if skipped > 0 {
-            let skippedLabel = skipped == 1 ? "song" : "songs"
-            return "\(playableLocalCount.formatted()) local \(localLabel) ready, \(skipped.formatted()) subscription or copy-protected \(skippedLabel) skipped — they can't be played here."
+            let protected = countText(skipped, "subscription or copy-protected song")
+            return String(localized: "\(local) ready, \(protected) skipped — they can't be played here.")
         }
         if playableLocalCount > 0 {
-            return "\(playableLocalCount.formatted()) local \(localLabel) ready to import."
+            return String(localized: "\(local) ready to import.")
         }
-        return "No local songs found in Apple Music."
+        return String(localized: "No local songs found in Apple Music.")
     }
 }
 

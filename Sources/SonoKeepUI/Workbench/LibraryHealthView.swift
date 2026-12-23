@@ -127,7 +127,7 @@ public struct LibraryHealthView: View {
                 }
 
                 if let rep = report {
-                    Text("\(rep.scannedTrackCount) \(rep.scannedTrackCount == 1 ? "track" : "tracks") · \(rep.issues.count) \(rep.issues.count == 1 ? "issue" : "issues") · \(WorkbenchFormatters.relativeDate(rep.generatedAt))")
+                    Text("\(countText(rep.scannedTrackCount, "track")) · \(countText(rep.issues.count, "issue")) · \(WorkbenchFormatters.relativeDate(rep.generatedAt))")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
@@ -248,7 +248,7 @@ public struct LibraryHealthView: View {
             HStack(spacing: 10) {
                 Text(kind.displayName)
                     .font(.subheadline.weight(.semibold))
-                Text("\(kindIssues.count) \(kindIssues.count == 1 ? "issue" : "issues") · \(affectedCount) \(affectedCount == 1 ? "track" : "tracks")")
+                Text("\(countText(kindIssues.count, "issue")) · \(countText(affectedCount, "track"))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
@@ -384,7 +384,7 @@ public struct LibraryHealthView: View {
                     HStack(spacing: 6) {
                         Text(issue.title)
                             .font(.caption.weight(.semibold))
-                        Text("(\(issue.trackIDs.count) track\(issue.trackIDs.count == 1 ? "" : "s"))")
+                        Text("(\(countText(issue.trackIDs.count, "track")))")
                             .font(.caption2.monospacedDigit())
                             .foregroundStyle(.secondary)
                     }
@@ -419,7 +419,7 @@ public struct LibraryHealthView: View {
                                 Text(track.displayTitle)
                                     .font(.caption)
                                     .lineLimit(1)
-                                Text(track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay)
+                                Text(track.artistDisplay.isEmpty ? String(localized: "Unknown Artist") : track.artistDisplay)
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
@@ -436,7 +436,7 @@ public struct LibraryHealthView: View {
                         }
                     }
                     if issue.trackIDs.count > 40 {
-                        Text("+ \(issue.trackIDs.count - 40) more \(issue.trackIDs.count - 40 == 1 ? "track" : "tracks")")
+                        Text("+ \(countText(issue.trackIDs.count - 40, "more track"))")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                             .padding(.vertical, 4)
@@ -568,7 +568,7 @@ public struct LibraryHealthView: View {
                 Spacer()
 
                 Button("Choose Folders…") {
-                    let picked = NativeFilePanels.chooseDirectories(title: "Choose Search Folders for Moved Files")
+                    let picked = NativeFilePanels.chooseDirectories(title: String(localized: "Choose Search Folders for Moved Files"))
                     if !picked.isEmpty {
                         relinkSearchFolders = picked
                     }
@@ -633,12 +633,12 @@ public struct LibraryHealthView: View {
 
             if isRelinkingScan {
                 WorkbenchBatchProgressBar(
-                    title: "Scanning folders for \(missingTracksForRelink.count) missing \(missingTracksForRelink.count == 1 ? "track" : "tracks")…",
+                    title: String(localized: "Scanning folders for \(countText(missingTracksForRelink.count, "missing track"))…"),
                     onCancel: {
                         relinkScanTask?.cancel()
                         relinkScanTask = nil
                         isRelinkingScan = false
-                        statusBanner = "Relinker scan cancelled."
+                        statusBanner = String(localized: "Relinker scan cancelled.")
                     }
                 )
                 .padding(.horizontal, 12)
@@ -658,7 +658,7 @@ public struct LibraryHealthView: View {
 
             if relinkCandidates.isEmpty {
                 VStack(spacing: 6) {
-                    Text(missingTracksForRelink.isEmpty ? "No missing or offline tracks." : "Ready to scan \(missingTracksForRelink.count) missing \(missingTracksForRelink.count == 1 ? "track" : "tracks").")
+                    Text(missingTracksForRelink.isEmpty ? "No missing or offline tracks." : "Ready to scan \(countText(missingTracksForRelink.count, "missing track")).")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                     if !missingTracksForRelink.isEmpty {
@@ -671,7 +671,7 @@ public struct LibraryHealthView: View {
             } else {
                 // Action strip
                 HStack(spacing: 8) {
-                    Text("\(relinkCandidates.count) \(relinkCandidates.count == 1 ? "match" : "matches") · \(selectedRelinkTrackIDs.count) selected")
+                    Text("\(countText(relinkCandidates.count, "match", plural: "matches")) · \(selectedRelinkTrackIDs.count) selected")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(palette.secondaryInk)
                     Spacer()
@@ -808,7 +808,7 @@ public struct LibraryHealthView: View {
                 fixUpdatedTracks = []
                 activeFixIssue = nil
                 appState.runHealthScan()
-                statusBanner = "Applied \"\(operationName)\" to \(count) \(count == 1 ? "track" : "tracks")."
+                statusBanner = String(localized: "Applied \"\(operationName)\" to \(countText(count, "track")).")
             }
         }
     }
@@ -821,7 +821,7 @@ public struct LibraryHealthView: View {
 
         let donorMap = LibraryHealthScanner.findSiblingArtworkCandidates(for: issue, tracks: appState.allTracks)
         guard !donorMap.isEmpty else {
-            errorBanner = "No sibling tracks with artwork could be matched."
+            errorBanner = String(localized: "No sibling tracks with artwork could be matched.")
             return
         }
 
@@ -879,14 +879,14 @@ public struct LibraryHealthView: View {
         }
 
         guard !updatedTracks.isEmpty else {
-            errorBanner = "Could not extract image bytes from sibling donor tracks."
+            errorBanner = String(localized: "Could not extract image bytes from sibling donor tracks.")
             return
         }
 
         let trackCount = updatedTracks.count
         _ = await appState.requestTagEditCommit(
             updatedTracks: updatedTracks,
-            operationName: "Copy Sibling Cover Art (\(trackCount))",
+            operationName: String(localized: "Copy Sibling Cover Art (\(trackCount))"),
             artworkEdits: artworkEdits
         ) { ok in
             guard ok else { return }
@@ -894,12 +894,12 @@ public struct LibraryHealthView: View {
             let libraryOnlyAfterCommit = appState.preferences.tagWritePolicy == .neverModifyFiles
             appState.runHealthScan()
             if libraryOnlyAfterCommit {
-                statusBanner = "Copied sibling front cover onto \(trackCount) \(trackCount == 1 ? "track" : "tracks"). \(CoverArtWorkflowNotice.readOnlySaved)"
+                statusBanner = String(localized: "Copied sibling front cover onto \(countText(trackCount, "track")). \(CoverArtWorkflowNotice.readOnlySaved)")
                 if let latestTx {
                     appState.showToast(
-                        "Cover Updated",
+                        String(localized: "Cover Updated"),
                         detail: CoverArtWorkflowNotice.readOnlySaved,
-                        actionTitle: "Undo",
+                        actionTitle: String(localized: "Undo"),
                         durationSeconds: 6.0
                     ) {
                         appState.undoToastTransaction(latestTx) {
@@ -908,12 +908,12 @@ public struct LibraryHealthView: View {
                     }
                 }
             } else {
-                statusBanner = "Copied sibling front cover onto \(trackCount) \(trackCount == 1 ? "track" : "tracks")."
+                statusBanner = String(localized: "Copied sibling front cover onto \(countText(trackCount, "track")).")
                 if let latestTx {
                     appState.showToast(
-                        "Cover Embedded",
-                        detail: "Copied sibling cover onto \(trackCount) \(trackCount == 1 ? "track" : "tracks")",
-                        actionTitle: "Undo",
+                        String(localized: "Cover Embedded"),
+                        detail: String(localized: "Copied sibling cover onto \(countText(trackCount, "track"))"),
+                        actionTitle: String(localized: "Undo"),
                         durationSeconds: 6.0
                     ) {
                         appState.undoToastTransaction(latestTx) {
@@ -931,13 +931,13 @@ public struct LibraryHealthView: View {
         let targetTracks = issue.trackIDs.compactMap { appState.tracksByID[$0] }
         let requests = CoverTargetResolver.buildLookupRequests(for: targetTracks)
         guard !requests.isEmpty else {
-            errorBanner = "No matching tracks found for this artwork issue."
+            errorBanner = String(localized: "No matching tracks found for this artwork issue.")
             return
         }
 
         if pickLocalFirst {
             guard let imgURL = NativeFilePanels.chooseFile(
-                title: "Choose Cover Art Image",
+                title: String(localized: "Choose Cover Art Image"),
                 allowedContentTypes: [.jpeg, .png, .webP]
             ) else { return }
 
@@ -948,7 +948,7 @@ public struct LibraryHealthView: View {
                 autoSearchOnAppear: false
             )
             guard model.addLocalImage(url: imgURL) else {
-                errorBanner = model.errorMessage ?? "Selected file is not a valid image."
+                errorBanner = model.errorMessage ?? String(localized: "Selected file is not a valid image.")
                 return
             }
             appState.presentCoverPreview(model) {
@@ -1001,7 +1001,7 @@ public struct LibraryHealthView: View {
         relinkCandidates = results
         selectedRelinkTrackIDs = Set(results.map(\.trackID))
         if results.isEmpty {
-            statusBanner = "No relocated matches found in selected folders."
+            statusBanner = String(localized: "No relocated matches found in selected folders.")
         }
     }
 
@@ -1023,7 +1023,7 @@ public struct LibraryHealthView: View {
                     transactionID: txID,
                     trackID: track.id,
                     filePath: track.filePath,
-                    operationName: "Relink Moved Files",
+                    operationName: String(localized: "Relink Moved Files"),
                     previousTrack: track
                 ))
                 track.filePath = cand.candidatePath
@@ -1039,7 +1039,7 @@ public struct LibraryHealthView: View {
             try await appState.database.upsertTracks(updated)
             let tx = TagEditTransaction(
                 id: txID,
-                operationName: "Relink Moved Files (\(updated.count))",
+                operationName: String(localized: "Relink Moved Files (\(updated.count))"),
                 snapshots: snapshots
             )
             try await appState.database.saveTagTransaction(tx)
@@ -1048,10 +1048,10 @@ public struct LibraryHealthView: View {
             appState.runHealthScan()
             relinkCandidates.removeAll { selectedRelinkTrackIDs.contains($0.trackID) }
             selectedRelinkTrackIDs.removeAll()
-            statusBanner = "Relinked \(updated.count) \(updated.count == 1 ? "track" : "tracks")."
-            appState.showToast("Relink Complete", detail: "Restored \(updated.count) moved \(updated.count == 1 ? "file" : "files")")
+            statusBanner = String(localized: "Relinked \(countText(updated.count, "track")).")
+            appState.showToast(String(localized: "Relink Complete"), detail: String(localized: "Restored \(countText(updated.count, "moved file"))"))
         } catch {
-            errorBanner = UserFacingErrorFormatter.format(error, fallback: "Could not save relinked files.")
+            errorBanner = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not save relinked files."))
         }
     }
 }

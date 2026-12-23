@@ -39,7 +39,10 @@ public struct ArtistsListView: View {
     }
 
     private var iPadColumns: [GridItem] {
-        [GridItem(.adaptive(minimum: 194, maximum: 256), spacing: 20, alignment: .top)]
+        // An adaptive column left one narrow strip in the middle of the page.
+        let usable = metrics.containerWidth - metrics.horizontalMargin * 2 - 24
+        let count = min(6, max(1, Int((usable + 20) / (194 + 20))))
+        return Array(repeating: GridItem(.flexible(), spacing: 20, alignment: .top), count: count)
     }
 
     private nonisolated static func computeArtistAnchors(_ artists: [MobileArtistGroup]) -> [AlphabetIndexAnchor] {
@@ -119,6 +122,7 @@ public struct ArtistsListView: View {
                                     }
                                 }
                             }
+                            .frame(maxWidth: .infinity)
                             .padding(metrics.horizontalMargin)
                         }
                         .background(palette.canvasBackground)
@@ -135,6 +139,7 @@ public struct ArtistsListView: View {
                             }
                         }
                     }
+                    .background(palette.canvasBackground.ignoresSafeArea())
                     .onChange(of: pendingScrollArtistID) { _, targetID in
                         guard let targetID else { return }
                         proxy.scrollTo(targetID, anchor: .top)
@@ -168,6 +173,7 @@ public struct ArtistsListView: View {
                                     }
                                 }
                             }
+                            .listRowBackground(palette.surfaceBackground)
                             .mobilePointerHover(.highlight)
                             .id(artist.id)
                             .onAppear {
@@ -193,8 +199,10 @@ public struct ArtistsListView: View {
                                     proxy.scrollTo(store.artists[anchor.firstRowIndex].id, anchor: .top)
                                 }
                             }
+                            .background(palette.surfaceBackground)
                         }
                     }
+                    .background(palette.canvasBackground.ignoresSafeArea())
                     .onChange(of: pendingScrollArtistID) { _, targetID in
                         guard let targetID else { return }
                         proxy.scrollTo(targetID, anchor: .top)
@@ -451,7 +459,7 @@ public struct ArtistDetailView: View {
     }
 
     private func compactArtistDetailBody(_ artist: MobileArtistGroup) -> some View {
-        List {
+        MobileList {
             Section {
                 MobilePlayShuffleBar(
                     playTitle: "Play All",

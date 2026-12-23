@@ -365,7 +365,7 @@ public enum CueSheetEngine {
         }
 
         guard !tracks.isEmpty else {
-            throw SonoKeepError.tagParseFailure("CUE sheet contains no TRACK entries")
+            throw SonoKeepError.tagParseFailure(String(localized: "CUE sheet contains no TRACK entries"))
         }
 
         sheet.tracks = tracks
@@ -591,7 +591,7 @@ public enum CueSheetEngine {
 
         guard !virtualTracks.isEmpty else {
             throw SonoKeepError.tagParseFailure(
-                "CUE sheet '\(sheet.sheetPath ?? sheet.audioFileName)' contains no tracks with valid timestamps within the backing audio duration"
+                String(localized: "CUE sheet '\(sheet.sheetPath ?? sheet.audioFileName)' contains no tracks with valid timestamps within the backing audio duration")
             )
         }
 

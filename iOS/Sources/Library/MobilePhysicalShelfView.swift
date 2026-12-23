@@ -264,7 +264,7 @@ public struct MobilePhysicalShelfView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Physical Shelf")
                     .font(.system(.title2, design: .serif, weight: .semibold))
-                Text("\(editions.count) \(editions.count == 1 ? "copy" : "copies") catalogued on device")
+                Text("\(countText(editions.count, "copy", plural: "copies")) catalogued on device")
                     .font(.system(.caption, design: .monospaced))
                     .monospacedDigit()
                     .foregroundStyle(palette.secondaryInk.color)
@@ -286,7 +286,7 @@ public struct MobilePhysicalShelfView: View {
     private var formatFilterStrip: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                formatChip(label: "All (\(editions.count))", isSelected: selectedFormat == nil) {
+                formatChip(label: String(localized: "All (\(editions.count))"), isSelected: selectedFormat == nil) {
                     selectedFormat = nil
                 }
                 ForEach(PhysicalMediaFormat.allCases) { format in
@@ -415,7 +415,7 @@ public struct MobilePhysicalShelfView: View {
             try await store.database.deletePhysicalEdition(id: edition.id)
             await reloadShelf()
         } catch {
-            statusMessage = "Couldn't remove physical copy: \(error.localizedDescription)"
+            statusMessage = String(localized: "Couldn't remove physical copy: \(error.localizedDescription)")
         }
     }
 
@@ -471,11 +471,11 @@ public struct MobilePhysicalShelfView: View {
                 switch parsed {
                 case .jsonArchive(let archive):
                     try await persistArchive(archive)
-                    statusMessage = "Imported \(archive.editions.count) copies from JSON backup."
+                    statusMessage = String(localized: "Imported \(archive.editions.count) copies from JSON backup.")
                     MobileHaptics.selectionConfirmed()
                 case .sonoKeepCSV(let archive):
                     try await persistArchive(archive)
-                    statusMessage = "Imported \(archive.editions.count) copies from SonoKeep CSV."
+                    statusMessage = String(localized: "Imported \(archive.editions.count) copies from SonoKeep CSV.")
                     MobileHaptics.selectionConfirmed()
                 case .discogsCSV(let imported):
                     let grouped = Dictionary(grouping: imported.links, by: \.editionID)
@@ -488,7 +488,7 @@ public struct MobilePhysicalShelfView: View {
                         linksByEditionID: linksByEditionID
                     )
                     await reloadShelf()
-                    statusMessage = "Imported \(imported.editions.count) copies from Discogs CSV (\(imported.matches.count) linked to your library)."
+                    statusMessage = String(localized: "Imported \(imported.editions.count) copies from Discogs CSV (\(imported.matches.count) linked to your library).")
                     MobileHaptics.selectionConfirmed()
                 }
             } catch {
@@ -570,10 +570,10 @@ public struct PhysicalAccessionCardView: View {
             if edition.mediaGrade != nil || edition.sleeveGrade != nil {
                 VStack(alignment: .leading, spacing: 6) {
                     if let media = edition.mediaGrade {
-                        goldmineScaleRow(label: "MEDIA", grade: media)
+                        goldmineScaleRow(label: String(localized: "MEDIA"), grade: media)
                     }
                     if let sleeve = edition.sleeveGrade {
-                        goldmineScaleRow(label: "SLEEVE", grade: sleeve)
+                        goldmineScaleRow(label: String(localized: "SLEEVE"), grade: sleeve)
                     }
                 }
             }
@@ -749,14 +749,14 @@ public struct PhysicalEditionEditorSheet: View {
         let trimmed = releaseYearText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         guard let parsed = Int(trimmed), (1800...2100).contains(parsed) else {
-            return "Enter a 4-digit year between 1800 and 2100."
+            return String(localized: "Enter a 4-digit year between 1800 and 2100.")
         }
         return nil
     }
 
     public var body: some View {
         NavigationStack {
-            Form {
+            MobileForm {
                 Section("Release") {
                     TextField("Title", text: $title)
                     TextField("Artist", text: $artist)
@@ -802,7 +802,7 @@ public struct PhysicalEditionEditorSheet: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     } else if !matchedTrackIDs.isEmpty {
-                        Text("Linked to \(matchedTrackIDs.count) local \(matchedTrackIDs.count == 1 ? "track" : "tracks")")
+                        Text("Linked to \(countText(matchedTrackIDs.count, "local track"))")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     } else if let key = matchedAlbumKey, !key.isEmpty {
@@ -816,7 +816,7 @@ public struct PhysicalEditionEditorSheet: View {
                             didExplicitlyModifyLinks = true
                             matchedAlbumKey = nil
                             matchedTrackIDs = []
-                            matchBanner = "Unlinked from local tracks. Save to apply."
+                            matchBanner = String(localized: "Unlinked from local tracks. Save to apply.")
                         } label: {
                             Label("Unlink Local Tracks", systemImage: "link.badge.minus")
                                 .frame(minHeight: 44)
@@ -856,6 +856,7 @@ public struct PhysicalEditionEditorSheet: View {
                         .lineLimit(3...6)
                 }
             }
+            .mobileGroupedListSurface()
             .navigationTitle(existing == nil ? "New Accession Card" : "Edit Copy")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -954,8 +955,8 @@ public struct PhysicalEditionEditorSheet: View {
             let methodLabel: String
             switch match.method {
             case .barcode: methodLabel = "barcode"
-            case .catalogNumber: methodLabel = "catalogue number"
-            case .artistAndTitle: methodLabel = "artist and title"
+            case .catalogNumber: methodLabel = String(localized: "catalogue number")
+            case .artistAndTitle: methodLabel = String(localized: "artist and title")
             }
             if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                let first = store.tracks.first(where: { match.trackIDs.contains($0.id) }) {
@@ -964,12 +965,12 @@ public struct PhysicalEditionEditorSheet: View {
                     artist = first.albumArtistDisplay
                 }
             }
-            matchBanner = "Matched \(match.trackIDs.count) local tracks by \(methodLabel)."
+            matchBanner = String(localized: "Matched \(match.trackIDs.count) local tracks by \(methodLabel).")
             MobileHaptics.selectionConfirmed()
         } else if existing != nil && (!persistedLinks.isEmpty || matchedAlbumKey != nil) {
-            matchBanner = "No new local match found. Existing links are unchanged."
+            matchBanner = String(localized: "No new local match found. Existing links are unchanged.")
         } else {
-            matchBanner = "No matching local album found. Copy will be saved standalone."
+            matchBanner = String(localized: "No matching local album found. Copy will be saved standalone.")
         }
     }
 
@@ -1010,7 +1011,7 @@ public struct PhysicalEditionEditorSheet: View {
             await onSave(draft, savedLinks)
             dismiss()
         } catch {
-            matchBanner = "Could not save physical copy: \(error.localizedDescription)"
+            matchBanner = String(localized: "Could not save physical copy: \(error.localizedDescription)")
         }
     }
 

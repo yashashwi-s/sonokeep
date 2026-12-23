@@ -84,8 +84,8 @@ public final class NowPlayingController {
             return .success
         }
 
-        center.likeCommand.localizedTitle = "Love Track"
-        center.likeCommand.localizedShortTitle = "Love"
+        center.likeCommand.localizedTitle = String(localized: "Love Track")
+        center.likeCommand.localizedShortTitle = String(localized: "Love")
         register(center.likeCommand) { [weak self] event in
             guard let feedback = event as? MPFeedbackCommandEvent else {
                 return .commandFailed
@@ -143,8 +143,8 @@ public final class NowPlayingController {
             return .success
         }
 
-        center.bookmarkCommand.localizedTitle = "Add Bookmark"
-        center.bookmarkCommand.localizedShortTitle = "Bookmark"
+        center.bookmarkCommand.localizedTitle = String(localized: "Add Bookmark")
+        center.bookmarkCommand.localizedShortTitle = String(localized: "Bookmark")
         register(center.bookmarkCommand, enabled: onBookmark != nil) { [weak self] _ in
             Task { @MainActor in self?.onBookmark?() }
             return .success

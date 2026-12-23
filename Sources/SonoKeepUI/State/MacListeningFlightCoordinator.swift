@@ -340,7 +340,7 @@ enum FlightImport {
         let fm = FileManager.default
         let prior = try await db.fetchFlightReceipt(packID: packID)
         let attempt = root.appendingPathComponent(UUID().uuidString,isDirectory: true)
-        let source = LibrarySource(id: prior?.sourceID ?? UUID(), name: "Listening Room",rootPath: root.path,watchEnabled: false)
+        let source = LibrarySource(id: prior?.sourceID ?? UUID(), name: musicText("flight.title", "Listening Room"),rootPath: root.path,watchEnabled: false)
         var committed = false
         var created = false
         var repairedFiles = [URL]()

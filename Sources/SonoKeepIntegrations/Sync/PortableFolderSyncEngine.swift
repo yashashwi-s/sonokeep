@@ -25,14 +25,14 @@ public enum PortableDeviceKind: String, Codable, CaseIterable, Sendable, Hashabl
 
     public var displayName: String {
         switch self {
-        case .portablePlayer: return "Portable Player / DAP"
-        case .sonyWalkman: return "Sony Walkman (NW-A / WM / ZX)"
-        case .fiioHibyDAP: return "FiiO / HiBy / Shanling DAP"
-        case .astellKern: return "Astell&Kern DAP"
-        case .sdCard: return "SD Card"
-        case .usbDrive: return "USB Drive"
-        case .carDrive: return "Car Drive"
-        case .rockboxIPod: return "Rockbox iPod"
+        case .portablePlayer: return String(localized: "Portable Player / DAP")
+        case .sonyWalkman: return String(localized: "Sony Walkman (NW-A / WM / ZX)")
+        case .fiioHibyDAP: return String(localized: "FiiO / HiBy / Shanling DAP")
+        case .astellKern: return String(localized: "Astell&Kern DAP")
+        case .sdCard: return String(localized: "SD Card")
+        case .usbDrive: return String(localized: "USB Drive")
+        case .carDrive: return String(localized: "Car Drive")
+        case .rockboxIPod: return String(localized: "Rockbox iPod")
         }
     }
 
@@ -48,14 +48,14 @@ public enum PortableDeviceKind: String, Codable, CaseIterable, Sendable, Hashabl
 
     public var shortSubtitle: String {
         switch self {
-        case .portablePlayer: return "DAP folder sync with playlists and cover art"
-        case .sonyWalkman: return "MUSIC/ root, baseline 600px JPEG art & Walkman-safe relative M3U8 playlists"
-        case .fiioHibyDAP: return "Bit-exact hi-res FLAC/DSD folder sync with 1000px art & Playlists/*.m3u8"
-        case .astellKern: return "Hi-res FLAC/DSD sync with 800px baseline JPEG art & relative playlists"
-        case .sdCard: return "FAT32-safe incremental SD card sync"
-        case .usbDrive: return "Incremental USB drive folder sync"
-        case .carDrive: return "Car head unit compatible filenames, AAC/MP3, root playlists"
-        case .rockboxIPod: return "Folder sync with /Playlists/*.m3u8 and cover.jpg for Rockbox"
+        case .portablePlayer: return String(localized: "DAP folder sync with playlists and cover art")
+        case .sonyWalkman: return String(localized: "MUSIC/ root, baseline 600px JPEG art & Walkman-safe relative M3U8 playlists")
+        case .fiioHibyDAP: return String(localized: "Bit-exact hi-res FLAC/DSD folder sync with 1000px art & Playlists/*.m3u8")
+        case .astellKern: return String(localized: "Hi-res FLAC/DSD sync with 800px baseline JPEG art & relative playlists")
+        case .sdCard: return String(localized: "FAT32-safe incremental SD card sync")
+        case .usbDrive: return String(localized: "Incremental USB drive folder sync")
+        case .carDrive: return String(localized: "Car head unit compatible filenames, AAC/MP3, root playlists")
+        case .rockboxIPod: return String(localized: "Folder sync with /Playlists/*.m3u8 and cover.jpg for Rockbox")
         }
     }
 }
@@ -77,10 +77,10 @@ public enum PortableTranscodeRule: Codable, Sendable, Hashable {
 
     public var displayName: String {
         switch self {
-        case .keepOriginal: return "Keep original files"
-        case .transcodeLosslessToAAC(let kbps): return "Transcode lossless to AAC \(kbps) kbps"
-        case .transcodeHiResToALAC16_44: return "Downsample hi-res to 16/44.1 ALAC"
-        case .transcodeIncompatibleToALAC: return "Keep FLAC/ALAC/MP3/AAC, convert others to ALAC"
+        case .keepOriginal: return String(localized: "Keep original files")
+        case .transcodeLosslessToAAC(let kbps): return String(localized: "Transcode lossless to AAC \(kbps) kbps")
+        case .transcodeHiResToALAC16_44: return String(localized: "Downsample hi-res to 16/44.1 ALAC")
+        case .transcodeIncompatibleToALAC: return String(localized: "Keep FLAC/ALAC/MP3/AAC, convert others to ALAC")
         }
     }
 
@@ -784,7 +784,7 @@ public final class PortableFolderSyncEngine: Sendable {
 
         let albumArtist = track.albumArtistDisplay.isEmpty ? "Unknown Artist" : track.albumArtistDisplay
         let album = track.album.isEmpty ? "Unknown Album" : track.album
-        let title = track.displayTitle.isEmpty ? "Untitled" : track.displayTitle
+        let title = track.displayTitle.isEmpty ? String(localized: "Untitled") : track.displayTitle
         let trackStr = track.trackNumber.map { String(format: "%02d", $0) } ?? "00"
         let isPartOfSet = (track.discNumber ?? 1) > 1 || (track.discTotal ?? 1) > 1
         let discStr = isPartOfSet ? "\(track.discNumber ?? 1)-" : ""
@@ -1087,11 +1087,11 @@ public final class PortableFolderSyncEngine: Sendable {
                     if let id = item.trackID {
                         updatedTrackPaths[id] = item.relativePath
                     }
-                    progress?(currentStep, totalSteps, "Up to date: \(item.relativePath)")
+                    progress?(currentStep, totalSteps, String(localized: "Up to date: \(item.relativePath)"))
 
                 case .removeOrphan:
                     guard Self.isSafeRelativePath(item.relativePath, inside: destinationURL) else {
-                        warnings.append("Ignored unsafe manifest path: \(item.relativePath)")
+                        warnings.append(String(localized: "Ignored unsafe manifest path: \(item.relativePath)"))
                         if let id = item.trackID { manifestEntries.removeValue(forKey: id.uuidString) }
                         continue
                     }
@@ -1121,13 +1121,13 @@ public final class PortableFolderSyncEngine: Sendable {
                             to: destinationURL
                         )
                     }
-                    progress?(currentStep, totalSteps, "Removed: \(item.relativePath)")
+                    progress?(currentStep, totalSteps, String(localized: "Removed: \(item.relativePath)"))
 
                 case .copyOriginal, .transcode:
                     guard let track = item.track else { continue }
                     let sourceURL = URL(fileURLWithPath: track.filePath)
                     guard fm.fileExists(atPath: sourceURL.path) else {
-                        warnings.append("Missing source file: \(track.displayTitle)")
+                        warnings.append(String(localized: "Missing source file: \(track.displayTitle)"))
                         failedCount += 1
                         continue
                     }
@@ -1161,7 +1161,7 @@ public final class PortableFolderSyncEngine: Sendable {
                             if !fm.fileExists(atPath: candidateURL.path) && !knownManagedLowerPaths.contains(candidateNorm) {
                                 effectiveRelPath = candidateRel
                                 destURL = candidateURL
-                                warnings.append("Preserved existing drive file at \(item.relativePath); wrote \(candidateRel) instead.")
+                                warnings.append(String(localized: "Preserved existing drive file at \(item.relativePath); wrote \(candidateRel) instead."))
                                 break
                             }
                             suffix += 1
@@ -1317,13 +1317,15 @@ public final class PortableFolderSyncEngine: Sendable {
                             )
                         }
 
-                        let verb = item.action == .transcode ? "Transcoded" : "Copied"
-                        progress?(currentStep, totalSteps, "\(verb): \(track.displayTitle)")
+                        let label = item.action == .transcode
+                            ? String(localized: "Transcoded: \(track.displayTitle)")
+                            : String(localized: "Copied: \(track.displayTitle)")
+                        progress?(currentStep, totalSteps, label)
                     } catch {
                         // P1-18: Continue past per-file failures instead of aborting the entire sync without saving manifest.
                         if error is CancellationError { continue }
                         failedCount += 1
-                        warnings.append("Failed to sync \(track.displayTitle): \(error.localizedDescription)")
+                        warnings.append(String(localized: "Failed to sync \(track.displayTitle): \(error.localizedDescription)"))
                     }
                 }
             }
@@ -1373,7 +1375,7 @@ public final class PortableFolderSyncEngine: Sendable {
                                 relPLPath = candidateRel
                                 plURL = candidateURL
                                 if !canReuseManaged {
-                                    warnings.append("Preserved existing drive playlist at \(baseRelPLPath); wrote \(candidateRel) instead.")
+                                    warnings.append(String(localized: "Preserved existing drive playlist at \(baseRelPLPath); wrote \(candidateRel) instead."))
                                 }
                                 break
                             }
@@ -1401,11 +1403,11 @@ public final class PortableFolderSyncEngine: Sendable {
                             try fm.moveItem(at: tmpPL, to: plURL)
                         }
                         newlyWrittenPlaylists.append(relPLPath)
-                        progress?(currentStep, totalSteps, "Playlist: \(pl.name)")
+                        progress?(currentStep, totalSteps, String(localized: "Playlist: \(pl.name)"))
                     } catch {
                         try? fm.removeItem(at: tmpPL)
                         failedPlaylistLowerPaths.insert(relPLPath.precomposedStringWithCanonicalMapping.lowercased())
-                        warnings.append("Failed to write playlist \(pl.name): \(error.localizedDescription)")
+                        warnings.append(String(localized: "Failed to write playlist \(pl.name): \(error.localizedDescription)"))
                         failedCount += 1
                     }
                 }
@@ -1434,7 +1436,7 @@ public final class PortableFolderSyncEngine: Sendable {
             }
 
             if Task.isCancelled {
-                warnings.append("Sync cancelled. Files already synced stay on the device and are skipped next time.")
+                warnings.append(String(localized: "Sync cancelled. Files already synced stay on the device and are skipped next time."))
             }
             return PortableSyncReport(
                 copiedCount: copied,
@@ -1495,7 +1497,7 @@ public final class PortableFolderSyncEngine: Sendable {
                     sourceBitDepth = max(16, reader.format.bitDepth)
                 } else {
                     throw NSError(domain: "PortableFolderSyncEngine", code: Int(status), userInfo: [
-                        NSLocalizedDescriptionKey: "Cannot open input audio (\(status))"
+                        NSLocalizedDescriptionKey: String(localized: "Cannot open input audio (\(String(status)))")
                     ])
                 }
             } else if let inRef = inputFile {
@@ -1562,7 +1564,7 @@ public final class PortableFolderSyncEngine: Sendable {
             )
             guard status == noErr, let outRef = outputFile else {
                 throw NSError(domain: "PortableFolderSyncEngine", code: Int(status), userInfo: [
-                    NSLocalizedDescriptionKey: "Cannot create M4A output (\(status))"
+                    NSLocalizedDescriptionKey: String(localized: "Cannot create M4A output (\(String(status)))")
                 ])
             }
             defer { ExtAudioFileDispose(outRef) }
@@ -1599,7 +1601,7 @@ public final class PortableFolderSyncEngine: Sendable {
                 status = ExtAudioFileSetProperty(outRef, kExtAudioFileProperty_ClientDataFormat, clientSize, &floatDesc)
                 guard status == noErr else {
                     throw NSError(domain: "PortableFolderSyncEngine", code: Int(status), userInfo: [
-                        NSLocalizedDescriptionKey: "Cannot set Float32 output client format (\(status))"
+                        NSLocalizedDescriptionKey: String(localized: "Cannot set Float32 output client format (\(String(status)))")
                     ])
                 }
 
@@ -1630,7 +1632,7 @@ public final class PortableFolderSyncEngine: Sendable {
                     }
                     guard status == noErr else {
                         throw NSError(domain: "PortableFolderSyncEngine", code: Int(status), userInfo: [
-                            NSLocalizedDescriptionKey: "Audio write failed (\(status))"
+                            NSLocalizedDescriptionKey: String(localized: "Audio write failed (\(String(status)))")
                         ])
                     }
                 }
@@ -1672,13 +1674,13 @@ public final class PortableFolderSyncEngine: Sendable {
                 status = ExtAudioFileSetProperty(inRef, kExtAudioFileProperty_ClientDataFormat, clientSize, &readDesc)
                 guard status == noErr else {
                     throw NSError(domain: "PortableFolderSyncEngine", code: Int(status), userInfo: [
-                        NSLocalizedDescriptionKey: "Cannot set input client PCM format (\(status))"
+                        NSLocalizedDescriptionKey: String(localized: "Cannot set input client PCM format (\(String(status)))")
                     ])
                 }
                 status = ExtAudioFileSetProperty(outRef, kExtAudioFileProperty_ClientDataFormat, clientSize, &clientDesc)
                 guard status == noErr else {
                     throw NSError(domain: "PortableFolderSyncEngine", code: Int(status), userInfo: [
-                        NSLocalizedDescriptionKey: "Cannot set output client PCM format (\(status))"
+                        NSLocalizedDescriptionKey: String(localized: "Cannot set output client PCM format (\(String(status)))")
                     ])
                 }
 
@@ -1686,7 +1688,7 @@ public final class PortableFolderSyncEngine: Sendable {
                     status = ExtAudioFileSeek(inRef, cueStartFrame)
                     guard status == noErr else {
                         throw NSError(domain: "PortableFolderSyncEngine", code: Int(status), userInfo: [
-                            NSLocalizedDescriptionKey: "Cannot find the start of this track in the album file (\(status))"
+                            NSLocalizedDescriptionKey: String(localized: "Cannot find the start of this track in the album file (\(String(status)))")
                         ])
                     }
                 }
@@ -1712,7 +1714,7 @@ public final class PortableFolderSyncEngine: Sendable {
                     status = ExtAudioFileRead(inRef, &frameCount, &bufferList)
                     guard status == noErr else {
                         throw NSError(domain: "PortableFolderSyncEngine", code: Int(status), userInfo: [
-                            NSLocalizedDescriptionKey: "Audio read failed (\(status))"
+                            NSLocalizedDescriptionKey: String(localized: "Audio read failed (\(String(status)))")
                         ])
                     }
                     if frameCount == 0 { break }
@@ -1732,7 +1734,7 @@ public final class PortableFolderSyncEngine: Sendable {
                     status = ExtAudioFileWrite(outRef, frameCount, &bufferList)
                     guard status == noErr else {
                         throw NSError(domain: "PortableFolderSyncEngine", code: Int(status), userInfo: [
-                            NSLocalizedDescriptionKey: "Audio write failed (\(status))"
+                            NSLocalizedDescriptionKey: String(localized: "Audio write failed (\(String(status)))")
                         ])
                     }
                 }

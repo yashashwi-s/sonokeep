@@ -128,10 +128,10 @@ public enum EditionMatchConfidence: Int, Codable, Sendable, Hashable, CaseIterab
 
     public var displayName: String {
         switch self {
-        case .recordingID: return "Same recording (MusicBrainz)"
-        case .isrc: return "Same ISRC"
-        case .fingerprint: return "Audio fingerprint"
-        case .normalizedTitleAndDuration: return "Title and duration"
+        case .recordingID: return String(localized: "Same recording (MusicBrainz)")
+        case .isrc: return String(localized: "Same ISRC")
+        case .fingerprint: return String(localized: "Audio fingerprint")
+        case .normalizedTitleAndDuration: return String(localized: "Title and duration")
         }
     }
 }

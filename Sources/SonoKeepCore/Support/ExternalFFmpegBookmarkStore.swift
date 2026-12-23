@@ -63,11 +63,11 @@ public final class ExternalFFmpegBookmarkStore: @unchecked Sendable {
     @discardableResult
     public func setCustomFFmpeg(url: URL) throws -> URL {
         #if MAC_APP_STORE || !os(macOS)
-        throw SonoKeepError.unsupportedFormat("External FFmpeg selection is disabled in this build.")
+        throw SonoKeepError.unsupportedFormat(String(localized: "External FFmpeg selection is disabled in this build."))
         #else
         let standardized = url.standardizedFileURL
         guard FileManager.default.isExecutableFile(atPath: standardized.path) else {
-            throw SonoKeepError.unsupportedFormat("Selected file is not an executable binary.")
+            throw SonoKeepError.unsupportedFormat(String(localized: "Selected file is not an executable binary."))
         }
 
         let bookmarkData: Data

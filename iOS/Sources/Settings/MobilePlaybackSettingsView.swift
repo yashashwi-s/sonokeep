@@ -22,14 +22,14 @@ public struct MobileLoudnessScanStatus: Sendable, Equatable {
     public var summaryText: String {
         if isScanning {
             if totalNeedingScan > 0 {
-                return "Scanning \(scannedCount) of \(totalNeedingScan)"
+                return String(localized: "Scanning \(scannedCount) of \(totalNeedingScan)")
             }
-            return "Scanning in background"
+            return String(localized: "Scanning in background")
         }
         if totalNeedingScan > 0 {
-            return "\(totalNeedingScan) \(totalNeedingScan == 1 ? "song" : "songs") unscanned"
+            return "\(countText(totalNeedingScan, "song")) unscanned"
         }
-        return "Up to date"
+        return String(localized: "Up to date")
     }
 }
 
@@ -74,7 +74,7 @@ public struct MobilePlaybackSettingsView: View {
         activeRouteKind: AudioOutputRouteKind = .speaker,
         activeRouteName: String = "Speaker",
         perRouteEQ: PerRouteEQStore = PerRouteEQStore(),
-        sleepTimerStatusText: String = "Off",
+        sleepTimerStatusText: String = String(localized: "Off"),
         sleepTimerEndOfSong: Bool = false,
         playbackClock: MobilePlaybackClock? = nil,
         onStartLoudnessScan: @escaping () -> Void = {},
@@ -106,7 +106,7 @@ public struct MobilePlaybackSettingsView: View {
     }
 
     public var body: some View {
-        Form {
+        MobileForm {
             if let playback {
                 PlaybackReplayGainSection(
                     controller: playback,
@@ -254,7 +254,7 @@ public struct MobilePlaybackSettingsView: View {
 
             if activeRoutesCount > 0 {
                 LabeledContent {
-                    Text("\(activeRoutesCount) \(activeRoutesCount == 1 ? "output" : "outputs") active")
+                    Text("\(countText(activeRoutesCount, "output")) active")
                         .font(.subheadline.monospacedDigit())
                         .foregroundStyle(palette.secondaryInk)
                 } label: {
@@ -267,8 +267,8 @@ public struct MobilePlaybackSettingsView: View {
             HStack(spacing: 6) {
                 Text("Equalizer & Audio Lab")
                 MobileInfoPopoverButton(
-                    title: "Per-Output Equalizer",
-                    message: "Remembers separate EQ, AutoEQ headphone compensation, and crossfeed settings for USB DACs, AirPods, wired headphones, CarPlay, AirPlay, Bluetooth, and speaker — plus per-device profiles."
+                    title: String(localized: "Per-Output Equalizer"),
+                    message: String(localized: "Remembers separate EQ, AutoEQ headphone compensation, and crossfeed settings for USB DACs, AirPods, wired headphones, CarPlay, AirPlay, Bluetooth, and speaker — plus per-device profiles.")
                 )
             }
         }
@@ -393,14 +393,14 @@ public struct MobilePlaybackSettingsView: View {
 
     private var formatsSection: some View {
         Section {
-            LabeledContent("Supported Formats", value: "Gapless PCM & DSD256")
+            LabeledContent("Supported Formats", value: String(localized: "Gapless PCM & DSD256"))
                 .font(.subheadline)
         } header: {
             HStack(spacing: 6) {
                 Text("Audio Engine")
                 MobileInfoPopoverButton(
-                    title: "Supported Audio Formats",
-                    message: "FLAC, ALAC, WAV, AIFF, WavPack, APE, Ogg Vorbis, Opus, AAC, MP3, and DSD64/128/256 (.dsf, .dff via pure-Swift PCM decimation) play gaplessly on device. WMA (.wma) is not supported on iPhone and iPad."
+                    title: String(localized: "Supported Audio Formats"),
+                    message: String(localized: "FLAC, ALAC, WAV, AIFF, WavPack, APE, Ogg Vorbis, Opus, AAC, MP3, and DSD64/128/256 (.dsf, .dff via pure-Swift PCM decimation) play gaplessly on device. WMA (.wma) is not supported on iPhone and iPad.")
                 )
             }
         }
@@ -415,12 +415,12 @@ private struct PlaybackSettingsSleepTimerRow: View {
 
     private var statusText: String {
         if sleepTimerEndOfSong {
-            return "End of this song"
+            return String(localized: "End of this song")
         }
         if let rem = clock.sleepTimerRemainingSeconds, rem > 0 {
             return MobileDesignTokens.formatDuration(rem)
         }
-        return "Off"
+        return String(localized: "Off")
     }
 
     var body: some View {
@@ -459,10 +459,10 @@ private struct PlaybackReplayGainSection: View {
 
     private func modeLabel(_ mode: ReplayGainMode) -> String {
         switch mode {
-        case .off: return "Off"
-        case .track: return "Track"
-        case .album: return "Album"
-        case .auto: return "Auto (Album / Track)"
+        case .off: return String(localized: "Off")
+        case .track: return String(localized: "Track")
+        case .album: return String(localized: "Album")
+        case .auto: return String(localized: "Auto (Album / Track)")
         }
     }
 
@@ -816,8 +816,8 @@ private struct PlaybackHearingDoseSection: View {
             HStack(spacing: 6) {
                 Text("Hearing Safety (On-Device)")
                 MobileInfoPopoverButton(
-                    title: "On-Device Hearing Safety",
-                    message: "Estimated from your Night Contour reference SPL, hardware volume, and fine digital trim using NIOSH (85 dB / 8h) and WHO-ITU (80 dB / 40h week) 3 dB exchange models. Stored locally only."
+                    title: String(localized: "On-Device Hearing Safety"),
+                    message: String(localized: "Estimated from your Night Contour reference SPL, hardware volume, and fine digital trim using NIOSH (85 dB / 8h) and WHO-ITU (80 dB / 40h week) 3 dB exchange models. Stored locally only.")
                 )
             }
         }

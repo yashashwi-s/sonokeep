@@ -109,13 +109,13 @@ public enum LastFMError: Error, LocalizedError, Sendable, Equatable {
     public var errorDescription: String? {
         switch self {
         case .missingCredentials(let detail):
-            return "Last.fm credentials missing: \(detail)"
+            return String(localized: "Last.fm credentials missing: \(detail)")
         case .apiError(let code, let message):
-            return "Last.fm API error \(code): \(message)"
+            return String(localized: "Last.fm API error \(code): \(message)")
         case .httpError(let status, let message):
-            return "Last.fm HTTP \(status): \(message)"
+            return String(localized: "Last.fm HTTP \(String(status)): \(message)")
         case .invalidResponse(let detail):
-            return "Last.fm invalid response: \(detail)"
+            return String(localized: "Last.fm invalid response: \(detail)")
         }
     }
 }
@@ -171,7 +171,7 @@ public actor LastFMClient {
         apiSecret: String
     ) async throws -> LastFMSession {
         guard !token.isEmpty, !apiKey.isEmpty, !apiSecret.isEmpty else {
-            throw LastFMError.missingCredentials("token, apiKey, and apiSecret are required")
+            throw LastFMError.missingCredentials(String(localized: "token, apiKey, and apiSecret are required"))
         }
 
         let params: [String: String] = [
@@ -202,7 +202,7 @@ public actor LastFMClient {
         let artist = track.primaryArtist.isEmpty ? track.artistDisplay : track.primaryArtist
         let title = track.displayTitle
         guard !artist.isEmpty, !title.isEmpty else {
-            throw LastFMError.invalidResponse("Track must have both artist and title for Now Playing")
+            throw LastFMError.invalidResponse(String(localized: "Track must have both artist and title for Now Playing"))
         }
 
         var params: [String: String] = [
@@ -323,7 +323,7 @@ public actor LastFMClient {
         let trimmedUser = username.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedUser.isEmpty, !trimmedKey.isEmpty else {
-            throw LastFMError.missingCredentials("username and apiKey are required for play-count import")
+            throw LastFMError.missingCredentials(String(localized: "username and apiKey are required for play-count import"))
         }
         let maxPages = max(1, pageLimit)
         let limit = max(1, min(1000, perPage))
@@ -513,13 +513,13 @@ public actor LastFMClient {
 
     private func validateWriteCredentials(apiKey: String, apiSecret: String, sessionKey: String) throws {
         if apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            throw LastFMError.missingCredentials("Last.fm API key is empty")
+            throw LastFMError.missingCredentials(String(localized: "Last.fm API key is empty"))
         }
         if apiSecret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            throw LastFMError.missingCredentials("Last.fm API secret is empty")
+            throw LastFMError.missingCredentials(String(localized: "Last.fm API secret is empty"))
         }
         if sessionKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            throw LastFMError.missingCredentials("Last.fm session key is empty")
+            throw LastFMError.missingCredentials(String(localized: "Last.fm session key is empty"))
         }
     }
 
@@ -563,7 +563,7 @@ public actor LastFMClient {
         // Last.fm often returns JSON error objects even on HTTP 200 or 400
         if let apiError = try? JSONDecoder().decode(LastFMErrorEnvelopeDTO.self, from: response.data),
            let code = apiError.error {
-            throw LastFMError.apiError(code: code, message: apiError.message ?? "Unknown Last.fm error")
+            throw LastFMError.apiError(code: code, message: apiError.message ?? String(localized: "Unknown Last.fm error"))
         }
         guard response.isSuccess else {
             let bodyText = String(data: response.data, encoding: .utf8) ?? ""

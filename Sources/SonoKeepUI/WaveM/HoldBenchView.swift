@@ -113,7 +113,7 @@ struct HoldBenchView: View {
             }.labelsHidden().frame(width: 116)
         }
         let modeAndHoldControls = HStack(spacing: 10) {
-            benchToggle("2× FFT", isOn: $model.settings.longFFTMode)
+            benchToggle(String(localized: "2× FFT"), isOn: $model.settings.longFFTMode)
             benchToggle(musicText("bench.flat", "Flat"), isOn: $model.isFlat)
             Spacer(minLength: 6)
             Button {

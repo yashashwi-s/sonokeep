@@ -77,7 +77,7 @@ public struct AnnotatedFolioView: View {
                                 let md = await appState.exportTrackMarginaliaMarkdown(for: activeTrack, items: currentTrackItems)
                                 NSPasteboard.general.clearContents()
                                 NSPasteboard.general.setString(md, forType: .string)
-                                appState.showToast("Copied Folio Markdown", detail: activeTrack.displayTitle)
+                                appState.showToast(String(localized: "Copied Folio Markdown"), detail: activeTrack.displayTitle)
                             }
                         }
                         Button("Export Markdown (.md)…") {
@@ -315,17 +315,17 @@ public struct AnnotatedFolioView: View {
 
     private func categoryTitle(_ category: MarginaliaCategory) -> String {
         switch category {
-        case .listening: return "Listening"
-        case .mastering: return "Mastering"
-        case .scoreCue: return "Score Cue"
-        case .bookletAnchor: return "Booklet"
+        case .listening: return String(localized: "Listening")
+        case .mastering: return String(localized: "Mastering")
+        case .scoreCue: return String(localized: "Score Cue")
+        case .bookletAnchor: return String(localized: "Booklet")
         }
     }
 
     private func exportMarkdown(for track: Track) {
         let snapshotItems = currentTrackItems
         let panel = NSSavePanel()
-        panel.title = "Export Track Marginalia (Markdown)"
+        panel.title = String(localized: "Export Track Marginalia (Markdown)")
         panel.nameFieldStringValue = "\(track.displayTitle) Marginalia.md"
         let markdownType = UTType(filenameExtension: "md") ?? .plainText
         panel.allowedContentTypes = [markdownType, .plainText]
@@ -334,9 +334,9 @@ public struct AnnotatedFolioView: View {
             let md = await appState.exportTrackMarginaliaMarkdown(for: track, items: snapshotItems)
             do {
                 try Data(md.utf8).write(to: url, options: .atomic)
-                appState.showToast("Exported Marginalia Markdown", detail: url.lastPathComponent)
+                appState.showToast(String(localized: "Exported Marginalia Markdown"), detail: url.lastPathComponent)
             } catch {
-                appState.showToast("Export Failed", detail: error.localizedDescription, isError: true)
+                appState.showToast(String(localized: "Export Failed"), detail: error.localizedDescription, isError: true)
             }
         }
     }
@@ -344,7 +344,7 @@ public struct AnnotatedFolioView: View {
     private func exportJSON(for track: Track) {
         let snapshotItems = currentTrackItems
         let panel = NSSavePanel()
-        panel.title = "Export Track Marginalia (JSON)"
+        panel.title = String(localized: "Export Track Marginalia (JSON)")
         panel.nameFieldStringValue = "\(track.displayTitle) Marginalia.json"
         panel.allowedContentTypes = [.json]
         guard panel.runModal() == .OK, let url = panel.url else { return }
@@ -352,9 +352,9 @@ public struct AnnotatedFolioView: View {
             do {
                 let data = try await appState.exportTrackMarginaliaJSON(for: track, items: snapshotItems)
                 try data.write(to: url, options: .atomic)
-                appState.showToast("Exported Marginalia JSON", detail: url.lastPathComponent)
+                appState.showToast(String(localized: "Exported Marginalia JSON"), detail: url.lastPathComponent)
             } catch {
-                appState.showToast("Export Failed", detail: error.localizedDescription, isError: true)
+                appState.showToast(String(localized: "Export Failed"), detail: error.localizedDescription, isError: true)
             }
         }
     }

@@ -213,7 +213,7 @@ public struct WidgetNowPlayingSnapshot: Codable, Sendable, Equatable {
 
     public init(
         trackID: UUID? = nil,
-        title: String = "Not Playing",
+        title: String = String(localized: "Not Playing"),
         artist: String = "SonoKeep",
         album: String = "",
         isPlaying: Bool = false,
@@ -256,7 +256,7 @@ public struct WidgetNowPlayingSnapshot: Codable, Sendable, Equatable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.trackID = try c.decodeIfPresent(UUID.self, forKey: .trackID)
-        self.title = try c.decodeIfPresent(String.self, forKey: .title) ?? "Not Playing"
+        self.title = try c.decodeIfPresent(String.self, forKey: .title) ?? String(localized: "Not Playing")
         self.artist = try c.decodeIfPresent(String.self, forKey: .artist) ?? "SonoKeep"
         self.album = try c.decodeIfPresent(String.self, forKey: .album) ?? ""
         self.isPlaying = try c.decodeIfPresent(Bool.self, forKey: .isPlaying) ?? false
@@ -618,81 +618,81 @@ public struct MobilePlaybackTelemetry: Equatable, Sendable {
             if !codecName.isEmpty { parts.append(codecName) }
             if bitDepth > 0 { parts.append("\(bitDepth)-bit") }
             if sampleRateHz > 0 { parts.append(Self.formatRate(sourceRate)) }
-            parts.append(channels == 1 ? "Mono" : "\(channels) ch")
+            parts.append(channels == 1 ? String(localized: "Mono") : "\(channels) ch")
             return parts.joined(separator: " · ")
         }()
 
         let decoderDetail: String = isDSDSource
-            ? "Pure-Swift DSD → 32-bit Float PCM (\(Self.formatRate(effectiveOut)))"
-            : "Native 32-bit Float PCM (\(Self.formatRate(sourceRate > 0 ? sourceRate : effectiveOut)))"
+            ? String(localized: "Pure-Swift DSD → 32-bit Float PCM (\(Self.formatRate(effectiveOut)))")
+            : String(localized: "Native 32-bit Float PCM (\(Self.formatRate(sourceRate > 0 ? sourceRate : effectiveOut)))")
 
         let dspDetail: String = activeDSPStages.isEmpty
-            ? "Bypassed (Bit-Transparent)"
+            ? String(localized: "Bypassed (Bit-Transparent)")
             : activeDSPStages.joined(separator: " · ")
 
         let resampled = !isDSDSource && sourceRate > 0 && sessionRate > 0 && abs(sourceRate - sessionRate) >= 100.0
         let sampleRateDetail: String = resampled
             ? "\(Self.formatRate(sourceRate)) → \(Self.formatRate(sessionRate))"
-            : "Matched at \(Self.formatRate(sessionRate))"
+            : String(localized: "Matched at \(Self.formatRate(sessionRate))")
 
         let sessionDetail: String = "AVAudioSession · \(Self.formatRate(sessionRate))"
         let sessionSubtitle: String? = outputRouteKind == .usbDAC
-            ? (isUSBDACSampleRateMatching ? "USB DAC sample-rate matching active" : "USB DAC sample-rate matching off")
+            ? (isUSBDACSampleRateMatching ? String(localized: "USB DAC sample-rate matching active") : String(localized: "USB DAC sample-rate matching off"))
             : nil
 
         let outputSubtitle: String? = {
             switch outputRouteKind {
             case .airPods, .bluetooth:
-                return "Wireless Bluetooth transport (AAC/SBC compression by iOS)"
+                return String(localized: "Wireless Bluetooth transport (AAC/SBC compression by iOS)")
             case .usbDAC:
-                return "External USB-C / Lightning DAC"
+                return String(localized: "External USB-C / Lightning DAC")
             case .airPlay:
-                return "AirPlay lossless ALAC / PCM transport"
+                return String(localized: "AirPlay lossless ALAC / PCM transport")
             case .wiredHeadphones:
-                return "Direct wired headphone / line output"
+                return String(localized: "Direct wired headphone / line output")
             case .carPlay:
-                return "CarPlay vehicle audio system"
+                return String(localized: "CarPlay vehicle audio system")
             case .speaker:
-                return "Built-in device speaker"
+                return String(localized: "Built-in device speaker")
             }
         }()
 
         return [
             MobileSignalPathStage(
                 id: "source",
-                title: "Source File",
-                detail: sourceDetail.isEmpty ? "Ready" : sourceDetail,
-                subtitle: isLosslessSource || isDSDSource ? "Lossless master" : "Lossy compressed",
+                title: String(localized: "Source File"),
+                detail: sourceDetail.isEmpty ? String(localized: "Ready") : sourceDetail,
+                subtitle: isLosslessSource || isDSDSource ? String(localized: "Lossless master") : String(localized: "Lossy compressed"),
                 symbolName: "doc.text.magnifyingglass",
                 tier: (isLosslessSource || isDSDSource) ? .lossless : .lossy
             ),
             MobileSignalPathStage(
                 id: "decoder",
-                title: "Decoder",
+                title: String(localized: "Decoder"),
                 detail: decoderDetail,
-                subtitle: isDSDSource ? "64-tap FIR decimation on device" : "Zero third-party wrappers",
+                subtitle: isDSDSource ? String(localized: "64-tap FIR decimation on device") : String(localized: "Zero third-party wrappers"),
                 symbolName: "cpu",
                 tier: isDSDSource ? .converted : .lossless
             ),
             MobileSignalPathStage(
                 id: "dsp",
-                title: "DSP Engine",
+                title: String(localized: "DSP Engine"),
                 detail: dspDetail,
-                subtitle: activeDSPStages.isEmpty ? "All processors flat/off" : "64-bit internal filter coefficients",
+                subtitle: activeDSPStages.isEmpty ? String(localized: "All processors flat/off") : String(localized: "64-bit internal filter coefficients"),
                 symbolName: "slider.horizontal.3",
                 tier: activeDSPStages.isEmpty ? .lossless : .enhanced
             ),
             MobileSignalPathStage(
                 id: "resampler",
-                title: "Sample Rate",
+                title: String(localized: "Sample Rate"),
                 detail: sampleRateDetail,
-                subtitle: resampled ? "High-precision streaming resampler" : "1:1 native rate preserved",
+                subtitle: resampled ? String(localized: "High-precision streaming resampler") : String(localized: "1:1 native rate preserved"),
                 symbolName: "waveform.path",
                 tier: resampled ? .converted : .lossless
             ),
             MobileSignalPathStage(
                 id: "session",
-                title: "iOS Audio Output",
+                title: String(localized: "iOS Audio Output"),
                 detail: sessionDetail,
                 subtitle: sessionSubtitle,
                 symbolName: "waveform.circle",
@@ -700,7 +700,7 @@ public struct MobilePlaybackTelemetry: Equatable, Sendable {
             ),
             MobileSignalPathStage(
                 id: "device",
-                title: "Output Device",
+                title: String(localized: "Output Device"),
                 detail: outputRouteName.isEmpty ? outputRouteKind.displayName : outputRouteName,
                 subtitle: outputSubtitle,
                 symbolName: outputRouteKind.systemImage,

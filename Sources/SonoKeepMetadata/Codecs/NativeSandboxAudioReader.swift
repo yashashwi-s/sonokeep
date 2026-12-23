@@ -60,7 +60,7 @@ public final class NativeSandboxAudioReader: @unchecked Sendable {
         }
 
         guard Self.supports(resolved) else {
-            throw SonoKeepError.unsupportedFormat("NativeSandboxAudioReader does not support \(resolved.displayName) (\(url.lastPathComponent)).")
+            throw SonoKeepError.unsupportedFormat(String(localized: "NativeSandboxAudioReader does not support \(resolved.displayName) (\(url.lastPathComponent))."))
         }
 
         self.url = url
@@ -107,7 +107,7 @@ public final class NativeSandboxAudioReader: @unchecked Sendable {
             self.format = Self.makeFormatInfo(from: info, fallbackCodec: "Monkey's Audio", decoderName: "SonoKeep Native APE")
 
         default:
-            throw SonoKeepError.unsupportedFormat("Unsupported native sandbox codec: \(resolved.displayName)")
+            throw SonoKeepError.unsupportedFormat(String(localized: "Unsupported native sandbox codec: \(resolved.displayName)"))
         }
     }
 
@@ -508,9 +508,9 @@ public final class NativeSandboxAudioReader: @unchecked Sendable {
         case SK_CODEC_ERR_IO:
             return .fileNotFound(fileName)
         case SK_CODEC_ERR_UNSUPPORTED:
-            return .unsupportedFormat("Unsupported \(codec) stream in \(fileName).")
+            return .unsupportedFormat(String(localized: "Unsupported \(codec) stream in \(fileName)."))
         case SK_CODEC_ERR_FORMAT, SK_CODEC_ERR_CORRUPT:
-            return .corruptFile("Invalid or corrupt \(codec) stream in \(fileName).")
+            return .corruptFile(String(localized: "Invalid or corrupt \(codec) stream in \(fileName)."))
         default:
             return .audioEngineError("\(codec) decoder error (\(err.rawValue)) for \(fileName).")
         }

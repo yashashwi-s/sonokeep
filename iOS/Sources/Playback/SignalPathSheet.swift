@@ -35,7 +35,7 @@ public struct SignalPathSheet: View {
 
     public var body: some View {
         NavigationStack {
-            List {
+            MobileList {
                 if controller.currentTrack != nil, telemetry.sampleRateHz > 0 {
                     verdictHeader
                     pipeline
@@ -51,8 +51,8 @@ public struct SignalPathSheet: View {
                     HStack(spacing: 6) {
                         Text("Hardware & Output")
                         MobileInfoPopoverButton(
-                            title: "USB-C DAC Sample Rate",
-                            message: "With a USB-C DAC, SonoKeep asks iOS to match the source rate up to 192 kHz. The DAC and iOS determine the actual output rate shown above."
+                            title: String(localized: "USB-C DAC Sample Rate"),
+                            message: String(localized: "With a USB-C DAC, SonoKeep asks iOS to match the source rate up to 192 kHz. The DAC and iOS determine the actual output rate shown above.")
                         )
                     }
                 }
@@ -73,7 +73,7 @@ public struct SignalPathSheet: View {
     }
 
     private func rate(_ hz: Double) -> String {
-        hz > 0 ? MobilePlaybackTelemetry.formatRate(hz) : "Unavailable"
+        hz > 0 ? MobilePlaybackTelemetry.formatRate(hz) : String(localized: "Unavailable")
     }
 
     private var verdictHeader: some View {

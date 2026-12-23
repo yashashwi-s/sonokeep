@@ -13,19 +13,19 @@ public enum AlbumReleaseType: String, Codable, CaseIterable, Sendable, Hashable,
 
     public var displayName: String {
         switch self {
-        case .album: return "Album"
-        case .ep: return "EP"
-        case .single: return "Single"
-        case .compilation: return "Compilation"
+        case .album: return String(localized: "Album")
+        case .ep: return String(localized: "EP")
+        case .single: return String(localized: "Single")
+        case .compilation: return String(localized: "Compilation")
         }
     }
 
     public var pluralDisplayName: String {
         switch self {
-        case .album: return "Albums"
+        case .album: return String(localized: "Albums")
         case .ep: return "EPs"
-        case .single: return "Singles"
-        case .compilation: return "Compilations"
+        case .single: return String(localized: "Singles")
+        case .compilation: return String(localized: "Compilations")
         }
     }
 

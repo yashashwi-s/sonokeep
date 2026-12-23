@@ -12,7 +12,7 @@ public struct RemoteControlSettingsCard: View {
 
     @State private var portText: String = "\(RemoteControlConstants.defaultPort)"
     @State private var errorMessage: String? = nil
-    @State private var cachedHostName: String = "This Mac"
+    @State private var cachedHostName: String = String(localized: "This Mac")
     @State private var cachedQRImage: NSImage? = nil
 
     private static let sharedCIContext = CIContext(options: nil)
@@ -20,10 +20,10 @@ public struct RemoteControlSettingsCard: View {
     public init() {}
 
     public var body: some View {
-        SettingsSectionCard(title: "Remote Control & Living-Room Display") {
+        SettingsSectionCard(title: String(localized: "Remote Control & Living-Room Display")) {
             SettingsRow(
-                label: "SonoKeep Remote (iPhone & iPad)",
-                subtitle: "Control playback, DAC volume, queue, and library search over local Wi-Fi. Off by default."
+                label: String(localized: "SonoKeep Remote (iPhone & iPad)"),
+                subtitle: String(localized: "Control playback, DAC volume, queue, and library search over local Wi-Fi. Off by default.")
             ) {
                 HStack(spacing: 10) {
                     HStack(spacing: 5) {
@@ -47,7 +47,7 @@ public struct RemoteControlSettingsCard: View {
                         Button("Enable") {
                             let trimmed = portText.trimmingCharacters(in: .whitespacesAndNewlines)
                             guard let port = UInt16(trimmed), port >= 1024 else {
-                                errorMessage = "Enter a valid TCP port between 1024 and 65535."
+                                errorMessage = String(localized: "Enter a valid TCP port between 1024 and 65535.")
                                 return
                             }
                             errorMessage = nil
@@ -67,7 +67,7 @@ public struct RemoteControlSettingsCard: View {
 
             SettingsCardDivider()
 
-            SettingsRow(label: "Port & Pairing Token") {
+            SettingsRow(label: String(localized: "Port & Pairing Token")) {
                 VStack(alignment: .trailing, spacing: 6) {
                     HStack(spacing: 6) {
                         Text("Port")
@@ -101,7 +101,7 @@ public struct RemoteControlSettingsCard: View {
                             Button("Copy") {
                                 NSPasteboard.general.clearContents()
                                 NSPasteboard.general.setString(coordinator.activeToken, forType: .string)
-                                appState.showToast("Remote Token Copied", detail: coordinator.activeToken)
+                                appState.showToast(String(localized: "Remote Token Copied"), detail: coordinator.activeToken)
                             }
                             .controlSize(.small)
                         }
@@ -118,8 +118,8 @@ public struct RemoteControlSettingsCard: View {
             SettingsCardDivider()
 
             SettingsRow(
-                label: "Start automatically at launch",
-                subtitle: "Keep SonoKeep Remote available whenever SonoKeep opens."
+                label: String(localized: "Start automatically at launch"),
+                subtitle: String(localized: "Keep SonoKeep Remote available whenever SonoKeep opens.")
             ) {
                 Toggle("Start Remote Control automatically when SonoKeep launches", isOn: Binding(
                     get: { appState.preferences.remoteControlAutoStartEnabled },
@@ -245,7 +245,7 @@ public struct RemoteControlSettingsCard: View {
                     Button("Copy Display URL") {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(launchURL, forType: .string)
-                        appState.showToast("Living-Room Display URL Copied", detail: displayURL)
+                        appState.showToast(String(localized: "Living-Room Display URL Copied"), detail: displayURL)
                     }
                     .controlSize(.small)
 

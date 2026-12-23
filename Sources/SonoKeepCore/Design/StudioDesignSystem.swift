@@ -229,9 +229,9 @@ public enum StudioColorSchemePreference: String, Codable, CaseIterable, Sendable
 
     public var displayName: String {
         switch self {
-        case .automatic: return "Automatic"
-        case .light: return "Light"
-        case .dark: return "Dark"
+        case .automatic: return String(localized: "Automatic")
+        case .light: return String(localized: "Light")
+        case .dark: return String(localized: "Dark")
         }
     }
 }
@@ -263,46 +263,46 @@ public enum StudioSkinID: String, Codable, CaseIterable, Sendable, Hashable, Ide
 
     public var displayName: String {
         switch self {
-        case .studio: return "Studio"
-        case .paper: return "Warm Archival Paper"
-        case .graphite: return "Anodized Graphite"
-        case .mono: return "Studio Mono Ink"
-        case .obsidian: return "Pure OLED Obsidian"
-        case .vinyl: return "Vinyl Cream"
-        case .cobalt: return "Cobalt Midnight"
-        case .sage: return "Sage Listening Room"
-        case .copper: return "Copper Tape"
-        case .frost: return "Nordic Frost"
+        case .studio: return String(localized: "Studio")
+        case .paper: return String(localized: "Warm Archival Paper")
+        case .graphite: return String(localized: "Anodized Graphite")
+        case .mono: return String(localized: "Studio Mono Ink")
+        case .obsidian: return String(localized: "Pure OLED Obsidian")
+        case .vinyl: return String(localized: "Vinyl Cream")
+        case .cobalt: return String(localized: "Cobalt Midnight")
+        case .sage: return String(localized: "Sage Listening Room")
+        case .copper: return String(localized: "Copper Tape")
+        case .frost: return String(localized: "Nordic Frost")
         }
     }
 
     public var shortName: String {
         switch self {
-        case .studio: return "Studio"
-        case .paper: return "Paper"
-        case .graphite: return "Graphite"
-        case .mono: return "Mono"
-        case .obsidian: return "Obsidian"
-        case .vinyl: return "Vinyl"
-        case .cobalt: return "Cobalt"
-        case .sage: return "Sage"
-        case .copper: return "Copper"
-        case .frost: return "Frost"
+        case .studio: return String(localized: "Studio")
+        case .paper: return String(localized: "Paper")
+        case .graphite: return String(localized: "Graphite")
+        case .mono: return String(localized: "Mono")
+        case .obsidian: return String(localized: "Obsidian")
+        case .vinyl: return String(localized: "Vinyl")
+        case .cobalt: return String(localized: "Cobalt")
+        case .sage: return String(localized: "Sage")
+        case .copper: return String(localized: "Copper")
+        case .frost: return String(localized: "Frost")
         }
     }
 
     public var galleryCaption: String {
         switch self {
-        case .studio: return "Clean neutral canvas · quiet rules"
-        case .paper: return "Warm paper · serif headings · ruled rows"
-        case .graphite: return "Recessed rail · tabular technical strip"
-        case .mono: return "Grayscale chrome · square sleeves · outlined selection"
-        case .obsidian: return "True black canvas · floating artwork"
-        case .vinyl: return "Warm cream sleeve · thick mat · rounded numerals"
-        case .cobalt: return "Deep navy stage · fine chapter rails"
-        case .sage: return "Muted botanical room · soft rounded cards"
-        case .copper: return "Umber footer · tape index · timeline ticks"
-        case .frost: return "Pale cyan margin · airy cards · crisp sans"
+        case .studio: return String(localized: "Clean neutral canvas · quiet rules")
+        case .paper: return String(localized: "Warm paper · serif headings · ruled rows")
+        case .graphite: return String(localized: "Recessed rail · tabular technical strip")
+        case .mono: return String(localized: "Grayscale chrome · square sleeves · outlined selection")
+        case .obsidian: return String(localized: "True black canvas · floating artwork")
+        case .vinyl: return String(localized: "Warm cream sleeve · thick mat · rounded numerals")
+        case .cobalt: return String(localized: "Deep navy stage · fine chapter rails")
+        case .sage: return String(localized: "Muted botanical room · soft rounded cards")
+        case .copper: return String(localized: "Umber footer · tape index · timeline ticks")
+        case .frost: return String(localized: "Pale cyan margin · airy cards · crisp sans")
         }
     }
 
@@ -591,24 +591,24 @@ public enum StudioAccentPresetID: String, Codable, CaseIterable, Sendable, Hasha
 
     public var displayName: String {
         switch self {
-        case .vermilion: return "Vermilion"
-        case .slateBlue: return "Slate Blue"
-        case .forest: return "Forest"
-        case .graphite: return "Graphite"
-        case .amber: return "Amber"
-        case .cobalt: return "Cobalt"
-        case .rosewood: return "Rosewood"
-        case .sage: return "Sage"
-        case .copper: return "Copper"
-        case .plum: return "Plum"
-        case .prussianInk: return "Prussian Ink"
-        case .terracotta: return "Terracotta"
-        case .burnishedBrass: return "Burnished Brass"
-        case .pineSlate: return "Pine Slate"
-        case .oxblood: return "Oxblood"
-        case .machinedTitanium: return "Machined Titanium"
-        case .indigoCarbon: return "Indigo Carbon"
-        case .oliveDrab: return "Archive Olive"
+        case .vermilion: return String(localized: "Vermilion")
+        case .slateBlue: return String(localized: "Slate Blue")
+        case .forest: return String(localized: "Forest")
+        case .graphite: return String(localized: "Graphite")
+        case .amber: return String(localized: "Amber")
+        case .cobalt: return String(localized: "Cobalt")
+        case .rosewood: return String(localized: "Rosewood")
+        case .sage: return String(localized: "Sage")
+        case .copper: return String(localized: "Copper")
+        case .plum: return String(localized: "Plum")
+        case .prussianInk: return String(localized: "Prussian Ink")
+        case .terracotta: return String(localized: "Terracotta")
+        case .burnishedBrass: return String(localized: "Burnished Brass")
+        case .pineSlate: return String(localized: "Pine Slate")
+        case .oxblood: return String(localized: "Oxblood")
+        case .machinedTitanium: return String(localized: "Machined Titanium")
+        case .indigoCarbon: return String(localized: "Indigo Carbon")
+        case .oliveDrab: return String(localized: "Archive Olive")
         }
     }
 
@@ -733,8 +733,8 @@ public enum StudioAccentSource: Codable, Sendable, Hashable {
 
     public var displayName: String {
         switch self {
-        case .system: return "System Accent"
-        case .ink: return "Ink (Theme Default)"
+        case .system: return String(localized: "System Accent")
+        case .ink: return String(localized: "Ink (Theme Default)")
         case .preset(let preset): return preset.displayName
         case .custom(let hex): return hex.uppercased()
         }
@@ -788,9 +788,9 @@ public enum StudioArtworkMatchingMode: String, Codable, CaseIterable, Sendable, 
 
     public var displayName: String {
         switch self {
-        case .off: return "Off"
-        case .subtleChromeWash: return "Subtle Tint"
-        case .fullAtmosphere: return "Editorial Wash"
+        case .off: return String(localized: "Off")
+        case .subtleChromeWash: return String(localized: "Subtle Tint")
+        case .fullAtmosphere: return String(localized: "Editorial Wash")
         }
     }
 
@@ -813,9 +813,9 @@ public enum StudioAccentScope: String, Codable, CaseIterable, Sendable, Hashable
 
     public var displayName: String {
         switch self {
-        case .transportAndWaveform: return "Transport & Waveform"
-        case .controlsAndSelections: return "Controls & Selections"
-        case .fullAtmosphere: return "Full Atmosphere"
+        case .transportAndWaveform: return String(localized: "Transport & Waveform")
+        case .controlsAndSelections: return String(localized: "Controls & Selections")
+        case .fullAtmosphere: return String(localized: "Full Atmosphere")
         }
     }
 }
@@ -832,10 +832,10 @@ public enum StudioTypographyStyle: String, Codable, CaseIterable, Sendable, Hash
 
     public var displayName: String {
         switch self {
-        case .system: return "System"
-        case .editorialSerif: return "Editorial Serif"
-        case .technicalMono: return "Technical Mono"
-        case .rounded: return "Rounded"
+        case .system: return String(localized: "System")
+        case .editorialSerif: return String(localized: "Editorial Serif")
+        case .technicalMono: return String(localized: "Technical Mono")
+        case .rounded: return String(localized: "Rounded")
         }
     }
 }
@@ -855,9 +855,9 @@ public enum StudioCoverCornerStyle: Int, Codable, CaseIterable, Sendable, Hashab
 
     public var displayName: String {
         switch self {
-        case .sharpVinyl: return "Sharp Vinyl (2 pt)"
-        case .classic: return "Classic (8 pt)"
-        case .softSquircle: return "Soft Squircle (14 pt)"
+        case .sharpVinyl: return String(localized: "Sharp Vinyl (2 pt)")
+        case .classic: return String(localized: "Classic (8 pt)")
+        case .softSquircle: return String(localized: "Soft Squircle (14 pt)")
         }
     }
 }
@@ -874,8 +874,8 @@ public enum StudioChromeStyle: String, Codable, CaseIterable, Sendable, Hashable
 
     public var displayName: String {
         switch self {
-        case .hairline: return "Hairline"
-        case .softCard: return "Soft Card"
+        case .hairline: return String(localized: "Hairline")
+        case .softCard: return String(localized: "Soft Card")
         }
     }
 }
@@ -897,9 +897,9 @@ public enum StudioZebraStyle: String, Codable, CaseIterable, Sendable, Hashable,
 
     public var displayName: String {
         switch self {
-        case .off: return "Off"
-        case .subtle: return "Subtle"
-        case .strong: return "Strong"
+        case .off: return String(localized: "Off")
+        case .subtle: return String(localized: "Subtle")
+        case .strong: return String(localized: "Strong")
         }
     }
 }
@@ -918,10 +918,10 @@ public enum StudioRatingGlyph: String, Codable, CaseIterable, Sendable, Hashable
 
     public var displayName: String {
         switch self {
-        case .stars: return "Stars"
-        case .dots: return "Dots"
-        case .hearts: return "Hearts"
-        case .numbers: return "Numbers"
+        case .stars: return String(localized: "Stars")
+        case .dots: return String(localized: "Dots")
+        case .hearts: return String(localized: "Hearts")
+        case .numbers: return String(localized: "Numbers")
         }
     }
 }
@@ -1438,9 +1438,9 @@ public enum StudioLibraryViewMode: String, Codable, CaseIterable, Sendable, Hash
 
     public var displayName: String {
         switch self {
-        case .tracks: return "Tracks"
-        case .albums: return "Albums"
-        case .albumTracks: return "Album & Tracks"
+        case .tracks: return String(localized: "Tracks")
+        case .albums: return String(localized: "Albums")
+        case .albumTracks: return String(localized: "Album & Tracks")
         }
     }
 }
@@ -1451,7 +1451,7 @@ public enum StudioBrowserPlacement: String, Codable, CaseIterable, Sendable, Has
 
     public var id: String { rawValue }
     public var isStudioPass: Bool { false }
-    public var displayName: String { self == .top ? "Top" : "Left Rail" }
+    public var displayName: String { self == .top ? String(localized: "Top") : String(localized: "Left Rail") }
 }
 
 public enum StudioSidebarArtworkMode: String, Codable, CaseIterable, Sendable, Hashable, Identifiable {
@@ -1463,9 +1463,9 @@ public enum StudioSidebarArtworkMode: String, Codable, CaseIterable, Sendable, H
     public var isStudioPass: Bool { self != .off }
     public var displayName: String {
         switch self {
-        case .off: return "Off"
-        case .compact: return "Compact"
-        case .sleeve: return "Sleeve"
+        case .off: return String(localized: "Off")
+        case .compact: return String(localized: "Compact")
+        case .sleeve: return String(localized: "Sleeve")
         }
     }
 }
@@ -1482,12 +1482,12 @@ public enum StudioRightPanelModule: String, Codable, CaseIterable, Sendable, Has
 
     public var displayName: String {
         switch self {
-        case .artwork: return "Artwork"
-        case .trackInfo: return "Track Info"
-        case .liveLyrics: return "Live Lyrics"
-        case .upNext: return "Up Next"
-        case .meters: return "Analytical Meters"
-        case .inspector: return "Inspector"
+        case .artwork: return String(localized: "Artwork")
+        case .trackInfo: return String(localized: "Track Info")
+        case .liveLyrics: return String(localized: "Live Lyrics")
+        case .upNext: return String(localized: "Up Next")
+        case .meters: return String(localized: "Analytical Meters")
+        case .inspector: return String(localized: "Inspector")
         }
     }
 
@@ -1508,7 +1508,7 @@ public enum StudioPanelSource: String, Codable, CaseIterable, Sendable, Hashable
     case selection
 
     public var id: String { rawValue }
-    public var displayName: String { self == .playing ? "Playing" : "Selection" }
+    public var displayName: String { self == .playing ? String(localized: "Playing") : String(localized: "Selection") }
 }
 
 public struct StudioRightPanelSlot: Codable, Sendable, Hashable, Identifiable {
@@ -1652,7 +1652,7 @@ public enum StudioTransportHeight: String, Codable, CaseIterable, Sendable, Hash
     public var id: String { rawValue }
     public var isStudioPass: Bool { false }
     public var nominalPoints: Double { self == .compact ? 66.0 : 84.0 }
-    public var displayName: String { self == .compact ? "Compact (66 pt)" : "Studio (84 pt)" }
+    public var displayName: String { self == .compact ? String(localized: "Compact (66 pt)") : String(localized: "Studio (84 pt)") }
 }
 
 public enum StudioSeekbarStyle: String, Codable, CaseIterable, Sendable, Hashable, Identifiable {
@@ -1673,10 +1673,10 @@ public enum StudioSeekbarStyle: String, Codable, CaseIterable, Sendable, Hashabl
 
     public var displayName: String {
         switch self {
-        case .classicBar: return "Classic Bar"
-        case .waveformBar: return "Interactive Waveform"
-        case .minimalLine: return "Minimal Thin Line"
-        case .miniSpectrum: return "Live Mini-Spectrum"
+        case .classicBar: return String(localized: "Classic Bar")
+        case .waveformBar: return String(localized: "Interactive Waveform")
+        case .minimalLine: return String(localized: "Minimal Thin Line")
+        case .miniSpectrum: return String(localized: "Live Mini-Spectrum")
         }
     }
 }
@@ -1709,13 +1709,13 @@ public enum StudioCaptionToken: String, Codable, CaseIterable, Sendable, Hashabl
 
     public var displayName: String {
         switch self {
-        case .year: return "Year"
-        case .hiRes: return "Hi-Res"
-        case .format: return "Format"
-        case .bitrate: return "Bitrate"
-        case .trackCount: return "Track Count"
-        case .discCount: return "Disc Count"
-        case .dr: return "DR Score"
+        case .year: return String(localized: "Year")
+        case .hiRes: return String(localized: "Hi-Res")
+        case .format: return String(localized: "Format")
+        case .bitrate: return String(localized: "Bitrate")
+        case .trackCount: return String(localized: "Track Count")
+        case .discCount: return String(localized: "Disc Count")
+        case .dr: return String(localized: "DR Score")
         }
     }
 }
@@ -1772,10 +1772,10 @@ public enum StudioTheaterStage: String, Codable, CaseIterable, Sendable, Hashabl
 
     public var displayName: String {
         switch self {
-        case .albumStage: return "Album Stage"
-        case .lyricsCinema: return "Lyrics Cinema"
-        case .hifiConsole: return "Hi-Fi Spectrum & VU"
-        case .linerNotes: return "Editorial Liner Notes"
+        case .albumStage: return String(localized: "Album Stage")
+        case .lyricsCinema: return String(localized: "Lyrics Cinema")
+        case .hifiConsole: return String(localized: "Hi-Fi Spectrum & VU")
+        case .linerNotes: return String(localized: "Editorial Liner Notes")
         }
     }
 }
@@ -1788,9 +1788,9 @@ public enum StudioTheaterBackdrop: String, Codable, CaseIterable, Sendable, Hash
     public var id: String { rawValue }
     public var displayName: String {
         switch self {
-        case .solid: return "Solid Skin"
-        case .album: return "Album Art"
-        case .artist: return "Local Artist Art"
+        case .solid: return String(localized: "Solid Skin")
+        case .album: return String(localized: "Album Art")
+        case .artist: return String(localized: "Local Artist Art")
         }
     }
 }
@@ -1805,9 +1805,9 @@ public enum StudioMiniPlayerStyle: String, Codable, CaseIterable, Sendable, Hash
 
     public var displayName: String {
         switch self {
-        case .standard: return "Standard"
-        case .microStrip: return "Micro Strip"
-        case .compactDeck: return "Compact Deck"
+        case .standard: return String(localized: "Standard")
+        case .microStrip: return String(localized: "Micro Strip")
+        case .compactDeck: return String(localized: "Compact Deck")
         }
     }
 }
@@ -1825,12 +1825,12 @@ public enum StudioMobileStage: String, Codable, CaseIterable, Sendable, Hashable
 
     public var displayName: String {
         switch self {
-        case .standard: return "Standard"
-        case .fullBleedArtwork: return "Full Bleed"
-        case .vinylDisc: return "Turntable"
-        case .technicalConsole: return "Technical"
-        case .lyrics: return "Lyrics"
-        case .linerNotes: return "Liner Notes"
+        case .standard: return String(localized: "Standard")
+        case .fullBleedArtwork: return String(localized: "Full Bleed")
+        case .vinylDisc: return String(localized: "Turntable")
+        case .technicalConsole: return String(localized: "Technical")
+        case .lyrics: return String(localized: "Lyrics")
+        case .linerNotes: return String(localized: "Liner Notes")
         }
     }
 
@@ -1865,10 +1865,10 @@ public enum StudioHomeShelfStyle: String, Codable, CaseIterable, Sendable, Hasha
 
     public var displayName: String {
         switch self {
-        case .standard: return "Standard"
-        case .compactRows: return "Compact Rows"
-        case .sleeveGrid: return "Sleeve Grid"
-        case .featuredAlbum: return "Featured Album"
+        case .standard: return String(localized: "Standard")
+        case .compactRows: return String(localized: "Compact Rows")
+        case .sleeveGrid: return String(localized: "Sleeve Grid")
+        case .featuredAlbum: return String(localized: "Featured Album")
         }
     }
 }
@@ -1883,9 +1883,9 @@ public enum StudioIPadArrangement: String, Codable, CaseIterable, Sendable, Hash
 
     public var displayName: String {
         switch self {
-        case .library: return "Library"
-        case .player: return "Player"
-        case .reading: return "Reading"
+        case .library: return String(localized: "Library")
+        case .player: return String(localized: "Player")
+        case .reading: return String(localized: "Reading")
         }
     }
 }
@@ -1899,15 +1899,15 @@ public enum WaveformPresentation: String, Codable, Sendable, CaseIterable, Hasha
 
     public var displayName: String {
         switch self {
-        case .monochrome: return "Monochrome"
-        case .referenceSpectral: return "Reference Spectral"
+        case .monochrome: return String(localized: "Monochrome")
+        case .referenceSpectral: return String(localized: "Reference Spectral")
         }
     }
 
     public var subtitle: String {
         switch self {
-        case .monochrome: return "Classic peak & RMS silhouette"
-        case .referenceSpectral: return "3-band low / mid / high frequency ink"
+        case .monochrome: return String(localized: "Classic peak & RMS silhouette")
+        case .referenceSpectral: return String(localized: "3-band low / mid / high frequency ink")
         }
     }
 
@@ -2541,45 +2541,45 @@ public enum StudioPassFeature: Sendable, Hashable {
 
     public var displayName: String {
         switch self {
-        case .premiumSkin(let skin): return "\(skin.displayName) Skin"
-        case .premiumAccent: return "Studio Pass Accent"
-        case .customAccentPicker: return "Custom Color Picker"
-        case .fullAtmosphereArtwork: return "Editorial Artwork Wash"
-        case .typographyOverride: return "Custom Typography Pairing"
-        case .customFonts: return "Custom Installed Fonts"
-        case .themeInheritance: return "Parent Theme Overrides"
-        case .softSquircleCovers: return "Soft Squircle Covers (14 pt)"
-        case .softCardChrome: return "Soft Card Chrome"
-        case .customRatingGlyph: return "Custom Rating Glyphs"
-        case .albumAndTracksHybrid: return "Album & Tracks Hybrid View"
-        case .stackedRightPanel: return "Stacked Dual Right Panel"
-        case .tabbedRightPanel: return "Tabbed Right Panel Slots"
-        case .sidebarArtworkCard: return "Sidebar Now-Playing Artwork Card"
-        case .leftColumnBrowser: return "Left Rail Column Browser"
-        case .thumbnailBrowser: return "Thumbnail Browser Facets"
-        case .extendedBrowserFacets: return "5-Pane & Custom/Virtual Facets"
-        case .extendedCoverZoom: return "Extended Cover Zoom"
-        case .customCaptionTemplate: return "Custom Album Card Captions"
-        case .alphabetIndex: return "A-Z Alphabet Index Rail"
-        case .studioTransportHeight: return "Studio Transport Deck"
-        case .topTransport: return "Top Transport Placement"
-        case .transportMetadataTemplate: return "Transport Metadata Template"
-        case .premiumSeekbarStyle: return "Minimal Line Seekbar"
-        case .statusBar: return "Footer Status Bar"
-        case .customToolbarCommands: return "Custom Toolbar Commands"
-        case .theaterMode: return "Theater Mode"
-        case .miniPlayerVariant: return "Micro Strip & Compact Mini Player"
-        case .miniPlayerDocking: return "Mini Player Screen-Edge Docking"
-        case .mobilePlayerStage: return "Studio Now Playing Stages"
-        case .homeShelfStyle: return "Custom Home Shelf Styles"
-        case .iPadWorkspaceCustomisation: return "iPad Workspace & Dock Layouts"
-        case .alternateAppIcon: return "Alternate App Icons"
-        case .artworkFrame: return "Physical Artwork Frames"
-        case .widgetSkin: return "Studio Widget Skins"
-        case .stageStyle: return "Theater & Now Playing Stage"
-        case .meterFace: return "Reference Meter Face"
-        case .linerTreatment: return "Reverse Sleeve Treatment"
-        case .lyricsTreatment: return "Lyrics Treatment"
+        case .premiumSkin(let skin): return String(localized: "\(skin.displayName) Skin")
+        case .premiumAccent: return String(localized: "Studio Pass Accent")
+        case .customAccentPicker: return String(localized: "Custom Color Picker")
+        case .fullAtmosphereArtwork: return String(localized: "Editorial Artwork Wash")
+        case .typographyOverride: return String(localized: "Custom Typography Pairing")
+        case .customFonts: return String(localized: "Custom Installed Fonts")
+        case .themeInheritance: return String(localized: "Parent Theme Overrides")
+        case .softSquircleCovers: return String(localized: "Soft Squircle Covers (14 pt)")
+        case .softCardChrome: return String(localized: "Soft Card Chrome")
+        case .customRatingGlyph: return String(localized: "Custom Rating Glyphs")
+        case .albumAndTracksHybrid: return String(localized: "Album & Tracks Hybrid View")
+        case .stackedRightPanel: return String(localized: "Stacked Dual Right Panel")
+        case .tabbedRightPanel: return String(localized: "Tabbed Right Panel Slots")
+        case .sidebarArtworkCard: return String(localized: "Sidebar Now-Playing Artwork Card")
+        case .leftColumnBrowser: return String(localized: "Left Rail Column Browser")
+        case .thumbnailBrowser: return String(localized: "Thumbnail Browser Facets")
+        case .extendedBrowserFacets: return String(localized: "5-Pane & Custom/Virtual Facets")
+        case .extendedCoverZoom: return String(localized: "Extended Cover Zoom")
+        case .customCaptionTemplate: return String(localized: "Custom Album Card Captions")
+        case .alphabetIndex: return String(localized: "A-Z Alphabet Index Rail")
+        case .studioTransportHeight: return String(localized: "Studio Transport Deck")
+        case .topTransport: return String(localized: "Top Transport Placement")
+        case .transportMetadataTemplate: return String(localized: "Transport Metadata Template")
+        case .premiumSeekbarStyle: return String(localized: "Minimal Line Seekbar")
+        case .statusBar: return String(localized: "Footer Status Bar")
+        case .customToolbarCommands: return String(localized: "Custom Toolbar Commands")
+        case .theaterMode: return String(localized: "Theater Mode")
+        case .miniPlayerVariant: return String(localized: "Micro Strip & Compact Mini Player")
+        case .miniPlayerDocking: return String(localized: "Mini Player Screen-Edge Docking")
+        case .mobilePlayerStage: return String(localized: "Studio Now Playing Stages")
+        case .homeShelfStyle: return String(localized: "Custom Home Shelf Styles")
+        case .iPadWorkspaceCustomisation: return String(localized: "iPad Workspace & Dock Layouts")
+        case .alternateAppIcon: return String(localized: "Alternate App Icons")
+        case .artworkFrame: return String(localized: "Physical Artwork Frames")
+        case .widgetSkin: return String(localized: "Studio Widget Skins")
+        case .stageStyle: return String(localized: "Theater & Now Playing Stage")
+        case .meterFace: return String(localized: "Reference Meter Face")
+        case .linerTreatment: return String(localized: "Reverse Sleeve Treatment")
+        case .lyricsTreatment: return String(localized: "Lyrics Treatment")
         }
     }
 }
@@ -2668,26 +2668,26 @@ public enum StudioStarterSetupID: String, Codable, CaseIterable, Sendable, Hasha
 
     public var displayName: String {
         switch self {
-        case .editorialGallery: return "Editorial Gallery"
-        case .musicBeePowerDesk: return "Power Desk"
-        case .minimalHiFiDeck: return "Minimal Hi-Fi Deck"
-        case .classicalArchive: return "Classical Archive"
-        case .lateNightVinyl: return "Late-Night Vinyl"
+        case .editorialGallery: return String(localized: "Editorial Gallery")
+        case .musicBeePowerDesk: return String(localized: "Power Desk")
+        case .minimalHiFiDeck: return String(localized: "Minimal Hi-Fi Deck")
+        case .classicalArchive: return String(localized: "Classical Archive")
+        case .lateNightVinyl: return String(localized: "Late-Night Vinyl")
         }
     }
 
     public var summary: String {
         switch self {
         case .editorialGallery:
-            return "Paper Light · Vermilion · 192 pt album wall · single Up Next · compact dock"
+            return String(localized: "Paper Light · Vermilion · 192 pt album wall · single Up Next · compact dock")
         case .musicBeePowerDesk:
-            return "Graphite Dark · Forest · Album & Tracks · sidebar sleeve · Track Info over Up Next · Studio waveform"
+            return String(localized: "Graphite Dark · Forest · Album & Tracks · sidebar sleeve · Track Info over Up Next · Studio waveform")
         case .minimalHiFiDeck:
-            return "Studio Automatic · Graphite · clean track list · zero sidebars · Classic Bar with route pill"
+            return String(localized: "Studio Automatic · Graphite · clean track list · zero sidebars · Classic Bar with route pill")
         case .classicalArchive:
-            return "Paper Light · Slate Blue · left Composer/Work/Conductor/Album rail · Album & Tracks · editorial titles"
+            return String(localized: "Paper Light · Slate Blue · left Composer/Work/Conductor/Album rail · Album & Tracks · editorial titles")
         case .lateNightVinyl:
-            return "Vinyl Dark · Amber · artwork chrome wash · 224 pt covers · Turntable stage · thin seek line"
+            return String(localized: "Vinyl Dark · Amber · artwork chrome wash · 224 pt covers · Turntable stage · thin seek line")
         }
     }
 
@@ -2696,24 +2696,24 @@ public enum StudioStarterSetupID: String, Codable, CaseIterable, Sendable, Hasha
         switch self {
         case .editorialGallery:
             return isPad
-                ? "Paper Light · Vermilion · Artwork stage · Reading split view"
-                : "Paper Light · Vermilion · Artwork stage · sharp sleeve covers"
+                ? String(localized: "Paper Light · Vermilion · Artwork stage · Reading split view")
+                : String(localized: "Paper Light · Vermilion · Artwork stage · sharp sleeve covers")
         case .musicBeePowerDesk:
             return isPad
-                ? "Graphite Dark · Forest · Studio Deck stage · Player split view · monospace"
-                : "Graphite Dark · Forest · Studio Deck stage · technical monospace"
+                ? String(localized: "Graphite Dark · Forest · Studio Deck stage · Player split view · monospace")
+                : String(localized: "Graphite Dark · Forest · Studio Deck stage · technical monospace")
         case .minimalHiFiDeck:
             return isPad
-                ? "Studio Automatic · Graphite · Standard player · Library view"
-                : "Studio Automatic · Graphite · Standard player · clean neutral chrome"
+                ? String(localized: "Studio Automatic · Graphite · Standard player · Library view")
+                : String(localized: "Studio Automatic · Graphite · Standard player · clean neutral chrome")
         case .classicalArchive:
             return isPad
-                ? "Paper Light · Slate Blue · Lyrics Cinema stage · Reading split view · serif"
-                : "Paper Light · Slate Blue · Lyrics Cinema stage · editorial serif titles"
+                ? String(localized: "Paper Light · Slate Blue · Lyrics Cinema stage · Reading split view · serif")
+                : String(localized: "Paper Light · Slate Blue · Lyrics Cinema stage · editorial serif titles")
         case .lateNightVinyl:
             return isPad
-                ? "Vinyl Dark · Amber · Turntable stage · Player split view · artwork wash"
-                : "Vinyl Dark · Amber · Turntable stage · warm vinyl look · artwork wash"
+                ? String(localized: "Vinyl Dark · Amber · Turntable stage · Player split view · artwork wash")
+                : String(localized: "Vinyl Dark · Amber · Turntable stage · warm vinyl look · artwork wash")
         }
     }
 
@@ -2825,17 +2825,17 @@ public enum StudioDocumentError: Error, LocalizedError, Equatable {
     public var errorDescription: String? {
         switch self {
         case .fileTooLarge(let bytes):
-            return "File exceeds 256 KiB limit (\(bytes) bytes)."
+            return String(localized: "File exceeds 256 KiB limit (\(bytes) bytes).")
         case .invalidKind(let expected, let actual):
-            return "Expected \(expected) document, found \(actual)."
+            return String(localized: "Expected \(expected) document, found \(actual).")
         case .unsupportedVersion(let version):
-            return "Unsupported document version \(version)."
+            return String(localized: "Unsupported document version \(version).")
         case .invalidName:
-            return "Document name must be 1 to 80 characters."
+            return String(localized: "Document name must be 1 to 80 characters.")
         case .invalidField(let field, let reason):
-            return "Invalid field '\(field)': \(reason)"
+            return String(localized: "Invalid field '\(field)': \(reason)")
         case .decodingFailed(let msg):
-            return "Could not parse document: \(msg)"
+            return String(localized: "Could not parse document: \(msg)")
         }
     }
 }
@@ -2918,13 +2918,13 @@ public struct StudioThemeDocument: Codable, Sendable, Hashable {
             throw StudioDocumentError.invalidName
         }
         if case .custom(let hex) = accentSource, StudioSRGB(hex: hex) == nil {
-            throw StudioDocumentError.invalidField(field: "accentSource", reason: "Enter six sRGB hex digits.")
+            throw StudioDocumentError.invalidField(field: "accentSource", reason: String(localized: "Enter six sRGB hex digits."))
         }
         for (label, set) in [("lightOverrides", lightOverrides), ("darkOverrides", darkOverrides)] {
             if let set {
                 for hex in [set.canvasHex, set.surfaceHex, set.sidebarHex, set.accentHex].compactMap({ $0 }) {
                     if StudioSRGB(hex: hex) == nil {
-                        throw StudioDocumentError.invalidField(field: label, reason: "Invalid sRGB hex override '\(hex)'.")
+                        throw StudioDocumentError.invalidField(field: label, reason: String(localized: "Invalid sRGB hex override '\(hex)'."))
                     }
                 }
             }
@@ -3006,66 +3006,66 @@ public struct StudioLayoutDocument: Codable, Sendable, Hashable {
             throw StudioDocumentError.invalidName
         }
         guard columns.count <= 64 else {
-            throw StudioDocumentError.invalidField(field: "columns", reason: "Maximum 64 columns allowed.")
+            throw StudioDocumentError.invalidField(field: "columns", reason: String(localized: "Maximum 64 columns allowed."))
         }
         var seenCols = Set<String>()
         for col in columns {
             guard !col.id.isEmpty, seenCols.insert(col.id).inserted else {
-                throw StudioDocumentError.invalidField(field: "columns", reason: "Duplicate or empty column ID '\(col.id)'.")
+                throw StudioDocumentError.invalidField(field: "columns", reason: String(localized: "Duplicate or empty column ID '\(col.id)'."))
             }
             guard col.width.isFinite, col.width >= 24, col.width <= 1200 else {
-                throw StudioDocumentError.invalidField(field: "columns.\(col.id).width", reason: "Width must be between 24 and 1200 pt.")
+                throw StudioDocumentError.invalidField(field: "columns.\(col.id).width", reason: String(localized: "Width must be between 24 and 1200 pt."))
             }
         }
         guard (2...5).contains(extensions.browserFacetKeys.count) else {
-            throw StudioDocumentError.invalidField(field: "browserFacetKeys", reason: "Must contain 2 to 5 distinct facets.")
+            throw StudioDocumentError.invalidField(field: "browserFacetKeys", reason: String(localized: "Must contain 2 to 5 distinct facets."))
         }
         guard Set(extensions.browserFacetKeys).count == extensions.browserFacetKeys.count else {
-            throw StudioDocumentError.invalidField(field: "browserFacetKeys", reason: "Facets must be distinct.")
+            throw StudioDocumentError.invalidField(field: "browserFacetKeys", reason: String(localized: "Facets must be distinct."))
         }
         guard extensions.rightPanelSlots.count <= 2 else {
-            throw StudioDocumentError.invalidField(field: "rightPanelSlots", reason: "At most 2 right panels are allowed.")
+            throw StudioDocumentError.invalidField(field: "rightPanelSlots", reason: String(localized: "At most 2 right panels are allowed."))
         }
         var totalInspectors = 0
         var seenSlotIDs = Set<UUID>()
         for slot in extensions.rightPanelSlots {
             guard seenSlotIDs.insert(slot.id).inserted else {
-                throw StudioDocumentError.invalidField(field: "rightPanelSlots", reason: "Duplicate panel slot ID.")
+                throw StudioDocumentError.invalidField(field: "rightPanelSlots", reason: String(localized: "Duplicate panel slot ID."))
             }
             guard !slot.tabs.isEmpty else {
-                throw StudioDocumentError.invalidField(field: "rightPanelSlots", reason: "Panel slot must contain at least one tab.")
+                throw StudioDocumentError.invalidField(field: "rightPanelSlots", reason: String(localized: "Panel slot must contain at least one tab."))
             }
             var seenTabIDs = Set<UUID>()
             var seenModules = Set<StudioRightPanelModule>()
             for tab in slot.tabs {
                 guard seenTabIDs.insert(tab.id).inserted else {
-                    throw StudioDocumentError.invalidField(field: "rightPanelSlots", reason: "Duplicate tab ID in panel slot.")
+                    throw StudioDocumentError.invalidField(field: "rightPanelSlots", reason: String(localized: "Duplicate tab ID in panel slot."))
                 }
                 guard seenModules.insert(tab.content).inserted else {
-                    throw StudioDocumentError.invalidField(field: "rightPanelSlots", reason: "Duplicate module '\(tab.content.displayName)' in panel slot.")
+                    throw StudioDocumentError.invalidField(field: "rightPanelSlots", reason: String(localized: "Duplicate module '\(tab.content.displayName)' in panel slot."))
                 }
                 if tab.content == .inspector { totalInspectors += 1 }
             }
         }
         guard totalInspectors <= 1 else {
-            throw StudioDocumentError.invalidField(field: "rightPanelSlots", reason: "At most one Inspector module is allowed across the layout.")
+            throw StudioDocumentError.invalidField(field: "rightPanelSlots", reason: String(localized: "At most one Inspector module is allowed across the layout."))
         }
         try extensions.transportMetadata.validate()
         guard extensions.pinnedToolbarCommands.count <= 4,
               Set(extensions.pinnedToolbarCommands).count == extensions.pinnedToolbarCommands.count,
               extensions.pinnedToolbarCommands.allSatisfy(\.isToolbarQuickActionEligible) else {
-            throw StudioDocumentError.invalidField(field: "pinnedToolbarCommands", reason: "Up to 4 unique eligible toolbar commands are allowed.")
+            throw StudioDocumentError.invalidField(field: "pinnedToolbarCommands", reason: String(localized: "Up to 4 unique eligible toolbar commands are allowed."))
         }
         guard extensions.rightPanelSplitFraction.isFinite,
               (0.25...0.75).contains(extensions.rightPanelSplitFraction) else {
-            throw StudioDocumentError.invalidField(field: "rightPanelSplitFraction", reason: "Split must be 0.25 to 0.75.")
+            throw StudioDocumentError.invalidField(field: "rightPanelSplitFraction", reason: String(localized: "Split must be 0.25 to 0.75."))
         }
         guard extensions.albumCoverZoomPoints.isFinite,
               (96.0...320.0).contains(extensions.albumCoverZoomPoints) else {
-            throw StudioDocumentError.invalidField(field: "albumCoverZoomPoints", reason: "Cover zoom must be 96 to 320 pt.")
+            throw StudioDocumentError.invalidField(field: "albumCoverZoomPoints", reason: String(localized: "Cover zoom must be 96 to 320 pt."))
         }
         guard extensions.albumCaptionTemplate.detailTokens.count <= 3 else {
-            throw StudioDocumentError.invalidField(field: "albumCaptionTemplate", reason: "At most 3 detail tokens allowed.")
+            throw StudioDocumentError.invalidField(field: "albumCaptionTemplate", reason: String(localized: "At most 3 detail tokens allowed."))
         }
     }
 
@@ -3116,21 +3116,21 @@ public enum StudioArtworkFrameStyle: String, Codable, CaseIterable, Sendable, Ha
 
     public var displayName: String {
         switch self {
-        case .clean: return "None"
-        case .keyline: return "Gallery Keyline"
-        case .sleeve: return "Record Sleeve"
-        case .floatingPrint: return "Floating Print"
-        case .jewelCase: return "Jewel Case"
+        case .clean: return String(localized: "None")
+        case .keyline: return String(localized: "Gallery Keyline")
+        case .sleeve: return String(localized: "Record Sleeve")
+        case .floatingPrint: return String(localized: "Floating Print")
+        case .jewelCase: return String(localized: "Jewel Case")
         }
     }
 
     public var summary: String {
         switch self {
-        case .clean: return "Unframed cover with resolved corner radius"
-        case .keyline: return "Museum archival mat with crisp hairline keyline"
-        case .sleeve: return "Matte LP jacket spine crease and vinyl crescent"
-        case .floatingPrint: return "Archival paper border with weighted bottom margin"
-        case .jewelCase: return "Polycarbonate CD tray ridges and subtle rim specular"
+        case .clean: return String(localized: "Unframed cover with resolved corner radius")
+        case .keyline: return String(localized: "Museum archival mat with crisp hairline keyline")
+        case .sleeve: return String(localized: "Matte LP jacket spine crease and vinyl crescent")
+        case .floatingPrint: return String(localized: "Archival paper border with weighted bottom margin")
+        case .jewelCase: return String(localized: "Polycarbonate CD tray ridges and subtle rim specular")
         }
     }
 }
@@ -3154,19 +3154,19 @@ public enum StudioWidgetSkinStyle: String, Codable, CaseIterable, Sendable, Hash
 
     public var displayName: String {
         switch self {
-        case .standard: return "Standard"
-        case .highContrastOLED: return "OLED Pure Black"
-        case .editorialCard: return "Editorial Card"
-        case .vinylSleeve: return "Vinyl Sleeve"
+        case .standard: return String(localized: "Standard")
+        case .highContrastOLED: return String(localized: "OLED Pure Black")
+        case .editorialCard: return String(localized: "Editorial Card")
+        case .vinylSleeve: return String(localized: "Vinyl Sleeve")
         }
     }
 
     public var summary: String {
         switch self {
-        case .standard: return "Adaptive system material widget"
-        case .highContrastOLED: return "True black canvas with high-contrast controls (Free)"
-        case .editorialCard: return "Archival framed card with Studio accent keyline"
-        case .vinylSleeve: return "Album sleeve cover paired with subtle record edge"
+        case .standard: return String(localized: "Adaptive system material widget")
+        case .highContrastOLED: return String(localized: "True black canvas with high-contrast controls (Free)")
+        case .editorialCard: return String(localized: "Archival framed card with Studio accent keyline")
+        case .vinylSleeve: return String(localized: "Album sleeve cover paired with subtle record edge")
         }
     }
 }
@@ -3194,23 +3194,23 @@ public enum StudioMobilePlayerSkin: String, Codable, CaseIterable, Sendable, Has
 
     public var displayName: String {
         switch self {
-        case .editorial: return "Editorial"
-        case .oledPureBlack: return "OLED Pure Black"
-        case .vinylTurntable: return "Vinyl & Turntable"
-        case .compactStudio: return "Compact Studio"
-        case .ultraBlur: return "UltraBlur"
-        case .daylightPaper: return "Daylight Paper"
+        case .editorial: return String(localized: "Editorial")
+        case .oledPureBlack: return String(localized: "OLED Pure Black")
+        case .vinylTurntable: return String(localized: "Vinyl & Turntable")
+        case .compactStudio: return String(localized: "Compact Studio")
+        case .ultraBlur: return String(localized: "UltraBlur")
+        case .daylightPaper: return String(localized: "Daylight Paper")
         }
     }
 
     public var summary: String {
         switch self {
-        case .editorial: return "Balanced artwork stage with clean archival hierarchy"
-        case .oledPureBlack: return "True #000000 canvas for OLED battery & contrast (Free)"
-        case .vinylTurntable: return "Spinning record platter honoring Reduce Motion"
-        case .compactStudio: return "Dense technical telemetry console & live format deck"
-        case .ultraBlur: return "Cached ambient artwork wash with verified text contrast"
-        case .daylightPaper: return "Warm archival linen surface with editorial serif typography"
+        case .editorial: return String(localized: "Balanced artwork stage with clean archival hierarchy")
+        case .oledPureBlack: return String(localized: "True #000000 canvas for OLED battery & contrast (Free)")
+        case .vinylTurntable: return String(localized: "Spinning record platter honoring Reduce Motion")
+        case .compactStudio: return String(localized: "Dense technical telemetry console & live format deck")
+        case .ultraBlur: return String(localized: "Cached ambient artwork wash with verified text contrast")
+        case .daylightPaper: return String(localized: "Warm archival linen surface with editorial serif typography")
         }
     }
 
@@ -3304,7 +3304,7 @@ public struct StudioProfileDocument: Codable, Sendable, Hashable, Identifiable {
     ) {
         self.schemaVersion = schemaVersion
         self.id = id
-        self.name = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Studio Profile" : name
+        self.name = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? String(localized: "Studio Profile") : name
         self.sharedAppearance = sharedAppearance
         self.artworkFrame = artworkFrame
         self.widgetSkin = widgetSkin

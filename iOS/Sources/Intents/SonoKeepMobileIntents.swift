@@ -228,12 +228,11 @@ public struct PlaylistEntityQuery: EnumerableEntityQuery, EntityStringQuery, Sen
         let smart = try await db.fetchSmartPlaylists()
 
         let manualEntities = manual.map { playlist -> PlaylistAppEntity in
-            let noun = playlist.trackIDs.count == 1 ? "song" : "songs"
             return PlaylistAppEntity(
                 playlistID: playlist.id,
                 name: playlist.name,
                 isSmart: false,
-                subtitleText: "\(playlist.trackIDs.count) \(noun)"
+                subtitleText: countText(playlist.trackIDs.count, "song")
             )
         }
         let smartEntities = smart.map { playlist in
@@ -241,7 +240,7 @@ public struct PlaylistEntityQuery: EnumerableEntityQuery, EntityStringQuery, Sen
                 playlistID: playlist.id,
                 name: playlist.name,
                 isSmart: true,
-                subtitleText: "Smart Playlist"
+                subtitleText: String(localized: "Smart Playlist")
             )
         }
         return (manualEntities + smartEntities).sorted {
@@ -272,11 +271,9 @@ public struct ArtistAppEntity: AppEntity, Sendable, Hashable {
     }
 
     public var displayRepresentation: DisplayRepresentation {
-        let albumNoun = albumCount == 1 ? "album" : "albums"
-        let songNoun = trackCount == 1 ? "song" : "songs"
-        return DisplayRepresentation(
+        DisplayRepresentation(
             title: "\(name)",
-            subtitle: "\(albumCount) \(albumNoun) · \(trackCount) \(songNoun)",
+            subtitle: "\(countText(albumCount, "album")) · \(countText(trackCount, "song"))",
             image: .init(systemName: "music.mic")
         )
     }
@@ -360,10 +357,9 @@ public struct SavedQueueAppEntity: AppEntity, Sendable, Hashable {
     }
 
     public var displayRepresentation: DisplayRepresentation {
-        let noun = trackCount == 1 ? "song" : "songs"
-        return DisplayRepresentation(
+        DisplayRepresentation(
             title: "\(name)",
-            subtitle: "\(trackCount) \(noun)",
+            subtitle: "\(countText(trackCount, "song"))",
             image: .init(systemName: "list.bullet.rectangle")
         )
     }
@@ -439,7 +435,7 @@ public struct PlayAlbumIntent: AudioPlaybackIntent {
         await MainActor.run { _ = MobileAppContainer.shared }
         let played = await MobileIntentRouter.shared.playAlbum(albumKey: album.id)
         guard played else {
-            throw SonoKeepIntentError.notFound("No playable tracks found for \(album.title).")
+            throw SonoKeepIntentError.notFound(String(localized: "No playable tracks found for \(album.title)."))
         }
         return .result(dialog: "Playing \(album.title).")
     }
@@ -473,7 +469,7 @@ public struct PlayPlaylistIntent: AudioPlaybackIntent {
             isSmart: playlist.isSmart
         )
         guard played else {
-            throw SonoKeepIntentError.notFound("No playable tracks found in \(playlist.name).")
+            throw SonoKeepIntentError.notFound(String(localized: "No playable tracks found in \(playlist.name)."))
         }
         return .result(dialog: "Playing \(playlist.name).")
     }
@@ -504,7 +500,7 @@ public struct PlayArtistIntent: AudioPlaybackIntent {
         await MainActor.run { _ = MobileAppContainer.shared }
         let played = await MobileIntentRouter.shared.playArtist(name: artist.name)
         guard played else {
-            throw SonoKeepIntentError.notFound("No playable tracks found for \(artist.name).")
+            throw SonoKeepIntentError.notFound(String(localized: "No playable tracks found for \(artist.name)."))
         }
         return .result(dialog: "Playing \(artist.name).")
     }
@@ -559,7 +555,7 @@ public struct SwitchSavedQueueIntent: AudioPlaybackIntent {
         await MainActor.run { _ = MobileAppContainer.shared }
         let switched = await MobileIntentRouter.shared.switchSavedQueue(id: savedQueue.id)
         guard switched else {
-            throw SonoKeepIntentError.notFound("Saved queue \(savedQueue.name) was not found.")
+            throw SonoKeepIntentError.notFound(String(localized: "Saved queue \(savedQueue.name) was not found."))
         }
         return .result(dialog: "Switched to \(savedQueue.name).")
     }
@@ -594,7 +590,7 @@ public struct BookmarkCurrentTrackIntent: AudioPlaybackIntent {
         await MainActor.run { _ = MobileAppContainer.shared }
         let added = await MobileIntentRouter.shared.bookmarkCurrentTrack(note: note)
         guard added else {
-            throw SonoKeepIntentError.notFound("Nothing is currently playing in SonoKeep.")
+            throw SonoKeepIntentError.notFound(String(localized: "Nothing is currently playing in SonoKeep."))
         }
         return .result(dialog: "Bookmark added in SonoKeep.")
     }
@@ -618,7 +614,7 @@ public struct ToggleLoveCurrentTrackIntent: AudioPlaybackIntent {
         await MainActor.run { _ = MobileAppContainer.shared }
         let ok = await MobileIntentRouter.shared.toggleLoveCurrentTrack()
         guard ok else {
-            throw SonoKeepIntentError.notFound("Nothing is currently playing in SonoKeep.")
+            throw SonoKeepIntentError.notFound(String(localized: "Nothing is currently playing in SonoKeep."))
         }
         let isLoved = await MainActor.run {
             MobileIntentRouter.shared.currentQueueSnapshot().isLoved

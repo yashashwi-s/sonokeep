@@ -884,29 +884,29 @@ public struct SKIntegrityLabel: View {
         case .unscanned:
             return "-"
         case .verifiedLossless:
-            return "LOSSLESS"
+            return String(localized: "LOSSLESS")
         case .verifiedHiRes:
             if let sr = sampleRateHz, sr > 48_000 {
                 let khz = sr / 1000.0
                 let formatted = khz.truncatingRemainder(dividingBy: 1) == 0 ? "\(Int(khz))k" : String(format: "%.1fk", khz)
-                return "HI-RES \(formatted)"
+                return String(localized: "HI-RES \(formatted)")
             }
-            return "HI-RES"
+            return String(localized: "HI-RES")
         case .inconclusive:
-            return "CHECK"
+            return String(localized: "CHECK")
         case .upsampled44to48, .fakeHiRes:
-            return "UPSAMPLED?"
+            return String(localized: "UPSAMPLED?")
         case .fakeLossless:
             // A guess from the missing high notes, so it is asked rather than stated.
             if let cut = cutoffHz, cut > 0 {
                 return String(format: "LOSSY? · %.0f kHz", cut / 1000.0)
             }
-            return "LOSSY?"
+            return String(localized: "LOSSY?")
         case .lossy:
             if let cut = cutoffHz, cut > 0 {
                 return String(format: "LOSSY · %.0f kHz", cut / 1000.0)
             }
-            return "LOSSY"
+            return String(localized: "LOSSY")
         }
     }
 
@@ -940,56 +940,56 @@ public struct SKIntegrityLabel: View {
     public var helpText: String {
         switch verdict {
         case .unscanned:
-            return "Not checked yet."
+            return String(localized: "Not checked yet.")
         case .verifiedLossless:
-            return "No sign of lossy encoding. This is an estimate, not proof."
+            return String(localized: "No sign of lossy encoding. This is an estimate, not proof.")
         case .verifiedHiRes:
-            return "Has sound above what a CD can hold. This is an estimate, not proof."
+            return String(localized: "Has sound above what a CD can hold. This is an estimate, not proof.")
         case .inconclusive:
-            return "The check couldn't tell. Open the spectrogram to look for yourself."
+            return String(localized: "The check couldn't tell. Open the spectrogram to look for yourself.")
         case .upsampled44to48, .fakeHiRes:
             let source = cutoffHz.map { $0 > 0 ? Self.snappedStandardSourceRateKHz(fromCutoffHz: $0) : "44.1" } ?? "44.1"
-            return "Possibly upsampled from \(source) kHz: there is almost no sound above that range. Quiet or old recordings can look the same."
+            return String(localized: "Possibly upsampled from \(source) kHz: there is almost no sound above that range. Quiet or old recordings can look the same.")
         case .fakeLossless:
-            return "Probably made from a lossy file such as an MP3: the high frequencies stop early."
+            return String(localized: "Probably made from a lossy file such as an MP3: the high frequencies stop early.")
         case .lossy:
-            return "A format such as MP3 or AAC that drops some detail to save space."
+            return String(localized: "A format such as MP3 or AAC that drops some detail to save space.")
         }
     }
 
     private var confidenceSuffix: String {
         guard let conf = confidence, verdict != .unscanned else { return "" }
-        if conf >= 0.85 { return ", high confidence" }
-        if conf >= 0.65 { return ", moderate confidence" }
-        return ", low confidence"
+        if conf >= 0.85 { return String(localized: ", high confidence") }
+        if conf >= 0.65 { return String(localized: ", moderate confidence") }
+        return String(localized: ", low confidence")
     }
 
     public var accessibilitySummary: String {
         let base: String
         switch verdict {
-        case .unscanned: base = "Integrity: not scanned"
-        case .verifiedLossless: base = "Integrity: no sign of lossy encoding"
+        case .unscanned: base = String(localized: "Integrity: not scanned")
+        case .verifiedLossless: base = String(localized: "Integrity: no sign of lossy encoding")
         case .verifiedHiRes:
             if let sr = sampleRateHz, sr > 48_000 {
-                base = "Integrity: hi-res, \(Int(sr / 1000.0)) kilohertz"
+                base = String(localized: "Integrity: hi-res, \(Int(sr / 1000.0)) kilohertz")
             } else {
-                base = "Integrity: hi-res"
+                base = String(localized: "Integrity: hi-res")
             }
-        case .inconclusive: base = "Integrity: inconclusive, inspect spectrogram"
-        case .upsampled44to48: base = "Integrity: possibly upsampled from 44.1 kilohertz"
+        case .inconclusive: base = String(localized: "Integrity: inconclusive, inspect spectrogram")
+        case .upsampled44to48: base = String(localized: "Integrity: possibly upsampled from 44.1 kilohertz")
         case .fakeHiRes:
             if let cut = cutoffHz, cut > 0 {
-                base = "Integrity: possibly upsampled from \(Self.snappedStandardSourceRateKHz(fromCutoffHz: cut)) kilohertz"
+                base = String(localized: "Integrity: possibly upsampled from \(Self.snappedStandardSourceRateKHz(fromCutoffHz: cut)) kilohertz")
             } else {
-                base = "Integrity: possibly upsampled"
+                base = String(localized: "Integrity: possibly upsampled")
             }
         case .fakeLossless:
             if let cut = cutoffHz, cut > 0 {
-                base = "Integrity: probably lossy origin, cutoff at \(Int(cut / 1000.0)) kilohertz"
+                base = String(localized: "Integrity: probably lossy origin, cutoff at \(Int(cut / 1000.0)) kilohertz")
             } else {
-                base = "Integrity: probably lossy origin"
+                base = String(localized: "Integrity: probably lossy origin")
             }
-        case .lossy: base = "Integrity: lossy format"
+        case .lossy: base = String(localized: "Integrity: lossy format")
         }
         return base + confidenceSuffix
     }

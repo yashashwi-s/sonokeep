@@ -70,7 +70,7 @@ public enum SpectrogramOverlayBuilder {
             kind: .nyquist,
             frequencyHz: nyquist,
             leftLabel: nyqLabel,
-            detailLabel: "Nyquist (\(srLabel) file)",
+            detailLabel: String(localized: "Nyquist (\(srLabel) file)"),
             isDashed: true
         ))
 
@@ -80,7 +80,7 @@ public enum SpectrogramOverlayBuilder {
                 kind: .ceiling24k,
                 frequencyHz: 24_000.0,
                 leftLabel: "24k",
-                detailLabel: "48k-source ceiling",
+                detailLabel: String(localized: "48k-source ceiling"),
                 isDashed: true
             ))
         }
@@ -91,7 +91,7 @@ public enum SpectrogramOverlayBuilder {
                 kind: .ceiling2205k,
                 frequencyHz: 22_050.0,
                 leftLabel: "22.05k",
-                detailLabel: "CD ceiling (44.1k)",
+                detailLabel: String(localized: "CD ceiling (44.1k)"),
                 isDashed: true
             ))
         }
@@ -108,14 +108,14 @@ public enum SpectrogramOverlayBuilder {
                 kind: .lossy195k,
                 frequencyHz: 19_500.0,
                 leftLabel: "19.5k",
-                detailLabel: "Lossy ~320k ceiling",
+                detailLabel: String(localized: "Lossy ~320k ceiling"),
                 isDashed: true
             ))
             lines.append(SpectrogramOverlayLine(
                 kind: .lossy16k,
                 frequencyHz: 16_000.0,
                 leftLabel: "16k",
-                detailLabel: "Lossy ~128k ceiling",
+                detailLabel: String(localized: "Lossy ~128k ceiling"),
                 isDashed: true
             ))
         }
@@ -127,7 +127,7 @@ public enum SpectrogramOverlayBuilder {
                 kind: .detectedCutoff,
                 frequencyHz: clamped,
                 leftLabel: formatKHz(clamped),
-                detailLabel: "Detected cutoff",
+                detailLabel: String(localized: "Detected cutoff"),
                 isDashed: false,
                 isCritical: verdict == .fakeLossless,
                 isAccent: verdict != .fakeLossless
@@ -188,9 +188,9 @@ public enum SpectrogramOverlayBuilder {
     }
 
     public static func confidenceLabel(_ confidence: Double) -> String {
-        if confidence >= 0.85 { return "high confidence" }
-        if confidence >= 0.65 { return "moderate confidence" }
-        return "low confidence"
+        if confidence >= 0.85 { return String(localized: "high confidence") }
+        if confidence >= 0.65 { return String(localized: "moderate confidence") }
+        return String(localized: "low confidence")
     }
 }
 
@@ -234,12 +234,12 @@ public struct SpectrogramTimeMap: Sendable, Equatable {
     public var caption: String {
         switch excerpts.count {
         case 0:
-            return "The picture shows the whole track."
+            return String(localized: "The picture shows the whole track.")
         case 1:
             let seconds = Int((excerpts[0].upperBound - excerpts[0].lowerBound).rounded())
-            return "The picture shows one \(seconds)-second excerpt, not the whole track. Point at it to see the time."
+            return String(localized: "The picture shows one \(seconds)-second excerpt, not the whole track. Point at it to see the time.")
         default:
-            return "The picture shows \(excerpts.count) short excerpts side by side, not the whole track. Point at it to see the time."
+            return String(localized: "The picture shows \(excerpts.count) short excerpts side by side, not the whole track. Point at it to see the time.")
         }
     }
 }
@@ -322,9 +322,9 @@ public struct SpectrogramSheetView: View {
             return s
         }
         if isAnalyzing {
-            return "Analyzing spectral integrity for \(track.displayTitle)."
+            return String(localized: "Analyzing spectral integrity for \(track.displayTitle).")
         }
-        return "Spectral analysis ready for \(track.displayTitle) (\(track.formatBadge))."
+        return String(localized: "Spectral analysis ready for \(track.displayTitle) (\(track.formatBadge)).")
     }
 
     private var overlays: [SpectrogramOverlayLine] {
@@ -1042,7 +1042,7 @@ public struct SpectrogramSheetView: View {
             )
         } catch {
             guard !Task.isCancelled, analysisGeneration == generation else { return }
-            errorMessage = UserFacingErrorFormatter.format(error, fallback: "Could not render spectrogram.")
+            errorMessage = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not render spectrogram."))
         }
     }
 
@@ -1114,7 +1114,7 @@ public struct SpectrogramSheetView: View {
             .replacingOccurrences(of: ":", with: "-")
         let defaultName = "\(safeName) - Spectrogram.png"
         guard let destination = NativeFilePanels.chooseSaveFile(
-            title: "Export Spectrogram PNG",
+            title: String(localized: "Export Spectrogram PNG"),
             defaultFilename: defaultName,
             allowedContentTypes: [.png]
         ) else { return }
@@ -1134,14 +1134,14 @@ public struct SpectrogramSheetView: View {
             }.value
             await MainActor.run {
                 guard let pngData else {
-                    exportNotice = "Export failed."
+                    exportNotice = String(localized: "Export failed.")
                     return
                 }
                 do {
                     try pngData.write(to: destination, options: .atomic)
-                    exportNotice = "Exported \(destination.lastPathComponent)"
+                    exportNotice = String(localized: "Exported \(destination.lastPathComponent)")
                 } catch {
-                    exportNotice = UserFacingErrorFormatter.format(error, fallback: "Could not export spectrogram image.")
+                    exportNotice = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not export spectrogram image."))
                 }
             }
         }

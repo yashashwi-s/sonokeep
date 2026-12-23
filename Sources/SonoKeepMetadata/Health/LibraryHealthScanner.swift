@@ -50,10 +50,10 @@ public enum LibraryHealthScanner {
                 issues.append(LibraryHealthIssue(
                     kind: .movedOrMissingFiles,
                     severity: .critical,
-                    title: "\(missingIDs.count) Moved or Missing File\(missingIDs.count == 1 ? "" : "s")",
-                    detail: "Audio files could not be found at their indexed paths while their library source is online.",
+                    title: countText(missingIDs.count, "Moved or Missing File"),
+                    detail: String(localized: "Audio files could not be found at their indexed paths while their library source is online."),
                     trackIDs: missingIDs,
-                    suggestedFixDescription: "Run File Relinker to locate moved files by SHA-256 hash, acoustic fingerprint, or metadata.",
+                    suggestedFixDescription: String(localized: "Run File Relinker to locate moved files by SHA-256 hash, acoustic fingerprint, or metadata."),
                     canAutoFix: true
                 ))
             }
@@ -79,10 +79,10 @@ public enum LibraryHealthScanner {
             issues.append(LibraryHealthIssue(
                 kind: .corruptOrTruncated,
                 severity: .critical,
-                title: "\(corruptIDs.count) Corrupt or Truncated File\(corruptIDs.count == 1 ? "" : "s")",
+                title: countText(corruptIDs.count, "Corrupt or Truncated File"),
                 detail: previewReasons,
                 trackIDs: corruptIDs,
-                suggestedFixDescription: "Re-rip or replace damaged files from backup.",
+                suggestedFixDescription: String(localized: "Re-rip or replace damaged files from backup."),
                 canAutoFix: false
             ))
         }
@@ -128,10 +128,10 @@ public enum LibraryHealthScanner {
             issues.append(LibraryHealthIssue(
                 kind: .missingArtwork,
                 severity: .warning,
-                title: "\(missingArtWithSibling.count) Track\(missingArtWithSibling.count == 1 ? "" : "s") Missing Artwork (Sibling Cover Available)",
-                detail: "Tracks have no embedded cover art, but another track in the same album/folder has front artwork.",
+                title: String(localized: "\(countText(missingArtWithSibling.count, "Track")) Missing Artwork (Sibling Cover Available)"),
+                detail: String(localized: "Tracks have no embedded cover art, but another track in the same album/folder has front artwork."),
                 trackIDs: missingArtWithSibling,
-                suggestedFixDescription: "Copy embedded front cover art from sibling album tracks.",
+                suggestedFixDescription: String(localized: "Copy embedded front cover art from sibling album tracks."),
                 canAutoFix: true,
                 metadata: ["strategy": "copySibling"]
             ))
@@ -140,10 +140,10 @@ public enum LibraryHealthScanner {
             issues.append(LibraryHealthIssue(
                 kind: .missingArtwork,
                 severity: .info,
-                title: "\(missingArtWithoutSibling.count) Track\(missingArtWithoutSibling.count == 1 ? "" : "s") Missing Cover Artwork",
-                detail: "No embedded cover art found on these tracks or their album siblings.",
+                title: String(localized: "\(countText(missingArtWithoutSibling.count, "Track")) Missing Cover Artwork"),
+                detail: String(localized: "No embedded cover art found on these tracks or their album siblings."),
                 trackIDs: missingArtWithoutSibling,
-                suggestedFixDescription: "Fetch artwork from Cover Art Archive / MusicBrainz or embed a local folder image.",
+                suggestedFixDescription: String(localized: "Fetch artwork from Cover Art Archive / MusicBrainz or embed a local folder image."),
                 canAutoFix: false,
                 metadata: ["strategy": "lookup"]
             ))
@@ -159,10 +159,10 @@ public enum LibraryHealthScanner {
             issues.append(LibraryHealthIssue(
                 kind: .lowResArtwork,
                 severity: .info,
-                title: "\(lowResIDs.count) Track\(lowResIDs.count == 1 ? "" : "s") with Low-Resolution Artwork (< \(lowResThreshold)px)",
-                detail: "Embedded cover images are smaller than \(lowResThreshold)×\(lowResThreshold) pixels.",
+                title: String(localized: "\(countText(lowResIDs.count, "Track")) with Low-Resolution Artwork (< \(lowResThreshold)px)"),
+                detail: String(localized: "Embedded cover images are smaller than \(lowResThreshold)×\(lowResThreshold) pixels."),
                 trackIDs: lowResIDs,
-                suggestedFixDescription: "Fetch high-resolution cover art (>= 1000px) and re-embed.",
+                suggestedFixDescription: String(localized: "Fetch high-resolution cover art (>= 1000px) and re-embed."),
                 canAutoFix: false,
                 metadata: ["thresholdPx": "\(lowResThreshold)"]
             ))
@@ -177,10 +177,10 @@ public enum LibraryHealthScanner {
             issues.append(LibraryHealthIssue(
                 kind: .missingAlbumArtist,
                 severity: .warning,
-                title: "\(missingAAIDs.count) Track\(missingAAIDs.count == 1 ? "" : "s") Missing Album Artist",
-                detail: "Albums without an Album Artist tag can split awkwardly across multi-artist compilations or guest features.",
+                title: String(localized: "\(countText(missingAAIDs.count, "Track")) Missing Album Artist"),
+                detail: String(localized: "Albums without an Album Artist tag can split awkwardly across multi-artist compilations or guest features."),
                 trackIDs: missingAAIDs,
-                suggestedFixDescription: "Infer consensus Album Artist per album or assign 'Various Artists' for multi-artist albums.",
+                suggestedFixDescription: String(localized: "Infer consensus Album Artist per album or assign 'Various Artists' for multi-artist albums."),
                 canAutoFix: true
             ))
         }
@@ -217,10 +217,10 @@ public enum LibraryHealthScanner {
                     issues.append(LibraryHealthIssue(
                         kind: .inconsistentAlbumNames,
                         severity: .warning,
-                        title: "Inconsistent Album Names in '\(dirName)'",
-                        detail: "Found variant album names: \(albumList.sorted().joined(separator: " / "))",
+                        title: String(localized: "Inconsistent Album Names in '\(dirName)'"),
+                        detail: String(localized: "Found variant album names: \(albumList.sorted().joined(separator: " / "))"),
                         trackIDs: dirTracks.map(\.id),
-                        suggestedFixDescription: "Standardize album name to '\(canonical)' across all \(dirTracks.count) tracks.",
+                        suggestedFixDescription: String(localized: "Standardize album name to '\(canonical)' across all \(dirTracks.count) tracks."),
                         canAutoFix: true,
                         metadata: ["canonicalAlbum": canonical]
                     ))
@@ -243,10 +243,10 @@ public enum LibraryHealthScanner {
                         issues.append(LibraryHealthIssue(
                             kind: .inconsistentAlbumNames,
                             severity: .warning,
-                            title: "Inconsistent Album Spelling for '\(canonical)'",
-                            detail: "Variants found: \(exactNames.sorted().joined(separator: " / "))",
+                            title: String(localized: "Inconsistent Album Spelling for '\(canonical)'"),
+                            detail: String(localized: "Variants found: \(exactNames.sorted().joined(separator: " / "))"),
                             trackIDs: group.map(\.id),
-                            suggestedFixDescription: "Unify album tag to '\(canonical)'.",
+                            suggestedFixDescription: String(localized: "Unify album tag to '\(canonical)'."),
                             canAutoFix: true,
                             metadata: ["canonicalAlbum": canonical]
                         ))
@@ -274,16 +274,16 @@ public enum LibraryHealthScanner {
                 if hasMissing || hasDuplicates || hasGap {
                     let albumTitle = discTracks[0].album
                     var reasons: [String] = []
-                    if hasMissing { reasons.append("missing track numbers") }
-                    if hasDuplicates { reasons.append("duplicate track numbers") }
-                    if hasGap { reasons.append("non-sequential numbering") }
+                    if hasMissing { reasons.append(String(localized: "missing track numbers")) }
+                    if hasDuplicates { reasons.append(String(localized: "duplicate track numbers")) }
+                    if hasGap { reasons.append(String(localized: "non-sequential numbering")) }
                     issues.append(LibraryHealthIssue(
                         kind: .numberingGaps,
                         severity: .warning,
-                        title: "Track Numbering Issue in '\(albumTitle)' (Disc \(disc))",
-                        detail: "Detected \(reasons.joined(separator: ", ")) across \(discTracks.count) tracks.",
+                        title: String(localized: "Track Numbering Issue in '\(albumTitle)' (Disc \(disc))"),
+                        detail: String(localized: "Detected \(reasons.joined(separator: ", ")) across \(discTracks.count) tracks."),
                         trackIDs: discTracks.map(\.id),
-                        suggestedFixDescription: "Auto-number Disc \(disc) sequentially 1 to \(discTracks.count) and set track total.",
+                        suggestedFixDescription: String(localized: "Auto-number Disc \(disc) sequentially 1 to \(discTracks.count) and set track total."),
                         canAutoFix: true,
                         metadata: ["album": albumTitle, "disc": "\(disc)"]
                     ))
@@ -302,10 +302,10 @@ public enum LibraryHealthScanner {
                 issues.append(LibraryHealthIssue(
                     kind: .mixedSampleRates,
                     severity: .info,
-                    title: "Mixed Audio Resolution in '\(albumTitle)'",
-                    detail: "Album mixes sample rates [\(rateStr)] / bit depths [\(depthStr)].",
+                    title: String(localized: "Mixed Audio Resolution in '\(albumTitle)'"),
+                    detail: String(localized: "Album mixes sample rates [\(rateStr)] / bit depths [\(depthStr)]."),
                     trackIDs: albumTracks.map(\.id),
-                    suggestedFixDescription: "Verify whether tracks came from different masterings or re-rip consistently.",
+                    suggestedFixDescription: String(localized: "Verify whether tracks came from different masterings or re-rip consistently."),
                     canAutoFix: false
                 ))
             }
@@ -337,12 +337,12 @@ public enum LibraryHealthScanner {
             return previewFixNumberingGaps(tracks: targetTracks)
         case .inconsistentAlbumNames:
             guard let canonical = issue.metadata["canonicalAlbum"], !canonical.isEmpty else {
-                return (targetTracks, TagDiffPreview(operationName: "Fix Album Names", entries: []))
+                return (targetTracks, TagDiffPreview(operationName: String(localized: "Fix Album Names"), entries: []))
             }
             return TagWorkbench.batchEdit(
                 tracks: targetTracks,
                 changes: BatchTagChange(album: canonical),
-                operationName: "Standardize Album Name to '\(canonical)'"
+                operationName: String(localized: "Standardize Album Name to '\(canonical)'")
             )
         default:
             return (targetTracks, TagDiffPreview(operationName: issue.title, entries: []))
@@ -394,7 +394,7 @@ public enum LibraryHealthScanner {
             }
         }
 
-        let preview = TagWorkbench.buildDiffPreview(before: tracks, after: updated, operationName: "Fill Missing Album Artist")
+        let preview = TagWorkbench.buildDiffPreview(before: tracks, after: updated, operationName: String(localized: "Fill Missing Album Artist"))
         return (updated, preview)
     }
 
@@ -566,7 +566,7 @@ public enum FileRelinker {
                         candidateFiles[idx].sha256 = try? MetadataIO.computeFileSHA256(at: candidateFiles[idx].url)
                     }
                     if candidateFiles[idx].sha256?.lowercased() == wantedHash {
-                        bestMatch = (idx, 1.0, "Exact SHA-256 hash match")
+                        bestMatch = (idx, 1.0, String(localized: "Exact SHA-256 hash match"))
                         break
                     }
                 }
@@ -583,7 +583,7 @@ public enum FileRelinker {
                         let sim = AudioFingerprinter.similarity(between: wantedFP, and: candFP)
                         if sim >= fingerprintThreshold {
                             if bestMatch == nil || sim > bestMatch!.confidence {
-                                bestMatch = (idx, sim, "Acoustic fingerprint match (\(Int(clamped: (sim * 100).rounded()))%)")
+                                bestMatch = (idx, sim, String(localized: "Acoustic fingerprint match (\(Int(clamped: (sim * 100).rounded()))%)"))
                             }
                         }
                     }
@@ -602,17 +602,17 @@ public enum FileRelinker {
                     let nameSim = filenameSimilarity(origStem, cand.filenameStem)
                     if nameSim >= 0.70 {
                         score += nameSim * 0.45
-                        reasons.append("filename")
+                        reasons.append(String(localized: "filename"))
                     }
 
                     if track.fileSize > 0 && cand.fileSize > 0 {
                         let sizeDiffRatio = Double(abs(track.fileSize - cand.fileSize)) / Double(max(track.fileSize, cand.fileSize))
                         if sizeDiffRatio == 0 {
                             score += 0.35
-                            reasons.append("exact size")
+                            reasons.append(String(localized: "exact size"))
                         } else if sizeDiffRatio < 0.03 {
                             score += 0.25
-                            reasons.append("matching size")
+                            reasons.append(String(localized: "matching size"))
                         }
                     }
 
@@ -624,14 +624,14 @@ public enum FileRelinker {
                         if let candDur = candidateFiles[idx].durationSeconds, candDur > 0 {
                             if abs(candDur - track.durationSeconds) <= 1.5 {
                                 score += 0.25
-                                reasons.append("duration")
+                                reasons.append(String(localized: "duration"))
                             }
                         }
                     }
 
                     let clamped = min(0.95, score)
                     if clamped >= 0.65 && (bestMatch == nil || clamped > bestMatch!.confidence) {
-                        bestMatch = (idx, clamped, "Matched by \(reasons.joined(separator: " + "))")
+                        bestMatch = (idx, clamped, String(localized: "Matched by \(reasons.joined(separator: " + "))"))
                     }
                 }
             }

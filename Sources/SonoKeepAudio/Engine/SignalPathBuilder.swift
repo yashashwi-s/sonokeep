@@ -115,7 +115,7 @@ public enum SignalPathBuilder {
         let decodedRate = context.decoderFormat?.sampleRate ?? Double(max(1, track.sampleRate))
         let effectiveBitDepth = context.decoderFormat?.bitDepth ?? max(16, track.bitDepth)
         let channels = context.decoderFormat?.channels ?? max(1, track.channels)
-        let channelLabel = channels == 1 ? "Mono" : (channels == 2 ? "Stereo" : "\(channels)ch")
+        let channelLabel = channels == 1 ? String(localized: "Mono") : (channels == 2 ? String(localized: "Stereo") : "\(channels)ch")
 
         // 1. Source stage
         let sourceSummary: String
@@ -124,7 +124,7 @@ public enum SignalPathBuilder {
             let baseRate = (dsdRate % 48_000 == 0 && dsdRate % 44_100 != 0) ? 48_000 : 44_100
             let dsdMult = max(64, dsdRate / baseRate)
             let mhz = String(format: "%.4f MHz", Double(dsdRate) / 1_000_000.0)
-            sourceSummary = "DSD\(dsdMult) (\(mhz) / 1-bit \(channelLabel))"
+            sourceSummary = String(localized: "DSD\(String(dsdMult)) (\(mhz) / 1-bit \(channelLabel))")
         } else {
             let khz = formatSampleRate(decodedRate)
             if isSourceLossless {
@@ -152,14 +152,14 @@ public enum SignalPathBuilder {
         let decoderLossless: Bool
         if isSourceDSD {
             if context.isDoPActive {
-                decoderDetail = "DoP v1.1 encapsulated in \(formatSampleRate(decodedRate)) / 24-bit PCM"
+                decoderDetail = String(localized: "DoP v1.1 encapsulated in \(formatSampleRate(decodedRate)) / 24-bit PCM")
                 decoderLossless = true
             } else {
-                decoderDetail = "DSD-to-PCM FIR decimated to \(formatSampleRate(decodedRate)) / 32-bit Float"
+                decoderDetail = String(localized: "DSD-to-PCM FIR decimated to \(formatSampleRate(decodedRate)) / 32-bit Float")
                 decoderLossless = false
             }
         } else {
-            decoderDetail = "Decoded to \(formatSampleRate(decodedRate)) / 32-bit Float PCM"
+            decoderDetail = String(localized: "Decoded to \(formatSampleRate(decodedRate)) / 32-bit Float PCM")
             decoderLossless = isSourceLossless
         }
         nodes.append(
@@ -175,14 +175,14 @@ public enum SignalPathBuilder {
         let rgActive = !context.isDoPActive && context.replayGain.isActive
         if rgActive {
             let sign = context.replayGain.appliedGainDb >= 0 ? "+" : ""
-            let clipText = context.replayGain.wasClippingPrevented ? " (Clipping Guard Active)" : ""
+            let clipText = context.replayGain.wasClippingPrevented ? String(localized: " (Clipping Guard Active)") : ""
             let modeLabel = context.replayGain.sourceModeUsed.rawValue.capitalized
             let gainText = String(format: "%@%.2f dB%@", sign, context.replayGain.appliedGainDb, clipText)
             nodes.append(
                 SignalPathNode(
                     stage: "ReplayGain",
-                    title: context.replayGain.usedNonReplayGainPreamp ? "No ReplayGain tag" : "ReplayGain (\(modeLabel))",
-                    detail: context.replayGain.usedNonReplayGainPreamp ? "Safety preamp \(gainText)" : gainText,
+                    title: context.replayGain.usedNonReplayGainPreamp ? String(localized: "No ReplayGain tag") : String(localized: "ReplayGain (\(modeLabel))"),
+                    detail: context.replayGain.usedNonReplayGainPreamp ? String(localized: "Safety preamp \(gainText)") : gainText,
                     isLosslessStep: false
                 )
             )
@@ -190,8 +190,8 @@ public enum SignalPathBuilder {
             nodes.append(
                 SignalPathNode(
                     stage: "ReplayGain",
-                    title: "ReplayGain Bypassed",
-                    detail: context.isDoPActive ? "Bypassed for bit-transparent DoP" : "Off",
+                    title: String(localized: "ReplayGain Bypassed"),
+                    detail: context.isDoPActive ? String(localized: "Bypassed for bit-transparent DoP") : String(localized: "Off"),
                     isLosslessStep: true
                 )
             )
@@ -207,14 +207,14 @@ public enum SignalPathBuilder {
                 let title: String
                 let detail: String
                 if hasRateChange && hasPitchChange {
-                    title = context.practiceMode == .tape ? "Tape Speed & Pitch" : "Practice Speed & Pitch"
+                    title = context.practiceMode == .tape ? String(localized: "Tape Speed & Pitch") : String(localized: "Practice Speed & Pitch")
                     detail = String(format: "%.3g× · %+.2f¢", context.playbackRate, context.appliedPitchCents)
                 } else if hasPitchChange {
-                    title = "Pitch Tuning"
+                    title = String(localized: "Pitch Tuning")
                     detail = String(format: "1.0× · %+.2f¢ (Sinc + WSOLA)", context.appliedPitchCents)
                 } else {
-                    title = "Playback Speed"
-                    detail = String(format: "%.3g× (Pitch Locked)", context.playbackRate)
+                    title = String(localized: "Playback Speed")
+                    detail = String(localized: "\(String(format: "%.3g", context.playbackRate))× (Pitch Locked)")
                 }
                 nodes.append(
                     SignalPathNode(
@@ -228,7 +228,7 @@ public enum SignalPathBuilder {
                 nodes.append(
                     SignalPathNode(
                         stage: "DSP",
-                        title: "Speed & Pitch Bypassed",
+                        title: String(localized: "Speed & Pitch Bypassed"),
                         detail: speedBypass,
                         isLosslessStep: true
                     )
@@ -236,11 +236,11 @@ public enum SignalPathBuilder {
             }
             if context.eqActive {
                 anyDSPActive = true
-                let detail = context.autoEQRouteSummary ?? context.eqDescription ?? "64-bit Double-Precision Biquad EQ"
+                let detail = context.autoEQRouteSummary ?? context.eqDescription ?? String(localized: "64-bit Double-Precision Biquad EQ")
                 nodes.append(
                     SignalPathNode(
                         stage: "DSP",
-                        title: "Equalizer",
+                        title: String(localized: "Equalizer"),
                         detail: detail,
                         isLosslessStep: false
                     )
@@ -251,7 +251,7 @@ public enum SignalPathBuilder {
                 nodes.append(
                     SignalPathNode(
                         stage: "DSP",
-                        title: "Headphone Correction",
+                        title: String(localized: "Headphone Correction"),
                         detail: hpName,
                         isLosslessStep: false
                     )
@@ -262,7 +262,7 @@ public enum SignalPathBuilder {
                 nodes.append(
                     SignalPathNode(
                         stage: "DSP",
-                        title: "Night Contour",
+                        title: String(localized: "Night Contour"),
                         detail: nightSummary,
                         isLosslessStep: false
                     )
@@ -270,12 +270,12 @@ public enum SignalPathBuilder {
             }
             if context.audioUnitsActiveCount > 0 && context.audioUnitsBypassedReason == nil {
                 anyDSPActive = true
-                let countLabel = context.audioUnitsActiveCount == 1 ? "1 active effect" : "\(context.audioUnitsActiveCount) active effects"
-                let latText = String(format: "%.1f ms latency", context.audioUnitsLatencyMs)
+                let countLabel = context.audioUnitsActiveCount == 1 ? String(localized: "1 active effect") : String(localized: "\(context.audioUnitsActiveCount) active effects")
+                let latText = String(localized: "\(String(format: "%.1f", context.audioUnitsLatencyMs)) ms latency")
                 nodes.append(
                     SignalPathNode(
                         stage: "DSP",
-                        title: "Audio Units",
+                        title: String(localized: "Audio Units"),
                         detail: "\(countLabel) · \(latText)",
                         isLosslessStep: false
                     )
@@ -284,7 +284,7 @@ public enum SignalPathBuilder {
                 nodes.append(
                     SignalPathNode(
                         stage: "DSP",
-                        title: "Audio Units Bypassed",
+                        title: String(localized: "Audio Units Bypassed"),
                         detail: auBypass,
                         isLosslessStep: true
                     )
@@ -293,12 +293,12 @@ public enum SignalPathBuilder {
             if let convName = context.convolutionName, !convName.isEmpty {
                 anyDSPActive = true
                 let detail = context.convolutionLatencyMs > 0
-                    ? String(format: "%@ · %.1f ms latency", convName, context.convolutionLatencyMs)
+                    ? String(localized: "\(convName) · \(String(format: "%.1f", context.convolutionLatencyMs)) ms latency")
                     : convName
                 nodes.append(
                     SignalPathNode(
                         stage: "DSP",
-                        title: "Convolution IR",
+                        title: String(localized: "Convolution IR"),
                         detail: detail,
                         isLosslessStep: false
                     )
@@ -309,7 +309,7 @@ public enum SignalPathBuilder {
                 nodes.append(
                     SignalPathNode(
                         stage: "DSP",
-                        title: "Stereo Matrix & Headroom",
+                        title: String(localized: "Stereo Matrix & Headroom"),
                         detail: matrixSummary,
                         isLosslessStep: false
                     )
@@ -320,7 +320,7 @@ public enum SignalPathBuilder {
                 nodes.append(
                     SignalPathNode(
                         stage: "DSP",
-                        title: "BS2B Crossfeed",
+                        title: String(localized: "BS2B Crossfeed"),
                         detail: context.crossfeedPreset.displayName,
                         isLosslessStep: false
                     )
@@ -331,8 +331,8 @@ public enum SignalPathBuilder {
                 nodes.append(
                     SignalPathNode(
                         stage: "DSP",
-                        title: "Crossfade",
-                        detail: "Dual-stream equal-power overlap active",
+                        title: String(localized: "Crossfade"),
+                        detail: String(localized: "Dual-stream equal-power overlap active"),
                         isLosslessStep: false
                     )
                 )
@@ -342,7 +342,7 @@ public enum SignalPathBuilder {
                 nodes.append(
                     SignalPathNode(
                         stage: "DSP",
-                        title: "Speed & Pitch Bypassed",
+                        title: String(localized: "Speed & Pitch Bypassed"),
                         detail: speedBypass,
                         isLosslessStep: true
                     )
@@ -352,7 +352,7 @@ public enum SignalPathBuilder {
                 nodes.append(
                     SignalPathNode(
                         stage: "DSP",
-                        title: "Audio Units Bypassed",
+                        title: String(localized: "Audio Units Bypassed"),
                         detail: auBypass,
                         isLosslessStep: true
                     )
@@ -363,8 +363,8 @@ public enum SignalPathBuilder {
             nodes.append(
                 SignalPathNode(
                     stage: "DSP",
-                    title: "DSP Bypassed",
-                    detail: "No EQ, Audio Units, headphone correction, or crossfeed applied",
+                    title: String(localized: "DSP Bypassed"),
+                    detail: String(localized: "No EQ, Audio Units, headphone correction, or crossfeed applied"),
                     isLosslessStep: true
                 )
             )
@@ -388,22 +388,18 @@ public enum SignalPathBuilder {
 
         if showClippingWarning {
             let count = context.clippingMetrics.clippedSampleCount
-            let sampleWord = count == 1 ? "sample" : "samples"
+            let samples = countText(Int(clamping: count), "sample")
             let detail: String
             if context.clippingMetrics.suggestedAttenuationDb < -0.05 {
-                detail = String(
-                    format: "Clipping detected (%llu %@) · Recommend %.1f dB headroom",
-                    count,
-                    sampleWord,
-                    context.clippingMetrics.suggestedAttenuationDb
-                )
+                let headroom = String(format: "%.1f", context.clippingMetrics.suggestedAttenuationDb)
+                detail = String(localized: "Clipping detected (\(samples)) · Recommend \(headroom) dB headroom")
             } else {
-                detail = String(format: "Clipping detected (%llu %@ at 0.0 dBFS)", count, sampleWord)
+                detail = String(localized: "Clipping detected (\(samples) at 0.0 dBFS)")
             }
             nodes.append(
                 SignalPathNode(
                     stage: "Warning",
-                    title: "Headroom Clipping",
+                    title: String(localized: "Headroom Clipping"),
                     detail: detail,
                     isLosslessStep: false
                 )
@@ -414,9 +410,9 @@ public enum SignalPathBuilder {
         if !isUnityVolume && !isDoP {
             let volDb = context.volumeLinear >= 0.9999 ? 0.0 : 20.0 * log10(max(Double(context.volumeLinear), 1e-6))
             let totalDb = volDb + (hasFineTrim ? context.fineDigitalTrimDb : 0.0)
-            let title = (hasFineTrim && context.volumeLinear >= 0.9999) ? "Fine Digital Trim" : "Software Volume"
+            let title = (hasFineTrim && context.volumeLinear >= 0.9999) ? String(localized: "Fine Digital Trim") : String(localized: "Software Volume")
             let detail = (hasFineTrim && context.volumeLinear < 0.9999)
-                ? String(format: "%.1f dB (Vol %.1f dB + Trim %.1f dB)", totalDb, volDb, context.fineDigitalTrimDb)
+                ? String(localized: "\(String(format: "%.1f", totalDb)) dB (Vol \(String(format: "%.1f", volDb)) dB + Trim \(String(format: "%.1f", context.fineDigitalTrimDb)) dB)")
                 : String(format: "%.1f dB (32-bit Float)", totalDb)
             nodes.append(
                 SignalPathNode(
@@ -430,8 +426,8 @@ public enum SignalPathBuilder {
             nodes.append(
                 SignalPathNode(
                     stage: "Volume",
-                    title: "Unity Gain (0.0 dB)",
-                    detail: "Bit-transparent volume pass-through",
+                    title: String(localized: "Unity Gain (0.0 dB)"),
+                    detail: String(localized: "Bit-transparent volume pass-through"),
                     isLosslessStep: true
                 )
             )
@@ -444,21 +440,21 @@ public enum SignalPathBuilder {
         nodes.append(
             SignalPathNode(
                 stage: "Sample Rate",
-                title: isResampling ? "Sample Rate Conversion" : "Native Sample Rate",
+                title: isResampling ? String(localized: "Sample Rate Conversion") : String(localized: "Native Sample Rate"),
                 detail: isResampling
                     ? "\(formatSampleRate(decodedRate)) → \(formatSampleRate(outRate))"
-                    : "\(formatSampleRate(outRate)) (1:1 Native Match)",
+                    : String(localized: "\(formatSampleRate(outRate)) (1:1 Native Match)"),
                 isLosslessStep: !isResampling
             )
         )
 
         // 7. Output device stage
-        let deviceName = context.outputDevice?.name ?? "Default System Output"
+        let deviceName = context.outputDevice?.name ?? String(localized: "Default System Output")
         let transportLabel = context.outputDevice.map { transportDisplayName($0.transportType) } ?? "CoreAudio"
         var outputTags: [String] = [transportLabel, formatSampleRate(outRate)]
         // Every Bluetooth codec macOS offers compresses the sound on its way to the headphones.
         let isBluetooth = context.outputDevice?.transportType == .bluetooth
-        if isBluetooth { outputTags.append("Compressed for Bluetooth") }
+        if isBluetooth { outputTags.append(String(localized: "Compressed for Bluetooth")) }
         let hwState = context.verifiedHardwareState
         if context.isDirectHALOutput {
             if let hw = hwState, hw.isPhysicalFormatVerified {
@@ -469,19 +465,15 @@ public enum SignalPathBuilder {
                 outputTags.append(fmtTag)
             }
         }
-        if context.isExclusiveModeActive { outputTags.append("Exclusive / Hog Mode") }
+        if context.isExclusiveModeActive { outputTags.append(String(localized: "Exclusive / Hog Mode")) }
         if isDoP { outputTags.append("DoP") }
         if showClippingWarning {
             if context.clippingMetrics.suggestedAttenuationDb < -0.05 {
                 outputTags.append(
-                    String(
-                        format: "Clipping Warning (%llu · %.1f dB)",
-                        context.clippingMetrics.clippedSampleCount,
-                        context.clippingMetrics.suggestedAttenuationDb
-                    )
+                    String(localized: "Clipping Warning (\(String(context.clippingMetrics.clippedSampleCount)) · \(String(format: "%.1f", context.clippingMetrics.suggestedAttenuationDb)) dB)")
                 )
             } else {
-                outputTags.append("Clipping Warning (\(context.clippingMetrics.clippedSampleCount))")
+                outputTags.append(String(localized: "Clipping Warning (\(String(context.clippingMetrics.clippedSampleCount)))"))
             }
         }
         let outputSummary = "\(deviceName) • \(outputTags.joined(separator: " • "))"
@@ -563,25 +555,25 @@ public enum SignalPathBuilder {
 
     private static func defaultDecoderName(for format: AudioFormat, isDoP: Bool) -> String {
         if format.isDSD {
-            return isDoP ? "DSD DoP v1.1 Packer" : "DSD-to-PCM FIR Decimator"
+            return isDoP ? String(localized: "DSD DoP v1.1 Packer") : String(localized: "DSD-to-PCM FIR Decimator")
         }
         switch format {
         case .flac, .alac, .mp3, .aac, .wav, .aiff:
             return "Apple CoreAudio (ExtAudioFile)"
         default:
-            return "Built-in decoder"
+            return String(localized: "Built-in decoder")
         }
     }
 
     private static func transportDisplayName(_ transport: AudioTransportType) -> String {
         switch transport {
-        case .builtIn: return "Built-in"
+        case .builtIn: return String(localized: "Built-in")
         case .usb: return "USB DAC"
         case .bluetooth: return "Bluetooth"
         case .airPlay: return "AirPlay"
         case .hdmiDisplayPort: return "HDMI / DisplayPort"
-        case .networkRenderer: return "Network"
-        case .virtual: return "Virtual"
+        case .networkRenderer: return String(localized: "Network")
+        case .virtual: return String(localized: "Virtual")
         case .other: return "CoreAudio"
         }
     }

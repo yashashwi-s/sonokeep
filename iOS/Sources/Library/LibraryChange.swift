@@ -4,8 +4,8 @@ import SwiftUI
 struct MusicCleanupError: LocalizedError {
     let count: Int
     var errorDescription: String? {
-        let files = count == 1 ? "one audio file remains" : "\(count) audio files remain"
-        return "The songs were removed from your library, but \(files) in SonoKeep storage."
+        let files = count == 1 ? String(localized: "one audio file remains") : String(localized: "\(count) audio files remain")
+        return String(localized: "The songs were removed from your library, but \(files) in SonoKeep storage.")
     }
 }
 
@@ -30,13 +30,13 @@ final class LibraryChange: ObservableObject {
             do { try await work() }
             catch let error as MusicCleanupError {
                 MobileHaptics.error()
-                failure = Failure(title: "Some storage is still in use", detail: error.localizedDescription)
+                failure = Failure(title: String(localized: "Some storage is still in use"), detail: error.localizedDescription)
             }
             catch {
                 MobileHaptics.error()
                 failure = Failure(
                     title: failureTitle,
-                    detail: UserFacingErrorFormatter.format(error, fallback: "Please try again.")
+                    detail: UserFacingErrorFormatter.format(error, fallback: String(localized: "Please try again."))
                 )
             }
         }
@@ -69,7 +69,7 @@ struct SongRemoval {
     init(_ tracks: [Track], album: String? = nil) {
         ids = tracks.map(\.id)
         let name = album ?? (tracks.count == 1 ? tracks.first?.displayTitle : nil)
-        title = name.map { "Remove \"\($0)\" from This Device?" } ?? "Remove Songs from This Device?"
+        title = name.map { "Remove \"\($0)\" from This Device?" } ?? String(localized: "Remove Songs from This Device?")
     }
 }
 
@@ -83,7 +83,7 @@ private struct SongRemovalConfirmation: ViewModifier {
         content
             .libraryChangeFeedback(removal)
             .confirmationDialog(
-                request?.title ?? "Remove from This Device?",
+                request?.title ?? String(localized: "Remove from This Device?"),
                 isPresented: Binding(
                     get: { request != nil },
                     set: { if !$0 { request = nil } }
@@ -92,7 +92,7 @@ private struct SongRemovalConfirmation: ViewModifier {
                 presenting: request
             ) { removalRequest in
                 Button("Remove \(MobileLibraryFormatting.songCountLabel(removalRequest.ids.count))", role: .destructive) {
-                    removal.perform("Couldn't remove these songs") {
+                    removal.perform(String(localized: "Couldn't remove these songs")) {
                         try await store.deleteTracks(ids: removalRequest.ids, removeManagedLocalFiles: true)
                         onSuccess()
                     }
@@ -160,7 +160,7 @@ struct MobileLibraryErrorBanner: View {
 }
 
 struct MobilePlayShuffleBar: View {
-    let playTitle: String
+    let playTitle: LocalizedStringKey
     let isDisabled: Bool
     let regularMaxWidth: CGFloat?
     let onPlay: () -> Void
@@ -170,7 +170,7 @@ struct MobilePlayShuffleBar: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     init(
-        playTitle: String = "Play",
+        playTitle: LocalizedStringKey = "Play",
         isDisabled: Bool = false,
         regularMaxWidth: CGFloat? = 380,
         onPlay: @escaping () -> Void,

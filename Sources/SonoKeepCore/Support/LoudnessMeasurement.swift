@@ -34,7 +34,7 @@ public struct LevelMatch: Sendable, Equatable {
     public var label: String {
         if trimADb < -0.005 { return String(format: "A −%.2f dB", -trimADb) }
         if trimBDb < -0.005 { return String(format: "B −%.2f dB", -trimBDb) }
-        return "already equal"
+        return String(localized: "already equal")
     }
 }
 

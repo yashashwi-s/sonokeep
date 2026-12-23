@@ -35,10 +35,10 @@ public struct MasteringDynamicsReport: Codable, Sendable, Hashable {
     }
 
     public var phaseSummary: String {
-        if stereoPhaseCorrelation >= 0.98 { return "Mono / Identical" }
-        if stereoPhaseCorrelation >= 0.35 { return "Healthy Stereo" }
-        if stereoPhaseCorrelation >= 0.0 { return "Wide Stereo" }
-        return "Phase Inverted / Out of Phase"
+        if stereoPhaseCorrelation >= 0.98 { return String(localized: "Mono / Identical") }
+        if stereoPhaseCorrelation >= 0.35 { return String(localized: "Healthy Stereo") }
+        if stereoPhaseCorrelation >= 0.0 { return String(localized: "Wide Stereo") }
+        return String(localized: "Phase Inverted / Out of Phase")
     }
 
     public init(

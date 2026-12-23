@@ -195,13 +195,13 @@ public final class CoreAudioDeviceManager: @unchecked Sendable {
             mElement: kAudioObjectPropertyElementMain
         )
         guard AudioObjectHasProperty(deviceID, &address) else {
-            throw SonoKeepError.audioEngineError("Device \(deviceID) does not support Exclusive/Hog Mode")
+            throw SonoKeepError.audioEngineError(String(localized: "Device \(String(deviceID)) does not support Exclusive/Hog Mode"))
         }
 
         var settable = DarwinBoolean(false)
         let settableStatus = AudioObjectIsPropertySettable(deviceID, &address, &settable)
         guard settableStatus == noErr, settable.boolValue else {
-            throw SonoKeepError.audioEngineError("Exclusive/Hog Mode is not settable on device \(deviceID)")
+            throw SonoKeepError.audioEngineError(String(localized: "Exclusive/Hog Mode is not settable on device \(String(deviceID))"))
         }
 
         let myPID = getpid()
@@ -216,12 +216,12 @@ public final class CoreAudioDeviceManager: @unchecked Sendable {
         let size = UInt32(MemoryLayout<pid_t>.size)
         let status = AudioObjectSetPropertyData(deviceID, &address, 0, nil, size, &pid)
         guard status == noErr else {
-            throw SonoKeepError.audioEngineError("Failed to acquire Exclusive/Hog Mode (OSStatus \(status))")
+            throw SonoKeepError.audioEngineError(String(localized: "Failed to acquire Exclusive/Hog Mode (OSStatus \(String(status)))"))
         }
 
         let ownerAfter = hogModeOwnerPID(deviceID: deviceID)
         guard ownerAfter == myPID else {
-            throw SonoKeepError.audioEngineError("Exclusive/Hog Mode is held by another process (PID \(ownerAfter ?? -1))")
+            throw SonoKeepError.audioEngineError(String(localized: "Exclusive/Hog Mode is held by another process (PID \(String(ownerAfter ?? -1)))"))
         }
 
         lock.lock()
@@ -371,7 +371,7 @@ public final class CoreAudioDeviceManager: @unchecked Sendable {
         let rateBeforeSwitch = currentNominalSampleRate(deviceID: deviceID)
         let status = AudioObjectSetPropertyData(deviceID, &address, 0, nil, size, &mutableRate)
         guard status == noErr else {
-            throw SonoKeepError.audioEngineError("Failed to switch sample rate to \(chosenRate) Hz (OSStatus \(status))")
+            throw SonoKeepError.audioEngineError(String(localized: "Failed to switch sample rate to \(String(chosenRate)) Hz (OSStatus \(String(status)))"))
         }
         rememberSwitch(deviceID: deviceID, from: rateBeforeSwitch, to: chosenRate)
 
@@ -549,7 +549,7 @@ public final class CoreAudioDeviceManager: @unchecked Sendable {
             if addStatus == noErr {
                 AudioObjectRemovePropertyListenerBlock(deviceID, &address, listenerQueue, listener)
             }
-            throw SonoKeepError.audioEngineError("Failed to switch sample rate to \(chosenRate) Hz (OSStatus \(status))")
+            throw SonoKeepError.audioEngineError(String(localized: "Failed to switch sample rate to \(String(chosenRate)) Hz (OSStatus \(String(status)))"))
         }
 
         // Check immediately in case CoreAudio updated synchronously
@@ -647,7 +647,7 @@ public final class CoreAudioDeviceManager: @unchecked Sendable {
             UInt32(MemoryLayout<AudioDeviceID>.size)
         )
         guard status == noErr else {
-            throw SonoKeepError.audioEngineError("Failed to route audio output to device \(deviceID) (OSStatus \(status))")
+            throw SonoKeepError.audioEngineError(String(localized: "Failed to route audio output to device \(String(deviceID)) (OSStatus \(String(status)))"))
         }
     }
 
@@ -1066,7 +1066,7 @@ public final class CoreAudioDeviceManager: @unchecked Sendable {
     }
 
     public func acquireHogMode(deviceID: AudioDeviceID) throws {
-        throw SonoKeepError.audioEngineError("Exclusive/Hog Mode is macOS-only.")
+        throw SonoKeepError.audioEngineError(String(localized: "Exclusive/Hog Mode is macOS-only."))
     }
 
     public func releaseHogMode(deviceID: AudioDeviceID) {}

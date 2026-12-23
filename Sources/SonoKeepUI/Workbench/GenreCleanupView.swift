@@ -99,7 +99,7 @@ public struct GenreCleanupView: View {
         HStack(spacing: 12) {
             Text("Genre Cleanup")
                 .font(.subheadline.weight(.semibold))
-            Text("\(genreStats.count) \(genreStats.count == 1 ? "genre" : "genres") · \(suggestions.count) \(suggestions.count == 1 ? "suggestion" : "suggestions")")
+            Text("\(countText(genreStats.count, "genre")) · \(countText(suggestions.count, "suggestion"))")
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
             Spacer()
@@ -112,7 +112,7 @@ public struct GenreCleanupView: View {
     // MARK: - Left Pane
 
     private var suggestionsSection: some View {
-        WorkbenchCard(title: "Cleanup Suggestions (\(enabledSuggestions.count))") {
+        WorkbenchCard(title: String(localized: "Cleanup Suggestions (\(enabledSuggestions.count))")) {
             if suggestions.isEmpty {
                 Text("No automatic cleanup suggestions.")
                     .font(.caption)
@@ -122,7 +122,7 @@ public struct GenreCleanupView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Button("Preview All (\(enabledSuggestions.count))") {
-                            previewSuggestions(enabledSuggestions, name: "Apply Genre Cleanup Suggestions")
+                            previewSuggestions(enabledSuggestions, name: String(localized: "Apply Genre Cleanup Suggestions"))
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(palette.buttonTint)
@@ -167,7 +167,7 @@ public struct GenreCleanupView: View {
                                             .font(.system(.caption, design: .monospaced).weight(.medium))
                                             .foregroundStyle(palette.ink)
                                     }
-                                    Text("\(sug.reason) · \(sug.affectedCount) \(sug.affectedCount == 1 ? "track" : "tracks")")
+                                    Text("\(sug.reason) · \(countText(sug.affectedCount, "track"))")
                                         .font(.caption2.monospacedDigit())
                                         .foregroundStyle(palette.tertiaryInk)
                                 }
@@ -175,7 +175,7 @@ public struct GenreCleanupView: View {
                                 Spacer()
 
                                 Button("Preview") {
-                                    previewSuggestions([sug], name: "Clean Genre '\(sug.sourceGenre)'")
+                                    previewSuggestions([sug], name: String(localized: "Clean Genre '\(sug.sourceGenre)'"))
                                 }
                                 .buttonStyle(.bordered)
                                 .controlSize(.mini)
@@ -197,7 +197,7 @@ public struct GenreCleanupView: View {
     }
 
     private var delimiterSplitterSection: some View {
-        WorkbenchCard(title: "Split Compound Genres") {
+        WorkbenchCard(title: String(localized: "Split Compound Genres")) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 10) {
                     Toggle("Slash (/)", isOn: $splitSlash)

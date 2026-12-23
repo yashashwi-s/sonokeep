@@ -72,6 +72,7 @@ enum SonoKeepFormatters {
     private static let byteFormatter: ByteCountFormatter = {
         let f = ByteCountFormatter()
         f.countStyle = .file
+        f.allowsNonnumericFormatting = false
         return f
     }()
 
@@ -171,19 +172,19 @@ enum SonoKeepFormatters {
 public extension BrowserPaneField {
     var displayName: String {
         switch self {
-        case .genre: return "Genre"
-        case .albumArtist: return "Album Artist"
-        case .artist: return "Artist"
-        case .album: return "Album"
-        case .composer: return "Composer"
-        case .work: return "Work"
-        case .conductor: return "Conductor"
-        case .year: return "Year"
-        case .decade: return "Decade"
-        case .format: return "Format"
-        case .hiRes: return "Quality / Hi-Res"
-        case .recordLabel: return "Record Label"
-        case .source: return "Source"
+        case .genre: return String(localized: "Genre")
+        case .albumArtist: return String(localized: "Album Artist")
+        case .artist: return String(localized: "Artist")
+        case .album: return String(localized: "Album")
+        case .composer: return String(localized: "Composer")
+        case .work: return String(localized: "Work")
+        case .conductor: return String(localized: "Conductor")
+        case .year: return String(localized: "Year")
+        case .decade: return String(localized: "Decade")
+        case .format: return String(localized: "Format")
+        case .hiRes: return String(localized: "Quality / Hi-Res")
+        case .recordLabel: return String(localized: "Record Label")
+        case .source: return String(localized: "Source")
         }
     }
 

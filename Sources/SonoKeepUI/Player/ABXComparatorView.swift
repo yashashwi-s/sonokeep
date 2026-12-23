@@ -68,8 +68,8 @@ public struct ABXComparatorView: View {
                     .font(.headline)
                     .foregroundStyle(palette.ink)
                 InfoPopoverButton(
-                    title: "ABX Comparator",
-                    message: "Find out whether you can really hear a difference between two versions. X is secretly A or B, and you guess which. At the end you see your score and how likely it was to be luck."
+                    title: String(localized: "ABX Comparator"),
+                    message: String(localized: "Find out whether you can really hear a difference between two versions. X is secretly A or B, and you guess which. At the end you see your score and how likely it was to be luck.")
                 )
             }
 
@@ -138,7 +138,7 @@ public struct ABXComparatorView: View {
                         showPickerA = true
                     } label: {
                         HStack {
-                            Text(trackA.map(trackOptionLabel) ?? "Select Track A…")
+                            Text(trackA.map(trackOptionLabel) ?? String(localized: "Select Track A…"))
                                 .font(SKTokens.captionFont(textSize))
                                 .foregroundStyle(trackA == nil ? palette.tertiaryInk : palette.ink)
                                 .lineLimit(1)
@@ -154,10 +154,10 @@ public struct ABXComparatorView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Choose Reference Track A")
-                    .accessibilityValue(trackA.map(trackOptionLabel) ?? "None selected")
+                    .accessibilityValue(trackA.map(trackOptionLabel) ?? String(localized: "None selected"))
                     .popover(isPresented: $showPickerA, arrowEdge: .bottom) {
                         ABXSearchableTrackPickerPopover(
-                            title: "Choose Reference A",
+                            title: String(localized: "Choose Reference A"),
                             query: $searchQueryA,
                             selectedID: $trackAID,
                             isPresented: $showPickerA,
@@ -178,7 +178,7 @@ public struct ABXComparatorView: View {
                         showPickerB = true
                     } label: {
                         HStack {
-                            Text(trackB.map(trackOptionLabel) ?? "Select Track B…")
+                            Text(trackB.map(trackOptionLabel) ?? String(localized: "Select Track B…"))
                                 .font(SKTokens.captionFont(textSize))
                                 .foregroundStyle(trackB == nil ? palette.tertiaryInk : palette.ink)
                                 .lineLimit(1)
@@ -194,10 +194,10 @@ public struct ABXComparatorView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Choose Reference Track B")
-                    .accessibilityValue(trackB.map(trackOptionLabel) ?? "None selected")
+                    .accessibilityValue(trackB.map(trackOptionLabel) ?? String(localized: "None selected"))
                     .popover(isPresented: $showPickerB, arrowEdge: .bottom) {
                         ABXSearchableTrackPickerPopover(
-                            title: "Choose Reference B",
+                            title: String(localized: "Choose Reference B"),
                             query: $searchQueryB,
                             selectedID: $trackBID,
                             isPresented: $showPickerB,
@@ -262,7 +262,7 @@ public struct ABXComparatorView: View {
                         .foregroundStyle(palette.accentText)
                     }
                     if hasNonZeroAlignment {
-                        Text(String(format: "Time Alignment: %+.3f s · drift %+.0f ppm", alignmentOffsetSeconds, alignmentDriftPPM))
+                        Text(String(localized: "Time Alignment: \(String(format: "%+.3f", alignmentOffsetSeconds)) s · drift \(String(format: "%+.0f", alignmentDriftPPM)) ppm"))
                             .font(SKTokens.monoCaption(textSize))
                             .monospacedDigit()
                             .foregroundStyle(palette.secondaryInk)
@@ -310,7 +310,7 @@ public struct ABXComparatorView: View {
                         .foregroundStyle(palette.secondaryInk)
                 }
                 if let cfg = engine.config, (abs(cfg.alignmentOffsetSeconds) > 1e-5 || abs(cfg.alignmentDriftPPM) > 1e-2) {
-                    Text(String(format: "Align %+.3f s · %+.0f ppm", cfg.alignmentOffsetSeconds, cfg.alignmentDriftPPM))
+                    Text(String(localized: "Align \(String(format: "%+.3f", cfg.alignmentOffsetSeconds)) s · \(String(format: "%+.0f", cfg.alignmentDriftPPM)) ppm"))
                         .font(SKTokens.monoCaption(textSize))
                         .monospacedDigit()
                         .foregroundStyle(palette.tertiaryInk)
@@ -450,7 +450,7 @@ public struct ABXComparatorView: View {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(revealed) { trial in
                     HStack(spacing: 12) {
-                        Text(String(format: "Trial %02d", trial.index + 1))
+                        Text(String(localized: "Trial \(String(format: "%02d", trial.index + 1))"))
                             .font(SKTokens.monoCaption(textSize))
                             .frame(width: 68, alignment: .leading)
                         Text("Hidden X = \(trial.hiddenX.rawValue)")
@@ -554,7 +554,7 @@ public struct ABXComparatorView: View {
         let a = config.trackA
         let b = config.trackB
         guard a.sampleRate != b.sampleRate || a.format.isDSD != b.format.isDSD else { return nil }
-        return "These files use different sample rates. Some DACs click or pause when the rate changes, which can give the answer away."
+        return String(localized: "These files use different sample rates. Some DACs click or pause when the rate changes, which can give the answer away.")
     }
 
     private func applyPendingEditionCompareConfigIfPresent() -> Bool {
@@ -600,10 +600,10 @@ public struct ABXComparatorView: View {
 
     private func slotSubtitle(_ slot: ABXAuditionSlot) -> String {
         switch slot {
-        case .a: return "Reference A"
-        case .b: return "Reference B"
-        case .x: return "Unknown X"
-        case .y: return "Opposite of X"
+        case .a: return String(localized: "Reference A")
+        case .b: return String(localized: "Reference B")
+        case .x: return String(localized: "Unknown X")
+        case .y: return String(localized: "Opposite of X")
         }
     }
 
@@ -614,7 +614,7 @@ public struct ABXComparatorView: View {
     private func exportReport() {
         guard !isExportingReport else { return }
         let panel = NSSavePanel()
-        panel.title = "Export Verifiable ABX Comparator Log"
+        panel.title = String(localized: "Export Verifiable ABX Comparator Log")
         panel.nameFieldStringValue = "SonoKeep-ABX-Report.txt"
         panel.allowedContentTypes = [.plainText]
         guard panel.runModal() == .OK, let url = panel.url else { return }
@@ -629,9 +629,9 @@ public struct ABXComparatorView: View {
                 guard let report else { return }
                 do {
                     try Data(report.utf8).write(to: url, options: .atomic)
-                    appState.showToast("ABX Report Exported", detail: url.lastPathComponent)
+                    appState.showToast(String(localized: "ABX Report Exported"), detail: url.lastPathComponent)
                 } catch {
-                    appState.showToast("Export Failed", detail: error.localizedDescription, isError: true)
+                    appState.showToast(String(localized: "Export Failed"), detail: error.localizedDescription, isError: true)
                 }
             }
         }

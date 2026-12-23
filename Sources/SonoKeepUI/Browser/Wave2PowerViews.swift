@@ -106,7 +106,7 @@ public struct HalfStarRatingControl: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Track rating")
-            .accessibilityValue(isMixed ? "Mixed" : HalfStarRating.spokenAccessibilityValue(for: rating))
+            .accessibilityValue(isMixed ? String(localized: "Mixed") : HalfStarRating.spokenAccessibilityValue(for: rating))
             .accessibilityHint("Use Left or Right Arrow for half-star steps, 0 to 5 for whole stars, or Delete to clear.")
             .accessibilityAdjustableAction { direction in
                 switch direction {
@@ -298,7 +298,7 @@ public struct AutoDJRulesPopoverView: View {
             Divider()
 
             VStack(alignment: .leading, spacing: 7) {
-                ruleRow("Refill when Up Next drops to") {
+                ruleRow(String(localized: "Refill when Up Next drops to")) {
                     Stepper(
                         value: Binding(
                             get: { rules.refillThreshold },
@@ -306,7 +306,7 @@ public struct AutoDJRulesPopoverView: View {
                         ),
                         in: 1...20
                     ) {
-                        Text("\(rules.refillThreshold) \(rules.refillThreshold == 1 ? "track" : "tracks")")
+                        Text(countText(rules.refillThreshold, "track"))
                             .font(SKTokens.monoCaption(textSize))
                             .monospacedDigit()
                             .frame(width: 58, alignment: .trailing)
@@ -314,7 +314,7 @@ public struct AutoDJRulesPopoverView: View {
                     .controlSize(.small)
                 }
 
-                ruleRow("Add per refill") {
+                ruleRow(String(localized: "Add per refill")) {
                     Stepper(
                         value: Binding(
                             get: { rules.refillBatchSize },
@@ -331,7 +331,7 @@ public struct AutoDJRulesPopoverView: View {
                     .controlSize(.small)
                 }
 
-                ruleRow("Minimum rating") {
+                ruleRow(String(localized: "Minimum rating")) {
                     Picker("Minimum rating", selection: Binding(
                         get: { rules.minRating },
                         set: { val in appState.updateAutoDJRules { $0.minRating = val } }
@@ -347,7 +347,7 @@ public struct AutoDJRulesPopoverView: View {
                     .focused($isMinRatingFocused)
                 }
 
-                ruleRow("Skip marked tracks") {
+                ruleRow(String(localized: "Skip marked tracks")) {
                     HStack(spacing: 4) {
                         Image(systemName: "nosign")
                             .font(.system(size: 10, weight: .semibold))
@@ -358,7 +358,7 @@ public struct AutoDJRulesPopoverView: View {
                     }
                 }
 
-                ruleRow("Artist separation") {
+                ruleRow(String(localized: "Artist separation")) {
                     Stepper(
                         value: Binding(
                             get: { rules.artistSeparation },
@@ -366,7 +366,7 @@ public struct AutoDJRulesPopoverView: View {
                         ),
                         in: 0...20
                     ) {
-                        Text(rules.artistSeparation == 0 ? "Off" : "\(rules.artistSeparation) \(rules.artistSeparation == 1 ? "track" : "tracks")")
+                        Text(rules.artistSeparation == 0 ? "Off" : countText(rules.artistSeparation, "track"))
                             .font(SKTokens.monoCaption(textSize))
                             .monospacedDigit()
                             .frame(width: 58, alignment: .trailing)
@@ -374,7 +374,7 @@ public struct AutoDJRulesPopoverView: View {
                     .controlSize(.small)
                 }
 
-                ruleRow("Recently played exclusion") {
+                ruleRow(String(localized: "Recently played exclusion")) {
                     Picker("Recently played exclusion", selection: Binding(
                         get: { rules.recentlyPlayedHours },
                         set: { val in appState.updateAutoDJRules { $0.recentlyPlayedHours = val } }
@@ -391,7 +391,7 @@ public struct AutoDJRulesPopoverView: View {
                     .frame(width: 108, alignment: .trailing)
                 }
 
-                ruleRow("Source") {
+                ruleRow(String(localized: "Source")) {
                     Picker("Auto-DJ Source", selection: Binding<UUID?>(
                         get: { rules.activeMixID },
                         set: { nextID in
@@ -454,7 +454,7 @@ public struct AutoDJRulesPopoverView: View {
                                 .font(SKTokens.captionFont(textSize, weight: .semibold))
                                 .foregroundStyle(palette.ink)
                         }
-                        Text(appState.autoDJStatusMessage ?? "No library tracks satisfy the active rating, recency, and artist separation rules.")
+                        Text(appState.autoDJStatusMessage ?? String(localized: "No library tracks satisfy the active rating, recency, and artist separation rules."))
                             .font(.caption2)
                             .foregroundStyle(palette.secondaryInk)
                             .fixedSize(horizontal: false, vertical: true)
@@ -627,7 +627,7 @@ public struct WeightedPlaylistMixerView: View {
 
                     Button {
                         let newPreset = WeightedMixPreset(
-                            name: "Custom Mix \(appState.weightedMixPresets.count + 1)",
+                            name: String(localized: "Custom Mix \(appState.weightedMixPresets.count + 1)"),
                             sources: [
                                 WeightedMixSource(kind: .builtInRule(.fiveStarFavorites), weightPercent: 50),
                                 WeightedMixSource(kind: .builtInRule(.recentlyAdded), weightPercent: 50)
@@ -929,7 +929,7 @@ public struct WeightedPlaylistMixerView: View {
                         Text("No matching tracks")
                             .font(SKTokens.bodyFont(textSize, weight: .semibold))
                             .foregroundStyle(palette.ink)
-                        Text(emptyReason ?? "Adjust sources or Auto-DJ eligibility rules to preview tracks.")
+                        Text(emptyReason ?? String(localized: "Adjust sources or Auto-DJ eligibility rules to preview tracks."))
                             .font(SKTokens.captionFont(textSize))
                             .foregroundStyle(palette.secondaryInk)
                     }
@@ -996,9 +996,9 @@ public struct WeightedPlaylistMixerView: View {
         case .builtInRule(let rule):
             return rule.displayName
         case .manualPlaylist(let pid):
-            return appState.manualPlaylists.first(where: { $0.id == pid })?.name ?? "Unavailable Playlist"
+            return appState.manualPlaylists.first(where: { $0.id == pid })?.name ?? String(localized: "Unavailable Playlist")
         case .smartPlaylist(let spid):
-            return appState.smartPlaylists.first(where: { $0.id == spid })?.name ?? "Unavailable Smart Playlist"
+            return appState.smartPlaylists.first(where: { $0.id == spid })?.name ?? String(localized: "Unavailable Smart Playlist")
         }
     }
 
@@ -1176,7 +1176,7 @@ public struct PlaybackSpeedPopoverView: View {
 
             if let bypassReason {
                 let savedNote = abs(appState.playbackSpeedRate - 1.0) > 0.005
-                    ? " Saved \(appState.formattedConfiguredPlaybackSpeed) resumes on standard output."
+                    ? String(localized: " Saved \(appState.formattedConfiguredPlaybackSpeed) resumes on standard output.")
                     : ""
                 HStack(alignment: .top, spacing: 6) {
                     Image(systemName: "lock.shield")
@@ -1337,9 +1337,9 @@ public struct BookmarksPopoverView: View {
 
             if filteredBookmarks.isEmpty {
                 let emptyPrompt = appState.shortcutAssignment(for: .addBookmark).combo
-                    .map { "No bookmarks saved yet. Press \($0.displayString) during playback to capture a timestamp." }
-                    ?? "No bookmarks saved yet. Use Add Bookmark during playback to capture a timestamp."
-                Text(sourceBookmarks.isEmpty ? emptyPrompt : "No bookmarks match \"\(query)\".")
+                    .map { String(localized: "No bookmarks saved yet. Press \($0.displayString) during playback to capture a timestamp.") }
+                    ?? String(localized: "No bookmarks saved yet. Use Add Bookmark during playback to capture a timestamp.")
+                Text(sourceBookmarks.isEmpty ? emptyPrompt : String(localized: "No bookmarks match \"\(query)\"."))
                     .font(SKTokens.captionFont(textSize))
                     .foregroundStyle(palette.secondaryInk)
                     .padding(.vertical, 12)

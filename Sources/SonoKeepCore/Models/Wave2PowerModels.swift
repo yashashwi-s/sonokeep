@@ -15,12 +15,12 @@ public enum TrackDoubleClickAction: String, Codable, CaseIterable, Sendable, Has
 
     public var displayName: String {
         switch self {
-        case .playFromHere: return "Play From Here"
-        case .playNowKeepQueue: return "Play Now, Keep Queue"
-        case .playNowReplaceQueue: return "Play Now, Replace Queue"
-        case .playNext: return "Play Next"
-        case .playLast: return "Play Last"
-        case .playAlbum: return "Play Album"
+        case .playFromHere: return String(localized: "Play From Here")
+        case .playNowKeepQueue: return String(localized: "Play Now, Keep Queue")
+        case .playNowReplaceQueue: return String(localized: "Play Now, Replace Queue")
+        case .playNext: return String(localized: "Play Next")
+        case .playLast: return String(localized: "Play Last")
+        case .playAlbum: return String(localized: "Play Album")
         }
     }
 
@@ -29,17 +29,17 @@ public enum TrackDoubleClickAction: String, Codable, CaseIterable, Sendable, Has
     public var explanation: String {
         switch self {
         case .playFromHere:
-            return "Starts the clicked track and replaces the upcoming queue with the rest of the current list."
+            return String(localized: "Starts the clicked track and replaces the upcoming queue with the rest of the current list.")
         case .playNowKeepQueue:
-            return "Plays the clicked track right away and keeps all existing upcoming tracks queued after it."
+            return String(localized: "Plays the clicked track right away and keeps all existing upcoming tracks queued after it.")
         case .playNowReplaceQueue:
-            return "Replaces the entire upcoming queue with only the clicked track and plays it immediately."
+            return String(localized: "Replaces the entire upcoming queue with only the clicked track and plays it immediately.")
         case .playNext:
-            return "Keeps the current track playing and inserts the clicked track immediately after it."
+            return String(localized: "Keeps the current track playing and inserts the clicked track immediately after it.")
         case .playLast:
-            return "Keeps the current track playing and appends the clicked track to the end of the queue."
+            return String(localized: "Keeps the current track playing and appends the clicked track to the end of the queue.")
         case .playAlbum:
-            return "Replaces the upcoming queue with the clicked track's full album in disc and track order."
+            return String(localized: "Replaces the upcoming queue with the clicked track's full album in disc and track order.")
         }
     }
 }
@@ -94,14 +94,14 @@ public enum MetadataPivotField: String, Codable, CaseIterable, Sendable, Hashabl
 
     public var displayName: String {
         switch self {
-        case .artist: return "Artist"
-        case .albumArtist: return "Album Artist"
-        case .album: return "Album"
-        case .genre: return "Genre"
-        case .composer: return "Composer"
-        case .year: return "Year"
-        case .recordLabel: return "Label"
-        case .grouping: return "Grouping"
+        case .artist: return String(localized: "Artist")
+        case .albumArtist: return String(localized: "Album Artist")
+        case .album: return String(localized: "Album")
+        case .genre: return String(localized: "Genre")
+        case .composer: return String(localized: "Composer")
+        case .year: return String(localized: "Year")
+        case .recordLabel: return String(localized: "Label")
+        case .grouping: return String(localized: "Grouping")
         }
     }
 
@@ -176,8 +176,8 @@ public enum ShortcutScope: String, Codable, CaseIterable, Sendable, Hashable, Id
 
     public var displayName: String {
         switch self {
-        case .app: return "App"
-        case .global: return "Global"
+        case .app: return String(localized: "App")
+        case .global: return String(localized: "Global")
         }
     }
 }
@@ -221,34 +221,34 @@ public struct ShortcutKeyCombo: Codable, Sendable, Hashable {
         // Command-only reserved macOS shortcuts
         if modifierBits == Self.commandBit {
             switch keyCode {
-            case 12: return "⌘Q is reserved by macOS for Quit."
-            case 4: return "⌘H is reserved by macOS for Hide."
-            case 46: return "⌘M is reserved by macOS for Minimize Window."
-            case 48: return "⌘Tab is reserved by macOS for Application Switcher."
-            case 49: return "⌘Space is reserved by macOS for Spotlight."
-            case 13: return "⌘W is reserved by macOS for Close Window."
-            case 8: return "⌘C is reserved for Copy."
-            case 9: return "⌘V is reserved for Paste."
-            case 7: return "⌘X is reserved for Cut."
-            case 0: return "⌘A is reserved for Select All."
-            case 6: return "⌘Z is reserved for Undo."
-            case 43: return "⌘, is reserved by macOS for Settings."
+            case 12: return String(localized: "⌘Q is reserved by macOS for Quit.")
+            case 4: return String(localized: "⌘H is reserved by macOS for Hide.")
+            case 46: return String(localized: "⌘M is reserved by macOS for Minimize Window.")
+            case 48: return String(localized: "⌘Tab is reserved by macOS for Application Switcher.")
+            case 49: return String(localized: "⌘Space is reserved by macOS for Spotlight.")
+            case 13: return String(localized: "⌘W is reserved by macOS for Close Window.")
+            case 8: return String(localized: "⌘C is reserved for Copy.")
+            case 9: return String(localized: "⌘V is reserved for Paste.")
+            case 7: return String(localized: "⌘X is reserved for Cut.")
+            case 0: return String(localized: "⌘A is reserved for Select All.")
+            case 6: return String(localized: "⌘Z is reserved for Undo.")
+            case 43: return String(localized: "⌘, is reserved by macOS for Settings.")
             default: break
             }
         }
         // Shift+Command+Z (Redo) and Option+Command+Escape (Force Quit)
         if modifierBits == (Self.commandBit | Self.shiftBit) && keyCode == 6 {
-            return "⇧⌘Z is reserved for Redo."
+            return String(localized: "⇧⌘Z is reserved for Redo.")
         }
         if modifierBits == (Self.commandBit | Self.optionBit) && keyCode == 53 {
-            return "⌥⌘⎋ is reserved by macOS for Force Quit."
+            return String(localized: "⌥⌘⎋ is reserved by macOS for Force Quit.")
         }
         return nil
     }
 
     public static func keyCodeLabel(_ code: UInt32) -> String {
         switch code {
-        case 49: return "Space"
+        case 49: return String(localized: "Space")
         case 36: return "↩"
         case 76: return "⌤"
         case 48: return "⇥"
@@ -356,47 +356,47 @@ public enum ShortcutConflictValidator {
 
         let fixedTable: [(ShortcutKeyCombo, String)] = [
             // File menu
-            (ShortcutKeyCombo(keyCode: 45, modifierBits: cmd), "New Playlist"),
-            (ShortcutKeyCombo(keyCode: 45, modifierBits: cmd | opt), "New Smart Playlist"),
-            (ShortcutKeyCombo(keyCode: 45, modifierBits: cmd | shift), "New Browser Window"),
-            (ShortcutKeyCombo(keyCode: 31, modifierBits: cmd | shift), "Add Music Folder"),
+            (ShortcutKeyCombo(keyCode: 45, modifierBits: cmd), String(localized: "New Playlist")),
+            (ShortcutKeyCombo(keyCode: 45, modifierBits: cmd | opt), String(localized: "New Smart Playlist")),
+            (ShortcutKeyCombo(keyCode: 45, modifierBits: cmd | shift), String(localized: "New Browser Window")),
+            (ShortcutKeyCombo(keyCode: 31, modifierBits: cmd | shift), String(localized: "Add Music Folder")),
             // View & Go To menus
-            (ShortcutKeyCombo(keyCode: 40, modifierBits: cmd), "Command Palette"),
-            (ShortcutKeyCombo(keyCode: 3, modifierBits: cmd | shift), "Focus Bar"),
-            (ShortcutKeyCombo(keyCode: 34, modifierBits: cmd), "Inspector"),
-            (ShortcutKeyCombo(keyCode: 33, modifierBits: cmd | opt | ctrl), "Move Active Right Panel Tab Left"),
-            (ShortcutKeyCombo(keyCode: 30, modifierBits: cmd | opt | ctrl), "Move Active Right Panel Tab Right"),
-            (ShortcutKeyCombo(keyCode: 13, modifierBits: cmd | opt), "Close Active Right Panel Tab"),
-            (ShortcutKeyCombo(keyCode: 16, modifierBits: cmd | shift), "Spectrogram"),
-            (ShortcutKeyCombo(keyCode: 11, modifierBits: cmd | opt), "Open Digital Booklet"),
-            (ShortcutKeyCombo(keyCode: 24, modifierBits: cmd), "Bigger Text"),
-            (ShortcutKeyCombo(keyCode: 27, modifierBits: cmd), "Smaller Text"),
-            (ShortcutKeyCombo(keyCode: 14, modifierBits: cmd), "Export Year in Review Card"),
-            (ShortcutKeyCombo(keyCode: 19, modifierBits: cmd | opt), "Go To Recently Added"),
-            (ShortcutKeyCombo(keyCode: 23, modifierBits: cmd | opt), "Go To Genres"),
-            (ShortcutKeyCombo(keyCode: 22, modifierBits: cmd | opt), "Go To Classical"),
-            (ShortcutKeyCombo(keyCode: 28, modifierBits: cmd | opt), "Go To Radio"),
-            (ShortcutKeyCombo(keyCode: 25, modifierBits: cmd | opt), "Go To Insights"),
-            (ShortcutKeyCombo(keyCode: 29, modifierBits: cmd | opt), "Go To Devices"),
+            (ShortcutKeyCombo(keyCode: 40, modifierBits: cmd), String(localized: "Command Palette")),
+            (ShortcutKeyCombo(keyCode: 3, modifierBits: cmd | shift), String(localized: "Focus Bar")),
+            (ShortcutKeyCombo(keyCode: 34, modifierBits: cmd), String(localized: "Inspector")),
+            (ShortcutKeyCombo(keyCode: 33, modifierBits: cmd | opt | ctrl), String(localized: "Move Active Right Panel Tab Left")),
+            (ShortcutKeyCombo(keyCode: 30, modifierBits: cmd | opt | ctrl), String(localized: "Move Active Right Panel Tab Right")),
+            (ShortcutKeyCombo(keyCode: 13, modifierBits: cmd | opt), String(localized: "Close Active Right Panel Tab")),
+            (ShortcutKeyCombo(keyCode: 16, modifierBits: cmd | shift), String(localized: "Spectrogram")),
+            (ShortcutKeyCombo(keyCode: 11, modifierBits: cmd | opt), String(localized: "Open Digital Booklet")),
+            (ShortcutKeyCombo(keyCode: 24, modifierBits: cmd), String(localized: "Bigger Text")),
+            (ShortcutKeyCombo(keyCode: 27, modifierBits: cmd), String(localized: "Smaller Text")),
+            (ShortcutKeyCombo(keyCode: 14, modifierBits: cmd), String(localized: "Export Year in Review Card")),
+            (ShortcutKeyCombo(keyCode: 19, modifierBits: cmd | opt), String(localized: "Go To Recently Added")),
+            (ShortcutKeyCombo(keyCode: 23, modifierBits: cmd | opt), String(localized: "Go To Genres")),
+            (ShortcutKeyCombo(keyCode: 22, modifierBits: cmd | opt), String(localized: "Go To Classical")),
+            (ShortcutKeyCombo(keyCode: 28, modifierBits: cmd | opt), String(localized: "Go To Radio")),
+            (ShortcutKeyCombo(keyCode: 25, modifierBits: cmd | opt), String(localized: "Go To Insights")),
+            (ShortcutKeyCombo(keyCode: 29, modifierBits: cmd | opt), String(localized: "Go To Devices")),
             // Playback menu
-            (ShortcutKeyCombo(keyCode: 35, modifierBits: cmd | opt), "Play / Pause"),
-            (ShortcutKeyCombo(keyCode: 124, modifierBits: cmd), "Next Track"),
-            (ShortcutKeyCombo(keyCode: 123, modifierBits: cmd), "Previous Track"),
-            (ShortcutKeyCombo(keyCode: 124, modifierBits: cmd | opt), "Seek Forward (10s)"),
-            (ShortcutKeyCombo(keyCode: 123, modifierBits: cmd | opt), "Seek Backward (10s)"),
-            (ShortcutKeyCombo(keyCode: 37, modifierBits: cmd | shift), "Love Track"),
-            (ShortcutKeyCombo(keyCode: 15, modifierBits: cmd | opt), "Start Radio"),
+            (ShortcutKeyCombo(keyCode: 35, modifierBits: cmd | opt), String(localized: "Play / Pause")),
+            (ShortcutKeyCombo(keyCode: 124, modifierBits: cmd), String(localized: "Next Track")),
+            (ShortcutKeyCombo(keyCode: 123, modifierBits: cmd), String(localized: "Previous Track")),
+            (ShortcutKeyCombo(keyCode: 124, modifierBits: cmd | opt), String(localized: "Seek Forward (10s)")),
+            (ShortcutKeyCombo(keyCode: 123, modifierBits: cmd | opt), String(localized: "Seek Backward (10s)")),
+            (ShortcutKeyCombo(keyCode: 37, modifierBits: cmd | shift), String(localized: "Love Track")),
+            (ShortcutKeyCombo(keyCode: 15, modifierBits: cmd | opt), String(localized: "Start Radio")),
             // Window & Help menus
-            (ShortcutKeyCombo(keyCode: 30, modifierBits: cmd | shift), "Next Tab"),
-            (ShortcutKeyCombo(keyCode: 33, modifierBits: cmd | shift), "Previous Tab"),
-            (ShortcutKeyCombo(keyCode: 46, modifierBits: cmd | shift), "Mini Player"),
-            (ShortcutKeyCombo(keyCode: 46, modifierBits: cmd | opt), "Toggle Mini Player"),
-            (ShortcutKeyCombo(keyCode: 44, modifierBits: cmd), "Keyboard Shortcuts"),
-            (ShortcutKeyCombo(keyCode: 44, modifierBits: cmd | shift), "SonoKeep Help")
+            (ShortcutKeyCombo(keyCode: 30, modifierBits: cmd | shift), String(localized: "Next Tab")),
+            (ShortcutKeyCombo(keyCode: 33, modifierBits: cmd | shift), String(localized: "Previous Tab")),
+            (ShortcutKeyCombo(keyCode: 46, modifierBits: cmd | shift), String(localized: "Mini Player")),
+            (ShortcutKeyCombo(keyCode: 46, modifierBits: cmd | opt), String(localized: "Toggle Mini Player")),
+            (ShortcutKeyCombo(keyCode: 44, modifierBits: cmd), String(localized: "Keyboard Shortcuts")),
+            (ShortcutKeyCombo(keyCode: 44, modifierBits: cmd | shift), String(localized: "SonoKeep Help"))
         ]
 
         for (fixedCombo, label) in fixedTable where fixedCombo == combo {
-            return "\(combo.displayString) is already assigned to the menu command \(label)."
+            return String(localized: "\(combo.displayString) is already assigned to the menu command \(label).")
         }
         return nil
     }
@@ -484,7 +484,7 @@ public enum HalfStarRating {
     /// Compact formatted label (`"3½"`, `"4"`, `"Unrated"`, or numeric preservation `"3.75"` for nonstandard values).
     public static func compactLabel(for rating: Int) -> String {
         let clamped = max(0, min(100, rating))
-        if clamped == 0 { return "Unrated" }
+        if clamped == 0 { return String(localized: "Unrated") }
         if clamped % 20 == 0 {
             return "\(clamped / 20)"
         }
@@ -498,21 +498,21 @@ public enum HalfStarRating {
     /// VoiceOver-ready spoken announcement (e.g. `"Three and a half out of five."`).
     public static func spokenAccessibilityValue(for rating: Int) -> String {
         let clamped = max(0, min(100, rating))
-        guard clamped > 0 else { return "Unrated" }
-        let wholeWords = ["Zero", "One", "Two", "Three", "Four", "Five"]
+        guard clamped > 0 else { return String(localized: "Unrated") }
+        let wholeWords = [String(localized: "Zero"), String(localized: "One"), String(localized: "Two"), String(localized: "Three"), String(localized: "Four"), String(localized: "Five")]
         if clamped % 20 == 0 {
             let whole = min(5, clamped / 20)
-            return "\(wholeWords[whole]) out of five."
+            return String(localized: "\(wholeWords[whole]) out of five.")
         }
         if clamped % 10 == 0 {
             let whole = min(4, clamped / 20)
             if whole == 0 {
-                return "Half a star out of five."
+                return String(localized: "Half a star out of five.")
             }
-            return "\(wholeWords[whole]) and a half out of five."
+            return String(localized: "\(wholeWords[whole]) and a half out of five.")
         }
         let formatted = String(format: "%.2f", Double(clamped) / 20.0)
-        return "\(formatted) out of five."
+        return String(localized: "\(formatted) out of five.")
     }
 }
 
@@ -546,10 +546,10 @@ public enum RadioWorkspaceMode: String, Codable, CaseIterable, Sendable, Hashabl
 
     public var displayName: String {
         switch self {
-        case .seed: return "Seed Radio"
-        case .mixer: return "Weighted Mixer"
-        case .discover: return "Journeys & Credits"
-        case .liveRadio: return "Live Streams"
+        case .seed: return String(localized: "Seed Radio")
+        case .mixer: return String(localized: "Weighted Mixer")
+        case .discover: return String(localized: "Journeys & Credits")
+        case .liveRadio: return String(localized: "Live Streams")
         }
     }
 }
@@ -615,12 +615,12 @@ public enum AutoDJBuiltInRule: String, Codable, CaseIterable, Sendable, Hashable
 
     public var displayName: String {
         switch self {
-        case .fiveStarFavorites: return "Five-Star Favorites"
-        case .recentlyAdded: return "Recently Added"
-        case .neverPlayed: return "Never Played"
-        case .forgottenFavorites: return "Forgotten Favorites"
-        case .hiResDiscovery: return "Hi-Res Discovery"
-        case .allLibrary: return "All Library Tracks"
+        case .fiveStarFavorites: return String(localized: "Five-Star Favorites")
+        case .recentlyAdded: return String(localized: "Recently Added")
+        case .neverPlayed: return String(localized: "Never Played")
+        case .forgottenFavorites: return String(localized: "Forgotten Favorites")
+        case .hiResDiscovery: return String(localized: "Hi-Res Discovery")
+        case .allLibrary: return String(localized: "All Library Tracks")
         }
     }
 }
@@ -672,7 +672,7 @@ public struct WeightedMixPreset: Codable, Sendable, Hashable, Identifiable {
     public static func defaultStarter() -> WeightedMixPreset {
         WeightedMixPreset(
             id: UUID(uuidString: "00000000-0000-0000-0000-000000000B41")!,
-            name: "Balanced Discovery Mix",
+            name: String(localized: "Balanced Discovery Mix"),
             sources: [
                 WeightedMixSource(kind: .builtInRule(.fiveStarFavorites), weightPercent: 50),
                 WeightedMixSource(kind: .builtInRule(.recentlyAdded), weightPercent: 30),
@@ -830,7 +830,7 @@ public struct TrackPracticeLoop: Codable, Sendable, Hashable, Identifiable {
         self.cueSheetPath = cueSheetPath
         self.cueTrackNumber = cueTrackNumber
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        self.name = trimmed.isEmpty ? "Loop" : trimmed
+        self.name = trimmed.isEmpty ? String(localized: "Loop") : trimmed
         self.startSeconds = startSeconds.isFinite ? max(0, startSeconds) : 0
         self.endSeconds = endSeconds.isFinite ? max(0, endSeconds) : 0
         self.createdAt = createdAt
@@ -888,7 +888,7 @@ public struct TrackPracticeLoop: Codable, Sendable, Hashable, Identifiable {
     }
 
     public static func defaultName(existingCount: Int) -> String {
-        String(format: "Loop %02d", max(1, existingCount + 1))
+        String(localized: "Loop \(String(format: "%02d", max(1, existingCount + 1)))")
     }
 
     public static func formatPreciseTime(_ seconds: Double) -> String {

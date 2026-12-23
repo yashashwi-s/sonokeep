@@ -51,7 +51,7 @@ public struct WaveformSeekbarView: View {
             if bookmarks.count == 1 {
                 return "\(primary.name) · \(primary.formattedTimestamp)"
             }
-            return "\(bookmarks.count) bookmarks · \(primary.formattedTimestamp)"
+            return String(localized: "\(bookmarks.count) bookmarks · \(primary.formattedTimestamp)")
         }
     }
 
@@ -711,8 +711,8 @@ public struct WaveformSeekbarView: View {
     }
 
     private var accessibilitySummary: String {
-        guard duration > 0 else { return "No track loaded" }
-        return "\(Self.accessibleTimeString(displayedTimeSeconds)) of \(Self.accessibleTimeString(duration))"
+        guard duration > 0 else { return String(localized: "No track loaded") }
+        return String(localized: "\(Self.accessibleTimeString(displayedTimeSeconds)) of \(Self.accessibleTimeString(duration))")
     }
 
     internal static func formatTimestamp(_ seconds: Double) -> String {
@@ -728,18 +728,18 @@ public struct WaveformSeekbarView: View {
     }
 
     private static func accessibleTimeString(_ seconds: Double) -> String {
-        guard seconds.isFinite && seconds >= 0 else { return "0 seconds" }
+        guard seconds.isFinite && seconds >= 0 else { return String(localized: "0 seconds") }
         let total = Int(clamped: seconds.rounded(.down))
         let h = total / 3600
         let m = (total % 3600) / 60
         let s = total % 60
         if h > 0 {
-            return "\(h) hours \(m) minutes \(s) seconds"
+            return String(localized: "\(h) hours \(m) minutes \(s) seconds")
         }
         if m > 0 {
-            return "\(m) minutes \(s) seconds"
+            return String(localized: "\(m) minutes \(s) seconds")
         }
-        return "\(s) seconds"
+        return String(localized: "\(s) seconds")
     }
 }
 

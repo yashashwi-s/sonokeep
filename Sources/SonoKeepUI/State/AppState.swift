@@ -376,11 +376,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         public var id: String { rawValue }
         public var displayName: String {
             switch self {
-            case .equalizer: return "Equalizer"
-            case .dspLab: return "DSP Lab"
-            case .audioUnits: return "Audio Units"
-            case .routing: return "Routing"
-            case .abxComparator: return "ABX Test"
+            case .equalizer: return String(localized: "Equalizer")
+            case .dspLab: return String(localized: "DSP Lab")
+            case .audioUnits: return String(localized: "Audio Units")
+            case .routing: return String(localized: "Routing")
+            case .abxComparator: return String(localized: "ABX Test")
             }
         }
     }
@@ -1838,7 +1838,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         self.suppressOnboarding = resolvedOverrides.suppressOnboarding
         self.isSecondaryWindow = false
 
-        let initialTab = WorkspaceTab(title: "All Tracks", destination: .allTracks)
+        let initialTab = WorkspaceTab(title: String(localized: "All Tracks"), destination: .allTracks)
         self._tabs = Published(initialValue: [initialTab])
         self._activeTabID = Published(initialValue: initialTab.id)
 
@@ -1880,14 +1880,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         initialLibraryDir = candidateDir
                         initialActiveEntry = active
                     } else {
-                        initialRecoveryErr = "Previous library \"\(active.name)\" at \(active.abbreviatedPath) was unavailable on launch; reopened Main Library."
+                        initialRecoveryErr = String(localized: "Previous library \"\(active.name)\" at \(active.abbreviatedPath) was unavailable on launch; reopened Main Library.")
                     }
                 }
             }
             if initialActiveEntry == nil {
                 let mainEntry = initialCatalogEntries.first(where: {
                     URL(fileURLWithPath: $0.directoryPath).standardizedFileURL.path == resolvedDir.standardizedFileURL.path
-                }) ?? LibraryCatalogEntry(name: "Main Library", directoryPath: resolvedDir.path)
+                }) ?? LibraryCatalogEntry(name: String(localized: "Main Library"), directoryPath: resolvedDir.path)
                 if !initialCatalogEntries.contains(where: { $0.id == mainEntry.id }) {
                     initialCatalogEntries.insert(mainEntry, at: 0)
                 }
@@ -1895,7 +1895,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 initialLibraryDir = URL(fileURLWithPath: mainEntry.directoryPath, isDirectory: true)
             }
         } else {
-            let memEntry = LibraryCatalogEntry(name: "Main Library", directoryPath: resolvedDir.path)
+            let memEntry = LibraryCatalogEntry(name: String(localized: "Main Library"), directoryPath: resolvedDir.path)
             initialCatalogEntries = [memEntry]
             initialActiveEntry = memEntry
         }
@@ -1921,7 +1921,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     self.activeLibraryDirectory = resolvedDir
                     self.isUsingInMemoryDatabase = false
                     self.databaseOpenError = nil
-                    initialRecoveryErr = "Could not open \"\(initialActiveEntry?.name ?? "selected library")\": \(error.localizedDescription). Restored Main Library."
+                    initialRecoveryErr = String(localized: "Could not open \"\(initialActiveEntry?.name ?? String(localized: "selected library"))\": \(error.localizedDescription). Restored Main Library.")
                     if let mainMatch = initialCatalogEntries.first(where: {
                         URL(fileURLWithPath: $0.directoryPath).standardizedFileURL.path == resolvedDir.standardizedFileURL.path
                     }) {
@@ -2019,7 +2019,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         self.launchOverrides = primary.launchOverrides
         self.suppressOnboarding = true
 
-        let initialTab = WorkspaceTab(title: "All Tracks", destination: .allTracks)
+        let initialTab = WorkspaceTab(title: String(localized: "All Tracks"), destination: .allTracks)
         self._tabs = Published(initialValue: [initialTab])
         self._activeTabID = Published(initialValue: initialTab.id)
 
@@ -2817,13 +2817,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             nowPlayingController.activate()
             if let dbErr = databaseOpenError {
                 showToast(
-                    "Database Open Failed",
-                    detail: "Temporary in-memory mode active: \(dbErr)",
+                    String(localized: "Database Open Failed"),
+                    detail: String(localized: "Temporary in-memory mode active: \(dbErr)"),
                     isError: true
                 )
             }
         } catch {
-            showToast("Library Load Failed", detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Library Load Failed"), detail: error.localizedDescription, isError: true)
         }
     }
 
@@ -3016,7 +3016,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 self.endAlbumSessionOnInterrupt()
                 let detail = failedTrack.map { "\($0.displayTitle): \(error.localizedDescription)" }
                     ?? error.localizedDescription
-                self.showToast("Playback Error", detail: detail, isError: true)
+                self.showToast(String(localized: "Playback Error"), detail: detail, isError: true)
                 if let failedTrack, failedTrack.id == self.queueManager.currentTrackID,
                    !self.stopAfterCurrent, !self.isBlindTestRunning, !self.editionCompareState.isAuditioning {
                     await self.advanceToNextPlayableTrack()
@@ -3028,8 +3028,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.unreadableTrackID = failedTrack?.id
-                let title = failedTrack.map { "“\($0.displayTitle)”" } ?? "this song"
-                self.showToast("Couldn’t read all of \(title)", detail: error.localizedDescription, isError: true)
+                let title = failedTrack.map { "“\($0.displayTitle)”" } ?? String(localized: "this song")
+                self.showToast(String(localized: "Couldn’t read all of \(title)"), detail: error.localizedDescription, isError: true)
             }
         }
 
@@ -3042,8 +3042,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         playbackEngine.onOutputDeviceDisconnectedPause = { [weak self] disconnectedName in
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                let detail = disconnectedName.map { "\($0) disconnected" } ?? "Audio output disconnected"
-                self.showToast("Playback Paused", detail: detail)
+                let detail = disconnectedName.map { String(localized: "\($0) disconnected") } ?? String(localized: "Audio output disconnected")
+                self.showToast(String(localized: "Playback Paused"), detail: detail)
             }
         }
 
@@ -3051,9 +3051,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.endAlbumSessionOnInterrupt()
-                let detail = disconnectedName.map { "\($0) disconnected — no fallback output available" }
-                    ?? "Audio output lost — no fallback output available"
-                self.showToast("Playback Stopped", detail: detail, isError: true)
+                let detail = disconnectedName.map { String(localized: "\($0) disconnected — no fallback output available") }
+                    ?? String(localized: "Audio output lost — no fallback output available")
+                self.showToast(String(localized: "Playback Stopped"), detail: detail, isError: true)
             }
         }
 
@@ -3232,7 +3232,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             self.libraryDataRevision &+= 1
             recomputeDisplayedTracks()
         } catch {
-            showToast("Database Read Error", detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Database Read Error"), detail: error.localizedDescription, isError: true)
         }
     }
 
@@ -3939,7 +3939,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             if let def = virtualTags.first(where: { $0.key == "decade" }) {
                 return [vEngine.evaluate(definition: def, for: track)]
             }
-            return [track.year.map { "\(($0 / 10) * 10)s" } ?? "Unknown"]
+            return [track.year.map { "\(($0 / 10) * 10)s" } ?? String(localized: "Unknown")]
         case .format: return [track.format.displayName]
         case .hiRes: return [track.computedIsHiRes ? "Hi-Res" : (track.isLossless ? "CD Lossless" : "Lossy")]
         case .recordLabel: return [track.recordLabel?.isEmpty == false ? track.recordLabel! : "(No Label)"]
@@ -4262,7 +4262,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         guard let track = await resolveFullTrack(id: id) else { return }
         guard !track.isOffline else {
-            showToast("Track Offline", detail: "Reconnect the drive containing \(track.displayTitle).", isError: true)
+            showToast(String(localized: "Track Offline"), detail: String(localized: "Reconnect the drive containing \(track.displayTitle)."), isError: true)
             return
         }
         if activeAlbumSessionTracker != nil {
@@ -4294,7 +4294,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
         guard !track.isOffline else {
-            showToast("Track Offline", detail: "Reconnect the drive containing \(track.displayTitle).", isError: true)
+            showToast(String(localized: "Track Offline"), detail: String(localized: "Reconnect the drive containing \(track.displayTitle)."), isError: true)
             return
         }
         if activeAlbumSessionTracker != nil {
@@ -4398,11 +4398,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 _ = await target.undoLastQueueReplacement()
             }
         }
-        undoManager?.setActionName("Replace Queue")
+        undoManager?.setActionName(String(localized: "Replace Queue"))
         showToast(
-            "Queue Replaced",
-            detail: "Previous queue (\(previous.queue.count) tracks)",
-            actionTitle: "Undo"
+            String(localized: "Queue Replaced"),
+            detail: String(localized: "Previous queue (\(previous.queue.count) tracks)"),
+            actionTitle: String(localized: "Undo")
         ) { [weak self] in
             Task { @MainActor in
                 _ = await self?.undoLastQueueReplacement()
@@ -4440,7 +4440,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             preloadNextInEngine()
         }
-        showToast("Queue Restored", detail: "\(saved.queueSnapshot.queue.count) tracks")
+        showToast(String(localized: "Queue Restored"), detail: String(localized: "\(saved.queueSnapshot.queue.count) tracks"))
         return true
     }
 
@@ -4494,7 +4494,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         syncQueueSnapshot()
         preloadNextInEngine()
         syncQueueUndoFlags()
-        showToast("Undid \(entry.actionName)", detail: "\(entry.queueSnapshot.queue.count) tracks in queue")
+        showToast(String(localized: "Undid \(entry.actionName)"), detail: String(localized: "\(entry.queueSnapshot.queue.count) tracks in queue"))
         return true
     }
 
@@ -4516,7 +4516,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         syncQueueSnapshot()
         preloadNextInEngine()
         syncQueueUndoFlags()
-        showToast("Redid \(entry.actionName)", detail: "\(entry.queueSnapshot.queue.count) tracks in queue")
+        showToast(String(localized: "Redid \(entry.actionName)"), detail: String(localized: "\(entry.queueSnapshot.queue.count) tracks in queue"))
         return true
     }
 
@@ -4552,10 +4552,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             try await database.upsertSavedQueue(session)
             activeListeningSessionID = session.id
             await refreshSavedListeningSessions()
-            showToast("Session Saved", detail: "“\(trimmed)” (\(session.trackIDs.count) tracks)")
+            showToast(String(localized: "Session Saved"), detail: String(localized: "“\(trimmed)” (\(session.trackIDs.count) tracks)"))
             return session
         } catch {
-            showToast("Could Not Save Session", detail: error.localizedDescription)
+            showToast(String(localized: "Could Not Save Session"), detail: error.localizedDescription)
             return nil
         }
     }
@@ -4576,7 +4576,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         for t in fetched { byID[t.id] = t }
         let orderedTracks = session.trackIDs.compactMap { byID[$0] }.filter { !$0.isOffline }
         guard !orderedTracks.isEmpty else {
-            showToast("Session Unavailable", detail: "Tracks in “\(session.name)” are currently offline or missing.")
+            showToast(String(localized: "Session Unavailable"), detail: String(localized: "Tracks in “\(session.name)” are currently offline or missing."))
             return false
         }
         if activeAlbumSessionTracker != nil {
@@ -4611,7 +4611,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             playbackProgress.durationSeconds = targetTrack.effectiveDurationSeconds
         }
         preloadNextInEngine()
-        showToast("Session Restored", detail: "“\(session.name)” · \(orderedTracks.count) tracks")
+        showToast(String(localized: "Session Restored"), detail: String(localized: "“\(session.name)” · \(orderedTracks.count) tracks"))
         return true
     }
 
@@ -4660,8 +4660,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         queueManager.playNext(online.map(\.id))
         syncQueueSnapshot()
         preloadNextInEngine()
-        pushQueueMutationUndo(actionName: "Play Next", previous: previous)
-        showToast("Queued Play Next", detail: countText(online.count, "track"))
+        pushQueueMutationUndo(actionName: String(localized: "Play Next"), previous: previous)
+        showToast(String(localized: "Queued Play Next"), detail: countText(online.count, "track"))
     }
 
     public func appendToQueue(_ tracks: [Track]) {
@@ -4676,8 +4676,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         queueManager.append(online.map(\.id))
         syncQueueSnapshot()
         preloadNextInEngine()
-        pushQueueMutationUndo(actionName: "Add to Queue", previous: previous)
-        showToast("Added to Queue", detail: countText(online.count, "track"))
+        pushQueueMutationUndo(actionName: String(localized: "Add to Queue"), previous: previous)
+        showToast(String(localized: "Added to Queue"), detail: countText(online.count, "track"))
     }
 
     public func moveQueueItems(from source: IndexSet, to destination: Int) {
@@ -4689,7 +4689,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         queueManager.move(fromOffsets: source, toOffset: destination)
         syncQueueSnapshot()
         preloadNextInEngine()
-        pushQueueMutationUndo(actionName: "Reorder Queue", previous: previous)
+        pushQueueMutationUndo(actionName: String(localized: "Reorder Queue"), previous: previous)
     }
 
     public func removeQueueItem(at index: Int) {
@@ -4701,7 +4701,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         queueManager.remove(at: index)
         syncQueueSnapshot()
         preloadNextInEngine()
-        pushQueueMutationUndo(actionName: "Remove from Queue", previous: previous)
+        pushQueueMutationUndo(actionName: String(localized: "Remove from Queue"), previous: previous)
     }
 
     /// Count of queued tracks strictly after `queueCurrentIndex` (or all queued tracks when idle).
@@ -4736,7 +4736,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         bookmarkConfirmationDismissTask?.cancel()
         syncQueueSnapshot()
         preloadNextInEngine()
-        pushQueueMutationUndo(actionName: "Clear Upcoming", previous: previous)
+        pushQueueMutationUndo(actionName: String(localized: "Clear Upcoming"), previous: previous)
     }
 
     public func clearQueue() {
@@ -4753,7 +4753,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         bookmarkConfirmationDismissTask?.cancel()
         queueManager.clear()
         syncQueueSnapshot()
-        pushQueueMutationUndo(actionName: "Clear Queue", previous: previous)
+        pushQueueMutationUndo(actionName: String(localized: "Clear Queue"), previous: previous)
     }
 
     public func jumpToQueueIndex(_ index: Int) async {
@@ -4775,7 +4775,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let playlist = queueManager.saveQueueAsPlaylist(name: name)
         try? await database.upsertManualPlaylist(playlist)
         self.manualPlaylists = (try? await database.fetchManualPlaylists()) ?? self.manualPlaylists
-        showToast("Saved Queue", detail: "Created playlist \"\(name)\"")
+        showToast(String(localized: "Saved Queue"), detail: String(localized: "Created playlist \"\(name)\""))
     }
 
     public func startAutoDJ(seed: AutoDJSeed, count: Int = 30) async {
@@ -4845,7 +4845,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     public func openLyricsSyncStudio() {
         guard !selectedTracks.isEmpty || currentTrack != nil else {
-            showToast("Select or Play a Track", detail: "Choose a track to sync lyrics in Lyrics Studio.")
+            showToast(String(localized: "Select or Play a Track"), detail: String(localized: "Choose a track to sync lyrics in Lyrics Studio."))
             return
         }
         inspectorTab = .lyrics
@@ -5056,8 +5056,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 let formatted = ResumePlaybackHelper.formattedTimestamp(pos)
                 let trackToRestart = track
                 showToast(
-                    "Resuming at \(formatted)",
-                    actionTitle: "Start Over"
+                    String(localized: "Resuming at \(formatted)"),
+                    actionTitle: String(localized: "Start Over")
                 ) { [weak self] in
                     guard let self else { return }
                     Task { await self.restartTrack(trackToRestart) }
@@ -5076,7 +5076,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             playbackEngine.stop()
             playbackStatus = .stopped
             endAlbumSessionOnInterrupt()
-            showToast("Playback Error", detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Playback Error"), detail: error.localizedDescription, isError: true)
             return false
         }
     }
@@ -5611,7 +5611,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     if track.rating == clamped, let previous = previousByID[track.id] { track.rating = previous }
                 }
             }
-            showToast("Rating Failed", detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Rating Failed"), detail: error.localizedDescription, isError: true)
             return
         }
         guard self.activeLibraryGeneration == startLibraryGen else { return }
@@ -5639,7 +5639,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 await target.applyIndividualRatings(previous, expectedLibraryGen: expectedLibraryGen)
             }
         }
-        undoManager.setActionName("Rate \(previous.count == 1 ? "Track" : "Tracks")")
+        undoManager.setActionName(previous.count == 1 ? String(localized: "Rate Track") : String(localized: "Rate Tracks"))
     }
 
     func applyIndividualRatings(_ pairs: [(UUID, Int)], expectedLibraryGen: UInt64) async {
@@ -5694,7 +5694,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     if let previous = previousByID[track.id] { track.isLoved = previous }
                 }
             }
-            showToast("Update Failed", detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Update Failed"), detail: error.localizedDescription, isError: true)
             return
         }
         guard self.activeLibraryGeneration == startLibraryGen else { return }
@@ -5730,7 +5730,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 }
             }
         }
-        undoManager.setActionName("Love \(previous.count == 1 ? "Track" : "Tracks")")
+        undoManager.setActionName(previous.count == 1 ? String(localized: "Love Track") : String(localized: "Love Tracks"))
     }
 
     // MARK: - Sources, Live Watching & Sample Library
@@ -5740,7 +5740,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
         isScanning = true
-        scanStatusText = "Generating playable Sample Library…"
+        scanStatusText = String(localized: "Generating playable Sample Library…")
         defer { isScanning = false; scanStatusText = "" }
         do {
             let targetDir = appDataDirectory
@@ -5796,9 +5796,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             if preferences.spotlightIndexingEnabled {
                 try? await spotlightIndexer.indexTracks(result.tracks)
             }
-            showToast("Sample Library Ready", detail: "\(result.tracks.count) playable tracks, playlists & CUE album loaded")
+            showToast(String(localized: "Sample Library Ready"), detail: String(localized: "\(result.tracks.count) playable tracks, playlists & CUE album loaded"))
         } catch {
-            showToast("Sample Library Error", detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Sample Library Error"), detail: error.localizedDescription, isError: true)
         }
     }
 
@@ -5921,14 +5921,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         do {
             try await database.relocateSource(updated, from: oldPrefix)
         } catch {
-            showToast("Reconnect Failed", detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Reconnect Failed"), detail: error.localizedDescription, isError: true)
             return
         }
         try? await database.markSourceOffline(sourceID: source.id, isOffline: false)
         self.sources = (try? await database.fetchSources()) ?? self.sources
         await reloadTracksFromDatabase()
         startFolderWatchers()
-        showToast("Source Reconnected", detail: updated.name)
+        showToast(String(localized: "Source Reconnected"), detail: updated.name)
     }
 
     // MARK: - Inbox Staging, Workspace Tabs, Focus Facets, Tag Action Groups & A-B Loop
@@ -6036,13 +6036,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     ) async -> Bool {
         if let primary = primaryState {
             let ok = await primary.promoteInboxTracks(tracks, to: destinationSource, organizePattern: organizePattern)
-            if ok { showToast("Promoted to \(destinationSource.name)", detail: "\(countText(tracks.filter { !$0.isOffline }.count, "track")) moved (undoable)") }
+            if ok { showToast(String(localized: "Promoted to \(destinationSource.name)"), detail: String(localized: "\(countText(tracks.filter { !$0.isOffline }.count, "track")) moved (undoable)")) }
             return ok
         }
         guard preferences.tagWritePolicy != .neverModifyFiles else {
             showToast(
-                "Library Only Mode",
-                detail: "Turn on Safe Tag Writing in Settings ▸ General.",
+                String(localized: "Library Only Mode"),
+                detail: String(localized: "Turn on Safe Tag Writing in Settings ▸ General."),
                 isError: true
             )
             return false
@@ -6065,7 +6065,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     transactionID: txID,
                     trackID: prev.id,
                     filePath: prev.filePath,
-                    operationName: "Promote from Inbox",
+                    operationName: String(localized: "Promote from Inbox"),
                     previousTrack: prev
                 )
             }
@@ -6119,7 +6119,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             self.tagTransactions = (try? await database.fetchTagTransactions(limit: 100)) ?? self.tagTransactions
             let stats = try? await database.fetchLibraryStats()
             applyUpsertedTracks(updatedTracks, refreshedStats: stats)
-            showToast("Tracks Promoted", detail: "Moved \(countText(updatedTracks.count, "track")) to \(destinationSource.name)")
+            showToast(String(localized: "Tracks Promoted"), detail: String(localized: "Moved \(countText(updatedTracks.count, "track")) to \(destinationSource.name)"))
             return true
         } catch {
             if !executedMoves.isEmpty {
@@ -6130,7 +6130,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 }.value) != nil
                 if movedBack { try? await database.markTagTransactionRestored(id: txID) }
             }
-            showToast("Inbox Promote Failed", detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Inbox Promote Failed"), detail: error.localizedDescription, isError: true)
             return false
         }
     }
@@ -6203,13 +6203,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     func tabDisplayTitle(for dest: SidebarDestination) -> String {
         switch dest {
         case .manualPlaylist(let pid):
-            return manualPlaylists.first(where: { $0.id == pid })?.name ?? "Playlist"
+            return manualPlaylists.first(where: { $0.id == pid })?.name ?? String(localized: "Playlist")
         case .smartPlaylist(let spid):
-            return smartPlaylists.first(where: { $0.id == spid })?.name ?? "Smart Playlist"
+            return smartPlaylists.first(where: { $0.id == spid })?.name ?? String(localized: "Smart Playlist")
         case .source(let sid):
-            return sources.first(where: { $0.id == sid })?.name ?? "Source"
+            return sources.first(where: { $0.id == sid })?.name ?? String(localized: "Source")
         case .device(let did):
-            return pairedDevices.first(where: { $0.id == did })?.name ?? "Devices"
+            return pairedDevices.first(where: { $0.id == did })?.name ?? String(localized: "Devices")
         default:
             return dest.title
         }
@@ -6252,7 +6252,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         self.smartPlaylists = refreshed
         destination = .smartPlaylist(sp.id)
-        showToast("Smart Playlist Created", detail: name)
+        showToast(String(localized: "Smart Playlist Created"), detail: name)
     }
 
     public func upsertTagActionGroup(_ group: TagActionGroup) async {
@@ -6287,7 +6287,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let pos = seconds ?? playbackProgress.currentTimeSeconds
         playbackEngine.setLoopPointA(pos)
         abLoop = playbackEngine.abLoop
-        showToast("Loop A Set", detail: SonoKeepFormatters.duration(pos))
+        showToast(String(localized: "Loop A Set"), detail: SonoKeepFormatters.duration(pos))
     }
 
     public func setLoopPointB(_ seconds: Double? = nil) {
@@ -6298,7 +6298,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let pos = seconds ?? playbackProgress.currentTimeSeconds
         playbackEngine.setLoopPointB(pos)
         abLoop = playbackEngine.abLoop
-        showToast("Loop B Set", detail: SonoKeepFormatters.duration(pos))
+        showToast(String(localized: "Loop B Set"), detail: SonoKeepFormatters.duration(pos))
     }
 
     public func clearABLoop() {
@@ -6308,7 +6308,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         playbackEngine.clearABLoop()
         abLoop = playbackEngine.abLoop
-        showToast("A-B Loop Cleared")
+        showToast(String(localized: "A-B Loop Cleared"))
     }
 
     // MARK: - Named Practice Loops (100% Free)
@@ -6377,7 +6377,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         do {
             try await database.upsertPracticeLoop(loop)
         } catch {
-            showToast("Loop Save Failed", detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Loop Save Failed"), detail: error.localizedDescription, isError: true)
             return nil
         }
         let refreshed = (try? await database.fetchPracticeLoops(
@@ -6389,7 +6389,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         if currentTrack?.id == track.id {
             currentTrackPracticeLoops = refreshed
         }
-        showToast("Loop Saved", detail: loop.name)
+        showToast(String(localized: "Loop Saved"), detail: loop.name)
         return loop
     }
 
@@ -6635,7 +6635,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             return
         }
         isScanning = true
-        scanStatusText = "Scanning \(source.name)…"
+        scanStatusText = String(localized: "Scanning \(source.name)…")
         defer { endScanStatus() }
 
         let db = self.database
@@ -6751,7 +6751,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         let moves = pendingMoves
                         let transaction = TagEditTransaction(
                             id: moveTransactionID,
-                            operationName: "Organize by Pattern (\(moves.count))",
+                            operationName: String(localized: "Organize by Pattern (\(moves.count))"),
                             snapshots: pendingMoveSnapshots,
                             fileMoves: moves,
                             writePolicyAtCommit: policy,
@@ -6921,7 +6921,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                             disconnectedMidScan = true
                             break
                         }
-                        let progressText = "Scanning \(source.name) (\(idx)/\(audioURLs.count))..."
+                        let progressText = String(localized: "Scanning \(source.name) (\(idx)/\(audioURLs.count))...")
                         await MainActor.run { [weak self] in
                             self?.scanStatusText = progressText
                         }
@@ -7032,7 +7032,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                                 transactionID: moveTransactionID,
                                 trackID: t.id,
                                 filePath: executedMove.sourcePath,
-                                operationName: "Organize by Pattern",
+                                operationName: String(localized: "Organize by Pattern"),
                                 previousTrack: trackBeforeMove
                             ))
                             pendingMoves.append(FileMoveRecord(
@@ -7127,8 +7127,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 self.libraryStats = try await database.fetchLibraryStats()
                 endScanStatus()
                 showToast(
-                    "Drive Disconnected",
-                    detail: "Scan stopped because \(source.name) was removed. Existing tracks were preserved.",
+                    String(localized: "Drive Disconnected"),
+                    detail: String(localized: "Scan stopped because \(source.name) was removed. Existing tracks were preserved."),
                     isError: true
                 )
                 return
@@ -7163,15 +7163,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             if let wmaNotice = AudioFormat.macAppStoreSkippedWMAMessage(count: skippedWMACount) {
                 if totalScanned > 0 {
                     showToast(
-                        "Scan Complete",
-                        detail: "Indexed \(scanSummary.importedCount) updated (\(totalScanned) total) in \(source.name). \(wmaNotice)",
+                        String(localized: "Scan Complete"),
+                        detail: String(localized: "Indexed \(scanSummary.importedCount) updated (\(totalScanned) total) in \(source.name). \(wmaNotice)"),
                         durationSeconds: 6.0
                     )
                 } else {
-                    showToast("WMA Files Skipped", detail: wmaNotice, durationSeconds: 6.0)
+                    showToast(String(localized: "WMA Files Skipped"), detail: wmaNotice, durationSeconds: 6.0)
                 }
             } else {
-                showToast("Scan Complete", detail: "Indexed \(scanSummary.importedCount) updated (\(totalScanned) total) in \(source.name)")
+                showToast(String(localized: "Scan Complete"), detail: String(localized: "Indexed \(scanSummary.importedCount) updated (\(totalScanned) total) in \(source.name)"))
             }
             if !isSampleLibrarySource(updatedSource) {
                 reviewPromptManager.recordRealLibraryImportCompleted(
@@ -7191,12 +7191,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     self.libraryStats = stats
                 }
                 showToast(
-                    "Drive Disconnected",
-                    detail: "Scan stopped because \(source.name) was removed. Existing tracks were preserved.",
+                    String(localized: "Drive Disconnected"),
+                    detail: String(localized: "Scan stopped because \(source.name) was removed. Existing tracks were preserved."),
                     isError: true
                 )
             } else {
-                showToast("Scan Failed", detail: error.localizedDescription, isError: true)
+                showToast(String(localized: "Scan Failed"), detail: error.localizedDescription, isError: true)
             }
         }
     }
@@ -8122,7 +8122,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             guard isStillBoundLibrary() else { return }
             await reloadTracksFromDatabase()
             guard isStillBoundLibrary() else { return }
-            showToast("Drive Disconnected", detail: "\(URL(fileURLWithPath: mountPath).lastPathComponent) tracks marked offline (not deleted)")
+            showToast(String(localized: "Drive Disconnected"), detail: String(localized: "\(URL(fileURLWithPath: mountPath).lastPathComponent) tracks marked offline (not deleted)"))
 
         case .volumeMounted(let volumeUUID, let mountPath):
             let affected = sources.filter { $0.volumeUUID == volumeUUID || Self.path($0.rootPath, isWithinMount: mountPath) }
@@ -8148,7 +8148,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             guard isStillBoundLibrary() else { return }
             await reloadTracksFromDatabase()
             guard isStillBoundLibrary() else { return }
-            showToast("Drive Reconnected", detail: "\(URL(fileURLWithPath: mountPath).lastPathComponent) tracks restored online")
+            showToast(String(localized: "Drive Reconnected"), detail: String(localized: "\(URL(fileURLWithPath: mountPath).lastPathComponent) tracks restored online"))
         }
     }
 
@@ -8196,7 +8196,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         graphicGainsDb: [Double],
         parametricBands: [EQBand],
         undoManager: UndoManager? = nil,
-        actionName: String = "Edit Equalizer"
+        actionName: String = String(localized: "Edit Equalizer")
     ) -> EQPreset? {
         if let primary = primaryState {
             return primary.commitRoutedEQEdit(
@@ -8555,7 +8555,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         warnedSilentOutputUID = device.uid
         showToast(
             SystemOutputSilenceText.title(silence, deviceName: device.name),
-            detail: "The music is playing, but macOS keeps this output silent.",
+            detail: String(localized: "The music is playing, but macOS keeps this output silent."),
             actionTitle: SystemOutputSilenceText.action(silence),
             durationSeconds: 10
         ) { [weak self] in self?.unmuteSystemOutput() }
@@ -8582,10 +8582,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             recomputeAutoEQRouting()
             // Picking an output is a request to hear it, so a silent one is named again.
             warnedSilentOutputUID = nil
-            showToast("Audio Output", detail: device.name)
+            showToast(String(localized: "Audio Output"), detail: device.name)
             warnSoonIfOutputIsSilent()
         } catch {
-            showToast("Audio Device Error", detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Audio Device Error"), detail: error.localizedDescription, isError: true)
         }
     }
 
@@ -8655,7 +8655,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             self.libraryDataRevision &+= 1
             recomputeDisplayedTracks()
         } catch {
-            showToast("Library Hydration Error", detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Library Hydration Error"), detail: error.localizedDescription, isError: true)
         }
     }
 
@@ -8906,8 +8906,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             guard let self else { return }
             do { try await self.database.savePreferences(self.makeDiskSafePreferences(self.preferences)) }
             catch {
-                self.showToast("Could not save appearance", detail: error.localizedDescription, isError: true,
-                               actionTitle: "Retry") { [weak self] in self?.saveStudioPreferences() }
+                self.showToast(String(localized: "Could not save appearance"), detail: error.localizedDescription, isError: true,
+                               actionTitle: String(localized: "Retry")) { [weak self] in self?.saveStudioPreferences() }
             }
         }
     }
@@ -9005,7 +9005,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             lastSavedCredentialValues = nextSnapshot
             if let failureDetail = keychainSaveFailureMessage {
-                showToast("Could not save credential to Keychain", detail: failureDetail, isError: true)
+                showToast(String(localized: "Could not save credential to Keychain"), detail: failureDetail, isError: true)
             }
         }
         let prefsToPersist = makeDiskSafePreferences(preferences)
@@ -9117,7 +9117,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 let remote = MacRemoteControlCoordinator.shared
                 _ = try? await remote.start(appState: self, port: port)
                 if let problem = remote.lastError {
-                    self.showToast("Remote Control Is Off", detail: problem, isError: true)
+                    self.showToast(String(localized: "Remote Control Is Off"), detail: problem, isError: true)
                 }
             }
         }
@@ -9180,7 +9180,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     public func createDatabaseBackup(silent: Bool = false) async {
         guard !isUsingInMemoryDatabase else {
             if !silent {
-                showToast("Backup Unavailable", detail: "Running in temporary in-memory database mode.", isError: true)
+                showToast(String(localized: "Backup Unavailable"), detail: String(localized: "Running in temporary in-memory database mode."), isError: true)
             }
             return
         }
@@ -9211,11 +9211,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 }
             }
             if !silent {
-                showToast("Backup Created", detail: dest.lastPathComponent)
+                showToast(String(localized: "Backup Created"), detail: dest.lastPathComponent)
             }
         } catch {
             if !silent {
-                showToast("Backup Failed", detail: error.localizedDescription, isError: true)
+                showToast(String(localized: "Backup Failed"), detail: error.localizedDescription, isError: true)
             }
         }
     }

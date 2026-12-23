@@ -138,11 +138,11 @@ public struct Wave6DiscoveryLabView: View {
                 Button {
                     let mix = SonicJourneyEngine.buildTimeTravelMix(in: appState.allTracks, ascending: timeTravelAscending, limit: 40)
                     guard !mix.isEmpty else {
-                        appState.showToast("Time-Travel Radio", detail: "Add release years to tracks to unlock chronological mixes.")
+                        appState.showToast(String(localized: "Time-Travel Radio"), detail: String(localized: "Add release years to tracks to unlock chronological mixes."))
                         return
                     }
                     Task { await appState.playTracks(mix) }
-                    appState.showToast("Time-Travel Mix Started", detail: "\(mix.count) tracks (\(timeTravelAscending ? "Oldest → Newest" : "Newest → Oldest"))")
+                    appState.showToast(String(localized: "Time-Travel Mix Started"), detail: timeTravelAscending ? String(localized: "\(countText(mix.count, "track")), oldest to newest") : String(localized: "\(countText(mix.count, "track")), newest to oldest"))
                 } label: {
                     Label("Time-Travel Mix", systemImage: "clock.arrow.circlepath")
                 }
@@ -161,11 +161,11 @@ public struct Wave6DiscoveryLabView: View {
             Button {
                 let cuts = SonicJourneyEngine.deepCuts(in: appState.allTracks, limit: 30)
                 guard !cuts.isEmpty else {
-                    appState.showToast("Deep Cuts", detail: "Play a few albums first so SonoKeep can find your underplayed album gems.")
+                    appState.showToast(String(localized: "Deep Cuts"), detail: String(localized: "Play a few albums first so SonoKeep can find your underplayed album gems."))
                     return
                 }
                 Task { await appState.playTracks(cuts) }
-                appState.showToast("Deep Cuts Mix Started", detail: "\(cuts.count) hidden album gems queued")
+                appState.showToast(String(localized: "Deep Cuts Mix Started"), detail: String(localized: "\(cuts.count) hidden album gems queued"))
             } label: {
                 Label("Play Deep Cuts (Hidden Album Gems)", systemImage: "diamond")
             }
@@ -349,10 +349,10 @@ public struct Wave6DiscoveryLabView: View {
                 .buttonStyle(.plain)
                 .frame(maxWidth: .infinity)
                 .accessibilityLabel("Choose Sonic Journey Start Track")
-                .accessibilityValue(startTrack?.displayTitle ?? "None selected")
+                .accessibilityValue(startTrack?.displayTitle ?? String(localized: "None selected"))
                 .popover(isPresented: $showStartPicker, arrowEdge: .bottom) {
                     journeyTrackPickerPopover(
-                        title: "Start Track",
+                        title: String(localized: "Start Track"),
                         query: $startPickerQuery,
                         selectedID: $startTrackID,
                         isPresented: $showStartPicker
@@ -384,10 +384,10 @@ public struct Wave6DiscoveryLabView: View {
                 .buttonStyle(.plain)
                 .frame(maxWidth: .infinity)
                 .accessibilityLabel("Choose Sonic Journey Destination Track")
-                .accessibilityValue(endTrack?.displayTitle ?? "None selected")
+                .accessibilityValue(endTrack?.displayTitle ?? String(localized: "None selected"))
                 .popover(isPresented: $showEndPicker, arrowEdge: .bottom) {
                     journeyTrackPickerPopover(
-                        title: "Destination Track",
+                        title: String(localized: "Destination Track"),
                         query: $endPickerQuery,
                         selectedID: $endTrackID,
                         isPresented: $showEndPicker
@@ -486,10 +486,10 @@ public struct Wave6DiscoveryLabView: View {
                     }
                 }
 
-                connectionRow(title: "APPEARS ON / COLLABORATORS", items: report.appearsOn)
-                connectionRow(title: "SAME RECORD LABEL", items: report.sameLabel)
-                connectionRow(title: "SAME COMPOSER", items: report.sameComposer)
-                connectionRow(title: "SAME YEAR & ERA COHORT", items: report.sameYearCohort)
+                connectionRow(title: String(localized: "APPEARS ON / COLLABORATORS"), items: report.appearsOn)
+                connectionRow(title: String(localized: "SAME RECORD LABEL"), items: report.sameLabel)
+                connectionRow(title: String(localized: "SAME COMPOSER"), items: report.sameComposer)
+                connectionRow(title: String(localized: "SAME YEAR & ERA COHORT"), items: report.sameYearCohort)
             } else {
                 Text("Play or select any track to explore album pressings, collaborators, record labels, and era links across your local library.")
                     .font(SKTokens.captionFont(textSize))

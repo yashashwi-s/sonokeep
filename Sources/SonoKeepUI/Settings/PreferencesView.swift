@@ -399,10 +399,10 @@ private struct GeneralSettingsPane: View {
 
     var body: some View {
         SettingsPaneScaffold(pane: .general) {
-            SettingsSectionCard(title: "Playback") {
+            SettingsSectionCard(title: String(localized: "Playback")) {
                 SettingsRow(
-                    label: "Remember position for tracks longer than",
-                    subtitle: "Saves resume timestamps automatically for long mixes, sets, and classical works."
+                    label: String(localized: "Remember position for tracks longer than"),
+                    subtitle: String(localized: "Saves resume timestamps automatically for long mixes, sets, and classical works.")
                 ) {
                     Picker("Remember position", selection: Binding(
                         get: { appState.preferences.resumeThresholdMinutes },
@@ -424,12 +424,12 @@ private struct GeneralSettingsPane: View {
             }
 
             SettingsSectionCard(
-                title: "File Safety & Tag Writing",
+                title: String(localized: "File Safety & Tag Writing"),
                 footer: appState.preferences.tagWritePolicy == .neverModifyFiles
-                    ? "Edits stay in SonoKeep. Choose Safe Tag Writing to save changes to the original audio files."
-                    : "SonoKeep saves a snapshot before writing tags. Managed folders can also move files during scans."
+                    ? String(localized: "Edits stay in SonoKeep. Choose Safe Tag Writing to save changes to the original audio files.")
+                    : String(localized: "SonoKeep saves a snapshot before writing tags. Managed folders can also move files during scans.")
             ) {
-                SettingsRow(label: "Tag Write Policy") {
+                SettingsRow(label: String(localized: "Tag Write Policy")) {
                     Picker("Tag Write Policy", selection: Binding(
                         get: { appState.preferences.tagWritePolicy },
                         set: { policy in
@@ -447,7 +447,7 @@ private struct GeneralSettingsPane: View {
 
                 SettingsCardDivider()
 
-                SettingsRow(label: "ID3 Write Version") {
+                SettingsRow(label: String(localized: "ID3 Write Version")) {
                     Picker("ID3 Write Version", selection: Binding(
                         get: { appState.preferences.id3WriteVersion },
                         set: { version in
@@ -466,7 +466,7 @@ private struct GeneralSettingsPane: View {
 
                 SettingsCardDivider()
 
-                SettingsRow(label: "Write Ratings & Play Counts to Audio File Tags") {
+                SettingsRow(label: String(localized: "Write Ratings & Play Counts to Audio File Tags")) {
                     Toggle("Write ratings and play counts to audio files", isOn: Binding(
                         get: { appState.preferences.writeRatingsAndPlayCountsToTags },
                         set: { val in
@@ -481,7 +481,7 @@ private struct GeneralSettingsPane: View {
 
                 SettingsCardDivider()
 
-                SettingsRow(label: "Confirm before removing tracks from Library") {
+                SettingsRow(label: String(localized: "Confirm before removing tracks from Library")) {
                     Toggle("Confirm before removing tracks from the library", isOn: Binding(
                         get: { appState.preferences.confirmBeforeRemovingFromLibrary },
                         set: { val in
@@ -494,9 +494,9 @@ private struct GeneralSettingsPane: View {
                 }
             }
 
-            SettingsSectionCard(title: "macOS Integration") {
+            SettingsSectionCard(title: String(localized: "macOS Integration")) {
                 SettingsRow(
-                    label: "Workspace Complexity",
+                    label: String(localized: "Workspace Complexity"),
                     subtitle: appState.preferences.workspaceComplexityMode.subtitle
                 ) {
                     Picker("Workspace Complexity", selection: Binding(
@@ -516,7 +516,7 @@ private struct GeneralSettingsPane: View {
 
                 SettingsCardDivider()
 
-                SettingsRow(label: "Show Menu-Bar Mini Player") {
+                SettingsRow(label: String(localized: "Show Menu-Bar Mini Player")) {
                     Toggle("Show menu bar mini player", isOn: Binding(
                         get: { appState.preferences.menuBarMiniPlayerEnabled },
                         set: { val in
@@ -531,8 +531,8 @@ private struct GeneralSettingsPane: View {
                 SettingsCardDivider()
 
                 SettingsRow(
-                    label: "Dock Icon Progress Ring",
-                    subtitle: "Display a circular playback progress ring and play/pause glyph over the Dock icon."
+                    label: String(localized: "Dock Icon Progress Ring"),
+                    subtitle: String(localized: "Display a circular playback progress ring and play/pause glyph over the Dock icon.")
                 ) {
                     Toggle("Dock icon progress ring", isOn: Binding(
                         get: { appState.preferences.dockProgressBadgeEnabled },
@@ -545,14 +545,14 @@ private struct GeneralSettingsPane: View {
                     .labelsHidden()
                     .toggleStyle(SKSwitchToggleStyle(showsLabel: false))
                 }
-                .background(highlightedSection == "Dock Icon Progress Ring" ? palette.accentSoftFill : Color.clear)
-                .id("Dock Icon Progress Ring")
+                .background(highlightedSection == String(localized: "Dock Icon Progress Ring") ? palette.accentSoftFill : Color.clear)
+                .id(String(localized: "Dock Icon Progress Ring"))
 
                 SettingsCardDivider()
 
                 SettingsRow(
-                    label: "Quick Peek Cursor HUD",
-                    subtitle: "Show a lightweight floating Now Playing card near your pointer (⌥⌘P) without stealing focus."
+                    label: String(localized: "Quick Peek Cursor HUD"),
+                    subtitle: String(localized: "Show a lightweight floating Now Playing card near your pointer (⌥⌘P) without stealing focus.")
                 ) {
                     HStack(spacing: 10) {
                         Button("Preview") {
@@ -575,14 +575,14 @@ private struct GeneralSettingsPane: View {
                         .toggleStyle(SKSwitchToggleStyle(showsLabel: false))
                     }
                 }
-                .background(highlightedSection == "Quick Peek Cursor HUD" ? palette.accentSoftFill : Color.clear)
-                .id("Quick Peek Cursor HUD")
+                .background(highlightedSection == String(localized: "Quick Peek Cursor HUD") ? palette.accentSoftFill : Color.clear)
+                .id(String(localized: "Quick Peek Cursor HUD"))
 
                 SettingsCardDivider()
 
                 SettingsRow(
-                    label: "Spotlight Index",
-                    subtitle: spotlightProgressText ?? "Search tracks directly from macOS Spotlight."
+                    label: String(localized: "Spotlight Index"),
+                    subtitle: spotlightProgressText ?? String(localized: "Search tracks directly from macOS Spotlight.")
                 ) {
                     HStack(spacing: 10) {
                         if isReindexingSpotlight {
@@ -621,10 +621,10 @@ private struct GeneralSettingsPane: View {
                 }
             }
 
-            SettingsSectionCard(title: "Artwork & Library Health") {
+            SettingsSectionCard(title: String(localized: "Artwork & Library Health")) {
                 SettingsRow(
-                    label: "Low-Res Artwork Threshold",
-                    subtitle: "Albums below this pixel dimension are flagged in Library Health."
+                    label: String(localized: "Low-Res Artwork Threshold"),
+                    subtitle: String(localized: "Albums below this pixel dimension are flagged in Library Health.")
                 ) {
                     Stepper(
                         value: Binding(
@@ -646,10 +646,10 @@ private struct GeneralSettingsPane: View {
                 }
             }
 
-            SettingsSectionCard(title: "Setup & Demo Library") {
+            SettingsSectionCard(title: String(localized: "Setup & Demo Library")) {
                 SettingsRow(
-                    label: "Onboarding & Sample Collection",
-                    subtitle: "Reopen the guided setup assistant or load the offline sample library."
+                    label: String(localized: "Onboarding & Sample Collection"),
+                    subtitle: String(localized: "Reopen the guided setup assistant or load the offline sample library.")
                 ) {
                     HStack(spacing: 8) {
                         Button("Open Setup Assistant…") {
@@ -685,7 +685,7 @@ private struct GeneralSettingsPane: View {
     private func startSpotlightReindex() {
         spotlightTask?.cancel()
         isReindexingSpotlight = true
-        spotlightProgressText = "Preparing Spotlight index…"
+        spotlightProgressText = String(localized: "Preparing Spotlight index…")
         spotlightTask = Task { @MainActor in
             defer {
                 isReindexingSpotlight = false
@@ -704,18 +704,18 @@ private struct GeneralSettingsPane: View {
                 var indexed = 0
                 while indexed < total {
                     guard !Task.isCancelled else {
-                        appState.showToast("Spotlight Reindex Cancelled", detail: "Indexed \(indexed) of \(total) tracks.")
+                        appState.showToast(String(localized: "Spotlight Reindex Cancelled"), detail: String(localized: "Indexed \(indexed) of \(total) tracks."))
                         return
                     }
                     let end = min(total, indexed + chunkSize)
                     let chunk = Array(tracksToIndex[indexed..<end])
                     try await appState.spotlightIndexer.indexTracks(chunk)
                     indexed = end
-                    spotlightProgressText = "Indexing \(indexed) of \(total) tracks…"
+                    spotlightProgressText = String(localized: "Indexing \(indexed) of \(total) tracks…")
                 }
-                appState.showToast("Spotlight Updated", detail: "Indexed \(total) \(total == 1 ? "track" : "tracks")")
+                appState.showToast(String(localized: "Spotlight Updated"), detail: String(localized: "Indexed \(countText(total, "track"))"))
             } catch {
-                appState.showToast("Spotlight Error", detail: error.localizedDescription, isError: true)
+                appState.showToast(String(localized: "Spotlight Error"), detail: error.localizedDescription, isError: true)
             }
         }
     }
@@ -729,18 +729,18 @@ private struct AppearanceSettingsPane: View {
     @Environment(\.settingsHighlightedSection) private var highlightedSection
 
     private var isAppearanceHighlighted: Bool {
-        highlightedSection == "Theme"
-            || highlightedSection == "Accent Color"
-            || highlightedSection == "App Icon"
+        highlightedSection == String(localized: "Theme")
+            || highlightedSection == String(localized: "Accent Color")
+            || highlightedSection == String(localized: "App Icon")
             || highlightedSection == "Text & Spacing"
     }
 
     var body: some View {
         SettingsPaneScaffold(pane: .appearance) {
             ZStack(alignment: .topLeading) {
-                Color.clear.frame(width: 0, height: 0).id("Theme")
-                Color.clear.frame(width: 0, height: 0).id("Accent Color")
-                Color.clear.frame(width: 0, height: 0).id("App Icon")
+                Color.clear.frame(width: 0, height: 0).id(String(localized: "Theme"))
+                Color.clear.frame(width: 0, height: 0).id(String(localized: "Accent Color"))
+                Color.clear.frame(width: 0, height: 0).id(String(localized: "App Icon"))
                 Color.clear.frame(width: 0, height: 0).id("Text & Spacing")
                 StudioLook()
                     .skCard()
@@ -804,7 +804,7 @@ private struct WorkspaceSettingsPane: View {
                 appState.openOrFrontBrowserWindow()
             }
             // 1. Sidebar Sections
-            SettingsSectionCard(title: "Sidebar Sections") {
+            SettingsSectionCard(title: String(localized: "Sidebar Sections")) {
                 let orderedSections = sidebarConfig.orderedSections()
                 ForEach(Array(orderedSections.enumerated()), id: \.element.id) { index, section in
                     HStack(spacing: 10) {
@@ -852,10 +852,10 @@ private struct WorkspaceSettingsPane: View {
 
             // 2. Right Side Panel Default
             SettingsSectionCard(
-                title: "Right Side Panel",
-                footer: "Saved per active layout (currently \(appState.activeLayout.name))."
+                title: String(localized: "Right Side Panel"),
+                footer: String(localized: "Saved per active layout (currently \(appState.activeLayout.name)).")
             ) {
-                SettingsRow(label: "Default Panel") {
+                SettingsRow(label: String(localized: "Default Panel")) {
                     Picker("Default Panel", selection: Binding(
                         get: { appState.studioWorkspace.panelMode },
                         set: { appState.setStudioRightPanel($0) }
@@ -871,10 +871,10 @@ private struct WorkspaceSettingsPane: View {
             }
 
             // 3. Table Columns
-            SettingsSectionCard(title: "Table Columns") {
+            SettingsSectionCard(title: String(localized: "Table Columns")) {
                 SettingsRow(
-                    label: "Active Layout: \(appState.activeLayout.name)",
-                    subtitle: "\(visibleColumnCount) of \(appState.activeLayout.columns.count) columns visible."
+                    label: String(localized: "Active Layout: \(appState.activeLayout.name)"),
+                    subtitle: String(localized: "\(visibleColumnCount) of \(appState.activeLayout.columns.count) columns visible.")
                 ) {
                     HStack(spacing: 8) {
                         Button("Configure Columns…") {
@@ -892,7 +892,7 @@ private struct WorkspaceSettingsPane: View {
             }
 
             // 4. Named Layouts
-            SettingsSectionCard(title: "Named Layouts") {
+            SettingsSectionCard(title: String(localized: "Named Layouts")) {
                 ForEach(Array(builtInLayouts.enumerated()), id: \.element.id) { index, layout in
                     let isActive = (appState.effectiveActiveLayoutID == layout.id)
                     HStack(spacing: 8) {
@@ -1136,10 +1136,10 @@ private struct WorkspaceSettingsPane: View {
     private func sectionItemSummary(for section: SidebarSectionID) -> String {
         let items = sidebarConfig.visibleItems(in: section)
         if section.defaultItems.isEmpty {
-            return "Dynamic user items"
+            return String(localized: "Dynamic user items")
         }
         if items.isEmpty {
-            return "All items hidden"
+            return String(localized: "All items hidden")
         }
         return items.prefix(3).map(\.displayName).joined(separator: ", ") + (items.count > 3 ? "…" : "")
     }
@@ -1344,12 +1344,12 @@ private struct SourcesSettingsPane: View {
     private func sourceEditorDetail(_ source: LibrarySource) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                SettingsSectionCard(title: "Source") {
-                    SettingsRow(label: "Status") {
+                SettingsSectionCard(title: String(localized: "Source")) {
+                    SettingsRow(label: String(localized: "Status")) {
                         HStack(spacing: 6) {
                             if let counts = trackCountBySourceID {
                                 let count = counts[source.id, default: 0]
-                                Text(count == 1 ? "1 track" : "\(count) tracks")
+                                Text(countText(count, "track"))
                                     .font(SKTokens.bodyFont(textSize))
                                     .monospacedDigit()
                                     .foregroundStyle(palette.secondaryInk)
@@ -1366,7 +1366,7 @@ private struct SourcesSettingsPane: View {
 
                     SettingsCardDivider()
 
-                    SettingsRow(label: "Location") {
+                    SettingsRow(label: String(localized: "Location")) {
                         Text(source.rootPath)
                             .font(SKTokens.monoCaption(textSize))
                             .foregroundStyle(palette.secondaryInk)
@@ -1378,7 +1378,7 @@ private struct SourcesSettingsPane: View {
 
                     if let lastScan = source.lastScanDate {
                         SettingsCardDivider()
-                        SettingsRow(label: "Last Scan") {
+                        SettingsRow(label: String(localized: "Last Scan")) {
                             Text(lastScan.formatted(date: .abbreviated, time: .shortened))
                                 .font(SKTokens.captionFont(textSize))
                                 .foregroundStyle(palette.secondaryInk)
@@ -1421,13 +1421,13 @@ private struct SourcesSettingsPane: View {
                     .padding(.vertical, 10)
                 }
 
-                SettingsSectionCard(title: "Organization & Watching") {
-                    SettingsRow(label: "Organization mode",
+                SettingsSectionCard(title: String(localized: "Organization & Watching")) {
+                    SettingsRow(label: String(localized: "Organization mode"),
                                 subtitle: draftSource?.managementMode == .managed
                                     ? (appState.preferences.tagWritePolicy == .neverModifyFiles
-                                       ? "Moving files is paused while Library Only is enabled."
-                                       : "Scanning can move files into folders that match your pattern.")
-                                    : "Keep your music files in their current folders.") {
+                                       ? String(localized: "Moving files is paused while Library Only is enabled.")
+                                       : String(localized: "Scanning can move files into folders that match your pattern."))
+                                    : String(localized: "Keep your music files in their current folders.")) {
                         Picker("Organization Mode", selection: Binding(
                             get: { draftSource?.managementMode ?? .nonDestructive },
                             set: { nextMode in
@@ -1493,7 +1493,7 @@ private struct SourcesSettingsPane: View {
 
                     SettingsCardDivider()
 
-                    SettingsRow(label: "Watch Folder Automatically") {
+                    SettingsRow(label: String(localized: "Watch Folder Automatically")) {
                         Toggle("Watch folder automatically", isOn: Binding(
                             get: { draftSource?.watchEnabled ?? true },
                             set: {
@@ -1507,7 +1507,7 @@ private struct SourcesSettingsPane: View {
 
                     SettingsCardDivider()
 
-                    SettingsRow(label: "Inbox / Staging Folder") {
+                    SettingsRow(label: String(localized: "Inbox / Staging Folder")) {
                         Toggle("Use as an inbox folder", isOn: Binding(
                             get: { draftSource?.isInbox ?? false },
                             set: {
@@ -1520,8 +1520,8 @@ private struct SourcesSettingsPane: View {
                     }
                 }
 
-                SettingsSectionCard(title: "Scan Filters") {
-                    SettingsRow(label: "File Patterns") {
+                SettingsSectionCard(title: String(localized: "Scan Filters")) {
+                    SettingsRow(label: String(localized: "File Patterns")) {
                         TextField("File Patterns", text: editing($includePatternsText, immediate: false), prompt: Text("Blank = all audio files"))
                             .textFieldStyle(.roundedBorder)
                             .font(.caption.monospaced())
@@ -1531,7 +1531,7 @@ private struct SourcesSettingsPane: View {
 
                     SettingsCardDivider()
 
-                    SettingsRow(label: "Exclude Globs") {
+                    SettingsRow(label: String(localized: "Exclude Globs")) {
                         TextField("Exclude Globs", text: editing($excludePatternsText, immediate: false), prompt: Text("e.g. */.Trashes/*, */._*"))
                             .textFieldStyle(.roundedBorder)
                             .font(.caption.monospaced())
@@ -1541,7 +1541,7 @@ private struct SourcesSettingsPane: View {
 
                     SettingsCardDivider()
 
-                    SettingsRow(label: "Ignore Hidden Files") {
+                    SettingsRow(label: String(localized: "Ignore Hidden Files")) {
                         Toggle("Ignore hidden files", isOn: Binding(
                             get: { draftSource?.filter.ignoreHiddenFiles ?? true },
                             set: {
@@ -1555,7 +1555,7 @@ private struct SourcesSettingsPane: View {
 
                     SettingsCardDivider()
 
-                    SettingsRow(label: "Follow Symbolic Links") {
+                    SettingsRow(label: String(localized: "Follow Symbolic Links")) {
                         Toggle("Follow symbolic links", isOn: Binding(
                             get: { draftSource?.filter.followSymlinks ?? false },
                             set: {
@@ -1569,7 +1569,7 @@ private struct SourcesSettingsPane: View {
 
                     SettingsCardDivider()
 
-                    SettingsRow(label: "Minimum Bitrate Filter") {
+                    SettingsRow(label: String(localized: "Minimum Bitrate Filter")) {
                         Toggle("Filter by minimum bitrate", isOn: editing($minBitrateEnabled))
                             .labelsHidden()
                             .toggleStyle(SKSwitchToggleStyle(showsLabel: false))
@@ -1577,7 +1577,7 @@ private struct SourcesSettingsPane: View {
 
                     if minBitrateEnabled {
                         SettingsCardDivider()
-                        SettingsRow(label: "Minimum Bitrate") {
+                        SettingsRow(label: String(localized: "Minimum Bitrate")) {
                             Stepper(value: editing($minBitrateKbps), in: 64...1411, step: 32) {
                                 Text("\(minBitrateKbps) kbps")
                                     .font(SKTokens.monoCaption(textSize))
@@ -1591,7 +1591,7 @@ private struct SourcesSettingsPane: View {
 
                     SettingsCardDivider()
 
-                    SettingsRow(label: "Restrict Audio Formats") {
+                    SettingsRow(label: String(localized: "Restrict Audio Formats")) {
                         Toggle("Restrict audio formats", isOn: editing($restrictFormats))
                             .labelsHidden()
                             .toggleStyle(SKSwitchToggleStyle(showsLabel: false))
@@ -1704,22 +1704,22 @@ private struct SourcesSettingsPane: View {
             appState.recomputeDisplayedTracks()
             if saved.watchEnabled && saved.isOnline {
                 do { try appState.folderWatcher.startWatching(source: saved) }
-                catch { appState.showToast("Couldn’t watch this folder", detail: error.localizedDescription, isError: true) }
+                catch { appState.showToast(String(localized: "Couldn’t watch this folder"), detail: error.localizedDescription, isError: true) }
             } else {
                 appState.folderWatcher.stopWatching(sourceID: saved.id)
             }
         } catch {
-            appState.showToast("Source Save Failed", detail: error.localizedDescription, isError: true)
+            appState.showToast(String(localized: "Source Save Failed"), detail: error.localizedDescription, isError: true)
         }
     }
 
     private func chooseAndReconnectFolder(for source: LibrarySource) {
         let panel = NSOpenPanel()
-        panel.title = "Reconnect \"\(source.name)\""
+        panel.title = String(localized: "Reconnect \"\(source.name)\"")
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
-        panel.prompt = "Reconnect"
+        panel.prompt = String(localized: "Reconnect")
 
         guard panel.runModal() == .OK, let url = panel.url else { return }
         Task {
@@ -1729,11 +1729,11 @@ private struct SourcesSettingsPane: View {
 
     private func chooseAndAddFolder() {
         let panel = NSOpenPanel()
-        panel.title = "Add Music Library Folder"
+        panel.title = String(localized: "Add Music Library Folder")
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
-        panel.prompt = "Add Source"
+        panel.prompt = String(localized: "Add Source")
 
         guard panel.runModal() == .OK, let url = panel.url else { return }
         Task {
@@ -1780,15 +1780,15 @@ private struct AudioSettingsPane: View {
     var body: some View {
         let isReplayGainOff = (appState.preferences.replayGain.mode == .off)
         return SettingsPaneScaffold(pane: .audio) {
-            SettingsSectionCard(title: "Output Devices & Hardware") {
+            SettingsSectionCard(title: String(localized: "Output Devices & Hardware")) {
                 AudioDevicePickerView(embedded: true)
                     .environmentObject(appState)
                     .tint(palette.buttonTint)
                     .padding(14)
             }
 
-            SettingsSectionCard(title: "Playback Transitions") {
-                SettingsRow(label: "Crossfade") {
+            SettingsSectionCard(title: String(localized: "Playback Transitions")) {
+                SettingsRow(label: String(localized: "Crossfade")) {
                     HStack(spacing: 8) {
                         Slider(
                             value: Binding(
@@ -1810,12 +1810,12 @@ private struct AudioSettingsPane: View {
                         .accessibilityLabel("Crossfade")
                         .accessibilityValue(
                             appState.preferences.crossfadeSeconds <= 0.05
-                                ? "Off"
+                                ? String(localized: "Off")
                                 : String(format: "%.1f seconds", appState.preferences.crossfadeSeconds)
                         )
                         .frame(width: 190)
 
-                        Text(appState.preferences.crossfadeSeconds <= 0.05 ? "Off" : String(format: "%.1f s", appState.preferences.crossfadeSeconds))
+                        Text(appState.preferences.crossfadeSeconds <= 0.05 ? String(localized: "Off") : String(format: "%.1f s", appState.preferences.crossfadeSeconds))
                             .font(SKTokens.monoCaption(textSize))
                             .monospacedDigit()
                             .foregroundStyle(palette.secondaryInk)
@@ -1826,8 +1826,8 @@ private struct AudioSettingsPane: View {
                 SettingsCardDivider()
 
                 SettingsRow(
-                    label: "Skip crossfade on consecutive album tracks",
-                    subtitle: "Keep consecutive tracks on the same album and CUE boundaries gapless."
+                    label: String(localized: "Skip crossfade on consecutive album tracks"),
+                    subtitle: String(localized: "Keep consecutive tracks on the same album and CUE boundaries gapless.")
                 ) {
                     Toggle("Skip crossfade on consecutive album tracks", isOn: Binding(
                         get: { appState.preferences.playbackGestures.skipCrossfadeOnConsecutiveAlbumTracks },
@@ -1859,7 +1859,7 @@ private struct AudioSettingsPane: View {
 
                 SettingsCardDivider()
 
-                SettingsRow(label: "Pause fade") {
+                SettingsRow(label: String(localized: "Pause fade")) {
                     HStack(spacing: 8) {
                         Slider(
                             value: Binding(
@@ -1893,8 +1893,8 @@ private struct AudioSettingsPane: View {
                 SettingsCardDivider()
 
                 SettingsRow(
-                    label: "Pause on disconnect",
-                    subtitle: "Pause playback when headphones or a USB DAC are unplugged instead of switching to built-in speakers."
+                    label: String(localized: "Pause on disconnect"),
+                    subtitle: String(localized: "Pause playback when headphones or a USB DAC are unplugged instead of switching to built-in speakers.")
                 ) {
                     Toggle("Pause when audio output disconnects", isOn: Binding(
                         get: { appState.preferences.pauseOnOutputDeviceDisconnect },
@@ -1909,8 +1909,8 @@ private struct AudioSettingsPane: View {
                 }
             }
 
-            SettingsSectionCard(title: "ReplayGain & DSP") {
-                SettingsRow(label: "ReplayGain Mode") {
+            SettingsSectionCard(title: String(localized: "ReplayGain & DSP")) {
+                SettingsRow(label: String(localized: "ReplayGain Mode")) {
                     Picker("Mode", selection: Binding(
                         get: { appState.preferences.replayGain.mode },
                         set: { mode in
@@ -1931,7 +1931,7 @@ private struct AudioSettingsPane: View {
 
                 SettingsCardDivider()
 
-                SettingsRow(label: "ReplayGain preamp") {
+                SettingsRow(label: String(localized: "ReplayGain preamp")) {
                     HStack(spacing: 8) {
                         Slider(
                             value: Binding(
@@ -1965,7 +1965,7 @@ private struct AudioSettingsPane: View {
 
                 SettingsCardDivider()
 
-                SettingsRow(label: "Preamp without ReplayGain") {
+                SettingsRow(label: String(localized: "Preamp without ReplayGain")) {
                     HStack(spacing: 8) {
                         Slider(
                             value: Binding(
@@ -1999,7 +1999,7 @@ private struct AudioSettingsPane: View {
 
                 SettingsCardDivider()
 
-                SettingsRow(label: "Prevent Clipping (Peak Limiter)") {
+                SettingsRow(label: String(localized: "Prevent Clipping (Peak Limiter)")) {
                     Toggle("Prevent clipping", isOn: Binding(
                         get: { appState.preferences.replayGain.preventClipping },
                         set: { prevent in
@@ -2015,7 +2015,7 @@ private struct AudioSettingsPane: View {
 
                 SettingsCardDivider()
 
-                SettingsRow(label: "Equalizer & DSP") {
+                SettingsRow(label: String(localized: "Equalizer & DSP")) {
                     Button("Open EQ & DSP Console…") {
                         appState.destination = .eqAndDSP
                         appState.openOrFrontBrowserWindow()
@@ -2026,10 +2026,10 @@ private struct AudioSettingsPane: View {
 
             #if !MAC_APP_STORE
             SettingsSectionCard(
-                title: "Optional External FFmpeg",
-                footer: "Optional. All 12 built-in formats (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, APE) decode natively in-process without FFmpeg. Choose a user-installed ffmpeg binary (such as /opt/homebrew/bin/ffmpeg) only if you need legacy formats like WMA or external format conversions."
+                title: String(localized: "Optional External FFmpeg"),
+                footer: String(localized: "Optional. All 12 built-in formats (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, APE) decode natively in-process without FFmpeg. Choose a user-installed ffmpeg binary (such as /opt/homebrew/bin/ffmpeg) only if you need legacy formats like WMA or external format conversions.")
             ) {
-                SettingsRow(label: "Binary") {
+                SettingsRow(label: String(localized: "Binary")) {
                     HStack(spacing: 8) {
                         if let path = customFFmpegPath {
                             Text(path)
@@ -2059,7 +2059,7 @@ private struct AudioSettingsPane: View {
                                 ExternalFFmpegBookmarkStore.shared.clearCustomFFmpeg()
                                 customFFmpegPath = nil
                                 ffmpegSelectionError = nil
-                                appState.showToast("FFmpeg Cleared", detail: "Cleared custom FFmpeg bookmark.")
+                                appState.showToast(String(localized: "FFmpeg Cleared"), detail: String(localized: "Cleared custom FFmpeg bookmark."))
                             }
                             .controlSize(.small)
                         }
@@ -2090,8 +2090,8 @@ private struct AudioSettingsPane: View {
     #if !MAC_APP_STORE
     private func chooseExternalFFmpegBinary() {
         let panel = NSOpenPanel()
-        panel.title = "Select External FFmpeg Binary"
-        panel.prompt = "Select"
+        panel.title = String(localized: "Select External FFmpeg Binary")
+        panel.prompt = String(localized: "Select")
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
@@ -2106,10 +2106,10 @@ private struct AudioSettingsPane: View {
             let resolved = try ExternalFFmpegBookmarkStore.shared.setCustomFFmpeg(url: url)
             customFFmpegPath = resolved.path
             ffmpegSelectionError = nil
-            appState.showToast("FFmpeg Configured", detail: resolved.lastPathComponent)
+            appState.showToast(String(localized: "FFmpeg Configured"), detail: resolved.lastPathComponent)
         } catch {
             ffmpegSelectionError = error.localizedDescription
-            appState.showToast("FFmpeg Selection Failed", detail: error.localizedDescription, isError: true)
+            appState.showToast(String(localized: "FFmpeg Selection Failed"), detail: error.localizedDescription, isError: true)
         }
     }
     #endif
@@ -2158,19 +2158,19 @@ private struct IntegrationsSettingsPane: View {
     }
 
     private static let urlSchemeExamples: [(String, String)] = [
-        ("sonokeep://controls/playpause", "Toggle Play / Pause"),
-        ("sonokeep://controls/next", "Skip to Next Track"),
-        ("sonokeep://search?q=flac", "Search Library"),
-        ("sonokeep://play?track=<UUID>", "Play Track"),
-        ("sonokeep://playlist/<UUID>", "Open Playlist"),
-        ("sonokeep://album?artist=Miles%20Davis&album=Kind%20of%20Blue", "Open Album")
+        ("sonokeep://controls/playpause", String(localized: "Toggle Play / Pause")),
+        ("sonokeep://controls/next", String(localized: "Skip to Next Track")),
+        ("sonokeep://search?q=flac", String(localized: "Search Library")),
+        ("sonokeep://play?track=<UUID>", String(localized: "Play Track")),
+        ("sonokeep://playlist/<UUID>", String(localized: "Open Playlist")),
+        ("sonokeep://album?artist=Miles%20Davis&album=Kind%20of%20Blue", String(localized: "Open Album"))
     ]
 
     var body: some View {
         SettingsPaneScaffold(pane: .integrations) {
             // MARK: Last.fm
-            SettingsSectionCard(title: "Last.fm") {
-                SettingsRow(label: "Enable Scrobbling & Now Playing") {
+            SettingsSectionCard(title: String(localized: "Last.fm")) {
+                SettingsRow(label: String(localized: "Enable Scrobbling & Now Playing")) {
                     Toggle("Enable Last.fm scrobbling and Now Playing", isOn: Binding(
                         get: { appState.preferences.lastFMEnabled },
                         set: { val in
@@ -2184,7 +2184,7 @@ private struct IntegrationsSettingsPane: View {
 
                 SettingsCardDivider()
 
-                SettingsRow(label: "Username") {
+                SettingsRow(label: String(localized: "Username")) {
                     TextField("Username", text: $lastFMUsernameDraft)
                         .textFieldStyle(.roundedBorder)
                         .frame(width: 240)
@@ -2194,7 +2194,7 @@ private struct IntegrationsSettingsPane: View {
 
                 SettingsCardDivider()
 
-                SettingsRow(label: "API Key") {
+                SettingsRow(label: String(localized: "API Key")) {
                     TextField("API Key", text: $lastFMAPIKeyDraft)
                         .textFieldStyle(.roundedBorder)
                         .frame(width: 240)
@@ -2204,7 +2204,7 @@ private struct IntegrationsSettingsPane: View {
 
                 SettingsCardDivider()
 
-                SettingsRow(label: "API Secret") {
+                SettingsRow(label: String(localized: "API Secret")) {
                     SecureField("API Secret", text: $lastFMAPISecretDraft)
                         .textFieldStyle(.roundedBorder)
                         .frame(width: 240)
@@ -2214,7 +2214,7 @@ private struct IntegrationsSettingsPane: View {
 
                 SettingsCardDivider()
 
-                SettingsRow(label: "Session Key") {
+                SettingsRow(label: String(localized: "Session Key")) {
                     SecureField("Session Key", text: $lastFMSessionKeyDraft)
                         .textFieldStyle(.roundedBorder)
                         .frame(width: 240)
@@ -2241,8 +2241,8 @@ private struct IntegrationsSettingsPane: View {
                 SettingsCardDivider()
 
                 SettingsRow(
-                    label: "Token Exchange",
-                    subtitle: "After approving in your browser, paste the token from the redirect URL."
+                    label: String(localized: "Token Exchange"),
+                    subtitle: String(localized: "After approving in your browser, paste the token from the redirect URL.")
                 ) {
                     VStack(alignment: .trailing, spacing: 6) {
                         TextField("Auth Token", text: $lastFMAuthToken)
@@ -2274,7 +2274,7 @@ private struct IntegrationsSettingsPane: View {
 
                 SettingsCardDivider()
 
-                SettingsRow(label: "Offline Queue") {
+                SettingsRow(label: String(localized: "Offline Queue")) {
                     HStack(spacing: 10) {
                         Text("\(appState.scrobbleQueue.count) pending")
                             .font(.caption.monospacedDigit())
@@ -2289,8 +2289,8 @@ private struct IntegrationsSettingsPane: View {
             }
 
             // MARK: ListenBrainz
-            SettingsSectionCard(title: "ListenBrainz") {
-                SettingsRow(label: "Enable ListenBrainz Submissions") {
+            SettingsSectionCard(title: String(localized: "ListenBrainz")) {
+                SettingsRow(label: String(localized: "Enable ListenBrainz Submissions")) {
                     Toggle("Enable ListenBrainz submissions", isOn: Binding(
                         get: { appState.preferences.listenBrainzEnabled },
                         set: { val in
@@ -2304,7 +2304,7 @@ private struct IntegrationsSettingsPane: View {
 
                 SettingsCardDivider()
 
-                SettingsRow(label: "User Token") {
+                SettingsRow(label: String(localized: "User Token")) {
                     SecureField("User Token", text: Binding(
                         get: { listenBrainzTokenDraft },
                         set: { value in
@@ -2321,8 +2321,8 @@ private struct IntegrationsSettingsPane: View {
 
             #if !MAC_APP_STORE
             if !isSandboxed {
-                SettingsSectionCard(title: "Discord Rich Presence") {
-                    SettingsRow(label: "Local IPC") {
+                SettingsSectionCard(title: String(localized: "Discord Rich Presence")) {
+                    SettingsRow(label: String(localized: "Local IPC")) {
                         HStack(spacing: 10) {
                             HStack(spacing: 5) {
                                 Circle()
@@ -2351,7 +2351,7 @@ private struct IntegrationsSettingsPane: View {
 
                     SettingsCardDivider()
 
-                    SettingsRow(label: "Discord Application ID") {
+                    SettingsRow(label: String(localized: "Discord Application ID")) {
                         TextField(
                             "Discord Application ID",
                             text: Binding(
@@ -2378,10 +2378,10 @@ private struct IntegrationsSettingsPane: View {
 
             // MARK: Discogs & MusicBrainz
             SettingsSectionCard(
-                title: "Discogs & MusicBrainz",
-                footer: "MusicBrainz metadata lookup works out of the box with no API key. Add a Discogs Personal Access Token for higher rate limits and cover matches."
+                title: String(localized: "Discogs & MusicBrainz"),
+                footer: String(localized: "MusicBrainz metadata lookup works out of the box with no API key. Add a Discogs Personal Access Token for higher rate limits and cover matches.")
             ) {
-                SettingsRow(label: "Discogs Personal Access Token") {
+                SettingsRow(label: String(localized: "Discogs Personal Access Token")) {
                     SecureField("Personal Access Token", text: Binding(
                         get: { discogsTokenDraft },
                         set: {
@@ -2397,10 +2397,10 @@ private struct IntegrationsSettingsPane: View {
             }
 
             // MARK: Rip Verification
-            SettingsSectionCard(title: "Rip Verification") {
+            SettingsSectionCard(title: String(localized: "Rip Verification")) {
                 SettingsRow(
-                    label: "AccurateRip & Log Checking",
-                    subtitle: "Opt-in AccurateRip verification and offline EAC/XLD log checking live in Library Health."
+                    label: String(localized: "AccurateRip & Log Checking"),
+                    subtitle: String(localized: "Opt-in AccurateRip verification and offline EAC/XLD log checking live in Library Health.")
                 ) {
                     Button("Open in Library Health") {
                         appState.navigate(to: .libraryHealth)
@@ -2411,10 +2411,10 @@ private struct IntegrationsSettingsPane: View {
             }
 
             // MARK: URL Scheme, Shortcuts & AppleScript
-            SettingsSectionCard(title: "URL Scheme, Shortcuts & AppleScript") {
+            SettingsSectionCard(title: String(localized: "URL Scheme, Shortcuts & AppleScript")) {
                 SettingsRow(
-                    label: "Allow external URL scheme mutations",
-                    subtitle: "Permit external automation links to rate tracks or modify playback state."
+                    label: String(localized: "Allow external URL scheme mutations"),
+                    subtitle: String(localized: "Permit external automation links to rate tracks or modify playback state.")
                 ) {
                     Toggle("Allow external links to change playback and ratings", isOn: Binding(
                         get: { appState.preferences.allowExternalURLMutations },
@@ -2439,7 +2439,7 @@ private struct IntegrationsSettingsPane: View {
                             Button {
                                 NSPasteboard.general.clearContents()
                                 NSPasteboard.general.setString(route, forType: .string)
-                                appState.showToast("Copied URL", detail: route)
+                                appState.showToast(String(localized: "Copied URL"), detail: route)
                             } label: {
                                 Image(systemName: "doc.on.doc")
                                     .font(.caption2)
@@ -2546,9 +2546,9 @@ private struct IntegrationsSettingsPane: View {
 
     private var discordStatusText: String {
         if !appState.preferences.discordPresenceEnabled {
-            return "Disabled"
+            return String(localized: "Disabled")
         }
-        return discordConnected ? "Connected" : "Waiting for Discord"
+        return discordConnected ? String(localized: "Connected") : String(localized: "Waiting for Discord")
     }
 
     private func applyDiscordToggle(_ enabled: Bool) async {
@@ -2625,9 +2625,9 @@ private struct IntegrationsSettingsPane: View {
             }
             lastFMAuthToken = ""
             appState.savePreferences()
-            appState.showToast("Last.fm Authorized", detail: "Session key saved for \(session.username).")
+            appState.showToast(String(localized: "Last.fm Authorized"), detail: String(localized: "Session key saved for \(session.username)."))
         } catch {
-            appState.showToast("Last.fm Token Exchange Failed", detail: error.localizedDescription, isError: true)
+            appState.showToast(String(localized: "Last.fm Token Exchange Failed"), detail: error.localizedDescription, isError: true)
         }
     }
 
@@ -2638,14 +2638,14 @@ private struct IntegrationsSettingsPane: View {
         appState.scrobbleQueue = (try? await appState.database.fetchScrobbleQueue()) ?? []
         if summary.failedCount > 0 {
             appState.showToast(
-                "Scrobble Queue Flushed",
-                detail: "Submitted \(summary.submittedCount), failed \(summary.failedCount), \(summary.remainingQueueCount) remaining.",
+                String(localized: "Scrobble Queue Flushed"),
+                detail: String(localized: "Submitted \(summary.submittedCount), failed \(summary.failedCount), \(summary.remainingQueueCount) remaining."),
                 isError: true
             )
         } else {
             appState.showToast(
-                "Scrobble Queue Flushed",
-                detail: "Submitted \(summary.submittedCount); \(summary.remainingQueueCount) remaining."
+                String(localized: "Scrobble Queue Flushed"),
+                detail: String(localized: "Submitted \(summary.submittedCount); \(summary.remainingQueueCount) remaining.")
             )
         }
     }
@@ -2714,16 +2714,16 @@ private struct LibraryAndBackupsSettingsPane: View {
               let bytes = attrs[.size] as? Int64 else {
             return nil
         }
-        return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+        return fileSizeText(bytes)
     }
 
     private var librarySizeSummary: String {
         let trackCount = appState.libraryStats.totalTracks
         let albumCount = appState.libraryStats.totalAlbums
-        let tracksText = trackCount == 1 ? "1 track" : "\(trackCount) tracks"
-        let albumsText = albumCount == 1 ? "1 album" : "\(albumCount) albums"
+        let tracksText = trackCount == 1 ? String(localized: "1 track") : String(localized: "\(trackCount) tracks")
+        let albumsText = albumCount == 1 ? String(localized: "1 album") : String(localized: "\(albumCount) albums")
         if appState.isUsingInMemoryDatabase || dbFileURL == nil {
-            return "\(tracksText) · \(albumsText) · In memory"
+            return String(localized: "\(tracksText) · \(albumsText) · In memory")
         }
         if let sizeText = dbFileSizeFormatted {
             return "\(tracksText) · \(albumsText) · \(sizeText)"
@@ -2733,10 +2733,10 @@ private struct LibraryAndBackupsSettingsPane: View {
 
     var body: some View {
         SettingsPaneScaffold(pane: .libraryAndBackups) {
-            SettingsSectionCard(title: "Library Database") {
-                SettingsRow(label: "Active Library") {
+            SettingsSectionCard(title: String(localized: "Library Database")) {
+                SettingsRow(label: String(localized: "Active Library")) {
                     HStack(spacing: 8) {
-                        Text(appState.activeLibraryEntry?.name ?? "Main Library")
+                        Text(appState.activeLibraryEntry?.name ?? String(localized: "Main Library"))
                             .font(SKTokens.bodyFont(textSize, weight: .medium))
                             .foregroundStyle(palette.ink)
                         Spacer()
@@ -2750,9 +2750,9 @@ private struct LibraryAndBackupsSettingsPane: View {
 
                 SettingsCardDivider()
 
-                SettingsRow(label: "Database Path") {
+                SettingsRow(label: String(localized: "Database Path")) {
                     HStack(spacing: 8) {
-                        Text(dbFileURL?.path ?? "In-Memory Database")
+                        Text(dbFileURL?.path ?? String(localized: "In-Memory Database"))
                             .font(SKTokens.monoCaption(textSize))
                             .foregroundStyle(palette.secondaryInk)
                             .lineLimit(1)
@@ -2769,7 +2769,7 @@ private struct LibraryAndBackupsSettingsPane: View {
 
                 SettingsCardDivider()
 
-                SettingsRow(label: "Library Size") {
+                SettingsRow(label: String(localized: "Library Size")) {
                     Text(librarySizeSummary)
                         .font(SKTokens.monoCaption(textSize))
                         .monospacedDigit()
@@ -2777,8 +2777,8 @@ private struct LibraryAndBackupsSettingsPane: View {
                 }
             }
 
-            SettingsSectionCard(title: "Automatic Backups") {
-                SettingsRow(label: "Auto-Backup Interval") {
+            SettingsSectionCard(title: String(localized: "Automatic Backups")) {
+                SettingsRow(label: String(localized: "Auto-Backup Interval")) {
                     Picker("Auto-Backup Interval", selection: Binding(
                         get: { appState.preferences.autoBackupIntervalHours },
                         set: { hours in
@@ -2825,7 +2825,7 @@ private struct LibraryAndBackupsSettingsPane: View {
                 }
             }
 
-            SettingsSectionCard(title: "Maintenance") {
+            SettingsSectionCard(title: String(localized: "Maintenance")) {
                 HStack(spacing: 8) {
                     Button(isCheckingIntegrity ? "Checking…" : "Check Integrity") {
                         Task { await runIntegrityCheck() }
@@ -2851,8 +2851,8 @@ private struct LibraryAndBackupsSettingsPane: View {
             }
 
             SettingsSectionCard(
-                title: "Library Export",
-                footer: "Exports track metadata, multi-value tags, ReplayGain values, ratings, play counts, and local album notes."
+                title: String(localized: "Library Export"),
+                footer: String(localized: "Exports track metadata, multi-value tags, ReplayGain values, ratings, play counts, and local album notes.")
             ) {
                 HStack(spacing: 8) {
                     Button(activeExportFormat == .csv ? "Exporting…" : "Export CSV…") {
@@ -2884,10 +2884,10 @@ private struct LibraryAndBackupsSettingsPane: View {
                 }
             }
 
-            SettingsSectionCard(title: "Portable Setup & Shareable Skins") {
+            SettingsSectionCard(title: String(localized: "Portable Setup & Shareable Skins")) {
                 SettingsRow(
-                    label: "Workstation Setup (.sksetup)",
-                    subtitle: "Back up or move themes, layouts, smart playlists, virtual tags, and shortcuts in one credential-free file."
+                    label: String(localized: "Workstation Setup (.sksetup)"),
+                    subtitle: String(localized: "Back up or move themes, layouts, smart playlists, virtual tags, and shortcuts in one credential-free file.")
                 ) {
                     HStack(spacing: 8) {
                         Button("Export .sksetup…") {
@@ -2905,8 +2905,8 @@ private struct LibraryAndBackupsSettingsPane: View {
                 SettingsCardDivider()
 
                 SettingsRow(
-                    label: "Shareable Skin (.sktheme)",
-                    subtitle: "Export or import custom Studio themes for sharing with the SonoKeep community."
+                    label: String(localized: "Shareable Skin (.sktheme)"),
+                    subtitle: String(localized: "Export or import custom Studio themes for sharing with the SonoKeep community.")
                 ) {
                     HStack(spacing: 8) {
                         Button("Export Skin…") {
@@ -2947,9 +2947,9 @@ private struct LibraryAndBackupsSettingsPane: View {
             let detail = toast.detail.map { ": \($0)" } ?? ""
             backupStatus = (!toast.isError, "\(toast.title)\(detail) (\(time))")
         } else if appState.isUsingInMemoryDatabase {
-            backupStatus = (false, "Backup unavailable in temporary in-memory database mode.")
+            backupStatus = (false, String(localized: "Backup unavailable in temporary in-memory database mode."))
         } else {
-            backupStatus = (true, "Backup created at \(time).")
+            backupStatus = (true, String(localized: "Backup created at \(time)."))
         }
     }
 
@@ -2960,14 +2960,14 @@ private struct LibraryAndBackupsSettingsPane: View {
             let ok = try await appState.database.checkIntegrity(full: true)
             let time = Date().formatted(date: .omitted, time: .shortened)
             if ok {
-                maintenanceStatus = (true, "Library integrity check passed at \(time).")
-                appState.showToast("Library Integrity OK", detail: "All tables and indexes verified.")
+                maintenanceStatus = (true, String(localized: "Library integrity check passed at \(time)."))
+                appState.showToast(String(localized: "Library Integrity OK"), detail: String(localized: "All tables and indexes verified."))
             } else {
-                maintenanceStatus = (false, "Integrity check reported inconsistencies at \(time).")
-                appState.showToast("Library Integrity Warning", detail: "Inconsistencies found.", isError: true)
+                maintenanceStatus = (false, String(localized: "Integrity check reported inconsistencies at \(time)."))
+                appState.showToast(String(localized: "Library Integrity Warning"), detail: String(localized: "Inconsistencies found."), isError: true)
             }
         } catch {
-            maintenanceStatus = (false, "Integrity check failed: \(error.localizedDescription)")
+            maintenanceStatus = (false, String(localized: "Integrity check failed: \(error.localizedDescription)"))
         }
     }
 
@@ -2978,18 +2978,18 @@ private struct LibraryAndBackupsSettingsPane: View {
         do {
             try await appState.database.checkpointWAL()
             try await appState.database.vacuum()
-            maintenanceStatus = (true, "Database optimized at \(time).")
-            appState.showToast("Database Optimized", detail: "Compacted library storage.")
+            maintenanceStatus = (true, String(localized: "Database optimized at \(time)."))
+            appState.showToast(String(localized: "Database Optimized"), detail: String(localized: "Compacted library storage."))
         } catch {
-            maintenanceStatus = (false, "Optimization failed: \(error.localizedDescription)")
-            appState.showToast("Optimization Failed", detail: error.localizedDescription, isError: true)
+            maintenanceStatus = (false, String(localized: "Optimization failed: \(error.localizedDescription)"))
+            appState.showToast(String(localized: "Optimization Failed"), detail: error.localizedDescription, isError: true)
         }
     }
 
     private func exportLibrary(format: ExportFormat) {
         let asJSON = (format == .json)
         let panel = NSSavePanel()
-        panel.title = asJSON ? "Export SonoKeep Library as JSON" : "Export SonoKeep Library as CSV"
+        panel.title = asJSON ? String(localized: "Export SonoKeep Library as JSON") : String(localized: "Export SonoKeep Library as CSV")
         panel.allowedContentTypes = [asJSON ? .json : .commaSeparatedText]
         panel.nameFieldStringValue = asJSON ? "SonoKeep-Library.json" : "SonoKeep-Library.csv"
 
@@ -3004,18 +3004,18 @@ private struct LibraryAndBackupsSettingsPane: View {
                 } else {
                     try await appState.database.exportTracksToCSV(url: dest)
                 }
-                exportStatus = (true, "Exported \(dest.lastPathComponent) at \(time).")
-                appState.showToast("Library Exported", detail: dest.lastPathComponent)
+                exportStatus = (true, String(localized: "Exported \(dest.lastPathComponent) at \(time)."))
+                appState.showToast(String(localized: "Library Exported"), detail: dest.lastPathComponent)
             } catch {
-                exportStatus = (false, "Export failed: \(error.localizedDescription)")
-                appState.showToast("Export Failed", detail: error.localizedDescription, isError: true)
+                exportStatus = (false, String(localized: "Export failed: \(error.localizedDescription)"))
+                appState.showToast(String(localized: "Export Failed"), detail: error.localizedDescription, isError: true)
             }
         }
     }
 
     private func exportAlbumNotesMarkdown() {
         let panel = NSSavePanel()
-        panel.title = "Export Album Notes as Markdown"
+        panel.title = String(localized: "Export Album Notes as Markdown")
         panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText]
         panel.nameFieldStringValue = LocalAlbumNotesStore.defaultMarkdownFilename
         panel.canCreateDirectories = true
@@ -3031,11 +3031,11 @@ private struct LibraryAndBackupsSettingsPane: View {
                     throw CocoaError(.fileWriteInapplicableStringEncoding)
                 }
                 try data.write(to: dest, options: [.atomic])
-                exportStatus = (true, "Exported \(dest.lastPathComponent) at \(time).")
-                appState.showToast("Album Notes Exported", detail: dest.lastPathComponent)
+                exportStatus = (true, String(localized: "Exported \(dest.lastPathComponent) at \(time)."))
+                appState.showToast(String(localized: "Album Notes Exported"), detail: dest.lastPathComponent)
             } catch {
-                exportStatus = (false, "Export failed: \(error.localizedDescription)")
-                appState.showToast("Export Failed", detail: error.localizedDescription, isError: true)
+                exportStatus = (false, String(localized: "Export failed: \(error.localizedDescription)"))
+                appState.showToast(String(localized: "Export Failed"), detail: error.localizedDescription, isError: true)
             }
         }
     }
@@ -3059,11 +3059,11 @@ private struct AboutAndCharterSettingsPane: View {
 
     private var appVersionLabel: String {
         let shortVersion = shortAppVersion
-        let buildNumber = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+        let buildNumber = Bundle.main.object(forInfoDictionaryKey: String(localized: "CFBundleVersion")) as? String
         if let buildNumber, !buildNumber.isEmpty, buildNumber != shortVersion {
-            return "Version \(shortVersion) (Build \(buildNumber))"
+            return String(localized: "Version \(shortVersion) (Build \(buildNumber))")
         }
-        return "Version \(shortVersion)"
+        return String(localized: "Version \(shortVersion)")
     }
 
     private struct CharterItem: Identifiable {
@@ -3077,26 +3077,26 @@ private struct AboutAndCharterSettingsPane: View {
         CharterItem(
             id: "accounts",
             symbol: "person.crop.circle.badge.xmark",
-            title: "No account required",
-            detail: "Your library and playback work offline."
+            title: String(localized: "No account required"),
+            detail: String(localized: "Your library and playback work offline.")
         ),
         CharterItem(
             id: "telemetry",
             symbol: "hand.raised",
-            title: "No analytics",
-            detail: "You choose when to sync to a device, look up metadata, or share listening activity with a service."
+            title: String(localized: "No analytics"),
+            detail: String(localized: "You choose when to sync to a device, look up metadata, or share listening activity with a service.")
         ),
         CharterItem(
             id: "subscriptions",
             symbol: "checkmark.seal",
-            title: "No subscription",
-            detail: "Playback, library tools, and device sync are included."
+            title: String(localized: "No subscription"),
+            detail: String(localized: "Playback, library tools, and device sync are included.")
         ),
         CharterItem(
             id: "files",
             symbol: "lock.doc",
-            title: "Your files stay in place by default",
-            detail: "Library Only keeps edits in SonoKeep. If you turn on file writing, SonoKeep saves a snapshot before changing tags."
+            title: String(localized: "Your files stay in place by default"),
+            detail: String(localized: "Library Only keeps edits in SonoKeep. If you turn on file writing, SonoKeep saves a snapshot before changing tags.")
         )
     ]
 
@@ -3172,7 +3172,7 @@ private struct AboutAndCharterSettingsPane: View {
             )
 
             // SonoKeep Charter / Our Promise
-            SettingsSectionCard(title: "SonoKeep Charter") {
+            SettingsSectionCard(title: String(localized: "Your Music Stays Yours")) {
                 ForEach(Array(Self.charterItems.enumerated()), id: \.element.id) { index, item in
                     HStack(alignment: .top, spacing: 12) {
                         Image(systemName: item.symbol)
@@ -3205,11 +3205,11 @@ private struct AboutAndCharterSettingsPane: View {
 
             // Open Source & GitHub
             SettingsSectionCard(
-                title: "Open Source",
-                footer: "Licensed under the Apache License 2.0."
+                title: String(localized: "Open Source"),
+                footer: String(localized: "Licensed under the Apache License 2.0.")
             ) {
                 SettingsRow(
-                    label: "GitHub Repository",
+                    label: String(localized: "GitHub Repository"),
                     subtitle: "github.com/yashashwi-s/sonokeep"
                 ) {
                     Button {
@@ -3238,13 +3238,13 @@ private struct AboutAndCharterSettingsPane: View {
             do {
                 let res = try await UpdateCheckerService.checkLatestRelease(currentVersion: current)
                 if res.isUpdateAvailable {
-                    updateStatusText = "Update available: v\(res.latestVersion) ↗"
+                    updateStatusText = String(localized: "Update available: v\(res.latestVersion) ↗")
                     updateReleaseURL = res.releaseURL
                 } else {
-                    updateStatusText = "You’re up to date (v\(current))."
+                    updateStatusText = String(localized: "You’re up to date (v\(current)).")
                 }
             } catch {
-                updateStatusText = "Update check failed."
+                updateStatusText = String(localized: "Update check failed.")
             }
         }
     }

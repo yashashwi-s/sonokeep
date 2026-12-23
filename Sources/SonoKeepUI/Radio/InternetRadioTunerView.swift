@@ -57,7 +57,7 @@ public struct InternetRadioTunerView: View {
             HStack(spacing: 10) {
                 Picker("Filter", selection: $filterMode) {
                     ForEach(StationFilter.allCases) { f in
-                        Text(f.rawValue).tag(f)
+                        Text(LocalizedStringKey(f.rawValue)).tag(f)
                     }
                 }
                 .pickerStyle(.segmented)
@@ -271,7 +271,7 @@ public struct InternetRadioTunerView: View {
                         )
                         bookmarks.insert(bm, at: 0)
                         persistBookmarks()
-                        appState.showToast("Bookmarked Radio Track", detail: bm.title)
+                        appState.showToast(String(localized: "Bookmarked Radio Track"), detail: bm.title)
                     }
                     .controlSize(.small)
 
@@ -414,7 +414,7 @@ public struct InternetRadioTunerView: View {
 
     private func importStationPlaylist() {
         let panel = NSOpenPanel()
-        panel.title = "Import Radio Station Playlist (.pls / .m3u)"
+        panel.title = String(localized: "Import Radio Station Playlist (.pls / .m3u)")
         panel.allowedContentTypes = [.plainText, .m3uPlaylist]
         guard panel.runModal() == .OK, let url = panel.url,
               let text = try? String(contentsOf: url, encoding: .utf8) else { return }
@@ -424,14 +424,14 @@ public struct InternetRadioTunerView: View {
         guard !imported.isEmpty else {
             let detail = blockedCount > 0
                 ? InternetRadioParser.blockedStreamMessage
-                : "\(url.lastPathComponent) has no station addresses."
-            appState.showToast("No Stations Added", detail: detail, isError: true)
+                : String(localized: "\(url.lastPathComponent) has no station addresses.")
+            appState.showToast(String(localized: "No Stations Added"), detail: detail, isError: true)
             return
         }
         stations.append(contentsOf: imported)
         persistStations()
-        appState.showToast("Imported Radio Stations", detail: "Added \(imported.count) stream\(imported.count == 1 ? "" : "s")"
-            + (blockedCount > 0 ? ". Skipped \(blockedCount) that use http://, which macOS blocks." : ""))
+        appState.showToast(String(localized: "Imported Radio Stations"), detail: String(localized: "Added \(countText(imported.count, "stream"))")
+            + (blockedCount > 0 ? String(localized: ". Skipped \(blockedCount) that use http://, which macOS blocks.") : ""))
     }
 
     private static let stationsKey = "audio.sonokeep.internetRadioStations.v1"

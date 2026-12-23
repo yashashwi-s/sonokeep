@@ -374,7 +374,7 @@ public struct CommandPaletteView: View {
                 id: "track-\(track.id.uuidString)",
                 title: track.displayTitle,
                 subtitle: subtitleParts.joined(separator: " · "),
-                category: "Track",
+                category: String(localized: "Track"),
                 systemImage: track.isOffline ? "externaldrive.badge.xmark" : "music.note",
                 shortcutHint: track.computedIsHiRes ? "Hi-Res" : nil
             )
@@ -448,49 +448,49 @@ public struct CommandPaletteView: View {
 
         for surface in MusicSurface.allCases {
             list.append(ResolvedEntry(item: CommandPaletteItem(id: "music-" + surface.rawValue,
-                title: surface.musicTitle, subtitle: "", category: "View", systemImage: "waveform", shortcutHint: nil),
+                title: surface.musicTitle, subtitle: "", category: String(localized: "View"), systemImage: "waveform", shortcutHint: nil),
                 score: 0) { appState.openMusic(surface) })
         }
         list.append(ResolvedEntry(item: CommandPaletteItem(id: "music-gatefold",
             title: musicText("deck.gatefold", "Gatefold"), subtitle: MusicSurface.rehearsal.musicTitle,
-            category: "View", systemImage: "book", shortcutHint: nil),score: 0) {
+            category: String(localized: "View"), systemImage: "book", shortcutHint: nil),score: 0) {
                 appState.openMusic(.rehearsal,gatefold: true)
         })
         list.append(ResolvedEntry(item: CommandPaletteItem(id: "music-flight",
             title: musicText("flight.title", "Listening Room"), subtitle: musicText("flight.count", "3 sample albums · 7 tracks · Offline"),
-            category: "View", systemImage: "headphones", shortcutHint: nil),score: 0) {
+            category: String(localized: "View"), systemImage: "headphones", shortcutHint: nil),score: 0) {
                 appState.showsListeningFlight = true
         })
 
         let destinations: [(SidebarDestination, String, String, String, String?)] = [
-            (.home, "Home / Listen Now", "Customizable local listening hub, instant mixes & forgotten gems", "house", nil),
-            (.allTracks, "All Tracks", "Main track library", "music.note.list", dynamicShortcutHint(.goToAllTracks)),
-            (.recentlyAdded, "Recently Added", "Newest tracks in library", "clock", "⌥⌘2"),
-            (.albums, "Albums", "Album grid and multi-disc tracklists", "square.stack", dynamicShortcutHint(.goToAlbums)),
-            (.artists, "Artists", "Artist browser", "music.mic", dynamicShortcutHint(.goToArtists)),
-            (.genres, "Genres", "Browse by genre", "guitars", "⌥⌘5"),
-            (.classical, "Classical", "Composers, works, conductors, and movements", "music.quarternote.3", "⌥⌘6"),
-            (.inbox, "Go to Inbox", "Review and file staged albums into library", "tray", dynamicShortcutHint(.goToInbox)),
-            (.radio, "Go to Radio", "Sonic Radio and metadata stations", "dot.radiowaves.left.and.right", "⌥⌘8"),
-            (.insights(.overview), "Go to Insights", "Collection Insights and Year in Review", "chart.bar.xaxis", "⌥⌘9"),
-            (.insights(.yearInReview), "Year in Review", "Local listening report and export card", "calendar.badge.clock", nil),
-            (.folders, "Folders", "Filesystem folder hierarchy", "folder", dynamicShortcutHint(.goToFolders)),
-            (.yearsAndDecades, "Years & Decades", "Timeline and decade filter", "calendar", nil),
-            (.hiResAndFormats, "Formats & Hi-Res", "Filter by codec, sample rate, and bit depth", "hifispeaker", nil),
-            (.tagWorkbench, "Tag Workbench", "Find & Replace, Case, Auto-Tag, ReplayGain", "tag", dynamicShortcutHint(.openTagWorkbench)),
-            (.libraryHealth, "Library Health", "Audit covers, missing tags, and rip verification", "checkmark.seal", dynamicShortcutHint(.openLibraryHealth)),
-            (.duplicateFinder, "Duplicates", "Quality matrix duplicate review", "doc.on.doc", nil),
-            (.genreCleanup, "Genre Cleanup", "Normalize and merge genre names", "text.badge.checkmark", nil),
-            (.virtualTags, "Virtual Tags", "Computed expression tags for columns and search", "function", nil),
-            (.cueAndConverter, "CUE & Convert", "Split CUE sheets and convert formats", "arrow.triangle.2.circlepath", nil),
-            (.importExport, "Import & Export", "Import wizard, incremental re-import, CSV/JSON, and M3U8", "arrow.left.arrow.right.square", nil),
-            (.eqAndDSP, "Equalizer & Effects", "Parametric EQ, AutoEQ headphones, crossfeed", "slider.vertical.3", dynamicShortcutHint(.openEqualizer)),
-            (.playQueue, "Queue & History", "Reorder queue and view play history", "list.bullet.indent", dynamicShortcutHint(.showQueue))
+            (.home, String(localized: "Home / Listen Now"), String(localized: "Customizable local listening hub, instant mixes & forgotten gems"), "house", nil),
+            (.allTracks, String(localized: "All Tracks"), String(localized: "Main track library"), "music.note.list", dynamicShortcutHint(.goToAllTracks)),
+            (.recentlyAdded, String(localized: "Recently Added"), String(localized: "Newest tracks in library"), "clock", "⌥⌘2"),
+            (.albums, String(localized: "Albums"), String(localized: "Album grid and multi-disc tracklists"), "square.stack", dynamicShortcutHint(.goToAlbums)),
+            (.artists, String(localized: "Artists"), String(localized: "Artist browser"), "music.mic", dynamicShortcutHint(.goToArtists)),
+            (.genres, String(localized: "Genres"), String(localized: "Browse by genre"), "guitars", "⌥⌘5"),
+            (.classical, String(localized: "Classical"), String(localized: "Composers, works, conductors, and movements"), "music.quarternote.3", "⌥⌘6"),
+            (.inbox, String(localized: "Go to Inbox"), String(localized: "Review and file staged albums into library"), "tray", dynamicShortcutHint(.goToInbox)),
+            (.radio, String(localized: "Go to Radio"), String(localized: "Sonic Radio and metadata stations"), "dot.radiowaves.left.and.right", "⌥⌘8"),
+            (.insights(.overview), String(localized: "Go to Insights"), String(localized: "Collection Insights and Year in Review"), "chart.bar.xaxis", "⌥⌘9"),
+            (.insights(.yearInReview), String(localized: "Year in Review"), String(localized: "Local listening report and export card"), "calendar.badge.clock", nil),
+            (.folders, String(localized: "Folders"), String(localized: "Filesystem folder hierarchy"), "folder", dynamicShortcutHint(.goToFolders)),
+            (.yearsAndDecades, String(localized: "Years & Decades"), String(localized: "Timeline and decade filter"), "calendar", nil),
+            (.hiResAndFormats, String(localized: "Formats & Hi-Res"), String(localized: "Filter by codec, sample rate, and bit depth"), "hifispeaker", nil),
+            (.tagWorkbench, String(localized: "Tag Workbench"), String(localized: "Find & Replace, Case, Auto-Tag, ReplayGain"), "tag", dynamicShortcutHint(.openTagWorkbench)),
+            (.libraryHealth, String(localized: "Library Health"), String(localized: "Audit covers, missing tags, and rip verification"), "checkmark.seal", dynamicShortcutHint(.openLibraryHealth)),
+            (.duplicateFinder, String(localized: "Duplicates"), String(localized: "Quality matrix duplicate review"), "doc.on.doc", nil),
+            (.genreCleanup, String(localized: "Genre Cleanup"), String(localized: "Normalize and merge genre names"), "text.badge.checkmark", nil),
+            (.virtualTags, String(localized: "Virtual Tags"), String(localized: "Computed expression tags for columns and search"), "function", nil),
+            (.cueAndConverter, String(localized: "CUE & Convert"), String(localized: "Split CUE sheets and convert formats"), "arrow.triangle.2.circlepath", nil),
+            (.importExport, String(localized: "Import & Export"), String(localized: "Import wizard, incremental re-import, CSV/JSON, and M3U8"), "arrow.left.arrow.right.square", nil),
+            (.eqAndDSP, String(localized: "Equalizer & Effects"), String(localized: "Parametric EQ, AutoEQ headphones, crossfeed"), "slider.vertical.3", dynamicShortcutHint(.openEqualizer)),
+            (.playQueue, String(localized: "Queue & History"), String(localized: "Reorder queue and view play history"), "list.bullet.indent", dynamicShortcutHint(.showQueue))
         ]
 
         for (dest, title, sub, icon, hint) in destinations {
             list.append(ResolvedEntry(
-                item: CommandPaletteItem(id: "view-\(title)", title: title, subtitle: sub, category: "View", systemImage: icon, shortcutHint: hint),
+                item: CommandPaletteItem(id: "view-\(title)", title: title, subtitle: sub, category: String(localized: "View"), systemImage: icon, shortcutHint: hint),
                 score: 0
             ) {
                 appState.navigate(to: dest)
@@ -500,9 +500,9 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "view-devices",
-                title: "Go to Devices",
-                subtitle: "Portable players, SD cards, USB, car drives, and Rockbox sync",
-                category: "View",
+                title: String(localized: "Go to Devices"),
+                subtitle: String(localized: "Portable players, SD cards, USB, car drives, and Rockbox sync"),
+                category: String(localized: "View"),
                 systemImage: "externaldrive",
                 shortcutHint: "⌥⌘0"
             ),
@@ -518,9 +518,9 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "cmd-open-dsp-lab",
-                title: "Audiophile DSP Lab",
-                subtitle: "Interactive EQ curve, Convolution IR, Stereo Matrix, Sweet Fades & Silence Trimmer",
-                category: "Audio",
+                title: String(localized: "Audiophile DSP Lab"),
+                subtitle: String(localized: "Interactive EQ curve, Convolution IR, Stereo Matrix, Sweet Fades & Silence Trimmer"),
+                category: String(localized: "Audio"),
                 systemImage: "waveform.path.ecg"
             ),
             score: 0
@@ -532,9 +532,9 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "cmd-waven-night-contour",
-                title: "Night Contour & Clipping Meter",
-                subtitle: "ISO 226:2023 loudness contour, NIOSH/WHO hearing dose, clipping LED & DAC fine trim",
-                category: "Audio",
+                title: String(localized: "Night Contour & Clipping Meter"),
+                subtitle: String(localized: "ISO 226:2023 loudness contour, NIOSH/WHO hearing dose, clipping LED & DAC fine trim"),
+                category: String(localized: "Audio"),
                 systemImage: "moon.stars"
             ),
             score: 0
@@ -545,9 +545,9 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "cmd-waven-tone-console",
-                title: "Tone Console & Ear-Match Bench",
-                subtitle: "6-band transparent Tone Console, EqualizerAPO .txt codec & psychoacoustic sweep bench",
-                category: "Audio",
+                title: String(localized: "Tone Console & Ear-Match Bench"),
+                subtitle: String(localized: "6-band transparent Tone Console, EqualizerAPO .txt codec & psychoacoustic sweep bench"),
+                category: String(localized: "Audio"),
                 systemImage: "tuningfork"
             ),
             score: 0
@@ -558,9 +558,9 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "cmd-waven-import-apo",
-                title: "Import EqualizerAPO (.txt)…",
-                subtitle: "Parse EqualizerAPO / AutoEQ parametric text filters directly into SonoKeep EQ",
-                category: "Audio",
+                title: String(localized: "Import EqualizerAPO (.txt)…"),
+                subtitle: String(localized: "Parse EqualizerAPO / AutoEQ parametric text filters directly into SonoKeep EQ"),
+                category: String(localized: "Audio"),
                 systemImage: "square.and.arrow.down"
             ),
             score: 0
@@ -571,9 +571,9 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "cmd-waven-pressing-forensics",
-                title: "Pressing Forensics & Bit Comparator",
-                subtitle: "Compare two files sample by sample, check files for damage, and compare editions of an album",
-                category: "Inspect",
+                title: String(localized: "Pressing Forensics & Bit Comparator"),
+                subtitle: String(localized: "Compare two files sample by sample, check files for damage, and compare editions of an album"),
+                category: String(localized: "Inspect"),
                 systemImage: "checkmark.shield"
             ),
             score: 0
@@ -585,9 +585,9 @@ public struct CommandPaletteView: View {
             list.append(ResolvedEntry(
                 item: CommandPaletteItem(
                     id: "cmd-waven-annotated-folio",
-                    title: "Annotated Folio (Track Marginalia)",
-                    subtitle: "Time-coded listening notes, PDF booklet page anchors & Markdown/JSON export",
-                    category: "Inspect",
+                    title: String(localized: "Annotated Folio (Track Marginalia)"),
+                    subtitle: String(localized: "Time-coded listening notes, PDF booklet page anchors & Markdown/JSON export"),
+                    category: String(localized: "Inspect"),
                     systemImage: "book.pages"
                 ),
                 score: 0
@@ -599,9 +599,9 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "cmd-open-analytical-meters",
-                title: "Analytical Meters (Spectrum & Stereo dBFS)",
-                subtitle: "Open live 48-band spectrum, stereo RMS & peak-hold meters in the Right Panel",
-                category: "Audio",
+                title: String(localized: "Analytical Meters (Spectrum & Stereo dBFS)"),
+                subtitle: String(localized: "Open live 48-band spectrum, stereo RMS & peak-hold meters in the Right Panel"),
+                category: String(localized: "Audio"),
                 systemImage: "chart.bar.xaxis"
             ),
             score: 0
@@ -612,9 +612,9 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "cmd-open-abx-comparator",
-                title: "Double-Blind ABX Comparator",
-                subtitle: "Scientifically compare two audio files with ReplayGain loudness matching & p-value report",
-                category: "Audio",
+                title: String(localized: "Double-Blind ABX Comparator"),
+                subtitle: String(localized: "Scientifically compare two audio files with ReplayGain loudness matching & p-value report"),
+                category: String(localized: "Audio"),
                 systemImage: "ear.and.waveform"
             ),
             score: 0
@@ -625,9 +625,9 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "cmd-open-live-radio",
-                title: "Live Internet Radio Tuner",
-                subtitle: "Stream lossless FLAC and curated independent stations on demand",
-                category: "Listen",
+                title: String(localized: "Live Internet Radio Tuner"),
+                subtitle: String(localized: "Stream lossless FLAC and curated independent stations on demand"),
+                category: String(localized: "Listen"),
                 systemImage: "antenna.radiowaves.left.and.right"
             ),
             score: 0
@@ -638,9 +638,9 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "cmd-open-discovery-lab",
-                title: "Discovery Lab (Sonic Journeys & Credits)",
-                subtitle: "A → B musical bridges, Mood & Energy Quadrant, Album of the Day, and local credits graph",
-                category: "Listen",
+                title: String(localized: "Discovery Lab (Sonic Journeys & Credits)"),
+                subtitle: String(localized: "A → B musical bridges, Mood & Energy Quadrant, Album of the Day, and local credits graph"),
+                category: String(localized: "Listen"),
                 systemImage: "sparkles.rectangle.stack"
             ),
             score: 0
@@ -651,9 +651,9 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "cmd-open-integrity-verifier",
-                title: "Batch Audio Integrity Verifier",
-                subtitle: "Stream-decode lossless files read-only to detect truncated or corrupt tracks",
-                category: "Tools",
+                title: String(localized: "Batch Audio Integrity Verifier"),
+                subtitle: String(localized: "Stream-decode lossless files read-only to detect truncated or corrupt tracks"),
+                category: String(localized: "Tools"),
                 systemImage: "checkmark.shield"
             ),
             score: 0
@@ -664,9 +664,9 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "cmd-open-listening-journal",
-                title: "Listening Journal & Streaks",
-                subtitle: "Browse full play history, listening streaks, and export or import CSV/JSON",
-                category: "Insights",
+                title: String(localized: "Listening Journal & Streaks"),
+                subtitle: String(localized: "Browse full play history, listening streaks, and export or import CSV/JSON"),
+                category: String(localized: "Insights"),
                 systemImage: "calendar.badge.clock"
             ),
             score: 0
@@ -678,9 +678,9 @@ public struct CommandPaletteView: View {
             list.append(ResolvedEntry(
                 item: CommandPaletteItem(
                     id: "cmd-open-lyrics-sync-studio",
-                    title: "Synchronized Lyrics Studio (.lrc)",
-                    subtitle: "Tap-to-sync timestamps and save a sidecar .lrc file for the active track",
-                    category: "Inspect",
+                    title: String(localized: "Synchronized Lyrics Studio (.lrc)"),
+                    subtitle: String(localized: "Tap-to-sync timestamps and save a sidecar .lrc file for the active track"),
+                    category: String(localized: "Inspect"),
                     systemImage: "text.quote"
                 ),
                 score: 0
@@ -693,9 +693,9 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "action-scan-integrity",
-                title: "Scan Library Spectral Integrity",
-                subtitle: "Check lossless files for fake hi-res, upsampling, and lossy transcodes",
-                category: "Tools",
+                title: String(localized: "Scan Library Spectral Integrity"),
+                subtitle: String(localized: "Check lossless files for fake hi-res, upsampling, and lossy transcodes"),
+                category: String(localized: "Tools"),
                 systemImage: "waveform.path.ecg",
                 shortcutHint: nil
             ),
@@ -707,9 +707,9 @@ public struct CommandPaletteView: View {
             list.append(ResolvedEntry(
                 item: CommandPaletteItem(
                     id: "inbox-file-into-library",
-                    title: "File into Library",
-                    subtitle: "Move selected Inbox albums into your library",
-                    category: "Inbox",
+                    title: String(localized: "File into Library"),
+                    subtitle: String(localized: "Move selected Inbox albums into your library"),
+                    category: String(localized: "Inbox"),
                     systemImage: "tray.and.arrow.down",
                     shortcutHint: "⌘↩"
                 ),
@@ -726,9 +726,9 @@ public struct CommandPaletteView: View {
             list.append(ResolvedEntry(
                 item: CommandPaletteItem(
                     id: "dup-keep-copy",
-                    title: "Keep Copy",
-                    subtitle: "Mark focused duplicate copy as Recommended Keep",
-                    category: "Duplicates",
+                    title: String(localized: "Keep Copy"),
+                    subtitle: String(localized: "Mark focused duplicate copy as Recommended Keep"),
+                    category: String(localized: "Duplicates"),
                     systemImage: "checkmark.circle",
                     shortcutHint: "K"
                 ),
@@ -743,9 +743,9 @@ public struct CommandPaletteView: View {
             list.append(ResolvedEntry(
                 item: CommandPaletteItem(
                     id: "dup-trash-others",
-                    title: "Trash Other Copies",
-                    subtitle: "Move non-kept duplicate copies to Trash",
-                    category: "Duplicates",
+                    title: String(localized: "Trash Other Copies"),
+                    subtitle: String(localized: "Move non-kept duplicate copies to Trash"),
+                    category: String(localized: "Duplicates"),
                     systemImage: "trash",
                     shortcutHint: "⌘⌫"
                 ),
@@ -762,9 +762,9 @@ public struct CommandPaletteView: View {
             list.append(ResolvedEntry(
                 item: CommandPaletteItem(
                     id: "radio-not-this",
-                    title: "Not This",
-                    subtitle: "Skip and down-weight selected Radio track",
-                    category: "Radio",
+                    title: String(localized: "Not This"),
+                    subtitle: String(localized: "Skip and down-weight selected Radio track"),
+                    category: String(localized: "Radio"),
                     systemImage: "hand.thumbsdown",
                     shortcutHint: "⌘⌫"
                 ),
@@ -794,17 +794,17 @@ public struct CommandPaletteView: View {
                 }()
                 shortcutHint = dynamicShortcutHint(cmd)
             } else {
-                shortcutHint = isActive ? "Active" : nil
+                shortcutHint = isActive ? String(localized: "Active") : nil
             }
             let subtitle = isActive
-                ? "Active · \(layout.summaryDescription)"
+                ? String(localized: "Active · \(layout.summaryDescription)")
                 : layout.summaryDescription
             list.append(ResolvedEntry(
                 item: CommandPaletteItem(
                     id: "layout-\(layout.id.uuidString)",
-                    title: "Layout: \(layout.name)",
+                    title: String(localized: "Layout: \(layout.name)"),
                     subtitle: subtitle,
-                    category: "Layout",
+                    category: String(localized: "Layout"),
                     systemImage: "rectangle.3.group",
                     shortcutHint: shortcutHint
                 ),
@@ -817,9 +817,9 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "cmd-save-layout",
-                title: "Save Current Layout…",
-                subtitle: "Save columns, browser panes, right panel, and sort order",
-                category: "Layout",
+                title: String(localized: "Save Current Layout…"),
+                subtitle: String(localized: "Save columns, browser panes, right panel, and sort order"),
+                category: String(localized: "Layout"),
                 systemImage: "square.and.arrow.down"
             ),
             score: 0
@@ -830,9 +830,9 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "cmd-manage-layouts",
-                title: "Manage Layouts…",
-                subtitle: "Rename, duplicate, reset, or delete saved layouts",
-                category: "Layout",
+                title: String(localized: "Manage Layouts…"),
+                subtitle: String(localized: "Rename, duplicate, reset, or delete saved layouts"),
+                category: String(localized: "Layout"),
                 systemImage: "slider.horizontal.3"
             ),
             score: 0
@@ -843,9 +843,9 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "cmd-configure-columns",
-                title: "Configure Table Columns…",
-                subtitle: "Toggle, reorder, and set column widths for \(appState.activeLayout.name)",
-                category: "Appearance",
+                title: String(localized: "Configure Table Columns…"),
+                subtitle: String(localized: "Toggle, reorder, and set column widths for \(appState.activeLayout.name)"),
+                category: String(localized: "Appearance"),
                 systemImage: "tablecells"
             ),
             score: 0
@@ -856,9 +856,9 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "cmd-customize-sidebar",
-                title: "Customize Sidebar…",
-                subtitle: "Show, hide, or reorder sidebar sections and destinations",
-                category: "Appearance",
+                title: String(localized: "Customize Sidebar…"),
+                subtitle: String(localized: "Show, hide, or reorder sidebar sections and destinations"),
+                category: String(localized: "Appearance"),
                 systemImage: "sidebar.leading"
             ),
             score: 0
@@ -873,11 +873,11 @@ public struct CommandPaletteView: View {
             list.append(ResolvedEntry(
                 item: CommandPaletteItem(
                     id: "cmd-right-panel-\(mode.rawValue)",
-                    title: mode == .none ? "Right Panel: Hide" : "Right Panel: \(mode.displayName)",
-                    subtitle: "Switch trailing side panel",
-                    category: "View",
+                    title: mode == .none ? String(localized: "Right Panel: Hide") : String(localized: "Right Panel: \(mode.displayName)"),
+                    subtitle: String(localized: "Switch trailing side panel"),
+                    category: String(localized: "View"),
                     systemImage: mode.systemImage,
-                    shortcutHint: isCurrent ? "Active" : nil
+                    shortcutHint: isCurrent ? String(localized: "Active") : nil
                 ),
                 score: 0
             ) {
@@ -890,11 +890,11 @@ public struct CommandPaletteView: View {
             list.append(ResolvedEntry(
                 item: CommandPaletteItem(
                     id: "cmd-row-density-\(density.rawValue)",
-                    title: "Row Density: \(density.displayName)",
-                    subtitle: "Adjust vertical row spacing across tables, sidebar, and queue",
-                    category: "Appearance",
+                    title: String(localized: "Row Density: \(density.displayName)"),
+                    subtitle: String(localized: "Adjust vertical row spacing across tables, sidebar, and queue"),
+                    category: String(localized: "Appearance"),
                     systemImage: "line.3.horizontal",
-                    shortcutHint: isCurrent ? "Active" : nil
+                    shortcutHint: isCurrent ? String(localized: "Active") : nil
                 ),
                 score: 0
             ) {
@@ -907,9 +907,9 @@ public struct CommandPaletteView: View {
             list.append(ResolvedEntry(
                 item: CommandPaletteItem(
                     id: "cmd-spectrogram",
-                    title: "Show Spectrogram",
-                    subtitle: "Inspect spectral cutoff and integrity verdict",
-                    category: "Inspect",
+                    title: String(localized: "Show Spectrogram"),
+                    subtitle: String(localized: "Inspect spectral cutoff and integrity verdict"),
+                    category: String(localized: "Inspect"),
                     systemImage: "waveform.path.ecg",
                     shortcutHint: "⇧⌘Y"
                 ),
@@ -923,9 +923,9 @@ public struct CommandPaletteView: View {
             list.append(ResolvedEntry(
                 item: CommandPaletteItem(
                     id: "cmd-play-random-album",
-                    title: "Play Random Album",
-                    subtitle: "Start an album session from a random album in the current view",
-                    category: "Playback",
+                    title: String(localized: "Play Random Album"),
+                    subtitle: String(localized: "Start an album session from a random album in the current view"),
+                    category: String(localized: "Playback"),
                     systemImage: "die.face.5",
                     shortcutHint: "⌥⌘R"
                 ),
@@ -937,9 +937,9 @@ public struct CommandPaletteView: View {
             list.append(ResolvedEntry(
                 item: CommandPaletteItem(
                     id: "cmd-play-random-unheard-album",
-                    title: "Play Random Unheard Album",
-                    subtitle: "Pick an unplayed album from the current view and play it front-to-back",
-                    category: "Playback",
+                    title: String(localized: "Play Random Unheard Album"),
+                    subtitle: String(localized: "Pick an unplayed album from the current view and play it front-to-back"),
+                    category: String(localized: "Playback"),
                     systemImage: "sparkles"
                 ),
                 score: 0
@@ -952,9 +952,9 @@ public struct CommandPaletteView: View {
             list.append(ResolvedEntry(
                 item: CommandPaletteItem(
                     id: "cmd-needle-drop",
-                    title: appState.isNeedleDropActive ? "Stop Needle Drop Audition" : "Needle Drop Audition (15s)",
-                    subtitle: "Quick-audition queue tracks at 25% for 15 seconds each",
-                    category: "Playback",
+                    title: appState.isNeedleDropActive ? String(localized: "Stop Needle Drop Audition") : String(localized: "Needle Drop Audition (15s)"),
+                    subtitle: String(localized: "Quick-audition queue tracks at 25% for 15 seconds each"),
+                    category: String(localized: "Playback"),
                     systemImage: "record.circle",
                     shortcutHint: appState.isNeedleDropActive ? "ON" : nil
                 ),
@@ -972,9 +972,9 @@ public struct CommandPaletteView: View {
             list.append(ResolvedEntry(
                 item: CommandPaletteItem(
                     id: "cmd-copy-track-info",
-                    title: "Copy Track Info",
-                    subtitle: "Copy formatted Artist – Title [Format · DR] for selected or playing track",
-                    category: "Action",
+                    title: String(localized: "Copy Track Info"),
+                    subtitle: String(localized: "Copy formatted Artist – Title [Format · DR] for selected or playing track"),
+                    category: String(localized: "Action"),
                     systemImage: "doc.on.clipboard",
                     shortcutHint: "⇧⌘C"
                 ),
@@ -986,9 +986,9 @@ public struct CommandPaletteView: View {
             list.append(ResolvedEntry(
                 item: CommandPaletteItem(
                     id: "cmd-start-radio",
-                    title: "Start Radio from Selection",
-                    subtitle: "Seed Sonic or Metadata Radio from selected or playing track",
-                    category: "Listen",
+                    title: String(localized: "Start Radio from Selection"),
+                    subtitle: String(localized: "Seed Sonic or Metadata Radio from selected or playing track"),
+                    category: String(localized: "Listen"),
                     systemImage: "dot.radiowaves.left.and.right",
                     shortcutHint: "⇧⌥⌘R"
                 ),
@@ -1002,9 +1002,9 @@ public struct CommandPaletteView: View {
             list.append(ResolvedEntry(
                 item: CommandPaletteItem(
                     id: "cmd-open-booklet",
-                    title: "Open Digital Booklet",
-                    subtitle: "Open PDF booklet and folder scans in dedicated window",
-                    category: "Inspect",
+                    title: String(localized: "Open Digital Booklet"),
+                    subtitle: String(localized: "Open PDF booklet and folder scans in dedicated window"),
+                    category: String(localized: "Inspect"),
                     systemImage: "book",
                     shortcutHint: "⌥⌘B"
                 ),
@@ -1017,9 +1017,9 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "cmd-output-airplay",
-                title: "Output Devices & AirPlay",
-                subtitle: "Switch CoreAudio DAC or AirPlay output",
-                category: "Playback",
+                title: String(localized: "Output Devices & AirPlay"),
+                subtitle: String(localized: "Switch CoreAudio DAC or AirPlay output"),
+                category: String(localized: "Playback"),
                 systemImage: "airplayaudio",
                 shortcutHint: dynamicShortcutHint(.openAudioOutput)
             ),
@@ -1032,9 +1032,9 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "cmd-volume-up",
-                title: "Volume Up",
-                subtitle: "Increase in-app playback volume",
-                category: "Playback",
+                title: String(localized: "Volume Up"),
+                subtitle: String(localized: "Increase in-app playback volume"),
+                category: String(localized: "Playback"),
                 systemImage: "speaker.plus",
                 shortcutHint: dynamicShortcutHint(.volumeUp)
             ),
@@ -1047,9 +1047,9 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "cmd-volume-down",
-                title: "Volume Down",
-                subtitle: "Decrease in-app playback volume",
-                category: "Playback",
+                title: String(localized: "Volume Down"),
+                subtitle: String(localized: "Decrease in-app playback volume"),
+                category: String(localized: "Playback"),
                 systemImage: "speaker.minus",
                 shortcutHint: dynamicShortcutHint(.volumeDown)
             ),
@@ -1062,9 +1062,9 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "cmd-bigger-text",
-                title: "Bigger Text",
-                subtitle: "Increase UI and table text size",
-                category: "Appearance",
+                title: String(localized: "Bigger Text"),
+                subtitle: String(localized: "Increase UI and table text size"),
+                category: String(localized: "Appearance"),
                 systemImage: "textformat.size.larger",
                 shortcutHint: "⌘="
             ),
@@ -1076,9 +1076,9 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "cmd-smaller-text",
-                title: "Smaller Text",
-                subtitle: "Decrease UI and table text size",
-                category: "Appearance",
+                title: String(localized: "Smaller Text"),
+                subtitle: String(localized: "Decrease UI and table text size"),
+                category: String(localized: "Appearance"),
                 systemImage: "textformat.size.smaller",
                 shortcutHint: "⌘-"
             ),
@@ -1091,9 +1091,9 @@ public struct CommandPaletteView: View {
             list.append(ResolvedEntry(
                 item: CommandPaletteItem(
                     id: "cmd-restart-track",
-                    title: "Restart Track",
-                    subtitle: "Clear saved resume position and start from 0:00",
-                    category: "Playback",
+                    title: String(localized: "Restart Track"),
+                    subtitle: String(localized: "Clear saved resume position and start from 0:00"),
+                    category: String(localized: "Playback"),
                     systemImage: "backward.end"
                 ),
                 score: 0
@@ -1107,9 +1107,9 @@ public struct CommandPaletteView: View {
             list.append(ResolvedEntry(
                 item: CommandPaletteItem(
                     id: "cmd-export-yir-card",
-                    title: "Export Year in Review Card",
-                    subtitle: "Render local Story, Square, or Wide PNG summary",
-                    category: "Insights",
+                    title: String(localized: "Export Year in Review Card"),
+                    subtitle: String(localized: "Render local Story, Square, or Wide PNG summary"),
+                    category: String(localized: "Insights"),
                     systemImage: "square.and.arrow.up",
                     shortcutHint: "⌘E"
                 ),
@@ -1124,9 +1124,9 @@ public struct CommandPaletteView: View {
             list.append(ResolvedEntry(
                 item: CommandPaletteItem(
                     id: "cmd-playpause",
-                    title: appState.playbackStatus == .playing ? "Pause Playback" : "Play / Resume Playback",
-                    subtitle: appState.currentTrack.map { "\($0.displayTitle) · \($0.artistDisplay)" } ?? "Play selected or first track",
-                    category: "Playback",
+                    title: appState.playbackStatus == .playing ? String(localized: "Pause Playback") : String(localized: "Play / Resume Playback"),
+                    subtitle: appState.currentTrack.map { "\($0.displayTitle) · \($0.artistDisplay)" } ?? String(localized: "Play selected or first track"),
+                    category: String(localized: "Playback"),
                     systemImage: appState.playbackStatus == .playing ? "pause.fill" : "play.fill",
                     shortcutHint: dynamicShortcutHint(.playPause)
                 ),
@@ -1140,9 +1140,9 @@ public struct CommandPaletteView: View {
             list.append(ResolvedEntry(
                 item: CommandPaletteItem(
                     id: "cmd-next",
-                    title: "Next Track",
-                    subtitle: "Advance queue",
-                    category: "Playback",
+                    title: String(localized: "Next Track"),
+                    subtitle: String(localized: "Advance queue"),
+                    category: String(localized: "Playback"),
                     systemImage: "forward.end.fill",
                     shortcutHint: dynamicShortcutHint(.nextTrack)
                 ),
@@ -1154,9 +1154,9 @@ public struct CommandPaletteView: View {
             list.append(ResolvedEntry(
                 item: CommandPaletteItem(
                     id: "cmd-prev",
-                    title: "Previous Track",
-                    subtitle: "Restart or previous track",
-                    category: "Playback",
+                    title: String(localized: "Previous Track"),
+                    subtitle: String(localized: "Restart or previous track"),
+                    category: String(localized: "Playback"),
                     systemImage: "backward.end.fill",
                     shortcutHint: dynamicShortcutHint(.previousTrack)
                 ),
@@ -1168,31 +1168,31 @@ public struct CommandPaletteView: View {
             list.append(ResolvedEntry(
                 item: CommandPaletteItem(
                     id: "cmd-stop-after",
-                    title: appState.stopAfterCurrent ? "Disable Stop After Current Track" : "Stop After Current Track",
-                    subtitle: "Stop playback when the current track ends",
-                    category: "Playback",
+                    title: appState.stopAfterCurrent ? String(localized: "Disable Stop After Current Track") : String(localized: "Stop After Current Track"),
+                    subtitle: String(localized: "Stop playback when the current track ends"),
+                    category: String(localized: "Playback"),
                     systemImage: "stop.circle",
                     shortcutHint: appState.stopAfterCurrent ? "ON" : dynamicShortcutHint(.stopAfterCurrent)
                 ),
                 score: 0
             ) {
                 appState.stopAfterCurrent.toggle()
-                appState.showToast(appState.stopAfterCurrent ? "Stop After Current Enabled" : "Stop After Current Disabled")
+                appState.showToast(appState.stopAfterCurrent ? String(localized: "Stop After Current Enabled") : String(localized: "Stop After Current Disabled"))
             })
 
             list.append(ResolvedEntry(
                 item: CommandPaletteItem(
                     id: "cmd-stop-after-album",
-                    title: appState.stopAfterCurrentAlbum ? "Disable Stop After Current Album" : "Stop After Current Album",
-                    subtitle: "Stop playback after the last track of the current album",
-                    category: "Playback",
+                    title: appState.stopAfterCurrentAlbum ? String(localized: "Disable Stop After Current Album") : String(localized: "Stop After Current Album"),
+                    subtitle: String(localized: "Stop playback after the last track of the current album"),
+                    category: String(localized: "Playback"),
                     systemImage: "stop.circle.fill",
                     shortcutHint: appState.stopAfterCurrentAlbum ? "ON" : nil
                 ),
                 score: 0
             ) {
                 appState.stopAfterCurrentAlbum.toggle()
-                appState.showToast(appState.stopAfterCurrentAlbum ? "Stop After Current Album Enabled" : "Stop After Current Album Disabled")
+                appState.showToast(appState.stopAfterCurrentAlbum ? String(localized: "Stop After Current Album Enabled") : String(localized: "Stop After Current Album Disabled"))
             })
         }
 
@@ -1200,9 +1200,9 @@ public struct CommandPaletteView: View {
             list.append(ResolvedEntry(
                 item: CommandPaletteItem(
                     id: "cmd-fade-out-stop",
-                    title: "Fade Out & Stop (3s)",
-                    subtitle: "Smoothly ramp down volume over 3 seconds and stop playback",
-                    category: "Playback",
+                    title: String(localized: "Fade Out & Stop (3s)"),
+                    subtitle: String(localized: "Smoothly ramp down volume over 3 seconds and stop playback"),
+                    category: String(localized: "Playback"),
                     systemImage: "speaker.wave.1"
                 ),
                 score: 0
@@ -1214,9 +1214,9 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "cmd-cursor-follows-playback",
-                title: appState.cursorFollowsPlayback ? "Disable Cursor Follows Playback" : "Cursor Follows Playback",
-                subtitle: "Keep track selection synced to the active playing track",
-                category: "Playback",
+                title: appState.cursorFollowsPlayback ? String(localized: "Disable Cursor Follows Playback") : String(localized: "Cursor Follows Playback"),
+                subtitle: String(localized: "Keep track selection synced to the active playing track"),
+                category: String(localized: "Playback"),
                 systemImage: "arrow.down.to.line",
                 shortcutHint: appState.cursorFollowsPlayback ? "ON" : nil
             ),
@@ -1228,9 +1228,9 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "cmd-playback-follows-cursor",
-                title: appState.playbackFollowsCursor ? "Disable Playback Follows Cursor" : "Playback Follows Cursor",
-                subtitle: "Play the currently highlighted track when the active track ends",
-                category: "Playback",
+                title: appState.playbackFollowsCursor ? String(localized: "Disable Playback Follows Cursor") : String(localized: "Playback Follows Cursor"),
+                subtitle: String(localized: "Play the currently highlighted track when the active track ends"),
+                category: String(localized: "Playback"),
                 systemImage: "cursorarrow.click",
                 shortcutHint: appState.playbackFollowsCursor ? "ON" : nil
             ),
@@ -1242,9 +1242,9 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "cmd-auto-skip-low-rated",
-                title: appState.autoSkipLowRatedInShuffle ? "Disable Auto-Skip ≤ 1★ in Shuffle" : "Auto-Skip ≤ 1★ in Shuffle",
-                subtitle: "Skip tracks rated 1 star or lower during shuffle playback",
-                category: "Playback",
+                title: appState.autoSkipLowRatedInShuffle ? String(localized: "Disable Auto-Skip ≤ 1★ in Shuffle") : String(localized: "Auto-Skip ≤ 1★ in Shuffle"),
+                subtitle: String(localized: "Skip tracks rated 1 star or lower during shuffle playback"),
+                category: String(localized: "Playback"),
                 systemImage: "forward.end",
                 shortcutHint: appState.autoSkipLowRatedInShuffle ? "ON" : nil
             ),
@@ -1256,25 +1256,25 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "cmd-shuffle-albums",
-                title: appState.shuffleMode == .albums ? "Turn Off Album Shuffle" : "Shuffle Whole Albums",
-                subtitle: "Keep tracks within each album ordered",
-                category: "Playback",
+                title: appState.shuffleMode == .albums ? String(localized: "Turn Off Album Shuffle") : String(localized: "Shuffle Whole Albums"),
+                subtitle: String(localized: "Keep tracks within each album ordered"),
+                category: String(localized: "Playback"),
                 systemImage: "shuffle",
                 shortcutHint: appState.shuffleMode == .albums ? "ON" : nil
             ),
             score: 0
         ) {
             appState.shuffleMode = appState.shuffleMode == .albums ? .off : .albums
-            appState.showToast("Shuffle Mode", detail: appState.shuffleMode.rawValue.capitalized)
+            appState.showToast(String(localized: "Shuffle Mode"), detail: appState.shuffleMode.rawValue.capitalized)
         })
 
         if hasLibraryTracks {
             list.append(ResolvedEntry(
                 item: CommandPaletteItem(
                     id: "cmd-autodj-never",
-                    title: "Auto-DJ: Never Played Mix",
-                    subtitle: "Queue unplayed tracks",
-                    category: "Auto-DJ",
+                    title: String(localized: "Auto-DJ: Never Played Mix"),
+                    subtitle: String(localized: "Queue unplayed tracks"),
+                    category: String(localized: "Auto-DJ"),
                     systemImage: "waveform.path"
                 ),
                 score: 0
@@ -1285,9 +1285,9 @@ public struct CommandPaletteView: View {
             list.append(ResolvedEntry(
                 item: CommandPaletteItem(
                     id: "cmd-autodj-forgotten",
-                    title: "Auto-DJ: Forgotten Favorites Mix",
-                    subtitle: "Queue highly rated tracks not heard recently",
-                    category: "Auto-DJ",
+                    title: String(localized: "Auto-DJ: Forgotten Favorites Mix"),
+                    subtitle: String(localized: "Queue highly rated tracks not heard recently"),
+                    category: String(localized: "Auto-DJ"),
                     systemImage: "heart"
                 ),
                 score: 0
@@ -1298,9 +1298,9 @@ public struct CommandPaletteView: View {
             list.append(ResolvedEntry(
                 item: CommandPaletteItem(
                     id: "cmd-autodj-hires",
-                    title: "Auto-DJ: Hi-Res Discovery Mix",
-                    subtitle: "Queue Hi-Res PCM, DSD, and lossless tracks",
-                    category: "Auto-DJ",
+                    title: String(localized: "Auto-DJ: Hi-Res Discovery Mix"),
+                    subtitle: String(localized: "Queue Hi-Res PCM, DSD, and lossless tracks"),
+                    category: String(localized: "Auto-DJ"),
                     systemImage: "hifispeaker"
                 ),
                 score: 0
@@ -1312,9 +1312,9 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "cmd-miniplayer",
-                title: "Toggle Mini Player",
-                subtitle: "Show or hide compact player window",
-                category: "Playback",
+                title: String(localized: "Toggle Mini Player"),
+                subtitle: String(localized: "Show or hide compact player window"),
+                category: String(localized: "Playback"),
                 systemImage: "pip",
                 shortcutHint: dynamicShortcutHint(.toggleMiniPlayer)
             ),
@@ -1326,9 +1326,9 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "act-health",
-                title: "Run Library Health Scan",
-                subtitle: "Audit artwork, missing tags, and file integrity",
-                category: "Action",
+                title: String(localized: "Run Library Health Scan"),
+                subtitle: String(localized: "Audit artwork, missing tags, and file integrity"),
+                category: String(localized: "Action"),
                 systemImage: "stethoscope"
             ),
             score: 0
@@ -1340,9 +1340,9 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "act-backup",
-                title: "Create Database Backup",
-                subtitle: "Save timestamped SQLite snapshot",
-                category: "Action",
+                title: String(localized: "Create Database Backup"),
+                subtitle: String(localized: "Save timestamped SQLite snapshot"),
+                category: String(localized: "Action"),
                 systemImage: "externaldrive.badge.checkmark"
             ),
             score: 0
@@ -1353,9 +1353,9 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "act-scan-sources",
-                title: "Scan All Library Sources",
-                subtitle: "Re-index online monitored folders",
-                category: "Action",
+                title: String(localized: "Scan All Library Sources"),
+                subtitle: String(localized: "Re-index online monitored folders"),
+                category: String(localized: "Action"),
                 systemImage: "arrow.clockwise"
             ),
             score: 0
@@ -1371,9 +1371,9 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "act-new-smart",
-                title: "New Smart Playlist…",
-                subtitle: "Create a rule-based playlist",
-                category: "Action",
+                title: String(localized: "New Smart Playlist…"),
+                subtitle: String(localized: "Create a rule-based playlist"),
+                category: String(localized: "Action"),
                 systemImage: "gearshape"
             ),
             score: 0
@@ -1384,9 +1384,9 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "act-new-manual",
-                title: "New Manual Playlist…",
-                subtitle: "Create an empty playlist",
-                category: "Action",
+                title: String(localized: "New Manual Playlist…"),
+                subtitle: String(localized: "Create an empty playlist"),
+                category: String(localized: "Action"),
                 systemImage: "plus"
             ),
             score: 0
@@ -1397,9 +1397,9 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "act-toggle-browser",
-                title: appState.studioFilters ? "Hide Column Browser" : "Show Column Browser",
-                subtitle: "Toggle cascading column browser panes",
-                category: "Action",
+                title: appState.studioFilters ? String(localized: "Hide Column Browser") : String(localized: "Show Column Browser"),
+                subtitle: String(localized: "Toggle cascading column browser panes"),
+                category: String(localized: "Action"),
                 systemImage: "rectangle.split.3x1",
                 shortcutHint: dynamicShortcutHint(.toggleColumnBrowser)
             ),
@@ -1412,9 +1412,9 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "act-toggle-inspector",
-                title: inspectorActive ? "Hide Inspector" : "Show Inspector",
-                subtitle: "Toggle right-hand inspector drawer",
-                category: "Action",
+                title: inspectorActive ? String(localized: "Hide Inspector") : String(localized: "Show Inspector"),
+                subtitle: String(localized: "Toggle right-hand inspector drawer"),
+                category: String(localized: "Action"),
                 systemImage: "sidebar.trailing",
                 shortcutHint: dynamicShortcutHint(.toggleRightPanel)
             ),
@@ -1426,9 +1426,9 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "act-toggle-focus",
-                title: "Toggle Filter Bar",
-                subtitle: appState.showFocusBar ? "Hide filter bar" : "Show filter bar",
-                category: "Action",
+                title: String(localized: "Toggle Filter Bar"),
+                subtitle: appState.showFocusBar ? String(localized: "Hide filter bar") : String(localized: "Show filter bar"),
+                category: String(localized: "Action"),
                 systemImage: "line.3.horizontal.decrease.circle",
                 shortcutHint: "⇧⌘F"
             ),
@@ -1440,9 +1440,9 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "act-new-tab",
-                title: "New Workspace Tab",
-                subtitle: "Open an independent library browsing tab",
-                category: "Action",
+                title: String(localized: "New Workspace Tab"),
+                subtitle: String(localized: "Open an independent library browsing tab"),
+                category: String(localized: "Action"),
                 systemImage: "plus.square.on.square",
                 shortcutHint: dynamicShortcutHint(.newWorkspaceTab)
             ),
@@ -1454,9 +1454,9 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "act-tag-action-groups",
-                title: "Tag Action Groups",
-                subtitle: "Run multi-step tag transformation pipelines",
-                category: "Action",
+                title: String(localized: "Tag Action Groups"),
+                subtitle: String(localized: "Run multi-step tag transformation pipelines"),
+                category: String(localized: "Action"),
                 systemImage: "bolt.horizontal"
             ),
             score: 0
@@ -1469,9 +1469,9 @@ public struct CommandPaletteView: View {
             list.append(ResolvedEntry(
                 item: CommandPaletteItem(
                     id: "act-reveal-current",
-                    title: "Go to Current Track",
+                    title: String(localized: "Go to Current Track"),
                     subtitle: "\(currentTrack.displayTitle) · \(currentTrack.artistDisplay)",
-                    category: "Playback",
+                    category: String(localized: "Playback"),
                     systemImage: "scope",
                     shortcutHint: dynamicShortcutHint(.revealCurrentTrack)
                 ),
@@ -1488,9 +1488,9 @@ public struct CommandPaletteView: View {
             list.append(ResolvedEntry(
                 item: CommandPaletteItem(
                     id: "act-loop-a",
-                    title: "Set Loop Point A",
-                    subtitle: "Mark A-B loop start at current playhead",
-                    category: "Playback",
+                    title: String(localized: "Set Loop Point A"),
+                    subtitle: String(localized: "Mark A-B loop start at current playhead"),
+                    category: String(localized: "Playback"),
                     systemImage: "arrow.right.to.line",
                     shortcutHint: "["
                 ),
@@ -1502,9 +1502,9 @@ public struct CommandPaletteView: View {
             list.append(ResolvedEntry(
                 item: CommandPaletteItem(
                     id: "act-loop-b",
-                    title: "Set Loop Point B",
-                    subtitle: "Mark A-B loop end at current playhead",
-                    category: "Playback",
+                    title: String(localized: "Set Loop Point B"),
+                    subtitle: String(localized: "Mark A-B loop end at current playhead"),
+                    category: String(localized: "Playback"),
                     systemImage: "arrow.left.to.line",
                     shortcutHint: "]"
                 ),
@@ -1518,9 +1518,9 @@ public struct CommandPaletteView: View {
             list.append(ResolvedEntry(
                 item: CommandPaletteItem(
                     id: "act-loop-clear",
-                    title: "Clear A-B Loop",
-                    subtitle: "Remove active A-B loop points",
-                    category: "Playback",
+                    title: String(localized: "Clear A-B Loop"),
+                    subtitle: String(localized: "Remove active A-B loop points"),
+                    category: String(localized: "Playback"),
                     systemImage: "xmark.circle",
                     shortcutHint: "\\"
                 ),
@@ -1533,9 +1533,9 @@ public struct CommandPaletteView: View {
         list.append(ResolvedEntry(
             item: CommandPaletteItem(
                 id: "act-onboarding",
-                title: "Open Library Setup…",
-                subtitle: "Add folders, file safety policy, and XML import",
-                category: "Action",
+                title: String(localized: "Open Library Setup…"),
+                subtitle: String(localized: "Add folders, file safety policy, and XML import"),
+                category: String(localized: "Action"),
                 systemImage: "slider.horizontal.3"
             ),
             score: 0
@@ -1548,8 +1548,8 @@ public struct CommandPaletteView: View {
                 item: CommandPaletteItem(
                     id: "sp-\(sp.id.uuidString)",
                     title: sp.name,
-                    subtitle: "Smart Playlist",
-                    category: "Playlist",
+                    subtitle: String(localized: "Smart Playlist"),
+                    category: String(localized: "Playlist"),
                     systemImage: "gearshape"
                 ),
                 score: 0
@@ -1563,8 +1563,8 @@ public struct CommandPaletteView: View {
                 item: CommandPaletteItem(
                     id: "mp-\(mp.id.uuidString)",
                     title: mp.name,
-                    subtitle: mp.trackIDs.count == 1 ? "1 track" : "\(mp.trackIDs.count) tracks",
-                    category: "Playlist",
+                    subtitle: mp.trackIDs.count == 1 ? String(localized: "1 track") : String(localized: "\(mp.trackIDs.count) tracks"),
+                    category: String(localized: "Playlist"),
                     systemImage: "music.note.list"
                 ),
                 score: 0

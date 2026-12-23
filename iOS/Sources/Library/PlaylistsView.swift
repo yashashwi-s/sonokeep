@@ -90,8 +90,10 @@ public struct PlaylistsView: View {
                         .mobilePointerHover(.highlight)
                     }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(palette.canvasBackground)
             } else {
-                List {
+                MobileList {
                     if !store.smartPlaylists.isEmpty {
                         Section("Smart Playlists") {
                             ForEach(store.smartPlaylists) { playlist in
@@ -164,7 +166,7 @@ public struct PlaylistsView: View {
                                     playlistID: playlist.id,
                                     playlistName: playlist.name
                                 ) { droppedIDs, targetPlaylistID in
-                                    change.perform("Couldn't add these songs") {
+                                    change.perform(String(localized: "Couldn't add these songs")) {
                                         try await store.addTracks(droppedIDs, toManualPlaylist: targetPlaylistID)
                                     }
                                 }
@@ -230,7 +232,7 @@ public struct PlaylistsView: View {
         .libraryChangeFeedback(change)
         .sheet(isPresented: $showingNewManualSheet) {
             NavigationStack {
-                Form {
+                MobileForm {
                     Section("Playlist Details") {
                         TextField("Name", text: $newManualName)
                         TextField("Description (optional)", text: $newManualDescription)
@@ -253,7 +255,7 @@ public struct PlaylistsView: View {
                         Button("Create") {
                             let name = newManualName
                             let desc = newManualDescription
-                            creation.perform("Couldn't create this playlist") {
+                            creation.perform(String(localized: "Couldn't create this playlist")) {
                                 try await store.createManualPlaylist(name: name, description: desc)
                                 showingNewManualSheet = false
                             }
@@ -290,11 +292,11 @@ public struct PlaylistsView: View {
                     let url = try result.get()
                     let outcome = try await store.importM3UPlaylist(from: url)
                     if outcome.matchedTrackIDs.isEmpty {
-                        m3uImportAlertMessage = "No songs in \"\(outcome.playlistName)\" matched your local library."
+                        m3uImportAlertMessage = String(localized: "No songs in \"\(outcome.playlistName)\" matched your local library.")
                     } else if outcome.unmatchedCount > 0 {
-                        m3uImportAlertMessage = "Imported \"\(outcome.playlistName)\" with \(outcome.matchedTrackIDs.count) songs (\(outcome.unmatchedCount) not found locally)."
+                        m3uImportAlertMessage = String(localized: "Imported \"\(outcome.playlistName)\" with \(outcome.matchedTrackIDs.count) songs (\(outcome.unmatchedCount) not found locally).")
                     } else {
-                        m3uImportAlertMessage = "Imported \"\(outcome.playlistName)\" with \(outcome.matchedTrackIDs.count) songs."
+                        m3uImportAlertMessage = String(localized: "Imported \"\(outcome.playlistName)\" with \(outcome.matchedTrackIDs.count) songs.")
                     }
                 } catch {
                     m3uImportAlertMessage = error.localizedDescription
@@ -319,7 +321,7 @@ public struct PlaylistsView: View {
         ) {
             if let target = manualPendingDeletion {
                 Button("Delete \"\(target.name)\"", role: .destructive) {
-                    change.perform("Couldn't delete this playlist") { try await store.deleteManualPlaylist(id: target.id) }
+                    change.perform(String(localized: "Couldn't delete this playlist")) { try await store.deleteManualPlaylist(id: target.id) }
                     manualPendingDeletion = nil
                 }
             }
@@ -337,7 +339,7 @@ public struct PlaylistsView: View {
         ) {
             if let target = smartPendingDeletion {
                 Button("Delete \"\(target.name)\"", role: .destructive) {
-                    change.perform("Couldn't delete this smart playlist") { try await store.deleteSmartPlaylist(id: target.id) }
+                    change.perform(String(localized: "Couldn't delete this smart playlist")) { try await store.deleteSmartPlaylist(id: target.id) }
                     smartPendingDeletion = nil
                 }
             }
@@ -486,7 +488,7 @@ public struct ManualPlaylistDetailView: View {
                 let playlistTracks = visibleEntries.map(\.track)
                 let visibleSlots = visibleEntries.map(\.slot)
 
-                List {
+                MobileList {
                     Section {
                         VStack(alignment: .leading, spacing: 8) {
                             if !playlist.description.isEmpty {
@@ -596,7 +598,7 @@ public struct ManualPlaylistDetailView: View {
                             .onDelete { offsets in
                                 guard !isDrainingReorders else { return }
                                 optimisticTrackIDs = nil
-                                change.perform("Couldn't remove these songs") {
+                                change.perform(String(localized: "Couldn't remove these songs")) {
                                     try await store.removeTracks(
                                         at: offsets,
                                         fromManualPlaylist: playlist.id,
@@ -685,7 +687,7 @@ public struct ManualPlaylistDetailView: View {
                 .sheet(isPresented: $showingRenameSheet) {
                     let dirty = hasRenameEdits(for: playlist)
                     NavigationStack {
-                        Form {
+                        MobileForm {
                             TextField("Name", text: $draftName)
                             TextField("Description (optional)", text: $draftDescription)
                         }
@@ -707,7 +709,7 @@ public struct ManualPlaylistDetailView: View {
                                     var updated = playlist
                                     updated.name = draftName.trimmingCharacters(in: .whitespacesAndNewlines)
                                     updated.description = draftDescription.trimmingCharacters(in: .whitespacesAndNewlines)
-                                    rename.perform("Couldn't save playlist details") {
+                                    rename.perform(String(localized: "Couldn't save playlist details")) {
                                         try await store.updateManualPlaylistDetails(updated)
                                         showingRenameSheet = false
                                     }
@@ -734,7 +736,7 @@ public struct ManualPlaylistDetailView: View {
                 }
                 .confirmationDialog("Delete \"\(playlist.name)\"?", isPresented: $confirmingDelete, titleVisibility: .visible) {
                     Button("Delete \"\(playlist.name)\"", role: .destructive) {
-                        change.perform("Couldn't delete this playlist") {
+                        change.perform(String(localized: "Couldn't delete this playlist")) {
                             try await store.deleteManualPlaylist(id: playlist.id)
                             dismiss()
                         }
@@ -818,7 +820,7 @@ public struct SmartPlaylistDetailView: View {
             if let playlist {
                 let matchedTracks = store.tracks(for: playlist)
                 let pinned = isSmartPlaylistPinned(playlist.id)
-                List {
+                MobileList {
                     Section {
                         VStack(alignment: .leading, spacing: 8) {
                             let totalSecs = matchedTracks.reduce(0.0) { $0 + $1.effectiveDurationSeconds }
@@ -909,7 +911,7 @@ public struct SmartPlaylistDetailView: View {
                 }
                 .confirmationDialog("Delete \"\(playlist.name)\"?", isPresented: $confirmingDelete, titleVisibility: .visible) {
                     Button("Delete \"\(playlist.name)\"", role: .destructive) {
-                        change.perform("Couldn't delete this smart playlist") {
+                        change.perform(String(localized: "Couldn't delete this smart playlist")) {
                             try await store.deleteSmartPlaylist(id: playlist.id)
                             dismiss()
                         }
@@ -972,7 +974,7 @@ public struct AddToPlaylistSheet: View {
 
     public var body: some View {
         NavigationStack {
-            List {
+            MobileList {
                 Section {
                     Picker("Insertion position", selection: $insertPosition) {
                         Text("Add to Bottom").tag(PlaylistInsertPosition.bottom)
@@ -994,7 +996,7 @@ public struct AddToPlaylistSheet: View {
                         Button("Create") {
                             let name = newPlaylistName.trimmingCharacters(in: .whitespacesAndNewlines)
                             guard !name.isEmpty else { return }
-                            change.perform("Couldn't create this playlist") {
+                            change.perform(String(localized: "Couldn't create this playlist")) {
                                 try await store.createManualPlaylist(name: name, trackIDs: trackIDs)
                                 MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                                 onCompleted?()
@@ -1012,7 +1014,7 @@ public struct AddToPlaylistSheet: View {
                         ForEach(store.manualPlaylists) { playlist in
                             let localCount = store.manualPlaylistSummary(for: playlist).localCount
                             Button {
-                                change.perform("Couldn't add these songs") {
+                                change.perform(String(localized: "Couldn't add these songs")) {
                                     try await store.addTracks(trackIDs, toManualPlaylist: playlist.id, at: insertPosition)
                                     MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
                                     onCompleted?()
@@ -1021,7 +1023,7 @@ public struct AddToPlaylistSheet: View {
                             } label: {
                                 HStack {
                                     Text(playlist.name)
-                                        .foregroundStyle(.primary)
+                                        .foregroundStyle(Color.primary)
                                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                                     Spacer()
                                     Text(MobileLibraryFormatting.playlistCountSummary(
@@ -1029,7 +1031,7 @@ public struct AddToPlaylistSheet: View {
                                         totalCount: playlist.trackIDs.count
                                     ))
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Color.secondary)
                                 }
                                 .contentShape(Rectangle())
                             }
@@ -1144,7 +1146,7 @@ private struct PlaylistTrackPickerSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Add (\(selectedIDs.count))") {
                         let ordered = store.tracks.map(\.id).filter { selectedIDs.contains($0) }
-                        change.perform("Couldn't add these songs") {
+                        change.perform(String(localized: "Couldn't add these songs")) {
                             try await onAdd(ordered)
                             dismiss()
                         }

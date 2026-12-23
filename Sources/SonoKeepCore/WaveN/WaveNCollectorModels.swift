@@ -157,10 +157,10 @@ public enum MarginaliaExporter: Sendable {
 
     private static func categoryLabel(_ category: MarginaliaCategory) -> String {
         switch category {
-        case .listening: return "Listening"
-        case .mastering: return "Mastering"
-        case .scoreCue: return "Score Cue"
-        case .bookletAnchor: return "Booklet Anchor"
+        case .listening: return String(localized: "Listening")
+        case .mastering: return String(localized: "Mastering")
+        case .scoreCue: return String(localized: "Score Cue")
+        case .bookletAnchor: return String(localized: "Booklet Anchor")
         }
     }
 }

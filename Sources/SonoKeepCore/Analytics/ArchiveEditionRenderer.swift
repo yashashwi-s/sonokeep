@@ -12,8 +12,8 @@ public enum ArchiveEditionFormat: String, Codable, Sendable, CaseIterable, Hasha
 
     public var displayName: String {
         switch self {
-        case .square: return "Square (2400 × 2400)"
-        case .portrait: return "Portrait Index (2400 × 3000)"
+        case .square: return String(localized: "Square (2400 × 2400)")
+        case .portrait: return String(localized: "Portrait Index (2400 × 3000)")
         }
     }
 
@@ -35,10 +35,10 @@ public enum ArchiveEditionOrdering: String, Codable, Sendable, CaseIterable, Has
 
     public var displayName: String {
         switch self {
-        case .library: return "Library Order"
-        case .chronological: return "Chronological"
-        case .hue: return "Artwork Hue"
-        case .manual: return "Manual Order"
+        case .library: return String(localized: "Library Order")
+        case .chronological: return String(localized: "Chronological")
+        case .hue: return String(localized: "Artwork Hue")
+        case .manual: return String(localized: "Manual Order")
         }
     }
 }
@@ -441,7 +441,7 @@ public enum ArchiveEditionRenderer {
         let marginX = CGFloat(ArchiveEditionGeometry.horizontalMargin)
         let rightX = CGFloat(ArchiveEditionGeometry.horizontalMargin + geometry.gridPixelSpan)
         let titleText = options.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let resolvedTitle = titleText.isEmpty ? "ARCHIVE EDITION" : titleText
+        let resolvedTitle = titleText.isEmpty ? String(localized: "ARCHIVE EDITION") : titleText
 
         let meta = catalogSummaryText(items: items, gridSize: geometry.gridSize)
         let metaWidth = measureTextWidth(text: meta, fontSize: 22, style: .mono)
@@ -653,9 +653,9 @@ public enum ArchiveEditionRenderer {
         if let lo = years.min(), let hi = years.max() {
             span = (lo == hi) ? "\(lo)" : "\(lo)–\(hi)"
         } else {
-            span = "ARCHIVE"
+            span = String(localized: "ARCHIVE")
         }
-        return "\(gridSize)×\(gridSize) · \(items.count) EDITIONS · \(span)"
+        return "\(gridSize)×\(gridSize) · \(countText(items.count, "EDITION", plural: "EDITIONS")) · \(span)"
     }
 
     private enum FontStyle {
@@ -919,18 +919,18 @@ extension ArchiveEditionRenderer {
 
         // Header: editorial title + tabular summary.
         let totalSeconds = sorted.reduce(0.0) { $0 + max(0, $1.durationSeconds) }
-        let meta = "\(sorted.count) \(sorted.count == 1 ? "ALBUM" : "ALBUMS") · \(HeardInFullIndexEntry.formatDuration(totalSeconds))"
-        drawText(ctx: ctx, text: "Heard in Full · \(year)", x: margin, y: 66, fontSize: 54, style: .editorialSerif, color: theme.primaryInk, maxWidth: contentWidth * 0.6)
+        let meta = "\(countText(sorted.count, "ALBUM", plural: "ALBUMS")) · \(HeardInFullIndexEntry.formatDuration(totalSeconds))"
+        drawText(ctx: ctx, text: String(localized: "Heard in Full · \(String(year))"), x: margin, y: 66, fontSize: 54, style: .editorialSerif, color: theme.primaryInk, maxWidth: contentWidth * 0.6)
         drawRightAlignedText(ctx: ctx, text: meta, rightX: rightX, y: 92, fontSize: 22, style: .mono, color: theme.secondaryInk, maxWidth: contentWidth * 0.38)
         ctx.setFillColor(theme.keyline)
         ctx.fill(CGRect(x: margin, y: CGFloat(HeardInFullIndexGeometry.headerRuleY), width: contentWidth, height: 1.5))
 
         // Column heads (small caps rendered as tracked capitals).
         let headY = CGFloat(HeardInFullIndexGeometry.columnHeaderY)
-        drawText(ctx: ctx, text: "DATE", x: CGFloat(geometry.dateX), y: headY, fontSize: 18, style: .mono, color: theme.secondaryInk)
-        drawText(ctx: ctx, text: "ALBUM", x: CGFloat(geometry.albumX), y: headY, fontSize: 18, style: .mono, color: theme.secondaryInk)
-        drawRightAlignedText(ctx: ctx, text: "DURATION", rightX: CGFloat(geometry.durationRightX), y: headY, fontSize: 18, style: .mono, color: theme.secondaryInk)
-        drawText(ctx: ctx, text: "SIGNAL PATH", x: CGFloat(geometry.signalPathX), y: headY, fontSize: 18, style: .mono, color: theme.secondaryInk)
+        drawText(ctx: ctx, text: String(localized: "DATE"), x: CGFloat(geometry.dateX), y: headY, fontSize: 18, style: .mono, color: theme.secondaryInk)
+        drawText(ctx: ctx, text: String(localized: "ALBUM"), x: CGFloat(geometry.albumX), y: headY, fontSize: 18, style: .mono, color: theme.secondaryInk)
+        drawRightAlignedText(ctx: ctx, text: String(localized: "DURATION"), rightX: CGFloat(geometry.durationRightX), y: headY, fontSize: 18, style: .mono, color: theme.secondaryInk)
+        drawText(ctx: ctx, text: String(localized: "SIGNAL PATH"), x: CGFloat(geometry.signalPathX), y: headY, fontSize: 18, style: .mono, color: theme.secondaryInk)
         ctx.fill(CGRect(x: margin, y: headY + 34, width: contentWidth, height: 1))
 
         let dateFormatter = DateFormatter()
@@ -941,7 +941,7 @@ extension ArchiveEditionRenderer {
         if sorted.isEmpty {
             drawText(
                 ctx: ctx,
-                text: "No albums heard in full in \(year).",
+                text: String(localized: "No albums heard in full in \(String(year))."),
                 x: CGFloat(geometry.albumX),
                 y: CGFloat(HeardInFullIndexGeometry.firstRowY),
                 fontSize: 26,
@@ -965,7 +965,7 @@ extension ArchiveEditionRenderer {
             let albumLine = artist.isEmpty ? entry.albumTitle : "\(entry.albumTitle) — \(artist)"
             drawText(ctx: ctx, text: albumLine, x: CGFloat(geometry.albumX), y: y - 2, fontSize: 26, style: .editorialSerif, color: theme.primaryInk, maxWidth: albumWidth)
             drawRightAlignedText(ctx: ctx, text: HeardInFullIndexEntry.formatDuration(entry.durationSeconds), rightX: CGFloat(geometry.durationRightX), y: y, fontSize: 22, style: .mono, color: theme.primaryInk)
-            if let path = entry.signalPathSummary, !path.isEmpty {
+            if let path = AlbumSessionRecord.shownSummary(entry.signalPathSummary), !path.isEmpty {
                 drawText(ctx: ctx, text: path, x: CGFloat(geometry.signalPathX), y: y, fontSize: 20, style: .mono, color: theme.secondaryInk, maxWidth: signalWidth)
             }
             ctx.setFillColor(theme.keyline)
@@ -974,14 +974,14 @@ extension ArchiveEditionRenderer {
 
         if overflow {
             let y = CGFloat(HeardInFullIndexGeometry.firstRowY + visibleCount * HeardInFullIndexGeometry.rowHeight)
-            drawText(ctx: ctx, text: "+ \(sorted.count - visibleCount) more", x: CGFloat(geometry.albumX), y: y, fontSize: 22, style: .mono, color: theme.secondaryInk)
+            drawText(ctx: ctx, text: String(localized: "+ \(sorted.count - visibleCount) more"), x: CGFloat(geometry.albumX), y: y, fontSize: 22, style: .mono, color: theme.secondaryInk)
         }
 
         // Colophon (no watermark).
         let footerY = CGFloat(geometry.height - HeardInFullIndexGeometry.footerHeight + 40)
         ctx.setFillColor(theme.keyline)
         ctx.fill(CGRect(x: margin, y: footerY, width: contentWidth, height: 1.5))
-        drawText(ctx: ctx, text: "SONOKEEP · HEARD IN FULL INDEX · \(year) · COMPUTED ON DEVICE", x: margin, y: footerY + 18, fontSize: 20, style: .mono, color: theme.secondaryInk, maxWidth: contentWidth)
+        drawText(ctx: ctx, text: String(localized: "SONOKEEP · HEARD IN FULL INDEX · \(String(year)) · COMPUTED ON DEVICE"), x: margin, y: footerY + 18, fontSize: 20, style: .mono, color: theme.secondaryInk, maxWidth: contentWidth)
 
         return ctx.makeImage()
     }

@@ -13,7 +13,7 @@ public struct LibraryEmptyStateView: View {
 
     public var body: some View {
         SonoKeepUnavailableView(
-            "Add Your Music",
+            String(localized: "Add Your Music"),
             systemImage: "music.note.house",
             description: Text("SonoKeep reads your files in place. Drop folders or audio files here, or add a watched folder.")
         ) {

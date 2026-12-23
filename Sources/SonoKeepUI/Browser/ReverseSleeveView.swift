@@ -342,6 +342,9 @@ struct ReverseSleeveView: View {
         switch value {
         case .unscanned: String(localized: "Unscanned")
         case .fakeHiRes: String(localized: "Suspect Hi-Res")
+        case .verifiedLossless: String(localized: "LOSSLESS")
+        case .inconclusive: String(localized: "? CHECK")
+        case .lossy: String(localized: "LOSSY")
         default: value.badgeLabel()
         }
     }

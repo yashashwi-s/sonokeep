@@ -136,7 +136,7 @@ extension AppState {
             if result.success {
                 showToast(operationName, detail: result.detail)
             } else if let err = result.errorMessage {
-                showToast("Tag Write Failed", detail: err, isError: true)
+                showToast(String(localized: "Tag Write Failed"), detail: err, isError: true)
             }
             return result.success
         }
@@ -175,13 +175,13 @@ extension AppState {
                 showToast(
                     result.toastTitle,
                     detail: result.toastDetail,
-                    actionTitle: "Undo",
+                    actionTitle: String(localized: "Undo"),
                     durationSeconds: 6.0
                 ) { [weak self] in
                     self?.undoToastTransaction(tx, undoManager: initiatingUndo)
                 }
             } else if let err = result.errorMessage {
-                showToast("Cover Update Failed", detail: err, isError: true)
+                showToast(String(localized: "Cover Update Failed"), detail: err, isError: true)
             }
             return result.transaction
         }
@@ -216,16 +216,16 @@ extension AppState {
         }
         let targetIDs = CoverTargetResolver.resolveTrackIDs(for: scope, in: candidates)
         guard !targetIDs.isEmpty else {
-            let err = "No matching tracks found for this cover."
+            let err = String(localized: "No matching tracks found for this cover.")
             if !suppressToast {
-                showToast("Cover Update Failed", detail: err, isError: true)
+                showToast(String(localized: "Cover Update Failed"), detail: err, isError: true)
             }
             return (nil, "", "", err)
         }
         guard let info = ArtworkManager.inspectImage(candidate.imageData) else {
-            let err = "Selected cover is not a valid image."
+            let err = String(localized: "Selected cover is not a valid image.")
             if !suppressToast {
-                showToast("Cover Update Failed", detail: err, isError: true)
+                showToast(String(localized: "Cover Update Failed"), detail: err, isError: true)
             }
             return (nil, "", "", err)
         }
@@ -242,9 +242,9 @@ extension AppState {
                 data: candidate.imageData
             )
         } catch {
-            let err = "Failed to save cover in SonoKeep cache: \(error.localizedDescription)"
+            let err = String(localized: "Failed to save cover in SonoKeep cache: \(error.localizedDescription)")
             if !suppressToast {
-                showToast("Cover Update Failed", detail: err, isError: true)
+                showToast(String(localized: "Cover Update Failed"), detail: err, isError: true)
             }
             return (nil, "", "", err)
         }
@@ -279,10 +279,10 @@ extension AppState {
         }
 
         guard !updatedTracks.isEmpty else {
-            return (nil, "", "", "No target tracks available.")
+            return (nil, "", "", String(localized: "No target tracks available."))
         }
 
-        let resolvedOpName = operationName ?? "Set Cover Art (\(updatedTracks.count))"
+        let resolvedOpName = operationName ?? String(localized: "Set Cover Art (\(updatedTracks.count))")
         let commit = await commitTagEditsInternal(
             updatedTracks: updatedTracks,
             operationName: resolvedOpName,
@@ -294,21 +294,21 @@ extension AppState {
         )
         guard commit.success, let tx = commit.transaction else {
             if !suppressToast, let err = commit.errorMessage {
-                showToast("Cover Update Failed", detail: err, isError: true)
+                showToast(String(localized: "Cover Update Failed"), detail: err, isError: true)
             }
             return (nil, "", "", commit.errorMessage)
         }
 
-        let toastTitle = shouldEmbedOnDisk ? "Cover Embedded" : "Cover Updated"
+        let toastTitle = shouldEmbedOnDisk ? String(localized: "Cover Embedded") : String(localized: "Cover Updated")
         let toastDetail = shouldEmbedOnDisk
-            ? "Updated \(updatedTracks.count) \(updatedTracks.count == 1 ? "track" : "tracks")"
+            ? String(localized: "Updated \(countText(updatedTracks.count, "track"))")
             : CoverArtWorkflowNotice.readOnlySaved
 
         if !suppressToast {
             showToast(
                 toastTitle,
                 detail: toastDetail,
-                actionTitle: "Undo",
+                actionTitle: String(localized: "Undo"),
                 durationSeconds: 6.0
             ) { [weak self] in
                 self?.undoToastTransaction(tx, undoManager: undoManager)
@@ -328,7 +328,7 @@ extension AppState {
     ) async -> (success: Bool, detail: String, errorMessage: String?, transaction: TagEditTransaction?) {
         guard !updatedTracks.isEmpty else { return (false, "", nil, nil) }
         guard beginWriteOperation() else {
-            return (false, "", "Cannot write tags while switching libraries.", nil)
+            return (false, "", String(localized: "Cannot write tags while switching libraries."), nil)
         }
         let startLibraryGen = self.activeLibraryGeneration
         defer { endWriteOperation() }
@@ -362,12 +362,12 @@ extension AppState {
                 updatedTracks = updatedTracks.map { resolved.tracks[$0.id] ?? $0 }
             } catch {
                 if !suppressToast {
-                    showToast("Tag Write Failed", detail: error.localizedDescription, isError: true)
+                    showToast(String(localized: "Tag Write Failed"), detail: error.localizedDescription, isError: true)
                 }
                 return (false, "", error.localizedDescription, nil)
             }
             guard self.activeLibraryGeneration == startLibraryGen else {
-                return (false, "", "Library changed while tag write was in progress.", nil)
+                return (false, "", String(localized: "Library changed while tag write was in progress."), nil)
             }
         }
 
@@ -446,7 +446,7 @@ extension AppState {
                 }.value
                 // H6: Never commit stale write results into a newly switched library!
                 guard self.activeLibraryGeneration == startLibraryGen else {
-                    return (false, "", "Library changed while tag write was in progress.", nil)
+                    return (false, "", String(localized: "Library changed while tag write was in progress."), nil)
                 }
                 fileStampsAfterWrite = stamps
                 fileTagsBeforeWrite = Dictionary(
@@ -479,7 +479,7 @@ extension AppState {
                     }
                 }
                 if !suppressToast {
-                    showToast("Tag Write Failed", detail: error.localizedDescription, isError: true)
+                    showToast(String(localized: "Tag Write Failed"), detail: error.localizedDescription, isError: true)
                 }
                 return (false, "", error.localizedDescription, nil)
             }
@@ -489,7 +489,7 @@ extension AppState {
                         transactionID: txID,
                         trackID: updated.id,
                         filePath: updated.filePath,
-                        operationName: "\(operationName) (CUE Library Only)",
+                        operationName: String(localized: "\(operationName) (CUE Library Only)"),
                         previousTrack: prev
                     ))
                 }
@@ -499,8 +499,8 @@ extension AppState {
             for updated in updatedTracks {
                 if let prev = previousTracksByID[updated.id] {
                     let suffix = (updated.cueSheetPath != nil || updated.cueTrackNumber != nil)
-                        ? "CUE Library Only"
-                        : "Library Only"
+                        ? String(localized: "CUE Library Only")
+                        : String(localized: "Library Only")
                     snapshots.append(TagSnapshot(
                         transactionID: txID,
                         trackID: updated.id,
@@ -582,7 +582,7 @@ extension AppState {
         )
         // H6: Final library-generation check before touching the active database
         guard self.activeLibraryGeneration == startLibraryGen else {
-            return (false, "", "Library changed before tag write could be recorded.", nil)
+            return (false, "", String(localized: "Library changed before tag write could be recorded."), nil)
         }
         do {
             try await database.upsertTracks(finalTracks)
@@ -629,9 +629,9 @@ extension AppState {
             }
             let detail: String
             if !cueLibraryOnlyTracks.isEmpty && diskEligibleTracks.isEmpty {
-                detail = "Updated \(countText(finalTracks.count, "CUE track")) in library only"
+                detail = String(localized: "Updated \(countText(finalTracks.count, "CUE track")) in library only")
             } else {
-                detail = "Updated \(countText(finalTracks.count, "track")) (undo snapshot saved)"
+                detail = String(localized: "Updated \(countText(finalTracks.count, "track")) (undo snapshot saved)")
             }
             if !suppressToast {
                 showToast(operationName, detail: detail)
@@ -639,7 +639,7 @@ extension AppState {
             return (true, detail, nil, transaction)
         } catch {
             if !suppressToast {
-                showToast("Save Failed", detail: error.localizedDescription, isError: true)
+                showToast(String(localized: "Save Failed"), detail: error.localizedDescription, isError: true)
             }
             return (false, "", error.localizedDescription, nil)
         }
@@ -707,8 +707,8 @@ extension AppState {
             if requiresDiskRestore && target.preferences.tagWritePolicy == .neverModifyFiles {
                 target.pendingAfterRestoreCallbacks.removeValue(forKey: transaction.id)
                 target.showToast(
-                    "Library Only Mode",
-                    detail: "Turn on Safe Tag Writing in Settings ▸ General.",
+                    String(localized: "Library Only Mode"),
+                    detail: String(localized: "Turn on Safe Tag Writing in Settings ▸ General."),
                     isError: true
                 )
                 return
@@ -752,8 +752,8 @@ extension AppState {
             let requiresDiskWrite = !forceLibraryOnly && transaction.modifiedFilesOnDisk
             if requiresDiskWrite && target.preferences.tagWritePolicy == .neverModifyFiles {
                 target.showToast(
-                    "Library Only Mode",
-                    detail: "Turn on Safe Tag Writing in Settings ▸ General.",
+                    String(localized: "Library Only Mode"),
+                    detail: String(localized: "Turn on Safe Tag Writing in Settings ▸ General."),
                     isError: true
                 )
                 return
@@ -856,7 +856,7 @@ extension AppState {
             return await primary.restoreTagTransaction(transaction)
         }
         guard beginWriteOperation() else {
-            showToast("Library Switch In Progress", detail: "Retry Undo after library switch finishes.", isError: true)
+            showToast(String(localized: "Library Switch In Progress"), detail: String(localized: "Retry Undo after library switch finishes."), isError: true)
             return false
         }
         let startLibraryGen = self.activeLibraryGeneration
@@ -888,8 +888,8 @@ extension AppState {
                 }
             } else if preferences.tagWritePolicy == .neverModifyFiles {
                 showToast(
-                    "Library Only Mode",
-                    detail: "Turn on Safe Tag Writing in Settings ▸ General.",
+                    String(localized: "Library Only Mode"),
+                    detail: String(localized: "Turn on Safe Tag Writing in Settings ▸ General."),
                     isError: true
                 )
                 return false
@@ -1005,16 +1005,16 @@ extension AppState {
             }
             guard restoreErrors.isEmpty else {
                 showToast(
-                    "Restore Failed",
-                    detail: "Restored \(restored.count) of \(transaction.snapshots.count) tracks. \(restoreErrors.joined(separator: "; "))",
+                    String(localized: "Restore Failed"),
+                    detail: String(localized: "Restored \(restored.count) of \(transaction.snapshots.count) tracks. \(restoreErrors.joined(separator: "; "))"),
                     isError: true
                 )
                 return false
             }
-            showToast("Snapshot Restored", detail: "Reverted \"\(transaction.operationName)\" (\(restored.count) tracks)")
+            showToast(String(localized: "Snapshot Restored"), detail: String(localized: "Reverted \"\(transaction.operationName)\" (\(restored.count) tracks)"))
             return true
         } catch {
-            showToast("Restore Failed", detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Restore Failed"), detail: error.localizedDescription, isError: true)
             return false
         }
     }

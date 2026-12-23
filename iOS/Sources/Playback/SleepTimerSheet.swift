@@ -49,7 +49,7 @@ public struct SleepTimerSheet: View {
 
     public var body: some View {
         NavigationStack {
-            List {
+            MobileList {
                 if hasActiveTimer {
                     Section("Active Timer") {
                         SleepTimerActiveCountdownRow(
@@ -102,7 +102,7 @@ public struct SleepTimerSheet: View {
                         HStack {
                             Text("Stop After Songs")
                             Spacer()
-                            Text("\(stopAfterSongCount) \(stopAfterSongCount == 1 ? "song" : "songs")")
+                            Text(countText(stopAfterSongCount, "song"))
                                 .font(.body.monospacedDigit())
                                 .foregroundStyle(.secondary)
                         }
@@ -113,7 +113,7 @@ public struct SleepTimerSheet: View {
                         MobileHaptics.sleepTimerSet(reduceMotion: reduceMotion)
                         dismiss()
                     } label: {
-                        Text("Stop After \(stopAfterSongCount) \(stopAfterSongCount == 1 ? "Song" : "Songs")")
+                        Text("Stop After \(countText(stopAfterSongCount, "Song"))")
                             .frame(maxWidth: .infinity, alignment: .center)
                     }
                     .mobilePointerHover(.highlight)
@@ -205,6 +205,7 @@ public struct SleepTimerSheet: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .mobileGroupedListSurface()
             .navigationTitle("Sleep Timer")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -250,13 +251,13 @@ public struct SleepTimerSheet: View {
         let secs = clamped % 60
         var parts: [String] = []
         if hours > 0 {
-            parts.append(hours == 1 ? "1 hour" : "\(hours) hours")
+            parts.append(hours == 1 ? String(localized: "1 hour") : String(localized: "\(hours) hours"))
         }
         if mins > 0 {
-            parts.append(mins == 1 ? "1 minute" : "\(mins) minutes")
+            parts.append(mins == 1 ? String(localized: "1 minute") : String(localized: "\(mins) minutes"))
         }
         if secs > 0 || parts.isEmpty {
-            parts.append(secs == 1 ? "1 second" : "\(secs) seconds")
+            parts.append(secs == 1 ? String(localized: "1 second") : String(localized: "\(secs) seconds"))
         }
         return parts.joined(separator: " ")
     }
@@ -265,11 +266,11 @@ public struct SleepTimerSheet: View {
 private extension MobileSleepTimerMode {
     var boundaryTitle: String {
         switch self {
-        case .endOfSong: "End of this song"
-        case .endOfAlbum: "End of this album"
-        case .endOfQueue: "End of queue"
-        case .timed: "Time remaining"
-        case .off: "Off"
+        case .endOfSong: String(localized: "End of this song")
+        case .endOfAlbum: String(localized: "End of this album")
+        case .endOfQueue: String(localized: "End of queue")
+        case .timed: String(localized: "Time remaining")
+        case .off: String(localized: "Off")
         }
     }
 }
@@ -281,7 +282,7 @@ private struct SleepTimerActiveCountdownRow: View {
 
     private var titleText: String {
         if let songs = remainingSongs, songs > 0 {
-            return "Stop after \(songs) \(songs == 1 ? "song" : "songs")"
+            return String(localized: "Stop after \(countText(songs, "song"))")
         }
         return mode.boundaryTitle
     }

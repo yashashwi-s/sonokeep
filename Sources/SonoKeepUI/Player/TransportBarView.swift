@@ -591,8 +591,8 @@ public struct TransportBarView: View {
             }
             .buttonStyle(TransportIconButtonStyle())
             .disabled(isEmptyUnplayable)
-            .help(isRadioPlaying ? "Stop Internet Radio" : (isEmptyUnplayable ? "Add music to play" : playPauseHelpText))
-            .accessibilityLabel(isRadioPlaying ? "Stop Internet Radio" : (isEmptyUnplayable ? "Add music to play" : playPauseAccessibilityLabel))
+            .help(isRadioPlaying ? String(localized: "Stop Internet Radio") : (isEmptyUnplayable ? String(localized: "Add music to play") : playPauseHelpText))
+            .accessibilityLabel(isRadioPlaying ? String(localized: "Stop Internet Radio") : (isEmptyUnplayable ? String(localized: "Add music to play") : playPauseAccessibilityLabel))
             .accessibilityValue(playPauseAccessibilityValue)
             .contextMenu {
                 Button("Stop Now") {
@@ -935,7 +935,7 @@ public struct TransportBarView: View {
             .buttonStyle(.plain)
             .help(appState.isABXBlindSessionActive ? "Signal path hidden during Double-Blind ABX (⌥⌘O)" : "\(outputHelpText(style: spStyle, isPlaying: isPlaying)) (⌥⌘O)")
             .accessibilityLabel("Audio Output and AirPlay")
-            .accessibilityValue(appState.activeOutputDevice?.name ?? "System Default")
+            .accessibilityValue(appState.activeOutputDevice?.name ?? String(localized: "System Default"))
             .popover(isPresented: popoverBinding(for: .output), arrowEdge: popoverArrowEdge) {
                 AudioOutputPopoverView()
                     .skThemedPresentation(appState: appState)
@@ -989,7 +989,7 @@ public struct TransportBarView: View {
                 .buttonStyle(.plain)
                 .help("Up Next (\(upcomingCount))")
                 .accessibilityLabel("Up Next Queue")
-                .accessibilityValue("\(upcomingCount) upcoming \(upcomingCount == 1 ? "track" : "tracks")")
+                .accessibilityValue("\(countText(upcomingCount, "upcoming track"))")
                 .popover(isPresented: popoverBinding(for: .queue), arrowEdge: popoverArrowEdge) {
                     QueuePopoverContent(
                         onOpenFullQueue: {
@@ -1049,7 +1049,7 @@ public struct TransportBarView: View {
                     if shows(.rating) && (compact || sideWidth < 350) {
                         Menu("Rating") {
                             ForEach(0...10, id: \.self) { step in
-                                Button(step == 0 ? "Clear Rating" : String(format: "%.1f ★", Double(step) / 2)) {
+                                Button(step == 0 ? String(localized: "Clear Rating") : String(format: "%.1f ★", Double(step) / 2)) {
                                     Task { await appState.setTrackRating(trackID: track.id, rating: step * 10) }
                                 }
                             }
@@ -1291,11 +1291,11 @@ public struct TransportBarView: View {
     }
 
     private func outputHelpText(style: SignalQualityStyle, isPlaying: Bool) -> String {
-        let deviceName = appState.activeOutputDevice?.name ?? "System Default"
+        let deviceName = appState.activeOutputDevice?.name ?? String(localized: "System Default")
         if isPlaying {
-            return "Output: \(deviceName) · Signal Path: \(style.label)"
+            return String(localized: "Output: \(deviceName) · Signal Path: \(style.label)")
         }
-        return "Audio Output: \(deviceName)"
+        return String(localized: "Audio Output: \(deviceName)")
     }
 
     private func revealCurrentTrack() {
@@ -1312,9 +1312,9 @@ public struct TransportBarView: View {
     }
 
     private var abLoopHelpText: String {
-        let aStr = appState.abLoop.pointASeconds.map { WaveformSeekbarView.formatTimestamp($0) } ?? "Not set"
-        let bStr = appState.abLoop.pointBSeconds.map { WaveformSeekbarView.formatTimestamp($0) } ?? "Not set"
-        return "A-B Loop (A: \(aStr), B: \(bStr)). Click to clear."
+        let aStr = appState.abLoop.pointASeconds.map { WaveformSeekbarView.formatTimestamp($0) } ?? String(localized: "Not set")
+        let bStr = appState.abLoop.pointBSeconds.map { WaveformSeekbarView.formatTimestamp($0) } ?? String(localized: "Not set")
+        return String(localized: "A-B Loop (A: \(aStr), B: \(bStr)). Click to clear.")
     }
 
     private func toggleNowPlaying() {
@@ -1327,7 +1327,7 @@ public struct TransportBarView: View {
     }
 
     private func artistAlbumLine(for track: Track) -> String {
-        let artist = track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay
+        let artist = track.artistDisplay.isEmpty ? String(localized: "Unknown Artist") : track.artistDisplay
         if track.album.isEmpty { return artist }
         return "\(artist) · \(track.album)"
     }
@@ -1350,71 +1350,71 @@ public struct TransportBarView: View {
 
     private var shuffleHelpText: String {
         switch appState.shuffleMode {
-        case .off: return "Shuffle: Off"
-        case .tracks: return "Shuffle: Tracks"
-        case .albums: return "Shuffle: Albums"
+        case .off: return String(localized: "Shuffle: Off")
+        case .tracks: return String(localized: "Shuffle: Tracks")
+        case .albums: return String(localized: "Shuffle: Albums")
         }
     }
 
     private var shuffleAccessibilityValue: String {
         switch appState.shuffleMode {
-        case .off: return "Off"
-        case .tracks: return "Shuffle Tracks"
-        case .albums: return "Shuffle Albums"
+        case .off: return String(localized: "Off")
+        case .tracks: return String(localized: "Shuffle Tracks")
+        case .albums: return String(localized: "Shuffle Albums")
         }
     }
 
     private var repeatHelpText: String {
         switch appState.repeatMode {
-        case .off: return "Repeat: Off"
-        case .all: return "Repeat: All"
-        case .one: return "Repeat: Current Track"
+        case .off: return String(localized: "Repeat: Off")
+        case .all: return String(localized: "Repeat: All")
+        case .one: return String(localized: "Repeat: Current Track")
         }
     }
 
     private var repeatAccessibilityValue: String {
         switch appState.repeatMode {
-        case .off: return "Off"
-        case .all: return "Repeat All"
-        case .one: return "Repeat One"
+        case .off: return String(localized: "Off")
+        case .all: return String(localized: "Repeat All")
+        case .one: return String(localized: "Repeat One")
         }
     }
 
     private var sleepTimerAccessibilitySummary: String {
         switch appState.sleepTimer.mode {
-        case .off: return "Off"
+        case .off: return String(localized: "Off")
         case .countdown:
             if let rem = appState.playbackEngine.sleepTimerRemainingSeconds {
                 return WaveformSeekbarView.formatTimestamp(rem)
             }
-            return "Active"
-        case .endOfTrack: return "End of Track"
-        case .endOfAlbum: return "End of Album"
+            return String(localized: "Active")
+        case .endOfTrack: return String(localized: "End of Track")
+        case .endOfAlbum: return String(localized: "End of Album")
         }
     }
 
     private var playPauseHelpText: String {
         switch appState.playbackStatus {
-        case .loading: return "Loading Track"
-        case .playing: return "Pause"
-        case .paused, .stopped: return "Play"
+        case .loading: return String(localized: "Loading Track")
+        case .playing: return String(localized: "Pause")
+        case .paused, .stopped: return String(localized: "Play")
         }
     }
 
     private var playPauseAccessibilityLabel: String {
         switch appState.playbackStatus {
-        case .loading: return "Loading track"
-        case .playing: return "Pause"
-        case .paused, .stopped: return "Play"
+        case .loading: return String(localized: "Loading track")
+        case .playing: return String(localized: "Pause")
+        case .paused, .stopped: return String(localized: "Play")
         }
     }
 
     private var playPauseAccessibilityValue: String {
         switch appState.playbackStatus {
-        case .loading: return "Loading"
-        case .playing: return "Playing"
-        case .paused: return "Paused"
-        case .stopped: return "Stopped"
+        case .loading: return String(localized: "Loading")
+        case .playing: return String(localized: "Playing")
+        case .paused: return String(localized: "Paused")
+        case .stopped: return String(localized: "Stopped")
         }
     }
 }
@@ -1593,7 +1593,7 @@ private struct TransportTimelineView: View {
                 reason = frame.unavailableReason
                 bands = frame.isAvailable ? frame.spectrum24 : []
             })
-            .help(style == .miniSpectrum ? (reduceMotion ? "Spectrum paused for Reduce Motion" : reason ?? "Live Mini-Spectrum") : style.displayName)
+            .help(style == .miniSpectrum ? (reduceMotion ? String(localized: "Spectrum paused for Reduce Motion") : reason ?? String(localized: "Live Mini-Spectrum")) : style.displayName)
             .frame(height: waveformHeight)
             .simultaneousGesture(DragGesture(minimumDistance: 0).updating($dragX) { value, position, _ in
                 position = value.location.x
@@ -1830,7 +1830,7 @@ private struct QueuePopoverContent: View {
             }
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(track?.displayTitle ?? "Unknown Track")
+                Text(track?.displayTitle ?? String(localized: "Unknown Track"))
                     .font(.caption.weight(isCurrent ? .semibold : .regular))
                     .foregroundStyle(isCurrent ? palette.accentText : palette.ink)
                     .lineLimit(1)
@@ -1916,7 +1916,7 @@ private struct QueuePopoverContent: View {
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(track?.displayTitle ?? "Unknown Track"), \(track?.artistDisplay ?? "")")
+        .accessibilityLabel("\(track?.displayTitle ?? String(localized: "Unknown Track")), \(track?.artistDisplay ?? "")")
         .accessibilityValue(isCurrent ? "Now playing" : "Position \(idx + 1)")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityAction(named: "Play Track") {
@@ -1980,8 +1980,8 @@ private struct SleepTimerButtonLabel: View {
     private var staticModeLabel: String? {
         switch sleepTimer.mode {
         case .off, .countdown: return nil
-        case .endOfTrack: return "Trk"
-        case .endOfAlbum: return "Alb"
+        case .endOfTrack: return String(localized: "Trk")
+        case .endOfAlbum: return String(localized: "Alb")
         }
     }
 
@@ -2002,7 +2002,7 @@ private struct SleepTimerPopoverStatusText: View {
     var body: some View {
         if sleepTimer.mode == .countdown {
             TimelineView(.periodic(from: .now, by: 1.0)) { _ in
-                Text(remainingSecondsProvider().map { WaveformSeekbarView.formatTimestamp($0) } ?? "Active")
+                Text(remainingSecondsProvider().map { WaveformSeekbarView.formatTimestamp($0) } ?? String(localized: "Active"))
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(palette.accentText)
             }

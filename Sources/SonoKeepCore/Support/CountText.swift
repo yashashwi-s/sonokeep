@@ -1,6 +1,17 @@
 import Foundation
 
 /// "1 track", "2 tracks", "12,000 tracks" — used wherever a count is shown to the user.
+/// The app's word file holds "1 track" and "%@ tracks", so each language uses its own word forms.
 public func countText(_ count: Int, _ singular: String, plural: String? = nil) -> String {
-    count == 1 ? "1 \(singular)" : "\(count.formatted()) \(plural ?? singular + "s")"
+    guard count != 1 else { return NSLocalizedString("1 \(singular)", comment: "") }
+    let key = "%@ \(plural ?? singular + "s")"
+    return NSLocalizedString(key, comment: "").replacingOccurrences(of: "%@", with: count.formatted())
+}
+
+/// "0 bytes", "35.2 MB" — Apple's formatter writes "Zero KB" unless told otherwise.
+public func fileSizeText(_ bytes: Int64) -> String {
+    let formatter = ByteCountFormatter()
+    formatter.countStyle = .file
+    formatter.allowsNonnumericFormatting = false
+    return formatter.string(fromByteCount: max(0, bytes))
 }

@@ -7,26 +7,26 @@ public enum StudioMeterFace: String, Codable, CaseIterable, Sendable, Hashable, 
     public var isStudioPass: Bool { self != .standard }
     public var displayName: String {
         switch self {
-        case .standard: return "Standard"
-        case .precisionIvory: return "Precision Ivory"
-        case .blackLaboratory: return "Black Laboratory"
-        case .anodizedSilver: return "Anodized Silver"
-        case .sapphireGlass: return "Sapphire Glass"
-        case .phosphorScope: return "Phosphor Scope"
-        case .nagraSilver: return "Nagra Silver"
+        case .standard: return String(localized: "Standard")
+        case .precisionIvory: return String(localized: "Precision Ivory")
+        case .blackLaboratory: return String(localized: "Black Laboratory")
+        case .anodizedSilver: return String(localized: "Anodized Silver")
+        case .sapphireGlass: return String(localized: "Sapphire Glass")
+        case .phosphorScope: return String(localized: "Phosphor Scope")
+        case .nagraSilver: return String(localized: "Nagra Silver")
         }
     }
 
     /// One-line material description for pickers and previews.
     public var summary: String {
         switch self {
-        case .standard: return "Neutral console meter"
-        case .precisionIvory: return "Ivory dial with engraved black scale"
-        case .blackLaboratory: return "Matte black laboratory instrument"
-        case .anodizedSilver: return "Brushed silver panel with machined bezel"
-        case .sapphireGlass: return "Black glass panel with illuminated blue scale"
-        case .phosphorScope: return "P31 green phosphor graticule with amber trace"
-        case .nagraSilver: return "Swiss brushed silver modulometer dial"
+        case .standard: return String(localized: "Neutral console meter")
+        case .precisionIvory: return String(localized: "Ivory dial with engraved black scale")
+        case .blackLaboratory: return String(localized: "Matte black laboratory instrument")
+        case .anodizedSilver: return String(localized: "Brushed silver panel with machined bezel")
+        case .sapphireGlass: return String(localized: "Black glass panel with illuminated blue scale")
+        case .phosphorScope: return String(localized: "P31 green phosphor graticule with amber trace")
+        case .nagraSilver: return String(localized: "Swiss brushed silver modulometer dial")
         }
     }
 }
@@ -38,10 +38,10 @@ public enum StudioLinerTreatment: String, Codable, CaseIterable, Sendable, Hasha
     public var isStudioPass: Bool { self != .standard }
     public var displayName: String {
         switch self {
-        case .standard: return "Standard"
-        case .archivePaper: return "Archive Paper"
-        case .carbonPrint: return "Carbon Print"
-        case .swissCatalogue: return "Swiss Catalogue"
+        case .standard: return String(localized: "Standard")
+        case .archivePaper: return String(localized: "Archive Paper")
+        case .carbonPrint: return String(localized: "Carbon Print")
+        case .swissCatalogue: return String(localized: "Swiss Catalogue")
         }
     }
 }
@@ -51,5 +51,5 @@ public enum StudioLyricsTreatment: String, Codable, CaseIterable, Sendable, Hash
 
     public var id: String { rawValue }
     public var isStudioPass: Bool { self != .standard }
-    public var displayName: String { self == .standard ? "Standard" : "Libretto" }
+    public var displayName: String { self == .standard ? String(localized: "Standard") : String(localized: "Libretto") }
 }

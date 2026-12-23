@@ -158,10 +158,10 @@ public enum CrossfeedPreset: String, Codable, CaseIterable, Sendable, Hashable {
 
     public var displayName: String {
         switch self {
-        case .off: return "Off"
-        case .default: return "BS2B Default (700Hz / 4.5dB)"
-        case .cmoy: return "Chu Moy (700Hz / 6.0dB)"
-        case .jmeier: return "Jan Meier (650Hz / 9.5dB)"
+        case .off: return String(localized: "Off")
+        case .default: return String(localized: "BS2B Default (700Hz / 4.5dB)")
+        case .cmoy: return String(localized: "Chu Moy (700Hz / 6.0dB)")
+        case .jmeier: return String(localized: "Jan Meier (650Hz / 9.5dB)")
         }
     }
 }

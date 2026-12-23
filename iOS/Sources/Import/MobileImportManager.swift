@@ -54,26 +54,22 @@ public struct MobileImportReport: Sendable, Equatable {
     public var summaryText: String {
         var parts: [String] = []
         if importedCount > 0 {
-            let noun = importedCount == 1 ? "song" : "songs"
-            parts.append("Added \(importedCount) \(noun).")
+            parts.append(String(localized: "Added \(countText(importedCount, "song"))."))
         }
         if duplicatesSkipped > 0 {
-            let noun = duplicatesSkipped == 1 ? "duplicate" : "duplicates"
-            parts.append("Skipped \(duplicatesSkipped) \(noun) already in your library.")
+            parts.append(String(localized: "Skipped \(countText(duplicatesSkipped, "duplicate")) already in your library."))
         }
         if refusedCount > 0 {
-            let noun = refusedCount == 1 ? "file" : "files"
-            parts.append("Skipped \(refusedCount) unsupported \(noun).")
+            parts.append(String(localized: "Skipped \(countText(refusedCount, "unsupported file"))."))
         }
         if failedCount > 0 {
-            let noun = failedCount == 1 ? "file" : "files"
-            parts.append("Could not import \(failedCount) \(noun).")
+            parts.append(String(localized: "Could not import \(countText(failedCount, "file"))."))
         }
         if let notice = linkedFolderFallbackNotice, !notice.isEmpty {
             parts.append(notice)
         }
         if parts.isEmpty {
-            return "No new audio files were found."
+            return String(localized: "No new audio files were found.")
         }
         return parts.joined(separator: " ")
     }
@@ -102,6 +98,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
 
     public nonisolated static let darwinShareInboxStagedNotification = "audio.sonokeep.mobile.shareInboxStaged"
 
+    private var browserTransferReceipt: MobileImportReceipt?
     @Published public private(set) var latestReceipt: MobileImportReceipt?
     @Published public private(set) var retryableFileCount = 0
     private var importSerialTail: Task<Void, Never>?
@@ -229,14 +226,14 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         guard let database else {
             var report = MobileImportReport()
             report.failedItems = urls.map {
-                MobileImportFailedItem(filename: $0.lastPathComponent, reason: "Library database is unavailable.", stagedFilePath: nil)
+                MobileImportFailedItem(filename: $0.lastPathComponent, reason: String(localized: "Library database is unavailable."), stagedFilePath: nil)
             }
             applyFinishedReport(report, imported: [])
             return
         }
 
         isImporting = true
-        importProgressText = "Preparing import"
+        importProgressText = String(localized: "Preparing import")
         lastRefusalMessage = nil
         defer {
             isImporting = false
@@ -356,7 +353,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         guard !currentFolders.isEmpty else { return }
 
         isImporting = true
-        importProgressText = "Scanning linked folders"
+        importProgressText = String(localized: "Scanning linked folders")
         defer {
             isImporting = false
             importProgressText = nil
@@ -369,7 +366,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         var seenHashes = Set<String>()
 
         for record in currentFolders {
-            importProgressText = "Scanning \(record.displayName)"
+            importProgressText = String(localized: "Scanning \(record.displayName)")
             guard let resolved = linkedFoldersStore.resolve(record: record) else {
                 try? await database.markSourceOffline(sourceID: record.id, isOffline: true)
                 linkedFoldersStore.updateScanStats(id: record.id, trackCount: record.lastTrackCount, isAvailable: false)
@@ -633,13 +630,13 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
 
     private func performImportFromAppleMusicLibrary() async -> (imported: Int, skippedDRMOrCloud: Int, message: String) {
         guard let database else {
-            let msg = "Library database is unavailable."
+            let msg = String(localized: "Library database is unavailable.")
             lastImportSummary = msg
             return (0, 0, msg)
         }
 
         isImporting = true
-        importProgressText = "Checking Music app library"
+        importProgressText = String(localized: "Checking Music app library")
         lastRefusalMessage = nil
         defer {
             isImporting = false
@@ -679,7 +676,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 return (try? await database.fetchTrack(contentSHA256: hash)) != nil
             },
             importExportedFile: { [weak self] exportedURL, suggestedFilename in
-                guard let self else { return .failed("Importer unavailable.") }
+                guard let self else { return .failed(String(localized: "Importer unavailable.")) }
                 let outcome = await self.importExportedAppleMusicFile(
                     exportedURL: exportedURL,
                     suggestedFilename: suggestedFilename,
@@ -693,7 +690,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                         return .imported
                     } catch {
                         let failure = await self.retainForRetry(URL(fileURLWithPath: track.filePath),
-                                                                reason: "Couldn’t save this song to the library.",
+                                                                reason: String(localized: "Couldn’t save this song to the library."),
                                                                 filename: suggestedFilename)
                         collector.fail(failure)
                         return .failed(failure.reason)
@@ -716,7 +713,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         let unidentified = summary.failed - report.failedItems.count - report.refusedCount
         for _ in 0..<max(0, unidentified) {
             report.failedItems.append(MobileImportFailedItem(
-                filename: "Music app song", reason: "Couldn’t export this song.", stagedFilePath: nil
+                filename: "Music app song", reason: String(localized: "Couldn’t export this song."), stagedFilePath: nil
             ))
         }
         var classificationNotice: String?
@@ -725,7 +722,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 try await finalizeImportedTracks(importedTracks, in: database)
             } catch {
                 // Each song was already committed. Only album classification failed.
-                classificationNotice = "Songs were added, but album details couldn’t be updated."
+                classificationNotice = String(localized: "Songs were added, but album details couldn’t be updated.")
             }
         }
         applyFinishedReport(report, imported: importedTracks)
@@ -770,7 +767,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             stagingDirectory: stagingDir,
             onFileReceived: { [weak self] stagedURL, originalFilename in
                 guard let self else {
-                    return .failed(reason: "Import service is unavailable.")
+                    return .failed(reason: String(localized: "Import service is unavailable."))
                 }
                 return await self.handleIncomingWiFiFile(stagedURL: stagedURL, originalFilename: originalFilename)
             },
@@ -808,6 +805,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             self.wifiListeningPort = info.port
             self.wifiTransferPIN = info.sessionPIN
             self.isLocalWiFiAvailable = info.isLocalWiFi
+            self.browserTransferReceipt = nil
             self.isWiFiTransferRunning = true
             self.wifiTransferErrorMessage = nil
         } catch {
@@ -826,7 +824,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             self.isWiFiTransferRunning = false
             let message = UserFacingErrorFormatter.format(
                 error,
-                fallback: "Could not start the local Wi-Fi transfer server."
+                fallback: String(localized: "Could not start the local Wi-Fi transfer server.")
             )
             self.wifiTransferErrorMessage = message
             self.lastImportSummary = message
@@ -855,10 +853,10 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
 
     private func performHandleIncomingWiFiFile(stagedURL: URL, originalFilename: String) async -> WiFiUploadImportOutcome {
         guard let database else {
-            let reason = "Library database is unavailable."
+            let reason = String(localized: "Library database is unavailable.")
             var report = MobileImportReport()
             report.failedItems.append(retainForRetry(stagedURL, reason: reason, filename: originalFilename))
-            applyFinishedReport(report, imported: [])
+            applyFinishedReport(report, imported: [], fromBrowser: true)
             return .failed(reason: reason)
         }
 
@@ -881,24 +879,24 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             do {
                 try await finalizeImportedTracks([track], in: database)
             } catch {
-                let reason = "Couldn’t save this song to the library."
+                let reason = String(localized: "Couldn’t save this song to the library.")
                 report.failedItems.append(retainForRetry(URL(fileURLWithPath: track.filePath),
                                                          reason: reason, filename: originalFilename))
-                applyFinishedReport(report, imported: [])
+                applyFinishedReport(report, imported: [], fromBrowser: true)
                 return .failed(reason: reason)
             }
-            applyFinishedReport(report, imported: tracks)
-            lastImportSummary = "Added \(track.displayTitle) over Wi-Fi."
+            applyFinishedReport(report, imported: tracks, fromBrowser: true)
+            lastImportSummary = String(localized: "Added \(track.displayTitle) over Wi-Fi.")
             return .imported(title: track.displayTitle, artist: track.artistDisplay)
         case .duplicate(let existing):
-            applyFinishedReport(report, imported: [])
+            applyFinishedReport(report, imported: [], fromBrowser: true)
             return .duplicate(existingTitle: existing.displayTitle)
         case .refused(let reason):
-            applyFinishedReport(report, imported: [])
+            applyFinishedReport(report, imported: [], fromBrowser: true)
             return .refused(reason: reason)
         case .failed(let reason):
             report.failedItems = [retainForRetry(stagedURL, reason: reason, filename: originalFilename)]
-            applyFinishedReport(report, imported: [])
+            applyFinishedReport(report, imported: [], fromBrowser: true)
             return .failed(reason: reason)
         }
     }
@@ -966,9 +964,9 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         var pendingDuplicates = 0
         var seenHashes = Set<String>()
         for (index, url) in files.enumerated() {
-            importProgressText = "Importing shared file \(index + 1) of \(files.count)"
+            importProgressText = String(localized: "Importing shared file \(index + 1) of \(files.count)")
             guard let database else {
-                report.failedItems.append(retainForRetry(url, reason: "Library database is unavailable."))
+                report.failedItems.append(retainForRetry(url, reason: String(localized: "Library database is unavailable.")))
                 continue
             }
             let name = Self.stripInboxTimestampPrefix(from: url.lastPathComponent)
@@ -1003,7 +1001,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 for url in pending { try? FileManager.default.removeItem(at: url) }
             } catch {
                 for track in tracks { try? FileManager.default.removeItem(atPath: track.filePath) }
-                report.failedItems += pending.map { retainForRetry($0, reason: "Couldn’t save to the library.") }
+                report.failedItems += pending.map { retainForRetry($0, reason: String(localized: "Couldn’t save to the library.")) }
                 tracks.removeAll()
             }
         }
@@ -1075,7 +1073,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 }
             }
 
-            importProgressText = "Importing \(idx + 1) of \(candidates.count)"
+            importProgressText = String(localized: "Importing \(idx + 1) of \(candidates.count)")
 
             let outcome: SingleFileImportOutcome = await LinkedFoldersStore.withSecurityScopedAccess(to: rootURL) { _ in
                 await importSingleFile(
@@ -1212,7 +1210,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                         return .failure(MobileImportRefusalError(reason: reason))
                     }
                     if detectedMagic == nil {
-                        return .failure(MobileImportFailureError(reason: "Could not read audio header in \(preferredFilename)."))
+                        return .failure(MobileImportFailureError(reason: String(localized: "Could not read audio header in \(preferredFilename).")))
                     }
                     let hash = try SyncSHA256.hashFile(at: readableURL)
                     return .success((resolvedFormat, hash))
@@ -1233,7 +1231,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         case .failure(let err):
             return .failed(reason: UserFacingErrorFormatter.format(
                 err,
-                fallback: "Could not read this audio file."
+                fallback: String(localized: "Could not read this audio file.")
             ))
         }
 
@@ -1244,7 +1242,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 return .duplicate(existing: existing)
             }
         } catch {
-            return .failed(reason: "Couldn’t check the library for duplicates.")
+            return .failed(reason: String(localized: "Couldn’t check the library for duplicates."))
         }
         if seenHashes.contains(contentSHA256) {
             return .duplicate(existing: Track(filePath: sourceURL.path, title: preferredFilename))
@@ -1366,7 +1364,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         case .failure(let error):
             return .failed(reason: UserFacingErrorFormatter.format(
                 error,
-                fallback: "Could not import this audio file."
+                fallback: String(localized: "Could not import this audio file.")
             ))
         }
     }
@@ -1429,7 +1427,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         } catch {
             for track in tracks {
                 let url = URL(fileURLWithPath: track.filePath)
-                let reason = "Couldn’t save to the library."
+                let reason = String(localized: "Couldn’t save to the library.")
                 // Move only copies created by this operation, never a linked or user-owned original.
                 if managedCopies.contains(track.id) {
                     result.failedItems.append(retainForRetry(url, reason: reason, filename: url.lastPathComponent))
@@ -1465,14 +1463,30 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         }
     }
 
-    private func applyFinishedReport(_ result: MobileImportReport, imported: [Track], removedTracks: Bool = false) {
+    private func applyFinishedReport(
+        _ result: MobileImportReport, imported: [Track], removedTracks: Bool = false, fromBrowser: Bool = false
+    ) {
         var report = result
         report.importedCount = imported.count
         report.failedCount = report.failedItems.count
-        let receipt = MobileImportReceipt(
+        var receipt = MobileImportReceipt(
             timestamp: Date(), importedCount: imported.count, duplicateCount: report.duplicatesSkipped,
             unsupportedCount: report.refusedCount, failedItems: report.failedItems, importedTrackIDs: imported.map(\.id)
         )
+        if fromBrowser {
+            // The browser sends one file at a time; "Latest Import" counts the whole transfer.
+            if let earlier = browserTransferReceipt {
+                receipt = MobileImportReceipt(
+                    timestamp: receipt.timestamp,
+                    importedCount: earlier.importedCount + receipt.importedCount,
+                    duplicateCount: earlier.duplicateCount + receipt.duplicateCount,
+                    unsupportedCount: earlier.unsupportedCount + receipt.unsupportedCount,
+                    failedItems: earlier.failedItems + receipt.failedItems,
+                    importedTrackIDs: earlier.importedTrackIDs + receipt.importedTrackIDs
+                )
+            }
+            browserTransferReceipt = receipt
+        }
         latestReceipt = receipt
         retryableFileCount = stagedFiles(in: retryDirectory).count
         lastImportReport = report
@@ -1481,7 +1495,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         do {
             try JSONEncoder().encode(receipt).write(to: receiptURL, options: .atomic)
         } catch {
-            lastImportSummary = report.summaryText + " Couldn’t save the import receipt."
+            lastImportSummary = String(localized: "\(report.summaryText) Couldn’t save the import receipt.")
         }
         if !imported.isEmpty || removedTracks {
             NotificationCenter.default.post(name: .sonoKeepMobileLibraryDidChange, object: nil)

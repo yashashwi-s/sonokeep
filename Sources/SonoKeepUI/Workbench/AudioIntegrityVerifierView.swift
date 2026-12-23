@@ -79,10 +79,10 @@ public struct AudioIntegrityVerifierView: View {
 
             if let report {
                 HStack(spacing: 12) {
-                    summaryBadge("Verified", count: report.verifiedCount, color: .green)
-                    summaryBadge("Warnings", count: report.warningCount, color: .orange)
-                    summaryBadge("Corrupt", count: report.corruptCount, color: .red)
-                    summaryBadge("Missing", count: report.missingCount, color: .secondary)
+                    summaryBadge(String(localized: "Verified"), count: report.verifiedCount, color: .green)
+                    summaryBadge(String(localized: "Warnings"), count: report.warningCount, color: .orange)
+                    summaryBadge(String(localized: "Corrupt"), count: report.corruptCount, color: .red)
+                    summaryBadge(String(localized: "Missing"), count: report.missingCount, color: .secondary)
                     Spacer()
                     Toggle("Problems only", isOn: $filterProblemsOnly)
                         .toggleStyle(.checkbox)
@@ -200,15 +200,15 @@ public struct AudioIntegrityVerifierView: View {
 
     private func exportCSV(_ report: AudioIntegrityBatchReport) {
         let panel = NSSavePanel()
-        panel.title = "Export Audio Integrity Audit CSV"
+        panel.title = String(localized: "Export Audio Integrity Audit CSV")
         panel.nameFieldStringValue = "SonoKeep-Integrity-Audit.csv"
         panel.allowedContentTypes = [.commaSeparatedText]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             try Data(report.exportCSV().utf8).write(to: url, options: .atomic)
-            appState.showToast("Exported Integrity Audit", detail: url.lastPathComponent)
+            appState.showToast(String(localized: "Exported Integrity Audit"), detail: url.lastPathComponent)
         } catch {
-            appState.showToast("Export Failed", detail: error.localizedDescription, isError: true)
+            appState.showToast(String(localized: "Export Failed"), detail: error.localizedDescription, isError: true)
         }
     }
 }

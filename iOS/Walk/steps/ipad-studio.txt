@@ -1,0 +1,92 @@
+# Bring music in through the browser page
+launch
+sleep 2
+tap~ More Ways
+sleep 1
+tap~ Transfer from Web Browser
+sleep 2
+allow
+upload all
+sleep 4
+
+launch
+sleep 4
+tap Songs
+sleep 1
+tap~ Harbour
+sleep 4
+
+# The studio pages, scrolling the sidebar to reach them
+drag 0.12 0.8 0.12 0.2
+sleep 1
+shot sidebar lower
+tree sidebar lower
+side Insights & Year
+sleep 3
+shot insights & year
+drag 0.6 0.8 0.6 0.25
+sleep 1
+shot insights & year lower
+side Mastering Atlas
+sleep 3
+shot mastering atlas
+drag 0.6 0.8 0.6 0.25
+sleep 1
+shot mastering atlas lower
+side Sonic Discover
+sleep 3
+shot sonic discover
+drag 0.6 0.8 0.6 0.25
+sleep 1
+shot sonic discover lower
+side Physical Shelf
+sleep 3
+shot physical shelf
+drag 0.6 0.8 0.6 0.25
+sleep 1
+shot physical shelf lower
+drag 0.12 0.8 0.12 0.2
+drag 0.12 0.8 0.12 0.2
+sleep 1
+shot sidebar lowest
+tree sidebar lowest
+side Night Contour
+sleep 3
+shot night contour
+drag 0.6 0.8 0.6 0.25
+sleep 1
+shot night contour lower
+side Ear-Match Bench
+sleep 3
+shot ear-match bench
+drag 0.6 0.8 0.6 0.25
+sleep 1
+shot ear-match bench lower
+side Pressing Forensics
+sleep 3
+shot pressing forensics
+drag 0.6 0.8 0.6 0.25
+sleep 1
+shot pressing forensics lower
+side Annotated Folio
+sleep 3
+shot annotated folio
+drag 0.6 0.8 0.6 0.25
+sleep 1
+shot annotated folio lower
+side Travel Vault
+sleep 3
+shot travel vault
+drag 0.6 0.8 0.6 0.25
+sleep 1
+shot travel vault lower
+
+# The bigger player
+tap~ Now Playing:
+sleep 2
+shot big player
+tree big player
+rotate left
+sleep 2
+shot big player sideways
+rotate portrait

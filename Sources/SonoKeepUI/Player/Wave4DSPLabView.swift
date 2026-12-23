@@ -90,8 +90,8 @@ public struct Wave4DSPLabView: View {
                     .font(SKTokens.bodyFont(textSize, weight: .semibold))
                     .foregroundStyle(palette.ink)
                 InfoPopoverButton(
-                    title: "Frequency Response",
-                    message: "What all your EQ settings do together, from deep bass (left) to high treble (right). Above the middle line is louder, below is quieter. Drag a dot to change it."
+                    title: String(localized: "Frequency Response"),
+                    message: String(localized: "What all your EQ settings do together, from deep bass (left) to high treble (right). Above the middle line is louder, below is quieter. Drag a dot to change it.")
                 )
                 Spacer()
                 Button("Add Peak Band") {
@@ -186,14 +186,14 @@ public struct Wave4DSPLabView: View {
 
     private func filterDisplayName(_ type: EQFilterType) -> String {
         switch type {
-        case .peaking: return "Peaking"
-        case .lowShelf: return "Low Shelf"
-        case .highShelf: return "High Shelf"
-        case .lowPass: return "Low Pass"
-        case .highPass: return "High Pass"
-        case .notch: return "Notch"
-        case .bandPass: return "Band Pass"
-        case .allPass: return "All Pass"
+        case .peaking: return String(localized: "Peaking")
+        case .lowShelf: return String(localized: "Low Shelf")
+        case .highShelf: return String(localized: "High Shelf")
+        case .lowPass: return String(localized: "Low Pass")
+        case .highPass: return String(localized: "High Pass")
+        case .notch: return String(localized: "Notch")
+        case .bandPass: return String(localized: "Band Pass")
+        case .allPass: return String(localized: "All Pass")
         }
     }
 
@@ -268,7 +268,7 @@ public struct Wave4DSPLabView: View {
                 .disabled(!usesGain || isProtectedOrBlind)
                 .opacity(usesGain ? 1.0 : 0.45)
                 .accessibilityLabel("Band \(index + 1) gain")
-                .accessibilityValue(usesGain ? String(format: "%+.1f decibels", band.gainDb) : "Gain locked")
+                .accessibilityValue(usesGain ? String(format: "%+.1f decibels", band.gainDb) : String(localized: "Gain locked"))
                 Text(usesGain ? String(format: "%+.1f dB", band.gainDb) : "—")
                     .font(SKTokens.monoCaption(textSize))
                     .foregroundStyle(palette.secondaryInk)
@@ -471,8 +471,8 @@ public struct Wave4DSPLabView: View {
                     .font(SKTokens.bodyFont(textSize, weight: .semibold))
                     .foregroundStyle(palette.ink)
                 InfoPopoverButton(
-                    title: "Convolution IR",
-                    message: "Applies a correction file (an impulse response) to everything you play. Room-correction tools such as REW and some headphone profiles give you one as a .wav file."
+                    title: String(localized: "Convolution IR"),
+                    message: String(localized: "Applies a correction file (an impulse response) to everything you play. Room-correction tools such as REW and some headphone profiles give you one as a .wav file.")
                 )
                 Spacer()
                 Toggle("Enable Convolution IR", isOn: Binding(
@@ -510,13 +510,13 @@ public struct Wave4DSPLabView: View {
                 Spacer()
                 Text(
                     conv.impulseFilePath == nil
-                        ? "No IR loaded"
-                        : (isImpulseMissing ? "File not found: \(conv.effectiveDisplayName)" : conv.effectiveDisplayName)
+                        ? String(localized: "No IR loaded")
+                        : (isImpulseMissing ? String(localized: "File not found: \(conv.effectiveDisplayName)") : conv.effectiveDisplayName)
                 )
                 .font(SKTokens.monoCaption(textSize))
                 .foregroundStyle(isImpulseMissing ? SKTokens.cautionColor : palette.secondaryInk)
                 .lineLimit(1)
-                .help(isImpulseMissing ? "Convolution is off because its file can't be opened. Reconnect the drive and switch it on again, or load the file again." : (conv.impulseFilePath ?? ""))
+                .help(isImpulseMissing ? String(localized: "Convolution is off because its file can't be opened. Reconnect the drive and switch it on again, or load the file again.") : (conv.impulseFilePath ?? ""))
             }
 
             if let loaded, !loaded.waveformPreview.isEmpty {
@@ -653,8 +653,8 @@ public struct Wave4DSPLabView: View {
                     .font(SKTokens.bodyFont(textSize, weight: .semibold))
                     .foregroundStyle(palette.ink)
                 InfoPopoverButton(
-                    title: "Stereo Matrix",
-                    message: "Headroom turns the music down a little so EQ boosts don't distort. You can also move the sound left or right, make it wider, play it in mono, swap the speakers, or flip one channel's polarity to correct wiring."
+                    title: String(localized: "Stereo Matrix"),
+                    message: String(localized: "Headroom turns the music down a little so EQ boosts don't distort. You can also move the sound left or right, make it wider, play it in mono, swap the speakers, or flip one channel's polarity to correct wiring.")
                 )
                 Spacer()
                 let hasNonNeutralMatrix = abs(m.headroomDb) > 0.01
@@ -959,8 +959,8 @@ public struct Wave4DSPLabView: View {
                     .font(SKTokens.bodyFont(textSize, weight: .semibold))
                     .foregroundStyle(palette.ink)
                 InfoPopoverButton(
-                    title: "Sweet Fades",
-                    message: "Analyzes track fade-out tails and silent lead-ins to smooth playlist transitions while keeping consecutive album tracks gapless."
+                    title: String(localized: "Sweet Fades"),
+                    message: String(localized: "Analyzes track fade-out tails and silent lead-ins to smooth playlist transitions while keeping consecutive album tracks gapless.")
                 )
                 Spacer()
             }
@@ -1055,7 +1055,7 @@ public struct Wave4DSPLabView: View {
     }
 
     private func balanceLabel(_ value: Double) -> String {
-        if abs(value) < 0.02 { return "Center" }
+        if abs(value) < 0.02 { return String(localized: "Center") }
         let pct = Int(clamped: (abs(value) * 100).rounded())
         return value < 0 ? "L \(pct)%" : "R \(pct)%"
     }

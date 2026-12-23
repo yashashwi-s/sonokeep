@@ -306,7 +306,7 @@ public final class MacRemoteControlCoordinator: ObservableObject {
         self.server = srv
         self.isRunning = true
         self.activePort = bound
-        self.lastStatusMessage = "Ready for iPhone/iPad Remote on port \(bound)"
+        self.lastStatusMessage = String(localized: "Ready for iPhone/iPad Remote on port \(String(bound))")
         return bound
     }
 
@@ -324,9 +324,9 @@ public final class MacRemoteControlCoordinator: ObservableObject {
 
     private static func explanation(of error: Error, port: UInt16) -> String {
         if case NWError.posix(.EADDRINUSE) = error {
-            return "Port \(port) is already used by another app. Choose another port and turn Remote Control on again."
+            return String(localized: "Port \(String(port)) is already used by another app. Choose another port and turn Remote Control on again.")
         }
-        return "Remote Control stopped: \(error.localizedDescription)"
+        return String(localized: "Remote Control stopped: \(error.localizedDescription)")
     }
 
     /// `tracks` is empty while the rows of a large library stay in the database.
@@ -373,7 +373,7 @@ public final class MacRemoteControlCoordinator: ObservableObject {
         return RemoteNowPlayingSnapshot(
             hostName: Host.current().localizedName ?? "SonoKeep Mac",
             trackID: track?.id,
-            title: track?.displayTitle ?? "Not Playing",
+            title: track?.displayTitle ?? String(localized: "Not Playing"),
             artist: track?.artistDisplay ?? "",
             album: track?.album ?? "",
             formatBadge: track?.formatBadge ?? "",

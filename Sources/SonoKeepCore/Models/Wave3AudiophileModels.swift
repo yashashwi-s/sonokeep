@@ -26,9 +26,9 @@ public struct AudioUnitComponentDescriptor: Codable, Sendable, Hashable, Identif
 
     public var hostingNote: String {
         if isV3 && isOutOfProcessCapable {
-            return "Isolated out-of-process AUv3 hosting"
+            return String(localized: "Isolated out-of-process AUv3 hosting")
         }
-        return "In-process legacy AUv2 hosting; failures isolate via automatic bypass"
+        return String(localized: "In-process legacy AUv2 hosting; failures isolate via automatic bypass")
     }
 
     public init(
@@ -341,16 +341,16 @@ public enum AutoEQRoutingResolver {
         let presetsByID = Dictionary(presets.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let fallbackPreset = presetsByID[routing.manualFallbackPresetID]
             ?? presets.first(where: { $0.id == "flat" })
-            ?? EQPreset(id: "flat", name: "Flat", preampDb: 0, graphicGainsDb: Array(repeating: 0, count: 10), parametricBands: [], isBuiltIn: true)
+            ?? EQPreset(id: "flat", name: String(localized: "Flat"), preampDb: 0, graphicGainsDb: Array(repeating: 0, count: 10), parametricBands: [], isBuiltIn: true)
 
         if isProtectedBypassed {
-            let short = protectedShortReason ?? "Protected"
+            let short = protectedShortReason ?? String(localized: "Protected")
             return ResolvedAutoEQRoute(
                 source: .bypassed(shortReason: short),
                 effectiveEQEnabled: false,
                 effectivePresetID: fallbackPreset.id,
-                pillText: "Bypassed · \(short)",
-                explanation: "Equalizer and Auto-EQ routing are bypassed during \(short) output to preserve bit-exact playback. Your device rules, genre rules, and manual preset (\(fallbackPreset.name)) remain saved."
+                pillText: String(localized: "Bypassed · \(short)"),
+                explanation: String(localized: "Equalizer and Auto-EQ routing are bypassed during \(short) output to preserve bit-exact playback. Your device rules, genre rules, and manual preset (\(fallbackPreset.name)) remain saved.")
             )
         }
 
@@ -359,8 +359,8 @@ public enum AutoEQRoutingResolver {
                 source: .manual(presetID: fallbackPreset.id, presetName: fallbackPreset.name, eqEnabled: false),
                 effectiveEQEnabled: false,
                 effectivePresetID: fallbackPreset.id,
-                pillText: "Equalizer · Off",
-                explanation: "Equalizer is switched off. Your device rules, genre rules, and manual preset (\(fallbackPreset.name)) remain saved and resume when you turn Equalizer back on."
+                pillText: String(localized: "Equalizer · Off"),
+                explanation: String(localized: "Equalizer is switched off. Your device rules, genre rules, and manual preset (\(fallbackPreset.name)) remain saved and resume when you turn Equalizer back on.")
             )
         }
 
@@ -375,8 +375,8 @@ public enum AutoEQRoutingResolver {
                         source: .devicePreset(deviceName: resolvedDeviceName, presetID: preset.id, presetName: preset.name),
                         effectiveEQEnabled: true,
                         effectivePresetID: preset.id,
-                        pillText: "Device · \(resolvedDeviceName) · \(preset.name)",
-                        explanation: "Priority 1: Output device profile for \"\(resolvedDeviceName)\" selected \"\(preset.name)\", overriding genre rules and the manual fallback (\(fallbackPreset.name))."
+                        pillText: String(localized: "Device · \(resolvedDeviceName) · \(preset.name)"),
+                        explanation: String(localized: "Priority 1: Output device profile for \"\(resolvedDeviceName)\" selected \"\(preset.name)\", overriding genre rules and the manual fallback (\(fallbackPreset.name)).")
                     )
                 }
             case .disableEQ:
@@ -384,8 +384,8 @@ public enum AutoEQRoutingResolver {
                     source: .deviceDisabled(deviceName: resolvedDeviceName),
                     effectiveEQEnabled: false,
                     effectivePresetID: fallbackPreset.id,
-                    pillText: "Device · \(resolvedDeviceName) · Off",
-                    explanation: "Priority 1: Output device profile for \"\(resolvedDeviceName)\" explicitly disables EQ for this device. Your manual preset (\(fallbackPreset.name)) is preserved."
+                    pillText: String(localized: "Device · \(resolvedDeviceName) · Off"),
+                    explanation: String(localized: "Priority 1: Output device profile for \"\(resolvedDeviceName)\" explicitly disables EQ for this device. Your manual preset (\(fallbackPreset.name)) is preserved.")
                 )
             case .deferToGenre:
                 break
@@ -408,8 +408,8 @@ public enum AutoEQRoutingResolver {
                         source: .genre(genreName: rule.genreName, presetID: preset.id, presetName: preset.name),
                         effectiveEQEnabled: true,
                         effectivePresetID: preset.id,
-                        pillText: "Genre · \(rule.genreName) · \(preset.name)",
-                        explanation: "Priority 2: Matched genre rule \"\(rule.genreName)\" (first matching rule in visible order) and applied \"\(preset.name)\". Your manual preset (\(fallbackPreset.name)) remains untouched."
+                        pillText: String(localized: "Genre · \(rule.genreName) · \(preset.name)"),
+                        explanation: String(localized: "Priority 2: Matched genre rule \"\(rule.genreName)\" (first matching rule in visible order) and applied \"\(preset.name)\". Your manual preset (\(fallbackPreset.name)) remains untouched.")
                     )
                 }
             }
@@ -417,13 +417,13 @@ public enum AutoEQRoutingResolver {
 
         // Priority 3: Preserved manual fallback preset
         let manualDetail = routing.manualFallbackEQEnabled
-            ? "Priority 3: No explicit device or genre rule matched. Using your manual preset \"\(fallbackPreset.name)\"."
-            : "Priority 3: No explicit device or genre rule matched. Manual EQ is currently off with saved preset \"\(fallbackPreset.name)\"."
+            ? String(localized: "Priority 3: No explicit device or genre rule matched. Using your manual preset \"\(fallbackPreset.name)\".")
+            : String(localized: "Priority 3: No explicit device or genre rule matched. Manual EQ is currently off with saved preset \"\(fallbackPreset.name)\".")
         return ResolvedAutoEQRoute(
             source: .manual(presetID: fallbackPreset.id, presetName: fallbackPreset.name, eqEnabled: routing.manualFallbackEQEnabled),
             effectiveEQEnabled: routing.manualFallbackEQEnabled,
             effectivePresetID: fallbackPreset.id,
-            pillText: "Manual · \(fallbackPreset.name)",
+            pillText: String(localized: "Manual · \(fallbackPreset.name)"),
             explanation: manualDetail
         )
     }
@@ -449,13 +449,13 @@ public enum RawTagContainerKind: String, Codable, Sendable, Hashable {
         case .id3v24: return "ID3v2.4"
         case .id3v23: return "ID3v2.3"
         case .id3v22: return "ID3v2.2"
-        case .vorbisFLAC: return "FLAC Vorbis Comment"
-        case .vorbisOgg: return "Ogg Vorbis Comment"
+        case .vorbisFLAC: return String(localized: "FLAC Vorbis Comment")
+        case .vorbisOgg: return String(localized: "Ogg Vorbis Comment")
         case .mp4: return "MP4 ilst"
         case .apev2: return "APEv2"
-        case .riffInfo: return "RIFF INFO"
+        case .riffInfo: return String(localized: "RIFF INFO")
         case .id3v1: return "ID3v1"
-        case .unsupported: return "Unsupported"
+        case .unsupported: return String(localized: "Unsupported")
         }
     }
 

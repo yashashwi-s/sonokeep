@@ -366,7 +366,7 @@ public struct BroadcastLoudnessPanel: View {
     }
 
     private var accessibilitySummary: String {
-        "Broadcast loudness monitor, target \(target.displayName), momentary \(formatLUFS(frame.momentaryLUFS)) LUFS, short-term \(formatLUFS(frame.shortTermLUFS)) LUFS, integrated \(formatLUFS(frame.integratedLUFS)) LUFS, loudness range \(formatLRA(frame.loudnessRangeLU)) LU, true peak left \(formatDBTP(frame.truePeakLeftDBTP)) dBTP, right \(formatDBTP(frame.truePeakRightDBTP)) dBTP"
+        String(localized: "Broadcast loudness monitor, target \(target.displayName), momentary \(formatLUFS(frame.momentaryLUFS)) LUFS, short-term \(formatLUFS(frame.shortTermLUFS)) LUFS, integrated \(formatLUFS(frame.integratedLUFS)) LUFS, loudness range \(formatLRA(frame.loudnessRangeLU)) LU, true peak left \(formatDBTP(frame.truePeakLeftDBTP)) dBTP, right \(formatDBTP(frame.truePeakRightDBTP)) dBTP")
     }
 
     private func readoutCell(
@@ -670,6 +670,6 @@ public struct BroadcastLoudnessPanel: View {
                 .frame(width: 44, alignment: .trailing)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: "True peak \(label) \(formatDBTP(valueDBTP)) dBTP\(isWarning ? ", warning" : "")"))
+        .accessibilityLabel(Text(verbatim: isWarning ? String(localized: "True peak \(label) \(formatDBTP(valueDBTP)) dBTP, warning") : String(localized: "True peak \(label) \(formatDBTP(valueDBTP)) dBTP")))
     }
 }

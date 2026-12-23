@@ -568,7 +568,7 @@ internal final class StreamingStereoResampler: @unchecked Sendable {
                 throw pullError
             }
             if status == .error, let err = convertError {
-                throw SonoKeepError.audioEngineError("Sample rate conversion failed: \(err.localizedDescription)")
+                throw SonoKeepError.audioEngineError(String(localized: "Sample rate conversion failed: \(err.localizedDescription)"))
             }
 
             let produced = min(Int(outBuf.frameLength), maxOutputFrames)
@@ -2819,19 +2819,19 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         if isDoPActive {
             return ProtectedOutputDSPStatus(
                 isBypassed: true,
-                crossfadeBypassReason: "Crossfade is bypassed while DSD over PCM (DoP) is active.",
-                speedBypassReason: "Playback speed is locked to 1x while DSD over PCM (DoP) is active.",
-                audioUnitsBypassReason: "Audio Units bypassed during DSD playback.",
+                crossfadeBypassReason: String(localized: "Crossfade is bypassed while DSD over PCM (DoP) is active."),
+                speedBypassReason: String(localized: "Playback speed is locked to 1x while DSD over PCM (DoP) is active."),
+                audioUnitsBypassReason: String(localized: "Audio Units bypassed during DSD playback."),
                 protectedShortReason: "DSD"
             )
         }
         if isBitPerfectExclusive {
             return ProtectedOutputDSPStatus(
                 isBypassed: true,
-                crossfadeBypassReason: "Crossfade is bypassed while Bit-Perfect Exclusive Mode is active.",
-                speedBypassReason: "Playback speed is locked to 1x while Bit-Perfect Exclusive Mode is active.",
-                audioUnitsBypassReason: "Audio Units bypassed during Exclusive Output.",
-                protectedShortReason: "Exclusive Output"
+                crossfadeBypassReason: String(localized: "Crossfade is bypassed while Bit-Perfect Exclusive Mode is active."),
+                speedBypassReason: String(localized: "Playback speed is locked to 1x while Bit-Perfect Exclusive Mode is active."),
+                audioUnitsBypassReason: String(localized: "Audio Units bypassed during Exclusive Output."),
+                protectedShortReason: String(localized: "Exclusive Output")
             )
         }
         return ProtectedOutputDSPStatus(
@@ -3216,7 +3216,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
     private var currentOutputSampleRate: Double = 44_100.0
     private var currentOutputLatencySeconds: Double = 0.0
-    private var activeEQPresetName: String = "Flat"
+    private var activeEQPresetName: String = String(localized: "Flat")
     private var isCurrentlyCrossfading: Bool = false
     private var isABLoopSeeking: Bool = false
 
@@ -3529,7 +3529,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
     public func selectOutputDevice(uid: String, settings: PerDeviceAudioSettings? = nil) throws {
         guard let target = deviceManager.device(forUID: uid) else {
-            throw SonoKeepError.audioEngineError("Output device not found: \(uid)")
+            throw SonoKeepError.audioEngineError(String(localized: "Output device not found: \(uid)"))
         }
         if let settings {
             perDeviceSettings[uid] = settings
@@ -3794,7 +3794,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             // Start hardware output stream
             if decFormat.isDoP {
                 guard let devID = outputDev?.deviceID else {
-                    throw SonoKeepError.audioEngineError("Direct HAL device required for DoP output")
+                    throw SonoKeepError.audioEngineError(String(localized: "Direct HAL device required for DoP output"))
                 }
                 do {
                     try startDirectHALOutput(
@@ -3807,7 +3807,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                     guard halOutputStream?.verifiedHardwareState.supportsBitExact24BitOutput == true else {
                         halOutputStream?.close()
                         halOutputStream = nil
-                        throw SonoKeepError.audioEngineError("Output device does not support verified 24-bit signed integer format for DoP")
+                        throw SonoKeepError.audioEngineError(String(localized: "Output device does not support verified 24-bit signed integer format for DoP"))
                     }
                     isDirectHALOutputActive = true
                 } catch {
@@ -4835,7 +4835,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             channels: 2,
             interleaved: false
         ) else {
-            throw SonoKeepError.audioEngineError("Failed to create stereo Float32 AVAudioFormat at \(sampleRate) Hz")
+            throw SonoKeepError.audioEngineError(String(localized: "Failed to create stereo Float32 AVAudioFormat at \(String(sampleRate)) Hz"))
         }
 
         let capturedRenderState = renderState
@@ -6028,12 +6028,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         let auBypassedReason = (!auSlots.isEmpty && protectedStatus.isBypassed) ? protectedStatus.audioUnitsBypassReason : nil
 
         let nightSummary: String? = nightActive
-            ? String(
-                format: "ISO 226 · Bass %+.1f dB · Treble %+.1f dB (≈%.0f dB SPL)",
-                nightContourSettings.computedBassBoostDb,
-                nightContourSettings.computedTrebleBoostDb,
-                nightContourSettings.estimatedSPLdB
-            )
+            ? String(localized: "ISO 226 · Bass \(String(format: "%+.1f", nightContourSettings.computedBassBoostDb)) dB · Treble \(String(format: "%+.1f", nightContourSettings.computedTrebleBoostDb)) dB (≈\(String(format: "%.0f", nightContourSettings.estimatedSPLdB)) dB SPL)")
             : nil
 
         let ctx = SignalPathContext(

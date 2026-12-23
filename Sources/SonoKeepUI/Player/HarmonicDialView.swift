@@ -108,11 +108,11 @@ public struct HarmonicDialView: View {
 
     private var combinedAccessibilityLabel: String {
         guard let key = activeKey else {
-            return "Harmonic Dial. No musical key detected yet."
+            return String(localized: "Harmonic Dial. No musical key detected yet.")
         }
         let bpmText = activeBPM.map { String(format: ", %.0f BPM", $0) } ?? ""
-        let tuningText = activeAnalysis.map { String(format: ", reference pitch A equals %.1f hertz", $0.referencePitchHz) } ?? ""
-        return "Current key \(key.camelotCode), \(key.standardName), confidence \(confidenceWord)\(bpmText)\(tuningText); \(compatibleQueueCount) compatible tracks in queue."
+        let tuningText = activeAnalysis.map { String(localized: ", reference pitch A equals \(String(format: "%.1f", $0.referencePitchHz)) hertz") } ?? ""
+        return String(localized: "Current key \(key.camelotCode), \(key.standardName), confidence \(confidenceWord)\(bpmText)\(tuningText); \(compatibleQueueCount) compatible tracks in queue.")
     }
 
     public var body: some View {
@@ -178,8 +178,8 @@ public struct HarmonicDialView: View {
                             .monospacedDigit()
                             .foregroundStyle(analysis.confidence < 0.35 && !isKeyFromTag ? face.pointerInk : face.mutedInk)
                             .help(isKeyFromTag
-                                ? "The measurement was unsure (\(confPct)%), so the key saved in the file is shown."
-                                : "How clearly this key stood out from the others.")
+                                ? String(localized: "The measurement was unsure (\(confPct)%), so the key saved in the file is shown.")
+                                : String(localized: "How clearly this key stood out from the others."))
 
                         if let second = analysis.secondKey, !isKeyFromTag {
                             Text("Runner-up: \(second.camelotCode) · \(second.shortName)")
@@ -192,8 +192,8 @@ public struct HarmonicDialView: View {
                     Spacer(minLength: 4)
 
                     HStack(spacing: 6) {
-                        legendDot(filled: true, text: "Compatible")
-                        legendDot(filled: false, text: "Clash")
+                        legendDot(filled: true, text: String(localized: "Compatible"))
+                        legendDot(filled: false, text: String(localized: "Clash"))
                     }
 
                     if let track = activeTrack, overrideAnalysis == nil {
@@ -205,12 +205,12 @@ public struct HarmonicDialView: View {
                                     isAnalyzingCurrent = false
                                     if result == nil {
                                         appState.showToast(
-                                            "Could Not Analyze",
-                                            detail: "\(track.displayTitle) could not be read.",
+                                            String(localized: "Could Not Analyze"),
+                                            detail: String(localized: "\(track.displayTitle) could not be read."),
                                             isError: true
                                         )
                                     } else if result?.key == nil {
-                                        appState.showToast("No Clear Key", detail: "\(track.displayTitle) has no key that could be recognized.")
+                                        appState.showToast(String(localized: "No Clear Key"), detail: String(localized: "\(track.displayTitle) has no key that could be recognized."))
                                     }
                                 }
                             }

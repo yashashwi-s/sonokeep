@@ -58,7 +58,7 @@ extension AppState {
         let p = ManualPlaylist(name: name, folderID: folderID, trackIDs: trackIDs)
         try await database.upsertManualPlaylist(p)
         self.manualPlaylists = (try? await database.fetchManualPlaylists()) ?? self.manualPlaylists
-        showToast("Playlist Created", detail: name)
+        showToast(String(localized: "Playlist Created"), detail: name)
     }
 
     public func reorderManualPlaylistTracks(playlistID: UUID, orderedTrackIDs: [UUID]) async {
@@ -100,7 +100,7 @@ extension AppState {
         do {
             try await database.upsertManualPlaylist(p)
         } catch {
-            showToast("Playlist Update Failed", detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Playlist Update Failed"), detail: error.localizedDescription, isError: true)
             return
         }
         self.manualPlaylists = (try? await database.fetchManualPlaylists()) ?? self.manualPlaylists
@@ -257,32 +257,32 @@ extension AppState {
         if let targetPlaylistID, !resolvedTrackIDs.isEmpty {
             await addTracks(resolvedTrackIDs, toManualPlaylist: targetPlaylistID)
             if let wmaNotice = AudioFormat.macAppStoreSkippedWMAMessage(count: skippedWMACount) {
-                let playlistName = manualPlaylists.first(where: { $0.id == targetPlaylistID })?.name ?? "Playlist"
+                let playlistName = manualPlaylists.first(where: { $0.id == targetPlaylistID })?.name ?? String(localized: "Playlist")
                 showToast(
-                    "Added to \(playlistName)",
-                    detail: "\(resolvedTrackIDs.count) track\(resolvedTrackIDs.count == 1 ? "" : "s"). \(wmaNotice)",
+                    String(localized: "Added to \(playlistName)"),
+                    detail: "\(countText(resolvedTrackIDs.count, "track")). \(wmaNotice)",
                     durationSeconds: 6.0
                 )
             }
         } else if !newlyImported.isEmpty {
             if let wmaNotice = AudioFormat.macAppStoreSkippedWMAMessage(count: skippedWMACount) {
                 showToast(
-                    "Imported Tracks",
-                    detail: "Added \(newlyImported.count) track\(newlyImported.count == 1 ? "" : "s"). \(wmaNotice)",
+                    String(localized: "Imported Tracks"),
+                    detail: String(localized: "Added \(countText(newlyImported.count, "track")). \(wmaNotice)"),
                     durationSeconds: 6.0
                 )
             } else {
-                showToast("Imported Tracks", detail: "Added \(newlyImported.count) track\(newlyImported.count == 1 ? "" : "s")")
+                showToast(String(localized: "Imported Tracks"), detail: String(localized: "Added \(countText(newlyImported.count, "track"))"))
             }
         } else if let wmaNotice = AudioFormat.macAppStoreSkippedWMAMessage(count: skippedWMACount) {
-            showToast("WMA Files Skipped", detail: wmaNotice, durationSeconds: 6.0)
+            showToast(String(localized: "WMA Files Skipped"), detail: wmaNotice, durationSeconds: 6.0)
         }
 
         for plURL in playlistFiles {
             if let imported = try? PlaylistFileIO.importPlaylist(from: plURL) {
                 let matchedIDs = await matchTrackIDsForImportedPlaylist(imported)
                 guard !matchedIDs.isEmpty else {
-                    showToast("Playlist Not Imported", detail: "None of the songs in “\(imported.name)” are in your library. Add them first, then import the playlist again.", durationSeconds: 6.0)
+                    showToast(String(localized: "Playlist Not Imported"), detail: String(localized: "None of the songs in “\(imported.name)” are in your library. Add them first, then import the playlist again."), durationSeconds: 6.0)
                     continue
                 }
                 await createManualPlaylist(name: imported.name, trackIDs: matchedIDs)
@@ -325,7 +325,7 @@ extension AppState {
             playlistID: playlistID,
             trackIDs: nextIDs,
             actionName: "Add to \(p.name)",
-            toastTitle: "Added to \(p.name)",
+            toastTitle: String(localized: "Added to \(p.name)"),
             toastDetail: countText(ids.count, "track"),
             undoManager: undoManager
         )
@@ -379,8 +379,8 @@ extension AppState {
             playlistID: playlistID,
             trackIDs: nextIDs,
             actionName: "Remove from \(p.name)",
-            toastTitle: "Removed from \(p.name)",
-            toastDetail: "\(removedCount) track\(removedCount == 1 ? "" : "s")",
+            toastTitle: String(localized: "Removed from \(p.name)"),
+            toastDetail: countText(removedCount, "track"),
             undoManager: undoManager
         )
         selectedTrackIDs.subtract(ids)
@@ -419,7 +419,7 @@ extension AppState {
         do {
             try await database.deleteTracks(ids: Array(ids))
         } catch {
-            showToast("Remove Failed", detail: error.localizedDescription, isError: true)
+            showToast(String(localized: "Remove Failed"), detail: error.localizedDescription, isError: true)
             return
         }
         if let currentID = currentTrack?.id, ids.contains(currentID) {
@@ -448,8 +448,8 @@ extension AppState {
         applyDeletedTrackIDs(ids, refreshedStats: stats)
         reviewPromptManager.updateLibraryTrackCount(nonSampleTrackCount)
         showToast(
-            "Tracks Removed",
-            detail: "Removed \(ids.count) track\(ids.count == 1 ? "" : "s") from Library (files kept on disk)"
+            String(localized: "Tracks Removed"),
+            detail: String(localized: "Removed \(countText(ids.count, "track")) from Library (files kept on disk)")
         )
     }
 
@@ -770,7 +770,7 @@ extension AppState {
                 }
             }
         }
-        showToast("Layout Saved", detail: trimmed)
+        showToast(String(localized: "Layout Saved"), detail: trimmed)
         return layout
     }
 
@@ -799,7 +799,7 @@ extension AppState {
                 }
             }
         }
-        showToast("Layout Updated", detail: existing.name)
+        showToast(String(localized: "Layout Updated"), detail: existing.name)
     }
 
     public func renameLayout(id: UUID, to newName: String, recordUndo: Bool = true) async {
@@ -823,11 +823,11 @@ extension AppState {
             self.activeLayout = updated
         }
         if recordUndo {
-            registerCustomisationUndo(actionName: "Rename Layout") { target in
+            registerCustomisationUndo(actionName: String(localized: "Rename Layout")) { target in
                 Task { await target.renameLayout(id: id, to: previousName, recordUndo: true) }
             }
         }
-        showToast("Layout Renamed", detail: trimmed)
+        showToast(String(localized: "Layout Renamed"), detail: trimmed)
     }
 
     @discardableResult
@@ -853,7 +853,7 @@ extension AppState {
                 Task { _ = await target.deleteLayout(id: copy.id, recordUndo: false) }
             }
         }
-        showToast("Layout Duplicated", detail: copy.name)
+        showToast(String(localized: "Layout Duplicated"), detail: copy.name)
         return copy
     }
 
@@ -874,7 +874,7 @@ extension AppState {
             applyBuiltInLayout(.songs, persist: !isSecondaryWindow, recordUndo: false)
         }
         if recordUndo {
-            registerCustomisationUndo(actionName: "Delete Layout") { target in
+            registerCustomisationUndo(actionName: String(localized: "Delete Layout")) { target in
                 Task {
                     try? await target.database.upsertSavedLayout(existing)
                     let reloaded = (try? await target.database.fetchSavedLayouts()) ?? target.savedLayouts
@@ -886,7 +886,7 @@ extension AppState {
                 }
             }
         }
-        showToast("Layout Deleted", detail: existing.name)
+        showToast(String(localized: "Layout Deleted"), detail: existing.name)
         return true
     }
 
@@ -908,7 +908,7 @@ extension AppState {
             rightPanel = canonical.rightPanel
         }
         if recordUndo {
-            registerCustomisationUndo(actionName: "Reset Layout") { target in
+            registerCustomisationUndo(actionName: String(localized: "Reset Layout")) { target in
                 Task {
                     try? await target.database.upsertSavedLayout(existing)
                     let reloaded = (try? await target.database.fetchSavedLayouts()) ?? target.savedLayouts
@@ -920,7 +920,7 @@ extension AppState {
                 }
             }
         }
-        showToast("Layout Reset", detail: canonical.name)
+        showToast(String(localized: "Layout Reset"), detail: canonical.name)
     }
 
     // MARK: - Undoable Customisation Setters
@@ -1001,7 +1001,7 @@ extension AppState {
             previousSlots: previousSlots,
             previousSplit: previousSplit,
             previousHadExplicitExtensions: previousExtensions != nil,
-            actionName: mode == .none ? "Hide Right Panel" : "Show \(mode.shortDisplayName)",
+            actionName: mode == .none ? String(localized: "Hide Right Panel") : String(localized: "Show \(mode.shortDisplayName)"),
             recordUndo: recordUndo
         )
     }
@@ -1060,7 +1060,7 @@ extension AppState {
                 previousSlots: previousSlots,
                 previousSplit: previousSplit,
                 previousHadExplicitExtensions: previousExtensions != nil,
-                actionName: "Show Right Panel",
+                actionName: String(localized: "Show Right Panel"),
                 recordUndo: recordUndo
             )
         } else {
@@ -1218,7 +1218,7 @@ extension AppState {
 
     public func updateSidebarConfig(
         _ next: SidebarCustomization,
-        actionName: String = "Customize Sidebar",
+        actionName: String = String(localized: "Customize Sidebar"),
         recordUndo: Bool = true
     ) {
         var normalized = next
@@ -1238,7 +1238,7 @@ extension AppState {
     public func setSidebarItemVisible(_ item: SidebarItemID, visible: Bool, recordUndo: Bool = true) -> Bool {
         var next = preferences.sidebarConfig
         guard next.setItemVisible(item, visible: visible) else { return false }
-        updateSidebarConfig(next, actionName: visible ? "Show Sidebar Item" : "Hide Sidebar Item", recordUndo: recordUndo)
+        updateSidebarConfig(next, actionName: visible ? String(localized: "Show Sidebar Item") : String(localized: "Hide Sidebar Item"), recordUndo: recordUndo)
         return true
     }
 
@@ -1246,7 +1246,7 @@ extension AppState {
     public func setSidebarSectionVisible(_ section: SidebarSectionID, visible: Bool, recordUndo: Bool = true) -> Bool {
         var next = preferences.sidebarConfig
         guard next.setSectionVisible(section, visible: visible) else { return false }
-        updateSidebarConfig(next, actionName: visible ? "Show Sidebar Section" : "Hide Sidebar Section", recordUndo: recordUndo)
+        updateSidebarConfig(next, actionName: visible ? String(localized: "Show Sidebar Section") : String(localized: "Hide Sidebar Section"), recordUndo: recordUndo)
         return true
     }
 
@@ -1268,7 +1268,7 @@ extension AppState {
 
     public func updateActiveLayoutColumns(
         _ columns: [TableColumnConfig],
-        actionName: String = "Configure Columns",
+        actionName: String = String(localized: "Configure Columns"),
         recordUndo: Bool = true
     ) {
         // Guardrail: at least one column must remain visible and widths clamped to 40...480 pt.

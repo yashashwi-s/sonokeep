@@ -10,15 +10,15 @@ public enum PortableBundleError: Error, LocalizedError, Sendable, Equatable {
     public var errorDescription: String? {
         switch self {
         case .payloadTooLarge(let maxBytes):
-            return "File exceeds the maximum allowed size (\(maxBytes / 1024) KiB)."
+            return String(localized: "File exceeds the maximum allowed size (\(maxBytes / 1024) KiB).")
         case .invalidKind(let expected, let actual):
-            return "Unrecognized file format (expected \(expected), found \(actual))."
+            return String(localized: "Unrecognized file format (expected \(expected), found \(actual)).")
         case .unsupportedSchemaVersion(let v):
-            return "This file requires a newer version of SonoKeep (schema v\(v))."
+            return String(localized: "This file requires a newer version of SonoKeep (schema v\(v)).")
         case .invalidTheme(let reason):
-            return "Invalid theme specification: \(reason)"
+            return String(localized: "Invalid theme specification: \(reason)")
         case .tooManyItems(let field, let max):
-            return "File contains too many \(field) entries (maximum \(max))."
+            return String(localized: "File contains too many \(field) entries (maximum \(max)).")
         }
     }
 }
@@ -124,13 +124,13 @@ public struct PortableSetupBundle: Codable, Sendable, Hashable {
             throw PortableBundleError.invalidTheme(error.localizedDescription)
         }
         guard savedLayouts.count <= Self.maxLayouts else {
-            throw PortableBundleError.tooManyItems(field: "workspace layouts", max: Self.maxLayouts)
+            throw PortableBundleError.tooManyItems(field: String(localized: "workspace layouts"), max: Self.maxLayouts)
         }
         guard smartPlaylists.count <= Self.maxSmartPlaylists else {
-            throw PortableBundleError.tooManyItems(field: "smart playlists", max: Self.maxSmartPlaylists)
+            throw PortableBundleError.tooManyItems(field: String(localized: "smart playlists"), max: Self.maxSmartPlaylists)
         }
         guard virtualTags.count <= Self.maxVirtualTags else {
-            throw PortableBundleError.tooManyItems(field: "virtual tags", max: Self.maxVirtualTags)
+            throw PortableBundleError.tooManyItems(field: String(localized: "virtual tags"), max: Self.maxVirtualTags)
         }
     }
 

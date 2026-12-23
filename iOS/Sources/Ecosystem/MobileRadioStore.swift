@@ -63,7 +63,7 @@ public final class MobileRadioStore: ObservableObject {
             try session.setCategory(.playback, mode: .default, options: [])
             try session.setActive(true)
         } catch {
-            lastError = "Couldn't activate playback audio session: \(error.localizedDescription)"
+            lastError = String(localized: "Couldn't activate playback audio session: \(error.localizedDescription)")
         }
         player.play(station: station)
     }
@@ -92,11 +92,11 @@ public final class MobileRadioStore: ObservableObject {
     ) -> Bool {
         let trimmedURL = streamURL.trimmingCharacters(in: .whitespacesAndNewlines)
         guard InternetRadioParser.isValidStreamURL(trimmedURL) else {
-            lastError = "Enter a valid http:// or https:// stream URL."
+            lastError = String(localized: "Enter a valid http:// or https:// stream URL.")
             return false
         }
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let resolvedName = trimmedName.isEmpty ? (URL(string: trimmedURL)?.host ?? "Custom Station") : trimmedName
+        let resolvedName = trimmedName.isEmpty ? (URL(string: trimmedURL)?.host ?? String(localized: "Custom Station")) : trimmedName
         let inferredLossless = isLossless || trimmedURL.lowercased().contains("flac")
         let badge = inferredLossless ? "FLAC" : codecBadge
         let station = InternetRadioStation(
@@ -118,7 +118,7 @@ public final class MobileRadioStore: ObservableObject {
     public func importPlaylistText(_ rawText: String) -> Int {
         let parsed = InternetRadioParser.parseStationPlaylist(rawText)
         guard !parsed.isEmpty else {
-            lastError = "No valid radio stream URLs were found in that playlist."
+            lastError = String(localized: "No valid radio stream URLs were found in that playlist.")
             return 0
         }
         let existingURLs = Set(stations.map { $0.streamURL.lowercased() })

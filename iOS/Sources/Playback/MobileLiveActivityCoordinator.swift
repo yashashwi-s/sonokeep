@@ -64,7 +64,7 @@ public final class MobileLiveActivityCoordinator {
         // Minimize what crosses the ActivityKit boundary, including paused updates.
         let hideMetadataOnLockScreen = hideTrackTitleOnLockScreen
         let title = hideMetadataOnLockScreen ? "SonoKeep" : track.displayTitle
-        let artist = hideMetadataOnLockScreen ? "" : (track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay)
+        let artist = hideMetadataOnLockScreen ? "" : (track.artistDisplay.isEmpty ? String(localized: "Unknown Artist") : track.artistDisplay)
 
         let startDate: Date?
         let endDate: Date?

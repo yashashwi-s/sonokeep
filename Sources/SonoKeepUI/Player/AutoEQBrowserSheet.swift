@@ -135,7 +135,7 @@ public struct AutoEQBrowserSheet: View {
             )
 
             HStack(spacing: 6) {
-                formFactorPill(title: "All", factor: nil)
+                formFactorPill(title: String(localized: "All"), factor: nil)
                 ForEach(AutoEQFormFactor.allCases) { factor in
                     formFactorPill(title: factor.displayName, factor: factor)
                 }

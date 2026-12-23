@@ -95,7 +95,7 @@ public final class OpenSubsonicClient: @unchecked Sendable {
         )
         guard let rawAlbum = root["album"] as? [String: Any],
               let album = parseAlbum(rawAlbum) else {
-            throw OpenSubsonicError.decodingFailed("Missing album payload for id \(id)")
+            throw OpenSubsonicError.decodingFailed(String(localized: "Missing album payload for id \(id)"))
         }
         let rawSongs = rawAlbum["song"] as? [[String: Any]] ?? []
         return (album, rawSongs.compactMap(parseSong))
@@ -117,7 +117,7 @@ public final class OpenSubsonicClient: @unchecked Sendable {
         )
         guard let raw = root["playlist"] as? [String: Any],
               let playlist = parsePlaylist(raw) else {
-            throw OpenSubsonicError.decodingFailed("Missing playlist payload for id \(id)")
+            throw OpenSubsonicError.decodingFailed(String(localized: "Missing playlist payload for id \(id)"))
         }
         let entries = raw["entry"] as? [[String: Any]] ?? []
         return (playlist, entries.compactMap(parseSong))
@@ -238,12 +238,12 @@ public final class OpenSubsonicClient: @unchecked Sendable {
         }
         guard let top = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let envelope = top["subsonic-response"] as? [String: Any] else {
-            throw OpenSubsonicError.decodingFailed("Missing subsonic-response root object")
+            throw OpenSubsonicError.decodingFailed(String(localized: "Missing subsonic-response root object"))
         }
         if let status = envelope["status"] as? String, status != "ok" {
             let err = envelope["error"] as? [String: Any]
             let code = err?["code"] as? Int ?? 0
-            let msg = err?["message"] as? String ?? "Unknown server error"
+            let msg = err?["message"] as? String ?? String(localized: "Unknown server error")
             throw OpenSubsonicError.serverError(code: code, message: msg)
         }
         return envelope

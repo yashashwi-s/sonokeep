@@ -42,14 +42,8 @@ public struct ImportHubView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.iPadSelectSidebarDestination) private var iPadSelectSidebarDestination
 
-    private enum PendingRoomAction {
-        case files
-        case macSync
-    }
-
     @Environment(\.musicWorkspace) private var music
     @State private var showingRoom = false
-    @State private var pendingRoomAction: PendingRoomAction?
     @State private var isPresentingFileImporter = false
     @State private var activeFilePickerMode: FilePickerMode = .audioFiles
     @State private var pickerErrorMessage: String?
@@ -81,12 +75,12 @@ public struct ImportHubView: View {
     }
 
     public var body: some View {
-        List {
+        MobileList {
             if importManager.isImporting {
                 Section("Progress") {
                     HStack(spacing: 12) {
                         ProgressView()
-                        Text(importManager.importProgressText ?? "Importing audio")
+                        Text(importManager.importProgressText ?? String(localized: "Importing audio"))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -238,7 +232,7 @@ public struct ImportHubView: View {
                         HStack(spacing: 12) {
                             Image(systemName: folder.providerKind.systemImage)
                                 .foregroundStyle(.tint)
-                                .frame(width: 24)
+                                .mobileIconColumn(24)
                                 .accessibilityHidden(true)
 
                             VStack(alignment: .leading, spacing: 2) {
@@ -299,34 +293,21 @@ public struct ImportHubView: View {
             }
 
             if let music {
-                Button(wm("flight.title")) { showingRoom = true }
-                    .frame(minHeight: 44)
-                    .sheet(isPresented: $showingRoom, onDismiss: {
-                        Task { await music.store.reload() }
-                        if let action = pendingRoomAction {
-                            pendingRoomAction = nil
-                            switch action {
-                            case .files:
-                                presentFilePicker(.audioFiles)
-                            case .macSync:
-                                resolvedMacSyncAction?()
-                            }
-                        }
-                    }) {
-                        MobileListeningFlightView(
-                            room: music.flight,
-                            done: { showingRoom = false },
-                            add: { showingRoom = false },
-                            files: {
-                                pendingRoomAction = .files
-                                showingRoom = false
-                            },
-                            mac: {
-                                pendingRoomAction = .macSync
-                                showingRoom = false
-                            }
-                        )
+                Section {
+                    Button {
+                        showingRoom = true
+                    } label: {
+                        Label(wm("flight.title"), systemImage: "headphones")
                     }
+                    .mobilePointerHover(.highlight)
+                } footer: {
+                    Text(wm("flight.invite"))
+                }
+                .sheet(isPresented: $showingRoom, onDismiss: {
+                    Task { await music.store.reload() }
+                }) {
+                    MobileListeningFlightView(room: music.flight, done: { showingRoom = false })
+                }
             }
             if showSampleMusicOption {
                 Section {
@@ -433,7 +414,7 @@ public struct ImportHubView: View {
             }
             let message = UserFacingErrorFormatter.format(
                 error,
-                fallback: "Could not open the selected file or folder."
+                fallback: String(localized: "Could not open the selected file or folder.")
             )
             pickerErrorMessage = message
             MobileHaptics.error(reduceMotion: reduceMotion)
@@ -448,7 +429,7 @@ public struct ImportHubView: View {
     }
 
     private func folderSubtitle(for folder: LinkedFolderRecord) -> String {
-        let countText = folder.lastTrackCount == 1 ? "1 song" : "\(folder.lastTrackCount) songs"
+        let countText = folder.lastTrackCount == 1 ? String(localized: "1 song") : String(localized: "\(folder.lastTrackCount) songs")
         return "\(folder.providerKind.displayName) · \(countText)"
     }
 }

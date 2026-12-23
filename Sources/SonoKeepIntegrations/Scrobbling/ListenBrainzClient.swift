@@ -19,11 +19,11 @@ public enum ListenBrainzError: Error, LocalizedError, Sendable, Equatable {
     public var errorDescription: String? {
         switch self {
         case .missingToken:
-            return "ListenBrainz user token is missing"
+            return String(localized: "ListenBrainz user token is missing")
         case .httpError(let status, let message):
-            return "ListenBrainz HTTP \(status): \(message)"
+            return String(localized: "ListenBrainz HTTP \(String(status)): \(message)")
         case .invalidPayload(let detail):
-            return "ListenBrainz invalid payload: \(detail)"
+            return String(localized: "ListenBrainz invalid payload: \(detail)")
         }
     }
 }
@@ -68,7 +68,7 @@ public actor ListenBrainzClient {
         let artist = track.primaryArtist.isEmpty ? track.artistDisplay : track.primaryArtist
         let title = track.displayTitle
         guard !artist.isEmpty, !title.isEmpty else {
-            throw ListenBrainzError.invalidPayload("Track must have artist and title for playing_now")
+            throw ListenBrainzError.invalidPayload(String(localized: "Track must have artist and title for playing_now"))
         }
 
         let payload = LBSubmitListensPayload(

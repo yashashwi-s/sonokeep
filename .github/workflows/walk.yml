@@ -49,7 +49,10 @@ jobs:
           - { device: "iPhone 17", steps: iphone, os: macos-26 }
           - { device: "iPad Air 11-inch (M3)", steps: ipad, os: macos-26 }
           - { device: "iPhone 16", steps: iphone, os: macos-15 }
-    name: ${{ matrix.device }} on ${{ matrix.os }}
+          - { device: "iPhone 17", steps: explore, os: macos-26 }
+          - { device: "iPhone 17", steps: languages, os: macos-26 }
+          - { device: "iPad Air 11-inch (M3)", steps: ipad-studio, os: macos-26 }
+    name: ${{ matrix.steps }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:

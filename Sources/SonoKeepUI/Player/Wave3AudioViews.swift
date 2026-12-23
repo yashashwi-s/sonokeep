@@ -219,8 +219,8 @@ public struct AudioUnitsChainView: View {
                             .font(SKTokens.bodyFont(textSize, weight: .semibold))
                             .foregroundStyle(palette.ink)
                         InfoPopoverButton(
-                            title: "Audio Units",
-                            message: "Insert installed macOS AUv2 or AUv3 stereo effects in top-to-bottom order. AUv3 plugins host out-of-process when supported; failing plugins isolate via automatic bypass."
+                            title: String(localized: "Audio Units"),
+                            message: String(localized: "Insert installed macOS AUv2 or AUv3 stereo effects in top-to-bottom order. AUv3 plugins host out-of-process when supported; failing plugins isolate via automatic bypass.")
                         )
                     }
                     Text(chainStatusSummary)
@@ -336,7 +336,7 @@ public struct AudioUnitsChainView: View {
 
             // Footer: latency readout
             HStack(spacing: 12) {
-                Text(String(format: "Combined chain latency: %.1f ms (%d samples)", totalLatencyMs, totalLatencySamples))
+                Text(String(localized: "Combined chain latency: \(String(format: "%.1f", totalLatencyMs)) ms (\(totalLatencySamples) samples)"))
                     .font(SKTokens.monoCaption(textSize))
                     .monospacedDigit()
                     .foregroundStyle(palette.secondaryInk)
@@ -358,19 +358,19 @@ public struct AudioUnitsChainView: View {
 
     private var chainStatusSummary: String {
         if effectiveBypassReason != nil {
-            return "Chain paused · \(countText(appState.audioUnitSlots.count, "effect")) saved"
+            return String(localized: "Chain paused · \(countText(appState.audioUnitSlots.count, "effect")) saved")
         }
         if appState.audioUnitSlots.isEmpty {
-            return "Empty chain · Zero DSP overhead"
+            return String(localized: "Empty chain · Zero DSP overhead")
         }
         if appState.audioUnitMasterBypass {
-            return "Master Bypass active · \(countText(appState.audioUnitSlots.count, "effect")) paused"
+            return String(localized: "Master Bypass active · \(countText(appState.audioUnitSlots.count, "effect")) paused")
         }
         let failed = appState.audioUnitSlots.filter { $0.status.isFailed }.count
         if failed > 0 {
-            return "\(activeSlotCount) active · \(failed) isolated due to error"
+            return String(localized: "\(activeSlotCount) active · \(failed) isolated due to error")
         }
-        return "\(activeSlotCount) of \(countText(appState.audioUnitSlots.count, "effect")) active"
+        return String(localized: "\(activeSlotCount) of \(countText(appState.audioUnitSlots.count, "effect")) active")
     }
 
     private var emptyChainCard: some View {
@@ -515,7 +515,7 @@ public struct AudioUnitsChainView: View {
                     Text("100% Wet")
                         .font(SKTokens.monoCaption(textSize))
                         .foregroundStyle(palette.tertiaryInk)
-                        .help(slot.wetDryUnavailableReason ?? "Dry latency compensation unavailable for this plugin.")
+                        .help(slot.wetDryUnavailableReason ?? String(localized: "Dry latency compensation unavailable for this plugin."))
                 }
 
                 // Open Editor button
@@ -649,7 +649,7 @@ public struct AudioUnitPickerSheetView: View {
     }
 
     private var groupedByManufacturer: [(manufacturer: String, items: [AudioUnitComponentDescriptor])] {
-        let grouped = Dictionary(grouping: filteredComponents, by: { $0.manufacturerName.isEmpty ? "Other" : $0.manufacturerName })
+        let grouped = Dictionary(grouping: filteredComponents, by: { $0.manufacturerName.isEmpty ? String(localized: "Other") : $0.manufacturerName })
         return grouped.keys.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }.map { key in
             (manufacturer: key, items: grouped[key] ?? [])
         }
@@ -950,8 +950,8 @@ public struct AutoEQRoutingView: View {
                         .font(SKTokens.bodyFont(textSize, weight: .semibold))
                         .foregroundStyle(palette.ink)
                     InfoPopoverButton(
-                        title: "Output Devices (Priority 1)",
-                        message: "Explicit output device profiles take priority over genre rules unless set to Defer to Genre."
+                        title: String(localized: "Output Devices (Priority 1)"),
+                        message: String(localized: "Explicit output device profiles take priority over genre rules unless set to Defer to Genre.")
                     )
                     Spacer()
                 }
@@ -981,8 +981,8 @@ public struct AutoEQRoutingView: View {
                         .font(SKTokens.bodyFont(textSize, weight: .semibold))
                         .foregroundStyle(palette.ink)
                     InfoPopoverButton(
-                        title: "Genres (Priority 2)",
-                        message: "For multi-genre tracks, the first matching enabled rule in visible order wins. Drag rows to reorder priority."
+                        title: String(localized: "Genres (Priority 2)"),
+                        message: String(localized: "For multi-genre tracks, the first matching enabled rule in visible order wins. Drag rows to reorder priority.")
                     )
                     Spacer()
                 }
@@ -1053,8 +1053,8 @@ public struct AutoEQRoutingView: View {
                         .font(SKTokens.bodyFont(textSize, weight: .semibold))
                         .foregroundStyle(palette.ink)
                     InfoPopoverButton(
-                        title: "Manual Fallback (Priority 3)",
-                        message: "Used whenever no explicit device or genre rule matches. Automated routing never overwrites this preset, and AutoEQ Headphone Correction always stays independent."
+                        title: String(localized: "Manual Fallback (Priority 3)"),
+                        message: String(localized: "Used whenever no explicit device or genre rule matches. Automated routing never overwrites this preset, and AutoEQ Headphone Correction always stays independent.")
                     )
                     Spacer()
                 }

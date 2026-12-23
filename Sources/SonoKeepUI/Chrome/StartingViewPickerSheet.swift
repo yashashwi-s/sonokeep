@@ -120,7 +120,7 @@ public struct StartingViewPreviewSnapshot: Equatable, Sendable {
             let displayArtist = summary.albumArtist.trimmingCharacters(in: .whitespacesAndNewlines)
             return StartingViewAlbumPreview(
                 id: summary.id,
-                title: displayAlbum.isEmpty ? (representativeTrack?.displayTitle ?? "Untitled") : displayAlbum,
+                title: displayAlbum.isEmpty ? (representativeTrack?.displayTitle ?? String(localized: "Untitled")) : displayAlbum,
                 artist: displayArtist.isEmpty ? (representativeTrack?.artistDisplay ?? "Unknown Artist") : displayArtist,
                 year: summary.year,
                 trackCount: summary.trackCount,
@@ -239,20 +239,20 @@ public struct StartingViewPickerSheet: View {
             HStack(alignment: .top, spacing: SKTokens.space16) {
                 choiceCard(
                     choice: .albums,
-                    title: "Albums",
+                    title: String(localized: "Albums"),
                     systemImage: "square.grid.2x2",
-                    countLabel: "\(snap.totalAlbumCount.formatted()) album\(snap.totalAlbumCount == 1 ? "" : "s")",
-                    caption: "Browse cover art and play whole records."
+                    countLabel: countText(snap.totalAlbumCount, "album"),
+                    caption: String(localized: "Browse cover art and play whole records.")
                 ) {
                     albumsPreview(snap.albums)
                 }
 
                 choiceCard(
                     choice: .songs,
-                    title: "Songs",
+                    title: String(localized: "Songs"),
                     systemImage: "list.bullet",
-                    countLabel: "\(snap.totalTrackCount.formatted()) song\(snap.totalTrackCount == 1 ? "" : "s")",
-                    caption: "Scan, sort, and filter every track in a table."
+                    countLabel: countText(snap.totalTrackCount, "song"),
+                    caption: String(localized: "Scan, sort, and filter every track in a table.")
                 ) {
                     songsPreview(snap.songs)
                 }

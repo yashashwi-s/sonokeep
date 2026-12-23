@@ -100,7 +100,7 @@ public struct CrossfeedCurveView: View {
                 Spacer(minLength: 4)
 
                 if effectiveActive {
-                    Text(verbatim: "Cutoff \(cutoffLabel) · Feed \(feedLabel)")
+                    Text(verbatim: String(localized: "Cutoff \(cutoffLabel) · Feed \(feedLabel)"))
                         .monospacedDigit()
                         .foregroundStyle(palette.secondaryInk)
                 } else {

@@ -531,7 +531,7 @@ public actor MusicBrainzClient {
         let trimmedFP = fingerprint.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedKey = clientAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedFP.isEmpty, durationSeconds > 0, !trimmedKey.isEmpty else {
-            throw SonoKeepError.invalidQuery("AcoustID lookup requires non-empty fingerprint, positive duration, and API key")
+            throw SonoKeepError.invalidQuery(String(localized: "AcoustID lookup requires non-empty fingerprint, positive duration, and API key"))
         }
 
         let formItems: [(String, String)] = [
@@ -562,8 +562,8 @@ public actor MusicBrainzClient {
         }
 
         if decoded.status.lowercased() != "ok" {
-            let msg = decoded.error?.message ?? "Unknown AcoustID error"
-            throw SonoKeepError.networkError("AcoustID error: \(msg)")
+            let msg = decoded.error?.message ?? String(localized: "Unknown AcoustID error")
+            throw SonoKeepError.networkError(String(localized: "AcoustID error: \(msg)"))
         }
 
         var candidates: [AutoTagCandidate] = []

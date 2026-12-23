@@ -19,16 +19,16 @@ public enum PhysicalMediaFormat: String, Codable, Sendable, Hashable, CaseIterab
 
     public var displayName: String {
         switch self {
-        case .lp12: return "12″ LP"
-        case .lp10: return "10″ Record"
-        case .sevenInch: return "7″ Single"
-        case .cd: return "CD"
+        case .lp12: return String(localized: "12″ LP")
+        case .lp10: return String(localized: "10″ Record")
+        case .sevenInch: return String(localized: "7″ Single")
+        case .cd: return String(localized: "CD")
         case .sacd: return "SACD"
-        case .cassette: return "Cassette"
-        case .reel: return "Reel-to-Reel"
-        case .minidisc: return "MiniDisc"
-        case .dat: return "DAT"
-        case .other: return "Other"
+        case .cassette: return String(localized: "Cassette")
+        case .reel: return String(localized: "Reel-to-Reel")
+        case .minidisc: return String(localized: "MiniDisc")
+        case .dat: return String(localized: "DAT")
+        case .other: return String(localized: "Other")
         }
     }
 
@@ -100,14 +100,14 @@ public enum GoldmineGrade: String, Codable, Sendable, Hashable, CaseIterable, Id
 
     public var displayName: String {
         switch self {
-        case .mint: return "Mint"
-        case .nearMint: return "Near Mint"
-        case .veryGoodPlus: return "Very Good Plus"
-        case .veryGood: return "Very Good"
-        case .goodPlus: return "Good Plus"
-        case .good: return "Good"
-        case .fair: return "Fair"
-        case .poor: return "Poor"
+        case .mint: return String(localized: "Mint")
+        case .nearMint: return String(localized: "Near Mint")
+        case .veryGoodPlus: return String(localized: "Very Good Plus")
+        case .veryGood: return String(localized: "Very Good")
+        case .goodPlus: return String(localized: "Good Plus")
+        case .good: return String(localized: "Good")
+        case .fair: return String(localized: "Fair")
+        case .poor: return String(localized: "Poor")
         }
     }
 

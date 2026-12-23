@@ -27,16 +27,16 @@ public struct MacHomeView: View {
 
         public var title: String {
             switch self {
-            case .continueListening: return "Continue Listening"
-            case .instantMixes: return "Instant Local Mixes"
-            case .pinnedPlaylists: return "Playlists & Smart Mixes"
-            case .jumpBackIn: return "Jump Back In"
-            case .unfinishedAlbums: return "Albums You Haven’t Finished"
-            case .forgottenGems: return "Forgotten Gems"
-            case .recentlyAdded: return "Recently Added"
-            case .heavyRotation: return "Heavy Rotation"
-            case .onThisDay: return "On This Day"
-            case .hiResShowcase: return "Hi-Res & Lossless Masters"
+            case .continueListening: return String(localized: "Continue Listening")
+            case .instantMixes: return String(localized: "Instant Local Mixes")
+            case .pinnedPlaylists: return String(localized: "Playlists & Smart Mixes")
+            case .jumpBackIn: return String(localized: "Jump Back In")
+            case .unfinishedAlbums: return String(localized: "Albums You Haven’t Finished")
+            case .forgottenGems: return String(localized: "Forgotten Gems")
+            case .recentlyAdded: return String(localized: "Recently Added")
+            case .heavyRotation: return String(localized: "Heavy Rotation")
+            case .onThisDay: return String(localized: "On This Day")
+            case .hiResShowcase: return String(localized: "Hi-Res & Lossless Masters")
             }
         }
 
@@ -116,10 +116,10 @@ public struct MacHomeView: View {
     private var timeOfDayGreeting: String {
         let hour = Calendar.current.component(.hour, from: Date())
         switch hour {
-        case 5..<12: return "Good morning"
-        case 12..<17: return "Good afternoon"
-        case 17..<22: return "Good evening"
-        default: return "Late-night listening"
+        case 5..<12: return String(localized: "Good morning")
+        case 12..<17: return String(localized: "Good afternoon")
+        case 17..<22: return String(localized: "Good evening")
+        default: return String(localized: "Late-night listening")
         }
     }
 
@@ -211,9 +211,9 @@ public struct MacHomeView: View {
         let count = max(appState.libraryStats.totalTracks, appState.allTracks.count)
         let albums = appState.libraryStats.totalAlbums
         if count == 0 {
-            return "Add your local music folder to build a private, offline listening sanctuary."
+            return String(localized: "Add your local music folder to build a private, offline listening sanctuary.")
         }
-        return "\(count.formatted()) local tracks across \(albums.formatted()) albums · 100% offline & private"
+        return String(localized: "\(count.formatted()) local tracks across \(albums.formatted()) albums · 100% offline & private")
     }
 
     private var emptyHint: some View {
@@ -280,31 +280,31 @@ public struct MacHomeView: View {
             pinnedPlaylistsShelf
         case .jumpBackIn:
             if !jumpBackInAlbums.isEmpty {
-                albumShelf(title: shelf.title, subtitle: "Pick up right where you left off", albums: jumpBackInAlbums)
+                albumShelf(title: shelf.title, subtitle: String(localized: "Pick up right where you left off"), albums: jumpBackInAlbums)
             }
         case .unfinishedAlbums:
             if !unfinishedAlbums.isEmpty {
-                albumShelf(title: shelf.title, subtitle: "Albums with tracks waiting for you", albums: unfinishedAlbums)
+                albumShelf(title: shelf.title, subtitle: String(localized: "Albums with tracks waiting for you"), albums: unfinishedAlbums)
             }
         case .forgottenGems:
             if !forgottenGemAlbums.isEmpty {
-                albumShelf(title: shelf.title, subtitle: "Loved records you haven’t spun lately", albums: forgottenGemAlbums)
+                albumShelf(title: shelf.title, subtitle: String(localized: "Loved records you haven’t spun lately"), albums: forgottenGemAlbums)
             }
         case .recentlyAdded:
             if !recentlyAddedAlbums.isEmpty {
-                albumShelf(title: shelf.title, subtitle: "Fresh additions to your collection", albums: recentlyAddedAlbums)
+                albumShelf(title: shelf.title, subtitle: String(localized: "Fresh additions to your collection"), albums: recentlyAddedAlbums)
             }
         case .heavyRotation:
             if !heavyRotationAlbums.isEmpty {
-                albumShelf(title: shelf.title, subtitle: "Your most-played albums", albums: heavyRotationAlbums)
+                albumShelf(title: shelf.title, subtitle: String(localized: "Your most-played albums"), albums: heavyRotationAlbums)
             }
         case .onThisDay:
             if !onThisDayAlbums.isEmpty {
-                albumShelf(title: shelf.title, subtitle: "Anniversaries & memories from this date", albums: onThisDayAlbums)
+                albumShelf(title: shelf.title, subtitle: String(localized: "Anniversaries & memories from this date"), albums: onThisDayAlbums)
             }
         case .hiResShowcase:
             if !hiResAlbums.isEmpty {
-                albumShelf(title: shelf.title, subtitle: "24-bit Hi-Res PCM & DSD masters ready for bit-perfect playback", albums: hiResAlbums)
+                albumShelf(title: shelf.title, subtitle: String(localized: "24-bit Hi-Res PCM & DSD masters ready for bit-perfect playback"), albums: hiResAlbums)
             }
         }
     }
@@ -408,28 +408,28 @@ public struct MacHomeView: View {
             ) {
                 mixTile(
                     title: timeOfDayMixTitle,
-                    subtitle: "Tuned to the hour · local mood & tempo",
+                    subtitle: String(localized: "Tuned to the hour · local mood & tempo"),
                     icon: timeOfDayMixIcon
                 ) {
                     startTimeOfDayMix()
                 }
                 mixTile(
-                    title: "Rediscover",
-                    subtitle: "Loved & high-rated deep cuts",
+                    title: String(localized: "Rediscover"),
+                    subtitle: String(localized: "Loved & high-rated deep cuts"),
                     icon: "diamond"
                 ) {
                     startRediscoverMix()
                 }
                 mixTile(
-                    title: "Heavy Rotation",
-                    subtitle: "Your top-played local favorites",
+                    title: String(localized: "Heavy Rotation"),
+                    subtitle: String(localized: "Your top-played local favorites"),
                     icon: "flame"
                 ) {
                     startHeavyRotationMix()
                 }
                 mixTile(
-                    title: "Hi-Res Showcase",
-                    subtitle: "24-bit lossless & DSD tracks",
+                    title: String(localized: "Hi-Res Showcase"),
+                    subtitle: String(localized: "24-bit lossless & DSD tracks"),
                     icon: "hifispeaker"
                 ) {
                     startHiResMix()
@@ -441,10 +441,10 @@ public struct MacHomeView: View {
     private var timeOfDayMixTitle: String {
         let hour = Calendar.current.component(.hour, from: Date())
         switch hour {
-        case 5..<11: return "Morning Focus"
-        case 11..<17: return "Afternoon Energy"
-        case 17..<22: return "Evening Unwind"
-        default: return "Late-Night Chill"
+        case 5..<11: return String(localized: "Morning Focus")
+        case 11..<17: return String(localized: "Afternoon Energy")
+        case 17..<22: return String(localized: "Evening Unwind")
+        default: return String(localized: "Late-Night Chill")
         }
     }
 
@@ -768,11 +768,11 @@ public struct MacHomeView: View {
             limit: 35
         )
         guard !tracks.isEmpty else {
-            appState.showToast(timeOfDayMixTitle, detail: "Add tracks to your library first.")
+            appState.showToast(timeOfDayMixTitle, detail: String(localized: "Add tracks to your library first."))
             return
         }
         Task { await appState.playTracks(tracks) }
-        appState.showToast("\(timeOfDayMixTitle) Started", detail: "\(tracks.count) tracks queued")
+        appState.showToast(String(localized: "\(timeOfDayMixTitle) Started"), detail: String(localized: "\(tracks.count) tracks queued"))
     }
 
     private func startRediscoverMix() {
@@ -791,7 +791,7 @@ public struct MacHomeView: View {
         let picks = Array(candidates.shuffled().prefix(35))
         guard !picks.isEmpty else { return }
         Task { await appState.playTracks(picks) }
-        appState.showToast("Rediscover Mix Started", detail: "\(picks.count) local gems")
+        appState.showToast(String(localized: "Rediscover Mix Started"), detail: String(localized: "\(picks.count) local gems"))
     }
 
     private func startHeavyRotationMix() {
@@ -804,19 +804,19 @@ public struct MacHomeView: View {
         let picks = tracks.isEmpty ? Array(appState.allTracks.filter { !$0.isOffline }.prefix(30)) : tracks
         guard !picks.isEmpty else { return }
         Task { await appState.playTracks(picks) }
-        appState.showToast("Heavy Rotation Started", detail: "\(picks.count) favorites queued")
+        appState.showToast(String(localized: "Heavy Rotation Started"), detail: String(localized: "\(picks.count) favorites queued"))
     }
 
     private func startHiResMix() {
         let hiRes = appState.allTracks.filter { !$0.isOffline && ($0.computedIsHiRes || $0.format.isDSD) }
         let pool = hiRes.isEmpty ? appState.allTracks.filter { !$0.isOffline && $0.isLossless } : hiRes
         guard !pool.isEmpty else {
-            appState.showToast("Hi-Res Showcase", detail: "No lossless or Hi-Res tracks found in this library.")
+            appState.showToast(String(localized: "Hi-Res Showcase"), detail: String(localized: "No lossless or Hi-Res tracks found in this library."))
             return
         }
         let picks = Array(pool.shuffled().prefix(35))
         Task { await appState.playTracks(picks) }
-        appState.showToast("Hi-Res Showcase Started", detail: "\(picks.count) lossless masters")
+        appState.showToast(String(localized: "Hi-Res Showcase Started"), detail: String(localized: "\(picks.count) lossless masters"))
     }
 
     // MARK: - Off-Main-Thread Shelf Aggregation
@@ -914,7 +914,7 @@ public struct MacHomeView: View {
             // 1. Jump Back In (recently played)
             let recentPlayed = grouped.compactMap { key, tracks -> (Date, AlbumCardModel)? in
                 guard let latest = tracks.compactMap(\.lastPlayed).max() else { return nil }
-                let label = "Played \(relFormatter.localizedString(for: latest, relativeTo: now))"
+                let label = String(localized: "Played \(relFormatter.localizedString(for: latest, relativeTo: now))")
                 return (latest, makeCard(key: key, tracks: tracks, subtitle: label))
             }.sorted { $0.0 > $1.0 }.prefix(14).map(\.1)
 
@@ -925,7 +925,7 @@ public struct MacHomeView: View {
                 let hasResume = tracks.contains { ($0.resumePositionSeconds ?? 0) > 15 }
                 guard hasResume || (playedTracks > 0 && playedTracks < tracks.count) else { return nil }
                 let latest = tracks.compactMap(\.lastPlayed).max() ?? tracks.map(\.dateAdded).max() ?? .distantPast
-                let sub = hasResume ? "Resume in progress" : "\(playedTracks) of \(tracks.count) tracks played"
+                let sub = hasResume ? String(localized: "Resume in progress") : String(localized: "\(playedTracks) of \(tracks.count) tracks played")
                 return (latest, makeCard(key: key, tracks: tracks, subtitle: sub))
             }.sorted { $0.0 > $1.0 }.prefix(14).map(\.1)
 
@@ -940,11 +940,11 @@ public struct MacHomeView: View {
                 guard isStale, (anyLoved || maxRating >= 60 || totalPlays >= 2) else { return nil }
                 let reason: String
                 if let lp = latestPlayed {
-                    reason = "Last played \(relFormatter.localizedString(for: lp, relativeTo: now))"
+                    reason = String(localized: "Last played \(relFormatter.localizedString(for: lp, relativeTo: now))")
                 } else if anyLoved {
-                    reason = "Loved · ready to spin"
+                    reason = String(localized: "Loved · ready to spin")
                 } else {
-                    reason = "Rated \(maxRating / 20)★ · unplayed"
+                    reason = String(localized: "Rated \(maxRating / 20)★ · unplayed")
                 }
                 let score = Double(maxRating) + (anyLoved ? 40 : 0) + Double(min(totalPlays, 20))
                 return (score, makeCard(key: key, tracks: tracks, subtitle: reason))
@@ -953,14 +953,14 @@ public struct MacHomeView: View {
             // 4. Recently Added
             let recentAdded = grouped.compactMap { key, tracks -> (Date, AlbumCardModel)? in
                 guard let added = tracks.map(\.dateAdded).max() else { return nil }
-                return (added, makeCard(key: key, tracks: tracks, subtitle: "Added \(relFormatter.localizedString(for: added, relativeTo: now))"))
+                return (added, makeCard(key: key, tracks: tracks, subtitle: String(localized: "Added \(relFormatter.localizedString(for: added, relativeTo: now))")))
             }.sorted { $0.0 > $1.0 }.prefix(14).map(\.1)
 
             // 5. Heavy Rotation
             let heavy = grouped.compactMap { key, tracks -> (Int, AlbumCardModel)? in
                 let total = tracks.reduce(0) { $0 + $1.playCount }
                 guard total > 0 else { return nil }
-                return (total, makeCard(key: key, tracks: tracks, subtitle: "\(total) play\(total == 1 ? "" : "s")"))
+                return (total, makeCard(key: key, tracks: tracks, subtitle: countText(total, "play")))
             }.sorted { $0.0 > $1.0 }.prefix(14).map(\.1)
 
             // 6. On This Day
@@ -970,7 +970,7 @@ public struct MacHomeView: View {
                 }
                 guard let d = matchedDate else { return nil }
                 let yr = cal.component(.year, from: d)
-                return makeCard(key: key, tracks: tracks, subtitle: "Played on this day in \(yr)")
+                return makeCard(key: key, tracks: tracks, subtitle: String(localized: "Played on this day in \(String(yr))"))
             }.prefix(12)
 
             // 7. Hi-Res Showcase

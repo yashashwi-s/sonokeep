@@ -16,18 +16,18 @@ public enum SonoKeepError: Error, LocalizedError, Sendable {
 
     public var errorDescription: String? {
         switch self {
-        case .readOnlyPolicyViolation(let reason): return "Read-only mode is on. \(reason)"
-        case .fileNotFound(let msg): return "File not found: \(msg)"
-        case .unsupportedFormat(let msg): return "Unsupported format: \(msg)"
-        case .corruptFile(let msg): return "Corrupt or truncated file: \(msg)"
-        case .tagParseFailure(let msg): return "Failed to parse tags: \(msg)"
-        case .tagWriteFailure(let msg): return "Failed to write tags: \(msg)"
-        case .databaseError(let msg): return "Database error: \(msg)"
-        case .audioEngineError(let msg): return "Audio engine error: \(msg)"
-        case .networkError(let msg): return "Network error: \(msg)"
-        case .invalidQuery(let msg): return "Invalid search query: \(msg)"
-        case .invalidExpression(let msg): return "Invalid expression: \(msg)"
-        case .operationCancelled: return "Operation cancelled"
+        case .readOnlyPolicyViolation(let reason): return String(localized: "Read-only mode is on. \(reason)")
+        case .fileNotFound(let msg): return String(localized: "File not found: \(msg)")
+        case .unsupportedFormat(let msg): return String(localized: "Unsupported format: \(msg)")
+        case .corruptFile(let msg): return String(localized: "Corrupt or truncated file: \(msg)")
+        case .tagParseFailure(let msg): return String(localized: "Failed to parse tags: \(msg)")
+        case .tagWriteFailure(let msg): return String(localized: "Failed to write tags: \(msg)")
+        case .databaseError(let msg): return String(localized: "Database error: \(msg)")
+        case .audioEngineError(let msg): return String(localized: "Audio engine error: \(msg)")
+        case .networkError(let msg): return String(localized: "Network error: \(msg)")
+        case .invalidQuery(let msg): return String(localized: "Invalid search query: \(msg)")
+        case .invalidExpression(let msg): return String(localized: "Invalid expression: \(msg)")
+        case .operationCancelled: return String(localized: "Operation cancelled")
         }
     }
 }

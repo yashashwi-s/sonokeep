@@ -144,7 +144,7 @@ public final class MobileRemoteControlClient: ObservableObject {
                 defaults.removeObject(forKey: Keys.token)
             }
         } catch {
-            storageError = "Couldn’t access the saved token. Unlock your device and reopen Mac Remote."
+            storageError = String(localized: "Couldn’t access the saved token. Unlock your device and reopen Mac Remote.")
         }
         savedPairing = stored
         hostAddress = stored?.host ?? host
@@ -190,7 +190,7 @@ public final class MobileRemoteControlClient: ObservableObject {
         hostAddress = ""
         portText = String(RemoteControlConstants.defaultPort)
         for key in [Keys.token, Keys.host, Keys.port] { UserDefaults.standard.removeObject(forKey: key) }
-        storageMessage = RemotePairing.forget() ? nil : "Couldn’t remove the saved token. Unlock your device and try Forget Mac again."
+        storageMessage = RemotePairing.forget() ? nil : String(localized: "Couldn’t remove the saved token. Unlock your device and try Forget Mac again.")
     }
 
     // MARK: - Discovery only while the Remote screen is visible
@@ -213,7 +213,7 @@ public final class MobileRemoteControlClient: ObservableObject {
                 guard let self, let browser, self.browser === browser else { return }
                 switch state {
                 case .waiting, .failed:
-                    self.discoveryMessage = "Discovery unavailable. Check Local Network access or enter your Mac manually."
+                    self.discoveryMessage = String(localized: "Discovery unavailable. Check Local Network access or enter your Mac manually.")
                 case .ready: self.discoveryMessage = nil
                 default: break
                 }
@@ -241,7 +241,7 @@ public final class MobileRemoteControlClient: ObservableObject {
                 switch state {
                 case .ready:
                     guard case .hostPort(let host, let port) = connection.currentPath?.remoteEndpoint else {
-                        self.fail("Couldn’t resolve this Mac. Enter its address manually.")
+                        self.fail(String(localized: "Couldn’t resolve this Mac. Enter its address manually."))
                         return
                     }
                     self.disconnect()
@@ -249,7 +249,7 @@ public final class MobileRemoteControlClient: ObservableObject {
                     case .name(let name, _): self.hostAddress = name
                     case .ipv4(let ip): self.hostAddress = IPv4Address(ip.rawValue)?.debugDescription ?? ip.debugDescription
                     case .ipv6(let ip): self.hostAddress = ip.debugDescription
-                    @unknown default: self.fail("Unsupported Mac address."); return
+                    @unknown default: self.fail(String(localized: "Unsupported Mac address.")); return
                     }
                     self.portText = String(port.rawValue)
                     if self.savedPairing?.host == self.hostAddress, self.savedPairing?.port == port.rawValue {
@@ -258,7 +258,7 @@ public final class MobileRemoteControlClient: ObservableObject {
                     } else {
                         self.pairingToken = ""
                     }
-                case .failed: self.fail("Couldn’t reach this Mac. Check its remote settings.")
+                case .failed: self.fail(String(localized: "Couldn’t reach this Mac. Check its remote settings."))
                 default: break
                 }
             }
@@ -267,7 +267,7 @@ public final class MobileRemoteControlClient: ObservableObject {
         resolveTimeout = Task { [weak self, weak connection] in
             try? await Task.sleep(for: .seconds(6))
             guard !Task.isCancelled, let self, let connection, self.resolver === connection else { return }
-            self.fail("Discovery timed out. Enter the Mac’s local address manually.")
+            self.fail(String(localized: "Discovery timed out. Enter the Mac’s local address manually."))
         }
     }
 
@@ -294,11 +294,11 @@ public final class MobileRemoteControlClient: ObservableObject {
         let port = UInt16(portText.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
         let pairing = RemotePairing(host: host, port: port, token: token)
         guard baseURL(for: pairing) != nil else {
-            fail("Enter a local hostname or IP address and a port between 1 and 65535.")
+            fail(String(localized: "Enter a local hostname or IP address and a port between 1 and 65535."))
             return false
         }
         guard !token.isEmpty, !token.contains(where: { $0.isNewline }) else {
-            fail("Enter the pairing token shown on your Mac.")
+            fail(String(localized: "Enter the pairing token shown on your Mac."))
             return false
         }
         activePairing = pairing
@@ -391,7 +391,7 @@ public final class MobileRemoteControlClient: ObservableObject {
 
     private func handleError(_ error: Error, polling: Bool = false) {
         if (error as? URLError)?.code == .userAuthenticationRequired {
-            fail("Invalid pairing token. Check the token in Mac Settings.")
+            fail(String(localized: "Invalid pairing token. Check the token in Mac Settings."))
         } else if connectionState == .connecting {
             fail(error.localizedDescription)
         } else {
@@ -417,7 +417,7 @@ public final class MobileRemoteControlClient: ObservableObject {
                     UserDefaults.standard.removeObject(forKey: Keys.token)
                     storageMessage = nil
                 } catch {
-                    storageMessage = "Connected, but the pairing token couldn’t be saved to Keychain."
+                    storageMessage = String(localized: "Connected, but the pairing token couldn’t be saved to Keychain.")
                 }
             }
             connectionState = .connected

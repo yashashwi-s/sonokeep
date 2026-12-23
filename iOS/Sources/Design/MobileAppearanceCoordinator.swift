@@ -917,7 +917,7 @@ struct StudioSceneModifier: ViewModifier {
                 } catch {
                     studioDocumentImportError = UserFacingErrorFormatter.format(
                         error,
-                        fallback: "Couldn't import the SonoKeep theme or layout file."
+                        fallback: String(localized: "Couldn't import the SonoKeep theme or layout file.")
                     )
                 }
             }

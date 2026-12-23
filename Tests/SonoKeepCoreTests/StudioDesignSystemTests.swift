@@ -1220,4 +1220,36 @@ final class StudioDesignSystemTests: XCTestCase {
         XCTAssertEqual(countText(1, "track"), "1 track")
         XCTAssertEqual(countText(2, "CUE track"), "2 CUE tracks")
     }
+
+    /// A translation with a missing or wrong placeholder shows nonsense or crashes, and only in that language.
+    func testEveryTranslationFitsItsPhrase() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let placeholder = try NSRegularExpression(pattern: #"%(?:(\d+)\$)?[-+0 #]*\d*(?:\.\d+)?(@|lld|ld|d|lf|f|llu|u)"#)
+        func placeholders(_ text: String) -> [String] {
+            let text = text.replacingOccurrences(of: "%%", with: "") as NSString
+            return placeholder.matches(in: text as String, range: NSRange(location: 0, length: text.length)).enumerated().map { index, match in
+                let position = match.range(at: 1).location == NSNotFound ? String(index + 1) : text.substring(with: match.range(at: 1))
+                return position + text.substring(with: match.range(at: 2))
+            }
+        }
+        for path in ["Sources/SonoKeepApp/Resources/Localizable.xcstrings", "iOS/Sources/Resources/Localizable.xcstrings"] {
+            let file = try JSONSerialization.jsonObject(with: Data(contentsOf: root.appendingPathComponent(path))) as? [String: Any]
+            let phrases = try XCTUnwrap(file?["strings"] as? [String: [String: Any]])
+            XCTAssertGreaterThan(phrases.count, 4_000)
+            for (phrase, entry) in phrases {
+                var values: [String: String] = [:]
+                for (language, content) in entry["localizations"] as? [String: [String: Any]] ?? [:] {
+                    values[language] = (content["stringUnit"] as? [String: Any])?["value"] as? String
+                }
+                // A phrase that is the same in every language has no translations at all.
+                guard !values.isEmpty else { continue }
+                XCTAssertTrue(Set(values.keys).isSuperset(of: ["de", "es", "fr", "ja", "ko", "zh-Hans"]), "\(path): '\(phrase)' lacks a language")
+                let expected = Set(placeholders(values["en"] ?? phrase))
+                for (language, value) in values {
+                    XCTAssertFalse(value.isEmpty, "\(path) \(language): '\(phrase)' is empty")
+                    XCTAssertTrue(expected.isSuperset(of: placeholders(value)), "\(path) \(language): '\(phrase)' became '\(value)'")
+                }
+            }
+        }
+    }
 }

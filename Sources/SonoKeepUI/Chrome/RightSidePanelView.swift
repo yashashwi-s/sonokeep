@@ -370,12 +370,12 @@ public struct RightSidePanelView: View {
 
     private func shortTabTitle(_ module: StudioRightPanelModule) -> String {
         switch module {
-        case .artwork: return "Artwork"
-        case .trackInfo: return "Info"
-        case .liveLyrics: return "Lyrics"
-        case .upNext: return "Up Next"
-        case .meters: return "Meters"
-        case .inspector: return "Inspector"
+        case .artwork: return String(localized: "Artwork")
+        case .trackInfo: return String(localized: "Info")
+        case .liveLyrics: return String(localized: "Lyrics")
+        case .upNext: return String(localized: "Up Next")
+        case .meters: return String(localized: "Meters")
+        case .inspector: return String(localized: "Inspector")
         }
     }
 
@@ -436,7 +436,7 @@ private struct RightPanelQueueView: View {
 
             if upcomingItems.isEmpty {
                 SonoKeepUnavailableView(
-                    "Queue Empty",
+                    String(localized: "Queue Empty"),
                     systemImage: "list.bullet",
                     description: Text(appState.currentTrack == nil ? "Play a track or album to build a queue." : "No upcoming tracks queued.")
                 )
@@ -466,7 +466,7 @@ private struct RightPanelQueueView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This removes \(trueUpcomingCount.formatted()) upcoming \(trueUpcomingCount == 1 ? "track" : "tracks") after the currently playing track.")
+            Text("This removes \(countText(trueUpcomingCount, "upcoming track")) after the currently playing track.")
         }
     }
 
@@ -516,9 +516,9 @@ private struct RightPanelQueueView: View {
                 if !upcomingItems.isEmpty {
                     let shownCount = trueUpcomingCount > 0 ? trueUpcomingCount : upcomingItems.count
                     let durationSuffix = trueUpcomingCount > upcomingItems.count
-                        ? " · showing first \(upcomingItems.count)"
+                        ? String(localized: " · showing first \(upcomingItems.count)")
                         : " · \(SonoKeepFormatters.duration(totalRemainingDuration))"
-                    Text("\(shownCount.formatted()) track\(shownCount == 1 ? "" : "s")\(durationSuffix)")
+                    Text("\(countText(shownCount, "track"))\(durationSuffix)")
                         .font(SKTokens.monoCaption(textSize))
                         .foregroundStyle(palette.tertiaryInk)
                         .monospacedDigit()

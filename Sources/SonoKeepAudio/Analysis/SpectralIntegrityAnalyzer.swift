@@ -330,7 +330,7 @@ public final class SpectralIntegrityAnalyzer: Sendable {
         let binHz = sampleRate / Double(fftSize)
 
         guard monoSamples.count >= fftSize else {
-            let summary = "Insufficient audio frames to perform spectral analysis."
+            let summary = String(localized: "Insufficient audio frames to perform spectral analysis.")
             return SpectralAnalysisResult(
                 verdict: format.isLossless ? .inconclusive : .lossy,
                 confidence: 0.25,
@@ -367,7 +367,7 @@ public final class SpectralIntegrityAnalyzer: Sendable {
                 ultrasonicEnergyDb: nil,
                 cutoffCliffDropDb: 0,
                 framesAnalyzed: 0,
-                summarySentence: "Unable to initialize FFT engine.",
+                summarySentence: String(localized: "Unable to initialize FFT engine."),
                 spectrogramImage: nil
             )
         }
@@ -437,7 +437,7 @@ public final class SpectralIntegrityAnalyzer: Sendable {
         let framesAnalyzed = activeFramesDb.count
         guard framesAnalyzed > 0 else {
             let verdict: SpectralVerdict = format.isLossless ? .inconclusive : .lossy
-            let summary = "Track contains near-silent audio across sampled segments; spectral ceiling is inconclusive."
+            let summary = String(localized: "Track contains near-silent audio across sampled segments; spectral ceiling is inconclusive.")
             let img = renderSpectrogram ? renderSpectrogramImage(
                 framesDb: allFramesDb,
                 nyquistHz: nyquist,
@@ -803,39 +803,39 @@ public final class SpectralIntegrityAnalyzer: Sendable {
 
         switch verdict {
         case .verifiedHiRes:
-            return "Hi-res \(srStr) audio with real content up to \(cutStr), above what a CD can hold."
+            return String(localized: "Hi-res \(srStr) audio with real content up to \(cutStr), above what a CD can hold.")
         case .verifiedLossless:
             guard effectiveCutoffHz >= nyquistHz * 0.93 else {
-                return "No sign of lossy encoding found. The music fades out gradually around \(cutStr)."
+                return String(localized: "No sign of lossy encoding found. The music fades out gradually around \(cutStr).")
             }
-            return "No sign of lossy encoding found. The sound reaches \(cutStr), close to the \(nyqStr) limit of \(srStr) audio. A high-bitrate MP3 or AAC source can look the same."
+            return String(localized: "No sign of lossy encoding found. The sound reaches \(cutStr), close to the \(nyqStr) limit of \(srStr) audio. A high-bitrate MP3 or AAC source can look the same.")
         case .upsampled44to48:
             if effectiveCutoffHz > 0 {
-                return "Suspected 44.1 kHz to 48 kHz upsample (\(confWord)). The sound stops sharply at \(cutStr). CD audio ends at 22.05 kHz, but a 48 kHz file can reach 24 kHz."
+                return String(localized: "Suspected 44.1 kHz to 48 kHz upsample (\(confWord)). The sound stops sharply at \(cutStr). CD audio ends at 22.05 kHz, but a 48 kHz file can reach 24 kHz.")
             }
-            return "Suspected 44.1 kHz to 48 kHz upsample (\(confWord)). The sound stops sharply at 22.05 kHz, where CD audio ends, but a 48 kHz file can reach 24 kHz."
+            return String(localized: "Suspected 44.1 kHz to 48 kHz upsample (\(confWord)). The sound stops sharply at 22.05 kHz, where CD audio ends, but a 48 kHz file can reach 24 kHz.")
         case .fakeHiRes:
             if effectiveCutoffHz <= 0 {
-                return "Suspected fake hi-res \(srStr) audio (\(confWord)). No sustained ultrasonic content detected above 22.5 kHz."
+                return String(localized: "Suspected fake hi-res \(srStr) audio (\(confWord)). No sustained ultrasonic content detected above 22.5 kHz.")
             }
-            return "Suspected fake hi-res \(srStr) audio (\(confWord)). The sound stops sharply at \(cutStr), as it does when a CD-quality file is converted to a higher rate."
+            return String(localized: "Suspected fake hi-res \(srStr) audio (\(confWord)). The sound stops sharply at \(cutStr), as it does when a CD-quality file is converted to a higher rate.")
         case .fakeLossless:
             guard hasWall else {
-                return "Suspected fake lossless (\(confWord)). Parts of the treble drop in and out, which is typical of an MP3 or AAC source."
+                return String(localized: "Suspected fake lossless (\(confWord)). Parts of the treble drop in and out, which is typical of an MP3 or AAC source.")
             }
-            return "Suspected fake lossless (\(confWord)). The sound stops sharply at \(cutStr), which is typical of an MP3 or AAC source. Some older recordings are limited in the same way."
+            return String(localized: "Suspected fake lossless (\(confWord)). The sound stops sharply at \(cutStr), which is typical of an MP3 or AAC source. Some older recordings are limited in the same way.")
         case .lossy:
-            return "Lossy \(format.displayName) audio with effective frequency cutoff at \(cutStr)."
+            return String(localized: "Lossy \(format.displayName) audio with effective frequency cutoff at \(cutStr).")
         case .inconclusive:
             if effectiveCutoffHz <= 0 {
-                return "Not enough high-frequency content to judge this file. Try a louder passage or another track."
+                return String(localized: "Not enough high-frequency content to judge this file. Try a louder passage or another track.")
             }
             if sampleRateHz > 48_000 {
-                return "Can't tell. There is no music above \(cutStr), but it fades gradually instead of stopping sharply, as quiet or acoustic hi-res recordings do."
+                return String(localized: "Can't tell. There is no music above \(cutStr), but it fades gradually instead of stopping sharply, as quiet or acoustic hi-res recordings do.")
             }
-            return "Can't tell from this file's sound. The music reaches \(cutStr)."
+            return String(localized: "Can't tell from this file's sound. The music reaches \(cutStr).")
         case .unscanned:
-            return "Spectral integrity has not been scanned yet."
+            return String(localized: "Spectral integrity has not been scanned yet.")
         }
     }
 
@@ -992,7 +992,7 @@ public final class SpectralIntegrityAnalyzer: Sendable {
             color: isObsidian ? srgb(0xED / 255.0, 0xEB / 255.0, 0xE6 / 255.0, 0.65) : srgb(0x1C / 255.0, 0x1C / 255.0, 0x1A / 255.0, 0.65),
             dashed: true,
             lineWidth: 1.0,
-            label: options.drawOverlayLabels ? "Nyquist (\(formatTickHz(nyquistHz)))" : "",
+            label: options.drawOverlayLabels ? String(localized: "Nyquist (\(formatTickHz(nyquistHz)))") : "",
             labelAbove: false
         )
 
@@ -1006,7 +1006,7 @@ public final class SpectralIntegrityAnalyzer: Sendable {
                 color: srgb(0xBA / 255.0, 0x7C / 255.0, 0x0E / 255.0, 0.85),
                 dashed: true,
                 lineWidth: 1.25,
-                label: options.drawOverlayLabels ? "22.05k CD ceiling" : "",
+                label: options.drawOverlayLabels ? String(localized: "22.05k CD ceiling") : "",
                 labelAbove: true
             )
         }
@@ -1039,7 +1039,7 @@ public final class SpectralIntegrityAnalyzer: Sendable {
                 color: cutoffColor,
                 dashed: false,
                 lineWidth: 2.0,
-                label: options.drawOverlayLabels ? String(format: "Cutoff %.1fk", effectiveCutoffHz / 1000.0) : "",
+                label: options.drawOverlayLabels ? String(localized: "Cutoff \(String(format: "%.1f", effectiveCutoffHz / 1000.0))k") : "",
                 labelAbove: cutY < plotRect.maxY - 22
             )
         }

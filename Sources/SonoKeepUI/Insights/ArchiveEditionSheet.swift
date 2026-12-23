@@ -370,7 +370,7 @@ struct ArchiveEditionSheet: View {
             do {
                 try await printer.export(job, database: state.database, cache: state.artworkCache, entitled: entitled, url: url)
                 guard !Task.isCancelled else { return }
-                state.showToast("Archive Edition saved", detail: url.lastPathComponent)
+                state.showToast(String(localized: "Archive Edition saved"), detail: url.lastPathComponent)
                 dismiss()
             } catch {
                 if !Task.isCancelled { errorMessage = error.localizedDescription }

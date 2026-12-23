@@ -111,7 +111,7 @@ public enum SpectralVerdict: String, Codable, CaseIterable, Sendable, Hashable {
             if let sr = sampleRateHz, sr > 48_000 {
                 let khz = sr / 1000.0
                 if abs(khz - khz.rounded()) < 0.05 {
-                    return "HI-RES ✓ \(Int(clamped: khz.rounded()))k"
+                    return String(localized: "HI-RES ✓ \(Int(clamped: khz.rounded()))k")
                 }
                 return String(format: "HI-RES ✓ %.1fk", khz)
             }
@@ -119,17 +119,17 @@ public enum SpectralVerdict: String, Codable, CaseIterable, Sendable, Hashable {
         case .inconclusive:
             return "? CHECK"
         case .upsampled44to48:
-            return "⚠ POSSIBLY UPSAMPLED"
+            return String(localized: "⚠ POSSIBLY UPSAMPLED")
         case .fakeHiRes:
             if let cutoff = cutoffHz, cutoff > 0 {
-                return String(format: "⚠ POSSIBLY UPSAMPLED · %.1f kHz", cutoff / 1000.0)
+                return String(localized: "⚠ POSSIBLY UPSAMPLED · \(String(format: "%.1f", cutoff / 1000.0)) kHz")
             }
-            return "⚠ POSSIBLY UPSAMPLED"
+            return String(localized: "⚠ POSSIBLY UPSAMPLED")
         case .fakeLossless:
             if let cutoff = cutoffHz, cutoff > 0 {
-                return String(format: "⚠ PROBABLY LOSSY · %.1f kHz", cutoff / 1000.0)
+                return String(localized: "⚠ PROBABLY LOSSY · \(String(format: "%.1f", cutoff / 1000.0)) kHz")
             }
-            return "⚠ PROBABLY LOSSY"
+            return String(localized: "⚠ PROBABLY LOSSY")
         case .lossy:
             if let cutoff = cutoffHz, cutoff > 0 {
                 return String(format: "LOSSY · %.1f kHz", cutoff / 1000.0)

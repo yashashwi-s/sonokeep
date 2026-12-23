@@ -116,8 +116,8 @@ internal struct InspectorTagsDraftSnapshot: Equatable {
             changes.customFields[key] = .replace([])
         }
         let opName = targetTracks.count == 1
-            ? "Inspector Edit (\(targetTracks[0].displayTitle))"
-            : "Inspector Batch Edit (\(targetTracks.count) tracks)"
+            ? String(localized: "Inspector Edit (\(targetTracks[0].displayTitle))")
+            : String(localized: "Inspector Batch Edit (\(targetTracks.count) tracks)")
         var (updatedTracks, _) = TagWorkbench.batchEdit(tracks: targetTracks, changes: changes, operationName: opName)
 
         // When a mixed multi-value field has BOTH removals and additions in the same save,
@@ -382,7 +382,7 @@ public struct InspectorDrawerView: View {
 
             if header.isEmpty {
                 SonoKeepUnavailableView(
-                    "No Selection",
+                    String(localized: "No Selection"),
                     systemImage: "info.circle",
                     description: Text("Select a track to see its tags and details.")
                 )
@@ -545,12 +545,12 @@ public struct InspectorDrawerView: View {
     private func handleUnexpectedCloseWithUnsavedEdits() {
         let payload = tagsDraftCoordinator.buildCommitPayload?()
         let alert = NSAlert()
-        alert.messageText = "Apply Unsaved Tag Changes?"
-        alert.informativeText = "You have unsaved tag edits. Apply them before closing the inspector, or discard your changes."
+        alert.messageText = String(localized: "Apply Unsaved Tag Changes?")
+        alert.informativeText = String(localized: "You have unsaved tag edits. Apply them before closing the inspector, or discard your changes.")
         alert.alertStyle = .informational
-        alert.addButton(withTitle: "Apply")
-        alert.addButton(withTitle: "Discard")
-        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: String(localized: "Apply"))
+        alert.addButton(withTitle: String(localized: "Discard"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
 
         let response = alert.runModal()
         switch response {
@@ -607,7 +607,7 @@ public struct InspectorDrawerView: View {
                             Text(track.displayTitle)
                                 .font(.callout.weight(.semibold))
                                 .lineLimit(1)
-                            Text(track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay)
+                            Text(track.artistDisplay.isEmpty ? String(localized: "Unknown Artist") : track.artistDisplay)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
@@ -878,35 +878,35 @@ private struct InspectorTagsEditorTab: View {
                     Divider()
 
                     VStack(alignment: .leading, spacing: 7) {
-                        sectionTitle("Core Metadata")
+                        sectionTitle(String(localized: "Core Metadata"))
 
-                        trackedField("Title", key: "title", binding: $title)
-                        multiValueEditor(title: "Artists", key: "artists", values: $artists)
-                        trackedField("Album", key: "album", binding: $album)
-                        multiValueEditor(title: "Album Artists", key: "albumArtists", values: $albumArtists)
-                        multiValueEditor(title: "Genres", key: "genres", values: $genres)
+                        trackedField(String(localized: "Title"), key: "title", binding: $title)
+                        multiValueEditor(title: String(localized: "Artists"), key: "artists", values: $artists)
+                        trackedField(String(localized: "Album"), key: "album", binding: $album)
+                        multiValueEditor(title: String(localized: "Album Artists"), key: "albumArtists", values: $albumArtists)
+                        multiValueEditor(title: String(localized: "Genres"), key: "genres", values: $genres)
 
                         HStack(spacing: 5) {
-                            trackedField("Track #", key: "trackNumber", binding: $trackNumber)
-                            trackedField("Of", key: "trackTotal", binding: $trackTotal)
-                            trackedField("Disc #", key: "discNumber", binding: $discNumber)
-                            trackedField("Of", key: "discTotal", binding: $discTotal)
+                            trackedField(String(localized: "Track #"), key: "trackNumber", binding: $trackNumber)
+                            trackedField(String(localized: "Of"), key: "trackTotal", binding: $trackTotal)
+                            trackedField(String(localized: "Disc #"), key: "discNumber", binding: $discNumber)
+                            trackedField(String(localized: "Of"), key: "discTotal", binding: $discTotal)
                         }
 
                         HStack(spacing: 5) {
-                            trackedField("Year", key: "year", binding: $year)
-                            trackedField("Orig", key: "originalYear", binding: $originalYear)
+                            trackedField(String(localized: "Year"), key: "year", binding: $year)
+                            trackedField(String(localized: "Orig"), key: "originalYear", binding: $originalYear)
                             trackedField("BPM", key: "bpm", binding: $bpm)
-                            trackedField("Key", key: "musicalKey", binding: $musicalKey)
+                            trackedField(String(localized: "Key"), key: "musicalKey", binding: $musicalKey)
                         }
 
-                        trackedField("Release Date", key: "releaseDate", binding: $releaseDate)
-                        trackedField("Grouping", key: "grouping", binding: $grouping)
-                        trackedField("Record Label", key: "recordLabel", binding: $recordLabel)
-                        trackedField("Catalog #", key: "catalogNumber", binding: $catalogNumber)
-                        trackedField("Comment", key: "comment", binding: $comment)
+                        trackedField(String(localized: "Release Date"), key: "releaseDate", binding: $releaseDate)
+                        trackedField(String(localized: "Grouping"), key: "grouping", binding: $grouping)
+                        trackedField(String(localized: "Record Label"), key: "recordLabel", binding: $recordLabel)
+                        trackedField(String(localized: "Catalog #"), key: "catalogNumber", binding: $catalogNumber)
+                        trackedField(String(localized: "Comment"), key: "comment", binding: $comment)
 
-                        multiValueEditor(title: "Moods", key: "moods", values: $moods)
+                        multiValueEditor(title: String(localized: "Moods"), key: "moods", values: $moods)
 
                         HStack(spacing: 14) {
                             let compMixed = mixedFields.contains("isCompilation") && !dirtyFields.contains("isCompilation")
@@ -928,16 +928,16 @@ private struct InspectorTagsEditorTab: View {
 
                     DisclosureGroup("Classical", isExpanded: $showClassical) {
                         VStack(alignment: .leading, spacing: 7) {
-                            multiValueEditor(title: "Composers", key: "composers", values: $composers)
-                            trackedField("Work", key: "work", binding: $work)
-                            trackedField("Movement", key: "movement", binding: $movement)
+                            multiValueEditor(title: String(localized: "Composers"), key: "composers", values: $composers)
+                            trackedField(String(localized: "Work"), key: "work", binding: $work)
+                            trackedField(String(localized: "Movement"), key: "movement", binding: $movement)
                             HStack(spacing: 5) {
-                                trackedField("Mvt #", key: "movementNumber", binding: $movementNumber)
-                                trackedField("Mvt Total", key: "movementTotal", binding: $movementTotal)
+                                trackedField(String(localized: "Mvt #"), key: "movementNumber", binding: $movementNumber)
+                                trackedField(String(localized: "Mvt Total"), key: "movementTotal", binding: $movementTotal)
                             }
-                            multiValueEditor(title: "Conductors", key: "conductors", values: $conductors)
-                            multiValueEditor(title: "Performers", key: "performers", values: $performers)
-                            trackedField("Orchestra", key: "orchestra", binding: $orchestra)
+                            multiValueEditor(title: String(localized: "Conductors"), key: "conductors", values: $conductors)
+                            multiValueEditor(title: String(localized: "Performers"), key: "performers", values: $performers)
+                            trackedField(String(localized: "Orchestra"), key: "orchestra", binding: $orchestra)
                         }
                         .padding(.top, 5)
                     }
@@ -947,11 +947,11 @@ private struct InspectorTagsEditorTab: View {
 
                     DisclosureGroup("Sort Tags", isExpanded: $showSortTags) {
                         VStack(alignment: .leading, spacing: 7) {
-                            trackedField("Sort Title", key: "sortTitle", binding: $sortTitle)
-                            trackedField("Sort Artist", key: "sortArtist", binding: $sortArtist)
-                            trackedField("Sort Album", key: "sortAlbum", binding: $sortAlbum)
-                            trackedField("Sort Album Artist", key: "sortAlbumArtist", binding: $sortAlbumArtist)
-                            trackedField("Sort Composer", key: "sortComposer", binding: $sortComposer)
+                            trackedField(String(localized: "Sort Title"), key: "sortTitle", binding: $sortTitle)
+                            trackedField(String(localized: "Sort Artist"), key: "sortArtist", binding: $sortArtist)
+                            trackedField(String(localized: "Sort Album"), key: "sortAlbum", binding: $sortAlbum)
+                            trackedField(String(localized: "Sort Album Artist"), key: "sortAlbumArtist", binding: $sortAlbumArtist)
+                            trackedField(String(localized: "Sort Composer"), key: "sortComposer", binding: $sortComposer)
                         }
                         .padding(.top, 5)
                     }
@@ -1070,7 +1070,7 @@ private struct InspectorTagsEditorTab: View {
                 }
 
                 let isWritingToFiles = appState.preferences.tagWritePolicy == .canWriteTags && heldTracks.contains { $0.cueSheetPath == nil && $0.cueTrackNumber == nil }
-                let saveDestination = isWritingToFiles ? "Files" : "Library"
+                let saveDestination = isWritingToFiles ? String(localized: "Files") : String(localized: "Library")
                 Button {
                     Task { await applyEdits() }
                 } label: {
@@ -1730,7 +1730,7 @@ private struct MultiValueChipEditor: View {
                     Circle().fill(palette.accent).frame(width: 5, height: 5)
                 }
                 if isMixed && !isReplacingAll {
-                    Text("Shared across \(trackCount) \(trackCount == 1 ? "track" : "tracks")")
+                    Text("Shared across \(countText(trackCount, "track"))")
                         .font(.caption2.italic())
                         .foregroundStyle(palette.tertiaryInk)
                 } else if isMixed && isReplacingAll {
@@ -1883,7 +1883,7 @@ private struct InspectorArtworkTab: View {
     @State private var pendingExtractFilename: String = ""
     @FocusState private var isArtworkCanvasFocused: Bool
 
-    private let safeTagWritingHelp = "Turn on Safe Tag Writing in Settings ▸ General"
+    private let safeTagWritingHelp = String(localized: "Turn on Safe Tag Writing in Settings ▸ General")
 
     private var isLibraryOnly: Bool {
         appState.preferences.tagWritePolicy == .neverModifyFiles
@@ -2031,7 +2031,7 @@ private struct InspectorArtworkTab: View {
                     }
                     _ = handleArtworkDrop(providers)
                 }
-                .help(isLibraryOnly ? safeTagWritingHelp : "Click to focus, drop an image file, or press ⌘V to paste artwork")
+                .help(isLibraryOnly ? safeTagWritingHelp : String(localized: "Click to focus, drop an image file, or press ⌘V to paste artwork"))
 
                 // Multi-page navigator (for multi-page .booklet or repeated artwork kinds)
                 if matchingArtworkIndices.count > 1 {
@@ -2105,7 +2105,7 @@ private struct InspectorArtworkTab: View {
                         .controlSize(.small)
                         .frame(maxWidth: .infinity)
                         .disabled(isWorking || isLibraryOnly)
-                        .help(isLibraryOnly ? safeTagWritingHelp : "Embed or replace artwork image")
+                        .help(isLibraryOnly ? safeTagWritingHelp : String(localized: "Embed or replace artwork image"))
 
                         Button("Paste") {
                             Task { await pasteArtworkFromClipboard() }
@@ -2113,7 +2113,7 @@ private struct InspectorArtworkTab: View {
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                         .disabled(isWorking || isLibraryOnly)
-                        .help(isLibraryOnly ? safeTagWritingHelp : "Paste image from Clipboard (⌘V)")
+                        .help(isLibraryOnly ? safeTagWritingHelp : String(localized: "Paste image from Clipboard (⌘V)"))
 
                         if selectedKind == .booklet && !matchingArtworkIndices.isEmpty {
                             Button("+ Page…") {
@@ -2122,7 +2122,7 @@ private struct InspectorArtworkTab: View {
                             .buttonStyle(.bordered)
                             .controlSize(.small)
                             .disabled(isWorking || isLibraryOnly)
-                            .help(isLibraryOnly ? safeTagWritingHelp : "Add a new booklet page")
+                            .help(isLibraryOnly ? safeTagWritingHelp : String(localized: "Add a new booklet page"))
                         }
                     }
 
@@ -2150,7 +2150,7 @@ private struct InspectorArtworkTab: View {
                     .controlSize(.small)
                     .frame(maxWidth: .infinity)
                     .disabled(isWorking || activeArtwork == nil || isLibraryOnly)
-                    .help(isLibraryOnly ? safeTagWritingHelp : "Extract artwork to track folder")
+                    .help(isLibraryOnly ? safeTagWritingHelp : String(localized: "Extract artwork to track folder"))
 
                     HStack(spacing: 6) {
                         Picker("Max Size", selection: $resizeMaxDim) {
@@ -2170,7 +2170,7 @@ private struct InspectorArtworkTab: View {
                         .controlSize(.small)
                         .frame(maxWidth: .infinity)
                         .disabled(isWorking || !canResizeSelection || isLibraryOnly)
-                        .help(isLibraryOnly ? safeTagWritingHelp : "Resize embedded artwork")
+                        .help(isLibraryOnly ? safeTagWritingHelp : String(localized: "Resize embedded artwork"))
                     }
 
                     Button(role: .destructive) {
@@ -2182,7 +2182,7 @@ private struct InspectorArtworkTab: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .disabled(isWorking || isLibraryOnly || (activeArtwork == nil && !(selectedKind == .frontCover && primaryTrack.hasFrontCover)))
-                    .help(isLibraryOnly ? safeTagWritingHelp : "Remove embedded artwork")
+                    .help(isLibraryOnly ? safeTagWritingHelp : String(localized: "Remove embedded artwork"))
                 }
             }
             .padding(10)
@@ -2344,7 +2344,7 @@ private struct InspectorArtworkTab: View {
 
     private func embedFromFile(appendAsNewPage: Bool) async {
         guard let url = NativeFilePanels.chooseFile(
-            title: "Choose \(selectedKind.displayName) Image",
+            title: String(localized: "Choose \(selectedKind.displayName) Image"),
             allowedContentTypes: [.jpeg, .png, .webP]
         ) else { return }
 
@@ -2356,13 +2356,13 @@ private struct InspectorArtworkTab: View {
             let data = try Data(contentsOf: url)
             await embedImageData(data, appendAsNewPage: appendAsNewPage)
         } catch {
-            statusText = UserFacingErrorFormatter.format(error, fallback: "Could not read image file.")
+            statusText = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not read image file."))
         }
     }
 
     private func embedImageData(_ data: Data, appendAsNewPage: Bool, kind: ArtworkKind? = nil) async {
         guard let info = ArtworkManager.inspectImage(data) else {
-            statusText = "Unable to decode image."
+            statusText = String(localized: "Unable to decode image.")
             return
         }
         let kind = kind ?? selectedKind
@@ -2376,7 +2376,7 @@ private struct InspectorArtworkTab: View {
         let page = appendAsNewPage ? nil : replacementPage(for: kind)
         await commitArtworkEdit(
             page.map { EmbeddedArtworkEdit.replace(newArt, page: $0) } ?? .add(newArt),
-            operationName: appendAsNewPage ? "Add \(kind.displayName) Page" : "Embed \(kind.displayName)",
+            operationName: appendAsNewPage ? String(localized: "Add \(kind.displayName) Page") : String(localized: "Embed \(kind.displayName)"),
             showingPage: appendAsNewPage ? pictureCount(of: kind) : nil
         )
     }
@@ -2420,7 +2420,7 @@ private struct InspectorArtworkTab: View {
             await embedImageData(png, appendAsNewPage: false)
             return
         }
-        statusText = "Clipboard does not contain an image."
+        statusText = String(localized: "Clipboard does not contain an image.")
     }
 
     private func handleArtworkDrop(_ providers: [NSItemProvider]) -> Bool {
@@ -2477,7 +2477,7 @@ private struct InspectorArtworkTab: View {
         let kind = selectedKind
         let page = replacementPage(for: kind)
         isWorking = true
-        statusText = "Querying Cover Art Archive…"
+        statusText = String(localized: "Querying Cover Art Archive…")
         defer { isWorking = false }
 
         do {
@@ -2491,7 +2491,7 @@ private struct InspectorArtworkTab: View {
                 releaseMBID = releases.first?.id
             }
             guard let mbid = releaseMBID, !mbid.isEmpty else {
-                statusText = "No matching MusicBrainz release found."
+                statusText = String(localized: "No matching MusicBrainz release found.")
                 return
             }
 
@@ -2507,7 +2507,7 @@ private struct InspectorArtworkTab: View {
             }
 
             guard let item = chosenItem else {
-                statusText = "Cover Art Archive has no \(kind.displayName.lowercased()) image for release \(mbid)."
+                statusText = String(localized: "Cover Art Archive has no \(kind.displayName.lowercased()) image for release \(mbid).")
                 return
             }
 
@@ -2515,18 +2515,18 @@ private struct InspectorArtworkTab: View {
             downloaded.kind = kind
             await commitArtworkEdit(
                 page.map { EmbeddedArtworkEdit.replace(downloaded, page: $0) } ?? .add(downloaded),
-                operationName: "Fetch Cover Art Archive (\(kind.displayName))"
+                operationName: String(localized: "Fetch Cover Art Archive (\(kind.displayName))")
             )
         } catch {
-            statusText = UserFacingErrorFormatter.format(error, fallback: "Could not fetch artwork from Cover Art Archive.")
+            statusText = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not fetch artwork from Cover Art Archive."))
         }
     }
 
     private func requestExtractToFolder() {
         guard appState.preferences.tagWritePolicy == .canWriteTags else {
-            let msg = "Turn on Safe Tag Writing in Settings ▸ General."
+            let msg = String(localized: "Turn on Safe Tag Writing in Settings ▸ General.")
             statusText = msg
-            appState.showToast("Library Only Mode", detail: msg, isError: true)
+            appState.showToast(String(localized: "Library Only Mode"), detail: msg, isError: true)
             return
         }
         let audioURL = URL(fileURLWithPath: primaryTrack.filePath)
@@ -2542,9 +2542,9 @@ private struct InspectorArtworkTab: View {
 
     private func extractToFolder() {
         guard appState.preferences.tagWritePolicy == .canWriteTags else {
-            let msg = "Turn on Safe Tag Writing in Settings ▸ General."
+            let msg = String(localized: "Turn on Safe Tag Writing in Settings ▸ General.")
             statusText = msg
-            appState.showToast("Library Only Mode", detail: msg, isError: true)
+            appState.showToast(String(localized: "Library Only Mode"), detail: msg, isError: true)
             return
         }
         let audioURL = URL(fileURLWithPath: primaryTrack.filePath)
@@ -2556,10 +2556,10 @@ private struct InspectorArtworkTab: View {
                 filenameStem: stem,
                 policy: appState.preferences.tagWritePolicy
             )
-            statusText = "Extracted \(extracted.lastPathComponent)."
-            appState.showToast("Artwork Extracted", detail: extracted.lastPathComponent)
+            statusText = String(localized: "Extracted \(extracted.lastPathComponent).")
+            appState.showToast(String(localized: "Artwork Extracted"), detail: extracted.lastPathComponent)
         } catch {
-            statusText = UserFacingErrorFormatter.format(error, fallback: "Could not extract artwork to folder.")
+            statusText = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not extract artwork to folder."))
         }
     }
 
@@ -2574,7 +2574,7 @@ private struct InspectorArtworkTab: View {
 
         if tracks.count > 1 {
             guard appState.preferences.tagWritePolicy == .canWriteTags else {
-                statusText = "Turn on Safe Tag Writing in Settings ▸ General."
+                statusText = String(localized: "Turn on Safe Tag Writing in Settings ▸ General.")
                 return
             }
             let targetTracks = tracks
@@ -2583,7 +2583,7 @@ private struct InspectorArtworkTab: View {
             let writer = appState.safeTagWriter
 
             guard appState.beginWriteOperation() else {
-                statusText = "Cannot resize embedded artwork while switching libraries."
+                statusText = String(localized: "Cannot resize embedded artwork while switching libraries.")
                 return
             }
             defer { appState.endWriteOperation() }
@@ -2605,7 +2605,7 @@ private struct InspectorArtworkTab: View {
                 let modifiedTracks = result.updatedTracks.filter { modifiedIDs.contains($0.id) }
 
                 if modifiedTracks.isEmpty {
-                    statusText = "All selected artworks are already within \(maxDim) px."
+                    statusText = String(localized: "All selected artworks are already within \(maxDim) px.")
                     return
                 }
 
@@ -2640,10 +2640,10 @@ private struct InspectorArtworkTab: View {
                 // Use the resized track's new hash; the old one would bring back the pre-resize cover.
                 await loadArtworks(for: modifiedTracks.first { $0.id == primaryTrack.id } ?? primaryTrack)
                 let countWord = modifiedTracks.count == 1 ? "track" : "tracks"
-                statusText = "Resized artwork on \(modifiedTracks.count) \(countWord) to ≤\(maxDim) px."
-                appState.showToast("Bulk Resize Complete", detail: "Resized \(modifiedTracks.count) \(countWord)")
+                statusText = String(localized: "Resized artwork on \(modifiedTracks.count) \(countWord) to ≤\(maxDim) px.")
+                appState.showToast(String(localized: "Bulk Resize Complete"), detail: String(localized: "Resized \(modifiedTracks.count) \(countWord)"))
             } catch {
-                statusText = UserFacingErrorFormatter.format(error, fallback: "Could not resize embedded artwork.")
+                statusText = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not resize embedded artwork."))
             }
             return
         }
@@ -2661,10 +2661,10 @@ private struct InspectorArtworkTab: View {
             )
             await commitArtworkEdit(
                 .replace(resized, page: currentPageOffset),
-                operationName: "Resize \(selectedKind.displayName) to \(resizeMaxDim)px"
+                operationName: String(localized: "Resize \(selectedKind.displayName) to \(String(resizeMaxDim))px")
             )
         } catch {
-            statusText = UserFacingErrorFormatter.format(error, fallback: "Could not resize embedded artwork.")
+            statusText = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not resize embedded artwork."))
         }
     }
 
@@ -2675,7 +2675,7 @@ private struct InspectorArtworkTab: View {
 
         await commitArtworkEdit(
             .remove(selectedKind, page: activeArtwork == nil ? nil : currentPageOffset),
-            operationName: "Remove \(selectedKind.displayName)"
+            operationName: String(localized: "Remove \(selectedKind.displayName)")
         )
     }
 
@@ -2736,9 +2736,9 @@ private struct InspectorArtworkTab: View {
             // The selection may have moved on while the files were written.
             guard ok, artworkTrackID == primaryTrack.id else { return }
             if let art = edit.picture {
-                statusText = "Updated \(kind.displayName) (\(art.width)×\(art.height) px)."
+                statusText = String(localized: "Updated \(kind.displayName) (\(art.width)×\(art.height) px).")
             } else {
-                statusText = "Removed \(kind.displayName)."
+                statusText = String(localized: "Removed \(kind.displayName).")
             }
             Task {
                 await loadArtworks(for: appState.tracksByID[primaryTrack.id] ?? primaryTrack)
@@ -2753,10 +2753,10 @@ private struct InspectorArtworkTab: View {
 private extension ArtworkKind {
     var shortTabLabel: String {
         switch self {
-        case .frontCover: return "Front"
-        case .backCover: return "Back"
-        case .booklet: return "Booklet"
-        case .media: return "Media"
+        case .frontCover: return String(localized: "Front")
+        case .backCover: return String(localized: "Back")
+        case .booklet: return String(localized: "Booklet")
+        case .media: return String(localized: "Media")
         default: return displayName
         }
     }
@@ -3032,7 +3032,7 @@ internal struct InspectorLyricsTab: View {
                 if appState.inspectorLyricsDraft != nil {
                     keepDraft()
                 }
-                statusText = "Saved synced .lrc sidecar"
+                statusText = String(localized: "Saved synced .lrc sidecar")
             }
             .environmentObject(appState)
             .skThemedPresentation(appState: appState)
@@ -3042,7 +3042,7 @@ internal struct InspectorLyricsTab: View {
     private var lyricsEditorView: some View {
         VStack(alignment: .leading, spacing: 6) {
             StudioSegmentedControl(
-                options: [(true, "Synced LRC"), (false, "Plain Text")],
+                options: [(true, String(localized: "Synced LRC")), (false, String(localized: "Plain Text"))],
                 selection: $editSyncedTab
             )
             .accessibilityLabel("Lyrics Format")
@@ -3116,7 +3116,7 @@ internal struct InspectorLyricsTab: View {
         Button(label) {
             session.syncedLRC = LyricsManager.shiftLRC(session.syncedLRC, offsetSeconds: delta)
             keepDraft()
-            statusText = "Shifted by \(label)."
+            statusText = String(localized: "Shifted by \(label).")
         }
         .buttonStyle(.bordered)
         .controlSize(.mini)
@@ -3211,7 +3211,7 @@ internal struct InspectorLyricsTab: View {
         let targetID = track.id
         guard session.isReady, session.trackID == targetID else { return }
         isFetching = true
-        statusText = "Searching LRCLIB…"
+        statusText = String(localized: "Searching LRCLIB…")
 
         do {
             let result = try await appState.lyricsLookupClient.fetchLyrics(for: track)
@@ -3223,16 +3223,16 @@ internal struct InspectorLyricsTab: View {
                     keepDraft()
                 }
                 if result.syncedLRC != nil {
-                    statusText = "Fetched synced LRC."
+                    statusText = String(localized: "Fetched synced LRC.")
                 } else {
-                    statusText = hadSynced ? "Fetched plain lyrics. Kept your synced lyrics." : "Fetched plain lyrics."
+                    statusText = hadSynced ? String(localized: "Fetched plain lyrics. Kept your synced lyrics.") : String(localized: "Fetched plain lyrics.")
                 }
             } else {
-                statusText = "No lyrics found on LRCLIB."
+                statusText = String(localized: "No lyrics found on LRCLIB.")
             }
         } catch {
             guard !Task.isCancelled, session.trackID == targetID else { return }
-            statusText = UserFacingErrorFormatter.format(error, fallback: "Could not fetch lyrics from LRCLIB.")
+            statusText = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not fetch lyrics from LRCLIB."))
         }
         isFetching = false
     }
@@ -3240,9 +3240,9 @@ internal struct InspectorLyricsTab: View {
     private func requestSaveSidecarFile() {
         guard session.isReady else { return }
         guard appState.preferences.tagWritePolicy == .canWriteTags else {
-            let msg = "Turn on Safe Tag Writing in Settings ▸ General."
+            let msg = String(localized: "Turn on Safe Tag Writing in Settings ▸ General.")
             statusText = msg
-            appState.showToast("Library Only Mode", detail: msg, isError: true)
+            appState.showToast(String(localized: "Library Only Mode"), detail: msg, isError: true)
             return
         }
         let lyrics = session.lyrics
@@ -3258,9 +3258,9 @@ internal struct InspectorLyricsTab: View {
 
     private func saveSidecarFile(_ lyrics: LyricsData, for target: Track) {
         guard appState.preferences.tagWritePolicy == .canWriteTags else {
-            let msg = "Turn on Safe Tag Writing in Settings ▸ General."
+            let msg = String(localized: "Turn on Safe Tag Writing in Settings ▸ General.")
             statusText = msg
-            appState.showToast("Library Only Mode", detail: msg, isError: true)
+            appState.showToast(String(localized: "Library Only Mode"), detail: msg, isError: true)
             return
         }
         do {
@@ -3269,11 +3269,11 @@ internal struct InspectorLyricsTab: View {
                 for: URL(fileURLWithPath: target.filePath),
                 policy: appState.preferences.tagWritePolicy
             )
-            statusText = "Saved \(writtenURL.lastPathComponent)."
-            appState.showToast("Lyrics Sidecar Saved", detail: writtenURL.lastPathComponent)
+            statusText = String(localized: "Saved \(writtenURL.lastPathComponent).")
+            appState.showToast(String(localized: "Lyrics Sidecar Saved"), detail: writtenURL.lastPathComponent)
             clearDraft(for: target.id)
         } catch {
-            statusText = UserFacingErrorFormatter.format(error, fallback: "Could not save lyrics sidecar file.")
+            statusText = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not save lyrics sidecar file."))
         }
     }
 
@@ -3293,7 +3293,7 @@ internal struct InspectorLyricsTab: View {
 
         _ = await appState.requestTagEditCommit(
             updatedTracks: [saved],
-            operationName: "Embed Lyrics (\(target.displayTitle))"
+            operationName: String(localized: "Embed Lyrics (\(target.displayTitle))")
         ) { ok in
             guard ok else { return }
             Task {
@@ -3304,7 +3304,7 @@ internal struct InspectorLyricsTab: View {
                 )
             }
             if session.trackID == saved.id {
-                statusText = "Embedded lyrics."
+                statusText = String(localized: "Embedded lyrics.")
             }
             // Keep holding if more was typed while the save ran.
             if session.trackID != saved.id || session.lyrics == lyrics {
@@ -3463,7 +3463,7 @@ private struct InspectorDetailsAndQualityTab: View {
                 if let track = primaryTrack {
                     qualitySectionCard(for: track)
                     PhysicalEditionInspectorSection(track: track)
-                    WorkbenchCard(title: "Bookmarks") {
+                    WorkbenchCard(title: String(localized: "Bookmarks")) {
                         BookmarksPopoverView(trackFilter: track, embedded: true)
                             .environmentObject(appState)
                     }
@@ -3480,28 +3480,28 @@ private struct InspectorDetailsAndQualityTab: View {
             if let cut = track.effectiveCutoffHz, cut > 0 {
                 return String(format: "%.1f kHz", cut / 1000.0)
             }
-            return "Not scanned"
+            return String(localized: "Not scanned")
         }()
         let isPlayingThisTrack = (appState.currentTrack?.id == track.id && appState.playbackStatus == .playing)
         let signalPathText: String = {
             if isPlayingThisTrack {
                 switch appState.signalPath.badge {
                 case .bitPerfect:
-                    return appState.signalPath.isDoPActive ? "Bit-perfect (DoP)" : "Bit-perfect"
+                    return appState.signalPath.isDoPActive ? String(localized: "Bit-perfect (DoP)") : String(localized: "Bit-perfect")
                 case .lossless:
-                    return "Lossless"
+                    return String(localized: "Lossless")
                 case .enhanced:
-                    return appState.signalPath.isResampling ? "Enhanced (Resampled)" : "Enhanced (DSP)"
+                    return appState.signalPath.isResampling ? String(localized: "Enhanced (Resampled)") : String(localized: "Enhanced (DSP)")
                 case .resampled:
-                    return "Resampled"
+                    return String(localized: "Resampled")
                 case .lossy:
-                    return "Lossy"
+                    return String(localized: "Lossy")
                 }
             }
-            return track.isLossless ? "Lossless source" : "Lossy source"
+            return track.isLossless ? String(localized: "Lossless source") : String(localized: "Lossy source")
         }()
 
-        return WorkbenchCard(title: "Quality") {
+        return WorkbenchCard(title: String(localized: "Quality")) {
             VStack(alignment: .leading, spacing: SKTokens.space8) {
                 Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 4) {
                     GridRow {
@@ -3523,9 +3523,9 @@ private struct InspectorDetailsAndQualityTab: View {
                             )
                         }
                     }
-                    techRow("Detected Cutoff", cutoffText)
-                    techRow("Dynamic Range", dynamicRangeSummary(for: track))
-                    techRow("Signal Path", signalPathText)
+                    techRow(String(localized: "Detected Cutoff"), cutoffText)
+                    techRow(String(localized: "Dynamic Range"), dynamicRangeSummary(for: track))
+                    techRow(String(localized: "Signal Path"), signalPathText)
                 }
 
                 Divider()
@@ -3552,7 +3552,7 @@ private struct InspectorDetailsAndQualityTab: View {
     }
 
     private func technicalSummaryCard(for track: Track) -> some View {
-        WorkbenchCard(title: "Technical Info") {
+        WorkbenchCard(title: String(localized: "Technical Info")) {
             VStack(alignment: .leading, spacing: 7) {
                 HStack(spacing: 8) {
                     AudioFormatPill(track: track)
@@ -3570,26 +3570,26 @@ private struct InspectorDetailsAndQualityTab: View {
                 }
 
                 Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 3) {
-                    techRow("Codec", track.codecName.isEmpty ? track.format.displayName : track.codecName)
-                    techRow("Sample Rate", "\(track.sampleRate) Hz")
-                    techRow("Bit Depth", track.isLossless ? "\(track.bitDepth)-bit" : "Lossy")
-                    techRow("Channels", "\(track.channels) ch")
-                    techRow("Bitrate", track.bitrateKbps > 0 ? "\(track.bitrateKbps) kbps" : "Unknown")
-                    techRow("Duration", WorkbenchFormatters.duration(track.effectiveDurationSeconds))
-                    techRow("Size", WorkbenchFormatters.byteCount(track.fileSize))
-                    techRow("Tags", track.tagTypes.isEmpty ? "None" : track.tagTypes.map(\.rawValue).joined(separator: ", "))
+                    techRow(String(localized: "Codec"), track.codecName.isEmpty ? track.format.displayName : track.codecName)
+                    techRow(String(localized: "Sample Rate"), String(localized: "\(track.sampleRate) Hz"))
+                    techRow(String(localized: "Bit Depth"), track.isLossless ? String(localized: "\(track.bitDepth)-bit") : String(localized: "Lossy"))
+                    techRow(String(localized: "Channels"), String(localized: "\(track.channels) ch"))
+                    techRow(String(localized: "Bitrate"), track.bitrateKbps > 0 ? String(localized: "\(track.bitrateKbps) kbps") : String(localized: "Unknown"))
+                    techRow(String(localized: "Duration"), WorkbenchFormatters.duration(track.effectiveDurationSeconds))
+                    techRow(String(localized: "Size"), WorkbenchFormatters.byteCount(track.fileSize))
+                    techRow(String(localized: "Tags"), track.tagTypes.isEmpty ? String(localized: "None") : track.tagTypes.map(\.rawValue).joined(separator: ", "))
                 }
 
                 Divider()
 
                 Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 3) {
                     techRow(
-                        "Track Gain",
-                        track.replayGainTrackDb.map { String(format: "%+.2f dB (pk %.4f)", $0, track.replayGainTrackPeak ?? 0) } ?? "Not scanned"
+                        String(localized: "Track Gain"),
+                        track.replayGainTrackDb.map { String(format: "%+.2f dB (pk %.4f)", $0, track.replayGainTrackPeak ?? 0) } ?? String(localized: "Not scanned")
                     )
                     techRow(
-                        "Album Gain",
-                        track.replayGainAlbumDb.map { String(format: "%+.2f dB (pk %.4f)", $0, track.replayGainAlbumPeak ?? 0) } ?? "Not scanned"
+                        String(localized: "Album Gain"),
+                        track.replayGainAlbumDb.map { String(format: "%+.2f dB (pk %.4f)", $0, track.replayGainAlbumPeak ?? 0) } ?? String(localized: "Not scanned")
                     )
                 }
 
@@ -3640,7 +3640,7 @@ private struct InspectorDetailsAndQualityTab: View {
                             .disabled(isComputingHash || track.isOffline)
                         }
                     }
-                    Text(track.fileHash ?? "Not computed")
+                    Text(track.fileHash ?? String(localized: "Not computed"))
                         .font(.system(.caption2, design: .monospaced))
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
@@ -3650,10 +3650,10 @@ private struct InspectorDetailsAndQualityTab: View {
                 if track.musicBrainzRecordingID != nil || track.musicBrainzReleaseID != nil || track.musicBrainzArtistID != nil || track.discogsReleaseID != nil {
                     Divider()
                     Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 3) {
-                        if let rec = track.musicBrainzRecordingID { techRow("MB Rec", rec) }
-                        if let rel = track.musicBrainzReleaseID { techRow("MB Rel", rel) }
-                        if let art = track.musicBrainzArtistID { techRow("MB Artist", art) }
-                        if let dg = track.discogsReleaseID { techRow("Discogs", dg) }
+                        if let rec = track.musicBrainzRecordingID { techRow(String(localized: "MB Rec"), rec) }
+                        if let rel = track.musicBrainzReleaseID { techRow(String(localized: "MB Rel"), rel) }
+                        if let art = track.musicBrainzArtistID { techRow(String(localized: "MB Artist"), art) }
+                        if let dg = track.discogsReleaseID { techRow(String(localized: "Discogs"), dg) }
                     }
                 }
 
@@ -3669,12 +3669,12 @@ private struct InspectorDetailsAndQualityTab: View {
             if let plr = track.peakToLoudnessRatio {
                 return String(format: "DR%d (PLR %.1f dB)", dr, plr)
             }
-            return "DR\(dr)"
+            return String(localized: "DR\(dr)")
         }
         if let plr = track.peakToLoudnessRatio {
             return String(format: "PLR %.1f dB", plr)
         }
-        return "Not scanned"
+        return String(localized: "Not scanned")
     }
 
     private func techRow(_ label: String, _ value: String) -> some View {
@@ -3751,7 +3751,7 @@ struct InspectorAlbumNotesSection: View {
 
     private var fallbackAlbumTitle: String {
         let base = AlbumGrouper.stripDiscSuffix(from: track.album).baseTitle
-        return base.isEmpty ? "Unknown Album" : base
+        return base.isEmpty ? String(localized: "Unknown Album") : base
     }
 
     private var fallbackAlbumArtist: String {
@@ -3892,7 +3892,7 @@ struct InspectorAlbumNotesSection: View {
                     }
 
                     HStack(spacing: 8) {
-                        Text(failedToSave ? "Save failed. Draft kept here." : (hasUnsavedChanges ? "Unsaved changes" : (statusHint ?? "Stored on this Mac")))
+                        Text(failedToSave ? String(localized: "Save failed. Draft kept here.") : (hasUnsavedChanges ? String(localized: "Unsaved changes") : (statusHint ?? String(localized: "Stored on this Mac"))))
                             .font(.caption)
                             .foregroundStyle(failedToSave ? palette.criticalTextColor : palette.secondaryInk)
                             .fixedSize(horizontal: false, vertical: true)
@@ -4077,7 +4077,7 @@ struct InspectorAlbumNotesSection: View {
             guard noteText == originalNote && acquiredText == originalAcquired else { return }
             noteText = updated?.note ?? ""
             acquiredText = updated?.acquiredNote ?? ""
-            statusHint = updated == nil ? "Deleted" : "Saved"
+            statusHint = updated == nil ? String(localized: "Deleted") : String(localized: "Saved")
         } catch {
             guard !appState.isSwitchingLibrary,
                   appState.activeLibraryGeneration == expectedGen,
@@ -4085,8 +4085,8 @@ struct InspectorAlbumNotesSection: View {
             guard appState.unsavedAlbumNotes[key] == draft else { return }
             if key == loadedAlbumKey { failedToSave = true }
             appState.showToast(
-                "Couldn’t save the note for “\(draft.albumTitle)”",
-                detail: "Your draft is kept in Album Notes until you quit SonoKeep.",
+                String(localized: "Couldn’t save the note for “\(draft.albumTitle)”"),
+                detail: String(localized: "Your draft is kept in Album Notes until you quit SonoKeep."),
                 isError: true, durationSeconds: 8
             )
         }

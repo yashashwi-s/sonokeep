@@ -30,16 +30,16 @@ public enum RadioMode: Codable, Sendable, Equatable, Hashable {
         switch self {
         case .sonic(let analyzed, _):
             let formatted = formatter.string(from: NSNumber(value: analyzed)) ?? "\(analyzed)"
-            return "SONIC · on-device · \(formatted) analyzed"
+            return String(localized: "SONIC · on-device · \(formatted) analyzed")
         case .metadata(let reason, let analyzed, let total):
             switch reason {
             case .libraryUnderThreshold:
-                return "METADATA RADIO · library under 10k tracks"
+                return String(localized: "METADATA RADIO · library under 10k tracks")
             case .insufficientVectors:
                 let pct = total > 0 ? Int((Double(analyzed) / Double(total) * 100.0).rounded()) : 0
-                return "METADATA RADIO · analysis \(pct)%"
+                return String(localized: "METADATA RADIO · analysis \(pct)%")
             case .presetIsMetadataDriven:
-                return "METADATA RADIO · history mix"
+                return String(localized: "METADATA RADIO · history mix")
             }
         }
     }
@@ -48,15 +48,15 @@ public enum RadioMode: Codable, Sendable, Equatable, Hashable {
     public var explanationText: String {
         switch self {
         case .sonic(let analyzed, _):
-            return "Matching tracks by on-device 24-dim acoustic vectors (\(analyzed) analyzed) with smooth timbral transitions. Computed 100% locally."
+            return String(localized: "Matching tracks by on-device 24-dim acoustic vectors (\(analyzed) analyzed) with smooth timbral transitions. Computed 100% locally.")
         case .metadata(let reason, let analyzed, let total):
             switch reason {
             case .libraryUnderThreshold:
-                return "Using metadata affinity (genre, era, artist, composer, and rating) because your library has \(total) tracks (Sonic mode engages at 10,000+ analyzed tracks)."
+                return String(localized: "Using metadata affinity (genre, era, artist, composer, and rating) because your library has \(total) tracks (Sonic mode engages at 10,000+ analyzed tracks).")
             case .insufficientVectors:
-                return "Using metadata affinity while on-device Sonic analysis completes (\(analyzed) of \(total) tracks analyzed)."
+                return String(localized: "Using metadata affinity while on-device Sonic analysis completes (\(analyzed) of \(total) tracks analyzed).")
             case .presetIsMetadataDriven:
-                return "Using your local play history, ratings, and release dates to curate this station."
+                return String(localized: "Using your local play history, ratings, and release dates to curate this station.")
             }
         }
     }
@@ -72,19 +72,19 @@ public enum RadioPreset: String, Codable, CaseIterable, Sendable, Hashable {
 
     public var displayName: String {
         switch self {
-        case .sonicMix: return "Sonic Mix"
-        case .similarArtists: return "Similar Artists"
-        case .forgottenFavorites: return "Forgotten Favorites"
-        case .neverPlayed: return "Never Played"
+        case .sonicMix: return String(localized: "Sonic Mix")
+        case .similarArtists: return String(localized: "Similar Artists")
+        case .forgottenFavorites: return String(localized: "Forgotten Favorites")
+        case .neverPlayed: return String(localized: "Never Played")
         }
     }
 
     public var subtitle: String {
         switch self {
-        case .sonicMix: return "Timbre flow"
-        case .similarArtists: return "Adjacent catalog"
-        case .forgottenFavorites: return "Rediscover gems"
-        case .neverPlayed: return "Unheard tracks"
+        case .sonicMix: return String(localized: "Timbre flow")
+        case .similarArtists: return String(localized: "Adjacent catalog")
+        case .forgottenFavorites: return String(localized: "Rediscover gems")
+        case .neverPlayed: return String(localized: "Unheard tracks")
         }
     }
 }
@@ -96,9 +96,9 @@ public enum RadioDiscoveryLevel: String, Codable, CaseIterable, Sendable, Hashab
 
     public var displayName: String {
         switch self {
-        case .familiar: return "Familiar"
-        case .balanced: return "Balanced"
-        case .discover: return "Discover"
+        case .familiar: return String(localized: "Familiar")
+        case .balanced: return String(localized: "Balanced")
+        case .discover: return String(localized: "Discover")
         }
     }
 }
@@ -533,14 +533,14 @@ public struct SonicRadioService: Sendable {
                 let pts = jaccard(seedStyles, cand.styles) * 16.0
                 if pts > 0 {
                     score += pts
-                    matchedReasons.append((pts, "Similar style"))
+                    matchedReasons.append((pts, String(localized: "Similar style")))
                 }
             }
             if !seedMoods.isEmpty && !cand.moods.isEmpty {
                 let pts = jaccard(seedMoods, cand.moods) * 14.0
                 if pts > 0 {
                     score += pts
-                    matchedReasons.append((pts, "Matching mood"))
+                    matchedReasons.append((pts, String(localized: "Matching mood")))
                 }
             }
 
@@ -551,9 +551,9 @@ public struct SonicRadioService: Sendable {
                 if pts > 0 {
                     score += pts
                     if let dec = seedDecade, (cYear / 10) * 10 == dec {
-                        matchedReasons.append((pts, "\(dec)s era"))
+                        matchedReasons.append((pts, String(localized: "\(String(dec))s era")))
                     } else if delta <= 5 {
-                        matchedReasons.append((pts, "Same era (\(cYear))"))
+                        matchedReasons.append((pts, String(localized: "Same era (\(String(cYear)))")))
                     }
                 }
             }
@@ -563,11 +563,11 @@ public struct SonicRadioService: Sendable {
             if matchesArtist {
                 let pts: Double = discovery == .discover ? 2.0 : 14.0
                 score += pts
-                matchedReasons.append((pts, "Same artist"))
+                matchedReasons.append((pts, String(localized: "Same artist")))
             }
             if !seedComposers.isEmpty && cand.composers.contains(where: { seedComposers.contains(normalizeToken($0)) }) {
                 score += 18.0
-                matchedReasons.append((18.0, "Same composer"))
+                matchedReasons.append((18.0, String(localized: "Same composer")))
             }
 
             // 5. Rating & forgotten favorite boost
@@ -579,7 +579,7 @@ public struct SonicRadioService: Sendable {
                 let staleDays = referenceDate.timeIntervalSince(last) / 86400.0
                 if staleDays >= Self.forgottenFavoritesStaleDays {
                     score += 8.0
-                    matchedReasons.append((8.0, "Forgotten favorite"))
+                    matchedReasons.append((8.0, String(localized: "Forgotten favorite")))
                 }
             }
 
@@ -598,7 +598,7 @@ public struct SonicRadioService: Sendable {
                 .sorted { $0.weight > $1.weight }
                 .prefix(2)
                 .map(\.text)
-            let reason = topReasons.isEmpty ? "Library metadata match" : topReasons.joined(separator: " · ")
+            let reason = topReasons.isEmpty ? String(localized: "Library metadata match") : topReasons.joined(separator: " · ")
             scored.append((cand, score, reason))
         }
 
@@ -649,7 +649,7 @@ public struct SonicRadioService: Sendable {
             }
             .sorted { $0.1 > $1.1 }
             .prefix(seedTarget)
-            .map { SonicRadioQueueItem(track: $0.0, score: $0.1, sonicSimilarity: nil, reason: "By \(seed.primaryArtist)") }
+            .map { SonicRadioQueueItem(track: $0.0, score: $0.1, sonicSimilarity: nil, reason: String(localized: "By \(seed.primaryArtist)")) }
 
         let pickedRelated: [SonicRadioQueueItem]
         if mode.isSonic {
@@ -741,10 +741,10 @@ public struct SonicRadioService: Sendable {
             let reason: String
             if let last = track.lastPlayed {
                 staleDays = max(Self.forgottenFavoritesStaleDays, referenceDate.timeIntervalSince(last) / 86400.0)
-                reason = "Last played \(monthYearFormatter.string(from: last))"
+                reason = String(localized: "Last played \(monthYearFormatter.string(from: last))")
             } else {
                 staleDays = 365.0
-                reason = track.isLoved ? "Loved · unplayed recently" : "Rated \(Int(track.starRating.rounded()))★"
+                reason = track.isLoved ? String(localized: "Loved · unplayed recently") : String(localized: "Rated \(Int(track.starRating.rounded()))★")
             }
             let affinity = (Double(track.rating) / 20.0) + (track.isLoved ? 3.0 : 0.0) + min(Double(track.playCount), 50.0) * 0.2
             let score = log2(1.0 + staleDays) * affinity + rng.unitDouble() * 1.5
@@ -769,7 +769,7 @@ public struct SonicRadioService: Sendable {
             if track.rating > 0 { score += Double(track.rating) / 20.0 }
             if track.isLoved { score += 3.0 }
             if track.computedIsHiRes { score += 1.5 }
-            return (track, score, "Never played")
+            return (track, score, String(localized: "Never played"))
         }
 
         return selectDiverseMetadata(scored: scored, count: count)
@@ -850,15 +850,15 @@ public struct SonicRadioService: Sendable {
     private func describeSonicReason(seedSimilarity: Double, transitionSimilarity: Double, track: Track) -> String {
         let pct = Int((seedSimilarity * 100.0).rounded())
         if transitionSimilarity >= 0.90 {
-            return "Smooth timbre & tempo transition (\(pct)% match)"
+            return String(localized: "Smooth timbre & tempo transition (\(pct)% match)")
         }
         if seedSimilarity >= 0.85 {
-            return "Close sonic match (\(pct)%)"
+            return String(localized: "Close sonic match (\(pct)%)")
         }
         if let genre = track.genres.first, !genre.isEmpty {
-            return "Similar texture · \(genre)"
+            return String(localized: "Similar texture · \(genre)")
         }
-        return "On-device sonic match (\(pct)%)"
+        return String(localized: "On-device sonic match (\(pct)%)")
     }
 
     private func jaccard(_ profileSet: Set<String>, _ values: [String]) -> Double {

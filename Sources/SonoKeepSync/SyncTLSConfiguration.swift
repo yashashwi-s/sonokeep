@@ -22,9 +22,9 @@ public enum SyncKeychainError: Error, LocalizedError, Sendable {
     public var errorDescription: String? {
         switch self {
         case .osStatus(let status):
-            return "Keychain operation failed with OSStatus \(status)."
+            return String(localized: "Keychain operation failed with OSStatus \(String(status)).")
         case .invalidPSKLength(let count):
-            return "Expected 32-byte (256-bit) PSK, received \(count) bytes."
+            return String(localized: "Expected 32-byte (256-bit) PSK, received \(count) bytes.")
         }
     }
 }
@@ -365,7 +365,7 @@ public enum SyncTLSConfiguration {
         guard raw == authenticatedPeerID else {
             throw SyncErrorMessage(
                 code: .unauthorized,
-                message: "Payload peer ID '\(raw)' does not match authenticated TLS-PSK peer '\(authenticatedPeerID)'."
+                message: String(localized: "Payload peer ID '\(raw)' does not match authenticated TLS-PSK peer '\(authenticatedPeerID)'.")
             )
         }
     }

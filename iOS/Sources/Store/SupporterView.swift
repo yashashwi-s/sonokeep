@@ -24,13 +24,13 @@ public struct SupporterView: View {
 
     private var pricingSummaryText: String {
         if let price = supporterManager.loadedDisplayPrice, !price.isEmpty {
-            return "\(price) One-Time · Cosmetics Only · Mac, iPhone & iPad"
+            return String(localized: "\(price) One-Time · Cosmetics Only · Mac, iPhone & iPad")
         }
-        return "One-Time Purchase · Cosmetics Only · Mac, iPhone & iPad"
+        return String(localized: "One-Time Purchase · Cosmetics Only · Mac, iPhone & iPad")
     }
 
     public var body: some View {
-        Form {
+        MobileForm {
             Section {
                 StudioPassShowcase()
                 Label(pricingSummaryText, systemImage: "checkmark.seal.fill")

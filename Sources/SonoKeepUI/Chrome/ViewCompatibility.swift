@@ -66,7 +66,7 @@ public struct SonoKeepUnavailableView<Actions: View>: View {
 
     private init(searchText: String) where Actions == EmptyView {
         let trimmed = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        self.title = trimmed.isEmpty ? "No Results" : "No Results for “\(trimmed)”"
+        self.title = trimmed.isEmpty ? String(localized: "No Results") : String(localized: "No Results for “\(trimmed)”")
         self.systemImage = "magnifyingglass"
         self.descriptionText = Text("Check the spelling or try a new search.")
         self.searchQuery = searchText

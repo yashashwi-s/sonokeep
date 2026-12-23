@@ -42,20 +42,20 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
 
     public var title: String {
         switch self {
-        case .home: return "Home"
-        case .search: return "Search"
+        case .home: return String(localized: "Home")
+        case .search: return String(localized: "Search")
         case .collection(let item): return item.rawValue
         case .library(let category): return category.title
-        case .playlist: return "Playlist"
-        case .smartPlaylist: return "Smart Playlist"
-        case .openSubsonic: return "Servers"
-        case .radio: return "Internet Radio"
-        case .listeningJournal: return "Listening Journal"
+        case .playlist: return String(localized: "Playlist")
+        case .smartPlaylist: return String(localized: "Smart Playlist")
+        case .openSubsonic: return String(localized: "Servers")
+        case .radio: return String(localized: "Internet Radio")
+        case .listeningJournal: return String(localized: "Listening Journal")
         case .waveN(let instrument): return instrument.title
-        case .studioLink: return "Studio Link"
-        case .macSync: return "Mac Sync"
-        case .importMusic: return "Add Music"
-        case .settings: return "Settings"
+        case .studioLink: return String(localized: "Studio Link")
+        case .macSync: return String(localized: "Mac Sync")
+        case .importMusic: return String(localized: "Add Music")
+        case .settings: return String(localized: "Settings")
         }
     }
 
@@ -175,6 +175,8 @@ public struct IPadWorkspaceView<
     @Environment(\.mobilePlaybackController) private var playback
     @State private var customize = false
     @State private var pendingArrangementPresentation: StudioIPadArrangement?
+    @State private var stackResets = 0
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(IPadWorkspacePresentation.self) private var scenePresentation: IPadWorkspacePresentation?
     @State private var localPresentation = IPadWorkspacePresentation()
     @Environment(\.nowPlayingLibrary) private var library
@@ -337,31 +339,6 @@ public struct IPadWorkspaceView<
                 sidebarRow(title: "Search", systemImage: "magnifyingglass", destination: .search)
             }
 
-            Section("Explore Your Library") {
-                ForEach([MobileCollectionDestination.focus, .bookmarks, .discover, .insights], id: \.self) { item in
-                    sidebarRow(title: item.rawValue, systemImage: item.icon, destination: .collection(item))
-                }
-            }
-
-            Section("Archive & Mastering") {
-                ForEach([MobileCollectionDestination.heardInFull, .masteringAtlas, .physicalShelf], id: \.self) { item in
-                    sidebarRow(title: item.rawValue, systemImage: item.icon, destination: .collection(item))
-                }
-            }
-
-            Section("Studio Instruments") {
-                ForEach(MobileWaveNInstrument.allCases) { instrument in
-                    sidebarRow(title: instrument.title, systemImage: instrument.systemImage, destination: .waveN(instrument))
-                }
-                sidebarRow(title: "Studio Link", systemImage: "lock.shield", destination: .studioLink)
-            }
-
-            Section("Explore & Streams") {
-                ForEach([IPadSidebarDestination.openSubsonic, .radio, .listeningJournal]) { item in
-                    sidebarRow(title: item.title, systemImage: item.systemImage, destination: item)
-                }
-            }
-
             Section("Library") {
                 ForEach(MobileLibraryCategory.allCases) { category in
                     sidebarRow(
@@ -370,6 +347,22 @@ public struct IPadWorkspaceView<
                         destination: .library(category)
                     )
                 }
+            }
+
+            Section("Sync & Import") {
+                sourceButton(IPadSidebarDestination.macSync) {
+                    HStack(spacing: MobileDesignTokens.space8) {
+                        Label("Mac Sync", systemImage: "laptopcomputer.and.iphone")
+                        Spacer()
+                        syncSidebarIndicator
+                    }
+                }
+                .mobilePointerHover(.highlight)
+                .accessibilityLabel("Mac Sync")
+                .accessibilityValue(syncPhase.statusLine)
+
+                sidebarRow(title: "Add Music", systemImage: "square.and.arrow.down", destination: .importMusic)
+                sidebarRow(title: "Settings", systemImage: "gearshape", destination: .settings)
             }
 
             if !sidebarPlaylists.isEmpty || !sidebarSmartPlaylists.isEmpty {
@@ -392,7 +385,7 @@ public struct IPadWorkspaceView<
                             onDropTracksToPlaylist: onDropTracksToPlaylist
                         )
                         .accessibilityLabel("\(playlist.name) playlist")
-                        .accessibilityValue("\(playlist.trackIDs.count) \(playlist.trackIDs.count == 1 ? "song" : "songs")")
+                        .accessibilityValue(countText(playlist.trackIDs.count, "song"))
                         .accessibilityHint("Drop songs here to add them to this playlist.")
                     }
 
@@ -407,20 +400,29 @@ public struct IPadWorkspaceView<
                 }
             }
 
-            Section("Sync & Import") {
-                sourceButton(IPadSidebarDestination.macSync) {
-                    HStack(spacing: MobileDesignTokens.space8) {
-                        Label("Mac Sync", systemImage: "laptopcomputer.and.iphone")
-                        Spacer()
-                        syncSidebarIndicator
-                    }
+            Section("Explore Your Library") {
+                ForEach([MobileCollectionDestination.focus, .bookmarks, .discover, .insights], id: \.self) { item in
+                    sidebarRow(title: item.title, systemImage: item.icon, destination: .collection(item))
                 }
-                .mobilePointerHover(.highlight)
-                .accessibilityLabel("Mac Sync")
-                .accessibilityValue(syncPhase.statusLine)
+            }
 
-                sidebarRow(title: "Add Music", systemImage: "square.and.arrow.down", destination: .importMusic)
-                sidebarRow(title: "Settings", systemImage: "gearshape", destination: .settings)
+            Section("Explore & Streams") {
+                ForEach([IPadSidebarDestination.openSubsonic, .radio, .listeningJournal]) { item in
+                    sidebarRow(title: item.title, systemImage: item.systemImage, destination: item)
+                }
+            }
+
+            Section("Archive & Mastering") {
+                ForEach([MobileCollectionDestination.heardInFull, .masteringAtlas, .physicalShelf], id: \.self) { item in
+                    sidebarRow(title: item.title, systemImage: item.icon, destination: .collection(item))
+                }
+            }
+
+            Section("Studio Instruments") {
+                ForEach(MobileWaveNInstrument.allCases) { instrument in
+                    sidebarRow(title: instrument.title, systemImage: instrument.systemImage, destination: .waveN(instrument))
+                }
+                sidebarRow(title: "Studio Link", systemImage: "lock.shield", destination: .studioLink)
             }
         }
         .listStyle(.sidebar)
@@ -433,16 +435,26 @@ public struct IPadWorkspaceView<
     ) -> some View {
         Button {
             workspace.drawerVisible = false
-            guard destination != selection else { return }
             detailPath = NavigationPath()
-            selection = destination
+            if destination == selection {
+                stackResets += 1
+            } else {
+                selection = destination
+            }
         } label: {
             label()
+                .padding(.horizontal, 12)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .background(
+                    selection == destination ? palette.accentSoftFill : Color.clear,
+                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                )
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .listRowBackground(selection == destination ? palette.accentSoftFill : Color.clear)
+        .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
         .accessibilityAddTraits(selection == destination ? .isSelected : [])
     }
 
@@ -452,10 +464,10 @@ public struct IPadWorkspaceView<
         destination: IPadSidebarDestination
     ) -> some View {
         sourceButton(destination) {
-            Label(title, systemImage: systemImage)
+            Label(LocalizedStringKey(title), systemImage: systemImage)
         }
         .mobilePointerHover(.highlight)
-        .accessibilityLabel(title)
+        .accessibilityLabel(Text(LocalizedStringKey(title)))
     }
 
     @ViewBuilder
@@ -561,7 +573,7 @@ public struct IPadWorkspaceView<
         return ZStack {
             HStack(spacing: 0) {
                 if metrics.supportsDualPane && workspace.sidebarVisible {
-                    sources(showCloseButton: false).frame(width: metrics.idealSidebarWidth)
+                    sources(showCloseButton: false).frame(width: sidebarWidth(metrics))
                     Divider()
                 }
                 GeometryReader { detail in
@@ -575,6 +587,9 @@ public struct IPadWorkspaceView<
                                 if let library { AlbumDetailView(albumID: route.id, store: library) }
                             }
                     }
+                    // Most pages open with links that the path does not record, so clearing the path
+                    // alone would leave the old page on screen under a new title.
+                    .id(StackIdentity(source: selection, resets: stackResets))
                     .environment(\.mobileLayoutMetrics, MobileLayoutMetrics(size: detail.size))
                     .mobileAudioFileDropTarget(onDropAudioURLs: onDropAudioURLs)
                 }
@@ -665,6 +680,17 @@ public struct IPadWorkspaceView<
         IPadListeningInspector(workspace: workspace, state: nowPlayingState, actions: nowPlayingActions, clock: playbackClock)
     }
 
+    /// Large accessibility text needs more room, or words such as "Albums" break in the middle.
+    private func sidebarWidth(_ metrics: MobileLayoutMetrics) -> CGFloat {
+        guard typeSize.isAccessibilitySize else { return metrics.idealSidebarWidth }
+        return min(metrics.idealSidebarWidth * 1.5, metrics.containerWidth * 0.42)
+    }
+
+    private struct StackIdentity: Hashable {
+        let source: IPadSidebarDestination
+        let resets: Int
+    }
+
     private func resizedWidth(_ width: CGFloat, by delta: CGFloat) -> CGFloat {
         MobileInspectorPreferences.clampedWidth(width + (direction == .rightToLeft ? delta : -delta))
     }
@@ -730,7 +756,10 @@ public struct IPadWorkspaceView<
                 Image(systemName: "sidebar.left").frame(width: 44, height: 44)
             }
             .accessibilityLabel("Toggle Sources")
-            Text(destinationTitle).font(.headline).lineLimit(1).accessibilityAddTraits(.isHeader)
+            // The highlighted row in the sidebar and the page's own title already say this.
+            if !(expanded && workspace.sidebarVisible) {
+                Text(destinationTitle).font(.headline).lineLimit(1).accessibilityAddTraits(.isHeader)
+            }
             Spacer(minLength: 0)
             if nowPlayingState.currentTrack != nil && nowPlayingState.isMiniPlayerDismissed {
                 Button {
@@ -855,7 +884,7 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
                             let resolved = state.currentTrack.map { tpl.resolve(for: $0) }
                             let line2IntentionallyEmpty = (tpl.preset == .custom && tpl.line2Tokens.isEmpty)
                             let primaryText: String = {
-                                guard let track = state.currentTrack else { return "Not Playing" }
+                                guard let track = state.currentTrack else { return String(localized: "Not Playing") }
                                 let rendered = resolved?.line1 ?? ""
                                 return rendered.isEmpty ? MobileDesignTokens.trackDisplayTitle(for: track) : rendered
                             }()
@@ -1001,11 +1030,13 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
     @Environment(\.mobileStudio) private var studio
     private var dockAccessibilityLabel: String {
         guard let track = state.currentTrack else {
-            return "Now Playing: Not Playing"
+            return String(localized: "Now Playing: Not Playing")
         }
         let title = MobileDesignTokens.trackDisplayTitle(for: track)
         let artist = MobileDesignTokens.artistDisplayName(for: track)
-        return "Now Playing: \(title) by \(artist), \(state.isPlaying ? "Playing" : "Paused")"
+        return state.isPlaying
+            ? String(localized: "Now Playing: \(title) by \(artist), Playing")
+            : String(localized: "Now Playing: \(title) by \(artist), Paused")
     }
 
     private func subtitle(for track: Track) -> String {
@@ -1099,7 +1130,7 @@ struct IPadListeningInspector: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text(openBooklet == nil ? workspace.panel.title : "Booklet").font(.headline).accessibilityAddTraits(.isHeader)
+                Text(openBooklet == nil ? workspace.panel.title : String(localized: "Booklet")).font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer()
                 if !booklets.isEmpty || openBooklet != nil {
                     Button {
@@ -1115,7 +1146,7 @@ struct IPadListeningInspector: View {
                     if workspace.floatingInspector { workspace.floatingInspector = false }
                     else { workspace.inspectorVisible = false }
                 } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Color.secondary)
                         .frame(width: 44, height: 44)
                 }
                 .accessibilityLabel("Close Listening Inspector")
@@ -1227,7 +1258,7 @@ struct IPadListeningInspector: View {
                     }
                 } label: {
                     let active = state.savedQueues.first { $0.id == state.activeSavedQueueID }
-                    Label(active?.name ?? "Saved Queues", systemImage: "rectangle.stack")
+                    Label(active?.name ?? String(localized: "Saved Queues"), systemImage: "rectangle.stack")
                         .lineLimit(1).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
                 .padding(.horizontal)
@@ -1313,9 +1344,9 @@ struct IPadListeningInspector: View {
                 }
                 VStack(spacing: 8) {
                     LabeledContent("Output", value: state.telemetry.outputRouteName)
-                    LabeledContent("EQ", value: state.isEQEnabled ? "On" : "Off")
+                    LabeledContent("EQ", value: state.isEQEnabled ? String(localized: "On") : String(localized: "Off"))
                     let stages = state.telemetry.activeDSPStages
-                    LabeledContent("DSP", value: stages.isEmpty ? "Off" : stages.joined(separator: ", "))
+                    LabeledContent("DSP", value: stages.isEmpty ? String(localized: "Off") : stages.joined(separator: ", "))
                 }
                 .font(.subheadline).padding()
                 .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 12))
@@ -1368,7 +1399,7 @@ private struct InspectorCredits: View {
     }
 
     @ViewBuilder
-    private func connections(_ title: String, _ items: [CreditConnectionItem]) -> some View {
+    private func connections(_ title: LocalizedStringKey, _ items: [CreditConnectionItem]) -> some View {
         if !items.isEmpty {
             Text(title).font(.headline)
             ForEach(items) { item in

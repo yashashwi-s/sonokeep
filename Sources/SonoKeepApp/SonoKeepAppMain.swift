@@ -112,13 +112,13 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
         if window is NSPanel || isBrowserWindow(window) { return false }
         let id = window.identifier?.rawValue ?? ""
         if id.localizedCaseInsensitiveContains("settings") { return true }
-        if id.contains("help") || window.title == "SonoKeep Help" { return false }
+        if id.contains("help") || window.title == String(localized: "SonoKeep Help") { return false }
         let settingsTitles: Set<String> = [
             "Settings", "Preferences",
             "General", "Appearance", "Workspace", "Sources",
             "Playback", "Shortcuts", "Audio", "Integrations", "Library & Backups", "About SonoKeep"
         ]
-        return settingsTitles.contains(window.title)
+        return settingsTitles.contains(window.title) || settingsTitles.contains { NSLocalizedString($0, comment: "") == window.title }
     }
 
     func isBrowserWindow(_ window: NSWindow) -> Bool {
@@ -126,7 +126,7 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
         if trackedBrowserWindows.contains(window) { return true }
         let id = window.identifier?.rawValue ?? ""
         if id.contains("browser") { return true }
-        if window.title == "SonoKeep" || window.title == "SonoKeep Browser" { return true }
+        if window.title == "SonoKeep" || window.title == String(localized: "SonoKeep Browser") { return true }
         return false
     }
 
@@ -148,8 +148,8 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
             let id = window.identifier?.rawValue ?? ""
             let isBrowser = id.contains("browser")
                 || window.title == "SonoKeep"
-                || window.title == "SonoKeep Browser"
-            let isHelp = id.contains("help") || window.title == "SonoKeep Help"
+                || window.title == String(localized: "SonoKeep Browser")
+            let isHelp = id.contains("help") || window.title == String(localized: "SonoKeep Help")
             if isBrowser {
                 window.titlebarSeparatorStyle = .none
                 if !trackedBrowserWindows.contains(window) {
@@ -254,8 +254,8 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
                        case .rateTrack = parsed,
                        !appState.preferences.allowExternalURLMutations {
                         appState.showToast(
-                            "External URL Blocked",
-                            detail: "Turn on Allow external URL scheme mutations in Settings ▸ Integrations.",
+                            String(localized: "External URL Blocked"),
+                            detail: String(localized: "Turn on Allow external URL scheme mutations in Settings ▸ Integrations."),
                             isError: true
                         )
                         return
@@ -304,9 +304,9 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
             Task { @MainActor in
                 await appState.ensureBootstrapped()
                 appState.showToast(
-                    count == 1 ? "WMA Not Supported" : "WMA Files Skipped",
+                    count == 1 ? String(localized: "WMA Not Supported") : String(localized: "WMA Files Skipped"),
                     detail: AudioFormat.macAppStoreSkippedWMAMessage(count: count)
-                        ?? "WMA playback is not supported in the Mac App Store build.",
+                        ?? String(localized: "WMA playback is not supported in the Mac App Store build."),
                     durationSeconds: 6.0
                 )
             }
@@ -1386,8 +1386,8 @@ struct SonoKeepCommands: Commands {
 
         CommandMenu("Playback") {
             let playPauseTitle = isRadioPlaying
-                ? "Stop Internet Radio"
-                : (appState.playbackStatus == .playing ? "Pause" : "Play")
+                ? String(localized: "Stop Internet Radio")
+                : (appState.playbackStatus == .playing ? String(localized: "Pause") : String(localized: "Play"))
             let playPauseDisabled = !isRadioPlaying
                 && appState.currentTrack == nil
                 && appState.queueTrackIDs.isEmpty
@@ -1888,12 +1888,12 @@ struct SonoKeepCommands: Commands {
     private var loveTrackMenuTitle: String {
         let selected = targetState.selectedTracks
         if !selected.isEmpty {
-            return selected.allSatisfy(\.isLoved) ? "Unlove Track" : "Love Track"
+            return selected.allSatisfy(\.isLoved) ? String(localized: "Unlove Track") : String(localized: "Love Track")
         }
         if let current = targetState.currentTrack, current.isLoved {
-            return "Unlove Track"
+            return String(localized: "Unlove Track")
         }
-        return "Love Track"
+        return String(localized: "Love Track")
     }
 
     private func revealCurrentTrack() {
@@ -1920,12 +1920,12 @@ struct SonoKeepCommands: Commands {
     private var skipInAutomationMenuTitle: String {
         let targets = targetState.selectedTracks
         if !targets.isEmpty {
-            return targets.allSatisfy(\.isSkippedInAutomation) ? "Allow in Automation" : "Skip in Automation"
+            return targets.allSatisfy(\.isSkippedInAutomation) ? String(localized: "Allow in Automation") : String(localized: "Skip in Automation")
         }
         if let current = targetState.currentTrack {
-            return current.isSkippedInAutomation ? "Allow in Automation" : "Skip in Automation"
+            return current.isSkippedInAutomation ? String(localized: "Allow in Automation") : String(localized: "Skip in Automation")
         }
-        return "Skip in Automation"
+        return String(localized: "Skip in Automation")
     }
 
     private func toggleSkipInAutomationSelection() {

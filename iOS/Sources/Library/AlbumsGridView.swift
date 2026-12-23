@@ -13,11 +13,11 @@ public enum MobileAlbumReleaseFilter: String, CaseIterable, Identifiable, Sendab
 
     public var title: String {
         switch self {
-        case .all: return "All"
-        case .album: return "Full Albums"
-        case .ep: return "EPs"
-        case .single: return "Singles"
-        case .compilation: return "Compilations"
+        case .all: return String(localized: "All")
+        case .album: return String(localized: "Full Albums")
+        case .ep: return String(localized: "EPs")
+        case .single: return String(localized: "Singles")
+        case .compilation: return String(localized: "Compilations")
         }
     }
 
@@ -43,11 +43,11 @@ public enum MobileAlbumSortOption: String, CaseIterable, Identifiable, Sendable 
 
     public var title: String {
         switch self {
-        case .artist: return "Album Artist"
-        case .title: return "Title"
-        case .yearNewest: return "Year (Newest)"
-        case .yearOldest: return "Year (Oldest)"
-        case .recentlyAdded: return "Recently Added"
+        case .artist: return String(localized: "Album Artist")
+        case .title: return String(localized: "Title")
+        case .yearNewest: return String(localized: "Year (Newest)")
+        case .yearOldest: return String(localized: "Year (Oldest)")
+        case .recentlyAdded: return String(localized: "Recently Added")
         }
     }
 }
@@ -186,6 +186,15 @@ public struct AlbumsGridView: View {
             _alphabetRailState = State(initialValue: AlphabetRailState(activeLetter: hit.anchors.first?.letter))
             _loadedQuery = State(initialValue: hit.query)
             _hasLoadedQuery = State(initialValue: true)
+        } else if !store.groupedAlbums.isEmpty, store.groupedAlbums.count <= 300 {
+            // Sorting a small library takes a few milliseconds, so skip the loading spinner.
+            let albums = initialQuery.compute(from: store.groupedAlbums)
+            let anchors = Self.computeAlbumAnchors(albums: albums, sort: initialSort)
+            _cachedAlbums = State(initialValue: albums)
+            _albumAnchors = State(initialValue: anchors)
+            _alphabetRailState = State(initialValue: AlphabetRailState(activeLetter: anchors.first?.letter))
+            _loadedQuery = State(initialValue: initialQuery)
+            _hasLoadedQuery = State(initialValue: true)
         }
     }
 
@@ -230,10 +239,9 @@ public struct AlbumsGridView: View {
         if dynamicTypeSize.isAccessibilitySize {
             return [GridItem(.adaptive(minimum: 220, maximum: 280), spacing: gridSpacing, alignment: .top)]
         }
-        if (2...6).contains(pinnedColumnCount) {
-            return Array(repeating: GridItem(.flexible(), spacing: gridSpacing, alignment: .top), count: effectiveColumnCount)
-        }
-        return [GridItem(.adaptive(minimum: 154, maximum: 240), spacing: gridSpacing, alignment: .top)]
+        // An adaptive column fell back to a single album per row on 393-point iPhones, because the
+        // letter index beside the grid takes some of the width. The count here is never below two.
+        return Array(repeating: GridItem(.flexible(), spacing: gridSpacing, alignment: .top), count: effectiveColumnCount)
     }
 
     private static func computeAlbumAnchors(
@@ -588,20 +596,22 @@ public struct AlbumsGridView: View {
                 Color.clear
                     .aspectRatio(1, contentMode: .fit)
                     .overlay {
-                        MobileCatalogSleeveView(
-                            artworkHash: album.artworkHash,
-                            trackFilePath: album.artworkFallbackFilePath,
-                            title: album.title,
-                            subtitle: album.albumArtist,
-                            targetPointSize: artworkSize,
-                            slotSize: artworkSize,
-                            frameStyle: studio.value.artworkFrame,
-                            cleanCornerRadius: catalogCornerRadius,
-                            canvasRGB: canvasRGB,
-                            matteRGB: matteRGB,
-                            cache: store.artworkCache
-                        )
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        // The size of this column, not of the page: a cover may never grow over the gap beside it.
+                        GeometryReader { slot in
+                            MobileCatalogSleeveView(
+                                artworkHash: album.artworkHash,
+                                trackFilePath: album.artworkFallbackFilePath,
+                                title: album.title,
+                                subtitle: album.albumArtist,
+                                targetPointSize: artworkSize,
+                                slotSize: slot.size.width,
+                                frameStyle: studio.value.artworkFrame,
+                                cleanCornerRadius: catalogCornerRadius,
+                                canvasRGB: canvasRGB,
+                                matteRGB: matteRGB,
+                                cache: store.artworkCache
+                            )
+                        }
                     }
 
                 VStack(alignment: .leading, spacing: 2) {
