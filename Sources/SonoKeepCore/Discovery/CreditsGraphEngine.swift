@@ -24,7 +24,7 @@ public struct AlbumEditionSummary: Sendable, Hashable, Identifiable {
 
     public var qualitySummary: String {
         let khz = sampleRateHz >= 1_000_000
-            ? String(format: "DSD%d", max(64, sampleRateHz / 44_100))
+            ? DSDRate.name(sampleRateHz)
             : String(format: "%.1f kHz", Double(sampleRateHz) / 1000.0)
         var parts = [bitDepth > 0 ? "\(formatLabel) \(khz)/\(bitDepth)-bit" : "\(formatLabel) \(khz)"]
         if let dr = averageDR {
@@ -144,13 +144,40 @@ public enum CreditsGraphEngine {
             .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
     }
 
+    /// The same album titles and names come up on thousands of songs. Each is worked out once.
+    private struct TextCache {
+        private var plainText: [String: String] = [:]
+        private var baseTitles: [String: String] = [:]
+
+        mutating func normalized(_ text: String) -> String {
+            if let known = plainText[text] { return known }
+            let value = CreditsGraphEngine.normalize(text)
+            plainText[text] = value
+            return value
+        }
+
+        mutating func baseTitle(_ album: String) -> String {
+            if let known = baseTitles[album] { return known }
+            let value = CreditsGraphEngine.canonicalBaseAlbumTitle(album)
+            baseTitles[album] = value
+            return value
+        }
+
+        mutating func albumKey(_ track: Track) -> String {
+            normalized(track.albumArtistDisplay) + "|" + normalized(track.album)
+        }
+    }
+
     /// Groups every distinct pressing/edition matching a focal album + artist across the library.
     public static func findAlbumEditions(for focalTrack: Track, in library: [Track]) -> [AlbumEditionSummary] {
+        var texts = TextCache()
+        return findAlbumEditions(for: focalTrack, in: library, texts: &texts)
+    }
+
+    private static func findAlbumEditions(for focalTrack: Track, in library: [Track], texts: inout TextCache) -> [AlbumEditionSummary] {
         let targetBase = canonicalBaseAlbumTitle(focalTrack.album)
         guard !targetBase.isEmpty else { return [] }
-        let targetArtist = focalTrack.albumArtistDisplay
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+        let targetArtist = normalize(focalTrack.albumArtistDisplay)
 
         // Bucket matching tracks by (raw album title, format, sample rate, bit depth)
         struct EditionKey: Hashable {
@@ -162,11 +189,8 @@ public enum CreditsGraphEngine {
 
         var buckets: [EditionKey: [Track]] = [:]
         for track in library {
-            guard canonicalBaseAlbumTitle(track.album) == targetBase else { continue }
-            let artistKey = track.albumArtistDisplay
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-                .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
-            guard targetArtist.isEmpty || artistKey == targetArtist else { continue }
+            guard texts.baseTitle(track.album) == targetBase else { continue }
+            guard targetArtist.isEmpty || texts.normalized(track.albumArtistDisplay) == targetArtist else { continue }
 
             let key = EditionKey(
                 rawAlbum: track.album.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -225,7 +249,8 @@ public enum CreditsGraphEngine {
 
     /// Builds a complete Roon-style local relational exploration report for `focalTrack`.
     public static func explore(for focalTrack: Track, in library: [Track], maxPerSection: Int = 12) -> CreditsConnectionReport {
-        let editions = findAlbumEditions(for: focalTrack, in: library)
+        var texts = TextCache()
+        let editions = findAlbumEditions(for: focalTrack, in: library, texts: &texts)
         let focalBaseAlbum = canonicalBaseAlbumTitle(focalTrack.album)
 
         let focalPeople = Set(
@@ -245,7 +270,7 @@ public enum CreditsGraphEngine {
         // Pre-count tracks per album for display badges
         var albumCounts: [String: Int] = [:]
         for t in library {
-            albumCounts[albumKey(t), default: 0] += 1
+            albumCounts[texts.albumKey(t), default: 0] += 1
         }
 
         var appearsOn: [CreditConnectionItem] = []
@@ -260,15 +285,15 @@ public enum CreditsGraphEngine {
 
         for track in library {
             if track.id == focalTrack.id { continue }
-            let baseAlb = canonicalBaseAlbumTitle(track.album)
+            let baseAlb = texts.baseTitle(track.album)
             if !focalBaseAlbum.isEmpty && baseAlb == focalBaseAlbum { continue }
-            let aKey = albumKey(track)
+            let aKey = texts.albumKey(track)
             let count = albumCounts[aKey] ?? 1
 
             // 1. Appears On / Collaborators (performers, artists, conductors on OTHER albums)
             if !focalPeople.isEmpty && !seenAppearsAlbums.contains(aKey) && appearsOn.count < maxPerSection {
                 let candidatePeople = track.artists + track.performers + track.conductors
-                if let matched = candidatePeople.first(where: { focalPeople.contains(normalize($0)) }) {
+                if let matched = candidatePeople.first(where: { focalPeople.contains(texts.normalized($0)) }) {
                     seenAppearsAlbums.insert(aKey)
                     appearsOn.append(CreditConnectionItem(
                         relationKind: .appearsOn,
@@ -281,7 +306,7 @@ public enum CreditsGraphEngine {
 
             // 2. Same Record Label
             if !focalLabel.isEmpty && !seenLabelAlbums.contains(aKey) && sameLabel.count < maxPerSection {
-                if let rawLabel = track.recordLabel, normalize(rawLabel) == focalLabel {
+                if let rawLabel = track.recordLabel, texts.normalized(rawLabel) == focalLabel {
                     seenLabelAlbums.insert(aKey)
                     sameLabel.append(CreditConnectionItem(
                         relationKind: .sameLabel,
@@ -294,7 +319,7 @@ public enum CreditsGraphEngine {
 
             // 3. Same Composer / Songwriter
             if !focalComposers.isEmpty && !seenComposerAlbums.contains(aKey) && sameComposer.count < maxPerSection {
-                if let matched = track.composers.first(where: { focalComposers.contains(normalize($0)) }) {
+                if let matched = track.composers.first(where: { focalComposers.contains(texts.normalized($0)) }) {
                     seenComposerAlbums.insert(aKey)
                     sameComposer.append(CreditConnectionItem(
                         relationKind: .sameComposer,
@@ -308,7 +333,7 @@ public enum CreditsGraphEngine {
             // 4. Same Release Year & Genre Cohort
             if let fy = focalYear, fy > 1900, let ty = track.year, abs(ty - fy) <= 1,
                !seenYearAlbums.contains(aKey) && sameYear.count < maxPerSection {
-                let tGenres = Set(track.genres.map { normalize($0) }.filter { !$0.isEmpty })
+                let tGenres = Set(track.genres.map { texts.normalized($0) }.filter { !$0.isEmpty })
                 if focalGenres.isEmpty || !focalGenres.isDisjoint(with: tGenres) {
                     seenYearAlbums.insert(aKey)
                     sameYear.append(CreditConnectionItem(
@@ -334,9 +359,5 @@ public enum CreditsGraphEngine {
     private static func normalize(_ s: String) -> String {
         s.trimmingCharacters(in: .whitespacesAndNewlines)
             .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
-    }
-
-    private static func albumKey(_ t: Track) -> String {
-        "\(normalize(t.albumArtistDisplay))|\(normalize(t.album))"
     }
 }

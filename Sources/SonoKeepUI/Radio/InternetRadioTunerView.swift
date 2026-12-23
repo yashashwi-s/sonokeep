@@ -3,6 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import SonoKeepCore
 import SonoKeepIntegrations
+import SonoKeepMetadata
 
 /// Wave 7A Native Internet Radio & Curated Lossless Stream Tuner embedded inside the Radio workspace.
 /// Zero network requests are ever made until the user explicitly clicks Play on a station.
@@ -417,7 +418,7 @@ public struct InternetRadioTunerView: View {
         panel.title = String(localized: "Import Radio Station Playlist (.pls / .m3u)")
         panel.allowedContentTypes = [.plainText, .m3uPlaylist]
         guard panel.runModal() == .OK, let url = panel.url,
-              let text = try? String(contentsOf: url, encoding: .utf8) else { return }
+              let text = try? TextEncodingDetector.text(of: url) else { return }
         let parsed = InternetRadioParser.parseStationPlaylist(text)
         let imported = parsed.filter { !InternetRadioParser.isBlockedStreamURL($0.streamURL) }
         let blockedCount = parsed.count - imported.count

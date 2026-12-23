@@ -43,7 +43,7 @@ public struct MacHomeView: View {
         public var systemImage: String {
             switch self {
             case .continueListening: return "play.circle.fill"
-            case .instantMixes: return "sparkles"
+            case .instantMixes: return "shuffle"
             case .pinnedPlaylists: return "music.note.list"
             case .jumpBackIn: return "clock.arrow.circlepath"
             case .unfinishedAlbums: return "bookmark.circle"
@@ -185,7 +185,7 @@ public struct MacHomeView: View {
                 } label: {
                     Label(
                         appState.preferences.workspaceComplexityMode == .standard ? "Calm Mode" : "Studio Mode",
-                        systemImage: appState.preferences.workspaceComplexityMode == .standard ? "sparkles" : "slider.horizontal.3"
+                        systemImage: appState.preferences.workspaceComplexityMode == .standard ? "leaf" : "slider.horizontal.3"
                     )
                 }
                 .buttonStyle(.bordered)
@@ -761,18 +761,24 @@ public struct MacHomeView: View {
             default: return (0.22, 0.25)
             }
         }()
-        let tracks = SonicJourneyEngine.moodQuadrantTracks(
-            in: appState.allTracks.filter { !$0.isOffline },
-            targetEnergy: targetEnergy,
-            targetWarmth: targetWarmth,
-            limit: 35
-        )
-        guard !tracks.isEmpty else {
-            appState.showToast(timeOfDayMixTitle, detail: String(localized: "Add tracks to your library first."))
-            return
+        let library = appState.allTracks
+        let title = timeOfDayMixTitle
+        Task {
+            let tracks = await Task.detached(priority: .userInitiated) {
+                SonicJourneyEngine.moodMix(
+                    in: library.filter { !$0.isOffline && !$0.isCorrupt },
+                    targetEnergy: targetEnergy,
+                    targetWarmth: targetWarmth,
+                    limit: 35
+                )
+            }.value
+            guard !tracks.isEmpty else {
+                appState.showToast(title, detail: String(localized: "Add tracks to your library first."))
+                return
+            }
+            appState.showToast(String(localized: "\(title) Started"), detail: String(localized: "\(tracks.count) tracks queued"))
+            await appState.playTracks(tracks)
         }
-        Task { await appState.playTracks(tracks) }
-        appState.showToast(String(localized: "\(timeOfDayMixTitle) Started"), detail: String(localized: "\(tracks.count) tracks queued"))
     }
 
     private func startRediscoverMix() {

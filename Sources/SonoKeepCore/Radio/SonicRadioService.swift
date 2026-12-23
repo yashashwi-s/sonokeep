@@ -230,6 +230,7 @@ public struct SonicRadioService: Sendable {
 
         let eligible = library.filter { track in
             !track.isCorrupt &&
+            !track.isSkippedInAutomation &&
             (!excludeOffline || !track.isOffline) &&
             !dislikedTrackIDs.contains(track.id)
         }
@@ -719,8 +720,7 @@ public struct SonicRadioService: Sendable {
         rng: inout LocalSeededRNG
     ) -> [SonicRadioQueueItem] {
         let monthYearFormatter = DateFormatter()
-        monthYearFormatter.locale = Locale(identifier: "en_US_POSIX")
-        monthYearFormatter.dateFormat = "MMM yyyy"
+        monthYearFormatter.setLocalizedDateFormatFromTemplate("MMMyyyy")
 
         // Loved or 4+ stars (rating >= 80) or heavily played (10+ plays), unplayed for 180+ days
         let strictCandidates = eligible.filter { track in

@@ -121,4 +121,90 @@ final class Wave6DiscoveryTests: XCTestCase {
         let calmWarmMatches = SonicJourneyEngine.moodQuadrantTracks(in: library, targetEnergy: 0.10, targetWarmth: 0.10, limit: 2)
         XCTAssertEqual(calmWarmMatches.first?.album, "Golden Folk")
     }
+
+    /// 60 years of songs, ten a year.
+    private func manyYears() -> [Track] {
+        (0..<600).map { i in
+            Track(
+                filePath: "/y/\(i).flac", format: .flac, durationSeconds: 200, isLossless: true, title: "Song \(i)",
+                artists: ["Artist \(i)"], album: "Album \(i / 10)", albumArtists: ["Band \(i / 10)"],
+                trackNumber: i % 10 + 1, year: 1960 + i / 10
+            )
+        }
+    }
+
+    func testTimeTravelReachesFromTheFirstToTheLastYear() {
+        let library = manyYears()
+        for ascending in [true, false] {
+            let years = SonicJourneyEngine.buildTimeTravelMix(in: library, ascending: ascending, limit: 40).compactMap(\.year)
+            XCTAssertEqual(years.count, 40)
+            XCTAssertEqual(years, ascending ? years.sorted() : years.sorted(by: >))
+            XCTAssertEqual(Set([years.first, years.last]), [1960, 2019])
+            XCTAssertEqual(Set(years.map { $0 / 10 }).count, 6, "Every decade has a part")
+        }
+        // Fewer years than songs asked for: every year has a part.
+        let short = SonicJourneyEngine.buildTimeTravelMix(in: library.filter { $0.year! < 1970 }, limit: 40).compactMap(\.year)
+        XCTAssertEqual(short.count, 40)
+        XCTAssertEqual(Set(short).count, 10)
+    }
+
+    func testTheAlbumOfTheDayStaysUntilMidnightWhereThePersonIs() throws {
+        var library = manyYears()
+        let zone = try XCTUnwrap(TimeZone(identifier: "Asia/Kolkata"))
+        // 23 December 2026, 00:30 and 23:30 in India. The first is still the 22nd in London.
+        let morning = Date(timeIntervalSince1970: 1_797_966_000)
+        let night = morning.addingTimeInterval(23 * 3_600)
+        let first = try XCTUnwrap(SonicJourneyEngine.albumOfTheDay(in: library, date: morning, timeZone: zone))
+        XCTAssertEqual(first.dateKey, "2026-12-23")
+        XCTAssertEqual(first.trackIDs.count, 10)
+
+        // Playing it doesn't change it.
+        for index in library.indices where first.trackIDs.contains(library[index].id) {
+            library[index].playCount = 1
+            library[index].lastPlayed = morning.addingTimeInterval(600)
+        }
+        let later = SonicJourneyEngine.albumOfTheDay(in: library.shuffled(), date: night, timeZone: zone)
+        XCTAssertEqual(later?.albumTitle, first.albumTitle)
+
+        // A month has a month of albums.
+        let month = (0..<30).compactMap {
+            SonicJourneyEngine.albumOfTheDay(in: library, date: morning.addingTimeInterval(Double($0) * 86_400), timeZone: zone)?.albumTitle
+        }
+        XCTAssertGreaterThan(Set(month).count, 18)
+    }
+
+    func testAMoodMixIsAnotherOneEveryTime() {
+        var library = manyYears()
+        for index in library.indices { library[index].genres = [index % 2 == 0 ? "Techno" : "Acoustic"] }
+        let mixes = (0..<3).map { _ in SonicJourneyEngine.moodMix(in: library, targetEnergy: 0.9, targetWarmth: 0.9, limit: 30) }
+        XCTAssertEqual(mixes.map(\.count), [30, 30, 30])
+        XCTAssertGreaterThan(Set(mixes.map { $0.map(\.id) }).count, 1)
+        XCTAssertTrue(mixes.joined().allSatisfy { $0.genres == ["Techno"] })
+    }
+
+    func testDiscoveryIsQuickInALargeLibrary() {
+        let genres = ["Rock", "Jazz", "Electronic", "Folk", "Hip-Hop", "Classical", "Ambient", "Pop"]
+        let library = (0..<50_000).map { i in
+            Track(
+                filePath: "/big/\(i).flac", format: .flac, durationSeconds: 200, isLossless: true, title: "Song number \(i)",
+                artists: ["Artist \(i % 3_000)"], album: "Album \(i / 12)", albumArtists: ["Artist \(i / 12 % 3_000)"],
+                genres: [genres[i % genres.count]], trackNumber: i % 12 + 1, year: 1950 + i % 75, bpm: 60 + i % 120
+            )
+        }
+        func seconds(_ work: () -> Void) -> Double {
+            let start = Date()
+            work()
+            return Date().timeIntervalSince(start)
+        }
+        let times = [
+            "mood": seconds { _ = SonicJourneyEngine.moodQuadrantTracks(in: library, targetEnergy: 0.5, targetWarmth: 0.5) },
+            "day": seconds { _ = SonicJourneyEngine.albumOfTheDay(in: library) },
+            "journey": seconds { _ = SonicJourneyEngine.buildSonicJourney(from: library[0], to: library[40_003], in: library) },
+            "years": seconds { _ = SonicJourneyEngine.buildTimeTravelMix(in: library) },
+            "credits": seconds { _ = CreditsGraphEngine.explore(for: library[77], in: library) }
+        ]
+        print("Discovery with 50,000 songs:", times.mapValues { ($0 * 1_000).rounded() })
+        // Debug builds are several times slower than the app.
+        for (name, time) in times { XCTAssertLessThan(time, 6, name) }
+    }
 }

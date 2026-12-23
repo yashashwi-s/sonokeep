@@ -1257,7 +1257,7 @@ public struct MobileHomeView: View {
                         }
                     }()
                     runOffMainMix(title: title) { tracks in
-                        SonicJourneyEngine.moodQuadrantTracks(in: tracks, targetEnergy: energy, targetWarmth: warmth, limit: 35)
+                        SonicJourneyEngine.moodMix(in: tracks, targetEnergy: energy, targetWarmth: warmth, limit: 35)
                     }
                 }
 

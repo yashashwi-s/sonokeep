@@ -25,18 +25,25 @@ public struct Wave6DiscoveryLabView: View {
 
     @State private var timeTravelAscending: Bool = true
     @State private var dailySpotlight: AlbumOfTheDaySpotlight? = nil
+    @State private var spotlightDay = Date()
     @State private var creditsReport: CreditsConnectionReport? = nil
+
+    @State private var worker = DiscoveryWorker()
+    @State private var spotlightTask: Task<Void, Never>? = nil
+    @State private var moodTask: Task<Void, Never>? = nil
+    @State private var creditsTask: Task<Void, Never>? = nil
+    @State private var journeyTask: Task<Void, Never>? = nil
 
     public init() {}
 
     private var startTrack: Track? {
         guard let id = startTrackID else { return nil }
-        return appState.allTracks.first(where: { $0.id == id })
+        return appState.tracksByID[id]
     }
 
     private var endTrack: Track? {
         guard let id = endTrackID else { return nil }
-        return appState.allTracks.first(where: { $0.id == id })
+        return appState.tracksByID[id]
     }
 
     private func filteredJourneyTracks(query: String) -> [Track] {
@@ -86,6 +93,9 @@ public struct Wave6DiscoveryLabView: View {
         .onAppear {
             bootstrapIfNeeded()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
+            refreshSpotlight()
+        }
         .onChange(of: appState.currentTrack?.id) { _, _ in
             refreshCredits()
         }
@@ -98,20 +108,20 @@ public struct Wave6DiscoveryLabView: View {
 
     private var dailySpotlightAndMixesCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("Daily Spotlight & Smart Mixes", systemImage: "sparkles.rectangle.stack")
+            Label("Daily Spotlight & Smart Mixes", systemImage: "square.stack")
                 .font(SKTokens.bodyFont(textSize, weight: .semibold))
                 .foregroundStyle(palette.ink)
 
             if let spot = dailySpotlight {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("ALBUM OF THE DAY · \(spot.dateKey)")
+                    Text("ALBUM OF THE DAY · \(spotlightDay.formatted(.dateTime.day().month(.wide)))")
                         .font(.system(size: 10, weight: .semibold, design: .monospaced))
                         .foregroundStyle(palette.accent)
                     Text(spot.albumTitle)
                         .font(.headline)
                         .foregroundStyle(palette.ink)
                         .lineLimit(1)
-                    Text("\(spot.albumArtist)\(spot.year.map { " · \($0)" } ?? "")")
+                    Text(verbatim: "\(spot.albumArtist)\(spot.year.map { " · \($0)" } ?? "")")
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.secondaryInk)
                     Text(spot.reason)
@@ -119,7 +129,7 @@ public struct Wave6DiscoveryLabView: View {
                         .foregroundStyle(palette.tertiaryInk)
 
                     Button("Play Album of the Day") {
-                        let tracks = spot.trackIDs.compactMap { id in appState.allTracks.first(where: { $0.id == id }) }
+                        let tracks = spot.trackIDs.compactMap { appState.tracksByID[$0] }
                         guard !tracks.isEmpty else { return }
                         Task { await appState.playTracks(tracks) }
                     }
@@ -136,13 +146,7 @@ public struct Wave6DiscoveryLabView: View {
 
             HStack(spacing: 8) {
                 Button {
-                    let mix = SonicJourneyEngine.buildTimeTravelMix(in: appState.allTracks, ascending: timeTravelAscending, limit: 40)
-                    guard !mix.isEmpty else {
-                        appState.showToast(String(localized: "Time-Travel Radio"), detail: String(localized: "Add release years to tracks to unlock chronological mixes."))
-                        return
-                    }
-                    Task { await appState.playTracks(mix) }
-                    appState.showToast(String(localized: "Time-Travel Mix Started"), detail: timeTravelAscending ? String(localized: "\(countText(mix.count, "track")), oldest to newest") : String(localized: "\(countText(mix.count, "track")), newest to oldest"))
+                    playTimeTravelMix()
                 } label: {
                     Label("Time-Travel Mix", systemImage: "clock.arrow.circlepath")
                 }
@@ -159,13 +163,7 @@ public struct Wave6DiscoveryLabView: View {
             }
 
             Button {
-                let cuts = SonicJourneyEngine.deepCuts(in: appState.allTracks, limit: 30)
-                guard !cuts.isEmpty else {
-                    appState.showToast(String(localized: "Deep Cuts"), detail: String(localized: "Play a few albums first so SonoKeep can find your underplayed album gems."))
-                    return
-                }
-                Task { await appState.playTracks(cuts) }
-                appState.showToast(String(localized: "Deep Cuts Mix Started"), detail: String(localized: "\(cuts.count) hidden album gems queued"))
+                playDeepCuts()
             } label: {
                 Label("Play Deep Cuts (Hidden Album Gems)", systemImage: "diamond")
             }
@@ -332,7 +330,7 @@ public struct Wave6DiscoveryLabView: View {
                     showStartPicker = true
                 } label: {
                     HStack {
-                        Text(startTrack.map { "\($0.displayTitle) — \($0.artistDisplay)" } ?? "Start Track…")
+                        Text(startTrack.map { "\($0.displayTitle) · \($0.artistDisplay)" } ?? String(localized: "Start Track…"))
                             .font(SKTokens.captionFont(textSize))
                             .foregroundStyle(startTrack == nil ? palette.tertiaryInk : palette.ink)
                             .lineLimit(1)
@@ -367,7 +365,7 @@ public struct Wave6DiscoveryLabView: View {
                     showEndPicker = true
                 } label: {
                     HStack {
-                        Text(endTrack.map { "\($0.displayTitle) — \($0.artistDisplay)" } ?? "Destination Track…")
+                        Text(endTrack.map { "\($0.displayTitle) · \($0.artistDisplay)" } ?? String(localized: "Destination Track…"))
                             .font(SKTokens.captionFont(textSize))
                             .foregroundStyle(endTrack == nil ? palette.tertiaryInk : palette.ink)
                             .lineLimit(1)
@@ -447,7 +445,7 @@ public struct Wave6DiscoveryLabView: View {
                     .foregroundStyle(palette.ink)
                 Spacer()
                 if let focal = focalTrack {
-                    Text("Focused on: \(focal.displayTitle) — \(focal.album)")
+                    Text("Focused on: \(focal.displayTitle) · \(focal.album)")
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.secondaryInk)
                         .lineLimit(1)
@@ -470,11 +468,11 @@ public struct Wave6DiscoveryLabView: View {
                                 Text(edition.qualitySummary)
                                     .font(SKTokens.monoCaption(textSize))
                                     .foregroundStyle(edition.isHiRes ? palette.accent : palette.secondaryInk)
-                                Text("\(edition.trackCount) tracks")
+                                Text(countText(edition.trackCount, "track"))
                                     .font(SKTokens.monoCaption(textSize))
                                     .foregroundStyle(palette.tertiaryInk)
                                 Button("Play") {
-                                    let tracks = edition.trackIDs.compactMap { id in appState.allTracks.first(where: { $0.id == id }) }
+                                    let tracks = edition.trackIDs.compactMap { appState.tracksByID[$0] }
                                     Task { await appState.playTracks(tracks) }
                                 }
                                 .controlSize(.mini)
@@ -600,7 +598,7 @@ public struct Wave6DiscoveryLabView: View {
                 .frame(height: 220)
             }
             if query.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && appState.allTracks.count > matches.count {
-                Text("Showing first \(matches.count) of \(appState.allTracks.count.formatted()) tracks — search to narrow.")
+                Text("Showing the first \(matches.count) of \(appState.allTracks.count.formatted()) tracks. Search to find others.")
                     .font(.caption2)
                     .foregroundStyle(palette.tertiaryInk)
             }
@@ -616,32 +614,124 @@ public struct Wave6DiscoveryLabView: View {
         if endTrackID == nil {
             endTrackID = appState.allTracks.last(where: { $0.id != startTrackID })?.id
         }
-        dailySpotlight = SonicJourneyEngine.albumOfTheDay(in: appState.allTracks)
+        refreshSpotlight()
         refreshMoodMatches()
         refreshCredits()
     }
 
+    // Everything below reads the whole library, so it runs on `worker` and only the newest request of a kind is shown.
+
+    private func refreshSpotlight() {
+        let library = appState.allTracks
+        spotlightTask?.cancel()
+        spotlightTask = Task {
+            let day = Date()
+            let pick = await worker.albumOfTheDay(in: library, date: day)
+            guard !Task.isCancelled else { return }
+            dailySpotlight = pick
+            spotlightDay = day
+        }
+    }
+
     private func refreshMoodMatches() {
-        padMatches = SonicJourneyEngine.moodQuadrantTracks(
-            in: appState.allTracks,
-            targetEnergy: padEnergy,
-            targetWarmth: padWarmth,
-            limit: 25
-        )
+        let library = appState.allTracks
+        let (energy, warmth) = (padEnergy, padWarmth)
+        moodTask?.cancel()
+        moodTask = Task {
+            guard let matches = await worker.moodMatches(in: library, energy: energy, warmth: warmth), !Task.isCancelled else { return }
+            padMatches = matches
+        }
     }
 
     private func refreshCredits() {
+        creditsTask?.cancel()
         guard let focal = focalTrack else {
             creditsReport = nil
             return
         }
-        creditsReport = CreditsGraphEngine.explore(for: focal, in: appState.allTracks)
+        let library = appState.allTracks
+        creditsTask = Task {
+            guard let report = await worker.credits(for: focal, in: library), !Task.isCancelled else { return }
+            creditsReport = report
+        }
     }
 
     private func buildJourney() {
-        guard let sID = startTrackID, let eID = endTrackID,
-              let start = appState.allTracks.first(where: { $0.id == sID }),
-              let end = appState.allTracks.first(where: { $0.id == eID }) else { return }
-        journeySteps = SonicJourneyEngine.buildSonicJourney(from: start, to: end, in: appState.allTracks)
+        guard let start = startTrack, let end = endTrack else { return }
+        let library = appState.allTracks
+        let database = appState.database
+        journeyTask?.cancel()
+        journeyTask = Task {
+            guard let steps = await worker.journey(from: start, to: end, in: library, database: database), !Task.isCancelled else { return }
+            journeySteps = steps
+        }
+    }
+
+    private func playTimeTravelMix() {
+        let library = appState.allTracks
+        let ascending = timeTravelAscending
+        Task {
+            let mix = await worker.timeTravelMix(in: library, ascending: ascending)
+            guard !mix.isEmpty else {
+                appState.showToast(String(localized: "Time-Travel Radio"), detail: String(localized: "Add release years to tracks to unlock chronological mixes."))
+                return
+            }
+            appState.showToast(String(localized: "Time-Travel Mix Started"), detail: ascending ? String(localized: "\(countText(mix.count, "track")), oldest to newest") : String(localized: "\(countText(mix.count, "track")), newest to oldest"))
+            await appState.playTracks(mix)
+        }
+    }
+
+    private func playDeepCuts() {
+        let library = appState.allTracks
+        Task {
+            let cuts = await worker.deepCuts(in: library)
+            guard !cuts.isEmpty else {
+                appState.showToast(String(localized: "Deep Cuts"), detail: String(localized: "Play a few albums first so SonoKeep can find your underplayed album gems."))
+                return
+            }
+            appState.showToast(String(localized: "Deep Cuts Mix Started"), detail: String(localized: "\(cuts.count) hidden album gems queued"))
+            await appState.playTracks(cuts)
+        }
+    }
+}
+
+/// Does the discovery work away from the main thread, one request at a time. A request that was replaced while it
+/// waited returns nil at once, so dragging the mood pad never piles up work.
+private actor DiscoveryWorker {
+    private func playable(_ library: [Track]) -> [Track] {
+        library.filter { !$0.isOffline && !$0.isCorrupt }
+    }
+
+    func albumOfTheDay(in library: [Track], date: Date) -> AlbumOfTheDaySpotlight? {
+        SonicJourneyEngine.albumOfTheDay(in: playable(library), date: date)
+    }
+
+    func moodMatches(in library: [Track], energy: Double, warmth: Double) -> [Track]? {
+        guard !Task.isCancelled else { return nil }
+        return SonicJourneyEngine.moodQuadrantTracks(in: playable(library), targetEnergy: energy, targetWarmth: warmth, limit: 25)
+    }
+
+    func credits(for track: Track, in library: [Track]) -> CreditsConnectionReport? {
+        guard !Task.isCancelled else { return nil }
+        return CreditsGraphEngine.explore(for: track, in: library)
+    }
+
+    func journey(from start: Track, to end: Track, in library: [Track], database: LibraryDatabase) async -> [SonicJourneyStep]? {
+        let analyzed = (try? await database.fetchAllSonicFeatures()) ?? [:]
+        guard !Task.isCancelled else { return nil }
+        return SonicJourneyEngine.buildSonicJourney(
+            from: start,
+            to: end,
+            in: playable(library),
+            vectorsByTrackID: analyzed.compactMapValues { SonicFeatureVector(bytes: $0.vector)?.values }
+        )
+    }
+
+    func timeTravelMix(in library: [Track], ascending: Bool) -> [Track] {
+        SonicJourneyEngine.buildTimeTravelMix(in: playable(library), ascending: ascending, limit: 40)
+    }
+
+    func deepCuts(in library: [Track]) -> [Track] {
+        SonicJourneyEngine.deepCuts(in: playable(library), limit: 30)
     }
 }

@@ -61,6 +61,12 @@ extension AppState {
 }
 
 enum LocalMapScan {
+    /// Reading a file that is only in iCloud would download it, and nobody asked for that.
+    static func needsDownload(_ track: Track) -> Bool {
+        let info = try? URL(fileURLWithPath: track.filePath).resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey])
+        return info?.isUbiquitousItem == true && info?.ubiquitousItemDownloadingStatus != .current
+    }
+
     static func readable(_ track: Track) -> Bool {
         guard !track.isOffline, !track.isCorrupt, track.filePath.hasPrefix("/"),
               let info = try? URL(fileURLWithPath: track.filePath).resourceValues(

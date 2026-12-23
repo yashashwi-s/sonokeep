@@ -273,7 +273,7 @@ public final class SonicAnalysisEngine: Sendable {
         let totalFrames = fmt.totalFrames
 
         // Sample 5 contiguous 3-second segments across the track (contiguous segments preserve onset tempo autocorrelation!)
-        let segmentFrames = max(defaultFFTSize * 12, Int(min(sampleRate * 3.0, 144_000)))
+        let segmentFrames = max(defaultFFTSize * 12, Int(min(sampleRate, 400_000) * 3.0))
         var monoSegments: [[Float]] = []
 
         if totalFrames > Int64(segmentFrames * 5) {
@@ -297,7 +297,7 @@ public final class SonicAnalysisEngine: Sendable {
                 }
             }
         } else {
-            let maxFrames = max(defaultFFTSize * 24, Int(min(sampleRate * 15.0, 660_000)))
+            let maxFrames = max(defaultFFTSize * 24, Int(min(sampleRate, 400_000) * 15.0))
             let chunkFrames = 8192
             var chunk = [Float](repeating: 0, count: chunkFrames * channels)
             var fullMono: [Float] = []
@@ -328,7 +328,43 @@ public final class SonicAnalysisEngine: Sendable {
         extractFeatures(segments: [mono], sampleRate: sampleRate)
     }
 
-    private static func extractFeatures(segments: [[Float]], sampleRate: Double) -> SonicAnalysisResult {
+    /// High sample rates are brought down to 44.1 or 48 kHz first. The features are measured against the highest
+    /// frequency a file can hold, so the 96 kHz version of a song would otherwise look like different music.
+    static func rateReduction(for sampleRate: Double) -> Int {
+        var factor = 1
+        while sampleRate / Double(factor) > 50_000 { factor *= 2 }
+        return factor
+    }
+
+    private static func reduced(_ samples: [Float], by factor: Int) -> [Float] {
+        guard factor > 1 else { return samples }
+
+        // Windowed sinc low-pass that ends at 0.45 of the new rate.
+        let half = 24 * factor
+        let cutoff = 0.45 / Double(factor)
+        var filter = (-half...half).map { n -> Float in
+            let x = 2.0 * Double.pi * cutoff * Double(n)
+            let sinc = n == 0 ? 1.0 : sin(x) / x
+            let phase = Double.pi * Double(n + half) / Double(half)
+            let window = 0.42 - 0.5 * cos(phase) + 0.08 * cos(2 * phase)
+            return Float(2.0 * cutoff * sinc * window)
+        }
+        var total: Float = 0
+        vDSP_sve(filter, 1, &total, vDSP_Length(filter.count))
+        var scale = 1 / total
+        vDSP_vsmul(filter, 1, &scale, &filter, 1, vDSP_Length(filter.count))
+
+        let count = (samples.count - filter.count) / factor + 1
+        guard samples.count >= filter.count, count > 0 else { return [] }
+        var reduced = [Float](repeating: 0, count: count)
+        vDSP_desamp(samples, vDSP_Stride(factor), filter, &reduced, vDSP_Length(count), vDSP_Length(filter.count))
+        return reduced
+    }
+
+    private static func extractFeatures(segments fullRateSegments: [[Float]], sampleRate fullRate: Double) -> SonicAnalysisResult {
+        let factor = rateReduction(for: fullRate)
+        let segments = fullRateSegments.map { reduced($0, by: factor) }
+        let sampleRate = fullRate / Double(factor)
         let fftSize = defaultFFTSize
         let halfN = fftSize / 2
         let hopSize = fftSize / 2

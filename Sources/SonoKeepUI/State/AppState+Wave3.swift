@@ -1299,6 +1299,9 @@ extension AppState {
             // H7: Increment generation IMMEDIATELY with DB swap BEFORE any subsequent await!
             self.activeLibraryGeneration &+= 1
             self.waveLLibraryGeneration &+= 1
+            // Work on the files of the library that was just closed.
+            if isAnalyzingSonicLibrary { cancelSonicLibraryAnalysis() }
+            integrityScanTask?.cancel()
             self.libraryDataRevision &+= 1
             persistLibraryCatalog()
 

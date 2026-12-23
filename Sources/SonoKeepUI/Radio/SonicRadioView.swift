@@ -65,10 +65,7 @@ public struct SonicRadioModePresentation: Equatable, Sendable {
     }
 
     private static func formatCount(_ count: Int) -> String {
-        let nf = NumberFormatter()
-        nf.numberStyle = .decimal
-        nf.locale = Locale(identifier: "en_US_POSIX")
-        return nf.string(from: NSNumber(value: count)) ?? "\(count)"
+        count.formatted()
     }
 }
 
@@ -92,7 +89,8 @@ public struct SonicRadioView: View {
     @State private var selectedQueueTrackID: UUID?
     @State private var dislikedByPreset: [RadioPreset: Set<UUID>] = [:]
     @State private var vectorsByTrackID: [UUID: SonicFeatureVector] = [:]
-    @State private var analyzedCount: Int = 0
+    /// Whether `vectorsByTrackID` holds everything that has been analyzed so far.
+    @State private var hasLoadedAnalysis = false
     @State private var resolvedMode: RadioMode = .metadata(reason: .libraryUnderThreshold, analyzedCount: 0, totalLibraryCount: 0)
 
     @State private var isDropTargeted: Bool = false
@@ -101,7 +99,6 @@ public struct SonicRadioView: View {
     @State private var seedPickerQuery: String = ""
 
     @State private var isGenerating: Bool = false
-    @State private var generationTask: Task<Void, Never>?
     @State private var generationNonce: UInt64 = 1
 
     private let radioService = SonicRadioService()
@@ -199,9 +196,10 @@ public struct SonicRadioView: View {
             bootstrapSeedIfNeeded()
             await runModeAndQueueRefresh()
         }
-        .onDisappear {
-            generationTask?.cancel()
-            // P1-16: do not cancel background sonic library analysis when leaving Radio
+        .onChange(of: appState.isAnalyzingSonicLibrary) { _, isAnalyzing in
+            guard !isAnalyzing else { return }
+            hasLoadedAnalysis = false
+            refreshModeAndQueue()
         }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("audio.sonokeep.commandPaletteRadioNotThis"))) { _ in
             guard appState.radioWorkspaceMode == .seed else { return }
@@ -266,7 +264,7 @@ public struct SonicRadioView: View {
                         .font(SKTokens.bodyFont(textSize, weight: .semibold))
                         .foregroundStyle(palette.ink)
                         .lineLimit(1)
-                    Text("\(seed.artistDisplay.isEmpty ? "Unknown Artist" : seed.artistDisplay) · \(seed.formatBadge)")
+                    Text(verbatim: "\(seed.artistDisplay.isEmpty ? String(localized: "Unknown Artist") : seed.artistDisplay) · \(seed.formatBadge)")
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.secondaryInk)
                         .lineLimit(1)
@@ -857,8 +855,6 @@ public struct SonicRadioView: View {
         let seed = seedTrack
         let library = appState.allTracks.filter { !$0.isSkippedInAutomation }
         let totalCount = totalLibraryCount
-        let vectors = vectorsByTrackID
-        let knownAnalyzedCount = max(analyzedCount, vectors.count)
         let disliked = dislikedByPreset[preset] ?? []
         let recent = Set(appState.playHistory.prefix(15).map(\.trackID))
         let nonce = generationNonce
@@ -868,23 +864,26 @@ public struct SonicRadioView: View {
         isGenerating = true
         defer { self.isGenerating = false }
 
-        // Hydrate seed vector if needed
-        var workingVectors = vectors
-        if let seed, workingVectors[seed.id] == nil {
-            if let rec = try? await database.fetchSonicFeatures(trackID: seed.id),
-               let vec = SonicFeatureVector(bytes: rec.vector),
-               vec.isNonZero {
-                workingVectors[seed.id] = vec
-            }
+        if !hasLoadedAnalysis {
+            let loaded = await Task.detached(priority: .userInitiated) {
+                let known = Set(library.lazy.map(\.id))
+                let records = (try? await database.fetchAllSonicFeatures()) ?? [:]
+                return records.compactMapValues { record in
+                    guard known.contains(record.trackID), let vector = SonicFeatureVector(bytes: record.vector), vector.isNonZero else { return nil }
+                    return vector
+                } as [UUID: SonicFeatureVector]
+            }.value
+            guard !Task.isCancelled else { return }
+            vectorsByTrackID = loaded
+            hasLoadedAnalysis = true
         }
-
-        let effectiveAnalyzed = max(knownAnalyzedCount, workingVectors.count)
-        let seedHasVec = seed.map { workingVectors[$0.id]?.isNonZero == true } ?? false
+        let vectors = vectorsByTrackID
+        let seedHasVec = seed.map { vectors[$0.id] != nil } ?? false
 
         let result = await Task.detached(priority: .userInitiated) {
             let resolved = service.resolveMode(
                 totalLibraryCount: totalCount,
-                analyzedVectorsCount: effectiveAnalyzed,
+                analyzedVectorsCount: vectors.count,
                 preset: preset,
                 seedHasVector: seedHasVec
             )
@@ -892,7 +891,7 @@ public struct SonicRadioView: View {
                 preset: preset,
                 seedTrack: seed,
                 library: library,
-                vectorsByTrackID: workingVectors,
+                vectorsByTrackID: vectors,
                 count: 25,
                 discovery: disc,
                 recentHistoryTrackIDs: recent,
@@ -903,8 +902,6 @@ public struct SonicRadioView: View {
         }.value
 
         guard !Task.isCancelled else { return }
-        self.vectorsByTrackID = workingVectors
-        self.analyzedCount = effectiveAnalyzed
         self.resolvedMode = result.0
         self.queueItems = result.1
         if let currentSel = self.selectedQueueTrackID,

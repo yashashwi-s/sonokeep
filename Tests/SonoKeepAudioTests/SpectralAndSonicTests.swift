@@ -614,4 +614,40 @@ final class SpectralAndSonicTests: XCTestCase {
 
         XCTAssertEqual(ranked.recommendedKeepTrackID, genuine44.id)
     }
+
+    /// Drums and voices up to 20 kHz, the same music at every sample rate.
+    private func music(seed: UInt64, brightness: Double, sampleRate: Double, seconds: Double = 12) -> [Float] {
+        var state = seed
+        func random() -> Double {
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Double(state >> 33) / Double(UInt64(1) << 31)
+        }
+        let voices = (0..<60).map { _ -> (step: Double, level: Double, phase: Double) in
+            let hz = 60 * pow(20_000.0 / 60, random())
+            return (2 * .pi * hz / sampleRate, pow(hz / 60, brightness) * (0.5 + random()), random() * 2 * .pi)
+        }
+        let beat = sampleRate * 60 / (90 + 60 * random())
+        let total = voices.reduce(0) { $0 + $1.level }
+        return (0..<Int(seconds * sampleRate)).map { n in
+            let inBeat = Double(n).truncatingRemainder(dividingBy: beat) / beat
+            let envelope = 0.2 + 0.8 * exp(-6 * inBeat)
+            let sum = voices.reduce(0.0) { $0 + $1.level * sin($1.step * Double(n) + $1.phase) }
+            return Float(sum / total * envelope * 1.5)
+        }
+    }
+
+    func testAHiResFileSoundsLikeItsCDVersion() {
+        let engine = SonicAnalysisEngine()
+        func vector(_ seed: UInt64, _ brightness: Double, _ rate: Double) -> SonicFeatureVector {
+            engine.analyzePCM(interleavedSamples: music(seed: seed, brightness: brightness, sampleRate: rate), channels: 1, sampleRate: rate).vector
+        }
+        let cd = vector(1, -0.7, 44_100)
+        let other = vector(2, -0.35, 44_100)
+        let distanceToOther = 1 - cd.cosineSimilarity(to: other)
+        for rate in [48_000.0, 88_200, 96_000, 192_000] {
+            let distance = 1 - cd.cosineSimilarity(to: vector(1, -0.7, rate))
+            print("CD to \(Int(rate)) Hz: \(distance), to another song: \(distanceToOther)")
+            XCTAssertLessThan(distance, distanceToOther * 0.25, "\(rate)")
+        }
+    }
 }
