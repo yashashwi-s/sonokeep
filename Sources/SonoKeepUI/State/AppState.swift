@@ -4673,7 +4673,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         await refreshSavedListeningSessions()
     }
 
+    /// Songs are still selected after they were added to the queue. Play then means the queue, not these songs alone.
+    private func rememberSelectionAsQueued() {
+        if playbackStatus == .stopped { selectionWhenStopped = selectedTrackIDs }
+    }
+
     public func playNext(_ tracks: [Track]) {
+        rememberSelectionAsQueued()
         if let primary = primaryState {
             primary.playNext(tracks)
             return
@@ -4690,6 +4696,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     public func appendToQueue(_ tracks: [Track]) {
+        rememberSelectionAsQueued()
         if let primary = primaryState {
             primary.appendToQueue(tracks)
             return
@@ -4886,7 +4893,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     /// Play after Stop goes on with the queue: the same song after Stop, the one after it when a song had ended
     /// (Stop After This Song, sleep timer). False when the queue is empty or was played to its end.
     func continueStoppedQueue() -> Bool {
-        guard playbackStatus == .stopped, let queuedID = queueManager.currentTrackID else { return false }
+        guard playbackStatus == .stopped else { return false }
+        guard let queuedID = queueManager.currentTrackID else {
+            // Songs were added while nothing had been played yet.
+            guard queueManager.queue.contains(where: { tracksByID[$0]?.isOffline != true }) else { return false }
+            stoppedBecauseSongEnded = false
+            Task { await advanceToNextPlayableTrack() }
+            return true
+        }
         if stoppedBecauseSongEnded {
             guard queueManager.repeatMode == .one || queueManager.repeatMode == .all
                     || queueManager.upcomingTrackIDs.first != nil else { return false }
