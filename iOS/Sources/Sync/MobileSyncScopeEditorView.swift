@@ -369,9 +369,9 @@ private struct ScopeAlbumPickerView: View {
                     } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(album.title)
+                                Text(album.title.shownName)
                                     .foregroundStyle(Color.primary)
-                                Text(album.albumArtist)
+                                Text(album.albumArtist.shownName)
                                     .font(.footnote)
                                     .foregroundStyle(Color.secondary)
                             }

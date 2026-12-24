@@ -416,10 +416,10 @@ public struct MobileTravelVaultView: View {
                                             .foregroundStyle(isPinned ? palette.prussian.color : palette.secondaryInk.color)
                                             .mobileIconColumn(24)
                                         VStack(alignment: .leading, spacing: 2) {
-                                            Text(album.title)
+                                            Text(album.title.shownName)
                                                 .font(.subheadline.weight(.medium))
                                                 .lineLimit(1)
-                                            Text("\(album.albumArtist) · \(MobileLibraryFormatting.songCountLabel(album.trackCount))")
+                                            Text("\(album.albumArtist.shownName) · \(MobileLibraryFormatting.songCountLabel(album.trackCount))")
                                                 .font(.caption)
                                                 .foregroundStyle(palette.secondaryInk.color)
                                                 .lineLimit(1)
