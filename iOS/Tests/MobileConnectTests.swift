@@ -2,6 +2,7 @@ import Foundation
 import Network
 import XCTest
 import SonoKeepCore
+import SonoKeepIntegrations
 import SonoKeepSync
 @testable import SonoKeep
 
@@ -70,6 +71,23 @@ private actor FakeMac: SyncServerHandler {
 
     func handleArtwork(_ req: SyncArtworkRequestMessage, fromPeerID: String) async throws -> SyncArtworkResponseMessage {
         throw SyncErrorMessage(code: .artworkNotFound, message: "None")
+    }
+}
+
+/// Answers as a music server. A song named "hold" never arrives, like on a connection that went quiet.
+private final class QuietMusicServer: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        guard let url = request.url, !url.absoluteString.contains("id=hold"),
+              let response = HTTPURLResponse(
+                url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "audio/flac"]
+              ) else { return }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(repeating: 7, count: 2_000))
+        client?.urlProtocolDidFinishLoading(self)
     }
 }
 
@@ -272,5 +290,62 @@ final class MobileConnectTests: XCTestCase {
         let running = MobileSyncPhase.syncing(completed: 2, total: 5, bytesPerSecond: 0, currentTrackTitle: nil)
         XCTAssertTrue(running.headline.contains("2"))
         XCTAssertTrue(running.headline.contains("5"))
+    }
+
+    // MARK: - Music servers
+
+    private func makeServerStore() throws -> MobileOpenSubsonicStore {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [QuietMusicServer.self]
+        let suite = "MobileConnectTests-\(UUID().uuidString)"
+        let store = MobileOpenSubsonicStore(
+            userDefaults: try XCTUnwrap(UserDefaults(suiteName: suite)),
+            cacheDirectory: folder.appendingPathComponent("Server", isDirectory: true),
+            urlSession: URLSession(configuration: config), networkClassProvider: { .wifi }
+        )
+        _ = try store.addOrUpdateProfile(
+            name: "Stub", serverURL: "https://music.example.local:4533", username: "listener", password: "secret"
+        )
+        return store
+    }
+
+    private func serverSong(_ id: String) throws -> OpenSubsonicSong {
+        let json = #"{"id":"\#(id)","title":"\#(id)","album":"Album","artist":"Artist","duration":60,"suffix":"flac"}"#
+        return try JSONDecoder().decode(OpenSubsonicSong.self, from: Data(json.utf8))
+    }
+
+    /// "Download All" could not be stopped, and its progress was gone after leaving the page.
+    func testDownloadAllCanBeStoppedAndKeepsWhatArrived() async throws {
+        let store = try makeServerStore()
+        let songs = [try serverSong("first"), try serverSong("hold"), try serverSong("third")]
+        var saved: [String] = []
+        store.downloadList(songs, missing: songs) { saved.append($0.id) }
+        XCTAssertEqual(store.listDownload?.total, 3)
+        let firstArrived = await eventually { store.listDownload?.done == 1 }
+        XCTAssertTrue(firstArrived)
+
+        store.stopListDownload()
+        XCTAssertNil(store.listDownload)
+        let ended = await eventually { store.downloadingSongIDs.isEmpty }
+        XCTAssertTrue(ended)
+        XCTAssertEqual(saved, ["first"])
+        XCTAssertTrue(store.isSongCachedOffline("first"))
+        XCTAssertFalse(store.isSongCachedOffline("third"))
+        XCTAssertNil(store.listDownloadFailure?.message, "Stopping is not a failure")
+    }
+
+    func testServerProblemsAreSaidInPlainWords() {
+        func shown(_ error: any Error) -> String { MobileOpenSubsonicStore.plainMessage(error, fallback: "FALLBACK") }
+        let wrongPassword = shown(OpenSubsonicError.serverError(code: 40, message: "Wrong username or password"))
+        XCTAssertEqual(wrongPassword, shown(OpenSubsonicError.httpStatus(401)))
+        XCTAssertNotEqual(wrongPassword, "FALLBACK")
+        // A web page instead of a music server: neither "damaged file" nor "HTTP 404".
+        var webPageError: (any Error)?
+        do { _ = try JSONSerialization.jsonObject(with: Data("<html></html>".utf8)) } catch { webPageError = error }
+        let noServer = shown(OpenSubsonicError.httpStatus(404))
+        XCTAssertFalse(noServer.contains("404"))
+        XCTAssertEqual(webPageError.map(shown), noServer)
+        XCTAssertNotEqual(shown(URLError(.timedOut)), shown(URLError(.cannotFindHost)))
+        XCTAssertNotEqual(shown(URLError(.appTransportSecurityRequiresSecureConnection)), "FALLBACK")
     }
 }

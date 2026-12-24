@@ -577,6 +577,13 @@ public struct MobileRemoteControlView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.regular)
+                .disabled(searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+
+            if client.isSearching {
+                ProgressView("Searching…")
+            } else if client.searchResults.isEmpty, !client.searchedQuery.isEmpty {
+                ContentUnavailableView.search(text: client.searchedQuery)
             }
 
             ForEach(client.searchResults) { item in

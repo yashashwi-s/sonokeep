@@ -186425,6 +186425,52 @@
         }
       }
     },
+    "The server didn’t accept the user name or password. Check them under Edit.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server hat den Benutzernamen oder das Passwort nicht akzeptiert. Prüfe beides unter „Bearbeiten“."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server didn’t accept the user name or password. Check them under Edit."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servidor no ha aceptado el nombre de usuario o la contraseña. Compruébalos en Editar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le serveur n’a pas accepté le nom d’utilisateur ou le mot de passe. Vérifiez-les dans Modifier."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サーバーがユーザー名またはパスワードを受け付けませんでした。「編集」で確認してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "서버에서 사용자 이름 또는 암호를 받아들이지 않았습니다. 편집에서 확인하세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器没有接受用户名或密码。请在“编辑”中检查。"
+          }
+        }
+      }
+    },
     "The server didn’t send this song.": {
       "extractionState": "manual",
       "localizations": {
@@ -186468,6 +186514,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "服务器没有发送这首歌曲。"
+          }
+        }
+      }
+    },
+    "The server took too long to answer. Try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server hat zu lange nicht geantwortet. Versuche es noch einmal."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server took too long to answer. Try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servidor ha tardado demasiado en responder. Inténtalo de nuevo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le serveur a mis trop de temps à répondre. Réessayez."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サーバーからの応答に時間がかかりすぎました。もう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "서버 응답이 너무 오래 걸렸습니다. 다시 시도하세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器响应时间过长。请重试。"
           }
         }
       }
@@ -187259,6 +187351,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "主题"
+          }
+        }
+      }
+    },
+    "There is no music server at this address. Check the address and the port.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unter dieser Adresse gibt es keinen Musikserver. Prüfe die Adresse und den Port."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is no music server at this address. Check the address and the port."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay ningún servidor de música en esta dirección. Comprueba la dirección y el puerto."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il n’y a pas de serveur de musique à cette adresse. Vérifiez l’adresse et le port."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このアドレスに音楽サーバーはありません。アドレスとポートを確認してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 주소에는 음악 서버가 없습니다. 주소와 포트를 확인하세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此地址没有音乐服务器。请检查地址和端口。"
           }
         }
       }
@@ -188935,6 +189073,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "此已保存队列已不存在。"
+          }
+        }
+      }
+    },
+    "This server can’t be reached. Check the address, that the server is on, and your network.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Server ist nicht erreichbar. Prüfe die Adresse, ob der Server läuft, und dein Netzwerk."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This server can’t be reached. Check the address, that the server is on, and your network."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede acceder a este servidor. Comprueba la dirección, que el servidor esté encendido y tu red."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce serveur est injoignable. Vérifiez l’adresse, que le serveur est allumé et votre réseau."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このサーバーに接続できません。アドレス、サーバーの電源、ネットワークを確認してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 서버에 연결할 수 없습니다. 주소와 서버가 켜져 있는지, 네트워크를 확인하세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法连接到此服务器。请检查地址、服务器是否已开启以及你的网络。"
           }
         }
       }
@@ -211780,6 +211964,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "iOS 音频会话"
+          }
+        }
+      }
+    },
+    "iOS allows unencrypted addresses only on your own network. Use an address that begins with https.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS erlaubt unverschlüsselte Adressen nur im eigenen Netzwerk. Verwende eine Adresse, die mit https beginnt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS allows unencrypted addresses only on your own network. Use an address that begins with https."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS solo permite direcciones sin cifrar en tu propia red. Usa una dirección que empiece por https."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS n’autorise les adresses non chiffrées que sur votre propre réseau. Utilisez une adresse commençant par https."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOSで暗号化されていないアドレスを使えるのは自分のネットワーク内だけです。httpsで始まるアドレスを使用してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS는 암호화되지 않은 주소를 내 네트워크에서만 허용합니다. https로 시작하는 주소를 사용하세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS 只允许在自己的网络中使用未加密的地址。请使用以 https 开头的地址。"
           }
         }
       }
