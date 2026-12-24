@@ -14,7 +14,10 @@ final class PageKeyboardTests: XCTestCase {
     private func findSearch(_ robot: MacRobot) async {
         NotificationCenter.default.post(name: Notification.Name("audio.sonokeep.focusSearch"), object: nil,
                                         userInfo: ["stateID": ObjectIdentifier(robot.state)])
-        await robot.settle(0.6)
+        await robot.settle(0.4)
+        // A busy machine takes longer to build the page with the field.
+        for _ in 0..<30 where !robot.isTyping { await robot.settle(0.1) }
+        await robot.settle(0.2)
     }
 
     func testEscInTheSearchGivesTheKeyboardBackToTheSongs() async throws {
