@@ -220,14 +220,44 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             LongLists.letGo(oldValue)
             if let wholeList { LongLists.letGo(wholeList.songs) }
             wholeList = nil
+            groupedRows.clear()
             updateCachedDestinationUnfilteredCountFastPath()
         }
     }
+    /// Rows with group headers for the song table, ready together with the list they belong to.
+    let groupedRows = GroupedRowsCache()
     @Published public var displayedTracks: [Track] = [] {
         didSet { LongLists.letGo(oldValue) }
     }
-    @Published public var tracksByID: [UUID: Track] = [:] {
-        didSet { LongLists.letGo(oldValue) }
+    /// Not `Published`: that hands out copies only, so changing one song copied all of them.
+    public var tracksByID: [UUID: Track] {
+        get { songsByID }
+        set {
+            objectWillChange.send()
+            LongLists.letGo(songsByID)
+            songsByID = newValue
+            songsByIDChanges.send(.all(newValue))
+        }
+        _modify {
+            objectWillChange.send()
+            yield &songsByID
+            songsByIDChanges.send(.all(songsByID))
+        }
+    }
+    private var songsByID: [UUID: Track] = [:]
+    /// What the other windows are told. Songs that were replaced are named one by one, so no window has to copy the rest.
+    enum SongsByIDChange {
+        case all([UUID: Track])
+        case replaced([UUID: Track])
+    }
+    private let songsByIDChanges = PassthroughSubject<SongsByIDChange, Never>()
+
+    /// Puts the new version of some songs, or new songs, into `tracksByID` without copying the others.
+    private func putIntoTracksByID(_ changed: [UUID: Track]) {
+        guard !changed.isEmpty else { return }
+        objectWillChange.send()
+        for (id, track) in changed { songsByID[id] = track }
+        songsByIDChanges.send(.replaced(changed))
     }
     @Published public var sources: [LibrarySource] = [] {
         didSet { updateCachedDestinationUnfilteredCountFastPath() }
@@ -709,6 +739,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     public var onBeforeSwitchTeardownForTesting: (@MainActor () async -> Void)? = nil
     /// Optional deterministic test hook invoked inside `handleFileWatchEvent` after off-main disk parsing and before DB write/UI publish.
     internal var onBeforeFileWatchPublishForTesting: (@MainActor () async -> Void)? = nil
+    /// Optional test hook, called away from the main thread before the folder of a source is looked for.
+    internal var onFolderLookupForTesting: (@Sendable (UUID) -> Void)? = nil
     /// Sources being scanned now. Two scans of one folder would each add the files neither has saved yet.
     private var scanningSourceIDs: Set<UUID> = []
     /// Sources asked for again while their scan was running.
@@ -1741,7 +1773,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     public var hasClassicalTracks: Bool {
-        if isVirtualizedLibraryMode, allTracks.isEmpty { return (primaryState ?? self).sidebarFacts.hasClassicalTracks }
+        if let primaryState { return primaryState.hasClassicalTracks }
+        if isVirtualizedLibraryMode, allTracks.isEmpty { return sidebarFacts.hasClassicalTracks }
         if cachedClassicalCheckRevision != libraryDataRevision {
             cachedClassicalCheckRevision = libraryDataRevision
             cachedHasClassicalTracksValue = allTracks.contains { track in
@@ -2322,10 +2355,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             .store(in: &cancellables)
 
-        primary.$tracksByID
-            .dropFirst()
-            .sink { [weak self] map in
-                self?.tracksByID = map
+        primary.songsByIDChanges
+            .sink { [weak self] change in
+                switch change {
+                case .all(let map): self?.tracksByID = map
+                case .replaced(let changed): self?.putIntoTracksByID(changed)
+                }
             }
             .store(in: &cancellables)
 
@@ -2850,7 +2885,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             self.tagActionGroups = loadedActionGroups.isEmpty ? TagActionGroup.builtIns : loadedActionGroups
 
             self.sources = try await database.fetchSources()
-            await resolveSecurityScopedBookmarksForSources()
+            // A sleeping drive or a server that is gone answers after seconds. The library shows meanwhile; what works on
+            // the folders themselves waits for the answer further down.
+            let launchGeneration = activeLibraryGeneration
+            let foldersFound = Task { @MainActor [weak self] () -> Bool in
+                await self?.resolveSecurityScopedBookmarksForSources() ?? false
+            }
 
             #if !MAC_APP_STORE
             _ = ExternalFFmpegBookmarkStore.shared.restoreBookmarkIfPresent()
@@ -2877,21 +2917,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             // Yield to allow SwiftUI/AppKit to render the primary window before non-critical startup work
             await Task.yield()
 
-            // Audit #5: Run temp-file sweep & case-swap recovery AFTER first paint at background priority
-            // with a 1-hour minimum age so startup never blocks walking a NAS or large spinning drive.
-            let startupManagedDirs = self.sources.compactMap { source -> URL? in
-                guard source.isOnline else { return nil }
-                return URL(fileURLWithPath: source.rootPath, isDirectory: true)
-            }
             let startupWriter = self.safeTagWriter
             let holdingRoot = self.appDataDirectory.appendingPathComponent("TrashUndoHolding", isDirectory: true)
             Task.detached(priority: .background) {
-                startupWriter.sweepLeftoverTempFiles(managedDirectories: startupManagedDirs, minimumAgeSeconds: 3600)
                 try? FileManager.default.removeItem(at: holdingRoot)
             }
 
             if !hasAppliedLaunchOverrides {
                 hasAppliedLaunchOverrides = true
+                if launchOverrides.scanFolderPath != nil { _ = await foldersFound.value }
                 if let scanPath = launchOverrides.scanFolderPath {
                     if preferences.tagWritePolicy != .neverModifyFiles {
                         preferences.tagWritePolicy = .neverModifyFiles
@@ -2955,13 +2989,31 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             await syncAudioUnitsFromPreferences(isLaunchRestore: true)
             recomputeAutoEQRouting()
             updateActiveLibraryCatalogMetadata()
-            startFolderWatchers()
             if !isUsingInMemoryDatabase {
                 startAutoBackupLoop()
                 // A paired iPhone finds this Mac without a visit to the Devices page. Without one, nothing goes on the network.
-                Task { [weak self] in await self?.startIPhoneSyncServerIfPaired() }
+                Task { [weak self] in
+                    _ = await foldersFound.value
+                    await self?.startIPhoneSyncServerIfPaired()
+                }
             }
             nowPlayingController.activate()
+
+            // From here on the folders are open and at their new places: first the songs, then the watchers and their scans.
+            let hasMoved = await foldersFound.value
+            if activeLibraryGeneration == launchGeneration {
+                if hasMoved { await reloadTracksFromDatabase() }
+                startFolderWatchers()
+                // Audit #5: Run temp-file sweep & case-swap recovery at background priority with a 1-hour minimum age
+                // so startup never blocks walking a NAS or large spinning drive.
+                let startupManagedDirs = self.sources.compactMap { source -> URL? in
+                    guard source.isOnline else { return nil }
+                    return URL(fileURLWithPath: source.rootPath, isDirectory: true)
+                }
+                Task.detached(priority: .background) {
+                    startupWriter.sweepLeftoverTempFiles(managedDirectories: startupManagedDirs, minimumAgeSeconds: 3600)
+                }
+            }
             if let databaseOpenError {
                 await offerLibraryBackup(.cannotOpen(databaseOpenError))
             }
@@ -3426,14 +3478,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let updatedCurrent = currentTrack.flatMap { upsertedByID[$0.id] }
         if isVirtualizedLibraryMode && allTracks.isEmpty {
             let queuedIDs = Set(queueTrackIDs)
-            let knownByID = tracksByID
-            if upsertedByID.keys.contains(where: { knownByID[$0] != nil }) {
-                var patchedByID = knownByID
-                for (id, track) in upsertedByID where patchedByID[id] != nil {
-                    patchedByID[id] = track
-                }
-                tracksByID = patchedByID
-            }
+            putIntoTracksByID(upsertedByID.filter { tracksByID[$0.key] != nil })
             cacheResolvedTracks(upsertedByID.values.filter {
                 resolvedTrackCache[$0.id] != nil || selectedTrackIDs.contains($0.id) || queuedIDs.contains($0.id)
             })
@@ -3448,24 +3493,43 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 self.libraryStats = refreshedStats
             }
             queueManager.updateTrackMetadata(upserted)
-            self.libraryDataRevision &+= 1
+            raiseLibraryDataRevision(after: refresh)
             recomputeDisplayedTracks()
             return
         }
-        var patchedByID = tracksByID
-        for (id, track) in upsertedByID { patchedByID[id] = track }
-        tracksByID = patchedByID
-        patchQueueTracks(with: upsertedByID, queuedIDs: [])
-        var patchedTracks = allTracks
-        Self.replaceTracks(in: &patchedTracks, with: upserted, appendingMissing: true)
-        allTracks = patchedTracks
+        // In a large library a rating is shown first and comes here again once it is saved. The lists hold it already then.
+        var isShownAlready = false
+        if case .listeningMarks(saved: true) = refresh {
+            isShownAlready = upsertedByID.allSatisfy { tracksByID[$0.key] == $0.value }
+        }
+        if !isShownAlready {
+            putIntoTracksByID(upsertedByID)
+            patchQueueTracks(with: upsertedByID, queuedIDs: [])
+            var patchedTracks = allTracks
+            Self.replaceTracks(in: &patchedTracks, with: upserted, appendingMissing: true)
+            allTracks = patchedTracks
+            queueManager.updateTrackMetadata(upserted)
+        }
         if let updatedCurrent { currentTrack = updatedCurrent }
         if let refreshedStats {
             self.libraryStats = refreshedStats
         }
-        queueManager.updateTrackMetadata(upserted)
-        self.libraryDataRevision &+= 1
+        raiseLibraryDataRevision(after: refresh)
         recomputeDisplayedTracks()
+    }
+
+    /// Ratings, loved marks and play counts say nothing about composers, genres or the Inbox, so what was found out by
+    /// reading all songs for these stays right.
+    private func raiseLibraryDataRevision(after refresh: LargeLibraryRefresh) {
+        let before = libraryDataRevision
+        if case .readAgain = refresh {
+            libraryDataRevision = before &+ 1
+            return
+        }
+        let knowsClassical = cachedClassicalCheckRevision == before, knowsInbox = cachedInboxCountRevision == before
+        libraryDataRevision = before &+ 1
+        if knowsClassical { cachedClassicalCheckRevision = before &+ 1 }
+        if knowsInbox { cachedInboxCountRevision = before &+ 1 }
     }
 
     /// Updates queue rows already loaded, plus any track in `queuedIDs`.
@@ -3892,8 +3956,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         // Large-library asynchronous path (scales cleanly to 200k+ tracks using SQLite FTS5 + background sort)
         filterTask?.cancel()
         let capturedAll = allTracks
-        let capturedByID = tracksByID
+        // Only a playlist needs it, and holding it makes the next edit copy all songs.
         let capturedDest = destination
+        let capturedByID: [UUID: Track]
+        if case .manualPlaylist = capturedDest { capturedByID = tracksByID } else { capturedByID = [:] }
         let capturedManual = manualPlaylists
         let capturedSmart = smartPlaylists
         let capturedEval = smartPlaylistEvaluator
@@ -3901,6 +3967,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let capturedShowCol = studioFilters
         let capturedColSel = columnBrowserSelections
         let capturedSort = sortSpec
+        let capturedGroup = activeLayout.groupByField
         let db = database
 
         filterTask = Task.detached(priority: .userInitiated) { [weak self] in
@@ -3976,8 +4043,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 )
             }
             guard !Task.isCancelled else { return }
+            let grouped = GroupedRowsCache.prepared(computed.tracks, groupedBy: capturedGroup)
+            guard !Task.isCancelled else { return }
             await MainActor.run { [weak self] in
                 guard let self, !Task.isCancelled else { return }
+                self.groupedRows.keep(grouped)
                 self.cachedDestinationUnfilteredCount = resolvedUnfilteredCount
                 self.listedDestination = capturedDest
                 self.displayedTracksRevision &+= 1
@@ -3999,11 +4069,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         guard !selectedTrackIDs.isEmpty else { return }
         switch destination {
         case .allTracks, .inbox, .recentlyAdded, .manualPlaylist, .smartPlaylist, .source:
-            let visibleIDs = Set(visibleTracks.map(\.id))
-            let pruned = selectedTrackIDs.intersection(visibleIDs)
-            if pruned != selectedTrackIDs {
-                selectedTrackIDs = pruned
+            // Looks for the few selected songs, instead of making a set of all songs.
+            let selected = selectedTrackIDs
+            var pruned = Set<UUID>()
+            for index in visibleTracks.indices {
+                if selected.contains(visibleTracks[index].id) { pruned.insert(visibleTracks[index].id) }
+                if pruned.count == selected.count { return }
             }
+            selectedTrackIDs = pruned
         default:
             break
         }
@@ -6205,61 +6278,102 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
+    /// Where the bookmark of a source leads now, with access to the folder.
+    private struct FoundFolder: Sendable {
+        let url: URL
+        let path: String
+        let isInTrash: Bool
+        /// A new bookmark when the old one was out of date.
+        let freshBookmark: Data?
+        let hasAccess: Bool
+    }
+
+    /// A sleeping drive or a server that is gone answers after seconds, so this never runs on the main thread.
+    private nonisolated static func findFolder(bookmark: Data) -> FoundFolder? {
+        var isStale = false
+        guard let url = try? URL(
+            resolvingBookmarkData: bookmark,
+            options: [.withSecurityScope],
+            relativeTo: nil,
+            bookmarkDataIsStale: &isStale
+        ) else { return nil }
+        let hasAccess = url.startAccessingSecurityScopedResource()
+        var freshBookmark: Data?
+        if isStale {
+            freshBookmark = try? url.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil)
+        }
+        return FoundFolder(
+            url: url,
+            path: url.standardizedFileURL.path,
+            // A bookmark also follows a deleted folder into the Trash. That is a missing source, not a moved one.
+            isInTrash: url.pathComponents.contains { $0 == ".Trash" || $0 == ".Trashes" },
+            freshBookmark: freshBookmark,
+            hasAccess: hasAccess
+        )
+    }
+
     /// Returns true when a source folder was moved while the app was closed and its tracks' paths were updated.
+    /// The folders are looked for side by side, so one drive that does not answer keeps no other waiting.
     @discardableResult
-    internal func resolveSecurityScopedBookmarksForSources() async -> Bool {
+    internal func resolveSecurityScopedBookmarksForSources(only ids: Set<UUID>? = nil) async -> Bool {
+        let generation = activeLibraryGeneration
+        let db = database
+        let hook = onFolderLookupForTesting
+        let lookups = sources.compactMap { source -> Task<(isUpdated: Bool, isMoved: Bool), Never>? in
+            guard ids?.contains(source.id) ?? true, let bookmark = source.bookmarkData, !bookmark.isEmpty else { return nil }
+            return Task { @MainActor [weak self] in
+                let found = await Task.detached(priority: .userInitiated) { () -> FoundFolder? in
+                    hook?(source.id)
+                    return AppState.findFolder(bookmark: bookmark)
+                }.value
+                guard let found else { return (isUpdated: false, isMoved: false) }
+                guard let self, self.activeLibraryGeneration == generation, self.database === db else {
+                    if found.hasAccess { found.url.stopAccessingSecurityScopedResource() }
+                    return (isUpdated: false, isMoved: false)
+                }
+                return await self.take(found, for: source)
+            }
+        }
         var updatedAny = false
         var movedAny = false
-        for idx in sources.indices {
-            var source = sources[idx]
-            guard let data = source.bookmarkData, !data.isEmpty else { continue }
-            var isStale = false
-            guard let resolvedURL = try? URL(
-                resolvingBookmarkData: data,
-                options: [.withSecurityScope],
-                relativeTo: nil,
-                bookmarkDataIsStale: &isStale
-            ) else {
-                continue
-            }
-            if let open = activeSecurityScopedURLs[source.id], open.standardizedFileURL.path != resolvedURL.standardizedFileURL.path {
-                open.stopAccessingSecurityScopedResource()
-                activeSecurityScopedURLs[source.id] = nil
-            }
-            if activeSecurityScopedURLs[source.id] == nil {
-                if resolvedURL.startAccessingSecurityScopedResource() {
-                    activeSecurityScopedURLs[source.id] = resolvedURL
-                }
-            }
-            let resolvedPath = resolvedURL.standardizedFileURL.path
-            let oldPath = source.rootPath
-            // A bookmark also follows a deleted folder into the Trash. That is a missing source, not a moved one.
-            let isInTrash = resolvedURL.pathComponents.contains { $0 == ".Trash" || $0 == ".Trashes" }
-            var needsSave = false
-            if resolvedPath != oldPath, !isInTrash {
-                source.rootPath = resolvedPath
-                needsSave = true
-            }
-            if isStale,
-               let freshData = try? resolvedURL.bookmarkData(
-                   options: [.withSecurityScope],
-                   includingResourceValuesForKeys: nil,
-                   relativeTo: nil
-               ) {
-                source.bookmarkData = freshData
-                needsSave = true
-            }
-            if needsSave {
-                sources[idx] = source
-                let movedCount = (try? await database.relocateSource(source, from: oldPath)) ?? 0
-                if movedCount > 0 { movedAny = true }
-                updatedAny = true
-            }
+        for lookup in lookups {
+            let result = await lookup.value
+            if result.isUpdated { updatedAny = true }
+            if result.isMoved { movedAny = true }
         }
+        guard activeLibraryGeneration == generation, database === db else { return false }
         if updatedAny {
-            self.sources = (try? await database.fetchSources()) ?? self.sources
+            let stored = try? await db.fetchSources()
+            if let stored, activeLibraryGeneration == generation, database === db { self.sources = stored }
         }
         return movedAny
+    }
+
+    private func take(_ found: FoundFolder, for source: LibrarySource) async -> (isUpdated: Bool, isMoved: Bool) {
+        func close() {
+            if found.hasAccess { found.url.stopAccessingSecurityScopedResource() }
+        }
+        // Removed, or connected to another folder, while the drive was asked.
+        guard let index = sources.firstIndex(where: { $0.id == source.id }),
+              sources[index].bookmarkData == source.bookmarkData, sources[index].rootPath == source.rootPath else {
+            close()
+            return (isUpdated: false, isMoved: false)
+        }
+        if let open = activeSecurityScopedURLs[source.id], open.path == found.url.path {
+            close()
+        } else {
+            activeSecurityScopedURLs.removeValue(forKey: source.id)?.stopAccessingSecurityScopedResource()
+            if found.hasAccess { activeSecurityScopedURLs[source.id] = found.url }
+        }
+        var updated = sources[index]
+        if found.path != source.rootPath, !found.isInTrash { updated.rootPath = found.path }
+        if let freshBookmark = found.freshBookmark { updated.bookmarkData = freshBookmark }
+        guard updated.rootPath != source.rootPath || updated.bookmarkData != source.bookmarkData else {
+            return (isUpdated: false, isMoved: false)
+        }
+        sources[index] = updated
+        let movedCount = (try? await database.relocateSource(updated, from: source.rootPath)) ?? 0
+        return (isUpdated: true, isMoved: movedCount > 0)
     }
 
     public func addSource(url: URL, name: String? = nil, mode: SourceManagementMode = .nonDestructive, filter: SourceFilter = SourceFilter(), isInbox: Bool = false) async {
@@ -6351,8 +6465,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     /// Counts distinct albums staged in Inbox sources plus watch-folder albums (Opus Spec §0.1 & §1; O(1) cached per P1-27).
     public var inboxAlbumCount: Int {
+        if let primaryState { return primaryState.inboxAlbumCount }
         if isVirtualizedLibraryMode, allTracks.isEmpty {
-            return (primaryState ?? self).sidebarFacts.inboxAlbumCount + inboxWatchAlbumCount
+            return sidebarFacts.inboxAlbumCount + inboxWatchAlbumCount
         }
         if cachedInboxCountRevision != libraryDataRevision {
             cachedInboxCountRevision = libraryDataRevision
@@ -8700,9 +8815,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 }
             }
             // The drive can come back under another name, "Music 1". The folders are then at another place.
-            _ = await resolveSecurityScopedBookmarksForSources()
-            guard isStillBoundLibrary() else { return }
             let affectedIDs = Set(affected.map(\.id))
+            _ = await resolveSecurityScopedBookmarksForSources(only: affectedIDs)
+            guard isStillBoundLibrary() else { return }
             for s in sources.filter({ affectedIDs.contains($0.id) }) {
                 guard isStillBoundLibrary() else { return }
                 try? await db.markSourceOffline(sourceID: s.id, isOffline: false)

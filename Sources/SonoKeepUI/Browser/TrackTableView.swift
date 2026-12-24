@@ -2559,50 +2559,8 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
 
     @MainActor
     final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate, NSMenuDelegate {
-        enum TableRow {
-            case groupHeader(key: String, title: String, subtitle: String, trackIDs: [UUID])
-            case track(Track, displayIndex: Int)
-        }
-
-        /// The rows of a list in memory. Without groups they are the list itself: a song has so many fields that copying
-        /// 50,000 of them makes the window stand still.
-        struct TableRows: RandomAccessCollection {
-            private(set) var tracks: [Track] = []
-            private var grouped: [TableRow]?
-
-            init() {}
-            init(tracks: [Track]) { self.tracks = tracks }
-            init(grouped: [TableRow]) { self.grouped = grouped }
-
-            var startIndex: Int { 0 }
-            var endIndex: Int { grouped?.count ?? tracks.count }
-            subscript(row: Int) -> TableRow { grouped?[row] ?? .track(tracks[row], displayIndex: row + 1) }
-
-            func rowByTrackID() -> [UUID: Int] {
-                var map: [UUID: Int] = [:]
-                map.reserveCapacity(count)
-                if let grouped {
-                    for (index, row) in grouped.enumerated() {
-                        if case .track(let track, _) = row { map[track.id] = index }
-                    }
-                } else {
-                    for index in tracks.indices { map[tracks[index].id] = index }
-                }
-                return map
-            }
-
-            func hasSameOrder(as other: TableRows) -> Bool {
-                guard count == other.count, (grouped == nil) == (other.grouped == nil) else { return false }
-                if grouped == nil { return tracks.indices.allSatisfy { tracks[$0].id == other.tracks[$0].id } }
-                return zip(self, other).allSatisfy { pair in
-                    switch pair {
-                    case (.track(let a, let oldIndex), .track(let b, let newIndex)): return a.id == b.id && oldIndex == newIndex
-                    case (.groupHeader(let a, _, _, _), .groupHeader(let b, _, _, _)): return a == b
-                    default: return false
-                    }
-                }
-            }
-        }
+        typealias TableRow = SongTableRow
+        typealias TableRows = SongTableRows
 
         var appState: AppState
         weak var tableView: SonoKeepNSTableView?
@@ -2869,7 +2827,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         func isGroupRow(at row: Int) -> Bool {
             if isVirtualizedMode { return false }
             guard rows.indices.contains(row) else { return false }
-            if case .groupHeader = rows[row] {
+            if rows.isHeader(row) {
                 return true
             }
             return false
@@ -2981,6 +2939,47 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             isSortedElsewhere: Bool = false
         ) {
             guard let tableView else { return }
+
+            // The rows of a long grouped list are put together away from the main thread. The table stays as it is until
+            // then, and nothing of this update is applied before. A table that shows nothing yet does not wait.
+            if let field = newGroupByField, !field.isEmpty, !newVirtualizedMode, tableView.numberOfRows > 0,
+               isUsingAppStateDisplayedTracks || isSortedElsewhere, newTracks.count > LongLists.isLong,
+               readyRows(for: newTracks, groupedBy: field) == nil {
+                group(newTracks, by: field) { [weak self] in
+                    self?.applyUpdate(
+                        tracks: newTracks,
+                        displayedTracksRevision: newTracksRevision,
+                        isUsingAppStateDisplayedTracks: isUsingAppStateDisplayedTracks,
+                        isVirtualizedMode: newVirtualizedMode,
+                        virtualizedRowCount: newVirtualizedRowCount,
+                        virtualizedQueryRevision: newVirtualizedQueryRevision,
+                        virtualizedQuery: newVirtualizedQuery,
+                        virtualizedSourceID: newVirtualizedSourceID,
+                        virtualizedSortSpec: newVirtualizedSortSpec,
+                        columns: newColumns,
+                        sortSpec: newSortSpec,
+                        groupByField: newGroupByField,
+                        destination: newDestination,
+                        selectedTrackIDs: selectedTrackIDs,
+                        currentTrackID: newCurrentTrackID,
+                        playbackStatus: newStatus,
+                        virtualTags: newVirtualTags,
+                        textSize: newTextSize,
+                        rowDensity: newRowDensity,
+                        palette: newPalette,
+                        pendingRevealTrackID: externalPendingRevealTrackID,
+                        onRevealCompleted: onRevealCompleted,
+                        pendingJumpToRowIndex: externalPendingJumpRow,
+                        onJumpCompleted: onJumpCompleted,
+                        onVisibleTopRowChanged: onVisibleTopRowChanged,
+                        alphabetState: newAlphabetState,
+                        customTracksRevision: customTracksRevision,
+                        isSortedElsewhere: isSortedElsewhere
+                    )
+                }
+                return
+            }
+            stopGrouping()
 
             let isInitialLoad = (lastTracksCount == -1)
             let editingNow = isInlineEditing || tableView.editedRow != -1
@@ -3232,7 +3231,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 }
 
                 let previousRows = self.rows
-                let rebuiltRows = Self.buildRows(from: effectiveTracks, groupByField: normalizedGroupBy)
+                let rebuiltRows = buildRows(from: effectiveTracks, groupByField: normalizedGroupBy)
                 self.rows = rebuiltRows
 
                 self.knownRowIndexes = nil
@@ -3320,69 +3319,43 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             return track
         }
 
-        private static func buildRows(from tracks: [Track], groupByField: String?) -> TableRows {
-            guard let groupByField, !groupByField.isEmpty else { return TableRows(tracks: tracks) }
+        /// Long grouped lists whose rows are being put together, and the newest update that waits for them.
+        private var groupingTask: Task<Void, Never>?
+        private var groupedList: (tracks: [Track], field: String)?
+        private var waitingUpdate: (() -> Void)?
 
-            var orderedKeys: [String] = []
-            var titlesByKey: [String: String] = [:]
-            var buckets: [String: [Track]] = [:]
-
-            for track in tracks {
-                let title = groupTitle(for: track, field: groupByField)
-                let key = title.lowercased()
-                if buckets[key] == nil {
-                    orderedKeys.append(key)
-                    titlesByKey[key] = title
-                    buckets[key] = [track]
-                } else {
-                    buckets[key]?.append(track)
-                }
-            }
-
-            var result: [TableRow] = []
-            result.reserveCapacity(tracks.count + orderedKeys.count)
-            for key in orderedKeys {
-                guard let groupTracks = buckets[key], !groupTracks.isEmpty else { continue }
-                let title = titlesByKey[key] ?? ""
-                let subtitle = groupSubtitle(for: groupTracks)
-                result.append(.groupHeader(key: key, title: title, subtitle: subtitle, trackIDs: groupTracks.map(\.id)))
-                for (idx, t) in groupTracks.enumerated() {
-                    result.append(.track(t, displayIndex: idx + 1))
-                }
-            }
-            return TableRows(grouped: result)
+        private func readyRows(for tracks: [Track], groupedBy field: String) -> TableRows? {
+            if rows.isFor(tracks, groupedBy: field) { return rows }
+            return appState.groupedRows.rows(for: tracks, groupedBy: field)
         }
 
-        private static func groupTitle(for track: Track, field: String) -> String {
-            switch field {
-            case "album":
-                return track.album.isEmpty ? String(localized: "(No Album)") : track.album
-            case "artist":
-                let val = track.artistDisplay
-                return val.isEmpty ? String(localized: "(Unknown Artist)") : val
-            case "composer":
-                let val = track.composerDisplay
-                return val.isEmpty ? String(localized: "(No Composer)") : val
-            case "work":
-                let val = track.work ?? ""
-                return val.isEmpty ? String(localized: "(No Work)") : val
-            case "genre":
-                let val = track.genreDisplay
-                return val.isEmpty ? String(localized: "(No Genre)") : val
-            case "year":
-                return track.year.map(String.init) ?? String(localized: "(Unknown Year)")
-            default:
-                return track.album.isEmpty ? String(localized: "(No Album)") : track.album
-            }
+        private func buildRows(from tracks: [Track], groupByField: String?) -> TableRows {
+            guard let groupByField else { return TableRows(tracks: tracks) }
+            return readyRows(for: tracks, groupedBy: groupByField) ?? TableRows(tracks: tracks, groupedBy: groupByField)
         }
 
-        private static func groupSubtitle(for groupTracks: [Track]) -> String {
-            let countStr = countText(groupTracks.count, "track")
-            let formats = Set(groupTracks.map { $0.format.displayName })
-            let formatStr = formats.count == 1 ? (formats.first ?? "") : String(localized: "\(formats.count) formats")
-            let totalDuration = groupTracks.reduce(0.0) { $0 + $1.effectiveDurationSeconds }
-            let durationStr = SonoKeepFormatters.duration(totalDuration)
-            return [countStr, formatStr, durationStr].filter { !$0.isEmpty }.joined(separator: " · ")
+        private func stopGrouping() {
+            groupingTask?.cancel()
+            groupingTask = nil
+            groupedList = nil
+            waitingUpdate = nil
+        }
+
+        private func group(_ tracks: [Track], by field: String, then update: @escaping () -> Void) {
+            waitingUpdate = update
+            if let groupedList, groupedList.field == field, LongLists.isSame(groupedList.tracks, tracks) { return }
+            groupingTask?.cancel()
+            groupedList = (tracks, field)
+            groupingTask = Task { @MainActor [weak self] in
+                let rows = await Task.detached(priority: .userInitiated) {
+                    TableRows(tracks: tracks, groupedBy: field)
+                }.value
+                guard let self, !Task.isCancelled else { return }
+                self.appState.groupedRows.keep(rows)
+                let update = self.waitingUpdate
+                self.stopGrouping()
+                update?()
+            }
         }
 
         private func handleRevealNotification(trackID: UUID?) {
@@ -3858,7 +3831,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool {
             if isVirtualizedMode { return false }
             guard rows.indices.contains(row) else { return false }
-            if case .groupHeader = rows[row] {
+            if rows.isHeader(row) {
                 return true
             }
             return false
@@ -3868,7 +3841,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             let base = cachedRowHeight
             if isVirtualizedMode { return base }
             guard rows.indices.contains(row) else { return base }
-            if case .groupHeader = rows[row] {
+            if rows.isHeader(row) {
                 return base + 4
             }
             return base
