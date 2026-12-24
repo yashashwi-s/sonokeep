@@ -270,6 +270,19 @@ final class MobileLargeLibraryTests: XCTestCase {
         XCTAssertEqual(queued.first?.isLoved, true)
     }
 
+    func testASongPlayedAgainFromTheSameListCountsOn() async throws {
+        let store = try await makeStore(Self.songs(40))
+        let list = store.tracks
+        let plays = list[3].playCount
+        store.applySurgicalTrackPatches(trackIDs: [list[3].id]) { $0.playCount = plays + 1 }
+
+        var queued: [Track] = []
+        store.onEnqueueLast = { queued = $0 }
+        store.addToQueue(list)
+        XCTAssertEqual(queued.map(\.id), list.map(\.id))
+        XCTAssertEqual(queued[3].playCount, plays + 1)
+    }
+
     func testHomeListsKeepTheirOrder() {
         var library = Self.songs(1_500)
         for index in library.indices {
