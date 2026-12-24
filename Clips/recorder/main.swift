@@ -267,6 +267,16 @@ for line in try! String(contentsOfFile: stepsFile, encoding: .utf8).split(separa
         let n = rest.split(separator: " ").compactMap { Double($0) }
         glide(to: CGPoint(x: n[0], y: n[1])); pause(0.25); post(.leftMouseDown, pointer, state: 1); pause(0.15)
         glide(to: CGPoint(x: n[2], y: n[3]), seconds: n[4], dragging: true, straight: true); pause(0.2); post(.leftMouseUp, pointer, state: 1)
+    case "inside": // seconds x y x y name: drags inside the control with this name, places as parts of its size (0 to 1). 0 seconds: a double click at the first place
+        let w = rest.split(separator: " ", maxSplits: 5).map(String.init), n = w.prefix(5).compactMap { Double($0) }
+        if n.count == 5, w.count == 6, let element = find(w[5], loose: true), let box = frame(element) {
+            let a = CGPoint(x: box.minX + box.width * n[1], y: box.minY + box.height * n[2]), b = CGPoint(x: box.minX + box.width * n[3], y: box.minY + box.height * n[4])
+            toFront()
+            if n[0] == 0 { click(a, times: 2) } else {
+                glide(to: a); pause(0.3); post(.leftMouseDown, a, state: 1); pause(0.15)
+                glide(to: b, seconds: n[0], dragging: true, straight: true); pause(0.25); post(.leftMouseUp, pointer, state: 1)
+            }
+        } else { fine = false }
     case "scroll": let n = rest.split(separator: " ").compactMap { Double($0) }; scroll(n[0], seconds: n.count > 1 ? n[1] : 1.5)
     case "key": toFront(); key(rest)
     case "type": note("type", rest); for letter in rest { type(String(letter)); pause(0.09 + Double(letter.asciiValue ?? 0).truncatingRemainder(dividingBy: 7) * 0.012) }

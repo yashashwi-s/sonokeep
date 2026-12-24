@@ -30,10 +30,27 @@ shot equalizer
 tree equalizer
 try~ Expand
 sleep 1
-click~ Add Band
-sleep 1
-shot one band
-tree one band
+tree expanded
+inside 0 0.55 0.46 0 0 Mastering EQ. Output spectrum
+sleep 1.5
+shot one point
+tree one point
 record draw-the-sound 0 40 1060 640
-sleep 4
+sleep 1.5
+mark up
+inside 2.5 0.55 0.46 0.55 0.2 Mastering EQ. Output spectrum
+sleep 1
+mark down the scale
+inside 5 0.55 0.2 0.25 0.2 Mastering EQ. Output spectrum
+sleep 1
+mark up the scale
+inside 7 0.25 0.2 0.88 0.2 Mastering EQ. Output spectrum
+sleep 1.5
+mark off
+click Equalizer
+sleep 3
+mark on
+click Equalizer
+sleep 3
 cut
+shot the end
