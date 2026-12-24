@@ -1,6 +1,6 @@
 {
  "area": "ios",
- "updated": "2026-12-24T20:16:54Z",
+ "updated": "2026-12-24T20:18:46Z",
  "now": "The large batch is built, and all its iPhone tests passed but one: that test was made wrongly, not the app. It is corrected, and one check for everything of the night is starting.",
  "limits": {
   "at": "2026-12-24T20:16:45Z",
@@ -812,7 +812,7 @@
    "type": "bug",
    "status": "testing",
    "note": "Downloading a server album while it plays no longer stops the music. With the radio on, Play, heart and bookmark in Control Center and CarPlay mean the station and no longer touch the song before it. Undo in a long queue needs far less memory. Opening a look file keeps your other choices. Written with tests, the check is to come. The widget shows the station while the radio plays.",
-   "updated": "2026-12-24T20:03:49Z",
+   "updated": "2026-12-24T20:18:46Z",
    "commits": [
     "4236e5c",
     "192b53d",
@@ -820,7 +820,8 @@
     "2b944fd",
     "87d9502",
     "59b972b",
-    "c79d30d"
+    "c79d30d",
+    "dbe65fd"
    ],
    "media": [],
    "comments": []
@@ -831,14 +832,15 @@
    "type": "bug",
    "status": "testing",
    "note": "A song moved to a drive that is away keeps its heart, plays and playlists. After a restored backup on the Mac no change is skipped. A song taken out of a playlist and then deleted leaves the playlist on the Mac too. Closing the Wi-Fi transfer in one iPad window no longer cuts it off in another. Written with tests, the check is to come.",
-   "updated": "2026-12-24T19:58:32Z",
+   "updated": "2026-12-24T20:18:46Z",
    "commits": [
     "34e85eb",
     "1ef8abd",
     "6fd1df4",
     "fe74823",
     "43d26e4",
-    "0558300"
+    "0558300",
+    "7d4bbc4"
    ],
    "media": [],
    "comments": []
@@ -849,10 +851,11 @@
    "type": "polish",
    "status": "testing",
    "note": "Unknown Artist, Unknown Album, Song Radio and four more words are shown in your language now. The check is to come.",
-   "updated": "2026-12-24T19:58:32Z",
+   "updated": "2026-12-24T20:18:46Z",
    "commits": [
     "e2a31c3",
-    "4629013"
+    "4629013",
+    "0208f0c"
    ],
    "media": [],
    "comments": []
