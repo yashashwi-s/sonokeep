@@ -127,7 +127,7 @@ public extension AppState {
             preampDb: eq.preampDb,
             graphicGainsDb: gains,
             parametricBands: eq.parametricBands,
-            undoManager: undoManager,
+            undoManager: undoManagerInFront,
             actionName: String(localized: "Edit Equalizer")
         )
     }

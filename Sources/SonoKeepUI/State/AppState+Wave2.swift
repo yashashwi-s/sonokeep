@@ -1456,6 +1456,12 @@ extension AppState {
         }
     }
 
+    /// Stops the timer that takes the strip away. The timer belongs to the first window, whichever window shows the strip.
+    func keepBookmarkConfirmation() {
+        musicRoot.bookmarkConfirmationDismissTask?.cancel()
+        musicRoot.bookmarkConfirmationDismissTask = nil
+    }
+
     private func scheduleBookmarkConfirmationDismissal() {
         bookmarkConfirmationDismissTask?.cancel()
         bookmarkConfirmationDismissTask = Task { [weak self] in
