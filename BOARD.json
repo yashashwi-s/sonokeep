@@ -1,7 +1,7 @@
 {
  "area": "film",
- "now": "The second recording of seven clips is looked at. Clips 7 and 8 are right, the undo of clip 3 works; the others are corrected and recorded once more.",
- "updated": "2026-12-24T21:12:00Z",
+ "now": "The iPad is being recorded, nine clips of the Mac app follow. They are cut and shown here when the new window begins at 05:20.",
+ "updated": "2026-12-24T21:51:00Z",
  "cards": [
   {
    "id": "CLIP-0",
@@ -147,9 +147,9 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-24T21:05:12Z",
-  "window": 88,
+  "at": "2026-12-24T21:50:25Z",
+  "window": 93,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 38
+  "week": 39
  }
 }
