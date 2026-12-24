@@ -199,4 +199,45 @@ final class MobileEngineOpenPointsTests: XCTestCase {
         let isTwoNext = await eventually { engine.decoderStream?.preloadedNextTrack?.id == two.id }
         XCTAssertTrue(isTwoNext)
     }
+
+    // MARK: - The output changes its sample rate
+
+    /// A DAC plugged in while nothing plays: the next song must not run at half speed.
+    @MainActor
+    func testANewOutputRateWhileNothingPlaysIsUsedByTheNextSong() async throws {
+        let one = try writeSong("One"), fine = try writeSong("Fine", rate: 96_000, seconds: 20)
+        let engine = makeEngine(Gate())
+        defer { engine.stop() }
+        try await engine.play(track: one, startPaused: true)
+        XCTAssertEqual(engine.renderContext?.outputSampleRate, 48_000)
+        engine.stop()
+        engine.reconfigureForHardwareSampleRateChange(newSampleRate: 96_000)
+        try await engine.play(track: fine, startPaused: true)
+        XCTAssertEqual(engine.configuredSampleRateHz, 96_000)
+        XCTAssertEqual(engine.renderContext?.outputSampleRate, 96_000)
+    }
+
+    /// A DAC often switches its rate in the moment the next song is opened. The song before must not come back.
+    @MainActor
+    func testANewOutputRateWhileTheNextSongOpensDoesNotBringBackTheSongBefore() async throws {
+        let one = try writeSong("One"), two = try writeSong("Two")
+        let gate = Gate()
+        let engine = makeEngine(gate)
+        defer { engine.stop() }
+        try await engine.play(track: one)
+        gate.hold(two)
+        let second = Task { @MainActor in try await engine.play(track: two) }
+        let isOpening = await eventually { gate.opened.contains(two.filePath) }
+        XCTAssertTrue(isOpening)
+        engine.reconfigureForHardwareSampleRateChange(newSampleRate: 96_000)
+        gate.letGo(two)
+        try await second.value
+        // Once for the old rate and once for the new one.
+        let isOpenedAgain = await eventually { gate.opened.filter { $0 == two.filePath }.count == 2 }
+        XCTAssertTrue(isOpenedAgain)
+        let isPlaying = await eventually { engine.status == .playing }
+        XCTAssertTrue(isPlaying)
+        XCTAssertEqual(engine.currentTrack?.id, two.id)
+        XCTAssertEqual(gate.opened.filter { $0 == one.filePath }.count, 1)
+    }
 }

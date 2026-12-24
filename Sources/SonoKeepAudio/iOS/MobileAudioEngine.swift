@@ -1566,6 +1566,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     private var opensPaused = false
     /// Where the listener has moved to in the song that is being opened.
     private var seekWhileOpening: Double?
+    /// The output changed its sample rate while a song was opened for the rate before.
+    private var outputRateWhileOpening: Double?
     /// Goes up with every new song and every stop, so that skipped songs aren't opened at all.
     private nonisolated let wantedSong = CompatAtomicUInt64(0)
     /// Goes up whenever another song, or none, is to follow the playing one. A jump inside the song doesn't change it.
@@ -1900,6 +1902,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
 
         clearPendingTransitions()
         openingGeneration = gen
+        outputRateWhileOpening = nil
         opensPaused = startPaused
         seekWhileOpening = nil
         status = .loading
@@ -2232,6 +2235,14 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             preloadNextTrack(nextTrack)
         }
         if let soughtSeconds { seek(to: soughtSeconds) }
+        if let changedRate = outputRateWhileOpening {
+            outputRateWhileOpening = nil
+            // It may have changed back since.
+            let rate = enableAudioSession ? AVAudioSession.sharedInstance().sampleRate : changedRate
+            if !isPrivateAuditionActive, rate >= 8_000.0, abs(rate - configuredOutputSampleRate) >= 1.0 {
+                reconfigureForHardwareSampleRateChange(newSampleRate: rate)
+            }
+        }
     }
 
     public func pause() {
@@ -3422,9 +3433,12 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
 
     private func ensureAudioGraphConfigured(outputSampleRate: Double) throws {
         let clampedRate = max(8_000.0, outputSampleRate)
+        // The rate of the existing graph counts: `configuredOutputSampleRate` also follows a DAC that is plugged in while
+        // nothing plays, and music decoded for the new rate would run too slowly or too fast through the old graph.
         if let engine = audioEngine,
-           renderContext != nil,
-           abs(configuredOutputSampleRate - clampedRate) < 1.0 {
+           let ctx = renderContext,
+           abs(ctx.outputSampleRate - clampedRate) < 1.0 {
+            configuredOutputSampleRate = clampedRate
             if !engine.isRunning {
                 engine.prepare()
             }
@@ -3506,7 +3520,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
 
     private func rebuildAudioEngineKeepingRenderContext() throws {
         guard let ctx = renderContext else { return }
-        let clampedRate = max(8_000.0, configuredOutputSampleRate)
+        let clampedRate = ctx.outputSampleRate
         audioEngine?.stop()
         audioEngine = nil
         sourceNode = nil
@@ -3780,6 +3794,11 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     /// (for example when plugging in a 96 kHz or 192 kHz USB-C DAC mid-playback).
     public func reconfigureForHardwareSampleRateChange(newSampleRate: Double) {
         let clamped = max(8_000.0, newSampleRate)
+        if isOpeningSong {
+            // `currentTrack` is still the song before, and starting that one again would push the wanted song aside.
+            outputRateWhileOpening = clamped
+            return
+        }
         equalizerDSP.sampleRate = clamped
         nightContourDSP.setSampleRate(clamped)
         crossfeedDSP.sampleRate = clamped
@@ -3805,6 +3824,10 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         let savedTrimDb = auditionGainTrimDb
         Task { @MainActor [weak self] in
             guard let self, self.currentTrack?.id == track.id else { return }
+            if self.isOpeningSong {
+                self.outputRateWhileOpening = clamped
+                return
+            }
             try? await self.play(
                 track: track,
                 nextTrack: wasPrivate ? nil : preloaded,
