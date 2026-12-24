@@ -116,6 +116,7 @@ public struct ArtistsListView: View {
                                     }
                                     .buttonStyle(.plain)
                                     .mobilePointerHover(.lift)
+                                    .songGroupMenu(store: store) { artist.tracks }
                                     .id(artist.id)
                                     .onAppear {
                                         let top = visibleTracker.insert(index)
@@ -181,6 +182,7 @@ public struct ArtistsListView: View {
                             .listRowBackground(MobileRowSurface(palette.canvasBackground))
                             .listRowSeparator(index == 0 ? .hidden : .automatic, edges: .top)
                             .mobilePointerHover(.highlight)
+                            .songGroupMenu(store: store) { artist.tracks }
                             .id(artist.id)
                             .onAppear {
                                 let top = visibleTracker.insert(index)

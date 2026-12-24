@@ -459,6 +459,7 @@ private struct CategoryBrowser: View {
                             }
                             .buttonStyle(.plain)
                             .mobilePointerHover(.highlight)
+                            .songGroupMenu(store: store) { group.tracks }
                         }
                     }
                     .padding(metrics.horizontalMargin)
@@ -473,6 +474,7 @@ private struct CategoryBrowser: View {
                     }
                     .listRowBackground(MobileRowSurface(palette.canvasBackground))
                     .mobilePointerHover(.highlight)
+                    .songGroupMenu(store: store) { group.tracks }
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
