@@ -103,6 +103,7 @@ public struct AlbumDetailView: View {
         }
         .iPadNowPlayingToolbarItem()
         .modifier(KeepsOpenAlbum(albumID: albumID))
+        .environment(\.songPageOpener, nil) // the page below must not answer for this one
         .musicHost()
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

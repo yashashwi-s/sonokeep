@@ -344,6 +344,7 @@ public struct ArtistDetailView: View {
             }
         }
         .confirmSongRemoval($removal, store: store)
+        .environment(\.songPageOpener, nil) // the page below must not answer for this one
         .task(id: "\(artistKey)-\(store.searchIndexVersion)-\(store.artistsVersion)-\(store.lovedVersion)-\(store.trackStatsVersion)-\(store.playHistoryStats.totalPlays)") {
             guard let currentArtist = artist else {
                 cachedTopSongs = []
