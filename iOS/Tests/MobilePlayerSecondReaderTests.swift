@@ -288,4 +288,23 @@ final class MobilePlayerSecondReaderTests: XCTestCase {
         XCTAssertEqual(look.spectrogramPalette, .thermalMastering)
         XCTAssertEqual(look.waveformPresentation, .referenceSpectral)
     }
+
+    /// While a station was on, the widget showed the song paused before it, beside a button that meant the station.
+    @MainActor
+    func testTheWidgetShowsTheStation() {
+        func shown(_ announced: (artist: String, title: String)?, isPrivate: Bool = false) -> WidgetNowPlayingSnapshot {
+            MobilePlaybackController.widgetSnapshot(
+                station: "Night Radio", announced: announced, isOn: true, isPrivate: isPrivate,
+                accent: "system", skin: "standard", savedQueue: nil
+            )
+        }
+        XCTAssertEqual(shown(nil).title, "Night Radio")
+        XCTAssertTrue(shown(nil).isPlaying)
+        XCTAssertNil(shown(nil).trackID)
+        let song = shown((artist: "Mira Lind", title: "Low Tide"))
+        XCTAssertEqual([song.title, song.artist], ["Low Tide", "Mira Lind"])
+        XCTAssertEqual(shown((artist: "", title: "Low Tide")).artist, "Night Radio")
+        let hidden = shown((artist: "Mira Lind", title: "Low Tide"), isPrivate: true)
+        XCTAssertEqual([hidden.title, hidden.artist], ["SonoKeep", ""])
+    }
 }

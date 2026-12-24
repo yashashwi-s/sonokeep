@@ -5664,13 +5664,39 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     }
 
     /// Called by the radio when it starts, stops or announces another song.
+    static func widgetSnapshot(
+        station: String, announced: (artist: String, title: String)?, isOn: Bool, isPrivate: Bool,
+        accent: String, skin: String, savedQueue: String?
+    ) -> WidgetNowPlayingSnapshot {
+        let title = announced?.title ?? station
+        let artist = announced.map { $0.artist.isEmpty ? station : $0.artist } ?? ""
+        return WidgetNowPlayingSnapshot(
+            trackID: nil,
+            title: isPrivate ? "SonoKeep" : title,
+            artist: isPrivate ? "" : artist,
+            album: "",
+            isPlaying: isOn,
+            isLoved: false,
+            formatSummary: "",
+            artworkFilePath: nil,
+            accentRawValue: accent,
+            widgetSkinRawValue: skin,
+            elapsedSeconds: 0,
+            durationSeconds: 0,
+            playbackRate: 1.0,
+            activeSavedQueueName: savedQueue,
+            hideTrackTitleOnLockScreen: isPrivate,
+            updatedAt: Date()
+        )
+    }
+
     func liveRadioDidChange() {
         if liveRadio?.isOn == true {
             resumeSleepTimerCountdownIfNeeded()
         } else if !isPlaying {
             pauseSleepTimerCountdownIfNeeded()
         }
-        updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
+        updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
     }
 
     private nonisolated static func reloadWidgets() {
@@ -5730,7 +5756,13 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         } ?? savedQueues.first
         let activeQueueName = hideTrackTitleOnLockScreen ? nil : widgetQueue?.name
         let snapshot: WidgetNowPlayingSnapshot
-        if let track = currentTrack {
+        if let radio = liveRadio?.player, let station = radio.systemStation {
+            // The widget's button means the station now, so the widget shows it and not the song paused before it.
+            snapshot = Self.widgetSnapshot(
+                station: station.name, announced: radio.announcedSong, isOn: radio.isOn, isPrivate: hideTrackTitleOnLockScreen,
+                accent: accentRaw, skin: widgetSkinRaw, savedQueue: activeQueueName
+            )
+        } else if let track = currentTrack {
             snapshot = WidgetNowPlayingSnapshot(
                 trackID: track.id,
                 title: hideTrackTitleOnLockScreen ? "SonoKeep" : track.displayTitle,
