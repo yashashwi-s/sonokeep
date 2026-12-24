@@ -3,25 +3,43 @@ name: Check a claude branch
 # Builds and tests a claude/** branch on a Mac and on simulators. The result is a small text at
 # refs/cloud-results/<commit>/mac and refs/cloud-results/<commit>/iphone, readable with plain git.
 on:
+  workflow_dispatch:
+    inputs: { commit: { type: string } }
   push:
     branches: ["claude/**"]
 
 permissions:
+  actions: write
   contents: write
 
 # A check that runs is always finished; of the pushes made meanwhile only the newest one waits.
 concurrency:
-  group: cloud-check-${{ github.ref }}
+  group: ${{ github.event_name == 'push' && github.run_id || format('cloud-check-{0}', github.ref) }}
   cancel-in-progress: false
 
+env:
+  COMMIT: ${{ inputs.commit }}
+
 jobs:
+  # A push only makes GitHub's bot start the real run. Nobody gets mail when that one fails or a newer one replaces it.
+  start:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: for i in 1 2 3; do gh workflow run cloud-check.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f commit="$GITHUB_SHA" && break; sleep 10; done
+
   mac:
+    if: github.event_name != 'push'
     runs-on: macos-26
     timeout-minutes: 75
     env:
       NSUnbufferedIO: "YES"
     steps:
       - uses: actions/checkout@v7
+        with: { ref: "${{ inputs.commit }}" }
       - run: brew install ffmpeg > /dev/null 2>&1 || true
       - id: kept
         run: |
@@ -31,7 +49,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: .build
-          key: ${{ steps.kept.outputs.name }}-${{ github.sha }}
+          key: ${{ steps.kept.outputs.name }}-${{ inputs.commit }}
           restore-keys: ${{ steps.kept.outputs.name }}-
       - id: build
         run: swift build --build-tests > build.log 2>&1
@@ -39,7 +57,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: .build
-          key: ${{ steps.kept.outputs.name }}-${{ github.sha }}
+          key: ${{ steps.kept.outputs.name }}-${{ inputs.commit }}
       - id: test
         run: swift test --skip-build --skip Scale200kBenchmarkTests --skip Scale500kTests > test.log 2>&1
       - if: failure()
@@ -55,16 +73,18 @@ jobs:
           cat result.txt
           blob=$(git hash-object -w result.txt)
           tree=$(printf '100644 blob %s\tresult.txt\n' "$blob" | git mktree)
-          commit=$(git -c user.name=ci -c user.email=ci@users.noreply.github.com commit-tree "$tree" -m "mac $GITHUB_SHA")
-          for i in 1 2 3; do git push -f origin "$commit:refs/cloud-results/$GITHUB_SHA/mac" && break; sleep 5; done
+          commit=$(git -c user.name=ci -c user.email=ci@users.noreply.github.com commit-tree "$tree" -m "mac ${COMMIT}")
+          for i in 1 2 3; do git push -f origin "$commit:refs/cloud-results/${COMMIT}/mac" && break; sleep 5; done
 
   iphone:
+    if: github.event_name != 'push'
     runs-on: macos-26
     timeout-minutes: 90
     env:
       TEST_RUNNER_CI: "true"
     steps:
       - uses: actions/checkout@v7
+        with: { ref: "${{ inputs.commit }}" }
       - run: brew install xcodegen > /dev/null 2>&1
       - id: build
         run: |
@@ -88,5 +108,5 @@ jobs:
           cat result.txt
           blob=$(git hash-object -w result.txt)
           tree=$(printf '100644 blob %s\tresult.txt\n' "$blob" | git mktree)
-          commit=$(git -c user.name=ci -c user.email=ci@users.noreply.github.com commit-tree "$tree" -m "iphone $GITHUB_SHA")
-          for i in 1 2 3; do git push -f origin "$commit:refs/cloud-results/$GITHUB_SHA/iphone" && break; sleep 5; done
+          commit=$(git -c user.name=ci -c user.email=ci@users.noreply.github.com commit-tree "$tree" -m "iphone ${COMMIT}")
+          for i in 1 2 3; do git push -f origin "$commit:refs/cloud-results/${COMMIT}/iphone" && break; sleep 5; done
