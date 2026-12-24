@@ -783,8 +783,9 @@ public struct SmartPlaylistEvaluator: Sendable {
         _ rawValues: [String],
         predicate: CompiledPredicate
     ) -> Bool {
-        let nonEmpty = rawValues.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-        let joined = nonEmpty.joined(separator: "; ")
+        let nonEmpty = rawValues.filter { !PlainText.isBlank($0) }
+        // One value on its own is also what several joined would be, so asking twice is only needed for more.
+        let joined = nonEmpty.count > 1 ? nonEmpty.joined(separator: "; ") : nil
         let value = predicate.rawValue
 
         switch predicate.op {
@@ -798,18 +799,16 @@ public struct SmartPlaylistEvaluator: Sendable {
             return !nonEmpty.contains { isTruthyString($0) }
         case .equals:
             if nonEmpty.isEmpty { return value.isEmpty }
-            return nonEmpty.contains { stringsEqualCI($0, value) } || stringsEqualCI(joined, value)
+            return nonEmpty.contains { stringsEqualCI($0, value) } || joined.map { stringsEqualCI($0, value) } ?? false
         case .notEquals:
             if nonEmpty.isEmpty { return !value.isEmpty }
-            return !nonEmpty.contains { stringsEqualCI($0, value) } && !stringsEqualCI(joined, value)
+            return !(nonEmpty.contains { stringsEqualCI($0, value) } || joined.map { stringsEqualCI($0, value) } ?? false)
         case .contains:
             if value.isEmpty { return true }
-            return nonEmpty.contains { $0.range(of: value, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
-                || joined.range(of: value, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+            return nonEmpty.contains { containsCI($0, value) } || joined.map { containsCI($0, value) } ?? false
         case .notContains:
             if value.isEmpty { return false }
-            return !nonEmpty.contains { $0.range(of: value, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
-                && joined.range(of: value, options: [.caseInsensitive, .diacriticInsensitive]) == nil
+            return !(nonEmpty.contains { containsCI($0, value) } || joined.map { containsCI($0, value) } ?? false)
         case .startsWith:
             if value.isEmpty { return true }
             return nonEmpty.contains { hasPrefixCIDiacritic($0, prefix: value) }
@@ -818,10 +817,10 @@ public struct SmartPlaylistEvaluator: Sendable {
             return nonEmpty.contains { hasSuffixCIDiacritic($0, suffix: value) }
         case .regexMatches:
             guard let regex = predicate.compiledRegex else { return false }
-            return nonEmpty.contains { matchesRegex(regex, text: $0) } || (!joined.isEmpty && matchesRegex(regex, text: joined))
+            return nonEmpty.contains { matchesRegex(regex, text: $0) } || joined.map { matchesRegex(regex, text: $0) } ?? false
         case .regexNotMatches:
             guard let regex = predicate.compiledRegex else { return false }
-            let matched = nonEmpty.contains { matchesRegex(regex, text: $0) } || (!joined.isEmpty && matchesRegex(regex, text: joined))
+            let matched = nonEmpty.contains { matchesRegex(regex, text: $0) } || joined.map { matchesRegex(regex, text: $0) } ?? false
             return !matched
         case .greaterThan:
             return nonEmpty.contains { $0.localizedStandardCompare(value) == .orderedDescending }
@@ -999,7 +998,11 @@ public struct SmartPlaylistEvaluator: Sendable {
     }
 
     private func stringsEqualCI(_ a: String, _ b: String) -> Bool {
-        a.compare(b, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+        PlainText.equals(a, b) ?? (a.compare(b, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame)
+    }
+
+    private func containsCI(_ text: String, _ part: String) -> Bool {
+        PlainText.contains(text, part) ?? (text.range(of: part, options: [.caseInsensitive, .diacriticInsensitive]) != nil)
     }
 
     private func hasPrefixCIDiacritic(_ text: String, prefix: String) -> Bool {
@@ -1076,33 +1079,54 @@ public struct SmartPlaylistEvaluator: Sendable {
             return copy
         }
 
-        return tracks.sorted { lhs, rhs in
-            let order = compareTracks(lhs, rhs, by: field)
-            if order != .orderedSame {
-                return ascending ? (order == .orderedAscending) : (order == .orderedDescending)
+        // Comparing two names the way a reader expects is slow and the same names come up again and again. So every
+        // different name gets its place among the others once, and the songs are sorted by these numbers.
+        let mainRanks = textKey(for: field).map { key in Self.ranks(of: tracks.map(key)) }
+        var albumRanks: [Int]?
+        let order = tracks.indices.sorted { left, right in
+            let result = mainRanks.map { compareComparable($0[left], $0[right]) } ?? compareNumbers(tracks[left], tracks[right], by: field)
+            if result != .orderedSame {
+                return ascending ? (result == .orderedAscending) : (result == .orderedDescending)
             }
-            return tieBreakTracks(lhs, rhs)
+            if albumRanks == nil { albumRanks = Self.ranks(of: tracks.map(\.album)) }
+            if let albumRanks, albumRanks[left] != albumRanks[right] { return albumRanks[left] < albumRanks[right] }
+            return tieBreakInsideAlbum(tracks[left], tracks[right])
+        }
+        return order.map { tracks[$0] }
+    }
+
+    /// The place of every text among all of them. Texts that compare as the same share a place.
+    private static func ranks(of texts: [String]) -> [Int] {
+        // Swift takes "é" and "e" with an accent sign for one text, the comparison may not. So the bytes decide.
+        struct Exact: Hashable {
+            let text: String
+            static func == (lhs: Exact, rhs: Exact) -> Bool { lhs.text.utf8.elementsEqual(rhs.text.utf8) }
+            func hash(into hasher: inout Hasher) { for byte in text.utf8 { hasher.combine(byte) } }
+        }
+        let keys = texts.map(Exact.init)
+        let different = Set(keys).sorted { $0.text.localizedStandardCompare($1.text) == .orderedAscending }
+        var places: [Exact: Int] = [:]
+        places.reserveCapacity(different.count)
+        var place = 0
+        for (index, key) in different.enumerated() {
+            if index > 0, different[index - 1].text.localizedStandardCompare(key.text) != .orderedSame { place += 1 }
+            places[key] = place
+        }
+        return keys.map { places[$0] ?? 0 }
+    }
+
+    private func textKey(for field: SmartSortField) -> ((Track) -> String)? {
+        switch field {
+        case .title: { $0.sortTitle?.nonEmpty ?? $0.displayTitle }
+        case .artist: { $0.sortArtist?.nonEmpty ?? $0.artistDisplay }
+        case .album: { $0.sortAlbum?.nonEmpty ?? $0.album }
+        case .albumArtist: { $0.sortAlbumArtist?.nonEmpty ?? $0.albumArtistDisplay }
+        default: nil
         }
     }
 
-    private func compareTracks(_ lhs: Track, _ rhs: Track, by field: SmartSortField) -> ComparisonResult {
+    private func compareNumbers(_ lhs: Track, _ rhs: Track, by field: SmartSortField) -> ComparisonResult {
         switch field {
-        case .title:
-            let a = lhs.sortTitle?.nonEmpty ?? lhs.displayTitle
-            let b = rhs.sortTitle?.nonEmpty ?? rhs.displayTitle
-            return a.localizedStandardCompare(b)
-        case .artist:
-            let a = lhs.sortArtist?.nonEmpty ?? lhs.artistDisplay
-            let b = rhs.sortArtist?.nonEmpty ?? rhs.artistDisplay
-            return a.localizedStandardCompare(b)
-        case .album:
-            let a = lhs.sortAlbum?.nonEmpty ?? lhs.album
-            let b = rhs.sortAlbum?.nonEmpty ?? rhs.album
-            return a.localizedStandardCompare(b)
-        case .albumArtist:
-            let a = lhs.sortAlbumArtist?.nonEmpty ?? lhs.albumArtistDisplay
-            let b = rhs.sortAlbumArtist?.nonEmpty ?? rhs.albumArtistDisplay
-            return a.localizedStandardCompare(b)
         case .year:
             return compareComparable(lhs.year ?? 0, rhs.year ?? 0)
         case .rating:
@@ -1123,7 +1147,7 @@ public struct SmartPlaylistEvaluator: Sendable {
             return compareComparable(lhs.bitrateKbps, rhs.bitrateKbps)
         case .sampleRate:
             return compareComparable(lhs.sampleRate, rhs.sampleRate)
-        case .random:
+        case .title, .artist, .album, .albumArtist, .random:
             return .orderedSame
         }
     }
@@ -1134,9 +1158,7 @@ public struct SmartPlaylistEvaluator: Sendable {
         return .orderedSame
     }
 
-    private func tieBreakTracks(_ lhs: Track, _ rhs: Track) -> Bool {
-        let albumCmp = lhs.album.localizedStandardCompare(rhs.album)
-        if albumCmp != .orderedSame { return albumCmp == .orderedAscending }
+    private func tieBreakInsideAlbum(_ lhs: Track, _ rhs: Track) -> Bool {
         let d1 = lhs.discNumber ?? 1
         let d2 = rhs.discNumber ?? 1
         if d1 != d2 { return d1 < d2 }
