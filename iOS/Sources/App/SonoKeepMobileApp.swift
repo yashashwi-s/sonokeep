@@ -221,6 +221,7 @@ final class MobileAppContainer: ObservableObject {
                 if !sync.pairedPeers.isEmpty && sync.autoSyncEnabled {
                     sync.startDiscovery()
                 }
+                await importer.addCopiesLeftBehind()
                 if playback.loudnessLevellingEnabled {
                     playback.startBackgroundLoudnessScan()
                 }
@@ -291,6 +292,7 @@ final class MobileAppContainer: ObservableObject {
                     if !sync.pairedPeers.isEmpty && sync.autoSyncEnabled {
                         sync.startDiscovery()
                     }
+                    await importer.addCopiesLeftBehind()
                     if playback.loudnessLevellingEnabled {
                         playback.startBackgroundLoudnessScan()
                     }

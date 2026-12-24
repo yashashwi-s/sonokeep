@@ -120,6 +120,12 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     /// Songs of the running import that are in the library already.
     private var savedTrackIDs = Set<UUID>()
     private static let songsPerSave = 25
+    /// The notes of copied songs that are not in the library yet.
+    private var openNotes: [UUID: URL] = [:]
+    private var unsavedCopies: UnsavedCopies {
+        UnsavedCopies(directory: shareInboxDirectoryURL.deletingLastPathComponent()
+            .appendingPathComponent("UnsavedCopies", isDirectory: true))
+    }
     /// Tests replace this.
     var downloadFromCloud: @Sendable (URL) async -> Bool = { await MobileImportManager.downloadFromICloud($0) }
     private var hasDarwinShareInboxObserver = false
@@ -226,6 +232,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         await previous?.value
         stopRequested = false
         savedTrackIDs = []
+        openNotes = [:]
         backgroundTime = importBackgroundTime()
         defer {
             backgroundTime?.end()
@@ -276,6 +283,79 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         guard unsaved.count == Self.songsPerSave else { return }
         guard (try? await database.upsertTracks(unsaved)) != nil else { return } // The end of the import tries again.
         savedTrackIDs.formUnion(unsaved.map(\.id))
+        await forgetNotes(of: unsaved)
+    }
+
+    /// The library has these songs now.
+    private func forgetNotes(of tracks: [Track]) async {
+        let notes = tracks.compactMap { openNotes.removeValue(forKey: $0.id) }
+        guard !notes.isEmpty else { return }
+        let copies = unsavedCopies
+        await Task.detached(priority: .userInitiated) { notes.forEach(copies.remove) }.value
+    }
+
+    // MARK: - Songs an Import Left Behind
+
+    /// Adds songs whose file reached the Music folder but not the library, because iOS ended the app in between.
+    func addCopiesLeftBehind() async {
+        let copies = unsavedCopies
+        let musicDirectory = musicDirectoryURL
+        await runSerializedImport {
+            let leftovers = await Task.detached(priority: .utility) { copies.leftovers(in: musicDirectory) }.value
+            guard let database, !leftovers.isEmpty else { return }
+            await performAddLeftovers(leftovers, copies: copies, database: database)
+        }
+    }
+
+    private func performAddLeftovers(
+        _ leftovers: [UnsavedCopies.Leftover], copies: UnsavedCopies, database: LibraryDatabase
+    ) async {
+        defer {
+            isImporting = false
+            importProgressText = nil
+        }
+        var report = MobileImportReport()
+        var tracks: [Track] = []
+        var seenHashes = Set<String>()
+        for (index, leftover) in leftovers.enumerated() {
+            guard await mayGoOn() else { break }
+            let path = leftover.file.path
+            do {
+                if try await database.fetchTrack(filePath: path) != nil {
+                    // It was saved, only the note stayed.
+                    copies.remove(leftover.note)
+                    continue
+                }
+            } catch {
+                continue // The next start tries again.
+            }
+            isImporting = true
+            importProgressText = String(localized: "Importing \(index + 1) of \(leftovers.count)")
+            let outcome = await importSingleFile(
+                sourceURL: leftover.file, preferredFilename: leftover.file.lastPathComponent, database: database,
+                inPlace: true, sourceID: nil, linkedRootURL: nil, seenHashes: &seenHashes
+            )
+            switch outcome {
+            case .imported(var track):
+                track.filePath = path
+                openNotes[track.id] = leftover.note
+                tracks.append(track)
+            case .duplicate(let existing):
+                // The same music was added another way since. A song without a hash is one of `tracks`.
+                let isSpare = existing.contentSHA256 == nil
+                    || (FileManager.default.fileExists(atPath: existing.filePath)
+                        && !UnsavedCopies.isSameFile(existing.filePath, path))
+                if isSpare { try? FileManager.default.removeItem(at: leftover.file) }
+                copies.remove(leftover.note)
+            case .refused(let reason), .failed(let reason):
+                report.failedItems.append(retainForRetry(
+                    leftover.file, reason: reason, filename: leftover.file.lastPathComponent
+                ))
+                copies.remove(leftover.note)
+            }
+        }
+        guard !tracks.isEmpty || !report.failedItems.isEmpty else { return }
+        await finishBatch(tracks, report: report, database: database, managedCopies: Set(tracks.map(\.id)))
     }
 
     // MARK: - Files, Linked Folders & Open in SonoKeep
@@ -827,6 +907,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 case .imported(let track):
                     do {
                         try await database.upsertTrack(track)
+                        await self.forgetNotes(of: [track])
                         collector.append(track)
                         return .imported
                     } catch {
@@ -1444,11 +1525,13 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         // 4. Read metadata, copy into app music container if not linked in place, load sidecar lyrics & artwork
         let musicDir = self.musicDirectoryURL
         let artCacheDir = self.artworkCacheDirectoryURL
+        let copies = unsavedCopies
 
-        let preparedResult: Result<(track: Track, artworkToCache: CachedArtwork?), Error> = await Task.detached(priority: .userInitiated) {
-            Self.withCoordinatedUbiquitousRead(at: sourceURL) { readableSourceURL -> Result<(track: Track, artworkToCache: CachedArtwork?), Error> in
+        let preparedResult: Result<(track: Track, artworkToCache: CachedArtwork?, note: URL?), Error> = await Task.detached(priority: .userInitiated) {
+            Self.withCoordinatedUbiquitousRead(at: sourceURL) { readableSourceURL -> Result<(track: Track, artworkToCache: CachedArtwork?, note: URL?), Error> in
                 let finalURL: URL
                 var copiedLRCURL: URL? = nil
+                var note: URL? = nil
                 do {
                     if inPlace {
                         finalURL = readableSourceURL.resolvingSymlinksInPath().standardizedFileURL
@@ -1456,9 +1539,11 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                         let copied = try Self.copyIntoMusicDirectory(
                             sourceURL: readableSourceURL,
                             preferredFilename: preferredFilename,
-                            musicDirectoryURL: musicDir
+                            musicDirectoryURL: musicDir,
+                            copies: copies
                         )
                         finalURL = copied.audioURL
+                        note = copied.note
                         copiedLRCURL = copied.copiedLRCURL
                     }
                 } catch {
@@ -1528,13 +1613,14 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                         Self.writeArtworkToDiskCache(cachedArt!, cacheDirectory: artCacheDir)
                     }
 
-                    return .success((track, cachedArt))
+                    return .success((track, cachedArt, note))
                 } catch {
                     if !inPlace {
                         try? FileManager.default.removeItem(at: finalURL)
                         if let copiedLRCURL {
                             try? FileManager.default.removeItem(at: copiedLRCURL)
                         }
+                        if let note { copies.remove(note) }
                     }
                     return .failure(error)
                 }
@@ -1544,6 +1630,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         switch preparedResult {
         case .success(let prepared):
             seenHashes.insert(contentSHA256)
+            if let note = prepared.note { openNotes[prepared.track.id] = note }
             if let art = prepared.artworkToCache {
                 try? await database.saveArtwork(
                     hash: art.hash,
@@ -1614,6 +1701,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         }
 
         try await database.upsertTracks(classified)
+        await forgetNotes(of: imported)
     }
 
     private func finishBatch(
@@ -1875,8 +1963,9 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     private nonisolated static func copyIntoMusicDirectory(
         sourceURL: URL,
         preferredFilename: String,
-        musicDirectoryURL: URL
-    ) throws -> (audioURL: URL, copiedLRCURL: URL?) {
+        musicDirectoryURL: URL,
+        copies: UnsavedCopies
+    ) throws -> (audioURL: URL, copiedLRCURL: URL?, note: URL) {
         let fm = FileManager.default
         try fm.createDirectory(at: musicDirectoryURL, withIntermediateDirectories: true)
 
@@ -1905,8 +1994,14 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         let ext = URL(fileURLWithPath: safeFileName).pathExtension
         let safeStem = baseStem.isEmpty ? UUID().uuidString : baseStem
 
-        let tempCopy = musicDirectoryURL.appendingPathComponent(".\(UUID().uuidString).sktmp")
-        defer { try? fm.removeItem(at: tempCopy) }
+        let copyID = UUID()
+        let tempCopy = UnsavedCopies.temporaryCopy(copyID, in: musicDirectoryURL)
+        let note = copies.begin(copyID)
+        var isCopied = false
+        defer {
+            try? fm.removeItem(at: tempCopy)
+            if !isCopied { copies.remove(note) }
+        }
         try fm.copyItem(at: sourceURL, to: tempCopy)
 
         var candidate = musicDirectoryURL.appendingPathComponent(safeFileName)
@@ -1919,6 +2014,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 counter += 1
             }
             do {
+                copies.name(note, candidate.lastPathComponent)
                 try fm.moveItem(at: tempCopy, to: candidate)
                 finalURL = candidate
                 break
@@ -1935,6 +2031,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         guard let finalURL else {
             throw CocoaError(.fileWriteFileExists)
         }
+        isCopied = true
 
         // Preserve sibling `.lrc` sidecar next to the imported file when available.
         var copiedLRCURL: URL? = nil
@@ -1948,7 +2045,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             }
         }
 
-        return (finalURL, copiedLRCURL)
+        return (finalURL, copiedLRCURL, note)
     }
 
     private nonisolated static func loadSidecarArtworkData(near audioURL: URL) -> Data? {
