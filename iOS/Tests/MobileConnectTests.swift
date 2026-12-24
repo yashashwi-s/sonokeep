@@ -232,6 +232,7 @@ final class MobileConnectTests: XCTestCase {
         let mac = FakeMac()
         let server = SyncServerListener(handler: mac, pskStore: InMemorySyncPSKStore())
         defer { Task { await server.stopAll() } }
+        _ = try await server.startSyncListener(advertiseBonjour: false)
         let (_, pairingPort) = try await server.startPairingWindow(code: "123456")
         let manager = makeManager(database: try LibraryDatabase.inMemory())
         do {

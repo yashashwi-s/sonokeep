@@ -106743,6 +106743,52 @@
         }
       }
     },
+    "Measuring both songs: %lld of 4 steps done": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beide Titel werden gemessen: %lld von 4 Schritten fertig"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measuring both songs: %lld of 4 steps done"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Midiendo las dos canciones: %lld de 4 pasos completados"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesure des deux morceaux : %lld étapes sur 4 terminées"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2曲を測定中：4ステップ中%lldステップ完了"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "두 곡 측정 중: 4단계 중 %lld단계 완료"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在测量两首歌曲：已完成 4 步中的 %lld 步"
+          }
+        }
+      }
+    },
     "Measuring dynamic range (%lld / %lld)": {
       "extractionState": "manual",
       "localizations": {
@@ -114969,6 +115015,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "暂无最近添加的专辑"
+          }
+        }
+      }
+    },
+    "No Release Years": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Erscheinungsjahre"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Release Years"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin años de publicación"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune année de sortie"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "発売年がありません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "발매 연도 없음"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有发行年份"
           }
         }
       }
@@ -185716,6 +185808,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "捕获的音频时段已失效。"
+          }
+        }
+      }
+    },
+    "The chart needs the year of an album. Your measured albums have none in their tags.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Diagramm braucht das Jahr eines Albums. In den Tags deiner gemessenen Alben steht keines."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The chart needs the year of an album. Your measured albums have none in their tags."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El gráfico necesita el año del álbum. Tus álbumes medidos no lo tienen en sus etiquetas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le graphique a besoin de l’année de l’album. Vos albums mesurés n’en ont pas dans leurs tags."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グラフにはアルバムの発売年が必要です。測定済みのアルバムのタグには年がありません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "차트에는 앨범의 연도가 필요합니다. 측정된 앨범의 태그에 연도가 없습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "图表需要专辑的年份，但已测量专辑的标签中没有年份。"
           }
         }
       }

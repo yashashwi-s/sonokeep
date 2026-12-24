@@ -16,6 +16,8 @@ public struct MobileMasteringAtlasView: View {
     @State private var summary: MasteringAtlasSummary = .empty
     @State private var isLoading: Bool = true
     @State private var selectedPoint: MasteringAtlasAlbumPoint?
+    /// The library album behind the selected dot.
+    @State private var selectedAlbumID: String?
 
     @State private var isScanning: Bool = false
     @State private var scanCompleted: Int = 0
@@ -75,6 +77,9 @@ public struct MobileMasteringAtlasView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task(id: store.searchIndexVersion) {
             await loadSummary()
+        }
+        .task(id: selectedPoint?.albumKey) {
+            await findSelectedAlbum()
         }
         .onAppear {
             guard goesOnWhenBack else { return }
@@ -323,15 +328,7 @@ public struct MobileMasteringAtlasView: View {
     }
 
     private func selectedAlbumCard(_ point: MasteringAtlasAlbumPoint) -> some View {
-        let matchedAlbum = store.groupedAlbums.first { album in
-            if let first = album.tracks.first, AlbumGrouper.canonicalAlbumKey(for: first) == point.albumKey {
-                return true
-            }
-            return album.title.caseInsensitiveCompare(point.title) == .orderedSame
-                && album.albumArtist.caseInsensitiveCompare(point.artist) == .orderedSame
-        }
-
-        return VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(point.title)
@@ -360,9 +357,9 @@ public struct MobileMasteringAtlasView: View {
             .monospacedDigit()
             .foregroundStyle(palette.secondaryInk.color)
 
-            if let matchedAlbum {
+            if let selectedAlbumID {
                 NavigationLink {
-                    AlbumDetailView(albumID: matchedAlbum.id, store: store)
+                    AlbumDetailView(albumID: selectedAlbumID, store: store)
                 } label: {
                     Label("Open Album", systemImage: "arrow.right")
                         .font(.subheadline.weight(.semibold))
@@ -435,13 +432,16 @@ public struct MobileMasteringAtlasView: View {
 
     private var emptyPlotCard: some View {
         VStack(spacing: 10) {
-            Text("No Measured Albums Yet")
-                .font(.system(.title3, design: .serif, weight: .semibold))
-                .multilineTextAlignment(.center)
-            Text("Tap Measure Missing above to calculate streaming DR14 values on device and chart your library’s dynamic range across release years.")
-                .font(.subheadline)
-                .foregroundStyle(palette.secondaryInk.color)
-                .multilineTextAlignment(.center)
+            if summary.points.isEmpty && summary.missingTrackCount == 0 {
+                emptyPlotText("Your library is empty", "Import songs or sync from your Mac to explore your library.")
+            } else if summary.points.isEmpty {
+                emptyPlotText(
+                    "No Measured Albums Yet",
+                    "Tap Measure Missing above to calculate streaming DR14 values on device and chart your library’s dynamic range across release years."
+                )
+            } else {
+                emptyPlotText("No Release Years", "The chart needs the year of an album. Your measured albums have none in their tags.")
+            }
         }
         .padding(24)
         .frame(maxWidth: .infinity)
@@ -451,7 +451,36 @@ public struct MobileMasteringAtlasView: View {
         )
     }
 
+    @ViewBuilder
+    private func emptyPlotText(_ title: LocalizedStringKey, _ detail: LocalizedStringKey) -> some View {
+        Text(title)
+            .font(.system(.title3, design: .serif, weight: .semibold))
+            .multilineTextAlignment(.center)
+        Text(detail)
+            .font(.subheadline)
+            .foregroundStyle(palette.secondaryInk.color)
+            .multilineTextAlignment(.center)
+    }
+
     // MARK: - Data & Background Measurement
+
+    /// Compares the names of every album, so it runs away from the main thread.
+    private func findSelectedAlbum() async {
+        selectedAlbumID = nil
+        guard let point = selectedPoint else { return }
+        let albums = store.groupedAlbums
+        let found = await Task.detached(priority: .userInitiated) { () -> String? in
+            albums.first { album in
+                if let first = album.tracks.first, AlbumGrouper.canonicalAlbumKey(for: first) == point.albumKey {
+                    return true
+                }
+                return album.title.caseInsensitiveCompare(point.title) == .orderedSame
+                    && album.albumArtist.caseInsensitiveCompare(point.artist) == .orderedSame
+            }?.id
+        }.value
+        guard !Task.isCancelled else { return }
+        selectedAlbumID = found
+    }
 
     private func loadSummary() async {
         isLoading = true
@@ -501,6 +530,7 @@ public struct MobileMasteringAtlasView: View {
             }
             let analyzer = MasterFingerprintAnalyzer()
             var completed = 0
+            var chartedAt = Date()
             for track in pending {
                 await MobileBackgroundWork.waitUntilForeground()
                 guard !Task.isCancelled else { return }
@@ -535,7 +565,9 @@ public struct MobileMasteringAtlasView: View {
                     self.measuredIDs.insert(track.id)
                     if self.scanID == id { self.scanCompleted = countSnapshot }
                 }
-                if !Task.isCancelled && countSnapshot % 4 == 0 {
+                // Reading the whole chart again takes a while in a big library.
+                if !Task.isCancelled, Date().timeIntervalSince(chartedAt) > 10 {
+                    chartedAt = Date()
                     await loadSummary()
                 }
             }

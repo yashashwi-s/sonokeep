@@ -635,6 +635,12 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     }
 
     public func updateScope(_ newScope: SyncScopeConfiguration, forPeerID peerID: String?) async {
+        guard let targetPeerID = await saveScope(newScope, forPeerID: peerID) else { return }
+        await sendScope(newScope, toPeerID: targetPeerID)
+    }
+
+    /// Keeps the choice on this device, which is quick. Returns the Mac that has to be told.
+    func saveScope(_ newScope: SyncScopeConfiguration, forPeerID peerID: String?) async -> String? {
         let targetPeerID = peerID ?? selectedScopePeerID ?? pairedPeers.first?.peerID
         if targetPeerID == nil || targetPeerID == (selectedScopePeerID ?? pairedPeers.first?.peerID) {
             scope = newScope
@@ -648,7 +654,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         guard let targetPeerID,
               var targetPeer = pairedPeers.first(where: { $0.peerID == targetPeerID }) else {
             await backgroundTasks.updateOvernightTopUpSchedule(enabled: newScope.allowOvernightChargingTopUp)
-            return
+            return nil
         }
 
         let previousAAC = targetPeer.scope.saveSpaceTranscodeAAC256
@@ -665,15 +671,18 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         try? await reloadPairedPeers()
         savePersistedState()
         await refreshOvernightScheduleFromPairedPeers()
+        return targetPeer.peerID
+    }
 
-        // Push scope immediately to the target paired Mac if reachable while idle.
+    /// Tells the paired Mac right away if it is in reach. Otherwise the next sync does.
+    func sendScope(_ newScope: SyncScopeConfiguration, toPeerID peerID: String) async {
         guard !isActivelySyncing,
-              let endpoint = resolveSyncEndpoint(forPeerID: targetPeer.peerID) else {
+              let endpoint = resolveSyncEndpoint(forPeerID: peerID) else {
             return
         }
         let session = SyncClientSession(
             endpoint: endpoint,
-            serverPeerID: targetPeer.peerID,
+            serverPeerID: peerID,
             clientPeerID: localPeerID,
             pskStore: pskStore
         )
@@ -681,12 +690,12 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             try await session.connect(timeoutSeconds: 8.0)
             defer { Task { await session.disconnect() } }
             let resp = try await session.updateScope(newScope)
-            applyScopeResponse(resp, forPeerID: targetPeer.peerID, markSynced: true)
+            applyScopeResponse(resp, forPeerID: peerID, markSynced: true)
         } catch {
             // Leave `hasUnpushedScopeChange = true` so the next sync pushes this scope via LWW.
         }
         // Choosing different music should fetch it now, not the next time the Mac comes into range.
-        if hasPendingScopeChange(forPeerID: targetPeer.peerID) {
+        if hasPendingScopeChange(forPeerID: peerID) {
             scheduleAutoSyncIfEligible(for: discoveredMacs)
         }
     }
@@ -1349,9 +1358,12 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             let albums = try await database.fetchGroupedAlbums(includeOffline: true)
             let manualPlaylists = try await database.fetchManualPlaylists()
             let smartPlaylists = try await database.fetchSmartPlaylists()
-            let artistSet = Set(albums.map(\.albumArtist).filter { !$0.isEmpty })
+            let artists = await Task.detached(priority: .userInitiated) {
+                Set(albums.map(\.albumArtist).filter { !$0.isEmpty })
+                    .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            }.value
             availableAlbumsForScope = albums
-            availableArtistsForScope = artistSet.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            availableArtistsForScope = artists
             availableManualPlaylistsForScope = manualPlaylists
             availableSmartPlaylistsForScope = smartPlaylists
         } catch {
