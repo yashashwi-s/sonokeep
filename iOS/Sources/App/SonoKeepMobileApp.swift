@@ -1157,6 +1157,8 @@ private struct MobileSettingsSceneHost: View {
                     try await Task.detached(priority: .utility) {
                         try MobileStorageUsage.clearArtworkCacheDirectory()
                     }.value
+                    // Widget and Lock Screen show the cover of this song from a file that is gone now.
+                    if let playing = playback.currentTrack { playback.syncUpdatedTrack(playing) }
                     let refreshed = await Task.detached(priority: .utility) {
                         MobileStorageUsage.measure()
                     }.value
