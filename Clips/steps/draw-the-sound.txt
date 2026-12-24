@@ -9,7 +9,7 @@ sleep 20
 shot after the first scan
 try~ Not Now
 sleep 1
-window 0 40 1060 596
+window 0 40 1138 640
 key cmd+=
 sleep 1
 click All Tracks
@@ -29,16 +29,18 @@ key delete
 key escape
 sleep 1
 menu Playback > Sound & DSP > Equalizer & Effects…
-sleep 2
+wait 15 Output spectrum
+sleep 1
 inside 0 0.55 0.46 0 0 Mastering EQ. Output spectrum
 sleep 1
+wait 5 Band 1 gain
 click Toggle Equalizer
 sleep 1.5
 point 700 560
 sleep 0.5
 shot one point
 tree one point
-record draw-the-sound 0 40 1060 596
+record draw-the-sound 0 40 1138 640
 sleep 1.5
 mark up
 inside 2.5 0.55 0.46 0.55 0.28 Mastering EQ. Output spectrum

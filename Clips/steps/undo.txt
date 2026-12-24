@@ -48,7 +48,7 @@ tree both windows
 point 800 560
 record undo 0 40 1240 697
 mark start
-sleep 2.4
+sleep 1.6
 click~ Seven Gulls
 sleep 0.6
 key cmd+a
@@ -70,17 +70,19 @@ shot two changes
 mark save
 click~ Changes to Library
 wait 6 Keep in SonoKeep Only
-sleep 2
+sleep 1
 shot where to keep them
 click Keep in SonoKeep Only
 mark saved
 wait 8 undo snapshot saved
 point 640 470
-sleep 3
+sleep 1.6
 shot in order
 # The cursor is still in a text field; there the keys would only undo the typing.
 click~ Seven Gulls
-sleep 0.8
+# away from the row, otherwise its path on this Mac appears
+point 700 560
+sleep 0.4
 mark undo
 key cmd+z
 wait 8 Snapshot Restored

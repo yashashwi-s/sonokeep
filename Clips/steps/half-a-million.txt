@@ -1,7 +1,7 @@
 # One long list: flicked through with two fingers, then searched while typing. The library is prepared before (prepare/half-a-million.sh).
 launch --data-dir MUSIC-library --suppress-onboarding
 sleep 5
-window 0 40 1060 596
+window 0 40 1138 640
 key cmd+=
 sleep 1
 click All Tracks
@@ -12,7 +12,7 @@ point 640 420
 sleep 1
 shot the list
 tree the list
-record half-a-million 0 40 1060 596
+record half-a-million 0 40 1138 640
 mark start
 sleep 1.8
 mark scrolling

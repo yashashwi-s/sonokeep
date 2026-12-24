@@ -1,7 +1,7 @@
 {
  "area": "film",
- "now": "All Macs at GitHub are busy. Seven repaired clips and the first iPad clip wait in the line.",
- "updated": "2026-12-24T19:59:00Z",
+ "now": "The second recording of seven clips is looked at. Clips 7 and 8 are right, the undo of clip 3 works; the others are corrected and recorded once more.",
+ "updated": "2026-12-24T21:12:00Z",
  "cards": [
   {
    "id": "CLIP-0",
@@ -39,33 +39,33 @@
    "title": "One window, four people: list, columns, lyrics, themes, layouts",
    "type": "film",
    "status": "doing",
-   "note": "Recorded, but no song played and the right panel was cut off. Both repaired, waits for a Mac.",
+   "note": "The song plays and the layouts change, but the menus took too long and one showed something that does not belong here. Now by keyboard; recorded again.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T19:40:00Z"
+   "updated": "2026-12-24T21:12:00Z"
   },
   {
    "id": "CLIP-3",
    "title": "An ugly album put right, and one step back",
    "type": "film",
    "status": "doing",
-   "note": "Recorded. The undo went into a text field instead of the list; repaired, waits for a Mac.",
+   "note": "The undo works: the old state is back and the files stay as they are. At the end a path of the machine appeared; recorded again without it, and shorter.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T19:40:00Z"
+   "updated": "2026-12-24T21:12:00Z"
   },
   {
    "id": "CLIP-4",
    "title": "Draw the sound: a point on the equalizer, and you hear it",
    "type": "film",
    "status": "todo",
-   "note": "Recorded, but no song played and the equalizer was off. Repaired, waits for a Mac.",
+   "note": "The song plays, the equalizer is on, but there was no point to drag yet. Corrected, recorded again.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T19:40:00Z"
+   "updated": "2026-12-24T21:12:00Z"
   },
   {
    "id": "CLIP-5",
@@ -83,33 +83,33 @@
    "title": "No mouse: everything by typing",
    "type": "film",
    "status": "todo",
-   "note": "Recorded, but the typing went to the wrong place. The newest app has that repaired, so that one is recorded now. Waits for a Mac.",
+   "note": "A fault in the app: after Command-K the typing still goes into the search field below. Noted for the Mac app. The clip now uses the search instead; recorded again.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T19:40:00Z"
+   "updated": "2026-12-24T21:12:00Z"
   },
   {
    "id": "CLIP-7",
    "title": "Moving in: old ratings, play counts and dates are there again",
    "type": "film",
    "status": "todo",
-   "note": "Recorded and right. Recorded once more, so that the old and new values of one song are seen too.",
+   "note": "The whole story is right: stars, plays and dates come back, from 2009 on. Only the player bar was cut off below; recorded again.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T19:40:00Z"
+   "updated": "2026-12-24T21:12:00Z"
   },
   {
    "id": "CLIP-8",
    "title": "Classical music: works and movements",
    "type": "film",
    "status": "todo",
-   "note": "Recorded and right, but titles were cut short. Now with more room, waits for a Mac.",
+   "note": "The story is right and the titles can be read. Only the player bar was cut off below; recorded again.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T19:40:00Z"
+   "updated": "2026-12-24T21:12:00Z"
   },
   {
    "id": "CLIP-9",
@@ -147,9 +147,9 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-24T19:58:07Z",
-  "window": 76,
+  "at": "2026-12-24T21:05:12Z",
+  "window": 88,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 37
+  "week": 38
  }
 }
