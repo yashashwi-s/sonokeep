@@ -1,7 +1,6 @@
 # An app without music, one folder in Files, and the collection stands there and plays, in one piece.
-# Two ways, because Files may or may not remember where it was; the plan takes the one that worked. A wrong one costs a minute.
 mac look paper light
-mac folder Records=Raven|Pink Cloud|Violette|Low Tide|Colour Wheel|Vine|Red Fuji|Yellow Room|Water Lilies|Moon Over|Woven|Marsh Flower|Night Ferry|Vase of Flowers
+mac folder Records=Raven|Pink Cloud|Violette|Low Tide|Colour Wheel|Vine|Yellow Room|Water Lilies
 # once without recording: where the folder is, and what Files shows when it opens again
 launch
 sleep 4
@@ -33,106 +32,36 @@ shot files again
 tree files again
 quit
 
-# first way: from the top of Files
+# Files opens where it was, so the folder is there at once. Fixed places: nothing has to be looked for, the finger does not wait.
 mac fresh
 launch
-sleep 5
+sleep 6
 clip minute
 sleep 0.6
 mark empty
-sleep 1.4
-mark files
-tap~ From Files
-sleep 1.6
-mark browse
-? tap Browse
-sleep 0.7
-mark place
-? tap On My iPhone
-sleep 1.1
-mark folder
-? tap~ Records
-sleep 1.3
-mark open
-? tap Open
-? see 90 Recently Added
-mark there
 sleep 1.8
+mark files
+touch 0.45 0.568
+sleep 2.2
+mark folder
+touch 0.176 0.324
+sleep 2.0
+mark open
+touch 0.869 0.119
+sleep 1
+see 90 Recently Added
+mark there
+sleep 2.4
 mark album
 touch 0.22 0.333
-sleep 1.5
+sleep 1.8
 mark play
-? tap Play
+touch 0.18 0.489
 sleep 1.6
 mark player
-? tap~ Now Playing,
-sleep 5
+touch 0.4 0.879
+sleep 6
 mark over
 end
 shot end of minute
 tree end of minute
-# did the songs stay where they are? "Linked Folders" lists the folder and its songs, then nothing was copied
-launch
-sleep 4
-shot home after
-tree home after
-? tap~ Add Music|Import
-sleep 1.5
-? find Linked Folders
-shot linked folders
-tree linked folders
-
-# second way: Files opens where it was
-mac fresh
-launch
-sleep 5
-clip minute2
-sleep 0.6
-mark empty2
-sleep 1.4
-mark files2
-tap~ From Files
-sleep 1.6
-mark folder2
-? tap~ Records
-sleep 1.3
-mark open2
-? tap Open
-? see 90 Recently Added
-mark there2
-sleep 1.8
-mark album2
-touch 0.22 0.333
-sleep 1.5
-mark play2
-? tap Play
-sleep 1.6
-mark player2
-? tap~ Now Playing,
-sleep 5
-mark over2
-end
-shot end of minute2
-
-# third way, if "Open" stays grey above: the button that only takes folders. Not recorded, two taps longer.
-mac fresh
-launch
-sleep 5
-tap~ More Ways to Add Music
-sleep 1.5
-? tap Link a Folder in Place
-sleep 3
-shot link a folder
-tree link a folder
-? tap Browse
-sleep 1
-? tap On My iPhone
-sleep 1.5
-? tap~ Records
-sleep 1.5
-shot link records
-tree link records
-? tap Open
-sleep 12
-shot linked
-tree linked

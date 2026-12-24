@@ -15,6 +15,7 @@ import XCTest
 ///   flick <x1> <y1> <x2> <y2> <seconds>          a finger that leaves while it moves, the page runs on
 ///   upload <pause> <Album|Album>    sends albums through "Transfer from Web Browser" while the robot goes on
 ///   beat <seconds> <part of it>   taps it exactly so long after the finger last set off, to stay with the song
+///   beatat <seconds> <x> <y>    the same for a place on the screen
 ///   pick <x> <what>        taps a line of a long menu and scrolls the menu at x until the line is there
 ///   type <text> | erase <letters> | back | shot <name> | tree <name> | allow | rotate left|portrait
 ///   find <part of it>      scrolls down until it is there
@@ -244,6 +245,13 @@ final class Robot: XCTestCase {
             guard wait > 0 else { return "too late by \(-wait)" }
             Thread.sleep(forTimeInterval: wait)
             return finger([NSValue(cgPoint: CGPoint(x: place.midX, y: place.midY))], [0], 0.07)
+        case "beatat": // beatat <seconds> <x> <y>: a place, so nothing has to be looked for; exactly so long after the finger last set off
+            let n = numbers(rest)
+            guard n.count == 3 else { return "bad step" }
+            let place = point(n[1], n[2]), wait = lastTouch + n[0] * slow - Date().timeIntervalSince1970
+            guard wait > 0 else { return "too late by \(-wait)" }
+            Thread.sleep(forTimeInterval: wait)
+            return finger([NSValue(cgPoint: place)], [0], 0.07)
         case "pick":
             let split = rest.split(separator: " ", maxSplits: 1).map(String.init)
             guard split.count == 2, let x = Double(split[0]) else { return "bad step" }

@@ -52,13 +52,15 @@ mark wall
 sleep 0.9
 mark flick
 flick 0.5 0.7 0.5 0.4 0.2
-sleep 1.8
+sleep 1.7
+flick 0.5 0.7 0.5 0.4 0.2
+sleep 1.7
 mark letters
-path 0.952 0.52 0.952 0.52 0.25 0.952 0.80 1.7 0.952 0.80 0.2 0.952 0.26 2.6 0.952 0.26 0.2
+path 0.952 0.40 0.952 0.40 0.25 0.952 0.80 3.6 0.952 0.80 0.35 0.952 0.26 3.6 0.952 0.26 0.3
 mark lifted
-sleep 0.5
+sleep 0.4
 mark top
 flick 0.5 0.45 0.5 0.7 0.2
-sleep 1.6
+sleep 2.2
 end
 shot wall end

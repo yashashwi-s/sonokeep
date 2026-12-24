@@ -1,4 +1,4 @@
-# The same words of the same song in six looks everybody has. Every recording starts at the same line, so they fit together to the word.
+# The same words of the same song in six looks everybody has. In each the song rests at the same line, then Play is touched, so they fit together to the word.
 music Pink Cloud
 mac look paper light
 launch
@@ -20,13 +20,19 @@ sleep 1.5
 sleep 0.5
 tap Show lyrics
 sleep 1.5
-clip look0
-sleep 0.5
 tap~ Pink cloud over the car park
+sleep 0.6
+touch 0.5 0.857
+sleep 1
+tap~ Pink cloud over the car park
+sleep 1.5
+shot rests0
+clip look0
+sleep 1
+touch 0.5 0.857
 mark look0
 sleep 13.5
 end
-? tap~ Pink cloud over the car park
 shot look0
 mac look graphite dark forest
 launch
@@ -37,13 +43,19 @@ sleep 1.5
 sleep 0.5
 tap Show lyrics
 sleep 1.5
-clip look1
-sleep 0.5
 tap~ Pink cloud over the car park
+sleep 0.6
+touch 0.5 0.857
+sleep 1
+tap~ Pink cloud over the car park
+sleep 1.5
+shot rests1
+clip look1
+sleep 1
+touch 0.5 0.857
 mark look1
 sleep 13.5
 end
-? tap~ Pink cloud over the car park
 shot look1
 mac look studio light slateBlue
 launch
@@ -54,13 +66,19 @@ sleep 1.5
 sleep 0.5
 tap Show lyrics
 sleep 1.5
-clip look2
-sleep 0.5
 tap~ Pink cloud over the car park
+sleep 0.6
+touch 0.5 0.857
+sleep 1
+tap~ Pink cloud over the car park
+sleep 1.5
+shot rests2
+clip look2
+sleep 1
+touch 0.5 0.857
 mark look2
 sleep 13.5
 end
-? tap~ Pink cloud over the car park
 shot look2
 mac look paper dark vermilion
 launch
@@ -71,13 +89,19 @@ sleep 1.5
 sleep 0.5
 tap Show lyrics
 sleep 1.5
-clip look3
-sleep 0.5
 tap~ Pink cloud over the car park
+sleep 0.6
+touch 0.5 0.857
+sleep 1
+tap~ Pink cloud over the car park
+sleep 1.5
+shot rests3
+clip look3
+sleep 1
+touch 0.5 0.857
 mark look3
 sleep 13.5
 end
-? tap~ Pink cloud over the car park
 shot look3
 mac look mono light ink
 launch
@@ -88,13 +112,19 @@ sleep 1.5
 sleep 0.5
 tap Show lyrics
 sleep 1.5
-clip look4
-sleep 0.5
 tap~ Pink cloud over the car park
+sleep 0.6
+touch 0.5 0.857
+sleep 1
+tap~ Pink cloud over the car park
+sleep 1.5
+shot rests4
+clip look4
+sleep 1
+touch 0.5 0.857
 mark look4
 sleep 13.5
 end
-? tap~ Pink cloud over the car park
 shot look4
 mac look studio dark vermilion
 launch
@@ -105,12 +135,18 @@ sleep 1.5
 sleep 0.5
 tap Show lyrics
 sleep 1.5
-clip look5
-sleep 0.5
 tap~ Pink cloud over the car park
+sleep 0.6
+touch 0.5 0.857
+sleep 1
+tap~ Pink cloud over the car park
+sleep 1.5
+shot rests5
+clip look5
+sleep 1
+touch 0.5 0.857
 mark look5
 sleep 13.5
 end
-? tap~ Pink cloud over the car park
 shot look5
 tree looks

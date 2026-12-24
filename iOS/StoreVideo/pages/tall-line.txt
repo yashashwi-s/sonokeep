@@ -19,18 +19,18 @@ shot words
 tree words
 tap~ Pink cloud over the car park
 sleep 5
+# the line that is sung stands at 0.496, the two before it at 0.431 and 0.366
 clip line
-sleep 2.6
-beat 12 Pink cloud over the car park
+sleep 1
+touch 0.4 0.496
+mark tap0
+beatat 12 0.4 0.366
 mark tap1
-sleep 8.6
-beat 12 Pink cloud over the car park
+beatat 12 0.4 0.366
 mark tap2
-sleep 8.6
-beat 12 Pink cloud over the car park
+beatat 12 0.4 0.366
 mark tap3
-sleep 8.6
-beat 12 Pink cloud over the car park
+beatat 12 0.4 0.366
 mark tap4
 sleep 7
 end
