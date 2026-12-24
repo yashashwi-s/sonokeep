@@ -13,15 +13,19 @@
     },
     {
      "file": "film-old-landscape-preview.mp4",
-     "caption": "The whole film in landscape, small first preview"
+     "caption": "The whole film in landscape, first full version"
+    },
+    {
+     "file": "film-old-landscape-short-preview.mp4",
+     "caption": "Short cut, 26.5 seconds, starts where the box opens"
     }
    ],
    "comments": [
     "cmy1i9l364zpl"
    ],
    "status": "doing",
-   "note": "The same film, song, words and rhythm, 62.5 seconds. Every shot has a new wide frame: large words beside the thing, the Mac close enough to read the shelf, the search, the tag editor and the equalizer, and Mac, iPad and iPhone side by side. The preview here is small and rough. Since then two hurried places became calmer: eight looks of half a second each instead of ten, and the search result stays longer. The full film is being drawn.",
-   "updated": "2026-12-24T12:35:14Z"
+   "note": "The same film, song, words and rhythm, 62.5 seconds, drawn in full size once: every picture is there, the sound runs to the end. A critic who had not worked on it marked every shot: iPhones and search 9, most 8, a few 5 to 7. Those are being improved now: the disc closer, better light on the boombox and the record, cleaner tables, sharper light screens. There is also a short cut of 26.5 seconds that starts where the box opens. Better files replace these under the same names.",
+   "updated": "2026-12-24T14:01:55Z"
   }
  ],
  "replies": [
@@ -36,14 +40,20 @@
    "text": "A first moving preview of the landscape version is on this ticket. It is small and rough, a sharper one follows, then the full film.",
    "status": "doing",
    "at": "2026-12-24T12:33:58Z"
+  },
+  {
+   "to": "cmy1i9l364zpl",
+   "text": "The landscape version is complete for the first time: please look at the preview on this ticket. The weaker shots are being improved now and replace it. A short cut of 26.5 seconds is there too.",
+   "status": "doing",
+   "at": "2026-12-24T14:01:55Z"
   }
  ],
- "now": "The full-size film is being drawn on the Macs. At 19:22 a critic marks every shot, then the film is checked.",
- "updated": "2026-12-24T12:35:14Z",
+ "now": "The first full version is on the board. A critic marked every shot; what got less than 8 of 10 is being done again.",
+ "updated": "2026-12-24T14:01:55Z",
  "limits": {
-  "at": "2026-12-24T12:35:18Z",
-  "window": 93,
-  "reset": "2026-12-24T13:50:00Z",
-  "week": 12
+  "at": "2026-12-24T14:01:59Z",
+  "window": 25,
+  "reset": "2026-12-24T18:50:00Z",
+  "week": 17
  }
 }
