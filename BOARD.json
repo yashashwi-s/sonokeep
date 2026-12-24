@@ -1,12 +1,12 @@
 {
  "area": "sound",
- "updated": "2026-12-24T12:20:14Z",
- "now": "Measuring every sound feature with test tones and comparing with independent references.",
+ "updated": "2026-12-24T12:26:11Z",
+ "now": "Repairing small ticks when a sound control moves, then measuring the remaining effects.",
  "limits": {
-  "at": "2026-12-24T12:19:50Z",
-  "window": 86,
+  "at": "2026-12-24T12:25:55Z",
+  "window": 89,
   "reset": "2026-12-24T13:50:00Z",
-  "week": 11
+  "week": 12
  },
  "cards": [
   {
@@ -15,8 +15,10 @@
    "type": "bug",
    "status": "testing",
    "note": "They were labelled AutoEQ, but none of them was in the AutoEQ collection the app carries, and they were up to 6 dB away from it. Now they are exact copies of the measured ones. Whoever uses one of these ten will hear a difference. Measured here; the test on Apple's machines is still running.",
-   "updated": "2026-12-24T12:20:14Z",
-   "commits": [],
+   "updated": "2026-12-24T12:26:11Z",
+   "commits": [
+    "9f0acad"
+   ],
    "media": [],
    "comments": []
   },
@@ -26,7 +28,20 @@
    "type": "bug",
    "status": "testing",
    "note": "Classical, Electronic and Vocal Clarity went up to 0.03 dB too high. They are now 0.1 dB quieter. Checked at eight sample rates; the test on Apple's machines is still running.",
-   "updated": "2026-12-24T12:20:14Z",
+   "updated": "2026-12-24T12:26:11Z",
+   "commits": [
+    "9f0acad"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "HIFI-9",
+   "title": "Ticks when changing equalizer filters, headphones or crossfeed",
+   "type": "bug",
+   "status": "testing",
+   "note": "Removing a filter or changing its type made a clear tick, changing the crossfeed strength a fainter one, and so did the preamp. The old and the new sound now fade into each other in 15 thousandths of a second; what is left is far below what anybody can hear. Measured here in 19 kinds of change; the test on Apple's machines is still to come.",
+   "updated": "2026-12-24T12:26:11Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -35,9 +50,9 @@
    "id": "HIFI-3",
    "title": "Equalizer: the curve on the screen is what you hear",
    "type": "test",
-   "status": "doing",
-   "note": "64 random settings with every filter type at eight sample rates: the difference is less than 0.1 dB, left and right are equal, and switched off it changes nothing. Still to measure: clicks while a control moves.",
-   "updated": "2026-12-24T12:20:14Z",
+   "status": "testing",
+   "note": "64 random settings with every filter type at eight sample rates: the difference is less than 0.1 dB, left and right are equal, and switched off it changes nothing. Measured here, with the app's own code outside a Mac.",
+   "updated": "2026-12-24T12:26:11Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -46,9 +61,9 @@
    "id": "HIFI-4",
    "title": "Loudness, peaks and ReplayGain against the official test cases",
    "type": "test",
-   "status": "todo",
-   "note": "",
-   "updated": "2026-12-24T12:20:14Z",
+   "status": "testing",
+   "note": "All the official European test cases that can be made from tones: loudness is right within 0.05, loudness range is exact, true peaks are right within 0.03 dB. The scanner and the live meter agree. Songs in real files are still to be compared.",
+   "updated": "2026-12-24T12:26:11Z",
    "commits": [],
    "media": [],
    "comments": []

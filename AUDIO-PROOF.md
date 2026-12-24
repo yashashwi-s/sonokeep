@@ -10,13 +10,18 @@ What the app says, what is true, how it was measured. "Lab" = the app's own Swif
 | Built-in presets do not clip | Classical +0.023, Electronic +0.033, Vocal Clarity +0.003 dB at some sample rates | lab, 8 rates; own test | fixed, now at most -0.045 dB (Flat: 0); Mac check open |
 | Ten built-in headphones "AutoEQ (Harman Over-Ear)" | none of them was an AutoEQ entry; largest difference to the matching entry 2 to 6 dB, 1 to 2 dB rms | lab, compared with the bundled catalogue | fixed: exact copies of catalogue entries, true source shown; own test; Mac check open |
 | Headphone catalogue (8,850): the entry's preamp prevents clipping | from 20 Hz up, 941 entries exceed full scale by more than 0.05 dB at 44.1 kHz (at most 0.33 dB) and 1,913 at 96 kHz (at most 0.65 dB); below 20 Hz more is possible (Sundara 1.5 dB from 10 Hz up) | lab, 150 points from 20 Hz to 20 kHz | open: check that the limiter catches it, or lower the preamp in use |
-| ReplayGain scanner: loudness of a tone | 997 Hz, -20 dBFS, both channels: -20.00 LUFS | lab | right; the official test cases are still to be run |
+| Moving an equalizer or crossfeed control never clicks | it did: what a 200 Hz tone at -12 dBFS got above 6 kHz was -20 dBFS (band removed), -42 (filter type), -53 (preamp, 32-frame blocks), -44 (crossfeed strength) | lab: 16 equalizer and 3 crossfeed changes, blocks of 32 and 512; own test, all 16 of its cases fail on the old code | fixed: -104 dBFS or lower in every case; Mac check open |
+| Integrated loudness, scanner and live meter | EBU Tech 3341 cases 1 to 6 (6 with 5.0 channels): within 0.05 LU at 44.1, 48, 96 and 192 kHz; both give the same number | lab | right |
+| Short-term and momentary loudness | Tech 3341 cases 9 and 12: -22.98 and -22.96 at the worst rate, wanted -23 | lab | right |
+| Loudness range | Tech 3342 cases 1 to 4: exact at 4 rates | lab | right |
+| True peak | Tech 3341 cases 15 to 19, tones with a 20 ms fade: within 0.03 dB at 44.1, 48 and 192 kHz (allowed +0.2/-0.4) | lab | right |
 
 ## Not possible in the lab
 Apple's sample rate converter, file decoding, real devices. These need tests on the Mac.
 
 ## Suspicions from reading, not measured yet
-- `EqualizerDSP.processWetStereoInPlace`: the preamp ramp is as long as one block at most, so with 64-frame blocks a change takes 1.3 ms instead of 10 ms. May tick.
+- `ReplayGainProcessor`: the gain ramp is 128 frames at most and one block long at most. May tick with short blocks.
+- Night contour, stereo matrix and room correction: changes not measured for clicks yet.
 - `ReplayGainScanner.applyPermanentGainAdjustment`: raises the level of a file without checking the peak first.
 - Stereo impulse files converted to another sample rate: check the level of the result.
 

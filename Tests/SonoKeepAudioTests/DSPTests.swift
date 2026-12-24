@@ -183,6 +183,61 @@ final class DSPTests: XCTestCase {
         }
     }
 
+    /// A 200 Hz tone holds nothing high; whatever six differences in a row leave over after a control moved is a tick.
+    private func tick(blockSize: Int, _ process: (UnsafeMutablePointer<Float>, Int) -> Void, change: () -> Void) -> Float {
+        let frames = 12_000
+        var audio = (0..<frames).flatMap { frame -> [Float] in
+            let x = Float(0.25 * sin(2 * Double.pi * 200 * Double(frame) / 48_000 + 1))
+            return [x, x]
+        }
+        var start = 0
+        var isChanged = false
+        while start < frames {
+            if !isChanged, start >= frames / 2 { change(); isChanged = true }
+            let count = min(blockSize, frames - start)
+            audio.withUnsafeMutableBufferPointer { process($0.baseAddress! + start * 2, count) }
+            start += count
+        }
+        var line = stride(from: 0, to: audio.count, by: 2).map { Double(audio[$0]) }
+        for _ in 0..<6 { line = zip(line.dropFirst(), line).map(-) }
+        return Float(line[4_000...].map(abs).max() ?? 0)
+    }
+
+    func testChangingEqualizerOrCrossfeedNeverTicks() {
+        func band(_ type: EQFilterType, _ hz: Double, _ gain: Double = 0, on: Bool = true) -> [EQBand] {
+            [EQBand(frequencyHz: hz, gainDb: gain, q: 0.7, filterType: type, isEnabled: on)]
+        }
+        typealias Setup = (preamp: Double, bands: [EQBand], headphone: HeadphoneProfile?, enabled: Bool)
+        let changes: [(String, Setup, Setup)] = [
+            ("preamp", (0, [], nil, true), (-12, [], nil, true)),
+            ("filter type", (-6, band(.peaking, 1000, 6), nil, true), (-6, band(.highPass, 1000), nil, true)),
+            ("band removed", (-1, band(.lowPass, 100), nil, true), (-1, [], nil, true)),
+            ("band switched on", (-3, band(.highPass, 300, on: false), nil, true), (-3, band(.highPass, 300), nil, true)),
+            ("frequency", (-12, band(.peaking, 60, 12), nil, true), (-12, band(.peaking, 6000, 12), nil, true)),
+            ("headphone", (0, [], HeadphoneProfile.builtIns[0], true), (0, [], HeadphoneProfile.builtIns[4], true)),
+            ("off", (-6, band(.lowShelf, 105, 6), nil, true), (-6, band(.lowShelf, 105, 6), nil, false))
+        ]
+        for blockSize in [32, 512] {
+            for (name, before, after) in changes {
+                let equalizer = EqualizerDSP(sampleRate: 48_000)
+                func apply(_ setup: Setup) {
+                    equalizer.updateConfiguration(
+                        enabled: setup.enabled, preampDb: setup.preamp, graphicGainsDb: [],
+                        parametricBands: setup.bands, headphoneProfile: setup.headphone
+                    )
+                }
+                apply(before)
+                equalizer.resetImmediate()
+                let heard = tick(blockSize: blockSize, { equalizer.processInterleaved($0, frameCount: $1) }, change: { apply(after) })
+                XCTAssertLessThan(heard, 1e-4, "\(name), blocks of \(blockSize)")
+            }
+            let crossfeed = CrossfeedDSP(preset: .default, sampleRate: 48_000)
+            crossfeed.resetImmediate()
+            let heard = tick(blockSize: blockSize, { crossfeed.processInterleaved($0, frameCount: $1) }, change: { crossfeed.preset = .jmeier })
+            XCTAssertLessThan(heard, 1e-4, "crossfeed, blocks of \(blockSize)")
+        }
+    }
+
     func testAutoEQParametricParser() {
         let text = """
         # AutoEQ ParametricEQ export

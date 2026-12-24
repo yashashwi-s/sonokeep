@@ -641,6 +641,12 @@ public extension HeadphoneProfile {
 
 // MARK: - Lock-Free Real-Time Equalizer DSP
 
+/// A fade from 0 to 1 without a corner at either end. The corners of a straight fade are themselves a faint tick.
+@inline(__always)
+func roundedFade(_ position: Float) -> Float {
+    position * position * (3 - 2 * position)
+}
+
 /// Real-time stereo Equalizer DSP combining:
 /// - 10-band graphic EQ (`31..16000 Hz`)
 /// - Arbitrary parametric EQ bands
@@ -657,6 +663,8 @@ public final class EqualizerDSP: @unchecked Sendable {
     private static let dryScratchCapacity = 4096
     private static let bypassCrossfadeSeconds = 0.015
     private static let coefficientSmoothingSeconds = 0.010
+    /// Coefficients that change by more than this fade instead of moving.
+    private static let largestCoefficientStep = 0.3
 
     private struct StagedBand {
         var coefficients: BiquadCoefficients = .identity
@@ -703,6 +711,18 @@ public final class EqualizerDSP: @unchecked Sendable {
     private var dryScratchL: [Float]
     private var dryScratchR: [Float]
     private var pendingReset: Bool = false
+    private var preampRampStart: Float = 1.0
+    private var preampRampFrames: Int = 1
+    private var preampRampFramesLeft: Int = 0
+    // The filters before a large change (another filter type, a band more or less, another headphone). They play on
+    // while the new ones fade in, because moving coefficients that far within a few milliseconds is heard as a tick.
+    private var leavingFilters: [StereoBiquadFilter]
+    private var leavingBandCount: Int = 0
+    private var leavingPreampLinear: Float = 1.0
+    private var leavingScratchL: [Float]
+    private var leavingScratchR: [Float]
+    /// Share of the new filters; 1 when no change is under way.
+    private var changeMix: Float = 1.0
 
     public init(sampleRate: Double = 44100.0) {
         let sr = max(8000.0, sampleRate)
@@ -712,6 +732,9 @@ public final class EqualizerDSP: @unchecked Sendable {
         self.audioFilterTypes = Array(repeating: .peaking, count: Self.maxActiveBands)
         self.dryScratchL = Array(repeating: 0.0, count: Self.dryScratchCapacity)
         self.dryScratchR = Array(repeating: 0.0, count: Self.dryScratchCapacity)
+        self.leavingFilters = Array(repeating: StereoBiquadFilter(), count: Self.maxActiveBands)
+        self.leavingScratchL = Array(repeating: 0.0, count: Self.dryScratchCapacity)
+        self.leavingScratchR = Array(repeating: 0.0, count: Self.dryScratchCapacity)
         rebuildAndPublishLocked()
     }
 
@@ -1098,6 +1121,8 @@ public final class EqualizerDSP: @unchecked Sendable {
         pendingReset = false
         currentPreampLinear = staged.isEnabled || staged.isEffectivelyActive ? staged.preampLinear : 1.0
         targetPreampLinear = currentPreampLinear
+        preampRampFramesLeft = 0
+        changeMix = 1.0
         bypassMix = staged.isEnabled ? 1.0 : 0.0
         targetBypassMix = bypassMix
         os_unfair_lock_unlock(&stagingLock)
@@ -1389,9 +1414,11 @@ public final class EqualizerDSP: @unchecked Sendable {
                 audioFilters[i].reset()
             }
             pendingReset = false
+            changeMix = 1.0
         }
 
-        if staged.version != audioVersion {
+        // A change that arrives while the last large one still fades in waits for its end, at most 15 ms.
+        if staged.version != audioVersion, changeMix >= 1.0 {
             let previousCount = audioBandCount
             let newCount = staged.bandCount
             let wasEnabled = audioEnabled
@@ -1423,6 +1450,7 @@ public final class EqualizerDSP: @unchecked Sendable {
                 }
                 currentPreampLinear = staged.preampLinear
                 targetPreampLinear = staged.preampLinear
+                preampRampFramesLeft = 0
                 audioBandCount = newCount
                 audioEnabled = true
                 targetBypassMix = 1.0
@@ -1430,7 +1458,15 @@ public final class EqualizerDSP: @unchecked Sendable {
                 return
             }
 
-            // Live parameter update while active (or re-enabling mid-fade): smooth coefficients per sample
+            // Live update while active (or re-enabling mid-fade): small changes move the coefficients sample by sample,
+            // large ones fade from the old filters to the new ones.
+            let isLargeChange = nowEnabled && needsFade(previousCount: previousCount)
+            if isLargeChange {
+                for i in 0..<previousCount { leavingFilters[i] = audioFilters[i] }
+                leavingBandCount = previousCount
+                leavingPreampLinear = currentPreampLinear
+                changeMix = 0.0
+            }
             for i in 0..<newCount {
                 let stagedBand = staged.bands[i]
                 let isNewSlot = (i >= previousCount)
@@ -1440,7 +1476,7 @@ public final class EqualizerDSP: @unchecked Sendable {
                     audioFilters[i].coefficients = stagedBand.coefficients
                     audioFilters[i].reset()
                 } else {
-                    audioFilters[i].setTargetCoefficients(stagedBand.coefficients, rampFrames: coeffRampFrames)
+                    audioFilters[i].setTargetCoefficients(stagedBand.coefficients, rampFrames: isLargeChange ? 1 : coeffRampFrames)
                 }
             }
             if newCount < previousCount {
@@ -1455,8 +1491,72 @@ public final class EqualizerDSP: @unchecked Sendable {
             targetBypassMix = nowEnabled ? 1.0 : 0.0
             if nowEnabled {
                 targetPreampLinear = staged.preampLinear
+                if isLargeChange {
+                    currentPreampLinear = targetPreampLinear
+                    preampRampFramesLeft = 0
+                } else if abs(targetPreampLinear - currentPreampLinear) > 1e-5 {
+                    preampRampStart = currentPreampLinear
+                    preampRampFrames = coeffRampFrames
+                    preampRampFramesLeft = coeffRampFrames
+                }
             }
             audioVersion = staged.version
+        }
+    }
+
+    /// Whether the staged bands are too far from the ones in use to move there within 10 ms. Audio thread, staging lock held.
+    @inline(__always)
+    private func needsFade(previousCount: Int) -> Bool {
+        for i in 0..<max(previousCount, staged.bandCount) {
+            let old = i < previousCount ? audioFilters[i].activeCoefficients : .identity
+            let new = i < staged.bandCount ? staged.bands[i].coefficients : .identity
+            if old == new { continue }
+            if i >= previousCount || i >= staged.bandCount || audioFilterTypes[i] != staged.bands[i].filterType {
+                return true
+            }
+            let distance = max(abs(old.b0 - new.b0), abs(old.b1 - new.b1), abs(old.b2 - new.b2), abs(old.a1 - new.a1), abs(old.a2 - new.a2))
+            if distance > Self.largestCoefficientStep { return true }
+        }
+        return false
+    }
+
+    /// Next preamp value while it moves. The move takes 10 ms however short the blocks are.
+    @inline(__always)
+    private func advancePreamp() -> Float {
+        preampRampFramesLeft -= 1
+        let share = roundedFade(1 - Float(preampRampFramesLeft) / Float(preampRampFrames))
+        currentPreampLinear = preampRampStart + (targetPreampLinear - preampRampStart) * share
+        if preampRampFramesLeft == 0 { currentPreampLinear = targetPreampLinear }
+        return currentPreampLinear
+    }
+
+    /// Mixes the old filters into a chunk that already went through the new ones.
+    private func fadeFromLeavingFilters(
+        dryLeft: UnsafePointer<Float>,
+        dryRight: UnsafePointer<Float>,
+        left: UnsafeMutablePointer<Float>,
+        right: UnsafeMutablePointer<Float>?,
+        stride: Int,
+        frameCount: Int
+    ) {
+        let step = Float(1.0 / max(1.0, Self.bypassCrossfadeSeconds * audioSampleRate))
+        leavingScratchL.withUnsafeMutableBufferPointer { oldL in
+            leavingScratchR.withUnsafeMutableBufferPointer { oldR in
+                for i in 0..<frameCount {
+                    oldL[i] = dryLeft[i] * leavingPreampLinear
+                    oldR[i] = dryRight[i] * leavingPreampLinear
+                }
+                for b in 0..<leavingBandCount {
+                    leavingFilters[b].processStereo(left: oldL.baseAddress!, right: oldR.baseAddress!, frameCount: frameCount)
+                }
+                for i in 0..<frameCount where changeMix < 1.0 {
+                    changeMix = min(1.0, changeMix + step)
+                    let share = roundedFade(changeMix)
+                    let index = i * stride
+                    left[index] = oldL[i] + (left[index] - oldL[i]) * share
+                    if let right { right[index] = oldR[i] + (right[index] - oldR[i]) * share }
+                }
+            }
         }
     }
 
@@ -1466,30 +1566,17 @@ public final class EqualizerDSP: @unchecked Sendable {
         right: UnsafeMutablePointer<Float>,
         frameCount: Int
     ) {
-        let targetGain = targetPreampLinear
-        if abs(currentPreampLinear - targetGain) > 1e-5 {
-            var g = currentPreampLinear
-            let rampFrames = min(frameCount, max(1, Int((Self.coefficientSmoothingSeconds * audioSampleRate).rounded())))
-            let step = (targetGain - g) / Float(rampFrames)
-            for i in 0..<rampFrames {
-                g += step
-                left[i] *= g
-                right[i] *= g
-            }
-            currentPreampLinear = (rampFrames < frameCount) ? targetGain : g
-            if rampFrames < frameCount, abs(targetGain - 1.0) > 1e-5 {
-                for i in rampFrames..<frameCount {
-                    left[i] *= targetGain
-                    right[i] *= targetGain
-                }
-            }
-        } else {
-            currentPreampLinear = targetGain
-            if abs(targetGain - 1.0) > 1e-5 {
-                for i in 0..<frameCount {
-                    left[i] *= targetGain
-                    right[i] *= targetGain
-                }
+        let rampFrames = min(frameCount, preampRampFramesLeft)
+        for i in 0..<rampFrames {
+            let g = advancePreamp()
+            left[i] *= g
+            right[i] *= g
+        }
+        let gain = currentPreampLinear
+        if rampFrames < frameCount, abs(gain - 1.0) > 1e-5 {
+            for i in rampFrames..<frameCount {
+                left[i] *= gain
+                right[i] *= gain
             }
         }
 
@@ -1514,7 +1601,7 @@ public final class EqualizerDSP: @unchecked Sendable {
         }
 
         // Steady-state full wet path (zero scratch copy overhead)
-        if audioEnabled && bypassMix >= 1.0 - 1e-6 && targetBypassMix >= 1.0 - 1e-6 {
+        if audioEnabled && bypassMix >= 1.0 - 1e-6 && targetBypassMix >= 1.0 - 1e-6 && changeMix >= 1.0 {
             bypassMix = 1.0
             processWetStereoInPlace(left: left, right: right, frameCount: frameCount)
             return
@@ -1536,6 +1623,12 @@ public final class EqualizerDSP: @unchecked Sendable {
                     dR.baseAddress!.update(from: rPtr, count: chunk)
 
                     processWetStereoInPlace(left: lPtr, right: rPtr, frameCount: chunk)
+                    if changeMix < 1.0 {
+                        fadeFromLeavingFilters(
+                            dryLeft: dL.baseAddress!, dryRight: dR.baseAddress!,
+                            left: lPtr, right: rPtr, stride: 1, frameCount: chunk
+                        )
+                    }
 
                     var mix = bypassMix
                     let target = targetBypassMix
@@ -1545,9 +1638,10 @@ public final class EqualizerDSP: @unchecked Sendable {
                         } else if mix > target {
                             mix = max(target, mix - fadeStep)
                         }
-                        let dryGain = 1.0 - mix
-                        lPtr[i] = dL[i] * dryGain + lPtr[i] * mix
-                        rPtr[i] = dR[i] * dryGain + rPtr[i] * mix
+                        let share = roundedFade(mix)
+                        let dryGain = 1.0 - share
+                        lPtr[i] = dL[i] * dryGain + lPtr[i] * share
+                        rPtr[i] = dR[i] * dryGain + rPtr[i] * share
                     }
                     bypassMix = mix
                 }
@@ -1573,34 +1667,18 @@ public final class EqualizerDSP: @unchecked Sendable {
         frameCount: Int,
         channels: Int
     ) {
-        let targetGain = targetPreampLinear
-        if abs(currentPreampLinear - targetGain) > 1e-5 {
-            var g = currentPreampLinear
-            let rampFrames = min(frameCount, max(1, Int((Self.coefficientSmoothingSeconds * audioSampleRate).rounded())))
-            let step = (targetGain - g) / Float(rampFrames)
-            for i in 0..<rampFrames {
-                g += step
-                let base = i * channels
-                for c in 0..<channels {
-                    buffer[base + c] *= g
-                }
+        let rampFrames = min(frameCount, preampRampFramesLeft)
+        for i in 0..<rampFrames {
+            let g = advancePreamp()
+            let base = i * channels
+            for c in 0..<channels {
+                buffer[base + c] *= g
             }
-            currentPreampLinear = (rampFrames < frameCount) ? targetGain : g
-            if rampFrames < frameCount, abs(targetGain - 1.0) > 1e-5 {
-                for i in rampFrames..<frameCount {
-                    let base = i * channels
-                    for c in 0..<channels {
-                        buffer[base + c] *= targetGain
-                    }
-                }
-            }
-        } else {
-            currentPreampLinear = targetGain
-            if abs(targetGain - 1.0) > 1e-5 {
-                let totalSamples = frameCount * channels
-                for i in 0..<totalSamples {
-                    buffer[i] *= targetGain
-                }
+        }
+        let gain = currentPreampLinear
+        if rampFrames < frameCount, abs(gain - 1.0) > 1e-5 {
+            for i in (rampFrames * channels)..<(frameCount * channels) {
+                buffer[i] *= gain
             }
         }
 
@@ -1624,7 +1702,7 @@ public final class EqualizerDSP: @unchecked Sendable {
             return
         }
 
-        if audioEnabled && bypassMix >= 1.0 - 1e-6 && targetBypassMix >= 1.0 - 1e-6 {
+        if audioEnabled && bypassMix >= 1.0 - 1e-6 && targetBypassMix >= 1.0 - 1e-6 && changeMix >= 1.0 {
             bypassMix = 1.0
             processWetInterleavedInPlace(buffer, frameCount: frameCount, channels: channels)
             return
@@ -1651,6 +1729,12 @@ public final class EqualizerDSP: @unchecked Sendable {
                     }
 
                     processWetInterleavedInPlace(ptr, frameCount: chunk, channels: channels)
+                    if changeMix < 1.0 {
+                        fadeFromLeavingFilters(
+                            dryLeft: dL.baseAddress!, dryRight: channels == 1 ? dL.baseAddress! : dR.baseAddress!,
+                            left: ptr, right: channels == 1 ? nil : ptr.advanced(by: 1), stride: channels, frameCount: chunk
+                        )
+                    }
 
                     var mix = bypassMix
                     let target = targetBypassMix
@@ -1658,16 +1742,18 @@ public final class EqualizerDSP: @unchecked Sendable {
                         for i in 0..<chunk {
                             if mix < target { mix = min(target, mix + fadeStep) }
                             else if mix > target { mix = max(target, mix - fadeStep) }
-                            ptr[i] = dL[i] * (1.0 - mix) + ptr[i] * mix
+                            let share = roundedFade(mix)
+                            ptr[i] = dL[i] * (1.0 - share) + ptr[i] * share
                         }
                     } else {
                         for i in 0..<chunk {
                             if mix < target { mix = min(target, mix + fadeStep) }
                             else if mix > target { mix = max(target, mix - fadeStep) }
-                            let dryGain = 1.0 - mix
+                            let share = roundedFade(mix)
+                            let dryGain = 1.0 - share
                             let base = i * channels
-                            ptr[base] = dL[i] * dryGain + ptr[base] * mix
-                            ptr[base + 1] = dR[i] * dryGain + ptr[base + 1] * mix
+                            ptr[base] = dL[i] * dryGain + ptr[base] * share
+                            ptr[base + 1] = dR[i] * dryGain + ptr[base + 1] * share
                         }
                     }
                     bypassMix = mix
