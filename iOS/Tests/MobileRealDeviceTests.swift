@@ -148,6 +148,24 @@ final class MobileRealDeviceTests: XCTestCase {
         XCTAssertFalse(MobileAudioEngine.outputProblem([other]).contains("-1"), "No system codes")
     }
 
+    // MARK: - A file opened from another app
+
+    @MainActor
+    func testAFileOpenedFromAnotherAppGivesItsSongAlsoTheSecondTime() async throws {
+        let importer = makeImporter()
+        let url = try writeTone("Opened.wav", pitch: 440)
+        let first = await importer.addOpenedFile(url)
+        XCTAssertEqual(first?.title, "Opened")
+        let second = await importer.addOpenedFile(url)
+        XCTAssertNotNil(first?.id)
+        XCTAssertEqual(second?.id, first?.id, "A song the library has already is played, not added again")
+        let text = folder.appendingPathComponent("Notes.wma")
+        try Data("not music".utf8).write(to: text)
+        let refused = await importer.addOpenedFile(text)
+        XCTAssertNil(refused)
+        XCTAssertNotNil(importer.lastRefusalMessage)
+    }
+
     // MARK: - Songs that are still in iCloud, and long imports
 
     @MainActor

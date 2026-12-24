@@ -385,8 +385,16 @@ final class MobileAppContainer: ObservableObject {
         }
         guard let importer = importManager, let library = libraryStore else { return }
         Task {
-            await importer.importFileURLs([url], linkFolderIfPossible: false)
+            await playbackController.restoreLastSessionIfNeeded()
+            let song = await importer.addOpenedFile(url)
             await library.reload()
+            guard let song else {
+                MobileIntentRouter.shared.openedFileError = importer.lastRefusalMessage ?? importer.lastImportSummary
+                return
+            }
+            // Tapping a file in Files means that somebody wants to hear it. The queue before can be brought back.
+            await playbackController.play(tracks: [song], startingAt: 0)
+            MobileIntentRouter.shared.openDestination(.nowPlaying)
         }
     }
 
@@ -640,6 +648,14 @@ private struct SavedQueueResumeFeedback: ViewModifier {
             Button("OK", role: .cancel) { router.queueResumeError = nil }
         } message: {
             Text(router.queueResumeError ?? "")
+        }
+        .alert("Import Failed", isPresented: Binding(
+            get: { router.openedFileError != nil },
+            set: { if !$0 { router.openedFileError = nil } }
+        )) {
+            Button("OK", role: .cancel) { router.openedFileError = nil }
+        } message: {
+            Text(router.openedFileError ?? "")
         }
     }
 }

@@ -146,6 +146,8 @@ public final class MobileIntentRouter: ObservableObject {
     @Published public private(set) var pendingDestination: MobileDeepLinkDestination?
     @Published public private(set) var lastCommandError: String?
     @Published public var queueResumeError: String?
+    /// Why a file opened from another app could not be added.
+    @Published var openedFileError: String?
 
     public var onOpenDestination: ((MobileDeepLinkDestination) -> Void)?
 

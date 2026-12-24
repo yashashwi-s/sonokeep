@@ -292,6 +292,17 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         }
     }
 
+    /// Adds a file that was opened from another app, and returns its song. The library may have had it before.
+    func addOpenedFile(_ url: URL) async -> Track? {
+        await importFileURLs([url], linkFolderIfPossible: false)
+        guard let database else { return nil }
+        let hash = await Task.detached(priority: .userInitiated) {
+            LinkedFoldersStore.withSecurityScopedAccess(to: url) { try? SyncSHA256.hashFile(at: $0) }
+        }.value
+        guard let hash else { return nil }
+        return try? await database.fetchTrack(contentSHA256: hash)
+    }
+
     private func performImportFileURLs(_ urls: [URL], linkFolderIfPossible: Bool) async {
         guard let database else {
             var report = MobileImportReport()

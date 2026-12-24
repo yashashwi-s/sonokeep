@@ -410,6 +410,7 @@ public struct MobileKeyboardCommands: Commands {
                 }
             }
             .keyboardShortcut("n", modifiers: .command)
+            .disabled(!UIApplication.shared.supportsMultipleScenes)
 
             Button("New Now Playing Window") {
                 if let custom = actions?.onOpenNowPlayingWindow {
@@ -419,6 +420,7 @@ public struct MobileKeyboardCommands: Commands {
                 }
             }
             .keyboardShortcut("n", modifiers: [.command, .shift])
+            .disabled(!UIApplication.shared.supportsMultipleScenes)
 
             Divider()
 
