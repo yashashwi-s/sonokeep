@@ -220,9 +220,13 @@ public final class FolderWatcher: @unchecked Sendable {
     }
 
     /// Recursively scans a `LibrarySource`, returning supported audio/CUE URLs and any WMA files skipped in Mac App Store builds.
+    ///
+    /// Each file is listed once, also when a link leads to it a second time, so the number of files is a true total.
+    /// `onFound` hears how many there are so far; how many will come is not known yet. The search ends when it throws.
     public static func scanSourceDetailed(
         _ source: LibrarySource,
-        isMacAppStore: Bool = AppDistribution.isMacAppStore
+        isMacAppStore: Bool = AppDistribution.isMacAppStore,
+        onFound: (@Sendable (Int) throws -> Void)? = nil
     ) async throws -> SourceScanDiscovery {
         let rootURL = URL(fileURLWithPath: source.rootPath).standardizedFileURL
         let fm = FileManager.default
@@ -242,10 +246,19 @@ public final class FolderWatcher: @unchecked Sendable {
         var discovered: [URL] = []
         var skippedWMA: [URL] = []
         var visitedDirs: Set<String> = [rootURL.resolvingSymlinksInPath().path]
+        var listedPaths = Set<String>()
         var hadDisconnectError = false
         var enumeratedCount = 0
 
-        func enumerateDirectory(_ dirURL: URL) {
+        func add(_ found: URL, as url: URL) {
+            if matchesAudioSource(url: found, filter: source.filter, isMacAppStore: isMacAppStore) {
+                if listedPaths.insert(url.path).inserted { discovered.append(url) }
+            } else if isSkippedMacAppStoreWMA(url: found, filter: source.filter, isMacAppStore: isMacAppStore) {
+                if listedPaths.insert(url.path).inserted { skippedWMA.append(url) }
+            }
+        }
+
+        func enumerateDirectory(_ dirURL: URL) throws {
             guard !hadDisconnectError else { return }
             guard let enumerator = fm.enumerator(
                 at: dirURL,
@@ -268,9 +281,12 @@ public final class FolderWatcher: @unchecked Sendable {
             for case let itemURL as URL in enumerator {
                 if hadDisconnectError { break }
                 enumeratedCount += 1
-                if enumeratedCount % 128 == 0 && !Self.isSourceOnline(source) {
-                    hadDisconnectError = true
-                    break
+                if enumeratedCount % 128 == 0 {
+                    if !Self.isSourceOnline(source) {
+                        hadDisconnectError = true
+                        break
+                    }
+                    try onFound?(discovered.count)
                 }
                 let vals = try? itemURL.resourceValues(forKeys: Set(keys))
                 if vals?.isSymbolicLink == true {
@@ -281,15 +297,11 @@ public final class FolderWatcher: @unchecked Sendable {
                             if targetIsDir.boolValue {
                                 if !visitedDirs.contains(resolved.path) {
                                     visitedDirs.insert(resolved.path)
-                                    enumerateDirectory(resolved)
+                                    try enumerateDirectory(resolved)
                                 }
                                 continue
                             } else {
-                                if matchesAudioSource(url: resolved, filter: source.filter, isMacAppStore: isMacAppStore) {
-                                    discovered.append(resolved)
-                                } else if isSkippedMacAppStoreWMA(url: resolved, filter: source.filter, isMacAppStore: isMacAppStore) {
-                                    skippedWMA.append(resolved)
-                                }
+                                add(resolved, as: resolved)
                                 continue
                             }
                         }
@@ -299,18 +311,15 @@ public final class FolderWatcher: @unchecked Sendable {
                 }
 
                 guard vals?.isRegularFile == true else { continue }
-                if matchesAudioSource(url: itemURL, filter: source.filter, isMacAppStore: isMacAppStore) {
-                    discovered.append(itemURL.standardizedFileURL)
-                } else if isSkippedMacAppStoreWMA(url: itemURL, filter: source.filter, isMacAppStore: isMacAppStore) {
-                    skippedWMA.append(itemURL.standardizedFileURL)
-                }
+                add(itemURL, as: itemURL.standardizedFileURL)
             }
         }
 
-        enumerateDirectory(rootURL)
+        try enumerateDirectory(rootURL)
         if hadDisconnectError || !Self.isSourceOnline(source) {
             throw SonoKeepError.fileNotFound(source.rootPath)
         }
+        try onFound?(discovered.count)
         return SourceScanDiscovery(
             supportedURLs: discovered.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending },
             skippedWMAURLs: skippedWMA.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
