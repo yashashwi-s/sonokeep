@@ -217,16 +217,18 @@ public struct PlaylistsView: View {
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             if isProcessingM3UImport {
-                HStack(spacing: 10) {
-                    ProgressView()
-                    Text("Importing playlist…")
-                        .font(.subheadline)
-                        .foregroundStyle(palette.primaryInk)
-                    Spacer()
+                MobileLateView {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("Importing playlist…")
+                            .font(.subheadline)
+                            .foregroundStyle(palette.primaryInk)
+                        Spacer()
+                    }
+                    .padding(.horizontal, MobileDesignTokens.libraryMargin)
+                    .padding(.vertical, 10)
+                    .background(.bar)
                 }
-                .padding(.horizontal, MobileDesignTokens.libraryMargin)
-                .padding(.vertical, 10)
-                .background(.bar)
             }
         }
         .libraryChangeFeedback(change)

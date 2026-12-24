@@ -232,8 +232,13 @@ public struct MobileSearchView: View {
             if loadedRequest?.criteria != current.criteria {
                 do { try await Task.sleep(for: .milliseconds(140)) } catch { return }
                 guard !Task.isCancelled, generation == ticket else { return }
-                showDelayedSpinner = true
             }
+            // Most searches are done long before this. Only a slow one shows that it is still looking.
+            let late = Task {
+                do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+                if generation == ticket { showDelayedSpinner = true }
+            }
+            defer { late.cancel() }
             // Fetch one extra row to distinguish an exact count from a lower bound.
             let found = await store.search(query: current.criteria.query, limitPerCategory: current.limit + 1,
                                            filter: current.criteria.filter)

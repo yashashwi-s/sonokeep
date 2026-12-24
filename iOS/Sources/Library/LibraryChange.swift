@@ -48,16 +48,42 @@ final class LibraryChange: ObservableObject {
     }
 }
 
+/// Shows its content only when the work behind it is still going on after 0.3 seconds. What is ready sooner shows nothing.
+struct MobileLateView<Content: View>: View {
+    private let content: Content
+    @State private var isDue = false
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        ZStack {
+            if isDue {
+                content
+            } else {
+                Color.clear.frame(width: 1, height: 1)
+            }
+        }
+        .task {
+            try? await Task.sleep(for: .milliseconds(300))
+            if !Task.isCancelled { isDue = true }
+        }
+    }
+}
+
 extension View {
     @MainActor
     func libraryChangeFeedback(_ change: LibraryChange) -> some View {
         disabled(change.isWorking)
             .overlay {
                 if change.isWorking {
-                    ProgressView()
-                        .padding(16)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
-                        .accessibilityLabel("Updating library")
+                    MobileLateView {
+                        ProgressView()
+                            .padding(16)
+                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+                            .accessibilityLabel("Updating library")
+                    }
                 }
             }
             .alert(item: Binding(get: { change.failure }, set: { change.failure = $0 })) { failure in
