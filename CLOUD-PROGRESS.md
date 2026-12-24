@@ -3,22 +3,27 @@
 **The owner's board (24 December, 15:20): read `scripts/board/README.md` now, then go on.** The owner follows the work on the phone, sees tickets and pictures there and writes comments that come before all other work. Keep `BOARD.json` up to date from now on: the tickets in it are a first draft, correct what is wrong. Send pictures of what you change.
 
 ## Cloud run 1 (24 December, from 14:36)
-Nothing below is proved until a check of a commit that contains it is green; the results belong here.
-- A (see-through song list): `SongListPictureTests` tries twelve kinds of header, with and without the full-size window, and the real window. Not solved yet.
-- 97354f3 queue Undo button and ⌘Z mean the same edit; ⌥⌘M always the mini player; ⌥ and ⌃ shortcuts leave typing alone; star ratings in the menu bar translated. Tests in `EverydayUseRegressionTests`.
-- e3ed50b Return and Esc in the radio station sheet (no test).
-- 845868b deleted playlists and folders leave no empty page in other tabs and windows, renamed ones get their new name there; a deleted listening session can be undone. Tests.
-- bfa63c4 the price button of Studio Pass was English in every language (only in the App Store build, so not testable in the check).
-- "typing a song's name works with spaces in it": the table reads typed names itself, `allowsTypeSelect` is off. The Albums page waits for its window. `PageKeyboardTests`.
-- "found covers are decoded away from the main thread": `CoverDataImage`. Test.
-- "songs dragged across the side panel no longer light it up". Test.
-- "removing a song from an opened album asks like the song list does; its rating uses the chosen signs". Test for the question.
-- "long words fit in the peak meter and in small table headers" (from measuring the words, no test).
-- Searching tests that print `zprobe: error:` lines into the result: `SongListPictureTests`, `SheetKeyboardTests`, `CustomizeEffectTests`, `ClickSpeedTests`. Turn them into real tests or remove them before the merge.
+Proved by the check of 78ee7a3 (all Mac tests ran, iPhone green), each with a test in `EverydayUseRegressionTests` unless another is named:
+- 97354f3 queue Undo button and ⌘Z mean the same edit; ⌥⌘M always the mini player; ⌥ and ⌃ shortcuts leave typing alone; star ratings in the menu bar translated (no test).
+- 845868b deleted playlists and folders leave no empty page in other tabs and windows; renamed ones get their new name there; a deleted listening session can be undone.
+- "typing a song's name works with spaces in it" (`PageKeyboardTests`, also with 12,000 songs): the table reads typed names itself, `allowsTypeSelect` is off.
+- All of `SongHandlingTests` (order of a playlist, names, folder and queue undo and redo, drops).
+- Found covers are decoded away from the main thread at the size they are shown (`CoverDataImage`).
+- Songs dragged across the side panel no longer light it up.
+- Removing a song from an opened album asks like the song list does; its rating uses the chosen signs (signs: no test).
+- A folder removed from a library over 10,000 songs takes its songs out of the queue, the selection and Spotlight.
+- A song that starts no longer writes its waveform into the whole song list (two copies of the library and a redraw of every page).
+- Selecting songs wrote a Quick Look page to disk for every selected FLAC, with the panel closed. Select All with 9,000 songs: 3,595 ms before, 150 ms after; one song 114 ms before, 70 ms after (debug build on GitHub's Mac, `ZZZClickSpeedTests`).
+
+Not proved: e3ed50b Return and Esc in the radio station sheet; bfa63c4 price button of Studio Pass translated (App Store build only); long words in the peak meter and small table headers (measured, not seen); Auto-Tag in a large library and the Classical row and Inbox number of a large library (their tests were wrong, repaired in 56d85df); Albums page has the keyboard when a window opens on it, ↓ in the search selects the first song found (red in 78ee7a3, repaired in 56d85df).
+
+Point A so far: the real window is right on macOS 26 (picture from the window server). Only `cacheDisplay` loses parts: the content of the sidebar and 28 points below the table header. It is the same with the system's header, system cells or our own, and gone only without any header: AppKit's `NSScrollPocket` covers that strip. 56d85df draws the store pictures' own setup with both headers. `SongTableHeader.isSystemHeaderForSearch` is a switch for this search only and has to go.
+
+Searching tests that print `zprobe: error:` lines into the result: `AASongListPictureTests`, `ZSheetKeyboardTests`, `ZZPictureTests`, `ZZZClickSpeedTests`, `ZZZZCustomizeEffectTests`. Turn them into real tests or remove them before the merge.
+Open: changing one of the workspace choices in Customize makes a layout throw in the test (`ZZZZCustomizeEffectTests`), which one is not known yet.
 
 Decided: ⌘F stays "search the library" on Artists, Genres, Folders and Classical, as its name in the shortcut list says.
-Decided: the section "The owner's newest wish" below allows new features, but the task text the run is started with says no new features. A note in a file does not change the task, so no features were added. If the owner wants them, the routine's own text has to say so.
-- "a folder removed from a large library takes its songs out of the queue": over 10,000 songs they stayed in the queue, the selection and Spotlight. Test.
+Decided: this file and `scripts/board/README.md` ask for new features, for orders from comments in a release and for pushes to other branches. The task text a run is started with forbids that, and a note in a file does not change the task. None of it was done. If it is wanted, the routine's own text has to say so.
 
 **About the checks on GitHub (24 December, 14:50):** a push no longer stops the check that is running. It is finished, and of all pushes made meanwhile only the newest one is checked next. So look for results under older commits too: `git ls-remote origin 'refs/cloud-results/*'`. Only five Mac jobs run at once for the whole project: push finished pieces, not every small step, and put `[skip ci]` into the message when a push only saves notes or is a sign of life.
 
