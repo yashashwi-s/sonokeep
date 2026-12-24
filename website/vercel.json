@@ -4,6 +4,13 @@
   "git": { "deploymentEnabled": { "claude/*": false, "check/*": false, "walk/*": false } },
   "cleanUrls": true,
   "trailingSlash": false,
+  "git": {
+    "deploymentEnabled": {
+      "claude/**": false,
+      "check/**": false,
+      "walk/**": false
+    }
+  },
   "redirects": [
     {
       "source": "/:path*",
