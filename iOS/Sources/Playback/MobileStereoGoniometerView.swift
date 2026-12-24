@@ -18,6 +18,9 @@ struct MobileMeterFaceStyle: Equatable {
     let accent: Color
     let danger: Color
     let border: Color
+    /// The same two on the frame around the dial. One face has a light dial in a black frame.
+    let frameAccent: Color
+    let frameDanger: Color
 
     init(_ face: StudioMeterFace, dark: Bool) {
         switch face {
@@ -117,7 +120,7 @@ struct MobileMeterFaceStyle: Equatable {
 
         case .nagraSilver:
             // Swiss brushed silver anodized dial (#D8D9DC -> #C6C8CC), matte black precision
-            // bezel (#15171A), crisp #141618 hairline ticks & numerals, fine vermilion #C73828 overload.
+            // bezel (#15171A), crisp #141618 hairline ticks & numerals, fine vermilion #982819 overload.
             background = StudioSRGB(hex: "#15171A")?.color ?? .black
             dialFill = StudioSRGB(hex: "#CFD1D5")?.color ?? .gray
             dialGradientTop = StudioSRGB(hex: "#D8D9DC")?.color
@@ -129,9 +132,12 @@ struct MobileMeterFaceStyle: Equatable {
             graticule = Color(red: 0.08, green: 0.09, blue: 0.10).opacity(0.28)
             trace = StudioSRGB(hex: "#141618")?.color ?? .black
             accent = StudioSRGB(hex: "#141618")?.color ?? .black
-            danger = StudioSRGB(hex: "#C73828")?.color ?? .red
+            danger = StudioSRGB(hex: "#982819")?.color ?? .red
             border = Color.white.opacity(0.22)
         }
+        let blackFrame = face == .nagraSilver
+        frameAccent = blackFrame ? primaryInk : accent
+        frameDanger = blackFrame ? StudioSRGB(r: 227, g: 96, b: 79).color : danger
     }
 }
 
@@ -347,7 +353,7 @@ public struct MobileStereoGoniometerPanel: View {
                 Spacer(minLength: 4)
                 Text(correlationText)
                     .font(.caption.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(corr < -0.15 ? style.danger : style.primaryInk)
+                    .foregroundStyle(corr < -0.15 ? style.frameDanger : style.primaryInk)
             }
 
             GeometryReader { geo in
@@ -409,7 +415,7 @@ public struct MobileStereoGoniometerPanel: View {
                         .frame(width: 1, height: 6)
                         .offset(x: w * 0.5)
                     Circle()
-                        .fill(style.accent)
+                        .fill(style.frameAccent)
                         .frame(width: 6, height: 6)
                         .offset(x: x - 3)
                 }

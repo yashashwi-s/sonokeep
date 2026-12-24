@@ -100,7 +100,7 @@ public struct MobileBroadcastLoudnessPanel: View {
                     systemImage: "exclamationmark.triangle.fill"
                 )
                 .font(.caption2.weight(.bold).monospacedDigit())
-                .foregroundStyle(style.danger)
+                .foregroundStyle(style.frameDanger)
                 .accessibilityLabel("True peak overload \(formatDBTP(maxTruePeakDBTP)) dBTP")
             } else {
                 Text(target.displayName)
@@ -162,7 +162,7 @@ public struct MobileBroadcastLoudnessPanel: View {
                     let delta = frame.integratedLUFS - target.targetLUFS
                     Text(shownNumber("Δ %+.1f LU", delta))
                         .font(.caption2.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(abs(delta) <= 1.0 ? style.accent : style.secondaryInk)
+                        .foregroundStyle(abs(delta) <= 1.0 ? style.frameAccent : style.secondaryInk)
                 }
             }
             // On a small iPhone the three values shrink together instead of jumping between one line and two.
@@ -198,7 +198,7 @@ public struct MobileBroadcastLoudnessPanel: View {
             Text(value)
                 .font(.system(size: min(compact ? 20 : 24, max(compact ? 13 : 15, valueMetricSize)), weight: .semibold, design: .monospaced))
                 .monospacedDigit()
-                .foregroundStyle(alert ? style.danger : style.primaryInk)
+                .foregroundStyle(alert ? style.frameDanger : style.primaryInk)
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
         }
@@ -219,7 +219,7 @@ public struct MobileBroadcastLoudnessPanel: View {
                 .foregroundStyle(style.secondaryInk)
             Text(formatDBTP(value) + " dBTP")
                 .font(.caption2.weight(over ? .bold : .semibold).monospacedDigit())
-                .foregroundStyle(over ? style.danger : style.primaryInk)
+                .foregroundStyle(over ? style.frameDanger : style.primaryInk)
         }
     }
 
@@ -384,7 +384,7 @@ public struct MobileBroadcastLoudnessPanel: View {
             Text(formatDBTP(peak))
                 .font(.caption2.weight(.semibold).monospaced())
                 .monospacedDigit()
-                .foregroundStyle(over ? style.danger : style.primaryInk)
+                .foregroundStyle(over ? style.frameDanger : style.primaryInk)
                 .frame(minWidth: 46, alignment: .trailing)
         }
     }
