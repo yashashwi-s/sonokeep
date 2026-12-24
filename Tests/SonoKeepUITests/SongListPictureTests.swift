@@ -59,6 +59,43 @@ final class SongListPictureTests: XCTestCase {
         return me + (view.subviews.isEmpty ? "" : "{" + view.subviews.prefix(6).map { outline($0, depth + 1) }.joined(separator: ";") + "}")
     }
 
+    private func send(_ bitmap: NSBitmapImageRep, _ name: String, quality: Double = 0.35) {
+        guard let data = bitmap.representation(using: .jpeg, properties: [.compressionFactor: quality]) else { return }
+        say("PIC \(name) \(data.base64EncodedString())")
+    }
+
+    /// What the window server shows of the window.
+    private func onScreen(_ window: NSWindow) -> NSBitmapImageRep? {
+        typealias Grab = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
+        let grab = unsafeBitCast(symbol, to: Grab.self)
+        return grab(.null, 1 << 3, UInt32(window.windowNumber), 1 << 0).map { NSBitmapImageRep(cgImage: $0.takeRetainedValue()) }
+    }
+
+    func testRealWindow() async throws {
+        for full in [true, false] {
+            let robot = try await MacRobot(size: NSSize(width: 1_240, height: 800), tracks: MacRobot.songs(60)) { $0.destination = .allTracks }
+            let window = robot.window
+            if full {
+                window.styleMask.insert(.fullSizeContentView)
+                window.titlebarAppearsTransparent = true
+                window.setContentSize(NSSize(width: 1_240, height: 800))
+            }
+            window.orderFrontRegardless()
+            await robot.settle(1.5)
+            if let picture = robot.picture() {
+                say("real \(full) drawn: \(grid(picture))")
+                if full { send(picture, "drawn") }
+            }
+            if let picture = onScreen(window) {
+                say("real \(full) on screen \(picture.pixelsWide)x\(picture.pixelsHigh): \(grid(picture))")
+                send(picture, "screen\(full)")
+            } else { say("real \(full): no picture from the window server") }
+            window.orderOut(nil)
+            robot.close()
+        }
+    }
+
     func testSearch() async throws {
         let variants: [(String, ((NSTableView) -> Void)?)] = [
             ("as it is", nil),
@@ -92,6 +129,7 @@ final class SongListPictureTests: XCTestCase {
                 }
                 await robot.settle(0.8)
                 guard let picture = robot.picture() else { say("\(number) no picture"); continue }
+                if number == 0, full { send(picture, "asItIs") }
                 say("\(number)\(full ? "F" : "N") \(name): \(grid(picture))")
                 if number < 2, full {
                     if let scroll = robot.table?.enclosingScrollView { say("\(number) tree list \(outline(scroll))") }
