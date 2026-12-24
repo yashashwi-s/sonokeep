@@ -1,6 +1,6 @@
 {
  "area": "sound",
- "updated": "2026-12-24T14:27:30Z",
+ "updated": "2026-12-24T14:28:31Z",
  "now": "Waiting for the first check of today's repairs on Apple's machines; then the last repairs are checked too.",
  "limits": {
   "at": "2026-12-24T14:27:30Z",
@@ -41,13 +41,18 @@
    "type": "bug",
    "status": "testing",
    "note": "Equalizer filters, headphones, crossfeed, balance, swapped channels, night contour, ReplayGain and room correction could tick when they were changed. Every change is now a short smooth move. Measured here in 31 kinds of change: what is left is far below what anybody can hear. The test on Apple's machines is still to come.",
-   "updated": "2026-12-24T12:42:15Z",
+   "updated": "2026-12-24T14:28:31Z",
    "commits": [
     "e88cc2c",
     "a64e990",
     "77f1e53"
    ],
-   "media": [],
+   "media": [
+    {
+     "file": "HIFI-9-ticks.png",
+     "caption": "Ticks when a sound control changes: before and now"
+    }
+   ],
    "comments": []
   },
   {
