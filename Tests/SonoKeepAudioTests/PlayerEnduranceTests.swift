@@ -86,6 +86,24 @@ final class PlayerEnduranceTests: XCTestCase {
         player.close()
     }
 
+    /// The repeats that are already buffered do not play on after the loop is cleared.
+    func testAClearedLoopStopsRepeatingAtOnce() async throws {
+        let player = OfflinePlayer(songs: try songs([120_000]), speed: 1)
+        await player.play(player.songs)
+        player.engine.setLoopPointA(0.1)
+        player.engine.setLoopPointB(0.3)
+        await player.listen(30_000)
+        player.engine.clearABLoop()
+        let cleared = player.left.count
+        await player.listen(40_000)
+        // Nearly a second later the song is far behind the end of the loop, in one piece.
+        XCTAssertGreaterThan(player.engine.liveCurrentTimeSeconds, 0.6)
+        let repeats = player.runs().dropFirst().filter { $0.at > cleared + 11_025 && $0.frame < 6_000 }
+        XCTAssertTrue(repeats.isEmpty, "\(repeats.count) repeats after the loop was cleared at \(cleared)")
+        XCTAssertLessThan(player.biggestStep().step, 0.05)
+        player.close()
+    }
+
     /// The speed effect holds back up to 80 ms of music. The next song was shown, and got its own loudness, that much early.
     func testAtHalfSpeedTheNextSongIsShownWhenItIsHeard() async throws {
         let player = OfflinePlayer(songs: try songs([30_000, 60_000]), speed: 4)
