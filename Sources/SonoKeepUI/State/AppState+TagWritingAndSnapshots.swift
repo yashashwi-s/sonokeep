@@ -698,6 +698,7 @@ extension AppState {
 
     /// M8: Routes toast Undo actions through the active `UndoManager` when the transaction is at the top of
     /// its undo stack so Edit ▸ Undo / Redo and the toast Undo button stay 100% synchronized.
+    /// When something else was done since, such as a heart, that stays, and only this step is taken out.
     public func undoToastTransaction(
         _ transaction: TagEditTransaction,
         undoManager preferredUndoManager: UndoManager? = nil,
@@ -717,7 +718,8 @@ extension AppState {
         let activeUndo = preferredUndoManager ?? self.undoManager
         if let activeUndo,
            activeUndo.canUndo,
-           undoTransactionStackByManager[ObjectIdentifier(activeUndo)]?.last == transaction.id
+           undoTransactionStackByManager[ObjectIdentifier(activeUndo)]?.last == transaction.id,
+           activeUndo.undoActionName == transaction.operationName
         {
             if let afterRestore {
                 pendingAfterRestoreCallbacks[transaction.id] = afterRestore
@@ -728,6 +730,12 @@ extension AppState {
         Task { @MainActor in
             let ok = await self.restoreTagTransaction(transaction)
             if ok {
+                if let mark = self.undoMarkByTransaction.removeValue(forKey: transaction.id) {
+                    for manager in self.registeredUndoManagers.allObjects {
+                        manager.removeAllActions(withTarget: mark)
+                        self.undoTransactionStackByManager[ObjectIdentifier(manager)]?.removeAll { $0 == transaction.id }
+                    }
+                }
                 afterRestore?()
             }
         }
@@ -749,9 +757,11 @@ extension AppState {
 
         // Each step has its own target, so that taking one out leaves all others. The closure keeps it alive.
         let mark = UndoMark()
+        undoMarkByTransaction[transaction.id] = mark
         undoManager.registerUndo(withTarget: mark) { [mark, weak self] _ in
             guard let target = self else { return }
             _ = mark
+            target.undoMarkByTransaction.removeValue(forKey: transaction.id)
             // An undo that could not be done, because the drive is away or files may not change, is offered again.
             let offerAgain: @MainActor () -> Void = {
                 guard target.activeLibraryGeneration == expectedLibraryGen else { return }

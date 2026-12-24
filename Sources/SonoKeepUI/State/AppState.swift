@@ -723,6 +723,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         registeredUndoManagers.removeAllObjects()
         undoTransactionStackByManager.removeAll()
+        undoMarkByTransaction.removeAll()
         pendingAfterRestoreCallbacks.removeAll()
         clearQueueUndoHistory()
     }
@@ -739,6 +740,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     public var onBeforeSwitchTeardownForTesting: (@MainActor () async -> Void)? = nil
     /// Optional deterministic test hook invoked inside `handleFileWatchEvent` after off-main disk parsing and before DB write/UI publish.
     internal var onBeforeFileWatchPublishForTesting: (@MainActor () async -> Void)? = nil
+    /// The undo step of a tag edit, as long as it can be undone.
+    internal var undoMarkByTransaction: [UUID: UndoMark] = [:]
     /// Optional test hook, called when tags were written, restored or read, before the rows are saved.
     internal var onBeforeSavingTagsForTesting: (@MainActor () async -> Void)? = nil
     /// Optional test hook, called away from the main thread before the folder of a source is looked for.

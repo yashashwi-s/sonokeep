@@ -290,4 +290,36 @@ final class TagEditFaultTests: XCTestCase {
         }
         XCTAssertEqual(try Data(contentsOf: url), bytes)
     }
+
+    // MARK: - R-54
+
+    func testUndoInAMessageTakesBackItsOwnEditAndNotTheHeartAfterIt() async throws {
+        let (state, _) = try await library()
+        let undo = UndoManager()
+        state.undoManager = undo
+        let song = Track(filePath: "/Music/cover.flac", format: .flac, isLossless: true, title: "Old")
+        try await state.database.upsertTracks([song])
+        await state.reloadTracksFromDatabase()
+        var edited = song
+        edited.title = "New"
+        let isSaved = await state.commitTagEdits(updatedTracks: [edited], operationName: "Title")
+        XCTAssertTrue(isSaved)
+        let transaction = try XCTUnwrap(state.tagTransactions.first)
+        try await Task.sleep(for: .milliseconds(150))
+        await state.setTrackLoved(trackID: song.id, isLoved: true)
+        try await Task.sleep(for: .milliseconds(150))
+        let loveStep = undo.undoActionName
+
+        state.undoToastTransaction(transaction, undoManager: undo)
+        let isBack = await eventually { state.tracksByID[song.id]?.title == "Old" }
+        XCTAssertTrue(isBack, "the edit is taken back")
+        XCTAssertEqual(state.tracksByID[song.id]?.isLoved, true, "the heart stays")
+        let isGone = await eventually { state.undoMarkByTransaction.isEmpty }
+        XCTAssertTrue(isGone)
+        XCTAssertEqual(undo.undoActionName, loveStep)
+        undo.undo()
+        let isUnloved = await eventually { state.tracksByID[song.id]?.isLoved == false }
+        XCTAssertTrue(isUnloved, "Command-Z still takes the heart back")
+        XCTAssertFalse(undo.canUndo, "the step of the edit is gone")
+    }
 }
