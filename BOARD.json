@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-24T19:52:07Z",
- "now": "The second reader found more faults, one of them urgent: DSD files did not play on iPhone and iPad. They are being repaired while the large check is running.",
+ "updated": "2026-12-24T19:58:32Z",
+ "now": "All thirteen findings of the second reader for iPhone and iPad are repaired. The large check of the night is running, these go into the next one.",
  "limits": {
-  "at": "2026-12-24T19:51:11Z",
-  "window": 71,
+  "at": "2026-12-24T19:58:08Z",
+  "window": 76,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 36
+  "week": 37
  },
  "cards": [
   {
@@ -808,12 +808,51 @@
   },
   {
    "id": "IOS-49",
-   "title": "More faults found by the second reader",
+   "title": "Server albums, the radio and the queue: faults of the second reader",
    "type": "bug",
-   "status": "doing",
-   "note": "For example: downloading a server album while it plays stops the music, and with the radio on, the heart in Control Center goes to the song before it.",
-   "updated": "2026-12-24T19:52:07Z",
-   "commits": [],
+   "status": "testing",
+   "note": "Downloading a server album while it plays no longer stops the music. With the radio on, Play, heart and bookmark in Control Center and CarPlay mean the station and no longer touch the song before it. Undo in a long queue needs far less memory. Opening a look file keeps your other choices. Written with tests, the check is to come. Still open: the widget shows the paused song while the radio plays.",
+   "updated": "2026-12-24T19:58:32Z",
+   "commits": [
+    "4236e5c",
+    "192b53d",
+    "b2e95e8",
+    "2b944fd",
+    "87d9502",
+    "59b972b"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-50",
+   "title": "Library and syncing: faults of the second reader",
+   "type": "bug",
+   "status": "testing",
+   "note": "A song moved to a drive that is away keeps its heart, plays and playlists. After a restored backup on the Mac no change is skipped. A song taken out of a playlist and then deleted leaves the playlist on the Mac too. Closing the Wi-Fi transfer in one iPad window no longer cuts it off in another. Written with tests, the check is to come.",
+   "updated": "2026-12-24T19:58:32Z",
+   "commits": [
+    "34e85eb",
+    "1ef8abd",
+    "6fd1df4",
+    "fe74823",
+    "43d26e4",
+    "0558300"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-51",
+   "title": "No more English words such as Unknown Artist in other languages",
+   "type": "polish",
+   "status": "testing",
+   "note": "Unknown Artist, Unknown Album, Song Radio and four more words are shown in your language now. The check is to come.",
+   "updated": "2026-12-24T19:58:32Z",
+   "commits": [
+    "e2a31c3",
+    "4629013"
+   ],
    "media": [],
    "comments": []
   }
