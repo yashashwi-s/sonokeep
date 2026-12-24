@@ -16,9 +16,9 @@ For this branch: The iPhone and iPad app.
 
 ## State (24 December, third cloud run)
 
-GREEN on the iPhone: 0202ee4 (314 tests). GREEN on both: 649a490 (iPhone 280 tests, all Mac tests).
-Third round (24 December, 19:30): five helpers, all merged and proven in 0202ee4. Three more helpers (pages2, sync2, stages: MobileStagesTests) and the repairs of R-23 and R-26 came after it: the check of the commit with the message "docs: every page is read, one check for all" is the first thing to look at.
-First suspects if it is red: MobileYearsAndFormatsView (allowsHitTesting on a Section), MobileRecordRackView (onChange), MobileIntentRouter (import SonoKeepIntegrations), MobileHarmonicDial (currentAnalysis), IPadNowPlayingSplitView (QueueRowEntry.ID, long header), MobileSyncedDeletionTests.
+GREEN on both: 0202ee4 on the iPhone (314 tests), 2f7e83e on the Mac (all tests). 2f7e83e on the iPhone: built, 327 of 328 tests.
+The one failure was the new testPlayOrPauseAnswersForTheRadio: MobileAuditRegressionTests leaves "Hide Track Title on Lock Screen" switched on. The test now sets it itself; look at the check of "docs: one test corrected" first.
+Third round (24 December, 19:30): five helpers, all merged and proven in 0202ee4. Three more helpers (pages2, sync2, stages: MobileStagesTests) and the repairs of R-23 and R-26 came after it and are built and tested in 2f7e83e.
 R-6 of REVIEW.md: confirmed and repaired in b604ea6, together with five more ways to the same loss (MobileScanSafetyTests).
 R-21: repaired in 16f7560: a song that is missing in the phone's playlist because it was deleted from the phone is put back before the playlist goes to the Mac; this covers confirmPendingDeletions too (MobileSyncClientTests).
 R-23: repaired in b6adfa5: a Mac whose newest number is lower than the known one is asked for everything again (MobileSyncedDeletionTests). Not covered: the Mac has made more changes than it lost before the phone syncs.

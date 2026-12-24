@@ -598,6 +598,7 @@ final class MobileConnectTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "MobileConnectTests-\(UUID().uuidString)"))
         let radio = MobileRadioStore(userDefaults: defaults)
         radio.attach(playback: player)
+        player.hideTrackTitleOnLockScreen = false // the device's setting, which another test may have switched on
         XCTAssertNil(router.stationOnAir)
         let song = Track(
             filePath: folder.appendingPathComponent("before.flac").path, format: .flac, durationSeconds: 60,

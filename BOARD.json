@@ -1,10 +1,10 @@
 {
  "area": "ios",
- "updated": "2026-12-24T15:10:55Z",
- "now": "Every page of the app has now been read once. One check builds and tests all of it.",
+ "updated": "2026-12-24T15:11:38Z",
+ "now": "Everything is built, the Mac tests pass and 327 of 328 iPhone tests. The last one was a mistake in the test and runs once more.",
  "limits": {
-  "at": "2026-12-24T15:10:49Z",
-  "window": 90,
+  "at": "2026-12-24T15:11:24Z",
+  "window": 91,
   "reset": "2026-12-24T18:50:00Z",
   "week": 25
  },
@@ -380,9 +380,9 @@
    "id": "IOS-20",
    "title": "Adding music has no dead ends",
    "type": "bug",
-   "status": "testing",
-   "note": "Copy-protected songs are refused with a clear sentence instead of being added and staying silent. Broken files can be deleted. A folder that does not open says what to check. An import from the Music app stops when the device is full and says so. The first part is built and tested, the later corrections wait for the next check.",
-   "updated": "2026-12-24T14:17:08Z",
+   "status": "done",
+   "note": "Copy-protected songs are refused with a clear sentence instead of being added and staying silent. Broken files can be deleted. A folder that does not open says what to check. An import from the Music app stops when the device is full and says so. Proved: everything was built, all Mac tests and all iPhone tests about this passed.",
+   "updated": "2026-12-24T15:11:38Z",
    "commits": [
     "2db11b7",
     "15407fe",
@@ -414,9 +414,9 @@
    "id": "IOS-22",
    "title": "Syncing with the Mac forgets nothing",
    "type": "bug",
-   "status": "testing",
-   "note": "Music chosen while a sync was running went back to the old choice. Deleting a song on the phone could also take it out of a playlist on the Mac. Songs deleted after an interrupted sync came back. Bookmarks and records deleted on the phone came back with the next sync. After a backup was restored on the Mac, its changes no longer reached the phone. The first part is built and tested, the later corrections wait for the next check.",
-   "updated": "2026-12-24T14:33:27Z",
+   "status": "done",
+   "note": "Music chosen while a sync was running went back to the old choice. Deleting a song on the phone could also take it out of a playlist on the Mac. Songs deleted after an interrupted sync came back. Bookmarks and records deleted on the phone came back with the next sync. After a backup was restored on the Mac, its changes no longer reached the phone. Proved: everything was built, all Mac tests and all iPhone tests about this passed.",
+   "updated": "2026-12-24T15:11:38Z",
    "commits": [
     "16f7560",
     "e72c82b",
@@ -489,8 +489,8 @@
    "title": "Siri, Mac Remote and Studio Link tell the truth",
    "type": "bug",
    "status": "testing",
-   "note": "Siri means the radio while it plays, not the song before it. When the Mac is gone, the remote says so and offers to connect again. A failed handoff no longer stops the music on the Mac. Not built or tested yet.",
-   "updated": "2026-12-24T14:22:06Z",
+   "note": "Siri means the radio while it plays, not the song before it. When the Mac is gone, the remote says so and offers to connect again. A failed handoff no longer stops the music on the Mac. Everything is built. One new test for the radio failed because of the test itself, not the app; it is corrected and runs once more.",
+   "updated": "2026-12-24T15:11:38Z",
    "commits": [
     "2513942",
     "f99929a"
@@ -502,9 +502,9 @@
    "id": "IOS-28",
    "title": "Long queues and big download lists stay quick",
    "type": "speed",
-   "status": "testing",
-   "note": "The queue page works out its marks away from the screen, so typing and opening stay quick with thousands of songs. Covers are saved once instead of twice. No times were measured. Not built or tested yet.",
-   "updated": "2026-12-24T14:22:06Z",
+   "status": "done",
+   "note": "The queue page works out its marks away from the screen, so typing and opening stay quick with thousands of songs. Covers are saved once instead of twice. No times were measured. Proved: everything was built, all Mac tests and all iPhone tests about this passed.",
+   "updated": "2026-12-24T15:11:38Z",
    "commits": [
     "1c7d3b2",
     "5dec355",
@@ -519,11 +519,12 @@
    "title": "Nothing you made is lost by one tap",
    "type": "bug",
    "status": "testing",
-   "note": "Cancel asks before timed lyrics or the answers of a blind test are thrown away. An existing lyrics file is always asked about before it is replaced. A changed sync choice is saved or cancelled, never dropped silently. Not built or tested yet.",
-   "updated": "2026-12-24T14:22:06Z",
+   "note": "Cancel asks before timed lyrics or the answers of a blind test are thrown away. An existing lyrics file is always asked about before it is replaced. A changed sync choice is saved or cancelled, never dropped silently. Proved: everything was built, all Mac tests and all iPhone tests about this passed. The newest addition, asking before unsaved scrobbling settings are lost, waits for the next check.",
+   "updated": "2026-12-24T15:11:38Z",
    "commits": [
     "be7661b",
-    "aed16a9"
+    "aed16a9",
+    "71f5bd8"
    ],
    "media": [],
    "comments": []
@@ -532,9 +533,9 @@
    "id": "IOS-30",
    "title": "Record rack, Years & Formats and the queue page stay calm",
    "type": "polish",
-   "status": "testing",
-   "note": "The rack keeps its place while songs arrive, filtering no longer makes the list flicker, and saving a queue as a playlist says so. Not built or tested yet.",
-   "updated": "2026-12-24T14:22:06Z",
+   "status": "done",
+   "note": "The rack keeps its place while songs arrive, filtering no longer makes the list flicker, and saving a queue as a playlist says so. Proved: everything was built, all Mac tests and all iPhone tests about this passed.",
+   "updated": "2026-12-24T15:11:38Z",
    "commits": [
     "baefa03",
     "bc30970",
@@ -548,8 +549,8 @@
    "id": "IOS-31",
    "title": "Player looks, the iPad player and a TV as second screen",
    "type": "bug",
-   "status": "testing",
-   "updated": "2026-12-24T14:41:56Z",
+   "status": "done",
+   "updated": "2026-12-24T15:11:38Z",
    "media": [],
    "comments": [],
    "commits": [
@@ -562,7 +563,7 @@
     "a412bb5",
     "4df8ac7"
    ],
-   "note": "A drag on the timeline no longer jumps in the next song, the page stays still while you turn the disc, and moving looks rest when they are covered, which saves battery. The phone stays awake while its music shows on a TV and Awake is on. Not built or tested yet."
+   "note": "A drag on the timeline no longer jumps in the next song, the page stays still while you turn the disc, and moving looks rest when they are covered, which saves battery. The phone stays awake while its music shows on a TV and Awake is on. Proved: everything was built, all Mac tests and all iPhone tests about this passed. A TV as second screen needs a real device."
   }
  ],
  "replies": []
