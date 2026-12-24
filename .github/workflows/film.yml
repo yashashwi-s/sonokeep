@@ -2,20 +2,35 @@ name: Film
 # Draws the launch film. Starts only when render-now.txt changes. First line of that file:
 #   draw <tall|wide> <width> <fps> <exposures> <crf> <parts> <name of the finished file> [only this part]
 on:
+  workflow_dispatch:
+    inputs: { commit: { type: string } }
   push:
     branches: [claude/film]
     paths: [render-now.txt]
 permissions:
+  actions: write
   contents: write
 concurrency:
-  group: film-1
+  group: ${{ github.event_name == 'push' && github.run_id || 'film-1' }}
   cancel-in-progress: false
 env:
+  COMMIT: ${{ inputs.commit }}
   GH_TOKEN: ${{ github.token }}
   API: repos/${{ github.repository }}/releases
   DRAFT: "495869507"
 jobs:
+  # A push only makes GitHub's bot start the real run. Nobody gets mail when that one fails or a newer one replaces it.
+  start:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: for i in 1 2 3; do gh workflow run film.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f commit="$GITHUB_SHA" && break; sleep 10; done
+
   source:
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     outputs:
       draw: ${{ steps.plan.outputs.draw }}
@@ -24,6 +39,7 @@ jobs:
       hash: ${{ steps.plan.outputs.hash }}
     steps:
       - uses: actions/checkout@v7
+        with: { ref: "${{ inputs.commit }}" }
       - id: plan
         run: |
           # the source of the film is only in the private draft, never in this repository
@@ -36,7 +52,7 @@ jobs:
           fi
   draw:
     needs: source
-    if: needs.source.outputs.draw == '1'
+    if: github.event_name != 'push' && (needs.source.outputs.draw == '1')
     runs-on: macos-26
     timeout-minutes: 300
     strategy:
@@ -61,6 +77,7 @@ jobs:
           caffeinate film/tools/part.sh $SHAPE $W $FPS $SUB $CRF ${{ matrix.part }} $N $PWD/$P
           curl -sSf -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: video/mp4' --data-binary @$P "https://uploads.github.com/$API/$DRAFT/assets?name=$P" > /dev/null
   join:
+    if: github.event_name != 'push'
     needs: [source, draw]
     runs-on: ubuntu-latest
     steps:
