@@ -53,7 +53,7 @@ export default function FeaturesPage() {
             <Link href="/#iphone">Explore iPhone</Link>
             <p>Pin an album for offline listening, set the EQ for your headphones and find it again on the Lock Screen.</p>
             <Link href="/#ipad">Explore iPad</Link>
-            <p>Keep the score open while you practice, use Studio Link to control the Mac or send Now Playing to a 4K display.</p>
+            <p>Keep the score open while you practice, use Studio Link to control the Mac or send Now Playing to a second screen.</p>
           </div>
         </div>
       </section>

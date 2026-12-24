@@ -36,7 +36,7 @@ export default function PlayFlacGuide() {
       <h2>Keep a whole FLAC collection</h2>
       <p>A player with a library reads your folder and shows it as albums, artists and songs. In SonoKeep it goes like this:</p>
       <ol>
-        <li>Get <a href={APP_STORE_URL}>SonoKeep from the Mac App Store</a>. On macOS 14 and 15 you need version 1.0.1 or later (<Link href="/support">why</Link>).</li>
+        <li>Get <a href={APP_STORE_URL}>SonoKeep from the Mac App Store</a>. On macOS 14 and 15 you need version 1.0.1. If the store still shows 1.0.0, the update is waiting for Apple’s review (<Link href="/support">why</Link>).</li>
         <li>Choose <strong>File ▸ Add Music Folder…</strong> and pick the folder with your FLAC files. An external drive works too.</li>
         <li>Pick an album and press play.</li>
       </ol>
