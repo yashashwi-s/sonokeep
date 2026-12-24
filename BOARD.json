@@ -1,0 +1,30 @@
+{
+ "area": "film",
+ "updated": "2026-12-24T09:44:11Z",
+ "now": "Building film 4.",
+ "cards": [
+  {
+   "id": "FILM-4",
+   "title": "The band is the app",
+   "type": "film",
+   "status": "doing",
+   "note": "The app's own controls play the song: the snare turns the covers, the bass moves the equalizer, the tape keeps the time.\nMusic: Keep the Funk ON. Vertical and landscape.",
+   "updated": "2026-12-24T09:35:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "FILM-5",
+   "title": "Side A",
+   "type": "film",
+   "status": "todo",
+   "note": "A handwritten cassette card unfolds, with pictures of the app stuck in.\nMusic: Thanks for another day. Vertical and landscape.",
+   "updated": "2026-12-24T09:35:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  }
+ ],
+ "replies": []
+}
