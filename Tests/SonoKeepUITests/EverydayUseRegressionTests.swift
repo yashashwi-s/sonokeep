@@ -469,6 +469,16 @@ final class EverydayUseRegressionTests: XCTestCase {
         XCTAssertLessThan(time, .seconds(4), "It took 5,000 columns, one for each song")
     }
 
+    func testADroppedPlaylistSaysHowManySongsWereFound() async throws {
+        let (state, songs) = try await makeState(songs: 2)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("Trip-\(UUID().uuidString).m3u8")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try "#EXTM3U\n\(songs[0].filePath)\n/Nowhere/Unknown Artist/Lost Song.flac\n".write(to: file, atomically: true, encoding: .utf8)
+        await state.importPlaylistFile(file)
+        XCTAssertEqual(state.manualPlaylists.first?.trackIDs, [songs[0].id])
+        XCTAssertEqual(state.toast?.detail, "Matched 1 of 2 songs in your library.")
+    }
+
     func testAPageOfARemovedMusicFolderIsLeft() async throws {
         let (state, _) = try await makeState(songs: 1)
         let source = LibrarySource(name: "Drive", rootPath: "/Volumes/Drive/Music")

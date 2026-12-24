@@ -318,6 +318,9 @@ extension AppState {
             return
         }
         await createManualPlaylist(name: imported.name, trackIDs: matchedIDs)
+        if matchedIDs.count < imported.entries.count {
+            showToast(String(localized: "Playlist Created"), detail: String(localized: "Matched \(matchedIDs.count) of \(imported.entries.count) songs in your library."), durationSeconds: 6.0)
+        }
     }
 
     public func addTracks(_ ids: [UUID], toManualPlaylist playlistID: UUID) async {
