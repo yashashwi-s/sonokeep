@@ -1,0 +1,70 @@
+name: Update from the version people have
+on:
+  push:
+    branches: ["check/upgrade"]
+permissions:
+  contents: read
+concurrency:
+  group: upgrade
+  cancel-in-progress: true
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { name: old, ref: check/old101 }
+          - { name: new, ref: "" }
+    name: build ${{ matrix.name }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      SONOKEEP_MAC_APP_STORE: "1"
+      ARCHS: arm64
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: "${{ matrix.ref }}" }
+      - run: ./scripts/package-app.sh release > build.log 2>&1 || { grep -E "error|ERROR" build.log | sort -u | head -30; tail -20 build.log; exit 1; }
+      - run: ditto -c -k --keepParent dist/SonoKeep.app SonoKeep.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: "app-${{ matrix.name }}", path: SonoKeep.zip, retention-days: 1, compression-level: 0 }
+  update:
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with: { path: apps }
+      - run: |
+          for n in old new; do ditto -x -k "apps/app-$n/SonoKeep.zip" "$n"; /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" -c "Print :CFBundleVersion" "$n/SonoKeep.app/Contents/Info.plist"; done
+          # Both signed by the same person and inside the App Store's sandbox, like the real ones.
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout k.pem -out c.pem -days 30 -subj "/CN=Walk" -addext "extendedKeyUsage=codeSigning" -addext "keyUsage=digitalSignature"
+          openssl pkcs12 -export -legacy -inkey k.pem -in c.pem -out i.p12 -passout pass:walk 2>/dev/null || openssl pkcs12 -export -inkey k.pem -in c.pem -out i.p12 -passout pass:walk
+          security create-keychain -p walk walk.keychain; security unlock-keychain -p walk walk.keychain; security set-keychain-settings walk.keychain
+          security import i.p12 -k walk.keychain -P walk -T /usr/bin/codesign; security set-key-partition-list -S apple-tool:,apple: -s -k walk walk.keychain > /dev/null
+          security list-keychains -d user -s walk.keychain login.keychain
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain c.pem
+          for n in old new; do
+            find "$n/SonoKeep.app/Contents/Resources" -maxdepth 1 -name '*.bundle' -exec codesign --force -s Walk {} \;
+            codesign --force -s Walk --entitlements Packaging/SonoKeep.entitlements "$n/SonoKeep.app" && codesign --verify --deep --strict "$n/SonoKeep.app" && codesign -d -r- "$n/SonoKeep.app"
+          done
+          python3 -m pip install --quiet --break-system-packages imageio-ffmpeg
+          iOS/Walk/make-music.py "$(python3 -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" ~/Music/Walk
+          swiftc -O -swift-version 5 scripts/mac-walk/walk.swift -o walk
+      - run: |
+          system_profiler SPAudioDataType | grep -q "Output" || { brew install --cask blackhole-2ch && sudo killall coreaudiod; sleep 5; }
+          mkdir -p out/old out/new
+          log stream --level error --predicate 'process == "SonoKeep"' > out/app-errors.log 2>&1 &
+          sudo ditto old/SonoKeep.app /Applications/SonoKeep.app; sudo chown -R "$USER" /Applications/SonoKeep.app
+          perl -e 'alarm 700; exec @ARGV' ./walk /Applications/SonoKeep.app scripts/mac-walk/steps/old.txt out/old "$HOME/Music/Walk" 2>&1 | tee out/old/walk.log
+          sleep 3; pkill -x SonoKeep; sleep 2
+          D=~/Library/Containers/audio.sonokeep.mac/Data/Library/Application\ Support; find "$D" -maxdepth 3 | head -40
+          rm -rf /Applications/SonoKeep.app && ditto new/SonoKeep.app /Applications/SonoKeep.app
+          perl -e 'alarm 700; exec @ARGV' ./walk /Applications/SonoKeep.app scripts/mac-walk/steps/new.txt out/new "$HOME/Music/Walk" 2>&1 | tee out/new/walk.log
+          status=${PIPESTATUS[0]}
+          find "$D" -maxdepth 3 | head -60
+          sleep 5; cp ~/Library/Logs/DiagnosticReports/SonoKeep* out/ 2>/dev/null || true
+          exit $status
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: upgrade, path: out, retention-days: 3 }

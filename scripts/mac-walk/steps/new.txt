@@ -1,0 +1,29 @@
+# The update over it: everything has to be there without asking
+sleep 6
+shot first start after the update
+tree first start
+wait 40 Low Tide
+main
+size 1360 860
+sleep 2
+shot library
+tree library
+wait 5 Old Friends
+click~ All Tracks
+sleep 2
+shot all tracks
+double~ Salt Glass
+sleep 4
+shot playing
+tree playing
+key cmd+right
+sleep 2
+shot next song
+click~ Albums
+sleep 2
+shot albums
+launch
+sleep 5
+shot second start
+wait 20 Low Tide
+quit

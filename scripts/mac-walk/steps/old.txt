@@ -1,0 +1,40 @@
+# The app people have today: add music, make it their own, quit
+sleep 5
+shot first start
+tree first start
+click~ Add Music Folder
+sleep 3
+shot open panel
+folder music
+sleep 5
+shot folder added
+click~ Continue
+sleep 1
+shot second page
+click~ Continue
+sleep 1
+shot third page
+try~ Done
+sleep 4
+wait 60 Low Tide
+main
+size 1360 860
+shot library
+tree library
+try~ All Tracks
+sleep 2
+double~ Harbour
+sleep 3
+shot playing
+key cmd+n
+sleep 2
+shot new playlist
+type Old Friends
+key return
+sleep 2
+shot playlist made
+menu View > Appearance > Dark
+sleep 1
+shot after look
+key cmd+q
+sleep 4
