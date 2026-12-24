@@ -1,15 +1,15 @@
 {
  "area": "film",
- "updated": "2026-12-24T15:47:49Z",
- "now": "STORE: six of the seven iPhone videos in English can be watched here. A pause until 00:22 for the plan's limit; meanwhile a Mac records the sync, German and Japanese.",
+ "updated": "2026-12-24T19:31:51Z",
+ "now": "STORE: a critic with fresh eyes watched the first videos and was hard on them. All iPhone pages are being recorded again so that every caption is really shown, and the iPad is recorded for the first time.",
  "cards": [
   {
    "id": "STORE-0",
    "title": "STORE-0: the recording tool for the App Store videos",
    "type": "film",
-   "status": "testing",
-   "note": "Works: a robot records the real app, the scrolls are even, and the videos meet Apple's format. One command for each page, device and language is written; it has not been run from start to finish on another Mac yet. German and Japanese are the first test of the languages.",
-   "updated": "2026-12-24T15:47:49Z",
+   "status": "doing",
+   "note": "Works: a robot records the real app. Being improved: smoother scrolling. The iPad videos will be landscape, like the iPad pictures in the store; Apple moves videos in another shape away from the pictures.",
+   "updated": "2026-12-24T19:31:51Z",
    "commits": [],
    "media": [],
    "comments": [
@@ -20,9 +20,9 @@
    "id": "STORE-1",
    "title": "STORE-1: App Store video, main page",
    "type": "film",
-   "status": "testing",
-   "note": "24 seconds. Albums arrive and fill the library, a scroll through the covers, a song plays, you arrange your own Home, light and dark. Checked: Apple's format, loudness, even movement. Not yet judged by a fresh pair of eyes.",
-   "updated": "2026-12-24T15:47:49Z",
+   "status": "doing",
+   "note": "The first version can be watched. The next one shows the albums arriving faster, a smoother scroll, and a Home that is really arranged on the screen.",
+   "updated": "2026-12-24T19:31:51Z",
    "commits": [],
    "media": [
     {
@@ -39,8 +39,8 @@
    "title": "STORE-2: App Store video, Own your music",
    "type": "film",
    "status": "testing",
-   "note": "19 seconds. A wall of covers, songs arriving from a browser on another computer, search while typing, a song plays. Corrected once: the first version showed a text of the app that names other platforms, which Apple does not allow in a preview. Checked: Apple's format and loudness.",
-   "updated": "2026-12-24T15:47:49Z",
+   "note": "The first version can be watched. The next one ends with the sent album in the library, and shows another album than the main video.",
+   "updated": "2026-12-24T19:31:51Z",
    "commits": [],
    "media": [
     {
@@ -56,9 +56,9 @@
    "id": "STORE-3",
    "title": "STORE-3: App Store video, Equalizer",
    "type": "film",
-   "status": "testing",
-   "note": "16 seconds. A curve drawn with the finger, the outputs that each keep their own setting, presets, before and after. Shaping a single frequency was left out, it could not be recorded cleanly.",
-   "updated": "2026-12-24T15:47:49Z",
+   "status": "doing",
+   "note": "The first version can be watched. The next one gives headphones their own curve on the screen and shows three presets.",
+   "updated": "2026-12-24T19:31:51Z",
    "commits": [],
    "media": [
     {
@@ -75,8 +75,8 @@
    "title": "STORE-4: App Store video, Lyrics",
    "type": "film",
    "status": "testing",
-   "note": "21.6 seconds. The words follow the song, tap a line to jump there, read from your own files, light and dark. Song and words are made up.",
-   "updated": "2026-12-24T15:47:49Z",
+   "note": "The first version can be watched. The next one follows the words faster and turns from light to dark while the song goes on.",
+   "updated": "2026-12-24T19:31:51Z",
    "commits": [],
    "media": [
     {
@@ -93,8 +93,8 @@
    "title": "STORE-5: App Store video, Classical",
    "type": "film",
    "status": "testing",
-   "note": "22 seconds. Composer, work, recording, movements, and the symphony plays. It is the calmest one. My doubt: some screens are rather empty, because each composer has only one work in the sample collection.",
-   "updated": "2026-12-24T15:47:49Z",
+   "note": "The first version can be watched, but its screens were too empty. The next one has six works by Beethoven, three recordings of the Seventh, and one movement running into the next.",
+   "updated": "2026-12-24T19:31:51Z",
    "commits": [],
    "media": [
     {
@@ -111,8 +111,8 @@
    "title": "STORE-6: App Store video, Hi-res",
    "type": "film",
    "status": "testing",
-   "note": "18 seconds. The format of the song, then the signal path: the app shows each step from the file to the speaker. No external device is shown, because none can be recorded.",
-   "updated": "2026-12-24T15:47:49Z",
+   "note": "The first version can be watched. The next one opens the signal path much earlier.",
+   "updated": "2026-12-24T19:31:51Z",
    "commits": [],
    "media": [
     {
@@ -128,9 +128,9 @@
    "id": "STORE-7",
    "title": "STORE-7: App Store video, Mac sync",
    "type": "film",
-   "status": "doing",
-   "note": "Pairing with a Mac was recorded for real, with a small helper that runs the Mac app's own sync. The switch for the whole library was missed, so no albums came over yet. It is being recorded again.",
-   "updated": "2026-12-24T15:47:49Z",
+   "status": "todo",
+   "note": "The pairing and the sync work and are recorded. Missing: albums arriving in the library, recorded now.",
+   "updated": "2026-12-24T19:31:51Z",
    "commits": [],
    "media": [],
    "comments": [
@@ -147,9 +147,9 @@
   }
  ],
  "limits": {
-  "at": "2026-12-24T15:44:48Z",
-  "window": 94,
-  "reset": "2026-12-24T18:50:00Z",
-  "week": 26
+  "at": "2026-12-24T19:31:34Z",
+  "window": 46,
+  "reset": "2026-12-24T23:50:00Z",
+  "week": 33
  }
 }
