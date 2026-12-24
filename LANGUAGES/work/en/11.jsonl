@@ -1,0 +1,38 @@
+{"id": "1066091e", "form": "", "new": "Move to a floating window", "why": "jargon, wrong capitals in a hint", "translations": {}}
+{"id": "e45614d9", "form": "", "new": "Nothing Playing", "why": "\"stream\" is jargon; same as in Quick Peek", "translations": {}}
+{"id": "ae5d92c3", "form": "", "new": "Nothing is playing.", "why": "\"stream\" is jargon", "translations": {}}
+{"id": "db6ba2d9", "form": "", "new": "No track is playing.", "why": "\"active track\" is unclear", "translations": {}}
+{"id": "0b8d6e06", "form": "", "new": "Playback stops after the current track. Click to cancel.", "why": "jargon: armed", "translations": {}}
+{"id": "32209103", "form": "", "new": "Playback stops after the current album. Click to cancel.", "why": "jargon: armed", "translations": {}}
+{"id": "02107bff", "form": "", "new": "Stop in queue", "why": "\"fence\" is jargon", "translations": {}}
+{"id": "9eada56b", "form": "", "new": "Playback stops after a track you chose in the queue. Click to cancel.", "why": "\"fence armed\" is jargon", "translations": {}}
+{"id": "3172ba18", "form": "", "new": "Cancel stop after the chosen track", "why": "\"fence\" is jargon", "translations": {}}
+{"id": "1aed8117", "form": "", "new": "Needle Drop is playing short samples. Click to stop.", "why": "jargon: quick-audition", "translations": {}}
+{"id": "11efbdf2", "form": "", "new": "Stop Needle Drop", "why": "jargon: quick-audition; same as the button", "translations": {}}
+{"id": "4a757a0f", "form": "", "new": "Clear A–B loop", "why": "en dash as elsewhere", "translations": {}}
+{"id": "6d96e314", "form": "", "new": "A–B Loop (A: %@, B: %@). Click to clear.", "why": "en dash as elsewhere", "translations": {}}
+{"id": "e8e28299", "form": "plural.one", "new": "Clipping after EQ and effects (%llu sample). Click to open DSP Lab.", "why": "jargon, wrong capitals in a hint", "translations": {}}
+{"id": "e8e28299", "form": "plural.other", "new": "Clipping after EQ and effects (%llu samples). Click to open DSP Lab.", "why": "jargon, wrong capitals in a hint", "translations": {}}
+{"id": "216ad302", "form": "", "new": "Clipping after EQ and effects, open DSP Lab", "why": "same words as the hint", "translations": {}}
+{"id": "87e0953a", "form": "", "new": "Click to switch between remaining and total time", "why": "clumsy: toggle, vs", "translations": {}}
+{"id": "0910f534", "form": "", "new": "Active EQ rule: %@", "why": "\"Auto-EQ\" is mistaken for AutoEQ", "translations": {}}
+{"id": "d9611f28", "form": "", "new": "3. Manual fallback preset", "why": "\"preserved\" says nothing here", "translations": {}}
+{"id": "825a0163", "form": "", "new": "Add stereo effects (Audio Units, AUv2 or AUv3) installed on this Mac. They work from top to bottom. A plug-in that fails is bypassed, and the music plays on.", "why": "programmer words: host, isolate, out-of-process", "translations": {}}
+{"id": "1dce5562", "form": "", "new": "Add stereo effects (Audio Units, AUv2 or AUv3) installed on this Mac. Nothing changes until you add one.", "why": "\"insert installed\" is clumsy", "translations": {}}
+{"id": "d2647b98", "form": "", "new": "Your effect chain and plug-in presets are kept and come back with standard PCM output.", "why": "clumsy; Apple writes plug-in", "translations": {}}
+{"id": "aba79ebd", "form": "", "new": "This plug-in cannot be mixed with the dry signal.", "why": "says why, without jargon", "translations": {}}
+{"id": "46c03c0d", "form": "", "new": "Retry Plug-in", "why": "Apple writes plug-in", "translations": {}}
+{"id": "2f60f6ba", "form": "", "new": "Filter by plug-in name or manufacturer…", "why": "Apple writes plug-in", "translations": {}}
+{"id": "bcf76211", "form": "", "new": "This plug-in has no settings that can be changed here.", "why": "programmer words", "translations": {}}
+{"id": "ff278754", "form": "", "new": "Select a stereo Audio Unit effect (AUv2 or AUv3) to add to the end of the chain.", "why": "\"append\" is a programmer word", "translations": {}}
+{"id": "8accd2e1", "form": "", "new": "%lld active · %lld off because of an error", "why": "\"isolated\" is unclear", "translations": {}}
+{"id": "17eccb68", "form": "", "new": "Used when no device or genre rule matches. Rules never change this preset, and AutoEQ Headphone Correction always stays separate.", "why": "jargon: explicit, automated routing", "translations": {}}
+{"id": "7b1cf216", "form": "", "new": "Clear Up Next?", "why": "one name: Up Next", "translations": {}}
+{"id": "b235d408", "form": "", "new": "Up Next", "why": "one name: Up Next", "translations": {}}
+{"id": "02e81354", "form": "", "new": "%@ entries", "why": "\"event\" is a programmer word; the journal says entries", "translations": {}}
+{"id": "8ae9cd1f", "form": "", "new": "1 entry", "why": "\"event\" is a programmer word; the journal says entries", "translations": {}}
+{"id": "fe8c4628", "form": "", "new": "Saves the order of the queue, the current track, and the playback position.", "why": "\"playhead\" is jargon", "translations": {}}
+{"id": "98abb1b7", "form": "", "new": "Reorders the queue for smooth key, BPM, and energy transitions. You can undo this.", "why": "clumsy \"(Undoable)\"", "translations": {}}
+{"id": "62ff90f7", "form": "", "new": "Writes tags only when you click this and Safe Tag Writing is on.", "why": "jargon: opt-in, policy", "translations": {}}
+{"id": "bf038e2f", "form": "", "new": "%lld ✓ smooth · %lld ~ workable · %lld ✕ clash · click a mark for the reason", "why": "articles missing", "translations": {}}
+{"id": "799d41bb", "form": "", "new": "Enter a custom field name for Custom Field rules.", "why": "\"key\" is a programmer word", "translations": {}}

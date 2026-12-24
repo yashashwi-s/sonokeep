@@ -99,7 +99,7 @@ How sure: **Apple** = seen in German text of Apple's support pages (24 December 
 | settings | Einstellungen | Apple | Optionen, Präferenzen |
 | System Settings | Systemeinstellungen | Apple | – |
 | sync | synchronisieren, Synchronisierung | Apple | Sync (only where there is no room) |
-| backup | Backup | known (Time Machine) | Sicherung |
+| backup (also of single files, rollback backup) | Backup; "Backup zum Zurücksetzen" | known (Time Machine) | Sicherung, Sicherungskopie, Rückfallkopie |
 | duplicate(s) | Duplikat, Duplikate | known | Dublette |
 | show / hide | einblenden / ausblenden | known | anzeigen / verstecken |
 | show in Finder | Im Finder zeigen | known | – |
@@ -139,3 +139,14 @@ How sure: **Apple** = seen in German text of Apple's support pages (24 December 
 | file into library | in die Mediathek einsortieren | own | ablegen |
 | decode, encode | dekodieren, kodieren | own | codieren |
 | Sweet Fades / Silence Trimmer | Sanfte Übergänge / Stille kürzen | own | Sanfte Blende, Stille-Trimmer |
+| Session Lines | Session-Linien | own; recording sessions, not a listening Sitzung | Sitzungslinien |
+| Rehearsal | Üben | own | Probe |
+| stop (on the Sound Map) | Station; pin stop: Station anheften | own; radio station is Sender | Halt |
+| playlist name | Playlist-Name | own; one spelling | Playlistname |
+| Reverse Sleeve | Cover-Rückseite | own | Coverrückseite |
+| performer (CUE sheet) | Künstler, Album-Künstler | own, follows artist | Interpret |
+| ABX comparator | ABX-Vergleich | own; most used | ABX-Komparator |
+| shared label, same label | gleiches Label | own | gemeinsames Label |
+| Vinyl Stage / After Hours Vinyl (styles) | Plattenspieler / Vinyl nach Mitternacht | own; the same on Mac and iPhone | Vinylbühne, Vinyl am Abend |
+| amplitude histogram | Amplitudenhistogramm | own | Pegelverteilung |
+| song (Siri phrases only) | Lied is right as a spoken variant | own | – |

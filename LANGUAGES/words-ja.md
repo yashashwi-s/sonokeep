@@ -127,6 +127,18 @@ How sure: **Apple** = seen in Japanese text or titles of Apple's support pages (
 | Apple's Music app | 「ミュージック」アプリ | known | ミュージックApp |
 | default | デフォルト | known | 初期設定 |
 | index (a source, a folder) | 登録する, 登録済み | own | 索引付け in sentences |
+| cover (image) / sleeve (drawn or physical) | アートワーク / ジャケット | own, last look; カバー is nowhere used | カバー |
+| track A / track B (comparison) | 曲A / 曲B | own, last look | トラックA |
+| plain lyrics | 通常の歌詞 | own, last look | テキスト歌詞 |
+| capture (Hold Bench) | キャプチャ | own, last look; 取り込み is ripping | 取り込み |
+| hold (button, Hold Bench) | ホールド | own, last look | 固定 |
+| Rehearsal (page) | リハーサル | own, last look | 練習 (only as a verb) |
+| album note | アルバムノート, ノート; other notes: メモ | own, last look | – |
+| current song | 再生中の曲 (command, Siri); 現在の曲 where it is told from the clicked one | own, last look | – |
+| route (Sound Map) | ルート | own, last look | 経路 (that is the signal) |
+| Continue Listening | 続きを聴く | own, last look | 続けて聴く |
+| sample offset | サンプルオフセット | own, last look | サンプルのずれ |
+| bug | 不具合 | own, last look | バグ |
 
 ## Writing
 - **Counters:** songs 曲 (12曲), albums, discs and records 枚 (アルバム12枚), files 個 or 件 (個 where files are only counted), results, errors and mixed things 件, artists 人 or 組 (組 is right for bands), bands of the equalizer, tokens and other small parts 個. Plays 回, times 時間・分・秒.

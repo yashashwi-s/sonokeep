@@ -151,3 +151,9 @@ How sure: **Apple** = seen in Spanish text of Apple's support pages on 24 Decemb
 | Shortcuts (Apple's app) | Atajos | known | – |
 | quoted names | «…» | rule | "…", “…”, '…' |
 | percent | 50 % in sentences and values (with space) | Spanish norm | 50% |
+| track / song on the iPhone | canción for a song in the library, the queue, the player and the tag editor, also where the English says track; pista only for track numbers, CUE, tag names, file comparison and the shared counts (3 pistas) | own, last look | Pista siguiente, Pista actual |
+| remove from device (iPhone) | eliminar del dispositivo | own, last look; the copies are deleted | quitar del dispositivo |
+| deleting a list, songs stay | no se quita ninguna canción de tu biblioteca | own, last look | no se borra |
+| Top Tracks, Top Songs (iPhone) | Canciones más escuchadas | own, last look | Pistas más escuchadas |
+| playback handoff | traspaso de reproducción | own, last look | pasar la reproducción |
+| Audio Purity | Pureza del audio | own, last look | Pureza de audio |

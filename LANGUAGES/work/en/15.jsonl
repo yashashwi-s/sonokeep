@@ -1,0 +1,56 @@
+{"id": "d5de8006", "form": "", "new": "Separator “%@”", "why": "single quotes", "translations": {}}
+{"id": "64615551", "form": "", "new": "Custom field name…", "why": "one name: custom field; \"key\" is a programmer word", "translations": {}}
+{"id": "302d0618", "form": "", "new": "Names have 1 to 48 characters, without $ { } < > ; `", "why": "\"key\", \"chars\"", "translations": {}}
+{"id": "59b14bba", "form": "", "new": "Dark Colors", "why": "\"tokens\" is a programmer word", "translations": {}}
+{"id": "269ab41c", "form": "", "new": "Light Colors", "why": "\"tokens\" is a programmer word", "translations": {}}
+{"id": "35f5ba23", "form": "", "new": "Export a plain-text technical summary containing only app version, macOS version, architecture, library counts, file safety mode, and audio output settings. It contains no file paths, filenames, track titles, artist names, or usernames, and you can read it before you attach it.", "why": "\"zero file paths\" is clumsy", "translations": {}}
+{"id": "f90e3e24", "form": "", "new": "Add internal, external, and network drives, and an optional Inbox folder for new music.", "why": "programmer words: index, security-scoped bookmarks, staging", "translations": {}}
+{"id": "ad43ff13", "form": "", "new": "Search large libraries with fields, number ranges, regular expressions, and AND, OR, and NOT.", "why": "advertising, programmer words", "translations": {}}
+{"id": "f2506369", "form": "", "new": "All the keyboard shortcuts in SonoKeep's menus.", "why": "\"synchronized reference\" is stiff", "translations": {}}
+{"id": "b2e3a16c", "form": "", "new": "How SonoKeep leaves your files alone by default and saves a snapshot before every tag edit you allow.", "why": "jargon: opt-in, rollback", "translations": {}}
+{"id": "f7665008", "form": "", "new": "Seek Forward / Backward 10 Seconds", "why": "unit written out, as in titles", "translations": {}}
+{"id": "7a146e5b", "form": "", "new": "A–B Loop: Set A / Set B / Clear", "why": "en dash, colon missing", "translations": {}}
+{"id": "801c712b", "form": "", "new": "Edit Selected Track in Place", "why": "\"inline edit\" is jargon", "translations": {}}
+{"id": "f19f6a49", "form": "", "new": "Each folder you add becomes a source. When an external or network drive is disconnected, its tracks stay in the list, dimmed and marked Offline, until the drive returns.", "why": "programmer words: security-scoped bookmark", "translations": {}}
+{"id": "ab642158", "form": "", "new": "If SonoKeep loses access to a folder because its drive was renamed or moved, right-click the source in the sidebar or open Settings ▸ Sources and click Reconnect Folder.", "why": "\"revokes folder access\" is jargon", "translations": {}}
+{"id": "a2127b1e", "form": "", "new": "Inbox for New Music", "why": "\"staging workflow\" is jargon", "translations": {}}
+{"id": "f9b47bfe", "form": "", "new": "Mark a download or ripping folder as an Inbox source to check and tag new albums before you promote them to your main library folder.", "why": "\"audit\" is jargon", "translations": {}}
+{"id": "d81fd0a0", "form": "", "new": "Smart Playlists update by themselves. Combine rules and groups of rules (Match All / Match Any) for standard tags, dynamic range, sample rate, ReplayGain, and Virtual Tags. Press ⌥⌘N to create one.", "why": "programmer words: evaluate, boolean", "translations": {}}
+{"id": "47338af0", "form": "", "new": "Enable Safe Tag Writing in Settings ▸ General when you want tag changes written back to FLAC, MP3, MP4/M4A, Ogg, Opus, WavPack, APE, WAV, AIFF, or DSF files. SonoKeep saves a snapshot before every change, so you can go back.", "why": "programmer words: atomic, rollback", "translations": {}}
+{"id": "12cf7f72", "form": "", "new": "Press ⌘Z to undo recent tag edits, ratings, or playlist changes. Review and restore older tag changes at any time in Tag Workbench ▸ Snapshots.", "why": "\"transactions\" is a programmer word", "translations": {}}
+{"id": "874101f4", "form": "", "new": "SonoKeep shows every track of single-file album images and multi-file CUE sheets on its own, with its exact start and end.", "why": "programmer words: virtual tracks, index bounds", "translations": {}}
+{"id": "3bc91ea7", "form": "", "new": "The tracks of a CUE sheet can share one audio file. Edits to their tags therefore always stay in the library, and the shared file is never changed.", "why": "jargon: sub-tracks, backing file", "translations": {}}
+{"id": "d372dc1a", "form": "", "new": "SonoKeep backs up your library by itself. In Settings ▸ Library & Backups you can make a backup now, open an earlier one as its own library, check the library file, or tidy it up.", "why": "serial comma as in all other texts", "translations": {}}
+{"id": "9235af6b", "form": "", "new": "Physical Edition", "why": "\"Accession\" is museum jargon; one name for the thing", "translations": {}}
+{"id": "2db3a459", "form": "", "new": "Some stops have no track yet. Fill or remove them before you play or save.", "why": "\"Resolve the gaps\" does not say what to do", "translations": {}}
+{"id": "a5610905", "form": "", "new": "Rehearse Passage", "why": "title case for buttons", "translations": {}}
+{"id": "a079f575", "form": "", "new": "Close Gatefold", "why": "title case for buttons", "translations": {}}
+{"id": "529b1ea8", "form": "", "new": "Open Gatefold", "why": "title case for buttons", "translations": {}}
+{"id": "ce15e394", "form": "", "new": "Restore Playback", "why": "title case for buttons", "translations": {}}
+{"id": "b9dd7a8a", "form": "", "new": "Start Loop", "why": "title case for buttons", "translations": {}}
+{"id": "706a7492", "form": "", "new": "Saved Loops", "why": "title case for menus", "translations": {}}
+{"id": "63e286a7", "form": "", "new": "Continue Search", "why": "title case for buttons", "translations": {}}
+{"id": "36cdeadd", "form": "", "new": "Send Tracks to Sound Map", "why": "\"witnesses\" is unclear; title case for buttons", "translations": {}}
+{"id": "fd94d904", "form": "", "new": "Pin Stop", "why": "title case for buttons", "translations": {}}
+{"id": "2885ae15", "form": "", "new": "Add Stop", "why": "title case for buttons", "translations": {}}
+{"id": "8141876f", "form": "", "new": "Analyze Missing Tracks", "why": "title case for buttons", "translations": {}}
+{"id": "30d4ce04", "form": "", "new": "Move Earlier", "why": "title case for buttons", "translations": {}}
+{"id": "bf8153de", "form": "", "new": "Play Set", "why": "title case for buttons", "translations": {}}
+{"id": "cbb7579f", "form": "", "new": "Add to Queue", "why": "\"append\" is a programmer word", "translations": {}}
+{"id": "a6593fe2", "form": "", "new": "Copied Notes as Markdown", "why": "one name: note", "translations": {}}
+{"id": "e3fbfe04", "form": "", "new": "No Notes Yet", "why": "one name: note; \"marginalia pins\" is obscure", "translations": {}}
+{"id": "62afa098", "form": "", "new": "Pin notes to moments in the track above. Notes with a booklet page also turn the pages of an open Digital Booklet window.", "why": "jargon: anchors, timestamped observations", "translations": {}}
+{"id": "b3cc4dea", "form": "", "new": "Delete note", "why": "one name: note", "translations": {}}
+{"id": "b1ae4846", "form": "", "new": "Export Track Notes (Markdown)", "why": "one name: note", "translations": {}}
+{"id": "ad333985", "form": "", "new": "Exported Track Notes", "why": "one name: note", "translations": {}}
+{"id": "b06be19a", "form": "", "new": "Export Track Notes (JSON)", "why": "one name: note", "translations": {}}
+{"id": "84e028aa", "form": "", "new": "Exported Track Notes (JSON)", "why": "one name: note", "translations": {}}
+{"id": "2317331c", "form": "", "new": "Ear-Match probe frequency", "why": "one spelling: Ear-Match", "translations": {}}
+{"id": "efef3ed0", "form": "plural.one", "new": "Found: %@ · %lld band · Preamp %@", "why": "\"parsed\" is a programmer word", "translations": {}}
+{"id": "efef3ed0", "form": "plural.other", "new": "Found: %@ · %lld bands · Preamp %@", "why": "\"parsed\" is a programmer word", "translations": {}}
+{"id": "755c6753", "form": "", "new": "The decoded audio of both files is identical at 24-bit precision.", "why": "\"canonical\", \"match identically\"", "translations": {}}
+{"id": "d70d5dde", "form": "", "new": "all %@ overlapping %@ frames are identical", "why": "\"match identically\" is wrong English", "translations": {}}
+{"id": "77cddbbe", "form": "", "new": "There are no albums in your library yet.", "why": "\"indexed\" is jargon", "translations": {}}
+{"id": "1e9de556", "form": "", "new": "Reads your files from start to end to find tracks that are cut off, damaged, or have a broken header.", "why": "programmer words: stream-decodes, header-corrupt", "translations": {}}
+{"id": "da96a865", "form": "", "new": "No files checked yet.", "why": "stiff", "translations": {}}
+{"id": "d8a85c12", "form": "", "new": "The check only reads your files. It never changes them.", "why": "\"100% read-only; audio bytes\" is jargon", "translations": {}}

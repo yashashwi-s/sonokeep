@@ -1,0 +1,27 @@
+{"id": "2b1b7275", "form": "", "new": "Zu sicherem Tag-Schreiben wechseln (legt vor jeder Dateiänderung ein kompaktes Backup an)", "why": "one name for the rollback backup"}
+{"id": "67717aba", "form": "", "new": "SonoKeep schreibt Tag- und Coveränderungen in deine Audiodateien und legt vor jeder Änderung automatisch ein Backup zum Zurücksetzen an. In den Einstellungen kannst du jederzeit zu „Nur Mediathek“ zurückwechseln.", "why": "one name for the rollback backup"}
+{"id": "f1cf71c8", "form": "", "new": "„Sicheres Tag-Schreiben“ schreibt atomar und legt vor jeder Dateiänderung automatisch ein Backup zum Zurücksetzen an. Du kannst jederzeit in den Einstellungen zurückwechseln.", "why": "one name for the rollback backup"}
+{"id": "fe5a002f", "form": "", "new": "Kodiert %@ neu, um die Lautstärke dauerhaft anzupassen. Zuvor wird von jeder Originaldatei ein Backup erstellt.", "why": "Backup, not Sicherungskopie"}
+{"id": "b86b56c7", "form": "", "new": "Kodiert %@ neu, um die Lautstärke dauerhaft anzupassen. Backups sind ausgeschaltet. Die Originaldateien werden überschrieben.", "why": "Backup, not Sicherungskopie"}
+{"id": "9443f6fe", "form": "", "new": "Backups behalten", "why": "Backup, not Sicherungskopie"}
+{"id": "fd94d904", "form": "", "new": "Station anheften", "why": "stop is Station, pin is anheften"}
+{"id": "2885ae15", "form": "", "new": "Station hinzufügen", "why": "stop on the map is Station"}
+{"id": "47e4e5f7", "form": "", "new": "Station %1$lld von %2$lld", "why": "stop on the map is Station"}
+{"id": "8f8ecc4a", "form": "", "new": "Ungefähre Route", "why": "one wording on Mac and iPhone"}
+{"id": "e53a1bda", "form": "", "new": "Session-Linien", "why": "same view had two names"}
+{"id": "32eab0b7", "form": "", "new": "Üben", "why": "same view had two names"}
+{"id": "9461be2d", "form": "", "new": "Playlist-Name", "why": "one spelling in the app"}
+{"id": "c8a973e7", "form": "", "new": "Playlist-Name:", "why": "one spelling in the app"}
+{"id": "5787bb13", "form": "", "new": "Leer lassen, um den Playlist-Namen zu verwenden", "why": "one spelling in the app"}
+{"id": "abc7ed73", "form": "", "new": "Cover-Rückseite", "why": "one spelling in the app"}
+{"id": "73abd332", "form": "", "new": "Künstler:", "why": "word list: Künstler, not Interpret"}
+{"id": "fd2898ec", "form": "", "new": "Album-Künstler", "why": "word list: Album-Künstler"}
+{"id": "88a329d1", "form": "", "new": "Doppelblind-ABX-Vergleich", "why": "ABX comparator is ABX-Vergleich elsewhere"}
+{"id": "be9cad07", "form": "", "new": "Gleiches Label", "why": "same words as on album page"}
+{"id": "e9d0f6f4", "form": "", "new": "Verschiedene Titel einer Ausgabe", "why": "fits the English on both apps"}
+{"id": "dac7c620", "form": "", "new": "Plattenspieler", "why": "same style name on both apps"}
+{"id": "d281ee1f", "form": "", "new": "Vinyl nach Mitternacht", "why": "same style name on both apps"}
+{"id": "5106cfc0", "form": "", "new": "Ansteigend", "why": "matches Gleichmäßig; same on both apps"}
+{"id": "3d9ec0f2", "form": "", "new": "AMPLITUDENHISTOGRAMM (−24…0 dBFS)", "why": "same chart, same name as Mac"}
+{"id": "7b54ad9c", "form": "", "new": "Aktiviere „Sicheres Tag-Schreiben“ unter Einstellungen ▸ Allgemein", "why": "name of the setting in quotes"}
+{"id": "3937ae0a", "form": "", "new": "Aktiviere „Sicheres Tag-Schreiben“ unter Einstellungen ▸ Allgemein.", "why": "settings path written as elsewhere"}

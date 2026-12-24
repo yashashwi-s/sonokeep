@@ -1,0 +1,41 @@
+{"id": "ac9df103", "form": "", "new": "Finding matches…", "why": "\"evaluating\" is jargon", "translations": {}}
+{"id": "b7e56762", "form": "", "new": "Custom field name", "why": "\"key\" is a programmer word", "translations": {}}
+{"id": "ed5bf02b", "form": "", "new": "Choose an existing custom field", "why": "\"key\" is a programmer word; article missing", "translations": {}}
+{"id": "25e5d9f6", "form": "", "new": "%@ · Plays through macOS, without EQ and effects", "why": "programmer word: HAL", "translations": {}}
+{"id": "62d75227", "form": "", "new": "Live Internet Radio", "why": "\"zero background network\" is jargon", "translations": {}}
+{"id": "bf8e771c", "form": "", "new": "Select a station below. It plays through macOS and goes on while you browse. EQ and effects work only with your own files.", "why": "programmer word: HAL", "translations": {}}
+{"id": "5e087ddf", "form": "", "new": "Transitions follow timbre, energy, and tempo. Nothing is sent over the network.", "why": "\"zero network calls\" is jargon", "translations": {}}
+{"id": "59deae55", "form": "", "new": "Using genre, era, artist, composer, and rating to find matches in your %@-track library.", "why": "\"affinity\" is jargon", "translations": {}}
+{"id": "8dd6198a", "form": "", "new": "On-Device Sonic Radio turns on by itself at 10,000 analyzed tracks.", "why": "\"vector mode\" is jargon", "translations": {}}
+{"id": "2e2a0d77", "form": "", "new": "Using your tags while the on-device Sonic analysis runs (tracks analyzed: %@ of %@).", "why": "\"metadata affinity\" is jargon", "translations": {}}
+{"id": "ab987787", "form": "", "new": "Analyze your library in the background to unlock Sonic Radio, which goes by sound.", "why": "\"timbral\" is jargon", "translations": {}}
+{"id": "17b43052", "form": "", "new": "Drop the track to start a station", "why": "\"to seed station\" is wrong English", "translations": {}}
+{"id": "e1ffe5bb", "form": "", "new": "Blend tracks from your seed artist and similar artists in your library.", "why": "\"adjacent catalog artists\" is unclear", "translations": {}}
+{"id": "ca0c6b8d", "form": "", "new": "Skip this track and play it less often in %@ (⌘⌫)", "why": "\"down-weight\" is jargon; shortcut as symbols", "translations": {}}
+{"id": "121c71ea", "form": "", "new": "Not this: skip %@ and play it less often", "why": "\"down-weight\" is jargon", "translations": {}}
+{"id": "e2e0cab5", "form": "", "new": "Skipped %@. It will play less often.", "why": "\"down-weighted\" is jargon", "translations": {}}
+{"id": "e17d0b02", "form": "", "new": "SAME YEAR & ERA", "why": "\"cohort\" is jargon", "translations": {}}
+{"id": "3c3ffe96", "form": "", "new": "OpenSubsonic Server on Your Network", "why": "\"Local LAN\" says it twice", "translations": {}}
+{"id": "a96ced3b", "form": "", "new": "Enter a port between 1024 and 65535.", "why": "\"valid TCP port\" is jargon", "translations": {}}
+{"id": "eb40b2cb", "form": "", "new": "Username", "why": "one name, as in the card above", "translations": {}}
+{"id": "529dbf82", "form": "", "new": "Password", "why": "one name, as in the card above", "translations": {}}
+{"id": "a6d26fb2", "form": "", "new": "Long mixes, sets, and classical works go on where you stopped.", "why": "\"resume timestamps\" is jargon", "translations": {}}
+{"id": "fe049b6a", "form": "", "new": "Tag Writing", "why": "\"policy\" is a programmer word", "translations": {}}
+{"id": "25ea50db", "form": "", "new": "Show Menu Bar Mini Player", "why": "no hyphen, as in the switch next to it", "translations": {}}
+{"id": "e999fbb3", "form": "", "new": "Shows a playback progress ring and a play or pause symbol on the Dock icon.", "why": "\"glyph\" is jargon; hints describe", "translations": {}}
+{"id": "6bcf35e8", "form": "", "new": "Quick Peek at the Pointer", "why": "\"cursor HUD\" is jargon", "translations": {}}
+{"id": "949210fe", "form": "", "new": "Quick Peek", "why": "\"HUD\" is jargon", "translations": {}}
+{"id": "a965d68a", "form": "", "new": "Shows a small Now Playing card near the pointer (⌥⌘P). The app you are using stays in front.", "why": "programmer words: stealing focus", "translations": {}}
+{"id": "9ade2502", "form": "", "new": "Albums with artwork smaller than this are listed in Library Health.", "why": "\"below this pixel dimension\" is clumsy", "translations": {}}
+{"id": "69031e82", "form": "", "new": "Open Live Customization Studio…", "why": "US spelling", "translations": {}}
+{"id": "8c7f331f", "form": "", "new": "Your own items", "why": "\"dynamic user items\" is a programmer phrase", "translations": {}}
+{"id": "5827528b", "form": "", "new": "Remove Source & Keep Tracks", "why": "\"indexed\" is jargon; pairs with the other button", "translations": {}}
+{"id": "7103bbf4", "form": "", "new": "Exclude Patterns", "why": "\"globs\" is a programmer word; pairs with File Patterns", "translations": {}}
+{"id": "7e20d06c", "form": "", "new": "Optional. All 12 built-in formats (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, APE) play without FFmpeg. Choose an FFmpeg you installed yourself (such as /opt/homebrew/bin/ffmpeg) only if you need older formats like WMA or conversion to other formats.", "why": "programmer words: in-process, binary", "translations": {}}
+{"id": "c95a9b98", "form": "", "new": "SonoKeep no longer uses the FFmpeg you chose.", "why": "\"bookmark\" is a programmer word here", "translations": {}}
+{"id": "2b546a23", "form": "", "new": "Choose FFmpeg", "why": "\"binary\" is a programmer word; same as the button", "translations": {}}
+{"id": "0ab1d06c", "form": "", "new": "Send Offline Queue", "why": "\"flush\" is a programmer word", "translations": {}}
+{"id": "8f4dc403", "form": "", "new": "Sending…", "why": "\"flush\" is a programmer word", "translations": {}}
+{"id": "eb1ba514", "form": "", "new": "Connection to Discord", "why": "\"IPC\" is a programmer word", "translations": {}}
+{"id": "afeca807", "form": "", "new": "Let external links make changes", "why": "\"mutations\" is a programmer word", "translations": {}}
+{"id": "fbd9afad", "form": "", "new": "Links from other apps can then rate tracks and control playback.", "why": "stiff, jargon", "translations": {}}

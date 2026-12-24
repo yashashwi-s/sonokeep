@@ -1,0 +1,38 @@
+{"id": "86a56b03", "form": "", "new": "%lld s per track · starts at %lld%%", "why": "space before the unit", "translations": {}}
+{"id": "ae912038", "form": "", "new": "Stop After Track Canceled", "why": "\"fence\" is jargon", "translations": {}}
+{"id": "76e8a754", "form": "", "new": "This text has no EqualizerAPO filter lines.", "why": "jargon: valid Filter lines", "translations": {}}
+{"id": "bab2d997", "form": "", "new": "Files Not Played", "why": "title of an error; \"scratch\" is jargon", "translations": {}}
+{"id": "60f095f1", "form": "", "new": "The dropped audio files could not be read.", "why": "article missing", "translations": {}}
+{"id": "ac23a4be", "form": "plural.one", "new": "%lld track, not added to your library", "why": "\"scratch\" is jargon", "translations": {}}
+{"id": "ac23a4be", "form": "plural.other", "new": "%lld tracks, not added to your library", "why": "\"scratch\" is jargon", "translations": {}}
+{"id": "c33a1fbf", "form": "", "new": "Note Not Saved", "why": "one name: note; \"marginalia\" is obscure", "translations": {}}
+{"id": "e9e1e23a", "form": "", "new": "Note Not Deleted", "why": "one name: note; \"marginalia\" is obscure", "translations": {}}
+{"id": "a778fbbc", "form": "", "new": "The Mac switched libraries. Try again.", "why": "clipped sentence, jargon", "translations": {}}
+{"id": "dc5606a8", "form": "", "new": "The Mac switched libraries. Try again.", "why": "clipped sentence, jargon", "translations": {}}
+{"id": "a02b6a4a", "form": "", "new": "None of these tracks are in the library on this Mac.", "why": "jargon: handoff tracks", "translations": {}}
+{"id": "c4e00593", "form": "", "new": "The Mac switched libraries. Sync again.", "why": "jargon: retry against the active library", "translations": {}}
+{"id": "299d7b88", "form": "", "new": "The Mac switched libraries. Try again.", "why": "jargon: retry against the active library", "translations": {}}
+{"id": "b329a9be", "form": "", "new": "The Mac switched libraries. Open the meters again.", "why": "jargon: reconnect to the active library", "translations": {}}
+{"id": "78fe940a", "form": "", "new": "The Mac switched libraries. Try again.", "why": "jargon: retry against the active library", "translations": {}}
+{"id": "cba7a170", "form": "", "new": "The Mac switched libraries. Sync again.", "why": "jargon: sidecar, active library", "translations": {}}
+{"id": "d21fa06a", "form": "", "new": "The Mac switched libraries during the sync. Sync again.", "why": "jargon: sidecar, active library", "translations": {}}
+{"id": "88068199", "form": "", "new": "The key is saved in your Keychain. The code cannot be used again.", "why": "programmer words: 256-bit, invalidated", "translations": {}}
+{"id": "2f45bc1c", "form": "", "new": "%@ disconnected, and no other output is available", "why": "\"fallback\" is jargon", "translations": {}}
+{"id": "3d4f41a2", "form": "", "new": "Audio output disconnected, and no other output is available", "why": "\"lost\", \"fallback\": same words as the other message", "translations": {}}
+{"id": "1b7468d1", "form": "", "new": "Library Could Not Be Read", "why": "\"database read\" is jargon", "translations": {}}
+{"id": "da0f5d11", "form": "", "new": "Library Could Not Be Loaded", "why": "\"hydration\" is a programmer word", "translations": {}}
+{"id": "ed4f1640", "form": "", "new": "Could not save the sign-in details to your Keychain", "why": "\"credential\" is jargon", "translations": {}}
+{"id": "c9fb92e3", "form": "", "new": "Added to Play Next", "why": "wrong English", "translations": {}}
+{"id": "874effb6", "form": "", "new": "Creating the sample library…", "why": "jargon, wrong capitals in a sentence", "translations": {}}
+{"id": "f75adfbd", "form": "", "new": "Scanning %@ (%lld/%lld)…", "why": "three dots instead of an ellipsis", "translations": {}}
+{"id": "26cd16dc", "form": "", "new": "%@ moved. You can undo this.", "why": "clumsy \"(undoable)\"", "translations": {}}
+{"id": "006cee55", "form": "", "new": "%@ tracks available again", "why": "\"restored online\" is wrong English", "translations": {}}
+{"id": "afab3b45", "form": "", "new": "%lld updated (%lld in all) in %@. %@", "why": "\"Indexed … updated\" is wrong English", "translations": {}}
+{"id": "4b52ddf9", "form": "", "new": "%lld updated (%lld in all) in %@", "why": "\"Indexed … updated\" is wrong English", "translations": {}}
+{"id": "a1a8d8a7", "form": "", "new": "A–B Loop Cleared", "why": "en dash as elsewhere", "translations": {}}
+{"id": "38a1e606", "form": "", "new": "Another Track on the Album", "why": "\"Album Sibling\" is unclear", "translations": {}}
+{"id": "179bd2b4", "form": "", "new": "Customization Studio", "why": "US spelling", "translations": {}}
+{"id": "1250a992", "form": "", "new": "Undo the last Customization Studio change", "why": "US spelling, article missing", "translations": {}}
+{"id": "7e2d77f3", "form": "", "new": "Customization Studio sections", "why": "US spelling", "translations": {}}
+{"id": "1270550f", "form": "", "new": "Cosmetics only · One-time purchase across Mac, iPhone, and iPad (Family Shareable). Syncs your customizations over Wi-Fi. Playback, library tools, navigation, and sync stay free.", "why": "US spelling", "translations": {}}
+{"id": "3094f043", "form": "", "new": "It has an unknown Column Browser field or more than one Inspector.", "why": "\"facets\" is jargon", "translations": {}}

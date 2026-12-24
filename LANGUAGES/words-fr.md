@@ -143,6 +143,16 @@ How sure is each entry:
 | incremental | incrémentiel | Mine: most used | incrémental |
 | Theater Mode | mode cinéma | Mine: most used | mode théâtre |
 | Reading (iPad view) | Textes | Mine: "Lecture" is playback | Lecture |
+| discard, in a sentence that explains the result | "vos modifications … seront perdues"; the button and the question stay "Ignorer" | Mine | effacera |
+| blank CUE sheet | feuille CUE vierge | Mine | feuille CUE vide |
+| Top Songs, Top Tracks | Morceaux les plus écoutés | Mine | Titres phares, Pistes les plus écoutées, Morceaux populaires |
+| Mastering Atlas | Atlas de mastering | Mine: most used | Atlas du mastering |
+| remaster (state) | remasterisé | Known | remastérisé |
+| Dynamics Ruler | règle de dynamique | Mine | échelle de dynamique |
+| Studio Pass preview | Aperçu Studio Pass | Mine | Aperçu de Studio Pass |
+| route (on the Sound Map) | parcours | Mine | itinéraire |
+| mixed formats | formats mixtes | Mine: as in the other "mixte" texts | formats variés |
+| Vinyl Stage / Minimalist Print / After Hours Vinyl / Black Laboratory (styles) | Platine vinyle / Tirage minimaliste / Vinyle nocturne / Noir laboratoire | Mine: the same on Mac and iPhone | Scène vinyle, Impression minimaliste, Vinyle de nuit, Noir de laboratoire |
 
 ## Style
 - vous to the user; Siri phrases use the tu form ("Lis …"), as people speak to Siri.

@@ -1,0 +1,37 @@
+{"id": "107b19e2", "form": "", "new": "Searching your chosen sources…", "why": "programmer words: querying providers", "translations": {}}
+{"id": "30670cba", "form": "", "new": "MATCHES", "why": "one name: match, as in the counter above", "translations": {}}
+{"id": "80a1b55a", "form": "", "new": "Search to see possible matches.", "why": "\"rank candidates\" is jargon", "translations": {}}
+{"id": "0143a2b3", "form": "", "new": "Changes (%lld/%lld selected)", "why": "\"field diff\" is a programmer phrase", "translations": {}}
+{"id": "b0ebc0e2", "form": "", "new": "All fields already agree with this match.", "why": "one name: match", "translations": {}}
+{"id": "9264b739", "form": "", "new": "Select a match on the left to review its changes.", "why": "one name: match", "translations": {}}
+{"id": "f4d94253", "form": "", "new": "Manual Search", "why": "\"query\" is a programmer word", "translations": {}}
+{"id": "2481de08", "form": "", "new": "No matches found. Change the manual search or turn on more sources.", "why": "jargon: candidates returned, query", "translations": {}}
+{"id": "22ff89e5", "form": "", "new": "Library Only mode: tags are saved in the library only. To embed covers, turn on Safe Tag Writing.", "why": "clumsy, clipped", "translations": {}}
+{"id": "7ea6c94b", "form": "", "new": "No covers to preview yet.", "why": "\"cover candidates\" is jargon", "translations": {}}
+{"id": "b1ec920e", "form": "", "new": "Select a cover on the left to see its size and source before you apply it.", "why": "jargon: candidate, inspect dimensions", "translations": {}}
+{"id": "95a1507b", "form": "", "new": "Could not read the CUE sheet.", "why": "\"parse\" is a programmer word", "translations": {}}
+{"id": "b9db8aa0", "form": "", "new": "Works offline. Export your collection as CSV from Discogs and drop it here. SonoKeep matches it by barcode, catalog number, and title.", "why": "US spelling; \"100% offline\" is clumsy", "translations": {}}
+{"id": "eeca2a4c", "form": "", "new": "Matched by catalog #", "why": "US spelling", "translations": {}}
+{"id": "46803c85", "form": "", "new": "Identical Files", "why": "\"hash\" is a programmer word", "translations": {}}
+{"id": "ce567482", "form": "", "new": "Similar Tags", "why": "\"fuzzy\" is a programmer word", "translations": {}}
+{"id": "4e67d9d1", "form": "", "new": "No duplicates found.", "why": "\"clusters\" is jargon", "translations": {}}
+{"id": "de810b6d", "form": "", "new": "%@ groups", "why": "\"clusters\" is jargon", "translations": {}}
+{"id": "fe3b6c88", "form": "", "new": "1 group", "why": "\"clusters\" is jargon", "translations": {}}
+{"id": "d7af230a", "form": "", "new": "%@ · %lld not kept (%@)", "why": "\"non-kept\" is wrong English", "translations": {}}
+{"id": "748e644e", "form": "", "new": "Keys: ↑↓ groups · ←→ copies · K keep · ⌘⌫ trash the others", "why": "\"cluster\"; the kept copy is not moved to the Trash", "translations": {}}
+{"id": "1bf91379", "form": "", "new": "Move the copies you do not keep to the Trash", "why": "\"non-kept\" is wrong English", "translations": {}}
+{"id": "bde55679", "form": "", "new": "Move the copies in this group that you do not keep to the Trash", "why": "\"non-kept\", \"cluster\"", "translations": {}}
+{"id": "0a966993", "form": "plural.one", "new": "No duplicates found in %lld track.", "why": "\"clusters\" is jargon", "translations": {}}
+{"id": "0a966993", "form": "plural.other", "new": "No duplicates found in %lld tracks.", "why": "\"clusters\" is jargon", "translations": {}}
+{"id": "83379f37", "form": "", "new": "%@ groups of duplicates", "why": "\"clusters\" is jargon", "translations": {}}
+{"id": "3ac6e6f6", "form": "", "new": "1 group of duplicates", "why": "\"clusters\" is jargon", "translations": {}}
+{"id": "eddbaa26", "form": "", "new": "Clean Genre “%@”", "why": "single quotes", "translations": {}}
+{"id": "02ecf570", "form": "", "new": "Merge the selected genres into “%@”", "why": "\"merge target\" is jargon; single quotes", "translations": {}}
+{"id": "6d3d2f33", "form": "", "new": "Merge the selected genres into %@", "why": "\"merge target\" is jargon", "translations": {}}
+{"id": "17d141b8", "form": "", "new": "Genre to keep", "why": "\"canonical\" is jargon", "translations": {}}
+{"id": "8818a1ce", "form": "", "new": "Choose the genre to keep", "why": "\"canonical\" is jargon", "translations": {}}
+{"id": "9fc725c8", "form": "", "new": "Old path:", "why": "\"prefix\" is jargon", "translations": {}}
+{"id": "4a09afc6", "form": "", "new": "New path:", "why": "\"prefix\" is jargon", "translations": {}}
+{"id": "e8bc9552", "form": "", "new": "Replace with Last.fm", "why": "\"remote\" is jargon", "translations": {}}
+{"id": "12724dd5", "form": "", "new": "Fetched %@. None of them are in your library.", "why": "clipped sentence", "translations": {}}
+{"id": "6836e29a", "form": "", "new": "The integrity check found problems in the library. If something is missing, open a backup in Settings ▸ Library & Backups.", "why": "says what to do", "translations": {}}

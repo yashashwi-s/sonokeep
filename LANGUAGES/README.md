@@ -21,5 +21,6 @@ The ids stay the same, but new texts shift the parts: to go on, compare ids, not
 None.
 
 ## Where things stand
-All six languages are read once; German, Spanish, French, Japanese and Korean twice. Tried on copies of the three branches on 24 December: about 13,950 places are put in, 45 to 91 are skipped because the text is new or gone there, and the check finds no problem.
-Open: second reader for Chinese; an own pass over the English originals (`english.json`); the website (`website-changes.json`); texts that were added on the branches since 24 December, 17:50 (compare ids).
+25 December, 01:15 (Indian time): all texts of the four branches are read twice in all six languages, with the texts added until then (mac-app a99104a, iphone-ipad c27887e, sound-library 134b8f4), and names were compared once more (`make_twins.py`: same English, different translation). Tried on copies of the three branches: about 14,200 places go in, 100 to 185 are left out because the text is not on that branch, the check finds no problem, a second go changes nothing.
+The website's overview page is read in all six languages: `website-changes.json` (`merge_website.py`), not applied. `work/variants.json`: where the iPhone branch has another old text already.
+In work: the English originals (`work/en`, `merge_english.py` makes `english.json`) and words never translated (`work/missing-*.jsonl`).

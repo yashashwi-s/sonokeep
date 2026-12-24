@@ -152,6 +152,20 @@ How sure: **Apple** = seen in Chinese excerpts or titles of Apple's support page
 | streaming | 流媒体; to stream: 串流播放 | own | 流式播放 |
 | click / tap / double-click / double-tap | 点按 / 轻点 / 连按 / 轻点两下 | Apple for 点按 and 轻点, the others known | 单击, 双击 |
 | app | App; other programs on the Mac: App or 应用 | Apple | 应用程序 |
+| resolution of audio | 解析度 | own; fits 高解析度 | 分辨率 |
+| resolution of covers and images | 分辨率 | own; only the bare label “Resolution” in the cover preview shares its text with audio and reads 解析度 | – |
+| Studio (the customising feature, its profiles, collections, themes, skins; Studio Mode; Lyrics Studio) | 工作室 | own; a place where one works on something | 录音室 |
+| Studio (names of looks, colors, sounds, parts of the player; studio albums; Studio Instruments) | 录音室 | own; the place where music is recorded | 工作室 |
+| USB drive / car drive | U 盘 / 车载 U 盘 | own; usual word, also as device name; USB-C drives in general: USB-C 驱动器 | USB 驱动器 |
+| external drive | 外置驱动器 | own | 外接驱动器, 外置硬盘 |
+| seed, seed track (radio, mix) | 种子, 种子曲目 | own; most used. 起点 and 起始曲目 are the start of a Sonic Journey or a loop | 起点 for a seed |
+| physical edition | 实体副本 | own; the same thing as physical copy | 实体版本 |
+| notes of a physical copy | 备注 | own; 笔记 is the note on an album | 笔记 |
+| Top Songs (of an artist) | 常听歌曲 | own; counts the listener's own plays | 热门歌曲 |
+| Rehearsal | 练习 | own | 排练 |
+| Follow Thread / Shared label (Session Lines) | 按关联播放 / 相同厂牌 | own | 沿线播放, 共同厂牌 |
+| Reverse Sleeve | 封套背面 | own | 封底视图 |
+| platter | 唱盘 | own | 转盘 |
 
 ## Writing
 - **Quotation marks:** “…” for names of buttons, views, settings, playlists, files and also for songs and albums (“%@”). 《…》 only where the app already has it on a card for an album. Never 「…」 or straight quotes.

@@ -1,0 +1,31 @@
+{"id": "4a745d3a", "form": "", "new": "Edition A/B Switch", "why": "jargon: rocker", "translations": {}}
+{"id": "185d39ff", "form": "", "new": "Edition Compare", "why": "one name for the window; \"diff\" is a programmer word", "translations": {}}
+{"id": "cd3dfb7d", "form": "", "new": "Select two editions of a recording to compare their loudness, dynamics, and spectrum.", "why": "says what it does; no \"diff\"", "translations": {}}
+{"id": "d6c0949c", "form": "", "new": "Measuring loudness and spectrum, and aligning the two editions…", "why": "jargon in a progress text", "translations": {}}
+{"id": "8979b85c", "form": "", "new": "%@ · %@ · at least 90%% of every track played, in order, with no skips", "why": "clumsy shorthand", "translations": {}}
+{"id": "c74df358", "form": "", "new": "Middle half of albums (Q1–Q3)", "why": "same words as the line above the chart", "translations": {}}
+{"id": "92fd6f73", "form": "", "new": "SECTIONS (3–5)", "why": "\"modules\" is a programmer word; en dash", "translations": {}}
+{"id": "a004e8d3", "form": "", "new": "Preparing the %@ report on this Mac…", "why": "plain words, article missing", "translations": {}}
+{"id": "de9dc9e8", "form": "", "new": "Not enough listening yet to find hidden gems.", "why": "unclear, jargon", "translations": {}}
+{"id": "9d21073c", "form": "", "new": "PNG, %@×%@ px, made on this Mac, with a text summary inside.", "why": "broken grammar", "translations": {}}
+{"id": "5dd7e7e1", "form": "", "new": "Unsaved Edits Held", "why": "unclear; same words as below the tags", "translations": {}}
+{"id": "2b1b7275", "form": "", "new": "Switch to Safe Tag Writing (saves a small backup before every file edit)", "why": "\"rollback backup\" is jargon", "translations": {}}
+{"id": "67717aba", "form": "", "new": "SonoKeep will write tag and artwork edits to your audio files and automatically save a backup before every change. You can switch back to Library Only anytime in Settings.", "why": "\"atomic rollback\" is jargon", "translations": {}}
+{"id": "699ba8f6", "form": "", "new": "CUE track edits are saved in the library only", "why": "it is the edits that are saved; clumsy", "translations": {}}
+{"id": "97f1f6e4", "form": "", "new": "New custom field name", "why": "\"key\" is a programmer word", "translations": {}}
+{"id": "563fbfef", "form": "", "new": "Values, separated by semicolons", "why": "clumsy", "translations": {}}
+{"id": "95660dc8", "form": "", "new": "Adds to all tracks and keeps the %@ each track already has", "why": "unclear", "translations": {}}
+{"id": "2812ae6b", "form": "", "new": "This image could not be read. Try another file.", "why": "jargon; says what to do", "translations": {}}
+{"id": "515c0ab2", "form": "", "new": "Searching Cover Art Archive…", "why": "\"querying\" is jargon", "translations": {}}
+{"id": "dde88c75", "form": "", "new": "Fetch %@ from Cover Art Archive", "why": "undo name was wrong English", "translations": {}}
+{"id": "d98d0480", "form": "", "new": "All selected artwork is already within %lld px.", "why": "\"artworks\" is not used for covers", "translations": {}}
+{"id": "62ca0ea0", "form": "", "new": "Resize %@ to %@ px", "why": "space before the unit, as elsewhere", "translations": {}}
+{"id": "a8ae9ec5", "form": "", "new": "Open Lyrics Sync Studio to time the lines by tapping", "why": "clumsy, wrong capitals in a hint", "translations": {}}
+{"id": "b62790cc", "form": "", "new": "Play this track before you set the times", "why": "says \"first before\"; jargon", "translations": {}}
+{"id": "faa486a5", "form": "", "new": "Set the highlighted line to the current playback time (T)", "why": "jargon, articles missing", "translations": {}}
+{"id": "53966b56", "form": "", "new": "Nudge −100 ms", "why": "minus sign and space before the unit", "translations": {}}
+{"id": "b2251f3f", "form": "", "new": "Nudge +100 ms", "why": "space before the unit", "translations": {}}
+{"id": "f1508551", "form": "", "new": "No lyrics yet.", "why": "\"No lyrics lines\" is wrong English", "translations": {}}
+{"id": "75992995", "form": "", "new": "Press T while playing to stamp each highlighted line. The .lrc file is saved next to the song; the song itself is not changed.", "why": "jargon: audio bytes", "translations": {}}
+{"id": "9a923ca8", "form": "", "new": "There is already a lyrics file next to this audio file. Overwriting replaces its timestamps; the audio file is not changed.", "why": "jargon: audio bytes", "translations": {}}
+{"id": "735d27be", "form": "", "new": "Shifted all timestamps by %@ s", "why": "space before the unit", "translations": {}}

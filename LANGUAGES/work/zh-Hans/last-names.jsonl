@@ -1,0 +1,43 @@
+{"id": "fede4c00", "form": "", "new": "解析度", "why": "audio resolution fits 高解析度"}
+{"id": "0636ba91", "form": "", "new": "解析度：%@", "why": "audio resolution fits 高解析度"}
+{"id": "90708d0a", "form": "", "new": "按解析度筛选资料库", "why": "audio resolution fits 高解析度"}
+{"id": "a5337a3b", "form": "", "new": "解析度分布", "why": "audio resolution fits 高解析度"}
+{"id": "d809165f", "form": "", "new": "最常见的解析度：%@（%@）。", "why": "audio resolution fits 高解析度"}
+{"id": "ad631583", "form": "", "new": "录音室", "why": "theme and album type, as 录音室单色"}
+{"id": "a6379f81", "form": "", "new": "工作室“正在播放”舞台", "why": "belongs to the customising feature"}
+{"id": "de58d037", "form": "", "new": "工作室小组件皮肤", "why": "belongs to the customising feature"}
+{"id": "528e922d", "form": "", "new": "带工作室强调色边线的装框档案卡", "why": "accent chosen in the Customisation Studio"}
+{"id": "05efb90c", "form": "", "new": "典藏与录音室墨色 · Studio Pass", "why": "color name, as 录音室单色墨"}
+{"id": "f875fe22", "form": "", "new": "录音室工具", "why": "audio tools, not the customising feature"}
+{"id": "59af4d6f", "form": "", "new": "导出或导入自定义工作室主题，与 SonoKeep 社区分享。", "why": "Studio theme is 工作室主题 elsewhere"}
+{"id": "5a2f97c2", "form": "", "new": "U 盘", "why": "one name for USB drive"}
+{"id": "a472a7fe", "form": "", "new": "车载 U 盘", "why": "one name for car drive"}
+{"id": "17a2976f", "form": "", "new": "文件夹增量同步到 U 盘", "why": "one name for USB drive"}
+{"id": "31ed695f", "form": "", "new": "从 iCloud 云盘、此设备、U 盘或网络服务器导入或关联文件夹。", "why": "one name for USB drive"}
+{"id": "98c2778b", "form": "", "new": "便携播放器、SD 卡、U 盘、车载 U 盘和 Rockbox 同步", "why": "one name for USB and car drive"}
+{"id": "63798c9d", "form": "", "new": "从这台 Mac、外置驱动器或网络共享添加文件夹。SonoKeep 默认让文件保留在原位置。", "why": "one name for external drive"}
+{"id": "662bf333", "form": "", "new": "“文件”与外置驱动器", "why": "one name for external drive"}
+{"id": "dafa39ef", "form": "", "new": "重新扫描来自“文件”或外置驱动器的已关联文件夹。使用边栏中的“添加音乐”可导入新文件夹或开始 Wi-Fi 传输。", "why": "one name for external drive"}
+{"id": "019b6517", "form": "", "new": "以当前或所选曲目为种子，打开 SonoKeep 电台。", "why": "seed of a radio is 种子"}
+{"id": "7392e6e8", "form": "", "new": "以所选或正在播放的曲目为种子，开启声学电台或元数据电台", "why": "seed of a radio is 种子"}
+{"id": "6550aed5", "form": "", "new": "用种子曲目生成连续播放的电台。", "why": "seed is 种子, no second word"}
+{"id": "467d778e", "form": "", "new": "编辑实体副本", "why": "physical copy has one name"}
+{"id": "e3b1b809", "form": "", "new": "删除实体副本", "why": "physical copy has one name"}
+{"id": "4ebe695b", "form": "", "new": "添加实体副本", "why": "physical copy has one name"}
+{"id": "9d1ba04f", "form": "", "new": "编辑实体副本", "why": "physical copy has one name"}
+{"id": "08ea7e65", "form": "", "new": "未关联实体副本。", "why": "physical copy has one name"}
+{"id": "9a477164", "form": "", "new": "备注", "why": "same field is 备注 on the card"}
+{"id": "2f0f6d2b", "form": "", "new": "要打开安全标签写入吗？", "why": "switch is 打开 everywhere else"}
+{"id": "f441e629", "form": "", "new": "打开安全标签写入", "why": "switch is 打开 everywhere else"}
+{"id": "f9b02960", "form": "", "new": "储存空间", "why": "word list, both apps"}
+{"id": "68085fa3", "form": "", "new": "储存空间：%@", "why": "follows the card title Storage"}
+{"id": "70638032", "form": "", "new": "已压缩资料库储存空间。", "why": "word list"}
+{"id": "802c9cf1", "form": "", "new": "SonoKeep 绝不会自动删除歌曲。如需释放此设备的储存空间，请手动确认。", "why": "word list"}
+{"id": "29f53cc5", "form": "", "new": "常听歌曲", "why": "own plays, not popularity; as on Mac"}
+{"id": "2e564360", "form": "", "new": "练习", "why": "Rehearsal is 练习 everywhere else"}
+{"id": "40b38854", "form": "", "new": "按关联播放", "why": "view is 录音关联图, one name"}
+{"id": "be9cad07", "form": "", "new": "相同厂牌", "why": "one name in both apps"}
+{"id": "35f3d0b7", "form": "", "new": "封套背面", "why": "same view is 封套背面 elsewhere"}
+{"id": "9055fff3", "form": "", "new": "新建播放列表", "why": "as the button New Playlist"}
+{"id": "b296034b", "form": "", "new": "拖移唱盘以定位", "why": "platter is 唱盘, as the other text"}
+{"id": "4dcdce9b", "form": "", "new": "已存储 %@", "why": "space before a file name"}

@@ -1,0 +1,106 @@
+[
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Save Queue Session…",
+  "language": "de",
+  "form": "",
+  "old": "Warteschlange speichern…",
+  "new": "Warteschlange sichern…"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Save Queue as Playlist…",
+  "language": "de",
+  "form": "",
+  "old": "Als Playlist speichern…",
+  "new": "Als Playlist sichern…"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Enter replacement lyrics or choose Keep Existing. Only Clear removes lyrics.",
+  "language": "es",
+  "form": "",
+  "old": "Introduce la letra de reemplazo o elige Conservar lo existente. Solo Borrar elimina la letra.",
+  "new": "Introduce la letra nueva o elige Conservar lo existente. Solo Borrar elimina la letra."
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Tap Drop Pin while sweeping a piercing ear-canal peak (often 6–8 kHz on IEMs) to capture an exact parametric cut and fine-tune gain and Q.",
+  "language": "es",
+  "form": "",
+  "old": "Durante el barrido, toca Colocar marca cuando un tono suene punzante (a menudo entre 6 y 8 kHz con auriculares internos). SonoKeep crea ahí un recorte cuya ganancia y Q puedes ajustar.",
+  "new": "Durante el barrido, toca Colocar marca cuando un tono suene punzante (a menudo entre 6 y 8 kHz con auriculares internos). SonoKeep crea ahí un filtro de muesca cuya ganancia y Q puedes ajustar."
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Tap Measure Missing above to calculate streaming DR14 values on device and chart your library’s dynamic range across release years.",
+  "language": "ja",
+  "form": "",
+  "old": "上の「未計測を測定」をタップすると、デバイス上でストリーミングDR14を算出し、ライブラリの年代別ダイナミックレンジをグラフ化します。",
+  "new": "上の「未測定の曲を測定」をタップすると、デバイス上でDR14を算出し、ライブラリの年代別ダイナミックレンジをグラフ化します。"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Enter replacement lyrics or choose Keep Existing. Only Clear removes lyrics.",
+  "language": "ja",
+  "form": "",
+  "old": "置換する歌詞を入力するか「既存のまま」を選択してください。「消去」を選んだ場合のみ歌詞が削除されます。",
+  "new": "置き換える歌詞を入力するか、「既存のまま」を選択してください。「消去」を選んだ場合のみ歌詞が削除されます。"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Tap Measure Missing above to calculate streaming DR14 values on device and chart your library’s dynamic range across release years.",
+  "language": "ko",
+  "form": "",
+  "old": "위의 '미측정 항목 측정'을 탭하여 기기에서 스트리밍 DR14 값을 계산하고 발매 연도별 라이브러리의 다이내믹 레인지를 차트로 확인하세요.",
+  "new": "위의 ‘미측정 항목 측정’을 탭하면 이 기기에서 DR14 값을 계산하고 라이브러리의 다이내믹 레인지를 발매 연도별 차트로 보여 줍니다."
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Enter replacement lyrics or choose Keep Existing. Only Clear removes lyrics.",
+  "language": "ko",
+  "form": "",
+  "old": "대체할 가사를 입력하거나 기존 유지를 선택하세요. 지우기를 선택해야만 가사가 제거됩니다.",
+  "new": "대치할 가사를 입력하거나 ‘기존 유지’를 선택하세요. ‘지우기’를 선택해야만 가사가 제거됩니다."
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Start an Album Session from any album detail view and listen straight through in album order without skipping to record an archival entry here.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "从任意专辑详情页开始一次“专辑会话”，按原曲序不跳过完整听完，即可在此留下典藏记录。",
+  "new": "从任意专辑详情页开始一次“专辑聆听”，按曲序完整听完、中途不跳过，即可在此留下一条典藏记录。"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Tap Measure Missing above to calculate streaming DR14 values on device and chart your library’s dynamic range across release years.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "轻点上方“测量缺失项”在设备端计算流式 DR14 数值，并按发行年份绘制资料库的动态范围图表。",
+  "new": "轻点上方“测量缺失项”，即可在设备上计算 DR14 值，并按发行年份绘制资料库的动态范围图表。"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Save Queue as Playlist…",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "将播放队列存为播放列表…",
+  "new": "将播放队列存储为播放列表…"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Enter replacement lyrics or choose Keep Existing. Only Clear removes lyrics.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "请输入替换歌词或选择“保留现有”，仅“清除”操作会移除歌词。",
+  "new": "请输入替换歌词，或选择“保留现有”。只有“清除”会移除歌词。"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Supported edits sync back to your Mac under its Library Only or Safe Tag Writing setting.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "受支持的元数据修改将依据 Mac 端的“仅限资料库”或“安全标签写入”设置同步回你的 Mac。",
+  "new": "受支持的编辑会按 Mac 上的“仅限资料库”或“安全标签写入”设置同步回你的 Mac。"
+ }
+]

@@ -1,0 +1,44 @@
+{"id": "ac19ecf7", "form": "", "new": "Offline Queue Sent", "why": "\"flushed\" is a programmer word", "translations": {}}
+{"id": "4b37d471", "form": "", "new": "This temporary library cannot be backed up.", "why": "programmer words: in-memory database mode", "translations": {}}
+{"id": "f00f43c3", "form": "", "new": "This temporary library cannot be backed up.", "why": "programmer words: in-memory database mode", "translations": {}}
+{"id": "e48c122c", "form": "", "new": "No problems found.", "why": "\"tables and indexes\" is jargon", "translations": {}}
+{"id": "61f7d58d", "form": "", "new": "The check at %@ found problems in the library. If something is missing, open a backup.", "why": "jargon; says what to do", "translations": {}}
+{"id": "5df68683", "form": "", "new": "Problems were found.", "why": "\"inconsistencies\" is jargon", "translations": {}}
+{"id": "70638032", "form": "", "new": "The library file was tidied up.", "why": "\"compacted storage\" is jargon", "translations": {}}
+{"id": "fcf9334c", "form": "", "new": "Back up or move themes, layouts, smart playlists, virtual tags, and shortcuts in one file. Passwords and keys are not included.", "why": "\"credential-free\" is jargon", "translations": {}}
+{"id": "eb20a11f", "form": "", "new": "Saves layouts, Studio theme, smart playlists, virtual tags, and shortcuts. Passwords and keys are not included.", "why": "\"credentials\" is jargon", "translations": {}}
+{"id": "7fc2dfc3", "form": "", "new": "New Token", "why": "\"rotate\" is a programmer word", "translations": {}}
+{"id": "2439a368", "form": "", "new": "Remote Control port", "why": "\"TCP\" is jargon", "translations": {}}
+{"id": "d95534dd", "form": "", "new": "Middle-click a value in the track list", "why": "\"metadata cell\" is jargon", "translations": {}}
+{"id": "65014924", "form": "", "new": "Middle-click a value to filter the current tab", "why": "\"metadata cell\" is jargon", "translations": {}}
+{"id": "d240339c", "form": "", "new": "Filters the current tab by the value you click. Other filters stay.", "why": "jargon: exact-value filter chip", "translations": {}}
+{"id": "faa8a599", "form": "", "new": "Opens a sidebar item or playlist in a new tab.", "why": "\"destination\" is jargon", "translations": {}}
+{"id": "d21c3228", "form": "", "new": "Switch between separate libraries without restarting. Each library keeps its own tracks, playlists, ratings, history, bookmarks, and exclusions. Appearance, shortcuts, output devices, and EQ routing are the same in all of them.", "why": "one name: library, not catalog; \"isolated\"", "translations": {}}
+{"id": "9d6f7134", "form": "", "new": "Music from the current library is playing. Switching stops playback and opens the other library.", "why": "one name: library; stiff", "translations": {}}
+{"id": "a9b5a00b", "form": "", "new": "Copies the SonoKeep library with its playlists, ratings, and tags. Your audio files stay where they are and are not copied.", "why": "one name: library; jargon: references", "translations": {}}
+{"id": "b4727590", "form": "", "new": "Duplicate Library", "why": "one name: library", "translations": {}}
+{"id": "424b2d81", "form": "", "new": "Duplicate Library…", "why": "one name: library", "translations": {}}
+{"id": "3142a3a9", "form": "", "new": "Back Up Library…", "why": "one name: library", "translations": {}}
+{"id": "2e01d7a1", "form": "", "new": "Analyzing how songs sound (0/%lld)…", "why": "\"sonic vectors\" is jargon; same as the other line", "translations": {}}
+{"id": "5be5c8cd", "form": "", "new": "Analyzing how songs sound (%lld/%lld)…", "why": "\"sonic vectors\" is jargon; same as the other line", "translations": {}}
+{"id": "fb135602", "form": "", "new": "Running on port %@ (OpenSubsonic 1.16.1)", "why": "\"listening\" misleads in a music app", "translations": {}}
+{"id": "b59a8228", "form": "", "new": "Saves your skin as a .sktheme file that you can share.", "why": "clumsy, \"bundle\" is jargon", "translations": {}}
+{"id": "97ba2927", "form": "", "new": "Could not save the cover in SonoKeep: %@", "why": "\"cache\" is jargon", "translations": {}}
+{"id": "6ced8a8e", "form": "", "new": "There are no tracks to change.", "why": "\"target tracks\" is jargon", "translations": {}}
+{"id": "54f1faf5", "form": "", "new": "You switched libraries while tags were being written. Check the tracks and try again.", "why": "unclear; says what to do", "translations": {}}
+{"id": "18b7f2fb", "form": "", "new": "You switched libraries before the change could be saved. Switch back and try again.", "why": "unclear; says what to do", "translations": {}}
+{"id": "361df033", "form": "", "new": "Raw tags cannot be edited in Library Only mode. Turn on Safe Tag Writing in Settings ▸ General.", "why": "one name: Library Only; says what to do", "translations": {}}
+{"id": "75d81dd0", "form": "", "new": "“%@” is offline. Reconnect its drive.", "why": "single quotes; says what to do", "translations": {}}
+{"id": "e247f8bf", "form": "", "new": "“%@” is no longer in this library.", "why": "single quotes, \"active library database\"", "translations": {}}
+{"id": "9a4ce09d", "form": "", "new": "Could not find the track in this library: %@", "why": "jargon: verify, database", "translations": {}}
+{"id": "80235732", "form": "", "new": "You switched libraries, so the raw tags were not written. Try again.", "why": "unclear; says what to do", "translations": {}}
+{"id": "1de0b4f9", "form": "", "new": "The file was moved after you opened Raw Tags. Reload Raw Tags, then try again.", "why": "jargon, clipped sentence", "translations": {}}
+{"id": "1c393fce", "form": "", "new": "The library to copy was not found at %@.", "why": "\"source library database\" is jargon", "translations": {}}
+{"id": "f4771dde", "form": "", "new": "Library copied to %@. Both use the same audio files.", "why": "one name: library; jargon: references", "translations": {}}
+{"id": "143442be", "form": "", "new": "Tag writing in progress", "why": "jargon; same form as the other lines", "translations": {}}
+{"id": "bf35561a", "form": "", "new": "Library Switched, but Sign-In Details Remain", "why": "\"credential scrub\" is a programmer phrase", "translations": {}}
+{"id": "c9899b64", "form": "", "new": "macOS or another app already uses %@. The previous shortcut was kept.", "why": "jargon: global registration, binding", "translations": {}}
+{"id": "99523210", "form": "", "new": "None of the tracks in the preview match the current rules anymore.", "why": "stiff", "translations": {}}
+{"id": "d4bc70b2", "form": "", "new": "Change the Auto-DJ rules so that more tracks match.", "why": "clumsy", "translations": {}}
+{"id": "acb197b8", "form": "", "new": "Added %@", "why": "\"appended\" is a programmer word", "translations": {}}
+{"id": "f7081581", "form": "", "new": "A rule turns it off. Change it under Equalizer ▸ Routing.", "why": "same path sign as everywhere else", "translations": {}}

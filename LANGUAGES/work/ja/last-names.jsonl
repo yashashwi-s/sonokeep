@@ -1,0 +1,40 @@
+{"id": "a13dd48c", "form": "", "new": "曲Aを検証", "why": "曲A elsewhere on the same page"}
+{"id": "f1182764", "form": "", "new": "5曲を検証", "why": "song is 曲"}
+{"id": "c83a89ca", "form": "", "new": "総トラック数を設定", "why": "field is called 総トラック数"}
+{"id": "016cff11", "form": "", "new": "通常の歌詞", "why": "one name for plain lyrics"}
+{"id": "6ae4c6f1", "form": "", "new": "通常の歌詞を取得しました。", "why": "one name for plain lyrics"}
+{"id": "052fe9c5", "form": "", "new": "通常の歌詞を取得しました。同期歌詞はそのまま残しています。", "why": "one name for plain lyrics"}
+{"id": "d281ee1f", "form": "", "new": "深夜のレコード", "why": "one name on Mac and iPhone", "app": "iPhone"}
+{"id": "dac7c620", "form": "", "new": "レコードプレーヤー", "why": "one name on Mac and iPhone", "app": "iPhone"}
+{"id": "8f8ecc4a", "form": "", "new": "近似ルート", "why": "route on the map is ルート", "app": "Mac"}
+{"id": "5bb829c1", "form": "", "new": "オーディオの純度", "why": "same name as section heading"}
+{"id": "a079f575", "form": "", "new": "ジャケットを閉じる", "why": "one name on Mac and iPhone", "app": "iPhone"}
+{"id": "529b1ea8", "form": "", "new": "ジャケットを開く", "why": "one name on Mac and iPhone", "app": "iPhone"}
+{"id": "22e4f4e3", "form": "", "new": "Morning Lightを比較", "why": "no space after Latin", "app": "iPhone"}
+{"id": "27a45026", "form": "", "new": "Morning Lightを再生", "why": "no space after Latin", "app": "iPhone"}
+{"id": "e0788b50", "form": "", "new": "表の列を設定", "why": "same name as on the Mac"}
+{"id": "93854c35", "form": "", "new": "続きを聴く", "why": "one name for Continue Listening"}
+{"id": "f33ed864", "form": "", "new": "クロスフィードのみ · 個別再生", "why": "one name on Mac and iPhone", "app": "iPhone"}
+{"id": "e9d0f6f4", "form": "", "new": "同じエディションの別の曲", "why": "edition is エディション"}
+{"id": "be9cad07", "form": "", "new": "同じレーベル", "why": "one name on Mac and iPhone", "app": "Mac"}
+{"id": "7a8885f6", "form": "", "new": "異なるサンプル", "why": "count stands beside it"}
+{"id": "5363ba46", "form": "", "new": "サンプルオフセット", "why": "one name for sample offset"}
+{"id": "2d81862f", "form": "", "new": "選択項目に追従", "why": "one name for Follow Selection"}
+{"id": "40b38854", "form": "", "new": "つながりを再生", "why": "button starts playback", "app": "iPhone"}
+{"id": "53a25973", "form": "", "new": "SonoKeepで再生中の曲をブックマーク", "why": "same words as its title"}
+{"id": "35acbce2", "form": "", "new": "SonoKeepで再生中の曲の情報を取得", "why": "current song is 再生中の曲"}
+{"id": "5dd9857e", "form": "", "new": "SonoKeepで再生中の曲の情報を取得", "why": "same words as its summary"}
+{"id": "8ae691db", "form": "", "new": "ホールド", "why": "feature is ホールド; 固定 means pin", "app": "Mac"}
+{"id": "a05abf95", "form": "", "new": "キャプチャが中断されました", "why": "capture is キャプチャ; 取り込み is ripping", "app": "Mac"}
+{"id": "8fb15b17", "form": "", "new": "キャプチャした時間窓", "why": "capture is キャプチャ", "app": "Mac"}
+{"id": "9731280a", "form": "", "new": "クレジットを索引中", "why": "one name on Mac and iPhone", "app": "iPhone"}
+{"id": "fad8715f", "form": "", "new": "頭文字へ移動", "why": "one name for Jump to Letter"}
+{"id": "22c9d6bd", "form": "", "new": "同期中はスリープしない", "why": "same setting, one name"}
+{"id": "38f98a11", "form": "", "new": "ノート", "why": "plural of ノート, counts album notes"}
+{"id": "5604037f", "form": "", "new": "未確認", "why": "check is 確認"}
+{"id": "2e564360", "form": "", "new": "リハーサル", "why": "page is called リハーサル", "app": "Mac"}
+{"id": "532291a0", "form": "", "new": "抜粋をリピート", "why": "repeat is リピート", "app": "Mac"}
+{"id": "2a92c1a9", "form": "", "new": "不具合を報告…", "why": "same name as its window"}
+{"id": "df840a5c", "form": "", "new": "プレイリストとして保存", "why": "one name for Save as Playlist", "app": "Mac"}
+{"id": "d8c283b4", "form": "", "new": "一定", "why": "energy stays level; one name", "app": "Mac"}
+{"id": "7a7b3c4e", "form": "", "new": "名称未設定プレイリスト", "why": "one name on Mac and iPhone", "app": "Mac"}

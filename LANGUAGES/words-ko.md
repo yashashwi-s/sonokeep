@@ -137,6 +137,10 @@ How sure: **Apple** = seen in Korean text or titles of Apple's support pages (24
 | custom field | 사용자 지정 필드 | own; 22 to 5 | 사용자 정의 필드 |
 | cancelled | 취소됨 (state), 취소했습니다 (sentence) | own | – |
 | Apple's Music app | 음악 앱 | Apple (Mac용 음악 앱) | 뮤직 앱 |
+| the playing track (Mac) | 재생 중인 트랙 | own; iPhone 재생 중인 노래. 곡 stays as a counter and in set phrases: 한 곡 반복, 이 곡 말고, 숨은 명곡, 들은 곡 | 재생 중인 곡 |
+| New Playlist, New Playlist Folder | 새 플레이리스트, 새 플레이리스트 폴더 | own; tabs and browser windows stay 새로운 탭, 새로운 브라우저 윈도우 | 새로운 플레이리스트 폴더 |
+| notes of a physical copy, of an action group | 메모 | own; 노트 is only the note on an album | 노트 |
+| turn on, enable Safe Tag Writing | 안전한 태그 쓰기 켜기 | own; 켜다 in all other texts | 활성화 |
 
 ## Writing
 - **Counters:** 노래 12곡, 트랙 12개, 앨범 12개, 아티스트 12명, everything else 개; a bare number of tracks without a noun: 12곡; plays 회 (12회 재생), times 시간 · 분 · 초. The noun stands before the number: 트랙 %lld개, not %lld개 트랙 (15 to 60). No space between a number or placeholder and 곡, 개, 회, 명, 분, 초; a space before Latin units (44.1 kHz, 3 dB).

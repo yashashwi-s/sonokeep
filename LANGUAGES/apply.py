@@ -81,7 +81,9 @@ def apply(tree, changes, write=False, language=None, say=print):
             if c.get('split'): plural[c['key'], c['language']].append((c, loc)); continue
             at = node_at(loc, form)
             if at is None: skipped.append((c, 'form is gone')); continue
-            if at[0][at[1]] == c['new']: count['already there'] += 1; continue
+            also = c.get('also', {})
+            if at[0][at[1]] in also and not check({**c, 'old': at[0][at[1]], 'new': also[at[0][at[1]]]}, None if form.startswith('set.') else english_of(entry, c['key'])): c = {**c, 'old': at[0][at[1]], 'new': also[at[0][at[1]]]}
+            if at[0][at[1]] == c['new'] or at[0][at[1]] in also.values(): count['already there'] += 1; continue
             if at[0][at[1]] != c['old']: skipped.append((c, 'the old text has changed')); continue
             at[0][at[1]] = c['new']; count['applied'] += 1
         for group in plural.values():       # one plain text becomes a singular and a plural

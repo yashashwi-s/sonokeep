@@ -1,0 +1,50 @@
+{"id": "569905c3", "form": "", "new": "Eliminar álbum del dispositivo", "why": "deletes local copies, same as its dialog"}
+{"id": "15d0efc1", "form": "", "new": "Eliminar del dispositivo", "why": "deletes local copies, same as its dialog"}
+{"id": "05eede6a", "form": "", "new": "¿Eliminar %1$lld canciones?", "why": "deletes local copies, button says Eliminar"}
+{"id": "eb4a16dc", "form": "", "new": "Al eliminar una lista no se quita ninguna canción de tu biblioteca.", "why": "leaves a list: quitar"}
+{"id": "89ed6cbd", "form": "", "new": "Al eliminar una lista inteligente no se quita ninguna canción de tu biblioteca.", "why": "leaves a list: quitar"}
+{"id": "89f86091", "form": "", "new": "Al eliminar esta lista no se quita ninguna canción de tu biblioteca.", "why": "leaves a list: quitar"}
+{"id": "1aba5c53", "form": "", "new": "Al eliminar esta lista inteligente no se quita ninguna canción de tu biblioteca.", "why": "leaves a list: quitar"}
+{"id": "f441c048", "form": "", "new": "Las pistas sin etiqueta de álbum están en Todas las pistas. Añade un nombre de álbum en el inspector para verlas aquí.", "why": "one name in one sentence"}
+{"id": "9e4f39e2", "form": "", "new": "Canción siguiente", "why": "iPhone says canción for this thing", "app": "iPhone"}
+{"id": "3474f660", "form": "", "new": "Canción siguiente", "why": "iPhone says canción for this thing", "app": "iPhone"}
+{"id": "ae8d3302", "form": "", "new": "Canción anterior", "why": "iPhone says canción for this thing", "app": "iPhone"}
+{"id": "1457601b", "form": "", "new": "Canción anterior", "why": "iPhone says canción for this thing", "app": "iPhone"}
+{"id": "847b65ea", "form": "", "new": "Detener tras la canción actual", "why": "iPhone says canción for this thing", "app": "iPhone"}
+{"id": "37393578", "form": "", "new": "Marcar canción actual como favorita", "why": "iPhone says canción for this thing", "app": "iPhone"}
+{"id": "65f0582f", "form": "", "new": "Canción actual", "why": "iPhone says canción for this thing", "app": "iPhone"}
+{"id": "3cc4e9ee", "form": "", "new": "Ir a la canción actual", "why": "iPhone says canción for this thing", "app": "iPhone"}
+{"id": "9ffcf2ba", "form": "", "new": "Ir a la canción actual", "why": "iPhone says canción for this thing"}
+{"id": "ec1a1ca0", "form": "", "new": "Buscando canciones…", "why": "iPhone says canción for this thing"}
+{"id": "e57dfab0", "form": "", "new": "Aún no hay canciones destacadas de álbumes poco reproducidos.", "why": "iPhone says canción for this thing"}
+{"id": "9c786779", "form": "", "new": "Canciones más escuchadas", "why": "same name as Top Songs"}
+{"id": "1c4efa3b", "form": "", "new": "CANCIONES MÁS ESCUCHADAS", "why": "same name as Top Songs", "app": "iPhone"}
+{"id": "ea8022ba", "form": "", "new": "Ocultar títulos de canciones", "why": "iPhone says canción for this thing"}
+{"id": "748b3a60", "form": "", "new": "Creado en este dispositivo. Los nombres de artistas y carátulas siguen visibles al ocultar los títulos de canciones.", "why": "iPhone says canción for this thing"}
+{"id": "64b4f4c3", "form": "", "new": "Desde la app Música solo se pueden importar canciones locales sin DRM descargadas en este dispositivo. Se omiten las canciones en streaming de Apple Music y las compras protegidas con DRM.", "why": "one name in one text"}
+{"id": "d39160c3", "form": "", "new": "No se han encontrado canciones reproducibles de %@.", "why": "iPhone says canción for this thing"}
+{"id": "aa5712ba", "form": "", "new": "No se han encontrado canciones reproducibles en %@.", "why": "iPhone says canción for this thing"}
+{"id": "de3b5e34", "form": "", "new": "Canciones sin etiquetas de obra", "why": "iPhone says canción for this thing"}
+{"id": "dfdbbc00", "form": "", "new": "Estas canciones también aparecen en Obras, con el título de su álbum o con el suyo propio.", "why": "one name in one sentence"}
+{"id": "28b960a1", "form": "", "new": "Canción no disponible", "why": "iPhone says canción for this thing"}
+{"id": "7174795e", "form": "plural.one", "new": "Tonalidad actual %@, %@, confianza %@; %lld canción compatible", "why": "iPhone says canción for this thing"}
+{"id": "7174795e", "form": "plural.other", "new": "Tonalidad actual %@, %@, confianza %@; %lld canciones compatibles", "why": "iPhone says canción for this thing"}
+{"id": "eb4ab688", "form": "", "new": "Analizar canción", "why": "iPhone says canción for this thing"}
+{"id": "19878c5c", "form": "", "new": "Analiza canciones o elige un sector en el dial para ver las de tu biblioteca que son armónicamente compatibles.", "why": "one name in one sentence"}
+{"id": "4c643108", "form": "", "new": "Buscar canciones, artistas, álbumes…", "why": "iPhone says canción for this thing"}
+{"id": "e8df9e34", "form": "", "new": "Una canción", "why": "iPhone says canción for this thing"}
+{"id": "f9ae800a", "form": "", "new": "Transiciones suaves analiza los finales de las canciones para solaparlas con suavidad. Las canciones consecutivas de un mismo álbum siempre suenan sin pausas.", "why": "one name in one text"}
+{"id": "c5f7ff08", "form": "", "new": "Cada opción se aplica a las %lld canciones. La letra sin sincronizar y la sincronizada se editan por separado.", "why": "iPhone says canción for this thing"}
+{"id": "a4567938", "form": "", "new": "Revisar los cambios en %1$lld canciones", "why": "iPhone says canción for this thing"}
+{"id": "320d76f1", "form": "", "new": "Ninguna canción seleccionada", "why": "iPhone says canción for this thing"}
+{"id": "b159ad2e", "form": "", "new": "CANCIÓN ANOTADA", "why": "iPhone says canción for this thing"}
+{"id": "c6964b9b", "form": "", "new": "Aún no hay anotaciones en esta canción. Apunta observaciones de masterización, indicaciones de partitura o referencias a páginas del libreto.", "why": "iPhone says canción for this thing"}
+{"id": "5b1f79ef", "form": "", "new": "Añadir tu música", "why": "button: infinitive, as on iPhone", "app": "Mac"}
+{"id": "5bb829c1", "form": "", "new": "Pureza del audio", "why": "same name as section heading"}
+{"id": "9461be2d", "form": "", "new": "Nombre de la lista", "why": "same name as elsewhere"}
+{"id": "9aa18a15", "form": "", "new": "Preajuste del dispositivo", "why": "same name as elsewhere"}
+{"id": "e1508d1d", "form": "", "new": "No hay pistas que coincidan.", "why": "same wording as elsewhere"}
+{"id": "d675f456", "form": "", "new": "Abrir en Banco de etiquetas…", "why": "same command name as elsewhere"}
+{"id": "be9cad07", "form": "", "new": "Mismo sello", "why": "same name on Mac and iPhone", "app": "iPhone"}
+{"id": "e9d0f6f4", "form": "", "new": "Pistas distintas de la misma edición", "why": "same text on Mac and iPhone", "app": "iPhone"}
+{"id": "1ae9c635", "form": "", "new": "Traspaso de reproducción", "why": "same name as its section heading"}

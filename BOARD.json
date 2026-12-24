@@ -1,12 +1,12 @@
 {
  "area": "all",
- "updated": "2026-12-24T19:21:38Z",
- "now": "A second reader goes through the Chinese texts; the newest app texts and the website are read in all six languages.",
+ "updated": "2026-12-24T19:29:05Z",
+ "now": "The six languages are read twice, also the newest texts and the website. Now: clearer English texts and words that were never translated.",
  "limits": {
-  "at": "2026-12-24T19:20:10Z",
-  "window": 18,
+  "at": "2026-12-24T19:27:33Z",
+  "window": 38,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 29
+  "week": 32
  },
  "cards": [
   {
@@ -14,8 +14,8 @@
    "title": "German reads as if written in German",
    "type": "polish",
    "status": "done",
-   "note": "100 % of the about 9,870 texts are read, 893 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: „Lautsprecher im Netzwerk werden gesucht… Nur AirPlay-Lautsprecher können von SonoKeep abspielen.“ → „… SonoKeep kann nur auf AirPlay-Lautsprechern abspielen.“ (the sentence said it the wrong way round); „Aktuellen Titel öffnen“ → „„Jetzt läuft“ öffnen“; „Verbinden…“ → „Verbindung wird hergestellt …“; „Rip-Log“ → „Rip-Protokoll“; „Physisches Regal & Discogs-Import“ → „Plattenregal & Discogs-Import“.",
-   "updated": "2026-12-24T14:56:10Z",
+   "note": "All of the about 9,930 texts are read, also the newest ones, 922 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: „Lautsprecher im Netzwerk werden gesucht… Nur AirPlay-Lautsprecher können von SonoKeep abspielen.“ → „… SonoKeep kann nur auf AirPlay-Lautsprechern abspielen.“ (the sentence said it the wrong way round); „Aktuellen Titel öffnen“ → „„Jetzt läuft“ öffnen“; „Verbinden…“ → „Verbindung wird hergestellt …“; „Rip-Log“ → „Rip-Protokoll“; „Physisches Regal & Discogs-Import“ → „Plattenregal & Discogs-Import“.",
+   "updated": "2026-12-24T19:29:05Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -25,8 +25,8 @@
    "title": "Spanish reads as if written in Spanish",
    "type": "polish",
    "status": "done",
-   "note": "100 % of the about 9,870 texts are read, 2162 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: “Radio a partir de semillas” → “Radio a partir de tus pistas” (seeds are for gardeners); “Error de ganancia permanente en …” → “No se ha podido aplicar la ganancia permanente a …”; “CRONOLOGÍA DE SONORIDAD” → “SONORIDAD EN EL TIEMPO”; “Alcance de sincronización” → “Qué se sincroniza”; “Cargando búfer” → “Cargando”.",
-   "updated": "2026-12-24T15:02:57Z",
+   "note": "All of the about 9,930 texts are read, also the newest ones, 2,208 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: “Radio a partir de semillas” → “Radio a partir de tus pistas” (seeds are for gardeners); “Error de ganancia permanente en …” → “No se ha podido aplicar la ganancia permanente a …”; “CRONOLOGÍA DE SONORIDAD” → “SONORIDAD EN EL TIEMPO”; “Alcance de sincronización” → “Qué se sincroniza”; “Cargando búfer” → “Cargando”.",
+   "updated": "2026-12-24T19:29:05Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -36,8 +36,8 @@
    "title": "French reads as if written in French",
    "type": "polish",
    "status": "done",
-   "note": "100 % of the about 9,870 texts are read, 736 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: « Lisez une piste, un album… » → « Lancez un morceau, un album… » (it sounded like reading a book); « Graine actuelle » → « Morceau de départ actuel »; « Avec diaphonie » → « Avec crossfeed » (diaphonie is a fault); « Rip » → « Extraction »; « Enregistrer la file en playlist » → « Enregistrer la file comme liste de lecture ».",
-   "updated": "2026-12-24T14:56:10Z",
+   "note": "All of the about 9,930 texts are read, also the newest ones, 760 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: « Lisez une piste, un album… » → « Lancez un morceau, un album… » (it sounded like reading a book); « Graine actuelle » → « Morceau de départ actuel »; « Avec diaphonie » → « Avec crossfeed » (diaphonie is a fault); « Rip » → « Extraction »; « Enregistrer la file en playlist » → « Enregistrer la file comme liste de lecture ».",
+   "updated": "2026-12-24T19:29:05Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -47,8 +47,8 @@
    "title": "Japanese reads as if written in Japanese",
    "type": "polish",
    "status": "done",
-   "note": "100 % of the about 9,870 texts are read, 1331 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: 「プローブを停止」→「テスト音を停止」; 「試行差分を実行するには…」→「読み込む前に差分を確認するには…」; 「シェルフ仕上げ」→「棚の仕上げ」; 「トラベルボールト」→「持ち出しライブラリ」; 「再生を再開」→「続きを聴く」.",
-   "updated": "2026-12-24T15:02:57Z",
+   "note": "All of the about 9,930 texts are read, also the newest ones, 1,380 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: 「プローブを停止」→「テスト音を停止」; 「試行差分を実行するには…」→「読み込む前に差分を確認するには…」; 「シェルフ仕上げ」→「棚の仕上げ」; 「トラベルボールト」→「持ち出しライブラリ」; 「再生を再開」→「続きを聴く」.",
+   "updated": "2026-12-24T19:29:05Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -58,8 +58,8 @@
    "title": "Korean reads as if written in Korean",
    "type": "polish",
    "status": "done",
-   "note": "100 % of the about 9,870 texts are read, 3427 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: “재생목록으로 대기열 저장” → “대기열을 플레이리스트로 저장” (it said the reverse); “잊혀진 명곡” → “잊고 있던 명곡”; “잘못된 형식의 멀티파트 업로드입니다.” → “업로드 형식이 잘못되었습니다.”; “로컬 소책자가 없습니다.” → “로컬 북클릿이 없습니다.”; “키 분석” → “조성 분석”.",
-   "updated": "2026-12-24T15:02:57Z",
+   "note": "All of the about 9,930 texts are read, also the newest ones, 3,452 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: “재생목록으로 대기열 저장” → “대기열을 플레이리스트로 저장” (it said the reverse); “잊혀진 명곡” → “잊고 있던 명곡”; “잘못된 형식의 멀티파트 업로드입니다.” → “업로드 형식이 잘못되었습니다.”; “로컬 소책자가 없습니다.” → “로컬 북클릿이 없습니다.”; “키 분석” → “조성 분석”.",
+   "updated": "2026-12-24T19:29:05Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -68,9 +68,9 @@
    "id": "LANG-6",
    "title": "Chinese reads as if written in Chinese",
    "type": "polish",
-   "status": "doing",
-   "note": "100 % of the about 9,870 texts are read, 2150 corrected. Not in the app yet: the corrections lie ready as a list. Before and after: “高频循环” → “近期常听”; “继续探索” → “接着听”; “数据库读取错误” → “无法读取数据库”; “待播清单队列” → “待播清单” (it said the same thing twice); “智能平滑过渡” → “智能淡入淡出”.",
-   "updated": "2026-12-24T15:02:57Z",
+   "status": "done",
+   "note": "All of the about 9,930 texts are read, also the newest ones, 2,198 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: “高频循环” → “近期常听”; “继续探索” → “接着听”; “数据库读取错误” → “无法读取数据库”; “待播清单队列” → “待播清单” (it said the same thing twice); “智能平滑过渡” → “智能淡入淡出”.",
+   "updated": "2026-12-24T19:29:05Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -80,8 +80,8 @@
    "title": "Lists and checks for all six languages",
    "type": "polish",
    "status": "done",
-   "note": "The corrections fit into the newest Mac, iPhone and sound work: about 13,950 places go in, 45 to 91 are left out because the text is new or gone there. A copy of the app's own translation test finds no problem in the corrected copies. Not proved: how the new texts look on a real screen.",
-   "updated": "2026-12-24T12:24:26Z",
+   "note": "The corrections fit into the newest Mac, iPhone and sound work: about 14,200 places go in, 100 to 185 are left out because the text is not in that work. A copy of the app's own translation test finds no problem in the corrected copies. Not proved: how the new texts look on a real screen.",
+   "updated": "2026-12-24T19:29:05Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -91,8 +91,8 @@
    "title": "Clearer English texts, words never translated, and the website",
    "type": "polish",
    "status": "doing",
-   "note": "Words shown but never translated: the apps are well covered, about ten places are left and listed. Better English texts and the website come after the six languages. Only lists with suggestions: the website is not changed without you.",
-   "updated": "2026-12-24T12:26:00Z",
+   "note": "The website's page in the six languages is read: 50 suggestions lie ready, for example Spanish “El iPhone y el iPad llegan el …” → “La versión para iPhone y iPad llega el …” (the app arrives, not the devices). Now in work: clearer English texts and words that are shown but were never translated. Only lists with suggestions: the website is not changed without you.",
+   "updated": "2026-12-24T19:29:05Z",
    "commits": [],
    "media": [],
    "comments": []

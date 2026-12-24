@@ -70,6 +70,11 @@ def main(src, only=None):
                     if check(c, None): print(lang, 'typography breaks', old); bad += 1; continue
                     out.append(c); m += 1
         print(lang, len(work), 'texts corrected in', n, 'places, typography in', m, 'more')
+    # another branch has another old text already: "also" says what it becomes there
+    at = {(c['file'], c['key'], c['language'], c['form']): c for c in out}
+    for v in json.load(open(f'{HERE}/work/variants.json', encoding='utf-8')):
+        c = at.get((v['file'], v['key'], v['language'], v['form']))
+        if c and v['old'] != c['old']: c.setdefault('also', {})[v['old']] = tidy(v['language'], v['new'])
     if not only: json.dump(out, open(f'{HERE}/changes.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     print(len(out), 'corrections,', bad, 'problems')
 if __name__ == '__main__': main(*sys.argv[1:])

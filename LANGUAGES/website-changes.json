@@ -201,6 +201,110 @@
  },
  {
   "file": "website/src/data/overview.ts",
+  "language": "ja",
+  "path": "title",
+  "old": "SonoKeep: Mac・iPhone・iPadの音楽プレーヤー",
+  "new": "SonoKeep：Mac・iPhone・iPadの音楽プレーヤー",
+  "why": "full-width colon"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "ja",
+  "path": "heading[1]",
+  "old": "あなたのもの",
+  "new": "ずっとあなたのもの",
+  "why": "the sense of \"stays\" was missing"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "ja",
+  "path": "screenshot",
+  "old": "MacのSonoKeep。アルバムのカバーが並び、横にアルバムの詳細が表示されている画面",
+  "new": "MacのSonoKeep。アルバムのアートワークが並び、横にアルバムの詳細が表示されている画面",
+  "why": "word list: アートワーク"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "ja",
+  "path": "features.intro",
+  "old": "SonoKeepは、フォルダを今の場所のまま読み込みます。あなたが望まないかぎり、ファイルの中身を書き換えることはありません。",
+  "new": "SonoKeepは、フォルダを移動せず、今ある場所のまま読み取ります。指示されないかぎり、ファイルの中身を書き換えることはありません。",
+  "why": "読み込む is import; あなたが is literal"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "ja",
+  "path": "features.items[0][1]",
+  "old": "Apple Music、MusicBee、foobar2000、Swinsianから、プレイリスト、評価、再生回数を取り込めます。変更の内容は、取り込む前に確かめられます。",
+  "new": "Apple Music、MusicBee、foobar2000、Swinsianから、プレイリスト、評価、再生回数を読み込めます。変更の内容は、読み込む前に確かめられます。",
+  "why": "word list: 取り込む is only for CDs"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "ja",
+  "path": "features.items[1][1]",
+  "old": "曲、アルバム、アーティスト、ジャンルを、入力しながら検索。カバーやカラムブラウザでも探せます。クラシックには、作曲家、作品、楽章でたどれる専用の表示があります。",
+  "new": "曲、アルバム、アーティスト、ジャンルを、入力しながら検索。アートワークやカラムブラウザでも探せます。クラシックには、作曲家、作品、楽章でたどれる専用の表示があります。",
+  "why": "word list: アートワーク"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "ja",
+  "path": "features.items[2][1]",
+  "old": "ライブ盤も交響曲も、曲間が途切れません。イコライザもあります。USB DACには、曲ごとのサンプルレートのまま送れます。排他モードにも対応しています。",
+  "new": "ギャップレス再生なので、ライブ盤も交響曲も曲間で音が途切れません。イコライザもあります。USB DACには、各曲を元のサンプルレートのまま送れます。排他モードにも対応しています。",
+  "why": "usual term gapless; object was missing"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "ja",
+  "path": "features.items[3][1]",
+  "old": "タグとカバーを1曲ずつ、またはまとめて直せます。「安全なタグ書き込み」をオンにするまで、編集はSonoKeepの中だけに保存されます。オンにすると、書き込む前にバックアップを取ります。",
+  "new": "タグとアートワークを1曲ずつ、またはまとめて直せます。「安全なタグ書き込み」をオンにするまで、編集内容はSonoKeepの中だけに保存されます。オンにすると、書き込む前にバックアップを取ります。",
+  "why": "word list: アートワーク; 編集内容 is what is saved"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "ja",
+  "path": "features.items[4][1]",
+  "old": "「ロスレス」のファイルが、実はMP3から作られたものではないかを、スペクトログラムで調べられます。重複ファインダーで、良いほうを残せます。",
+  "new": "「ロスレス」のファイルが、実はMP3から作られたものではないかを、スペクトログラムで調べられます。重複ファインダーを使えば、いちばん良いコピーを残せます。",
+  "why": "what is kept was missing"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "ja",
+  "path": "features.items[5][1]",
+  "old": "アルバムやプレイリストを、SDカード、USBメモリ、携帯プレーヤー、Rockboxを入れたiPodにコピーできます。",
+  "new": "アルバムやプレイリストを、SDカード、USBメモリ、ポータブルプレーヤー、Rockboxを入れたiPodにコピーできます。",
+  "why": "word list"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "ja",
+  "path": "mobile.ipad",
+  "old": "iPadのSonoKeep。カバーの横に歌詞が表示されている画面",
+  "new": "iPadのSonoKeep。アートワークの横に歌詞が表示されている画面",
+  "why": "word list: アートワーク"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "ja",
+  "path": "faq.items[2].answer",
+  "old": "勝手に変更することはありません。ファイルは元のフォルダに置いたままです。直したタグやカバーは、まずSonoKeepのライブラリだけに保存されます。「安全なタグ書き込み」をオンにすると、元のタグをバックアップしてからファイルに書き込みます。",
+  "new": "勝手に変更することはありません。ファイルは元のフォルダに置いたままです。直したタグやアートワークは、まずSonoKeepのライブラリだけに保存されます。「安全なタグ書き込み」をオンにすると、元のタグをバックアップしてからファイルに書き込みます。",
+  "why": "word list: アートワーク"
+ },
+ {
+  "file": "website/src/data/overview.ts",
+  "language": "ja",
+  "path": "links.compare",
+  "old": "17のプレーヤーを比較",
+  "new": "17種類のプレーヤーを比較",
+  "why": "counter was missing"
+ },
+ {
+  "file": "website/src/data/overview.ts",
   "language": "ko",
   "path": "description",
   "old": "직접 소장한 음악 파일을 위한 무료 플레이어입니다. Mac에서 FLAC, MP3, 고음질 음원을 오프라인으로 듣고, 태그를 고치고, 쓰던 라이브러리를 그대로 가져오세요.",
