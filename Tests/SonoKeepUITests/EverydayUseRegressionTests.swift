@@ -697,6 +697,16 @@ final class EverydayUseRegressionTests: XCTestCase {
         XCTAssertTrue(songsFound(for: "nowhere", in: songs, limit: 40).isEmpty)
     }
 
+    /// The import wizard called songs "Removed" that the other player's file does not have. Nothing is removed.
+    func testSongsMissingInAnImportedLibraryAreNoChange() {
+        let summary = ImportDryRunSummary(
+            source: .appleMusic, sourceURL: URL(fileURLWithPath: "/Library.xml"), addedTrackCount: 2, changedTrackCount: 3,
+            removedTrackCount: 500, addedPlaylistCount: 1, updatedPlaylistCount: 0, protectedArtworkCount: 0,
+            skippedConflictCount: 0, fieldDiffs: [], warnings: []
+        )
+        XCTAssertEqual(summary.totalChangeCount, 6)
+    }
+
     /// Swift takes `Text(name.isEmpty ? "(empty)" : name)` as plain text, so the words stayed English in every language.
     func testWordsBesideAVariableAreTranslated() throws {
         let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

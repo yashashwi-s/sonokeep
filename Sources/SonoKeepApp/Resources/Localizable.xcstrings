@@ -204558,6 +204558,53 @@
         }
       }
     },
+    "Only in SonoKeep": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur in SonoKeep"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only in SonoKeep"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo en SonoKeep"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uniquement dans SonoKeep"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeepのみ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep에만 있음"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅在 SonoKeep 中"
+          }
+        }
+      }
+    },
     "Only listed in composer, conductor, or performer credits.": {
       "extractionState": "manual",
       "localizations": {
@@ -302907,6 +302954,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "这些文件的采样率不同。某些 DAC 在切换采样率时会发出咔嗒声或停顿，可能会暴露答案。"
+          }
+        }
+      }
+    },
+    "These songs are not in the file. They stay in your library.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Titel sind nicht in der Datei. Sie bleiben in deiner Mediathek."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These songs are not in the file. They stay in your library."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estas canciones no están en el archivo. Se quedan en tu biblioteca."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ces morceaux ne sont pas dans le fichier. Ils restent dans votre bibliothèque."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "これらの曲はファイルに含まれていません。ライブラリにはそのまま残ります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 노래들은 파일에 없습니다. 보관함에는 그대로 남습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这些歌曲不在文件中，但会保留在你的资料库里。"
           }
         }
       }
