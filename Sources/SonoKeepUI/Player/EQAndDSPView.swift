@@ -617,16 +617,20 @@ public struct EQAndDSPView: View {
                     switch appState.eqConsoleTab {
                     case .equalizer:
                         parametricEQSection(compact: false)
-                        hairline
-                        graphicEQSection(compact: false)
                         LaterSection(turn: 1) {
+                            VStack(alignment: .leading, spacing: 18) {
+                                hairline
+                                graphicEQSection(compact: false)
+                            }
+                        }
+                        LaterSection(turn: 2) {
                             VStack(alignment: .leading, spacing: 18) {
                                 hairline
                                 EarMatchAndToneConsoleView()
                             }
                         }
 
-                        LaterSection(turn: 2) {
+                        LaterSection(turn: 3) {
                             VStack(alignment: .leading, spacing: 18) {
                                 hairline
 
@@ -674,7 +678,8 @@ public struct EQAndDSPView: View {
                 .padding(18)
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
-                if width > 0 { consoleWidth = width }
+                // Only when the layout changes with it: every new value builds the whole console again.
+                if width > 0, (width < 760) != (consoleWidth < 760) { consoleWidth = width }
             }
         }
         .background(palette.background)
@@ -682,7 +687,8 @@ public struct EQAndDSPView: View {
 
     // MARK: - 10-Band Graphic Equalizer + Log-Scale Response Plot
 
-    private func graphicEQSection(compact: Bool) -> some View {
+    // Not private, so that ZZZPagePartsTests can measure it.
+    func graphicEQSection(compact: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             if compact {
                 VStack(alignment: .leading, spacing: 8) {
@@ -996,7 +1002,8 @@ public struct EQAndDSPView: View {
 
     // MARK: - Parametric EQ Bands
 
-    private func parametricEQSection(compact: Bool) -> some View {
+    // Not private, so that ZZZPagePartsTests can measure it.
+    func parametricEQSection(compact: Bool) -> some View {
         let blocked = appState.playbackEngine.protectedOutputDSPStatus.isBypassed || appState.isABXBlindSessionActive
         return VStack(alignment: .leading, spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
