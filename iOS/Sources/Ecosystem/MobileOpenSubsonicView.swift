@@ -695,6 +695,7 @@ private struct ServerSongRows: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var message: String?
     @State private var downloadedIDs: Set<String> = []
+    @State private var knowsDownloads = false
 
     var body: some View {
         // Playlist entries may reference the same recording more than once.
@@ -777,7 +778,10 @@ private struct ServerSongRows: View {
             .disabled(servers.activeProfile?.id != profileID)
         }
         .onAppear {
-            if !offlineOnly { downloadedIDs = Set(ServerDownloads.songs(profileID: profileID).map(\.id)) }
+            // This runs for every row that scrolls in, and reading the list of downloads takes a while when it is long.
+            guard !offlineOnly, !knowsDownloads else { return }
+            knowsDownloads = true
+            downloadedIDs = Set(ServerDownloads.songs(profileID: profileID).map(\.id))
         }
         .alert("Server Music", isPresented: Binding(
             get: { message != nil }, set: { if !$0 { message = nil } }
