@@ -931,7 +931,7 @@ extension AppState {
                 canStop: false
             )
             defer { runningWork.end(work) }
-            let restored: [Track]
+            var restored: [Track]
             var restoreErrors: [String] = []
 
             if !requiresDiskRestore {
@@ -1021,6 +1021,8 @@ extension AppState {
                     merged.replayGainAlbumPeak = merged.replayGainAlbumPeak ?? row.replayGainAlbumPeak
                     return merged
                 }
+                await onBeforeSavingTagsForTesting?()
+                restored = await withWhatHappenedMeanwhile(restored, since: currentTracksByID)
             }
 
             guard self.activeLibraryGeneration == startLibraryGen else { return false }
@@ -1081,6 +1083,19 @@ extension AppState {
         }
     }
 
+    /// Reading or restoring many files takes a while. `rows` were made from the rows in `old`; this gives them the ratings,
+    /// hearts and plays that came since.
+    private func withWhatHappenedMeanwhile(_ rows: [Track], since old: [UUID: Track]) async -> [Track] {
+        guard let read = try? await database.fetchTracks(ids: rows.map(\.id)) else { return rows }
+        let now = Dictionary(read.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return rows.map { row in
+            guard let old = old[row.id], let now = now[row.id] else { return row }
+            var row = row
+            row.takeOverWhatHappened(since: old, now: now)
+            return row
+        }
+    }
+
     /// Explicitly re-reads metadata and artwork from disk for `trackIDs`, clearing library-only
     /// `userEditedFields` overrides and `hasLegacyMetadataGuard` while preserving DB-only stats.
     @discardableResult
@@ -1088,12 +1103,14 @@ extension AppState {
         if let primary = primaryState {
             return await primary.resyncTracksFromDisk(trackIDs)
         }
-        guard !trackIDs.isEmpty else { return false }
+        guard !trackIDs.isEmpty, beginWriteOperation() else { return false }
+        defer { endWriteOperation() }
+        let startLibraryGen = self.activeLibraryGeneration
         let existingTracks = await resolveFullTracks(ids: trackIDs, includeBlobs: true)
         guard !existingTracks.isEmpty else { return false }
 
         let db = self.database
-        let refreshed: [Track] = await Task.detached(priority: .userInitiated) {
+        var refreshed: [Track] = await Task.detached(priority: .userInitiated) {
             var out: [Track] = []
             let fm = FileManager.default
             var expandedCueCache: [String: (tracks: [Track], latestMod: Date)] = [:]
@@ -1189,7 +1206,11 @@ extension AppState {
             return out
         }.value
 
-        guard !refreshed.isEmpty else { return false }
+        await onBeforeSavingTagsForTesting?()
+        refreshed = await withWhatHappenedMeanwhile(
+            refreshed, since: Dictionary(existingTracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        )
+        guard !refreshed.isEmpty, self.activeLibraryGeneration == startLibraryGen else { return false }
         var affectedHashes: Set<String> = []
         for old in existingTracks {
             if let h = old.artworkHash, !h.isEmpty { affectedHashes.insert(h) }

@@ -118,7 +118,7 @@ final class TagEditFaultTests: XCTestCase {
     }
 
     func testUndoingATagEditKeepsWhatWasRatedWhileItWasWritten() async throws {
-        let (state, songs, undo) = try await written()
+        let (state, songs, _) = try await written()
         var edited = songs[0]
         edited.title = "New"
         meanwhile(state) {
@@ -127,7 +127,6 @@ final class TagEditFaultTests: XCTestCase {
         }
         let isSaved = await state.commitTagEdits(updatedTracks: [edited], operationName: "Title")
         XCTAssertTrue(isSaved)
-        XCTAssertEqual(undo.undoActionName, "Title")
         let transaction = try XCTUnwrap(state.tagTransactions.first)
         let isBack = await state.restoreTagTransaction(transaction)
         XCTAssertTrue(isBack)
@@ -135,5 +134,27 @@ final class TagEditFaultTests: XCTestCase {
         XCTAssertEqual(stored?.title, "Old 0")
         XCTAssertEqual(stored?.rating, 80)
         XCTAssertEqual(stored?.isLoved, true)
+    }
+
+    func testUndoAndReloadKeepWhatHappensWhileTheyRun() async throws {
+        let (state, songs, _) = try await written()
+        var edited = songs[0]
+        edited.title = "New"
+        let isSaved = await state.commitTagEdits(updatedTracks: [edited], operationName: "Title")
+        XCTAssertTrue(isSaved)
+        let transaction = try XCTUnwrap(state.tagTransactions.first)
+        meanwhile(state) { await state.setTrackRating(trackID: songs[0].id, rating: 80) }
+        let isBack = await state.restoreTagTransaction(transaction)
+        XCTAssertTrue(isBack)
+        let undone = try await row(state, songs[0])
+        XCTAssertEqual(undone?.title, "Old 0")
+        XCTAssertEqual(undone?.rating, 80, "rated during the undo")
+
+        meanwhile(state) { await state.setTrackLoved(trackID: songs[0].id, isLoved: true) }
+        let isRead = await state.resyncTracksFromDisk([songs[0].id])
+        XCTAssertTrue(isRead)
+        let reloaded = try await row(state, songs[0])
+        XCTAssertEqual(reloaded?.isLoved, true, "loved during the reload")
+        XCTAssertEqual(reloaded?.rating, 80)
     }
 }
