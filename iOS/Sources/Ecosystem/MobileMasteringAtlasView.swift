@@ -553,10 +553,14 @@ public struct MobileMasteringAtlasView: View {
                 if let fp = try? await analyzer.analyze(track: track, cache: cache),
                    fp.dynamicRangeDR > 0 {
                     guard !Task.isCancelled else { return }
-                    var updated = (try? await db.fetchTrack(id: track.id)) ?? track
-                    updated.dynamicRangeDR = max(1, Int(clamped: fp.dynamicRangeDR.rounded()))
-                    updated.peakToLoudnessRatio = fp.peakToLoudnessRatioDB
-                    try? await db.upsertTrack(updated)
+                    let range = max(1, Int(clamped: fp.dynamicRangeDR.rounded()))
+                    let ratio = fp.peakToLoudnessRatioDB
+                    // A song deleted while it was measured stays deleted.
+                    _ = try? await db.changeMobileTracks([track.id]) { song in
+                        song.dynamicRangeDR = range
+                        song.peakToLoudnessRatio = ratio
+                        return true
+                    }
                 }
 
                 completed += 1

@@ -4026,9 +4026,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                     let path = healed.filePath
                     Task.detached(priority: .utility) {
                         // The queued copy may be older than the library's, so only its path is new.
-                        guard var current = try? await database.fetchTrack(id: original.id) else { return }
-                        current.filePath = path
-                        try? await database.upsertTracks([current])
+                        _ = try? await database.changeMobileTracks([original.id]) { song in
+                            song.filePath = path
+                            return true
+                        }
                     }
                 }
                 return (healed, true)

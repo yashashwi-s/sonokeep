@@ -83,6 +83,20 @@ final class MobileJourneyTests: XCTestCase {
         XCTAssertEqual(other?.isOffline, false)
     }
 
+    /// The Mastering Atlas wrote a song back that was deleted while it was measured.
+    func testADeletedSongDoesNotComeBackWithALateChange() async throws {
+        let song = Track(filePath: "/music/one.flac", title: "One")
+        try await database.upsertTracks([song])
+        try await database.deleteTracks(ids: [song.id])
+        let changed = try await database.changeMobileTracks([song.id]) { track in
+            track.dynamicRangeDR = 12
+            return true
+        }
+        XCTAssertTrue(changed.isEmpty)
+        let count = try await database.fetchTrackCount()
+        XCTAssertEqual(count, 0)
+    }
+
     // MARK: - A linked drive that goes away and comes back
 
     /// Links `Drive/Music` with one rated song, "Song.wav".
