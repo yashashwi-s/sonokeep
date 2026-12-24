@@ -1,12 +1,12 @@
 {
  "area": "all",
- "updated": "2026-12-24T19:40:00Z",
- "now": "The third version waits for a free Mac to be checked. Six more faults are written down, mostly about the radio.",
+ "updated": "2026-12-24T19:45:00Z",
+ "now": "The third version waits for a free Mac to be checked. The newest work of the sound and iPhone runs is read.",
  "limits": {
-  "at": "2026-12-24T19:37:47Z",
-  "window": 59,
+  "at": "2026-12-24T19:41:55Z",
+  "window": 63,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 34
+  "week": 35
  },
  "cards": [
   {
@@ -25,8 +25,8 @@
    "title": "Reading every change of the other runs for faults",
    "type": "test",
    "status": "doing",
-   "note": "75 faults found so far, each proven in the source or by a test. The newest come from playing a user's day through the app: first start, no network, two windows, a library of 50,000 songs, widgets, CarPlay and the radio. The most serious ones have tickets of their own. The runs repair them; what is still open after four hours is repaired here.",
-   "updated": "2026-12-24T19:40:00Z",
+   "note": "76 faults found so far, each proven in the source or by a test. The newest come from playing a user's day through the app: first start, no network, two windows, a library of 50,000 songs, widgets, CarPlay and the radio. The most serious ones have tickets of their own. The runs repair them; what is still open after four hours is repaired here.",
+   "updated": "2026-12-24T19:45:00Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -251,6 +251,17 @@
    "status": "todo",
    "note": "On the Mac, Pause and Stop from Shortcuts, scripts and the remote leave the station playing, and it goes on through the speakers when headphones are unplugged. On the iPhone, the heart in Control Center and CarPlay marks the song that was paused before the station. With the Mac and iPhone runs.",
    "updated": "2026-12-24T19:40:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "ALL-23",
+   "title": "The iPhone promises to play DSD files, but refuses every one of them",
+   "type": "bug",
+   "status": "todo",
+   "note": "DSD songs can be added on iPhone and iPad and are named on several pages, yet Play only shows an error, in English. Seen in the source, not tried on a device. The part that plays DSD on the Mac should also work there, so the iPhone run switches it on and proves it with a test. If that does not work, the promise is taken out of all texts before the app goes to Apple.",
+   "updated": "2026-12-24T19:45:00Z",
    "commits": [],
    "media": [],
    "comments": []
