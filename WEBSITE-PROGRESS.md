@@ -11,6 +11,8 @@ December 25: the two guides that compare players also end with the button to the
 
 December 25, second round: the pages speak to people with any kind of music file. Formats are the first reason and the first row; WMA and copy-protected songs are named as exceptions in the explanation.
 
+December 25, third round: all words read again, nothing to change. typecheck, build and verify.mjs pass; 19 pages at four widths have no sideways scrolling, no script errors and no button lower than 44 points.
+
 ## Decisions
 - The comparison starts with what SonoKeep does for people who own their files; the questions are asked from their side, in one list.
 - A dash means that nothing was found on the maker's pages. It is explained below each table.
