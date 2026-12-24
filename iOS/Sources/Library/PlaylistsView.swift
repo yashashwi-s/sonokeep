@@ -40,6 +40,10 @@ public struct PlaylistsView: View {
     @State private var newManualName = ""
     @State private var newManualDescription = ""
     @State private var confirmingDiscardNewManual = false
+    /// The new playlist, until its sheet is gone and its page opens.
+    @State private var createdPlaylistID: UUID?
+    @State private var openedPlaylistID: UUID?
+    @FocusState private var isNamingPlaylist: Bool
     @State private var manualPendingDeletion: ManualPlaylist?
     @State private var smartPendingDeletion: SmartPlaylist?
     @State private var importingM3U = false
@@ -234,16 +238,22 @@ public struct PlaylistsView: View {
             }
         }
         .libraryChangeFeedback(change)
-        .sheet(isPresented: $showingNewManualSheet) {
+        .navigationDestination(item: $openedPlaylistID) { ManualPlaylistDetailView(playlistID: $0, store: store) }
+        .sheet(isPresented: $showingNewManualSheet, onDismiss: {
+            openedPlaylistID = createdPlaylistID
+            createdPlaylistID = nil
+        }) {
             NavigationStack {
                 MobileForm {
                     Section("Playlist Details") {
                         TextField("Name", text: $newManualName)
+                            .focused($isNamingPlaylist)
                         TextField("Description (optional)", text: $newManualDescription)
                     }
                 }
                 .mobileGroupedListSurface()
                 .navigationTitle("New Playlist")
+                .onAppear { isNamingPlaylist = true }
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
@@ -260,7 +270,7 @@ public struct PlaylistsView: View {
                             let name = newManualName
                             let desc = newManualDescription
                             creation.perform(String(localized: "Couldn't create this playlist")) {
-                                try await store.createManualPlaylist(name: name, description: desc)
+                                createdPlaylistID = try await store.createManualPlaylist(name: name, description: desc).id
                                 showingNewManualSheet = false
                             }
                         }
@@ -947,16 +957,8 @@ public struct AddToPlaylistSheet: View {
                     createLayout {
                         TextField("Playlist name", text: $newPlaylistName)
                             .submitLabel(.done)
-                        Button("Create") {
-                            let name = newPlaylistName.trimmingCharacters(in: .whitespacesAndNewlines)
-                            guard !name.isEmpty else { return }
-                            change.perform(String(localized: "Couldn't create this playlist")) {
-                                try await store.createManualPlaylist(name: name, trackIDs: trackIDs)
-                                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-                                onCompleted?()
-                                dismiss()
-                            }
-                        }
+                            .onSubmit { createPlaylist() }
+                        Button("Create") { createPlaylist() }
                         .buttonStyle(MobileTextButtonStyle())
                         .disabled(newPlaylistName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
@@ -1006,6 +1008,17 @@ public struct AddToPlaylistSheet: View {
         .libraryChangeFeedback(change)
         .interactiveDismissDisabled(change.isWorking)
     }
+
+    private func createPlaylist() {
+        let name = newPlaylistName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        change.perform(String(localized: "Couldn't create this playlist")) {
+            try await store.createManualPlaylist(name: name, trackIDs: trackIDs)
+            MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+            onCompleted?()
+            dismiss()
+        }
+    }
 }
 
 // MARK: - Song Picker for Manual Playlist
@@ -1021,6 +1034,8 @@ private struct PlaylistTrackPickerSheet: View {
     @State private var filterText = ""
     @State private var displayedTracks: [Track] = []
     @State private var hasFilteredOnce = false
+    /// The words the shown songs were searched with.
+    @State private var shownQuery = ""
     @State private var selectedIDs: Set<UUID> = []
     @State private var confirmingDiscard = false
 
@@ -1033,6 +1048,25 @@ private struct PlaylistTrackPickerSheet: View {
         self.existingTrackIDs = existingTrackIDs
         self.onAdd = onAdd
         self._displayedTracks = State(initialValue: store.tracks)
+    }
+
+    /// Only once the list shows what was searched for. Before that, the button would choose the whole library.
+    private var showsSelectAll: Bool {
+        let query = filterText.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !query.isEmpty && shownQuery == query && !displayedTracks.isEmpty
+    }
+
+    /// After searching for an album, all of its songs are one tap away. Stays above the keyboard.
+    private var selectAllBar: some View {
+        let allSelected = displayedTracks.allSatisfy { selectedIDs.contains($0.id) }
+        return Button(allSelected ? "Deselect All" : "Select All") {
+            let shown = displayedTracks.map(\.id)
+            if allSelected { selectedIDs.subtract(shown) } else { selectedIDs.formUnion(shown) }
+        }
+        .buttonStyle(MobileTextButtonStyle())
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 4)
+        .background(.bar)
     }
 
     var body: some View {
@@ -1070,6 +1104,9 @@ private struct PlaylistTrackPickerSheet: View {
                 }
             }
             .searchable(text: $filterText, prompt: "Filter songs")
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if showsSelectAll { selectAllBar }
+            }
             .navigationTitle("Add Songs")
             .navigationBarTitleDisplayMode(.inline)
             .task(id: "\(filterText)|\(store.searchIndexVersion)") {
@@ -1081,6 +1118,7 @@ private struct PlaylistTrackPickerSheet: View {
                 let library = store.tracks
                 if query.isEmpty {
                     displayedTracks = library
+                    shownQuery = ""
                     hasFilteredOnce = true
                     return
                 }
@@ -1103,6 +1141,7 @@ private struct PlaylistTrackPickerSheet: View {
                 }
                 if !Task.isCancelled {
                     displayedTracks = computed
+                    shownQuery = query
                     hasFilteredOnce = true
                 }
             }
