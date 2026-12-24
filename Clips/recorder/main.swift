@@ -297,7 +297,9 @@ for line in try! String(contentsOfFile: stepsFile, encoding: .utf8).split(separa
         glide(to: CGPoint(x: n[2], y: n[3]), seconds: n[4], dragging: true, straight: true); pause(0.2); post(.leftMouseUp, pointer, state: 1)
     case "inside": // seconds x y x y name: drags inside the control with this name, places as parts of its size (0 to 1). 0 seconds: a double click at the first place
         let w = rest.split(separator: " ", maxSplits: 5).map(String.init), n = w.prefix(5).compactMap { Double($0) }
-        if n.count == 5, w.count == 6, let element = find(w[5], loose: true), let box = frame(element) {
+        var control: AXUIElement?, patience = 12      // while a song plays its name changes all the time, so one look can miss it
+        while n.count == 5, w.count == 6, control == nil, patience > 0 { control = find(w[5], loose: true); patience -= 1; if control == nil { pause(0.25) } }
+        if let element = control, let box = frame(element) {
             let a = CGPoint(x: box.minX + box.width * n[1], y: box.minY + box.height * n[2]), b = CGPoint(x: box.minX + box.width * n[3], y: box.minY + box.height * n[4])
             toFront()
             if n[0] == 0 { click(a, times: 2) } else {
@@ -311,7 +313,7 @@ for line in try! String(contentsOfFile: stepsFile, encoding: .utf8).split(separa
     case "folder": key("cmd+shift+g"); pause(1.5); key("cmd+a"); paste(rest == "music" ? music : rest); pause(1); key("return"); pause(1.5); key("return")
     case "menu":
         let path = rest.components(separatedBy: " > ")
-        if let item = menuItem(path) { toFront(); AXUIElementPerformAction(item, kAXPressAction as CFString) } else { fine = false }
+        if let item = menuItem(path) { toFront(); note("menu", rest); AXUIElementPerformAction(item, kAXPressAction as CFString) } else { fine = false }
     case "finder", "field", "column", "pick": fine = more(verb, rest) // finder.swift
     case "wait":
         let two = rest.split(separator: " ", maxSplits: 1).map(String.init), limit = Date().addingTimeInterval(Double(two[0])!)

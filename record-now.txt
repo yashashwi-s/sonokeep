@@ -1,10 +1,4 @@
-# one name of a clip in each line, eighth try
-two-files
-works
-moving-in
-undo
+# one name of a clip in each line, ninth try
 draw-the-sound
-no-mouse
 same-library
-half-a-million
-rows
+no-mouse

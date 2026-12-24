@@ -36,27 +36,18 @@ sleep 1.5
 point 800 540
 record same-library 0 40 1138 640
 mark start
-sleep 2.4
+sleep 2.2
+menu View > Row Density > Compact
+sleep 2.8
+shot compact
 key ctrl+cmd+1
-sleep 2.6
+sleep 2.8
 shot layout 1
-mark dense
-click~ Themes, Accents
-sleep 0.8
-type row
-sleep 0.3
-key right
-sleep 0.7
-type compact
-sleep 0.7
-key return
-sleep 1.8
-shot dense
-key alt+cmd+u
+menu View > Right Panel > Queue
 sleep 2.8
 shot queue
 key ctrl+cmd+s
-sleep 2.4
+sleep 2.6
 shot no sidebar
 key ctrl+cmd+3
 sleep 2.8

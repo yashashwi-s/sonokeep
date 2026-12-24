@@ -1,2 +1,2 @@
-# one name of a clip in each line, first try
+# one name of a clip in each line, second try
 ipad-wide

@@ -16,7 +16,7 @@ click All Tracks
 sleep 2
 press 560 420
 sleep 1
-point 1125 672
+point 1096 636
 sleep 1
 record no-mouse 0 40 1138 640
 mark start

@@ -76,6 +76,7 @@ def shortcuts():
     found, before = [], 0.0
     for i, (a, b) in enumerate(parts):
         for n in facts["notes"]:
+            if n["kind"] == "menu" and a <= n["t"] <= b: found.append({"text": n["text"], "from": round(before + n["t"] - a, 2), "at": cut["keys"]})
             if n["kind"] == "key" and a <= n["t"] <= b and "+" in n["text"]:
                 found.append({"text": "  ".join(signs.get(k, k.upper()) for k in n["text"].split("+")), "from": round(before + n["t"] - a, 2), "at": cut["keys"]})
         before += b - a - FADE
