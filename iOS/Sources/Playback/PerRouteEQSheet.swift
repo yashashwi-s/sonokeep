@@ -1022,8 +1022,11 @@ private struct EQResponseGraph: View {
         EQPreset.graphicFrequenciesHz.map { hz -> CGPoint in
             let sample = log10(hz / 20) / 3 * Double(db.count - 1)
             let left = max(0, min(db.count - 2, Int(sample)))
-            let t = sample - Double(left)
-            return CGPoint(x: plot.x(hz), y: plot.y(db[left]) * (1 - t) + plot.y(db[left + 1]) * t)
+            let t = CGFloat(sample - Double(left))
+            let from: CGFloat = plot.y(db[left])
+            let to: CGFloat = plot.y(db[left + 1])
+            let y: CGFloat = from + (to - from) * t
+            return CGPoint(x: plot.x(hz), y: y)
         }
     }
 
