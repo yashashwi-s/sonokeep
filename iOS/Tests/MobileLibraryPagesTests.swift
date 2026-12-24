@@ -74,4 +74,17 @@ final class MobileLibraryPagesTests: XCTestCase {
         XCTAssertEqual(MobileRecordRackView.physicalFormats(of: albums, in: [edition]), [blue.id: .lp12])
         XCTAssertTrue(MobileRecordRackView.physicalFormats(of: albums, in: []).isEmpty)
     }
+
+    // MARK: - Instruments
+
+    func testTravelVaultFindsAlbumsByArtistAndSongsByTitle() {
+        let tracks = [song("One"), song("Two", album: "Red", artist: "Bo")]
+        let albums = AlbumGrouper.group(tracks: tracks)
+        let byArtist = MobileTravelVaultView.matches("bo", albums: albums, tracks: tracks)
+        XCTAssertEqual(byArtist.albums.map(\.title), ["Red"])
+        XCTAssertEqual(byArtist.tracks.map(\.title), ["Two"])
+        let byTitle = MobileTravelVaultView.matches("ONE", albums: albums, tracks: tracks)
+        XCTAssertTrue(byTitle.albums.isEmpty)
+        XCTAssertEqual(byTitle.tracks.map(\.title), ["One"])
+    }
 }
