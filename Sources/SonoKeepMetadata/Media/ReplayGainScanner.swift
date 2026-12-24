@@ -330,10 +330,27 @@ public enum ReplayGainScanner {
 
     /// The `ffmpeg` filter and codec for a baked-in gain. The file keeps its bit depth: 16-bit results are rounded with
     /// dither, so quiet passages stay free of distortion.
-    static func permanentGainArguments(gainDb: Double, format: AudioFormat, bitDepth: Int, bitrateKbps: Int) -> [String] {
+    static func permanentGainArguments(
+        gainDb: Double, format: AudioFormat, bitDepth: Int, bitrateKbps: Int, isFloatingPoint: Bool = false
+    ) -> [String] {
         let gain = String(format: "volume=%.2fdB:precision=double", gainDb)
+        if isFloatingPoint {
+            // Whole numbers would cut off what such a file holds above full scale.
+            switch format {
+            case .wav: return ["-af", gain, "-c:a", bitDepth > 32 ? "pcm_f64le" : "pcm_f32le"]
+            case .aiff: return ["-af", gain, "-c:a", bitDepth > 32 ? "pcm_f64be" : "pcm_f32be"]
+            case .wavpack: return ["-af", gain + ",aresample=osf=fltp", "-c:a", "wavpack"]
+            default: break
+            }
+        }
         let bits = bitDepth > 0 ? bitDepth : 24
-        let filter = [.flac, .alac, .wav, .aiff].contains(format) && bits <= 16 ? gain + ",aresample=osf=s16:dither_method=triangular" : gain
+        let filter: String
+        switch format {
+        case .flac, .alac, .wav, .aiff: filter = bits <= 16 ? gain + ",aresample=osf=s16:dither_method=triangular" : gain
+        // Without a wanted format ffmpeg writes every WavPack file with 32-bit floating-point samples.
+        case .wavpack: filter = gain + (bits <= 16 ? ",aresample=osf=s16p:dither_method=triangular" : ",aresample=osf=s32p")
+        default: filter = gain
+        }
         func bitrate(least: Int, unknown: Int) -> [String] {
             ["-b:a", "\(max(least, bitrateKbps > 0 ? bitrateKbps : unknown))k"]
         }
@@ -347,6 +364,7 @@ public enum ReplayGainScanner {
         case .aac: codec = ["-c:a", "aac"] + bitrate(least: 192, unknown: 256)
         case .opus: codec = ["-c:a", "libopus"] + bitrate(least: 128, unknown: 192)
         case .ogg: codec = ["-c:a", "libvorbis", "-q:a", "7"]
+        case .wavpack: codec = (17...24).contains(bits) ? ["-bits_per_raw_sample", "24", "-c:a", "wavpack"] : ["-c:a", "wavpack"]
         default: codec = []
         }
         return ["-af", filter] + codec
@@ -404,7 +422,8 @@ public enum ReplayGainScanner {
 
         var ffmpegArgs = ["-y", "-v", "error", "-i", url.path, "-vn"]
         ffmpegArgs += permanentGainArguments(
-            gainDb: safeGainDb, format: origTrack.format, bitDepth: origTrack.bitDepth, bitrateKbps: origTrack.bitrateKbps
+            gainDb: safeGainDb, format: origTrack.format, bitDepth: origTrack.bitDepth, bitrateKbps: origTrack.bitrateKbps,
+            isFloatingPoint: FormatConverter.isFloatingPoint(url)
         )
         ffmpegArgs.append(tempOut.path)
 
@@ -425,15 +444,14 @@ public enum ReplayGainScanner {
         updatedTrack.replayGainAlbumDb = nil
         updatedTrack.replayGainAlbumPeak = nil
 
-        if let rawTemp = try? Data(contentsOf: tempOut),
-           let retagged = try? MetadataIO.serializeUpdatedFile(
-               originalData: rawTemp,
-               fileExtension: outputURL.pathExtension,
-               track: updatedTrack,
-               artworks: origArtworks
-           ) {
-            try retagged.write(to: tempOut, options: .atomic)
-        }
+        // If the tags can't be written the song stays as it is: a changed copy without them would replace it.
+        let retagged = try MetadataIO.serializeUpdatedFile(
+            originalData: Data(contentsOf: tempOut),
+            fileExtension: outputURL.pathExtension,
+            track: updatedTrack,
+            artworks: origArtworks
+        )
+        try retagged.write(to: tempOut, options: .atomic)
 
         try fm.createDirectory(at: outputURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         if fm.fileExists(atPath: outputURL.path) {

@@ -617,16 +617,25 @@ public struct Wave4DSPLabView: View {
                 .controlSize(.small)
                 .disabled(convControlsDisabled)
 
-                Toggle("Auto-normalize IR", isOn: Binding(
-                    get: { conv.autoNormalizeGain },
-                    set: { v in
-                        var updated = conv
-                        updated.autoNormalizeGain = v
-                        appState.updateConvolutionSettings(updated)
+                HStack {
+                    Toggle("Auto-normalize IR", isOn: Binding(
+                        get: { conv.autoNormalizeGain },
+                        set: { v in
+                            var updated = conv
+                            updated.autoNormalizeGain = v
+                            appState.updateConvolutionSettings(updated)
+                        }
+                    ))
+                    .font(SKTokens.captionFont(textSize))
+                    .disabled(convControlsDisabled)
+                    Spacer()
+                    if conv.autoNormalizeGain, let loaded {
+                        Text(shownNumber("%+.1f dB", 20 * log10(Double(loaded.normalizationGainLinear))))
+                            .font(SKTokens.monoCaption(textSize))
+                            .monospacedDigit()
+                            .foregroundStyle(palette.secondaryInk)
                     }
-                ))
-                .font(SKTokens.captionFont(textSize))
-                .disabled(convControlsDisabled)
+                }
             }
             .opacity(convControlsDisabled ? 0.55 : 1.0)
         }

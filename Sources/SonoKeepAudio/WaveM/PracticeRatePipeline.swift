@@ -18,7 +18,10 @@ public struct PracticeFrameBudget: Sendable {
 /// Decoder-thread, centered fractional delay FIR. Future taps are held back
 /// until available, so no group delay is inserted into the output timeline.
 private final class PracticeSinc {
+    private static let phaseCount = 1024
     let ratio: Double
+    /// `phaseCount + 1` rows of 64 taps. A position between two rows blends them: taking the nearest one left noise
+    /// 64 dB below a 15 kHz tone, blending leaves it about 100 dB below.
     private var table: [Float] = []
     private var left = [Float](repeating: 0, count: 31)
     private var right = [Float](repeating: 0, count: 31)
@@ -27,11 +30,11 @@ private final class PracticeSinc {
     init(_ ratio: Double) {
         self.ratio = ratio
         let cutoff = 0.94 / max(1, ratio)
-        table.reserveCapacity(64 * 1024)
-        for p in 0..<1024 {
+        table.reserveCapacity(64 * (Self.phaseCount + 1))
+        for p in 0...Self.phaseCount {
             var sum = 0.0
             for j in 0..<64 {
-                let t = Double(j - 31) - Double(p) / 1024
+                let t = Double(j - 31) - Double(p) / Double(Self.phaseCount)
                 let a = Double.pi * t
                 let win = 0.42 + 0.5 * cos(a / 32) + 0.08 * cos(a / 16)
                 let w = win * (t == 0 ? cutoff : sin(a * cutoff) / a)
@@ -55,14 +58,18 @@ private final class PracticeSinc {
                 right.withUnsafeBufferPointer { y in
                     while Int(phase) + 32 < x.count {
                         let index = Int(phase)
-                        let row = min(1023, max(0, Int((phase - Double(index)) * 1024)))
+                        let position = (phase - Double(index)) * Double(Self.phaseCount)
+                        let row = min(Self.phaseCount - 1, Int(position))
+                        let blend = Float(position - Double(row))
                         let taps = coefficients.baseAddress! + row * 64
                         let start = index - 31
-                        var u: Float = 0, v: Float = 0
+                        var u: Float = 0, u1: Float = 0, v: Float = 0, v1: Float = 0
                         vDSP_dotpr(x.baseAddress! + start, 1, taps, 1, &u, 64)
+                        vDSP_dotpr(x.baseAddress! + start, 1, taps + 64, 1, &u1, 64)
                         vDSP_dotpr(y.baseAddress! + start, 1, taps, 1, &v, 64)
-                        a.append(u)
-                        b.append(v)
+                        vDSP_dotpr(y.baseAddress! + start, 1, taps + 64, 1, &v1, 64)
+                        a.append(u + (u1 - u) * blend)
+                        b.append(v + (v1 - v) * blend)
                         phase += ratio
                     }
                 }
