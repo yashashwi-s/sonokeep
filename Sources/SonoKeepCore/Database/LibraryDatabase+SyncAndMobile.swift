@@ -452,6 +452,44 @@ extension LibraryDatabase {
         }
     }
 
+    /// Saves songs as merged from what another device sent. `before` holds the rows they were merged with: what was played,
+    /// rated or edited here since those were read is carried over, instead of being overwritten.
+    public func upsertPulledTracks(_ merged: [Track], readAs before: [Track], originDeviceID: String) throws {
+        try withTransaction {
+            let readBefore = Dictionary(before.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let stored = Dictionary(
+                try fetchTracks(ids: merged.map(\.id)).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }
+            )
+            func isNewer(_ date: Date?, than others: Date?...) -> Bool {
+                guard let date else { return false }
+                return others.allSatisfy { date > $0 ?? .distantPast }
+            }
+            try upsertTracks(try merged.map { incoming -> Track in
+                guard let old = readBefore[incoming.id], let now = stored[incoming.id] else { return incoming }
+                var track = incoming
+                track.playCount += max(0, now.playCount - old.playCount)
+                track.skipCount += max(0, now.skipCount - old.skipCount)
+                if let played = now.lastPlayed { track.lastPlayed = max(played, track.lastPlayed ?? played) }
+                if now.resumePositionSeconds != old.resumePositionSeconds { track.resumePositionSeconds = now.resumePositionSeconds }
+                if now.isSkippedInAutomation != old.isSkippedInAutomation { track.isSkippedInAutomation = now.isSkippedInAutomation }
+                if isNewer(now.ratingUpdatedAt, than: old.ratingUpdatedAt, track.ratingUpdatedAt) {
+                    track.rating = now.rating
+                    track.ratingUpdatedAt = now.ratingUpdatedAt
+                }
+                if isNewer(now.lovedUpdatedAt, than: old.lovedUpdatedAt, track.lovedUpdatedAt) {
+                    track.isLoved = now.isLoved
+                    track.lovedUpdatedAt = now.lovedUpdatedAt
+                }
+                if isNewer(now.tagsUpdatedAt, than: old.tagsUpdatedAt, track.tagsUpdatedAt), let edited = try fetchTrack(id: now.id) {
+                    track.copyDescriptiveTags(from: edited)
+                    track.userEditedFields = edited.userEditedFields
+                    track.tagsUpdatedAt = edited.tagsUpdatedAt
+                }
+                return track
+            }, originDeviceID: originDeviceID)
+        }
+    }
+
     /// Replaces a playlist by what `merge` makes of its stored state, in one transaction.
     public func mergeManualPlaylist<Value: Sendable>(
         id: UUID, originDeviceID: String, _ merge: @Sendable (ManualPlaylist?) throws -> (playlist: ManualPlaylist, result: Value)

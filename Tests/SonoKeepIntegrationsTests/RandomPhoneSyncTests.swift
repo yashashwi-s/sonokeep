@@ -188,7 +188,7 @@ private final class Phone: Device {
     }
 
     /// `pullRemoteChanges`, for songs whose file is on the phone already
-    func pull(_ link: Link, _ peer: inout SyncPeerRecord) async throws -> Int64 {
+    func pull(_ link: Link, _ peer: inout SyncPeerRecord, editDuringSync: () async throws -> Void) async throws -> Int64 {
         var cursor = peer.lastInSeq
         var full = link.asksForEverything
         var highest = cursor
@@ -214,12 +214,11 @@ private final class Phone: Device {
         }
 
         let known = try await database.fetchTracks(ids: Array(remoteTracks.keys))
-        for local in known {
-            guard let remote = remoteTracks[local.id] else { continue }
-            try await database.upsertTracks([SyncMergeEngine.mergePulledTrack(
-                local: local, localPeerID: peerID, remote: remote, remoteOrigin: macID
-            )], originDeviceID: macID)
-        }
+        let merged = known.compactMap { local in remoteTracks[local.id].map {
+            SyncMergeEngine.mergePulledTrack(local: local, localPeerID: peerID, remote: $0, remoteOrigin: macID)
+        } }
+        try await editDuringSync()
+        try await database.upsertPulledTracks(merged, readAs: known, originDeviceID: macID)
         try link.maybeStop()
 
         var deleted = Set<UUID>(), deletedSmart = Set<UUID>()
@@ -267,7 +266,7 @@ private final class Phone: Device {
         try await push(link, &peer)
         try await editDuringSync()
         try link.maybeStop()
-        let highest = try await pull(link, &peer)
+        let highest = try await pull(link, &peer, editDuringSync: editDuringSync)
         try link.maybeStop()
         // `performSyncSidecarBundle`
         let mine = try await database.fetchLocalSidecarBundle(originDeviceID: peerID, albumNotes: await notes.allNotes())
