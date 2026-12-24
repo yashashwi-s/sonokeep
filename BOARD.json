@@ -1,12 +1,12 @@
 {
  "area": "mac",
- "updated": "2026-12-24T19:50:00Z",
- "now": "Two helpers repair the faults a second pair of eyes found tonight, worst first: tag edits in large libraries and the place in long recordings.",
+ "updated": "2026-12-24T19:55:00Z",
+ "now": "All faults found tonight in the Mac app are repaired in the source; waiting for the big check of everything together.",
  "limits": {
-  "at": "2026-12-24T19:43:42Z",
-  "window": 65,
+  "at": "2026-12-24T19:53:07Z",
+  "window": 74,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 35
+  "week": 36
  },
  "cards": [
   {
@@ -548,23 +548,49 @@
    "id": "MAC-40",
    "title": "Faults that can lose data: tag edits in large libraries, moves, interrupted first scan",
    "type": "bug",
-   "status": "doing",
-   "note": "Found tonight by a second pair of eyes. The worst: with more than 10,000 songs, a second tag edit on many selected songs could bring back the old values of the first one, also in the files.",
-   "commits": [],
+   "status": "testing",
+   "note": "Sixteen faults found tonight by a second pair of eyes, repaired, most with a test; the check is still to come. The worst: with more than 10,000 songs, a second tag edit on many selected songs could bring back the old values of the first one, also in the files. Others: a rating given while tags are written was lost, a first scan ended by Quit never went on, moved files could be saved in the wrong library.",
+   "commits": [
+    "4b019ac4",
+    "6d68c826",
+    "84955015",
+    "0ba39a10",
+    "c86000aa",
+    "10373ff9",
+    "bc7b4182",
+    "09c886f7",
+    "a820f30b",
+    "a9d9a1a1",
+    "98035ac4",
+    "de9e4e86",
+    "b0ef2c71",
+    "55f37034",
+    "1852e9eb",
+    "5663070d"
+   ],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T19:47:00Z"
+   "updated": "2026-12-24T19:55:00Z"
   },
   {
    "id": "MAC-41",
    "title": "Quit and Stop lose the place in a long recording; Pause from outside does not stop the radio",
    "type": "bug",
-   "status": "doing",
-   "note": "Found tonight by a second pair of eyes, with smaller ones on undo, two windows and unsaved lyrics.",
-   "commits": [],
+   "status": "testing",
+   "note": "Stop, Quit and opening another library keep the place in a long recording. Pause and Stop from Shortcuts, links and remotes also mean the radio, and unplugged headphones pause it. Undo of a playlist or queue change keeps what another window added. Unsaved lyrics are asked about. Written with tests, the check is still to come.",
+   "commits": [
+    "873a0b5",
+    "06ec7f1",
+    "fe66942",
+    "c29f761",
+    "c21c307",
+    "68cd4a1",
+    "c6b23c8",
+    "6c5958e"
+   ],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T19:47:00Z"
+   "updated": "2026-12-24T19:55:00Z"
   }
  ],
  "replies": []
