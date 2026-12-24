@@ -87,7 +87,7 @@ struct AlbumTracksHybridView: View {
     }
 }
 
-private struct HybridAlbum: View {
+struct HybridAlbum: View {
     @EnvironmentObject private var state: AppState
     @Environment(\.skPalette) private var p
     @Environment(\.skTextSize) private var text
@@ -185,6 +185,7 @@ private struct HybridAlbum: View {
         CachedArtworkView(hash: album.artworkHash, fallbackPath: album.tracks.first?.filePath, size: side, cornerRadius: p.coverRadius)
             .onTapGesture(count: 2) { play(album) }
             .onTapGesture { state.selectedTrackIDs = Set(album.trackIDs) }
+            .contextMenu { albumMenu(album) }
             .accessibilityLabel("Select \(album.title)")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { state.selectedTrackIDs = Set(album.trackIDs) }
@@ -193,8 +194,8 @@ private struct HybridAlbum: View {
     private func header(_ album: GroupedAlbum) -> some View {
         HStack(spacing: 8) {
             if inline { cover(album, 36) }
-            Text(album.title).font(.headline)
-            Text(album.albumArtist).foregroundStyle(p.secondaryInk)
+            Text(GroupedNames.shown(album.title)).font(.headline)
+            Text(GroupedNames.shown(album.albumArtist)).foregroundStyle(p.secondaryInk)
             if !inline, let year = album.year { Text(String(year)).font(.caption).foregroundStyle(p.secondaryInk) }
             Spacer(minLength: 0)
             Text(countText(album.trackCount, "track")).font(.caption)
@@ -207,10 +208,36 @@ private struct HybridAlbum: View {
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { play(album) }
         .onTapGesture { state.selectedTrackIDs = Set(album.trackIDs) }
-        .contextMenu {
-            Button("Play Next") { state.playNext(album.tracks) }
-            Button("Add to Queue") { state.appendToQueue(album.tracks) }
+        .contextMenu { albumMenu(album) }
+    }
+
+    @ViewBuilder private func albumMenu(_ album: GroupedAlbum) -> some View {
+        Button("Play Album") { play(album) }
+            .disabled(album.tracks.allSatisfy(\.isOffline))
+        Button("Play Next") { state.playNext(album.tracks) }
+        Button("Add to Queue") { state.appendToQueue(album.tracks) }
+        Divider()
+        AlbumPlacesMenu(album: album.title, artist: album.albumArtist, appState: state) { album.tracks }
+        Divider()
+        RevealAlbumButton(appState: state) { album.tracks }
+    }
+
+    /// The menu acts on the clicked song, or on all selected songs of the album when it is one of them.
+    @ViewBuilder private func songMenu(_ track: Track, in album: GroupedAlbum) -> some View {
+        let songs = Self.menuSongs(for: track, in: album.tracks, selected: state.selectedTrackIDs)
+        Button("Play") {
+            if songs.count > 1 { Task { await state.playTracks(songs.filter { !$0.isOffline }) } } else { play(album, startingAt: track.id) }
         }
+        .disabled(songs.allSatisfy(\.isOffline))
+        Button("Play Next") { state.playNext(songs) }
+        Button("Add to Queue") { state.appendToQueue(songs) }
+        Button("Start Radio") { state.startRadio(from: track) }
+        Divider()
+        SongPlacesMenu(track: track, appState: state, selection: songs)
+    }
+
+    static func menuSongs(for track: Track, in tracks: [Track], selected: Set<UUID>) -> [Track] {
+        selected.contains(track.id) ? tracks.filter { selected.contains($0.id) } : [track]
     }
 
     private func row(_ track: Track, in album: GroupedAlbum) -> some View {
@@ -250,6 +277,7 @@ private struct HybridAlbum: View {
                 anchor = track.id
             }
         }
+        .contextMenu { songMenu(track, in: album) }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction {

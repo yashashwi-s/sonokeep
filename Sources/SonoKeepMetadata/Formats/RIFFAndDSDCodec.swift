@@ -163,7 +163,7 @@ public enum RIFFAndDSDCodec {
         artworks: [EmbeddedArtwork]
     ) throws -> Data {
         if isWAV(originalData), String(decoding: originalData[0..<4], as: UTF8.self) != "RIFF" {
-            throw SonoKeepError.unsupportedFormat("SonoKeep plays RF64 WAV files but doesn't write tags into them. Your edits stay in the library.")
+            throw SonoKeepError.unsupportedFormat(String(localized: "SonoKeep plays RF64 WAV files but doesn't write tags into them. Your edits stay in the library."))
         }
         guard originalData.count >= 12,
               String(decoding: originalData[0..<4], as: UTF8.self) == "RIFF",

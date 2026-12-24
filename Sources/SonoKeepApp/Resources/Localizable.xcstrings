@@ -20174,6 +20174,77 @@
         }
       }
     },
+    "%lld selected (%@) · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld ausgewählt (%2$@) · %3$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld selected (%@) · %@"
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld seleccionada (%2$@) · %3$@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld seleccionadas (%2$@) · %3$@"
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld sélectionné (%2$@) · %3$@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld sélectionnés (%2$@) · %3$@"
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lldを選択（%2$@） · %3$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld 선택됨(%2$@) · %3$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已选 %1$lld（%2$@） · %3$@"
+          }
+        }
+      }
+    },
     "%lld selected · %@": {
       "extractionState": "manual",
       "localizations": {
@@ -77272,6 +77343,53 @@
         }
       }
     },
+    "Close this window and discard its unsaved edits?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Fenster schließen und ungesicherte Änderungen darin verwerfen?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close this window and discard its unsaved edits?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Cerrar esta ventana y descartar sus cambios sin guardar?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fermer cette fenêtre et abandonner ses modifications non enregistrées ?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このウインドウを閉じて、保存していない変更を破棄しますか?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 윈도우를 닫고 저장하지 않은 변경 사항을 버리겠습니까?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭此窗口并放弃其中未存储的更改？"
+          }
+        }
+      }
+    },
     "Close sonic match (%lld%%)": {
       "extractionState": "manual",
       "localizations": {
@@ -129185,6 +129303,53 @@
         }
       }
     },
+    "Files that can’t hold tags: %@. Their edits stay in the library.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateien, die keine Tags aufnehmen können: %@. Ihre Änderungen bleiben in der Mediathek."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files that can’t hold tags: %@. Their edits stay in the library."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivos que no admiten etiquetas: %@. Sus cambios se quedan en la biblioteca."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fichiers ne pouvant pas contenir de tags : %@. Leurs modifications restent dans la bibliothèque."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タグを書き込めないファイル：%@。編集内容はライブラリに残ります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "태그를 쓸 수 없는 파일: %@. 편집한 내용은 라이브러리에 남습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法写入标签的文件：%@。这些编辑会保留在资料库中。"
+          }
+        }
+      }
+    },
     "Files added to your Inbox folder appear here for tagging before promotion.": {
       "extractionState": "manual",
       "localizations": {
@@ -134194,6 +134359,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "文件夹"
+          }
+        }
+      }
+    },
+    "Folders that could not be read: %@. Their songs stay as they were.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordner, die nicht gelesen werden konnten: %@. Ihre Titel bleiben, wie sie waren."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folders that could not be read: %@. Their songs stay as they were."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carpetas que no se han podido leer: %@. Sus canciones se quedan como estaban."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dossiers qui n’ont pas pu être lus : %@. Leurs morceaux restent tels quels."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "読み込めなかったフォルダ：%@。フォルダ内の曲は元のままです。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "읽을 수 없었던 폴더: %@. 그 안의 노래는 그대로 유지됩니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取的文件夹：%@。其中的歌曲保持原样。"
           }
         }
       }
@@ -187161,6 +187373,53 @@
         }
       }
     },
+    "Music Folder Can’t Be Read": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Musikordner kann nicht gelesen werden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Music Folder Can’t Be Read"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede leer la carpeta de música"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dossier de musique illisible"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ミュージックフォルダを読み込めません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "음악 폴더를 읽을 수 없습니다"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取音乐文件夹"
+          }
+        }
+      }
+    },
     "MusicBee XML library and .m3u8/.xspf playlists": {
       "extractionState": "manual",
       "localizations": {
@@ -207174,6 +207433,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "打开播放列表"
+          }
+        }
+      }
+    },
+    "Open Privacy Settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datenschutz-Einstellungen öffnen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Privacy Settings"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir ajustes de privacidad"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir les réglages de confidentialité"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プライバシー設定を開く"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "개인정보 보호 설정 열기"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开隐私设置"
           }
         }
       }
@@ -234099,6 +234405,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "退出 SonoKeep"
+          }
+        }
+      }
+    },
+    "Quit and discard unsaved edits?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beenden und ungesicherte Änderungen verwerfen?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quit and discard unsaved edits?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Salir y descartar los cambios sin guardar?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitter et abandonner les modifications non enregistrées ?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "終了して、保存していない変更を破棄しますか?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "종료하고 저장하지 않은 변경 사항을 버리겠습니까?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "退出并放弃未存储的更改？"
           }
         }
       }
@@ -282644,6 +282997,53 @@
         }
       }
     },
+    "SonoKeep is not allowed to read %@. Allow it in System Settings under Privacy & Security, or change the folder’s permissions in Finder.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep darf %@ nicht lesen. Erlaube es in den Systemeinstellungen unter „Datenschutz & Sicherheit“ oder ändere die Zugriffsrechte des Ordners im Finder."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep is not allowed to read %@. Allow it in System Settings under Privacy & Security, or change the folder’s permissions in Finder."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep no tiene permiso para leer %@. Permítelo en Ajustes del Sistema, en «Privacidad y seguridad», o cambia los permisos de la carpeta en el Finder."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep n’est pas autorisé à lire %@. Autorisez-le dans Réglages Système, sous « Confidentialité et sécurité », ou modifiez les autorisations du dossier dans le Finder."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeepには%@を読み込む権限がありません。システム設定の「プライバシーとセキュリティ」で許可するか、Finderでフォルダのアクセス権を変更してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep에 %@을(를) 읽을 권한이 없습니다. 시스템 설정의 ‘개인정보 보호 및 보안’에서 허용하거나 Finder에서 폴더의 권한을 변경하십시오."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep 没有读取%@的权限。请在“系统设置”的“隐私与安全性”中允许，或在“访达”中更改文件夹的权限。"
+          }
+        }
+      }
+    },
     "SonoKeep is still starting. Try again in a moment.": {
       "extractionState": "manual",
       "localizations": {
@@ -282734,6 +283134,100 @@
           "stringUnit": {
             "state": "translated",
             "value": "SonoKeep 绝不发送遥测数据，也不会自动上传崩溃报告。"
+          }
+        }
+      }
+    },
+    "SonoKeep plays RF64 WAV files but doesn't write tags into them. Your edits stay in the library.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep spielt RF64-WAV-Dateien ab, schreibt aber keine Tags hinein. Deine Änderungen bleiben in der Mediathek."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep plays RF64 WAV files but doesn't write tags into them. Your edits stay in the library."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep reproduce archivos WAV RF64, pero no escribe etiquetas en ellos. Tus cambios se quedan en la biblioteca."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep lit les fichiers WAV RF64, mais n’y écrit pas de tags. Vos modifications restent dans la bibliothèque."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeepはRF64形式のWAVファイルを再生できますが、タグは書き込みません。編集内容はライブラリに残ります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep은 RF64 WAV 파일을 재생하지만 태그를 쓰지는 않습니다. 편집한 내용은 라이브러리에 남습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep 可以播放 RF64 WAV 文件，但不会向其中写入标签。你的编辑会保留在资料库中。"
+          }
+        }
+      }
+    },
+    "SonoKeep plays this fragmented M4A file but doesn't write tags into it. Your edits stay in the library.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep spielt diese fragmentierte M4A-Datei ab, schreibt aber keine Tags hinein. Deine Änderungen bleiben in der Mediathek."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep plays this fragmented M4A file but doesn't write tags into it. Your edits stay in the library."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep reproduce este archivo M4A fragmentado, pero no escribe etiquetas en él. Tus cambios se quedan en la biblioteca."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep lit ce fichier M4A fragmenté, mais n’y écrit pas de tags. Vos modifications restent dans la bibliothèque."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeepはこの断片化されたM4Aファイルを再生できますが、タグは書き込みません。編集内容はライブラリに残ります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep은 이 조각화된 M4A 파일을 재생하지만 태그를 쓰지는 않습니다. 편집한 내용은 라이브러리에 남습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep 可以播放这个分段的 M4A 文件，但不会向其中写入标签。你的编辑会保留在资料库中。"
           }
         }
       }
@@ -318192,6 +318686,53 @@
         }
       }
     },
+    "Unknown Composer": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unbekannter Komponist"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown Composer"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compositor desconocido"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compositeur inconnu"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不明な作曲者"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "알 수 없는 작곡가"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未知作曲家"
+          }
+        }
+      }
+    },
     "Unknown Last.fm error": {
       "extractionState": "manual",
       "localizations": {
@@ -330575,6 +331116,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "何时同步到设备、查询元数据或与某项服务分享收听记录，都由你决定。"
+          }
+        }
+      }
+    },
+    "There are unsaved edits in an open window. Discard them or cancel to save first.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In einem geöffneten Fenster gibt es ungesicherte Änderungen. Verwirf sie oder brich ab, um zuerst zu sichern."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are unsaved edits in an open window. Discard them or cancel to save first."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hay cambios sin guardar en una ventana abierta. Descártalos o cancela para guardarlos antes."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une fenêtre ouverte contient des modifications non enregistrées. Abandonnez-les ou annulez pour les enregistrer d’abord."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開いているウインドウに保存していない変更があります。破棄するか、キャンセルして先に保存してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "열려 있는 윈도우에 저장하지 않은 변경 사항이 있습니다. 버리거나, 취소한 후 먼저 저장하십시오."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有打开的窗口包含未存储的更改。请放弃这些更改，或取消后先存储。"
           }
         }
       }

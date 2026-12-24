@@ -195,11 +195,11 @@ public final class MacRemoteControlCoordinator: ObservableObject {
                     guard let appState = appStateBox.value else { return RemoteNowPlayingSnapshot() }
                     switch command.action {
                     case .togglePlayPause:
-                        appState.togglePlayPause()
+                        appState.answerPress(.toggle)
                     case .play:
-                        if appState.playbackStatus != .playing { appState.togglePlayPause() }
+                        appState.answerPress(.play)
                     case .pause:
-                        if appState.playbackStatus == .playing { appState.togglePlayPause() }
+                        appState.answerPress(.pause)
                     case .next:
                         Task { await appState.nextTrack() }
                     case .previous:

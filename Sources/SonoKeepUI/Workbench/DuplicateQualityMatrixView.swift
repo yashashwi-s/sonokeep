@@ -75,6 +75,27 @@ struct DuplicateTrashPlan {
     /// Duplicates whose file also holds other tracks, such as one song of a CUE album.
     var leftInPlace: [Track] = []
 
+    /// The song kept of one group and its duplicates, as they were chosen when the move to the Trash began.
+    struct Choice {
+        let keptID: UUID
+        let duplicates: [Track]
+    }
+
+    /// The kept songs that take over plays, ratings and hearts of removed duplicates, before and after.
+    static func mergingPlayStats(
+        _ choices: [Choice], keptNow: [UUID: Track], removedIDs: Set<UUID>
+    ) -> (before: [Track], after: [Track]) {
+        var before: [Track] = [], after: [Track] = []
+        for choice in choices {
+            guard let kept = keptNow[choice.keptID] else { continue }
+            let removed = choice.duplicates.filter { removedIDs.contains($0.id) }
+            guard !removed.isEmpty else { continue }
+            before.append(kept)
+            after.append(DuplicateFinder.mergePlayStats(into: kept, from: removed))
+        }
+        return (before, after)
+    }
+
     static func make(kept: [Track], duplicates: [Track], database: LibraryDatabase) async -> DuplicateTrashPlan {
         var plan = DuplicateTrashPlan()
         let keptPaths = Set(kept.map { CanonicalPath.key($0.filePath) })
@@ -1192,11 +1213,15 @@ public struct DuplicateQualityMatrixView: View {
         let rowsByID = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var keptTracks: [Track] = []
         var duplicates: [Track] = []
+        // Another copy can be chosen while the files move. That is for the next time.
+        var choices: [DuplicateTrashPlan.Choice] = []
         for cluster in targetClusters {
             let keepID = activeKeepTrackID(for: cluster)
             guard let keptTrack = rowsByID[keepID] else { continue }
             keptTracks.append(keptTrack)
-            duplicates.append(contentsOf: cluster.copies.compactMap { $0.track.id == keepID ? nil : rowsByID[$0.track.id] })
+            let others = cluster.copies.compactMap { $0.track.id == keepID ? nil : rowsByID[$0.track.id] }
+            choices.append(.init(keptID: keepID, duplicates: others))
+            duplicates.append(contentsOf: others)
         }
         let plan = await DuplicateTrashPlan.make(kept: keptTracks, duplicates: duplicates, database: appState.database)
         let removedTracks = plan.removedTracks
@@ -1209,6 +1234,10 @@ public struct DuplicateQualityMatrixView: View {
             statusBanner = String(localized: "Nothing was moved to Trash.\(leftNote)")
             return
         }
+
+        // Files that are in the Trash when somebody stops it stay there, and Undo brings them back.
+        let work = appState.musicRoot.runningWork.begin(String(localized: "Moving files…"), total: urlsToRecycle.count)
+        defer { appState.musicRoot.runningWork.end(work) }
 
         // P0-12 & P1-13: inside Mac App Store sandbox, stage a holding copy in app container before
         // recycling so Undo can restore cleanly without needing read/write access to ~/.Trash.
@@ -1224,6 +1253,7 @@ public struct DuplicateQualityMatrixView: View {
                 var copies: [URL: URL] = [:]
                 try? fm.createDirectory(at: holdingDir, withIntermediateDirectories: true)
                 for orig in urlsToRecycle {
+                    if work.stopRequested { break }
                     let copyURL = holdingDir.appendingPathComponent("\(UUID().uuidString)_\(orig.lastPathComponent)")
                     if (try? fm.copyItem(at: orig, to: copyURL)) != nil { copies[orig] = copyURL }
                 }
@@ -1234,7 +1264,12 @@ public struct DuplicateQualityMatrixView: View {
         // Recycle per-URL so partial failures still record every file that succeeded
         var succeededPairs: [(originalURL: URL, trashedURL: URL)] = []
         var failedCount = 0
-        for url in urlsToRecycle {
+        for (index, url) in urlsToRecycle.enumerated() {
+            if work.stopRequested {
+                if let unusedCopy = holdingCopyByOriginal[url] { try? fm.removeItem(at: unusedCopy) }
+                continue
+            }
+            work.set(done: index)
             do {
                 let singleMap = try await recycleFilesToTrash([url])
                 if let trashed = singleMap[url] {
@@ -1249,6 +1284,12 @@ public struct DuplicateQualityMatrixView: View {
             }
         }
 
+        let wasStopped = work.stopRequested && succeededPairs.count + failedCount < urlsToRecycle.count
+        if wasStopped, succeededPairs.isEmpty, failedCount == 0 {
+            statusBanner = String(localized: "Stopped. Everything is as it was before.")
+            return
+        }
+
         let recycledOrigPaths = Set(succeededPairs.map { $0.originalURL.path })
         let recycledURLSet = Set(urlsToRecycle.map(\.path))
         let actuallyRemovedTracks = removedTracks.filter { !recycledURLSet.contains($0.filePath) || recycledOrigPaths.contains($0.filePath) }
@@ -1259,18 +1300,11 @@ public struct DuplicateQualityMatrixView: View {
         var updatedKeptTracks: [Track] = []
         if mergePlayStatsIntoKept {
             // Moving the files takes a while. A heart, a rating or a play given meanwhile counts.
-            let keptIDs = targetClusters.map { activeKeepTrackID(for: $0) }
-            let keptNow = await appState.resolveFullTracks(ids: keptIDs, includeBlobs: true)
+            let keptNow = await appState.resolveFullTracks(ids: choices.map(\.keptID), includeBlobs: true)
             let keptNowByID = Dictionary(keptNow.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            for cluster in targetClusters {
-                let keepID = activeKeepTrackID(for: cluster)
-                guard let keptTrack = keptNowByID[keepID] else { continue }
-                let succeededDuplicates = cluster.copies.compactMap { rowsByID[$0.track.id] }.filter { $0.id != keepID && actuallyRemovedIDs.contains($0.id) }
-                if !succeededDuplicates.isEmpty {
-                    previousKeptTracks.append(keptTrack)
-                    updatedKeptTracks.append(DuplicateFinder.mergePlayStats(into: keptTrack, from: succeededDuplicates))
-                }
-            }
+            (previousKeptTracks, updatedKeptTracks) = DuplicateTrashPlan.mergingPlayStats(
+                choices, keptNow: keptNowByID, removedIDs: actuallyRemovedIDs
+            )
         }
 
         if !updatedKeptTracks.isEmpty {
@@ -1305,7 +1339,17 @@ public struct DuplicateQualityMatrixView: View {
         }
         undoManager?.setActionName(String(localized: "Move Duplicates to Trash"))
 
-        if failedCount == 0 {
+        if wasStopped, failedCount == 0 {
+            // The groups that were not reached stay in the list.
+            appState.latestDuplicateGroups = previousGroups.filter { group in
+                !processedGroupIDs.contains(group.id) || !targetClusters.contains { cluster in
+                    cluster.groupID == group.id && cluster.copies.contains { actuallyRemovedIDs.contains($0.track.id) }
+                }
+            }
+            let msg = String(localized: "Moved \(countText(succeededPairs.count, "file")) to Trash. \(String(localized: "Press ⌘Z to undo."))\(leftNote)")
+            statusBanner = msg
+            appState.showToast(String(localized: "Stopped"), detail: msg)
+        } else if failedCount == 0 {
             appState.latestDuplicateGroups = previousGroups.filter { !processedGroupIDs.contains($0.id) }
             let undoHint = (AppDistribution.isMacAppStore && holdingCopyByOriginal.count < succeededPairs.count)
                 ? String(localized: "Restore from Finder › Trash › Put Back.")

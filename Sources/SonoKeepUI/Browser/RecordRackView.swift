@@ -41,7 +41,7 @@ struct RecordRackSnapshot {
             if Task.isCancelled { return Self() }
             result.indices[album.id] = result.items.count
             result.items.append(RecordRackItem(
-                id: album.id, title: album.album, artist: album.displayArtist, year: album.year,
+                id: album.id, title: album.displayAlbum, artist: album.displayArtist, year: album.year,
                 trackCount: album.trackCount, discCount: album.discCount, artworkHash: album.artworkHash,
                 isLossless: album.isLossless, isHiRes: album.isHiRes, representativeTrackID: album.representativeTrackID
             ))
@@ -304,12 +304,12 @@ struct RecordRackView: View {
                         .frame(width: surface.sleeveInspectionSize, height: surface.sleeveInspectionSize)
                         .clipped()
                 } else {
-                    Text(album.album).font(.system(.title, design: .serif)).padding()
+                    Text(album.displayAlbum).font(.system(.title, design: .serif)).padding()
                         .frame(width: surface.sleeveInspectionSize, height: surface.sleeveInspectionSize)
                         .background(ref.secondaryInk.color.opacity(0.08))
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(album.album).font(.system(.title2, design: .serif)).lineLimit(3)
+                    Text(album.displayAlbum).font(.system(.title2, design: .serif)).lineLimit(3)
                     Text(album.displayArtist).font(.body.weight(.medium))
                     HStack {
                         if let year = album.year, year > 0 { Text(verbatim: "\(year) ·") }
@@ -336,7 +336,7 @@ struct RecordRackView: View {
                             await state.startAlbumSession(
                                 albumKey: album.id,
                                 title: album.album,
-                                artist: album.displayArtist,
+                                artist: album.albumArtist,
                                 tracks: tracks,
                                 medium: .vinylLP12
                             )

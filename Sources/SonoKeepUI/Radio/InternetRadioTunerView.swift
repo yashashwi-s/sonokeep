@@ -202,8 +202,9 @@ public struct InternetRadioTunerView: View {
         .onAppear {
             loadPersistedState()
         }
-        .onReceive(NotificationCenter.default.publisher(for: Self.stationsPutBack)) { _ in
-            if let stored = Self.storedStations(in: .standard) { stations = stored }
+        .onReceive(NotificationCenter.default.publisher(for: Self.listsChanged)) { _ in
+            stations = Self.storedStations(in: .standard) ?? []
+            bookmarks = Self.storedBookmarks(in: .standard)
         }
         .sheet(isPresented: $showAddSheet) {
             addStationSheet
@@ -272,8 +273,7 @@ public struct InternetRadioTunerView: View {
                             title: player.liveTitle.isEmpty ? active.name : player.liveTitle,
                             stationName: active.name
                         )
-                        bookmarks.insert(bm, at: 0)
-                        persistBookmarks()
+                        changeBookmarks { $0.insert(bm, at: 0) }
                         appState.showToast(String(localized: "Bookmarked Radio Track"), detail: bm.title)
                     }
                     .controlSize(.small)
@@ -302,8 +302,7 @@ public struct InternetRadioTunerView: View {
                 Spacer()
                 if !bookmarks.isEmpty {
                     Button("Clear") {
-                        bookmarks.removeAll()
-                        persistBookmarks()
+                        changeBookmarks { $0.removeAll() }
                     }
                     .buttonStyle(.textLink)
                     .font(.caption2)
@@ -380,12 +379,15 @@ public struct InternetRadioTunerView: View {
                     let trimmedURL = newURL.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard InternetRadioParser.isValidStreamURL(trimmedURL) else { return }
                     let resolvedName = newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? trimmedURL : newName.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if let editID = editingStationID, let idx = stations.firstIndex(where: { $0.id == editID }) {
-                        stations[idx].name = resolvedName
-                        stations[idx].streamURL = trimmedURL
-                        stations[idx].genre = newGenre
-                        stations[idx].isLossless = newLossless
-                        stations[idx].codecBadge = newLossless ? "FLAC" : (stations[idx].isBuiltIn ? stations[idx].codecBadge : "STREAM")
+                    if let editID = editingStationID, stations.contains(where: { $0.id == editID }) {
+                        changeStations { list in
+                            guard let idx = list.firstIndex(where: { $0.id == editID }) else { return }
+                            list[idx].name = resolvedName
+                            list[idx].streamURL = trimmedURL
+                            list[idx].genre = newGenre
+                            list[idx].isLossless = newLossless
+                            list[idx].codecBadge = newLossless ? "FLAC" : (list[idx].isBuiltIn ? list[idx].codecBadge : "STREAM")
+                        }
                     } else {
                         let s = InternetRadioStation(
                             name: resolvedName,
@@ -395,9 +397,8 @@ public struct InternetRadioTunerView: View {
                             bitrateKbps: newLossless ? 900 : 128,
                             isLossless: newLossless
                         )
-                        stations.append(s)
+                        changeStations { $0.append(s) }
                     }
-                    persistStations()
                     editingStationID = nil
                     newName = ""; newURL = ""; newLossless = false
                     showAddSheet = false
@@ -412,9 +413,11 @@ public struct InternetRadioTunerView: View {
     }
 
     private func toggleFavorite(_ id: UUID) {
-        guard let idx = stations.firstIndex(where: { $0.id == id }) else { return }
-        stations[idx].isFavorite.toggle()
-        persistStations()
+        // What the click means is what the star shows, also when another window has just changed it.
+        guard let isFavorite = stations.first(where: { $0.id == id })?.isFavorite else { return }
+        changeStations { list in
+            if let idx = list.firstIndex(where: { $0.id == id }) { list[idx].isFavorite = !isFavorite }
+        }
     }
 
     private func importStationPlaylist() {
@@ -433,8 +436,7 @@ public struct InternetRadioTunerView: View {
             appState.showToast(String(localized: "No Stations Added"), detail: detail, isError: true)
             return
         }
-        stations.append(contentsOf: imported)
-        persistStations()
+        changeStations { $0.append(contentsOf: imported) }
         appState.showToast(String(localized: "Imported Radio Stations"), detail: String(localized: "Added \(countText(imported.count, "stream"))")
             + (blockedCount > 0 ? String(localized: ". Skipped \(blockedCount) that use http://, which macOS blocks.") : ""))
     }
@@ -442,7 +444,8 @@ public struct InternetRadioTunerView: View {
     private static let stationsKey = "audio.sonokeep.internetRadioStations.v1"
     private static let bookmarksKey = "audio.sonokeep.internetRadioBookmarks.v1"
 
-    private static let stationsPutBack = Notification.Name("audio.sonokeep.radioStationsPutBack")
+    /// Sent after every change, so that the page in another window shows the same lists.
+    private static let listsChanged = Notification.Name("audio.sonokeep.radioListsChanged")
 
     private static func storedStations(in defaults: UserDefaults) -> [InternetRadioStation]? {
         guard let data = defaults.data(forKey: stationsKey),
@@ -451,42 +454,53 @@ public struct InternetRadioTunerView: View {
         return InternetRadioStation.replacingUnplayableBuiltIns(in: decoded)
     }
 
+    private static func storedBookmarks(in defaults: UserDefaults) -> [RadioDiscoveryBookmark] {
+        guard let data = defaults.data(forKey: bookmarksKey) else { return [] }
+        return (try? JSONDecoder().decode([RadioDiscoveryBookmark].self, from: data)) ?? []
+    }
+
+    /// Changes the stored list and not the one a page shows, which another window may have added to since. `shown` counts
+    /// while nothing is stored yet.
+    @discardableResult
+    static func changeStations(
+        shown: [InternetRadioStation], in defaults: UserDefaults = .standard, _ change: (inout [InternetRadioStation]) -> Void
+    ) -> [InternetRadioStation] {
+        var list = storedStations(in: defaults) ?? shown
+        change(&list)
+        if let data = try? JSONEncoder().encode(list) { defaults.set(data, forKey: stationsKey) }
+        NotificationCenter.default.post(name: listsChanged, object: nil)
+        return list
+    }
+
     /// Works on what is stored, because the page may be closed or changed by the time of an undo.
     static func putBack(_ station: InternetRadioStation, at place: Int, in defaults: UserDefaults = .standard) -> [InternetRadioStation] {
-        var list = storedStations(in: defaults) ?? []
-        if !list.contains(where: { $0.id == station.id }) { list.insert(station, at: min(place, list.count)) }
-        if let data = try? JSONEncoder().encode(list) { defaults.set(data, forKey: stationsKey) }
-        return list
+        changeStations(shown: [], in: defaults) { list in
+            if !list.contains(where: { $0.id == station.id }) { list.insert(station, at: min(place, list.count)) }
+        }
     }
 
     private func loadPersistedState() {
         if let stored = Self.storedStations(in: .standard) { stations = stored }
-        if let data = UserDefaults.standard.data(forKey: Self.bookmarksKey),
-           let decoded = try? JSONDecoder().decode([RadioDiscoveryBookmark].self, from: data) {
-            bookmarks = decoded
-        }
+        bookmarks = Self.storedBookmarks(in: .standard)
     }
 
     private func delete(_ station: InternetRadioStation) {
         guard let place = stations.firstIndex(where: { $0.id == station.id }) else { return }
-        stations.remove(at: place)
-        persistStations()
-        // This page may be closed by then. The one that is open reads the list again.
+        changeStations { $0.removeAll { $0.id == station.id } }
         appState.registerCustomisationUndo(actionName: String(localized: "Delete Station")) { _ in
             _ = Self.putBack(station, at: place)
-            NotificationCenter.default.post(name: Self.stationsPutBack, object: nil)
         }
     }
 
-    private func persistStations() {
-        if let data = try? JSONEncoder().encode(stations) {
-            UserDefaults.standard.set(data, forKey: Self.stationsKey)
-        }
+    private func changeStations(_ change: (inout [InternetRadioStation]) -> Void) {
+        stations = Self.changeStations(shown: stations, change)
     }
 
-    private func persistBookmarks() {
-        if let data = try? JSONEncoder().encode(bookmarks) {
-            UserDefaults.standard.set(data, forKey: Self.bookmarksKey)
-        }
+    private func changeBookmarks(_ change: (inout [RadioDiscoveryBookmark]) -> Void) {
+        var list = Self.storedBookmarks(in: .standard)
+        change(&list)
+        if let data = try? JSONEncoder().encode(list) { UserDefaults.standard.set(data, forKey: Self.bookmarksKey) }
+        bookmarks = list
+        NotificationCenter.default.post(name: Self.listsChanged, object: nil)
     }
 }

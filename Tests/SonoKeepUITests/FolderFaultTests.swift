@@ -1,0 +1,161 @@
+import Combine
+import XCTest
+import SonoKeepTestSupport
+@testable import SonoKeepCore
+@testable import SonoKeepIntegrations
+@testable import SonoKeepUI
+
+/// Music folders that were read only in part, came back late or may not be read.
+@MainActor
+final class FolderFaultTests: XCTestCase {
+    private func folders(songs: Int = 2) throws -> (app: URL, music: URL) {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SonoKeepFolderFaults-\(UUID().uuidString)", isDirectory: true).standardizedFileURL
+        let app = root.appendingPathComponent("App", isDirectory: true), music = root.appendingPathComponent("Music", isDirectory: true)
+        try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: music, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        for number in 0..<songs {
+            try TestFixtures.writeTaggedWAV(to: music.appendingPathComponent("song\(number).wav"), title: "Song \(number)")
+        }
+        return (app, music)
+    }
+
+    private func start(_ app: URL) async -> AppState {
+        let state = AppState(appDataDirectory: app, inMemory: false, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        await state.ensureBootstrapped()
+        let database = state.database
+        addTeardownBlock { database.closeSynchronously() }
+        return state
+    }
+
+    // MARK: - R-61
+
+    func testAFirstScanEndedByQuitGoesOnAtTheNextStart() async throws {
+        let (app, music) = try folders()
+        let before = await start(app)
+        // What is left when SonoKeep is closed during the first scan: the folder is known, its scan never ended.
+        try await before.database.upsertSource(LibrarySource(name: "Music", rootPath: music.path))
+        await before.waitForPendingSavesForTesting()
+        before.database.closeSynchronously()
+
+        let after = await start(app)
+        let isRead = await eventually { after.sources.first?.lastScanDate != nil && after.allTracks.count == 2 }
+        XCTAssertTrue(isRead, "\(after.allTracks.count) songs, \(after.sources.count) folders")
+    }
+
+    func testChoosingAFolderAgainScansTheOneThatIsThere() async throws {
+        let (app, music) = try folders()
+        let state = await start(app)
+        let known = LibrarySource(name: "My Music", rootPath: music.path, watchEnabled: false)
+        try await state.database.upsertSource(known)
+        await state.addSource(url: music)
+        XCTAssertEqual(state.sources.map(\.id), [known.id])
+        XCTAssertEqual(state.sources.first?.name, "My Music")
+        XCTAssertEqual(state.sources.first?.watchEnabled, false)
+        XCTAssertNotNil(state.sources.first?.lastScanDate)
+        XCTAssertEqual(state.allTracks.count, 2)
+        XCTAssertTrue(state.allTracks.allSatisfy { $0.sourceID == known.id })
+        XCTAssertNotEqual(state.toast?.isError, true)
+    }
+
+    // MARK: - R-41
+
+    func testADriveConnectedWhileAnotherOneIsAskedIsNotMarkedAsAway() async throws {
+        let (app, music) = try folders(songs: 0)
+        let state = await start(app)
+        let early = LibrarySource(name: "Early", rootPath: music.appendingPathComponent("Early").path, watchEnabled: false, lastScanDate: Date())
+        let slow = LibrarySource(name: "Slow", rootPath: music.appendingPathComponent("Slow").path, watchEnabled: false, lastScanDate: Date())
+        for source in [early, slow] { try await state.database.upsertSource(source) }
+        state.sources = [early, slow]
+        // Neither is there. The first one is connected while the second one is asked.
+        state.onDriveAskedForTesting = { id in
+            if id == slow.id { try? FileManager.default.createDirectory(atPath: early.rootPath, withIntermediateDirectories: true) }
+        }
+        state.startFolderWatchers()
+        let isAway = await eventually { state.sources.first { $0.id == slow.id }?.isOnline == false }
+        XCTAssertTrue(isAway)
+        XCTAssertEqual(state.sources.first { $0.id == early.id }?.isOnline, true)
+    }
+
+    // MARK: - R-66
+
+    func testAFolderThatMayNotBeReadIsNotCalledEmptyAndItsSongsStay() async throws {
+        try XCTSkipIf(getuid() == 0, "nothing is forbidden to root")
+        let (app, music) = try folders(songs: 1)
+        let album = music.appendingPathComponent("Album", isDirectory: true)
+        try TestFixtures.writeTaggedWAV(to: album.appendingPathComponent("inside.wav"), title: "Inside")
+        let state = await start(app)
+        await state.addSource(url: music)
+        XCTAssertEqual(state.allTracks.count, 2)
+        let source = try XCTUnwrap(state.sources.first)
+        addTeardownBlock { for folder in [music, album] { _ = chmod(folder.path, 0o755) } }
+
+        XCTAssertEqual(chmod(album.path, 0), 0)
+        await state.scanSource(source)
+        XCTAssertFalse(state.allTracks.contains(where: \.isOffline), "a part of the folder may not be read")
+        XCTAssertTrue(state.unreadableSourceIDs.isEmpty)
+        XCTAssertEqual(state.toast?.detail?.contains("could not be read"), true, state.toast?.detail ?? "no message")
+
+        XCTAssertEqual(chmod(music.path, 0), 0)
+        await state.scanSource(source)
+        XCTAssertFalse(state.allTracks.contains(where: \.isOffline), "the whole folder may not be read")
+        XCTAssertEqual(state.unreadableSourceIDs, [source.id])
+        XCTAssertEqual(state.toast?.title, AppState.unreadableFolderTitle)
+        XCTAssertEqual(state.toast?.isError, true)
+
+        for folder in [music, album] { XCTAssertEqual(chmod(folder.path, 0o755), 0) }
+        await state.scanSource(source)
+        XCTAssertTrue(state.unreadableSourceIDs.isEmpty)
+        XCTAssertEqual(state.toast?.title, String(localized: "Scan Complete"))
+    }
+
+    // MARK: - R-42
+
+    func testOnlyAFolderScanSaysThatMusicIsBeingRead() async throws {
+        let (app, music) = try folders()
+        let state = await start(app)
+        state.isScanning = true
+        XCTAssertFalse(state.isReadingMusicFolders, "an analysis reads no folder")
+        state.isScanning = false
+
+        var readings: [Bool] = []
+        let watch = state.$scanStatusText.sink { text in
+            if !text.isEmpty { readings.append(state.isReadingMusicFolders) }
+        }
+        await state.addSource(url: music)
+        watch.cancel()
+        XCTAssertEqual(readings.first, true)
+        XCTAssertFalse(state.isReadingMusicFolders)
+    }
+
+    // MARK: - R-59
+
+    func testNoWindowKeepsTheFiltersOfTheLibraryBefore() async throws {
+        let (app, music) = try folders(songs: 0)
+        let state = await start(app)
+        let second = state.makeSecondaryBrowserState()
+        for window in [state, second] {
+            window.searchQuery = "left over"
+            window.columnBrowserSelections = [.genre: ["Jazz"]]
+            window.extraFacetSelections = ["year": ["1999"]]
+            window.openNewTab()
+            window.searchQuery = "another"
+        }
+        let other = LibraryCatalogEntry(name: "Other", directoryPath: music.path)
+        let outcome = await state.switchLibrary(to: other, stopActivePlayback: true, discardUnsavedEdits: true)
+        XCTAssertTrue(outcome.succeeded, outcome.errorMessage ?? "")
+        let opened = state.database
+        addTeardownBlock { opened.closeSynchronously() }
+        for (name, window) in [("first", state), ("second", second)] {
+            XCTAssertEqual(window.searchQuery, "", name)
+            XCTAssertTrue(window.columnBrowserSelections.isEmpty, name)
+            XCTAssertTrue(window.extraFacetSelections.isEmpty, name)
+            for tab in window.tabs {
+                XCTAssertEqual(tab.searchQuery, "", name)
+                XCTAssertTrue(tab.columnBrowserSelections.isEmpty, name)
+                XCTAssertTrue(tab.extraFacetSelections.isEmpty, name)
+            }
+        }
+    }
+}

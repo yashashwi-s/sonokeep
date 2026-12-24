@@ -1120,6 +1120,8 @@ public struct ImportExportView: View {
         errorBanner = nil
         statusBanner = nil
         defer { isImportingITunes = false }
+        let work = appState.musicRoot.runningWork.begin(String(localized: "Importing…"), canStop: false)
+        defer { appState.musicRoot.runningWork.end(work) }
 
         do {
             try await importLibrary(parsed, remapFrom: itunesRemapFrom, remapTo: itunesRemapTo)
@@ -1166,6 +1168,8 @@ public struct ImportExportView: View {
         errorBanner = nil
         statusBanner = nil
         defer { isImportingSwinsian = false }
+        let work = appState.musicRoot.runningWork.begin(String(localized: "Importing…"), canStop: false)
+        defer { appState.musicRoot.runningWork.end(work) }
 
         do {
             let library = ITunesImportResult(tracks: parsed.tracks, manualPlaylists: parsed.manualPlaylists, warnings: parsed.warnings)
@@ -1213,6 +1217,8 @@ public struct ImportExportView: View {
         isMergingLastFM = true
         errorBanner = nil
         defer { isMergingLastFM = false }
+        let work = appState.musicRoot.runningWork.begin(String(localized: "Importing…"), canStop: false)
+        defer { appState.musicRoot.runningWork.end(work) }
 
         let matchedIDs = Set(lfmMatches.map(\.trackID))
 
@@ -1237,8 +1243,10 @@ public struct ImportExportView: View {
             allowedExtensions: ["m3u", "m3u8", "pls", "xspf", "cue"]
         ) else { return }
 
+        let work = appState.musicRoot.runningWork.begin(String(localized: "Importing…"), canStop: false)
+        defer { appState.musicRoot.runningWork.end(work) }
         do {
-            let imported = try PlaylistFileIO.importPlaylist(from: url)
+            let imported = try await Task.detached(priority: .userInitiated) { try PlaylistFileIO.importPlaylist(from: url) }.value
             let matchedIDs = await appState.matchTrackIDsForImportedPlaylist(imported)
 
             guard !matchedIDs.isEmpty else {

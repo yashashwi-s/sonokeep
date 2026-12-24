@@ -779,7 +779,7 @@ public struct AlbumGridView: View {
             case .artist:
                 primary = album.displayArtist
             default:
-                primary = album.album
+                primary = album.displayAlbum
             }
             let foldedPrimary = primary.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
             if foldedPrimary.hasPrefix(prefix) { return true }
@@ -1141,12 +1141,12 @@ public struct AlbumGridView: View {
                             )
                         }
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(item.album)
+                            Text(GroupedNames.shown(item.album))
                                 .font(SKTokens.bodyFont(textSize, weight: .semibold))
                                 .foregroundStyle(palette.ink)
                                 .lineLimit(1)
                             HStack(spacing: 5) {
-                                Text(item.albumArtist)
+                                Text(GroupedNames.shown(item.albumArtist))
                                     .foregroundStyle(palette.secondaryInk)
                                     .lineLimit(1)
                                 Text("·")
@@ -1174,7 +1174,7 @@ public struct AlbumGridView: View {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
-                    .help("Play \(item.album)")
+                    .help("Play \(GroupedNames.shown(item.album))")
 
                     Button("Dismiss") {
                         appState.preferences.dismissedOnThisDayDateKey = Self.todayDateKey
@@ -1222,11 +1222,11 @@ public struct AlbumGridView: View {
                                             isRawFrameContent: true
                                         )
                                     }
-                                    Text(item.album)
+                                    Text(GroupedNames.shown(item.album))
                                         .font(SKTokens.captionFont(textSize, weight: .medium))
                                         .foregroundStyle(palette.ink)
                                         .lineLimit(1)
-                                    Text(item.albumArtist)
+                                    Text(GroupedNames.shown(item.albumArtist))
                                         .font(SKTokens.captionFont(textSize))
                                         .foregroundStyle(palette.secondaryInk)
                                         .lineLimit(1)
@@ -1448,7 +1448,8 @@ public struct AlbumGridView: View {
             },
             onOpenWorkbench: {
                 runGuardedAction { await viewModel.openAlbumInTagWorkbench(album, appState: appState) }
-            }
+            },
+            songs: { await viewModel.loadTracks(for: album, appState: appState) }
         )
         .frame(width: tileWidth, alignment: .topLeading)
     }
@@ -1545,6 +1546,7 @@ private struct AlbumGridCard: View {
     let onFindCover: () -> Void
     let onChooseCover: () -> Void
     let onOpenWorkbench: () -> Void
+    let songs: @MainActor () async -> [Track]
 
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
@@ -1635,7 +1637,7 @@ private struct AlbumGridCard: View {
                         isRawFrameContent: true,
                         preserveAspectRatio: true,
                         matteColor: matteRGB.color,
-                        fallbackTitle: album.album,
+                        fallbackTitle: album.displayAlbum,
                         fallbackSubtitle: album.displayArtist
                     )
                 }
@@ -1746,7 +1748,7 @@ private struct AlbumGridCard: View {
             }
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(album.album)
+                Text(album.displayAlbum)
                     .font(SKTokens.bodyFont(textSize, weight: .medium))
                     .lineLimit(template.twoLineTitle ? 2 : 1, reservesSpace: template.twoLineTitle)
                     .foregroundStyle(palette.ink)
@@ -1802,10 +1804,14 @@ private struct AlbumGridCard: View {
             Button("Add to Queue", action: onQueue)
             Button("Start Auto-DJ Album Radio", action: onAutoDJ)
             Divider()
+            AlbumPlacesMenu(album: album.album, artist: album.albumArtist, appState: state, songs: songs)
+            Divider()
             Button("Find Cover…", action: onFindCover)
             Button("Choose Cover…", action: onChooseCover)
             Divider()
             Button("Open Tracks in Tag Workbench", action: onOpenWorkbench)
+            Divider()
+            RevealAlbumButton(appState: state, songs: songs)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(album.accessibilityLabel(isExpanded: isExpanded))
@@ -1891,7 +1897,7 @@ private struct AlbumInlineDetailPanel: View {
                             isRawFrameContent: true,
                             preserveAspectRatio: true,
                             matteColor: detailMatte,
-                            fallbackTitle: album.album,
+                            fallbackTitle: album.displayAlbum,
                             fallbackSubtitle: album.displayArtist
                         )
                     }
@@ -1906,7 +1912,7 @@ private struct AlbumInlineDetailPanel: View {
                         }
                         .buttonStyle(.plain)
                         .padding(.bottom, 6)
-                        .help("Find cover art for \(album.album)")
+                        .help("Find cover art for \(album.displayAlbum)")
                     }
                 }
                 .overlay(alignment: .topTrailing) {
@@ -1918,7 +1924,7 @@ private struct AlbumInlineDetailPanel: View {
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(album.album)
+                    Text(album.displayAlbum)
                         .font(.system(size: max(14, textSize.bodyFontSize + 2), weight: .semibold))
                         .foregroundStyle(palette.ink)
                         .lineLimit(1)

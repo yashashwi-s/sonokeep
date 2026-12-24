@@ -86,7 +86,7 @@ public struct AutoDJView: View {
             return selectedArtist.isEmpty ? String(localized: "Artist Radio") : String(localized: "Artist Radio: \(selectedArtist)")
         case .album:
             if let alb = cachedAlbums.first(where: { $0.id == selectedAlbumID }) {
-                return String(localized: "Album Radio: \(alb.album)")
+                return String(localized: "Album Radio: \(GroupedNames.shown(alb.album))")
             }
             return String(localized: "Album Radio")
         }
@@ -330,11 +330,11 @@ public struct AutoDJView: View {
                                         selectedAlbumID = alb.id
                                     } label: {
                                         VStack(alignment: .leading, spacing: 1) {
-                                            Text(alb.album)
+                                            Text(GroupedNames.shown(alb.album))
                                                 .font(.caption.weight(isSel ? .semibold : .regular))
                                                 .foregroundStyle(isSel ? palette.accent : palette.ink)
                                                 .lineLimit(1)
-                                            Text(alb.albumArtist)
+                                            Text(GroupedNames.shown(alb.albumArtist))
                                                 .font(.caption2)
                                                 .foregroundStyle(palette.secondaryInk)
                                                 .lineLimit(1)

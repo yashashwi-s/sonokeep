@@ -91,7 +91,7 @@ public struct LibraryManagerSheetView: View {
                                 .foregroundStyle(palette.secondaryInk)
                         }
                         if precheck.hasUnsavedEdits {
-                            Text("You have unsaved tag edits in the Inspector or Tag Workbench across open windows. Discard them or cancel to save first.")
+                            Text("There are unsaved edits in an open window. Discard them or cancel to save first.")
                                 .font(SKTokens.captionFont(textSize))
                                 .foregroundStyle(palette.cautionTextColor)
                         }

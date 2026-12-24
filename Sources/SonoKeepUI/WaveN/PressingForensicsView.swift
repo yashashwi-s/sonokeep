@@ -684,7 +684,7 @@ public struct PressingForensicsView: View {
 
                 Picker("Album Dossier", selection: $selectedAlbumBaseKey) {
                     ForEach(groups.prefix(200)) { grp in
-                        Text("\(grp.artist) — \(grp.displayTitle) (\(countText(grp.editions.count, "edition")))")
+                        Text("\(GroupedNames.shown(grp.artist)) — \(GroupedNames.shown(grp.displayTitle)) (\(countText(grp.editions.count, "edition")))")
                             .tag(grp.baseKey)
                     }
                 }

@@ -630,6 +630,33 @@ extension AppState {
         }.value
     }
 
+    /// The same for the selected songs, counted away from the main thread. Nil while not all of them are read.
+    func selectedTotals() async -> ShownTotals? {
+        let selected = selectedTrackIDs
+        if selected.count > 1_000 {
+            // Dragging or ⇧↓ over a long list changes the selection many times a second.
+            try? await Task.sleep(for: .milliseconds(80))
+            guard !Task.isCancelled else { return nil }
+        }
+        let loaded = [tracksByID, queueTracksByID, resolvedTrackCache]
+        let lists = [resolvedSelectedTracks, displayedTracks]
+        return await Task.detached(priority: .userInitiated) {
+            var totals = ShownTotals(count: selected.count)
+            var missing = Set<UUID>()
+            func add(_ track: Track) {
+                totals.seconds += track.effectiveDurationSeconds
+                totals.bytes += track.fileSize
+            }
+            for id in selected {
+                if let track = loaded.lazy.compactMap({ $0[id] }).first { add(track) } else { missing.insert(id) }
+            }
+            for list in lists where !missing.isEmpty {
+                for track in list where missing.remove(track.id) != nil { add(track) }
+            }
+            return missing.isEmpty ? totals : nil
+        }.value
+    }
+
     /// Recomputes cached single-scope Status Bar statistics asynchronously (SQLite for virtualized libraries,
     /// zero reductions inside SwiftUI `body`).
     public func refreshStatusBarStats() {
@@ -841,6 +868,15 @@ extension AppState {
     }
 
     public func stopPlayback() {
+        stopAndSavePlace()
+    }
+
+    /// Stops the music and saves how far it got. The task ends when that is stored.
+    @discardableResult
+    func stopAndSavePlace() -> Task<Void, Never>? {
+        if let primary = primaryState { return primary.stopAndSavePlace() }
+        // Before the engine stops: afterwards it only knows 0:00.
+        let saving = currentTrack.map { saveListeningState(of: $0) }
         playbackCommandCount &+= 1
         stopNeedleDrop()
         cancelFadeOutAndStop(restoreVolume: true)
@@ -849,7 +885,9 @@ extension AppState {
             endAlbumSessionOnInterrupt()
         }
         playbackEngine.stop()
+        noteSelectionAtStop()
         playbackStatus = .stopped
+        return saving
     }
 
     public func toggleMute() {
@@ -870,7 +908,7 @@ extension AppState {
     public func performCommand(_ command: SonoKeepCommandID, triggeredGlobally: Bool = false) {
         switch command {
         case .playPause: togglePlayPause()
-        case .stop: stopPlayback()
+        case .stop: answerPress(.stop)
         case .nextTrack: Task { await nextTrack() }
         case .previousTrack: Task { await previousTrack() }
         case .stopAfterCurrent: stopAfterCurrent.toggle()

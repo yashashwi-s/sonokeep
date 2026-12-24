@@ -19,6 +19,7 @@ public struct MainWindowView: View {
     @State private var selectedPromoteSourceID: UUID?
     @State private var pendingRevealTrackID: UUID? = nil
     @State private var shownTotals = AppState.ShownTotals()
+    @State private var selectedTotals = AppState.ShownTotals()
 
     @State private var addAfterFlight = false
     @State private var showSearchSyntaxSheet: Bool = false
@@ -169,6 +170,11 @@ public struct MainWindowView: View {
             .navigationSubtitle(navigationSubtitleText)
             .task(id: [appState.displayedTracksRevision, appState.virtualizedQueryRevision, appState.libraryDataRevision, showsPartOfLibrary ? 1 : 0]) {
                 if showsPartOfLibrary { shownTotals = await appState.shownTotals() }
+            }
+            .task(id: [appState.selectionRevision, appState.resolvedSelectedTracksRevision, appState.displayedTracksRevision, destinationListsSongs ? 1 : 0]) {
+                guard destinationListsSongs, !appState.selectedTrackIDs.isEmpty,
+                      let totals = await appState.selectedTotals(), !Task.isCancelled else { return }
+                selectedTotals = totals
             }
             .hiddenWindowToolbarBackground()
             .toolbar(id: toolbarName.value) {
@@ -827,9 +833,15 @@ public struct MainWindowView: View {
 
         let selectedCount = appState.selectedTrackIDs.count
         if selectedCount > 0 && destinationListsSongs {
-            return String(localized: "\(selectedCount) selected · \(baseSummary)")
+            let length = selectedTotals.count == selectedCount ? Self.compactDuration(selectedTotals.seconds) : nil
+            return Self.selectionText(count: selectedCount, length: length, page: baseSummary)
         }
         return baseSummary
+    }
+
+    static func selectionText(count: Int, length: String?, page: String) -> String {
+        guard let length else { return String(localized: "\(count) selected · \(page)") }
+        return String(localized: "\(count) selected (\(length)) · \(page)")
     }
 
     /// Songs can only be selected where there are some. Elsewhere "3 selected" speaks of a page that is not there.
@@ -845,7 +857,7 @@ public struct MainWindowView: View {
     }
 
     private func composeSubtitleParts(countLabel: String, seconds: Double, bytes: Int64) -> String {
-        [countLabel, formatCompactTotalDuration(seconds), bytes > 0 ? fileSizeText(bytes) : nil]
+        [countLabel, Self.compactDuration(seconds), bytes > 0 ? fileSizeText(bytes) : nil]
             .compactMap { $0 }.joined(separator: " · ")
     }
 
@@ -862,7 +874,7 @@ public struct MainWindowView: View {
         return composeSubtitleParts(countLabel: label, seconds: totals.seconds, bytes: totals.bytes)
     }
 
-    private func formatCompactTotalDuration(_ seconds: Double) -> String? {
+    static func compactDuration(_ seconds: Double) -> String? {
         guard seconds > 0 else { return nil }
         let total = Int(clamped: seconds.rounded())
         if total < 60 { return String(localized: "<1 min") }
@@ -1210,7 +1222,7 @@ public struct MainWindowView: View {
                     systemImage: "tray",
                     description: Text("Files added to your Inbox folder appear here for tagging before promotion.")
                 )
-            } else if appState.isScanning {
+            } else if appState.isReadingMusicFolders {
                 ReadingMusicView()
             } else if case .source(let sourceID) = appState.destination,
                       let source = appState.sources.first(where: { $0.id == sourceID }) {

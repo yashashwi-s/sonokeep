@@ -419,6 +419,8 @@ public final class SafeTagWriter: Sendable {
     /// per-file backup entries before each audio file is mutated so a crash mid-batch leaves a recoverable undo record.
     /// `baseTracksByID` holds the values each edit started from. For those tracks only the changed fields are written,
     /// so tags edited in another app and library-only edits are left alone.
+    /// With `onUnsupported`, a file whose format cannot hold tags is left as it is, reported there and is not in the
+    /// returned transaction. Without it, such a file ends the batch like any other error.
     public func writeTracks(
         _ tracks: [Track],
         baseTracksByID: [UUID: Track] = [:],
@@ -428,6 +430,7 @@ public final class SafeTagWriter: Sendable {
         transactionID: UUID = UUID(),
         id3Version: ID3Version? = nil,
         onTransactionPersisted: (@Sendable (TagEditTransaction) -> Void)? = nil,
+        onUnsupported: (@Sendable (UUID) -> Void)? = nil,
         onProgress: (@Sendable (Int) throws -> Void)? = nil
     ) throws -> TagEditTransaction {
         guard policy == .canWriteTags else {
@@ -445,6 +448,7 @@ public final class SafeTagWriter: Sendable {
             modifiedFilesOnDisk: true
         )
         transaction.snapshots.reserveCapacity(tracks.count)
+        let fm = FileManager.default
 
         // Pre-batch durable persistence BEFORE the write loop begins
         try persistTransactionManifest(transaction)
@@ -454,22 +458,33 @@ public final class SafeTagWriter: Sendable {
             for (index, track) in tracks.enumerated() {
                 // Thrown here to stop, it puts the files written so far back, like any other error.
                 try onProgress?(index)
-                _ = try writeTrackInternal(
-                    track,
-                    base: baseTracksByID[track.id],
-                    artworks: artworksByTrackID[track.id],
-                    policy: policy,
-                    operationName: operationName,
-                    transactionID: transactionID,
-                    id3Version: id3Version,
-                    deferPrune: true,
-                    beforeAudioFileMutation: { preparedSnapshot in
-                        transaction.snapshots.append(preparedSnapshot)
-                        // #8: Append O(1) JSONL record per file instead of rewriting the entire transaction.json quadratically.
-                        try self.appendSnapshotToWAL(preparedSnapshot, transactionID: transactionID)
-                        onTransactionPersisted?(transaction)
+                let writtenBefore = transaction.snapshots.count
+                do {
+                    _ = try writeTrackInternal(
+                        track,
+                        base: baseTracksByID[track.id],
+                        artworks: artworksByTrackID[track.id],
+                        policy: policy,
+                        operationName: operationName,
+                        transactionID: transactionID,
+                        id3Version: id3Version,
+                        deferPrune: true,
+                        beforeAudioFileMutation: { preparedSnapshot in
+                            transaction.snapshots.append(preparedSnapshot)
+                            // #8: Append O(1) JSONL record per file instead of rewriting the entire transaction.json quadratically.
+                            try self.appendSnapshotToWAL(preparedSnapshot, transactionID: transactionID)
+                            onTransactionPersisted?(transaction)
+                        }
+                    )
+                } catch SonoKeepError.unsupportedFormat(let reason) {
+                    // Thrown while the new file is put together, so the file itself is untouched.
+                    guard let onUnsupported else { throw SonoKeepError.unsupportedFormat(reason) }
+                    for snapshot in transaction.snapshots[writtenBefore...] {
+                        if let backup = snapshot.rawTagBackupPath { try? fm.removeItem(atPath: backup) }
                     }
-                )
+                    transaction.snapshots.removeSubrange(writtenBefore...)
+                    onUnsupported(track.id)
+                }
             }
         } catch {
             // Best-effort rollback of already written snapshots in this batch

@@ -237,6 +237,8 @@ public extension AppState {
         let clampedDuration = max(0.05, min(120.0, secondsPerTrack.isFinite ? secondsPerTrack : 15.0))
         let clampedFraction = max(0.0, min(0.95, startFraction.isFinite ? startFraction : 0.25))
 
+        // The samples start elsewhere in the song and do not count as its place.
+        if !isNeedleDropActive, let currentTrack { saveListeningState(of: currentTrack) }
         needleDropTask?.cancel()
         needleDropTask = nil
         needleDropSessionID &+= 1
@@ -530,7 +532,7 @@ public extension AppState {
             artist: picked.albumArtist,
             tracks: picked.tracks
         )
-        showToast(String(localized: "Random Album"), detail: "\(picked.title) — \(picked.albumArtist)")
+        showToast(String(localized: "Random Album"), detail: "\(GroupedNames.shown(picked.title)) — \(GroupedNames.shown(picked.albumArtist))")
         return picked
     }
 
@@ -615,6 +617,10 @@ public extension AppState {
 
         let clampedDuration = max(0.1, min(30.0, seconds.isFinite ? seconds : 3.0))
         guard playbackStatus == .playing else {
+            if internetRadioPlayer.isOn {
+                internetRadioPlayer.fadeOut(over: clampedDuration, stopping: true)
+                return
+            }
             stopPlayback()
             return
         }
@@ -1976,7 +1982,7 @@ public extension AppState {
         case .pause:
             await handlePause()
         case .togglePlayPause:
-            togglePlayPause()
+            await handlePlayPause()
         case .next:
             await nextTrack()
         case .previous:

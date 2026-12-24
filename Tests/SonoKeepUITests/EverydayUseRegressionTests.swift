@@ -367,6 +367,17 @@ final class EverydayUseRegressionTests: XCTestCase {
         XCTAssertTrue(done, "\(String(describing: state.latestHealthReport?.scannedTrackCount))")
     }
 
+    func testAStoppedHealthCheckKeepsTheOldAnswer() throws {
+        let songs = MacRobot.songs(200)
+        let work = WorkCounter(total: songs.count)
+        let found = try XCTUnwrap(AppState.checkHealth(of: songs, options: HealthScanOptions(), work: work))
+        XCTAssertEqual(found.missing.count, 200)
+        XCTAssertEqual(work.count.done, 200)
+        let stopped = WorkCounter(total: songs.count)
+        stopped.requestStop()
+        XCTAssertNil(AppState.checkHealth(of: songs, options: HealthScanOptions(), work: stopped))
+    }
+
     func testEveryColumnSortsBothWays() throws {
         var songs = MacRobot.songs(12)
         for index in songs.indices {
@@ -649,14 +660,14 @@ final class EverydayUseRegressionTests: XCTestCase {
         var a = Track(filePath: "/a.flac", title: "A", artists: ["Ann", "Bob"]), b = Track(filePath: "/b.flac", title: "B", artists: ["Bob", "Cy"])
         a.album = "One"
         b.album = "One"
-        XCTAssertEqual(SharedTrackValues.value(in: [a, b]) { $0.album }, "One")
-        XCTAssertNil(SharedTrackValues.value(in: [a, b]) { $0.title })
-        XCTAssertNil(SharedTrackValues.value(in: []) { $0.title })
-        XCTAssertEqual(SharedTrackValues.value(in: [a, b]) { $0.comment ?? "" }, "")
-        let artists = SharedTrackValues.list(in: [a, b]) { $0.artists }
+        XCTAssertEqual(SharedTrackValues.value(in: [a, b]) { $0.pointee.album }, "One")
+        XCTAssertNil(SharedTrackValues.value(in: [a, b]) { $0.pointee.title })
+        XCTAssertNil(SharedTrackValues.value(in: []) { $0.pointee.title })
+        XCTAssertEqual(SharedTrackValues.value(in: [a, b]) { $0.pointee.comment ?? "" }, "")
+        let artists = SharedTrackValues.list(in: [a, b]) { $0.pointee.artists }
         XCTAssertEqual(artists.common, ["Bob"])
         XCTAssertTrue(artists.isMixed)
-        let genres = SharedTrackValues.list(in: [a, b]) { $0.genres }
+        let genres = SharedTrackValues.list(in: [a, b]) { $0.pointee.genres }
         XCTAssertEqual(genres.common, [])
         XCTAssertFalse(genres.isMixed)
     }

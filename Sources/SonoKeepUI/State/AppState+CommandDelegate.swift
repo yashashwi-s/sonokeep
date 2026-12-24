@@ -399,18 +399,19 @@ extension AppState {
     }
 
     func updateInMemoryResumePosition(trackID: UUID, seconds: Double?) {
+        placesInRecordings.updateValue(seconds, forKey: trackID)
+        if currentTrack?.id == trackID, currentTrack?.resumePositionSeconds != seconds {
+            currentTrack?.resumePositionSeconds = seconds
+        }
         if var local = tracksByID[trackID] {
             guard local.resumePositionSeconds != seconds else { return }
             local.resumePositionSeconds = seconds
-            tracksByID[trackID] = local
+            putIntoTracksByID([trackID: local])
             if let idx = allTracks.firstIndex(where: { $0.id == trackID }) {
                 allTracks[idx] = local
             }
             if let idx = displayedTracks.firstIndex(where: { $0.id == trackID }) {
                 displayedTracks[idx] = local
-            }
-            if currentTrack?.id == trackID {
-                currentTrack = local
             }
             displayedTracksRevision &+= 1
         }
@@ -468,8 +469,10 @@ extension AppState {
     }
 
     // MARK: - SonoKeepAppCommandDelegate (Shortcuts, AppleScript, URL Scheme, Hotkeys)
-    public func handlePlayPause() async { togglePlayPause() }
+    // The radio answers first, as it does for the Mac's own media keys.
+    public func handlePlayPause() async { answerPress(.toggle) }
     public func handlePlay() async {
+        if internetRadioPlayer.answer(.play) { return }
         if playbackEngine.status == .paused || playbackEngine.status == .loading {
             cancelFadeOutAndStop(restoreVolume: false)
             playbackEngine.resume()
@@ -481,19 +484,22 @@ extension AppState {
         }
     }
     public func handlePause() async {
+        if internetRadioPlayer.answer(.pause) { return }
         cancelFadeOutAndStop(restoreVolume: false)
         playbackEngine.pause()
     }
     public func handleStop() async {
+        if let primary = primaryState {
+            await primary.handleStop()
+            return
+        }
+        if internetRadioPlayer.answer(.stop) { return }
         playbackCommandCount &+= 1
         stopNeedleDrop()
         cancelFadeOutAndStop(restoreVolume: true)
         stopEarMatchProbe()
         if let track = currentTrack {
-            let elapsed = currentTimeSeconds
-            let duration = max(durationSeconds, track.effectiveDurationSeconds)
-            await persistResumePositionIfNeeded(for: track, elapsedSeconds: elapsed, durationSeconds: duration)
-            await flushCurrentPlayDurationIfRecorded(for: track)
+            await saveListeningState(of: track).value
         }
         playbackEngine.stop()
         if activeAlbumSessionTracker != nil {
@@ -504,6 +510,16 @@ extension AppState {
             await discordPresence.clearPresence()
         }
         #endif
+    }
+    /// A press on a remote control or a hotkey, answered at once.
+    func answerPress(_ button: InternetRadioPlayer.SystemButton) {
+        if internetRadioPlayer.answer(button) { return }
+        switch button {
+        case .play: if playbackStatus != .playing { togglePlayPause() }
+        case .pause: if playbackStatus == .playing { togglePlayPause() }
+        case .toggle: togglePlayPause()
+        case .stop: stopPlayback()
+        }
     }
     public func handleNextTrack() async { await nextTrack() }
     public func handlePreviousTrack() async { await previousTrack() }

@@ -2836,6 +2836,10 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
     /// Invoked on the main actor when playback pauses automatically because the active output device disconnected.
     public var onOutputDeviceDisconnectedPause: ((_ disconnectedDeviceName: String?) -> Void)?
+    /// Called first of all when the output in use is gone, before another one takes its place, also while no song plays.
+    public var onOutputDeviceDisappeared: (@MainActor (_ disconnectedDeviceName: String?) -> Void)?
+    /// Says whether something else, such as the radio, is heard on the Mac's default output right now.
+    public var isOtherSoundOnOutput: (@MainActor () -> Bool)?
     public var onOutputDeviceLostStop: ((_ disconnectedDeviceName: String?) -> Void)?
 
     /// Single authoritative protected-output DSP bypass status shared across the engine, menus, popover, and badges (B5).
@@ -5794,7 +5798,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                 // A default that changes while no exclusive access is held is macOS putting it back, or the user's choice.
                 self.exclusiveDefaultDeviceUID = nil
                 var target = newDefault
-                if isActive, self.pauseOnOutputDeviceDisconnect, !self.activeOutputDeviceHasDisappeared,
+                if isActive || self.isOtherSoundOnOutput?() == true, self.pauseOnOutputDeviceDisconnect, !self.activeOutputDeviceHasDisappeared,
                    newDefault?.uid != self.activeOutputDeviceUID {
                     // Unplugged headphones move the default a moment before they vanish from the device list.
                     // Wait for that, so music is paused rather than carried on through the speakers.
@@ -5883,6 +5887,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             handleActiveDeviceLost()
             return
         }
+        if activeOutputDeviceHasDisappeared { onOutputDeviceDisappeared?(activeOutputDevice?.name) }
 
         let wasPlaying = (status == .playing)
         let wasPaused = (status == .paused)
@@ -5950,6 +5955,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     }
 
     internal func handleActiveDeviceLost() {
+        onOutputDeviceDisappeared?(activeOutputDevice?.name)
         exclusiveDefaultDeviceUID = nil
         let interruptedLoad = (status == .loading) ? loadingRequest : nil
         let wasPlaying = (status == .playing) || interruptedLoad != nil

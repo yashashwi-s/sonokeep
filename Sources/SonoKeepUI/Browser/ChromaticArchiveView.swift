@@ -173,7 +173,7 @@ struct ChromaticArchiveView: View {
                 CachedArtworkView(hash: album.artworkHash, fallbackPath: fallback(album), size: 48, cornerRadius: 0)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(album.album).font(.headline)
+                    Text(album.displayAlbum).font(.headline)
                     Text(album.displayArtist)
                     Text(spec(for: album)).font(.caption.monospacedDigit())
                 }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)

@@ -199,7 +199,7 @@ public struct ClassicalBrowserView: View {
                     let isSelected = activeComposer == comp.name
                     let useCustomSelection = !(palette.resolved == nil && palette.preset == .studio && palette.accentColor == .system)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(comp.name)
+                        Text(GroupedNames.shown(comp.name))
                             .font(SKTokens.bodyFont(textSize, weight: .medium))
                             .foregroundStyle(palette.ink)
                             .lineLimit(1)
@@ -225,6 +225,10 @@ public struct ClassicalBrowserView: View {
                         Button("Add to Queue") {
                             let ids = composerTrackIDs(for: comp.name)
                             runTracksAction(ids: ids) { appState.appendToQueue($0) }
+                        }
+                        Divider()
+                        AddToPlaylistMenu(newName: comp.name, appState: appState) {
+                            await resolveTracks(ids: composerTrackIDs(for: comp.name))
                         }
                     }
                     .tag(comp.name)
@@ -368,6 +372,10 @@ public struct ClassicalBrowserView: View {
             Button("Add to Queue") {
                 runTracksAction(ids: rec.trackIDs) { appState.appendToQueue($0) }
             }
+            Divider()
+            AddToPlaylistMenu(newName: workName, appState: appState) { await resolveTracks(ids: rec.trackIDs) }
+            Divider()
+            RevealAlbumButton(appState: appState) { await resolveTracks(ids: rec.trackIDs) }
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(workName), \(rec.conductor) \(rec.orchestra), \(countText(rec.movementCount, "movement"))")
@@ -417,7 +425,7 @@ public struct ClassicalBrowserView: View {
                     )
 
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(summary.composer)
+                        Text(GroupedNames.shown(summary.composer))
                             .font(SKTokens.captionFont(textSize, weight: .medium))
                             .foregroundStyle(palette.secondaryInk)
                             .lineLimit(1)
@@ -555,6 +563,8 @@ public struct ClassicalBrowserView: View {
                 }
                 Button("Play Next") { appState.playNext([track]) }
                 Button("Add to Queue") { appState.appendToQueue([track]) }
+                Divider()
+                SongPlacesMenu(track: track, appState: appState, isOnAlbumPage: true)
                 Divider()
                 Button("Open in Tag Workbench") {
                     appState.selectedTrackIDs = [track.id]

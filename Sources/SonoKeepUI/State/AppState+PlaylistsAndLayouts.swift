@@ -48,6 +48,7 @@ extension AppState {
         let p = ManualPlaylist(name: name, folderID: folderID, trackIDs: trackIDs)
         try await database.upsertManualPlaylist(p)
         self.manualPlaylists = (try? await database.fetchManualPlaylists()) ?? self.manualPlaylists
+        registerUndo(ofNewPlaylist: p.id)
         showToast(String(localized: "Playlist Created"), detail: name)
     }
 
@@ -80,21 +81,33 @@ extension AppState {
         actionName: String,
         toastTitle: String?,
         toastDetail: String?,
+        toastSeconds: Double = 3.5,
         undoManager: UndoManager?
     ) async {
-        guard var p = manualPlaylists.first(where: { $0.id == playlistID }) else { return }
-        let previousIDs = p.trackIDs
+        guard let index = manualPlaylists.firstIndex(where: { $0.id == playlistID }) else { return }
+        let before = manualPlaylists[index]
+        let previousIDs = before.trackIDs
         guard previousIDs != trackIDs else { return }
+        var p = before
         p.trackIDs = trackIDs
         p.dateModified = Date()
+        // Shown at once. While a scan keeps the database busy, the next edit must start from this one, not from the
+        // playlist without it.
+        manualPlaylists[index] = p
+        recomputeDisplayedTracks()
+        playlistWritesUnderway += 1
         do {
             try await database.upsertManualPlaylist(p)
         } catch {
+            playlistWritesUnderway -= 1
+            if let index = manualPlaylists.firstIndex(where: { $0.id == playlistID }), manualPlaylists[index].trackIDs == trackIDs {
+                manualPlaylists[index] = before
+                recomputeDisplayedTracks()
+            }
             showToast(String(localized: "Playlist Update Failed"), detail: error.plainText, isError: true)
             return
         }
-        self.manualPlaylists = (try? await database.fetchManualPlaylists()) ?? self.manualPlaylists
-        recomputeDisplayedTracks()
+        playlistWritesUnderway -= 1
         if let undoManager {
             registerManualPlaylistUndo(
                 playlistID: playlistID,
@@ -105,8 +118,13 @@ extension AppState {
             )
         }
         if let toastTitle, let toastDetail {
-            showToast(toastTitle, detail: toastDetail)
+            showToast(toastTitle, detail: toastDetail, durationSeconds: toastSeconds)
         }
+        // Something else may have read the playlists just before this edit was saved.
+        guard playlistWritesUnderway == 0, let saved = try? await database.fetchManualPlaylists(), playlistWritesUnderway == 0 else { return }
+        let isStale = saved.first { $0.id == playlistID }?.trackIDs != manualPlaylists.first { $0.id == playlistID }?.trackIDs
+        manualPlaylists = saved
+        if isStale { recomputeDisplayedTracks() }
     }
 
     func registerManualPlaylistUndo(
@@ -116,6 +134,8 @@ extension AppState {
         actionName: String,
         on undoManager: UndoManager
     ) {
+        // Opening another library empties these: a restored copy of a library has playlists with the same ids.
+        trackRegisteredUndoManager(undoManager)
         undoManager.registerUndo(withTarget: self) { target in
             target.registerManualPlaylistUndo(
                 playlistID: playlistID,
@@ -125,9 +145,10 @@ extension AppState {
                 on: undoManager
             )
             Task { @MainActor in
+                guard let now = target.manualPlaylists.first(where: { $0.id == playlistID })?.trackIDs else { return }
                 await target.setManualPlaylistTrackIDs(
                     playlistID: playlistID,
-                    trackIDs: previousIDs,
+                    trackIDs: Self.repeating(from: nextIDs, to: previousIDs, in: now),
                     actionName: actionName,
                     toastTitle: nil,
                     toastDetail: nil,
@@ -138,31 +159,119 @@ extension AppState {
         undoManager.setActionName(actionName)
     }
 
+    /// Makes the change that led from `before` to `after` in `now`. Songs that another window or the phone has added or
+    /// removed since then stay as they are.
+    nonisolated static func repeating(from before: [UUID], to after: [UUID], in now: [UUID]) -> [UUID] {
+        guard now != before else { return after }
+        /// A song can be in a playlist more than once, so every copy counts for itself.
+        struct Copy: Hashable {
+            let id: UUID
+            let number: Int
+        }
+        func copies(_ ids: [UUID]) -> [Copy] {
+            var seen: [UUID: Int] = [:]
+            return ids.map { id in
+                seen[id, default: 0] += 1
+                return Copy(id: id, number: seen[id, default: 0])
+            }
+        }
+        let old = copies(before), new = copies(after)
+        let oldSet = Set(old), newSet = Set(new)
+        var result = copies(now).filter { newSet.contains($0) || !oldSet.contains($0) }
+
+        // A new order applies to the songs it was made for. They share out the places they have now.
+        if old.filter(newSet.contains) != new.filter(oldSet.contains) {
+            let present = Set(result)
+            let moved = oldSet.intersection(newSet)
+            var ordered = new.filter { moved.contains($0) && present.contains($0) }.makeIterator()
+            result = result.map { moved.contains($0) ? (ordered.next() ?? $0) : $0 }
+        }
+
+        // What comes back goes behind the song it stood behind.
+        let present = Set(result)
+        var behind: [Copy?: [Copy]] = [:]
+        var previous: Copy?
+        for copy in new {
+            if present.contains(copy) {
+                previous = copy
+            } else if !oldSet.contains(copy) {
+                behind[previous, default: []].append(copy)
+            }
+        }
+        var merged = behind[nil] ?? []
+        for copy in result {
+            merged.append(copy)
+            merged.append(contentsOf: behind[copy] ?? [])
+        }
+        return merged.map(\.id)
+    }
+
+    /// Adds dropped files and folders to the library, and to a playlist when they were dropped on one. There they keep
+    /// the order of the drop, a folder the order of its files, and songs the library already has come along.
     public func importDroppedURLs(
         _ urls: [URL],
         targetPlaylistID: UUID? = nil,
         isMacAppStore: Bool = AppDistribution.isMacAppStore
     ) async {
-        if let primary = primaryState {
-            await primary.importDroppedURLs(urls, targetPlaylistID: targetPlaylistID, isMacAppStore: isMacAppStore)
-            return
-        }
+        let initiatingUndo = self.undoManager
+        await (primaryState ?? self).importDroppedURLs(
+            urls, targetPlaylistID: targetPlaylistID, isMacAppStore: isMacAppStore, undoManager: initiatingUndo
+        )
+    }
+
+    private func importDroppedURLs(
+        _ urls: [URL], targetPlaylistID: UUID?, isMacAppStore: Bool, undoManager: UndoManager?
+    ) async {
         guard !urls.isEmpty else { return }
         // The files may be on a slow or sleeping drive, so nothing here asks for them on the main thread.
         let dropped = await Task.detached(priority: .userInitiated) { DroppedFiles(urls, isMacAppStore: isMacAppStore) }.value
 
-        for dirURL in dropped.folders {
-            if let existing = sources.first(where: {
-                URL(fileURLWithPath: $0.rootPath, isDirectory: true).standardizedFileURL.path == dirURL.path
-            }) {
-                await scanSource(existing, isMacAppStore: isMacAppStore)
-            } else {
-                await addSource(url: dirURL, mode: .nonDestructive)
+        var idsByPath: [String: [UUID]] = [:]
+        var unreadableCount = 0, skippedWMACount = 0, wasStopped = false
+        for folder in dropped.folders {
+            guard targetPlaylistID != nil else {
+                await addDroppedFolder(folder, isMacAppStore: isMacAppStore)
+                continue
             }
+            let read = await songsOfDroppedFolder(folder, isMacAppStore: isMacAppStore)
+            idsByPath[folder.path] = read.songs.trackIDs
+            skippedWMACount += read.songs.skippedWMACount
+            wasStopped = read.wasStopped
+            if wasStopped { break }
+            unreadableCount += read.songs.unreadableCount
         }
 
-        if dropped.songFileCount > 0 || dropped.skippedWMACount > 0 {
-            await addDroppedSongs(dropped, targetPlaylistID: targetPlaylistID)
+        if !wasStopped, dropped.songFileCount > 0 || dropped.skippedWMACount > 0 {
+            // With a folder in the drop, its message must not be replaced by "Already in Your Library".
+            let saysSo = targetPlaylistID == nil || dropped.folders.isEmpty
+            if let read = await addDroppedSongs(dropped, saysSo: saysSo, playlistID: targetPlaylistID) {
+                idsByPath.merge(read.songs.idsByPath) { first, _ in first }
+                unreadableCount += read.songs.unreadableCount
+                wasStopped = read.wasStopped
+            } else {
+                unreadableCount += dropped.songFileCount
+            }
+            skippedWMACount += dropped.skippedWMACount
+        }
+
+        let songs = dropped.inOrder.flatMap { idsByPath[$0.path] ?? [] }
+        // The playlist may have been renamed or deleted while a long scan was running.
+        if !songs.isEmpty, let playlist = manualPlaylists.first(where: { $0.id == targetPlaylistID }) {
+            let added = String(localized: "Added to \(playlist.name)")
+            let count = countText(songs.count, "track")
+            let note = Self.dropNote(unreadable: unreadableCount, skippedWMA: skippedWMACount)
+            let detail = wasStopped ? "\(added) · \(count)" : count
+            await setManualPlaylistTrackIDs(
+                playlistID: playlist.id,
+                trackIDs: playlist.trackIDs + songs,
+                actionName: String(localized: "Add to \(playlist.name)"),
+                toastTitle: wasStopped ? String(localized: "Adding Stopped") : added,
+                toastDetail: note.isEmpty ? detail : "\(detail). \(note)",
+                toastSeconds: note.isEmpty && !wasStopped ? 3.5 : 6.0,
+                undoManager: undoManager
+            )
+        } else if songs.isEmpty, wasStopped, !dropped.folders.isEmpty {
+            showToast(String(localized: "Adding Stopped"), detail: String(localized: "Nothing in your library was changed."))
         }
 
         for plURL in dropped.playlists {
@@ -170,8 +279,59 @@ extension AppState {
         }
     }
 
-    private func addDroppedSongs(_ dropped: DroppedFiles, targetPlaylistID: UUID?) async {
-        guard beginWriteOperation() else { return }
+    /// The library folder that a dropped folder is, or lies in.
+    private func librarySource(holding folder: URL) -> LibrarySource? {
+        func root(_ source: LibrarySource) -> String {
+            URL(fileURLWithPath: source.rootPath, isDirectory: true).standardizedFileURL.path
+        }
+        return sources.first { root($0) == folder.path } ?? sources.first { DroppedFiles.isInside(folder.path, folder: root($0)) }
+    }
+
+    /// Makes the folder a library folder, or reads the one again that holds it.
+    private func addDroppedFolder(_ folder: URL, isMacAppStore: Bool) async {
+        if let existing = librarySource(holding: folder) {
+            await scanSource(existing, isMacAppStore: isMacAppStore)
+        } else {
+            await addSource(url: folder, mode: .nonDestructive)
+        }
+    }
+
+    /// Scans a dropped folder unless every song in it is known, and returns its songs. A stopped scan returns those it read.
+    private func songsOfDroppedFolder(_ folder: URL, isMacAppStore: Bool) async -> (songs: DroppedFiles.Songs, wasStopped: Bool) {
+        func read() async -> (songs: DroppedFiles.Songs, wasStopped: Bool)? {
+            guard var part = librarySource(holding: folder) else { return nil }
+            part.rootPath = folder.path
+            let place = part, db = database
+            let work = runningWork.begin(String(localized: "Adding files…"))
+            defer { runningWork.end(work) }
+            let songs = await Task.detached(priority: .userInitiated) {
+                try? await DroppedFiles.songs(in: place, isMacAppStore: isMacAppStore, database: db, work: work)
+            }.value
+            return (songs: songs ?? DroppedFiles.Songs(), wasStopped: work.stopRequested)
+        }
+
+        if let known = await read(), known.wasStopped || (known.songs.unreadableCount == 0 && !known.songs.trackIDs.isEmpty) {
+            return known
+        }
+        await addDroppedFolder(folder, isMacAppStore: isMacAppStore)
+        var wasStopped = false
+        if let source = librarySource(holding: folder) { wasStopped = await !finishesScan(of: source.id) }
+        guard let after = await read() else { return (songs: DroppedFiles.Songs(), wasStopped: wasStopped) }
+        return (songs: after.songs, wasStopped: wasStopped || after.wasStopped)
+    }
+
+    private static func dropNote(unreadable: Int, skippedWMA: Int) -> String {
+        var notes: [String] = []
+        if unreadable > 0 { notes.append(String(localized: "Could not be read: \(countText(unreadable, "file")).")) }
+        if let wmaNotice = AudioFormat.macAppStoreSkippedWMAMessage(count: skippedWMA) { notes.append(wmaNotice) }
+        return notes.joined(separator: " ")
+    }
+
+    /// Nil when nothing could be added at all. Songs for a playlist are announced once they are in it.
+    private func addDroppedSongs(
+        _ dropped: DroppedFiles, saysSo: Bool, playlistID: UUID?
+    ) async -> (songs: DroppedFiles.Songs, wasStopped: Bool)? {
+        guard beginWriteOperation() else { return nil }
         defer { endWriteOperation() }
         let work = runningWork.begin(String(localized: "Adding files…"), total: dropped.songFileCount)
         defer { runningWork.end(work) }
@@ -183,7 +343,7 @@ extension AppState {
                 try await database.upsertTracks(read.newTracks)
             } catch {
                 showToast(String(localized: "Files Not Added"), detail: error.plainText, isError: true)
-                return
+                return nil
             }
             if preferences.spotlightIndexingEnabled {
                 try? await spotlightIndexer.indexTracks(read.newTracks)
@@ -191,26 +351,18 @@ extension AppState {
             await reloadTracksFromDatabase()
         }
 
-        var notes: [String] = []
-        if read.unreadableCount > 0 {
-            notes.append(String(localized: "Could not be read: \(countText(read.unreadableCount, "file"))."))
-        }
-        if let wmaNotice = AudioFormat.macAppStoreSkippedWMAMessage(count: dropped.skippedWMACount) { notes.append(wmaNotice) }
-        let note = notes.joined(separator: " ")
+        let result = (songs: read, wasStopped: work.stopRequested)
+        guard saysSo else { return result }
+        let note = Self.dropNote(unreadable: read.unreadableCount, skippedWMA: dropped.skippedWMACount)
         func say(_ title: String, _ detail: String?, isError: Bool = false) {
             let parts = [detail.map { note.isEmpty ? $0 : $0 + "." }, note.isEmpty ? nil : note].compactMap { $0 }
             showToast(title, detail: parts.joined(separator: " "), isError: isError, durationSeconds: note.isEmpty ? 3.5 : 6.0)
         }
 
-        if let targetPlaylistID, !read.trackIDs.isEmpty {
-            await addTracks(read.trackIDs, toManualPlaylist: targetPlaylistID)
-        }
-        if work.stopRequested {
+        if !read.trackIDs.isEmpty, manualPlaylists.contains(where: { $0.id == playlistID }) {
+            return result
+        } else if work.stopRequested {
             say(String(localized: "Adding Stopped"), String(localized: "Added \(countText(read.newTracks.count, "track"))"))
-        } else if let targetPlaylistID, !read.trackIDs.isEmpty {
-            guard !note.isEmpty else { return }
-            let playlistName = manualPlaylists.first(where: { $0.id == targetPlaylistID })?.name ?? String(localized: "Playlist")
-            say(String(localized: "Added to \(playlistName)"), countText(read.trackIDs.count, "track"))
         } else if !read.newTracks.isEmpty {
             say(String(localized: "Imported Tracks"), String(localized: "Added \(countText(read.newTracks.count, "track"))"))
         } else if !read.trackIDs.isEmpty {
@@ -220,6 +372,7 @@ extension AppState {
         } else if dropped.skippedWMACount > 0 {
             say(String(localized: "WMA Files Skipped"), nil)
         }
+        return result
     }
 
     /// Every track in the library. `allTracks` is empty while a large library is paged from the database, so anything
@@ -243,9 +396,12 @@ extension AppState {
 
     /// Makes a playlist from a playlist file. Says so when none of its songs are in the library.
     public func importPlaylistFile(_ url: URL) async {
+        let work = musicRoot.runningWork.begin(String(localized: "Importing…"), canStop: false)
+        defer { musicRoot.runningWork.end(work) }
         let imported: ImportedPlaylist
         do {
-            imported = try PlaylistFileIO.importPlaylist(from: url)
+            // From a sleeping drive or a server even a small file can take seconds.
+            imported = try await Task.detached(priority: .userInitiated) { try PlaylistFileIO.importPlaylist(from: url) }.value
         } catch {
             showToast(String(localized: "Playlist Not Imported"), detail: UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not import playlist file.")), durationSeconds: 6.0)
             return
@@ -316,6 +472,7 @@ extension AppState {
             return
         }
         await removeTracksInternal(ids, fromManualPlaylist: playlistID, undoManager: initiatingUndo, remaining: remaining)
+        selectedTrackIDs.subtract(ids)
     }
 
     private func removeTracksInternal(
@@ -336,7 +493,6 @@ extension AppState {
             toastDetail: countText(removedCount, "track"),
             undoManager: undoManager
         )
-        selectedTrackIDs.subtract(ids)
     }
 
     /// Removes tracks from SonoKeep's local database and playlists without deleting or modifying files on disk.
@@ -399,6 +555,7 @@ extension AppState {
     }
 
     private func registerFolderUndo(playlistID: UUID, previous: UUID?, next: UUID?, on undoManager: UndoManager) {
+        trackRegisteredUndoManager(undoManager)
         undoManager.registerUndo(withTarget: self) { target in
             target.registerFolderUndo(playlistID: playlistID, previous: next, next: previous, on: undoManager)
             Task { @MainActor in await target.moveManualPlaylist(id: playlistID, toFolder: previous, undoManager: nil) }

@@ -227,34 +227,6 @@ internal struct InspectorTagsDraftSnapshot: Equatable {
     }
 }
 
-/// What several songs have in common. Stops at the first difference, because Select All can mean 50,000 songs and about forty fields.
-/// Reads the songs by index, because a loop over them copies every field of every song.
-enum SharedTrackValues {
-    /// The value all songs have, or nil when they differ or there are none.
-    static func value(in tracks: [Track], _ extractor: (Track) -> String) -> String? {
-        guard let first = tracks.first.map(extractor) else { return nil }
-        return tracks.indices.allSatisfy { extractor(tracks[$0]) == first } ? first : nil
-    }
-
-    static func contains(in tracks: [Track], _ matches: (Track) -> Bool) -> Bool {
-        tracks.indices.contains { matches(tracks[$0]) }
-    }
-
-    /// The entries all songs have, in the order of the first song, and whether any song has others.
-    static func list(in tracks: [Track], _ extractor: (Track) -> [String]) -> (common: [String], isMixed: Bool) {
-        guard let first = tracks.first.map(extractor) else { return ([], false) }
-        var common = Set(first), isMixed = false
-        for index in tracks.indices {
-            let entries = extractor(tracks[index])
-            if entries == first { continue }
-            isMixed = true
-            common.formIntersection(entries)
-            if common.isEmpty { break }
-        }
-        return (isMixed ? first.filter(common.contains) : first, isMixed)
-    }
-}
-
 @MainActor
 internal final class InspectorTagsDraftCoordinator: ObservableObject {
     @Published var hasUnsavedChanges: Bool = false
@@ -263,6 +235,8 @@ internal final class InspectorTagsDraftCoordinator: ObservableObject {
     var applyHandler: ((_ onComplete: (@MainActor (Bool) -> Void)?) async -> TagEditCommitOutcome)?
     var discardHandler: (() -> Void)?
     var buildCommitPayload: (() -> (tracks: [Track], operationName: String)?)?
+    /// The edits as they are now; nil when there is nothing to save.
+    var currentDraft: (() -> InspectorTagsDraftSnapshot?)?
 
     @discardableResult
     func apply(onComplete: (@MainActor (Bool) -> Void)? = nil) async -> TagEditCommitOutcome {
@@ -304,6 +278,7 @@ public struct InspectorDrawerView: View {
     @State private var allowLeaveWithoutPrompt: Bool = false
     @State private var lastObservedInspectorTab: InspectorTab = .tags
     @State private var showEnableTagWriteConfirm: Bool = false
+    @State private var cueFacts = CueFactsCache()
 
     public init() {}
 
@@ -585,7 +560,7 @@ public struct InspectorDrawerView: View {
     }
 
     private func handleUnexpectedCloseWithUnsavedEdits() {
-        let payload = tagsDraftCoordinator.buildCommitPayload?()
+        let draft = tagsDraftCoordinator.currentDraft?()
         let alert = NSAlert()
         alert.messageText = String(localized: "Apply Unsaved Tag Changes?")
         alert.informativeText = String(localized: "You have unsaved tag edits. Apply them before closing the inspector, or discard your changes.")
@@ -599,8 +574,9 @@ public struct InspectorDrawerView: View {
         case .alertFirstButtonReturn:
             // M4: Do NOT clear hasUnsavedChanges before the user answers the first-edit prompt;
             // if they cancel, keep edits intact and reopen the inspector so no input is lost.
-            if let payload {
+            if let draft {
                 Task {
+                    guard let payload = await appState.commitPayload(of: draft) else { return }
                     _ = await appState.requestTagEditCommit(
                         updatedTracks: payload.tracks,
                         operationName: payload.operationName
@@ -621,8 +597,7 @@ public struct InspectorDrawerView: View {
     }
 
     private func selectionHeader(for headerTracks: [Track]) -> some View {
-        let hasAnyCueSubtrack = SharedTrackValues.contains(in: headerTracks) { $0.cueSheetPath != nil || $0.cueTrackNumber != nil }
-        let cueOnly = hasAnyCueSubtrack && !SharedTrackValues.contains(in: headerTracks) { $0.cueSheetPath == nil && $0.cueTrackNumber == nil }
+        let (hasAnyCueSubtrack, cueOnly) = cueFacts.facts(for: headerTracks, revision: appState.libraryDataRevision)
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 if let track = headerTracks.first {
@@ -722,21 +697,13 @@ public struct InspectorDrawerView: View {
 /// Play totals for the selected songs. Counted again only when the selection or the library changes.
 @MainActor
 private final class SelectionStatsCache {
-    struct Stats {
-        var plays = 0
-        var skips = 0
-        var lastPlayed: Date?
-        var allSkipped = false
-        var anySkipped = false
-    }
-
     private var token: TrackCollectionToken?
-    private var cached = Stats()
+    private var cached = SelectionStats()
 
     /// `latest` are the lists that may hold a newer copy of a song.
-    func stats(for newToken: TrackCollectionToken, of selection: [Track], latest: () -> [[UUID: Track]]) -> Stats {
+    func stats(for newToken: TrackCollectionToken, of selection: [Track], latest: () -> [[UUID: Track]]) -> SelectionStats {
         guard newToken != token else { return cached }
-        var stats = Stats()
+        var stats = SelectionStats()
         var skippedTracks = 0
         let lists = latest()
         func add(_ track: Track) {
@@ -754,6 +721,24 @@ private final class SelectionStatsCache {
         token = newToken
         cached = stats
         return stats
+    }
+}
+
+/// Whether songs of a CUE sheet are selected. Counted again only when the selection or the library changes.
+@MainActor
+private final class CueFactsCache {
+    private var token: TrackCollectionToken?
+    private var cached = (hasAny: false, isOnly: false)
+
+    func facts(for tracks: [Track], revision: Int) -> (hasAny: Bool, isOnly: Bool) {
+        let newToken = TrackCollectionToken(tracks: tracks, revisionHint: revision)
+        guard newToken != token else { return cached }
+        let hasAny = SharedTrackValues.contains(in: tracks) { $0.pointee.cueSheetPath != nil || $0.pointee.cueTrackNumber != nil }
+        let isOnly = hasAny
+            && !SharedTrackValues.contains(in: tracks) { $0.pointee.cueSheetPath == nil && $0.pointee.cueTrackNumber == nil }
+        token = newToken
+        cached = (hasAny, isOnly)
+        return cached
     }
 }
 
@@ -843,7 +828,12 @@ private struct InspectorTagsEditorTab: View {
 
     @State private var lastTagSignature: SelectionDataSignature?
     @State private var statsCache = SelectionStatsCache()
-    @State private var loadedTrackIDs: [UUID] = []
+    @State private var valuesReader = SelectionValuesReader()
+    /// Play totals of a very long selection; a shorter one is counted by `statsCache`.
+    @State private var longSelectionStats = SelectionStats()
+    /// Other songs are selected and their values are still being read. The fields are empty and locked until then.
+    @State private var awaitsValues = false
+    @State private var showsReading = false
     /// Goes up when other songs are loaded, so half-typed text never carries over to them.
     @State private var loadedSelectionCount = 0
 
@@ -870,8 +860,8 @@ private struct InspectorTagsEditorTab: View {
     /// never disrupt dirty edits.
     private var selectionSignature: SelectionDataSignature {
         // Thousands of songs: any change of the library counts, reading all their tags takes longer than loading them again.
-        if tracks.count > 500 {
-            return SelectionDataSignature(trackIDs: tracks.map(\.id), tagDigest: appState.libraryDataRevision)
+        if SelectionValuesReader.isLong(tracks) {
+            return SelectionDataSignature(trackIDs: [], tagDigest: selectionToken.hashValue)
         }
         var hasher = Hasher()
         for t in tracks {
@@ -1079,7 +1069,9 @@ private struct InspectorTagsEditorTab: View {
                     .font(.caption.weight(.semibold))
                 }
                 .padding(10)
+                .disabled(awaitsValues)
             }
+            .overlay(alignment: .top) { readingNote }
 
             Divider()
 
@@ -1164,13 +1156,12 @@ private struct InspectorTagsEditorTab: View {
             if let persisted = draftCoordinator.savedSnapshot, !persisted.dirtyFields.isEmpty {
                 // H4: Restore complete dirty draft seamlessly after cross-pane move or pane swap.
                 restore(from: persisted)
-                hasPendingSelectionChange = tracks.map(\.id) != persisted.heldTracks.map(\.id)
+                hasPendingSelectionChange = !SharedTrackValues.areSameSongs(tracks, persisted.heldTracks)
                 heldTracksForHeader = persisted.heldTracks
             } else {
-                heldTracks = tracks
                 hasPendingSelectionChange = false
                 heldTracksForHeader = nil
-                loadFromTracks(tracks)
+                load(tracks)
             }
             syncDraftCoordinator()
         }
@@ -1182,9 +1173,9 @@ private struct InspectorTagsEditorTab: View {
         .onChange(of: dirtyFields) { _, _ in
             syncDraftCoordinator()
         }
-        .onChange(of: heldTracks) { _, currentHeld in
+        .onChange(of: TrackCollectionToken(tracks: heldTracks)) { _, _ in
             if hasUnsavedChanges {
-                heldTracksForHeader = currentHeld
+                heldTracksForHeader = heldTracks
             }
             syncDraftCoordinator()
         }
@@ -1195,6 +1186,13 @@ private struct InspectorTagsEditorTab: View {
                 draftCoordinator.savedSnapshot = nil
             }
             heldTracksForHeader = nil
+            valuesReader.stop()
+        }
+        .task(id: awaitsValues) {
+            showsReading = false
+            guard awaitsValues else { return }
+            try? await Task.sleep(for: .milliseconds(300))
+            if !Task.isCancelled { showsReading = true }
         }
         .onChange(of: selectionToken) { _, _ in
             syncRatingAndLove()
@@ -1202,21 +1200,36 @@ private struct InspectorTagsEditorTab: View {
             guard signature != lastTagSignature else { return }
             lastTagSignature = signature
             if hasUnsavedChanges {
-                if tracks.map(\.id) != heldTracks.map(\.id) {
+                if !SharedTrackValues.areSameSongs(tracks, heldTracks) {
                     hasPendingSelectionChange = true
                     heldTracksForHeader = heldTracks
                 }
             } else {
-                heldTracks = tracks
                 hasPendingSelectionChange = false
                 heldTracksForHeader = nil
-                loadFromTracks(tracks)
+                load(tracks)
             }
         }
     }
 
+    @ViewBuilder
+    private var readingNote: some View {
+        if awaitsValues && showsReading {
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text("Reading…")
+                    .font(.caption)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(palette.surface, in: RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous))
+            .padding(.top, 8)
+        }
+    }
+
     private func syncRatingAndLove() {
-        guard !hasUnsavedChanges, !tracks.isEmpty else { return }
+        // A very long selection is read again as a whole, away from the main thread.
+        guard !hasUnsavedChanges, !tracks.isEmpty, !SelectionValuesReader.isLong(tracks) else { return }
         let ratings = Set(tracks.map(\.rating))
         if ratings.count == 1, let only = ratings.first {
             rating = only
@@ -1273,15 +1286,15 @@ private struct InspectorTagsEditorTab: View {
     }
 
     private func submitEditsIfDirty() {
-        guard hasUnsavedChanges && !isApplying else { return }
+        guard hasUnsavedChanges && !isApplying && !awaitsValues else { return }
         Task { await applyEdits() }
     }
 
     private func discardEditsAndReload() {
         draftCoordinator.savedSnapshot = nil
-        heldTracks = tracks
         hasPendingSelectionChange = false
-        loadFromTracks(tracks)
+        // What was typed must not stay in the fields while the saved values are read.
+        load(tracks, clearsFields: true)
         draftCoordinator.hasUnsavedChanges = false
     }
 
@@ -1379,6 +1392,10 @@ private struct InspectorTagsEditorTab: View {
         isLoved = s.isLoved
         customRows = s.customRows.map { CustomRow(key: $0.key, value: $0.value) }
         removedCustomKeys = s.removedCustomKeys
+        awaitsValues = false
+        if SelectionValuesReader.isLong(s.heldTracks) {
+            valuesReader.read(s.heldTracks) { longSelectionStats = $0.stats }
+        }
     }
 
     private func syncDraftCoordinator() {
@@ -1393,6 +1410,9 @@ private struct InspectorTagsEditorTab: View {
         draftCoordinator.buildCommitPayload = {
             buildCommitPayload()
         }
+        draftCoordinator.currentDraft = {
+            awaitsValues || dirtyFields.isEmpty ? nil : captureDraftSnapshot()
+        }
     }
 
     // MARK: - Rating & Play Stats (Monochrome)
@@ -1400,12 +1420,14 @@ private struct InspectorTagsEditorTab: View {
     private var ratingAndStatsBar: some View {
         let active = activeTracks
         let singleTrackID = active.count == 1 ? active[0].id : nil
-        let stats = statsCache.stats(
-            for: TrackCollectionToken(tracks: active, revisionHint: appState.libraryDataRevision),
-            of: active
-        ) {
-            [appState.tracksByID, appState.resolvedTrackCache]
-        }
+        let stats = SelectionValuesReader.isLong(active)
+            ? longSelectionStats
+            : statsCache.stats(
+                for: TrackCollectionToken(tracks: active, revisionHint: appState.libraryDataRevision),
+                of: active
+            ) {
+                [appState.tracksByID, appState.resolvedTrackCache]
+            }
 
         let isRatingMixed = mixedFields.contains("rating") && !dirtyFields.contains("rating")
         let isLovedMixed = mixedFields.contains("isLoved") && !dirtyFields.contains("isLoved")
@@ -1509,6 +1531,7 @@ private struct InspectorTagsEditorTab: View {
             }
             .font(.caption2.monospacedDigit())
             .foregroundStyle(.secondary)
+            .opacity(awaitsValues ? 0 : 1)
         }
     }
 
@@ -1607,102 +1630,89 @@ private struct InspectorTagsEditorTab: View {
         )
     }
 
-    private func loadFromTracks(_ sourceTracks: [Track]) {
-        let trackIDs = sourceTracks.map(\.id)
-        if trackIDs != loadedTrackIDs {
-            loadedTrackIDs = trackIDs
+    /// Shows the tags of `newTracks`. The values of a very long selection come a moment later; when other songs were
+    /// shown before, the fields are empty and locked until then, so nothing can be saved over tags nobody has seen.
+    private func load(_ newTracks: [Track], clearsFields: Bool = false) {
+        let areOtherSongs = !SharedTrackValues.areSameSongs(newTracks, heldTracks)
+        heldTracks = newTracks
+        if areOtherSongs {
             loadedSelectionCount += 1
             newCustomKey = ""
             newCustomValue = ""
         }
+        let isLong = SelectionValuesReader.isLong(newTracks)
+        let isLocked = isLong && (areOtherSongs || clearsFields || awaitsValues)
+        if isLocked {
+            show(SelectionTagValues())
+            awaitsValues = true
+        }
+        valuesReader.read(newTracks) { values in
+            // The same songs again, because the library changed: an edit that began meanwhile keeps its fields.
+            if isLong, !isLocked, hasUnsavedChanges { return }
+            show(values)
+            awaitsValues = false
+        }
+    }
+
+    private func show(_ values: SelectionTagValues) {
         dirtyFields.removeAll()
-        mixedFields.removeAll()
         addedMultiValues.removeAll()
         removedMultiValues.removeAll()
         replacedMultiFields.removeAll()
         removedCustomKeys.removeAll()
+        mixedFields = values.mixed
 
-        func unifiedString(_ key: String, extractor: (Track) -> String) -> String {
-            guard let shared = SharedTrackValues.value(in: sourceTracks, extractor) else {
-                if !sourceTracks.isEmpty { mixedFields.insert(key) }
-                return ""
-            }
-            return shared
-        }
+        func text(_ key: String) -> String { values.texts[key] ?? "" }
+        func list(_ key: String) -> [String] { values.lists[key] ?? [] }
 
-        func unifiedArray(_ key: String, extractor: (Track) -> [String]) -> [String] {
-            let (common, isMixed) = SharedTrackValues.list(in: sourceTracks, extractor)
-            if isMixed { mixedFields.insert(key) }
-            return common
-        }
+        title = text("title")
+        album = text("album")
+        trackNumber = text("trackNumber")
+        trackTotal = text("trackTotal")
+        discNumber = text("discNumber")
+        discTotal = text("discTotal")
+        year = text("year")
+        originalYear = text("originalYear")
+        releaseDate = text("releaseDate")
+        grouping = text("grouping")
+        comment = text("comment")
+        recordLabel = text("recordLabel")
+        catalogNumber = text("catalogNumber")
+        bpm = text("bpm")
+        musicalKey = text("musicalKey")
 
-        title = unifiedString("title") { $0.title }
-        album = unifiedString("album") { $0.album }
-        trackNumber = unifiedString("trackNumber") { $0.trackNumber.map(String.init) ?? "" }
-        trackTotal = unifiedString("trackTotal") { $0.trackTotal.map(String.init) ?? "" }
-        discNumber = unifiedString("discNumber") { $0.discNumber.map(String.init) ?? "" }
-        discTotal = unifiedString("discTotal") { $0.discTotal.map(String.init) ?? "" }
-        year = unifiedString("year") { $0.year.map(String.init) ?? "" }
-        originalYear = unifiedString("originalYear") { $0.originalYear.map(String.init) ?? "" }
-        releaseDate = unifiedString("releaseDate") { $0.releaseDate ?? "" }
-        grouping = unifiedString("grouping") { $0.grouping ?? "" }
-        comment = unifiedString("comment") { $0.comment ?? "" }
-        recordLabel = unifiedString("recordLabel") { $0.recordLabel ?? "" }
-        catalogNumber = unifiedString("catalogNumber") { $0.catalogNumber ?? "" }
-        bpm = unifiedString("bpm") { $0.bpm.map(String.init) ?? "" }
-        musicalKey = unifiedString("musicalKey") { $0.musicalKey ?? "" }
+        artists = list("artists")
+        albumArtists = list("albumArtists")
+        genres = list("genres")
+        composers = list("composers")
+        conductors = list("conductors")
+        performers = list("performers")
+        moods = list("moods")
 
-        artists = unifiedArray("artists") { $0.artists }
-        albumArtists = unifiedArray("albumArtists") { $0.albumArtists }
-        genres = unifiedArray("genres") { $0.genres }
-        composers = unifiedArray("composers") { $0.composers }
-        conductors = unifiedArray("conductors") { $0.conductors }
-        performers = unifiedArray("performers") { $0.performers }
-        moods = unifiedArray("moods") { $0.moods }
+        work = text("work")
+        movement = text("movement")
+        movementNumber = text("movementNumber")
+        movementTotal = text("movementTotal")
+        orchestra = text("orchestra")
 
-        work = unifiedString("work") { $0.work ?? "" }
-        movement = unifiedString("movement") { $0.movement ?? "" }
-        movementNumber = unifiedString("movementNumber") { $0.movementNumber.map(String.init) ?? "" }
-        movementTotal = unifiedString("movementTotal") { $0.movementTotal.map(String.init) ?? "" }
-        orchestra = unifiedString("orchestra") { $0.orchestra ?? "" }
+        sortTitle = text("sortTitle")
+        sortArtist = text("sortArtist")
+        sortAlbum = text("sortAlbum")
+        sortAlbumArtist = text("sortAlbumArtist")
+        sortComposer = text("sortComposer")
 
-        sortTitle = unifiedString("sortTitle") { $0.sortTitle ?? "" }
-        sortArtist = unifiedString("sortArtist") { $0.sortArtist ?? "" }
-        sortAlbum = unifiedString("sortAlbum") { $0.sortAlbum ?? "" }
-        sortAlbumArtist = unifiedString("sortAlbumArtist") { $0.sortAlbumArtist ?? "" }
-        sortComposer = unifiedString("sortComposer") { $0.sortComposer ?? "" }
-
-        func distinct<Value: Hashable>(_ value: (Track) -> Value) -> Set<Value> {
-            var found = Set<Value>()
-            for index in sourceTracks.indices where found.count < 2 { found.insert(value(sourceTracks[index])) }
-            return found
-        }
-        let compVals = distinct { $0.isCompilation }
-        if compVals.count > 1 { mixedFields.insert("isCompilation") }
-        isCompilation = compVals.count == 1 ? (compVals.first ?? false) : false
-        let gapVals = distinct { $0.isGapless }
-        if gapVals.count > 1 { mixedFields.insert("isGapless") }
-        isGapless = gapVals.count == 1 ? (gapVals.first ?? false) : false
-
-        let ratings = distinct { $0.rating }
-        if ratings.count > 1 { mixedFields.insert("rating") }
-        rating = ratings.count == 1 ? (ratings.first ?? 0) : 0
-        let loveds = distinct { $0.isLoved }
-        if loveds.count > 1 { mixedFields.insert("isLoved") }
-        isLoved = loveds.count == 1 ? (loveds.first ?? false) : false
-
-        var allKeys = Set<String>()
-        for index in sourceTracks.indices where !sourceTracks[index].customFields.isEmpty { allKeys.formUnion(sourceTracks[index].customFields.keys) }
-        customRows = allKeys.sorted().map { key in
-            let shared = SharedTrackValues.value(in: sourceTracks) { ($0.customFields[key] ?? []).joined(separator: "; ") }
-            if shared == nil { mixedFields.insert("custom:\(key)") }
-            return CustomRow(key: key, value: shared ?? "")
-        }
+        isCompilation = values.isCompilation
+        isGapless = values.isGapless
+        rating = values.rating
+        isLoved = values.isLoved
+        longSelectionStats = values.stats
+        customRows = values.customFields.map { CustomRow(key: $0.key, value: $0.value) }
     }
 
     // MARK: - Commit Only Dirty Fields (Single Shared Payload Builder)
 
     private func buildCommitPayload() -> (tracks: [Track], operationName: String)? {
+        guard !awaitsValues else { return nil }
         var latestByID = appState.tracksByID
         for track in activeTracks {
             if latestByID[track.id] == nil, let cached = appState.resolvedTrackCache[track.id] {
@@ -1714,12 +1724,16 @@ private struct InspectorTagsEditorTab: View {
 
     @discardableResult
     private func applyEdits(onComplete: (@MainActor (Bool) -> Void)? = nil) async -> TagEditCommitOutcome {
-        guard let payload = buildCommitPayload() else {
+        guard !awaitsValues, !dirtyFields.isEmpty else {
             onComplete?(false)
             return .committed(false)
         }
         isApplying = true
         defer { isApplying = false }
+        guard let payload = await appState.commitPayload(of: captureDraftSnapshot()) else {
+            onComplete?(false)
+            return .committed(false)
+        }
 
         return await appState.requestTagEditCommit(
             updatedTracks: payload.tracks,
@@ -1737,10 +1751,9 @@ private struct InspectorTagsEditorTab: View {
                 removedMultiValues.removeAll()
                 replacedMultiFields.removeAll()
                 removedCustomKeys.removeAll()
-                let refreshedIncoming = tracks.map { appState.tracksByID[$0.id] ?? $0 }
-                heldTracks = refreshedIncoming
+                let refreshedIncoming = tracks.map { appState.tracksByID[$0.id] ?? appState.resolvedTrackCache[$0.id] ?? $0 }
                 hasPendingSelectionChange = false
-                loadFromTracks(refreshedIncoming)
+                load(refreshedIncoming)
                 draftCoordinator.savedSnapshot = nil
                 draftCoordinator.hasUnsavedChanges = false
             }
@@ -3336,7 +3349,8 @@ internal struct InspectorLyricsTab: View {
         defer { isSaving = false }
 
         // A held song can have been played or rated since editing began, so start from its latest copy.
-        var updated = appState.tracksByID[target.id] ?? appState.resolvedTrackCache[target.id] ?? target
+        let row = try? await appState.database.fetchTrack(id: target.id)
+        var updated = row ?? appState.tracksByID[target.id] ?? appState.resolvedTrackCache[target.id] ?? target
         let cleanSynced = lyrics.syncedLRC?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let cleanPlain = lyrics.plainText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         updated.lyricsSyncedLRC = cleanSynced.isEmpty ? nil : cleanSynced
@@ -3879,7 +3893,7 @@ struct InspectorAlbumNotesSection: View {
 
             if isExpanded {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("\(displayAlbumTitle) · \(displayAlbumArtist)")
+                    Text("\(GroupedNames.shown(displayAlbumTitle)) · \(GroupedNames.shown(displayAlbumArtist))")
                         .font(.caption2)
                         .foregroundStyle(palette.secondaryInk)
                         .lineLimit(1)
@@ -3958,7 +3972,7 @@ struct InspectorAlbumNotesSection: View {
                             Button("Delete Note…", role: .destructive) { confirmClear = true }
                                 .controlSize(.small)
                                 .disabled(isSavingNote)
-                                .confirmationDialog("Delete the note for “\(displayAlbumTitle)”?", isPresented: $confirmClear) {
+                                .confirmationDialog("Delete the note for “\(GroupedNames.shown(displayAlbumTitle))”?", isPresented: $confirmClear) {
                                     Button("Delete Note", role: .destructive) {
                                         commitSave(key: loadedAlbumKey, title: displayAlbumTitle, artist: displayAlbumArtist, note: "", acquired: "")
                                     }
