@@ -9,9 +9,10 @@ on:
 permissions:
   contents: write
 
+# A check that runs is always finished; of the pushes made meanwhile only the newest one waits.
 concurrency:
   group: cloud-check-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   mac:
