@@ -854,6 +854,9 @@ public struct MobileAutoEQBrowserView: View {
             }
 
             Section {
+                if entries.isEmpty && catalogCount > 0 && !searchText.isEmpty {
+                    ContentUnavailableView.search(text: searchText)
+                }
                 ForEach(entries) { entry in
                     Button {
                         onSelect(entry.id)
@@ -1295,11 +1298,14 @@ private struct AudioLabSections: View {
                     }
                 }
                 Spacer()
-                Button("Reset") {
+                Button {
                     controller.resetClippingCounter()
+                } label: {
+                    Text("Reset")
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .buttonStyle(.borderless)
                 .disabled(!hasClipped)
             }
             if hasClipped && metrics.suggestedAttenuationDb < -0.05 {
