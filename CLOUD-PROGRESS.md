@@ -14,7 +14,14 @@
 
 For this branch: The iPhone and iPad app.
 
-## State (24 December, third cloud run)
+## State (25 December, fourth cloud run, since 00:42)
+
+R-32 (phone's half): 8c96e7e, a song that breaks off keeps its place (MobilePlaybackEdgeTests). R-22: 0fc9ac1, the same rule as bc6df64 on claude/sound-library (MobileSyncedDeletionTests). Both wait for their check.
+When claude/sound-library comes in: MobileSyncManager already uses SyncMergeEngine.mergePulledTrack; take its tests for it from there.
+wip branches: nothing in them is missing here; they can't be deleted from the cloud.
+Syntax check on Linux: `docker run --rm -v "$PWD":/w:ro -w /w swift:6.2-noble swiftc -frontend -parse FILES` (start dockerd first).
+
+### Third cloud run (24 December)
 
 GREEN on both, everything: 4eb0fda (328 iPhone tests, all Mac tests).
 Tests share the settings of the simulator: MobileAuditRegressionTests leaves "Hide Track Title on Lock Screen" on.

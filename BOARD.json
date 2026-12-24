@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-24T16:09:44Z",
- "now": "Everything written so far is built and all tests pass, on the Mac and the iPhone. The plan's limit is nearly used up, the work goes on at 00:22.",
+ "updated": "2026-12-24T19:13:13Z",
+ "now": "Two helpers play a reviewer's first day through the app and read last night's changes again. Two repairs are being checked.",
  "limits": {
-  "at": "2026-12-24T16:09:38Z",
-  "window": 95,
-  "reset": "2026-12-24T18:50:00Z",
-  "week": 26
+  "at": "2026-12-24T19:12:29Z",
+  "window": 4,
+  "reset": "2026-12-24T23:50:00Z",
+  "week": 27
  },
  "cards": [
   {
@@ -564,6 +564,54 @@
     "4df8ac7"
    ],
    "note": "A drag on the timeline no longer jumps in the next song, the page stays still while you turn the disc, and moving looks rest when they are covered, which saves battery. The phone stays awake while its music shows on a TV and Awake is on. Proved: everything was built, all Mac tests and all iPhone tests about this passed. A TV as second screen needs a real device."
+  },
+  {
+   "id": "IOS-32",
+   "title": "A long recording keeps its place when its drive goes away",
+   "type": "bug",
+   "status": "testing",
+   "note": "If the drive disappeared in the middle of a song, the app took it for the end of the song and forgot your place. Now the place is kept. Written with a test, the check is running.",
+   "updated": "2026-12-24T19:13:13Z",
+   "commits": [
+    "8c96e7e"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-33",
+   "title": "A correction on the Mac reaches the phone",
+   "type": "bug",
+   "status": "testing",
+   "note": "After you changed a title on the phone and corrected it on the Mac, the phone could keep its old title and send it back. Now the Mac's later correction wins. Written with a test, the check is running.",
+   "updated": "2026-12-24T19:13:13Z",
+   "commits": [
+    "0fc9ac1"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-34",
+   "title": "A reviewer's first day, played through step by step",
+   "type": "test",
+   "status": "doing",
+   "note": "First start without music, refused permissions, no network, a drive that disappears, the app ended in the middle of something. Faults found on the way get repaired.",
+   "updated": "2026-12-24T19:13:13Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-35",
+   "title": "Last night's changes, read again by somebody else",
+   "type": "test",
+   "status": "doing",
+   "note": "About sixty changes to the player, syncing, the iPad and the widgets are read again to find what they may have broken.",
+   "updated": "2026-12-24T19:13:13Z",
+   "commits": [],
+   "media": [],
+   "comments": []
   }
  ],
  "replies": []
