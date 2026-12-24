@@ -709,6 +709,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     private var scanningSourceIDs: Set<UUID> = []
     /// Sources asked for again while their scan was running.
     private var sourceIDsToRescan: Set<UUID> = []
+    /// Sources whose last scan somebody stopped.
+    private var stoppedSourceIDs: Set<UUID> = []
     #if os(macOS)
     internal var audioUnitEditorWindows: [UUID: AnyObject] = [:]
     #endif
@@ -7046,6 +7048,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
+    /// Waits while the folder is being scanned. False when somebody stopped the scan.
+    func finishesScan(of sourceID: UUID) async -> Bool {
+        while scanningSourceIDs.contains(sourceID), !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+        return !stoppedSourceIDs.contains(sourceID)
+    }
+
     /// Clears the scan status unless another source is still being scanned.
     private func endScanStatus() {
         guard scanningSourceIDs.count <= 1 else { return }
@@ -7059,6 +7069,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         streamingConfig: ScanStreamingConfiguration
     ) async {
         isScanning = true
+        stoppedSourceIDs.remove(source.id)
         scanStatusText = String(localized: "Scanning \(source.name)…")
         let work = runningWork.begin(String(localized: "Scanning \(source.name)…"))
         defer {
@@ -7615,6 +7626,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
             if scanSummary.stopped {
                 sourceIDsToRescan.remove(source.id)
+                stoppedSourceIDs.insert(source.id)
                 showToast(
                     String(localized: "Scan Stopped"),
                     detail: String(localized: "\(scanSummary.filesRead.formatted()) of \(countText(urls.count, "file")) checked. Scan again to add the rest."),
@@ -7651,6 +7663,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         } catch let error where error is CancellationError && work.stopRequested {
             // Stopped while the folder was still being listed: nothing has changed yet.
             sourceIDsToRescan.remove(source.id)
+            stoppedSourceIDs.insert(source.id)
             showToast(String(localized: "Scan Stopped"), detail: String(localized: "Nothing in your library was changed."))
         } catch {
             if !FolderWatcher.isSourceOnline(source) {

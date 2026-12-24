@@ -3745,7 +3745,13 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 return .move
             }
 
-            // 2. Drop audio files / folders / CUE / playlists from Finder onto the track table
+            // 2. Songs from the table of another window, also those without a file at hand
+            if !isInternalDrag, case .manualPlaylist = currentDestination, pb.types?.contains(.sonoKeepTrackID) == true {
+                tableView.setDropRow(-1, dropOperation: .on)
+                return .copy
+            }
+
+            // 3. Drop audio files / folders / CUE / playlists from Finder onto the track table
             if !isInternalDrag,
                let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
                urls.contains(where: Self.isImportableFileOrFolder) {
@@ -3779,6 +3785,14 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 return true
             }
 
+            if !isInternalDrag, case .manualPlaylist(let playlistID) = currentDestination {
+                let songs = Self.draggedSongs(on: pb)
+                if !songs.isEmpty {
+                    Task { await appState.addTracks(songs, toManualPlaylist: playlistID) }
+                    return true
+                }
+            }
+
             if !isInternalDrag,
                let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] {
                 let valid = urls.filter(Self.isImportableFileOrFolder)
@@ -3803,6 +3817,12 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             }
 
             return false
+        }
+
+        /// The library songs in a drag that began in a song table. Their files alone would not do: a track of a CUE sheet
+        /// has the file of its whole album, and a song on a drive that is away has none.
+        nonisolated static func draggedSongs(on pb: NSPasteboard) -> [UUID] {
+            (pb.pasteboardItems ?? []).compactMap { $0.string(forType: .sonoKeepTrackID).flatMap(UUID.init(uuidString:)) }
         }
 
         func tableView(_ tableView: NSTableView, draggingSession session: NSDraggingSession, willBeginAt screenPoint: NSPoint, forRowIndexes rowIndexes: IndexSet) {
