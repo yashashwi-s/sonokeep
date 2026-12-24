@@ -12,4 +12,22 @@ Working notes for two launch films. The films, their source, music and pictures 
 - Film 3: always inwards, never back out. The single sample in the waveform is a dot, and the dot is a record.
 
 ## State
-- 24 Dec 2026, run 1: material complete. Film 2 is built (typesetting, letter matching, camera, sound); first full pictures are being drawn. Film 3 is next.
+- 24 Dec 2026, run 1: film 2 finished in its look (the hand-over from the typeset page to the real screen differs by at most 1 of 255 per point). Film 3 built. Final pictures of both, in both formats, are being drawn.
+
+## Where the files go
+This machine can read the draft release but not write to it (the upload is refused: only JSON bodies pass), and films or their source may not go into this public repository. Finished films and films-b-source.tar.gz are handed over in the session. The owner can put them into the draft: `gh release upload film-cloud <files> --clobber`.
+A later run: look for films-b-source.tar.gz in the draft first. README.txt inside says how to go on.
+
+## Film 2, seconds
+| from | what | words |
+|---|---|---|
+| 0 | near the file names, back to a full page | These are your music files. |
+| 4.8 | the drums begin, on every half beat two lines change places | Every one finds its place. |
+| 14.4 | covers grow out of the gaps between the songs | SonoKeep makes a library. |
+| 19.2 | the real Paper screen takes over, back to the window, five looks pass | Set it in your own colours. |
+| 24.0 | search, k, o, f, i on the beat | Four letters find the song. |
+| 28.8 | iPad with the queue, iPhone with the record | Play it on Mac, iPhone, iPad. |
+| 33.6 | last chord, end card | icon, name, line, devices |
+
+## Film 3, order of the zoom (40 seconds, every second the same factor of 1.84)
+Mac with the wall of covers, one cover, iPad with the album, the song's row, its waveform sign, the waveform, one bar of it, the single samples, one sample is a record, on its label an iPhone, the record on the iPhone, and in its hole the Mac again.
