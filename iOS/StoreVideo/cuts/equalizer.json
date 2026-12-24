@@ -44,7 +44,7 @@
   {
    "clip": "airpods",
    "from": "airpods",
-   "len": 4,
+   "len": 3,
    "say": "every",
    "fade": 0.1,
    "wait": 0.3
@@ -60,14 +60,14 @@
   {
    "clip": "compare",
    "from": "compare",
-   "len": 4,
+   "len": 5,
    "say": "compare",
    "view": [
     0,
     0.2,
     1
    ],
-   "wait": 0.4,
+   "wait": 0.2,
    "fade": 0.1
   }
  ]

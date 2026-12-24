@@ -212,6 +212,17 @@ def said(m):
     return max(re.split(r"%(?:\d+\$)?(?:lld|@|d)", key), key=len).strip()
 
 
+# The iPad lies on its side and has a sidebar where the iPhone has tabs. These steps are the same thing there:
+SAME = [("tap {Library}\nsleep 1\ntap~ {Albums},", "tap {Albums}"), ("tap {Library}\nsleep 1\ntap~ {Composers},", "tap {Composers}"),
+        ("{Now Playing, %@ by %@}", "{Now Playing: %@ by %@, Playing}"), ("tap {Show lyrics}", "tap {Lyrics}"),
+        ("{Equalizer and Audio Lab}", "{Per-output equalizer}"), ("tap {Signal path}", "tap {Signal Path}")]
+if device == "ipad":
+    text = "\n".join(steps)
+    for phone, pad in SAME:
+        text = text.replace(phone, pad)
+    if "rotate left" not in text:
+        text = text.replace("\nlaunch\n", "\nlaunch\nrotate left\nsleep 2\n", 1)
+    steps = text.splitlines()
 plain = os.path.join(out, "steps.txt")
 which = None
 with open(plain, "w") as f:  # lines between "only ipad" and "all" are for the iPad

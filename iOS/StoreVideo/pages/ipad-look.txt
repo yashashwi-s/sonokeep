@@ -10,6 +10,7 @@ tap {Albums}
 sleep 2
 shot albums
 tree albums
+find Pink Cloud
 tap~ Pink Cloud
 sleep 2
 shot album
