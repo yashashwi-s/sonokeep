@@ -25,7 +25,7 @@
    "title": "Reading every change of the other runs for faults",
    "type": "test",
    "status": "doing",
-   "note": "91 faults found so far, each proven in the source or by a test. Most are repaired. Each repair is read a second time: of the last thirty on the Mac and the iPhone, 22 are right, and the others led to 14 new entries, most of them small.",
+   "note": "92 faults found so far, each proven in the source or by a test. Most are repaired. Each repair is read a second time: of the last thirty on the Mac and the iPhone, 22 are right, and the others led to 14 new entries, most of them small.",
    "updated": "2026-12-24T20:10:50Z",
    "commits": [],
    "media": [],
