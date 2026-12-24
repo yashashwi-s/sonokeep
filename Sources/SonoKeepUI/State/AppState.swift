@@ -4417,10 +4417,22 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     public func playTrack(_ track: Track, inContext contextTracks: [Track]? = nil) async {
-        if let primary = primaryState {
-            await primary.playTrack(track, inContext: contextTracks ?? displayedTracks)
-            return
+        let context = contextTracks ?? displayedTracks
+        var pageIDs: [UUID]?
+        if context.isEmpty && isVirtualizedLibraryMode {
+            // Asked in the window that was clicked: every window has its own search and order.
+            pageIDs = try? await virtualizedTrackStore.orderedTrackIDs(
+                query: searchQuery,
+                sourceID: virtualizedActiveSourceID,
+                sort: virtualizedActiveSortSpec,
+                onlineOnly: true,
+                virtualTags: virtualTags
+            )
         }
+        await (primaryState ?? self).playTrack(track, context: context, pageIDs: pageIDs)
+    }
+
+    private func playTrack(_ track: Track, context: [Track], pageIDs: [UUID]?) async {
         guard !track.isOffline else {
             showToast(String(localized: "Track Offline"), detail: String(localized: "Reconnect the drive containing \(track.displayTitle)."), isError: true)
             return
@@ -4436,20 +4448,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let previousTime = currentTimeSeconds
         let wasPlaying = (playbackStatus == .playing)
 
-        let context = contextTracks ?? displayedTracks
-        if context.isEmpty && isVirtualizedLibraryMode {
-            let orderedIDs = (try? await virtualizedTrackStore.orderedTrackIDs(
-                query: searchQuery,
-                sourceID: virtualizedActiveSourceID,
-                sort: virtualizedActiveSortSpec,
-                onlineOnly: true,
-                virtualTags: virtualTags
-            )) ?? [track.id]
-            let queueIDs = orderedIDs.isEmpty ? [track.id] : orderedIDs
-            let startIndex = queueIDs.firstIndex(of: track.id) ?? 0
-            let metaMap = tracksByID(including: [track])
-            queueManager.replaceQueue(queueIDs, startAt: startIndex, tracksByID: metaMap)
+        if let pageIDs, let startIndex = pageIDs.firstIndex(of: track.id) {
+            queueManager.replaceQueue(pageIDs, startAt: startIndex, tracksByID: tracksByID(including: [track]))
         } else {
+            // A song that is not on the page plays alone.
             let ids = context.filter { !$0.isOffline }.map(\.id)
             let metaMap = tracksByID(including: [track])
             if let idx = ids.firstIndex(of: track.id) {
@@ -5076,7 +5078,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             if primary.playbackStatus == .stopped,
                let first = selectedTracks.first ?? displayedTracks.first(where: { !$0.isOffline }) {
-                Task { await primary.playTrack(first, inContext: displayedTracks) }
+                Task { await self.playTrack(first) }
                 return
             }
             primary.togglePlayPause()

@@ -28,6 +28,25 @@ final class LargeLibrarySheetTests: XCTestCase {
         XCTAssertTrue(state.allTracks.isEmpty, "Nothing was loaded for this")
     }
 
+    func testASongOutsideTheSearchedPagePlaysItself() async throws {
+        let state = AppState(inMemory: true)
+        state.virtualizationThreshold = 10
+        await state.ensureBootstrapped()
+        var songs = MacRobot.songs(30)
+        for index in songs.indices { songs[index].title = index < 5 ? "Harbour \(index)" : "Meadow \(index)" }
+        try await state.database.upsertTracks(songs)
+        await state.reloadTracksFromDatabase()
+        state.searchQuery = "Harbour"
+        await state.playTrack(songs[20], inContext: [])
+        XCTAssertEqual(state.queueManager.queue, [songs[20].id])
+
+        // The second window has its own search.
+        let other = state.makeSecondaryBrowserState()
+        other.searchQuery = "Meadow"
+        await other.playTrack(songs[20], inContext: [])
+        XCTAssertEqual(Set(other.queueManager.queue), Set(songs[5...].map(\.id)))
+    }
+
     func testRecordsAndNotesFindTheirAlbumsInALargeLibrary() async throws {
         let state = AppState(inMemory: true)
         state.virtualizationThreshold = 10
