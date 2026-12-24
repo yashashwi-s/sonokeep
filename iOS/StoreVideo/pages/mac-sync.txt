@@ -1,0 +1,80 @@
+# Real pairing and a real sync with mac-side, which has to be built before.
+mac studio 482915
+mac look studio light
+launch
+sleep 4
+tap {Library}
+sleep 1
+tap {Settings}
+sleep 1
+find {Mac Sync}
+# Once without recording, for a question about the local network. An unpaired iPhone goes straight to the pairing page.
+tap {Mac Sync}
+allow
+see 30 Studio Mac
+shot nearby macs
+tree nearby macs
+tap {Cancel}
+sleep 1.5
+
+clip pair
+sleep 0.5
+tap {Mac Sync}
+see 20 Studio Mac
+sleep 1
+tap Studio Mac
+sleep 1.5
+# Or "tap 4" and so on, if the number pad is on the screen.
+type 4
+sleep 0.25
+type 8
+sleep 0.2
+type 2
+sleep 0.3
+type 9
+sleep 0.2
+type 1
+sleep 0.25
+type 5
+sleep 0.6
+mark pair
+tap {Pair}
+# The page closes by itself. The row in Settings now has the Mac's name.
+sleep 4
+end
+shot paired
+tree paired
+
+# The iPhone chooses what to sync. (Not needed with MAC_CHOOSES=1, then tap Sync Now.)
+tap {Mac Sync}
+see 15 {In range}
+# It syncs once by itself, with nothing chosen yet.
+sleep 6
+shot mac sync
+tree mac sync
+clip sync
+sleep 0.5
+tap~ {Sync Scope}
+sleep 1.2
+# A tap on the middle of the row does not move the switch. Take the place from the tree if this misses.
+tree scope
+touch 0.87 0.17
+sleep 1
+shot scope
+tap {Save}
+# Starts by itself about two seconds after the page is back. "Cancel Sync" is only there while it syncs.
+see 30 {Cancel Sync}
+mark syncing
+see 400 {Received: %@}
+mark synced
+sleep 1.5
+end
+shot synced
+tree synced
+
+launch
+sleep 4
+tap {Library}
+tap~ {Albums},
+sleep 3
+shot albums from the mac

@@ -1,0 +1,52 @@
+# Composer, work, recording, movements.
+music *
+mac look paper light
+launch
+sleep 4
+tap {Library}
+sleep 1
+tap~ {Composers},
+sleep 2
+clip composers slow
+sleep 0.15
+mark composers
+slide 0.5 0.6 0.5 0.45 0.9
+sleep 0.1
+tap~ Beethoven
+sleep 0.9
+end
+shot works
+clip work slow
+sleep 0.15
+mark work
+tap~ Symphony No. 7
+sleep 0.9
+end
+shot recording
+tree recording
+clip movements slow
+sleep 0.15
+mark movements
+tap~ {%@ movements}
+sleep 0.9
+end
+shot movements
+tree movements
+tap~ Allegretto
+sleep 3
+clip next
+sleep 0.5
+mark next
+sleep 4
+end
+clip playing slow
+sleep 0.1
+mark open
+tap~ {Now Playing, %@ by %@}
+sleep 0.9
+end
+clip symphony
+sleep 0.5
+mark symphony
+sleep 6
+end

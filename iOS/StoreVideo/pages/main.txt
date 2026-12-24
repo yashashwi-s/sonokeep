@@ -1,0 +1,76 @@
+# The app in one breath: files come in, covers fill the library, a song plays, Home, light and dark.
+music Raven|Vine & Palmette
+mac look studio light
+launch
+sleep 4
+tap {Library}
+sleep 1
+tap~ {Albums},
+sleep 2
+clip in
+sleep 0.5
+mark in
+mac sharing 0.25 Pink Cloud|Red Fuji|Water Lilies|Colour Wheel|Violette|Moon Over Kanazawa|Yellow Room|Point of Light|Lake Misaka|Bird on Lotus|Rain Below the Mountain|Night Ferry|Vase of Flowers|Woven|The Red Kerchief
+sleep 12
+end
+# everything else, not recorded
+mac share *
+sleep 60
+clip wall slow
+sleep 0.15
+mark wall
+slide 0.5 0.82 0.5 0.3 1.5
+sleep 0.1
+slide 0.5 0.82 0.5 0.3 1.5
+sleep 0.3
+end
+find Rain Below the Mountain
+clip open slow
+sleep 0.15
+mark open
+tap~ Rain Below the Mountain
+sleep 0.9
+end
+shot album
+tap~ Below the Mountain, 3
+sleep 4
+clip play slow
+sleep 0.1
+mark play
+tap~ {Now Playing, %@ by %@}
+sleep 0.9
+end
+clip playing
+sleep 0.5
+mark playing
+sleep 6
+end
+launch
+sleep 4
+clip home slow
+sleep 0.15
+mark home
+slide 0.5 0.8 0.5 0.35 1.5
+sleep 0.1
+slide 0.5 0.8 0.5 0.35 1.5
+sleep 0.2
+end
+launch
+sleep 4
+tap~ {Now Playing, %@ by %@}
+sleep 2
+clip day
+sleep 0.5
+mark day
+sleep 5
+end
+mac look studio dark
+launch
+sleep 4
+tap~ {Now Playing, %@ by %@}
+sleep 2
+clip night
+sleep 0.5
+mark night
+sleep 5
+end

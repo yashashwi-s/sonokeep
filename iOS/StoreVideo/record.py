@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Records one page of the App Store in a simulator: record.py PAGE DEVICE LANGUAGE APP SONGS OUT
 DEVICE is iphone or ipad. Needs a Mac with Xcode, xcodegen and the built app. See README.md."""
-import glob, json, os, re, shutil, signal, subprocess, sys, threading, time
+import glob, json, os, re, shutil, signal, subprocess, sys, threading, time, urllib.parse, urllib.request
 
 page, device, lang, app, songs, out = sys.argv[1:7]
 app, songs, out = map(os.path.abspath, (app, songs, out))
@@ -109,6 +109,19 @@ def later(names, pause):
         time.sleep(pause)
 
 
+def upload(port, pin, pause, names):
+    for name in names:
+        for f in album_files(name):
+            title = re.sub(r"^\d+ ", "", os.path.basename(f))
+            r = urllib.request.Request("http://127.0.0.1:%s/upload?%s" % (port, urllib.parse.urlencode({"filename": title})), open(f, "rb").read(),
+                                       {"X-SonoKeep-PIN": pin, "Content-Type": "application/octet-stream"})
+            try:
+                urllib.request.urlopen(r, timeout=60).read()
+            except Exception as e:
+                say("upload", title, e)
+            time.sleep(pause)
+
+
 def answer(request):
     verb, _, rest = request.partition(" ")
     if verb == "clip":
@@ -122,6 +135,13 @@ def answer(request):
     if verb == "sharing":  # sharing 0.5 Album|Album: one after the other, while the robot goes on
         pause, _, names = rest.partition(" ")
         threading.Thread(target=later, args=(names.split("|"), float(pause)), daemon=True).start()
+        return "ok"
+    if verb == "studio":  # studio 482915: a Mac to pair with (mac-side/README.md)
+        r = subprocess.run([os.path.join(here, "mac-side", "run.sh"), songs, out + "-mac"], capture_output=True, text=True, env=dict(os.environ, CODE=rest))
+        return "ok" if r.returncode == 0 else r.stdout[-2000:] + r.stderr[-500:]
+    if verb == "upload":  # like the page in the browser: one song after the other
+        port, pin, pause, names = rest.split(" ", 3)
+        threading.Thread(target=upload, args=(port, pin, float(pause), names.split("|")), daemon=True).start()
         return "ok"
     return "unknown request " + verb
 
@@ -157,6 +177,18 @@ if own:
         time.sleep(2)
     time.sleep(4)
     say("in the library after %.0f s" % (time.time() - t))
+strings = json.load(open(os.path.join(here, "../Sources/Resources/Localizable.xcstrings")))["strings"]
+
+
+def said(m):
+    """{Now Playing, %@ by %@} becomes the words the app uses in this language, without the parts that change."""
+    key = m.group(1)
+    if lang != "en":
+        unit = strings[key]["localizations"][lang]
+        key = (unit.get("stringUnit") or next(iter(unit["variations"]["plural"].values()))["stringUnit"])["value"]
+    return max(re.split(r"%(?:\d+\$)?(?:lld|@|d)", key), key=len).strip()
+
+
 plain = os.path.join(out, "steps.txt")
 which = None
 with open(plain, "w") as f:  # lines between "only ipad" and "all" are for the iPad
@@ -166,7 +198,7 @@ with open(plain, "w") as f:  # lines between "only ipad" and "all" are for the i
         elif l.strip() == "all":
             which = None
         elif not l.startswith("music ") and which in (None, device):
-            f.write(l + "\n")
+            f.write((l if l.startswith("#") else re.sub(r"\{(.+?)\}", said, l)) + "\n")
 threading.Thread(target=helper, daemon=True).start()
 sh("xcodegen", "generate", "--quiet", cwd=here)
 env = dict(os.environ, TEST_RUNNER_ROBOT_STEPS=plain, TEST_RUNNER_ROBOT_OUT=out, TEST_RUNNER_ROBOT_ARGUMENTS="-AppleLanguages (%s) -AppleLocale %s" % (lang, LOCALE))

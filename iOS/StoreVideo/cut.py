@@ -30,7 +30,7 @@ def caption(key):
         cut = said["split"]
         parts = text.split(" ")
         if lang in ("ja", "zh-Hans"):
-            return [text[:cut], text[cut:]]
+            return [text[:cut].strip(), text[cut:].strip()]
         return [" ".join(parts[:cut]), " ".join(parts[cut:])]
     return said
 
@@ -273,4 +273,5 @@ def sound(video, length):
 
 
 os.makedirs(out, exist_ok=True)
-render()
+if __name__ == "__main__":
+    render()

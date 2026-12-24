@@ -11,6 +11,7 @@ import XCTest
 ///   slide <x1> <y1> <x2> <y2> <seconds> [<rest in seconds>]      a finger that starts and stops softly
 ///   drag~ <seconds> <dx> <dy> <part of it>       takes hold of something and moves it by part of the screen
 ///   flick <x1> <y1> <x2> <y2> <seconds>          a finger that leaves while it moves, the page runs on
+///   upload <pause> <Album|Album>    sends albums through "Transfer from Web Browser" while the robot goes on
 ///   type <text> | back | shot <name> | tree <name> | allow | rotate left|portrait
 ///   find <part of it>      scrolls down until it is there
 /// "what" is a label or an identifier. Several with | between them: the first that is on the screen (for languages).
@@ -163,6 +164,13 @@ final class Robot: XCTestCase {
                 _ = move(point(0.5, 0.7), point(0.5, 0.35), 0.4)
             }
             return "not found after scrolling"
+        case "upload":
+            // The address and the PIN are on the screen; record.py sends the files like a browser does.
+            guard let address = waitFor("http://", partly: true, seconds: 15)?.label,
+                  let port = address.components(separatedBy: ":").last?.filter(\.isNumber) else { return "no address on screen" }
+            let texts = app.staticTexts.allElementsBoundByIndex.map(\.label)
+            guard let pin = texts.first(where: { let d = $0.filter(\.isNumber); return d.count == 6 && !$0.contains("http") }) else { return "no PIN on screen" }
+            return ask("upload \(port) \(pin.filter(\.isNumber)) \(rest)")
         case "type": app.typeText(rest)
         case "back":
             let button = app.navigationBars.buttons.firstMatch
