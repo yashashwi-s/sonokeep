@@ -1,12 +1,12 @@
 {
  "area": "all",
- "updated": "2026-12-24T21:18:20Z",
- "now": "The fifth version, with all repairs up to two in the morning, is put together and goes to the Macs after four. The third one is green on iPhone and iPad; four red test groups on the Mac are repaired in the fifth.",
+ "updated": "2026-12-24T21:48:48Z",
+ "now": "The Mac branch alone has red tests in its newest check. Some are mistakes in the tests, some are still being looked into. The fifth version waits until that is settled; iPhone and iPad are green.",
  "limits": {
-  "at": "2026-12-24T21:18:10Z",
-  "window": 90,
+  "at": "2026-12-24T21:48:48Z",
+  "window": 93,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 38
+  "week": 39
  },
  "cards": [
   {
@@ -14,8 +14,8 @@
    "title": "One version of the app with everything together",
    "type": "test",
    "status": "testing",
-   "note": "The third version passes every test on iPhone and iPad. On the Mac it builds, and four groups of tests are red: Artists, Genres and Folders are 50 points too wide in a small window with the right panel open, and one test looked at a panel in the wrong way. Both are repaired on the Mac branch and come with the next version.",
-   "updated": "2026-12-24T20:36:19Z",
+   "note": "The third version passes every test on iPhone and iPad; on the Mac, small windows with the right panel open are still 20 points too narrow for three pages, and Undo of a panel leaves something behind. The fifth version is put together, but the newest check of the Mac branch shows more red tests. At least five of them are mistakes in the tests themselves. It goes to the Macs when the rest is settled.",
+   "updated": "2026-12-24T21:48:48Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -25,7 +25,7 @@
    "title": "Reading every change of the other runs for faults",
    "type": "test",
    "status": "doing",
-   "note": "92 faults found so far, each proven in the source or by a test. Most are repaired. Each repair is read a second time: of the last thirty on the Mac and the iPhone, 22 are right, and the others led to 14 new entries, most of them small.",
+   "note": "93 faults found so far, each proven in the source or by a test. Most are repaired. Each repair is read a second time: of the last thirty on the Mac and the iPhone, 22 are right, and the others led to 14 new entries, most of them small.",
    "updated": "2026-12-24T20:10:50Z",
    "commits": [],
    "media": [],
