@@ -275,7 +275,7 @@ export const MATCHUPS: Record<RivalId, Matchup> = {
     about: "A free, open source Mac player with surround sound, disc images and a TIDAL beta.",
     focus: "File, Compare and Copy Your Albums",
     description: "SonoKeep helps with the work around listening: filing downloads, choosing between two copies and filling an SD card. A free Mac player next to Vespertine.",
-    lead: "SonoKeep helps you file a new album, compare it with your old rip and copy it to the player you carry.",
+    lead: "Play your music and look after it in one free Mac app. SonoKeep helps you file a new album, compare it with your old rip and copy it to the player you carry.",
     gain: "A hand with new albums and old duplicates",
     gains: [
       ["New albums get a place", "Give SonoKeep a naming rule once. When a download arrives, it suggests where each song belongs. If Safe Tag Writing is on, you approve the suggestion and SonoKeep moves the album."],
