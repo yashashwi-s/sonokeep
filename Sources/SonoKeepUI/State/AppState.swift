@@ -9012,6 +9012,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         await studioPersistence?.value
         await preferencesPersistTask?.value
         await activeLayoutPersistTask?.value
+        await customAudioProfilesWriteTask?.value
     }
 
     /// A visual change must not reconfigure audio or touch credential storage.

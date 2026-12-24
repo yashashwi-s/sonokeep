@@ -80,6 +80,7 @@ final class AppStateIntegrationTests: XCTestCase {
 
         let customHP = HeadphoneProfile(id: "custom-hp-test", name: "Custom Monitor", manufacturer: "Test", preampDb: -3.0, bands: [EQBand(frequencyHz: 4000, gainDb: -2.0, q: 2.0)])
         state.saveCustomHeadphoneProfile(customHP)
+        await state.waitForPendingSavesForTesting()
 
         let reloaded = AppState(appDataDirectory: tempDir, inMemory: true)
         await reloaded.bootstrap()
