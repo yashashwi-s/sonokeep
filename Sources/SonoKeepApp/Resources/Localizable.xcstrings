@@ -62947,6 +62947,52 @@
         }
       }
     },
+    "Compare A/B": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A/B vergleichen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare A/B"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparar A/B"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparer A/B"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A/B比較"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A/B 비교"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A/B 对比"
+          }
+        }
+      }
+    },
     "COMPARED FRAMES": {
       "extractionState": "manual",
       "localizations": {
@@ -296812,6 +296858,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "真峰值 · 4× 过采样"
+          }
+        }
+      }
+    },
+    "Turns equalizer and headphone correction off, at about the same loudness": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schaltet Equalizer und Kopfhörerkorrektur aus, bei etwa gleicher Lautstärke"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turns equalizer and headphone correction off, at about the same loudness"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desactiva el ecualizador y la corrección de auriculares, con un volumen parecido"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Désactive l’égaliseur et la correction du casque, à volume à peu près égal"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "イコライザーとヘッドフォン補正をオフにします。音の大きさはほぼ同じままです"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이퀄라이저와 헤드폰 보정을 끄며, 음량은 거의 같게 유지합니다"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭均衡器和耳机校正，响度大致保持不变"
           }
         }
       }

@@ -1,5 +1,6 @@
 import XCTest
 import SonoKeepCore
+import SonoKeepMetadata
 @testable import SonoKeepAudio
 
 final class DSPTests: XCTestCase {
@@ -313,6 +314,40 @@ final class DSPTests: XCTestCase {
                 XCTAssertLessThan(heard, 1e-4, "\(name), blocks of \(blockSize)")
             }
         }
+    }
+
+    /// Louder always seems better, so the side without equalizer has to be as loud as the side with it.
+    func testComparingWithoutEqualizerKeepsTheLoudness() {
+        var seed: UInt64 = 11
+        // Noise shaped like average music: strongest around 100 Hz, less towards the lowest bass and the treble.
+        var low = 0.0
+        let music = (0..<240_000).map { _ -> Float in
+            seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            let white = Double(Int32(truncatingIfNeeded: seed >> 32)) / 2_147_483_648
+            low += 0.0124 * (white - low)
+            return Float(low)
+        }
+        func loudness(_ prepare: (EqualizerDSP) -> Void) -> Double {
+            let equalizer = EqualizerDSP(sampleRate: 48_000)
+            prepare(equalizer)
+            equalizer.resetImmediate()
+            var left = music, right = music
+            equalizer.processStereo(left: &left, right: &right, frameCount: music.count)
+            return ReplayGainScanner.analyzePCM(samples: [left, right], sampleRate: 48_000).integratedLUFS
+        }
+        for preset in EQPreset.builtIns {
+            let with = loudness { $0.apply(preset: preset, enabled: true) }
+            let without = loudness { $0.apply(preset: preset, enabled: true); $0.isComparing = true }
+            XCTAssertEqual(without, with, accuracy: 1.0, preset.id)
+        }
+        // Never louder than the file, and nothing changes for good.
+        let equalizer = EqualizerDSP(sampleRate: 48_000)
+        equalizer.updateConfiguration(enabled: true, preampDb: 0, graphicGainsDb: Array(repeating: 6, count: 10), parametricBands: [], headphoneProfile: nil)
+        equalizer.isComparing = true
+        XCTAssertFalse(equalizer.isEffectivelyActive)
+        equalizer.isComparing = false
+        XCTAssertTrue(equalizer.isEffectivelyActive)
+        XCTAssertEqual(equalizer.graphicGainsDb, Array(repeating: 6, count: 10))
     }
 
     func testAutoEQParametricParser() {

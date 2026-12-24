@@ -1,12 +1,12 @@
 {
  "area": "sound",
- "updated": "2026-12-24T13:53:02Z",
+ "updated": "2026-12-24T14:07:21Z",
  "now": "Testing all combinations of settings against what the app says, and measuring meters, dynamic range, DSD and speed control.",
  "limits": {
-  "at": "2026-12-24T13:52:22Z",
-  "window": 2,
+  "at": "2026-12-24T14:07:21Z",
+  "window": 24,
   "reset": "2026-12-24T18:50:00Z",
-  "week": 14
+  "week": 16
  },
  "cards": [
   {
@@ -135,9 +135,9 @@
    "id": "HIFI-7",
    "title": "What listeners from other hi-fi players miss in the first hour",
    "type": "feature",
-   "status": "todo",
-   "note": "A list with reasons; only small and safe things are added.",
-   "updated": "2026-12-24T12:20:14Z",
+   "status": "doing",
+   "note": "The list with reasons is written. First one built: comparing with and without equalizer at the same loudness, see its own ticket. Most of what people look for was already there, such as settings for each output device.",
+   "updated": "2026-12-24T14:07:21Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -146,9 +146,20 @@
    "id": "HIFI-8",
    "title": "How much work each sound effect costs the computer",
    "type": "speed",
-   "status": "todo",
-   "note": "",
-   "updated": "2026-12-24T12:20:14Z",
+   "status": "doing",
+   "note": "Measured: every effect needs less than 1 % of one processor core with hi-res music, very long room correction files up to 8 %. Still to do: the drawing of curves and meters while a long list scrolls.",
+   "updated": "2026-12-24T14:07:21Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "HIFI-13",
+   "title": "Compare with and without equalizer at the same loudness",
+   "type": "feature",
+   "status": "testing",
+   "note": "The iPhone had a compare button, but the side without equalizer was up to 6 dB louder, and louder always seems better. Now both sides are about equally loud. The Mac did not have the button at all; it is now above the equalizer curve. The sound is measured here; the buttons still have to be built and tested on Apple's machines.",
+   "updated": "2026-12-24T14:07:21Z",
    "commits": [],
    "media": [],
    "comments": []

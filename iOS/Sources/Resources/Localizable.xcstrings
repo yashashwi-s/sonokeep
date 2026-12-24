@@ -33873,52 +33873,6 @@
         }
       }
     },
-    "Bypass EQ, headphone correction and crossfeed": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "EQ, Kopfhörerkorrektur und Crossfeed umgehen"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bypass EQ, headphone correction and crossfeed"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Omitir EQ, corrección de auriculares y crossfeed"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Contourner l’EQ, la correction casque et le crossfeed"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "EQ、ヘッドホン補正、クロスフィードをバイパス"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "EQ, 헤드폰 보정 및 크로스피드 바이패스"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "直通跳过均衡器、耳机校正与交叉馈送"
-          }
-        }
-      }
-    },
     "Bypass Mac EQ": {
       "localizations": {
         "de": {
@@ -196594,6 +196548,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "关闭此配置文件将移除其独立设置，并恢复使用共享的输出通道配置。"
+          }
+        }
+      }
+    },
+    "Turns equalizer, headphone correction and crossfeed off, at about the same loudness": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schaltet Equalizer, Kopfhörerkorrektur und Crossfeed aus, bei etwa gleicher Lautstärke"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turns equalizer, headphone correction and crossfeed off, at about the same loudness"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desactiva el ecualizador, la corrección de auriculares y el crossfeed, con un volumen parecido"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Désactive l’égaliseur, la correction du casque et le crossfeed, à volume à peu près égal"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "イコライザー、ヘッドフォン補正、クロスフィードをオフにします。音の大きさはほぼ同じままです"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이퀄라이저, 헤드폰 보정, 크로스피드를 끄며, 음량은 거의 같게 유지합니다"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭均衡器、耳机校正和交叉馈送，响度大致保持不变"
           }
         }
       }

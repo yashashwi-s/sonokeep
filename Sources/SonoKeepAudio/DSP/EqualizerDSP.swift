@@ -685,6 +685,7 @@ public final class EqualizerDSP: @unchecked Sendable {
     private var configLock = os_unfair_lock_s()
     private var _isEnabled: Bool = false
     private var _isProtectedBypassed: Bool = false
+    private var _isComparing: Bool = false
     private var _sampleRate: Double = 44100.0
     private var _preampDb: Double = 0.0
     private var _graphicGainsDb: [Double] = Array(repeating: 0.0, count: 10)
@@ -791,6 +792,24 @@ public final class EqualizerDSP: @unchecked Sendable {
         _isProtectedBypassed = bypassed
         rebuildAndPublishLocked()
         os_unfair_lock_unlock(&configLock)
+    }
+
+    /// Plays without equalizer and headphone correction, but as loud as with them, so an A/B comparison is not won by
+    /// the louder side. Changes no setting.
+    public var isComparing: Bool {
+        get {
+            os_unfair_lock_lock(&configLock)
+            defer { os_unfair_lock_unlock(&configLock) }
+            return _isComparing
+        }
+        set {
+            os_unfair_lock_lock(&configLock)
+            if _isComparing != newValue {
+                _isComparing = newValue
+                rebuildAndPublishLocked()
+            }
+            os_unfair_lock_unlock(&configLock)
+        }
     }
 
     public var isEnabled: Bool {
@@ -1304,6 +1323,69 @@ public final class EqualizerDSP: @unchecked Sendable {
         return peakBoostAndRecommendedPreamp(for: settings).recommendedPreampDb
     }
 
+    // MARK: - Comparing at equal loudness
+
+    /// What the untouched sound needs to be as loud as the equalized one: the loudness (BS.1770 weighting) the settings
+    /// take away from sound with the spectrum of average music. Never above 0 dB, because raising it could clip.
+    static func comparisonLevelDb(
+        isEnabled: Bool,
+        preampDb: Double,
+        graphicGainsDb: [Double],
+        parametricBands: [EQBand],
+        headphoneProfile: HeadphoneProfile?,
+        sampleRate: Double
+    ) -> Double {
+        var filters: [BiquadCoefficients] = []
+        var levelDb = headphoneProfile?.preampDb ?? 0
+        var bands = headphoneProfile?.bands ?? []
+        if isEnabled {
+            levelDb += preampDb
+            bands += parametricBands
+            bands += zip(EQPreset.graphicFrequenciesHz, graphicGainsDb).map {
+                EQBand(frequencyHz: $0, gainDb: $1, q: graphicBandQ, filterType: .peaking)
+            }
+        }
+        for band in bands where band.isEnabled {
+            let filter = BiquadCoefficients.design(
+                type: band.filterType, frequencyHz: band.frequencyHz, sampleRate: sampleRate, gainDb: band.gainDb, q: band.q
+            )
+            if !filter.isIdentity { filters.append(filter) }
+        }
+        let weighting = BroadcastLoudnessDetector.kWeightingCoefficients(sampleRate: 48_000)
+        let stages = [weighting.stage1, weighting.stage2].map {
+            BiquadCoefficients(b0: $0.b0, b1: $0.b1, b2: $0.b2, a1: $0.a1, a2: $0.a2)
+        }
+        var before = 0.0
+        var after = 0.0
+        for step in 0...60 {
+            // Sixths of an octave from 25 Hz. In octaves, average music is loudest around 60 to 200 Hz, falls by about 3 dB
+            // per octave above that, faster from 5 kHz on, and by 6 dB per octave towards the lowest bass.
+            let frequency = 25 * pow(2, Double(step) / 6)
+            guard frequency < min(20_000, sampleRate * 0.45) else { break }
+            var weightDb = -3 * max(0, log2(frequency / 200)) - 3 * max(0, log2(frequency / 5000)) - 6 * max(0, log2(60 / frequency))
+            for stage in stages { weightDb += stage.magnitudeResponseDb(atFrequencyHz: frequency, sampleRate: 48_000) }
+            let changeDb = filters.reduce(0) { $0 + $1.magnitudeResponseDb(atFrequencyHz: frequency, sampleRate: sampleRate) }
+            before += pow(10, weightDb / 10)
+            after += pow(10, (weightDb + changeDb) / 10)
+        }
+        return min(0, levelDb + 10 * log10(max(1e-12, after / before)))
+    }
+
+    /// Settings that play without equalizer and headphone correction, as loud as `settings` does.
+    public static func comparisonSettings(for settings: EQSettings, sampleRate: Double) -> EQSettings {
+        var flat = EQSettings.flat
+        let level = comparisonLevelDb(
+            isEnabled: settings.isEnabled, preampDb: settings.preampDb, graphicGainsDb: settings.graphicGainsDb,
+            parametricBands: settings.parametricBands,
+            headphoneProfile: settings.headphoneProfileID.flatMap { HeadphoneProfile.resolve(id: $0) }, sampleRate: sampleRate
+        )
+        if level < -0.05 {
+            flat.isEnabled = true
+            flat.preampDb = level
+        }
+        return flat
+    }
+
     // MARK: - Coefficient Publishing (Non-Audio Thread)
 
     private func rebuildAndPublishLocked() {
@@ -1315,7 +1397,7 @@ public final class EqualizerDSP: @unchecked Sendable {
 
         // Always keep stable slots 0..<10 for the 10 graphic bands (identity at 0 dB or when disabled/protected-bypassed)
         // so crossing 0 dB on any band never shifts neighboring biquad delay lines.
-        let effectivelyEnabled = _isEnabled && !_isProtectedBypassed
+        let effectivelyEnabled = _isEnabled && !_isProtectedBypassed && !_isComparing
         for i in 0..<Self.graphicBandCount {
             let gain = (effectivelyEnabled && i < _graphicGainsDb.count) ? _graphicGainsDb[i] : 0.0
             if effectivelyEnabled && abs(gain) > 1e-4 {
@@ -1361,7 +1443,7 @@ public final class EqualizerDSP: @unchecked Sendable {
             }
         }
 
-        if !_isProtectedBypassed, let profile = _headphoneProfile {
+        if !_isProtectedBypassed, !_isComparing, let profile = _headphoneProfile {
             combinedPreampDb += profile.preampDb
             if abs(profile.preampDb) > 1e-4 {
                 hasActiveProcessing = true
@@ -1383,6 +1465,14 @@ public final class EqualizerDSP: @unchecked Sendable {
                     newBands.append(StagedBand(coefficients: .identity, filterType: band.filterType))
                 }
             }
+        }
+
+        if _isComparing, !_isProtectedBypassed {
+            combinedPreampDb = Self.comparisonLevelDb(
+                isEnabled: _isEnabled, preampDb: _preampDb, graphicGainsDb: _graphicGainsDb,
+                parametricBands: _parametricBands, headphoneProfile: _headphoneProfile, sampleRate: _sampleRate
+            )
+            hasActiveProcessing = combinedPreampDb < 0
         }
 
         let linearPreamp = Float(pow(10.0, combinedPreampDb / 20.0))

@@ -17,12 +17,27 @@ What the app says, what is true, how it was measured. "Lab" = the app's own Swif
 | Integer output for bit-perfect playback | all 16,777,216 values of 24 bits leave as they came, as 24 and as 32 bit; too large values stop at full scale | lab | right |
 | DSD to PCM is flat in the audible range | it was not: 64 and 128 taps are too short. DSD64 at 20 kHz: -0.66 dB at 352.8 kHz, -0.42 dB at 176.4 kHz (the usual one), -1.62 dB at 88.2 kHz | lab: DSF with six tones from 100 Hz to 20 kHz; own test | fixed with 384 and 768 taps: within 0.012 dB at all three; DSD128 and DSD256 not measured yet; Mac check open |
 | iPhone signal path: "64-tap FIR decimation on device" | wrong, it was 128 taps | read | fixed, no number any more |
+| Compare A/B (equalizer off and on) is fair | on the iPhone the side without equalizer was up to 5.9 LU louder; the Mac had no such button | lab: all presets and built-in headphones with noise shaped like average music: within 0.28 LU; very bassy or bright sound: within 1.3 and 2.6 LU; own test | built on both; "about the same loudness" is what the help says; buttons not built on a Mac yet |
+| Speed from 0.5x to 2x | pitch right within 0.001 cents, level within 0.001 dB, distortion -104 dB or lower (tape style) and -142 dB (pitch kept) for 100 Hz, 1 and 8 kHz; a tone too high for the new speed is removed, what folds back is below -97 dB; song length within 0.1 % (tape style) | lab, 44.1 and 96 kHz | right; a jump of the speed from 1.1x to 0.9x in tape style leaves a faint tick (about -64 dBFS) |
+| Processing cost at 96 kHz, percent of one core of a cloud machine | 20 equalizer filters 0.9, limiter 0.8, crossfeed, balance and night contour below 0.1 each, room correction 0.8 (8,192 samples) to 7.9 (131,072) | lab | right |
 | Mono | was 0.707 x (L + R): the same signal on both sides became 3 dB louder and could pass full scale. Now 0.5 x (L + R) | arithmetic; changed test | fixed; Mac check open |
 | Night contour cannot clip after the limiter (Mac) | bass boost and volume together stay at or below 0 dB at the 12 settings tried | lab: volume 1, 0.5, 0.1 with songs of -9 to -30 LUFS | right |
 | Integrated loudness, scanner and live meter | EBU Tech 3341 cases 1 to 6 (6 with 5.0 channels): within 0.05 LU at 44.1, 48, 96 and 192 kHz; both give the same number | lab | right |
 | Short-term and momentary loudness | Tech 3341 cases 9 and 12: -22.98 and -22.96 at the worst rate, wanted -23 | lab | right |
 | Loudness range | Tech 3342 cases 1 to 4: exact at 4 rates | lab | right |
 | True peak | Tech 3341 cases 15 to 19, tones with a 20 ms fade: within 0.03 dB at 44.1, 48 and 192 kHz (allowed +0.2/-0.4) | lab | right |
+
+## What a listener from foobar2000, Roon, Audirvana or JRiver looks for (part D)
+| Looked for | SonoKeep | Decision |
+|---|---|---|
+| Hearing an effect against the untouched sound at equal loudness | iPhone without loudness match, Mac not at all | built (HIFI-13) |
+| A setup for each output device | there: headphone, crossfeed, bit-perfect, exclusive, highest rate on the Mac; equalizer for each output on the iPhone | nothing to do |
+| Room correction files, convolution | there on the Mac | nothing to do |
+| Headroom control, clipping warning | there | nothing to do |
+| Signal path, exclusive mode, DoP | there | nothing to do |
+| Choosing the output rate by hand, upsampling to a fixed rate | not there, only a highest rate | not now: more risk than use, and Apple's converter is used where rates differ |
+| Dither for 16-bit outputs | not there; the player hands over 24 or 32 bits | not now: only matters for old 16-bit devices |
+| Playing from memory | not there | not needed: files are read well ahead |
 
 ## Not possible in the lab
 Apple's sample rate converter, file decoding, real devices. These need tests on the Mac.

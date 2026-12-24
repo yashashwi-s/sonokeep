@@ -284,7 +284,7 @@ public struct PerRouteEQSheet: View {
             }
             .disabled(selectedRoute != activeRoute && !bypassed)
             .accessibilityAddTraits(bypassed ? .isSelected : [])
-            .accessibilityHint(bypassed ? "Restore equalization" : "Bypass EQ, headphone correction and crossfeed")
+            .accessibilityHint(bypassed ? "Restore equalization" : "Turns equalizer, headphone correction and crossfeed off, at about the same loudness")
             Spacer()
             Button {
                 controller.undoLastEQChange(for: selectedRoute, deviceName: activeDeviceName)
