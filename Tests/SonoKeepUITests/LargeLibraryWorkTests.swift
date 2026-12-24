@@ -21,7 +21,10 @@ final class LargeLibraryWorkTests: XCTestCase {
         await state.reloadTracksFromDatabase()
         await state.ensureAllTracksHydratedIfNeeded()
         XCTAssertTrue(state.isVirtualizedLibraryMode)
-        XCTAssertEqual(state.allTracks.count, count)
+        // The page asks for the songs too, and the later of the two brings them.
+        let isRead = await eventually { state.allTracks.count == count && !state.isHydratingLargeLibrary }
+        XCTAssertTrue(isRead, "\(state.allTracks.count) of \(count) songs")
+        _ = try XCTUnwrap(state.allTracks.last)
         return state
     }
 
