@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 import SonoKeepAudio
 import SonoKeepCore
@@ -147,5 +148,57 @@ final class MobilePlayerPagesTests: XCTestCase {
         player.removeTracks(withIDs: [tracks[0].id])
         while player.canUndoQueueMutation { player.undoLastQueueMutation() }
         XCTAssertFalse(player.queue.contains { $0.id == tracks[0].id })
+    }
+
+    // MARK: - Play, pause and skip
+
+    /// Skipping opens the next file for a moment. The button must not flicker to Play and back meanwhile.
+    @MainActor
+    func testPlayButtonStaysOnPauseWhileTheNextSongOpens() async throws {
+        let tracks = try await songs("One", "Two", "Three")
+        let player = makePlayer()
+        defer { player.stopPlayback() }
+        await player.play(tracks: tracks, startingAt: 0)
+        XCTAssertTrue(player.isPlaying)
+        var shown: [Bool] = []
+        let watch = player.$isPlaying.sink { shown.append($0) }
+        await player.nextTrack()
+        await player.nextTrack()
+        watch.cancel()
+        XCTAssertEqual(player.currentTrack?.id, tracks[2].id)
+        XCTAssertFalse(shown.contains(false))
+    }
+
+    /// Pause pressed before the song is open: it stays paused. Play pressed again: it starts.
+    @MainActor
+    func testPauseWhileASongIsOpeningCounts() async throws {
+        let tracks = try await songs("One", "Two")
+        let player = makePlayer()
+        defer { player.stopPlayback() }
+        let first = Task { @MainActor in await player.play(tracks: tracks, startingAt: 0) }
+        for _ in 0..<1_000 where player.playbackStatus != .loading { await Task.yield() }
+        XCTAssertEqual(player.playbackStatus, .loading)
+        XCTAssertTrue(player.isPlaying, "The button answers before the file is open")
+        player.togglePlayPause()
+        XCTAssertFalse(player.isPlaying)
+        await first.value
+        XCTAssertFalse(player.isPlaying)
+        XCTAssertEqual(player.playbackStatus, .paused)
+        player.togglePlayPause()
+        XCTAssertTrue(player.isPlaying)
+    }
+
+    @MainActor
+    func testAfterAFailedStartTheButtonShowsPlayAndTheReason() async throws {
+        let tracks = try await songs("One", "Two")
+        try Data("not music".utf8).write(to: URL(fileURLWithPath: tracks[1].filePath))
+        let player = makePlayer()
+        defer { player.stopPlayback() }
+        await player.play(tracks: tracks, startingAt: 0)
+        await player.nextTrack()
+        XCTAssertFalse(player.isPlaying)
+        XCTAssertEqual(player.playbackStatus, .stopped)
+        XCTAssertEqual(player.currentQueueIndex, 1)
+        XCTAssertNotNil(player.lastPlaybackError)
     }
 }

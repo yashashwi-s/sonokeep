@@ -1325,7 +1325,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         playSessionLastTickWallTime = Date()
         let engineStatusBefore = engine.status
         engine.resume()
-        let started = (engine.status == .playing)
+        // A song that is still being opened starts by itself as soon as it is ready.
+        let started = (engine.status == .playing || engine.status == .loading)
         isPlaying = started
         playbackStatus = engine.status
         if started {
@@ -4040,6 +4041,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         engine.isSequentialAlbumPlayback = isSequentialAlbumContext(current: track, next: next)
 
         loadArtworkAndLyricsAsync(for: track)
+        isPlaying = !startPaused
 
         do {
             try await engine.play(
@@ -4049,6 +4051,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 startPaused: startPaused
             )
             guard generation == playbackGeneration else { return }
+            // The queue may have changed while the file was opened. The song prepared to follow has to be the new one.
+            if nextTrackCandidate()?.id != rawNext?.id { refreshPreloadedNextTrack() }
             let actuallyPlaying = !startPaused && (engine.status == .playing)
             if position == 0, actuallyPlaying {
                 writeResumePosition(trackID: track.id, seconds: nil)
@@ -4145,6 +4149,11 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             guard let self else { return }
             if newStatus == .paused, self.isPlaying { self.checkpointSession() }
             self.playbackStatus = newStatus
+            // While the next song is opened, the button keeps showing what the listener asked for.
+            guard newStatus != .loading else {
+                self.updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
+                return
+            }
             self.isPlaying = (newStatus == .playing)
             if newStatus == .playing {
                 self.isMiniPlayerDismissed = false
