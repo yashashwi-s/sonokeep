@@ -790,47 +790,62 @@ public struct MacHomeView: View {
     }
 
     private func startRediscoverMix() {
-        let online = appState.allTracks.filter { !$0.isOffline }
-        let cutoff = Date().addingTimeInterval(-30 * 86_400)
-        var candidates = online.filter { t in
-            let stale = (t.lastPlayed == nil || t.lastPlayed! < cutoff)
-            return stale && (t.isLoved || t.rating >= 60 || t.playCount >= 2)
+        startMix { library in
+            let online = library.filter { !$0.isOffline }
+            let cutoff = Date().addingTimeInterval(-30 * 86_400)
+            var candidates = online.filter { t in
+                let stale = (t.lastPlayed == nil || t.lastPlayed! < cutoff)
+                return stale && (t.isLoved || t.rating >= 60 || t.playCount >= 2)
+            }
+            if candidates.count < 10 {
+                candidates = SonicJourneyEngine.deepCuts(in: online, limit: 35)
+            }
+            if candidates.isEmpty {
+                candidates = Array(online.shuffled().prefix(30))
+            }
+            return Array(candidates.shuffled().prefix(35))
+        } started: { picks in
+            appState.showToast(String(localized: "Rediscover Mix Started"), detail: String(localized: "\(picks.count) local gems"))
         }
-        if candidates.count < 10 {
-            candidates = SonicJourneyEngine.deepCuts(in: online, limit: 35)
+    }
+
+    /// Chooses the songs away from the main thread, because it looks at the whole library.
+    private func startMix(
+        _ choose: @escaping @Sendable ([Track]) -> [Track],
+        started: @escaping @MainActor ([Track]) -> Void,
+        nothing: @escaping @MainActor () -> Void = {}
+    ) {
+        let library = appState.allTracks
+        Task {
+            let picks = await Task.detached(priority: .userInitiated) { choose(library) }.value
+            guard !picks.isEmpty else { return nothing() }
+            started(picks)
+            await appState.playTracks(picks)
         }
-        if candidates.isEmpty {
-            candidates = Array(online.shuffled().prefix(30))
-        }
-        let picks = Array(candidates.shuffled().prefix(35))
-        guard !picks.isEmpty else { return }
-        Task { await appState.playTracks(picks) }
-        appState.showToast(String(localized: "Rediscover Mix Started"), detail: String(localized: "\(picks.count) local gems"))
     }
 
     private func startHeavyRotationMix() {
-        let tracks = Array(
-            appState.allTracks
+        startMix { library in
+            let tracks = library
                 .filter { !$0.isOffline && $0.playCount > 0 }
                 .sorted { ($0.playCount, $0.rating) > ($1.playCount, $1.rating) }
                 .prefix(40)
-        )
-        let picks = tracks.isEmpty ? Array(appState.allTracks.filter { !$0.isOffline }.prefix(30)) : tracks
-        guard !picks.isEmpty else { return }
-        Task { await appState.playTracks(picks) }
-        appState.showToast(String(localized: "Heavy Rotation Started"), detail: String(localized: "\(countText(picks.count, "track")) queued"))
+            return Array(tracks.isEmpty ? library.filter { !$0.isOffline }.prefix(30) : tracks)
+        } started: { picks in
+            appState.showToast(String(localized: "Heavy Rotation Started"), detail: String(localized: "\(countText(picks.count, "track")) queued"))
+        }
     }
 
     private func startHiResMix() {
-        let hiRes = appState.allTracks.filter { !$0.isOffline && ($0.computedIsHiRes || $0.format.isDSD) }
-        let pool = hiRes.isEmpty ? appState.allTracks.filter { !$0.isOffline && $0.isLossless } : hiRes
-        guard !pool.isEmpty else {
+        startMix { library in
+            let hiRes = library.filter { !$0.isOffline && ($0.computedIsHiRes || $0.format.isDSD) }
+            let pool = hiRes.isEmpty ? library.filter { !$0.isOffline && $0.isLossless } : hiRes
+            return Array(pool.shuffled().prefix(35))
+        } started: { picks in
+            appState.showToast(String(localized: "Hi-Res Showcase Started"), detail: countText(picks.count, "track"))
+        } nothing: {
             appState.showToast(String(localized: "Hi-Res Showcase"), detail: String(localized: "No lossless or Hi-Res tracks found in this library."))
-            return
         }
-        let picks = Array(pool.shuffled().prefix(35))
-        Task { await appState.playTracks(picks) }
-        appState.showToast(String(localized: "Hi-Res Showcase Started"), detail: countText(picks.count, "track"))
     }
 
     // MARK: - Off-Main-Thread Shelf Aggregation
@@ -839,8 +854,8 @@ public struct MacHomeView: View {
         recomputeTask?.cancel()
         let threshold = appState.preferences.resumeThresholdMinutes
         let currentTrackSnapshot = appState.currentTrack
-        let snapshot = appState.allTracks.filter { !$0.isOffline }
-        guard !snapshot.isEmpty else {
+        let library = appState.allTracks
+        guard library.indices.contains(where: { !library[$0].isOffline }) else {
             resumableTrack = nil
             heroAlbumTracks = currentTrackSnapshot.map { [$0] } ?? []
             heroAlbumTrackSourceID = currentTrackSnapshot?.id
@@ -858,6 +873,7 @@ public struct MacHomeView: View {
         }
 
         recomputeTask = Task.detached(priority: .userInitiated) {
+            let snapshot = library.filter { !$0.isOffline }
             let now = Date()
             let cal = Calendar.gregorianHere
             let todayMonth = cal.component(.month, from: now)
@@ -882,7 +898,7 @@ public struct MacHomeView: View {
             func makeCard(key: String, tracks: [Track], subtitle: String) -> AlbumCardModel {
                 let sorted = sortAlbumTracks(tracks)
                 let rep = sorted[0]
-                let art = rep.albumArtistDisplay.isEmpty ? "Unknown Artist" : rep.albumArtistDisplay
+                let art = rep.albumArtistDisplay.isEmpty ? String(localized: "Unknown Artist") : rep.albumArtistDisplay
                 let title = rep.album.isEmpty ? rep.displayTitle : rep.album
                 let hiRes = sorted.contains { $0.computedIsHiRes || $0.format.isDSD }
                 return AlbumCardModel(
