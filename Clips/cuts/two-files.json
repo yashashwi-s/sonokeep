@@ -42,5 +42,20 @@
     900
    ]
   }
- ]
+ ],
+ "beside": {
+  "left": "first seen-0.1",
+  "right": "end-0.1",
+  "crop": [
+   136,
+   112,
+   396,
+   292
+  ],
+  "seconds": 4,
+  "names": [
+   "First file",
+   "Second file"
+  ]
+ }
 }

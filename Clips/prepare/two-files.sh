@@ -4,7 +4,9 @@
 set -euo pipefail
 only=${2:-}
 here=$(cd "$(dirname "$0")/.." && pwd); music=$1; to="$music/Harbour Trio/2024 - Slow Lantern"; work=$(mktemp -d); mkdir -p "$to"
-python3 "$here/song.py" "$work/a.wav" $([ "$only" = song ] && echo 120 || echo 48)
+if [ -n "${CLIPS_SONG:-}" ]; then   # better, if you have one: a real lossless recording that you may use. 48 seconds from its first minute on
+  ffmpeg -v error -y -ss 60 -t $([ "$only" = song ] && echo 120 || echo 48) -i "$CLIPS_SONG" -ac 2 -ar 44100 -sample_fmt s16 "$work/a.wav"
+else python3 "$here/song.py" "$work/a.wav" $([ "$only" = song ] && echo 120 || echo 48); fi
 ffmpeg -v error -y -i "$work/a.wav" -c:a libmp3lame -b:a 128k "$work/a.mp3"
 ffmpeg -v error -y -i "$work/a.mp3" -ar 44100 -sample_fmt s16 "$work/b.wav"
 cover=$(python3 - "$music-library.sqlite" "$music-covers" <<'P'

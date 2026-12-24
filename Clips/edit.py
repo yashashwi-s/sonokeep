@@ -4,6 +4,7 @@
   square  the same for the square version (1:1), leave it out if there is none
   parts   [[from, to], ...] places in the recording: seconds, or "name of a mark+1.5"
   keys    [x, y]: the pressed shortcuts are written there for 1.8 seconds, when they were really pressed. Leave it out if they are not needed
+  beside  {left, right, crop, seconds, names}: at the end two still pictures of this recording side by side, to compare them
   caption [{"text", "from", "to", "at": [x, y]}] small plain lines, seconds of the finished clip, 1.8 seconds or longer
 Parts are joined by a short dissolve only where nothing moves. The speed is never changed and no picture is invented."""
 import json, os, re, subprocess, sys
@@ -28,6 +29,7 @@ wide = int(subprocess.check_output(["ffprobe", "-v", "error", "-select_streams",
 scale = wide / cut["points"]
 parts = [(when(a), when(b)) for a, b in cut["parts"]]
 FADE = .3
+DRAFT = bool(os.environ.get("CLIPS_DRAFT"))      # CLIPS_DRAFT=yes: a quick wide version only, to look at
 font = cut.get("font") or next(f for f in ("/System/Library/Fonts/SFNS.ttf", "/usr/share/fonts/opentype/inter/Inter-Medium.otf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf") if os.path.exists(f))
 
 
@@ -42,6 +44,14 @@ def make(name, crop, w, h, captions, rate):
         g.append(f"[{v}][v{i}]xfade=transition=fade:duration={FADE}:offset={length - FADE:.4f}[x{i}]"); v = f"x{i}"
         if audio: g.append(f"[{a}][a{i}]acrossfade=d={FADE}[y{i}]"); a = f"y{i}"
         length += parts[i][1] - parts[i][0] - FADE
+    if "beside" in cut:
+        b = cut["beside"]; bx, by, bw, bh = [round(n * scale / 2) * 2 for n in b["crop"]]; half = (w - 60) // 4 * 2; tall = round(half * bh / bw / 2) * 2
+        room = [f"[0:v]trim=start={when(b[side])},setpts=PTS-STARTPTS,select='eq(n,0)',crop={bw}:{bh}:{bx}:{by},scale={half}:{tall}:flags=lanczos,tpad=stop_mode=clone:stop_duration={b['seconds']},fps=60,trim=duration={b['seconds']},setpts=PTS-STARTPTS[{side}]" for side in ("left", "right")]
+        top = (h - tall) // 2 + 30; size = cut.get("size", 40)
+        words = ",".join(f"drawtext=fontfile={font}:text='{n}':fontsize={size}:fontcolor=0x1c1b19:x={20 + i * (half + 20)}:y={top - size - 22}" for i, n in enumerate(b["names"]))
+        g.extend(room); g.append(f"color=0xf4f1ea:s={w}x{h}:r=60:d={b['seconds']}[paper];[paper][left]overlay=20:{top}[one];[one][right]overlay={40 + half}:{top},{words},format=yuv420p,settb=1/60[beside]")
+        g.append(f"[{v}][beside]xfade=transition=fade:duration={FADE}:offset={length - FADE:.4f}[last]"); v = "last"; length += b["seconds"] - FADE
+        assert not audio, "the pictures at the end have no sound"
     draw = []
     for n, c in enumerate(captions):
         assert c["to"] - c["from"] >= 1.8, "words stay at least 1.8 seconds"
@@ -53,7 +63,7 @@ def make(name, crop, w, h, captions, rate):
     cmd = ["ffmpeg", "-v", "error", "-y", "-i", source]
     if audio: g.append(f"[{a}]loudnorm=I=-14:TP=-2:LRA=11,aresample=48000[sound]")
     cmd += ["-filter_complex", ";".join(g), "-map", "[video]"] + (["-map", "[sound]", "-c:a", "aac", "-b:a", "256k"] if audio else [])
-    cmd += ["-t", f"{length:.3f}", "-c:v", "libx264", "-preset", "medium", "-profile:v", "high", "-b:v", rate, "-maxrate", rate, "-bufsize", "24M", "-pix_fmt", "yuv420p",
+    cmd += ["-t", f"{length:.3f}", "-c:v", "libx264", "-preset", "ultrafast" if DRAFT else "medium", "-profile:v", "high", "-b:v", rate, "-maxrate", rate, "-bufsize", "24M", "-pix_fmt", "yuv420p",
             "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-movflags", "+faststart", f"{folder}/{name}.mp4"]
     subprocess.run(cmd, check=True)
     print(f"{name}.mp4  {length:.1f} s")
@@ -76,6 +86,6 @@ def shortcuts():
 
 base = f"clip-{cut['number']}-{clip}"
 jobs = [(base, cut["crop"], 1920, 1080, cut.get("caption", []) + shortcuts(), "12M")]
-if "square" in cut: jobs.append((base + "-square", cut["square"], 1080, 1080, cut.get("caption-square", []), "9M"))
+if "square" in cut and not DRAFT: jobs.append((base + "-square", cut["square"], 1080, 1080, cut.get("caption-square", []), "9M"))
 for job in jobs: make(*job)      # x264 already uses every core for one version
 subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", f"{folder}/{base}.mp4", "-vf", "scale=1280:-2", "-c:v", "libx264", "-preset", "fast", "-crf", "23", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", f"{folder}/{base}-preview.mp4"], check=True)

@@ -1,7 +1,7 @@
 {
  "area": "film",
- "now": "Seven clips are recorded, sharp and smooth. After midnight, when the new window begins, they are cut, looked at and shown here.",
- "updated": "2026-12-24T16:34:30Z",
+ "now": "Clip 1 is here as a rough version. Seven clips and the first iPad clip wait for a free Mac, with the newest app.",
+ "updated": "2026-12-24T19:40:00Z",
  "cards": [
   {
    "id": "CLIP-0",
@@ -19,115 +19,119 @@
    "title": "The same song twice: which file is really lossless?",
    "type": "film",
    "status": "doing",
-   "note": "Recorded on 24 December, not looked at yet. ",
+   "note": "A rough version is here. A critical viewer gave it 6 of 10: the test song looked like noise and the first file stayed too long. Both are changed, and both pictures now stand side by side at the end. It is recorded again. For January: a real lossless recording that you may use would be better than our calculated song.",
    "commits": [],
    "media": [
+    {
+     "file": "clip-1-two-files-preview.mp4",
+     "caption": "Rough version: two files that both say lossless, and one of them is not"
+    },
     {
      "file": "clip-1-first-still.png",
      "caption": "A still from the first sharp recording, not the finished clip"
     }
    ],
    "comments": [],
-   "updated": "2026-12-24T16:34:30Z"
+   "updated": "2026-12-24T19:40:00Z"
   },
   {
    "id": "CLIP-2",
    "title": "One window, four people: list, columns, lyrics, themes, layouts",
    "type": "film",
-   "status": "todo",
-   "note": "Recorded on 24 December, not looked at yet. ",
+   "status": "doing",
+   "note": "Recorded, but no song played and the right panel was cut off. Both repaired, waits for a Mac.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T16:34:30Z"
+   "updated": "2026-12-24T19:40:00Z"
   },
   {
    "id": "CLIP-3",
    "title": "An ugly album put right, and one step back",
    "type": "film",
-   "status": "todo",
-   "note": "Recorded on 24 December, not looked at yet. The last step, the undo, was not confirmed on the screen and has to be checked.",
+   "status": "doing",
+   "note": "Recorded. The undo went into a text field instead of the list; repaired, waits for a Mac.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T16:34:30Z"
+   "updated": "2026-12-24T19:40:00Z"
   },
   {
    "id": "CLIP-4",
    "title": "Draw the sound: a point on the equalizer, and you hear it",
    "type": "film",
-   "status": "doing",
-   "note": "Recorded on 24 December, not looked at yet. ",
+   "status": "todo",
+   "note": "Recorded, but no song played and the equalizer was off. Repaired, waits for a Mac.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T16:34:30Z"
+   "updated": "2026-12-24T19:40:00Z"
   },
   {
    "id": "CLIP-5",
    "title": "The iPad in landscape, with keyboard and finger",
    "type": "film",
    "status": "todo",
-   "note": "Steps written for an iPad in landscape, waits for its first recording in a simulator.",
+   "note": "Its first recording in an iPad simulator waits for a free Mac.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T14:11:49Z"
+   "updated": "2026-12-24T19:40:00Z"
   },
   {
    "id": "CLIP-6",
    "title": "No mouse: everything by typing",
    "type": "film",
    "status": "todo",
-   "note": "Recorded on 24 December, not looked at yet. ",
+   "note": "Recorded, but the typing went to the wrong place. The newest app has that repaired, so that one is recorded now. Waits for a Mac.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T16:34:30Z"
+   "updated": "2026-12-24T19:40:00Z"
   },
   {
    "id": "CLIP-7",
    "title": "Moving in: old ratings, play counts and dates are there again",
    "type": "film",
    "status": "todo",
-   "note": "Recorded on 24 December, not looked at yet. ",
+   "note": "Recorded and right. Recorded once more, so that the old and new values of one song are seen too.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T16:34:30Z"
+   "updated": "2026-12-24T19:40:00Z"
   },
   {
    "id": "CLIP-8",
    "title": "Classical music: works and movements",
    "type": "film",
    "status": "todo",
-   "note": "Recorded on 24 December, not looked at yet. ",
+   "note": "Recorded and right, but titles were cut short. Now with more room, waits for a Mac.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T16:34:30Z"
+   "updated": "2026-12-24T19:40:00Z"
   },
   {
    "id": "CLIP-9",
    "title": "Half a million songs, prepared for your Mac",
    "type": "film",
    "status": "todo",
-   "note": "Not started.",
+   "note": "Being prepared: the library, the steps and the edit for your Mac.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T12:30:13Z"
+   "updated": "2026-12-24T19:40:00Z"
   },
   {
    "id": "CLIP-10",
    "title": "How few rows of a huge list really exist",
    "type": "film",
    "status": "todo",
-   "note": "Not started.",
+   "note": "Being prepared together with clip 9.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T12:30:13Z"
+   "updated": "2026-12-24T19:40:00Z"
   },
   {
    "id": "CLIP-11",
@@ -143,9 +147,9 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-24T16:33:40Z",
-  "window": 99,
-  "reset": "2026-12-24T18:50:00Z",
-  "week": 26
+  "at": "2026-12-24T19:38:42Z",
+  "window": 60,
+  "reset": "2026-12-24T23:50:00Z",
+  "week": 34
  }
 }
