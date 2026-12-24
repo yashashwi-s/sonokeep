@@ -64,6 +64,30 @@ final class MobileSecondReaderLibraryTests: XCTestCase {
         )
     }
 
+    /// The other folder is there, but the moved file in it can't be read just now.
+    func testASongMovedToAFileThatCantBeReadKeepsEverything() async throws {
+        let importer = makeImporter()
+        let first = folder.appendingPathComponent("Drive", isDirectory: true)
+        let second = folder.appendingPathComponent("Shelf", isDirectory: true)
+        try writeTone("Moved.wav", pitch: 300, in: first)
+        try writeTone("Stays.wav", pitch: 400, in: first)
+        try writeTone("Other.wav", pitch: 500, in: second)
+        await importer.importFileURLs([first, second], linkFolderIfPossible: true)
+        let songs = try await database.fetchAllTracks()
+        var song = try XCTUnwrap(songs.first { $0.filePath.hasSuffix("/Drive/Moved.wav") })
+        song.rating = 80
+        try await database.upsertTrack(song)
+
+        let moved = second.appendingPathComponent("Moved.wav")
+        try FileManager.default.moveItem(at: first.appendingPathComponent("Moved.wav"), to: moved)
+        try setReadable(false, moved)
+        defer { try? setReadable(true, moved) }
+        await importer.rescanLinkedFolders()
+        let missing = try await database.fetchTrack(id: song.id)
+        XCTAssertEqual(missing?.rating, 80, "The file that can't be read may be this song")
+        XCTAssertEqual(missing?.isOffline, true)
+    }
+
     func testASongMovedToADriveThatIsAwayKeepsEverything() async throws {
         let importer = makeImporter()
         let first = folder.appendingPathComponent("Drive", isDirectory: true)
