@@ -530,6 +530,9 @@ extension AppState {
         //   Only changed fields are written, so earlier library-only values that are still not in the file stay protected.
         // - Library-only edits (read-only mode, CUE sub-tracks, or unwritten tracks) record exact changed fields
         //   into `userEditedFields` so rescans and folder-watcher events preserve them.
+        // Writing many files takes a while. What was rated, loved or played meanwhile stays, unless this edit is about it.
+        let rowsNow = modifiedDisk ? ((try? await database.fetchTracks(ids: updatedTracks.map(\.id), includeBlobs: false)) ?? []) : []
+        let rowsNowByID = Dictionary(rowsNow.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let finalTracks: [Track] = updatedTracks.map { rawUpdated in
             var track = rawUpdated
             let prev = previousTracksByID[track.id]
@@ -580,6 +583,7 @@ extension AppState {
                 }
                 track.userEditedFields = edited
             }
+            if let prev, let now = rowsNowByID[track.id] { track.keepWhatHappenedMeanwhile(since: prev, now: now) }
             return track
         }
         let finalTracksByID = Dictionary(finalTracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -1171,4 +1175,21 @@ extension AppState {
         }
     }
 
+}
+
+extension Track {
+    /// An edit made from `old` takes over the rating, heart and plays of `now`, except those it changes itself.
+    mutating func keepWhatHappenedMeanwhile(since old: Track, now: Track) {
+        if rating == old.rating {
+            rating = now.rating
+            ratingUpdatedAt = now.ratingUpdatedAt
+        }
+        if isLoved == old.isLoved {
+            isLoved = now.isLoved
+            lovedUpdatedAt = now.lovedUpdatedAt
+        }
+        if playCount == old.playCount { playCount = now.playCount }
+        if skipCount == old.skipCount { skipCount = now.skipCount }
+        if lastPlayed == old.lastPlayed { lastPlayed = now.lastPlayed }
+    }
 }
