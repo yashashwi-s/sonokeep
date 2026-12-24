@@ -436,6 +436,8 @@ public struct PlaylistsView: View {
 public struct ManualPlaylistDetailView: View {
     private struct VisiblePlaylistEntry: Identifiable {
         let slot: Int
+        /// The place among the songs on this device, in the order of the playlist itself.
+        let position: Int
         let occurrence: Int
         let track: Track
         var id: String { "\(track.id.uuidString)#\(occurrence)" }
@@ -448,6 +450,16 @@ public struct ManualPlaylistDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
+    private struct SortRequest: Equatable {
+        let order: MobileSongSortOption?
+        let trackIDs: [UUID]
+        let version: Int
+    }
+
+    /// Nothing means the order of the playlist itself.
+    @State private var songOrder: MobileSongSortOption?
+    /// The songs in `songOrder`, once they are sorted.
+    @State private var sortedIDs: [UUID]?
     @State private var isReordering = false
     @StateObject private var edits = PlaylistEditQueue()
     @State private var showingAddSongs = false
@@ -469,6 +481,56 @@ public struct ManualPlaylistDetailView: View {
         self.playlistID = playlistID
         self.store = store
         self.showsNowPlayingToolbarItem = showsNowPlayingToolbarItem
+        _songOrder = State(initialValue: PlaylistSongOrder.load(for: playlistID))
+    }
+
+    /// While the playlist is edited it always shows its own order, the only one that can be changed.
+    private func shown(_ entries: [VisiblePlaylistEntry]) -> [VisiblePlaylistEntry] {
+        guard songOrder != nil, !isReordering else { return entries }
+        // Sorting takes a moment. Rows that change their places right after the page opened would look like a fault.
+        guard let sortedIDs else { return [] }
+        return PlaylistSongOrder.arrange(entries, as: sortedIDs, id: \.track.id)
+    }
+
+    private func sort(_ tracks: [Track]) async {
+        guard let order = songOrder else {
+            sortedIDs = nil
+            return
+        }
+        let names = store.songNameOrder
+        let worker = Task.detached(priority: .userInitiated) {
+            PlaylistSongOrder.sortedIDs(of: tracks, by: order, names: names)
+        }
+        let ids = await withTaskCancellationHandler {
+            await worker.value
+        } onCancel: {
+            worker.cancel()
+        }
+        if !Task.isCancelled { sortedIDs = ids }
+    }
+
+    /// Rows can be moved without the edit mode too, but not in a sorted list: they would jump back.
+    private func move(visibleSlots: [Int], base: [UUID]) -> ((IndexSet, Int) -> Void)? {
+        guard songOrder == nil || isReordering else { return nil }
+        return { source, destination in
+            edit(.move(source, to: destination), visibleSlots: visibleSlots, base: base)
+        }
+    }
+
+    private var orderPicker: some View {
+        Picker("Sort By", selection: Binding(
+            get: { songOrder },
+            set: { next in
+                songOrder = next
+                PlaylistSongOrder.save(next, for: playlistID)
+            }
+        )) {
+            Text("Manual Order").tag(MobileSongSortOption?.none)
+            ForEach(PlaylistSongOrder.choices) { option in
+                Text(option.title).tag(MobileSongSortOption?.some(option))
+            }
+        }
+        .pickerStyle(.menu)
     }
 
     private var playlist: ManualPlaylist? {
@@ -496,12 +558,17 @@ public struct ManualPlaylistDetailView: View {
                         guard let track = store.track(by: id) else { continue }
                         let occurrence = counts[id, default: 0]
                         counts[id] = occurrence + 1
-                        entries.append(VisiblePlaylistEntry(slot: slot, occurrence: occurrence, track: track))
+                        entries.append(VisiblePlaylistEntry(slot: slot, position: entries.count, occurrence: occurrence, track: track))
                     }
                     return entries
                 }()
                 let playlistTracks = visibleEntries.map(\.track)
                 let visibleSlots = visibleEntries.map(\.slot)
+                let shownEntries = shown(visibleEntries)
+                let shownTracks = shownEntries.map(\.track)
+                let sortRequest = SortRequest(
+                    order: songOrder, trackIDs: playlistTracks.map(\.id), version: store.searchIndexVersion
+                )
 
                 MobileList {
                     Section {
@@ -526,7 +593,7 @@ public struct ManualPlaylistDetailView: View {
                                 playTitle: "Play",
                                 isDisabled: playlistTracks.isEmpty,
                                 regularMaxWidth: 380,
-                                onPlay: { store.play(tracks: playlistTracks, startingAt: 0) },
+                                onPlay: { store.play(tracks: shownTracks, startingAt: 0) },
                                 onShuffle: { store.play(tracks: playlistTracks.shuffled(), startingAt: 0) }
                             )
                         }
@@ -565,7 +632,7 @@ public struct ManualPlaylistDetailView: View {
                         }
                     } else {
                         Section("Songs") {
-                            ForEach(Array(visibleEntries.enumerated()), id: \.element.id) { index, entry in
+                            ForEach(Array(shownEntries.enumerated()), id: \.element.id) { index, entry in
                                 let track = entry.track
                                 if isReordering {
                                     HStack(spacing: 12) {
@@ -603,30 +670,30 @@ public struct ManualPlaylistDetailView: View {
                                         isPlayingThis: store.nowPlayingTrackID == track.id,
                                         isPlaybackPlaying: store.isPlaybackPlaying,
                                         store: store,
-                                        onPlay: { store.play(tracks: playlistTracks, startingAt: index) },
+                                        onPlay: { store.play(tracks: shownTracks, startingAt: index) },
                                         onAddToPlaylist: { trackIDsToAddToPlaylist = $0 },
                                         onEditTags: { tracksToEditTags = $0 },
                                         onRequestRemoval: { removal = $0 },
                                         onRemoveFromPlaylist: {
                                             withAnimation {
-                                                edit(.remove(IndexSet(integer: index)), visibleSlots: visibleSlots, base: activeTrackIDs)
+                                                edit(.remove(IndexSet(integer: entry.position)), visibleSlots: visibleSlots, base: activeTrackIDs)
                                             }
                                         }
                                     )
                                 }
                             }
                             .onDelete { offsets in
-                                edit(.remove(offsets), visibleSlots: visibleSlots, base: activeTrackIDs)
+                                let positions = IndexSet(offsets.map { shownEntries[$0].position })
+                                edit(.remove(positions), visibleSlots: visibleSlots, base: activeTrackIDs)
                             }
-                            .onMove { source, destination in
-                                edit(.move(source, to: destination), visibleSlots: visibleSlots, base: activeTrackIDs)
-                            }
+                            .onMove(perform: move(visibleSlots: visibleSlots, base: activeTrackIDs))
                         }
                     }
                 }
                 .listStyle(.insetGrouped)
                 .mobileGroupedListSurface()
                 .environment(\.editMode, .constant(isReordering ? .active : .inactive))
+                .task(id: sortRequest) { await sort(playlistTracks) }
                 .navigationTitle(playlist.name)
                 .alert(
                     edits.failure?.title ?? "",
@@ -660,6 +727,7 @@ public struct ManualPlaylistDetailView: View {
                             } label: {
                                 Label("Rename Playlist", systemImage: "pencil")
                             }
+                            orderPicker
                             if !playlistTracks.isEmpty {
                                 ShareLink(
                                     item: M3U8PlaylistExportDocument(playlistName: playlist.name, tracks: playlistTracks),

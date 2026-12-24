@@ -34,3 +34,41 @@ enum RememberedAlbumOrder {
         defaults.set(sort.rawValue, forKey: key)
     }
 }
+
+/// How the page of a playlist shows its songs. Only the page changes: the playlist itself, its order on the Mac and
+/// everything else that plays it stay as they are.
+enum PlaylistSongOrder {
+    /// Nothing chosen means the order of the playlist itself.
+    static let choices: [MobileSongSortOption] = [.title, .artist, .album]
+    private static let key = "audio.sonokeep.playlist.songOrder.v1"
+
+    static func load(for playlistID: UUID, from defaults: UserDefaults = .standard) -> MobileSongSortOption? {
+        let raw = (defaults.dictionary(forKey: key) as? [String: String])?[playlistID.uuidString]
+        return raw.flatMap(MobileSongSortOption.init(rawValue:)).flatMap { choices.contains($0) ? $0 : nil }
+    }
+
+    static func save(_ sort: MobileSongSortOption?, for playlistID: UUID, to defaults: UserDefaults = .standard) {
+        var all = (defaults.dictionary(forKey: key) as? [String: String]) ?? [:]
+        all[playlistID.uuidString] = sort?.rawValue
+        defaults.set(all, forKey: key)
+    }
+
+    /// The songs in the chosen order, the same as on the page of all songs.
+    static func sortedIDs(of tracks: [Track], by sort: MobileSongSortOption, names: SongNameOrder) -> [UUID] {
+        SongListQuery(filter: .all, sort: sort, ascending: true, version: 0).rows(in: tracks, order: names).map(\.id)
+    }
+
+    /// Puts the rows in the order of `sortedIDs`. A song that is in the playlist twice stays twice, and one that came
+    /// after the sorting stands at the end until it is sorted too.
+    static func arrange<Row>(_ rows: [Row], as sortedIDs: [UUID], id: (Row) -> UUID) -> [Row] {
+        var byID: [UUID: [Row]] = [:]
+        for row in rows { byID[id(row), default: []].append(row) }
+        var result: [Row] = []
+        result.reserveCapacity(rows.count)
+        for songID in sortedIDs {
+            if let found = byID.removeValue(forKey: songID) { result.append(contentsOf: found) }
+        }
+        if !byID.isEmpty { result.append(contentsOf: rows.filter { byID[id($0)] != nil }) }
+        return result
+    }
+}

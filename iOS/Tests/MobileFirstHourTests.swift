@@ -72,4 +72,50 @@ final class MobileFirstHourTests: XCTestCase {
         XCTAssertEqual(next, ["One", "Three", "Four"])
         XCTAssertEqual(last, ["One", "Three", "Four"])
     }
+
+    // MARK: - A playlist sorted by name
+
+    func testAPlaylistIsShownByNameAndKeepsItsOwnOrder() async throws {
+        var wind = song("Wind", artist: "Ada Moor", album: "Low Tide", number: 2)
+        var harbour = song("Harbour", artist: "Tess Arden", album: "Low Tide", number: 1)
+        wind.albumArtists = ["Low Tide Players"]
+        harbour.albumArtists = ["Low Tide Players"]
+        let bell = song("Bell", artist: "Mira Holt", album: "Zenith", number: 1)
+        let store = try await makeStore([wind, harbour, bell])
+        // Wind is in the playlist twice.
+        let list = try await store.createManualPlaylist(name: "Mix", trackIDs: [wind.id, bell.id, wind.id, harbour.id])
+        let rows = list.trackIDs.enumerated().map { (position: $0.offset, id: $0.element) }
+
+        func shown(_ sort: MobileSongSortOption) -> [Int] {
+            let tracks = list.trackIDs.compactMap { store.track(by: $0) }
+            let ids = PlaylistSongOrder.sortedIDs(of: tracks, by: sort, names: store.songNameOrder)
+            return PlaylistSongOrder.arrange(rows, as: ids, id: { $0.id }).map { $0.position }
+        }
+        XCTAssertEqual(shown(.title), [1, 3, 0, 2])
+        XCTAssertEqual(shown(.artist), [0, 2, 1, 3])
+        XCTAssertEqual(shown(.album), [3, 0, 2, 1], "By album, and in it by the number of the song")
+
+        // The row of Harbour stands second when sorted by title. Taking it out must take Harbour out, not Bell.
+        let queue = PlaylistEditQueue()
+        queue.add(.remove(IndexSet(integer: shown(.title)[1])), visibleSlots: [0, 1, 2, 3],
+                  base: list.trackIDs, playlistID: list.id, store: store)
+        await queue.saving?.value
+        XCTAssertEqual(store.manualPlaylist(by: list.id)?.trackIDs, [wind.id, bell.id, wind.id])
+    }
+
+    func testASongAddedAfterTheSortingIsNotLeftOut() {
+        let a = UUID(), b = UUID(), c = UUID()
+        XCTAssertEqual(PlaylistSongOrder.arrange([a, b, c], as: [c, a], id: { $0 }), [c, a, b])
+        XCTAssertEqual(PlaylistSongOrder.arrange([a], as: [c, a], id: { $0 }), [a], "And one that is gone leaves no gap")
+    }
+
+    func testEveryPlaylistRemembersItsOwnOrder() {
+        let one = UUID(), two = UUID()
+        XCTAssertNil(PlaylistSongOrder.load(for: one, from: defaults))
+        PlaylistSongOrder.save(.artist, for: one, to: defaults)
+        XCTAssertEqual(PlaylistSongOrder.load(for: one, from: defaults), .artist)
+        XCTAssertNil(PlaylistSongOrder.load(for: two, from: defaults))
+        PlaylistSongOrder.save(nil, for: one, to: defaults)
+        XCTAssertNil(PlaylistSongOrder.load(for: one, from: defaults))
+    }
 }
