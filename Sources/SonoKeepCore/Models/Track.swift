@@ -1365,6 +1365,8 @@ public struct TrackRowSummary: Codable, Sendable, Hashable, Identifiable {
     public let movement: String
     public let conductor: String
     public let replayGainTrackDb: Double?
+    /// Where the file is, for dragging the row to the Finder. Empty when unknown.
+    public internal(set) var filePath = ""
 
     public init(
         id: UUID,
@@ -1464,6 +1466,7 @@ public struct TrackRowSummary: Codable, Sendable, Hashable, Identifiable {
         self.movement = track.movement ?? ""
         self.conductor = track.conductorDisplay
         self.replayGainTrackDb = track.replayGainTrackDb
+        self.filePath = track.filePath
     }
 
     private enum CodingKeys: String, CodingKey {

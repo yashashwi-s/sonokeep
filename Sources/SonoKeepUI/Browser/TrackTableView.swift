@@ -838,7 +838,7 @@ public enum TrackContextMenuDescriptor {
 
 private final class TrackPasteboardWriter: NSObject, NSPasteboardWriting {
     private let trackID: UUID
-    /// Nil when there is no file to hand over: the drive is offline, or only the row summary is loaded.
+    /// Nil when there is no file to hand over: the drive is offline, or the row is not loaded.
     private let fileURL: URL?
 
     init(track: Track) {
@@ -847,9 +847,9 @@ private final class TrackPasteboardWriter: NSObject, NSPasteboardWriting {
         super.init()
     }
 
-    init(trackID: UUID) {
+    init(trackID: UUID, row: TrackRowSummary?) {
         self.trackID = trackID
-        fileURL = nil
+        fileURL = row.flatMap { $0.isOffline || $0.filePath.isEmpty ? nil : URL(fileURLWithPath: $0.filePath) }
         super.init()
     }
 
@@ -3564,7 +3564,8 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             if let track = appState.tracksByID[trackID] ?? appState.resolvedTrackCache[trackID] {
                 return TrackPasteboardWriter(track: track)
             }
-            return TrackPasteboardWriter(trackID: trackID)
+            let summary = cachedVirtualizedSummary(at: row)
+            return TrackPasteboardWriter(trackID: trackID, row: summary?.id == trackID ? summary : nil)
         }
 
         /// Track ids for every selected row, or nil if any row can't be identified yet, so a drag never
@@ -3645,33 +3646,11 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                lastGroupByField == nil,
                lastSortSpec.field == "trackNumber",
                !appState.hasActiveTrackFilters {
-                var draggedIDs: [UUID] = []
-                if let items = pb.pasteboardItems {
-                    for item in items {
-                        if let raw = item.string(forType: .sonoKeepTrackID)?.trimmingCharacters(in: .whitespacesAndNewlines),
-                           let uuid = UUID(uuidString: raw) {
-                            draggedIDs.append(uuid)
-                        }
-                    }
-                }
-                guard !draggedIDs.isEmpty else { return false }
-
-                let currentOrder = appState.manualPlaylists.first(where: { $0.id == playlistID })?.trackIDs ?? tracks.map(\.id)
-                let draggedSet = Set(draggedIDs)
-
-                // Count how many dragged tracks originally appeared before the drop row
-                let clampedRow = max(0, min(row, tracks.count))
-                let prefixIDs = tracks.prefix(clampedRow).map(\.id)
-                let removedBeforeTarget = prefixIDs.filter { draggedSet.contains($0) }.count
-
-                var remaining = currentOrder.filter { !draggedSet.contains($0) }
-                // Preserve relative order of dragged tracks as they appeared in the playlist
-                let orderedDragged = currentOrder.filter { draggedSet.contains($0) }
-                let insertIdx = max(0, min(clampedRow - removedBeforeTarget, remaining.count))
-                remaining.insert(contentsOf: orderedDragged, at: insertIdx)
-
+                let shown = tracks.map(\.id)
+                let order = appState.manualPlaylists.first(where: { $0.id == playlistID })?.trackIDs ?? shown
+                guard let moved = Self.reordered(order, shown: shown, moving: draggedRows, to: row) else { return false }
                 Task {
-                    await appState.reorderManualPlaylistTracks(playlistID: playlistID, orderedTrackIDs: remaining)
+                    await appState.reorderManualPlaylistTracks(playlistID: playlistID, orderedTrackIDs: moved)
                 }
                 return true
             }
@@ -3700,6 +3679,30 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             }
 
             return false
+        }
+
+        func tableView(_ tableView: NSTableView, draggingSession session: NSDraggingSession, willBeginAt screenPoint: NSPoint, forRowIndexes rowIndexes: IndexSet) {
+            draggedRows = rowIndexes
+        }
+
+        /// The playlist after the rows are dropped in front of `row`. Only these rows move: another copy of the same song
+        /// stays where it is, and so do songs of the playlist that the table does not show.
+        /// Nil when the table shows another list than the playlist.
+        nonisolated static func reordered(_ order: [UUID], shown: [UUID], moving rows: IndexSet, to row: Int) -> [UUID]? {
+            var places: [Int] = [], next = 0
+            places.reserveCapacity(shown.count)
+            for id in shown {
+                while next < order.count, order[next] != id { next += 1 }
+                guard next < order.count else { return nil }
+                places.append(next)
+                next += 1
+            }
+            let moving = rows.filter(places.indices.contains).map { places[$0] }
+            guard !moving.isEmpty else { return nil }
+            let target = places.indices.contains(row) ? places[row] : (places.last ?? -1) + 1
+            let leaving = Set(moving)
+            func staying(_ range: Range<Int>) -> [UUID] { range.filter { !leaving.contains($0) }.map { order[$0] } }
+            return staying(0..<target) + moving.map { order[$0] } + staying(target..<order.count)
         }
 
         private static func isImportableFileOrFolder(_ url: URL) -> Bool {
@@ -3786,9 +3789,6 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             return rowView
         }
 
-        func tableView(_ tableView: NSTableView, typeSelectStringFor tableColumn: NSTableColumn?, row: Int) -> String? {
-            let targetField: String
-            if ["title", "artist", "album", "albumArtist", "composer", "work", "genre"].contains(lastSortSpec.field) {
         /// A large library has only the rows around the visible ones in memory, so the database looks for the typed name.
         func tableView(_ tableView: NSTableView, nextTypeSelectMatchFromRow startRow: Int, toRow endRow: Int, for searchString: String) -> Int {
             guard isVirtualizedMode else {
@@ -3815,6 +3815,9 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             return -1
         }
 
+        func tableView(_ tableView: NSTableView, typeSelectStringFor tableColumn: NSTableColumn?, row: Int) -> String? {
+            let targetField: String
+            if ["title", "artist", "album", "albumArtist", "composer", "work", "genre"].contains(lastSortSpec.field) {
                 targetField = lastSortSpec.field
             } else {
                 targetField = "title"
@@ -4558,6 +4561,24 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             removeSelectedCopies(fromManualPlaylist: playlistID)
         }
 
+        /// The song that takes the place of the selected ones when they are removed, so Delete can be pressed again.
+        private func songNextToSelection() -> UUID? {
+            guard let tableView, let last = tableView.selectedRowIndexes.last else { return nil }
+            let selected = tableView.selectedRowIndexes
+            func song(_ row: Int) -> UUID? {
+                if isVirtualizedMode { return cachedVirtualizedSummary(at: row)?.id }
+                guard rows.indices.contains(row), case .track(let track, _) = rows[row] else { return nil }
+                return track.id
+            }
+            let below = (last + 1..<min(last + 3, max(last + 1, tableView.numberOfRows))).lazy.compactMap { song($0) }.first
+            return below ?? stride(from: last, through: max(0, last - 200), by: -1).lazy.filter { !selected.contains($0) }.compactMap { song($0) }.first
+        }
+
+        private func selectAfterRemoving(_ next: UUID?) {
+            guard let next, appState.selectedTrackIDs.isEmpty, tableView?.window?.firstResponder === tableView else { return }
+            appState.selectedTrackIDs = [next]
+        }
+
         /// Removes the selected rows only. Another copy of the same song elsewhere in the playlist stays.
         private func removeSelectedCopies(fromManualPlaylist playlistID: UUID) {
             guard let selectedRows = tableView?.selectedRowIndexes, !selectedRows.isEmpty else { return }
@@ -4570,7 +4591,11 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 if selectedRows.contains(index) { copies[track.id, default: IndexSet()].insert(copy) }
             }
             guard !copies.isEmpty else { return }
-            Task { await appState.removeTracks(copies, fromManualPlaylist: playlistID) }
+            let next = songNextToSelection()
+            Task {
+                await appState.removeTracks(copies, fromManualPlaylist: playlistID)
+                selectAfterRemoving(next)
+            }
         }
 
         func pasteTracksFromPasteboard() {
@@ -4610,10 +4635,14 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
 
         private func confirmAndRemoveFromLibrary(_ ids: Set<UUID>, singleTitle: String?) {
             guard !ids.isEmpty else { return }
-            if !appState.preferences.confirmBeforeRemovingFromLibrary {
-                Task { await self.appState.removeTracksFromLibrary(ids) }
-                return
+            let next = songNextToSelection()
+            let remove: @MainActor () -> Void = { [weak self] in
+                Task {
+                    await self?.appState.removeTracksFromLibrary(ids)
+                    self?.selectAfterRemoving(next)
+                }
             }
+            if !appState.preferences.confirmBeforeRemovingFromLibrary { return remove() }
             let alert = NSAlert()
             alert.alertStyle = .warning
             if ids.count == 1, let singleTitle {
@@ -4622,9 +4651,9 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 alert.messageText = String(localized: "Remove \(ids.count) tracks from Library?")
             }
             alert.informativeText = String(localized: "This removes the selection from your library and playlists. Your audio files will stay on disk.")
-            let remove = alert.addButton(withTitle: String(localized: "Remove from Library"))
-            remove.hasDestructiveAction = true
-            remove.keyEquivalent = ""
+            let confirm = alert.addButton(withTitle: String(localized: "Remove from Library"))
+            confirm.hasDestructiveAction = true
+            confirm.keyEquivalent = ""
             alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = "\r"
             alert.showsSuppressionButton = true
             alert.suppressionButton?.title = String(localized: "Do not ask again")
@@ -4634,7 +4663,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     self.appState.preferences.confirmBeforeRemovingFromLibrary = false
                     self.appState.savePreferences()
                 }
-                Task { await self.appState.removeTracksFromLibrary(ids) }
+                remove()
             }
             if let window = tableView?.window {
                 alert.beginSheetModal(for: window, completionHandler: handleResponse)
