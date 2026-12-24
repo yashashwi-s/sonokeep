@@ -10,14 +10,18 @@
     {
      "file": "film-old-landscape-start.jpg",
      "caption": "Where it starts: one picture a second, before the work"
+    },
+    {
+     "file": "film-old-landscape-preview.mp4",
+     "caption": "The whole film in landscape, small first preview"
     }
    ],
    "comments": [
     "cmy1i9l364zpl"
    ],
    "status": "doing",
-   "note": "The same film, song, words and rhythm, 62.5 seconds. Every shot has a new wide frame: large words beside the thing, the Mac close enough to read the shelf, the search, the tag editor and the equalizer, and Mac, iPad and iPhone side by side. A moving preview is being drawn now, the full film comes after it.",
-   "updated": "2026-12-24T12:24:45Z"
+   "note": "The same film, song, words and rhythm, 62.5 seconds. Every shot has a new wide frame: large words beside the thing, the Mac close enough to read the shelf, the search, the tag editor and the equalizer, and Mac, iPad and iPhone side by side. The preview is small and rough; a sharper one replaces it, then comes the full film.",
+   "updated": "2026-12-24T12:33:58Z"
   }
  ],
  "replies": [
@@ -26,13 +30,19 @@
    "text": "Started. Every shot gets its own wide frame, with the Mac large enough to read the app. A moving preview comes first, then the full film.",
    "status": "doing",
    "at": "2026-12-24T12:17:25Z"
+  },
+  {
+   "to": "cmy1i9l364zpl",
+   "text": "A first moving preview of the landscape version is on this ticket. It is small and rough, a sharper one follows, then the full film.",
+   "status": "doing",
+   "at": "2026-12-24T12:33:58Z"
   }
  ],
- "now": "All shots are framed anew; a moving preview is being drawn.",
- "updated": "2026-12-24T12:24:45Z",
+ "now": "A first moving preview is ready; a sharper one is being drawn on the Macs.",
+ "updated": "2026-12-24T12:33:58Z",
  "limits": {
-  "at": "2026-12-24T12:24:50Z",
-  "window": 89,
+  "at": "2026-12-24T12:34:03Z",
+  "window": 92,
   "reset": "2026-12-24T13:50:00Z",
   "week": 12
  }
