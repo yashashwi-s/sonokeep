@@ -17,12 +17,20 @@ Proved by the check of 78ee7a3 (all Mac tests ran, iPhone green), each with a te
 - A song that starts no longer writes its waveform into the whole song list (two copies of the library and a redraw of every page).
 - Selecting songs wrote a Quick Look page to disk for every selected FLAC, with the panel closed. Select All with 9,000 songs: 3,595 ms before, 150 ms after; one song 114 ms before, 70 ms after (debug build on GitHub's Mac, `ZZZClickSpeedTests`).
 
-Not proved: e3ed50b Return and Esc in the radio station sheet; bfa63c4 price button of Studio Pass translated (App Store build only); long words in the peak meter and small table headers (measured, not seen); Auto-Tag in a large library and the Classical row and Inbox number of a large library (their tests were wrong, repaired in 56d85df); Albums page has the keyboard when a window opens on it, ↓ in the search selects the first song found (red in 78ee7a3, repaired in 56d85df).
+Proved by the checks of 56d85df and c8ca412 (no test failed, iPhone green): Auto-Tag, the Classical row and the Inbox number in a large library; the Albums page has the keyboard when a window opens on it; ↓ in the search selects the first song found; all 18 sheets close with Esc, name fields have the keyboard, one Return makes one playlist, the keyboard goes back to the songs.
 
-Point A so far: the real window is right on macOS 26 (picture from the window server). Only `cacheDisplay` loses parts: the content of the sidebar and 28 points below the table header. It is the same with the system's header, system cells or our own, and gone only without any header: AppKit's `NSScrollPocket` covers that strip. 56d85df draws the store pictures' own setup with both headers. `SongTableHeader.isSystemHeaderForSearch` is a switch for this search only and has to go.
+Not proved: e3ed50b Return and Esc in the radio station sheet; bfa63c4 price button of Studio Pass translated (App Store build only); long words in the peak meter and small table headers (measured, not seen).
+
+Pushed, waiting for its check (each with a test unless noted):
+- 9ebf728 taking a button out of the toolbar with two windows open ended the app: both windows shared one toolbar name (`ZZZZASecondWindowTests`).
+- Looks, saved looks and layouts changed in a second window were lost; a layout deleted or renamed there came back; undoing a setup left its layout in the list.
+- An imported setup or look shows at once and can be undone.
+- Above 10,000 songs: Discogs import, album notes and Pressing Forensics found nothing; a song played from ⌘K, lyrics or spectrogram during a search started another song; the listening journal had no covers (covers: no test).
+- 3806cc4 the song table and the inspector no longer copy every song. Before, 50,000 songs, debug build: Formats 1,195 ms, Years 955 ms, inspector with all selected 2,540 ms. After: see its check.
+
+Point A so far: the real window is right on macOS 26 (picture from the window server). In `cacheDisplay` pictures 28 points below the table header are see-through (3 of 9 in one row of the 16 by 10 grid). Cause: as soon as a header cell is a subclass of ours, macOS 26 swaps its solid `NSHardPocketView` for a soft `PocketMask`, which erases that strip. With system cells nothing is missing. The sidebar's glass stays empty in such pictures with either header. b560b61 tries three gentler kinds of cells. `SongTableHeaderLook.kindForSearch` is a switch for this search only and has to go.
 
 Searching tests that print `zprobe: error:` lines into the result: `AASongListPictureTests`, `ZSheetKeyboardTests`, `ZZPictureTests`, `ZZZClickSpeedTests`, `ZZZZCustomizeEffectTests`. Turn them into real tests or remove them before the merge.
-Open: changing one of the workspace choices in Customize makes a layout throw in the test (`ZZZZCustomizeEffectTests`), which one is not known yet.
 
 Decided: ⌘F stays "search the library" on Artists, Genres, Folders and Classical, as its name in the shortcut list says.
 Decided: this file and `scripts/board/README.md` ask for new features, for orders from comments in a release and for pushes to other branches. The task text a run is started with forbids that, and a note in a file does not change the task. None of it was done. If it is wanted, the routine's own text has to say so.
