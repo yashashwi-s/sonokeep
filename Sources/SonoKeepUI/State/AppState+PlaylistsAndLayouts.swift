@@ -243,9 +243,12 @@ extension AppState {
 
     /// Makes a playlist from a playlist file. Says so when none of its songs are in the library.
     public func importPlaylistFile(_ url: URL) async {
+        let work = musicRoot.runningWork.begin(String(localized: "Importing…"), canStop: false)
+        defer { musicRoot.runningWork.end(work) }
         let imported: ImportedPlaylist
         do {
-            imported = try PlaylistFileIO.importPlaylist(from: url)
+            // From a sleeping drive or a server even a small file can take seconds.
+            imported = try await Task.detached(priority: .userInitiated) { try PlaylistFileIO.importPlaylist(from: url) }.value
         } catch {
             showToast(String(localized: "Playlist Not Imported"), detail: UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not import playlist file.")), durationSeconds: 6.0)
             return

@@ -367,6 +367,17 @@ final class EverydayUseRegressionTests: XCTestCase {
         XCTAssertTrue(done, "\(String(describing: state.latestHealthReport?.scannedTrackCount))")
     }
 
+    func testAStoppedHealthCheckKeepsTheOldAnswer() throws {
+        let songs = MacRobot.songs(200)
+        let work = WorkCounter(total: songs.count)
+        let found = try XCTUnwrap(AppState.checkHealth(of: songs, options: HealthScanOptions(), work: work))
+        XCTAssertEqual(found.missing.count, 200)
+        XCTAssertEqual(work.count.done, 200)
+        let stopped = WorkCounter(total: songs.count)
+        stopped.requestStop()
+        XCTAssertNil(AppState.checkHealth(of: songs, options: HealthScanOptions(), work: stopped))
+    }
+
     func testEveryColumnSortsBothWays() throws {
         var songs = MacRobot.songs(12)
         for index in songs.indices {

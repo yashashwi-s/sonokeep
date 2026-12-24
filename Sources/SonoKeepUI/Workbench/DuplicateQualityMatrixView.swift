@@ -1210,6 +1210,10 @@ public struct DuplicateQualityMatrixView: View {
             return
         }
 
+        // Files that are in the Trash when somebody stops it stay there, and Undo brings them back.
+        let work = appState.musicRoot.runningWork.begin(String(localized: "Moving files…"), total: urlsToRecycle.count)
+        defer { appState.musicRoot.runningWork.end(work) }
+
         // P0-12 & P1-13: inside Mac App Store sandbox, stage a holding copy in app container before
         // recycling so Undo can restore cleanly without needing read/write access to ~/.Trash.
         let fm = FileManager.default
@@ -1224,6 +1228,7 @@ public struct DuplicateQualityMatrixView: View {
                 var copies: [URL: URL] = [:]
                 try? fm.createDirectory(at: holdingDir, withIntermediateDirectories: true)
                 for orig in urlsToRecycle {
+                    if work.stopRequested { break }
                     let copyURL = holdingDir.appendingPathComponent("\(UUID().uuidString)_\(orig.lastPathComponent)")
                     if (try? fm.copyItem(at: orig, to: copyURL)) != nil { copies[orig] = copyURL }
                 }
@@ -1234,7 +1239,12 @@ public struct DuplicateQualityMatrixView: View {
         // Recycle per-URL so partial failures still record every file that succeeded
         var succeededPairs: [(originalURL: URL, trashedURL: URL)] = []
         var failedCount = 0
-        for url in urlsToRecycle {
+        for (index, url) in urlsToRecycle.enumerated() {
+            if work.stopRequested {
+                if let unusedCopy = holdingCopyByOriginal[url] { try? fm.removeItem(at: unusedCopy) }
+                continue
+            }
+            work.set(done: index)
             do {
                 let singleMap = try await recycleFilesToTrash([url])
                 if let trashed = singleMap[url] {
@@ -1247,6 +1257,12 @@ public struct DuplicateQualityMatrixView: View {
                     try? fm.removeItem(at: unusedCopy)
                 }
             }
+        }
+
+        let wasStopped = work.stopRequested && succeededPairs.count + failedCount < urlsToRecycle.count
+        if wasStopped, succeededPairs.isEmpty, failedCount == 0 {
+            statusBanner = String(localized: "Stopped. Everything is as it was before.")
+            return
         }
 
         let recycledOrigPaths = Set(succeededPairs.map { $0.originalURL.path })
@@ -1305,7 +1321,17 @@ public struct DuplicateQualityMatrixView: View {
         }
         undoManager?.setActionName(String(localized: "Move Duplicates to Trash"))
 
-        if failedCount == 0 {
+        if wasStopped, failedCount == 0 {
+            // The groups that were not reached stay in the list.
+            appState.latestDuplicateGroups = previousGroups.filter { group in
+                !processedGroupIDs.contains(group.id) || !targetClusters.contains { cluster in
+                    cluster.groupID == group.id && cluster.copies.contains { actuallyRemovedIDs.contains($0.track.id) }
+                }
+            }
+            let msg = String(localized: "Moved \(countText(succeededPairs.count, "file")) to Trash. \(String(localized: "Press ⌘Z to undo."))\(leftNote)")
+            statusBanner = msg
+            appState.showToast(String(localized: "Stopped"), detail: msg)
+        } else if failedCount == 0 {
             appState.latestDuplicateGroups = previousGroups.filter { !processedGroupIDs.contains($0.id) }
             let undoHint = (AppDistribution.isMacAppStore && holdingCopyByOriginal.count < succeededPairs.count)
                 ? String(localized: "Restore from Finder › Trash › Put Back.")

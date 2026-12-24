@@ -1011,6 +1011,8 @@ public struct ImportWizardSheet: View {
         errorMessage = nil
         applyCompletedMessage = nil
         defer { isApplyingImport = false }
+        let work = appState.musicRoot.runningWork.begin(String(localized: "Importing…"), canStop: false)
+        defer { appState.musicRoot.runningWork.end(work) }
 
         let existingManual = appState.manualPlaylists
         let existingSmart = appState.smartPlaylists

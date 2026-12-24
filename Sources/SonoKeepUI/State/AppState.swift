@@ -9744,18 +9744,41 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let options = HealthScanOptions(
             lowResThresholdPx: preferences.lowResArtworkThresholdPx
         )
+        let work = runningWork.begin(String(localized: "Scanning library…"), total: tracksSnapshot.count)
         Task.detached(priority: .userInitiated) { [weak self] in
-            let report = LibraryHealthScanner.scan(tracks: tracksSnapshot, options: options)
-            let fm = FileManager.default
-            let missing = tracksSnapshot.filter { $0.isOffline || !fm.fileExists(atPath: $0.filePath) }
+            let found = Self.checkHealth(of: tracksSnapshot, options: options, work: work)
             await MainActor.run { [weak self] in
                 guard let self else { return }
-                self.latestHealthReport = report
-                self.missingTracksCache = missing
+                self.runningWork.end(work)
                 self.isHealthScanning = false
+                guard let found else {
+                    self.needsHealthScanAgain = false
+                    return
+                }
+                self.latestHealthReport = found.report
+                self.missingTracksCache = found.missing
                 if self.needsHealthScanAgain { self.runHealthScan() }
             }
         }
+    }
+
+    /// Nil when it was stopped: the answer from before stays, because half a check would call the rest healthy.
+    nonisolated static func checkHealth(
+        of tracks: [Track], options: HealthScanOptions, work: WorkCounter
+    ) -> (report: LibraryHealthReport, missing: [Track])? {
+        // Asking every file whether it is still there is what takes long on a drive or a server.
+        let fm = FileManager.default
+        var missing: [Track] = []
+        for (index, track) in tracks.enumerated() {
+            if index % 64 == 0 {
+                if work.stopRequested { return nil }
+                work.set(done: index)
+            }
+            if track.isOffline || !fm.fileExists(atPath: track.filePath) { missing.append(track) }
+        }
+        work.set(done: tracks.count)
+        let report = LibraryHealthScanner.scan(tracks: tracks, options: options)
+        return work.stopRequested ? nil : (report, missing)
     }
 
     public func showToast(
