@@ -19,15 +19,16 @@ extension View {
 }
 
 /// The lower part of a long page. The top is drawn first and answers the click, this follows in one of the next frames, so
-/// the window does not stand still until everything is built. `turn` keeps several such parts apart.
+/// the window does not stand still until everything is built. `turn` keeps several such parts apart; 0 shows the part at once.
 struct LaterSection<Content: View>: View {
     let turn: Int
     @ViewBuilder let content: () -> Content
     @State private var isReady = false
 
     var body: some View {
-        if isReady {
+        if isReady || turn == 0 {
             content()
+                .onAppear { isReady = true }
         } else {
             Color.clear
                 .frame(height: 1)
