@@ -290,8 +290,10 @@ public struct MobileHomeView: View {
                         } description: {
                             Text("Choose sections to show on Home.")
                         } actions: {
-                            Button("Customize Home") {
+                            Button {
                                 showingSectionEditor = true
+                            } label: {
+                                Text("Customize Home").frame(minHeight: 30)
                             }
                             .buttonStyle(.borderedProminent)
                             .mobileProminentButtonTint()
@@ -349,7 +351,7 @@ public struct MobileHomeView: View {
             } label: {
                 Label("Shuffle Library", systemImage: "shuffle")
                     .lineLimit(stacked ? nil : 1)
-                    .frame(maxWidth: stacked ? .infinity : nil)
+                    .frame(maxWidth: stacked ? .infinity : nil, minHeight: 30)
             }
             .buttonStyle(.bordered)
             .mobilePointerHover(.highlight)
@@ -360,7 +362,7 @@ public struct MobileHomeView: View {
         } label: {
             Label(stacked ? "Customize Home" : "Customize", systemImage: "slider.horizontal.3")
                 .lineLimit(stacked ? nil : 1)
-                .frame(maxWidth: stacked ? .infinity : nil)
+                .frame(maxWidth: stacked ? .infinity : nil, minHeight: 30)
         }
         .buttonStyle(.bordered)
         .mobilePointerHover(.highlight)
@@ -424,7 +426,7 @@ public struct MobileHomeView: View {
                         NavigationLink {
                             AlbumsGridView(store: store, initialSort: .recentlyAdded)
                         } label: {
-                            Text("See All").font(.subheadline).frame(minWidth: 44, minHeight: 44)
+                            sectionTrailingLabel("See All")
                         }
                     } else if item.kind == .albums {
                         seeAllDestinationButton(sidebarDestination: .library(.albums)) {
@@ -452,7 +454,7 @@ public struct MobileHomeView: View {
                         NavigationLink {
                             SmartPlaylistDetailView(playlistID: id, store: store)
                         } label: {
-                            Text("Open").font(.subheadline).frame(minWidth: 44, minHeight: 44)
+                            sectionTrailingLabel("Open")
                         }
                     } else {
                         sectionTrailingButton("Play All") { play(tracks, index: 0, section: item) }
@@ -478,7 +480,7 @@ public struct MobileHomeView: View {
                             NavigationLink {
                                 ManualPlaylistDetailView(playlistID: playlist.id, store: store)
                             } label: {
-                                Text("Open").font(.subheadline).frame(minWidth: 44, minHeight: 44)
+                                sectionTrailingLabel("Open")
                             }
                         }
                         renderTracks(previewTracks, displayStyle: pinned.displayStyle, isContinueListening: false, isMostPlayed: false) { index in
@@ -496,7 +498,7 @@ public struct MobileHomeView: View {
                             NavigationLink {
                                 FolderNodeDetailView(node: node, store: store)
                             } label: {
-                                Text("Open").font(.subheadline).frame(minWidth: 44, minHeight: 44)
+                                sectionTrailingLabel("Open")
                             }
                         }
                         renderTracks(previewTracks, displayStyle: pinned.displayStyle, isContinueListening: false, isMostPlayed: false) { index in
@@ -559,11 +561,11 @@ public struct MobileHomeView: View {
                                 Text(track.displayTitle)
                                     .font(.subheadline.weight(.medium))
                                     .foregroundStyle(.primary)
-                                    .lineLimit(1)
+                                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                                 Text(track.artistDisplay)
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
-                                    .lineLimit(1)
+                                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                             }
                             .frame(width: cardWidth, alignment: .leading)
                         }
@@ -763,7 +765,7 @@ public struct MobileHomeView: View {
                 .mobilePointerHover(.highlight)
             }
             quietEmptyHint("Playlist unavailable · Relink or Remove")
-            Menu("Relink") {
+            Menu {
                 ForEach(store.smartPlaylists) { playlist in
                     Button(playlist.name) {
                         var updated = store.homeConfig
@@ -774,7 +776,11 @@ public struct MobileHomeView: View {
                         }
                     }
                 }
-            }.padding(.horizontal, horizontalMargin).disabled(store.smartPlaylists.isEmpty)
+            } label: {
+                Text("Relink").frame(minWidth: 44, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+            }
+            .padding(.horizontal, horizontalMargin)
+            .disabled(store.smartPlaylists.isEmpty)
         }
     }
 
@@ -932,23 +938,25 @@ public struct MobileHomeView: View {
             NavigationLink {
                 compactDestination()
             } label: {
-                Text("See All")
-                    .font(.subheadline)
-                    .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
-                    .contentShape(Rectangle())
+                sectionTrailingLabel("See All")
             }
             .mobilePointerHover(.highlight)
         }
     }
 
     private func sectionTrailingButton(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.subheadline)
-                .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
-                .contentShape(Rectangle())
-        }
-        .mobilePointerHover(.highlight)
+        Button(action: action) { sectionTrailingLabel(title) }
+            .mobilePointerHover(.highlight)
+    }
+
+    /// Beside a long title the words stay in one line and the title takes a second one.
+    private func sectionTrailingLabel(_ title: LocalizedStringKey) -> some View {
+        Text(title)
+            .font(.subheadline)
+            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+            .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: false)
+            .frame(minWidth: 44, minHeight: 44, alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
+            .contentShape(Rectangle())
     }
 
     private func sectionHeader<Trailing: View>(
@@ -956,7 +964,12 @@ public struct MobileHomeView: View {
         subtitle: String?,
         @ViewBuilder trailing: () -> Trailing
     ) -> some View {
-        HStack(alignment: .center) {
+        // Side by side, the largest text sizes leave the title too little room for a whole word.
+        let isStacked = dynamicTypeSize.isAccessibilitySize
+        let layout = isStacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(alignment: .center))
+        return layout {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.title3.weight(.semibold))
@@ -968,9 +981,10 @@ public struct MobileHomeView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            Spacer(minLength: 8)
+            if !isStacked { Spacer(minLength: 8) }
             trailing()
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, horizontalMargin)
     }
 
@@ -1132,6 +1146,7 @@ public struct MobileHomeView: View {
         onTap: @escaping () -> Void
     ) -> some View {
         let isPlayingThis = store.nowPlayingTrackID == track.id
+        let trailingIsBelow = showsBelow(trailingText)
         return Button(action: onTap) {
             HStack(spacing: 12) {
                 if !dynamicTypeSize.isAccessibilitySize {
@@ -1171,16 +1186,16 @@ public struct MobileHomeView: View {
                     if let progress {
                         ProgressView(value: progress).controlSize(.mini).tint(palette.accentColor)
                     }
+                    if trailingIsBelow { trailingLabel(trailingText) }
                 }
 
                 Spacer(minLength: 8)
 
-                Text(trailingText)
-                    .font(palette.captionFont(.footnote, baseSize: 13))
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
+                if !trailingIsBelow {
+                    trailingLabel(trailingText)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
@@ -1210,6 +1225,21 @@ public struct MobileHomeView: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(compactTrackAccessibilityLabel(track: track, trailingText: trailingText, isPlayingThis: isPlayingThis))
+    }
+
+    private func trailingLabel(_ text: String) -> some View {
+        Text(text)
+            .font(palette.captionFont(.footnote, baseSize: 13))
+            .foregroundStyle(.secondary)
+            .monospacedDigit()
+    }
+
+    /// "12 Wiedergaben" beside the title would leave it a few letters on a narrow screen, and with the largest text
+    /// sizes it would not fit on the screen at all.
+    private func showsBelow(_ trailingText: String) -> Bool {
+        if dynamicTypeSize.isAccessibilitySize { return true }
+        guard trailingText.count > 8 else { return false }
+        return metrics.containerWidth < 350 || dynamicTypeSize >= .xxLarge
     }
 
     private func compactTrackAccessibilityLabel(track: Track, trailingText: String, isPlayingThis: Bool) -> String {

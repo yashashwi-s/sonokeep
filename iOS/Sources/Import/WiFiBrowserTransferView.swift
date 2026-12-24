@@ -34,6 +34,9 @@ public struct WiFiBrowserTransferView: View {
                             .font(.system(.title2, design: .monospaced).weight(.semibold))
                             .foregroundStyle(.primary)
                             .textSelection(.enabled)
+                            // Somebody types this into a browser. In one line it is clear where it ends.
+                            .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                            .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.6)
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityLabel("Wi-Fi transfer address \(address)")
 
@@ -76,6 +79,7 @@ public struct WiFiBrowserTransferView: View {
                                         .font(.subheadline.weight(.medium))
                                 }
                                 .padding(.horizontal, 4)
+                                .frame(minHeight: 30)
                             }
                             .buttonStyle(.borderedProminent)
                             .mobileProminentButtonTint()
@@ -87,7 +91,7 @@ public struct WiFiBrowserTransferView: View {
                                 importManager.stopWiFiTransferServer()
                                 SharedIdleTimerCoordinator.shared.release(token: idleTimerToken)
                             } label: {
-                                Text("Stop")
+                                Text("Stop").frame(minHeight: 30)
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.regular)
@@ -112,7 +116,7 @@ public struct WiFiBrowserTransferView: View {
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                             Spacer()
-                            Button("Start") {
+                            Button {
                                 manualStartTask?.cancel()
                                 manualStartTask = Task { @MainActor in
                                     await importManager.startWiFiTransferServer()
@@ -122,6 +126,8 @@ public struct WiFiBrowserTransferView: View {
                                     }
                                     SharedIdleTimerCoordinator.shared.setKeepAwake(importManager.isWiFiTransferRunning, token: idleTimerToken)
                                 }
+                            } label: {
+                                Text("Start").frame(minHeight: 30)
                             }
                             .buttonStyle(.borderedProminent)
                             .mobileProminentButtonTint()

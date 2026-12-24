@@ -33,10 +33,15 @@ struct ImportProgressRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let onStop {
-                Button("Stop", action: onStop)
-                    .buttonStyle(.borderless)
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
+                // The frame is inside the button. Around it, only the word would take the touch.
+                Button(action: onStop) {
+                    Text("Stop")
+                        .lineLimit(1)
+                        .fixedSize()
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
                     .mobilePointerHover(.highlight)
             }
         }
