@@ -2200,6 +2200,9 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         if opensPaused {
             ctx.isPlayingFlag.store(false, ordering: .releasing)
             status = .paused
+            if audioEngine?.isRunning == true {
+                pauseEngineAfterFade(milliseconds: pauseFadeMilliseconds)
+            }
         } else {
             if startPaused, enableAudioSession {
                 // Play was pressed while a song was made ready without asking for the sound output.
@@ -2545,6 +2548,10 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                     } else {
                         ctx.isPlayingFlag.store(false, ordering: .releasing)
                         self.stopPollTimer()
+                        // The jump called off the sleep that a pause just before it had planned.
+                        if self.audioEngine?.isRunning == true {
+                            self.pauseEngineAfterFade(milliseconds: self.pauseFadeMilliseconds)
+                        }
                     }
                     if self.isPrivateAuditionActive {
                         self.onPrivateAuditionProgressUpdated?(target, self.currentTrackDuration)
