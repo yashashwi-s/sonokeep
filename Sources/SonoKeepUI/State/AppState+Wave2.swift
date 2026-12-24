@@ -1307,8 +1307,8 @@ extension AppState {
             return
         }
         let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, var existing = allBookmarks.first(where: { $0.id == id }) else { return }
-        existing.name = trimmed
+        guard !trimmed.isEmpty, let bookmark = allBookmarks.first(where: { $0.id == id }), bookmark.name != trimmed else { return }
+        let existing = bookmark.renamed(trimmed)
         try? await database.upsertBookmark(existing)
         await reloadBookmarksCaches()
         if lastBookmarkConfirmation?.id == id {

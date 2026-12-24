@@ -541,7 +541,7 @@ public enum SidecarMergeEngine: Sendable {
             let tenthSecondBucket: Int
         }
         var mergedBookmarks: [TrackBookmark] = []
-        var seenBookmarkIDs: Set<UUID> = []
+        var bookmarkPlaces: [UUID: Int] = [:]
         var seenBookmarkPositions: Set<BookmarkSemanticKey> = []
 
         func ingestBookmarks(_ list: [TrackBookmark]) {
@@ -553,10 +553,13 @@ public enum SidecarMergeEngine: Sendable {
                     trackID: bm.trackID,
                     tenthSecondBucket: safeInt(max(0.0, bm.positionSeconds.isFinite ? bm.positionSeconds : 0.0) * 10.0)
                 )
-                guard !seenBookmarkIDs.contains(bm.id), !seenBookmarkPositions.contains(posKey) else {
+                if let place = bookmarkPlaces[bm.id] {
+                    // Renamed on the other device.
+                    if bm.isLaterVersion(of: mergedBookmarks[place]) { mergedBookmarks[place] = bm }
                     continue
                 }
-                seenBookmarkIDs.insert(bm.id)
+                guard !seenBookmarkPositions.contains(posKey) else { continue }
+                bookmarkPlaces[bm.id] = mergedBookmarks.count
                 seenBookmarkPositions.insert(posKey)
                 mergedBookmarks.append(bm)
             }

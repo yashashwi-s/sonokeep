@@ -27,6 +27,34 @@ final class PhoneSyncRuleTests: XCTestCase {
         XCTAssertEqual(kept.userEditedFields, ["title"], "an edit that is not on the Mac yet stays")
     }
 
+    func testARenamedBookmarkGetsItsNewNameOnTheOtherDevice() async throws {
+        let mac = try LibraryDatabase(inMemory: true), phone = try LibraryDatabase(inMemory: true)
+        let song = Track(filePath: "/a.flac")
+        let bookmark = TrackBookmark(trackID: song.id, trackPath: "/a.flac", positionSeconds: 60, name: "Bookmark 1", createdAt: early)
+        for database in [mac, phone] {
+            try await database.upsertTracks([song])
+            try await database.upsertBookmark(bookmark)
+        }
+        try await mac.upsertBookmark(bookmark.renamed("Guitar solo"))
+        for _ in 0..<2 {
+            let fromPhone = try await phone.fetchLocalSidecarBundle(originDeviceID: "phone")
+            let fromMac = try await mac.fetchLocalSidecarBundle(originDeviceID: "mac")
+            let merged = SidecarMergeEngine.merge(local: fromMac, incoming: fromPhone)
+            try await mac.applyMergedSidecarBundle(merged)
+            try await phone.applyMergedSidecarBundle(SidecarMergeEngine.merge(local: fromPhone, incoming: merged))
+            for database in [mac, phone] {
+                let names = try await database.fetchAllBookmarks().map(\.name)
+                XCTAssertEqual(names, ["Guitar solo"])
+            }
+        }
+        try await phone.deleteBookmark(id: bookmark.id, now: early.addingTimeInterval(60))
+        let merged = SidecarMergeEngine.merge(
+            local: try await mac.fetchLocalSidecarBundle(originDeviceID: "mac"),
+            incoming: try await phone.fetchLocalSidecarBundle(originDeviceID: "phone")
+        )
+        XCTAssertTrue(merged.bookmarks.isEmpty, "A renamed bookmark can still be deleted")
+    }
+
     func testANewerTagEditOnTheMacBeatsAnOlderOneFromThePhone() {
         var mac = Track(filePath: "/a.flac", title: "New on the Mac")
         mac.userEditedFields = ["title"]
