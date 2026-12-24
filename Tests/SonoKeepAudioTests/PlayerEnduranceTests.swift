@@ -113,7 +113,9 @@ final class PlayerEnduranceTests: XCTestCase {
         // The right side carries the number of the song: up to 0.021 for the first, from 0.031 for the second.
         let heard = try XCTUnwrap(player.right.firstIndex { $0 > 0.026 })
         let shown = try XCTUnwrap(player.finished.first { $0.song == 1 }).at
-        XCTAssertEqual(Double(shown), Double(heard), accuracy: 2_500)
+        // The effect may choose music from 768 frames further on (1,536 at half speed), fades it in over 1,536 frames, and the
+        // player reports once a block of 512. Together at most 2,816; before the repair it was more than 4,000 too early.
+        XCTAssertEqual(Double(shown), Double(heard), accuracy: 2_816)
         XCTAssertEqual(player.problems, [])
         player.close()
     }

@@ -488,9 +488,9 @@ public struct SearchQuery: Sendable, Hashable {
         case .term(let term):
             switch term {
             case .freeText:
-                return ftsForTerm(term) != nil
+                return isExactInFTS(term)
             case .textField(let field, .contains):
-                return field != .format && field != .albumArtist && field != .source && ftsForTerm(term) != nil
+                return field != .format && field != .albumArtist && field != .source && isExactInFTS(term)
             default:
                 return false
             }
@@ -501,10 +501,21 @@ public struct SearchQuery: Sendable, Hashable {
         }
     }
 
+    /// The word index drops every sign and space: "C/" finds "Café" there, and "Love Blue" finds "Love-Blue".
+    /// Only one word of letters and digits needs no second look at the songs.
+    private func isExactInFTS(_ term: SearchTerm) -> Bool {
+        let text: String
+        switch term {
+        case .freeText(let raw, _), .textField(_, .contains(let raw)): text = raw
+        default: return false
+        }
+        return text.unicodeScalars.allSatisfy(CharacterSet.alphanumerics.contains) && ftsForTerm(term) != nil
+    }
+
     private func isTermPureFTSAndSQL(_ term: SearchTerm) -> Bool {
         switch term {
         case .freeText:
-            return ftsForTerm(term) != nil
+            return isExactInFTS(term)
         case .freeRegex, .virtualTag, .customField, .relativeDateField:
             return false
         case .textField(let field, let matcher):
@@ -518,7 +529,7 @@ public struct SearchQuery: Sendable, Hashable {
             if field == .albumArtist || field == .source {
                 return false
             }
-            return ftsForTerm(term) != nil
+            return isExactInFTS(term)
         case .numericField(let field, _):
             switch field {
             case .year, .decade, .originalYear, .rating, .plays, .skips,

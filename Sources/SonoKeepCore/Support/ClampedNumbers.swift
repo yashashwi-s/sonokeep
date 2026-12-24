@@ -60,6 +60,7 @@ public extension Track {
         year = optional(year, upTo: 9_999)
         originalYear = optional(originalYear, upTo: 9_999)
         bpm = optional(bpm, upTo: 9_999)
+        dynamicRangeDR = optional(dynamicRangeDR, upTo: 1_000)
         trackNumber = optional(trackNumber, upTo: 999_999)
         trackTotal = optional(trackTotal, upTo: 999_999)
         discNumber = optional(discNumber, upTo: 999_999)

@@ -1,12 +1,12 @@
 {
  "area": "sound",
- "updated": "2026-12-24T21:34:32Z",
- "now": "The check on Apple's machines passed for almost everything. Two things in the converter are corrected and get checked again; the run goes on at 05:22.",
+ "updated": "2026-12-24T23:52:40Z",
+ "now": "Everything repaired so far is proven. Now a second pair of eyes doubts all of it, and the iPhone's way of playing DSD is measured.",
  "limits": {
-  "at": "2026-12-24T21:34:13Z",
-  "window": 92,
-  "reset": "2026-12-24T23:50:00Z",
-  "week": 39
+  "at": "2026-12-24T23:52:21Z",
+  "window": 3,
+  "reset": "2026-12-25T04:50:00Z",
+  "week": 40
  },
  "cards": [
   {
@@ -118,11 +118,12 @@
    "id": "HIFI-5",
    "title": "Converting sample rates, dither and DSD",
    "type": "test",
-   "status": "testing",
-   "note": "Apple's own converter was measured for the first time, on Apple's machines: right level, no false tones, first and last sample there, clean 16 bits. One surprise: very loud test noise in 5.1 surround came back as an empty Apple Lossless file although the conversion said it had worked. Now the app looks into the finished file and reports a failure. That is still to be checked. Between songs of a gapless album that have to be converted for the headphones there is probably a faint tick; it is written down for the run that looks after playback.",
-   "updated": "2026-12-24T21:34:32Z",
+   "status": "done",
+   "note": "Apple's own converter was measured for the first time, on Apple's machines: right level, no false tones, first and last sample there, clean 16 bits. One surprise: very loud test noise in 5.1 surround came back as an empty Apple Lossless file although the conversion said it had worked. Now the app looks into the finished file and reports a failure. Proved by tests on a Mac. Between songs of a gapless album that have to be converted for the headphones there is probably a faint tick; it is written down for the run that looks after playback.",
+   "updated": "2026-12-24T23:52:40Z",
    "commits": [
-    "874ec1e"
+    "874ec1e",
+    "b84e250"
    ],
    "media": [],
    "comments": []
@@ -276,9 +277,9 @@
    "id": "HIFI-21",
    "title": "Making songs louder or converting them could cut off peaks",
    "type": "bug",
-   "status": "testing",
-   "note": "Special studio files (floating point) may hold peaks above the highest level. Converting them or making them louder cut these peaks off. Now they keep them, or are turned down just enough. And if the details of a song cannot be written back, the song now stays as it was. The test on Apple's machines is still to come.",
-   "updated": "2026-12-24T19:51:08Z",
+   "status": "done",
+   "note": "Special studio files (floating point) may hold peaks above the highest level. Converting them or making them louder cut these peaks off. Now they keep them, or are turned down just enough. And if the details of a song cannot be written back, the song now stays as it was. Proved by tests on a Mac.",
+   "updated": "2026-12-24T23:52:40Z",
    "commits": [
     "937607f",
     "874ec1e"

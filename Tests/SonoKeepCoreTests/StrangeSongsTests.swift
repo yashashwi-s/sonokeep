@@ -54,9 +54,28 @@ final class StrangeSongsTests: XCTestCase {
         return track
     }
 
+    /// Two of them added together were too large for a number, and the app stopped.
+    func testAnImpossibleDynamicRangeIsRemoved() {
+        let songs = (0..<2).map { index in
+            var track = Track(filePath: "/m/\(index).flac", format: .flac)
+            track.album = "Album"
+            track.dynamicRangeDR = .max
+            track.removeImpossibleNumbers()
+            return track
+        }
+        XCTAssertEqual(songs.map(\.dynamicRangeDR), [nil, nil])
+        guard songs[0].dynamicRangeDR == nil else { return }
+        XCTAssertEqual(CreditsGraphEngine.findAlbumEditions(for: songs[0], in: songs).count, 1)
+        var real = songs[0]
+        real.dynamicRangeDR = 14
+        real.removeImpossibleNumbers()
+        XCTAssertEqual(real.dynamicRangeDR, 14)
+    }
+
     func testNoSongIsTooStrange() throws {
         let rounds = ProcessInfo.processInfo.environment["SONOKEEP_STRANGE_ROUNDS"].flatMap(Int.init) ?? 15
-        for round in 0..<rounds {
+        let start = ProcessInfo.processInfo.environment["SONOKEEP_STRANGE_START"].flatMap(Int.init) ?? 0
+        for round in start..<(start + rounds) {
             var random = Random(state: UInt64(round + 1))
             let songs = (0..<Int.random(in: 1...30, using: &random)).map { _ in Self.song(&random) }
             let ids = Set(songs.map(\.id))

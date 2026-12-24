@@ -54,23 +54,31 @@
 | f045166 | sorting a list (10,000 songs, lab, ms before -> after): album 561 -> 80, artist 701 -> 185, album artist 737 -> 183, genre 1080 -> 447, title 588 -> 420, calculated tags 1675 -> 563; numbers unchanged | QuickAnswerTests; lab: same order as the old code in every column, 6 random libraries. App built and tested on the Mac |
 | fc6652b | review R-19: stopping a drive sync while playlists are written deleted the ones not reached | own test, green on the Mac |
 | 8d5379a | review R-24, R-28: the phone never got songs of a drive that was away at the first sync, and never heard of a removed music folder | own test, lab; the change log keeps one entry per song however often a drive comes and goes |
-| b9bece3 | review R-29: a bookmark renamed on the Mac kept its old name on the phone. The new name renews `createdAt`, the newer date wins; no database change, `AppState` untouched | PhoneSyncRuleTests, lab: failed before, passes now; Mac check to come |
-| cd39628 | speed effect: with the pitch following the speed every change clicked (up to 0.4 on a tone of 0.75), also at the end of a fast song; at 88.2 kHz and more samples could be lost; iPhone: the last 80 ms of the last song were missing, the next song was marked too early | RandomSpeedTests, lab: 134 of 400 rounds with a click before, 0 of 1,000 now; player tests for Mac and iPhone, check to come |
-| a31ace9 | Mac: a new speed was heard behind the 2 to 3 seconds that are buffered | own test, Mac check to come |
+| b9bece3 | review R-29: a bookmark renamed on the Mac kept its old name on the phone. The new name renews `createdAt`, the newer date wins; no database change, `AppState` untouched | PhoneSyncRuleTests, lab: failed before, passes now |
+| cd39628 | speed effect: with the pitch following the speed every change clicked (up to 0.4 on a tone of 0.75), also at the end of a fast song; at 88.2 kHz and more samples could be lost; iPhone: the last 80 ms of the last song were missing, the next song was marked too early | RandomSpeedTests, lab: 134 of 400 rounds with a click before, 0 of 1,000 now; player tests for Mac and iPhone |
+| a31ace9 | Mac: a new speed was heard behind the 2 to 3 seconds that are buffered | own test |
 | b2deb42 | ID3v2.4: a compressed or encrypted frame of a tag-wide unsynchronised tag was unreadable after an edit | own test, lab: failed before, passes now |
-| 8c6a027 | crossfade, Mac and iPhone: when the ending file is shorter than it says, the next song jumped to full level in the middle of its fade | own tests, Mac and iPhone check to come |
-| 752cf1f | sync to a drive: the progress counted songs that are already there, so the bar ran to 99 % and stood still | own test, Mac check to come |
+| 8c6a027 | crossfade, Mac and iPhone: when the ending file is shorter than it says, the next song jumped to full level in the middle of its fade | own tests |
+| 752cf1f | sync to a drive: the progress counted songs that are already there, so the bar ran to 99 % and stood still | own test |
 | (no change) | equalizer, stereo controls, crossfeed, loudness, limiter, night mode together: random changes, any block size | lab: 60 rounds here and 100 with the version of claude/audiophile: never above the limit, the same for every block size, the file's own samples again when all is off |
-| 82e968d | Mac: at another speed the next song was shown, and got its own loudness, up to 80 ms of music too early | own test, Mac check to come |
-| efe2b30 | Mac: after clearing an A-B loop the buffered repeats played on for up to 3 s | own test, Mac check to come |
+| 82e968d | Mac: at another speed the next song was shown, and got its own loudness, up to 80 ms of music too early | own test |
+| efe2b30 | Mac: after clearing an A-B loop the buffered repeats played on for up to 3 s | own test |
 | d3a892e | phone sync, Mac side: a batch sent twice at once, or the app ending between two steps, counted plays twice; ratings, plays, edits and playlist changes made on the Mac during a push were overwritten | PhonePushTests, lab: failed before, pass now |
 | 0c1218b | phone sync, phone side: the same for what is done on the phone while it takes over the Mac's songs | RandomPhoneSyncTests, lab |
-| 5037f89 | review R-76: iPhone and iPad refused every DSD file (`#if os(iOS)` in `AudioDecoder.openDecoder`) although all pages promise them | own test plays a DSF tone; the file itself is checked in the lab, iPhone check to come |
+| 5037f89 | review R-76: iPhone and iPad refused every DSD file (`#if os(iOS)` in `AudioDecoder.openDecoder`) although all pages promise them | own test plays a DSF tone; the file itself is checked in the lab |
 | 9225127 | search for text reads only the text columns: no hit 396 -> 79 ms, inside a word 356 -> 92, `title:` 329 -> 39, `searchTracks` without a hit 574 -> 322 (50,000 songs, lab, medians) | 13,836 random searches with the old and the new program: the same answers; 164 more could not be compared, because Foundation on Linux crashes there (NUL signs; not known whether a Mac does) |
 | 10be4a9 | scan manifest 260 -> 207 ms | same output for two libraries, one with many CUE songs |
-| 7c21989 | a file reached through a link was counted and listed twice; the search for files and for duplicates can report numbers and be stopped (`onFound`, `onProgress`) | HonestProgressTests, functions tried in the lab, Mac check to come |
+| 7c21989 | a file reached through a link was counted and listed twice; the search for files and for duplicates can report numbers and be stopped (`onFound`, `onProgress`) | HonestProgressTests, functions tried in the lab |
+| f167486, d40ee2c | list pages: a search with signs or a phrase trusted the word index, which drops signs and spaces (`album:C/` listed "Café", `love-blue` also "Love Blue"); only single words of letters and digits skip the second look now | RandomSearchTests now demands the same songs from the list and the search; lab: failed before, 40,000 random searches: one gap found in the first version (a space at the end inside quotation marks), closed; green on Mac and iPhone; page of the list with 50,000 songs (lab): phrase with 10,000 hits 66 ms (one plain word 6), word with a sign and 1,000 hits 19 ms (12) |
+| 9ba96f2 | an impossible dynamic range (phone sync, damaged library; not from tags of files) overflowed when added up and ended the app (`CreditsGraphEngine.swift:211`, `PressingForensicsView.swift:720`); it is removed when a song is stored, as with all other numbers | own test, lab: failed before; 17,000 rounds of StrangeSongsTests pass; rows already in a library keep the value until they are stored again; green on Mac and iPhone |
 
-**Mac and iPhone checks of 2680feb: both green**, so the speed effect, the immediate new speed and the renamed bookmark are proven.
+**Mac and iPhone checks of effb3f2: both green, nothing is waiting for a check.** claude/sound-library-wip-signs is merged.
+
+**Mac and iPhone checks of 4781fed: both green, so every row up to 7c21989 is proven there** (speed figures only in the lab). No unfinished work: claude/sound-library-wip-sync, -wip-library and -wip-speed are merged or outdated, -wip-lab is the lab.
+
+Also tried with new seeds on 25 December, nothing found: 4,060 rounds of library changes, 4,000 of the queue.
+
+Next ideas: `FileOrganizer.executeMoves`, the inbox and the importers have no progress numbers; the lab can build the real Mac server (lab/sync) for more random phone syncs.
 
 ## Speed, still slow (50,000 songs, lab, ms)
 Loading all songs 750 to 1170; a search that mixes text OR other rules still builds every song; classical works 338; scan manifest 366; column browser labels 457; jump to the end by album artist 203; saving 200 scanned songs 208. Reading the tags of a file takes 1 to 3 ms, writing 10 ms (8 MB MP3) to 54 ms (30 MB WAV), nearly all of it copying the file.
