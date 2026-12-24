@@ -531,7 +531,7 @@ public final class LinkedFoldersStore: @unchecked Sendable {
 }
 
 /// Songs the user removed from the library while their file stays in a linked folder. A rescan leaves them out.
-/// Unlinking the folder and linking it again brings them back.
+/// Choosing the folder again brings them back.
 enum RemovedLinkedSongs {
     private static let key = "audio.sonokeep.mobile.removedLinkedSongs.v1"
 

@@ -487,6 +487,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                     switch linkResult {
                     case .linked(let record, let resolvedURL):
                         try? await database.upsertSource(record.asLibrarySource())
+                        // Choosing the folder again asks for all of its songs, also for those removed from the library.
+                        RemovedLinkedSongs.forget(folder: record.id)
                         let folderResult = await scanDirectory(
                             at: resolvedURL,
                             database: database,
