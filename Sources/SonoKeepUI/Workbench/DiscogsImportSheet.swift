@@ -112,8 +112,7 @@ public struct DiscogsImportSheet: View {
                 Button("Done") {
                     dismiss()
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(surface.primaryInk)
+                .prominentButton()
                 .keyboardShortcut(.cancelAction)
                 .controlSize(.small)
             }

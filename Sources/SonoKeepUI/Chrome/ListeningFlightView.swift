@@ -43,7 +43,7 @@ struct ListeningFlightView: View {
                 strip(pack)
                 HStack {
                     Button(playTitle) { toggle() }
-                        .buttonStyle(.borderedProminent)
+                        .prominentButton(ink.terracottaLow)
                         .controlSize(.large)
                         .disabled(isStartingPlayback)
                     Spacer()

@@ -62,6 +62,20 @@ public struct StudioSRGB: Codable, Sendable, Hashable {
         return (lighter + 0.05) / (darker + 0.05)
     }
 
+    /// The same hue, deeper only as far as white text on it needs (4.5:1).
+    public var deepenedForWhiteText: StudioSRGB {
+        func reads(_ color: StudioSRGB) -> Bool { StudioSRGB.white.contrastRatio(against: color) >= 4.5 }
+        if reads(self) { return self }
+        let base = oklch
+        var best = StudioSRGB(r: 0x59, g: 0x59, b: 0x59), low = 0.0, high = base.l
+        for _ in 0..<16 {
+            let middle = (low + high) * 0.5
+            let candidate = StudioSRGB.fromOKLCH(OKLCH(l: middle, c: base.c, h: base.h))
+            if reads(candidate) { best = candidate; low = middle } else { high = middle }
+        }
+        return best
+    }
+
     /// Highest-contrast label (`#000000` or `#FFFFFF`) over this opaque color.
     public var bestOnFillLabel: StudioSRGB {
         let whiteContrast = contrastRatio(against: .white)
@@ -968,6 +982,10 @@ public struct ResolvedStudioAccentRoles: Sendable, Hashable {
     public let foregroundWasAdjustedForReadability: Bool
     /// True when the host OS `.system` accent should be bridged directly by AppKit/SwiftUI.
     public let usesHostSystemAccent: Bool
+
+    /// For the system's own buttons and segmented switches: they always draw white text, also on light fills
+    /// where our own controls use black.
+    public var whiteTextFill: StudioSRGB { fill.deepenedForWhiteText }
 }
 
 public struct ResolvedStudioPalette: Sendable, Hashable {

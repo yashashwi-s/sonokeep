@@ -2335,7 +2335,7 @@ private struct YourIPhoneSyncPageView: View {
                     Text(scopeTabLabel(tab, scope: scope)).tag(tab)
                 }
             }
-            .pickerStyle(.segmented)
+            .segmentedSwitch()
             .labelsHidden()
 
             switch scopeTab {
@@ -2809,7 +2809,7 @@ private struct YourIPhoneSyncPageView: View {
                                 Text("256k").tag(256)
                                 Text("320k").tag(320)
                             }
-                            .pickerStyle(.segmented)
+                            .segmentedSwitch()
                             .labelsHidden()
                             .frame(width: 210)
                         }

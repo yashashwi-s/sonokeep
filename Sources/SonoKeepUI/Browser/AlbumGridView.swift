@@ -994,9 +994,13 @@ public struct AlbumGridView: View {
             Spacer(minLength: 8)
 
             ViewThatFits(in: .horizontal) {
-                Picker("Album browser", selection: $mode) {
-                    ForEach(BrowserMode.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
-                }.labelsHidden().pickerStyle(.segmented).fixedSize()
+                StudioSegmentedControl(
+                    options: BrowserMode.allCases.map { ($0, NSLocalizedString($0.rawValue, comment: "")) },
+                    selection: $mode,
+                    equalWidth: false
+                )
+                .accessibilityLabel("Album browser")
+                .fixedSize()
                 Menu(LocalizedStringKey(mode.rawValue)) {
                     Picker("Album browser", selection: $mode) {
                         ForEach(BrowserMode.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue)).tag($0) }

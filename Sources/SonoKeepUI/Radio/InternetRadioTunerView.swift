@@ -61,7 +61,7 @@ public struct InternetRadioTunerView: View {
                         Text(LocalizedStringKey(f.rawValue)).tag(f)
                     }
                 }
-                .pickerStyle(.segmented)
+                .segmentedSwitch()
                 .labelsHidden()
                 .controlSize(.small)
                 .frame(width: 260)
@@ -401,7 +401,7 @@ public struct InternetRadioTunerView: View {
                     newName = ""; newURL = ""; newLossless = false
                     showAddSheet = false
                 }
-                .buttonStyle(.borderedProminent)
+                .prominentButton()
                 .disabled(!InternetRadioParser.isValidStreamURL(enteredURL) || isBlockedURL)
             }
         }

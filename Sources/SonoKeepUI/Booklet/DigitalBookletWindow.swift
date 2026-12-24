@@ -646,7 +646,7 @@ public struct DigitalBookletWindowView: View {
                         Text(LocalizedStringKey(mode.rawValue)).tag(mode)
                     }
                 }
-                .pickerStyle(.segmented)
+                .segmentedSwitch()
                 .labelsHidden()
                 .frame(width: 140)
             }

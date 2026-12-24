@@ -800,7 +800,7 @@ public struct ImportWizardSheet: View {
                         Text("Prefer incoming").tag(PlayCountMergeMode.preferIncoming)
                         Text("Keep SonoKeep").tag(PlayCountMergeMode.preserveLocal)
                     }
-                    .pickerStyle(.segmented)
+                    .segmentedSwitch()
                     .labelsHidden()
                     .controlSize(.small)
                     .frame(width: 300)

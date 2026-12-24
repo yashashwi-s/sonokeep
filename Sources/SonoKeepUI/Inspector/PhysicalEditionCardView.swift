@@ -387,7 +387,7 @@ public struct PhysicalEditionEditorSheet: View {
                 Button("Save Edition") {
                     save()
                 }
-                .buttonStyle(.borderedProminent)
+                .prominentButton()
                 .keyboardShortcut(.defaultAction)
                 .controlSize(.small)
                 .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

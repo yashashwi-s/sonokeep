@@ -131,7 +131,7 @@ struct HoldBenchView: View {
             .accessibilityAddTraits(model.difference ? .isSelected : [])
             Button(model.held == nil ? musicText("bench.hold", "Hold") : musicText("bench.live", "Live")) {
                 toggleHold()
-            }.buttonStyle(.borderedProminent).disabled(model.frame == nil)
+            }.prominentButton(ink.terracottaLow).disabled(model.frame == nil)
         }
 
         VStack(alignment: .leading, spacing: 12) {

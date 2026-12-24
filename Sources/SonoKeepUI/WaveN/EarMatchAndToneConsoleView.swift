@@ -49,7 +49,7 @@ public struct EarMatchAndToneConsoleView: View {
                 Text(LocalizedStringKey(sec.rawValue)).tag(sec)
             }
         }
-        .pickerStyle(.segmented)
+        .segmentedSwitch()
         .labelsHidden()
         .controlSize(.small)
         .frame(width: 260)
@@ -513,7 +513,7 @@ public struct EarMatchBenchView: View {
                         Text(modeLabel(m)).tag(m)
                     }
                 }
-                .pickerStyle(.segmented)
+                .segmentedSwitch()
                 .labelsHidden()
                 .controlSize(.small)
                 .fixedSize()

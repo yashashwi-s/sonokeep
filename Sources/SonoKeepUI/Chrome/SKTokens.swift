@@ -277,7 +277,7 @@ public enum SKTokens {
         /// Uses the surface-matched white-text-safe fill (`buttonFillColor`) when a curated accent or Studio Mono is chosen,
         /// and `nil` when using `.system` on non-monochrome themes so macOS system accent renders legible prominent buttons.
         public var buttonTint: Color? {
-            if let resolved { return resolved.accent.fill.color }
+            if let resolved { return resolved.accent.whiteTextFill.color }
             return (accentColor == .system && preset != .studioMono) ? nil : buttonFillColor
         }
 
@@ -805,6 +805,19 @@ private struct SKTextSizeKey: EnvironmentKey {
 
 private struct SKRowDensityKey: EnvironmentKey {
     static let defaultValue: SKRowDensity = .standard
+}
+
+private struct WhiteTextTint: ViewModifier {
+    @Environment(\.skPalette) private var palette
+    let color: StudioSRGB?
+    func body(content: Content) -> some View { content.tint(color.map(\.deepenedForWhiteText.color) ?? palette.buttonTint) }
+}
+
+/// The system draws white text on these two, so they need a deep enough colour. The window's own tint is a text
+/// colour, light in dark looks, where white on it can't be read. Pages with their own ink pass that in.
+extension View {
+    func segmentedSwitch(_ color: StudioSRGB? = nil) -> some View { pickerStyle(.segmented).modifier(WhiteTextTint(color: color)) }
+    func prominentButton(_ color: StudioSRGB? = nil) -> some View { buttonStyle(.borderedProminent).modifier(WhiteTextTint(color: color)) }
 }
 
 public extension EnvironmentValues {

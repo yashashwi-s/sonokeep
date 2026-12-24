@@ -1072,7 +1072,7 @@ public struct ImportExportView: View {
                         Text("Entire Library (\(max(appState.libraryStats.totalTracks, appState.allTracks.count)))").tag(true)
                         Text("Current View (\(appState.displayedTracks.count))").tag(false)
                     }
-                    .pickerStyle(.segmented)
+                    .segmentedSwitch()
                     .labelsHidden()
                     .accessibilityLabel("Metadata export scope")
                     .controlSize(.small)

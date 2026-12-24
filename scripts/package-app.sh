@@ -45,6 +45,11 @@ if [ -z "${DEVELOPER_DIR:-}" ] && [ -d "/Applications/Xcode.app/Contents/Develop
     export DEVELOPER_DIR="/Applications/Xcode.app/Contents/Developer"
 fi
 
+# For a single kind of Mac, Xcode 26 picks a build system that leaves no notes about the Shortcuts actions.
+if [ "${#ARCH_FLAGS[@]}" -lt 4 ] && [ "$(xcodebuild -version | awk 'NR==1{print int($2)}')" -lt 27 ]; then
+    ARCH_FLAGS+=(--build-system xcode)
+fi
+
 if ! SDK_VER="$(xcrun --sdk macosx --show-sdk-version 2>/dev/null)" || [ -z "$SDK_VER" ]; then
     echo "ERROR: Could not determine macOS SDK version via xcrun --sdk macosx --show-sdk-version" >&2
     exit 1

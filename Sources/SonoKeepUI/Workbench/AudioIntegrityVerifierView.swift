@@ -61,7 +61,7 @@ public struct AudioIntegrityVerifierView: View {
                     Button("Verify Library (\(appState.allTracks.count.formatted()))") {
                         startVerification(tracks: appState.allTracks)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .prominentButton()
                     .controlSize(.small)
                     .disabled(appState.allTracks.isEmpty)
                 }

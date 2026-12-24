@@ -231,7 +231,7 @@ public struct MacHomeView: View {
                 Button("Add Music Folder…") {
                     appState.activeSheet = .addSource
                 }
-                .buttonStyle(.borderedProminent)
+                .prominentButton()
                 Button("Load Sample Library") {
                     Task { await appState.loadDemoLibrary() }
                 }

@@ -186,7 +186,7 @@ struct ArchiveEditionSheet: View {
         VStack(alignment: .leading, spacing: 10) {
             Picker("Grid", selection: $options.gridSize) {
                 ForEach(ArchiveEditionOptions.validGridSizes, id: \.self) { n in Text("\(n) × \(n)").tag(n) }
-            }.pickerStyle(.segmented)
+            }.segmentedSwitch()
             Picker("Format", selection: $options.format) {
                 ForEach(ArchiveEditionFormat.allCases, id: \.self) { Text(LocalizedStringKey($0.displayName)).tag($0) }
             }

@@ -304,7 +304,7 @@ public struct TagWorkbenchView: View {
                 Text("View (\(appState.displayedTracks.count))").tag(TargetScope.currentView)
                 Text("Library (\(appState.allTracks.count))").tag(TargetScope.entireLibrary)
             }
-            .pickerStyle(.segmented)
+            .segmentedSwitch()
             .labelsHidden()
             .accessibilityLabel("Target scope")
             .controlSize(.small)
@@ -1136,7 +1136,7 @@ public struct TagWorkbenchView: View {
                             Text(style.displayLabel).tag(style)
                         }
                     }
-                    .pickerStyle(.segmented)
+                    .segmentedSwitch()
                     .labelsHidden()
                     .controlSize(.small)
                     .fixedSize()
@@ -1714,7 +1714,7 @@ public struct TagWorkbenchView: View {
                             Text(LocalizedStringKey(mode.rawValue)).tag(mode)
                         }
                     }
-                    .pickerStyle(.segmented)
+                    .segmentedSwitch()
                     .labelsHidden()
                     .accessibilityLabel("Loudness scan mode")
                     .controlSize(.small)

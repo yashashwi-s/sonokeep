@@ -840,7 +840,7 @@ private struct NavigationAndGesturesSection: View {
         VStack(alignment: .leading, spacing: 2) {
             Picker(title, selection: selection) {
                 ForEach(MobileSongSwipeAction.allCases) { action in
-                    Label(action.title, systemImage: action.symbol).tag(action)
+                    Text(action.title).tag(action)
                 }
             }
             .pickerStyle(.menu)

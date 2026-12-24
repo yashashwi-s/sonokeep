@@ -509,7 +509,7 @@ private struct GeneralSettingsPane: View {
                             Text(preset.displayName).tag(preset)
                         }
                     }
-                    .pickerStyle(.segmented)
+                    .segmentedSwitch()
                     .labelsHidden()
                     .frame(width: 240)
                 }
@@ -865,7 +865,7 @@ private struct WorkspaceSettingsPane: View {
                         }
                     }
                     .labelsHidden()
-                    .pickerStyle(.segmented)
+                    .segmentedSwitch()
                     .frame(width: 310)
                 }
             }
@@ -1925,7 +1925,7 @@ private struct AudioSettingsPane: View {
                         Text("Auto").tag(ReplayGainMode.auto)
                     }
                     .labelsHidden()
-                    .pickerStyle(.segmented)
+                    .segmentedSwitch()
                     .frame(width: 240)
                 }
 

@@ -170,7 +170,7 @@ struct SessionLinesView: View {
                         catch { page.message = error.plainText }
                     }
                 }
-                .buttonStyle(.borderedProminent)
+                .prominentButton(ink.terracottaLow)
                 .disabled(isFollowingThread || journey.witnesses.orderedIDs.isEmpty)
                 Button(musicText("lines.send", "Send witnesses to Sound Map")) {
                     workspace.show(.init(surface: .map, selection: page.selection, draft: journey.witnesses))

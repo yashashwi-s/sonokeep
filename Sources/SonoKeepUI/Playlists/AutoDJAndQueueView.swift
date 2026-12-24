@@ -179,7 +179,7 @@ public struct AutoDJView: View {
                         Text(LocalizedStringKey(mode.rawValue)).tag(mode)
                     }
                 }
-                .pickerStyle(.segmented)
+                .segmentedSwitch()
                 .labelsHidden()
                 .controlSize(.small)
                 .frame(width: 170)
@@ -812,7 +812,7 @@ public struct PlayQueueView: View {
                     Text(LocalizedStringKey(tab.rawValue)).tag(tab)
                 }
             }
-            .pickerStyle(.segmented)
+            .segmentedSwitch()
             .labelsHidden()
             .controlSize(.small)
             .frame(width: 180)

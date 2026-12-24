@@ -390,7 +390,7 @@ public struct ReportBugSheetView: View {
                         }
                         .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .prominentButton()
                     .controlSize(.large)
                 }
 

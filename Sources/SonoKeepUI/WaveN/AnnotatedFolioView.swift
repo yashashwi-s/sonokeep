@@ -113,7 +113,7 @@ public struct AnnotatedFolioView: View {
                                 Text(categoryTitle(cat)).tag(cat)
                             }
                         }
-                        .pickerStyle(.segmented)
+                        .segmentedSwitch()
                         .labelsHidden()
                         .controlSize(.small)
                     }

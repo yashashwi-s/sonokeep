@@ -432,7 +432,7 @@ struct RehearsalView: View {
                         try await deck.rehearse(track, engine: engine)
                     } catch { page.message = error.plainText }
                 }
-            }.buttonStyle(.borderedProminent).disabled(deck.loading || deck.b-deck.a < TrackPracticeLoop.minimumLoopDurationSeconds)
+            }.prominentButton(ink.terracottaLow).disabled(deck.loading || deck.b-deck.a < TrackPracticeLoop.minimumLoopDurationSeconds)
         }
     }
 }

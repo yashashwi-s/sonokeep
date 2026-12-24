@@ -538,7 +538,7 @@ public struct InsightsContainerView: View {
                         Text(LocalizedStringKey(tab.rawValue)).tag(tab)
                     }
                 }
-                .pickerStyle(.segmented)
+                .segmentedSwitch()
                 .labelsHidden()
                 .frame(width: 260)
 
@@ -1272,7 +1272,7 @@ public struct CollectionInsightsView: View {
                             Text(LocalizedStringKey(mode.rawValue)).tag(mode)
                         }
                     }
-                    .pickerStyle(.segmented)
+                    .segmentedSwitch()
                     .labelsHidden()
                     .accessibilityLabel("Sort top artists")
                     .frame(width: 164)

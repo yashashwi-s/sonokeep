@@ -83,7 +83,7 @@ public struct LyricsSyncStudioSheet: View {
                 } label: {
                     Label("Stamp Line", systemImage: "stopwatch.fill")
                 }
-                .buttonStyle(.borderedProminent)
+                .prominentButton()
                 .controlSize(.small)
                 .keyboardShortcut("t", modifiers: [])
                 .disabled(lines.isEmpty || isEditingSourceText || !isTargetTrackPlaying)
@@ -246,7 +246,7 @@ public struct LyricsSyncStudioSheet: View {
                 Button("Save Sidecar .lrc") {
                     requestSaveSidecar()
                 }
-                .buttonStyle(.borderedProminent)
+                .prominentButton()
                 .disabled(lines.allSatisfy { $0.timestampSeconds == nil })
             }
         }

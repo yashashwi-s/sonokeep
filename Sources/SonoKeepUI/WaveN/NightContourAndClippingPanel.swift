@@ -582,8 +582,7 @@ private struct ClipGuardObserverSection: View {
                     Button(String(localized: "Apply \(shownNumber("%.1f", metrics.suggestedAttenuationDb)) dB Trim")) {
                         _ = appState.applySuggestedHeadroomAttenuation()
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(SKTokens.braunSignalOrange)
+                    .prominentButton()
                     .controlSize(.small)
                     .disabled(isLocked)
                 }

@@ -401,7 +401,7 @@ public struct SonoKeepHelpView: View {
                 Button("Report a Bug…") {
                     isReportBugSheetPresented = true
                 }
-                .buttonStyle(.borderedProminent)
+                .prominentButton()
                 Link("Open SonoKeep FAQ", destination: URL(string: "https://sonokeep.com/faq")!)
                     .buttonStyle(.bordered)
                 Link("Contact Support", destination: URL(string: "https://sonokeep.com/support")!)

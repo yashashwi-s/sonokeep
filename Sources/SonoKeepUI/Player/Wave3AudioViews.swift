@@ -248,7 +248,7 @@ public struct AudioUnitsChainView: View {
                 } label: {
                     Label("Add Audio Unit…", systemImage: "plus")
                 }
-                .buttonStyle(.borderedProminent)
+                .prominentButton()
                 .controlSize(.small)
                 .disabled(isABXLocked || isMutatingChain)
             }
