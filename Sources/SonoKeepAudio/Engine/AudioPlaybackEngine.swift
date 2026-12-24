@@ -4249,6 +4249,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                 await MainActor.run { [weak self] in
                     guard let self,
                           self.playbackGeneration == generation,
+                          self.nextTrack?.id == track.id,
                           self.currentActiveFeeder() === feeder else {
                         return
                     }
