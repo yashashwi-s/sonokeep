@@ -4071,7 +4071,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private func startPlayingCurrentQueueIndex(
         startAtSeconds: Double,
         startPaused: Bool,
-        autoSkipMissingCount: Int = 0
+        autoSkipMissingCount: Int = 0,
+        waitingPlace: QueuePlace? = nil
     ) async {
         guard queue.indices.contains(currentQueueIndex) else { return }
         /// When music is moving on by itself, a missing, damaged or unsupported song is skipped so the music goes on.
@@ -4087,7 +4088,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             await startPlayingCurrentQueueIndex(
                 startAtSeconds: 0.0,
                 startPaused: startPaused,
-                autoSkipMissingCount: autoSkipMissingCount - 1
+                autoSkipMissingCount: autoSkipMissingCount - 1,
+                waitingPlace: waitingPlace
             )
             return true
         }
@@ -4116,6 +4118,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             currentTime = 0.0
             duration = track.effectiveDurationSeconds
             lastPlaybackError = reason
+            waitAt(waitingPlace)
             isPlaying = false
             playbackStatus = .stopped
             MobileHaptics.error()
@@ -4139,7 +4142,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             logger.error("Missing audio file at \(track.filePath, privacy: .private) (relative: \(track.relativePath ?? "", privacy: .private))")
             if await skippedToNextSong() { return }
             engine.stop()
-            lastPlaybackError = missingFileMessage(for: track)
+            waitAt(waitingPlace)
+            lastPlaybackError = missingFileMessage(for: currentTrack ?? track)
             isPlaying = false
             playbackStatus = .stopped
             MobileHaptics.error()
@@ -4207,11 +4211,38 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             if !(error is CancellationError), await skippedToNextSong() { return }
             engine.stop()
             lastPlaybackError = sanitizedUserFacingPlaybackError(for: error, filePath: track.filePath)
+            waitAt(waitingPlace)
             isPlaying = false
             playbackStatus = .stopped
             MobileHaptics.error()
             updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
         }
+    }
+
+    /// Where the queue waits when a drive went away and none of the songs after it can be played.
+    private struct QueuePlace {
+        var index: Int
+        var trackID: UUID
+        var seconds: Double
+    }
+
+    /// Every song was tried in vain. The queue goes back to where the music stopped, not to its last song.
+    private func waitAt(_ place: QueuePlace?) {
+        guard let place, queue.indices.contains(place.index), queue[place.index].id == place.trackID else { return }
+        let track = queue[place.index]
+        currentQueueIndex = place.index
+        currentTrack = track
+        isCurrentTrackLoved = track.isLoved
+        currentTime = place.seconds
+        duration = track.effectiveDurationSeconds
+        restoreLyricsOffset(for: track)
+        resetPlaySession(for: track)
+        loadArtworkAndLyricsAsync(for: track)
+        Task { @MainActor [weak self] in
+            await self?.refreshBookmarksForCurrentTrack()
+            await self?.refreshPracticeLoopsForCurrentTrack()
+        }
+        persistActiveSavedQueueSnapshotAsync()
     }
 
     private func nextTrackCandidate() -> Track? {
@@ -4543,9 +4574,11 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     func handleStreamCompleted() async {
         let generation = playbackGeneration
         let finishedTrack = currentTrack
+        let brokeOff = engine.brokeOffBeforeTheEnd && duration - currentTime >= 15
+        // The place shown on the page is where Play goes on, so a song that broke off keeps it there too.
+        let place = brokeOff ? currentTime : 0.0
         if let finished = finishedTrack {
             // A drive that goes away ends a song too. Its place is kept, so that it can go on there later.
-            let brokeOff = engine.brokeOffBeforeTheEnd && duration - currentTime >= 15
             if brokeOff {
                 saveResumePosition()
             } else {
@@ -4558,7 +4591,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
         finalizePlaySessionDurationIfNeeded()
         guard generation == playbackGeneration else { return }
-        currentTime = 0
+        currentTime = place
         persistImplicitSession()
 
         if stopAfterCurrentTrack {
@@ -4566,7 +4599,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             engine.stop()
             isPlaying = false
             playbackStatus = .stopped
-            currentTime = 0.0
+            currentTime = place
             persistActiveSavedQueueSnapshotAsync()
             updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
             return
@@ -4599,6 +4632,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             let pendingSideBreakLabel: String? = finishedTrack.flatMap {
                 albumSessionController.upcomingSideBreakLabel(fromTrackID: $0.id, toTrackID: next.id)
             }
+            // Where the queue waits if nothing after this song can be played: here, or at the song that is next.
+            let brokenPlace: QueuePlace? = !brokeOff ? nil : finishedTrack.map {
+                QueuePlace(index: currentQueueIndex, trackID: $0.id, seconds: place)
+            }
             let advanceAndArmFinalSongIfNeeded: (Int) async -> Void = { autoSkipCount in
                 if let nextCount = pendingRemainingSongsAfterAdvance {
                     self.sleepTimerRemainingSongs = nextCount
@@ -4607,7 +4644,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 await self.startPlayingCurrentQueueIndex(
                     startAtSeconds: 0.0,
                     startPaused: shouldPauseForSideBreak,
-                    autoSkipMissingCount: autoSkipCount
+                    autoSkipMissingCount: autoSkipCount,
+                    waitingPlace: brokenPlace
+                        ?? QueuePlace(index: self.currentQueueIndex, trackID: next.id, seconds: 0.0)
                 )
                 guard self.playbackStatus != .stopped else {
                     if pendingRemainingSongsAfterAdvance != nil {
@@ -4656,7 +4695,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         engine.stop()
         isPlaying = false
         playbackStatus = .stopped
-        currentTime = 0.0
+        currentTime = place
+        if brokeOff, let currentTrack, !resolvePlayableTrack(currentTrack, queueIndex: nil).existsOnDisk {
+            lastPlaybackError = missingFileMessage(for: currentTrack)
+        }
         if albumSessionController.isSessionActive {
             _ = await albumSessionController.endSession(playback: self)
         }
