@@ -375,6 +375,7 @@ public struct InternetRadioTunerView: View {
                     editingStationID = nil
                     showAddSheet = false
                 }
+                .keyboardShortcut(.cancelAction)
                 Button(isEditing ? "Save" : "Add") {
                     let trimmedURL = newURL.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard InternetRadioParser.isValidStreamURL(trimmedURL) else { return }
@@ -401,6 +402,7 @@ public struct InternetRadioTunerView: View {
                     newName = ""; newURL = ""; newLossless = false
                     showAddSheet = false
                 }
+                .keyboardShortcut(.defaultAction)
                 .prominentButton()
                 .disabled(!InternetRadioParser.isValidStreamURL(enteredURL) || isBlockedURL)
             }
