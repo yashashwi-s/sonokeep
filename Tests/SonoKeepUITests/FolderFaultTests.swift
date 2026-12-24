@@ -57,4 +57,23 @@ final class FolderFaultTests: XCTestCase {
         XCTAssertTrue(state.allTracks.allSatisfy { $0.sourceID == known.id })
         XCTAssertNotEqual(state.toast?.isError, true)
     }
+
+    // MARK: - R-41
+
+    func testADriveConnectedWhileAnotherOneIsAskedIsNotMarkedAsAway() async throws {
+        let (app, music) = try folders(songs: 0)
+        let state = await start(app)
+        let early = LibrarySource(name: "Early", rootPath: music.appendingPathComponent("Early").path, watchEnabled: false, lastScanDate: Date())
+        let slow = LibrarySource(name: "Slow", rootPath: music.appendingPathComponent("Slow").path, watchEnabled: false, lastScanDate: Date())
+        for source in [early, slow] { try await state.database.upsertSource(source) }
+        state.sources = [early, slow]
+        // Neither is there. The first one is connected while the second one is asked.
+        state.onDriveAskedForTesting = { id in
+            if id == slow.id { try? FileManager.default.createDirectory(atPath: early.rootPath, withIntermediateDirectories: true) }
+        }
+        state.startFolderWatchers()
+        let isAway = await eventually { state.sources.first { $0.id == slow.id }?.isOnline == false }
+        XCTAssertTrue(isAway)
+        XCTAssertEqual(state.sources.first { $0.id == early.id }?.isOnline, true)
+    }
 }

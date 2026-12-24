@@ -746,6 +746,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     internal var onBeforeSavingTagsForTesting: (@MainActor () async -> Void)? = nil
     /// Optional test hook, called away from the main thread before the folder of a source is looked for.
     internal var onFolderLookupForTesting: (@Sendable (UUID) -> Void)? = nil
+    /// Optional test hook, called away from the main thread before it is asked whether the drive of a source is there.
+    internal var onDriveAskedForTesting: (@Sendable (UUID) -> Void)? = nil
     /// Sources being scanned now. Two scans of one folder would each add the files neither has saved yet.
     private var scanningSourceIDs: Set<UUID> = []
     /// Sources asked for again while their scan was running.
@@ -8477,19 +8479,33 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let watchGeneration = self.activeLibraryGeneration
         let watchDB = self.database
         let known = sources
+        let hook = onDriveAskedForTesting
         Task { [weak self] in
             // A sleeping disk or a server that does not answer takes seconds, and the window must not stand still for them.
-            let online = await Task.detached(priority: .userInitiated) {
-                Set(known.filter { FolderWatcher.isSourceOnline($0) }.map(\.id))
+            let answered = await Task.detached(priority: .userInitiated) {
+                Set(known.filter {
+                    hook?($0.id)
+                    return FolderWatcher.isSourceOnline($0)
+                }.map(\.id))
             }.value
+            // A drive can be connected while another one was still being asked, so what seemed to be gone is asked again.
+            let asks = known.filter { !answered.contains($0.id) }.map { source in
+                (source.id, Task.detached(priority: .userInitiated) { FolderWatcher.isSourceOnline(source) })
+            }
+            var online = answered
+            for (id, ask) in asks where await ask.value { online.insert(id) }
             // Called near the end of a library switch, which must be over first.
             while self?.isSwitchingLibrary == true { try? await Task.sleep(for: .milliseconds(20)) }
             guard let self, self.activeLibraryGeneration == watchGeneration, self.database === watchDB else { return }
             var changed: [(id: UUID, online: Bool)] = []
             // The folders as they are now: one may have been removed or changed meanwhile.
-            for source in self.sources where known.contains(where: { $0.id == source.id }) {
+            for source in self.sources {
+                guard let before = known.first(where: { $0.id == source.id }) else { continue }
                 let isOnline = online.contains(source.id)
-                if isOnline != source.isOnline { changed.append((id: source.id, online: isOnline)) }
+                // Connected or taken away meanwhile: that message is newer than the answer.
+                if isOnline != source.isOnline, source.isOnline == before.isOnline {
+                    changed.append((id: source.id, online: isOnline))
+                }
                 if isOnline && source.watchEnabled {
                     try? self.folderWatcher.startWatching(source: source)
                 }
