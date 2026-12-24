@@ -1031,11 +1031,20 @@ public actor LibraryDatabase {
             throw error
         }
 
-        // Ensure transactional library stats cache is initialized (rebuilding once if migrating a populated v1 DB)
-        try ensureLibraryStatsInitialized(handle)
-
         // Seed built-in virtual tags, layouts, and tag action groups without overwriting user customizations
-        try seedBuiltIns(handle)
+        try executeRaw(handle, sql: "BEGIN IMMEDIATE;")
+        do {
+            try seedBuiltIns(handle)
+            try executeRaw(handle, sql: "COMMIT;")
+        } catch {
+            try? executeRaw(handle, sql: "ROLLBACK;")
+            throw error
+        }
+
+        // Ensure transactional library stats cache is initialized (rebuilding once if migrating a populated v1 DB).
+        // This comes last: a database with these numbers counts as finished, so what follows would never be made up for
+        // if the app was killed here.
+        try ensureLibraryStatsInitialized(handle)
     }
 
     private static func existingColumnNames(_ handle: OpaquePointer, table: String) throws -> Set<String> {
