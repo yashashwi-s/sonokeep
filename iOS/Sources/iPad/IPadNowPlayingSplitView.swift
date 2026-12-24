@@ -284,6 +284,7 @@ public struct IPadNowPlayingSplitView<
     private let airPlayBuilder: () -> AirPlayContent
 
     @State private var isScrubbing = false
+    @State private var isTurningDisc = false
     @State private var scrubbingTime: Double = 0
     @State private var stackedSection: StackedNowPlayingSection = .player
     @State private var isCurrentlySplit = true
@@ -586,7 +587,7 @@ public struct IPadNowPlayingSplitView<
                             .padding(.top, MobileDesignTokens.space16)
                             .padding(.bottom, MobileDesignTokens.space24)
                     }
-                    .scrollDisabled(isScrubbing)
+                    .scrollDisabled(isScrubbing || isTurningDisc)
                     .background(paneBackground)
                 case .upNext:
                     upNextBuilder()
@@ -844,7 +845,7 @@ public struct IPadNowPlayingSplitView<
             .background(paneBackground)
             // A vertical move changes scrubbing precision. Keep the scroll view stationary
             // while the timeline owns a finger or Pencil drag.
-            .scrollDisabled(isScrubbing)
+            .scrollDisabled(isScrubbing || isTurningDisc)
             .scrollBounceBehavior(.basedOnSize)
         }
     }
@@ -1198,6 +1199,8 @@ public struct IPadNowPlayingSplitView<
                         externalDuration: max(state.duration, state.currentTrack?.effectiveDurationSeconds ?? 0),
                         externalIsPlaying: state.isPlaying,
                         externalTrack: state.currentTrack,
+                        isCovered: showingLivingRoomDisplay,
+                        onScrubbingChanged: { isTurningDisc = $0 },
                         onSeek: actions.onSeek
                     )
                     .frame(width: edge)
@@ -1214,6 +1217,8 @@ public struct IPadNowPlayingSplitView<
                         externalDuration: max(state.duration, state.currentTrack?.effectiveDurationSeconds ?? 0),
                         externalIsPlaying: state.isPlaying,
                         externalTrack: state.currentTrack,
+                        isCovered: showingLivingRoomDisplay,
+                        onScrubbingChanged: { isTurningDisc = $0 },
                         onSeek: actions.onSeek
                     )
                     .frame(width: discWidth)
@@ -1229,6 +1234,8 @@ public struct IPadNowPlayingSplitView<
                         externalDuration: max(state.duration, state.currentTrack?.effectiveDurationSeconds ?? 0),
                         externalIsPlaying: state.isPlaying,
                         externalTrack: state.currentTrack,
+                        isCovered: showingLivingRoomDisplay,
+                        onScrubbingChanged: { isTurningDisc = $0 },
                         onSeek: actions.onSeek
                     )
                     .frame(maxWidth: min(available, 320))

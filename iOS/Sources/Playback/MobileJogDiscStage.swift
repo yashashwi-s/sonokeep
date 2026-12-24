@@ -300,6 +300,10 @@ private struct JogDiscDeckView: View, Equatable {
                 // Without this the player could no longer be pulled down.
                 if isDragging { onScrubbingChanged?(false) }
             }
+            .onChange(of: track?.id) { _, _ in
+                // The song ended under the finger. The turn goes on, counted from the start of the next one.
+                if isDragging { resetDragState() }
+            }
             .onChange(of: isGestureActive) { _, active in
                 // Gesture cancelled by system/scroll/sheet: reset cleanly without committing a seek.
                 if !active && isDragging {
