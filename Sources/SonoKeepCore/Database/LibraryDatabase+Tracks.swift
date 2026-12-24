@@ -3120,7 +3120,17 @@ extension LibraryDatabase {
             )
         }
 
+        /// Songs of one album lie in one folder. A folder's node is looked up once for each source its songs name.
+        struct Place: Hashable { let folder: String; let sourceID: UUID? }
+        var nodes: [Place: MutableNode] = [:]
+
         for track in tracks {
+            let place = Place(folder: (track.filePath as NSString).deletingLastPathComponent, sourceID: track.sourceID)
+            if let known = nodes[place] {
+                known.directCount += 1
+                if track.isOffline { known.offlineCount += 1 }
+                continue
+            }
             let dirPath = URL(fileURLWithPath: track.filePath).deletingLastPathComponent().standardizedFileURL.path
 
             // Match to source by sourceID or path prefix
@@ -3159,6 +3169,7 @@ extension LibraryDatabase {
                 }
                 current.directCount += 1
                 if track.isOffline { current.offlineCount += 1 }
+                nodes[place] = current
             } else {
                 // Fallback: group by top-level directory component
                 let components = dirPath.split(separator: "/").map(String.init)
@@ -3186,6 +3197,7 @@ extension LibraryDatabase {
                 }
                 current.directCount += 1
                 if track.isOffline { current.offlineCount += 1 }
+                nodes[place] = current
             }
         }
 
