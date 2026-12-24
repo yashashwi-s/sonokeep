@@ -1,7 +1,7 @@
 {
  "area": "film",
- "updated": "2026-12-24T20:27:04Z",
- "now": "Film 1, third version: being drawn on the Macs, landscape first (2 finished parts are waiting to be joined).",
+ "updated": "2026-12-24T20:53:15Z",
+ "now": "Film 1, third version: being drawn on the Macs, landscape first (3 finished parts are waiting to be joined).",
  "cards": [
   {
    "id": "FILM-1",
@@ -57,8 +57,8 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-24T20:27:04Z",
-  "window": 84,
+  "at": "2026-12-24T20:53:14Z",
+  "window": 87,
   "reset": "2026-12-24T23:50:00Z",
   "week": 38
  }
