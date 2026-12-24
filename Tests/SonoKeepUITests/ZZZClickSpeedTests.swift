@@ -89,6 +89,9 @@ final class ZZZClickSpeedTests: XCTestCase {
             await measure("customize off") { state.studioPresented = false }
             await measure("new tab") { state.openNewTab() }
             await measure("scroll") { robot.table?.scrollRowToVisible(count / 2) }
+            let rated = state.allTracks[30].id
+            await measure("rate") { Task { await state.setTrackRating(trackID: rated, rating: 80) } }
+            await measure("love") { Task { await state.setTracksLoved(trackIDs: [rated], isLoved: true) } }
             state.queueManager.replaceQueue(state.allTracks.map(\.id), startAt: 20, tracksByID: state.tracksByID)
             await measure("whole library queued") { state.syncQueueSnapshot() }
             await measure("queue page, full") { state.destination = .playQueue }
