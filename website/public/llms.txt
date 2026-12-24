@@ -6,7 +6,7 @@
 
 - What it is: a local music player for Mac with a library, playlists, tag editing and hi-res output. It isn't a streaming service and doesn't play Spotify, Apple Music or YouTube.
 - Price: free. No account, no ads, no subscription.
-- Runs on: macOS 14.0 Sonoma or later, on Apple silicon and Intel Macs (Universal, 41 MB installed, 17 MB download). On macOS 14 and 15, version 1.0.1 or later is needed.
+- Runs on: macOS 14.0 Sonoma or later, on Apple silicon and Intel Macs (Universal, 41 MB installed, 12 MB download). On macOS 14 and 15, version 1.0.1 is needed (sent to Apple for review on December 23, 2026).
 - iPhone and iPad: apps for iOS/iPadOS 17.0+ are coming January 18, 2027. They aren't on the App Store yet.
 - Languages: version 1.0 is in English. Version 1.1 adds German, Spanish, French, Japanese, Korean and Simplified Chinese.
 - Get it: https://apps.apple.com/app/sonokeep/id6843581481

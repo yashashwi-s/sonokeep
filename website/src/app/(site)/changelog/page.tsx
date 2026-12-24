@@ -58,14 +58,14 @@ export default function ChangelogPage() {
             <p>None of this is in the Mac App Store version yet. It is already in <a href={GITHUB_URL}>the source on GitHub</a>, together with the iPhone and iPad apps.</p>
             <h3>A different way to find a record</h3>
             <p>Browse <Link href="/features#record-rack">Record Rack</Link> by spine or color, flip a sleeve for the credits and trace the same session player across albums. Draw a route on <Link href="/features#sound-map">Sound Map</Link> or let Harmonic Flow reorder the queue by key. Import your Discogs collection, group editions and add notes to a moment in a track.</p>
-            <h3>Listening Room and rehearsal</h3>
-            <p>Choose a cassette, open reels, a jog disc or a vinyl stage. Follow word-level lyrics, set named practice loops, train at increasing speeds and link a timestamp to the score in a PDF booklet. Pair a TV browser as a read-only display.</p>
+            <h3>Lyrics and rehearsal</h3>
+            <p>Follow word-level lyrics, set named practice loops, train at increasing speeds and link a timestamp to the score in a PDF booklet. Pair a TV browser as a read-only display.</p>
             <h3>Compare recordings at the same volume</h3>
             <p><Link href="/features#edition-compare">Edition Compare</Link> aligns two masters for an instant switch. Inspect differences with Mastering Atlas, Pressing Forensics and the Vault Integrity Ledger. Reference Lab adds stereo phase, waterfall and broadcast loudness meters. Freeze a frame in Hold Bench or adjust Mastering EQ, crossfeed, Night Contour and output trim.</p>
             <h3>More control on Mac</h3>
             <p>Try the new search operators, nested Smart Playlists, conditional filing rules and expanded tag writing. Batch conversion, AppleScript track IDs, random album playback, a stop fence, fade-out and a quick preview without import round out the <Link href="/features#workflow">desktop changes</Link>.</p>
             <h3>iPhone and iPad</h3>
-            <p>Resume a paused queue, retry a failed import or pin OpenSubsonic music offline. Mobile gains collector views, metering, practice tools, swipe actions, widgets and Control Center. On iPad, <Link href="/features#studio-link">Studio Link</Link> controls the Mac and displays its meters. Dock a booklet, use Apple Pencil or connect a 4K screen.</p>
+            <p>Resume a paused queue, retry a failed import or pin OpenSubsonic music offline. Mobile gains collector views, metering, practice tools, swipe actions, widgets and Control Center. On iPad, <Link href="/features#studio-link">Studio Link</Link> controls the Mac and displays its meters. Dock a booklet, use Apple Pencil or connect a second screen.</p>
             <h3>Sync beyond the audio files</h3>
             <p>Travel Vault helps plan storage before a trip. SKS3 adds encrypted sync for notes, physical editions, saved queues, bookmarks, practice loops, hearing dose and listening history alongside SKS2 music transfers.</p>
           </article>
@@ -277,7 +277,7 @@ export default function ChangelogPage() {
               </li>
               <li>
                 <strong>macOS 14 Sonoma+ Universal binary:</strong> Ships at{" "}
-                <code>41 MB</code> installed (<code>17 MB</code> download)
+                <code>41 MB</code> installed (<code>12 MB</code> download)
                 with zero third-party SwiftPM packages and zero idle network
                 sockets.
               </li>
@@ -383,7 +383,7 @@ export default function ChangelogPage() {
                 <strong>Navigation, themes &amp; craft:</strong> Paper,
                 Graphite, Studio, and Studio Mono themes, 4 layouts, text size
                 scaling (<kbd>⌘=</kbd>/<kbd>⌘-</kbd>), Command Palette (
-                <kbd>⌘K</kbd>), clickable collapsible sidebar (<kbd>⌥⌘S</kbd>),
+                <kbd>⌘K</kbd>), clickable collapsible sidebar (<kbd>⌃⌘S</kbd>),
                 Grouping-aware Classical track numbering, multi-pane Column
                 Browser with live type-to-filter (<kbd>⇧⌘B</kbd>), Tag Workbench
                 (<kbd>⇧⌘T</kbd>), Library Health (<kbd>⇧⌘H</kbd>), open-source

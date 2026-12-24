@@ -47,7 +47,7 @@ export const FEATURES: { id: string; name: string; items: Feature[] }[] = [
         benefit: "Keep a wall of covers for browsing and a tight song list for sorting. Switch between them without rebuilding your view.",
         details: [
           "Switch between the four built-in layouts with ⌃⌘1 through ⌃⌘4, or save your own. Pick a theme: Paper, Graphite, Studio or Studio Mono. Adjust text across four sizes with ⌘= and ⌘-, or open a digital booklet with ⌥⌘B.",
-          `Coming ${LAUNCH}: reorder or hide sidebar items, set Compact, Standard or Comfortable row spacing, choose what sits on the right, pick one of five accents and search Settings with ⌘F. Private album notes can be exported as Markdown.`,
+          `Coming ${LAUNCH}: reorder or hide sidebar items, set Compact, Standard or Comfortable row spacing, choose what sits on the right, pick an accent color and search Settings with ⌘F. Private album notes can be exported as Markdown.`,
         ],
       },
     ],
