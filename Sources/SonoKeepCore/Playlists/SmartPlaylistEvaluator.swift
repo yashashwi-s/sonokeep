@@ -1079,40 +1079,18 @@ public struct SmartPlaylistEvaluator: Sendable {
             return copy
         }
 
-        // Comparing two names the way a reader expects is slow and the same names come up again and again. So every
-        // different name gets its place among the others once, and the songs are sorted by these numbers.
-        let mainRanks = textKey(for: field).map { key in Self.ranks(of: tracks.map(key)) }
+        let mainRanks = textKey(for: field).map { key in TextOrder.ranks(of: tracks.map(key)) }
         var albumRanks: [Int]?
         let order = tracks.indices.sorted { left, right in
             let result = mainRanks.map { compareComparable($0[left], $0[right]) } ?? compareNumbers(tracks[left], tracks[right], by: field)
             if result != .orderedSame {
                 return ascending ? (result == .orderedAscending) : (result == .orderedDescending)
             }
-            if albumRanks == nil { albumRanks = Self.ranks(of: tracks.map(\.album)) }
+            if albumRanks == nil { albumRanks = TextOrder.ranks(of: tracks.map(\.album)) }
             if let albumRanks, albumRanks[left] != albumRanks[right] { return albumRanks[left] < albumRanks[right] }
             return tieBreakInsideAlbum(tracks[left], tracks[right])
         }
         return order.map { tracks[$0] }
-    }
-
-    /// The place of every text among all of them. Texts that compare as the same share a place.
-    private static func ranks(of texts: [String]) -> [Int] {
-        // Swift takes "é" and "e" with an accent sign for one text, the comparison may not. So the bytes decide.
-        struct Exact: Hashable {
-            let text: String
-            static func == (lhs: Exact, rhs: Exact) -> Bool { lhs.text.utf8.elementsEqual(rhs.text.utf8) }
-            func hash(into hasher: inout Hasher) { for byte in text.utf8 { hasher.combine(byte) } }
-        }
-        let keys = texts.map(Exact.init)
-        let different = Set(keys).sorted { $0.text.localizedStandardCompare($1.text) == .orderedAscending }
-        var places: [Exact: Int] = [:]
-        places.reserveCapacity(different.count)
-        var place = 0
-        for (index, key) in different.enumerated() {
-            if index > 0, different[index - 1].text.localizedStandardCompare(key.text) != .orderedSame { place += 1 }
-            places[key] = place
-        }
-        return keys.map { places[$0] ?? 0 }
     }
 
     private func textKey(for field: SmartSortField) -> ((Track) -> String)? {

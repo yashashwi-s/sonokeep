@@ -104,6 +104,40 @@ final class QuickAnswerTests: XCTestCase {
         }
     }
 
+    func testTheSongListKeepsItsOrderForEveryColumn() {
+        var dice = Dice(state: 5)
+        let library = songs(400, &dice)
+        typealias Order = (Track, Track) -> ComparisonResult
+        func text(_ key: @escaping (Track) -> String) -> Order { { key($0).localizedStandardCompare(key($1)) } }
+        func number(_ key: @escaping (Track) -> Int) -> Order {
+            { key($0) < key($1) ? .orderedAscending : key($0) > key($1) ? .orderedDescending : .orderedSame }
+        }
+        func inOrder(_ orders: [Order]) -> Order {
+            { a, b in orders.lazy.map { $0(a, b) }.first { $0 != .orderedSame } ?? .orderedSame }
+        }
+        let place = inOrder([number { $0.discNumber ?? 1 }, number { $0.trackNumber ?? 0 }])
+        let columns: [String: Order] = [
+            "title": text { $0.sortTitle ?? $0.displayTitle },
+            "artist": text { $0.sortArtist ?? $0.artistDisplay },
+            "albumArtist": text { $0.albumArtistDisplay },
+            "album": inOrder([text { $0.sortAlbum ?? $0.album }, place]),
+            "trackNumber": place,
+            "year": number { $0.year ?? .max },
+            "rating": number { $0.rating },
+            "virtual:unknown": { _, _ in .orderedSame },
+        ]
+        for (column, order) in columns {
+            for ascending in [true, false] {
+                let expected = library.sorted { a, b in
+                    let result = order(a, b)
+                    if result != .orderedSame { return result == (ascending ? .orderedAscending : .orderedDescending) }
+                    return a.displayTitle.localizedStandardCompare(b.displayTitle) == .orderedAscending
+                }
+                XCTAssertEqual(TrackListSorter.sorted(library, by: column, ascending: ascending).map(\.id), expected.map(\.id), "\(column) \(ascending)")
+            }
+        }
+    }
+
     func testFolderTreeCountsEverySong() {
         var dice = Dice(state: 4)
         let library = songs(600, &dice)
