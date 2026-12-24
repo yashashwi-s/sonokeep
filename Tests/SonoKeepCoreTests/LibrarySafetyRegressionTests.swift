@@ -73,6 +73,41 @@ final class LibrarySafetyRegressionTests: XCTestCase {
         XCTAssertEqual(afterEdit?.userEditedFields, ["title"])
     }
 
+    /// The phone only asks for what the change log names.
+    func testThePhoneHearsOfADriveThatComesBackAndOfARemovedFolder() async throws {
+        let db = try LibraryDatabase.inMemory()
+        let drive = LibrarySource(name: "Drive", rootPath: "/Volumes/Drive"), other = LibrarySource(name: "Other", rootPath: "/music")
+        try await db.upsertSource(drive)
+        try await db.upsertSource(other)
+        let songs = (1...3).map { Track(sourceID: drive.id, filePath: "/Volumes/Drive/\($0).flac", title: "Song \($0)") }
+        let stays = Track(sourceID: other.id, filePath: "/music/1.flac", title: "Stays")
+        try await db.upsertTracks(songs + [stays])
+        let mixed = ManualPlaylist(name: "Mix", trackIDs: [songs[0].id, stays.id]), untouched = ManualPlaylist(name: "Other", trackIDs: [stays.id])
+        try await db.upsertManualPlaylist(mixed)
+        try await db.upsertManualPlaylist(untouched)
+
+        try await db.markSourceOffline(sourceID: drive.id, isOffline: true)
+        var known = try await db.latestChangeLogSeq()
+        for _ in 0..<3 { // Plugged in three times.
+            try await db.markSourceOffline(sourceID: drive.id, isOffline: false)
+            try await db.markSourceOffline(sourceID: drive.id, isOffline: false)
+            let news = try await db.fetchChangeLog(afterSeq: known)
+            XCTAssertEqual(news.map(\.entityID).sorted(), songs.map(\.id.uuidString).sorted())
+            XCTAssertEqual(Set(news.map(\.op)), [.upsert])
+            known = try await db.latestChangeLogSeq()
+            try await db.markSourceOffline(sourceID: drive.id, isOffline: true)
+        }
+        let all = try await db.fetchChangeLog(afterSeq: 0)
+        XCTAssertEqual(all.filter { $0.entityType == .track }.count, 4, "one entry for each song, however often the drive comes and goes")
+
+        try await db.deleteSource(id: drive.id, deleteTracks: true)
+        let news = try await db.fetchChangeLog(afterSeq: known)
+        XCTAssertEqual(news.filter { $0.entityType == .track && $0.op == .delete }.map(\.entityID).sorted(), songs.map(\.id.uuidString).sorted())
+        XCTAssertEqual(news.filter { $0.entityType == .manualPlaylist }.map(\.entityID), [mixed.id.uuidString])
+        let left = try await db.fetchManualPlaylist(id: mixed.id)
+        XCTAssertEqual(left?.trackIDs, [stays.id])
+    }
+
     /// The user takes an edit back, or writes tags into the file, after the scan has read it.
     func testAScanKeepsAnUndoneEditAndTagsWrittenAfterReading() async throws {
         let db = try LibraryDatabase.inMemory()
