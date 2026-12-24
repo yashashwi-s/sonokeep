@@ -1180,7 +1180,7 @@ public struct SongsListView: View {
 
             if showRatingColumn {
                 TableColumn("Rating", value: \.rating) { track in
-                    let stars = MobileLibraryFormatting.stars(fromRating: track.rating)
+                    let stars = liveStars(of: track)
                     tableMonoCell(stars > 0 ? String(repeating: "★", count: stars) : "—", track: track, items: items)
                 }
                 .width(min: 68, ideal: 82, max: 96)
@@ -1256,6 +1256,11 @@ public struct SongsListView: View {
         }
     }
 
+    /// The list keeps the copies it was made with, so the rating is asked for like the heart.
+    private func liveStars(of track: Track) -> Int {
+        MobileLibraryFormatting.stars(fromRating: store.track(by: track.id)?.rating ?? track.rating)
+    }
+
     private func combinedOptionalColumnSummary(for track: Track) -> String {
         var parts: [String] = []
         if showFormatColumn { parts.append(track.formatBadge) }
@@ -1263,7 +1268,7 @@ public struct SongsListView: View {
         if showBPMColumn, let bpm = track.bpm { parts.append("\(bpm) BPM") }
         if showKeyColumn, let key = track.musicalKey, !key.isEmpty { parts.append(key) }
         if showRatingColumn {
-            let stars = MobileLibraryFormatting.stars(fromRating: track.rating)
+            let stars = liveStars(of: track)
             if stars > 0 { parts.append(String(repeating: "★", count: stars)) }
         }
         return parts.isEmpty ? "—" : parts.joined(separator: " · ")
