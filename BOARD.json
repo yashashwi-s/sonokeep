@@ -1,7 +1,7 @@
 {
  "area": "sound",
- "updated": "2026-12-24T20:16:30Z",
- "now": "All repairs of tonight are in; they wait for a free Mac to be checked.",
+ "updated": "2026-12-24T20:45:00Z",
+ "now": "Nearly all repairs of tonight passed on a real Mac; one test was too strict and is corrected. The check on the iPhone is running.",
  "cards": [
   {
    "id": "SND-1",
@@ -186,8 +186,8 @@
    "title": "Crossfade: the next song could suddenly become loud",
    "type": "bug",
    "status": "testing",
-   "note": "This happened when the ending song was shorter than its file says, for example a broken download. The next song now rises evenly to its level, on Mac and iPhone. The check on real devices is running.",
-   "updated": "2026-12-24T19:36:49Z",
+   "note": "This happened when the ending song was shorter than its file says, for example a broken download. The next song now rises evenly to its level. Proved on a real Mac; the check on the iPhone is running.",
+   "updated": "2026-12-24T20:45:00Z",
    "commits": [
     "8c6a027"
    ],
@@ -198,9 +198,9 @@
    "id": "SND-14",
    "title": "A cleared A-B loop went on for up to three seconds",
    "type": "bug",
-   "status": "testing",
-   "note": "Repeats that were already prepared still played. Now the song goes on at once. The check on a real Mac is running.",
-   "updated": "2026-12-24T19:36:49Z",
+   "status": "done",
+   "note": "Repeats that were already prepared still played. Now the song goes on at once. Proved on a real Mac.",
+   "updated": "2026-12-24T20:45:00Z",
    "commits": [
     "efe2b30"
    ],
@@ -212,8 +212,8 @@
    "title": "Plays, ratings and edits made during a phone sync",
    "type": "bug",
    "status": "testing",
-   "note": "What was played, rated or edited on the Mac or the iPhone while they synced could be lost, and plays could count twice after a broken connection. Repaired; the test lab shows it, the check on real devices is running.",
-   "updated": "2026-12-24T19:36:49Z",
+   "note": "What was played, rated or edited on the Mac or the iPhone while they synced could be lost, and plays could count twice after a broken connection. The Mac side is proved on a real Mac; the check on the iPhone is running.",
+   "updated": "2026-12-24T20:45:00Z",
    "commits": [
     "d3a892e",
     "0c1218b"
@@ -225,9 +225,9 @@
    "id": "SND-16",
    "title": "Rare tags became unreadable after an edit",
    "type": "bug",
-   "status": "testing",
-   "note": "Compressed parts of some MP3 tags, written by other programs. Repaired and proved in the test lab.",
-   "updated": "2026-12-24T19:36:49Z",
+   "status": "done",
+   "note": "Compressed parts of some MP3 tags, written by other programs. Repaired and proved on a real Mac.",
+   "updated": "2026-12-24T20:45:00Z",
    "commits": [
     "b2deb42"
    ],
@@ -250,9 +250,9 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-24T20:15:59Z",
-  "window": 82,
+  "at": "2026-12-24T20:43:53Z",
+  "window": 86,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 37
+  "week": 38
  }
 }
