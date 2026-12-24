@@ -132,9 +132,11 @@ public struct LibraryEmptyStateView: View {
 struct ReadingMusicView: View {
     @Environment(\.skPalette) private var palette
     /// The library itself is still being opened after launch.
-    var isOpening = false
+    private let isOpening: Bool
     /// A small folder is read before anything needs to be said.
     @State private var isShown = false
+
+    init(isOpening: Bool = false) { self.isOpening = isOpening }
 
     var body: some View {
         SonoKeepUnavailableView(

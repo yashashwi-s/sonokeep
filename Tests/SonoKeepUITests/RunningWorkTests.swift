@@ -154,6 +154,18 @@ final class RunningWorkTests: XCTestCase {
         XCTAssertEqual(result.enrichedTracks.filter { $0.fileHash?.isEmpty == false }.count, 3)
     }
 
+    func testAStoppedMixtapeLeavesNoHalfFolder() async throws {
+        let tracks = try writeSongs(4, in: "Tape").map { try MetadataIO.readTrack(at: $0).track }
+        let target = folder.appendingPathComponent("Export", isDirectory: true)
+        let request = DigitalMixtapeRequest(
+            title: "Tape", creator: "", dedicationNote: "", tracks: tracks, artworkData: nil, includeM3U8: true, includeLinerNotes: true
+        )
+        XCTAssertThrowsError(try DigitalMixtapeExporter.export(request, into: target) { index in
+            if index == 2 { throw CancellationError() }
+        }) { XCTAssertTrue($0 is CancellationError) }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: target.path), [])
+    }
+
     // MARK: - What the window says
 
     func testTheLineForLongWorkTakesItsOwnPlaceBelowTheSongs() async throws {

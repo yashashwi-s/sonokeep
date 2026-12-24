@@ -72,8 +72,6 @@ public struct ImportExportView: View {
     @State private var mixtapeIncludeM3U8: Bool = true
     @State private var mixtapeIncludeLinerNotes: Bool = true
     @State private var isExportingMixtape: Bool = false
-    @State private var mixtapeExportTrackCount: Int = 0
-    @State private var mixtapeExportTask: Task<Void, Never>?
     @State private var lastMixtapeResult: DigitalMixtapeResult?
 
     // 4. Database Backup, Integrity & Export
@@ -202,10 +200,6 @@ public struct ImportExportView: View {
         .onAppear {
             if lfmUsername.isEmpty { lfmUsername = appState.preferences.lastFMUsername }
             if lfmAPIKey.isEmpty { lfmAPIKey = appState.preferences.lastFMAPIKey }
-        }
-        .onDisappear {
-            mixtapeExportTask?.cancel()
-            mixtapeExportTask = nil
         }
         .alert("Replace Local Play Counts?", isPresented: $showLastFMReplaceConfirm) {
             Button("Cancel", role: .cancel) {}
@@ -959,18 +953,6 @@ public struct ImportExportView: View {
                     .toggleStyle(.checkbox)
                     .font(.caption)
 
-                    if isExportingMixtape {
-                        WorkbenchBatchProgressBar(
-                            title: String(localized: "Exporting \(countText(mixtapeExportTrackCount, "track")) to mixtape…"),
-                            onCancel: {
-                                mixtapeExportTask?.cancel()
-                                mixtapeExportTask = nil
-                                isExportingMixtape = false
-                                statusBanner = String(localized: "Mixtape export cancelled.")
-                            }
-                        )
-                    }
-
                     HStack(spacing: 8) {
                         Button {
                             Task { await startExportDigitalMixtape() }
@@ -1396,11 +1378,7 @@ public struct ImportExportView: View {
             title: String(localized: "Choose Destination Folder for Digital Mixtape")
         ) else { return }
 
-        mixtapeExportTask?.cancel()
-        mixtapeExportTrackCount = tracks.count
-        mixtapeExportTask = Task {
-            await exportDigitalMixtape(resolvedName: resolvedName, tracks: tracks, destinationParent: destinationParent)
-        }
+        await exportDigitalMixtape(resolvedName: resolvedName, tracks: tracks, destinationParent: destinationParent)
     }
 
     private func exportDigitalMixtape(
@@ -1409,15 +1387,17 @@ public struct ImportExportView: View {
         destinationParent: URL
     ) async {
         isExportingMixtape = true
+        let appState = self.appState // The page may be closed long before this ends.
+        let running = appState.musicRoot.runningWork
+        let work = running.begin(String(localized: "Exporting \(countText(tracks.count, "track")) to mixtape…"), total: tracks.count)
         defer {
             isExportingMixtape = false
-            mixtapeExportTask = nil
+            running.end(work)
         }
 
         let trimmedTitle = mixtapeTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         let finalTitle = trimmedTitle.isEmpty ? resolvedName : trimmedTitle
         let artworkData = await resolveMixtapeArtwork(for: tracks)
-        guard !Task.isCancelled else { return }
 
         let request = DigitalMixtapeRequest(
             title: finalTitle,
@@ -1431,13 +1411,8 @@ public struct ImportExportView: View {
 
         do {
             let result = try await Task.detached(priority: .userInitiated) {
-                try DigitalMixtapeExporter.export(request, into: destinationParent)
+                try DigitalMixtapeExporter.export(request, into: destinationParent) { try work.startItem($0) }
             }.value
-
-            if Task.isCancelled {
-                try? FileManager.default.removeItem(at: result.exportedFolderURL)
-                return
-            }
 
             lastMixtapeResult = result
             let skippedCount = result.skippedMissingFiles.count
@@ -1448,8 +1423,14 @@ public struct ImportExportView: View {
             statusBanner = summary
             appState.showToast(String(localized: "Digital Mixtape Exported"), detail: result.exportedFolderURL.lastPathComponent)
         } catch {
-            guard !Task.isCancelled else { return }
-            errorBanner = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not export digital mixtape."))
+            if error is CancellationError {
+                statusBanner = String(localized: "Mixtape export cancelled.")
+                appState.showToast(String(localized: "Mixtape export cancelled."))
+                return
+            }
+            let message = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not export digital mixtape."))
+            errorBanner = message
+            appState.showToast(String(localized: "Export Failed"), detail: message, isError: true)
         }
     }
 
@@ -1473,6 +1454,9 @@ public struct ImportExportView: View {
             allowedExtensions: ["sqlite"]
         ) else { return }
 
+        let running = appState.musicRoot.runningWork
+        let work = running.begin(String(localized: "Saving \(dest.lastPathComponent)…"), canStop: false)
+        defer { running.end(work) }
         do {
             try await appState.database.createBackup(to: dest)
             statusBanner = String(localized: "Saved backup to \(dest.lastPathComponent).")
@@ -1507,6 +1491,9 @@ public struct ImportExportView: View {
             allowedExtensions: ["csv"]
         ) else { return }
 
+        let running = appState.musicRoot.runningWork
+        let work = running.begin(String(localized: "Saving \(dest.lastPathComponent)…"), canStop: false)
+        defer { running.end(work) }
         do {
             let tracksToExport = exportEntireLibrary ? try await appState.wholeLibraryTracks() : appState.displayedTracks
             try await appState.database.exportTracksToCSV(url: dest, tracks: tracksToExport, includeUTF8BOM: true)
@@ -1525,6 +1512,9 @@ public struct ImportExportView: View {
             allowedExtensions: ["json"]
         ) else { return }
 
+        let running = appState.musicRoot.runningWork
+        let work = running.begin(String(localized: "Saving \(dest.lastPathComponent)…"), canStop: false)
+        defer { running.end(work) }
         do {
             let tracksToExport = exportEntireLibrary ? try await appState.wholeLibraryTracks() : appState.displayedTracks
             try await appState.database.exportTracksToJSON(url: dest, tracks: tracksToExport)

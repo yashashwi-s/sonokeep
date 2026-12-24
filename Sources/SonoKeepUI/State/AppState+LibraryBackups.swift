@@ -150,6 +150,8 @@ extension AppState {
             .appendingPathComponent("Backup-\(UUID().uuidString.prefix(8))", isDirectory: true)
             .standardizedFileURL
         let notes = activeLibraryDirectory.appendingPathComponent(LocalAlbumNotesStore.defaultFilename)
+        let work = runningWork.begin(String(localized: "Opening the backup…"), canStop: false)
+        defer { runningWork.end(work) }
         do {
             try await Task.detached(priority: .userInitiated) {
                 let fm = FileManager.default

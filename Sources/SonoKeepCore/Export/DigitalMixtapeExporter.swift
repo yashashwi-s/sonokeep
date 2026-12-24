@@ -140,9 +140,11 @@ public enum DigitalMixtapeExporter {
 
     /// Exports `request` into a new self-contained subfolder inside `parentDirectory`.
     /// Original audio files are copied byte-for-byte and never modified.
+    /// `onProgress` hears the index of each song before it is copied. When it throws, the unfinished folder is removed.
     public static func export(
         _ request: DigitalMixtapeRequest,
-        into parentDirectory: URL
+        into parentDirectory: URL,
+        onProgress: (@Sendable (Int) throws -> Void)? = nil
     ) throws -> DigitalMixtapeResult {
         guard !request.tracks.isEmpty else {
             throw DigitalMixtapeExportError.emptyTrackList
@@ -171,7 +173,13 @@ public enum DigitalMixtapeExporter {
         var skippedMissing: [DigitalMixtapeSkippedTrack] = []
         var totalBytes: Int64 = 0
 
-        for track in request.tracks {
+        for (index, track) in request.tracks.enumerated() {
+            do {
+                try onProgress?(index)
+            } catch {
+                try? fm.removeItem(at: exportFolderURL)
+                throw error
+            }
             let sourceURL = URL(fileURLWithPath: track.filePath)
             let displayArtist = resolvedTrackArtist(for: track)
             let displayTitle = resolvedTrackTitle(for: track)
