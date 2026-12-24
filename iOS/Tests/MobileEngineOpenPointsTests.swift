@@ -260,4 +260,56 @@ final class MobileEngineOpenPointsTests: XCTestCase {
         XCTAssertEqual(engine.currentTrack?.id, one.id)
         XCTAssertEqual(engine.status, .paused)
     }
+
+    // MARK: - The saved room response
+
+    @MainActor
+    private func makePlayer(_ defaults: UserDefaults) throws -> MobilePlaybackController {
+        MobilePlaybackController(
+            database: try LibraryDatabase(inMemory: true), engine: MobileAudioEngine(enableAudioSession: false),
+            musicDirectoryURL: folder, userDefaults: defaults, enableSystemIntegration: false
+        )
+    }
+
+    /// Saves a room response the way the listener does, and gives the settings a new start of the app begins with.
+    @MainActor
+    private func defaultsWithRoomResponse() async throws -> (defaults: UserDefaults, copy: URL) {
+        let suite = "audio.sonokeep.tests.openpoints.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let room = try writeSong("Room \(UUID().uuidString)", seconds: 1)
+        let player = try makePlayer(defaults)
+        try await player.loadImpulseResponse(from: URL(fileURLWithPath: room.filePath))
+        let path = try XCTUnwrap(player.convolutionSettings.impulseFilePath)
+        return (defaults, try XCTUnwrap(MobilePlaybackController.resolveImpulseURL(for: path)))
+    }
+
+    @MainActor
+    func testTheSavedRoomResponseIsReadyBeforeTheFirstSong() async throws {
+        let saved = try await defaultsWithRoomResponse()
+        defer { try? FileManager.default.removeItem(at: saved.copy) }
+        let song = try writeSong("One")
+        let player = try makePlayer(saved.defaults)
+        defer { player.stopPlayback() }
+        XCTAssertNil(player.loadedImpulseInfo, "The start of the app does not wait for it")
+        XCTAssertNotNil(player.storedImpulseTask)
+        await player.play(tracks: [song], startingAt: 0)
+        XCTAssertTrue(player.isPlaying)
+        XCTAssertEqual(player.loadedImpulseInfo?.frameCount, 48_000)
+        XCTAssertNotNil(player.engine.convolutionEngine.currentLoadedInfo)
+        XCTAssertNil(player.storedImpulseTask)
+    }
+
+    @MainActor
+    func testARoomResponseRemovedWhileItIsReadStaysRemoved() async throws {
+        let saved = try await defaultsWithRoomResponse()
+        defer { try? FileManager.default.removeItem(at: saved.copy) }
+        let player = try makePlayer(saved.defaults)
+        let reading = try XCTUnwrap(player.storedImpulseTask)
+        player.clearImpulseResponse()
+        await reading.value
+        XCTAssertNil(player.loadedImpulseInfo)
+        XCTAssertNil(player.convolutionSettings.impulseFilePath)
+        XCTAssertNil(player.engine.convolutionEngine.currentLoadedInfo)
+        XCTAssertFalse(player.engine.convolutionEngine.isAudioThreadActive)
+    }
 }
