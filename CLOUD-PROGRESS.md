@@ -17,8 +17,8 @@ For this branch: The iPhone and iPad app.
 ## State (24 December, third cloud run)
 
 GREEN on the iPhone: 0202ee4 (314 tests). GREEN on both: 649a490 (iPhone 280 tests, all Mac tests).
-Third round (24 December, 19:30): five helpers, all merged and proven in 0202ee4. Two more helpers (pages2, sync2) and the repairs of R-23 and R-26 came after it: the check of the commit with the message "docs: the first five parts are proven" is the first thing to look at.
-First suspects if it is red: MobileYearsAndFormatsView (allowsHitTesting on a Section), MobileRecordRackView (onChange), MobileIntentRouter (import SonoKeepIntegrations), MobileSyncedDeletionTests.
+Third round (24 December, 19:30): five helpers, all merged and proven in 0202ee4. Three more helpers (pages2, sync2, stages: MobileStagesTests) and the repairs of R-23 and R-26 came after it: the check of the commit with the message "docs: every page is read, one check for all" is the first thing to look at.
+First suspects if it is red: MobileYearsAndFormatsView (allowsHitTesting on a Section), MobileRecordRackView (onChange), MobileIntentRouter (import SonoKeepIntegrations), MobileHarmonicDial (currentAnalysis), IPadNowPlayingSplitView (QueueRowEntry.ID, long header), MobileSyncedDeletionTests.
 R-6 of REVIEW.md: confirmed and repaired in b604ea6, together with five more ways to the same loss (MobileScanSafetyTests).
 R-21: repaired in 16f7560: a song that is missing in the phone's playlist because it was deleted from the phone is put back before the playlist goes to the Mac; this covers confirmPendingDeletions too (MobileSyncClientTests).
 R-23: repaired in b6adfa5: a Mac whose newest number is lower than the known one is asked for everything again (MobileSyncedDeletionTests). Not covered: the Mac has made more changes than it lost before the phone syncs.
@@ -65,6 +65,8 @@ Decision: a full swipe no longer removes a song from a playlist, it takes a tap 
 - Importing the same Discogs file again overwrites grades, notes and hand-made links of those copies (DiscogsCollectionCSVImporter.swift:294): needs a decision how to merge.
 - iOS 26: a background task that starts while nothing syncs and an old checkpoint is left waits until iOS ends it (MobileSyncManager, handleContinuedTaskLaunched; a test expects it).
 - The widget's play button starts the last song while the radio plays. Decision: left, because the widget shows that song.
+- iPhone sideways in the Living-Room Display: the play buttons cover the lower part of the cover for four seconds after a tap (MobileLivingRoomDisplayView.swift:153).
+- Decision: with Awake on, the phone does not lock while music plays on a TV (a locked phone is believed to turn that picture off; needs a real device).
 - A skip during the sleep timer's fade brings full loudness back until the timer ends. Left: whoever skips is awake.
 - No page was seen in a picture yet; contrast of all looks is calculated in MobileLooksTests.
 - Left on purpose: the system's grey for second lines is about 3.4:1 on light pages, red Delete buttons 3.5:1. Replacing the grey (style .secondaryInk) would touch 282 lines in 43 files: after the launch.

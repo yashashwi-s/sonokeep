@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-24T14:36:14Z",
- "now": "The first five parts are proved on the iPhone: 314 tests passed. The next check has the newest repairs.",
+ "updated": "2026-12-24T14:41:56Z",
+ "now": "Every page of the app has now been read once. One check builds and tests all of it.",
  "limits": {
-  "at": "2026-12-24T14:36:04Z",
-  "window": 77,
+  "at": "2026-12-24T14:41:40Z",
+  "window": 81,
   "reset": "2026-12-24T18:50:00Z",
-  "week": 23
+  "week": 24
  },
  "cards": [
   {
@@ -543,6 +543,26 @@
    ],
    "media": [],
    "comments": []
+  },
+  {
+   "id": "IOS-31",
+   "title": "Player looks, the iPad player and a TV as second screen",
+   "type": "bug",
+   "status": "testing",
+   "updated": "2026-12-24T14:41:56Z",
+   "media": [],
+   "comments": [],
+   "commits": [
+    "494d9b9",
+    "85be011",
+    "4accf8c",
+    "859f91a",
+    "de8525f",
+    "9d5b551",
+    "a412bb5",
+    "4df8ac7"
+   ],
+   "note": "A drag on the timeline no longer jumps in the next song, the page stays still while you turn the disc, and moving looks rest when they are covered, which saves battery. The phone stays awake while its music shows on a TV and Awake is on. Not built or tested yet."
   }
  ],
  "replies": []
