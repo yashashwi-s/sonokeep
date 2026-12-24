@@ -609,6 +609,25 @@ extension AppState {
         removeRightPanelTab(slotIndex: idx, tabID: slots[idx].activeTab.id)
     }
 
+    /// Length and size of the songs on this page, for the window's title.
+    struct ShownTotals: Equatable, Sendable { var count = 0, seconds = 0.0, bytes: Int64 = 0 }
+
+    func shownTotals() async -> ShownTotals {
+        if supportsVirtualizedTableForCurrentDestination {
+            let sums = try? await virtualizedTrackStore.scopeAggregateStats(
+                query: searchQuery, sourceID: virtualizedActiveSourceID, virtualTags: virtualTags
+            )
+            return ShownTotals(count: sums?.count ?? 0, seconds: sums?.durationSeconds ?? 0, bytes: sums?.totalBytes ?? 0)
+        }
+        let shown = displayedTracks
+        return await Task.detached(priority: .utility) {
+            shown.reduce(into: ShownTotals(count: shown.count)) {
+                $0.seconds += $1.effectiveDurationSeconds
+                $0.bytes += $1.fileSize
+            }
+        }.value
+    }
+
     /// Recomputes cached single-scope Status Bar statistics asynchronously (SQLite for virtualized libraries,
     /// zero reductions inside SwiftUI `body`).
     public func refreshStatusBarStats() {

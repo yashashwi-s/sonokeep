@@ -705,6 +705,9 @@ final class StudioWorkspaceTests: XCTestCase {
         await waitStats(expectedCount: 2, expectedBytes: 35_000_000)
         XCTAssertEqual(state.statusBarStats.count, 2)
         XCTAssertEqual(state.statusBarStats.totalBytes, 35_000_000)
+        await eventually { state.effectiveDisplayedTrackCount == 2 }
+        var title = await state.shownTotals()
+        XCTAssertEqual(title, AppState.ShownTotals(count: 2, seconds: 700, bytes: 35_000_000))
 
         // 4. Manual playlist scope (t1 + t3 -> 2 tracks, 25 MB)
         state.destination = .manualPlaylist(playlist.id)
@@ -713,6 +716,10 @@ final class StudioWorkspaceTests: XCTestCase {
         await waitStats(expectedCount: 2, expectedBytes: 25_000_000)
         XCTAssertEqual(state.statusBarStats.count, 2)
         XCTAssertEqual(state.statusBarStats.totalBytes, 25_000_000)
+        // The window's title once showed the whole library's length and size above a playlist.
+        title = await state.shownTotals()
+        XCTAssertEqual(title, AppState.ShownTotals(count: 2, seconds: 400, bytes: 25_000_000))
+        XCTAssertEqual(state.currentDestinationUnfilteredCount, 2)
 
         // 5. Column Browser facet filter in virtualized mode (genre = Jazz -> 2 tracks, 14 MB, NOT 4!)
         state.destination = .allTracks

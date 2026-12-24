@@ -33,6 +33,7 @@ public struct SupporterView: View {
         MobileForm {
             Section {
                 StudioPassShowcase()
+                    .listRowSeparator(.hidden, edges: .bottom)
                 Label(pricingSummaryText, systemImage: "checkmark.seal.fill")
                     .font(.subheadline.weight(.semibold))
                     .fixedSize(horizontal: false, vertical: true)
@@ -140,7 +141,7 @@ private struct StudioPassShowcase: View {
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(palette.primaryInk)
                                 .lineLimit(1)
-                            Text(recipe.artworkFrame.displayName)
+                            Text(recipe.materialSummary.components(separatedBy: " · ").last ?? "")
                                 .font(.caption2)
                                 .foregroundStyle(palette.secondaryInk)
                                 .lineLimit(1)

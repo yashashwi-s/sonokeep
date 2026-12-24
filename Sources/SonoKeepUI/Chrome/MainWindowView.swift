@@ -18,6 +18,7 @@ public struct MainWindowView: View {
     @State private var availableGenres: [String] = []
     @State private var selectedPromoteSourceID: UUID?
     @State private var pendingRevealTrackID: UUID? = nil
+    @State private var shownTotals = AppState.ShownTotals()
 
     @State private var addAfterFlight = false
     @State private var showSearchSyntaxSheet: Bool = false
@@ -155,6 +156,9 @@ public struct MainWindowView: View {
             .frame(minWidth: 420)
             .navigationTitle(resolvedDestinationTitle)
             .navigationSubtitle(navigationSubtitleText)
+            .task(id: [appState.displayedTracksRevision, appState.virtualizedQueryRevision, appState.libraryDataRevision, showsPartOfLibrary ? 1 : 0]) {
+                if showsPartOfLibrary { shownTotals = await appState.shownTotals() }
+            }
             .hiddenWindowToolbarBackground()
             .toolbar(id: "sonokeep-main") {
                 MainToolbarContent(appState: appState)
@@ -768,7 +772,9 @@ public struct MainWindowView: View {
                 ? appState.libraryStats.totalAlbums
                 : appState.albums.count
             let countLabel = countText(albumCount, "album")
-            baseSummary = composeSubtitleParts(countLabel: countLabel)
+            baseSummary = composeSubtitleParts(
+                countLabel: countLabel, seconds: appState.libraryStats.totalDurationSeconds, bytes: appState.libraryStats.totalBytes
+            )
         case .inbox:
             let waiting = appState.inboxAlbumCount
             return waiting == 0
@@ -785,27 +791,26 @@ public struct MainWindowView: View {
         return baseSummary
     }
 
-    private func composeSubtitleParts(countLabel: String) -> String {
-        var parts = [countLabel]
-        if let duration = formatCompactTotalDuration(appState.libraryStats.totalDurationSeconds) {
-            parts.append(duration)
-        }
-        if appState.libraryStats.totalBytes > 0 {
-            parts.append(fileSizeText(appState.libraryStats.totalBytes))
-        }
-        return parts.joined(separator: " · ")
+    private var showsPartOfLibrary: Bool {
+        appState.effectiveDisplayedTrackCount != appState.libraryStats.totalTracks && appState.libraryStats.totalTracks > 0
+    }
+
+    private func composeSubtitleParts(countLabel: String, seconds: Double, bytes: Int64) -> String {
+        [countLabel, formatCompactTotalDuration(seconds), bytes > 0 ? fileSizeText(bytes) : nil]
+            .compactMap { $0 }.joined(separator: " · ")
     }
 
     private var statusSummaryText: String {
-        let count = appState.effectiveDisplayedTrackCount
-        let totalCount = appState.libraryStats.totalTracks
-        let countLabel: String
-        if count != totalCount && totalCount > 0 {
-            countLabel = String(localized: "\(count.formatted()) of \(totalCount.formatted()) tracks")
-        } else {
-            countLabel = countText(totalCount, "track")
+        let library = appState.libraryStats
+        guard showsPartOfLibrary else {
+            return composeSubtitleParts(countLabel: countText(library.totalTracks, "track"), seconds: library.totalDurationSeconds, bytes: library.totalBytes)
         }
-        return composeSubtitleParts(countLabel: countLabel)
+        let count = appState.effectiveDisplayedTrackCount
+        // A playlist without a search is complete: "24 tracks", not "24 of 318 tracks".
+        let all = appState.destination.listsWholeLibrary ? library.totalTracks : max(count, appState.currentDestinationUnfilteredCount)
+        let label = count == all ? countText(count, "track") : String(localized: "\(count.formatted()) of \(all.formatted()) tracks")
+        let totals = shownTotals.count == count ? shownTotals : AppState.ShownTotals()
+        return composeSubtitleParts(countLabel: label, seconds: totals.seconds, bytes: totals.bytes)
     }
 
     private func formatCompactTotalDuration(_ seconds: Double) -> String? {
