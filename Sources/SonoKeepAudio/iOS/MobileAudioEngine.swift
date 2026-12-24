@@ -1559,8 +1559,13 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     private static let cutFadeSeconds = 0.010
     private var isBackgroundPlaybackMode: Bool = false
     private var isSeeking: Bool = false
-    /// Pause, a call or unplugged headphones while a song is still opening. It then opens paused.
-    private var pauseRequestedWhileOpening = false
+    /// The `currentGeneration` of a song that is still being opened. `status` can't tell: a pause meanwhile changes it.
+    private var openingGeneration: UInt64?
+    private var isOpeningSong: Bool { openingGeneration == currentGeneration }
+    /// How the song that is being opened begins. The last press of Play or Pause counts, and so do calls and headphones.
+    private var opensPaused = false
+    /// Where the listener has moved to in the song that is being opened.
+    private var seekWhileOpening: Double?
     private var pendingSeekTargetSeconds: Double = 0.0
     private var currentTrackDuration: Double = 0
     private var stopAtEndOfCurrentTrack: Bool = false
@@ -1888,7 +1893,9 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         signalDecodeWake()
 
         clearPendingTransitions()
-        pauseRequestedWhileOpening = false
+        openingGeneration = gen
+        opensPaused = startPaused
+        seekWhileOpening = nil
         status = .loading
 
         let targetOutputRate: Double
@@ -2100,6 +2107,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             }
         } catch {
             if gen == currentGeneration {
+                openingGeneration = nil
                 status = .stopped
                 isPrivateAuditionActive = false
                 setAuditionGainTrimDb(0.0)
@@ -2163,10 +2171,15 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         )
 
         // Start audio engine immediately so tap-to-sound stays < 150 ms
-        if startPaused || pauseRequestedWhileOpening {
+        openingGeneration = nil
+        if opensPaused {
             ctx.isPlayingFlag.store(false, ordering: .releasing)
             status = .paused
         } else {
+            if startPaused, enableAudioSession {
+                // Play was pressed while a song was made ready without asking for the sound output.
+                activateAudioSessionIfNeeded(preferredSampleRate: targetOutputRate)
+            }
             ctx.isPlayingFlag.store(true, ordering: .releasing)
             if startAudioEngineIfNeeded() {
                 status = .playing
@@ -2179,10 +2192,12 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         }
 
         lastStartLatencyMilliseconds = (CFAbsoluteTimeGetCurrent() - tapStart) * 1000.0
+        let soughtSeconds = seekWhileOpening
+        seekWhileOpening = nil
         if isPrivateAuditionActive {
-            onPrivateAuditionProgressUpdated?(opened.effectiveStartOffset, currentTrackDuration)
+            onPrivateAuditionProgressUpdated?(soughtSeconds ?? opened.effectiveStartOffset, currentTrackDuration)
         } else {
-            onProgressUpdated?(opened.effectiveStartOffset, currentTrackDuration)
+            onProgressUpdated?(soughtSeconds ?? opened.effectiveStartOffset, currentTrackDuration)
         }
 
         // Continue filling bounded ring buffer on background decode queue
@@ -2194,6 +2209,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         if !privateAudition, armedPracticeLoop == nil, let nextTrack {
             preloadNextTrack(nextTrack)
         }
+        if let soughtSeconds { seek(to: soughtSeconds) }
     }
 
     public func pause() {
@@ -2202,7 +2218,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         wasPlayingBeforeInterruption = false
         pendingEnginePauseTask?.cancel()
         pendingEnginePauseTask = nil
-        if status == .loading { pauseRequestedWhileOpening = true }
+        if isOpeningSong { opensPaused = true }
         guard let ctx = renderContext else {
             status = .paused
             return
@@ -2238,7 +2254,12 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     }
 
     public func resume() {
-        pauseRequestedWhileOpening = false
+        if isOpeningSong {
+            // It starts by itself as soon as it is open. Until then the song before it must not sound again.
+            opensPaused = false
+            status = .loading
+            return
+        }
         guard let ctx = renderContext, currentTrack != nil else { return }
         pendingEnginePauseTask?.cancel()
         pendingEnginePauseTask = nil
@@ -2278,6 +2299,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         isSeeking = false
         currentGeneration &+= 1
         decodeCancelGeneration.store(currentGeneration, ordering: .releasing)
+        openingGeneration = nil
+        seekWhileOpening = nil
         signalDecodeWake()
         stopPollTimer()
         benchProbe.reset(track: nil, generation: currentGeneration)
@@ -2308,6 +2331,11 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
 
     public func seek(to seconds: Double) {
         telemetryTap.requestFlush()
+        if isOpeningSong {
+            // `currentTrack` is still the song before. The wanted one goes to this place once it is open.
+            seekWhileOpening = max(0.0, seconds)
+            return
+        }
         guard let ctx = renderContext, let track = currentTrack else { return }
         let target = max(0.0, min(currentTrackDuration > 0 ? currentTrackDuration : seconds, seconds))
         // Bump generation so any active decode loop exits immediately before seeking
@@ -2503,6 +2531,12 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         }
     }
 
+    /// After a change of speed, pitch or practice loop. A song that is being opened takes the new values from the start.
+    private func decodeAgainFromHere() {
+        guard !isOpeningSong else { return }
+        seek(to: currentPlaybackTimeSeconds)
+    }
+
     private func reopen(_ track: Track, at seconds: Double, followedBy next: Track, generation: UInt64) {
         let resumePlaying = (status == .playing)
         let wasPrivate = isPrivateAuditionActive
@@ -2695,7 +2729,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         refreshFormatSnapshotDSPStages()
 
         if changed, currentTrack != nil {
-            seek(to: currentPlaybackTimeSeconds)
+            decodeAgainFromHere()
         }
     }
 
@@ -2720,13 +2754,13 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         renderContext?.playbackRateBits.store(max(0.5, min(2.0, ratios.effectiveMediaRate)).bitPattern, ordering: .releasing)
         refreshFormatSnapshotDSPStages()
         if currentTrack != nil, activeStreamBox.current() != nil {
-            seek(to: currentPlaybackTimeSeconds)
+            decodeAgainFromHere()
         }
         return ratios
     }
 
     public func arm(loop: TrackPracticeLoop, plan: TrainingPlan?) async throws {
-        guard let track = currentTrack else { throw BenchError.unavailable }
+        guard let track = currentTrack, !isOpeningSong else { throw BenchError.unavailable }
         try practiceController.arm(loop: loop, plan: plan, track: track)
         armedPracticeLoop = loop
         armedTrainingPlan = plan
@@ -2748,7 +2782,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             stream.setLoopRange(startSeconds: nil, endSeconds: nil)
             stream.updateCrossfade(enabled: crossfadeEnabled, durationSeconds: crossfadeDurationSeconds)
             if currentTrack != nil {
-                seek(to: currentPlaybackTimeSeconds)
+                decodeAgainFromHere()
             }
         }
         refreshFormatSnapshotDSPStages()
@@ -2765,7 +2799,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             stream.setLoopRange(startSeconds: nil, endSeconds: nil)
             stream.updateCrossfade(enabled: crossfadeEnabled, durationSeconds: crossfadeDurationSeconds)
             if currentTrack != nil {
-                seek(to: currentPlaybackTimeSeconds)
+                decodeAgainFromHere()
             }
         }
         refreshFormatSnapshotDSPStages()
@@ -3755,7 +3789,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         case .began:
             benchProbe.stopListening()
             // A second call during the first one finds the music paused already.
-            let wasPlaying = (status == .playing || status == .loading)
+            let wasPlaying = status == .playing || (status == .loading && !opensPaused)
                 || (isInterrupted && wasPlayingBeforeInterruption)
             if !isInterrupted { outputLeftDuringInterruption = false }
             isInterrupted = true

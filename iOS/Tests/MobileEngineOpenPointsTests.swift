@@ -1,0 +1,148 @@
+import XCTest
+@testable import SonoKeepAudio
+import SonoKeepCore
+@testable import SonoKeep
+
+/// What happens to presses, jumps and changes of the sound output while the next song is still being opened.
+final class MobileEngineOpenPointsTests: XCTestCase {
+    private var folder: URL!
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SonoKeepOpenPoints-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: folder)
+        try super.tearDownWithError()
+    }
+
+    // MARK: - Helpers
+
+    /// Silence that a decoder accepts, long enough not to end during a test.
+    private func writeSong(_ title: String, rate: Int = 48_000, seconds: Int = 40) throws -> Track {
+        let url = folder.appendingPathComponent("\(title).wav")
+        let byteCount = rate * 2 * seconds
+        var file = Data()
+        func text(_ value: String) { file.append(contentsOf: Array(value.utf8)) }
+        func number<T: FixedWidthInteger>(_ value: T) {
+            withUnsafeBytes(of: value.littleEndian) { file.append(contentsOf: $0) }
+        }
+        text("RIFF"); number(UInt32(36 + byteCount)); text("WAVE")
+        text("fmt "); number(UInt32(16)); number(UInt16(1)); number(UInt16(1))
+        number(UInt32(rate)); number(UInt32(rate * 2)); number(UInt16(2)); number(UInt16(16))
+        text("data"); number(UInt32(byteCount))
+        file.append(Data(count: byteCount))
+        try file.write(to: url)
+        return Track(filePath: url.path, format: .wav, sampleRate: rate, bitDepth: 16, channels: 1,
+                     durationSeconds: Double(seconds), isLossless: true, title: title, artists: ["Artist"], album: "Album")
+    }
+
+    /// The engine asks for access to a file before it opens it, so a test can see every opening and hold it up.
+    private final class Gate: @unchecked Sendable {
+        private let lock = NSLock()
+        private var held: [String: DispatchSemaphore] = [:]
+        private var askedPaths: [String] = []
+        private var openedPaths: [String] = []
+
+        func hold(_ track: Track) { lock.withLock { held[track.filePath] = DispatchSemaphore(value: 0) } }
+        func letGo(_ track: Track) { _ = lock.withLock { held.removeValue(forKey: track.filePath) }?.signal() }
+
+        /// Files somebody wanted to play. This part runs on the main thread.
+        var asked: [String] { lock.withLock { askedPaths } }
+        /// Files that were really opened, away from the main thread.
+        var opened: [String] { lock.withLock { openedPaths } }
+
+        func access(_ path: String) {
+            if Thread.isMainThread {
+                lock.withLock { askedPaths.append(path) }
+                return
+            }
+            let semaphore: DispatchSemaphore? = lock.withLock {
+                openedPaths.append(path)
+                return held[path]
+            }
+            _ = semaphore?.wait(timeout: .now() + 60)
+        }
+    }
+
+    @MainActor
+    private func makeEngine(_ gate: Gate) -> MobileAudioEngine {
+        let engine = MobileAudioEngine(enableAudioSession: false)
+        engine.securityScopedAccessResolver = { path in
+            gate.access(path)
+            return nil
+        }
+        return engine
+    }
+
+    @MainActor
+    private func eventually(_ condition: () -> Bool) async -> Bool {
+        for _ in 0..<600 {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return condition()
+    }
+
+    // MARK: - Presses and jumps while a song is opened
+
+    @MainActor
+    func testTheLastPressCountsWhileTheNextSongOpens() async throws {
+        let one = try writeSong("One"), two = try writeSong("Two"), three = try writeSong("Three")
+        let gate = Gate()
+        let engine = makeEngine(gate)
+        defer { engine.stop() }
+        try await engine.play(track: one)
+        XCTAssertEqual(engine.status, .playing)
+
+        gate.hold(two)
+        let second = Task { @MainActor in try await engine.play(track: two) }
+        let isOpeningTwo = await eventually { gate.opened.contains(two.filePath) }
+        XCTAssertTrue(isOpeningTwo)
+        engine.pause()
+        engine.resume()
+        XCTAssertNotEqual(engine.status, .playing, "The song before must not sound again")
+        engine.pause()
+        gate.letGo(two)
+        try await second.value
+        XCTAssertEqual(engine.currentTrack?.id, two.id)
+        XCTAssertEqual(engine.status, .paused, "Pause was pressed last")
+
+        gate.hold(three)
+        let third = Task { @MainActor in try await engine.play(track: three, startPaused: true) }
+        let isOpeningThree = await eventually { gate.opened.contains(three.filePath) }
+        XCTAssertTrue(isOpeningThree)
+        engine.pause()
+        engine.resume()
+        gate.letGo(three)
+        try await third.value
+        XCTAssertEqual(engine.currentTrack?.id, three.id)
+        XCTAssertEqual(engine.status, .playing, "Play was pressed last")
+    }
+
+    @MainActor
+    func testJumpingWhileTheNextSongOpensStaysWithThatSong() async throws {
+        let one = try writeSong("One"), two = try writeSong("Two")
+        let gate = Gate()
+        let engine = makeEngine(gate)
+        defer { engine.stop() }
+        try await engine.play(track: one)
+
+        gate.hold(two)
+        let second = Task { @MainActor in try await engine.play(track: two) }
+        let isOpening = await eventually { gate.opened.contains(two.filePath) }
+        XCTAssertTrue(isOpening)
+        engine.seek(to: 5)
+        engine.setPlaybackRate(1.25)
+        gate.letGo(two)
+        try await second.value
+        XCTAssertEqual(engine.currentTrack?.id, two.id)
+        XCTAssertEqual(engine.status, .playing)
+        XCTAssertGreaterThanOrEqual(engine.currentPlaybackTimeSeconds, 4.9)
+        let isDecoding = await eventually { (engine.renderContext?.currentPlaybackSeconds() ?? 0) >= 4.9 }
+        XCTAssertTrue(isDecoding, "The song goes on from the chosen place")
+    }
+}

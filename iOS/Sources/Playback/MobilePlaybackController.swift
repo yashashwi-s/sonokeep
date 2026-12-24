@@ -4090,7 +4090,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             guard generation == playbackGeneration else { return }
             // The queue may have changed while the file was opened. The song prepared to follow has to be the new one.
             if nextTrackCandidate()?.id != rawNext?.id { refreshPreloadedNextTrack() }
-            let actuallyPlaying = !startPaused && (engine.status == .playing)
+            // Play or Pause may have been pressed while the file was opened, so the player knows better than the request.
+            let actuallyPlaying = engine.status == .playing
             if position == 0, actuallyPlaying {
                 writeResumePosition(trackID: track.id, seconds: nil)
             }
