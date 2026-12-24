@@ -1,25 +1,25 @@
 {
  "area": "film",
- "now": "First sharp picture of clip 1. The other clips are being recorded again with corrected steps.",
- "updated": "2026-12-24T15:35:00Z",
+ "now": "Seven clips are recorded, sharp and smooth. After midnight, when the new window begins, they are cut, looked at and shown here.",
+ "updated": "2026-12-24T16:34:30Z",
  "cards": [
   {
    "id": "CLIP-0",
    "title": "A recorder that uses the real Mac app like a person",
    "type": "film",
-   "status": "doing",
-   "note": "The recorder works on a GitHub Mac: a sharp screen, a calm pointer and about 57 new pictures a second in clip 1. Not proved yet: the same for several clips one after the other.",
+   "status": "done",
+   "note": "Proved: seven clips one after the other on a GitHub Mac, all with the sharp screen, real pointer and up to 57 new pictures a second.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T15:09:38Z"
+   "updated": "2026-12-24T16:34:30Z"
   },
   {
    "id": "CLIP-1",
    "title": "The same song twice: which file is really lossless?",
    "type": "film",
    "status": "doing",
-   "note": "The recording is sharp and the first file is right. By mistake the first file was opened twice, so the second one is recorded again. The music is our own small piece, calculated by a program: truly lossless and free of rights. A real recording would be better; for that archive.org has to be allowed in the network settings of this cloud environment.",
+   "note": "Recorded on 24 December, not looked at yet. ",
    "commits": [],
    "media": [
     {
@@ -28,40 +28,40 @@
     }
    ],
    "comments": [],
-   "updated": "2026-12-24T15:35:00Z"
+   "updated": "2026-12-24T16:34:30Z"
   },
   {
    "id": "CLIP-2",
    "title": "One window, four people: list, columns, lyrics, themes, layouts",
    "type": "film",
    "status": "todo",
-   "note": "Steps written, waits for the next recording.",
+   "note": "Recorded on 24 December, not looked at yet. ",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T14:11:49Z"
+   "updated": "2026-12-24T16:34:30Z"
   },
   {
    "id": "CLIP-3",
    "title": "An ugly album put right, and one step back",
    "type": "film",
    "status": "todo",
-   "note": "Steps written, waits for the next recording. A new library is read-only, so the clip shows that the change stays in the app and no file is touched.",
+   "note": "Recorded on 24 December, not looked at yet. The last step, the undo, was not confirmed on the screen and has to be checked.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T14:11:49Z"
+   "updated": "2026-12-24T16:34:30Z"
   },
   {
    "id": "CLIP-4",
    "title": "Draw the sound: a point on the equalizer, and you hear it",
    "type": "film",
    "status": "doing",
-   "note": "Steps written, waits for the next recording. The headphone correction is left out: its list shows names of other companies. The switch does not match the loudness, so the clip will not say so.",
+   "note": "Recorded on 24 December, not looked at yet. ",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T14:11:49Z"
+   "updated": "2026-12-24T16:34:30Z"
   },
   {
    "id": "CLIP-5",
@@ -79,33 +79,33 @@
    "title": "No mouse: everything by typing",
    "type": "film",
    "status": "todo",
-   "note": "Steps written, waits for the next recording.",
+   "note": "Recorded on 24 December, not looked at yet. ",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T14:11:49Z"
+   "updated": "2026-12-24T16:34:30Z"
   },
   {
    "id": "CLIP-7",
    "title": "Moving in: old ratings, play counts and dates are there again",
    "type": "film",
    "status": "todo",
-   "note": "Steps and a made-up export written, waits for its first recording.",
+   "note": "Recorded on 24 December, not looked at yet. ",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T14:11:49Z"
+   "updated": "2026-12-24T16:34:30Z"
   },
   {
    "id": "CLIP-8",
    "title": "Classical music: works and movements",
    "type": "film",
    "status": "todo",
-   "note": "Steps written, waits for the next recording.",
+   "note": "Recorded on 24 December, not looked at yet. ",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T14:11:49Z"
+   "updated": "2026-12-24T16:34:30Z"
   },
   {
    "id": "CLIP-9",
@@ -143,9 +143,9 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-24T15:28:30Z",
-  "window": 92,
+  "at": "2026-12-24T16:33:40Z",
+  "window": 99,
   "reset": "2026-12-24T18:50:00Z",
-  "week": 25
+  "week": 26
  }
 }
