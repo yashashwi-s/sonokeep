@@ -102,7 +102,8 @@ public final class DSDDecoder: @unchecked Sendable {
     // FIR byte-level lookup tables (for DSD-to-PCM decimation)
     private let firByteCount: Int
     private let decimationBytesPerFrame: Int
-    private let firLUT: [[Float]]               // [byteIdx][256]
+    private let firLUT: [Float]                 // [byteIdx * 256 + byte]
+    private var firWindow: [UInt8] = []         // history and new bytes of one channel in a row
     private var firHistory: [[UInt8]]           // [channel][firByteCount], chronological oldest..newest
 
     /// Precomputed 8-bit bit-reversal table converting DSF LSB-first bytes to MSB-first chronological order.
@@ -144,8 +145,9 @@ public final class DSDDecoder: @unchecked Sendable {
                 self.outputSampleRate = parsedHeader.dsdSampleRate / factor.rawValue
                 self.decimationBytesPerFrame = factor.rawValue / 8 // 1, 2, or 4 bytes per PCM frame
                 self.totalOutputFrames = Int64(parsedHeader.totalBytesPerChannel / UInt64(self.decimationBytesPerFrame))
-                // 64-tap (8-byte) FIR for 8:1; 128-tap (16-byte) FIR for 16:1 and 32:1
-                let numBytes = (factor == .factor8) ? 8 : 16
+                // Long enough to be flat to 20 kHz and closed where the result would fold back into the music: 384 taps
+                // for DSD64 at 8:1 and 16:1, 768 at 32:1 and for higher DSD rates.
+                let numBytes = factor == .factor32 || parsedHeader.dsdSampleRate > 3_100_000 ? 96 : 48
                 self.firByteCount = numBytes
                 self.firLUT = Self.buildKaiserFIRLookupTables(
                     numBytes: numBytes,
@@ -386,25 +388,30 @@ public final class DSDDecoder: @unchecked Sendable {
             )
             currentDSDByteIndex += UInt64(totalBytesNeeded)
 
-            for frame in 0..<framesToRead {
-                let srcStart = frame * stepBytes
-                let outBase = frame * channels
-                for ch in 0..<channels {
-                    // Shift history left by stepBytes and append new DSD bytes
-                    let shiftCount = historyLen - stepBytes
-                    for i in 0..<shiftCount {
-                        firHistory[ch][i] = firHistory[ch][i + stepBytes]
+            if firWindow.count < historyLen + totalBytesNeeded {
+                firWindow = [UInt8](repeating: 0, count: historyLen + totalBytesNeeded)
+            }
+            for ch in 0..<channels {
+                firWindow.withUnsafeMutableBufferPointer { window in
+                    firHistory[ch].withUnsafeMutableBufferPointer { history in
+                        window.baseAddress!.update(from: history.baseAddress!, count: historyLen)
+                        scratchChannelBytes[ch].withUnsafeBufferPointer {
+                            (window.baseAddress! + historyLen).update(from: $0.baseAddress!, count: totalBytesNeeded)
+                        }
+                        history.baseAddress!.update(from: window.baseAddress! + totalBytesNeeded, count: historyLen)
                     }
-                    for j in 0..<stepBytes {
-                        firHistory[ch][shiftCount + j] = scratchChannelBytes[ch][srcStart + j]
+                    firLUT.withUnsafeBufferPointer { lut in
+                        for frame in 0..<framesToRead {
+                            let bytes = window.baseAddress! + (frame + 1) * stepBytes
+                            var sum: Float = 0.0
+                            var row = lut.baseAddress!
+                            for k in 0..<historyLen {
+                                sum += row[Int(bytes[k])]
+                                row += 256
+                            }
+                            buffer[frame * channels + ch] = max(-1.0, min(1.0, sum))
+                        }
                     }
-
-                    // Convolve via precomputed byte-level FIR LUTs
-                    var sum: Float = 0.0
-                    for k in 0..<historyLen {
-                        sum += firLUT[k][Int(firHistory[ch][k])]
-                    }
-                    buffer[outBase + ch] = max(-1.0, min(1.0, sum))
                 }
             }
             return framesToRead
@@ -515,13 +522,13 @@ public final class DSDDecoder: @unchecked Sendable {
         return sum
     }
 
-    /// Builds `numBytes` tables of 256 Floats each representing dot products of 8 MSB-first DSD bits
+    /// Builds `numBytes` tables of 256 Floats in a row, each representing dot products of 8 MSB-first DSD bits
     /// (`0 -> -1.0`, `1 -> +1.0`) against a linear-phase Kaiser-windowed sinc low-pass filter.
     private static func buildKaiserFIRLookupTables(
         numBytes: Int,
         dsdSampleRate: Double,
         outputSampleRate: Double
-    ) -> [[Float]] {
+    ) -> [Float] {
         let tapCount = numBytes * 8
         let center = Double(tapCount - 1) * 0.5
         let beta = 7.0
@@ -557,7 +564,7 @@ public final class DSDDecoder: @unchecked Sendable {
         }
 
         // Precompute byte-level LUT: bit 7 is earliest bit in the byte (MSB-first chronological order)
-        var luts = Array(repeating: [Float](repeating: 0.0, count: 256), count: numBytes)
+        var luts = [Float](repeating: 0.0, count: numBytes * 256)
         for byteIdx in 0..<numBytes {
             let baseTap = byteIdx * 8
             for byteVal in 0..<256 {
@@ -567,7 +574,7 @@ public final class DSDDecoder: @unchecked Sendable {
                     let sampleVal: Double = (bit == 1) ? 1.0 : -1.0
                     acc += sampleVal * taps[baseTap + bitPos]
                 }
-                luts[byteIdx][byteVal] = Float(acc)
+                luts[byteIdx * 256 + byteVal] = Float(acc)
             }
         }
         return luts

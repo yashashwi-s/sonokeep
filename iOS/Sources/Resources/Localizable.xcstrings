@@ -14946,53 +14946,6 @@
         }
       }
     },
-    "64-tap FIR decimation on device": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "64-Tap-FIR-Dezimierung auf dem Gerät"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "64-tap FIR decimation on device"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Diezmado FIR de 64 etapas en el dispositivo"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Décimation FIR à 64 coefficients sur l’appareil"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "デバイス上の64タップFIRデシメーション"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "기기 내 64탭 FIR 데시메이션"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "设备端 64 抽头 FIR 抽取"
-          }
-        }
-      }
-    },
     "7″ Single": {
       "extractionState": "manual",
       "localizations": {

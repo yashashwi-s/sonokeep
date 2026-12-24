@@ -15,6 +15,8 @@ What the app says, what is true, how it was measured. "Lab" = the app's own Swif
 | Room correction: gain, mix, another file, off, file removed never click | all five did; swapping or removing a file cut straight from one sound to another | lab, blocks of 32 and 512; own test, all 10 cases fail on the old code | fixed; a new file starts once its main peak has passed, until then (at most 3 s for a very long file, usually 20 ms) the music plays uncorrected; Mac check open |
 | Limiter | noise bursts and impulses 12 dB over, tones 3 to 6 dB over: true peak -0.15 dBTP or lower at 44.1 and 96 kHz; 40 Hz tone 6 dB over: distortion and noise -150 dB; -1 dBFS tone passes at its level; both sides get the same gain | lab, true peak read at 16 times the rate | right |
 | Integer output for bit-perfect playback | all 16,777,216 values of 24 bits leave as they came, as 24 and as 32 bit; too large values stop at full scale | lab | right |
+| DSD to PCM is flat in the audible range | it was not: 64 and 128 taps are too short. DSD64 at 20 kHz: -0.66 dB at 352.8 kHz, -0.42 dB at 176.4 kHz (the usual one), -1.62 dB at 88.2 kHz | lab: DSF with six tones from 100 Hz to 20 kHz; own test | fixed with 384 and 768 taps: within 0.012 dB at all three; DSD128 and DSD256 not measured yet; Mac check open |
+| iPhone signal path: "64-tap FIR decimation on device" | wrong, it was 128 taps | read | fixed, no number any more |
 | Mono | was 0.707 x (L + R): the same signal on both sides became 3 dB louder and could pass full scale. Now 0.5 x (L + R) | arithmetic; changed test | fixed; Mac check open |
 | Night contour cannot clip after the limiter (Mac) | bass boost and volume together stay at or below 0 dB at the 12 settings tried | lab: volume 1, 0.5, 0.1 with songs of -9 to -30 LUFS | right |
 | Integrated loudness, scanner and live meter | EBU Tech 3341 cases 1 to 6 (6 with 5.0 channels): within 0.05 LU at 44.1, 48, 96 and 192 kHz; both give the same number | lab | right |
@@ -31,6 +33,15 @@ Apple's sample rate converter, file decoding, real devices. These need tests on 
 
 ## Decisions
 - The short list keeps its ids, so a chosen headphone stays chosen; its correction changes to the measured one. DT 1990 Pro uses the entry for balanced earpads, Sundara the one for earpads since 2020, AirPods Pro 2 the HypetheSonics entry (oratory1990 has none).
+
+## Next
+1. Push without [skip ci] after 19:50 Indian time (the last one was at 17:50) and read the result. The result for 9f0acad was still waiting in line at 18:07.
+2. Random but repeatable test of all setting combinations for "bit-perfect" and the signal path (`SignalPathBuilder`).
+3. DSD128 and DSD256, cost of the longer filter, dynamic range, meters and spectrum, false hi-res detection, speed and pitch, converter.
+4. Headphone preamps that leave the curve above full scale.
+5. The list of what listeners from other players miss (part D).
+
+The lab also runs the repository's own test files: DSPTests, DSDAndDecoderTests, BroadcastLoudnessDetectorTests and AutoEQCatalogTests all pass there; in Wave4DSPLabTests one of its tests cannot run, because it needs Apple's file reader.
 
 ## Unfinished work on other branches
 None.

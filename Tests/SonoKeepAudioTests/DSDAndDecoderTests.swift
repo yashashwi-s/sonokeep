@@ -260,6 +260,32 @@ final class DSDAndDecoderTests: XCTestCase {
         XCTAssertEqual(decoder8.outputSampleRate, 352_800)
     }
 
+    func testDSDPlaysAsLoudAtTwentyKilohertzAsAtOne() throws {
+        for frequency in [1000.0, 20_000] {
+            let url = tempDir.appendingPathComponent("tone_\(Int(frequency)).dsf")
+            let bytes = modulateSineToDSFBytesLSB(frequencyHz: frequency, dsdSampleRate: 2_822_400, byteCount: 32_768, amplitude: 0.5)
+            try writeSyntheticDSF(url: url, leftBytesLSB: bytes, rightBytesLSB: bytes)
+            for factor in DSDDecimationFactor.allCases {
+                let decoder = try DSDDecoder(url: url, outputMode: .pcmDecimated(factor: factor))
+                let rate = Double(decoder.outputSampleRate)
+                var samples = [Float](repeating: 0, count: Int(decoder.totalOutputFrames) * 2)
+                _ = try decoder.readFrames(into: &samples, maxFrames: Int(decoder.totalOutputFrames))
+                // Whole periods from the middle, so the start of the filter does not count.
+                let first = Int(rate * 0.01)
+                let count = Int((rate * 0.05).rounded())
+                var sine = 0.0
+                var cosine = 0.0
+                for i in 0..<count {
+                    let angle = 2 * Double.pi * frequency * Double(i) / rate
+                    sine += Double(samples[(first + i) * 2]) * sin(angle)
+                    cosine += Double(samples[(first + i) * 2]) * cos(angle)
+                }
+                let level = 20 * log10(2 * (sine * sine + cosine * cosine).squareRoot() / Double(count) / 0.5)
+                XCTAssertEqual(level, 0, accuracy: 0.1, "\(Int(frequency)) Hz at \(Int(rate)) Hz")
+            }
+        }
+    }
+
     func testDFFDecoderHeaderDoPAndDecimation() throws {
         let dffURL = tempDir.appendingPathComponent("test_dsdiff.dff")
         let dsdRate: UInt32 = 2_822_400

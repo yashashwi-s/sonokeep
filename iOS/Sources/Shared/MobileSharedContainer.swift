@@ -680,7 +680,7 @@ public struct MobilePlaybackTelemetry: Equatable, Sendable {
                 id: "decoder",
                 title: String(localized: "Decoder"),
                 detail: decoderDetail,
-                subtitle: isDSDSource ? String(localized: "64-tap FIR decimation on device") : String(localized: "Built-in decoder"),
+                subtitle: isDSDSource ? String(localized: "DSD-to-PCM FIR Decimator") : String(localized: "Built-in decoder"),
                 symbolName: "cpu",
                 tier: isDSDSource ? .converted : .lossless
             ),
