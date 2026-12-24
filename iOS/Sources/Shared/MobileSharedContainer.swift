@@ -139,8 +139,8 @@ public enum MobileTrackPathResolver {
             return repairedCount
         }
 
-        var relocatedTracks: [Track] = []
-        for var track in allTracks {
+        var newPlaces: [UUID: (old: String, path: String)] = [:]
+        for track in allTracks {
             guard !track.filePath.isEmpty, !track.filePath.hasPrefix(currentMusicPrefix) else { continue }
             let looksLikeOldContainerPath = track.filePath.contains("/Containers/Data/Application/")
                 || track.filePath.contains("/Containers/Shared/AppGroup/")
@@ -150,17 +150,22 @@ public enum MobileTrackPathResolver {
 
             if let resolved = resolveFileURL(for: track, musicDirectoryURL: musicDirectoryURL),
                resolved.didRelocate {
-                track.filePath = resolved.url.path
-                if (track.relativePath ?? "").isEmpty, resolved.url.path.hasPrefix(currentMusicPrefix) {
-                    track.relativePath = String(resolved.url.path.dropFirst(currentMusicPrefix.count))
-                }
-                relocatedTracks.append(track)
+                newPlaces[track.id] = (track.filePath, resolved.url.path)
             }
         }
 
-        if !relocatedTracks.isEmpty {
-            try? await database.upsertTracks(relocatedTracks)
-            repairedCount += relocatedTracks.count
+        if !newPlaces.isEmpty {
+            // Looking for every file takes a while. A heart or a play made meanwhile stays.
+            let places = newPlaces
+            let changed = try? await database.changeMobileTracks(Array(places.keys)) { track in
+                guard let place = places[track.id], place.old == track.filePath else { return false }
+                track.filePath = place.path
+                if (track.relativePath ?? "").isEmpty, place.path.hasPrefix(currentMusicPrefix) {
+                    track.relativePath = String(place.path.dropFirst(currentMusicPrefix.count))
+                }
+                return true
+            }
+            repairedCount += changed?.count ?? 0
         }
 
         return repairedCount

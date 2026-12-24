@@ -764,7 +764,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     }
 
     /// Where the same music was found while the song's own file was missing.
-    private struct SongPlace {
+    private struct SongPlace: Sendable {
         let path: String
         let rootPath: String
         let sourceID: UUID
@@ -781,15 +781,13 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
 
     /// Songs that can't be found now keep their hearts, ratings, plays and playlists. Returns whether anything changed.
     private func markOffline(_ ids: [UUID], in database: LibraryDatabase) async -> Bool {
-        guard !ids.isEmpty, let found = try? await database.fetchTracks(ids: ids) else { return false }
-        var changed: [Track] = []
-        for var track in found where !track.isOffline {
+        guard !ids.isEmpty else { return false }
+        let changed = try? await database.changeMobileTracks(ids) { track in
+            guard !track.isOffline else { return false }
             track.isOffline = true
-            changed.append(track)
+            return true
         }
-        guard !changed.isEmpty else { return false }
-        try? await database.upsertTracks(changed)
-        return true
+        return changed?.isEmpty == false
     }
 
     /// Every folder was read completely. A song that was moved from one linked folder to another stays the same song.
@@ -797,22 +795,23 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         _ ids: [UUID], otherPlaces: [UUID: SongPlace], database: LibraryDatabase
     ) async {
         let movedIDs = ids.filter { otherPlaces[$0] != nil }
-        if !movedIDs.isEmpty, let found = try? await database.fetchTracks(ids: movedIDs) {
-            var moved: [Track] = []
-            for var track in found {
-                guard let place = otherPlaces[track.id] else { continue }
-                track.filePath = place.path
-                track.sourceID = place.sourceID
-                if place.path.hasPrefix(place.rootPath + "/") {
-                    track.relativePath = String(place.path.dropFirst(place.rootPath.count + 1))
-                }
-                track.isOffline = false
-                moved.append(track)
-            }
-            try? await database.upsertTracks(moved)
-        }
+        _ = try? await move(movedIDs, to: otherPlaces, in: database)
         let goneIDs = ids.filter { otherPlaces[$0] == nil }
         if !goneIDs.isEmpty { try? await database.deleteTracks(ids: goneIDs) }
+    }
+
+    private func move(_ ids: [UUID], to places: [UUID: SongPlace], in database: LibraryDatabase) async throws -> [Track] {
+        guard !ids.isEmpty else { return [] }
+        return try await database.changeMobileTracks(ids) { track in
+            guard let place = places[track.id] else { return false }
+            track.filePath = place.path
+            track.sourceID = place.sourceID
+            if place.path.hasPrefix(place.rootPath + "/") {
+                track.relativePath = String(place.path.dropFirst(place.rootPath.count + 1))
+            }
+            track.isOffline = false
+            return true
+        }
     }
 
     /// Removes a linked folder bookmark and optionally removes its indexed tracks from the library database.
@@ -1661,31 +1660,40 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         switch outcome {
         case .imported(let fromFile):
             guard priorEntries.count == 1, let prior = priorEntries.first, prior.cueTrackNumber == nil,
-                  let existing = try? await database.fetchTrack(id: prior.id) else { return nil }
-            var updated = fromFile
-            updated.preserveUnrelatedLibraryOverrides(from: existing, clearedOnDiskFields: [])
-            updated.contentSHA256 = fromFile.contentSHA256
-            do { try await database.upsertTracks([updated]) } catch { return nil }
-            return updated.id
+                  let changed = try? await database.changeMobileTracks([prior.id], includeBlobs: true, { existing in
+                      var updated = fromFile
+                      updated.preserveUnrelatedLibraryOverrides(from: existing, clearedOnDiskFields: [])
+                      updated.contentSHA256 = fromFile.contentSHA256
+                      existing = updated
+                      return true
+                  }) else { return nil }
+            return changed.first?.id
 
         case .duplicate(let match):
             guard knownIDs.contains(match.id), match.sourceID == sourceID, match.cueTrackNumber == nil,
-                  var existing = try? await database.fetchTrack(id: match.id) else { return nil }
+                  let existing = try? await database.fetchTrack(id: match.id) else { return nil }
             let priorPath = URL(fileURLWithPath: existing.filePath).resolvingSymlinksInPath().standardizedFileURL.path
             // A second copy of a song that is still in its old place stays a duplicate.
             guard priorPath == path || !presentPaths.contains(priorPath) else { return nil }
-            existing.filePath = path
+            var relativePath: String?
             if let root = linkedRootURL?.resolvingSymlinksInPath().standardizedFileURL.path, path.hasPrefix(root + "/") {
-                existing.relativePath = String(path.dropFirst(root.count + 1))
+                relativePath = String(path.dropFirst(root.count + 1))
             }
+            let newRelativePath = relativePath
             let values = LinkedFoldersStore.withSecurityScopedAccess(to: linkedRootURL ?? fileURL) { _ in
                 try? fileURL.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
             }
-            if let size = values?.fileSize { existing.fileSize = Int64(size) }
-            if let modified = values?.contentModificationDate { existing.dateModified = modified }
-            existing.isOffline = false
-            do { try await database.upsertTracks([existing]) } catch { return nil }
-            return existing.id
+            let size = values?.fileSize
+            let modified = values?.contentModificationDate
+            let changed = try? await database.changeMobileTracks([existing.id]) { song in
+                song.filePath = path
+                if let newRelativePath { song.relativePath = newRelativePath }
+                if let size { song.fileSize = Int64(size) }
+                if let modified { song.dateModified = modified }
+                song.isOffline = false
+                return true
+            }
+            return changed?.first?.id
 
         case .refused, .failed:
             return nil
@@ -1936,19 +1944,19 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
 
         // Songs saved on the way may have been played, rated or removed since. Their row in the library counts.
         let savedIDs = savedTrackIDs.intersection(imported.map(\.id))
-        let saved = savedIDs.isEmpty ? [] : try await database.fetchTracks(ids: Array(savedIDs))
-        var classified = imported.filter { !savedIDs.contains($0.id) }
-        classified += saved.filter { track in
-            guard let releaseType = releaseTypes[track.id] else { return false }
-            return releaseType != track.albumReleaseType
-        }
-        for i in classified.indices {
-            if let releaseType = releaseTypes[classified[i].id] {
-                classified[i].albumReleaseType = releaseType
+        if !savedIDs.isEmpty {
+            try await database.changeMobileTracks(Array(savedIDs)) { track in
+                guard let releaseType = releaseTypes[track.id], releaseType != track.albumReleaseType else { return false }
+                track.albumReleaseType = releaseType
+                return true
             }
         }
-
-        try await database.upsertTracks(classified)
+        // Last, so that an error means that none of these is in the library.
+        var unsaved = imported.filter { !savedIDs.contains($0.id) }
+        for index in unsaved.indices {
+            if let releaseType = releaseTypes[unsaved[index].id] { unsaved[index].albumReleaseType = releaseType }
+        }
+        try await database.upsertTracks(unsaved)
         await forgetNotes(of: imported)
     }
 
