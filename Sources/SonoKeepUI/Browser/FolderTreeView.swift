@@ -205,7 +205,7 @@ public struct FolderTreeView: View {
                     .background(palette.surface)
                 }
             }
-            .frame(minWidth: 225, idealWidth: 280, maxWidth: 400)
+            .frame(minWidth: 160, idealWidth: 280, maxWidth: 400)
 
             // Right Pane: Folder Track List
             if let activePath {
@@ -318,6 +318,12 @@ public struct FolderTreeView: View {
                 folderActionsBlock(folderURL: folderURL, isOffline: isOffline)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 6) {
+                folderTitleBlock(activePath: activePath, folderURL: folderURL, isOffline: isOffline)
+                folderTotals
+                folderButtons(folderURL: folderURL, isOffline: isOffline).labelStyle(.iconOnly)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -346,11 +352,21 @@ public struct FolderTreeView: View {
 
     private func folderActionsBlock(folderURL: URL, isOffline: Bool) -> some View {
         HStack(spacing: 8) {
-            Text("\(countText(activeFolderTracks.count, "track")) · \(SonoKeepFormatters.longDuration(activeFolderDuration))")
-                .font(SKTokens.captionFont(textSize).monospacedDigit())
-                .foregroundStyle(palette.secondaryInk)
-                .lineLimit(1)
+            folderTotals
+            folderButtons(folderURL: folderURL, isOffline: isOffline)
+        }
+        .fixedSize(horizontal: true, vertical: false)
+    }
 
+    private var folderTotals: some View {
+        Text("\(countText(activeFolderTracks.count, "track")) · \(SonoKeepFormatters.longDuration(activeFolderDuration))")
+            .font(SKTokens.captionFont(textSize).monospacedDigit())
+            .foregroundStyle(palette.secondaryInk)
+            .lineLimit(1)
+    }
+
+    private func folderButtons(folderURL: URL, isOffline: Bool) -> some View {
+        HStack(spacing: 8) {
             Toggle("Subfolders", isOn: $includeSubfolders)
                 .toggleStyle(.checkbox)
                 .controlSize(.small)
@@ -361,6 +377,7 @@ public struct FolderTreeView: View {
             } label: {
                 Label("Play", systemImage: "play.fill")
             }
+            .help("Play")
             .buttonStyle(.borderedProminent)
             .tint(palette.buttonTint)
             .controlSize(.small)
@@ -371,6 +388,7 @@ public struct FolderTreeView: View {
             } label: {
                 Label("Reveal in Finder", systemImage: "arrow.up.forward.app")
             }
+            .help("Reveal in Finder")
             .buttonStyle(.bordered)
             .controlSize(.small)
             .disabled(isOffline)

@@ -111,8 +111,7 @@ public struct ArtistsView: View {
                         Text("Album Artists").tag(true)
                         Text("All Artists").tag(false)
                     }
-                    .labelsHidden()
-                    .segmentedSwitch()
+                    .segmentsOrMenu()
                     .controlSize(.small)
 
                     HStack(spacing: 5) {
@@ -241,7 +240,7 @@ public struct ArtistsView: View {
                     }
                 }
             }
-            .frame(minWidth: 210, idealWidth: 248, maxWidth: 330)
+            .frame(minWidth: 160, idealWidth: 248, maxWidth: 330)
 
             // Right Detail Pane
             if let entry = activeEntry {
@@ -386,6 +385,11 @@ public struct ArtistsView: View {
                 artistActionButtons(entry: entry, tracks: tracks)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 8) {
+                artistIdentityHeader(entry: entry)
+                artistActionButtons(entry: entry, tracks: tracks).labelStyle(.iconOnly)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
@@ -432,6 +436,7 @@ public struct ArtistsView: View {
             } label: {
                 Label("Play All", systemImage: "play.fill")
             }
+            .help("Play All")
             .buttonStyle(.borderedProminent)
             .tint(palette.buttonTint)
             .controlSize(.small)
@@ -442,6 +447,7 @@ public struct ArtistsView: View {
             } label: {
                 Label("Shuffle", systemImage: "shuffle")
             }
+            .help("Shuffle")
             .buttonStyle(.bordered)
             .controlSize(.small)
 
@@ -455,6 +461,7 @@ public struct ArtistsView: View {
             } label: {
                 Label("Radio", systemImage: "dot.radiowaves.left.and.right")
             }
+            .help("Radio")
             .buttonStyle(.bordered)
             .controlSize(.small)
 
@@ -463,6 +470,7 @@ public struct ArtistsView: View {
             } label: {
                 Label("Queue", systemImage: "text.badge.plus")
             }
+            .help("Add to Queue")
             .buttonStyle(.bordered)
             .controlSize(.small)
         }
@@ -1074,7 +1082,7 @@ public struct GenresView: View {
                     .background(palette.surface)
                 }
             }
-            .frame(minWidth: 210, idealWidth: 244, maxWidth: 320)
+            .frame(minWidth: 160, idealWidth: 244, maxWidth: 320)
 
             // Right Detail Pane
             if let entry = activeEntry {
@@ -1198,6 +1206,11 @@ public struct GenresView: View {
                 genreActionButtons(tracks: tracks)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 8) {
+                genreIdentityHeader(entry: entry)
+                genreActionButtons(tracks: tracks).labelStyle(.iconOnly)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
@@ -1233,6 +1246,7 @@ public struct GenresView: View {
             } label: {
                 Label("Play All", systemImage: "play.fill")
             }
+            .help("Play All")
             .buttonStyle(.borderedProminent)
             .tint(palette.buttonTint)
             .controlSize(.small)
@@ -1245,6 +1259,7 @@ public struct GenresView: View {
             } label: {
                 Label("Auto-DJ", systemImage: "waveform.path")
             }
+            .help(Text(verbatim: "Auto-DJ"))
             .buttonStyle(.bordered)
             .controlSize(.small)
 

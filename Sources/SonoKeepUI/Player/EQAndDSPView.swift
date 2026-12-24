@@ -572,10 +572,10 @@ public struct EQAndDSPView: View {
                     .fixedSize()
                 }
 
+                // Names of devices and presets can be long; the pill cuts them, the popover says them in full.
                 AutoEQStatusPillView()
-                    .fixedSize()
 
-                Spacer(minLength: 8)
+                Spacer(minLength: 0)
 
                 if appState.isABXBlindSessionActive {
                     HStack(spacing: 5) {
@@ -596,10 +596,15 @@ public struct EQAndDSPView: View {
                             .fill(badgeStyle.dotColor)
                             .frame(width: 6, height: 6)
                             .accessibilityHidden(true)
-                        Text(badgeStyle.label)
-                            .font(SKTokens.captionFont(textSize))
-                            .foregroundStyle(palette.secondaryInk)
+                        ViewThatFits(in: .horizontal) {
+                            Text(badgeStyle.label)
+                                .font(SKTokens.captionFont(textSize))
+                                .foregroundStyle(palette.secondaryInk)
+                                .fixedSize()
+                            Color.clear.frame(width: 0, height: 0)
+                        }
                     }
+                    .help(badgeStyle.label)
                 }
             }
             .padding(.horizontal, 18)
@@ -1359,10 +1364,8 @@ public struct EQAndDSPView: View {
                     Text("Album").tag(ReplayGainMode.album)
                     Text("Auto").tag(ReplayGainMode.auto)
                 }
-                .segmentedSwitch()
-                .labelsHidden()
+                .segmentsOrMenu()
                 .controlSize(.small)
-                .fixedSize()
                 .disabled(isLocked)
             }
 
@@ -1489,10 +1492,8 @@ public struct EQAndDSPView: View {
                     Text("Chu Moy").tag(CrossfeedPreset.cmoy)
                     Text("Jan Meier").tag(CrossfeedPreset.jmeier)
                 }
-                .segmentedSwitch()
-                .labelsHidden()
+                .segmentsOrMenu()
                 .controlSize(.small)
-                .fixedSize()
                 .disabled(isLocked)
             }
 

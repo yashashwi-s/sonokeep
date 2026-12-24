@@ -660,31 +660,40 @@ public struct DevicesSyncHubView: View {
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 480)
 
-            HStack(spacing: SKTokens.space12) {
-                Button("Pair iPhone or iPad") {
-                    openYourIPhoneTarget()
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(palette.buttonTint)
-                .controlSize(.regular)
-
-                Button("Choose Sync Folder or Drive…") {
-                    choosePortableSyncFolder()
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.regular)
-
-                Button("Add Device…") {
-                    showAddDeviceSheet = true
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.regular)
+            // Beside each other where the words fit, below each other where they do not (French, small windows).
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: SKTokens.space12) { emptyStateButtons }
+                VStack(spacing: SKTokens.space8) { emptyStateButtons }
             }
         }
         .padding(SKTokens.space32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("No sync devices configured")
+    }
+
+    @ViewBuilder private var emptyStateButtons: some View {
+        Button("Pair iPhone or iPad") {
+            openYourIPhoneTarget()
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(palette.buttonTint)
+        .controlSize(.regular)
+        .fixedSize()
+
+        Button("Choose Sync Folder or Drive…") {
+            choosePortableSyncFolder()
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.regular)
+        .fixedSize()
+
+        Button("Add Device…") {
+            showAddDeviceSheet = true
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.regular)
+        .fixedSize()
     }
 
     // MARK: - Top Device Switcher & Header
@@ -2338,8 +2347,7 @@ private struct YourIPhoneSyncPageView: View {
                     Text(scopeTabLabel(tab, scope: scope)).tag(tab)
                 }
             }
-            .segmentedSwitch()
-            .labelsHidden()
+            .segmentsOrMenu()
 
             switch scopeTab {
             case .albums:
