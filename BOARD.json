@@ -1,7 +1,7 @@
 {
  "area": "film",
- "updated": "2026-12-24T15:19:15Z",
- "now": "Drawing film 5: 38 of 44 parts of the landscape version, 0 of 44 of the corrected vertical one.",
+ "updated": "2026-12-24T15:31:46Z",
+ "now": "The landscape version of film 5 is finished. The corrected vertical version is being drawn.",
  "limits": {
   "at": "2026-12-24T15:19:15Z",
   "window": 92,
@@ -34,13 +34,17 @@
    "title": "Side A",
    "type": "film",
    "status": "doing",
-   "note": "A handwritten cassette card unfolds on a table, with pictures of the app stuck in, and turns over to side B, where the player is playing. 44 seconds.\nThe vertical version here has a small flaw: the rim of the cup looks frayed in the first seconds. That is repaired; landscape and a corrected vertical version are being drawn and will replace it.\nMusic: Thanks for another day.",
-   "updated": "2026-12-24T12:06:17Z",
+   "note": "A handwritten cassette card unfolds on a table, with pictures of the app stuck in, and turns over to side B, where the player is playing. 44 seconds.\nLandscape is finished and checked for picture and sound.\nThe vertical version here still has a small flaw: the rim of the cup looks frayed in the first seconds. That is repaired, and the corrected version is being drawn and will replace it.\nMusic: Thanks for another day.",
+   "updated": "2026-12-24T15:31:46Z",
    "commits": [],
    "media": [
     {
      "file": "film-5-vertical-preview.mp4",
      "caption": "Side A, vertical"
+    },
+    {
+     "file": "film-5-landscape-preview.mp4",
+     "caption": "Side A, landscape"
     }
    ],
    "comments": []
