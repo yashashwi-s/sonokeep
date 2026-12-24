@@ -1174,10 +1174,15 @@ public struct DuplicateQualityMatrixView: View {
             return
         }
 
+        // The library must not be switched in the middle.
+        guard appState.beginWriteOperation() else { return }
         isTrashing = true
         errorBanner = nil
         statusBanner = nil
-        defer { isTrashing = false }
+        defer {
+            isTrashing = false
+            appState.endWriteOperation()
+        }
 
         let previousGroups = appState.latestDuplicateGroups
         let processedGroupIDs = Set(targetClusters.map(\.groupID))
@@ -1253,9 +1258,13 @@ public struct DuplicateQualityMatrixView: View {
         var previousKeptTracks: [Track] = []
         var updatedKeptTracks: [Track] = []
         if mergePlayStatsIntoKept {
+            // Moving the files takes a while. A heart, a rating or a play given meanwhile counts.
+            let keptIDs = targetClusters.map { activeKeepTrackID(for: $0) }
+            let keptNow = await appState.resolveFullTracks(ids: keptIDs, includeBlobs: true)
+            let keptNowByID = Dictionary(keptNow.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for cluster in targetClusters {
                 let keepID = activeKeepTrackID(for: cluster)
-                guard let keptTrack = rowsByID[keepID] else { continue }
+                guard let keptTrack = keptNowByID[keepID] else { continue }
                 let succeededDuplicates = cluster.copies.compactMap { rowsByID[$0.track.id] }.filter { $0.id != keepID && actuallyRemovedIDs.contains($0.id) }
                 if !succeededDuplicates.isEmpty {
                     previousKeptTracks.append(keptTrack)
