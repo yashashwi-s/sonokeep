@@ -19,6 +19,8 @@ def entry(x, lang):
     plain = en.get('')
     if plain != x['key'] or len(en) > 1: rows[0] += ' key: ' + one(x['key'])
     rows += [f"en{('.' + k) if k else ''}: {one(v)}" for k, v in en.items()]
+    other = {f['en'].get('') for f in x['files'].values() if 'en' in f} - {plain, None}
+    rows += [f'en(iPhone, ANOTHER TEXT, needs lines with "app"): {one(v)}' for v in other]
     groups = {}
     for f, l in x['files'].items(): groups.setdefault(json.dumps(l.get(lang, {})), []).append(SHORT[f])
     for text, fs in groups.items():

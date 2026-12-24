@@ -35,6 +35,9 @@ def main(src, only=None):
             hit = False
             for f, l in x['files'].items():
                 if app and SHORT[f] != app[0]: continue
+                # the same name in the source can stand for two different texts on the Mac and the iPhone: the list showed the first one
+                mine, first = (v.get('en', {}).get('', '').lower() for v in (l, next(iter(x['files'].values()))))
+                if not app and mine and first and mine != first: hit = True; continue
                 if app: out[:] = [c for c in out if (c['file'], c['key'], c['language'], c['form']) != (f, x['key'], lang, form)]
                 have = l.get(lang, {}); split = False
                 old = have.get(form)

@@ -1,9 +1,9 @@
 {
  "area": "all",
- "updated": "2026-12-24T14:51:05Z",
+ "updated": "2026-12-24T14:51:42Z",
  "now": "Korean is being read. The other five languages are read once and wait for their second reader.",
  "limits": {
-  "at": "2026-12-24T14:51:05Z",
+  "at": "2026-12-24T14:51:42Z",
   "window": 84,
   "reset": "2026-12-24T18:50:00Z",
   "week": 24
@@ -58,8 +58,8 @@
    "title": "Korean reads as if written in Korean",
    "type": "polish",
    "status": "doing",
-   "note": "96 % of the about 9,870 texts are read, 2964 corrected.",
-   "updated": "2026-12-24T14:51:05Z",
+   "note": "96 % of the about 9,870 texts are read, 2957 corrected.",
+   "updated": "2026-12-24T14:51:42Z",
    "commits": [],
    "media": [],
    "comments": []

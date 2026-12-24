@@ -26739,15 +26739,6 @@
   "why": "crossfeed keeps its name"
  },
  {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "waveM.bench.isolated",
-  "language": "es",
-  "form": "",
-  "old": "Solo mezcla cruzada · Reproducción aislada",
-  "new": "Solo crossfeed · reproducción aislada",
-  "why": "crossfeed keeps its name"
- },
- {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "waveM.bench.crossfed",
   "language": "es",
@@ -35439,7 +35430,7 @@
   "form": "",
   "old": "Bobina abierta · Vista previa",
   "new": "Magnetófono · Vista previa",
-  "why": "name of the machine, as elsewhere"
+  "why": "one name"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -35466,7 +35457,7 @@
   "form": "",
   "old": "No disponible en esta salida",
   "new": "No disponible con esta salida",
-  "why": "x"
+  "why": "preposition"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -35475,7 +35466,7 @@
   "form": "",
   "old": "Esperando disparo",
   "new": "Esperando señal",
-  "why": "\"disparo\" is literal"
+  "why": "disparo is a gunshot"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -35484,7 +35475,7 @@
   "form": "",
   "old": "PCM del motor · Tras DSP",
   "new": "Audio del reproductor · Tras DSP",
-  "why": "\"PCM del motor\" is literal"
+  "why": "plain words"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -35530,6 +35521,15 @@
   "old": "SonoKeep utiliza tu red local para sincronizar con tu Mac, controlar SonoKeep en tu Mac de forma remota, transferir archivos por Wi-Fi y conectarse a servidores de música locales.",
   "new": "SonoKeep usa tu red local para sincronizar con tu Mac, controlar SonoKeep en el Mac, transferir archivos por Wi-Fi y conectarse a servidores de música locales.",
   "why": "shorter, natural"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "waveM.bench.isolated",
+  "language": "es",
+  "form": "",
+  "old": "Solo mezcla cruzada · Reproducción aislada",
+  "new": "Solo crossfeed · Reproducción aislada",
+  "why": "one name for crossfeed"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -40752,15 +40752,6 @@
   "why": "Diaphonie means a fault, crossfeed used elsewhere"
  },
  {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "waveM.bench.isolated",
-  "language": "fr",
-  "form": "",
-  "old": "Écoute isolée du signal croisé",
-  "new": "Crossfeed seul · écoute isolée",
-  "why": "Diaphonie means a fault, crossfeed used elsewhere"
- },
- {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "waveM.bench.crossfed",
   "language": "fr",
@@ -43423,6 +43414,15 @@
   "old": "SonoKeep lit votre bibliothèque Musique pour importer vos morceaux, playlists, notes et nombres d’écoutes. Tout se passe uniquement sur votre Mac.",
   "new": "SonoKeep lit votre bibliothèque Musique pour importer vos morceaux, listes de lecture, notes et nombres d’écoutes. Tout se passe uniquement sur votre Mac.",
   "why": "same word as in the app"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "waveM.bench.isolated",
+  "language": "fr",
+  "form": "",
+  "old": "Écoute isolée du signal croisé",
+  "new": "Crossfeed seul · Écoute isolée",
+  "why": "one name for crossfeed"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -63675,15 +63675,6 @@
   "why": "one way to write a settings path"
  },
  {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "waveM.flight.reel",
-  "language": "ja",
-  "form": "",
-  "old": "オープンリール・プレビュー",
-  "new": "オープンリール",
-  "why": "same text on both"
- },
- {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Delete Layout “%@”?",
   "language": "ja",
@@ -66213,15 +66204,6 @@
   "why": "one name on Mac and iPhone"
  },
  {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "waveM.flight.return",
-  "language": "ja",
-  "form": "",
-  "old": "Morning Light を比較",
-  "new": "現在のキーに戻る",
-  "why": "was the text of another button"
- },
- {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "waveM.flight.return",
   "language": "ja",
@@ -66318,7 +66300,7 @@
   "form": "",
   "old": "検索一時停止・続ける",
   "new": "検索一時停止中 · 続ける",
-  "why": "separator; a state, not a command"
+  "why": "natural, separator"
  },
  {
   "file": "iOS/Sources/Resources/InfoPlist.xcstrings",
@@ -66363,7 +66345,7 @@
   "form": "",
   "old": "この録音は端末上にありません。",
   "new": "この録音はデバイスにありません。",
-  "why": "端末 is not Apple's word"
+  "why": "端末 is not Apple’s word"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -66372,7 +66354,16 @@
   "form": "",
   "old": "%lld 回目",
   "new": "%lld回目",
-  "why": "no space before Japanese"
+  "why": "no space"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "waveM.flight.reel",
+  "language": "ja",
+  "form": "",
+  "old": "オープンリール・プレビュー",
+  "new": "オープンリール · プレビュー",
+  "why": "separator as everywhere"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -78634,15 +78625,6 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "waveM.flight.keep",
-  "language": "ko",
-  "form": "",
-  "old": "이 앨범 3개를 보관함에 추가",
-  "new": "앨범 3장 저장",
-  "why": "same in both apps"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "waveM.flight.sound",
   "language": "ko",
   "form": "",
@@ -86049,30 +86031,12 @@
   "why": "no jargon on iPhone"
  },
  {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "waveM.bench.pcm",
-  "language": "ko",
-  "form": "",
-  "old": "엔진 PCM · DSP 후",
-  "new": "EQ, 효과, 음량 적용 후의 소리",
-  "why": "no jargon on iPhone"
- },
- {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "waveM.bench.gap",
   "language": "ko",
   "form": "",
   "old": "캡처가 중단됨",
   "new": "캡처 중단됨",
-  "why": "same in both apps"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "waveM.bench.depth",
-  "language": "ko",
-  "form": "",
-  "old": "시간 깊이",
-  "new": "캡처 구간",
   "why": "same in both apps"
  },
  {
@@ -86108,15 +86072,6 @@
   "language": "ko",
   "form": "",
   "old": "다른 미리 듣기가 진행 중입니다. 중지한 후 다시 시도하세요.",
-  "new": "다른 비공개 감상이 진행 중입니다. 정지한 후 다시 시도하세요.",
-  "why": "iPhone text said something else"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "waveM.bench.bypass",
-  "language": "ko",
-  "form": "",
-  "old": "이 출력에서 사용할 수 없음",
   "new": "다른 비공개 감상이 진행 중입니다. 정지한 후 다시 시도하세요.",
   "why": "iPhone text said something else"
  },
@@ -86211,15 +86166,6 @@
   "why": "same in both apps"
  },
  {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "waveM.lines.to",
-  "language": "ko",
-  "form": "",
-  "old": "도착지 선택",
-  "new": "도착 크레딧",
-  "why": "same in both apps"
- },
- {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "waveM.lines.trace",
   "language": "ko",
@@ -86245,15 +86191,6 @@
   "old": "같은 레이블",
   "new": "같은 음반사",
   "why": "word list"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "waveM.lines.text",
-  "language": "ko",
-  "form": "",
-  "old": "텍스트 경로",
-  "new": "경로 목록",
-  "why": "same in both apps"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -86378,15 +86315,6 @@
   "language": "ko",
   "form": "",
   "old": "일치 없음 · 범위 확대",
-  "new": "일치 항목 없음 · 범위 넓히기",
-  "why": "same in both apps"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "waveM.map.gap",
-  "language": "ko",
-  "form": "",
-  "old": "일치 항목 없음 · 검색 범위 확대",
   "new": "일치 항목 없음 · 범위 넓히기",
   "why": "same in both apps"
  },
@@ -98469,24 +98397,6 @@
   "why": "word list"
  },
  {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "waveM.flight.reel",
-  "language": "ko",
-  "form": "",
-  "old": "오픈 릴 · 미리보기",
-  "new": "오픈 릴",
-  "why": "same as the English"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "waveM.flight.return",
-  "language": "ko",
-  "form": "",
-  "old": "Morning Light 비교",
-  "new": "현재 조성으로 돌아가기",
-  "why": "said something else"
- },
- {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Sync",
   "language": "ko",
@@ -98524,39 +98434,12 @@
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "waveM.bench.wait",
-  "language": "ko",
-  "form": "",
-  "old": "트리거 대기 중",
-  "new": "이 기기에서 트랙을 재생하면 소리가 여기에 표시됩니다",
-  "why": "same as the English"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "waveM.lines.from",
-  "language": "ko",
-  "form": "",
-  "old": "첫 크레딧",
-  "new": "크레딧",
-  "why": "same as the English"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
   "key": "waveM.lines.strict",
   "language": "ko",
   "form": "",
   "old": "같은 곡만",
   "new": "같은 트랙만",
   "why": "same in both apps"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "waveM.lines.more",
-  "language": "ko",
-  "form": "",
-  "old": "검색 일시 정지 · 계속",
-  "new": "검색 계속",
-  "why": "said paused before"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -121492,7 +121375,7 @@
   "form": "",
   "old": "此录音在本机上不可用。",
   "new": "此录音在此设备上不可用。",
-  "why": "本机 beside 此设备"
+  "why": "one word for device"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
