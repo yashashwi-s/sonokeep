@@ -12,7 +12,7 @@
 `docker pull swift:6.1` works. SonoKeepCore and most of SonoKeepMetadata compile there with small stand-ins (os, CryptoKit, Accelerate, `String(localized:)`, `replaceItemAt`), so the random tests run in seconds instead of an hour. Not possible there: Core Audio, pictures, Network, UI, SonoKeepAudio. The C decoders can be fuzzed with clang's libFuzzer.
 
 ## Done on 24 December
-"Lab" = failed before and passes now on Linux with many more rounds than the default. **Mac and iPhone checks of fffa52b: all green** (built and all tests), so every row up to f440282 is proven there too.
+"Lab" = failed before and passes now on Linux with many more rounds than the default. **Mac and iPhone checks of fffa52b: all green**, so every row up to f440282 is proven there. The Mac check of bc93d62 passed every fix up to fd2f07f; it was red only for one Opus finding (fixed since) and one wrong new test.
 | commit | what | how proven |
 |---|---|---|
 | 8f10ec8, 61536b8, f04a77d, 30438de, c274884 | helper on the Mac: queue with duplicates, late next song, short song in a crossfade, ID3v2.2, search as smart playlist | iPhone check of 93811bb green; queue 3,000 rounds in the lab |
@@ -38,6 +38,7 @@
 | 8e338f3 | (no bug found) strange names and numbers through mixes, radio, search, insights, albums, database | StrangeSongsTests, lab 600 rounds |
 | (no change) | jumps in Vorbis and WavPack files | lab: 3,000 random jumps, every sample the same as playing through |
 | aea36ed | drive sync: when the list of songs on the drive was damaged (drive pulled out too early), the next sync copied every song again as "Song (2)" | RandomDriveSyncTests now damages the list; lab 250 rounds |
+| 32eda7e | Opus: some jumps were off by up to 0.05 for a moment | SeekAccuracyTests (every kind of file against playing straight through; all others were exact: FLAC, ALAC, MP3, AAC, AIFF, WAV, WavPack, also as CUE sheet) |
 | (no change) | 700 damaged library files opened, read and written | lab: no crash, none lost; 285 refused with a message |
 | (no change) | tag readers: 78,000 damaged files; importers for playlists, CSV, lyrics, equalizer, iTunes, foobar2000: 160,000 damaged files; memory and open files over 4,500 tag edits and 150 libraries | lab: no crash, slowest 0.08 s, no growth |
 | (no change) | C decoders for Vorbis, WavPack, Monkey's Audio: 1.5 million damaged files, no memory error, no hang | libFuzzer with address and undefined-behaviour checks |
