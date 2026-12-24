@@ -316,7 +316,7 @@ public enum CoverLookupService {
                 id: "\(seed.mbid)-\(info.sha256.prefix(12))",
                 source: .coverArtArchive,
                 albumTitle: seed.title.isEmpty ? (cleanAlbum ?? String(localized: "Untitled Album")) : seed.title,
-                artistName: seed.artist.isEmpty ? (cleanArtist ?? "Unknown Artist") : seed.artist,
+                artistName: seed.artist.isEmpty ? (cleanArtist ?? String(localized: "Unknown Artist")) : seed.artist,
                 year: seed.year,
                 releaseMBID: seed.mbid,
                 width: info.width,

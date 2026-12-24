@@ -1369,7 +1369,7 @@ public struct TagWorkbenchView: View {
 
                         if let sampleTrack = targetTracks.first {
                             let sampleOutput = TagWorkbench.formatTemplate(formatTemplate, for: sampleTrack)
-                            Text("Preview: \(sampleOutput.isEmpty ? "(empty)" : sampleOutput)")
+                            Text("Preview: \(sampleOutput.isEmpty ? String(localized: "(empty)") : sampleOutput)")
                                 .font(.system(.caption2, design: .monospaced))
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
@@ -1979,7 +1979,7 @@ public struct TagWorkbenchView: View {
             var doneTracks = 0
             for albumTracks in albumGroups {
                 if Task.isCancelled { break }
-                let albumName = albumTracks.first?.album ?? "Single"
+                let albumName = albumTracks.first?.album ?? String(localized: "Single")
                 var scanned: [(track: Track, dr: DynamicRangeResult, trackGainDb: Double, trackPeak: Double)] = []
                 for track in albumTracks {
                     if Task.isCancelled { break }
@@ -2295,11 +2295,11 @@ public struct TagWorkbenchView: View {
                                         Text(entry.field.displayLabel)
                                             .foregroundStyle(.secondary)
                                             .frame(width: 84, alignment: .leading)
-                                        Text(entry.oldValue.isEmpty ? "(empty)" : entry.oldValue)
+                                        Text(entry.oldValue.isEmpty ? String(localized: "(empty)") : entry.oldValue)
                                             .foregroundStyle(.primary)
                                         Text("→")
                                             .foregroundStyle(.tertiary)
-                                        Text(entry.newValue.isEmpty ? "(empty)" : entry.newValue)
+                                        Text(entry.newValue.isEmpty ? String(localized: "(empty)") : entry.newValue)
                                             .foregroundStyle(.secondary)
                                     }
                                     .font(.system(.caption2, design: .monospaced))

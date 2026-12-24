@@ -686,4 +686,21 @@ final class EverydayUseRegressionTests: XCTestCase {
         await state.importPlaylistFile(file)
         XCTAssertEqual(state.manualPlaylists.last?.trackIDs, [songs[1].id])
     }
+
+    /// Swift takes `Text(name.isEmpty ? "(empty)" : name)` as plain text, so the words stayed English in every language.
+    func testWordsBesideAVariableAreTranslated() throws {
+        let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let plain = try NSRegularExpression(pattern:
+            #"Text\([^\n]*\?\s*"\(?[A-Za-z]{3,}[^"\n]*"\s*:\s*[a-z][\w.]*\)|(shortcutHint|detail): [^\n]*(\? "[A-Z]{2}|rawValue)"#)
+        let root = repository.appendingPathComponent("Sources/SonoKeepUI")
+        let files = try XCTUnwrap(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil))
+            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
+        XCTAssertGreaterThan(files.count, 100)
+        for file in files {
+            let text = try String(contentsOf: file, encoding: .utf8) as NSString
+            for match in plain.matches(in: text as String, range: NSRange(location: 0, length: text.length)) {
+                XCTFail("\(file.lastPathComponent): \(text.substring(with: match.range))")
+            }
+        }
+    }
 }

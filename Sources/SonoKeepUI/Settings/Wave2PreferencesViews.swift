@@ -422,7 +422,7 @@ public struct ShortcutsSettingsView: View {
                 Picker("Filter shortcuts", selection: $filterTab) {
                     ForEach(FilterTab.allCases) { tab in
                         if tab == .conflicts && !conflictingIDs.isEmpty {
-                            Text("\(tab.rawValue) (\(conflictingIDs.count))").tag(tab)
+                            Text(verbatim: "\(String(localized: "Conflicts")) (\(conflictingIDs.count.formatted()))").tag(tab)
                         } else {
                             Text(LocalizedStringKey(tab.rawValue)).tag(tab)
                         }

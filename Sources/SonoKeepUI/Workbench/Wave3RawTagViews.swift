@@ -119,7 +119,7 @@ public struct InspectorRawTagsDisclosureView: View {
                                     .font(.caption2.weight(.medium))
                                     .foregroundStyle(palette.accentText)
                                 }
-                                Text(frame.rawValue.isEmpty ? "(Empty)" : frame.rawValue)
+                                Text(frame.rawValue.isEmpty ? String(localized: "(empty)") : frame.rawValue)
                                     .font(.system(.caption2, design: .monospaced))
                                     .foregroundStyle(palette.secondaryInk)
                                     .textSelection(.enabled)

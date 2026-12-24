@@ -659,14 +659,14 @@ struct TagDiffPreviewPanel: View {
                                     .lineLimit(1)
                                     .frame(width: 96, alignment: .leading)
 
-                                Text(entry.oldValue.isEmpty ? "(empty)" : entry.oldValue)
+                                Text(entry.oldValue.isEmpty ? String(localized: "(empty)") : entry.oldValue)
                                     .font(.system(.caption, design: .monospaced))
                                     .foregroundStyle(entry.oldValue.isEmpty ? palette.tertiaryInk : palette.secondaryInk)
                                     .strikethrough(!entry.oldValue.isEmpty)
                                     .lineLimit(2)
                                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                                Text(entry.newValue.isEmpty ? "(empty)" : entry.newValue)
+                                Text(entry.newValue.isEmpty ? String(localized: "(empty)") : entry.newValue)
                                     .font(.system(.caption, design: .monospaced))
                                     .foregroundStyle(entry.newValue.isEmpty ? palette.tertiaryInk : palette.ink)
                                     .lineLimit(2)

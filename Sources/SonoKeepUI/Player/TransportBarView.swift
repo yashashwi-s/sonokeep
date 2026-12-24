@@ -892,7 +892,7 @@ public struct TransportBarView: View {
             } label: {
                 HStack(spacing: 4) {
                     if shows(.signalPath) && !compact && sideWidth >= 400 {
-                        let deviceName = appState.activeOutputDevice?.name ?? "System"
+                        let deviceName = appState.activeOutputDevice?.name ?? String(localized: "System")
                         ViewThatFits(in: .horizontal) {
                             Text("Output · \(deviceName)")
                                 .font(.caption)
