@@ -1429,7 +1429,15 @@ public final class MobileArtworkCache: @unchecked Sendable {
     }
 
     public static func sha256Hex(_ data: Data) -> String {
-        let digest = SHA256.hash(data: data)
-        return digest.map { String(format: "%02x", $0) }.joined()
+        // Rows of songs without a cover hash ask for this on the main thread, and String(format:) for each of the 32
+        // bytes took most of the time.
+        let digits = Array("0123456789abcdef".utf8)
+        var text: [UInt8] = []
+        text.reserveCapacity(64)
+        for byte in SHA256.hash(data: data) {
+            text.append(digits[Int(byte >> 4)])
+            text.append(digits[Int(byte & 15)])
+        }
+        return String(decoding: text, as: UTF8.self)
     }
 }
