@@ -185,4 +185,23 @@ final class MobileReviewedPlaybackTests: XCTestCase {
         XCTAssertEqual(player.currentTime, 0)
         XCTAssertNotNil(player.lastPlaybackError)
     }
+
+    // MARK: - Siri
+
+    /// The message of the first try was still there, and Siri read it out although the music started.
+    @MainActor
+    func testSiriPlaysASongWhoseDriveIsBack() async throws {
+        let database = try LibraryDatabase(inMemory: true)
+        let player = try makePlayer(database: database)
+        defer { player.stopPlayback() }
+        let router = MobileIntentRouter(database: database, registerSystemObservers: false)
+        router.attach(playbackController: player, database: database)
+        let one = song("One")
+        await player.play(tracks: [one], startingAt: 0)
+        XCTAssertNotNil(player.lastPlaybackError)
+        _ = try writeSong("One")
+        let plays = await router.togglePlayPauseAndWait()
+        XCTAssertEqual(plays, true)
+        XCTAssertNil(router.lastCommandError)
+    }
 }
