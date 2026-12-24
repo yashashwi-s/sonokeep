@@ -184,7 +184,7 @@ final class Robot: XCTestCase {
             times.append(NSNumber(value: now))
             let way = to.y - place.y
             for k in 1...count {
-                now += 0.3
+                now += 0.42 // long enough for a slow machine to draw the page
                 points.append(NSValue(cgPoint: place))
                 times.append(NSNumber(value: now))
                 place.y = from.y + 11 * up + way * Robot.part(Double(k) / Double(count), words[4])

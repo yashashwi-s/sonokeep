@@ -1,4 +1,3 @@
-# 24 December, 21:15
-iphone en mac-sync
-iphone de main lyrics equalizer own-your-music hires-dac classical
-iphone ja main lyrics equalizer own-your-music hires-dac classical
+# 25 December, 01:10: first look at the iPad, then the improved pages in English
+ipad en ipad-look
+iphone en equalizer classical mac-sync own-your-music main lyrics hires-dac

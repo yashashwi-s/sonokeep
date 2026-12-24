@@ -1,5 +1,5 @@
 # Composer, work, recording, movements.
-music *
+music *+
 mac look paper light
 launch
 sleep 4
@@ -32,11 +32,6 @@ shot movements
 tree movements
 tap~ Allegretto
 sleep 3
-clip next
-sleep 0.5
-mark next
-sleep 4
-end
 clip playing slow
 sleep 0.1
 mark open
@@ -48,3 +43,13 @@ sleep 0.5
 mark symphony
 sleep 6
 end
+# To the last seconds of the movement: the next one follows by itself.
+slide 0.08 0.752 0.912 0.752 1.2 0.5
+sleep 0.5
+clip gapless
+sleep 0.3
+mark gapless
+sleep 16
+end
+shot gapless
+tree gapless

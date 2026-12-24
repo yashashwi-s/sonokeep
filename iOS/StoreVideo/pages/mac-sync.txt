@@ -61,10 +61,23 @@ clip sync
 sleep 0.5
 mark sync
 tap {Save}
-sleep 25
+sleep 9
 end
 shot synced
 tree synced
+tap {Done}
+sleep 1
+tap {Library}
+sleep 1
+tap~ {Albums},
+sleep 2
+clip arrive
+sleep 0.5
+mark arrive
+sleep 30
+end
+shot arriving
+sleep 60
 launch
 sleep 4
 tap {Library}
@@ -72,3 +85,10 @@ sleep 1
 tap~ {Albums},
 sleep 2
 shot albums
+clip wall slow
+sleep 0.15
+mark wall
+scroll 0.5 0.82 0.3 58 in
+scroll 0.5 0.82 0.3 58 out
+mark wall-end
+end

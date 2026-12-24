@@ -43,6 +43,7 @@ jobs:
       - name: Tools and the sample collection
         run: |
           HOMEBREW_NO_AUTO_UPDATE=1 brew install ffmpeg flac xcodegen > /dev/null 2>&1; which ffmpeg metaflac xcodegen
+          python3 -m pip install --break-system-packages --quiet pillow || python3 -m pip install --quiet pillow
           iOS/StoreVideo/collection.sh songs
       - if: steps.cache.outputs.cache-hit != 'true'
         name: Build the app

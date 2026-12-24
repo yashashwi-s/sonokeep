@@ -48,11 +48,26 @@ def inbox():
 
 
 def album_files(name):
-    """All songs of an album. "*" is everything, "*-Woven" everything but that album."""
+    """All songs of an album. "*" is everything, "*-Woven" everything but that album, "*+" everything and more classical recordings."""
+    if name == "*+":
+        return album_files("*") + sorted(glob.glob(songs + "-more/*/*/*"))
     without = name[2:].split("&&") if name.startswith("*-") else []
     album = lambda f: os.path.basename(os.path.dirname(f))
     return sorted(f for f in glob.glob(songs + "/*/*/*")
                   if (name[0] == "*" and not any(w in album(f) for w in without)) or name in album(f))
+
+
+def few():
+    """The songs of the Mac to pair with: two of each album, so that a new album arrives every second or two."""
+    to = songs + "-few"
+    if not os.path.isdir(to):
+        for f in glob.glob(songs + "/*/*/*"):
+            if os.path.basename(f)[1:3] in ("01", "02"):
+                there = f.replace(songs, to, 1)
+                os.makedirs(os.path.dirname(there), exist_ok=True)
+                os.link(f, there)
+        os.link(songs + "-library.sqlite", to + "-library.sqlite")
+    return to
 
 
 def share(names):
@@ -145,7 +160,7 @@ def answer(request):
         threading.Thread(target=later, args=(names.split("|"), float(pause)), daemon=True).start()
         return "ok"
     if verb == "studio":  # studio 482915: a Mac to pair with (mac-side/README.md)
-        r = subprocess.run([os.path.join(here, "mac-side", "run.sh"), songs, out + "-mac"], capture_output=True, text=True, env=dict(os.environ, CODE=rest))
+        r = subprocess.run([os.path.join(here, "mac-side", "run.sh"), few(), out + "-mac"], capture_output=True, text=True, env=dict(os.environ, CODE=rest))
         return "ok" if r.returncode == 0 else r.stdout[-2000:] + r.stderr[-500:]
     if verb == "upload":  # like the page in the browser: one song after the other
         port, pin, pause, names = rest.split(" ", 3)

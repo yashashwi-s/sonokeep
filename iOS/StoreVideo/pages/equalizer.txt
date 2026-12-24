@@ -11,7 +11,7 @@ find Pink Cloud
 sleep 1
 tap~ Pink Cloud
 sleep 2
-tap~ 2, Pink Cloud
+tap~ 2, Pink Cloud|2、Pink Cloud
 sleep 3
 tap~ {Now Playing, %@ by %@}
 sleep 2
@@ -25,31 +25,41 @@ touch 0.84 0.372
 sleep 1
 shot on
 tree on
+# First the preamp, so that the app never has to warn: a band goes up, "Set Preamp", the band goes back.
+slide 0.181 0.586 0.181 0.5473 0.4
+sleep 1.5
+tap~ {Set Preamp to %@}
+sleep 1.5
+slide 0.181 0.6 0.181 0.6387 0.4
+sleep 1
+shot ready
 clip draw slow
 sleep 0.1
 mark draw
-slide 0.181 0.586 0.181 0.556 0.3 0.02
-slide 0.261 0.586 0.261 0.560 0.3 0.02
-slide 0.337 0.586 0.337 0.573 0.3 0.02
-slide 0.417 0.586 0.417 0.595 0.3 0.02
-slide 0.497 0.586 0.497 0.603 0.3 0.02
-slide 0.575 0.586 0.575 0.597 0.3 0.02
-slide 0.653 0.586 0.653 0.580 0.3 0.02
-slide 0.731 0.586 0.731 0.570 0.3 0.02
-slide 0.809 0.586 0.809 0.562 0.3 0.02
-slide 0.887 0.586 0.887 0.567 0.3 0.02
+slide 0.181 0.6226 0.181 0.5926 0.45 0.02
+slide 0.261 0.6226 0.261 0.5966 0.45 0.02
+slide 0.337 0.6226 0.337 0.6096 0.45 0.02
+slide 0.417 0.6226 0.417 0.6316 0.45 0.02
+slide 0.497 0.6226 0.497 0.6396 0.45 0.02
+slide 0.575 0.6226 0.575 0.6336 0.45 0.02
+slide 0.653 0.6226 0.653 0.6166 0.45 0.02
+slide 0.731 0.6226 0.731 0.6066 0.45 0.02
+slide 0.809 0.6226 0.809 0.5986 0.45 0.02
+slide 0.887 0.6226 0.887 0.6036 0.45 0.02
 mark draw-end
+sleep 0.3
 end
 shot drawn
 tree drawn
-tap~ {Set Preamp to %@}
-sleep 1.5
-shot preamp
 clip compare slow
 sleep 0.2
 mark compare
 tap {Compare A/B}
-sleep 0.7
+sleep 0.8
+tap {EQ Bypassed}
+sleep 0.8
+tap {Compare A/B}
+sleep 0.8
 tap {EQ Bypassed}
 sleep 0.7
 end
@@ -58,18 +68,37 @@ clip routes slow
 sleep 0.1
 mark routes
 tap~ {Output Route}
-sleep 0.8
+sleep 1.4
 end
 shot routes
-back
-sleep 1
-clip preset slow
+clip airpods slow
 sleep 0.1
-mark preset
+mark airpods
+tap~ AirPods
+sleep 0.8
+mark switch
+touch 0.84 0.318
+sleep 0.8
+end
+shot airpods
+tree airpods
+clip presets slow
+sleep 0.1
+mark presets
 tap~ {Preset}
-sleep 0.6
-mark choose
+sleep 0.5
 ? tap {Bass Boost}
+sleep 0.7
+mark second
+tap~ {Preset}
+sleep 0.5
+? tap {Vocal Clarity}
+sleep 0.7
+mark third
+tap~ {Preset}
+sleep 0.5
+? tap {Electronic}
 sleep 0.9
 end
-shot preset
+shot presets
+tree presets

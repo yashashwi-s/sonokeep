@@ -11,7 +11,7 @@ find Pink Cloud
 sleep 1
 tap~ Pink Cloud
 sleep 2
-tap~ 2, Pink Cloud
+tap~ 2, Pink Cloud|2、Pink Cloud
 sleep 3
 tap~ {Now Playing, %@ by %@}
 sleep 2
@@ -51,6 +51,24 @@ mark dark
 sleep 12
 end
 shot dark
+mac look studio light
+launch
+sleep 4
+tap~ {Now Playing, %@ by %@}
+sleep 2
+tap {Show lyrics}
+sleep 2
+? tap {Play}
+sleep 2
+clip night
+sleep 0.5
+mark day
+sleep 4
+mac scheme dark
+mark night
+sleep 7
+end
+shot night
 mac look paper light
 launch
 sleep 4

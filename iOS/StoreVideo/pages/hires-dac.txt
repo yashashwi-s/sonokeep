@@ -7,11 +7,11 @@ tap {Library}
 sleep 1
 tap~ {Albums},
 sleep 1
-find Pink Cloud
+find Night Ferry
 sleep 1
-tap~ Pink Cloud
+tap~ Night Ferry
 sleep 2
-tap~ 2, Pink Cloud
+tap~ 2, Night Ferry|2、Night Ferry
 sleep 12
 clip play slow
 sleep 0.1

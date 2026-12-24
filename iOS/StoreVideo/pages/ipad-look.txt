@@ -1,0 +1,91 @@
+# Only pictures, to learn where things are on the iPad.
+music *
+mac look studio light
+launch
+rotate left
+sleep 4
+shot home
+tree home
+tap {Albums}
+sleep 2
+shot albums
+tree albums
+tap~ Pink Cloud
+sleep 2
+shot album
+tree album
+? tap~ 2, Pink Cloud|2、Pink Cloud
+sleep 3
+? tap {Show lyrics}
+sleep 2
+shot lyrics in the inspector
+? tap~ {Now Playing: %@ by %@, Playing}
+sleep 2
+shot playing
+tree playing
+? tap {Lyrics}
+sleep 2
+shot playing lyrics
+? tap {Signal Path}
+sleep 2
+shot signal path
+tree signal path
+? tap {Done}
+sleep 1
+? tap {Per-output equalizer}
+sleep 2
+shot equalizer
+tree equalizer
+launch
+sleep 4
+tap {Composers}
+sleep 2
+shot composers
+? tap~ Beethoven
+sleep 2
+shot composer
+? tap~ Symphony No. 7
+sleep 2
+shot work
+? tap~ {%@ movements}
+sleep 2
+shot movements
+launch
+sleep 4
+tap {Search}
+sleep 1
+? tap~ {Search your music}
+sleep 2
+shot search
+tree search
+launch
+sleep 4
+tap {Add Music}
+sleep 2
+shot add
+tree add
+? tap~ {Transfer from Web Browser}
+sleep 3
+shot transfer
+tree transfer
+launch
+sleep 4
+tap {Mac Sync}
+sleep 2
+shot mac sync
+tree mac sync
+launch
+sleep 4
+clip wall slow
+sleep 0.1
+mark wall
+tap {Albums}
+sleep 0.9
+end
+clip scroll slow
+sleep 0.1
+mark scroll
+scroll 0.5 0.82 0.3 58 both
+mark scroll-end
+end
+rotate portrait

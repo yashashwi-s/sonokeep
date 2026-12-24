@@ -44,7 +44,7 @@ tap~ Pink Cloud
 sleep 0.9
 end
 shot album
-tap~ 2, Pink Cloud
+tap~ 2, Pink Cloud|2、Pink Cloud
 sleep 12
 clip play slow
 sleep 0.1
@@ -94,6 +94,10 @@ mark collector
 sleep 0.4
 end
 shot collector
+clip done slow
+sleep 0.1
+mark done
 ? tap {Done}
-sleep 2
+sleep 1.4
+end
 shot home after

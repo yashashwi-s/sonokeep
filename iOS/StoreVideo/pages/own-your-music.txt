@@ -1,5 +1,5 @@
 # Files on the phone: sent from any computer, found at once, played.
-music *-Pink Cloud&&Colour Wheel&&Lake Misaka
+music *-Rain Below&&Colour Wheel&&Lake Misaka
 mac look paper light
 launch
 sleep 4
@@ -29,10 +29,26 @@ tree transfer
 clip send
 sleep 0.5
 mark send
-upload 0.35 Pink Cloud|Colour Wheel|Lake Misaka
-sleep 12
+upload 0.35 Colour Wheel|Lake Misaka|Rain Below
+sleep 16
 end
 shot sent
+sleep 4
+launch
+sleep 4
+tap {Library}
+sleep 1
+tap~ {Albums},
+sleep 1
+find Rain Below
+sleep 1
+shot arrived
+clip open slow
+sleep 0.1
+mark open
+tap~ Rain Below
+sleep 0.9
+end
 launch
 sleep 4
 tap {Search}
@@ -46,25 +62,25 @@ end
 clip find
 sleep 0.4
 mark find
-type p
+type r
+sleep 0.1
+type a
 sleep 0.1
 type i
 sleep 0.1
 type n
-sleep 0.1
-type k
 sleep 3
 end
 shot found
 tree found
-clip open slow
+clip result slow
 sleep 0.1
-mark open
-? tap~ Pink Cloud
+mark result
+? tap~ Rain Below
 sleep 0.9
 end
 shot opened
-tap~ 2, Pink Cloud
+? tap~ 3, Below|3、Below|Below the Mountain
 sleep 12
 ? tap {Close}
 sleep 1
