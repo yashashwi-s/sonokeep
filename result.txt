@@ -1,0 +1,64 @@
+mac: build success, tests failure
+	 Executed 10 tests, with 0 failures (0 unexpected) in 0.417 (0.418) seconds
+	 Executed 10 tests, with 0 failures (0 unexpected) in 59.136 (59.140) seconds
+	 Executed 11 tests, with 0 failures (0 unexpected) in 0.878 (0.881) seconds
+	 Executed 11 tests, with 0 failures (0 unexpected) in 1.391 (1.393) seconds
+	 Executed 12 tests, with 0 failures (0 unexpected) in 0.717 (0.720) seconds
+	 Executed 20 tests, with 0 failures (0 unexpected) in 0.201 (0.204) seconds
+	 Executed 22 tests, with 0 failures (0 unexpected) in 0.313 (0.318) seconds
+	 Executed 23 tests, with 0 failures (0 unexpected) in 7.924 (7.931) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.003 (0.004) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.632 (0.633) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 39.099 (39.102) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.031 (0.031) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.039 (0.040) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.008 (0.009) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.024 (0.025) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.066 (0.067) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.116 (0.118) seconds
+zprobe: error: options: nothing changed 0
+zprobe: error: speed 50000 0: idle (0, 0), albums 220/593, artists 180/288, genres 152/259, folders 164/242, classical 315/369, years 618/652, formats 849/849, home 235/344, recent 239/583
+zprobe: error: speed 50000 10: queue 251/454, eq 856/856, insights 622/934, radio 152/195, devices 122/197, health 234/332, duplicates 92/184, workbench 207/286, genre cleanup 322/405, inbox 122/195
+zprobe: error: speed 50000 20: songs 316/617, again albums 274/561, again artists 165/258, again genres 184/184, again folders 808/1291, again classical 776/1095, songs again 305/631, sort artist 235/531, sort title 253/541, search 263/544
+zprobe: error: speed 50000 30: search off 215/419, select one 96/96, select all 62/97, inspector 2469/2469, queue panel 154/317, select none 85/85, panel off 91/153, column browser 237/489, column browser off 246/494, dark look 417/417
+zprobe: error: speed 50000 40: large text 235/235, palette 225/225, palette off 100/100, customize 658/658, customize off 205/205, new tab 250/589, scroll 43/81
+zprobe: error: speed 9000 0: idle (0, 0), albums 245/517, artists 396/696, genres 390/782, folders 311/625, classical 164/195, years 314/354, formats 409/468, home 186/264, recent 305/617
+zprobe: error: speed 9000 10: queue 227/407, eq 1092/1092, insights 300/702, radio 165/210, devices 108/153, health 177/286, duplicates 109/163, workbench 185/245, genre cleanup 286/352, inbox 128/266
+zprobe: error: speed 9000 20: songs 319/649, again albums 248/545, again artists 399/643, again genres 392/826, again folders 410/677, again classical 208/250, songs again 347/412, sort artist 288/612, sort title 319/711, search 234/357
+zprobe: error: speed 9000 30: search off 257/349, select one 114/114, select all 3595/3595, inspector 904/931, queue panel 307/574, select none 107/107, panel off 103/225, column browser 180/474, column browser off 209/433, dark look 722/722
+zprobe: error: speed 9000 40: large text 315/315, palette 502/502, palette off 92/92, customize 604/604, customize off 212/212, new tab 218/565, scroll 19/19
+
+=== xctest crashed at 2026-12-24 09:47:13.0293 +0000: EXC_BREAKPOINT SIGTRAP 
+    Reason: Trace/BPT trap: 5 
+  Thread 0  com.apple.main-thread  <- crashed
+    AppKit                       +[NSApplication _crashOnException:]
+    AppKit                       offset 0x529bf8
+    AppKit                       offset 0x529dec
+    AppKit                       ___NSViewLayout_block_invoke
+    AppKit                       NSPerformVisuallyAtomicChange
+    AppKit                       _NSViewLayout
+    AppKit                       __36-[NSView _layoutSubtreeWithOldSize:]_block_invoke
+    AppKit                       NSPerformVisuallyAtomicChange
+    AppKit                       -[NSView _layoutSubtreeWithOldSize:]
+    AppKit                       __36-[NSView _layoutSubtreeWithOldSize:]_block_invoke
+    AppKit                       NSPerformVisuallyAtomicChange
+    AppKit                       -[NSView _layoutSubtreeWithOldSize:]
+    AppKit                       __56-[NSView _layoutSubtreeIfNeededAndAllowTemporaryEngine:]_block_invoke
+    AppKit                       NSPerformVisuallyAtomicChange
+    AppKit                       -[NSView _layoutSubtreeIfNeededAndAllowTemporaryEngine:]
+    AppKit                       NSPerformVisuallyAtomicChange
+    AppKit                       -[NSView layoutSubtreeIfNeeded]
+    AppKit                       -[NSWindow(NSConstraintBasedLayoutInternal) _layoutViewTree]
+    AppKit                       -[NSWindow(NSConstraintBasedLayoutInternal) layoutIfNeeded]
+    SonoKeepPackageTests         MacRobot.settle(_:)  (MacRobot.swift:69)
+    SonoKeepPackageTests         check #1 (_:_:_:) in CustomizeEffectTests.testEveryChoiceShowsAtOnce()  (CustomizeEffectTests.swift:72)
+    SonoKeepPackageTests         CustomizeEffectTests.testEveryChoiceShowsAtOnce()  (CustomizeEffectTests.swift:86)
+    SonoKeepPackageTests         @objc closure #1 in CustomizeEffectTests.testEveryChoiceShowsAtOnce()  (/<compiler-generated>:?)
+    SonoKeepPackageTests         partial apply for @objc closure #1 in CustomizeEffectTests.testEveryChoiceShowsAtOnce()  (/<compiler-generated>:?)
+    SonoKeepPackageTests         thunk for @escaping @callee_guaranteed @Sendable @async () -> ()  (/<compiler-generated>:?)
+    SonoKeepPackageTests         partial apply for thunk for @escaping @callee_guaranteed @Sendable @async () -> ()  (/<compiler-generated>:?)
+    SonoKeepPackageTests         thunk for @escaping @isolated(any) @callee_guaranteed @async () -> ()  (/<compiler-generated>:?)
+    SonoKeepPackageTests         partial apply for thunk for @escaping @isolated(any) @callee_guaranteed @async () -> ()  (/<compiler-generated>:?)
+    SonoKeepPackageTests         specialized thunk for @escaping @isolated(any) @callee_guaranteed @async () -> (@out A)  (/<compiler-generated>:?)
+    SonoKeepPackageTests         partial apply for specialized thunk for @escaping @isolated(any) @callee_guaranteed @async () -> (@out A)  (/<compiler-generated>:?)
+    libswift_Concurrency.dylib   completeTaskWithClosure(swift::AsyncContext*, swift::SwiftError*)
