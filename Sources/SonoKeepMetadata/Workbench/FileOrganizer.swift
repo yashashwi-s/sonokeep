@@ -114,7 +114,8 @@ public enum FileOrganizer {
         tracks: [Track],
         rootDirectory: URL,
         pattern: String,
-        fat32Safe: Bool = true
+        fat32Safe: Bool = true,
+        takenLowerPaths: Set<String> = []
     ) -> [OrganizePlanItem] {
         let fm = FileManager.default
         let patternComponents = pattern
@@ -122,7 +123,7 @@ public enum FileOrganizer {
             .map(String.init)
         guard !patternComponents.isEmpty else { return [] }
 
-        var reservedDestinations: Set<String> = []
+        var reservedDestinations = takenLowerPaths
         var plannedSources: Set<String> = []
         var plan: [OrganizePlanItem] = []
 

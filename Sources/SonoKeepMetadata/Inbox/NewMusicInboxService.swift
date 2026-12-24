@@ -1339,7 +1339,9 @@ public final class NewMusicInboxService: @unchecked Sendable {
     ) -> [InboxFilePreview] {
         var previews: [InboxFilePreview] = []
         let fm = FileManager.default
-        var claimedSidecarPaths: Set<String> = []
+        // Albums filed together may come from one folder and share its cover, or be parts of the same album.
+        var claimedPaths: Set<String> = []
+        var claimedSidecars: Set<String> = []
 
         for group in groups {
             let tracks = group.tracks.map(\.track)
@@ -1347,8 +1349,11 @@ public final class NewMusicInboxService: @unchecked Sendable {
                 tracks: tracks,
                 rootDirectory: libraryRoot,
                 pattern: organizePattern,
-                fat32Safe: fat32Safe
+                fat32Safe: fat32Safe,
+                takenLowerPaths: claimedPaths
             )
+            claimedPaths.formUnion(plan.map { $0.destinationPath.lowercased() })
+            let ownSongs = Set(plan.map { $0.sourcePath.lowercased() })
             let destDir = plan.first.map { URL(fileURLWithPath: $0.destinationPath).deletingLastPathComponent() }
 
             var sidecarMoves: [InboxSidecarMove] = []
@@ -1358,11 +1363,13 @@ public final class NewMusicInboxService: @unchecked Sendable {
                 let sidecars = group.sidecarArtworkURLs + group.bookletAndLogURLs
                 for sidecarURL in sidecars {
                     let srcPath = sidecarURL.standardizedFileURL.path
-                    guard fm.fileExists(atPath: srcPath) else { continue }
+                    guard fm.fileExists(atPath: srcPath), !claimedSidecars.contains(srcPath),
+                          !holdsLyricsOfAnotherSong(sidecarURL, ownSongs: ownSongs) else { continue }
+                    claimedSidecars.insert(srcPath)
                     let candidateDest = uniqueDestinationURL(
                         baseName: sidecarURL.lastPathComponent,
                         in: destDir,
-                        claimedLowerPaths: &claimedSidecarPaths
+                        claimedLowerPaths: &claimedPaths
                     )
                     if srcPath != candidateDest.path {
                         sidecarMoves.append(InboxSidecarMove(sourcePath: srcPath, destinationPath: candidateDest.path))
@@ -1699,6 +1706,16 @@ public final class NewMusicInboxService: @unchecked Sendable {
             }
         }
         return false
+    }
+
+    /// Lyrics in a text file belong to the song of the same name and move with it, not with the rest of the folder.
+    private func holdsLyricsOfAnotherSong(_ file: URL, ownSongs: Set<String>) -> Bool {
+        guard file.pathExtension.lowercased() == "txt" else { return false }
+        let base = file.standardizedFileURL.deletingPathExtension()
+        return AudioFormat.directDistributionSupportedExtensions.contains { ext in
+            let song = base.appendingPathExtension(ext).path
+            return !ownSongs.contains(song.lowercased()) && FileManager.default.fileExists(atPath: song)
+        }
     }
 
     private func uniqueDestinationURL(
