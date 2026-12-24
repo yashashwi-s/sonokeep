@@ -6,6 +6,7 @@ import ApplicationServices
 
 setvbuf(stdout, nil, _IOLBF, 0)
 let arguments = CommandLine.arguments
+if arguments.count == 2, arguments[1] == "--screen" { Screen.keep() }   // holds the sharp screen for all clips, until it is stopped
 guard arguments.count == 5 else { print("usage: person <app> <steps> <out> <music>"); exit(2) }
 let appURL = URL(fileURLWithPath: arguments[1]), stepsFile = arguments[2], out = URL(fileURLWithPath: arguments[3]), music = arguments[4]
 let bundleID = Bundle(url: appURL)!.bundleIdentifier!
@@ -87,7 +88,8 @@ func frame(_ element: AXUIElement) -> CGRect? {
     var place: CFTypeRef?, extent: CFTypeRef?, point = CGPoint.zero, size = CGSize.zero
     guard AXUIElementCopyAttributeValue(element, kAXPositionAttribute as CFString, &place) == .success,
           AXUIElementCopyAttributeValue(element, kAXSizeAttribute as CFString, &extent) == .success,
-          AXValueGetValue(place as! AXValue, .cgPoint, &point), AXValueGetValue(extent as! AXValue, .cgSize, &size) else { return nil }
+          AXValueGetValue(place as! AXValue, .cgPoint, &point), AXValueGetValue(extent as! AXValue, .cgSize, &size),
+          [point.x, point.y, size.width, size.height].allSatisfy({ abs($0) < 100_000 }) else { return nil } // some report an endless size
     return CGRect(origin: point, size: size)
 }
 

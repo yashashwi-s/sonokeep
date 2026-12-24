@@ -40,3 +40,6 @@ shot albums layout
 key ctrl+cmd+4
 sleep 3
 cut
+key escape
+sleep 1
+quit

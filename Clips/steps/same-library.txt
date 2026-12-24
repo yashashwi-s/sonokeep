@@ -48,3 +48,4 @@ sleep 3
 shot layout 4
 cut
 tree layout 4
+quit

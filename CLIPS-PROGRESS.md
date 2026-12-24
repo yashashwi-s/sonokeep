@@ -8,3 +8,4 @@
 - 19:45: the first recording showed: looking for a control took minutes (all hidden rows of the list were read), the app's sheet "Choose Your Starting View" blocked every step, GitHub's Mac has one pixel a point, and its screen size changed between clips. All four are changed; six clips are queued. Clips 3, 5, 7, 8 and 11 are prepared (`notes-library.md`, `ipad/NOTES.md`).
 - Decided: no headphone correction in clip 4 (names of other companies in the list), no word about equal loudness (the switch does not do it).
 - 20:00: the repaired recording (Actions run 51601986178, six clips) still waits for a free Mac. After it: record clip 5 (`record-ipad-now.txt`) and clip 7.
+- 20:45: second recording: clip 1 was recorded sharp (2120 by 1280) with about 57 new pictures a second. The others lost the sharp screen or met leftovers of the clip before; changed. A third recording with seven clips is queued. The transfer to the private store was slow.

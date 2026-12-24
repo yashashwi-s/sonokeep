@@ -57,3 +57,4 @@ click Equalizer
 sleep 3
 cut
 shot the end
+quit

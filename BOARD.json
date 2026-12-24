@@ -1,18 +1,18 @@
 {
  "area": "film",
- "now": "The first recording showed what the recorder could not do yet. The repaired one waits for a free Mac, with six clips.",
- "updated": "2026-12-24T14:30:00Z",
+ "now": "Clip 1 is recorded sharp and smooth for the first time; its file is on the way. The other clips are recorded again.",
+ "updated": "2026-12-24T15:09:38Z",
  "cards": [
   {
    "id": "CLIP-0",
    "title": "A recorder that uses the real Mac app like a person",
    "type": "film",
    "status": "doing",
-   "note": "The first try worked in part: pointer, typing and recording run on a GitHub Mac. It was very slow and its letters not sharp. Both are changed; the next recording has to prove it.",
+   "note": "The recorder works on a GitHub Mac: a sharp screen, a calm pointer and about 57 new pictures a second in clip 1. Not proved yet: the same for several clips one after the other.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T14:11:49Z"
+   "updated": "2026-12-24T15:09:38Z"
   },
   {
    "id": "CLIP-1",
@@ -138,9 +138,9 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-24T14:29:53Z",
-  "window": 74,
+  "at": "2026-12-24T15:09:38Z",
+  "window": 90,
   "reset": "2026-12-24T18:50:00Z",
-  "week": 23
+  "week": 25
  }
 }

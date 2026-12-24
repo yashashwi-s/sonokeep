@@ -47,4 +47,6 @@ sleep 1
 shot second spectrogram
 sleep 6
 cut
+key escape
+sleep 1
 quit

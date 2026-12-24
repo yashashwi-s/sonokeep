@@ -14,24 +14,27 @@ enum Screen {
     static var sharp: CGVirtualDisplay?
 
     /// 1280 by 800 points with 2560 by 1600 pixels, as the main screen. Machines with a sharp screen of their own keep it.
-    static func makeSharp() {
-        guard NSScreen.main?.backingScaleFactor != 2 else { return }
+    /// It lives in a process of its own: a screen that comes and goes with every clip came back blurred.
+    static func keep() -> Never {
+        func tell(_ text: String) { print("[SCREEN] " + text); fflush(stdout) }
+        if NSScreen.main?.backingScaleFactor == 2 { tell("ready, this machine has a sharp screen"); exit(0) }
         let about = CGVirtualDisplayDescriptor()
         about.queue = .main; about.name = "Clips"; about.maxPixelsWide = 2560; about.maxPixelsHigh = 1600
         about.sizeInMillimeters = CGSize(width: 300, height: 188); about.productID = 0x1234; about.vendorID = 0x3456; about.serialNum = 1
         let settings = CGVirtualDisplaySettings(); settings.hiDPI = 1
         settings.modes = [CGVirtualDisplayMode(width: 1280, height: 800, refreshRate: 60)]
-        guard let made = CGVirtualDisplay(descriptor: about), made.apply(settings) else { say("no sharp screen on this machine"); return }
-        sharp = made; pause(2)
+        guard let made = CGVirtualDisplay(descriptor: about), made.apply(settings) else { tell("not possible on this machine"); exit(1) }
+        sharp = made; RunLoop.main.run(until: Date().addingTimeInterval(2))
         let old = CGMainDisplayID(); var change: CGDisplayConfigRef?
-        guard old != made.displayID, CGBeginDisplayConfiguration(&change) == .success else { return }
-        CGConfigureDisplayOrigin(change, made.displayID, 0, 0); CGConfigureDisplayOrigin(change, old, 1280, 0)
-        let answer = CGCompleteDisplayConfiguration(change, .forSession); pause(2)
-        say("sharp screen \(made.displayID), main screen is \(CGMainDisplayID()), answer \(answer.rawValue)")
+        if old != made.displayID, CGBeginDisplayConfiguration(&change) == .success {
+            CGConfigureDisplayOrigin(change, made.displayID, 0, 0); CGConfigureDisplayOrigin(change, old, 1280, 0)
+            tell("moved, answer \(CGCompleteDisplayConfiguration(change, .forSession).rawValue)")
+        }
+        RunLoop.main.run(until: Date().addingTimeInterval(2)); tell("ready, main screen \(CGMainDisplayID()), ours \(made.displayID)")
+        while true { RunLoop.main.run(until: Date().addingTimeInterval(3600)) }
     }
 
     static func prepare() {
-        makeSharp()
         let display = CGMainDisplayID(), all = [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary
         let modes = (CGDisplayCopyAllDisplayModes(display, all) as? [CGDisplayMode]) ?? []
         say("\(modes.count) screen modes")
