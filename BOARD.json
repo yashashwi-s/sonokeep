@@ -1,10 +1,10 @@
 {
  "area": "ios",
- "updated": "2026-12-24T20:03:49Z",
- "now": "All thirteen findings of the second reader for iPhone and iPad are repaired. The large check of the night is running, these go into the next one.",
+ "updated": "2026-12-24T20:16:54Z",
+ "now": "The large batch is built, and all its iPhone tests passed but one: that test was made wrongly, not the app. It is corrected, and one check for everything of the night is starting.",
  "limits": {
-  "at": "2026-12-24T20:03:11Z",
-  "window": 77,
+  "at": "2026-12-24T20:16:45Z",
+  "window": 82,
   "reset": "2026-12-24T23:50:00Z",
   "week": 37
  },
