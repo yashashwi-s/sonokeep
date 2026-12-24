@@ -11,7 +11,7 @@ for o in "$@"; do case $o in --cut) again=;; --stills) stills=--stills; again=;;
 kept=store-videos/kept; mkdir -p "$kept"
 if [ ! -d "$kept/store" ] || [ ! -d "$kept/music" ]; then
   repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
-  for f in store.tar.gz music.tar; do gh release download film-cloud -R "$repo" -p $f -O - | tar -x $([ $f = store.tar.gz ] && echo -z) -C "$kept"; done
+  for f in store.tar.gz music.tar; do gh release download film-cloud -R "$repo" -p $f -O - | tar -x"$([ $f = store.tar.gz ] && echo z)"f - -C "$kept"; done
 fi
 if [ ! -d "$kept/fonts" ]; then
   mkdir -p "$kept/fonts.part"; g=https://raw.githubusercontent.com/google/fonts/main/ofl
