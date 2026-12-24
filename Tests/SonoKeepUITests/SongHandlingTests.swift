@@ -68,9 +68,9 @@ final class SongHandlingTests: XCTestCase {
     func testAPlaylistMovesIntoAFolderAndBack() async throws {
         let state = try await library([])
         let undo = UndoManager()
-        state.undoManager = undo
         await state.createPlaylistFolder(name: "Evenings")
         await state.createManualPlaylist(name: "Slow")
+        state.undoManager = undo
         let folder = try XCTUnwrap(state.playlistFolders.first?.id), playlist = try XCTUnwrap(state.manualPlaylists.first?.id)
         func place() -> UUID? { state.manualPlaylists.first { $0.id == playlist }?.folderID }
         await state.moveManualPlaylist(id: playlist, toFolder: folder)

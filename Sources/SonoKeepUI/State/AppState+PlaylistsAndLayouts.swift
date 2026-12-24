@@ -83,19 +83,30 @@ extension AppState {
         toastSeconds: Double = 3.5,
         undoManager: UndoManager?
     ) async {
-        guard var p = manualPlaylists.first(where: { $0.id == playlistID }) else { return }
-        let previousIDs = p.trackIDs
+        guard let index = manualPlaylists.firstIndex(where: { $0.id == playlistID }) else { return }
+        let before = manualPlaylists[index]
+        let previousIDs = before.trackIDs
         guard previousIDs != trackIDs else { return }
+        var p = before
         p.trackIDs = trackIDs
         p.dateModified = Date()
+        // Shown at once. While a scan keeps the database busy, the next edit must start from this one, not from the
+        // playlist without it.
+        manualPlaylists[index] = p
+        recomputeDisplayedTracks()
+        playlistWritesUnderway += 1
         do {
             try await database.upsertManualPlaylist(p)
         } catch {
+            playlistWritesUnderway -= 1
+            if let index = manualPlaylists.firstIndex(where: { $0.id == playlistID }), manualPlaylists[index].trackIDs == trackIDs {
+                manualPlaylists[index] = before
+                recomputeDisplayedTracks()
+            }
             showToast(String(localized: "Playlist Update Failed"), detail: error.plainText, isError: true)
             return
         }
-        self.manualPlaylists = (try? await database.fetchManualPlaylists()) ?? self.manualPlaylists
-        recomputeDisplayedTracks()
+        playlistWritesUnderway -= 1
         if let undoManager {
             registerManualPlaylistUndo(
                 playlistID: playlistID,
@@ -108,6 +119,11 @@ extension AppState {
         if let toastTitle, let toastDetail {
             showToast(toastTitle, detail: toastDetail, durationSeconds: toastSeconds)
         }
+        // Something else may have read the playlists just before this edit was saved.
+        guard playlistWritesUnderway == 0, let saved = try? await database.fetchManualPlaylists(), playlistWritesUnderway == 0 else { return }
+        let isStale = saved.first { $0.id == playlistID }?.trackIDs != manualPlaylists.first { $0.id == playlistID }?.trackIDs
+        manualPlaylists = saved
+        if isStale { recomputeDisplayedTracks() }
     }
 
     func registerManualPlaylistUndo(

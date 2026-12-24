@@ -233,6 +233,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         didSet { updateCachedDestinationUnfilteredCountFastPath() }
     }
     @Published public var manualPlaylists: [ManualPlaylist] = []
+    /// Playlist edits that are shown but not saved yet.
+    var playlistWritesUnderway = 0
     @Published public var playlistFolders: [PlaylistFolder] = []
     @Published public var smartPlaylists: [SmartPlaylist] = []
     @Published public var virtualTags: [VirtualTagDefinition] = VirtualTagDefinition.builtIns
