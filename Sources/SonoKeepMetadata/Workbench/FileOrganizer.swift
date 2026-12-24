@@ -561,7 +561,9 @@ public enum FileOrganizer {
         return false
     }
 
-    /// Undoes a list of `FileMoveRecord` entries in reverse order.
+    /// Undoes a list of `FileMoveRecord` entries in reverse order. A file that cannot go back does not keep the others
+    /// from it: the first problem is thrown at the end. Files that are back already count as undone, so that it can be
+    /// tried again.
     /// Refuses immediately with `SonoKeepError.readOnlyPolicyViolation` when `policy == .neverModifyFiles`.
     @discardableResult
     public static func undoMoves(
@@ -575,27 +577,35 @@ public enum FileOrganizer {
         let fm = FileManager.default
         var undone: [FileMoveRecord] = []
 
+        var firstProblem: Error?
+
         for move in moves.reversed() {
             let currentURL = URL(fileURLWithPath: move.destinationPath)
             let originalURL = URL(fileURLWithPath: move.sourcePath)
             guard currentURL.path != originalURL.path else { continue }
-            guard fm.fileExists(atPath: currentURL.path) else {
-                throw SonoKeepError.fileNotFound(currentURL.path)
-            }
-            try fm.createDirectory(at: originalURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-
-            if currentURL.path.lowercased() == originalURL.path.lowercased() {
-                let intermediate = currentURL.deletingLastPathComponent()
-                    .appendingPathComponent(".\(currentURL.lastPathComponent).mb-undo-\(UUID().uuidString)")
-                try fm.moveItem(at: currentURL, to: intermediate)
-                do {
-                    try fm.moveItem(at: intermediate, to: originalURL)
-                } catch {
-                    try? fm.moveItem(at: intermediate, to: currentURL)
-                    throw error
+            do {
+                if !fm.fileExists(atPath: currentURL.path) {
+                    if fm.fileExists(atPath: originalURL.path) { continue }
+                    throw SonoKeepError.fileNotFound(currentURL.path)
                 }
-            } else {
-                try Self.moveItemSafely(from: currentURL, to: originalURL, fileManager: fm)
+                try fm.createDirectory(at: originalURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+
+                if currentURL.path.lowercased() == originalURL.path.lowercased() {
+                    let intermediate = currentURL.deletingLastPathComponent()
+                        .appendingPathComponent(".\(currentURL.lastPathComponent).mb-undo-\(UUID().uuidString)")
+                    try fm.moveItem(at: currentURL, to: intermediate)
+                    do {
+                        try fm.moveItem(at: intermediate, to: originalURL)
+                    } catch {
+                        try? fm.moveItem(at: intermediate, to: currentURL)
+                        throw error
+                    }
+                } else {
+                    try Self.moveItemSafely(from: currentURL, to: originalURL, fileManager: fm)
+                }
+            } catch {
+                firstProblem = firstProblem ?? error
+                continue
             }
 
             undone.append(FileMoveRecord(
@@ -606,6 +616,7 @@ public enum FileOrganizer {
             pruneEmptyDirectory(currentURL.deletingLastPathComponent())
         }
 
+        if let firstProblem { throw firstProblem }
         return undone
     }
 
