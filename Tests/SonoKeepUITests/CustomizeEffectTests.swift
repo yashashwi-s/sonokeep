@@ -42,14 +42,15 @@ final class CustomizeEffectTests: XCTestCase {
 
         typealias Look = (inout StudioAppearancePreferences) -> Void
         typealias Place = (inout StudioWorkspaceExtensions) -> Void
-        let looks: [(String, Look)] =
-            StudioSkinID.allCases.filter { $0 != .studio }.map { skin in ("skin \(skin)", { $0.skin = skin }) }
-            + [("dark", { $0.scheme = .dark }), ("custom accent", { $0.accentSource = .custom(hex: "#C2410C") })]
-            + [StudioTypographyStyle.editorialSerif, .technicalMono, .rounded].map { type in ("letters \(type)", { $0.typographyOverride = type }) }
-            + [("covers sharp", { $0.coverCornerOverride = .sharpVinyl }), ("covers soft", { $0.coverCornerOverride = .softSquircle }),
-               ("cards", { $0.chromeStyleOverride = .softCard }), ("zebra subtle", { $0.zebraStyle = .subtle }), ("zebra strong", { $0.zebraStyle = .strong }),
-               ("wave spectral", { $0.waveformPresentation = .referenceSpectral })]
-            + [StudioRatingGlyph.dots, .hearts, .numbers].map { glyph in ("rating \(glyph)", { $0.ratingGlyph = glyph }) }
+        var looks: [(String, Look)] = [
+            ("dark", { $0.scheme = .dark }), ("custom accent", { $0.accentSource = .custom(hex: "#C2410C") }),
+            ("covers sharp", { $0.coverCornerOverride = .sharpVinyl }), ("covers soft", { $0.coverCornerOverride = .softSquircle }),
+            ("cards", { $0.chromeStyleOverride = .softCard }), ("zebra subtle", { $0.zebraStyle = .subtle }), ("zebra strong", { $0.zebraStyle = .strong }),
+            ("wave spectral", { $0.waveformPresentation = .referenceSpectral }),
+        ]
+        for skin in StudioSkinID.allCases where skin != .studio { looks.append(("skin \(skin)", { $0.skin = skin })) }
+        for type in [StudioTypographyStyle.editorialSerif, .technicalMono, .rounded] { looks.append(("letters \(type)", { $0.typographyOverride = type })) }
+        for glyph in [StudioRatingGlyph.dots, .hearts, .numbers] { looks.append(("rating \(glyph)", { $0.ratingGlyph = glyph })) }
         let places: [(String, Place)] = [
             ("sidebar compact", { $0.sidebarArtworkMode = .compact }), ("sidebar sleeve", { $0.sidebarArtworkMode = .sleeve }),
             ("player tall", { $0.transportHeight = .studio }), ("player top", { $0.transportPlacement = .top }),
