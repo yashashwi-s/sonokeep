@@ -23,6 +23,7 @@ extension AppState {
         }
         try? await database.upsertSmartPlaylist(playlist)
         self.smartPlaylists = (try? await database.fetchSmartPlaylists()) ?? self.smartPlaylists
+        updateTabsAfterListsChanged()
         recomputeDisplayedTracks()
     }
 
@@ -34,7 +35,7 @@ extension AppState {
         }
         try? await database.deleteSmartPlaylist(id: id)
         self.smartPlaylists = (try? await database.fetchSmartPlaylists()) ?? self.smartPlaylists
-        if case .smartPlaylist(let cur) = destination, cur == id { destination = .allTracks }
+        updateTabsAfterListsChanged()
     }
 
     public func createManualPlaylist(name: String, folderID: UUID? = nil, trackIDs: [UUID] = []) async {
@@ -429,7 +430,7 @@ extension AppState {
         }
         try? await database.deleteManualPlaylist(id: id)
         self.manualPlaylists = (try? await database.fetchManualPlaylists()) ?? self.manualPlaylists
-        if case .manualPlaylist(let cur) = destination, cur == id { destination = .allTracks }
+        updateTabsAfterListsChanged()
     }
 
     public func renameManualPlaylist(id: UUID, to name: String) async {
@@ -443,6 +444,7 @@ extension AppState {
         playlist.dateModified = Date()
         try? await database.upsertManualPlaylist(playlist)
         self.manualPlaylists = (try? await database.fetchManualPlaylists()) ?? self.manualPlaylists
+        updateTabsAfterListsChanged()
     }
 
     /// Puts a playlist into a folder, or back to the top level for nil.

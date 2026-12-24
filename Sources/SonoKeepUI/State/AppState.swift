@@ -2225,6 +2225,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             .dropFirst()
             .sink { [weak self] val in
                 self?.sources = val
+                self?.updateTabsAfterListsChanged()
                 self?.recomputeDisplayedTracks()
             }
             .store(in: &cancellables)
@@ -2233,6 +2234,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             .dropFirst()
             .sink { [weak self] val in
                 self?.manualPlaylists = val
+                self?.updateTabsAfterListsChanged()
                 self?.recomputeDisplayedTracks()
             }
             .store(in: &cancellables)
@@ -2246,6 +2248,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             .dropFirst()
             .sink { [weak self] val in
                 self?.smartPlaylists = val
+                self?.updateTabsAfterListsChanged()
                 self?.recomputeDisplayedTracks()
             }
             .store(in: &cancellables)
@@ -4746,10 +4749,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     public func deleteListeningSession(id: UUID) async {
-        if let primary = primaryState {
-            await primary.deleteListeningSession(id: id)
-            return
-        }
+        let initiatingUndo = undoManager
+        await (primaryState ?? self).deleteListeningSession(id: id, undoManager: initiatingUndo)
+    }
+
+    private func deleteListeningSession(id: UUID, undoManager: UndoManager?) async {
+        let removed = savedListeningSessions.first { $0.id == id }
         guard !isSwitchingLibrary else { return }
         let targetDB = database
         let expectedGen = activeLibraryGeneration
@@ -4772,10 +4777,22 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
               ObjectIdentifier(database) == expectedDBID else {
             return
         }
-        if activeListeningSessionID == id {
-            activeListeningSessionID = nil
-        }
+        let wasActive = activeListeningSessionID == id
+        if wasActive { activeListeningSessionID = nil }
         await refreshSavedListeningSessions()
+        guard let removed, let undoManager else { return }
+        trackRegisteredUndoManager(undoManager)
+        undoManager.registerUndo(withTarget: self) { target in
+            Task { @MainActor in
+                guard !target.isSwitchingLibrary, target.activeLibraryGeneration == expectedGen,
+                      ObjectIdentifier(target.database) == expectedDBID else { return }
+                try? await targetDB.deleteSidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.savedQueue, entityID: id.uuidString)
+                try? await targetDB.upsertSavedQueue(removed)
+                if wasActive { target.activeListeningSessionID = id }
+                await target.refreshSavedListeningSessions()
+            }
+        }
+        undoManager.setActionName(String(localized: "Delete Session"))
     }
 
     public func playNext(_ tracks: [Track]) {
@@ -6341,6 +6358,29 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         recomputeDisplayedTracks()
     }
 
+    /// Call when playlists or music folders were removed or renamed. A tab that shows one that is gone goes back to
+    /// All Tracks instead of an empty page without a name, and the other tabs show the new names.
+    func updateTabsAfterListsChanged() {
+        func isGone(_ page: SidebarDestination) -> Bool {
+            switch page {
+            case .manualPlaylist(let id): return !manualPlaylists.contains { $0.id == id }
+            case .smartPlaylist(let id): return !smartPlaylists.contains { $0.id == id }
+            case .source(let id): return !sources.contains { $0.id == id }
+            default: return false
+            }
+        }
+        if isGone(destination) { destination = .allTracks }
+        for index in tabs.indices {
+            var tab = tabs[index]
+            if isGone(tab.destination) {
+                tab = WorkspaceTab(id: tab.id)
+                customTitledTabIDs.remove(tab.id)
+            }
+            if !customTitledTabIDs.contains(tab.id) { tab.title = tabDisplayTitle(for: tab.destination) }
+            if tab != tabs[index] { tabs[index] = tab }
+        }
+    }
+
     public func closeTab(id: UUID) {
         guard tabs.count > 1, let idx = tabs.firstIndex(where: { $0.id == id }) else { return }
         customTitledTabIDs.remove(id)
@@ -6752,6 +6792,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             try? await spotlightIndexer.deleteTracks(ids: removedTrackIDs)
         }
         self.sources = (try? await database.fetchSources()) ?? []
+        updateTabsAfterListsChanged()
         if deleteTracks && !removedTrackIDs.isEmpty {
             let stats = try? await database.fetchLibraryStats()
             applyDeletedTrackIDs(Set(removedTrackIDs), refreshedStats: stats)

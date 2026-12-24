@@ -84,6 +84,55 @@ final class EverydayUseRegressionTests: XCTestCase {
         XCTAssertFalse(undo.canUndo)
     }
 
+    func testEveryWindowAndTabLeavesAPlaylistThatIsDeleted() async throws {
+        let (state, songs) = try await makeState(songs: 3)
+        await state.createManualPlaylist(name: "Slow", trackIDs: [songs[0].id])
+        let playlist = try XCTUnwrap(state.manualPlaylists.first?.id)
+        let other = state.makeSecondaryBrowserState()
+        other.destination = .manualPlaylist(playlist)
+        state.destination = .manualPlaylist(playlist)
+        let first = state.activeTabID
+        state.openNewTab(destination: .albums)
+
+        await state.renameManualPlaylist(id: playlist, to: "Quiet")
+        XCTAssertEqual(state.tabs.first { $0.id == first }?.title, "Quiet")
+
+        await state.deleteManualPlaylist(id: playlist)
+        XCTAssertEqual(state.destination, .albums)
+        XCTAssertEqual(state.tabs.first { $0.id == first }?.destination, .allTracks)
+        XCTAssertEqual(state.tabs.first { $0.id == first }?.title, SidebarDestination.allTracks.title)
+        let left = await eventually { other.destination == .allTracks }
+        XCTAssertTrue(left, "\(other.destination)")
+    }
+
+    func testAPageOfARemovedMusicFolderIsLeft() async throws {
+        let (state, _) = try await makeState(songs: 1)
+        let source = LibrarySource(name: "Drive", rootPath: "/Volumes/Drive/Music")
+        try await state.database.upsertSource(source)
+        state.sources = try await state.database.fetchSources()
+        state.destination = .source(source.id)
+        await state.removeSource(source, deleteTracks: false)
+        XCTAssertEqual(state.destination, .allTracks)
+    }
+
+    func testADeletedListeningSessionComesBackWithUndo() async throws {
+        let (state, songs) = try await makeState(songs: 3)
+        let undo = UndoManager()
+        state.undoManager = undo
+        state.queueManager.replaceQueue(songs.map(\.id), startAt: 1)
+        state.syncQueueSnapshot()
+        let made = await state.saveCurrentQueueAsSession(name: "Evening")
+        let session = try XCTUnwrap(made)
+        await state.deleteListeningSession(id: session.id)
+        XCTAssertTrue(state.savedListeningSessions.isEmpty)
+        undo.undo()
+        let isBack = await eventually { !state.savedListeningSessions.isEmpty }
+        XCTAssertTrue(isBack)
+        XCTAssertEqual(state.savedListeningSessions.first?.name, "Evening")
+        XCTAssertEqual(state.savedListeningSessions.first?.trackIDs, songs.map(\.id))
+        XCTAssertEqual(state.activeListeningSessionID, session.id)
+    }
+
     func testOptionAndControlShortcutsLeaveTypingAlone() {
         XCTAssertFalse(SKGlobalKeyMonitorPolicy.allowsAppShortcut(modifierFlags: .option, isEditingText: true))
         XCTAssertFalse(SKGlobalKeyMonitorPolicy.allowsAppShortcut(modifierFlags: [.control, .shift], isEditingText: true))
