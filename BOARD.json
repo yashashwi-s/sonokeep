@@ -1,10 +1,10 @@
 {
  "area": "sound",
- "updated": "2026-12-24T21:27:12Z",
- "now": "All repairs of this night wait for a free Apple machine; the check takes up to an hour once it starts.",
+ "updated": "2026-12-24T21:34:32Z",
+ "now": "The check on Apple's machines passed for almost everything. Two things in the converter are corrected and get checked again; the run goes on at 05:22.",
  "limits": {
-  "at": "2026-12-24T21:27:12Z",
-  "window": 91,
+  "at": "2026-12-24T21:34:13Z",
+  "window": 92,
   "reset": "2026-12-24T23:50:00Z",
   "week": 39
  },
@@ -119,8 +119,8 @@
    "title": "Converting sample rates, dither and DSD",
    "type": "test",
    "status": "testing",
-   "note": "Apple's own converter can only be measured on Apple's machines, so tests for it are written now: right level, no false tones, first and last sample there, clean 16 bits. They run with the next check. Found on the way: when songs of a gapless album have to be converted to the rate of the headphones, there is probably a faint tick between them. That belongs to the run that looks after playback and is written down for it.",
-   "updated": "2026-12-24T19:51:08Z",
+   "note": "Apple's own converter was measured for the first time, on Apple's machines: right level, no false tones, first and last sample there, clean 16 bits. One surprise: very loud test noise in 5.1 surround came back as an empty Apple Lossless file although the conversion said it had worked. Now the app looks into the finished file and reports a failure. That is still to be checked. Between songs of a gapless album that have to be converted for the headphones there is probably a faint tick; it is written down for the run that looks after playback.",
+   "updated": "2026-12-24T21:34:32Z",
    "commits": [
     "874ec1e"
    ],
@@ -156,9 +156,9 @@
    "id": "HIFI-8",
    "title": "How much work each sound effect costs the computer",
    "type": "speed",
-   "status": "testing",
-   "note": "Every effect needs less than 1 % of one processor core with hi-res music, very long room correction files up to 8 %. Meters never made the song list redraw. The meters themselves did too much: scales were drawn again 30 times a second, and the waterfall was made of up to 3,072 little shapes; now it is one picture. Starting with a chosen headphone correction no longer reads all 8,850 headphones. Also corrected: +S and -S were swapped on the Mac's stereo picture. The test on Apple's machines is still to come, and nobody has yet seen it on a real screen.",
-   "updated": "2026-12-24T19:49:32Z",
+   "status": "done",
+   "note": "Every effect needs less than 1 % of one processor core with hi-res music, very long room correction files up to 8 %. Meters never made the song list redraw. The meters themselves did too much: scales were drawn again 30 times a second, and the waterfall was made of up to 3,072 little shapes; now it is one picture. Starting with a chosen headphone correction no longer reads all 8,850 headphones. Also corrected: +S and -S were swapped on the Mac's stereo picture. Proved by tests on a Mac and an iPhone simulator, and nobody has yet seen it on a real screen.",
+   "updated": "2026-12-24T21:34:32Z",
    "commits": [
     "9e1c03e",
     "387fae4",
@@ -265,9 +265,9 @@
    "id": "HIFI-20",
    "title": "Clicks when the playing speed was changed on the Mac",
    "type": "bug",
-   "status": "testing",
-   "note": "With \"keep pitch\" switched off, every change of the speed clicked, and on the iPhone the end of the last song was missing at a changed speed. The run that looks after playback found and repaired the same at the same time, so its version is used and mine is taken out. The test on Apple's machines is still to come.",
-   "updated": "2026-12-24T20:00:49Z",
+   "status": "done",
+   "note": "With \"keep pitch\" switched off, every change of the speed clicked, and on the iPhone the end of the last song was missing at a changed speed. The run that looks after playback found and repaired the same at the same time, so its version is used and mine is taken out. Proved by tests on a Mac and an iPhone simulator.",
+   "updated": "2026-12-24T21:34:32Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -290,9 +290,9 @@
    "id": "HIFI-22",
    "title": "Practice speed added a faint noise",
    "type": "bug",
-   "status": "testing",
-   "note": "When speed and pitch were changed together for practising, high tones got a faint noise. It is now about 30 times weaker, far below what can be heard. Measured here. The test on Apple's machines is still to come.",
-   "updated": "2026-12-24T19:51:08Z",
+   "status": "done",
+   "note": "When speed and pitch were changed together for practising, high tones got a faint noise. It is now about 30 times weaker, far below what can be heard. Measured here. Proved by tests on a Mac and an iPhone simulator.",
+   "updated": "2026-12-24T21:34:32Z",
    "commits": [
     "937607f"
    ],
@@ -303,9 +303,9 @@
    "id": "HIFI-23",
    "title": "Night Contour made the treble too strong",
    "type": "bug",
-   "status": "testing",
-   "note": "It names an official standard for how we hear quiet music, but used an older formula with wrong values for the treble, and only half of the shown boost arrived at the ear. Now it follows the 2023 edition, and what is shown is what is heard. When listening quietly there is clearly more deep bass than before; that is what the standard asks for, but you will notice it. Measured here. The test on Apple's machines is still to come.",
-   "updated": "2026-12-24T20:00:49Z",
+   "status": "done",
+   "note": "It names an official standard for how we hear quiet music, but used an older formula with wrong values for the treble, and only half of the shown boost arrived at the ear. Now it follows the 2023 edition, and what is shown is what is heard. When listening quietly there is clearly more deep bass than before; that is what the standard asks for, but you will notice it. Measured here. Proved by tests on a Mac and an iPhone simulator.",
+   "updated": "2026-12-24T21:34:32Z",
    "commits": [
     "ac0d669",
     "21f258b"
@@ -317,9 +317,9 @@
    "id": "HIFI-24",
    "title": "Every word about sound compared with what the app does",
    "type": "polish",
-   "status": "testing",
-   "note": "About 1,900 sentences were read in seven languages. Corrected among others: two equal long songs were never called equal, the hearing estimate on the iPhone ignored how loud a song is, and a \"safe\" level was promised that nobody can promise. The iPhone now also shows a running crossfade and the sleep timer among the things that change the sound. The test on Apple's machines is still to come.",
-   "updated": "2026-12-24T19:51:08Z",
+   "status": "done",
+   "note": "About 1,900 sentences were read in seven languages. Corrected among others: two equal long songs were never called equal, the hearing estimate on the iPhone ignored how loud a song is, and a \"safe\" level was promised that nobody can promise. The iPhone now also shows a running crossfade and the sleep timer among the things that change the sound. Proved by tests on a Mac and an iPhone simulator.",
+   "updated": "2026-12-24T21:34:32Z",
    "commits": [
     "da99333",
     "7f20789",
@@ -333,9 +333,9 @@
    "id": "HIFI-25",
    "title": "Equalizer files from other programs sounded different here",
    "type": "bug",
-   "status": "testing",
-   "note": "Files made for Equalizer APO, the common equalizer on Windows, were read wrongly in many details: some filters became far too wide, settings for the left and the right ear were both put on both ears, and lines that cannot be used were ignored without a word. Now they sound as they do there, and the app says what it cannot use, in seven languages. If a file treats left and right differently, both sides get the left one, and the app says so. Measured with 400 made-up files. The test on Apple's machines is still to come.",
-   "updated": "2026-12-24T20:00:49Z",
+   "status": "done",
+   "note": "Files made for Equalizer APO, the common equalizer on Windows, were read wrongly in many details: some filters became far too wide, settings for the left and the right ear were both put on both ears, and lines that cannot be used were ignored without a word. Now they sound as they do there, and the app says what it cannot use, in seven languages. If a file treats left and right differently, both sides get the left one, and the app says so. Measured with 400 made-up files. Proved by tests on a Mac and an iPhone simulator.",
+   "updated": "2026-12-24T21:34:32Z",
    "commits": [
     "d4aace6"
    ],

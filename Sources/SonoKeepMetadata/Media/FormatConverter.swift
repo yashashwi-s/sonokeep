@@ -94,6 +94,9 @@ public enum FormatConverter {
                     trimEndSeconds: effectiveTrimEnd,
                     level: level
                 )
+                guard holdsSound(tempOut) else {
+                    throw SonoKeepError.audioEngineError(String(localized: "Unsupported native CoreAudio format"))
+                }
                 encodedNatively = true
             } catch {
                 nativeError = error
@@ -200,6 +203,20 @@ public enum FormatConverter {
         }
         // A hundredth of a decibel of room, so the peak itself is not cut either.
         return peak > 1 && peak.isFinite ? 0.9988 / peak : 1
+    }
+
+    /// Whether a finished file gives back any sound. Apple's encoder has reported success for a 5.1 file with 24 bits and
+    /// loud noise in Apple Lossless that nothing could be read from.
+    static func holdsSound(_ url: URL) -> Bool {
+        struct Found: Error {}
+        do {
+            try ReplayGainScanner.streamInterleavedPCM(from: url) { _, frames, _, _ in
+                if frames > 0 { throw Found() }
+            }
+            return false
+        } catch {
+            return error is Found
+        }
     }
 
     static func isFloatingPoint(_ url: URL) -> Bool {
