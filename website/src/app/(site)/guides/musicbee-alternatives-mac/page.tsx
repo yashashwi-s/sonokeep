@@ -62,7 +62,7 @@ export default function MusicBeeAlternativesGuidePage() {
             ratings you gave over the years can still make the move.
           </p>
           <p className="article-meta">
-            By the developer of SonoKeep. Other players checked {longDate(updatedOn(path))}, Audirvana in mid-December.
+            By the developer of SonoKeep. Last checked {longDate(updatedOn(path))}, partly from the makers’ pages as a search engine shows them.
           </p>
           <GetSonoKeep />
         </div>
@@ -75,9 +75,9 @@ export default function MusicBeeAlternativesGuidePage() {
               <p>
                 <strong>Short answer:</strong> SonoKeep is a free Mac player
                 that imports your MusicBee playlists, ratings and play counts
-                and plays your files from the folders you copy over. It has the
-                things MusicBee users ask for first: a column browser, an inbox
-                for new downloads and a tag editor that can put old tags back.
+                and plays your files from the folders you copy over. You get a
+                column browser, an inbox for new downloads and a tag editor
+                that can put old tags back.
               </p>
             </div>
 
@@ -86,14 +86,16 @@ export default function MusicBeeAlternativesGuidePage() {
             <p>
               Export the library from MusicBee and open it in SonoKeep. It
               brings playlists, ratings, play counts and dates added, and
-              translates the Windows paths to the ones on your Mac. You see
+              translates the Windows paths to the ones on your Mac. What
+              comes along depends on what MusicBee puts in the export. You see
               every change before you import.
             </p>
             <h3>The inbox works on your terms</h3>
             <p>
               Drop in a ZIP from Bandcamp or Qobuz. SonoKeep shows the folder
-              and file name each song will get by your own rule, and nothing
-              moves until you approve.
+              and file name each song will get by your own rule. Turn on Safe
+              Tag Writing first, because filing moves files. Then approve the
+              move, and undo it with ⌘Z if you change your mind.
             </p>
             <h3>Your files stay as they are</h3>
             <p>
@@ -101,11 +103,11 @@ export default function MusicBeeAlternativesGuidePage() {
               If you want them in the files too, turn on Safe Tag Writing. It
               saves the old tags before each edit.
             </p>
-            <h3>It plays what MusicBee played</h3>
+            <h3>Twelve formats are built in</h3>
             <p>
-              FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus,
-              WavPack and APE are built in. With a USB DAC, SonoKeep can follow
-              the sample rate of each song.
+              SonoKeep plays FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg
+              Vorbis, Opus, WavPack and APE. With a USB DAC, it can follow the
+              sample rate of each song.
             </p>
             <p>
               Skins, plug-ins and panel layouts don’t come over from Windows.
@@ -124,10 +126,10 @@ export default function MusicBeeAlternativesGuidePage() {
             </ul>
           </article>
 
-          <h2 className="table-title">What MusicBee users ask</h2>
+          <h2 className="table-title">The eight players side by side</h2>
           <PlayersTable label="SonoKeep and seven other music players for Mac" players={OTHERS}
             rows={["migration", "inbox", "edits", "browser", "looks", "flac", "cost", "portable", "platform"]} />
-          <p className="article-meta">A dash means the maker’s site does not say. All 17 players are in the <Link href="/compare">full comparison</Link>.</p>
+          <p className="article-meta">A dash means we found nothing about it on the maker’s pages. All 17 players are in the <Link href="/compare">full comparison</Link>.</p>
         </div>
       </section>
 

@@ -66,7 +66,7 @@
 .side-name .player-picker:hover { color: #9b3414; }
 .duel-tools, .topic-buttons { display: flex; gap: clamp(14px, 2.3vw, 38px); align-items: center; flex-wrap: wrap; }
 .duel-tools { justify-content: space-between; margin: clamp(24px, 3vw, 44px) 0 25px; }
-.topic-buttons button, .duel-tools a { font-size: .95rem; font-weight: 540; line-height: 1.45; padding-block: 11px; }
+.topic-buttons button, .duel-tools a { display: inline-flex; align-items: center; min-height: 44px; font-size: .95rem; font-weight: 540; line-height: 1.45; padding-block: 11px; }
 .topic-buttons button { color: var(--ink-muted); border-bottom: 2px solid transparent; cursor: pointer; }
 .topic-buttons button[aria-pressed=true] { color: var(--ink); border-color: var(--accent); }
 .topic-buttons button:hover, .duel-tools a:hover, .duel-tools a span, .duel-table .player-picker:hover { color: var(--accent); }
@@ -93,7 +93,7 @@
 .duel-table .player-picker select { min-height: 44px; top: 50%; transform: translateY(-50%); }
 .duel :is(summary, .compare-table button) { cursor: pointer; list-style: none; }
 .duel summary::-webkit-details-marker { display: none; }
-.explain summary { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.explain summary { display: flex; justify-content: space-between; align-items: center; min-height: 44px; gap: 12px; }
 .explain summary span {
   flex: none;
   width: 1.5rem;
@@ -119,7 +119,9 @@
 .credits { padding-block: 42px 64px; }
 .credits h2 { font-size: 1.25rem; font-weight: 580; letter-spacing: -.04em; }
 .credits p { max-width: 80ch; margin-top: 10px; }
-.source-links { display: flex; flex-wrap: wrap; gap: 8px 21px; }
+.source-links { display: flex; flex-wrap: wrap; gap: 0 21px; }
+.source-links span span { white-space: nowrap; }
+.source-links a { display: inline-flex; align-items: center; min-height: 44px; }
 .source-links a { text-decoration: underline; text-underline-offset: 4px; }
 .source-links a:hover { color: var(--accent); }
 .compare-outro { background: #eee8db; color: #201b16; }
@@ -127,7 +129,7 @@
 .compare-outro h2 { font-size: clamp(2.6rem, 4.5vw, 4.4rem); line-height: 1.1; letter-spacing: -.06em; font-weight: 530; }
 .compare-outro .wrap > div > p { margin-top: 18px; font-size: 1.1rem; line-height: 1.6; max-width: 46ch; }
 .compare-outro nav a { display: flex; justify-content: space-between; gap: 10px; padding: 15px 0; border-bottom: 1px solid #22181138; }
-.compare-outro nav a::after { content: "↗"; }
+.compare-outro nav a::after { content: "↗"; content: "↗" / ""; }
 .compare-outro nav a:hover { color: #aa3712; }
 @media(max-width: 970px) {
   .side-a { padding-right: 15%; }
@@ -174,7 +176,7 @@
 .matchup-links > p { margin-top: 22px; max-width: 68ch; line-height: 1.65; color: var(--ink-muted); text-wrap: pretty; }
 .matchup-links > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 6%; margin-top: 28px; }
 .matchup-links a { display: grid; grid-template-columns: 1fr auto; padding-block: 19px; border-bottom: 1px solid var(--border); gap: 4px 13px; }
-.matchup-links a::after { content: "↗"; grid-area: 1/2; color: var(--accent); }
+.matchup-links a::after { content: "↗"; content: "↗" / ""; grid-area: 1/2; color: var(--accent); }
 .matchup-links a:hover strong { color: var(--accent); }
 .matchup-links strong { font-size: 1.14rem; font-weight: 540; letter-spacing: -.03em; }
 .matchup-links span { font-size: .91rem; color: var(--ink-muted); }
@@ -183,4 +185,16 @@
 }
 @media(max-width: 365px) {
   .topic-buttons { display: grid; grid-template-columns: 1fr 1fr; column-gap: 13px; }
+}
+
+/* A question reached backwards by keyboard stops below the sticky table head. */
+html:has(.duel-table) { scroll-padding-top: calc(var(--header-height) + 76px); }
+.duel-table tbody th { padding-block: 14px; }
+[data-theme="light"] .duel-table :is(.yes, thead tr > :nth-child(2)) { color: #a8370f; }
+.compare-outro :focus-visible, .side-b :focus-visible { outline-color: #201b16; }
+.credits p a { text-decoration: underline; text-underline-offset: 3px; }
+.all-players .compare-table button { min-height: 44px; margin-block: -12px; }
+@media(max-width: 760px) {
+  .duel-table tbody th:first-child { padding: 8px 0 4px; }
+  .all-players .compare-table thead th.col-sonokeep { z-index: 4; }
 }

@@ -1,4 +1,4 @@
-import { DEVICES, DEVICES_DETAIL, PORTABLE, PORTABLE_DETAIL } from "./launch";
+import { DEVICES, DEVICES_DETAIL, PORTABLE, PORTABLE_DETAIL, STREAMING_DETAIL } from "./launch";
 
 export type PlayerId =
   | "sonokeep"
@@ -52,7 +52,7 @@ export interface CompareRow {
   explanation: string;
   // Short name for the table with all players.
   capability: string;
-  // An empty text means that the maker's own pages do not say. It is shown as a dash.
+  // An empty text means that nothing was found on the maker's own pages. It is shown as a dash.
   values: Record<PlayerId, string>;
 }
 
@@ -61,19 +61,19 @@ export const COMPARE_ROWS = [
   {
     id: "edits",
     question: "What happens to my files when I fix a title?",
-    explanation: "SonoKeep reads your music where it is, on your Mac, an external drive or a NAS. Your corrections are kept in its own library. If you turn on Safe Tag Writing, it writes them into the files and saves a .sktagbak backup of the old tags first, so you can go back. Edits to single tracks of a CUE sheet always stay in the library. Keep a separate backup of your music as well.",
+    explanation: "SonoKeep reads your music where it is, on your Mac, an external drive or a NAS. Your corrections are kept in its own library. If you turn on Safe Tag Writing, the edits you make from then on also go into the files. SonoKeep saves a .sktagbak backup of the old tags before each one, so you can go back. Edits to single tracks of a CUE sheet always stay in the library. Keep a separate backup of your music as well.",
     capability: "Editing and your files",
     values: {
       sonokeep: "Nothing, unless you ask. Then it backs up the old tags.",
       "apple-music": "Can update tags in local files",
       swinsian: "Writes to the file. Can be turned off.",
-      fidelia: "",
+      fidelia: "Writes to its library and to the file",
       pine: "Edits tags and covers. Backup not stated.",
       roon: "Edits stay in Roon. Files are not changed.",
-      audirvana: "Writes to the file",
+      audirvana: "Has a tag editor",
       foobar: "Writes to the file",
       musicbee: "Writes to the file",
-      doppler: "Writes to the file",
+      doppler: "Edits stay in Doppler. Files are not changed.",
       colibri: "No tag editor",
       "melody-haven": "",
       petrichor: "No tag editor, files are only read",
@@ -97,7 +97,7 @@ export const COMPARE_ROWS = [
       roon: "iTunes playlists (XML) and M3U",
       audirvana: "M3U playlists. Music app sync on Mac.",
       foobar: "",
-      musicbee: "iTunes and Windows Media Player",
+      musicbee: "iTunes",
       doppler: "Apple Music songs, playlists and play counts",
       colibri: "",
       "melody-haven": "",
@@ -111,7 +111,7 @@ export const COMPARE_ROWS = [
   {
     id: "inbox",
     question: "Can it put new downloads in the right folder?",
-    explanation: "SonoKeep watches a folder you choose and unpacks ZIP downloads, for example from Bandcamp or Qobuz. You set the rule for folder and file names, check the result and approve the move. Because filing moves files, Safe Tag Writing has to be on. ⌘Z undoes a move in the same session.",
+    explanation: "SonoKeep watches a folder you choose and unpacks a ZIP download, for example from Bandcamp or Qobuz, with one click. You set the rule for folder and file names, check the result and approve the move. Because filing moves files, Safe Tag Writing has to be on. ⌘Z undoes a move in the same session.",
     capability: "New downloads",
     values: {
       sonokeep: "Yes. You see every new path before anything moves.",
@@ -135,7 +135,7 @@ export const COMPARE_ROWS = [
   },
   {
     id: "flac",
-    question: "Will it play everything in my folders?",
+    question: "Will it play my FLACs and my older files?",
     explanation: "SonoKeep opens FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack and APE. All twelve are built in on the Mac, so there is nothing to convert or install.",
     capability: "FLAC and other formats",
     values: {
@@ -155,7 +155,7 @@ export const COMPARE_ROWS = [
       tonal: "FLAC, WavPack and APE, repacked as .tonal",
       vespertine: "Yes, with surround and disc images",
       trove: "Yes. FLAC, Ogg, Opus, WavPack, APE and WMA.",
-      "sonora-hifi": "FLAC and Ogg Vorbis. Others not stated.",
+      "sonora-hifi": "FLAC, ALAC, MP3, AAC, WAV, AIFF, Ogg and DSD",
     },
   },
   {
@@ -186,7 +186,7 @@ export const COMPARE_ROWS = [
   {
     id: "duplicates",
     question: "I have this album twice. Which copy do I keep?",
-    explanation: "SonoKeep compares format, bit depth, sample rate, dynamic range, tags and artwork, and looks for signs of a converted file. A CD rip that passes the check ranks above an upsampled 24-bit copy. It recommends one and you decide.",
+    explanation: "SonoKeep compares format, bit depth, sample rate, tags and artwork, song by song. Once you have measured the dynamic range and run the integrity check, it uses those results too, so a CD rip that passes ranks above an upsampled 24-bit copy. It recommends one and you decide.",
     capability: "Duplicates",
     values: {
       sonokeep: "It ranks the copies by quality and tells you why.",
@@ -211,7 +211,7 @@ export const COMPARE_ROWS = [
   {
     id: "analysis",
     question: "Is my hi-res file really hi-res?",
-    explanation: "A spectrogram is a picture of the frequencies in a recording. A sharp cutoff can mean the file was made from an MP3 or upsampled from a lower rate. Some masters look similar, so take the result as a clue and check the rip log or the shop where you bought it. SonoKeep also reads EAC and XLD rip logs.",
+    explanation: "You start the check yourself, for one song or for the whole library. A spectrogram is a picture of the frequencies in a recording. A sharp cutoff can mean the file was made from an MP3 or upsampled from a lower rate. Some masters look similar, so take the result as a clue and check the rip log or the shop where you bought it. SonoKeep also reads EAC and XLD rip logs.",
     capability: "Hi-res check",
     values: {
       sonokeep: "It shows the spectrum and flags files worth a second look.",
@@ -222,7 +222,7 @@ export const COMPARE_ROWS = [
       roon: "Shows dynamic range and waveform",
       audirvana: "Yes, while playing, up to 192 kHz",
       foobar: "Live spectrum display",
-      musicbee: "With a plug-in",
+      musicbee: "",
       doppler: "",
       colibri: "",
       "melody-haven": "",
@@ -236,16 +236,16 @@ export const COMPARE_ROWS = [
   {
     id: "scale",
     question: "Will it cope with a really big collection?",
-    explanation: "We tested a catalog of 500,000 tracks on an Apple M2 with 8 GB of memory. Half of the broad searches took 0.55 milliseconds or less, and 95 percent took no more than 2.28. For the other players, the table shows the number their makers give.",
+    explanation: "We tested a catalog of 500,000 tracks on an Apple M2 with 8 GB of memory. Half of the broad searches took 0.55 milliseconds or less, and 95 percent took no more than 2.28. For the other players, the table shows what their makers say.",
     capability: "Library size",
     values: {
       sonokeep: "Yes. Tested with 500,000 tracks on an 8 GB Mac.",
       "apple-music": "",
-      swinsian: "",
+      swinsian: "Made for large libraries, no number given",
       fidelia: "Tested by its maker with 100,000 tracks",
       pine: "",
       roon: "100,000 tracks and more, by hardware",
-      audirvana: "",
+      audirvana: "No size limit, says its maker (Origin)",
       foobar: "",
       musicbee: "",
       doppler: "",
@@ -271,7 +271,7 @@ export const COMPARE_ROWS = [
       pine: "Artists, albums, genres and smart lists",
       roon: "Focus filters",
       audirvana: "Filter bar",
-      foobar: "Depends on your layout",
+      foobar: "Album list and facets, in a layout you arrange",
       musicbee: "Column browser you can adapt",
       doppler: "Album and artist grid or list",
       colibri: "Playlists, no library",
@@ -396,8 +396,8 @@ export const COMPARE_ROWS = [
       pine: "Yes, with SACD ISO and DoP",
       roon: "Yes, DoP and native",
       audirvana: "Yes, DoP and native",
-      foobar: "Limited on Mac",
-      musicbee: "Yes, by plug-in or as PCM",
+      foobar: "",
+      musicbee: "Yes (DSF)",
       doppler: "Not among its listed formats",
       colibri: "Yes (DSF and DFF)",
       "melody-haven": "Yes, with SACD ISO",
@@ -425,7 +425,7 @@ export const COMPARE_ROWS = [
       musicbee: "On USB, Android and portable players",
       doppler: "On iPhone, with Doppler Transfer",
       colibri: "",
-      "melody-haven": "Through iCloud",
+      "melody-haven": "With its iPhone and iPad app",
       petrichor: "",
       tonal: "",
       vespertine: "With its iPhone and iPad app",
@@ -436,7 +436,7 @@ export const COMPARE_ROWS = [
   {
     id: "streaming",
     question: "Is there a streaming catalog?",
-    explanation: "SonoKeep does not connect to Apple Music, Spotify, Qobuz or TIDAL. Albums you buy as downloads, from Bandcamp or Qobuz for example, play like any other file.",
+    explanation: STREAMING_DETAIL,
     capability: "Streaming and other sources",
     values: {
       sonokeep: "No. SonoKeep plays the music you own.",
@@ -450,7 +450,7 @@ export const COMPARE_ROWS = [
       musicbee: "No, local files",
       doppler: "No, local files",
       colibri: "No, local files, online radio and streams",
-      "melody-haven": "No, local files, iCloud and NAS",
+      "melody-haven": "No, local files",
       petrichor: "No, local files and internet radio",
       tonal: "No, local files",
       vespertine: "TIDAL, in beta",
@@ -469,7 +469,7 @@ export const COMPARE_ROWS = [
       swinsian: "macOS 10.13 or later",
       fidelia: "macOS 14 or later. iPhone app sold separately.",
       pine: "macOS 12 or later, with an iOS remote",
-      roon: "Server for Mac, Windows and Linux",
+      roon: "Server for Mac, Windows and Linux, with phone apps",
       audirvana: "Mac, Windows and Linux",
       foobar: "macOS 11 or later",
       musicbee: "Windows only",
@@ -478,9 +478,9 @@ export const COMPARE_ROWS = [
       "melody-haven": "macOS 12 or later, iPhone and iPad",
       petrichor: "macOS 14 or later",
       tonal: "macOS 13.5 or later",
-      vespertine: "macOS 14.4 or later",
+      vespertine: "macOS 14.4 or later, with an iPhone and iPad app",
       trove: "macOS 14, iOS 17 or later, iPad, Apple Watch",
-      "sonora-hifi": "macOS 14 or later, Apple silicon only",
+      "sonora-hifi": "macOS 14, Apple silicon. iPhone and iPad app extra.",
     },
   },
 ] as const satisfies readonly CompareRow[];
@@ -512,6 +512,7 @@ export const VENDOR_SOURCES: {
     id: "fidelia", label: "Fidelia 2", href: "https://apps.apple.com/us/app/fidelia/id416135376?mt=12",
     secondary: [
       { label: "iPhone app", href: "https://apps.apple.com/us/app/fidelia-hi-res-music-player/id6789964929" },
+      { label: "User guide", href: "https://www.audiofile-engineering.com/fidelia/download/FideliaUserGuide.pdf" },
     ],
   },
   {
@@ -524,6 +525,7 @@ export const VENDOR_SOURCES: {
     id: "doppler", label: "Doppler", href: "https://brushedtype.co/doppler/",
     secondary: [
       { label: "File types", href: "https://brushedtype.co/docs/doppler/supported-file-types/" },
+      { label: "Editing", href: "https://brushedtype.co/docs/doppler/edit-info/" },
       { label: "Media Folder", href: "https://brushedtype.co/docs/doppler/media-folder-explainer/" },
       { label: "Importing", href: "https://brushedtype.co/blog/doppler-for-mac-2-1/" },
     ],

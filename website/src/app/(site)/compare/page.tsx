@@ -35,7 +35,7 @@ export default function ComparePage() {
           <h1 id="compare-h1">{words.heading[0]} <em>{words.heading[1]}</em></h1>
           <p className="side-lead">{words.lead}</p>
           <GetSonoKeep />
-          <AppWindow view="gallery" eager sizes="(max-width: 760px) 100vw, 60vw" />
+          <AppWindow view="gallery" eager sizes="(max-width: 760px) 85vw, 48vw" />
         </>}
         reasons={
           <section className="wrap reasons" aria-label="What SonoKeep does for your music">

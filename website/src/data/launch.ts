@@ -1,16 +1,18 @@
-import { LAUNCH, LAUNCHED } from "@/lib/seo";
+import { FIXED_ON_SONOMA, LAUNCH, LAUNCHED } from "@/lib/seo";
 
 // Every sentence of the comparisons that changes on launch day, before and
 // after. LAUNCHED in src/lib/seo.ts switches all of them.
 const say = (before: string, after: string) => LAUNCHED ? after : before;
 
+const SYSTEM = FIXED_ON_SONOMA ? "For macOS 14 or later." : "For macOS 14 or later (on 14 and 15 from version 1.0.1, now in review).";
+
 export const AVAILABILITY = say(
-  `Free, no account. For macOS 14 or later. iPhone and iPad arrive ${LAUNCH}.`,
+  `Free, no account. ${SYSTEM} iPhone and iPad arrive ${LAUNCH}.`,
   "Free, no account. For macOS 14 or later, iOS 17 and iPadOS 17.",
 );
 // Beside the last button of a page, where the date has been read already.
 export const AVAILABILITY_SHORT = say(
-  "Free, no account. For macOS 14 or later.",
+  "Free, no account. " + SYSTEM,
   "Free, no account. For Mac, iPhone and iPad.",
 );
 export const VERSION_NOTE = say(
@@ -22,7 +24,7 @@ export const DEVICES = say(
   "Mac, iPhone and iPad.",
 );
 export const DEVICES_DETAIL = say(
-  "The Mac app runs on Apple silicon and Intel with macOS 14 or later. On macOS 14 and 15 you need version 1.0.1, which went to Apple for review on December 23, 2026. The iPhone and iPad apps will need iOS 17 or iPadOS 17.",
+  "The Mac app runs on Apple silicon and Intel with macOS 14 or later. On macOS 14 and 15 it has to be version 1.0.1 or newer. The iPhone and iPad apps will need iOS 17 or iPadOS 17.",
   "The Mac app runs on Apple silicon and Intel with macOS 14 or later. The iPhone and iPad apps need iOS 17 or iPadOS 17.",
 );
 export const PORTABLE = say(
@@ -41,4 +43,17 @@ export const FPL_ANSWER = say(
 export const FIDELIA_KIND = say(
   "Fidelia 2 plays Qobuz with a separate account and has slots for Audio Unit plug-ins. SonoKeep has neither.",
   "Fidelia 2 plays Qobuz with a separate account. SonoKeep plays the files you own and has no streaming services.",
+);
+export const FOOBAR_CLOSING = say(
+  "Save your favorite playlist as M3U8 and play it with the covers in view.",
+  "Import your favorite playlist and play it with the covers in view.",
+);
+export const MUSICBEE_KIND = say(
+  "MusicBee runs on Windows, takes plug-ins and can sync with Android phones. SonoKeep is a Mac app and has no Android sync.",
+  "MusicBee runs on Windows, takes plug-ins and can sync with Android phones. SonoKeep runs on Mac, iPhone and iPad and has no Android sync.",
+);
+const NO_CATALOG = "SonoKeep does not connect to Apple Music, Spotify, Qobuz or TIDAL. Albums you buy as downloads, from Bandcamp or Qobuz for example, play like any other file.";
+export const STREAMING_DETAIL = say(
+  NO_CATALOG,
+  NO_CATALOG + " On iPhone and iPad it can also play from your own OpenSubsonic server.",
 );

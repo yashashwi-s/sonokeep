@@ -7,8 +7,8 @@ export const COMPARE_PAGE = {
   reasons: [
     ["Your files stay as they are", "Fix a misspelled title or a wrong cover and SonoKeep keeps the correction in its own library. If you want it in the file as well, it backs up the old tags first."],
     ["Your ratings and playlists come with you", "Bring them from Apple Music, MusicBee, foobar2000 or Swinsian, together with your play counts. You see every change before you import."],
-    ["New albums go where they belong", "Drop in a ZIP from Bandcamp or Qobuz. SonoKeep shows the folder and name each song will get, and nothing moves until you approve."],
-    ["You can tell which copy to keep", "If you have an album twice, SonoKeep ranks the copies by quality and gives its reasons. It also flags files that look like converted MP3s."],
+    ["New albums go where they belong", "Drop in a ZIP from Bandcamp or Qobuz. SonoKeep shows the folder and name each song will get. Allow it to change files in Settings, and it puts the album there for you."],
+    ["You can tell which copy to keep", "If you have a song twice, SonoKeep ranks the copies by quality and gives its reasons. It can also check your library for files that look like converted MP3s."],
   ],
   list: ["Coming from", "another player?"],
   listText: "Pick the one you use now. Each page shows what you can bring to SonoKeep and what changes for you.",

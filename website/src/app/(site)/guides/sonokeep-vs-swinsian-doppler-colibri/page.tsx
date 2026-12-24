@@ -56,11 +56,11 @@ export default function FourWayComparisonGuidePage() {
           <h1 id="guide-h1">SonoKeep vs Swinsian 3, Doppler, and Colibri.</h1>
           <p className="lead">
             Four Mac players for music you own. All of them play your files
-            without the internet. They differ in what they do for the rest of
-            your collection.
+            without the internet. Here is what each does with your tags, your
+            playlists and new downloads.
           </p>
           <p className="article-meta">
-            By the developer of SonoKeep. Other players checked {longDate(updatedOn(path))}.
+            By the developer of SonoKeep. Last checked {longDate(updatedOn(path))}, partly from the makers’ pages as a search engine shows them.
           </p>
           <GetSonoKeep />
         </div>
@@ -88,18 +88,19 @@ export default function FourWayComparisonGuidePage() {
             </p>
             <h3>New albums are filed the way you like</h3>
             <p>
-              SonoKeep unpacks a ZIP download, shows the new path of every song
-              and moves the album when you approve.
+              SonoKeep unpacks a ZIP download and shows the new path of every
+              song. With Safe Tag Writing turned on, it moves the album when you
+              approve.
             </p>
             <h3>You find out what your files really are</h3>
             <p>
               The spectrogram helps you spot a FLAC that may have started as an
-              MP3. If you have an album twice, SonoKeep ranks the copies by
+              MP3. If you have a song twice, SonoKeep ranks the copies by
               quality and gives its reasons.
             </p>
             <h3>Your history comes with you</h3>
             <p>
-              SonoKeep reads a Swinsian 3 library directly, with playlists,
+              SonoKeep reads the library file of Swinsian 3, with playlists,
               ratings and play counts. It also imports from Apple Music,
               MusicBee and foobar2000. From Doppler and Colibri you bring the
               music files with the tags in them.
@@ -109,7 +110,7 @@ export default function FourWayComparisonGuidePage() {
           <h2 className="table-title">The four players side by side</h2>
           <PlayersTable label="SonoKeep, Swinsian 3, Doppler and Colibri" players={["swinsian", "doppler", "colibri"]}
             rows={["edits", "migration", "inbox", "flac", "cost", "duplicates", "browser", "rates", "dsd", "portable", "platform"]} />
-          <p className="article-meta">A dash means the maker’s site does not say. All 17 players are in the <Link href="/compare">full comparison</Link>.</p>
+          <p className="article-meta">A dash means we found nothing about it on the maker’s pages. All 17 players are in the <Link href="/compare">full comparison</Link>.</p>
 
           <article className="prose">
             <h2>How the four differ in kind</h2>

@@ -1,9 +1,9 @@
 import type { CompareRow, PlayerId } from "@/data/compare";
 
-// An empty value means the maker's own site does not say. The dash is drawn in
+// An empty value means nothing was found on the maker's own pages. The dash is drawn in
 // CSS; screen readers hear the words.
 export function CompareCell({ value }: { value: string }) {
-  if (!value) return <span className="unknown"><span className="sr-only">Their site does not say</span></span>;
+  if (!value) return <span className="unknown"><span className="sr-only">Nothing found on the maker’s pages</span></span>;
   return <>{value}</>;
 }
 
@@ -39,4 +39,4 @@ export function DuelRows({ rows, rival }: { rows: readonly CompareRow[]; rival: 
   );
 }
 
-export const TABLE_NOTE = "Select a question for the details. A dash means the maker’s site does not say.";
+export const TABLE_NOTE = "Select a question for the details. A dash means we found nothing about it on the maker’s pages.";

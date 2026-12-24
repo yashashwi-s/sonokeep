@@ -591,7 +591,7 @@ assert.equal(
   "compare.html missing scroll region ARIA"
 );
 assert.equal(compareHtml.includes("Automatic switching not stated"), true, "compare.html must not guess how Apple Music switches rates");
-assert.equal(compareHtml.includes("Their site does not say") && compareHtml.includes("A dash means the maker’s site does not say"), true, "compare.html missing the dash for unverified claims, or its explanation");
+assert.equal(compareHtml.includes("Nothing found on the maker’s pages") && compareHtml.includes("A dash means we found nothing about it"), true, "compare.html missing the dash for unverified claims, or its explanation");
 assert.equal((compareHtml.match(/class="get-sonokeep"/g) || []).length, 2, "compare.html missing an App Store button at the top or the end");
 for (const rival of [
   "Vespertine",

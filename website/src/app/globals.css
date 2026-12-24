@@ -1066,6 +1066,7 @@ summary::-webkit-details-marker {
 }
 
 .table-scroll {
+  position: relative;
   overflow-x: auto;
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -1421,7 +1422,7 @@ summary::-webkit-details-marker {
 .get-sonokeep { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; margin-top: clamp(22px, 2.2vw, 34px); }
 .get-sonokeep .btn { min-height: 54px; border-radius: 40px; padding-inline: 27px; background: #ff6438; color: #1a1512; font-weight: 620; letter-spacing: -.02em; }
 .get-sonokeep .btn:hover { background: #ff805a; }
-.get-sonokeep p { font-size: .92rem; line-height: 1.5; opacity: .88; max-width: 34ch; }
+.get-sonokeep p { font-size: .92rem; line-height: 1.5; opacity: .88; max-width: 43ch; text-wrap: pretty; }
 .yes { color: var(--accent); font-weight: 620; white-space: nowrap; }
 .yes svg { display: inline-block; vertical-align: -.1em; margin-right: .3em; }
 .unknown::before { content: ""; display: inline-block; width: 14px; border-top: 1.5px solid var(--ink-subtle); vertical-align: .3em; }
@@ -1429,4 +1430,7 @@ summary::-webkit-details-marker {
 .table-title ~ .prose { margin-top: 40px; }
 @media (max-width: 760px) {
   .get-sonokeep .btn { width: 100%; }
+}
+@media (max-width: 768px) {
+  [data-theme="dark"] .page-head:has(.get-sonokeep)::before { opacity: .5; }
 }

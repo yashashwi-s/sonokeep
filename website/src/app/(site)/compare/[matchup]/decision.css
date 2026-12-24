@@ -1,11 +1,11 @@
 .decision-lead {
-  background: #100f0e url("/previews/dunes.webp") center / cover;
+  background: linear-gradient(#100f0e73, #100f0e73), #100f0e url("/previews/dunes.webp") center / cover;
   color: #f9f7f1;
   overflow: clip;
 }
 .decision-lead .wrap { position: relative; padding-block: 30px clamp(40px, 5vw, 85px); }
 .decision-lead nav { display: flex; gap: 11px; color: #e2ded7; font-size: .875rem; margin-bottom: clamp(39px, 4vw, 63px); }
-.decision-lead nav a { padding-block: 10px; margin-block: -10px; }
+.decision-lead nav a { padding-block: 13px; margin-block: -13px; }
 .decision-lead nav a:hover { text-decoration: underline; }
 .decision-lead h1 { font-size: clamp(3rem, 6.4vw, 6.2rem); line-height: 1; letter-spacing: -.073em; font-weight: 540; }
 .decision-lead h1 em { font: italic 1.12em/1 var(--font-display); letter-spacing: -.025em; color: #ff805a; }
@@ -39,5 +39,8 @@
   .decision-lead nav { font-size: .8rem; gap: 8px; margin-bottom: 30px; }
   .gain, .asked { grid-template-columns: 100%; }
   .gain .app-window { margin-top: 30px; }
-  .decision-sources .source-links { gap: 12px 18px; }
+  .decision-sources .source-links { gap: 0 18px; }
+}
+@media(max-width:365px) {
+  .decision-lead .versus { right: -14%; }
 }

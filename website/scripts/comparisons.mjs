@@ -20,7 +20,7 @@ try {
   await canvas.setContent(`<!doctype html><style>
     @font-face{font-family:Inter;src:url("${await asset("fonts/inter.woff2", "font/woff2")}");font-weight:100 900}
     @font-face{font-family:Instrument;src:url("${await asset("fonts/instrument-italic.woff2", "font/woff2")}")}
-    body{overflow:hidden;margin:0;padding:65px 70px;background:#111 url("${await asset("records/dunes.webp")}") center/cover;color:#fffaf1;font:520 32px Inter;letter-spacing:-.045em}
+    html{height:100%} body{box-sizing:border-box;height:100%;overflow:hidden;margin:0;padding:65px 70px;background:#111 url("${await asset("records/dunes.webp")}") center/cover;color:#fffaf1;font:520 32px Inter;letter-spacing:-.045em}
     header{display:flex;align-items:center;gap:8px} img{margin-left:-8px}
     h1{font:550 100px/1 Inter;letter-spacing:-.07em;margin:52px 0 0}
     em{color:#ff794c;font:112px/1.08 Instrument;letter-spacing:-.025em;display:block;width:max-content}

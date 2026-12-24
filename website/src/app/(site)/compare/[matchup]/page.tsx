@@ -75,7 +75,7 @@ export default async function Comparison(props: Props) {
         <div className="gain-list">
           {words.gains.map(([heading, text]) => <div key={heading}><h3>{heading}</h3><p>{text}</p></div>)}
         </div>
-        <AppWindow view={words.picture} sizes="(max-width: 760px) 92vw, 52vw" />
+        <AppWindow view={words.picture} sizes="(max-width: 760px) 85vw, 46vw" />
       </section>
 
       <section className="wrap pair-facts" aria-labelledby="facts-title">

@@ -64,7 +64,7 @@ export function CompareMatrix({ intro, reasons, about }: { intro: ReactNode; rea
             <p className="side-ask" aria-hidden="true">What do you use now?</p>
             <div className="side-name"><PlayerPicker value={rival} onPick={pick} /></div>
             <p className="side-about">{about[rival]}</p>
-            <Link className="read-pair" href={comparisonPath(rival)}>SonoKeep vs {other.name} ↗</Link>
+            <Link className="read-pair" href={comparisonPath(rival)}>SonoKeep vs {other.name} <span aria-hidden="true">↗</span></Link>
           </div>
         </div>
       </section>

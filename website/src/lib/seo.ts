@@ -15,6 +15,9 @@ export const MAC_VERSION = "1.0.0";
 // in public/llms.txt, public/site.webmanifest and press-kit/*.md.
 export const LAUNCH_DATE = "2027-01-18";
 export const LAUNCH = longDate(LAUNCH_DATE);
+// Version 1.0.0 closes right after opening on macOS 14 and 15. Turn this to true
+// when 1.0.1 is on the Mac App Store.
+export const FIXED_ON_SONOMA: boolean = false;
 // Turn this to true on launch day. The comparison pages and the two comparing
 // guides then speak of the iPhone and iPad apps in the present (src/data/launch.ts).
 export const LAUNCHED: boolean = false;
