@@ -462,10 +462,19 @@ struct MobileTapToSyncLyricsSheet: View {
     @State private var stamps: [Int] = []
     @State private var errorMessage: String?
     @State private var confirmOverwrite = false
+    @State private var confirmDiscard = false
     @State private var saving = false
     @State private var isDestinationWritable = true
 
     private var sameTrack: Bool { controller.currentTrack?.id == source.id }
+    /// In a linked folder a file can only be seen while access to the folder is open.
+    private var lyricsFileExists: Bool {
+        let path = source.track.filePath
+        let lease = controller.engine.securityScopedAccessResolver?(path)
+        defer { lease?() }
+        let url = URL(fileURLWithPath: path).deletingPathExtension().appendingPathExtension("lrc")
+        return FileManager.default.fileExists(atPath: url.path)
+    }
     private var complete: Bool { stamps.count == source.lines.count && !stamps.isEmpty }
 
     var body: some View {
@@ -530,13 +539,19 @@ struct MobileTapToSyncLyricsSheet: View {
             .navigationTitle("Tap to Sync")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        if stamps.isEmpty { dismiss() } else { confirmDiscard = true }
+                    }
+                    .disabled(saving)
+                    .confirmationDialog("Discard the lines you timed?", isPresented: $confirmDiscard, titleVisibility: .visible) {
+                        Button("Discard Changes", role: .destructive) { dismiss() }
+                        Button("Keep Editing", role: .cancel) {}
+                    }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save .lrc") {
-                        let url = URL(fileURLWithPath: source.track.filePath)
-                            .deletingPathExtension().appendingPathExtension("lrc")
-                        if FileManager.default.fileExists(atPath: url.path) { confirmOverwrite = true }
-                        else { save() }
+                        if lyricsFileExists { confirmOverwrite = true } else { save() }
                     }
                     .disabled(!isDestinationWritable || !complete || saving)
                     .confirmationDialog("Replace the existing .lrc file?", isPresented: $confirmOverwrite, titleVisibility: .visible) {

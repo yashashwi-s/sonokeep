@@ -38,11 +38,13 @@ public struct QueueAndSavedQueuesSheet: View {
     @State private var sonicEnergies: [UUID: Double] = [:]
     @State private var cachedUpcomingIndices: [Int] = []
     @State private var cachedIncomingTransitions: [Int: HarmonicTransition] = [:]
+    @State private var cachedUpcomingSeconds = 0.0
     @State private var hasComputedQueueCache = false
     @State private var activeFlowShape: HarmonicFlowShape? = nil
     @State private var isArrangingFlow = false
     @State private var flowArrangeTask: Task<Void, Never>?
     @State private var harmonicRefreshTask: Task<Void, Never>?
+    @State private var searchTask: Task<Void, Never>?
     @State private var undoToastLabel: String? = nil
     @State private var undoToastTask: Task<Void, Never>?
 
@@ -74,11 +76,14 @@ public struct QueueAndSavedQueuesSheet: View {
                     flowArrangeTask = nil
                     harmonicRefreshTask?.cancel()
                     harmonicRefreshTask = nil
+                    searchTask?.cancel()
+                    searchTask = nil
                     undoToastTask?.cancel()
                     undoToastTask = nil
                 }
                 .onChange(of: controller.currentQueueIndex) { _, _ in
                     recomputeUpcoming()
+                    recomputeUpcomingSeconds()
                 }
                 .onChange(of: queueSearch) { _, _ in
                     recomputeUpcoming()
@@ -133,6 +138,15 @@ public struct QueueAndSavedQueuesSheet: View {
                 }
                 upNextList
             } else {
+                // The other tab says this above its songs. The menu works here too, so the answer has to show here.
+                if let savedPlaylistConfirmation {
+                    Text(savedPlaylistConfirmation)
+                        .font(.footnote)
+                        .foregroundStyle(palette.accentColor)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 6)
+                }
                 savedQueuesList
             }
         }
@@ -482,9 +496,11 @@ public struct QueueAndSavedQueuesSheet: View {
                             upNextRow(index: currentIdx, track: tracks[currentIdx])
                                 .id("current-queue-row")
                                 .swipeActions {
-                                    Button("Remove", role: .destructive) {
+                                    // Not destructive: this row stays and shows the next song.
+                                    Button("Remove") {
                                         controller.removeQueueItem(at: IndexSet(integer: currentIdx))
                                     }
+                                    .tint(.red)
                                 }
                         } header: {
                             VStack(alignment: .leading, spacing: 2) {
@@ -500,13 +516,10 @@ public struct QueueAndSavedQueuesSheet: View {
                                     .font(.caption)
                                     .textCase(nil)
                                 }
-                                let upcomingDuration = tracks.dropFirst(currentIdx + 1).reduce(0.0) {
-                                    $0 + max(0, $1.effectiveDurationSeconds)
-                                }
                                 QueueTimeRemaining(
                                     clock: controller.clock,
                                     fallbackCurrentTrackDuration: tracks[currentIdx].effectiveDurationSeconds,
-                                    upcomingDuration: upcomingDuration
+                                    upcomingDuration: cachedUpcomingSeconds
                                 )
                                 let source = controller.queueSourceLabel ?? tracks[currentIdx].album
                                 if !source.isEmpty {
@@ -638,7 +651,7 @@ public struct QueueAndSavedQueuesSheet: View {
                         .font(.caption)
                         .foregroundStyle(palette.secondaryInk)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                    if let transition = cachedIncomingTransitions[index] {
+                    if let transition = incomingTransition(to: track, at: index) {
                         HStack(spacing: 4) {
                             Text(transition.grade.glyph)
                                 .font(.caption2.weight(.bold).monospaced())
@@ -838,21 +851,23 @@ public struct QueueAndSavedQueuesSheet: View {
 
     private func recomputeQueueDisplayCache() {
         recomputeUpcoming()
-        var transitions: [Int: HarmonicTransition] = [:]
-        let count = controller.queue.count
-        if count > 1 {
-            transitions.reserveCapacity(count - 1)
-            for idx in 1..<count {
-                if let transition = incomingTransition(forQueueIndex: idx) {
-                    transitions[idx] = transition
-                }
-            }
-        }
-        cachedIncomingTransitions = transitions
+        recomputeUpcomingSeconds()
+        // A long queue takes too long for the main thread. Its marks follow in `refreshHarmonicAnalyses`.
+        guard controller.queue.count <= QueueListWork.immediateLimit else { return }
+        cachedIncomingTransitions = QueueListWork.transitions(
+            in: controller.queue, analyses: harmonicAnalyses, energies: sonicEnergies
+        )
     }
 
-    /// The songs still to come, narrowed by the search. Cheap enough for every typed letter.
+    private func recomputeUpcomingSeconds() {
+        let upcoming = controller.queue.dropFirst(max(0, controller.currentQueueIndex) + 1)
+        cachedUpcomingSeconds = upcoming.reduce(0.0) { $0 + max(0, $1.effectiveDurationSeconds) }
+    }
+
+    /// The songs still to come, narrowed by the search.
     private func recomputeUpcoming() {
+        searchTask?.cancel()
+        searchTask = nil
         let tracks = controller.queue
         hasComputedQueueCache = true
         guard !tracks.isEmpty else {
@@ -861,58 +876,66 @@ public struct QueueAndSavedQueuesSheet: View {
         }
         let currentIdx = max(0, min(tracks.count - 1, controller.currentQueueIndex))
         let query = queueSearch.trimmingCharacters(in: .whitespacesAndNewlines)
-        if query.isEmpty {
-            cachedUpcomingIndices = Array((currentIdx + 1)..<tracks.count)
-        } else {
-            cachedUpcomingIndices = ((currentIdx + 1)..<tracks.count).filter { index in
-                let track = tracks[index]
-                return track.displayTitle.localizedCaseInsensitiveContains(query)
-                    || track.artistDisplay.localizedCaseInsensitiveContains(query)
-                    || track.album.localizedCaseInsensitiveContains(query)
+        if query.isEmpty || tracks.count <= QueueListWork.immediateLimit {
+            cachedUpcomingIndices = QueueListWork.upcoming(in: tracks, after: currentIdx, matching: query)
+            return
+        }
+        // Typing must not wait for a long queue. The rows found before stay until the new ones are known.
+        searchTask = Task { @MainActor in
+            let worker = Task.detached(priority: .userInitiated) {
+                QueueListWork.upcoming(in: tracks, after: currentIdx, matching: query)
             }
+            let found = await withTaskCancellationHandler {
+                await worker.value
+            } onCancel: {
+                worker.cancel()
+            }
+            guard !Task.isCancelled else { return }
+            cachedUpcomingIndices = found
         }
     }
 
     private func refreshHarmonicAnalyses() async {
-        guard let library else {
-            recomputeQueueDisplayCache()
-            return
-        }
-        let ids = controller.queue.map(\.id)
+        let tracks = controller.queue
+        let ids = tracks.map(\.id)
         guard !ids.isEmpty else {
             harmonicAnalyses = [:]
             sonicEnergies = [:]
-            recomputeQueueDisplayCache()
+            cachedIncomingTransitions = [:]
             return
         }
-        if let fetched = try? await library.database.fetchHarmonicAnalyses(trackIDs: ids) {
+        if let library {
+            if let fetched = try? await library.database.fetchHarmonicAnalyses(trackIDs: ids) {
+                guard !Task.isCancelled else { return }
+                harmonicAnalyses = fetched
+            }
+            if let fetchedEnergies = try? await library.database.fetchSonicEnergies(trackIDs: ids) {
+                guard !Task.isCancelled else { return }
+                sonicEnergies = fetchedEnergies
+            }
             guard !Task.isCancelled else { return }
-            harmonicAnalyses = fetched
         }
-        if let fetchedEnergies = try? await library.database.fetchSonicEnergies(trackIDs: ids) {
-            guard !Task.isCancelled else { return }
-            sonicEnergies = fetchedEnergies
+        let analyses = harmonicAnalyses
+        let energies = sonicEnergies
+        let worker = Task.detached(priority: .userInitiated) {
+            QueueListWork.transitions(in: tracks, analyses: analyses, energies: energies)
+        }
+        let marks = await withTaskCancellationHandler {
+            await worker.value
+        } onCancel: {
+            worker.cancel()
         }
         guard !Task.isCancelled else { return }
-        recomputeQueueDisplayCache()
+        cachedIncomingTransitions = marks
     }
 
-    private func profile(for track: Track) -> HarmonicTrackProfile {
-        let energy = sonicEnergies[track.id] ?? 0.5
-        if let analysis = harmonicAnalyses[track.id] {
-            return HarmonicTrackProfile(analysis: analysis, energy: energy)
-        }
-        return HarmonicTrackProfile(track: track, energy: energy)
-    }
-
-    private func incomingTransition(forQueueIndex index: Int) -> HarmonicTransition? {
-        guard index > 0, index < controller.queue.count else { return nil }
-        let prev = profile(for: controller.queue[index - 1])
-        let cur = profile(for: controller.queue[index])
-        guard (prev.key != nil && cur.key != nil) || (prev.bpm != nil && cur.bpm != nil) else {
-            return nil
-        }
-        return HarmonicFlowPlanner.transition(from: prev, to: cur)
+    /// The mark belongs to two neighbours. After a change of the queue an older mark must not stand between other songs.
+    private func incomingTransition(to track: Track, at index: Int) -> HarmonicTransition? {
+        guard index > 0, controller.queue.indices.contains(index - 1),
+              let transition = cachedIncomingTransitions[index],
+              transition.toTrackID == track.id,
+              transition.fromTrackID == controller.queue[index - 1].id else { return nil }
+        return transition
     }
 
     private func transitionGradeColor(_ grade: HarmonicTransitionGrade) -> Color {
@@ -941,6 +964,55 @@ public struct QueueAndSavedQueuesSheet: View {
             activeFlowShape = shape
             MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
         }
+    }
+}
+
+/// What the queue page works out about all its songs. For a short queue at once, for a long one away from the main thread.
+enum QueueListWork {
+    static let immediateLimit = 500
+
+    static func upcoming(in tracks: [Track], after current: Int, matching query: String) -> [Int] {
+        let first = max(0, current + 1)
+        guard first < tracks.count else { return [] }
+        guard !query.isEmpty else { return Array(first..<tracks.count) }
+        var found: [Int] = []
+        for index in first..<tracks.count {
+            if Task.isCancelled { return [] }
+            let track = tracks[index]
+            if track.displayTitle.localizedCaseInsensitiveContains(query)
+                || track.artistDisplay.localizedCaseInsensitiveContains(query)
+                || track.album.localizedCaseInsensitiveContains(query) {
+                found.append(index)
+            }
+        }
+        return found
+    }
+
+    /// How well each song follows the one before it. Songs without a known key and tempo have no mark.
+    static func transitions(
+        in tracks: [Track], analyses: [UUID: TrackHarmonicAnalysis], energies: [UUID: Double]
+    ) -> [Int: HarmonicTransition] {
+        var result: [Int: HarmonicTransition] = [:]
+        var previous: HarmonicTrackProfile?
+        for (index, track) in tracks.enumerated() {
+            if Task.isCancelled { return [:] }
+            let energy = energies[track.id] ?? 0.5
+            let current: HarmonicTrackProfile
+            if let analysis = analyses[track.id] {
+                current = HarmonicTrackProfile(analysis: analysis, energy: energy)
+            } else {
+                current = HarmonicTrackProfile(track: track, energy: energy)
+            }
+            if let previous {
+                let knowsKeys = previous.key != nil && current.key != nil
+                let knowsTempos = previous.bpm != nil && current.bpm != nil
+                if knowsKeys || knowsTempos {
+                    result[index] = HarmonicFlowPlanner.transition(from: previous, to: current)
+                }
+            }
+            previous = current
+        }
+        return result
     }
 }
 

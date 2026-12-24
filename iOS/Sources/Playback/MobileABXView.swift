@@ -36,6 +36,7 @@ public struct MobileABXView: View {
     @State private var errorMessage: String?
     @State private var verificationReport: String? = nil
     @State private var isGeneratingReport: Bool = false
+    @State private var confirmsEnd: Bool = false
 
     private enum TrackPickSlot: String, Identifiable {
         case a = "A"
@@ -127,10 +128,19 @@ public struct MobileABXView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") {
-                        teardownAuditionSession()
-                        dismiss()
+                        if phase == .running && engine.answeredTrialCount > 0 {
+                            confirmsEnd = true
+                        } else {
+                            close()
+                        }
                     }
                     .frame(minHeight: 44)
+                    .confirmationDialog("End this test?", isPresented: $confirmsEnd, titleVisibility: .visible) {
+                        Button("End Test", role: .destructive) { close() }
+                        Button("Continue Test", role: .cancel) {}
+                    } message: {
+                        Text("Your answers so far will not be kept.")
+                    }
                 }
             }
             .sheet(item: $pickingSlot) { source in
@@ -678,6 +688,11 @@ public struct MobileABXView: View {
         }
         isAuditioning = false
         activeSlot = nil
+    }
+
+    private func close() {
+        teardownAuditionSession()
+        dismiss()
     }
 
     private func teardownAuditionSession() {
