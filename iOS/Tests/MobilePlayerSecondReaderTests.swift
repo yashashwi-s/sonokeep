@@ -190,4 +190,76 @@ final class MobilePlayerSecondReaderTests: XCTestCase {
         XCTAssertEqual(player.currentQueueIndex, 0)
         XCTAssertEqual(player.queue.map(\.title), ["One", "First", "Second", "Two"])
     }
+
+    /// Every "Play Next" kept a whole copy of the queue. Now a step keeps only the songs it took out.
+    func testUndoAndRedoGoThroughEveryStepWithoutCopiesOfTheQueue() async throws {
+        let a = try writeSong("A"), b = try writeSong("B"), c = try writeSong("C"), d = try writeSong("D")
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        await player.play(tracks: [a, b], startingAt: 0)
+        player.pausePlayback()
+        var states = [player.queue.map(\.title)]
+        player.enqueueNext([c])
+        states.append(player.queue.map(\.title))
+        player.enqueueLast([a])
+        states.append(player.queue.map(\.title))
+        player.moveQueueItem(from: [2], to: 1)
+        states.append(player.queue.map(\.title))
+        XCTAssertEqual(player.songsKeptForUndo, 0, "Every song is still in the queue")
+        player.removeQueueItem(at: [2])
+        states.append(player.queue.map(\.title))
+        XCTAssertEqual(player.songsKeptForUndo, 1)
+        player.clearUpcoming()
+        states.append(player.queue.map(\.title))
+        await player.play(tracks: [d], startingAt: 0)
+        player.pausePlayback()
+        states.append(player.queue.map(\.title))
+        XCTAssertEqual(states, [
+            ["A", "B"], ["A", "C", "B"], ["A", "C", "B", "A"], ["A", "B", "C", "A"],
+            ["A", "B", "A"], ["A"], ["D"]
+        ])
+
+        for _ in 0..<2 {
+            for state in states.dropLast().reversed() {
+                player.undoLastQueueMutation()
+                XCTAssertEqual(player.queue.map(\.title), state)
+            }
+            XCTAssertFalse(player.canUndoQueueMutation)
+            for state in states.dropFirst() {
+                player.redoLastQueueMutation()
+                XCTAssertEqual(player.queue.map(\.title), state)
+            }
+            XCTAssertFalse(player.canRedoQueueMutation)
+        }
+    }
+
+    /// A step falls away with a deleted song. The one before it still finds the songs that step would have brought back.
+    func testUndoSkipsTheStepOfADeletedSongAndKeepsEdits() async throws {
+        let a = try writeSong("A"), b = try writeSong("B"), c = try writeSong("C")
+        let player = try makePlayer()
+        defer { player.stopPlayback() }
+        await player.play(tracks: [a], startingAt: 0)
+        player.pausePlayback()
+        player.enqueueLast([b])
+        await player.play(tracks: [c], startingAt: 0)
+        player.pausePlayback()
+        player.removeTracks(withIDs: [b.id])
+        XCTAssertTrue(player.canUndoQueueMutation)
+        var edited = c
+        edited.title = "C, edited"
+        player.syncUpdatedTrack(edited)
+        player.undoLastQueueMutation()
+        XCTAssertEqual(player.queue.map(\.title), ["A"])
+        XCTAssertFalse(player.canUndoQueueMutation)
+        player.redoLastQueueMutation()
+        XCTAssertEqual(player.queue.map(\.title), ["C, edited"])
+
+        // A heart given after the change stays when the change is undone.
+        player.enqueueLast([a])
+        var loved = edited
+        loved.isLoved = true
+        player.syncUpdatedTrack(loved)
+        player.undoLastQueueMutation()
+        XCTAssertEqual(player.queue.map(\.isLoved), [true])
+    }
 }
