@@ -625,8 +625,12 @@ public struct AlbumGridView: View {
         .onKeyPress(.return, phases: .down) { _ in
             handleReturnKey()
         }
-        .onKeyPress(.space, phases: .down) { _ in
-            handleSpaceKey()
+        .onKeyPress(.space, phases: .down) { press in
+            if !typeSelectBuffer.isEmpty, PageKeyboard.isTypingAName {
+                _ = handleTypeSelect(press)
+                return .handled
+            }
+            return handleSpaceKey()
         }
         .onKeyPress(.escape, phases: .down) { _ in
             handleEscapeKey()
@@ -662,6 +666,13 @@ public struct AlbumGridView: View {
             viewModel.setCollapseEditions(collapseEditions)
             viewModel.refresh(appState: appState, query: currentQueryState, debounce: false)
             applyPendingAlbumSelectionIfNeeded()
+            PageKeyboard.giveBack(to: appState, tries: 30)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: PageKeyboard.albumGridTakesIt)) { note in
+            guard note.userInfo?["stateID"] as? ObjectIdentifier == ObjectIdentifier(appState) else { return }
+            // Asked for before the grid was in the window, the focus is noted but not given. Only a change asks again.
+            isGridFocused = false
+            Task { isGridFocused = true }
         }
         .onChange(of: refreshTrigger) { oldValue, newValue in
             let isSearchOnlyChange =
@@ -751,7 +762,8 @@ public struct AlbumGridView: View {
               !SKGlobalKeyMonitorPolicy.isEditableTextResponder(NSApp?.keyWindow?.firstResponder) else {
             return .ignored
         }
-        let chars = press.characters.trimmingCharacters(in: .whitespacesAndNewlines)
+        PageKeyboard.noteTyping(press.characters)
+        let chars = press.characters.trimmingCharacters(in: .newlines)
         guard !chars.isEmpty else { return .ignored }
         typeSelectBuffer += chars.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
         typeSelectResetTask?.cancel()
@@ -1256,7 +1268,7 @@ public struct AlbumGridView: View {
                 .font(.caption)
                 .foregroundStyle(palette.secondaryInk)
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button).buttonStyle(.plain)
         .menuIndicator(.hidden)
         .help("Sort: \(sortOption.rawValue)")
         .accessibilityLabel("Sort albums")
@@ -1618,7 +1630,7 @@ private struct AlbumGridCard: View {
                                             .strokeBorder(palette.hairline, lineWidth: 0.75)
                                     )
                             }
-                            .menuStyle(.borderlessButton)
+                            .menuStyle(.button).buttonStyle(.plain)
                             .menuIndicator(.hidden)
                             .fixedSize()
                             .help("Switch between \(editions.count) collapsed local editions")
@@ -2098,9 +2110,7 @@ private struct AlbumInlineDetailPanel: View {
                 Spacer(minLength: 8)
 
                 if track.rating > 0 {
-                    Text(SonoKeepFormatters.starsString(rating: track.rating))
-                        .font(SKTokens.captionFont(textSize))
-                        .foregroundStyle(palette.secondaryInk)
+                    RatingReadout(rating: track.rating, size: textSize.captionFontSize - 1)
                 }
 
                 Text(track.formatBadge)
@@ -2169,7 +2179,9 @@ private struct AlbumInlineDetailPanel: View {
                 .disabled(track.isOffline)
             Divider()
             Button("Remove from Library", role: .destructive) {
-                Task { await appState.removeTracksFromLibrary([track.id]) }
+                appState.askBeforeRemovingFromLibrary(count: 1, title: track.displayTitle, in: NSApp.keyWindow) {
+                    Task { await appState.removeTracksFromLibrary([track.id]) }
+                }
             }
         }
     }

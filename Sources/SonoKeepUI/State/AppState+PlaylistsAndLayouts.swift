@@ -23,6 +23,7 @@ extension AppState {
         }
         try? await database.upsertSmartPlaylist(playlist)
         self.smartPlaylists = (try? await database.fetchSmartPlaylists()) ?? self.smartPlaylists
+        updateTabsAfterListsChanged()
         recomputeDisplayedTracks()
     }
 
@@ -34,7 +35,7 @@ extension AppState {
         }
         try? await database.deleteSmartPlaylist(id: id)
         self.smartPlaylists = (try? await database.fetchSmartPlaylists()) ?? self.smartPlaylists
-        if case .smartPlaylist(let cur) = destination, cur == id { destination = .allTracks }
+        updateTabsAfterListsChanged()
     }
 
     public func createManualPlaylist(name: String, folderID: UUID? = nil, trackIDs: [UUID] = []) async {
@@ -67,7 +68,7 @@ extension AppState {
             await primary.setManualPlaylistTrackIDs(
                 playlistID: playlistID,
                 trackIDs: orderedTrackIDs,
-                actionName: "Reorder Playlist",
+                actionName: String(localized: "Reorder Playlist"),
                 toastTitle: nil,
                 toastDetail: nil,
                 undoManager: initiatingUndo
@@ -77,7 +78,7 @@ extension AppState {
         await setManualPlaylistTrackIDs(
             playlistID: playlistID,
             trackIDs: orderedTrackIDs,
-            actionName: "Reorder Playlist",
+            actionName: String(localized: "Reorder Playlist"),
             toastTitle: nil,
             toastDetail: nil,
             undoManager: initiatingUndo
@@ -335,7 +336,7 @@ extension AppState {
         await setManualPlaylistTrackIDs(
             playlistID: playlistID,
             trackIDs: nextIDs,
-            actionName: "Add to \(p.name)",
+            actionName: String(localized: "Add to \(p.name)"),
             toastTitle: String(localized: "Added to \(p.name)"),
             toastDetail: countText(ids.count, "track"),
             undoManager: undoManager
@@ -389,7 +390,7 @@ extension AppState {
         await setManualPlaylistTrackIDs(
             playlistID: playlistID,
             trackIDs: nextIDs,
-            actionName: "Remove from \(p.name)",
+            actionName: String(localized: "Remove from \(p.name)"),
             toastTitle: String(localized: "Removed from \(p.name)"),
             toastDetail: countText(removedCount, "track"),
             undoManager: undoManager
@@ -429,7 +430,7 @@ extension AppState {
         }
         try? await database.deleteManualPlaylist(id: id)
         self.manualPlaylists = (try? await database.fetchManualPlaylists()) ?? self.manualPlaylists
-        if case .manualPlaylist(let cur) = destination, cur == id { destination = .allTracks }
+        updateTabsAfterListsChanged()
     }
 
     public func renameManualPlaylist(id: UUID, to name: String) async {
@@ -443,6 +444,36 @@ extension AppState {
         playlist.dateModified = Date()
         try? await database.upsertManualPlaylist(playlist)
         self.manualPlaylists = (try? await database.fetchManualPlaylists()) ?? self.manualPlaylists
+        updateTabsAfterListsChanged()
+    }
+
+    /// Puts a playlist into a folder, or back to the top level for nil.
+    public func moveManualPlaylist(id: UUID, toFolder folderID: UUID?) async {
+        let initiatingUndo = self.undoManager
+        await (primaryState ?? self).moveManualPlaylist(id: id, toFolder: folderID, undoManager: initiatingUndo)
+    }
+
+    private func moveManualPlaylist(id: UUID, toFolder folderID: UUID?, undoManager: UndoManager?) async {
+        guard var playlist = manualPlaylists.first(where: { $0.id == id }), playlist.folderID != folderID else { return }
+        let previous = playlist.folderID
+        playlist.folderID = folderID
+        playlist.dateModified = Date()
+        do {
+            try await database.upsertManualPlaylist(playlist)
+        } catch {
+            showToast(String(localized: "Playlist Update Failed"), detail: error.plainText, isError: true)
+            return
+        }
+        self.manualPlaylists = (try? await database.fetchManualPlaylists()) ?? self.manualPlaylists
+        if let undoManager { registerFolderUndo(playlistID: id, previous: previous, next: folderID, on: undoManager) }
+    }
+
+    private func registerFolderUndo(playlistID: UUID, previous: UUID?, next: UUID?, on undoManager: UndoManager) {
+        undoManager.registerUndo(withTarget: self) { target in
+            target.registerFolderUndo(playlistID: playlistID, previous: next, next: previous, on: undoManager)
+            Task { @MainActor in await target.moveManualPlaylist(id: playlistID, toFolder: previous, undoManager: nil) }
+        }
+        undoManager.setActionName(String(localized: "Move to Folder"))
     }
 
     public func renamePlaylistFolder(id: UUID, to name: String) async {
@@ -567,7 +598,7 @@ extension AppState {
         if layout.builtInKind == .nowPlaying || layout.presentationMode == .nowPlaying {
             let prevWasNowPlaying = isInNowPlaying
             if recordUndo && !prevWasNowPlaying {
-                registerCustomisationUndo(actionName: "Switch Layout") { target in
+                registerCustomisationUndo(actionName: String(localized: "Switch Layout")) { target in
                     target.exitNowPlaying()
                 }
             }
@@ -624,7 +655,7 @@ extension AppState {
         }
 
         if recordUndo {
-            registerCustomisationUndo(actionName: "Switch Layout") { target in
+            registerCustomisationUndo(actionName: String(localized: "Switch Layout")) { target in
                 if prevWasNowPlaying {
                     target.enterNowPlaying()
                 } else {
@@ -731,7 +762,7 @@ extension AppState {
             savePreferences()
         }
         if recordUndo {
-            registerCustomisationUndo(actionName: "Save Layout") { target in
+            registerCustomisationUndo(actionName: String(localized: "Save Layout")) { target in
                 Task {
                     _ = await target.deleteLayout(id: layout.id, recordUndo: false)
                     target.applyLayout(prevActive, persist: !target.isSecondaryWindow, recordUndo: false)
@@ -755,7 +786,7 @@ extension AppState {
             self.activeLayout = updated
         }
         if recordUndo {
-            registerCustomisationUndo(actionName: "Update Layout") { target in
+            registerCustomisationUndo(actionName: String(localized: "Update Layout")) { target in
                 Task {
                     try? await target.database.upsertSavedLayout(existing)
                     let reloaded = (try? await target.database.fetchSavedLayouts()) ?? target.savedLayouts
@@ -790,12 +821,21 @@ extension AppState {
         if activeLayout.id == updated.id {
             self.activeLayout = updated
         }
+        for window in otherWindows where window.activeLayout.id == updated.id {
+            window.activeLayout.name = trimmed
+        }
         if recordUndo {
-            registerCustomisationUndo(actionName: String(localized: "Rename Layout")) { target in
-                Task { await target.renameLayout(id: id, to: previousName, recordUndo: true) }
-            }
+            registerLayoutNameUndo(id: id, back: previousName, forward: trimmed)
         }
         showToast(String(localized: "Layout Renamed"), detail: trimmed)
+    }
+
+    /// The way back is noted at once, so that it becomes Redo and not one more step of Undo.
+    private func registerLayoutNameUndo(id: UUID, back: String, forward: String) {
+        registerCustomisationUndo(actionName: String(localized: "Rename Layout")) { target in
+            target.registerLayoutNameUndo(id: id, back: forward, forward: back)
+            Task { await target.renameLayout(id: id, to: back, recordUndo: false) }
+        }
     }
 
     @discardableResult
@@ -817,7 +857,7 @@ extension AppState {
             primary.savedLayouts = fetched
         }
         if recordUndo {
-            registerCustomisationUndo(actionName: "Duplicate Layout") { target in
+            registerCustomisationUndo(actionName: String(localized: "Duplicate Layout")) { target in
                 Task { _ = await target.deleteLayout(id: copy.id, recordUndo: false) }
             }
         }
@@ -841,6 +881,11 @@ extension AppState {
         if wasActive {
             applyBuiltInLayout(.songs, persist: !isSecondaryWindow, recordUndo: false)
         }
+        // A window that still shows the layout would write it back with the next change.
+        let others = otherWindows.filter { $0.activeLayout.id == id }.map { WeakWindow(state: $0) }
+        for window in others.compactMap(\.state) {
+            window.applyBuiltInLayout(.songs, persist: !window.isSecondaryWindow, recordUndo: false)
+        }
         if recordUndo {
             registerCustomisationUndo(actionName: String(localized: "Delete Layout")) { target in
                 Task {
@@ -850,6 +895,9 @@ extension AppState {
                     if let primary = target.primaryState { primary.savedLayouts = reloaded }
                     if wasActive {
                         target.applyLayout(existing, persist: !target.isSecondaryWindow, recordUndo: false)
+                    }
+                    for window in others.compactMap(\.state) {
+                        window.applyLayout(existing, persist: !window.isSecondaryWindow, recordUndo: false)
                     }
                 }
             }
@@ -1107,7 +1155,7 @@ extension AppState {
         preferences.themePreset = preset
         savePreferences()
         if recordUndo {
-            registerCustomisationUndo(actionName: "Change Theme") { target in
+            registerCustomisationUndo(actionName: String(localized: "Change Theme")) { target in
                 target.setThemePreset(previous, recordUndo: true)
             }
         }
@@ -1119,7 +1167,7 @@ extension AppState {
         preferences.accentColor = accent
         savePreferences()
         if recordUndo {
-            registerCustomisationUndo(actionName: "Change Accent Color") { target in
+            registerCustomisationUndo(actionName: String(localized: "Change Accent Color")) { target in
                 target.setAccentColor(previous, recordUndo: true)
             }
         }
@@ -1131,7 +1179,7 @@ extension AppState {
         preferences.textSize = size
         savePreferences()
         if recordUndo {
-            registerCustomisationUndo(actionName: "Change Text Size") { target in
+            registerCustomisationUndo(actionName: String(localized: "Change Text Size")) { target in
                 target.setTextSize(previous, recordUndo: true)
             }
         }
@@ -1143,7 +1191,7 @@ extension AppState {
         preferences.rowDensity = density
         savePreferences()
         if recordUndo {
-            registerCustomisationUndo(actionName: "Change Row Density") { target in
+            registerCustomisationUndo(actionName: String(localized: "Change Row Density")) { target in
                 target.setRowDensity(previous, recordUndo: true)
             }
         }
@@ -1163,7 +1211,7 @@ extension AppState {
         savePreferences()
 
         if recordUndo {
-            registerCustomisationUndo(actionName: "Reset Appearance") { target in
+            registerCustomisationUndo(actionName: String(localized: "Reset Appearance")) { target in
                 let curTheme = target.preferences.themePreset
                 let curAccent = target.preferences.accentColor
                 let curText = target.preferences.textSize
@@ -1173,7 +1221,7 @@ extension AppState {
                 target.preferences.textSize = prevText
                 target.preferences.rowDensity = prevDensity
                 target.savePreferences()
-                target.registerCustomisationUndo(actionName: "Reset Appearance") { redoTarget in
+                target.registerCustomisationUndo(actionName: String(localized: "Reset Appearance")) { redoTarget in
                     redoTarget.preferences.themePreset = curTheme
                     redoTarget.preferences.accentColor = curAccent
                     redoTarget.preferences.textSize = curText
@@ -1221,17 +1269,17 @@ extension AppState {
     public func moveSidebarSections(fromOffsets source: IndexSet, toOffset destination: Int, recordUndo: Bool = true) {
         var next = preferences.sidebarConfig
         next.moveSections(fromOffsets: source, toOffset: destination)
-        updateSidebarConfig(next, actionName: "Reorder Sidebar Sections", recordUndo: recordUndo)
+        updateSidebarConfig(next, actionName: String(localized: "Reorder Sidebar Sections"), recordUndo: recordUndo)
     }
 
     public func moveSidebarItems(in section: SidebarSectionID, fromOffsets source: IndexSet, toOffset destination: Int, recordUndo: Bool = true) {
         var next = preferences.sidebarConfig
         next.moveItems(in: section, fromOffsets: source, toOffset: destination)
-        updateSidebarConfig(next, actionName: "Reorder Sidebar Items", recordUndo: recordUndo)
+        updateSidebarConfig(next, actionName: String(localized: "Reorder Sidebar Items"), recordUndo: recordUndo)
     }
 
     public func resetSidebarToDefault(recordUndo: Bool = true) {
-        updateSidebarConfig(.default, actionName: "Reset Sidebar", recordUndo: recordUndo)
+        updateSidebarConfig(.default, actionName: String(localized: "Reset Sidebar"), recordUndo: recordUndo)
     }
 
     public func updateActiveLayoutColumns(
@@ -1278,7 +1326,11 @@ extension AppState {
                 ))
             }
         }
-        updateActiveLayoutColumns(defaults, actionName: "Reset Columns", recordUndo: recordUndo)
+        updateActiveLayoutColumns(defaults, actionName: String(localized: "Reset Columns"), recordUndo: recordUndo)
     }
 
+}
+
+private struct WeakWindow {
+    weak var state: AppState?
 }

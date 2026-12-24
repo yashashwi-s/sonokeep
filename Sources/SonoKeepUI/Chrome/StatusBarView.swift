@@ -154,7 +154,7 @@ public struct StatusBarView: View {
                                     .font(.caption2)
                                     .foregroundStyle(palette.secondaryInk)
                             }
-                            .menuStyle(.borderlessButton)
+                            .menuStyle(.button).buttonStyle(.plain)
                             .menuIndicator(.hidden)
                             .fixedSize()
                             .help("Status Bar Controls")

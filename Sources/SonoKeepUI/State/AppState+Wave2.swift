@@ -1289,7 +1289,8 @@ extension AppState {
         lastBookmarkConfirmation = bookmark
         scheduleBookmarkConfirmationDismissal()
 
-        if let um = undoManager {
+        if let um = undoManagerInFront {
+            trackRegisteredUndoManager(um)
             um.registerUndo(withTarget: self) { target in
                 Task { @MainActor in
                     await target.deleteBookmark(id: bookmark.id, registerUndo: false)
@@ -1351,7 +1352,8 @@ extension AppState {
             lastBookmarkConfirmation = nil
         }
         await reloadBookmarksCaches()
-        if registerUndo, let removed = existing, let um = undoManager {
+        if registerUndo, let removed = existing, let um = undoManagerInFront {
+            trackRegisteredUndoManager(um)
             um.registerUndo(withTarget: self) { target in
                 Task { @MainActor in
                     guard !target.isSwitchingLibrary,

@@ -199,7 +199,7 @@ extension AppState {
         return destPos != curPos
     }
 
-    private var currentDraft: StudioDraft {
+    var currentDraft: StudioDraft {
         studioDraft ?? StudioDraft(patch: .init(), sidebar: activeLayout.showSidebar, filters: showColumnBrowser,
                                    text: preferences.textSize, density: preferences.rowDensity)
     }
@@ -1446,6 +1446,11 @@ extension AppState {
             isSyncingRightPanel = false
             showColumnBrowser = layout.showColumnBrowser
             persistActiveLayoutEdits()
+            if draft.name != nil {
+                layoutsMadeByCustomize.insert(layout.id)
+                // The first window has just saved it with its other changes.
+                if isSecondaryWindow { updateSavedLayouts { try await $0.upsertSavedLayout(layout) } }
+            }
         }
         saveStudioPreferences()
         let entry = StudioCommittedUndoEntry(snapshot: before, changedLayout: changedLayout)
@@ -1461,6 +1466,7 @@ extension AppState {
                 self.studioCommittedUndoStack.removeAll { $0.id == entryID }
             }
             if changedLayout {
+                let left = self.activeLayout.id
                 self.activeLayout = snapshot.layout
                 self.studioCenterOverride = snapshot.center
                 self.preferences.activeLayoutID = snapshot.layout.id
@@ -1475,6 +1481,11 @@ extension AppState {
                 self.isSyncingRightPanel = false
                 self.showColumnBrowser = snapshot.filters
                 self.persistActiveLayoutEdits()
+                if left != snapshot.layout.id, self.layoutsMadeByCustomize.contains(left) {
+                    self.updateSavedLayouts { try await $0.deleteSavedLayout(id: left) }
+                } else if self.isSecondaryWindow, self.layoutsMadeByCustomize.contains(snapshot.layout.id) {
+                    self.updateSavedLayouts { try await $0.upsertSavedLayout(snapshot.layout) }
+                }
             }
             self.preferences.studioAppearance = snapshot.appearance
             self.preferences.studioAppearanceUpdatedAt = Date()
@@ -1496,6 +1507,19 @@ extension AppState {
             if recordUndoManager {
                 self.registerStudioUndo(inverse, changedLayout: changedLayout, entryID: nil)
             }
+        }
+    }
+
+    /// Changes the list of layouts after everything that is still being written, and shows it in every window.
+    private func updateSavedLayouts(_ change: @escaping @Sendable (LibraryDatabase) async throws -> Void) {
+        let pending = (activeLayoutPersistTask, savedLayoutsTask)
+        savedLayoutsTask = Task { [database] in
+            await pending.0?.value
+            await pending.1?.value
+            try? await change(database)
+            guard let layouts = try? await database.fetchSavedLayouts() else { return }
+            self.savedLayouts = layouts
+            self.primaryState?.savedLayouts = layouts
         }
     }
 

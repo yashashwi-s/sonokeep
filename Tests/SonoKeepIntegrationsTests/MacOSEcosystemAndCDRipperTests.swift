@@ -274,6 +274,12 @@ final class MacOSEcosystemAndCDRipperTests: XCTestCase {
         let ql = QuickLookPreviewController()
         ql.updateSelection(tracks: [track])
         XCTAssertEqual(ql.items.count, 1)
+        let pages = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepQuickLook", isDirectory: true)
+        let other = Track(filePath: "/tmp/never-shown-\(UUID().uuidString).flac", title: "Never Shown")
+        let unshown = QuickLookPreviewController()
+        unshown.updateSelection(tracks: [other])
+        let made = (try? FileManager.default.contentsOfDirectory(atPath: pages.path)) ?? []
+        XCTAssertFalse(made.contains { $0.hasPrefix("never-shown") }, "A page is only made for a song the panel shows")
         let previewURL = try XCTUnwrap(ql.items[0].previewItemURL)
         // FLAC uses SonoKeep's custom Quick Look HTML preview card (since macOS Quick Look lacks native FLAC card rendering).
         XCTAssertTrue(

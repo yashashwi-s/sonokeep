@@ -22,6 +22,8 @@ public struct MainWindowView: View {
 
     @State private var addAfterFlight = false
     @State private var showSearchSyntaxSheet: Bool = false
+    /// Set while ⌘F opens a page that has the search field, until the field is there.
+    @State private var focusSearchWhenShown = false
     @FocusState private var isSearchFocused: Bool
 
     private struct FocusFacetSignature: Equatable {
@@ -160,7 +162,7 @@ public struct MainWindowView: View {
                 if showsPartOfLibrary { shownTotals = await appState.shownTotals() }
             }
             .hiddenWindowToolbarBackground()
-            .toolbar(id: "sonokeep-main") {
+            .toolbar(id: appState.toolbarID) {
                 MainToolbarContent(appState: appState)
             }
         }
@@ -211,6 +213,26 @@ public struct MainWindowView: View {
         return appState.studioCenterMode == .albums || appState.studioPagesAlbums
     }
 
+    /// The song table can hold on to the keyboard while the page changes, so ask until the field has it.
+    private func focusSearch() {
+        focusSearchWhenShown = false
+        isSearchFocused = true
+        Task { @MainActor in
+            for _ in 0..<12 {
+                try? await Task.sleep(for: .milliseconds(30))
+                guard !(NSApp.keyWindow?.firstResponder is NSText) else { return }
+                isSearchFocused = false
+                await Task.yield()
+                isSearchFocused = true
+            }
+        }
+    }
+
+    private func leaveSearch(selectingFirstSong: Bool = false) {
+        isSearchFocused = false
+        PageKeyboard.giveBack(to: appState, selectingFirstSong: selectingFirstSong)
+    }
+
     /// Center-scoped search bar so macOS never floats a toolbar search pill over Inspector or Customisation Studio.
     private var librarySearchBar: some View {
         let palette = resolvedPalette
@@ -229,11 +251,19 @@ public struct MainWindowView: View {
                     .foregroundStyle(palette.ink)
                     .focused($isSearchFocused)
                     .writingToolsDisabledIfAvailable()
+                    .onAppear {
+                        if focusSearchWhenShown { focusSearch() }
+                    }
+                    .onSubmit { leaveSearch(selectingFirstSong: true) }
+                    .onKeyPressIfAvailable(.downArrow) {
+                        leaveSearch(selectingFirstSong: true)
+                        return .handled
+                    }
                     .onExitCommand {
                         if hasQuery {
                             appState.searchQuery = ""
                         }
-                        isSearchFocused = false
+                        leaveSearch()
                     }
 
                 if hasQuery {
@@ -274,7 +304,7 @@ public struct MainWindowView: View {
                             .font(.caption)
                             .foregroundStyle(palette.secondaryInk)
                     }
-                    .menuStyle(.borderlessButton)
+                    .menuStyle(.button).buttonStyle(.plain)
                     .menuIndicator(.hidden)
                     .fixedSize()
                     .help("Search Operators")
@@ -662,17 +692,19 @@ public struct MainWindowView: View {
                 return
             }
             guard !appState.shouldShowEmptyLibrary else { return }
+            if appState.theaterPresented { appState.theaterPresented = false }
+            if appState.showsMusicWorkspace { appState.musicWorkspace.returnToOrigin() }
+            let isFieldShown = shouldShowLibrarySearchBar
             if appState.isInNowPlaying {
                 appState.exitNowPlaying()
             }
             if !destinationSupportsLibrarySearch {
                 appState.destination = .allTracks
-                DispatchQueue.main.async {
-                    isSearchFocused = true
-                }
-            } else {
-                isSearchFocused = true
             }
+            if isFieldShown { focusSearch() } else { focusSearchWhenShown = true }
+        }
+        .onChange(of: appState.isCommandPalettePresented) { _, isOpen in
+            if !isOpen { PageKeyboard.giveBack(to: appState) }
         }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("audio.sonokeep.showSearchSyntax"))) { note in
             if let stateID = note.userInfo?["stateID"] as? ObjectIdentifier,
@@ -1119,7 +1151,7 @@ public struct MainWindowView: View {
                     systemImage: "music.note.list",
                     description: Text("Drag tracks or audio files here, or right-click tracks to add them.")
                 )
-                .onDrop(of: [.sonoKeepTrackID, .fileURL], isTargeted: nil) { providers in
+                .onDrop(of: DroppedSongs.songTypes + [.fileURL], isTargeted: nil) { providers in
                     handleEmptyPlaylistDrop(providers: providers, playlistID: playlistID)
                 }
             } else if case .smartPlaylist(let spID) = appState.destination {
@@ -1157,36 +1189,9 @@ public struct MainWindowView: View {
     private func handleEmptyPlaylistDrop(providers: [NSItemProvider], playlistID: UUID) -> Bool {
         guard !providers.isEmpty else { return false }
         Task {
-            var trackIDs: [UUID] = []
-            var fileURLs: [URL] = []
-            for provider in providers {
-                if provider.hasItemConformingToTypeIdentifier(UTType.sonoKeepTrackID.identifier) {
-                    let str: String? = await withCheckedContinuation { cont in
-                        provider.loadDataRepresentation(forTypeIdentifier: UTType.sonoKeepTrackID.identifier) { data, _ in
-                            cont.resume(returning: data.flatMap { String(data: $0, encoding: .utf8) })
-                        }
-                    }
-                    if let raw = str?.trimmingCharacters(in: .whitespacesAndNewlines),
-                       let uuid = UUID(uuidString: raw) {
-                        trackIDs.append(uuid)
-                        continue
-                    }
-                }
-                if provider.hasItemConformingToTypeIdentifier("public.file-url") {
-                    let url: URL? = await withCheckedContinuation { cont in
-                        provider.loadDataRepresentation(forTypeIdentifier: "public.file-url") { data, _ in
-                            cont.resume(returning: data.flatMap { URL(dataRepresentation: $0, relativeTo: nil) })
-                        }
-                    }
-                    if let url { fileURLs.append(url) }
-                }
-            }
-            if !trackIDs.isEmpty {
-                await appState.addTracks(trackIDs, toManualPlaylist: playlistID)
-            }
-            if !fileURLs.isEmpty {
-                await appState.importDroppedURLs(fileURLs, targetPlaylistID: playlistID)
-            }
+            let dropped = await DroppedSongs(providers, in: appState)
+            if !dropped.songs.isEmpty { await appState.addTracks(dropped.songs, toManualPlaylist: playlistID) }
+            if !dropped.files.isEmpty { await appState.importDroppedURLs(dropped.files, targetPlaylistID: playlistID) }
         }
         return true
     }

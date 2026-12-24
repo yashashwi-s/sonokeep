@@ -568,7 +568,7 @@ public struct AudioUnitsChainView: View {
                         .font(.body)
                         .foregroundStyle(palette.secondaryInk)
                 }
-                .menuStyle(.borderlessButton)
+                .menuStyle(.button).buttonStyle(.plain)
                 .menuIndicator(.hidden)
                 .frame(width: 24)
                 .accessibilityLabel("More actions for \(slot.descriptor.name)")

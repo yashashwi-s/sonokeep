@@ -659,6 +659,7 @@ public struct PlayQueueView: View {
     @State private var queueEntries: [QueueEntry] = []
     @State private var cachedQueueTotalDuration: Double = 0
     @State private var selectedEntryID: UUID?
+    @FocusState private var isListFocused: Bool
     @State private var showSavePlaylistPopover: Bool = false
     @State private var showSaveSessionPopover: Bool = false
     @State private var showClearQueueConfirmation: Bool = false
@@ -775,6 +776,14 @@ public struct PlayQueueView: View {
         }
     }
 
+    /// Selects the song that moves up, so Delete can be pressed again.
+    private func removeSelectedEntry() {
+        guard let place = queueEntries.firstIndex(where: { $0.id == selectedEntryID }) else { return }
+        let next = queueEntries.indices.contains(place + 1) ? place + 1 : place - 1
+        selectedEntryID = queueEntries.indices.contains(next) ? queueEntries[next].id : nil
+        appState.removeQueueItem(at: queueEntries[place].index)
+    }
+
     private func commitSaveSession() {
         let trimmed = newSessionName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
@@ -848,7 +857,7 @@ public struct PlayQueueView: View {
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                         .disabled(!appState.canUndoQueueMutation)
-                        .help(appState.lastQueueUndoActionName.map { "Undo \($0)" } ?? "Undo Queue Edit")
+                        .help(appState.lastQueueUndoActionName.map { String(localized: "Undo \($0)") } ?? String(localized: "Undo Queue Edit"))
                         .accessibilityLabel("Undo queue edit")
 
                         Button {
@@ -1083,6 +1092,7 @@ public struct PlayQueueView: View {
                         .contentShape(Rectangle())
                         .onTapGesture {
                             selectedEntryID = entry.id
+                            isListFocused = true
                             if NSApp.currentEvent?.clickCount == 2 {
                                 jumpToQueueIndexGuarded(idx)
                             }
@@ -1133,15 +1143,11 @@ public struct PlayQueueView: View {
                     }
                     return .ignored
                 }
-                .onDeleteCommand {
-                    if let selID = selectedEntryID,
-                       let idx = queueEntries.first(where: { $0.id == selID })?.index {
-                        appState.removeQueueItem(at: idx)
-                        selectedEntryID = nil
-                    }
-                }
+                .onDeleteCommand(perform: removeSelectedEntry)
+                .focused($isListFocused)
             }
         }
+        .onDrop(of: DroppedSongs.songTypes, isTargeted: nil) { appState.queueDropped($0) }
     }
 
     // MARK: - Listening History Tab (Wave 8C Listening Journal)

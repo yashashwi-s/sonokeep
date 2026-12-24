@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import SonoKeepCore
 
 /// One "Remove from Library" and what its undo needs. Undo and redo run one after the other, however fast they are pressed.
@@ -27,6 +27,34 @@ final class LibraryRemoval {
 }
 
 extension AppState {
+    /// Asks first, unless that is switched off in Settings.
+    func askBeforeRemovingFromLibrary(count: Int, title: String?, in window: NSWindow?, then remove: @escaping @MainActor () -> Void) {
+        guard preferences.confirmBeforeRemovingFromLibrary else { return remove() }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        if count == 1, let title {
+            alert.messageText = String(localized: "Remove “\(title)” from Library?")
+        } else {
+            alert.messageText = String(localized: "Remove \(count) tracks from Library?")
+        }
+        alert.informativeText = String(localized: "This removes the selection from your library and playlists. Your audio files will stay on disk.")
+        let confirm = alert.addButton(withTitle: String(localized: "Remove from Library"))
+        confirm.hasDestructiveAction = true
+        confirm.keyEquivalent = ""
+        alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = "\r"
+        alert.showsSuppressionButton = true
+        alert.suppressionButton?.title = String(localized: "Do not ask again")
+        let answered: (NSApplication.ModalResponse) -> Void = { [weak self] response in
+            guard response == .alertFirstButtonReturn, let self else { return }
+            if alert.suppressionButton?.state == .on {
+                preferences.confirmBeforeRemovingFromLibrary = false
+                savePreferences()
+            }
+            remove()
+        }
+        if let window { alert.beginSheetModal(for: window, completionHandler: answered) } else { answered(alert.runModal()) }
+    }
+
     /// Takes songs out of the library, the playlists and Up Next. The files stay on disk.
     /// - Parameter undoable: `false` where the caller has an undo of its own or is one.
     public func removeTracksFromLibrary(_ ids: Set<UUID>, undoable: Bool = true) async {

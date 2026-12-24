@@ -403,7 +403,7 @@ public struct MacHomeView: View {
                 .foregroundStyle(palette.ink)
 
             LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: 185, maximum: 320), spacing: 12)],
+                columns: [GridItem(.adaptive(minimum: 185, maximum: 320), spacing: 12, alignment: .top)],
                 spacing: 12
             ) {
                 mixTile(
@@ -474,10 +474,11 @@ public struct MacHomeView: View {
                     .font(SKTokens.bodyFont(textSize, weight: .semibold))
                     .foregroundStyle(palette.ink)
                     .lineLimit(1)
+                // Always as high as two lines, so the tiles beside each other are equally high.
                 Text(subtitle)
                     .font(SKTokens.captionFont(textSize))
                     .foregroundStyle(palette.secondaryInk)
-                    .lineLimit(2)
+                    .lineLimit(2, reservesSpace: true)
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)

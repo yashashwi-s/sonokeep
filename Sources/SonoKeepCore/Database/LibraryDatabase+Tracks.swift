@@ -1766,6 +1766,32 @@ extension LibraryDatabase {
 
     /// P0-1: Fast SQLite distinct facet lookup for ColumnBrowserView when running in virtualized large-library mode
     /// (> 10k tracks) so Column Browser never appears empty before full hydration.
+    /// What the sidebar shows about a library whose songs are not in memory.
+    public struct SidebarFacts: Sendable, Equatable {
+        public var hasClassicalTracks = false
+        public var inboxAlbumCount = 0
+        public init() {}
+    }
+
+    public func fetchSidebarFacts(inboxSourceIDs: [UUID]) throws -> SidebarFacts {
+        var facts = SidebarFacts()
+        let classical = try prepare("""
+        SELECT EXISTS(SELECT 1 FROM tracks
+        WHERE COALESCE(composer_display, '') != '' OR COALESCE(work, '') != '' OR genre_display LIKE '%classical%');
+        """)
+        defer { sqlite3_finalize(classical) }
+        if sqlite3_step(classical) == SQLITE_ROW { facts.hasClassicalTracks = Self.columnBool(classical, 0) }
+        guard !inboxSourceIDs.isEmpty else { return facts }
+        let inbox = try prepare("""
+        SELECT COUNT(DISTINCT lower(album_artist_display) || '|' || lower(CASE WHEN album = '' THEN title ELSE album END))
+        FROM tracks WHERE source_id IN (\(inboxSourceIDs.map { _ in "?" }.joined(separator: ", ")));
+        """)
+        defer { sqlite3_finalize(inbox) }
+        for (index, id) in inboxSourceIDs.enumerated() { Self.bindText(inbox, Int32(index + 1), id.uuidString) }
+        if sqlite3_step(inbox) == SQLITE_ROW { facts.inboxAlbumCount = Self.columnInt(inbox, 0) }
+        return facts
+    }
+
     public func fetchDistinctBrowserFacets(
         fields: [BrowserPaneField],
         sourceID: UUID?,

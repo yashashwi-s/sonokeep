@@ -79,6 +79,7 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
 
     func bind(window: NSWindow, state: AppState) {
         windowStateMap.setObject(state, forKey: window)
+        state.hostWindow = window
         if !trackedWindowStates.contains(state) {
             trackedWindowStates.add(state)
         }
@@ -553,6 +554,10 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
                     textView.keyDown(with: event)
                     return true
                 }
+                if !self.isRecordingHotkey, SKGlobalKeyMonitorPolicy.isMiniPlayerKey(event) {
+                    if !event.isARepeat { appState.toggleMiniPlayer() }
+                    return true
+                }
                 let isBlocked: Bool = {
                     if self.isRecordingHotkey { return true }
                     if NSApp.modalWindow != nil { return true }
@@ -571,10 +576,8 @@ final class SonoKeepAppDelegate: NSObject, NSApplicationDelegate {
 
                 if !isBlocked {
                     let isEditingText = (keyWindow?.firstResponder is NSTextView) || (keyWindow?.firstResponder is NSTextField)
-                    let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
-                    let hasCommandModifier = mods.contains(.command) || mods.contains(.control) || mods.contains(.option)
                     let targetState = self.state(for: keyWindow) ?? appState
-                    if (!isEditingText || hasCommandModifier),
+                    if SKGlobalKeyMonitorPolicy.allowsAppShortcut(modifierFlags: event.modifierFlags, isEditingText: isEditingText),
                        let matchedCommand = appState.matchAppShortcut(
                            keyCode: UInt32(event.keyCode),
                            modifierFlags: event.modifierFlags
@@ -854,6 +857,10 @@ struct SonoKeepCommands: Commands {
     @FocusedValue(\.inboxActions) private var inboxActions: InboxFocusedActions?
     @AppStorage("sonokeep.sleepTimerFadeSeconds") private var sleepTimerFadeSeconds: Double = 5.0
     @State private var lastSelectedSleepMinutes: Int? = nil
+
+    private static let ratingCommands: [SonoKeepCommandID] = [
+        .rateHalf, .rate1, .rate1Half, .rate2, .rate2Half, .rate3, .rate3Half, .rate4, .rate4Half, .rate5
+    ]
 
     private var targetState: AppState {
         focusedMenuBar?.state ?? appState
@@ -1667,33 +1674,11 @@ struct SonoKeepCommands: Commands {
                     }
                     .commandShortcut(.rate0, appState: appState)
 
-                    ForEach([10, 20, 30, 40, 50, 60, 70, 80, 90, 100], id: \.self) { points in
-                        let label = "\(HalfStarRating.compactLabel(for: points)) \(points == 20 ? "Star" : "Stars")"
-                        let rateCmd: SonoKeepCommandID? = {
-                            switch points {
-                            case 10: return .rateHalf
-                            case 20: return .rate1
-                            case 30: return .rate1Half
-                            case 40: return .rate2
-                            case 50: return .rate2Half
-                            case 60: return .rate3
-                            case 70: return .rate3Half
-                            case 80: return .rate4
-                            case 90: return .rate4Half
-                            case 100: return .rate5
-                            default: return nil
-                            }
-                        }()
-                        if let rateCmd {
-                            Button(label) {
-                                rateSelection(points)
-                            }
-                            .commandShortcut(rateCmd, appState: appState)
-                        } else {
-                            Button(label) {
-                                rateSelection(points)
-                            }
+                    ForEach(Array(Self.ratingCommands.enumerated()), id: \.element) { step, command in
+                        Button(command.title) {
+                            rateSelection((step + 1) * 10)
                         }
+                        .commandShortcut(command, appState: appState)
                     }
                 }
                 .disabled(targetState.selectedTracks.isEmpty && targetState.currentTrack == nil)

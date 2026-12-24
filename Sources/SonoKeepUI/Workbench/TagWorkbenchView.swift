@@ -1783,6 +1783,7 @@ public struct TagWorkbenchView: View {
                                 Text("Album Gain").frame(width: 72, alignment: .trailing)
                                 Text("Alb Peak").frame(width: 58, alignment: .trailing)
                             }
+                            .multilineTextAlignment(.trailing) // Longer words take two lines.
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(palette.secondaryInk)
                             .padding(.horizontal, 8)

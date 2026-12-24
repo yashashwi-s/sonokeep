@@ -40,14 +40,33 @@ public extension AppState {
     /// Imports a validated `.sksetup` bundle into the active library and preferences.
     @discardableResult
     func importPortableSetupData(_ data: Data) async throws -> PortableSetupImportSummary {
-        let bundle = try PortableSetupBundle.decodeJSON(data)
+        if let primaryState { return try await primaryState.importPortableSetupData(data) }
+        var bundle = try PortableSetupBundle.decodeJSON(data)
+        bundle.studioAppearance = bundle.studioAppearance.resolvedForEntitlement(hasStudioPass: hasStudioPassEntitlement)
+        if bundle.weightedMixPresets.isEmpty { bundle.weightedMixPresets = preferences.weightedMixPresets }
+        let before = exportPortableSetupBundle()
+        let known = Set(before.entryIDs)
+        let summary = try await applySetup(bundle, removing: [])
+        registerSetupUndo(before, removing: Set(bundle.entryIDs).subtracting(known), other: bundle, removingForOther: [])
+        return summary
+    }
 
+    /// Undoing an import brings back what it replaced and takes away what it added.
+    private func registerSetupUndo(_ setup: PortableSetupBundle, removing: Set<UUID>, other: PortableSetupBundle, removingForOther: Set<UUID>) {
+        registerCustomisationUndo(actionName: String(localized: "Import Portable Setup")) { state in
+            state.registerSetupUndo(other, removing: removingForOther, other: setup, removingForOther: removing)
+            Task { _ = try? await state.applySetup(setup, removing: removing) }
+        }
+    }
+
+    private func applySetup(_ bundle: PortableSetupBundle, removing: Set<UUID>) async throws -> PortableSetupImportSummary {
         // 1. Persist database-backed entities first so no concurrent startup load can overwrite preferences afterward
         var layoutsCount = 0
         for layout in bundle.savedLayouts {
             try await database.upsertSavedLayout(layout)
             layoutsCount += 1
         }
+        for layout in savedLayouts where removing.contains(layout.id) { try await database.deleteSavedLayout(id: layout.id) }
         if layoutsCount > 0 {
             savedLayouts = try await database.fetchSavedLayouts()
         }
@@ -57,7 +76,8 @@ public extension AppState {
             try await database.upsertSmartPlaylist(sp)
             smartCount += 1
         }
-        if smartCount > 0 {
+        for playlist in smartPlaylists where removing.contains(playlist.id) { try await database.deleteSmartPlaylist(id: playlist.id) }
+        if smartCount > 0 || !removing.isEmpty {
             smartPlaylists = try await database.fetchSmartPlaylists()
         }
 
@@ -66,13 +86,27 @@ public extension AppState {
             try await database.upsertVirtualTag(tag)
             vtCount += 1
         }
-        if vtCount > 0 {
+        for tag in virtualTags where removing.contains(tag.id) { try await database.deleteVirtualTag(id: tag.id) }
+        if vtCount > 0 || !removing.isEmpty {
             virtualTags = try await database.fetchVirtualTags()
         }
 
+        updateTabsAfterListsChanged()
+        recomputeDisplayedTracks()
+
+        // Windows take over the new version of the layout they show. The next change would write the old one back.
+        for window in [self] + otherWindows {
+            let shown = window.activeLayout.id
+            if let layout = bundle.savedLayouts.first(where: { $0.id == shown }) {
+                if layout != window.activeLayout { window.applyLayout(layout, persist: !window.isSecondaryWindow, recordUndo: false) }
+            } else if removing.contains(shown) {
+                window.applyBuiltInLayout(.songs, persist: !window.isSecondaryWindow, recordUndo: false)
+            }
+        }
+
         // 2. Apply Studio appearance and ergonomics synchronously right before saving preferences
-        let sanitized = bundle.studioAppearance.resolvedForEntitlement(hasStudioPass: hasStudioPassEntitlement)
-        preferences.studioAppearance = sanitized
+        preferences.studioAppearance = bundle.studioAppearance
+        preferences.activeSyncedStudioProfileID = nil
         preferences.studioAppearanceUpdatedAt = Date()
         preferences.sidebarConfig = bundle.sidebarConfig
         preferences.sidebarConfig.normalize()
@@ -83,10 +117,9 @@ public extension AppState {
         playbackEngine.pauseOnOutputDeviceDisconnect = bundle.pauseOnOutputDeviceDisconnect
         preferences.shortcutAssignments = bundle.shortcutAssignments
         preferences.autoDJRules = bundle.autoDJRules
-        if !bundle.weightedMixPresets.isEmpty {
-            preferences.weightedMixPresets = bundle.weightedMixPresets
-        }
+        preferences.weightedMixPresets = bundle.weightedMixPresets
 
+        syncGlobalShortcutsWithSystem()
         savePreferences()
         updateDockProgressBadgeIfNeeded()
 
@@ -118,15 +151,13 @@ public extension AppState {
     func importShareableSkinData(_ data: Data) throws -> ShareableSkinBundle {
         let bundle = try ShareableSkinBundle.decodeJSON(data)
         let importedAppearance = bundle.theme.toAppearancePreferences()
-        if hasStudioPassEntitlement || importedAppearance.usedStudioPassFeatures.isEmpty {
-            preferences.studioAppearance = importedAppearance
-            preferences.studioAppearanceUpdatedAt = Date()
-            savePreferences()
-        } else {
-            // Free users get an instant live preview with Studio Pass preview bar
-            let patch = StudioPreviewPatch(appearance: importedAppearance)
-            studioPreviewPatch = patch
-        }
+        var draft = currentDraft
+        draft.patch.appearance = importedAppearance
+        draft.previewLabel = bundle.theme.name
+        draft.preservesActiveProfile = false
+        draft.activeProfileID = nil
+        // Without the Studio Pass a look that needs it is a preview, with the bar to keep or drop it.
+        editStudio(draft, preview: !hasStudioPassEntitlement && !importedAppearance.usedStudioPassFeatures.isEmpty)
         return bundle
     }
 
@@ -201,4 +232,8 @@ public extension AppState {
             showToast(String(localized: "Skin Import Failed"), detail: error.plainText, isError: true)
         }
     }
+}
+
+private extension PortableSetupBundle {
+    var entryIDs: [UUID] { savedLayouts.map(\.id) + smartPlaylists.map(\.id) + virtualTags.map(\.id) }
 }

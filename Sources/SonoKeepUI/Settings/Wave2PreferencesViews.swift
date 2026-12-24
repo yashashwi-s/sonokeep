@@ -669,7 +669,7 @@ public struct ShortcutsSettingsView: View {
                         )
                 )
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button).buttonStyle(.plain)
             .menuIndicator(.hidden)
             .frame(width: 96, alignment: .leading)
             .accessibilityLabel("Scope for \(cmd.title)")

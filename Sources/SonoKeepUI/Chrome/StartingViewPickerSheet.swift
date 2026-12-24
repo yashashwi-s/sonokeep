@@ -455,6 +455,7 @@ public struct StartingViewPickerSheet: View {
                 Text("Album")
                     .frame(width: 78, alignment: .leading)
                 Text("Time")
+                    .fixedSize()
                     .frame(width: 36, alignment: .trailing)
             }
             .font(.system(size: max(10, textSize.captionFontSize - 1), weight: .semibold))

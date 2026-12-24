@@ -98,6 +98,8 @@ public struct CommandPaletteView: View {
     /// The page underneath can hold on to the keyboard while the palette appears; typing and Esc would then go nowhere.
     /// So ask until the text field really has it.
     private func takeTheKeyboard() {
+        // Someone may be typing in the search field below. Its text is not the palette's.
+        NSApp.keyWindow?.makeFirstResponder(nil)
         isQueryFocused = true
         Task { @MainActor in
             for _ in 0..<12 {

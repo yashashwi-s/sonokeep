@@ -1,4 +1,6 @@
-import Foundation
+import AppKit
+import Combine
+import SonoKeepTestSupport
 import XCTest
 @testable import SonoKeepCore
 @testable import SonoKeepMetadata
@@ -44,6 +46,385 @@ final class EverydayUseRegressionTests: XCTestCase {
         XCTAssertEqual(state.queueManager.queue, firstFive)
         XCTAssertEqual(state.queueManager.currentIndex, 3, "Undo must not move the play position")
         XCTAssertEqual(state.queueManager.repeatMode, .all)
+    }
+
+    func testTheQueuesUndoButtonAndCommandZMeanTheSameEdit() async throws {
+        let (state, songs) = try await makeState(songs: 5)
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        state.undoManager = undo
+        func order() -> [Int] { state.queueManager.queue.compactMap { id in songs.firstIndex { $0.id == id } } }
+        func add(_ index: Int) {
+            undo.beginUndoGrouping()
+            state.appendToQueue([songs[index]])
+            undo.endUndoGrouping()
+        }
+        state.queueManager.replaceQueue([songs[0].id, songs[1].id], startAt: 0)
+        state.syncQueueSnapshot()
+        add(2)
+        add(3)
+        add(4)
+
+        undo.undo()
+        _ = await eventually { order() == [0, 1, 2, 3] }
+        XCTAssertEqual(order(), [0, 1, 2, 3])
+        undo.redo()
+        _ = await eventually { order() == [0, 1, 2, 3, 4] }
+        XCTAssertEqual(order(), [0, 1, 2, 3, 4])
+
+        // The button takes back the last edit, so Command-Z must take back the one before it, and nothing older after that.
+        let undone = await state.undoQueueMutation()
+        XCTAssertTrue(undone)
+        XCTAssertEqual(order(), [0, 1, 2, 3])
+        undo.undo()
+        _ = await eventually { order() == [0, 1, 2] }
+        XCTAssertEqual(order(), [0, 1, 2])
+        undo.undo()
+        _ = await eventually { order() == [0, 1] }
+        XCTAssertEqual(order(), [0, 1])
+        XCTAssertFalse(undo.canUndo)
+    }
+
+    func testEveryWindowAndTabLeavesAPlaylistThatIsDeleted() async throws {
+        let (state, songs) = try await makeState(songs: 3)
+        await state.createManualPlaylist(name: "Slow", trackIDs: [songs[0].id])
+        let playlist = try XCTUnwrap(state.manualPlaylists.first?.id)
+        let other = state.makeSecondaryBrowserState()
+        other.destination = .manualPlaylist(playlist)
+        state.destination = .manualPlaylist(playlist)
+        let first = state.activeTabID
+        state.openNewTab(destination: .albums)
+
+        await state.renameManualPlaylist(id: playlist, to: "Quiet")
+        XCTAssertEqual(state.tabs.first { $0.id == first }?.title, "Quiet")
+
+        await state.deleteManualPlaylist(id: playlist)
+        XCTAssertEqual(state.destination, .albums)
+        XCTAssertEqual(state.tabs.first { $0.id == first }?.destination, .allTracks)
+        XCTAssertEqual(state.tabs.first { $0.id == first }?.title, SidebarDestination.allTracks.title)
+        let left = await eventually { other.destination == .allTracks }
+        XCTAssertTrue(left, "\(other.destination)")
+    }
+
+    func testTheLookCanBeChangedInASecondWindow() async throws {
+        let (state, _) = try await makeState(songs: 1)
+        state.hasStudioPassEntitlement = true
+        let other = state.makeSecondaryBrowserState()
+        other.hasStudioPassEntitlement = true
+        other.editDetails {
+            $0.patch.appearance = StudioAppearancePreferences(skin: .graphite, scheme: .dark)
+            $0.text = .large
+            $0.density = .compact
+            $0.syncedArtworkFrame = .keyline
+        }
+        for window in [other, state] {
+            XCTAssertEqual(window.preferences.studioAppearance?.skin, .graphite)
+            XCTAssertEqual(window.preferences.textSize, .large)
+            XCTAssertEqual(window.preferences.rowDensity, .compact)
+            XCTAssertEqual(window.preferences.syncedStudioArtworkFrame, .keyline)
+        }
+        let profile = other.saveCurrentAsSyncedStudioProfile(named: "Evening")
+        XCTAssertEqual(state.preferences.syncedStudioProfiles.map(\.id), [profile.id])
+        XCTAssertEqual(other.preferences.activeSyncedStudioProfileID, profile.id)
+        other.deleteSyncedStudioProfile(id: profile.id)
+        XCTAssertTrue(state.preferences.syncedStudioProfiles.isEmpty)
+        XCTAssertTrue(other.preferences.syncedStudioProfiles.isEmpty)
+    }
+
+    func testALayoutRenamedOrDeletedInAnotherWindowStaysThatWay() async throws {
+        let (state, _) = try await makeState(songs: 1)
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        let saved = await state.saveCurrentAsLayout(name: "Desk")
+        let layout = try XCTUnwrap(saved)
+        let other = state.makeSecondaryBrowserState()
+        other.undoManager = undo
+
+        await other.renameLayout(id: layout.id, to: "Table")
+        state.showColumnBrowser.toggle()
+        state.persistActiveLayoutEdits()
+        await state.activeLayoutPersistTask?.value
+        var names = try await state.database.fetchSavedLayouts().map(\.name)
+        XCTAssertTrue(names.contains("Table"), "\(names)")
+        XCTAssertFalse(names.contains("Desk"), "\(names)")
+
+        undo.undo()
+        let old = await eventually { other.savedLayouts.contains { $0.name == "Desk" } }
+        XCTAssertTrue(old)
+        XCTAssertTrue(undo.canRedo)
+        undo.redo()
+        let new = await eventually { other.savedLayouts.contains { $0.name == "Table" } }
+        XCTAssertTrue(new)
+
+        _ = await other.deleteLayout(id: layout.id)
+        XCTAssertNotEqual(state.activeLayout.id, layout.id)
+        state.persistActiveLayoutEdits()
+        await state.activeLayoutPersistTask?.value
+        names = try await state.database.fetchSavedLayouts().map(\.name)
+        XCTAssertFalse(names.contains("Table"), "\(names)")
+
+        undo.undo()
+        let back = await eventually { state.activeLayout.id == layout.id && other.activeLayout.id == layout.id }
+        XCTAssertTrue(back)
+        XCTAssertTrue(state.savedLayouts.contains { $0.id == layout.id && $0.name == "Table" })
+    }
+
+    func testAnImportedSetupShowsAtOnceAndCanBeUndone() async throws {
+        let (state, _) = try await makeState(songs: 1)
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        state.undoManager = undo
+        let layouts = state.savedLayouts, shortcuts = state.preferences.shortcutAssignments, look = state.studioAppearance
+        let filters = state.activeLayout.showColumnBrowser
+        state.showColumnBrowser = filters
+
+        var setup = state.exportPortableSetupBundle()
+        let shown = try XCTUnwrap(setup.savedLayouts.firstIndex { $0.id == state.activeLayout.id })
+        setup.savedLayouts[shown].showColumnBrowser = !filters
+        setup.smartPlaylists.append(SmartPlaylist(name: "From the other Mac"))
+        setup.shortcutAssignments = [:]
+        setup.studioAppearance = StudioAppearancePreferences(skin: .graphite, scheme: .dark)
+        _ = try await state.importPortableSetupData(setup.encodeJSON())
+        XCTAssertEqual(state.activeLayout.showColumnBrowser, !filters)
+        XCTAssertEqual(state.showColumnBrowser, !filters)
+        XCTAssertEqual(state.studioAppearance.skin, .graphite)
+
+        undo.undo()
+        let back = await eventually {
+            state.showColumnBrowser == filters && !state.smartPlaylists.contains { $0.name == "From the other Mac" }
+                && state.preferences.shortcutAssignments == shortcuts && state.studioAppearance.skin == look.skin
+        }
+        XCTAssertTrue(back)
+        XCTAssertEqual(state.savedLayouts.map(\.showColumnBrowser), layouts.map(\.showColumnBrowser))
+        undo.redo()
+        let again = await eventually { state.showColumnBrowser == !filters && state.studioAppearance.skin == .graphite }
+        XCTAssertTrue(again)
+    }
+
+    func testAnImportedLookCanBeUndone() async throws {
+        let (state, _) = try await makeState(songs: 1)
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        state.undoManager = undo
+        let before = state.studioAppearance.skin
+        XCTAssertNotEqual(before, .graphite)
+        let look = StudioThemeDocument(name: "Night", appearance: StudioAppearancePreferences(skin: .graphite, scheme: .dark))
+        _ = try state.importShareableSkinData(ShareableSkinBundle(theme: look).encodeJSON())
+        XCTAssertEqual(state.studioAppearance.skin, .graphite)
+        undo.undo()
+        XCTAssertEqual(state.studioAppearance.skin, before)
+
+        // One that needs the Studio Pass is a preview, and dropping it leaves nothing.
+        let paid = StudioThemeDocument(name: "Record", appearance: StudioAppearancePreferences(skin: .vinyl, scheme: .dark))
+        _ = try state.importShareableSkinData(ShareableSkinBundle(theme: paid).encodeJSON())
+        XCTAssertNotNil(state.studioDraft)
+        state.revertStudioPreview()
+        XCTAssertEqual(state.studioAppearance.skin, before)
+    }
+
+    func testUndoingASetupTakesItsLayoutOutOfTheList() async throws {
+        let (first, _) = try await makeState(songs: 1)
+        for state in [first, first.makeSecondaryBrowserState()] {
+            let undo = UndoManager()
+            undo.groupsByEvent = false
+            state.undoManager = undo
+            let before = first.savedLayouts.map(\.id)
+            state.trySetup(.minimalHiFiDeck, accent: false, size: true)
+            state.commitStudioPreview()
+            let made = state.activeLayout.id
+            XCTAssertFalse(before.contains(made))
+            let listed = await eventually { first.savedLayouts.contains { $0.id == made } && state.savedLayouts.contains { $0.id == made } }
+            XCTAssertTrue(listed, "second window: \(state.isSecondaryWindow)")
+            undo.undo()
+            let gone = await eventually { first.savedLayouts.map(\.id) == before && state.savedLayouts.map(\.id) == before }
+            XCTAssertTrue(gone, "second window: \(state.isSecondaryWindow)")
+            undo.redo()
+            let again = await eventually { first.savedLayouts.contains { $0.id == made } }
+            XCTAssertTrue(again, "second window: \(state.isSecondaryWindow)")
+        }
+    }
+
+    func testASecondWindowShowsWhatItAskedFor() async throws {
+        let (state, songs) = try await makeState(songs: 3)
+        state.latestHealthReport = nil
+        let other = state.makeSecondaryBrowserState()
+        state.queueManager.replaceQueue(songs.map(\.id), startAt: 0, tracksByID: state.tracksByID)
+        state.syncQueueSnapshot()
+
+        let saved = await other.saveCurrentQueueAsSession(name: "Evening")
+        XCTAssertEqual(other.savedListeningSessions.map(\.id), [saved?.id])
+        let third = state.makeSecondaryBrowserState()
+        XCTAssertEqual(third.savedListeningSessions.map(\.id), [saved?.id], "A window opened later shows it as well")
+
+        let keeps = other.keepPlayingInMenuBarOnClose
+        other.setKeepPlayingInMenuBarOnClose(!keeps)
+        XCTAssertEqual(other.keepPlayingInMenuBarOnClose, !keeps)
+        XCTAssertEqual(state.keepPlayingInMenuBarOnClose, !keeps)
+        other.setKeepPlayingInMenuBarOnClose(keeps)
+
+        other.runHealthScan()
+        XCTAssertTrue(other.isHealthScanning)
+        let scanned = await eventually { other.latestHealthReport != nil && !other.isHealthScanning && state.latestHealthReport != nil }
+        XCTAssertTrue(scanned)
+
+        state.destination = .allTracks
+        other.openTrackInRawTagWorkbench(songs[1])
+        XCTAssertEqual(other.destination, .tagWorkbench)
+        XCTAssertEqual(state.destination, .allTracks)
+        other.openAudioUnitsChain()
+        XCTAssertEqual(other.destination, .eqAndDSP)
+        XCTAssertEqual(state.destination, .allTracks)
+
+        state.isAnalyzingSonicLibrary = true
+        XCTAssertTrue(other.isAnalyzingSonicLibrary)
+        other.cancelSonicLibraryAnalysis()
+        XCTAssertFalse(state.isAnalyzingSonicLibrary)
+        XCTAssertFalse(other.isAnalyzingSonicLibrary)
+    }
+
+    func testAPageOfARemovedMusicFolderIsLeft() async throws {
+        let (state, _) = try await makeState(songs: 1)
+        let source = LibrarySource(name: "Drive", rootPath: "/Volumes/Drive/Music")
+        try await state.database.upsertSource(source)
+        state.sources = try await state.database.fetchSources()
+        state.destination = .source(source.id)
+        await state.removeSource(source, deleteTracks: false)
+        XCTAssertEqual(state.destination, .allTracks)
+    }
+
+    func testRemovingAFolderFromALargeLibraryEmptiesTheQueueToo() async throws {
+        let state = AppState(inMemory: true)
+        state.virtualizationThreshold = 3
+        await state.ensureBootstrapped()
+        let source = LibrarySource(name: "Drive", rootPath: "/Volumes/Drive/Music")
+        try await state.database.upsertSource(source)
+        let going = (1...4).map { number in
+            var song = Track(filePath: "/Volumes/Drive/Music/\(number).flac", title: "Going \(number)")
+            song.sourceID = source.id
+            return song
+        }
+        let staying = Track(filePath: "/Music/stays.flac", title: "Stays")
+        try await state.database.upsertTracks(going + [staying])
+        await state.reloadTracksFromDatabase()
+        XCTAssertTrue(state.isVirtualizedLibraryMode)
+        state.queueManager.replaceQueue([going[0].id, staying.id, going[1].id], startAt: 1)
+        state.syncQueueSnapshot()
+        state.selectedTrackIDs = [going[2].id]
+        await state.removeSource(source, deleteTracks: true)
+        XCTAssertEqual(state.queueTrackIDs, [staying.id])
+        XCTAssertTrue(state.selectedTrackIDs.isEmpty)
+        XCTAssertEqual(state.libraryStats.totalTracks, 1)
+        XCTAssertFalse(state.isVirtualizedLibraryMode)
+        XCTAssertEqual(state.allTracks.map(\.id), [staying.id])
+    }
+
+    func testWhatSeveralSongsHaveInCommon() {
+        var a = Track(filePath: "/a.flac", title: "A", artists: ["Ann", "Bob"]), b = Track(filePath: "/b.flac", title: "B", artists: ["Bob", "Cy"])
+        a.album = "One"
+        b.album = "One"
+        XCTAssertEqual(SharedTrackValues.value(in: [a, b]) { $0.album }, "One")
+        XCTAssertNil(SharedTrackValues.value(in: [a, b]) { $0.title })
+        XCTAssertNil(SharedTrackValues.value(in: []) { $0.title })
+        XCTAssertEqual(SharedTrackValues.value(in: [a, b]) { $0.comment ?? "" }, "")
+        let artists = SharedTrackValues.list(in: [a, b]) { $0.artists }
+        XCTAssertEqual(artists.common, ["Bob"])
+        XCTAssertTrue(artists.isMixed)
+        let genres = SharedTrackValues.list(in: [a, b]) { $0.genres }
+        XCTAssertEqual(genres.common, [])
+        XCTAssertFalse(genres.isMixed)
+    }
+
+    func testAStartingSongDoesNotPublishTheWholeLibrary() async throws {
+        let (state, songs) = try await makeState(songs: 3)
+        try await state.database.updateWaveform(trackID: songs[0].id, peaks: [Float](repeating: 0.5, count: 360))
+        var published = 0
+        let watching = state.$allTracks.dropFirst().sink { _ in published += 1 }
+        defer { watching.cancel() }
+        state.currentTrack = songs[0]
+        state.loadWaveformAsync(for: songs[0])
+        let isThere = await eventually { state.playbackProgress.currentWaveform.count == 360 }
+        XCTAssertTrue(isThere)
+        XCTAssertEqual(state.currentTrack?.waveformPeaks.count, 360)
+        XCTAssertEqual(published, 0)
+        state.loadWaveformAsync(for: songs[1])
+        XCTAssertTrue(state.playbackProgress.currentWaveform.isEmpty)
+        state.loadWaveformAsync(for: songs[0])
+        XCTAssertEqual(state.playbackProgress.currentWaveform.count, 360, "A song played before shows its waveform at once")
+    }
+
+    func testADeletedListeningSessionComesBackWithUndo() async throws {
+        let (state, songs) = try await makeState(songs: 3)
+        let undo = UndoManager()
+        state.undoManager = undo
+        state.queueManager.replaceQueue(songs.map(\.id), startAt: 1)
+        state.syncQueueSnapshot()
+        let made = await state.saveCurrentQueueAsSession(name: "Evening")
+        let session = try XCTUnwrap(made)
+        await state.deleteListeningSession(id: session.id)
+        XCTAssertTrue(state.savedListeningSessions.isEmpty)
+        undo.undo()
+        let isBack = await eventually { !state.savedListeningSessions.isEmpty }
+        XCTAssertTrue(isBack)
+        XCTAssertEqual(state.savedListeningSessions.first?.name, "Evening")
+        XCTAssertEqual(state.savedListeningSessions.first?.trackIDs, songs.map(\.id))
+        XCTAssertEqual(state.activeListeningSessionID, session.id)
+    }
+
+    func testAFoundCoverIsDecodedAtTheSizeItIsShown() throws {
+        let large = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 3_000, pixelsHigh: 2_000, bitsPerSample: 8, samplesPerPixel: 3,
+                                                   hasAlpha: false, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        let data = try XCTUnwrap(large.representation(using: .jpeg, properties: [:]))
+        let shown = try XCTUnwrap(CoverDataImage.decode(data, maxPixels: 360))
+        XCTAssertEqual(shown.width, 360)
+        XCTAssertEqual(shown.height, 240)
+        XCTAssertNil(CoverDataImage.decode(Data("no picture".utf8), maxPixels: 360))
+    }
+
+    func testDraggedSongsDoNotLightUpTheSidePanel() {
+        let board = NSPasteboard(name: NSPasteboard.Name("SonoKeepTests-\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        board.clearContents()
+        board.setString(UUID().uuidString, forType: .sonoKeepTrackID)
+        board.setString(UUID().uuidString, forType: .string)
+        XCTAssertFalse(RightSidePanelView.canBeATab(board))
+        board.clearContents()
+        board.setString("0:\(UUID().uuidString)", forType: .string)
+        XCTAssertTrue(RightSidePanelView.canBeATab(board))
+    }
+
+    func testRemovingFromTheLibraryAsksUnlessThatIsSwitchedOff() async throws {
+        let (state, _) = try await makeState(songs: 1)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        var removed = 0
+        state.preferences.confirmBeforeRemovingFromLibrary = true
+        state.askBeforeRemovingFromLibrary(count: 1, title: "Song 1", in: window) { removed += 1 }
+        let question = try XCTUnwrap(window.attachedSheet)
+        XCTAssertEqual(removed, 0)
+        window.endSheet(question, returnCode: .alertFirstButtonReturn)
+        let isRemoved = await eventually { removed == 1 }
+        XCTAssertTrue(isRemoved)
+        state.preferences.confirmBeforeRemovingFromLibrary = false
+        state.askBeforeRemovingFromLibrary(count: 1, title: "Song 1", in: window) { removed += 1 }
+        XCTAssertEqual(removed, 2)
+    }
+
+    func testOptionAndControlShortcutsLeaveTypingAlone() {
+        XCTAssertFalse(SKGlobalKeyMonitorPolicy.allowsAppShortcut(modifierFlags: .option, isEditingText: true))
+        XCTAssertFalse(SKGlobalKeyMonitorPolicy.allowsAppShortcut(modifierFlags: [.control, .shift], isEditingText: true))
+        XCTAssertTrue(SKGlobalKeyMonitorPolicy.allowsAppShortcut(modifierFlags: [.command, .option], isEditingText: true))
+        XCTAssertTrue(SKGlobalKeyMonitorPolicy.allowsAppShortcut(modifierFlags: .option, isEditingText: false))
+    }
+
+    func testOptionCommandMIsTheMiniPlayer() throws {
+        func key(_ code: UInt16, _ flags: NSEvent.ModifierFlags) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0,
+                                           context: nil, characters: "m", charactersIgnoringModifiers: "m", isARepeat: false, keyCode: code))
+        }
+        XCTAssertTrue(SKGlobalKeyMonitorPolicy.isMiniPlayerKey(try key(46, [.command, .option])))
+        XCTAssertFalse(SKGlobalKeyMonitorPolicy.isMiniPlayerKey(try key(46, .command)))
+        XCTAssertFalse(SKGlobalKeyMonitorPolicy.isMiniPlayerKey(try key(45, [.command, .option])))
     }
 
     func testMixedFieldAddedThenRemovedLeavesEverySongsArtistsAlone() {

@@ -7,7 +7,7 @@ import SQLite3
 extension LibraryDatabase {
 
     /// Covering lightweight column list for `TrackRowSummary` projections.
-    /// Zero waveform blobs, zero lyrics, zero file paths, zero JSON array decoding.
+    /// Zero waveform blobs, zero lyrics, zero JSON array decoding.
     internal static let trackRowSummarySelectColumnsSQL: String = """
     t.rowid,
     t.id,
@@ -42,7 +42,8 @@ extension LibraryDatabase {
     t.movement,
     t.conductors_json,
     t.replaygain_track_db,
-    t.is_skipped_in_automation
+    t.is_skipped_in_automation,
+    t.file_path
     """
 
     internal static func readTrackRowSummary(from stmt: OpaquePointer) -> (rowID: Int64, summary: TrackRowSummary) {
@@ -79,7 +80,7 @@ extension LibraryDatabase {
         let replayGainTrackDb = columnOptionalDouble(stmt, 30)
         let isSkippedInAutomation = columnBool(stmt, 31)
 
-        let summary = TrackRowSummary(
+        var summary = TrackRowSummary(
             id: id,
             title: title,
             artist: artist,
@@ -112,6 +113,7 @@ extension LibraryDatabase {
             conductor: conductor,
             replayGainTrackDb: replayGainTrackDb
         )
+        summary.filePath = columnString(stmt, 32)
         return (rowID, summary)
     }
 
@@ -609,6 +611,13 @@ public final class VirtualizedTrackStore: @unchecked Sendable {
             state.alphabetAnchors[anchorKey] = anchors
         }
         return anchors
+    }
+
+    /// The first row of the list whose song starts with `text`.
+    public func rowIndex(
+        startingWith text: String, sort: TrackSortSpec, query: String, sourceID: UUID?, virtualTags: [VirtualTagDefinition]
+    ) async throws -> Int? {
+        try await database.firstLine(request(query: query, sourceID: sourceID, sort: sort, virtualTags: virtualTags), startingWith: text)
     }
 
     /// Number, length and size of the listed songs, or of the selected ones, for the status bar.

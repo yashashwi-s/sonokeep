@@ -582,6 +582,28 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
+    /// The window this state belongs to.
+    public weak var hostWindow: NSWindow?
+
+    /// Where the user presses Command-Z next. The first window does the work for all windows.
+    var undoManagerInFront: UndoManager? {
+        isSecondaryWindow ? undoManager : (secondaryWindowInFront?.undoManager ?? undoManager)
+    }
+
+    private var secondaryWindowInFront: AppState? {
+        guard let key = NSApp?.keyWindow else { return nil }
+        return secondaryWindowStates.allObjects.first { state in
+            guard let window = state.hostWindow else { return false }
+            return window === key || window === key.sheetParent
+        }
+    }
+
+    /// All windows of the app but this one.
+    var otherWindows: [AppState] {
+        let root = primaryState ?? self
+        return ([root] + root.secondaryWindowStates.allObjects).filter { $0 !== self }
+    }
+
     /// Discards any pending deferred first-edit policy prompt or cover preview on this window (C4 library isolation).
     internal func discardPendingDeferredEditPrompts() {
         let completion = pendingFirstTagEditCompletion
@@ -1649,7 +1671,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         public let queueSnapshot: PlayQueueSnapshot
         public let playbackTimeSeconds: Double
         public let wasPlaying: Bool
+        /// The same for an edit and its way back, so Edit > Undo and the queue's own buttons mean the same edit.
+        let mark: QueueEditMark
     }
+
+    final class QueueEditMark: NSObject, Sendable {}
 
     @Published public var toast: ToastNotification?
     public var toastActionHandler: (@MainActor () -> Void)? = nil
@@ -1675,7 +1701,24 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     var cachedInboxCountRevision: Int = -1
     var cachedInboxSourceAlbumCountValue: Int = 0
 
+    /// Read from the database while a large library is not in memory. Without it the Classical row and the Inbox number
+    /// would appear only after some page had loaded every song.
+    @Published var sidebarFacts = LibraryDatabase.SidebarFacts()
+
+    private func readSidebarFacts() {
+        let database = database, generation = activeLibraryGeneration
+        let inboxes = sources.filter(\.isInbox).map(\.id)
+        Task { [weak self] in
+            // The first songs of the list go first.
+            try? await Task.sleep(for: .milliseconds(400))
+            guard let facts = try? await database.fetchSidebarFacts(inboxSourceIDs: inboxes),
+                  let self, activeLibraryGeneration == generation, sidebarFacts != facts else { return }
+            sidebarFacts = facts
+        }
+    }
+
     public var hasClassicalTracks: Bool {
+        if isVirtualizedLibraryMode, allTracks.isEmpty { return (primaryState ?? self).sidebarFacts.hasClassicalTracks }
         if cachedClassicalCheckRevision != libraryDataRevision {
             cachedClassicalCheckRevision = libraryDataRevision
             cachedHasClassicalTracksValue = allTracks.contains { track in
@@ -1732,6 +1775,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     public let launchOverrides: LaunchOverrides
     public private(set) var suppressOnboarding: Bool = false
     public let isSecondaryWindow: Bool
+    /// Every window needs a name of its own. AppKit repeats each change of a toolbar in all toolbars of the same name, and
+    /// SwiftUI makes the change there too: taking a button away with two windows open ended the app.
+    private(set) var toolbarID = AppState.mainToolbarID
     public internal(set) var isUsingInMemoryDatabase: Bool
     @Published public internal(set) var databaseOpenError: String? = nil
     /// Set when the library file can't be read, so the window can offer a backup.
@@ -1754,6 +1800,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     internal var pendingSharedNowPlayingSnapshot: SharedNowPlayingSnapshot? = nil
     internal var sharedNowPlayingWriteTask: Task<Void, Never>? = nil
     internal var activeLayoutPersistTask: Task<Void, Never>?
+    internal var savedLayoutsTask: Task<Void, Never>?
+    /// Layouts that came with a setup from Customize. Undoing the setup takes them out of the list again.
+    internal var layoutsMadeByCustomize: Set<UUID> = []
     internal var watcherTask: Task<Void, Never>?
     internal var backupTask: Task<Void, Never>?
     var autoDJTopUpTask: Task<Void, Never>?
@@ -2169,11 +2218,68 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     public func makeSecondaryBrowserState() -> AppState {
         let root = primaryState ?? self
         let secondary = AppState(sharingPrimary: root)
+        let taken = Set(root.secondaryWindowStates.allObjects.map(\.toolbarID))
+        secondary.toolbarID = (2...).lazy.map { "\(Self.mainToolbarID)-\($0)" }.first { !taken.contains($0) } ?? secondary.toolbarID
+        Self.copyToolbarArrangement(to: secondary.toolbarID)
         root.secondaryWindowStates.add(secondary)
         return secondary
     }
 
+    static let mainToolbarID = "sonokeep-main"
+
+    /// A new window starts with the buttons as they are arranged in the first one.
+    static func copyToolbarArrangement(to id: String, in defaults: UserDefaults = .standard) {
+        for (key, value) in defaults.dictionaryRepresentation() where key.hasPrefix("NSToolbar Configuration") && key.hasSuffix(mainToolbarID) {
+            defaults.set(value, forKey: String(key.dropLast(mainToolbarID.count)) + id)
+        }
+    }
+
+    /// Shows what the first window holds, now and after every change.
+    private func follow<Value>(_ property: ReferenceWritableKeyPath<AppState, Value>, _ source: Published<Value>.Publisher) {
+        source.sink { [weak self] value in self?[keyPath: property] = value }.store(in: &cancellables)
+    }
+
     func bindToPrimary(_ primary: AppState) {
+        // Work that always runs in the first window, whichever window it was asked for in, and its results.
+        follow(\.savedListeningSessions, primary.$savedListeningSessions)
+        follow(\.activeListeningSessionID, primary.$activeListeningSessionID)
+        follow(\.canUndoQueueMutation, primary.$canUndoQueueMutation)
+        follow(\.canRedoQueueMutation, primary.$canRedoQueueMutation)
+        follow(\.lastQueueUndoActionName, primary.$lastQueueUndoActionName)
+        follow(\.isAnalyzingSonicLibrary, primary.$isAnalyzingSonicLibrary)
+        follow(\.sonicAnalysisCompleted, primary.$sonicAnalysisCompleted)
+        follow(\.sonicAnalysisTotal, primary.$sonicAnalysisTotal)
+        follow(\.sonicAnalyzedTrackCount, primary.$sonicAnalyzedTrackCount)
+        follow(\.sonicEnergyByTrackID, primary.$sonicEnergyByTrackID)
+        follow(\.harmonicAnalysesByTrackID, primary.$harmonicAnalysesByTrackID)
+        follow(\.isAnalyzingHarmonicLibrary, primary.$isAnalyzingHarmonicLibrary)
+        follow(\.harmonicAnalysisProgress, primary.$harmonicAnalysisProgress)
+        follow(\.masteringAtlasSummary, primary.$masteringAtlasSummary)
+        follow(\.isMeasuringMasteringAtlas, primary.$isMeasuringMasteringAtlas)
+        follow(\.masteringAtlasMeasureProgress, primary.$masteringAtlasMeasureProgress)
+        follow(\.vaultLedgerEntries, primary.$vaultLedgerEntries)
+        follow(\.isRunningVaultIntegrityScan, primary.$isRunningVaultIntegrityScan)
+        follow(\.vaultIntegrityScanProgress, primary.$vaultIntegrityScanProgress)
+        follow(\.isHealthScanning, primary.$isHealthScanning)
+        follow(\.latestHealthReport, primary.$latestHealthReport)
+        follow(\.missingTracksCache, primary.$missingTracksCache)
+        follow(\.activeAlbumSessionTracker, primary.$activeAlbumSessionTracker)
+        follow(\.activeAlbumSessionPauseAtSideBreak, primary.$activeAlbumSessionPauseAtSideBreak)
+        follow(\.heardInFullSessions, primary.$heardInFullSessions)
+        follow(\.physicalEditions, primary.$physicalEditions)
+        follow(\.physicalEditionLinksByEditionID, primary.$physicalEditionLinksByEditionID)
+        follow(\.travelVaultPolicy, primary.$travelVaultPolicy)
+        follow(\.earMatchNotchPins, primary.$earMatchNotchPins)
+        follow(\.isEarMatchPreviewActive, primary.$isEarMatchPreviewActive)
+        follow(\.toneConsoleSettings, primary.$toneConsoleSettings)
+        follow(\.autoSkipLowRatedInShuffle, primary.$autoSkipLowRatedInShuffle)
+        follow(\.keepPlayingInMenuBarOnClose, primary.$keepPlayingInMenuBarOnClose)
+        follow(\.preventIdleSleepDuringPlayback, primary.$preventIdleSleepDuringPlayback)
+        follow(\.availableAudioUnits, primary.$availableAudioUnits)
+        follow(\.isDiscoveringAudioUnits, primary.$isDiscoveringAudioUnits)
+        follow(\.inboxWatchAlbumCount, primary.$inboxWatchAlbumCount)
+        follow(\.lastBookmarkConfirmation, primary.$lastBookmarkConfirmation)
+
         primary.$allTracks
             .dropFirst()
             .sink { [weak self] tracks in
@@ -2221,6 +2327,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             .dropFirst()
             .sink { [weak self] val in
                 self?.sources = val
+                self?.updateTabsAfterListsChanged()
                 self?.recomputeDisplayedTracks()
             }
             .store(in: &cancellables)
@@ -2229,6 +2336,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             .dropFirst()
             .sink { [weak self] val in
                 self?.manualPlaylists = val
+                self?.updateTabsAfterListsChanged()
                 self?.recomputeDisplayedTracks()
             }
             .store(in: &cancellables)
@@ -2242,6 +2350,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             .dropFirst()
             .sink { [weak self] val in
                 self?.smartPlaylists = val
+                self?.updateTabsAfterListsChanged()
                 self?.recomputeDisplayedTracks()
             }
             .store(in: &cancellables)
@@ -3242,6 +3351,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 self.libraryDataRevision &+= 1
                 await syncSkippedInAutomationCacheFromDB()
                 recomputeDisplayedTracks()
+                readSidebarFacts()
                 refreshResolvedSelectedTracksIfNeeded()
                 scheduleQueueTracksHydration()
                 return
@@ -3514,6 +3624,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             guard !Task.isCancelled else { return }
             self?.recomputeDisplayedTracks()
         }
+    }
+
+    /// Returns when the list shows what was typed into the search field last.
+    func finishSearching() async {
+        await searchDebounceTask?.value
+        await filterTask?.value
     }
 
     public func recomputeDisplayedTracks() {
@@ -4143,6 +4259,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     // MARK: - Selection & Memoized Projections
+    /// Reads by index and gives back the list itself when all of it is selected: a song has so many fields that copying
+    /// 50,000 of them takes a noticeable moment.
+    private func selectedSongs(in list: [Track]) -> [Track] {
+        let chosen = selectedTrackIDs
+        let rows = list.indices.filter { chosen.contains(list[$0].id) }
+        return rows.count == list.count ? list : rows.map { list[$0] }
+    }
+
     public var selectedTracks: [Track] {
         guard !selectedTrackIDs.isEmpty else { return [] }
         let cacheKey = SelectedTracksCacheKey(
@@ -4174,7 +4298,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 resolved = []
             }
         } else if !displayedTracks.isEmpty {
-            let fromDisplayed = displayedTracks.filter { selectedTrackIDs.contains($0.id) }
+            let fromDisplayed = selectedSongs(in: displayedTracks)
             if fromDisplayed.count == selectedTrackIDs.count {
                 resolved = fromDisplayed
             } else if !fromDisplayed.isEmpty {
@@ -4184,7 +4308,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     .compactMap { tracksByID[$0] ?? queueTracksByID[$0] ?? resolvedTrackCache[$0] }
                 resolved = fromDisplayed + leftover
             } else if !resolvedSelectedTracks.isEmpty {
-                let fromResolved = resolvedSelectedTracks.filter { selectedTrackIDs.contains($0.id) }
+                let fromResolved = selectedSongs(in: resolvedSelectedTracks)
                 if fromResolved.count == selectedTrackIDs.count {
                     resolved = fromResolved
                 } else if !fromResolved.isEmpty {
@@ -4194,7 +4318,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         .compactMap { tracksByID[$0] ?? queueTracksByID[$0] ?? resolvedTrackCache[$0] }
                     resolved = fromResolved + leftover
                 } else if !allTracks.isEmpty {
-                    let fromAll = allTracks.filter { selectedTrackIDs.contains($0.id) }
+                    let fromAll = selectedSongs(in: allTracks)
                     resolved = !fromAll.isEmpty
                         ? fromAll
                         : selectedTrackIDs
@@ -4206,7 +4330,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         .compactMap { tracksByID[$0] ?? queueTracksByID[$0] ?? resolvedTrackCache[$0] }
                 }
             } else if !allTracks.isEmpty {
-                let fromAll = allTracks.filter { selectedTrackIDs.contains($0.id) }
+                let fromAll = selectedSongs(in: allTracks)
                 resolved = !fromAll.isEmpty
                     ? fromAll
                     : selectedTrackIDs
@@ -4218,7 +4342,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     .compactMap { tracksByID[$0] ?? queueTracksByID[$0] ?? resolvedTrackCache[$0] }
             }
         } else if !resolvedSelectedTracks.isEmpty {
-            let fromResolved = resolvedSelectedTracks.filter { selectedTrackIDs.contains($0.id) }
+            let fromResolved = selectedSongs(in: resolvedSelectedTracks)
             if fromResolved.count == selectedTrackIDs.count {
                 resolved = fromResolved
             } else if !fromResolved.isEmpty {
@@ -4228,7 +4352,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     .compactMap { tracksByID[$0] ?? queueTracksByID[$0] ?? resolvedTrackCache[$0] }
                 resolved = fromResolved + leftover
             } else if !allTracks.isEmpty {
-                let fromAll = allTracks.filter { selectedTrackIDs.contains($0.id) }
+                let fromAll = selectedSongs(in: allTracks)
                 resolved = !fromAll.isEmpty
                     ? fromAll
                     : selectedTrackIDs
@@ -4240,7 +4364,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     .compactMap { tracksByID[$0] ?? queueTracksByID[$0] ?? resolvedTrackCache[$0] }
             }
         } else if !allTracks.isEmpty {
-            let fromAll = allTracks.filter { selectedTrackIDs.contains($0.id) }
+            let fromAll = selectedSongs(in: allTracks)
             resolved = !fromAll.isEmpty
                 ? fromAll
                 : selectedTrackIDs
@@ -4362,10 +4486,22 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     public func playTrack(_ track: Track, inContext contextTracks: [Track]? = nil) async {
-        if let primary = primaryState {
-            await primary.playTrack(track, inContext: contextTracks ?? displayedTracks)
-            return
+        let context = contextTracks ?? displayedTracks
+        var pageIDs: [UUID]?
+        if context.isEmpty && isVirtualizedLibraryMode {
+            // Asked in the window that was clicked: every window has its own search and order.
+            pageIDs = try? await virtualizedTrackStore.orderedTrackIDs(
+                query: searchQuery,
+                sourceID: virtualizedActiveSourceID,
+                sort: virtualizedActiveSortSpec,
+                onlineOnly: true,
+                virtualTags: virtualTags
+            )
         }
+        await (primaryState ?? self).playTrack(track, context: context, pageIDs: pageIDs)
+    }
+
+    private func playTrack(_ track: Track, context: [Track], pageIDs: [UUID]?) async {
         guard !track.isOffline else {
             showToast(String(localized: "Track Offline"), detail: String(localized: "Reconnect the drive containing \(track.displayTitle)."), isError: true)
             return
@@ -4381,20 +4517,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let previousTime = currentTimeSeconds
         let wasPlaying = (playbackStatus == .playing)
 
-        let context = contextTracks ?? displayedTracks
-        if context.isEmpty && isVirtualizedLibraryMode {
-            let orderedIDs = (try? await virtualizedTrackStore.orderedTrackIDs(
-                query: searchQuery,
-                sourceID: virtualizedActiveSourceID,
-                sort: virtualizedActiveSortSpec,
-                onlineOnly: true,
-                virtualTags: virtualTags
-            )) ?? [track.id]
-            let queueIDs = orderedIDs.isEmpty ? [track.id] : orderedIDs
-            let startIndex = queueIDs.firstIndex(of: track.id) ?? 0
-            let metaMap = tracksByID(including: [track])
-            queueManager.replaceQueue(queueIDs, startAt: startIndex, tracksByID: metaMap)
+        if let pageIDs, let startIndex = pageIDs.firstIndex(of: track.id) {
+            queueManager.replaceQueue(pageIDs, startAt: startIndex, tracksByID: tracksByID(including: [track]))
         } else {
+            // A song that is not on the page plays alone.
             let ids = context.filter { !$0.isOffline }.map(\.id)
             let metaMap = tracksByID(including: [track])
             if let idx = ids.firstIndex(of: track.id) {
@@ -4463,6 +4589,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             wasPlaying: wasPlaying
         )
         lastReplacedQueueSnapshot = snapshot
+        let undoManager = undoManagerInFront
+        trackRegisteredUndoManager(undoManager)
         undoManager?.registerUndo(withTarget: self) { target in
             Task { @MainActor in
                 _ = await target.undoLastQueueReplacement()
@@ -4521,7 +4649,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             actionName: actionName,
             queueSnapshot: previous,
             playbackTimeSeconds: playbackProgress.currentTimeSeconds,
-            wasPlaying: playbackStatus == .playing
+            wasPlaying: playbackStatus == .playing,
+            mark: QueueEditMark()
         )
         queueUndoStack.append(entry)
         if queueUndoStack.count > 20 {
@@ -4529,12 +4658,25 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         queueRedoStack.removeAll()
         syncQueueUndoFlags()
-        undoManager?.registerUndo(withTarget: self) { target in
+        if let undoManager = undoManagerInFront { registerQueueUndo(actionName, entry.mark, isUndo: true, on: undoManager) }
+    }
+
+    /// Gives Edit > Undo and Edit > Redo the queue edit.
+    private func registerQueueUndo(_ actionName: String, _ mark: QueueEditMark, isUndo: Bool, on undoManager: UndoManager) {
+        trackRegisteredUndoManager(undoManager)
+        // The undo manager does not keep its target alive; the closure does.
+        undoManager.registerUndo(withTarget: mark) { [mark, weak self, weak undoManager] _ in
+            guard let self else { return }
+            if let undoManager { self.registerQueueUndo(actionName, mark, isUndo: !isUndo, on: undoManager) }
             Task { @MainActor in
-                _ = await target.undoQueueMutation()
+                if isUndo, self.queueUndoStack.last?.mark === mark {
+                    self.undoLastQueueEdit()
+                } else if !isUndo, self.queueRedoStack.last?.mark === mark {
+                    self.redoLastQueueEdit()
+                }
             }
         }
-        undoManager?.setActionName(actionName)
+        undoManager.setActionName(actionName)
     }
 
     private func syncQueueUndoFlags() {
@@ -4569,12 +4711,21 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         if let primary = primaryState {
             return await primary.undoQueueMutation()
         }
-        guard let entry = queueUndoStack.popLast() else { return false }
+        guard let mark = queueUndoStack.last?.mark else { return false }
+        // Otherwise the next Command-Z would mean this edit again and take back an older one.
+        for manager in registeredUndoManagers.allObjects { manager.removeAllActions(withTarget: mark) }
+        undoLastQueueEdit()
+        return true
+    }
+
+    private func undoLastQueueEdit() {
+        guard let entry = queueUndoStack.popLast() else { return }
         let inverse = QueueMutationUndoEntry(
             actionName: entry.actionName,
             queueSnapshot: queueManager.snapshot(),
             playbackTimeSeconds: playbackProgress.currentTimeSeconds,
-            wasPlaying: playbackStatus == .playing
+            wasPlaying: playbackStatus == .playing,
+            mark: entry.mark
         )
         queueRedoStack.append(inverse)
         if queueRedoStack.count > 20 {
@@ -4585,7 +4736,6 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         preloadNextInEngine()
         syncQueueUndoFlags()
         showToast(String(localized: "Undid \(entry.actionName)"), detail: String(localized: "\(countText(entry.queueSnapshot.queue.count, "track")) in queue"))
-        return true
     }
 
     /// Re-applies the most recently undone queue edit.
@@ -4594,12 +4744,21 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         if let primary = primaryState {
             return await primary.redoQueueMutation()
         }
-        guard let entry = queueRedoStack.popLast() else { return false }
+        guard let entry = queueRedoStack.last else { return false }
+        for manager in registeredUndoManagers.allObjects { manager.removeAllActions(withTarget: entry.mark) }
+        redoLastQueueEdit()
+        if let undoManager = undoManagerInFront { registerQueueUndo(entry.actionName, entry.mark, isUndo: true, on: undoManager) }
+        return true
+    }
+
+    private func redoLastQueueEdit() {
+        guard let entry = queueRedoStack.popLast() else { return }
         let inverse = QueueMutationUndoEntry(
             actionName: entry.actionName,
             queueSnapshot: queueManager.snapshot(),
             playbackTimeSeconds: playbackProgress.currentTimeSeconds,
-            wasPlaying: playbackStatus == .playing
+            wasPlaying: playbackStatus == .playing,
+            mark: entry.mark
         )
         queueUndoStack.append(inverse)
         restoreQueueOrder(from: entry.queueSnapshot)
@@ -4607,7 +4766,6 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         preloadNextInEngine()
         syncQueueUndoFlags()
         showToast(String(localized: "Redid \(entry.actionName)"), detail: String(localized: "\(countText(entry.queueSnapshot.queue.count, "track")) in queue"))
-        return true
     }
 
     // MARK: - Mac Named Listening Sessions (Saved Queues · D4)
@@ -4706,10 +4864,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     public func deleteListeningSession(id: UUID) async {
-        if let primary = primaryState {
-            await primary.deleteListeningSession(id: id)
-            return
-        }
+        let initiatingUndo = undoManager
+        await (primaryState ?? self).deleteListeningSession(id: id, undoManager: initiatingUndo)
+    }
+
+    private func deleteListeningSession(id: UUID, undoManager: UndoManager?) async {
+        let removed = savedListeningSessions.first { $0.id == id }
         guard !isSwitchingLibrary else { return }
         let targetDB = database
         let expectedGen = activeLibraryGeneration
@@ -4732,10 +4892,22 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
               ObjectIdentifier(database) == expectedDBID else {
             return
         }
-        if activeListeningSessionID == id {
-            activeListeningSessionID = nil
-        }
+        let wasActive = activeListeningSessionID == id
+        if wasActive { activeListeningSessionID = nil }
         await refreshSavedListeningSessions()
+        guard let removed, let undoManager else { return }
+        trackRegisteredUndoManager(undoManager)
+        undoManager.registerUndo(withTarget: self) { target in
+            Task { @MainActor in
+                guard !target.isSwitchingLibrary, target.activeLibraryGeneration == expectedGen,
+                      ObjectIdentifier(target.database) == expectedDBID else { return }
+                try? await targetDB.deleteSidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.savedQueue, entityID: id.uuidString)
+                try? await targetDB.upsertSavedQueue(removed)
+                if wasActive { target.activeListeningSessionID = id }
+                await target.refreshSavedListeningSessions()
+            }
+        }
+        undoManager.setActionName(String(localized: "Delete Session"))
     }
 
     public func playNext(_ tracks: [Track]) {
@@ -4977,7 +5149,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             }
             if primary.playbackStatus == .stopped,
                let first = selectedTracks.first ?? displayedTracks.first(where: { !$0.isOffline }) {
-                Task { await primary.playTrack(first, inContext: displayedTracks) }
+                Task { await self.playTrack(first) }
                 return
             }
             primary.togglePlayPause()
@@ -5211,10 +5383,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             if self.currentTrack?.id == trackID {
                 self.currentTrack?.waveformPeaks = peaks
             }
-            self.tracksByID[trackID]?.waveformPeaks = peaks
-            if let idx = self.allTracks.firstIndex(where: { $0.id == trackID }) {
-                self.allTracks[idx].waveformPeaks = peaks
-            }
+            // Not into `allTracks`: that would copy the whole library and draw every page again for each song that starts.
             if shouldPersist {
                 let encoded = Self.encodeWaveformData(peaks)
                 Task.detached(priority: .utility) {
@@ -6073,6 +6242,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     /// Counts distinct albums staged in Inbox sources plus watch-folder albums (Opus Spec §0.1 & §1; O(1) cached per P1-27).
     public var inboxAlbumCount: Int {
+        if isVirtualizedLibraryMode, allTracks.isEmpty {
+            return (primaryState ?? self).sidebarFacts.inboxAlbumCount + inboxWatchAlbumCount
+        }
         if cachedInboxCountRevision != libraryDataRevision {
             cachedInboxCountRevision = libraryDataRevision
             let inboxIDs = Set(sources.filter(\.isInbox).map(\.id))
@@ -6299,6 +6471,29 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         extraFacetSelections = tab.extraFacetSelections
         isSwitchingTabs = false
         recomputeDisplayedTracks()
+    }
+
+    /// Call when playlists or music folders were removed or renamed. A tab that shows one that is gone goes back to
+    /// All Tracks instead of an empty page without a name, and the other tabs show the new names.
+    func updateTabsAfterListsChanged() {
+        func isGone(_ page: SidebarDestination) -> Bool {
+            switch page {
+            case .manualPlaylist(let id): return !manualPlaylists.contains { $0.id == id }
+            case .smartPlaylist(let id): return !smartPlaylists.contains { $0.id == id }
+            case .source(let id): return !sources.contains { $0.id == id }
+            default: return false
+            }
+        }
+        if isGone(destination) { destination = .allTracks }
+        for index in tabs.indices {
+            var tab = tabs[index]
+            if isGone(tab.destination) {
+                tab = WorkspaceTab(id: tab.id)
+                customTitledTabIDs.remove(tab.id)
+            }
+            if !customTitledTabIDs.contains(tab.id) { tab.title = tabDisplayTitle(for: tab.destination) }
+            if tab != tabs[index] { tabs[index] = tab }
+        }
     }
 
     public func closeTab(id: UUID) {
@@ -6704,17 +6899,25 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         folderWatcher.stopWatching(sourceID: source.id)
         activeSecurityScopedURLs.removeValue(forKey: source.id)?.stopAccessingSecurityScopedResource()
-        let removedTrackIDs: [UUID] = deleteTracks
-            ? allTracks.filter { $0.sourceID == source.id }.map(\.id)
-            : []
+        var removedTrackIDs: [UUID] = []
+        if deleteTracks, isVirtualizedLibraryMode {
+            // A large library does not keep its songs in memory, so ask the database which ones go.
+            let files = (try? await database.fetchScanManifest(sourceID: source.id)) ?? [:]
+            removedTrackIDs = files.values.flatMap { $0.map(\.id) }
+        } else if deleteTracks {
+            removedTrackIDs = allTracks.filter { $0.sourceID == source.id }.map(\.id)
+        }
         try? await database.deleteSource(id: source.id, deleteTracks: deleteTracks)
         if deleteTracks && !removedTrackIDs.isEmpty {
             try? await spotlightIndexer.deleteTracks(ids: removedTrackIDs)
         }
         self.sources = (try? await database.fetchSources()) ?? []
+        updateTabsAfterListsChanged()
         if deleteTracks && !removedTrackIDs.isEmpty {
             let stats = try? await database.fetchLibraryStats()
             applyDeletedTrackIDs(Set(removedTrackIDs), refreshedStats: stats)
+            // What is left may be small enough to be kept in memory again.
+            if isVirtualizedLibraryMode { await reloadTracksFromDatabase() }
         } else {
             await reloadTracksFromDatabase()
         }
@@ -8423,7 +8626,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         recomputeAutoEQRouting()
         savePreferences()
 
-        if (didChangePreset || didChangeRoute), let manager = undoManager {
+        if (didChangePreset || didChangeRoute), let manager = undoManagerInFront {
             let delta = EQScopedEditDelta(
                 targetPresetID: targetID,
                 previousPreset: previousPreset,
@@ -9018,12 +9221,21 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     /// A visual change must not reconfigure audio or touch credential storage.
     func saveStudioPreferences() {
         if let primary = primaryState {
-            primary.preferences.studioAppearance = preferences.studioAppearance
-            primary.preferences.studioListening = preferences.studioListening
-            primary.preferences.textSize = preferences.textSize
-            primary.preferences.rowDensity = preferences.rowDensity
-            primary.preferences.themePreset = preferences.themePreset
-            primary.preferences.accentColor = preferences.accentColor
+            // In one go: every change of the first window's preferences comes straight back to this one.
+            var merged = primary.preferences
+            merged.studioAppearance = preferences.studioAppearance
+            merged.studioAppearanceUpdatedAt = preferences.studioAppearanceUpdatedAt
+            merged.studioListening = preferences.studioListening
+            merged.textSize = preferences.textSize
+            merged.rowDensity = preferences.rowDensity
+            merged.themePreset = preferences.themePreset
+            merged.accentColor = preferences.accentColor
+            merged.syncedStudioArtworkFrame = preferences.syncedStudioArtworkFrame
+            merged.syncedStudioWidgetSkin = preferences.syncedStudioWidgetSkin
+            merged.syncedStudioProfiles = preferences.syncedStudioProfiles
+            merged.activeSyncedStudioProfileID = preferences.activeSyncedStudioProfileID
+            merged.deletedSyncedStudioProfileTombstones = preferences.deletedSyncedStudioProfileTombstones
+            primary.preferences = merged
             primary.saveStudioPreferences()
             return
         }
@@ -9287,6 +9499,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     // MARK: - Library Health
     public func runHealthScan() {
+        if let primary = primaryState {
+            primary.runHealthScan()
+            return
+        }
         guard !isHealthScanning else { return }
         isHealthScanning = true
         let tracksSnapshot = allTracks
@@ -9314,6 +9530,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         durationSeconds: Double = 3.5,
         action: (@MainActor () -> Void)? = nil
     ) {
+        // The first window does the work for all windows. What it has to say belongs where the user is.
+        if !isSecondaryWindow, let front = secondaryWindowInFront {
+            front.showToast(title, detail: detail, isError: isError, actionTitle: actionTitle, durationSeconds: durationSeconds, action: action)
+            if isError { lastErrorTimestamp = Date() }
+            return
+        }
         if isError {
             lastErrorTimestamp = Date()
             reviewPromptManager.recordSessionError()

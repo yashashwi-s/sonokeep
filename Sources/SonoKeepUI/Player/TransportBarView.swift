@@ -1105,7 +1105,7 @@ public struct TransportBarView: View {
                     .foregroundStyle(hasActiveStatusChips ? palette.playerAccent : palette.secondaryInk)
                     .frame(width: 22, height: 22)
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button).buttonStyle(.plain)
             .menuIndicator(.hidden)
             .fixedSize()
             .help("More playback controls (Playback Speed, Bookmarks, Automation)")

@@ -838,7 +838,7 @@ public enum TrackContextMenuDescriptor {
 
 private final class TrackPasteboardWriter: NSObject, NSPasteboardWriting {
     private let trackID: UUID
-    /// Nil when there is no file to hand over: the drive is offline, or only the row summary is loaded.
+    /// Nil when there is no file to hand over: the drive is offline, or the row is not loaded.
     private let fileURL: URL?
 
     init(track: Track) {
@@ -847,9 +847,9 @@ private final class TrackPasteboardWriter: NSObject, NSPasteboardWriting {
         super.init()
     }
 
-    init(trackID: UUID) {
+    init(trackID: UUID, row: TrackRowSummary?) {
         self.trackID = trackID
-        fileURL = nil
+        fileURL = row.flatMap { $0.isOffline || $0.filePath.isEmpty ? nil : URL(fileURLWithPath: $0.filePath) }
         super.init()
     }
 
@@ -873,33 +873,47 @@ private final class TrackPasteboardWriter: NSObject, NSPasteboardWriting {
 
 // MARK: - Custom AppKit NSTableView (⌘Y Quick Look, Return Play, ⌥Return Inline Edit)
 
-/// Column titles in the look's own colours and lettering. The system's header stays white or grey in every look.
-internal final class SongTableHeader: NSTableHeaderView {
-    fileprivate(set) var fill = NSColor.controlBackgroundColor
-    fileprivate(set) var line = NSColor.separatorColor
-    fileprivate(set) var ink = NSColor.labelColor
-    fileprivate(set) var lettering = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+/// The colours and lettering of the column titles in the chosen look. The system's header stays white or grey in every look.
+internal struct SongTableHeaderLook {
+    let fill: NSColor
+    let line: NSColor
+    let ink: NSColor
+    let lettering: NSFont
 
-    func adopt(_ palette: SKTokens.Palette) {
+    fileprivate init(_ palette: SKTokens.Palette) {
         fill = palette.surfaceNSColor
         line = palette.hairlineNSColor
         ink = palette.inkNSColor
         lettering = palette.tableFont(size: NSFont.smallSystemFontSize, weight: .regular)
-        needsDisplay = true
     }
+
+    /// For the search: 0 as it ships, 1 all system, 2 own view, 3 a new system view.
+    nonisolated(unsafe) static var kindForSearch = 0
+}
+private final class OwnHeaderForSearch: NSTableHeaderView {}
+private final class PlainCellForSearch: NSTableHeaderCell {}
+private final class InteriorCellForSearch: NSTableHeaderCell {
+    override func drawInterior(withFrame frame: NSRect, in view: NSView) { super.drawInterior(withFrame: frame, in: view) }
 }
 
+/// Draws a column title in the look of its table. The header view stays the system's own: with a view of our own, macOS 26
+/// lays its soft scroll edge over the first row, and pictures of the window lose that row.
 /// Holds nothing of its own: AppKit copies header cells bit by bit while a column is dragged.
 internal final class SongTableHeaderCell: NSTableHeaderCell {
+    private func place(in view: NSView) -> (header: NSTableHeaderView, look: SongTableHeaderLook)? {
+        guard let header = view as? NSTableHeaderView, let look = (header.tableView as? SonoKeepNSTableView)?.headerLook else { return nil }
+        return (header, look)
+    }
+
     override func draw(withFrame frame: NSRect, in view: NSView) {
-        guard let header = view as? SongTableHeader else { return super.draw(withFrame: frame, in: view) }
-        header.fill.setFill()
+        guard let (header, look) = place(in: view) else { return super.draw(withFrame: frame, in: view) }
+        look.fill.setFill()
         frame.fill()
         if isHighlighted {
-            header.ink.withAlphaComponent(0.08).setFill()
+            look.ink.withAlphaComponent(0.08).setFill()
             frame.fill(using: .sourceOver)
         }
-        header.line.setFill()
+        look.line.setFill()
         NSRect(x: frame.minX, y: frame.maxY - 1, width: frame.width, height: 1).fill(using: .sourceOver)
         // Right of the last column there is only the empty rest of the header.
         guard header.column(at: NSPoint(x: frame.midX, y: frame.midY)) >= 0 else { return }
@@ -908,16 +922,16 @@ internal final class SongTableHeaderCell: NSTableHeaderCell {
     }
 
     override func drawInterior(withFrame frame: NSRect, in view: NSView) {
-        guard let header = view as? SongTableHeader else { return super.drawInterior(withFrame: frame, in: view) }
+        guard let (header, look) = place(in: view) else { return super.drawInterior(withFrame: frame, in: view) }
         let style = NSMutableParagraphStyle()
         style.alignment = alignment
         style.lineBreakMode = .byTruncatingTail
-        let text = NSAttributedString(string: stringValue, attributes: [.font: header.lettering, .foregroundColor: header.ink, .paragraphStyle: style])
+        let text = NSAttributedString(string: stringValue, attributes: [.font: look.lettering, .foregroundColor: look.ink, .paragraphStyle: style])
         var space = frame.insetBy(dx: 7, dy: 0)
         let column = header.column(at: NSPoint(x: frame.midX, y: frame.midY))
         if column >= 0, let table = header.tableView, let arrow = table.indicatorImage(in: table.tableColumns[column]) {
             let size = arrow.size
-            let tinted = arrow.withSymbolConfiguration(.init(paletteColors: [header.ink])) ?? arrow
+            let tinted = arrow.withSymbolConfiguration(.init(paletteColors: [look.ink])) ?? arrow
             tinted.draw(in: NSRect(x: space.maxX - size.width, y: frame.midY - size.height / 2, width: size.width, height: size.height),
                         from: .zero, operation: .sourceOver, fraction: 0.7, respectFlipped: true, hints: nil)
             space.size.width = max(0, space.width - size.width - 3)
@@ -936,6 +950,10 @@ internal final class SongTableHeaderCell: NSTableHeaderCell {
 }
 
 internal final class SonoKeepNSTableView: NSTableView {
+    var headerLook: SongTableHeaderLook? { didSet { headerView?.needsDisplay = true } }
+    var onNameTyped: ((String) -> Void)?
+    private var typedName = ""
+    private var lastTypedAt = Date.distantPast
     var onQuickLookPressed: (() -> Void)?
     var onReturnPressed: (() -> Void)?
     var onOptionReturnPressed: (() -> Void)?
@@ -954,6 +972,18 @@ internal final class SonoKeepNSTableView: NSTableView {
 
     private var currentlyEditing: Bool {
         editedRow != -1 || (isEditingInline?() ?? false)
+    }
+
+    /// Whether the rows are those of a list of so many songs. Groups add rows of their own.
+    func shows(_ songs: Int) -> Bool {
+        numberOfRows == songs || (numberOfRows > songs && isGroupRow?(0) ?? false)
+    }
+
+    func selectFirstSongIfNoneIsSelected() {
+        guard selectedRow < 0, window?.firstResponder === self,
+              let first = (0..<min(2, numberOfRows)).first(where: { !(isGroupRow?($0) ?? false) }) else { return }
+        selectRowIndexes(IndexSet(integer: first), byExtendingSelection: false)
+        scrollRowToVisible(0)
     }
 
     override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
@@ -1058,7 +1088,22 @@ internal final class SonoKeepNSTableView: NSTableView {
             return
         }
 
+        if flags.isSubset(of: .shift), let letters = event.characters, typeName(letters) { return }
         super.keyDown(with: event)
+    }
+
+    /// Typing a name finds the song. A name may contain spaces but does not start with one.
+    private func typeName(_ letters: String) -> Bool {
+        if Date().timeIntervalSince(lastTypedAt) > 1 { typedName = "" }
+        guard !letters.isEmpty, letters.unicodeScalars.allSatisfy({ scalar in
+            // The arrow and function keys are "letters" from F700 on.
+            !CharacterSet.controlCharacters.contains(scalar) && !(0xF700...0xF8FF).contains(scalar.value)
+        }), !(typedName.isEmpty && letters == " ") else { return false }
+        lastTypedAt = Date()
+        typedName += letters
+        PageKeyboard.noteTyping(letters)
+        onNameTyped?(typedName)
+        return true
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
@@ -2297,7 +2342,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         tableView.allowsColumnReordering = true
         tableView.allowsColumnResizing = true
         tableView.allowsColumnSelection = false
-        tableView.allowsTypeSelect = true
+        tableView.allowsTypeSelect = false // The table reads typed names itself, with spaces in them.
         tableView.rowHeight = palette.effectiveTableRowHeight(density: rowDensity, textSize: textSize)
         tableView.intercellSpacing = NSSize(width: 6, height: 1)
         tableView.columnAutoresizingStyle = .noColumnAutoresizing
@@ -2313,15 +2358,18 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         tableView.setDraggingSourceOperationMask([.copy, .move], forLocal: true)
         tableView.registerForDraggedTypes([.sonoKeepTrackID, .fileURL])
 
-        let header = SongTableHeader(frame: tableView.headerView?.frame ?? .zero)
-        header.adopt(palette)
-        tableView.headerView = header
+        if SongTableHeaderLook.kindForSearch == 2 { tableView.headerView = OwnHeaderForSearch(frame: tableView.headerView?.frame ?? .zero) }
+        if SongTableHeaderLook.kindForSearch == 3 { tableView.headerView = NSTableHeaderView(frame: tableView.headerView?.frame ?? .zero) }
+        tableView.headerLook = SongTableHeaderLook(palette)
         let headerMenu = NSMenu(title: String(localized: "Columns"))
         headerMenu.delegate = context.coordinator
         tableView.headerView?.menu = headerMenu
 
         tableView.isEditingInline = { [weak coord = context.coordinator] in
             coord?.isInlineEditing ?? false
+        }
+        tableView.onNameTyped = { [weak coord = context.coordinator] text in
+            coord?.selectSong(startingWith: text)
         }
         tableView.onQuickLookPressed = { [weak coord = context.coordinator] in
             coord?.triggerQuickLookForSelection()
@@ -2424,7 +2472,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             if let tv = nsView.documentView as? NSTableView, tv.backgroundColor != tableBg {
                 tv.backgroundColor = tableBg
             }
-            ((nsView.documentView as? NSTableView)?.headerView as? SongTableHeader)?.adopt(palette)
+            (nsView.documentView as? SonoKeepNSTableView)?.headerLook = SongTableHeaderLook(palette)
             context.coordinator.lastAppliedBackgroundPalette = palette
         }
         context.coordinator.appState = appState
@@ -2468,14 +2516,53 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             case track(Track, displayIndex: Int)
         }
 
+        /// The rows of a list in memory. Without groups they are the list itself: a song has so many fields that copying
+        /// 50,000 of them makes the window stand still.
+        struct TableRows: RandomAccessCollection {
+            private(set) var tracks: [Track] = []
+            private var grouped: [TableRow]?
+
+            init() {}
+            init(tracks: [Track]) { self.tracks = tracks }
+            init(grouped: [TableRow]) { self.grouped = grouped }
+
+            var startIndex: Int { 0 }
+            var endIndex: Int { grouped?.count ?? tracks.count }
+            subscript(row: Int) -> TableRow { grouped?[row] ?? .track(tracks[row], displayIndex: row + 1) }
+
+            func rowByTrackID() -> [UUID: Int] {
+                var map: [UUID: Int] = [:]
+                map.reserveCapacity(count)
+                if let grouped {
+                    for (index, row) in grouped.enumerated() {
+                        if case .track(let track, _) = row { map[track.id] = index }
+                    }
+                } else {
+                    for index in tracks.indices { map[tracks[index].id] = index }
+                }
+                return map
+            }
+
+            func hasSameOrder(as other: TableRows) -> Bool {
+                guard count == other.count, (grouped == nil) == (other.grouped == nil) else { return false }
+                if grouped == nil { return tracks.indices.allSatisfy { tracks[$0].id == other.tracks[$0].id } }
+                return zip(self, other).allSatisfy { pair in
+                    switch pair {
+                    case (.track(let a, let oldIndex), .track(let b, let newIndex)): return a.id == b.id && oldIndex == newIndex
+                    case (.groupHeader(let a, _, _, _), .groupHeader(let b, _, _, _)): return a == b
+                    default: return false
+                    }
+                }
+            }
+        }
+
         var appState: AppState
         weak var tableView: SonoKeepNSTableView?
         var lastAppliedBackgroundPalette: SKTokens.Palette?
         weak var alphabetState: TrackTableAlphabetState?
 
         private var tracks: [Track] = []
-        private var trackByID: [UUID: Track] = [:]
-        private var rows: [TableRow] = []
+        private var rows = TableRows()
         private var trackRowIndexByID: [UUID: Int] = [:]
         private var hasRepeatedTracks = false
         private var isVirtualizedMode: Bool = false
@@ -2553,6 +2640,8 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         private var lastReportedVisibleTopRow: Int = -1
         private var lastAlphabetUpdateTime: CFAbsoluteTime = 0
         private var alphabetThrottleWorkItem: DispatchWorkItem?
+        private var typedNameTask: Task<Void, Never>?
+        private var draggedRows = IndexSet()
         private var pendingAlphabetTopRow: Int?
 
         private static let editableColumns: Set<String> = [
@@ -2946,8 +3035,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 if modeChanged {
                     self.isVirtualizedMode = true
                     self.tracks.removeAll(keepingCapacity: false)
-                    self.trackByID.removeAll(keepingCapacity: false)
-                    self.rows.removeAll(keepingCapacity: false)
+                    self.rows = TableRows()
                     self.trackRowIndexByID.removeAll(keepingCapacity: false)
                     self.lastTracksRevision = -1
                     self.lastCustomTracksRevision = nil
@@ -3074,11 +3162,6 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     self.lastCustomTracksRevision = isUsingAppStateDisplayedTracks ? nil : customTracksRevision
                     self.lastTracksCount = newTracks.count
                     self.isSingleAlbumContext = TrackNumberColumnPolicy.isSingleAlbum(tracks: effectiveTracks)
-
-                    var byID: [UUID: Track] = [:]
-                    byID.reserveCapacity(effectiveTracks.count)
-                    for t in effectiveTracks { byID[t.id] = t }
-                    self.trackByID = byID
                 } else {
                     effectiveTracks = self.tracks
                 }
@@ -3087,13 +3170,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 let rebuiltRows = Self.buildRows(from: effectiveTracks, groupByField: normalizedGroupBy)
                 self.rows = rebuiltRows
 
-                var rowMap: [UUID: Int] = [:]
-                rowMap.reserveCapacity(effectiveTracks.count)
-                for (rowIdx, row) in rebuiltRows.enumerated() {
-                    if case .track(let t, _) = row {
-                        rowMap[t.id] = rowIdx
-                    }
-                }
+                let rowMap = rebuiltRows.rowByTrackID()
                 self.trackRowIndexByID = rowMap
                 self.hasRepeatedTracks = rowMap.count < effectiveTracks.count
 
@@ -3101,7 +3178,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     pendingReloadAfterEdit = true
                 } else if !isInitialLoad, !destinationChanged, !sortChanged, !groupByChanged,
                           !singleAlbumContextChanged, !vtagsChanged,
-                          Self.haveSameOrder(previousRows, rebuiltRows) {
+                          previousRows.hasSameOrder(as: rebuiltRows) {
                     // A rating, love or play count change: redraw only the rows whose content differs.
                     var dirtyRows = IndexSet()
                     tableView.enumerateAvailableRowViews { _, row in
@@ -3175,23 +3252,13 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             }
         }
 
-        private static func haveSameOrder(_ old: [TableRow], _ new: [TableRow]) -> Bool {
-            guard old.count == new.count else { return false }
-            return zip(old, new).allSatisfy { pair in
-                switch pair {
-                case (.track(let a, let oldIndex), .track(let b, let newIndex)): return a.id == b.id && oldIndex == newIndex
-                case (.groupHeader(let a, _, _, _), .groupHeader(let b, _, _, _)): return a == b
-                default: return false
-                }
-            }
+        private func shownTrack(_ id: UUID) -> Track? {
+            guard let row = trackRowIndexByID[id], rows.indices.contains(row), case .track(let track, _) = rows[row] else { return nil }
+            return track
         }
 
-        private static func buildRows(from tracks: [Track], groupByField: String?) -> [TableRow] {
-            guard let groupByField, !groupByField.isEmpty else {
-                return tracks.enumerated().map { idx, track in
-                    .track(track, displayIndex: idx + 1)
-                }
-            }
+        private static func buildRows(from tracks: [Track], groupByField: String?) -> TableRows {
+            guard let groupByField, !groupByField.isEmpty else { return TableRows(tracks: tracks) }
 
             var orderedKeys: [String] = []
             var titlesByKey: [String: String] = [:]
@@ -3220,7 +3287,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     result.append(.track(t, displayIndex: idx + 1))
                 }
             }
-            return result
+            return TableRows(grouped: result)
         }
 
         private static func groupTitle(for track: Track, field: String) -> String {
@@ -3382,7 +3449,12 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 var existingSet = Set(tableView.tableColumns.map(\.identifier.rawValue))
                 for cfg in visibleConfigs where !existingSet.contains(cfg.id) {
                     let col = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(cfg.id))
-                    col.headerCell = SongTableHeaderCell(textCell: cfg.displayTitle)
+                    switch SongTableHeaderLook.kindForSearch {
+                    case 1, 4: break
+                    case 5: col.headerCell = PlainCellForSearch(textCell: cfg.displayTitle)
+                    case 6: col.headerCell = InteriorCellForSearch(textCell: cfg.displayTitle)
+                    default: col.headerCell = SongTableHeaderCell(textCell: cfg.displayTitle)
+                    }
                     col.title = cfg.displayTitle
                     col.width = CGFloat(max(34.0, min(650.0, cfg.width)))
                     col.minWidth = 34
@@ -3416,6 +3488,14 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     col.width = CGFloat(clampedWidth)
                 }
             }
+            if SongTableHeaderLook.kindForSearch >= 4, let look = (tableView as? SonoKeepNSTableView)?.headerLook {
+                for col in tableView.tableColumns {
+                    let style = NSMutableParagraphStyle()
+                    style.alignment = col.headerCell.alignment
+                    style.lineBreakMode = .byTruncatingTail
+                    col.headerCell.attributedStringValue = NSAttributedString(string: col.title, attributes: [.font: look.lettering, .foregroundColor: look.ink, .paragraphStyle: style])
+                }
+            }
             applySortIndicator(lastSortSpec, on: tableView)
         }
 
@@ -3435,12 +3515,9 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         private func syncSelection(_ desiredIDs: Set<UUID>, on tableView: NSTableView) {
             // A playlist can hold a song twice. The id alone can't say which copy was picked, so keep the user's rows.
             if hasRepeatedTracks, Set(selectedTracksInTable().map(\.id)) == desiredIDs { return }
+            // In order: an index set takes long to build from thousands of rows in any order.
             var desiredIndexes = IndexSet()
-            for id in desiredIDs {
-                if let idx = trackRowIndexByID[id] {
-                    desiredIndexes.insert(idx)
-                }
-            }
+            for row in desiredIDs.compactMap({ trackRowIndexByID[$0] }).sorted() { desiredIndexes.insert(row) }
             if desiredIndexes != tableView.selectedRowIndexes {
                 isSyncingSelection = true
                 tableView.selectRowIndexes(desiredIndexes, byExtendingSelection: false)
@@ -3554,7 +3631,8 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             if let track = appState.tracksByID[trackID] ?? appState.resolvedTrackCache[trackID] {
                 return TrackPasteboardWriter(track: track)
             }
-            return TrackPasteboardWriter(trackID: trackID)
+            let summary = cachedVirtualizedSummary(at: row)
+            return TrackPasteboardWriter(trackID: trackID, row: summary?.id == trackID ? summary : nil)
         }
 
         /// Track ids for every selected row, or nil if any row can't be identified yet, so a drag never
@@ -3635,33 +3713,11 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                lastGroupByField == nil,
                lastSortSpec.field == "trackNumber",
                !appState.hasActiveTrackFilters {
-                var draggedIDs: [UUID] = []
-                if let items = pb.pasteboardItems {
-                    for item in items {
-                        if let raw = item.string(forType: .sonoKeepTrackID)?.trimmingCharacters(in: .whitespacesAndNewlines),
-                           let uuid = UUID(uuidString: raw) {
-                            draggedIDs.append(uuid)
-                        }
-                    }
-                }
-                guard !draggedIDs.isEmpty else { return false }
-
-                let currentOrder = appState.manualPlaylists.first(where: { $0.id == playlistID })?.trackIDs ?? tracks.map(\.id)
-                let draggedSet = Set(draggedIDs)
-
-                // Count how many dragged tracks originally appeared before the drop row
-                let clampedRow = max(0, min(row, tracks.count))
-                let prefixIDs = tracks.prefix(clampedRow).map(\.id)
-                let removedBeforeTarget = prefixIDs.filter { draggedSet.contains($0) }.count
-
-                var remaining = currentOrder.filter { !draggedSet.contains($0) }
-                // Preserve relative order of dragged tracks as they appeared in the playlist
-                let orderedDragged = currentOrder.filter { draggedSet.contains($0) }
-                let insertIdx = max(0, min(clampedRow - removedBeforeTarget, remaining.count))
-                remaining.insert(contentsOf: orderedDragged, at: insertIdx)
-
+                let shown = tracks.map(\.id)
+                let order = appState.manualPlaylists.first(where: { $0.id == playlistID })?.trackIDs ?? shown
+                guard let moved = Self.reordered(order, shown: shown, moving: draggedRows, to: row) else { return false }
                 Task {
-                    await appState.reorderManualPlaylistTracks(playlistID: playlistID, orderedTrackIDs: remaining)
+                    await appState.reorderManualPlaylistTracks(playlistID: playlistID, orderedTrackIDs: moved)
                 }
                 return true
             }
@@ -3690,6 +3746,30 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             }
 
             return false
+        }
+
+        func tableView(_ tableView: NSTableView, draggingSession session: NSDraggingSession, willBeginAt screenPoint: NSPoint, forRowIndexes rowIndexes: IndexSet) {
+            draggedRows = rowIndexes
+        }
+
+        /// The playlist after the rows are dropped in front of `row`. Only these rows move: another copy of the same song
+        /// stays where it is, and so do songs of the playlist that the table does not show.
+        /// Nil when the table shows another list than the playlist.
+        nonisolated static func reordered(_ order: [UUID], shown: [UUID], moving rows: IndexSet, to row: Int) -> [UUID]? {
+            var places: [Int] = [], next = 0
+            places.reserveCapacity(shown.count)
+            for id in shown {
+                while next < order.count, order[next] != id { next += 1 }
+                guard next < order.count else { return nil }
+                places.append(next)
+                next += 1
+            }
+            let moving = rows.filter(places.indices.contains).map { places[$0] }
+            guard !moving.isEmpty else { return nil }
+            let target = places.indices.contains(row) ? places[row] : (places.last ?? -1) + 1
+            let leaving = Set(moving)
+            func staying(_ range: Range<Int>) -> [UUID] { range.filter { !leaving.contains($0) }.map { order[$0] } }
+            return staying(0..<target) + moving.map { order[$0] } + staying(target..<order.count)
         }
 
         private static func isImportableFileOrFolder(_ url: URL) -> Bool {
@@ -3774,6 +3854,35 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             rowView.palette = currentPalette
             rowView.isPlayingTrackRow = isPlayingTrack(at: row)
             return rowView
+        }
+
+        /// Selects the first song whose name starts with the typed text. A large library has only the rows around the
+        /// visible ones in memory, so the database looks for it.
+        func selectSong(startingWith text: String) {
+            guard let tableView else { return }
+            guard isVirtualizedMode else {
+                let row = rows.indices.first { row in
+                    let name = self.tableView(tableView, typeSelectStringFor: nil, row: row)
+                    return name?.range(of: text, options: [.anchored, .caseInsensitive, .diacriticInsensitive]) != nil
+                }
+                if let row { show(row: row, in: tableView) }
+                return
+            }
+            let store = appState.virtualizedTrackStore, revision = lastVirtualizedRevision
+            let sort = virtualizedSortSpec, query = virtualizedQuery, source = virtualizedSourceID, tags = virtualTags
+            typedNameTask?.cancel()
+            typedNameTask = Task { @MainActor [weak self, weak tableView] in
+                let found = try? await store.rowIndex(startingWith: text, sort: sort, query: query, sourceID: source, virtualTags: tags)
+                guard let row = found, !Task.isCancelled, let self, let tableView, self.isVirtualizedMode,
+                      self.lastVirtualizedRevision == revision else { return }
+                self.show(row: row, in: tableView)
+            }
+        }
+
+        private func show(row: Int, in tableView: NSTableView) {
+            guard row < tableView.numberOfRows else { return }
+            tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+            tableView.scrollRowToVisible(row)
         }
 
         func tableView(_ tableView: NSTableView, typeSelectStringFor tableColumn: NSTableColumn?, row: Int) -> String? {
@@ -4224,7 +4333,9 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             if ids != appState.selectedTrackIDs {
                 appState.selectedTrackIDs = ids
             }
-            QuickLookPreviewController.shared.updateSelection(tracks: selected)
+            if QLPreviewPanel.sharedPreviewPanelExists(), QLPreviewPanel.shared()?.isVisible == true {
+                QuickLookPreviewController.shared.updateSelection(tracks: selected)
+            }
         }
 
         func tableView(_ tableView: NSTableView, didClick tableColumn: NSTableColumn) {
@@ -4404,7 +4515,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             guard rows.indices.contains(row) else { return }
             switch rows[row] {
             case .groupHeader(_, _, _, let trackIDs):
-                let groupTracks = trackIDs.compactMap { trackByID[$0] }
+                let groupTracks = trackIDs.compactMap(shownTrack)
                 guard !groupTracks.isEmpty else { return }
                 pendingPlayTask?.cancel()
                 pendingPlayTask = Task { [weak self] in
@@ -4522,6 +4633,24 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             removeSelectedCopies(fromManualPlaylist: playlistID)
         }
 
+        /// The song that takes the place of the selected ones when they are removed, so Delete can be pressed again.
+        private func songNextToSelection() -> UUID? {
+            guard let tableView, let last = tableView.selectedRowIndexes.last else { return nil }
+            let selected = tableView.selectedRowIndexes
+            func song(_ row: Int) -> UUID? {
+                if isVirtualizedMode { return cachedVirtualizedSummary(at: row)?.id }
+                guard rows.indices.contains(row), case .track(let track, _) = rows[row] else { return nil }
+                return track.id
+            }
+            let below = (last + 1..<min(last + 3, max(last + 1, tableView.numberOfRows))).lazy.compactMap { song($0) }.first
+            return below ?? stride(from: last, through: max(0, last - 200), by: -1).lazy.filter { !selected.contains($0) }.compactMap { song($0) }.first
+        }
+
+        private func selectAfterRemoving(_ next: UUID?) {
+            guard let next, appState.selectedTrackIDs.isEmpty, tableView?.window?.firstResponder === tableView else { return }
+            appState.selectedTrackIDs = [next]
+        }
+
         /// Removes the selected rows only. Another copy of the same song elsewhere in the playlist stays.
         private func removeSelectedCopies(fromManualPlaylist playlistID: UUID) {
             guard let selectedRows = tableView?.selectedRowIndexes, !selectedRows.isEmpty else { return }
@@ -4534,7 +4663,11 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 if selectedRows.contains(index) { copies[track.id, default: IndexSet()].insert(copy) }
             }
             guard !copies.isEmpty else { return }
-            Task { await appState.removeTracks(copies, fromManualPlaylist: playlistID) }
+            let next = songNextToSelection()
+            Task {
+                await appState.removeTracks(copies, fromManualPlaylist: playlistID)
+                selectAfterRemoving(next)
+            }
         }
 
         func pasteTracksFromPasteboard() {
@@ -4574,37 +4707,14 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
 
         private func confirmAndRemoveFromLibrary(_ ids: Set<UUID>, singleTitle: String?) {
             guard !ids.isEmpty else { return }
-            if !appState.preferences.confirmBeforeRemovingFromLibrary {
-                Task { await self.appState.removeTracksFromLibrary(ids) }
-                return
-            }
-            let alert = NSAlert()
-            alert.alertStyle = .warning
-            if ids.count == 1, let singleTitle {
-                alert.messageText = String(localized: "Remove “\(singleTitle)” from Library?")
-            } else {
-                alert.messageText = String(localized: "Remove \(ids.count) tracks from Library?")
-            }
-            alert.informativeText = String(localized: "This removes the selection from your library and playlists. Your audio files will stay on disk.")
-            let remove = alert.addButton(withTitle: String(localized: "Remove from Library"))
-            remove.hasDestructiveAction = true
-            remove.keyEquivalent = ""
-            alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = "\r"
-            alert.showsSuppressionButton = true
-            alert.suppressionButton?.title = String(localized: "Do not ask again")
-            let handleResponse: (NSApplication.ModalResponse) -> Void = { [weak self] response in
-                guard response == .alertFirstButtonReturn, let self else { return }
-                if alert.suppressionButton?.state == .on {
-                    self.appState.preferences.confirmBeforeRemovingFromLibrary = false
-                    self.appState.savePreferences()
+            let next = songNextToSelection()
+            let remove: @MainActor () -> Void = { [weak self] in
+                Task {
+                    await self?.appState.removeTracksFromLibrary(ids)
+                    self?.selectAfterRemoving(next)
                 }
-                Task { await self.appState.removeTracksFromLibrary(ids) }
             }
-            if let window = tableView?.window {
-                alert.beginSheetModal(for: window, completionHandler: handleResponse)
-            } else {
-                handleResponse(alert.runModal())
-            }
+            appState.askBeforeRemovingFromLibrary(count: ids.count, title: singleTitle, in: tableView?.window, then: remove)
         }
 
         func triggerQuickLookForSelection() {
@@ -5020,7 +5130,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             guard rows.indices.contains(clickedRow) else { return nil }
 
             if case .groupHeader(_, let groupTitle, _, let trackIDs) = rows[clickedRow] {
-                let groupTracks = trackIDs.compactMap { trackByID[$0] }
+                let groupTracks = trackIDs.compactMap(shownTrack)
                 guard !groupTracks.isEmpty else { return nil }
                 let groupMenu = NSMenu(title: String(localized: "Group Actions"))
                 groupMenu.addItem(makeActionItem(String(localized: "Play Group"), symbol: "play.fill") { [weak self] in

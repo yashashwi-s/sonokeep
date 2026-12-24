@@ -129,56 +129,86 @@ public struct HalfStarRatingControl: View {
         }
     }
 
-    @ViewBuilder
     private func glyphView(for star: Int, fillState: Int) -> some View {
-        let activeColor = hoverRating != nil ? palette.accent : palette.ink.opacity(0.88)
-        let inactiveColor = palette.tertiaryInk
-        switch glyphStyle {
+        RatingGlyphView(style: glyphStyle, star: star, fillState: fillState, size: starSize,
+                        filled: hoverRating != nil ? palette.accent : palette.ink.opacity(0.88), empty: palette.tertiaryInk)
+    }
+}
+
+/// One of the five signs of a rating, in the shape chosen in Customize.
+struct RatingGlyphView: View {
+    let style: StudioRatingGlyph
+    let star: Int
+    /// 2 is full, 1 is half, 0 is empty.
+    let fillState: Int
+    let size: CGFloat
+    let filled: Color
+    let empty: Color
+
+    var body: some View {
+        switch style {
         case .stars:
             let symbol = fillState == 2 ? "star.fill" : (fillState == 1 ? "star.leadinghalf.filled" : "star")
             Image(systemName: symbol)
-                .font(.system(size: starSize, weight: .regular))
-                .foregroundStyle(fillState > 0 ? activeColor : inactiveColor)
+                .font(.system(size: size, weight: .regular))
+                .foregroundStyle(fillState > 0 ? filled : empty)
         case .dots:
             let symbol = fillState == 2 ? "circle.fill" : (fillState == 1 ? "circle.lefthalf.filled" : "circle")
             Image(systemName: symbol)
-                .font(.system(size: starSize * 0.88, weight: .regular))
-                .foregroundStyle(fillState > 0 ? activeColor : inactiveColor)
+                .font(.system(size: size * 0.88, weight: .regular))
+                .foregroundStyle(fillState > 0 ? filled : empty)
         case .hearts:
             if fillState == 1 {
                 ZStack {
                     Image(systemName: "heart")
-                        .font(.system(size: starSize, weight: .regular))
-                        .foregroundStyle(inactiveColor)
+                        .font(.system(size: size, weight: .regular))
+                        .foregroundStyle(empty)
                     Image(systemName: "heart.fill")
-                        .font(.system(size: starSize, weight: .regular))
-                        .foregroundStyle(activeColor)
+                        .font(.system(size: size, weight: .regular))
+                        .foregroundStyle(filled)
                         .mask(alignment: .leading) {
-                            Rectangle().frame(width: (starSize + 2) * 0.5)
+                            Rectangle().frame(width: (size + 2) * 0.5)
                         }
                 }
             } else {
                 Image(systemName: fillState == 2 ? "heart.fill" : "heart")
-                    .font(.system(size: starSize, weight: .regular))
-                    .foregroundStyle(fillState > 0 ? activeColor : inactiveColor)
+                    .font(.system(size: size, weight: .regular))
+                    .foregroundStyle(fillState > 0 ? filled : empty)
             }
         case .numbers:
             if fillState == 1 {
                 ZStack {
                     Image(systemName: "\(star).circle")
-                        .font(.system(size: starSize, weight: .regular))
-                        .foregroundStyle(activeColor)
+                        .font(.system(size: size, weight: .regular))
+                        .foregroundStyle(filled)
                     Image(systemName: "\(star).circle.fill")
-                        .font(.system(size: starSize, weight: .regular))
-                        .foregroundStyle(activeColor)
+                        .font(.system(size: size, weight: .regular))
+                        .foregroundStyle(filled)
                         .mask(alignment: .leading) {
-                            Rectangle().frame(width: (starSize + 2) * 0.5)
+                            Rectangle().frame(width: (size + 2) * 0.5)
                         }
                 }
             } else {
                 Image(systemName: fillState == 2 ? "\(star).circle.fill" : "\(star).circle")
-                    .font(.system(size: starSize, weight: .regular))
-                    .foregroundStyle(fillState > 0 ? activeColor : inactiveColor)
+                    .font(.system(size: size, weight: .regular))
+                    .foregroundStyle(fillState > 0 ? filled : empty)
+            }
+        }
+    }
+}
+
+/// A rating to read, not to change.
+struct RatingReadout: View {
+    @Environment(\.skPalette) private var palette
+    let rating: Int
+    let size: CGFloat
+
+    var body: some View {
+        HStack(spacing: 1) {
+            ForEach(1...5, id: \.self) { star in
+                RatingGlyphView(style: palette.resolved?.ratingGlyph ?? .stars, star: star,
+                                fillState: HalfStarRating.starFillState(for: rating, starIndex: star), size: size,
+                                filled: palette.secondaryInk, empty: palette.tertiaryInk)
             }
         }
     }
@@ -366,7 +396,7 @@ public struct AutoDJRulesPopoverView: View {
                         ),
                         in: 0...20
                     ) {
-                        Text(rules.artistSeparation == 0 ? "Off" : countText(rules.artistSeparation, "track"))
+                        Text(rules.artistSeparation == 0 ? String(localized: "Off") : countText(rules.artistSeparation, "track"))
                             .font(SKTokens.monoCaption(textSize))
                             .monospacedDigit()
                             .frame(width: 58, alignment: .trailing)
@@ -822,7 +852,7 @@ public struct WeightedPlaylistMixerView: View {
                         .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
                 )
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button).buttonStyle(.plain)
             .menuIndicator(.hidden)
 
             Slider(

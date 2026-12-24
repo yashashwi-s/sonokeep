@@ -227,6 +227,34 @@ internal struct InspectorTagsDraftSnapshot: Equatable {
     }
 }
 
+/// What several songs have in common. Stops at the first difference, because Select All can mean 50,000 songs and about forty fields.
+/// Reads the songs by index, because a loop over them copies every field of every song.
+enum SharedTrackValues {
+    /// The value all songs have, or nil when they differ or there are none.
+    static func value(in tracks: [Track], _ extractor: (Track) -> String) -> String? {
+        guard let first = tracks.first.map(extractor) else { return nil }
+        return tracks.indices.allSatisfy { extractor(tracks[$0]) == first } ? first : nil
+    }
+
+    static func contains(in tracks: [Track], _ matches: (Track) -> Bool) -> Bool {
+        tracks.indices.contains { matches(tracks[$0]) }
+    }
+
+    /// The entries all songs have, in the order of the first song, and whether any song has others.
+    static func list(in tracks: [Track], _ extractor: (Track) -> [String]) -> (common: [String], isMixed: Bool) {
+        guard let first = tracks.first.map(extractor) else { return ([], false) }
+        var common = Set(first), isMixed = false
+        for index in tracks.indices {
+            let entries = extractor(tracks[index])
+            if entries == first { continue }
+            isMixed = true
+            common.formIntersection(entries)
+            if common.isEmpty { break }
+        }
+        return (isMixed ? first.filter(common.contains) : first, isMixed)
+    }
+}
+
 @MainActor
 internal final class InspectorTagsDraftCoordinator: ObservableObject {
     @Published var hasUnsavedChanges: Bool = false
@@ -593,8 +621,8 @@ public struct InspectorDrawerView: View {
     }
 
     private func selectionHeader(for headerTracks: [Track]) -> some View {
-        let cueOnly = !headerTracks.isEmpty && headerTracks.allSatisfy { $0.cueSheetPath != nil || $0.cueTrackNumber != nil }
-        let hasAnyCueSubtrack = headerTracks.contains(where: { $0.cueSheetPath != nil || $0.cueTrackNumber != nil })
+        let hasAnyCueSubtrack = SharedTrackValues.contains(in: headerTracks) { $0.cueSheetPath != nil || $0.cueTrackNumber != nil }
+        let cueOnly = hasAnyCueSubtrack && !SharedTrackValues.contains(in: headerTracks) { $0.cueSheetPath == nil && $0.cueTrackNumber == nil }
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 if let track = headerTracks.first {
@@ -705,16 +733,21 @@ private final class SelectionStatsCache {
     private var token: TrackCollectionToken?
     private var cached = Stats()
 
-    func stats(for newToken: TrackCollectionToken, tracks: () -> [Track]) -> Stats {
+    /// `latest` are the lists that may hold a newer copy of a song.
+    func stats(for newToken: TrackCollectionToken, of selection: [Track], latest: () -> [[UUID: Track]]) -> Stats {
         guard newToken != token else { return cached }
         var stats = Stats()
         var skippedTracks = 0
-        let selection = tracks()
-        for track in selection {
+        let lists = latest()
+        func add(_ track: Track) {
             stats.plays += track.playCount
             stats.skips += track.skipCount
             if let played = track.lastPlayed { stats.lastPlayed = max(stats.lastPlayed ?? played, played) }
             if track.isSkippedInAutomation { skippedTracks += 1 }
+        }
+        for index in selection.indices {
+            let id = selection[index].id
+            if let newer = lists.lazy.compactMap({ $0[id] }).first { add(newer) } else { add(selection[index]) }
         }
         stats.anySkipped = skippedTracks > 0
         stats.allSkipped = !selection.isEmpty && skippedTracks == selection.count
@@ -836,6 +869,10 @@ private struct InspectorTagsEditorTab: View {
     /// so external inline or Tag Workbench edits refresh the Inspector immediately while rating/love clicks
     /// never disrupt dirty edits.
     private var selectionSignature: SelectionDataSignature {
+        // Thousands of songs: any change of the library counts, reading all their tags takes longer than loading them again.
+        if tracks.count > 500 {
+            return SelectionDataSignature(trackIDs: tracks.map(\.id), tagDigest: appState.libraryDataRevision)
+        }
         var hasher = Hasher()
         for t in tracks {
             hasher.combine(t.id)
@@ -1364,9 +1401,10 @@ private struct InspectorTagsEditorTab: View {
         let active = activeTracks
         let singleTrackID = active.count == 1 ? active[0].id : nil
         let stats = statsCache.stats(
-            for: TrackCollectionToken(tracks: active, revisionHint: appState.libraryDataRevision)
+            for: TrackCollectionToken(tracks: active, revisionHint: appState.libraryDataRevision),
+            of: active
         ) {
-            active.map { appState.tracksByID[$0.id] ?? appState.resolvedTrackCache[$0.id] ?? $0 }
+            [appState.tracksByID, appState.resolvedTrackCache]
         }
 
         let isRatingMixed = mixedFields.contains("rating") && !dirtyFields.contains("rating")
@@ -1585,22 +1623,17 @@ private struct InspectorTagsEditorTab: View {
         removedCustomKeys.removeAll()
 
         func unifiedString(_ key: String, extractor: (Track) -> String) -> String {
-            let vals = Set(sourceTracks.map(extractor))
-            if vals.count == 1, let only = vals.first { return only }
-            if vals.count > 1 { mixedFields.insert(key) }
-            return ""
+            guard let shared = SharedTrackValues.value(in: sourceTracks, extractor) else {
+                if !sourceTracks.isEmpty { mixedFields.insert(key) }
+                return ""
+            }
+            return shared
         }
 
         func unifiedArray(_ key: String, extractor: (Track) -> [String]) -> [String] {
-            let arrays = sourceTracks.map(extractor)
-            guard let first = arrays.first else { return [] }
-            if arrays.allSatisfy({ $0 == first }) { return first }
-            mixedFields.insert(key)
-            var common = Set(first)
-            for arr in arrays.dropFirst() {
-                common.formIntersection(arr)
-            }
-            return first.filter { common.contains($0) }
+            let (common, isMixed) = SharedTrackValues.list(in: sourceTracks, extractor)
+            if isMixed { mixedFields.insert(key) }
+            return common
         }
 
         title = unifiedString("title") { $0.title }
@@ -1639,26 +1672,31 @@ private struct InspectorTagsEditorTab: View {
         sortAlbumArtist = unifiedString("sortAlbumArtist") { $0.sortAlbumArtist ?? "" }
         sortComposer = unifiedString("sortComposer") { $0.sortComposer ?? "" }
 
-        let compVals = Set(sourceTracks.map(\.isCompilation))
+        func distinct<Value: Hashable>(_ value: (Track) -> Value) -> Set<Value> {
+            var found = Set<Value>()
+            for index in sourceTracks.indices where found.count < 2 { found.insert(value(sourceTracks[index])) }
+            return found
+        }
+        let compVals = distinct { $0.isCompilation }
         if compVals.count > 1 { mixedFields.insert("isCompilation") }
         isCompilation = compVals.count == 1 ? (compVals.first ?? false) : false
-        let gapVals = Set(sourceTracks.map(\.isGapless))
+        let gapVals = distinct { $0.isGapless }
         if gapVals.count > 1 { mixedFields.insert("isGapless") }
         isGapless = gapVals.count == 1 ? (gapVals.first ?? false) : false
 
-        let ratings = Set(sourceTracks.map(\.rating))
+        let ratings = distinct { $0.rating }
         if ratings.count > 1 { mixedFields.insert("rating") }
         rating = ratings.count == 1 ? (ratings.first ?? 0) : 0
-        let loveds = Set(sourceTracks.map(\.isLoved))
+        let loveds = distinct { $0.isLoved }
         if loveds.count > 1 { mixedFields.insert("isLoved") }
         isLoved = loveds.count == 1 ? (loveds.first ?? false) : false
 
         var allKeys = Set<String>()
-        for t in sourceTracks { allKeys.formUnion(t.customFields.keys) }
+        for index in sourceTracks.indices where !sourceTracks[index].customFields.isEmpty { allKeys.formUnion(sourceTracks[index].customFields.keys) }
         customRows = allKeys.sorted().map { key in
-            let vals = Set(sourceTracks.map { ($0.customFields[key] ?? []).joined(separator: "; ") })
-            if vals.count > 1 { mixedFields.insert("custom:\(key)") }
-            return CustomRow(key: key, value: vals.count == 1 ? (vals.first ?? "") : "")
+            let shared = SharedTrackValues.value(in: sourceTracks) { ($0.customFields[key] ?? []).joined(separator: "; ") }
+            if shared == nil { mixedFields.insert("custom:\(key)") }
+            return CustomRow(key: key, value: shared ?? "")
         }
     }
 
@@ -3992,15 +4030,20 @@ struct InspectorAlbumNotesSection: View {
 
         let fallback = AlbumIdentity(key: fallbackKey, title: fallbackTitle, artist: fallbackArtist)
 
-        let allTracksSnapshot = appState.allTracks
-        guard !allTracksSnapshot.isEmpty, !baseTitle.isEmpty else { return fallback }
+        guard !baseTitle.isEmpty else { return fallback }
 
         // Every track of an album shares one answer until the library changes.
         let revision = appState.libraryDataRevision
-        let cacheKey = "\(fallbackKey)|\(currentTrack.albumArtists.isEmpty)|\(allTracksSnapshot.count)"
+        let cacheKey = "\(fallbackKey)|\(currentTrack.albumArtists.isEmpty)|\(appState.allTracks.count)"
         if identityCache.revision == revision, let cached = identityCache.entries[cacheKey] { return cached }
 
         let targetAlbumToken = AlbumGrouper.normalizeGroupingToken(fallbackTitle)
+        var allTracksSnapshot = appState.allTracks
+        if allTracksSnapshot.isEmpty {
+            // A large library is not in memory. Its answer has to be the same, or the note is not found again later.
+            allTracksSnapshot = await appState.songsOfAlbums(named: baseTitle)
+        }
+        guard !allTracksSnapshot.isEmpty, !Task.isCancelled else { return fallback }
         let scan = Task.detached(priority: .userInitiated) { () -> AlbumIdentity in
             // Album names repeat for every track, so each distinct one is normalised once.
             var matchesTarget: [String: Bool] = [:]
