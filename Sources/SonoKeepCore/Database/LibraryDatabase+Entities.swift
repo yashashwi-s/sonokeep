@@ -783,6 +783,32 @@ extension LibraryDatabase {
         return out
     }
 
+    /// When each field of a song was last changed by a tag edit that still stands, from the stored edits.
+    public func fetchTagEditTimes(trackID: UUID) throws -> [String: Date] {
+        let stmt = try prepare("""
+        SELECT s.created_at, s.previous_track_json, s.updated_track_json
+        FROM tag_snapshots s JOIN tag_transactions t ON t.id = s.transaction_id
+        WHERE s.track_id = ? AND t.is_restored = 0 AND s.updated_track_json IS NOT NULL AND s.updated_track_json != '';
+        """)
+        defer { sqlite3_finalize(stmt) }
+        Self.bindText(stmt, 1, trackID.uuidString)
+
+        let decoder = JSONDecoder()
+        var times: [String: Date] = [:]
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            guard let previous = try? decoder.decode(Track.self, from: Data(Self.columnString(stmt, 1).utf8)),
+                  let updated = try? decoder.decode(Track.self, from: Data(Self.columnString(stmt, 2).utf8)) else { continue }
+            var changed = Track.diffEditableFields(from: previous, to: updated)
+            // Rows in memory only say that there are lyrics. That is no change of them.
+            if updated.hasLyricsFlag == true, updated.lyricsPlain == nil, updated.lyricsSyncedLRC == nil {
+                changed.remove(TrackMetadataField.lyrics.rawValue)
+            }
+            let date = updated.tagsUpdatedAt ?? Date(timeIntervalSince1970: sqlite3_column_double(stmt, 0))
+            for field in changed { times[field] = max(date, times[field] ?? date) }
+        }
+        return times
+    }
+
     private func fetchSnapshots(forTransactionID txID: UUID) throws -> [TagSnapshot] {
         let stmt = try prepare("""
         SELECT id, transaction_id, track_id, file_path, created_at,

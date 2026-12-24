@@ -623,6 +623,39 @@ public enum SyncMergeEngine {
         )
     }
 
+    /// Decides for each field by itself. `history` says when the Mac last changed which field of this song, from its stored tag
+    /// edits. One date for the whole song cannot decide it: a genre changed at 11:00 says nothing about a title changed on
+    /// the phone at 10:00.
+    public static func mergeTagEdit(
+        local: Track,
+        localOriginDeviceID: String,
+        history: [String: Date],
+        incoming: SyncTrackTagEdit,
+        writePolicy: TagWritePolicy
+    ) -> TagEditMergeOutcome {
+        var stamps: [String: SyncFieldLWWStamp] = [:]
+        for (raw, date) in history {
+            guard let field = TrackMetadataField(rawValue: raw) else { continue }
+            let key = canonicalFieldKey(field)
+            stamps[key] = SyncFieldLWWStamp(updatedAt: max(date, stamps[key]?.updatedAt ?? date), originDeviceID: localOriginDeviceID)
+        }
+        // The song's own date is one of the edits in the history, so all other fields are untouched since.
+        let isComplete = (history.values.max()).map { $0.addingTimeInterval(1) >= local.tagsUpdatedAt ?? .distantPast } ?? false
+        for raw in incoming.userEditedFields {
+            guard let field = TrackMetadataField(rawValue: raw), stamps[canonicalFieldKey(field)] == nil else { continue }
+            if fieldKeyVariants(field).contains(where: { local.userEditedFields.contains($0) }) {
+                if let date = local.tagsUpdatedAt {
+                    stamps[canonicalFieldKey(field)] = SyncFieldLWWStamp(updatedAt: date, originDeviceID: localOriginDeviceID)
+                }
+            } else if isComplete {
+                stamps[canonicalFieldKey(field)] = SyncFieldLWWStamp(updatedAt: .distantPast, originDeviceID: localOriginDeviceID)
+            }
+        }
+        return mergeTagEdit(
+            local: local, localOriginDeviceID: localOriginDeviceID, fieldStamps: &stamps, incoming: incoming, writePolicy: writePolicy
+        )
+    }
+
     /// Applies a batch of tag edits using per-field LWW stamps, yielding identical results for any
     /// permutation of `edits`.
     public static func mergeTagEdits(

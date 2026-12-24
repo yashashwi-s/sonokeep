@@ -604,7 +604,16 @@ extension AppState {
                 }
                 track.userEditedFields = edited
             }
-            if let prev, let now = rowsNowByID[track.id] { track.keepWhatHappenedMeanwhile(since: prev, now: now) }
+            if let prev, let now = rowsNowByID[track.id] {
+                track.keepWhatHappenedMeanwhile(since: prev, now: now)
+                // Another tag edit was finished while this one was still writing. It is the later one and stays.
+                let others = Track.diffEditableFields(from: prev, to: now)
+                if !others.isEmpty {
+                    let marks = track.userEditedFields
+                    track = Self.applyingTagChange(from: prev, to: now, onto: track)
+                    track.userEditedFields = marks.union(now.userEditedFields.intersection(others))
+                }
+            }
             if let prev, !Track.diffEditableFields(from: prev, to: track).isEmpty {
                 track.tagsUpdatedAt = Self.timeOfTagEdit(track.tagsUpdatedAt, previous: prev.tagsUpdatedAt)
             }
@@ -615,6 +624,11 @@ extension AppState {
         for index in snapshots.indices {
             let id = snapshots[index].trackID
             if let prev = previousTracksByID[id], let now = rowsNowByID[id] {
+                if !Track.diffEditableFields(from: prev, to: now).isEmpty {
+                    let marks = snapshots[index].previousTrack.userEditedFields
+                    snapshots[index].previousTrack = Self.applyingTagChange(from: prev, to: now, onto: snapshots[index].previousTrack)
+                    snapshots[index].previousTrack.userEditedFields = marks
+                }
                 snapshots[index].previousTrack.takeOverWhatHappened(since: prev, now: now)
             }
         }
@@ -991,8 +1005,9 @@ extension AppState {
             defer { runningWork.end(work) }
             var restored: [Track]
             var restoreErrors: [String] = []
-            func restoredInLibrary(_ snap: TagSnapshot) -> Track {
-                guard let current = currentTracksByID[snap.trackID] else { return snap.previousTrack }
+            // A song that was removed from the library since has no row. Its file is restored, but it does not come back.
+            func restoredInLibrary(_ snap: TagSnapshot) -> Track? {
+                guard let current = currentTracksByID[snap.trackID] else { return nil }
                 let updated = snapshotUpdatedByID[snap.trackID] ?? current
                 var target = Self.revertingTagEdit(from: snap.previousTrack, to: updated, in: current)
                 // "Relink Moved Files" changes only where the song is.
@@ -1005,7 +1020,7 @@ extension AppState {
 
             if !requiresDiskRestore {
                 // Transaction never touched audio files on disk -> safe DB-only restore under any policy.
-                restored = transaction.snapshots.map { restoredInLibrary($0) }
+                restored = await withWhatHappenedMeanwhile(transaction.snapshots.compactMap { restoredInLibrary($0) }, since: currentTracksByID)
             } else if preferences.tagWritePolicy == .neverModifyFiles {
                 showToast(
                     String(localized: "Library Only Mode"),
@@ -1049,17 +1064,10 @@ extension AppState {
                     ? []
                     : Set(transaction.snapshots.filter { $0.rawTagBackupPath == nil }.map(\.trackID))
                 // H4: Preserve ALL DB-only metadata AND unrelated library-only overrides, while invalidating whole-file sync hash
-                restored = restoreResult.restoredTracks.map { diskTrack in
+                restored = restoreResult.restoredTracks.compactMap { diskTrack -> Track? in
                     guard let previous = previousByID[diskTrack.id] else { return diskTrack }
                     var merged = diskTrack
-                    guard let current = currentTracksByID[diskTrack.id] else {
-                        merged.preserveUnrelatedLibraryOverrides(
-                            from: previous,
-                            clearedOnDiskFields: [],
-                            preserveContentSHA256: false
-                        )
-                        return merged
-                    }
+                    guard let current = currentTracksByID[diskTrack.id] else { return nil }
                     if movedOnlyIDs.contains(diskTrack.id) {
                         merged = current
                         merged.filePath = diskTrack.filePath
@@ -1085,7 +1093,7 @@ extension AppState {
                     merged.replayGainAlbumPeak = merged.replayGainAlbumPeak ?? row.replayGainAlbumPeak
                     return merged
                 }
-                restored += transaction.snapshots.filter(isLibraryOnly).map { restoredInLibrary($0) }
+                restored += transaction.snapshots.filter(isLibraryOnly).compactMap { restoredInLibrary($0) }
                 await onBeforeSavingTagsForTesting?()
                 restored = await withWhatHappenedMeanwhile(restored, since: currentTracksByID)
             }
