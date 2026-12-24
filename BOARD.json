@@ -1,17 +1,21 @@
 {
  "area": "film",
- "updated": "2026-12-24T22:52:23Z",
- "now": "Film 1, third version: being drawn on the Macs, vertical now (0 finished parts are waiting to be joined).",
+ "updated": "2026-12-24T22:53:44Z",
+ "now": "Film 1: landscape is finished in the third version. Vertical in the third version is waiting for a free Mac.",
  "cards": [
   {
    "id": "FILM-1",
    "title": "One song, five machines",
    "type": "film",
    "status": "doing",
-   "note": "The second version in vertical is complete; you can watch it now. A critical look at it found small faults, and the third version repairs them: the arm of the record player lifts before the record leaves, the CD no longer flashes white, the disc turns into the next screen when it lands on the iPhone and iPad, the lyrics scroll softly, the clock on the iPhone only runs forward, search opens out of its own search field, and the words never lie on the song list. In landscape the iPhone and iPad keep clear of the edge. Landscape is drawn first, then vertical. Until then landscape still shows the first version.",
-   "updated": "2026-12-24T19:30:50Z",
+   "note": "Landscape is finished in the third version, in full size: all 3300 pictures are there, no jumps, sound level right. Vertical can be watched in the second version; its third version is waiting for a free Mac. The third version repairs small faults: the arm of the record player lifts before the record leaves, the CD no longer flashes white, the disc turns into the next screen when it lands on the iPhone and iPad, the lyrics scroll softly, search opens out of its own search field, and the words never lie on the song list.",
+   "updated": "2026-12-24T22:53:44Z",
    "commits": [],
    "media": [
+    {
+     "file": "film-1-landscape-preview.mp4",
+     "caption": "Third version, complete, landscape, small"
+    },
     {
      "file": "film-1-still-1976.png",
      "caption": "How it begins"
