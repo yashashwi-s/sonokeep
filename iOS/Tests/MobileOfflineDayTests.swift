@@ -203,4 +203,20 @@ final class MobileOfflineDayTests: XCTestCase {
         XCTAssertEqual(totals.count, 7)
         XCTAssertLessThan(totals.values.max() ?? 0, 1_000)
     }
+
+    // MARK: - iCloud
+
+    /// In airplane mode, a song that iOS had moved back to iCloud was reported as changed or damaged.
+    func testASongInCloudIsNotReportedAsDamaged() throws {
+        let file = folder.appendingPathComponent("Song.flac")
+        try Data().write(to: folder.appendingPathComponent(".Song.flac.icloud"))
+        let song = Track(
+            filePath: file.path, format: .flac, durationSeconds: 60, isLossless: true,
+            title: "Song", artists: ["Artist"], album: "Album", albumArtists: ["Artist"]
+        )
+        XCTAssertEqual(MobilePressingForensicsView.entryForSongInCloud(song)?.status, .unverified)
+
+        try Data("music".utf8).write(to: file)
+        XCTAssertNil(MobilePressingForensicsView.entryForSongInCloud(song), "The file is here and can be checked")
+    }
 }

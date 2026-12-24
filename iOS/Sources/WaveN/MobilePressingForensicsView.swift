@@ -667,7 +667,23 @@ public struct MobilePressingForensicsView: View {
         }
     }
 
+    /// A song of a linked folder that iOS moved back to iCloud. Without a connection it can't be read, which says
+    /// nothing about damage.
+    static func entryForSongInCloud(_ track: Track) -> VaultLedgerEntry? {
+        let url = URL(fileURLWithPath: track.filePath)
+        guard MobileImportManager.isOnlyInCloud(url) else { return nil }
+        try? FileManager.default.startDownloadingUbiquitousItem(at: url)
+        return VaultLedgerEntry(
+            trackID: track.id,
+            filePath: track.filePath,
+            verifiedAt: Date(),
+            status: .unverified,
+            detail: String(localized: "This song is still in iCloud. It is being downloaded now. Try again in a moment.")
+        )
+    }
+
     private func computeVaultEntry(for track: Track, acceptingCurrentFile: Bool = false) async -> VaultLedgerEntry {
+        if let inCloud = Self.entryForSongInCloud(track) { return inCloud }
         guard let resolved = MobileTrackPathResolver.resolveFileURL(for: track)?.url else {
             return VaultLedgerEntry(
                 trackID: track.id,
