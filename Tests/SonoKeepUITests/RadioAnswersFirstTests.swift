@@ -70,6 +70,20 @@ final class RadioAnswersFirstTests: XCTestCase {
         XCTAssertTrue(state.internetRadioPlayer.isOn)
     }
 
+    /// Two windows show the radio. Each one changes the stored list, not the one it happens to show.
+    func testAStationAddedInOneWindowSurvivesAChangeInTheOther() throws {
+        let name = "SonoKeepStationTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let shownInBoth = InternetRadioStation.curatedDefaults
+        let starred = try XCTUnwrap(shownInBoth.first)
+        InternetRadioTunerView.changeStations(shown: shownInBoth, in: defaults) { $0.append(station) }
+        let list = InternetRadioTunerView.changeStations(shown: shownInBoth, in: defaults) { $0[0].isFavorite = true }
+        XCTAssertTrue(list.contains { $0.id == station.id })
+        XCTAssertEqual(list.first { $0.id == starred.id }?.isFavorite, true)
+        XCTAssertEqual(list.count, shownInBoth.count + 1)
+    }
+
     /// The remote on the phone: Play used to switch a running station off.
     func testTheRemote() {
         turnOn()
