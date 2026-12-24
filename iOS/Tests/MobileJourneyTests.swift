@@ -246,4 +246,47 @@ final class MobileJourneyTests: XCTestCase {
         XCTAssertNil(MusicAppSongs.song(for: 0, defaults: defaults), "Not a song")
         XCTAssertNil(MusicAppSongs.song(for: 7, defaults: defaults))
     }
+
+    // MARK: - The same music in two places
+
+    @MainActor
+    func testACopyInALinkedFolderIsReadOnlyOnce() async throws {
+        let importer = makeImporter()
+        let drive = folder.appendingPathComponent("Drive", isDirectory: true)
+        let copy = try writeTone("Song.wav", pitch: 440, in: drive)
+        await importer.importFileURLs([copy], linkFolderIfPossible: false)
+        await importer.importFileURLs([drive], linkFolderIfPossible: true)
+        let own = try await database.fetchAllTracks()
+        XCTAssertEqual(own.count, 1)
+        XCTAssertNil(own.first?.sourceID)
+
+        // Other music with the same size and date. Only reading the file again would tell.
+        let written = try copy.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        try writeTone("Song.wav", pitch: 880, in: drive)
+        try FileManager.default.setAttributes([.modificationDate: try XCTUnwrap(written)], ofItemAtPath: copy.path)
+        await importer.rescanLinkedFolders()
+        var count = try await database.fetchTrackCount()
+        XCTAssertEqual(count, 1, "The file was not read again")
+
+        // A new date makes it another file.
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: 60)], ofItemAtPath: copy.path)
+        await importer.rescanLinkedFolders()
+        count = try await database.fetchTrackCount()
+        XCTAssertEqual(count, 2)
+    }
+
+    @MainActor
+    func testTheCopyInALinkedFolderTakesOverWhenTheSongIsRemoved() async throws {
+        let importer = makeImporter()
+        let drive = folder.appendingPathComponent("Drive", isDirectory: true)
+        let copy = try writeTone("Song.wav", pitch: 440, in: drive)
+        await importer.importFileURLs([copy], linkFolderIfPossible: false)
+        await importer.importFileURLs([drive], linkFolderIfPossible: true)
+        let own = try await database.fetchAllTracks()
+        try await database.deleteTracks(ids: own.map(\.id))
+        await importer.rescanLinkedFolders()
+        let songs = try await database.fetchAllTracks()
+        XCTAssertEqual(songs.count, 1)
+        XCTAssertNotNil(songs.first?.sourceID)
+    }
 }

@@ -148,6 +148,9 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         UnsavedCopies(directory: shareInboxDirectoryURL.deletingLastPathComponent()
             .appendingPathComponent("UnsavedCopies", isDirectory: true))
     }
+    private var linkedCopies: LinkedCopies {
+        LinkedCopies(file: shareInboxDirectoryURL.deletingLastPathComponent().appendingPathComponent("LinkedCopies.json"))
+    }
     /// Tests replace this.
     var downloadFromCloud: @Sendable (URL) async -> Bool = { await MobileImportManager.downloadFromICloud($0) }
     private var hasDarwinShareInboxObserver = false
@@ -859,6 +862,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         await runSerializedImport {
             linkedFoldersStore.remove(id: id)
             RemovedLinkedSongs.forget(folder: id)
+            linkedCopies.save([:], folder: id)
             linkedFolders = linkedFoldersStore.allRecords()
             guard let database else { return }
             try? await database.deleteSource(id: id, deleteTracks: removeTracks)
@@ -1520,6 +1524,10 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     ) async -> DirectoryScanResult {
         // Reading the folder, and comparing it with what the library knows, takes seconds for many thousand songs.
         let removedPaths = sourceID.map(RemovedLinkedSongs.paths(inFolder:)) ?? []
+        let copyNotes = linkedCopies
+        let knownCopies: [String: LinkedCopies.Copy] = await Task.detached(priority: .userInitiated) {
+            sourceID.map(copyNotes.copies(inFolder:)) ?? [:]
+        }.value
         let scan: FolderScan = await Task.detached(priority: .userInitiated) {
             LinkedFoldersStore.withSecurityScopedAccess(to: rootURL) { scopedRoot in
                 Self.scanFolder(
@@ -1542,6 +1550,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         var unreadableNames = Set<String>()
         var unreadableSizes = Set<Int64>()
         var failedDownloads = 0
+        var copies = knownCopies.filter { presentPaths.contains($0.key) }
 
         for (idx, candidate) in candidates.enumerated() {
             guard await mayGoOn() else {
@@ -1582,16 +1591,31 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             }
             showProgress(String(localized: "Importing \(idx + 1) of \(candidates.count)"), idx, of: candidates.count)
 
-            let outcome: SingleFileImportOutcome = await LinkedFoldersStore.withSecurityScopedAccess(to: rootURL) { _ in
-                await importSingleFile(
-                    sourceURL: fileURL,
-                    preferredFilename: fileURL.lastPathComponent,
-                    database: database,
-                    inPlace: inPlace,
-                    sourceID: sourceID,
-                    linkedRootURL: linkedRootURL,
-                    seenHashes: &seenHashes
-                )
+            var facts: (size: Int64, modified: Date)?
+            if sourceID != nil {
+                facts = LinkedFoldersStore.withSecurityScopedAccess(to: rootURL) { _ in LinkedCopies.facts(fileURL) }
+            }
+            let outcome: SingleFileImportOutcome
+            if let owner = await songWithSameMusic(as: knownCopies[standardizedPath], facts: facts, database: database) {
+                outcome = .duplicate(existing: owner)
+            } else {
+                outcome = await LinkedFoldersStore.withSecurityScopedAccess(to: rootURL) { _ in
+                    await importSingleFile(
+                        sourceURL: fileURL,
+                        preferredFilename: fileURL.lastPathComponent,
+                        database: database,
+                        inPlace: inPlace,
+                        sourceID: sourceID,
+                        linkedRootURL: linkedRootURL,
+                        seenHashes: &seenHashes
+                    )
+                }
+                copies[standardizedPath] = nil
+                if case .duplicate(let owner) = outcome, let hash = owner.contentSHA256, let facts {
+                    copies[standardizedPath] = LinkedCopies.Copy(
+                        size: facts.size, modified: facts.modified, contentSHA256: hash
+                    )
+                }
             }
             if inPlace, let refreshedID = await refreshKnownTrack(
                 for: outcome, at: fileURL, path: standardizedPath, sourceID: sourceID, linkedRootURL: linkedRootURL,
@@ -1617,6 +1641,11 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             await saveOnTheWay(tracks, in: database)
         }
 
+        if let sourceID, copies != knownCopies {
+            let found = copies
+            await Task.detached(priority: .utility) { copyNotes.save(found, folder: sourceID) }.value
+        }
+
         // A renamed song that is only in iCloud looks like a new one until it was downloaded.
         let hasUnreadCloudFiles = evictedPaths.contains { existingManifest[$0] == nil && !removedPaths.contains($0) }
         let foundNothing = scan.isEmpty && evictedPaths.isEmpty && !existingManifest.isEmpty
@@ -1633,6 +1662,15 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             unreadableNames: unreadableNames,
             unreadableSizes: unreadableSizes
         )
+    }
+
+    /// The song of the library with the same music as a file that did not change since it was read.
+    private func songWithSameMusic(
+        as copy: LinkedCopies.Copy?, facts: (size: Int64, modified: Date)?, database: LibraryDatabase
+    ) async -> Track? {
+        guard let copy, let facts, facts.size == copy.size,
+              abs(facts.modified.timeIntervalSince(copy.modified)) < 1.5 else { return nil }
+        return try? await database.fetchTrack(contentSHA256: copy.contentSHA256)
     }
 
     /// A folder compared with what the library knows about it.
