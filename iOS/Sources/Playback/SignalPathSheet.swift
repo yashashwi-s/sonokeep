@@ -7,7 +7,7 @@ extension MobileSignalPathVerdict {
         case .losslessDirect: .green
         case .losslessProcessed, .dsdToPCM: .teal
         case .resampled: .orange
-        case .lossyWireless, .lossySource: .secondary
+        case .lossyWireless, .lossySource, .unconfirmed: .secondary
         }
     }
 
@@ -18,6 +18,7 @@ extension MobileSignalPathVerdict {
         case .dsdToPCM, .resampled: "arrow.triangle.2.circlepath"
         case .lossyWireless: "dot.radiowaves.left.and.right"
         case .lossySource: "waveform"
+        case .unconfirmed: "questionmark.circle"
         }
     }
 }
@@ -125,7 +126,7 @@ public struct SignalPathSheet: View {
         case .lossless: .green
         case .enhanced: .teal
         case .converted: .orange
-        case .lossy: .secondary
+        case .lossy, .unknown: .secondary
         }
     }
 }

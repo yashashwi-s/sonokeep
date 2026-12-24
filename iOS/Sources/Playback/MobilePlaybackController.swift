@@ -4963,7 +4963,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         next.outputSampleRateHz = snapshot.outputSampleRateHz
         next.audioSessionSampleRateHz = snapshot.audioSessionSampleRateHz
         next.replayGainDB = snapshot.replayGainDB
-        next.isLosslessSource = fallbackTrack.isLossless
+        next.decodedSampleRateHz = snapshot.decodedSampleRateHz
+        next.isFloatingPoint = snapshot.isFloatingPoint
+        next.isLosslessSource = fallbackTrack.isLosslessSource
         next.isDSDSource = snapshot.isDSDSource || fallbackTrack.format == .dsf || fallbackTrack.format == .dff
         next.dsdRateLabel = snapshot.dsdRateLabel
         next.activeDSPStages = snapshot.activeDSPStages

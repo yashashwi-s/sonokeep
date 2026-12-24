@@ -1270,10 +1270,10 @@ public struct TransportBarView: View {
         switch appState.signalPath.badge {
         case .bitPerfect:
             return "\(fmt) · " + String(localized: "Bit-perfect")
-        case .lossless, .lossy:
+        case .lossless, .lossy, .unconfirmed:
             return fmt
         case .enhanced:
-            return "\(fmt) · DSP"
+            return "\(fmt) · " + String(localized: "Processed")
         case .resampled:
             return "\(fmt) · " + String(localized: "Resampled")
         }

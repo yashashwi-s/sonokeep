@@ -62,7 +62,8 @@ public final class NativeCodecStreamDecoder: PCMStreamDecoder, @unchecked Sendab
             bitDepth: info.bitDepth,
             totalFrames: effectiveTotalFrames,
             codecName: info.codecName,
-            decoderName: info.decoderName
+            decoderName: info.decoderName,
+            isFloatingPoint: info.isFloatingPoint
         )
     }
 
