@@ -12,8 +12,10 @@ private struct RackLayoutKey: Equatable {
 private struct RackLayout {
     var items: [RecordRackItem] = []
     var shelves: [RecordRackShelfRow] = []
+    /// The album to bring back to the top after the change. Nil: begin at the first shelf.
+    var place: String?
 
-    static func make(_ albums: [GroupedAlbum], key: RackLayoutKey) async -> Self {
+    static func make(_ albums: [GroupedAlbum], key: RackLayoutKey, old: [RecordRackItem], topID: String?) async -> Self {
         var items: [RecordRackItem] = []
         items.reserveCapacity(albums.count)
         for album in albums {
@@ -35,7 +37,22 @@ private struct RackLayout {
                 }
             }
         }
-        return Self(items: items, shelves: rows)
+        let place = RackPlace.kept(topID, old: old.map(\.id), new: items.map(\.id))
+        return Self(items: items, shelves: rows, place: place)
+    }
+}
+
+/// Where the rack stands after its albums changed. Songs that arrive or leave must not send the reader back to the start.
+enum RackPlace {
+    /// `topID`, when it is still there and the albums that stayed are in the same order. A new sorting begins at the top.
+    static func kept(_ topID: String?, old: [String], new: [String]) -> String? {
+        guard let topID else { return nil }
+        let remaining = Set(new)
+        guard remaining.contains(topID) else { return nil }
+        let before = Set(old)
+        let stayed = old.filter { remaining.contains($0) }
+        guard stayed == new.filter({ before.contains($0) }) else { return nil }
+        return topID
     }
 }
 
@@ -58,8 +75,9 @@ private final class RackVisibleRowsTracker {
         rows
     }
 
-    func reset() {
-        rows.removeAll(keepingCapacity: true)
+    /// A shelf that stays on the screen does not appear again when its albums change, so it has to stay known.
+    func keepRows(below count: Int) {
+        rows = rows.filter { $0 < count }
     }
 }
 
@@ -145,10 +163,10 @@ struct MobileRecordRackView: View {
                     shelves
                         .task(id: key) {
                             guard key != loaded, key.width > 1 else { return }
-                            let result = await RackLayout.make(activeAlbums, key: key)
+                            let result = await RackLayout.make(activeAlbums, key: key, old: layout.items, topID: topAlbumID)
                             guard !Task.isCancelled else { return }
                             if let selection, !result.items.contains(where: { $0.id == selection }) { self.selection = nil }
-                            visibleTracker.reset()
+                            visibleTracker.keepRows(below: result.shelves.count)
                             layout = result
                             loaded = key
                             scheduleWindowLoad(immediate: true)
@@ -216,17 +234,31 @@ struct MobileRecordRackView: View {
                 scroll(to: id, proxy: proxy)
                 pendingID = nil
             }
-            .onChange(of: loaded) { _, _ in
-                if let selection { scroll(to: selection, proxy: proxy) }
-                else { proxy.scrollTo(0, anchor: .top) }
+            .onChange(of: loaded) { old, new in
+                if let selection, old?.width != new?.width {
+                    scroll(to: selection, proxy: proxy)
+                } else if let place = layout.place {
+                    scroll(to: place, proxy: proxy, anchor: .top)
+                } else if let selection {
+                    scroll(to: selection, proxy: proxy)
+                } else {
+                    proxy.scrollTo(0, anchor: .top)
+                }
             }
         }
     }
 
-    private func scroll(to id: String, proxy: ScrollViewProxy) {
+    /// The first album of the topmost shelf on the screen, or nil while the rack stands at its start.
+    private var topAlbumID: String? {
+        guard let row = visibleTracker.snapshot().min(), row > 0, layout.shelves.indices.contains(row) else { return nil }
+        let first = layout.shelves[row].itemRange.lowerBound
+        return layout.items.indices.contains(first) ? layout.items[first].id : nil
+    }
+
+    private func scroll(to id: String, proxy: ScrollViewProxy, anchor: UnitPoint = .center) {
         if let index = layout.items.firstIndex(where: { $0.id == id }),
            let row = layout.shelves.first(where: { $0.itemRange.contains(index) }) {
-            proxy.scrollTo(row.index, anchor: .center)
+            proxy.scrollTo(row.index, anchor: anchor)
         }
     }
 

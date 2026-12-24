@@ -27,4 +27,17 @@ final class MobileUnreadPagesTests: XCTestCase {
         XCTAssertEqual(mark.fromTrackID, songs[0].id)
         XCTAssertEqual(mark.toTrackID, songs[1].id)
     }
+
+    // MARK: - Record rack
+
+    func testTheRackKeepsItsPlaceWhenAlbumsArriveOrLeave() {
+        XCTAssertEqual(RackPlace.kept("c", old: ["a", "b", "c", "d"], new: ["a", "aa", "b", "c", "d"]), "c")
+        XCTAssertEqual(RackPlace.kept("c", old: ["a", "b", "c", "d"], new: ["a", "c", "d"]), "c")
+    }
+
+    func testTheRackBeginsAtTheTopAfterANewSortingOrWhenTheAlbumIsGone() {
+        XCTAssertNil(RackPlace.kept("c", old: ["a", "b", "c"], new: ["c", "b", "a"]))
+        XCTAssertNil(RackPlace.kept("c", old: ["a", "b", "c"], new: ["a", "b"]))
+        XCTAssertNil(RackPlace.kept(nil, old: ["a"], new: ["a"]))
+    }
 }
