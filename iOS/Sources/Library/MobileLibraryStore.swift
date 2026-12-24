@@ -2579,6 +2579,7 @@ public final class MobileLibraryStore: ObservableObject {
                 }
                 smartPlaylistTracksByID = nextSmart
                 smartMembershipVersion &+= 1
+                publishControlPlaylistsToSharedGroup()
             }
         } else {
             let trackSnapshot = tracks
@@ -2621,6 +2622,7 @@ public final class MobileLibraryStore: ObservableObject {
                         self.smartPlaylistsAwaitRefresh = false
                         self.smartPlaylistTracksByID = nextSmart
                         self.smartMembershipVersion &+= 1
+                        self.publishControlPlaylistsToSharedGroup()
                     }
                     self.homeShelfMutationRevision &+= 1
                     self.invalidateHomeShelfCache()
