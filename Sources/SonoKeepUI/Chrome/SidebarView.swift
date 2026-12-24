@@ -524,11 +524,7 @@ public struct SidebarView: View {
                     appState.handleSidebarMiddleClick(destination: dest)
                 }
                 .contextMenu {
-                    Button("Open in New Tab  (Middle-click)") {
-                        appState.openNewTab(destination: dest)
-                    }
-                    Divider()
-                    Button("Play Smart Playlist") {
+                    Button("Play") {
                         Task { await playSmartPlaylist(sp) }
                     }
                     Button("Play Next") {
@@ -542,6 +538,10 @@ public struct SidebarView: View {
                             let tracks = await resolveSmartPlaylistTracks(sp)
                             if !tracks.isEmpty { appState.appendToQueue(tracks) }
                         }
+                    }
+                    Divider()
+                    Button("Open in New Tab  (Middle-click)") {
+                        appState.openNewTab(destination: dest)
                     }
                     Divider()
                     Button("Edit Rules…") {
@@ -1261,10 +1261,6 @@ private struct ManualPlaylistSidebarRow: View {
             handleDrop(providers: providers)
         }
         .contextMenu {
-            Button("Open in New Tab  (Middle-click)") {
-                appState.openNewTab(destination: .manualPlaylist(playlist.id))
-            }
-            Divider()
             Button("Play") { onPlay() }
             Button("Play Next") {
                 Task {
@@ -1277,6 +1273,10 @@ private struct ManualPlaylistSidebarRow: View {
                     let tracks = await appState.resolveFullTracks(ids: playlist.trackIDs)
                     if !tracks.isEmpty { appState.appendToQueue(tracks) }
                 }
+            }
+            Divider()
+            Button("Open in New Tab  (Middle-click)") {
+                appState.openNewTab(destination: .manualPlaylist(playlist.id))
             }
             Divider()
             Button("Rename…") { onRename() }
