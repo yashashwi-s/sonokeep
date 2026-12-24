@@ -1672,7 +1672,9 @@ public final class NewMusicInboxService: @unchecked Sendable {
     ) -> InboxDownloadSource {
         let lowerPath = (directory.path + "/" + watchRoot.path).lowercased()
         let hasLogOrCue = bookletAndLogURLs.contains { ["log", "cue"].contains($0.pathExtension.lowercased()) }
-        if hasLogOrCue || lowerPath.contains("xld") || lowerPath.contains("eac") {
+        // "eac" only as a word of its own: "Beach", "Peace" and "Teacher" are no rips.
+        let namesEAC = lowerPath.split { !$0.isLetter && !$0.isNumber }.contains("eac")
+        if hasLogOrCue || lowerPath.contains("xld") || namesEAC {
             return .xldRip
         }
         if lowerPath.contains("bandcamp") || extractedFromZip != nil || records.contains(where: \.parsedFromBandcamp) {
