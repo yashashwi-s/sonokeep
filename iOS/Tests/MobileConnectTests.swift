@@ -348,4 +348,47 @@ final class MobileConnectTests: XCTestCase {
         XCTAssertNotEqual(shown(URLError(.timedOut)), shown(URLError(.cannotFindHost)))
         XCTAssertNotEqual(shown(URLError(.appTransportSecurityRequiresSecureConnection)), "FALLBACK")
     }
+
+    // MARK: - Shortcuts and Siri
+
+    private func makePlayer(_ database: LibraryDatabase) throws -> MobilePlaybackController {
+        MobilePlaybackController(
+            database: database,
+            engine: MobileAudioEngine(enableAudioSession: false),
+            musicDirectoryURL: folder,
+            userDefaults: try XCTUnwrap(UserDefaults(suiteName: "MobileConnectTests-\(UUID().uuidString)")),
+            enableSystemIntegration: false
+        )
+    }
+
+    /// Siri said "Playing …" although the file was gone and nothing played.
+    func testSiriDoesNotClaimToPlayAMissingSong() async throws {
+        let database = try LibraryDatabase.inMemory()
+        let gone = Track(
+            filePath: folder.appendingPathComponent("gone.flac").path, format: .flac, durationSeconds: 60, isLossless: true,
+            title: "Gone", artists: ["Nobody"], album: "Lost", albumArtists: ["Nobody"]
+        )
+        try await database.upsertTrack(gone)
+        let player = try makePlayer(database)
+        let router = MobileIntentRouter(database: database, registerSystemObservers: false)
+        router.attach(playbackController: player, database: database)
+        let played = await router.playArtist(name: "Nobody")
+        XCTAssertFalse(played)
+        XCTAssertNotNil(router.lastCommandError)
+        let unknown = await router.playArtist(name: "Somebody Else")
+        XCTAssertFalse(unknown)
+        XCTAssertTrue(router.lastCommandError?.contains("Somebody Else") == true)
+    }
+
+    func testPlayOrPauseWithNothingToPlaySaysSo() async throws {
+        let database = try LibraryDatabase.inMemory()
+        let router = MobileIntentRouter(database: database, registerSystemObservers: false)
+        let withoutPlayer = await router.togglePlayPauseAndWait()
+        XCTAssertNil(withoutPlayer)
+        let player = try makePlayer(database)
+        router.attach(playbackController: player, database: database)
+        let emptyQueue = await router.togglePlayPauseAndWait()
+        XCTAssertNil(emptyQueue)
+        XCTAssertEqual(router.queuedCommandCount, 0)
+    }
 }
