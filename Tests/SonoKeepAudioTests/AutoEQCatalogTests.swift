@@ -24,6 +24,28 @@ final class AutoEQCatalogTests: XCTestCase {
         XCTAssertEqual(eq.headphoneProfile?.id, top.id)
     }
 
+    func testOneHeadphoneIsFoundWithoutReadingTheWholeCatalog() throws {
+        let all = AutoEQCatalog.shared.entries
+        let catalog = AutoEQCatalog()
+        for entry in [try XCTUnwrap(all.first), all[all.count / 2], try XCTUnwrap(all.last)] {
+            let found = try XCTUnwrap(catalog.profile(id: entry.id), entry.id)
+            let expected = entry.toHeadphoneProfile()
+            XCTAssertEqual(found.name, expected.name)
+            XCTAssertEqual(found.manufacturer, expected.manufacturer)
+            XCTAssertEqual(found.source, expected.source)
+            XCTAssertEqual(found.preampDb, expected.preampDb)
+            XCTAssertEqual(found.bands.map { [$0.frequencyHz, $0.gainDb, $0.q] }, expected.bands.map { [$0.frequencyHz, $0.gainDb, $0.q] })
+            XCTAssertEqual(found.bands.map(\.filterType), expected.bands.map(\.filterType))
+            XCTAssertEqual(catalog.profile(id: entry.id), found, "The same headphones keep the same bands")
+        }
+        XCTAssertEqual(catalog.fullLoads, 0)
+
+        // Opening the browser asks twice at the same time.
+        DispatchQueue.concurrentPerform(iterations: 4) { _ in XCTAssertEqual(catalog.count, all.count) }
+        XCTAssertEqual(catalog.fullLoads, 1)
+        XCTAssertNil(catalog.profile(id: "autoeq:none"))
+    }
+
     func testFormFactorFilteringAndPopularIEMs() {
         let catalog = AutoEQCatalog.shared
         let blessing = catalog.search(query: "Moondrop Blessing 3", formFactor: .inEar, limit: 5)

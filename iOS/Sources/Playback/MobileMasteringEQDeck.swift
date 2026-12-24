@@ -132,10 +132,7 @@ struct MobileMasteringEQDeck: View {
                         let normX = max(0, min(1, Double((hover.x - rect.minX) / rect.width)))
                         let freqHz = Plot.frequencyHz(forNormalizedX: normX, sampleRate: sampleRate)
                         let cursorGainDb = Plot.gainDb(forNormalizedY: Double((hover.y - rect.minY) / rect.height))
-                        let curveDb = snapshot.map { snap -> Double in
-                            let idx = max(0, min(snap.magnitudeDb.count - 1, Int((normX * Double(snap.magnitudeDb.count - 1)).rounded())))
-                            return snap.magnitudeDb[idx]
-                        } ?? cursorGainDb
+                        let curveDb = snapshot?.magnitudeDb(nearestToFrequencyHz: freqHz) ?? cursorGainDb
                         let freqLabel = freqHz >= 1_000
                             ? shownNumber("%.2f kHz", freqHz / 1_000.0)
                             : String(format: "%.0f Hz", freqHz)
@@ -256,7 +253,7 @@ struct MobileMasteringEQDeck: View {
         Canvas { context, size in
             guard frame.isAvailable else { return }
             let rect = DeckPlot.bounds(size)
-            let upper = min(20_000, sampleRate / 2)
+            let upper = min(20_000, frame.sampleRate / 2)
             for (i, level) in frame.spectrum48.enumerated() where level > 0 {
                 let hz = 28 * pow(upper / 28, (Double(i) + 0.5) / 48)
                 let x = rect.minX + rect.width * Plot.normalizedX(forFrequencyHz: hz)
@@ -386,12 +383,10 @@ private struct DeckPlot: View {
                 let chosen = band.id == selected
                 let xx = x(band.frequencyHz)
                 let yy = y(Plot.supportsGainAdjustment(band.filterType) ? band.gainDb : 0)
-                if chosen, let nearest = snapshot.frequenciesHz.indices.min(by: {
-                    abs(snapshot.frequenciesHz[$0] - band.frequencyHz) < abs(snapshot.frequenciesHz[$1] - band.frequencyHz)
-                }) {
+                if chosen, let onCurve = snapshot.magnitudeDb(nearestToFrequencyHz: band.frequencyHz) {
                     var leader = Path()
                     leader.move(to: CGPoint(x: xx, y: yy))
-                    leader.addLine(to: CGPoint(x: xx, y: y(snapshot.magnitudeDb[nearest])))
+                    leader.addLine(to: CGPoint(x: xx, y: y(onCurve)))
                     context.stroke(leader, with: .color(accent), lineWidth: 1)
                 }
                 let radius: CGFloat = chosen ? (i >= 99 ? 13 : 10) : 6
