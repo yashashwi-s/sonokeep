@@ -2689,11 +2689,8 @@ private struct YourIPhoneSyncPageView: View {
 
     // MARK: - Section 3.5: Travel Vault Budget Planner (Wave N)
 
-    private var travelVaultEffectiveTracks: [Track] {
-        if !appState.allTracks.isEmpty {
-            return appState.allTracks.filter { !$0.isOffline }
-        }
-        return travelVaultTracksCache
+    private var travelVaultLibrary: [Track] {
+        appState.allTracks.isEmpty ? travelVaultTracksCache : appState.allTracks
     }
 
     private var travelVaultBudgetSection: some View {
@@ -2981,10 +2978,10 @@ private struct YourIPhoneSyncPageView: View {
                 try? await Task.sleep(nanoseconds: 50_000_000)
                 guard !Task.isCancelled else { return }
             }
-            let tracks = travelVaultEffectiveTracks
+            let tracks = travelVaultLibrary
             let policySnapshot = effectivePolicy
             let computed = await Task.detached(priority: .userInitiated) {
-                TravelVaultPlanner.plan(tracks: tracks, policy: policySnapshot)
+                TravelVaultPlanner.plan(tracks: tracks.filter { !$0.isOffline }, policy: policySnapshot)
             }.value
             guard !Task.isCancelled else { return }
             cachedTravelVaultPlan = computed
@@ -3065,9 +3062,9 @@ private struct YourIPhoneSyncPageView: View {
 
         let albums: [GroupedAlbum]
         if !appState.allTracks.isEmpty {
-            let snapshot = appState.allTracks.filter { !$0.isOffline }
+            let library = appState.allTracks
             albums = await Task.detached(priority: .userInitiated) {
-                AlbumGrouper.group(tracks: snapshot)
+                AlbumGrouper.group(tracks: library.filter { !$0.isOffline })
             }.value
         } else {
             albums = (try? await appState.database.fetchGroupedAlbums(includeOffline: false)) ?? []
