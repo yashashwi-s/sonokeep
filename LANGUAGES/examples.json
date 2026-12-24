@@ -1,4 +1,44 @@
 {
- "de": ["„Lautsprecher im Netzwerk werden gesucht… Nur AirPlay-Lautsprecher können von SonoKeep abspielen.“ → „… SonoKeep kann nur auf AirPlay-Lautsprechern abspielen.“ (the sentence said it the wrong way round);", "„Aktuellen Titel öffnen“ → „„Jetzt läuft“ öffnen“;", "„Verbinden…“ → „Verbindung wird hergestellt …“;", "„Rip-Log“ → „Rip-Protokoll“;", "„Physisches Regal & Discogs-Import“ → „Plattenregal & Discogs-Import“."],
- "fr": ["« Lisez une piste, un album… » → « Lancez un morceau, un album… » (it sounded like reading a book);", "« Graine actuelle » → « Morceau de départ actuel »;", "« Avec diaphonie » → « Avec crossfeed » (diaphonie is a fault);", "« Rip » → « Extraction »;", "« Enregistrer la file en playlist » → « Enregistrer la file comme liste de lecture »."]
+ "de": [
+  "„Lautsprecher im Netzwerk werden gesucht… Nur AirPlay-Lautsprecher können von SonoKeep abspielen.“ → „… SonoKeep kann nur auf AirPlay-Lautsprechern abspielen.“ (the sentence said it the wrong way round);",
+  "„Aktuellen Titel öffnen“ → „„Jetzt läuft“ öffnen“;",
+  "„Verbinden…“ → „Verbindung wird hergestellt …“;",
+  "„Rip-Log“ → „Rip-Protokoll“;",
+  "„Physisches Regal & Discogs-Import“ → „Plattenregal & Discogs-Import“."
+ ],
+ "fr": [
+  "« Lisez une piste, un album… » → « Lancez un morceau, un album… » (it sounded like reading a book);",
+  "« Graine actuelle » → « Morceau de départ actuel »;",
+  "« Avec diaphonie » → « Avec crossfeed » (diaphonie is a fault);",
+  "« Rip » → « Extraction »;",
+  "« Enregistrer la file en playlist » → « Enregistrer la file comme liste de lecture »."
+ ],
+ "es": [
+  "“Radio a partir de semillas” → “Radio a partir de tus pistas” (seeds are for gardeners);",
+  "“Error de ganancia permanente en …” → “No se ha podido aplicar la ganancia permanente a …”;",
+  "“CRONOLOGÍA DE SONORIDAD” → “SONORIDAD EN EL TIEMPO”;",
+  "“Alcance de sincronización” → “Qué se sincroniza”;",
+  "“Cargando búfer” → “Cargando”."
+ ],
+ "ja": [
+  "「プローブを停止」→「テスト音を停止」;",
+  "「試行差分を実行するには…」→「読み込む前に差分を確認するには…」;",
+  "「シェルフ仕上げ」→「棚の仕上げ」;",
+  "「トラベルボールト」→「持ち出しライブラリ」;",
+  "「再生を再開」→「続きを聴く」."
+ ],
+ "ko": [
+  "“재생목록으로 대기열 저장” → “대기열을 플레이리스트로 저장” (it said the reverse);",
+  "“잊혀진 명곡” → “잊고 있던 명곡”;",
+  "“잘못된 형식의 멀티파트 업로드입니다.” → “업로드 형식이 잘못되었습니다.”;",
+  "“로컬 소책자가 없습니다.” → “로컬 북클릿이 없습니다.”;",
+  "“키 분석” → “조성 분석”."
+ ],
+ "zh-Hans": [
+  "“高频循环” → “近期常听”;",
+  "“继续探索” → “接着听”;",
+  "“数据库读取错误” → “无法读取数据库”;",
+  "“待播清单队列” → “待播清单” (it said the same thing twice);",
+  "“智能平滑过渡” → “智能淡入淡出”."
+ ]
 }

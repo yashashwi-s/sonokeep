@@ -1,9 +1,9 @@
 {
  "area": "all",
- "updated": "2026-12-24T15:02:06Z",
- "now": "Five languages are read twice. Chinese waits for its second reader; then come clearer English texts and the website.",
+ "updated": "2026-12-24T15:02:57Z",
+ "now": "Waiting for the new usage window at 00:20. Then: second reader for Chinese, clearer English texts, the website.",
  "limits": {
-  "at": "2026-12-24T15:02:06Z",
+  "at": "2026-12-24T15:02:57Z",
   "window": 89,
   "reset": "2026-12-24T18:50:00Z",
   "week": 25
@@ -25,8 +25,8 @@
    "title": "Spanish reads as if written in Spanish",
    "type": "polish",
    "status": "done",
-   "note": "100 % of the about 9,870 texts are read, 2162 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts.",
-   "updated": "2026-12-24T15:00:00Z",
+   "note": "100 % of the about 9,870 texts are read, 2162 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: “Radio a partir de semillas” → “Radio a partir de tus pistas” (seeds are for gardeners); “Error de ganancia permanente en …” → “No se ha podido aplicar la ganancia permanente a …”; “CRONOLOGÍA DE SONORIDAD” → “SONORIDAD EN EL TIEMPO”; “Alcance de sincronización” → “Qué se sincroniza”; “Cargando búfer” → “Cargando”.",
+   "updated": "2026-12-24T15:02:57Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -47,8 +47,8 @@
    "title": "Japanese reads as if written in Japanese",
    "type": "polish",
    "status": "done",
-   "note": "100 % of the about 9,870 texts are read, 1331 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts.",
-   "updated": "2026-12-24T14:57:26Z",
+   "note": "100 % of the about 9,870 texts are read, 1331 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: 「プローブを停止」→「テスト音を停止」; 「試行差分を実行するには…」→「読み込む前に差分を確認するには…」; 「シェルフ仕上げ」→「棚の仕上げ」; 「トラベルボールト」→「持ち出しライブラリ」; 「再生を再開」→「続きを聴く」.",
+   "updated": "2026-12-24T15:02:57Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -58,8 +58,8 @@
    "title": "Korean reads as if written in Korean",
    "type": "polish",
    "status": "done",
-   "note": "100 % of the about 9,870 texts are read, 3427 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts.",
-   "updated": "2026-12-24T15:02:06Z",
+   "note": "100 % of the about 9,870 texts are read, 3427 corrected. Not in the app yet: the corrections lie ready as a list. A second reader went through the new texts. Before and after: “재생목록으로 대기열 저장” → “대기열을 플레이리스트로 저장” (it said the reverse); “잊혀진 명곡” → “잊고 있던 명곡”; “잘못된 형식의 멀티파트 업로드입니다.” → “업로드 형식이 잘못되었습니다.”; “로컬 소책자가 없습니다.” → “로컬 북클릿이 없습니다.”; “키 분석” → “조성 분석”.",
+   "updated": "2026-12-24T15:02:57Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -69,8 +69,8 @@
    "title": "Chinese reads as if written in Chinese",
    "type": "polish",
    "status": "doing",
-   "note": "100 % of the about 9,870 texts are read, 2150 corrected. Not in the app yet: the corrections lie ready as a list.",
-   "updated": "2026-12-24T14:56:10Z",
+   "note": "100 % of the about 9,870 texts are read, 2150 corrected. Not in the app yet: the corrections lie ready as a list. Before and after: “高频循环” → “近期常听”; “继续探索” → “接着听”; “数据库读取错误” → “无法读取数据库”; “待播清单队列” → “待播清单” (it said the same thing twice); “智能平滑过渡” → “智能淡入淡出”.",
+   "updated": "2026-12-24T15:02:57Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -79,8 +79,8 @@
    "id": "LANG-7",
    "title": "Lists and checks for all six languages",
    "type": "polish",
-   "status": "testing",
-   "note": "A list of corrections and a small tool that puts them into the app only where the old text is still there. Tried on copies of the Mac, iPhone and sound work: it fits everywhere. First automatic corrections are ready: spaces that must not break and full-width signs, in about 1,490 places. Nothing in the app itself is changed yet.",
+   "status": "done",
+   "note": "The corrections fit into the newest Mac, iPhone and sound work: about 13,950 places go in, 45 to 91 are left out because the text is new or gone there. A copy of the app's own translation test finds no problem in the corrected copies. Not proved: how the new texts look on a real screen.",
    "updated": "2026-12-24T12:24:26Z",
    "commits": [],
    "media": [],
