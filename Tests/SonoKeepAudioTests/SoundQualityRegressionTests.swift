@@ -166,6 +166,25 @@ final class SoundQualityRegressionTests: XCTestCase {
         XCTAssertEqual(Array(output[16_384...]), Array(input[16_384...]))
     }
 
+    /// A sleeping disk delivers the first samples late. The music still has to fade in, not begin at full level.
+    func testMusicThatArrivesLateStillFadesIn() {
+        let rate = 48_000.0
+        let state = renderState(rate: rate)
+        let track = Track(filePath: "/a.flac", format: .flac, sampleRate: 48_000, bitDepth: 24, channels: 2, isLossless: true)
+        state.setVolume(1, muted: false)
+        state.replayGainProcessor.configure(computation: .unity, preventClipping: false, sampleRate: rate, immediate: true)
+        state.resetForNewStream(track: track, startSeconds: 0, sampleRate: rate, isDoP: false, fadeInMs: 15)
+        var output = render(state, frames: 4_096)
+        XCTAssertTrue(output.allSatisfy { $0 == 0 })
+        let input = [Float](repeating: 0.8, count: 2_048)
+        input.withUnsafeBufferPointer {
+            _ = state.ringBuffer.write(left: $0.baseAddress!, right: $0.baseAddress!, frameCount: input.count)
+        }
+        output += render(state, frames: input.count)
+        XCTAssertLessThan(largestStep(output), 0.01)
+        XCTAssertEqual(output.last ?? 0, 0.8, accuracy: 0.0001)
+    }
+
     // MARK: - Stop
 
     /// Stop counts at once. What still reaches the speakers glides to silence instead of breaking off in mid-wave.

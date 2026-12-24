@@ -55,6 +55,27 @@ final class PlayerStateMachineTests: XCTestCase {
         report(player, "album")
     }
 
+    /// A device with large buffers asks for the fade-out long after a seek or skip was pressed.
+    func testSeekAndSkipDoNotClickWithLargeBuffers() async throws {
+        let songs = try songs([120_000, 120_000])
+        let player = OfflinePlayer(songs: songs, speed: 1)
+        defer { player.close() }
+        player.waitsForTheReader = false
+        player.setBlock(4_096)
+        await player.play(songs)
+        await player.listen(9_000)
+        for seconds in [1.013, 0.507] {
+            try await player.engine.seek(to: seconds)
+            await player.listen(13_000)
+        }
+        await player.next()
+        await player.listen(13_000)
+        let step = player.biggestStep()
+        XCTAssertLessThan(step.step, 0.02, "at \(step.at)")
+        XCTAssertGreaterThan(player.left.suffix(4_096).max() ?? 0, 0.4, "Nothing is heard")
+        report(player, "large buffers")
+    }
+
     func testAnyOrderOfButtonsKeepsEverySampleAndTheRightSongOnScreen() async throws {
         for round in rounds(6) {
             var random = SeededRandom(UInt64(round))

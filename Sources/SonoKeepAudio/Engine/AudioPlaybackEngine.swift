@@ -1431,6 +1431,13 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
         return (totalProduced, transitions, hitFinalEOF)
     }
 
+    /// Whether a queued song can follow the current one without a gap.
+    var canContinueWithNext: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return nextTrack != nil && nextDecoder != nil && loopStartFrame == nil && atomicAllowTransition.load(ordering: .acquiring)
+    }
+
     /// Makes the queued track primary and returns how far into it playback already is.
     private func promoteNextLocked() -> Double {
         guard let nTrack = nextTrack, let nDec = nextDecoder, let nRes = nextResampler else { return 0 }
@@ -2349,7 +2356,8 @@ internal final class AudioRenderState: @unchecked Sendable {
 
                                 if abs(tFade - cFade) > 1e-5 && fStep > 0 {
                                     if cFade < tFade {
-                                        cFade = min(tFade, cFade + fStep)
+                                        // Not while the reader is late: the music would then begin at full level.
+                                        if i < framesRead { cFade = min(tFade, cFade + fStep) }
                                     } else {
                                         cFade = max(tFade, cFade - fStep)
                                     }
@@ -3745,7 +3753,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         didStopForSleepTimer = false
         if fadesOutFirst {
             renderState.startFade(to: 0.0, durationMs: 12.0, actionOnComplete: .none)
-            try? await Task.sleep(nanoseconds: 14_000_000)
+            await waitForFadeOut(generation: generation)
             guard generation == playbackGeneration else { return }
         } else if let fadingOutput {
             // Play right after Stop: the fade gets the same few milliseconds as above, counted from its start.
@@ -4474,7 +4482,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         if wasPlaying {
             renderState.startFade(to: 0.0, durationMs: isDoPActive ? 0.0 : 12.0, actionOnComplete: .none)
             if !isDoPActive {
-                try? await Task.sleep(nanoseconds: 14_000_000)
+                await waitForFadeOut(generation: generation)
                 guard generation == playbackGeneration else { return }
             }
         }
@@ -5054,6 +5062,17 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         }
     }
 
+    /// Waits until the device has asked for the whole fade of 12 ms. It begins with the next buffer, and a device with
+    /// large buffers takes much longer than the fade itself to ask for that.
+    private func waitForFadeOut(generation: UInt64) async {
+        try? await Task.sleep(nanoseconds: 14_000_000)
+        for _ in 0..<50 {
+            guard generation == playbackGeneration, !renderState.isFadedOut, !renderState.privatePCMSource.isActive,
+                  (halOutputStream?.isRunning ?? false) || (avEngine?.isRunning ?? false) else { return }
+            try? await Task.sleep(nanoseconds: 4_000_000)
+        }
+    }
+
     private func closeFadingOutput() {
         guard let output = fadingOutput else { return }
         fadingOutput = nil
@@ -5438,6 +5457,13 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                     }
 
                     if reachedEOF {
+                        // Seconds are still buffered. The next song may be opening just now, always after a very short
+                        // song, or be chosen only in this time: then it follows without a gap too.
+                        let lastMoment = Int(sampleRate * 0.25)
+                        while !session.cancelFlag.load(), !feeder.canContinueWithNext, ring.availableToRead > lastMoment {
+                            _ = session.wakeSemaphore.wait(timeout: .now() + .milliseconds(10))
+                        }
+                        if !session.cancelFlag.load(), feeder.canContinueWithNext { continue }
                         if speedDSP.bufferedInputFrameCount > 0 {
                             let flushed = speedDSP.flush(outLeft: &speedOutL, outRight: &speedOutR)
                             if flushed > 0 {
