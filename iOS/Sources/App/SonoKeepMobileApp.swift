@@ -1088,12 +1088,11 @@ private struct MobileSettingsSceneHost: View {
                 onRescanLinkedFolders: {
                     Task {
                         rescanNote = nil
-                        let before = (importManager.lastImportSummary, importManager.lastRefusalMessage)
+                        let before = importManager.latestReceipt?.timestamp
                         await importManager.rescanLinkedFoldersNow()
                         await libraryStore.reload()
-                        let after = (importManager.lastImportSummary, importManager.lastRefusalMessage)
                         rescanNote = MobileSettingsState.rescanNote(
-                            saidSomething: before != after,
+                            saidSomething: importManager.latestReceipt?.timestamp != before,
                             unreachableFolders: importManager.linkedFolders.filter { !$0.isCurrentlyAvailable }.map(\.displayName)
                         )
                     }
@@ -1135,6 +1134,10 @@ private struct MobileSettingsSceneHost: View {
             playbackClock: playback.clock,
             albumNotesStore: libraryStore.albumNotesStore
         )
+        .onChange(of: importManager.isImporting) { _, isImporting in
+            // The note is about the last rescan, and must not hide what a later import has to say.
+            if isImporting { rescanNote = nil }
+        }
         .task {
             // Measure storage usage lazily only when Settings opens instead of walking disk on every reload (E-P0-2).
             storageUsage = await Task.detached(priority: .utility) {
