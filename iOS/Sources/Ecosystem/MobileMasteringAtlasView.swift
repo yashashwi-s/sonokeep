@@ -438,7 +438,7 @@ public struct MobileMasteringAtlasView: View {
             Text("No Measured Albums Yet")
                 .font(.system(.title3, design: .serif, weight: .semibold))
                 .multilineTextAlignment(.center)
-            Text("Tap Measure Missing above to calculate streaming DR14 values on device and chart your library’s dynamic range across release years.")
+            Text("Tap Measure Missing above to measure the dynamic range (DR) of your songs and see it by release year.")
                 .font(.subheadline)
                 .foregroundStyle(palette.secondaryInk.color)
                 .multilineTextAlignment(.center)

@@ -164,9 +164,9 @@ public struct NightContourSettings: Codable, Sendable, Hashable {
     /// Computes relative SPL excess `L_p(f, L_N) - L_N` in dB from ISO 226:2023 Table 1 parameters.
     private static func iso226RelativeExcessDb(alpha: Double, lu: Double, tf: Double, phon: Double) -> Double {
         let clampedPhon = max(20.0, min(100.0, phon))
-        let af = pow(4e-10, 0.3 - alpha) * (pow(10.0, 0.03 * clampedPhon) - pow(10.0, 0.072))
-            + pow(10.0, alpha * (tf + lu) / 10.0)
-        let lp = (10.0 / alpha) * log10(max(af, 1e-12)) - lu
+        let thresholdTerm = pow(10.0, alpha * (tf + lu) / 10.0)
+        let loudnessTerm = pow(4e-10, 0.3 - alpha) * (pow(10.0, 0.03 * clampedPhon) - pow(10.0, 0.072))
+        let lp = (10.0 / alpha) * log10(max(loudnessTerm + thresholdTerm, 1e-12)) - lu
         return lp - clampedPhon
     }
 

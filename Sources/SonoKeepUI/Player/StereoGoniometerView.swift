@@ -27,7 +27,7 @@ public struct StereoGoniometerPanel: View {
         self.compact = compact
     }
 
-    private struct ScopeTheme {
+    fileprivate struct ScopeTheme: Equatable {
         let enclosure: Color?
         let screen: Color
         let screenBottom: Color?
@@ -256,137 +256,11 @@ public struct StereoGoniometerPanel: View {
 
     private func scopeCanvas(theme t: ScopeTheme, px: CGFloat) -> some View {
         let framesToRender = activeTrail
-        return Canvas { context, size in
+        return ScopeScreen(t: t, face: face, compact: compact, px: px).equatable().overlay { Canvas { context, size in
             guard size.width > 16, size.height > 16 else { return }
             let bounds = CGRect(origin: .zero, size: size)
             let panelPath = Path(roundedRect: bounds, cornerRadius: 5)
-
-            if let glow = t.screenCenterGlow {
-                context.fill(
-                    panelPath,
-                    with: .radialGradient(
-                        Gradient(colors: [glow, t.screen]),
-                        center: CGPoint(x: size.width * 0.5, y: size.height * 0.5),
-                        startRadius: 4,
-                        endRadius: min(size.width, size.height) * 0.62
-                    )
-                )
-            } else if let bottom = t.screenBottom {
-                context.fill(
-                    panelPath,
-                    with: .linearGradient(
-                        Gradient(colors: [t.screen, bottom]),
-                        startPoint: .zero,
-                        endPoint: CGPoint(x: size.width, y: size.height)
-                    )
-                )
-            } else {
-                context.fill(panelPath, with: .color(t.screen))
-            }
-
-            let center = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
-            let margin: CGFloat = compact ? 18 : 24
-            let radius = max(24, min(size.width, size.height) * 0.5 - margin)
-
-            // Subtle phosphor-style reticle grid behind circular graticule
-            if face == .phosphorScope {
-                context.drawLayer { layer in
-                    layer.clip(to: panelPath)
-                    let step = radius * 0.25
-                    for i in -4...4 {
-                        let offset = CGFloat(i) * step
-                        var vLine = Path()
-                        vLine.move(to: CGPoint(x: center.x + offset, y: 0))
-                        vLine.addLine(to: CGPoint(x: center.x + offset, y: size.height))
-                        layer.stroke(vLine, with: .color(t.graticule.opacity(0.45)), lineWidth: px)
-
-                        var hLine = Path()
-                        hLine.move(to: CGPoint(x: 0, y: center.y + offset))
-                        hLine.addLine(to: CGPoint(x: size.width, y: center.y + offset))
-                        layer.stroke(hLine, with: .color(t.graticule.opacity(0.45)), lineWidth: px)
-                    }
-                }
-            }
-
-            // Outer 0 dB circle & inner -6 dB reference ring
-            let outerCircle = Path(ellipseIn: CGRect(
-                x: center.x - radius, y: center.y - radius,
-                width: radius * 2, height: radius * 2
-            ))
-            context.stroke(outerCircle, with: .color(t.graticule), lineWidth: px * 1.2)
-
-            let innerR = radius * 0.5
-            let innerCircle = Path(ellipseIn: CGRect(
-                x: center.x - innerR, y: center.y - innerR,
-                width: innerR * 2, height: innerR * 2
-            ))
-            context.stroke(
-                innerCircle,
-                with: .color(t.graticule),
-                style: StrokeStyle(lineWidth: px, dash: [3, 3])
-            )
-
-            // Calibrated M/S diamond inscribed inside 0 dB circle
-            var diamond = Path()
-            diamond.move(to: CGPoint(x: center.x, y: center.y - radius))
-            diamond.addLine(to: CGPoint(x: center.x + radius, y: center.y))
-            diamond.addLine(to: CGPoint(x: center.x, y: center.y + radius))
-            diamond.addLine(to: CGPoint(x: center.x - radius, y: center.y))
-            diamond.closeSubpath()
-            context.stroke(diamond, with: .color(t.graticule.opacity(0.85)), lineWidth: px)
-
-            // Vertical M (+0°) and horizontal S (±90°) axes
-            var msAxes = Path()
-            msAxes.move(to: CGPoint(x: center.x, y: center.y - radius))
-            msAxes.addLine(to: CGPoint(x: center.x, y: center.y + radius))
-            msAxes.move(to: CGPoint(x: center.x - radius, y: center.y))
-            msAxes.addLine(to: CGPoint(x: center.x + radius, y: center.y))
-            context.stroke(msAxes, with: .color(t.graticule), lineWidth: px)
-
-            // 45° L (-45°) and R (+45°) axes
-            let diag = radius * 0.70710678
-            var lrAxes = Path()
-            lrAxes.move(to: CGPoint(x: center.x - diag, y: center.y - diag))
-            lrAxes.addLine(to: CGPoint(x: center.x + diag, y: center.y + diag))
-            lrAxes.move(to: CGPoint(x: center.x + diag, y: center.y - diag))
-            lrAxes.addLine(to: CGPoint(x: center.x - diag, y: center.y + diag))
-            context.stroke(lrAxes, with: .color(t.graticule), lineWidth: px * 1.15)
-
-            // Graticule labels: M, L, R, +S, -S, -6 dB, 0 dB
-            let axisFont = Font.system(size: compact ? 8.5 : 9.5, weight: .semibold, design: .monospaced)
-            let ringFont = Font.system(size: compact ? 7.5 : 8.5, weight: .regular, design: .monospaced)
-            let labelOffset: CGFloat = compact ? 10 : 12
-
-            context.draw(
-                Text("M").font(axisFont).foregroundColor(t.screenMutedInk),
-                at: CGPoint(x: center.x, y: center.y - radius - labelOffset)
-            )
-            context.draw(
-                Text("L").font(axisFont).foregroundColor(t.screenInk),
-                at: CGPoint(x: center.x - diag - labelOffset * 0.8, y: center.y - diag - labelOffset * 0.8)
-            )
-            context.draw(
-                Text("R").font(axisFont).foregroundColor(t.screenInk),
-                at: CGPoint(x: center.x + diag + labelOffset * 0.8, y: center.y - diag - labelOffset * 0.8)
-            )
-            context.draw(
-                Text("+S").font(axisFont).foregroundColor(t.screenMutedInk),
-                at: CGPoint(x: center.x + radius + labelOffset, y: center.y)
-            )
-            context.draw(
-                Text("−S").font(axisFont).foregroundColor(t.screenMutedInk),
-                at: CGPoint(x: center.x - radius - labelOffset, y: center.y)
-            )
-            if !compact {
-                context.draw(
-                    Text("−6 dB").font(ringFont).foregroundColor(t.screenMutedInk.opacity(0.85)),
-                    at: CGPoint(x: center.x + 18, y: center.y - innerR + 7)
-                )
-                context.draw(
-                    Text("0 dB").font(ringFont).foregroundColor(t.screenMutedInk.opacity(0.85)),
-                    at: CGPoint(x: center.x + 16, y: center.y - radius + 7)
-                )
-            }
+            let (center, radius) = ScopeScreen.plot(size, compact: compact)
 
             // 4-frame persistence stereo Lissajous trace
             // StereoVectorPoint: x = (L - R)/√2, y = (L + R)/√2
@@ -451,7 +325,7 @@ public struct StereoGoniometerPanel: View {
 
             // Crisp perimeter hairline
             context.stroke(panelPath, with: .color(t.hairline), lineWidth: px)
-        }
+        } }
     }
 
     private func phaseCorrelationBar(theme t: ScopeTheme, px: CGFloat) -> some View {
@@ -549,6 +423,152 @@ public struct StereoGoniometerPanel: View {
     }
 }
 
+/// The screen behind the trace: glass, rings, axes and labels. Drawn once, not 30 times a second with the music.
+private struct ScopeScreen: View, Equatable {
+    let t: StereoGoniometerPanel.ScopeTheme
+    let face: StudioMeterFace
+    let compact: Bool
+    let px: CGFloat
+
+    static func plot(_ size: CGSize, compact: Bool) -> (center: CGPoint, radius: CGFloat) {
+        (CGPoint(x: size.width * 0.5, y: size.height * 0.5),
+         max(24, min(size.width, size.height) * 0.5 - (compact ? 18 : 24)))
+    }
+
+    var body: some View {
+        Canvas { context, size in
+            guard size.width > 16, size.height > 16 else { return }
+            let bounds = CGRect(origin: .zero, size: size)
+            let panelPath = Path(roundedRect: bounds, cornerRadius: 5)
+
+            if let glow = t.screenCenterGlow {
+                context.fill(
+                    panelPath,
+                    with: .radialGradient(
+                        Gradient(colors: [glow, t.screen]),
+                        center: CGPoint(x: size.width * 0.5, y: size.height * 0.5),
+                        startRadius: 4,
+                        endRadius: min(size.width, size.height) * 0.62
+                    )
+                )
+            } else if let bottom = t.screenBottom {
+                context.fill(
+                    panelPath,
+                    with: .linearGradient(
+                        Gradient(colors: [t.screen, bottom]),
+                        startPoint: .zero,
+                        endPoint: CGPoint(x: size.width, y: size.height)
+                    )
+                )
+            } else {
+                context.fill(panelPath, with: .color(t.screen))
+            }
+
+            let (center, radius) = Self.plot(size, compact: compact)
+
+            // Subtle phosphor-style reticle grid behind circular graticule
+            if face == .phosphorScope {
+                context.drawLayer { layer in
+                    layer.clip(to: panelPath)
+                    let step = radius * 0.25
+                    for i in -4...4 {
+                        let offset = CGFloat(i) * step
+                        var vLine = Path()
+                        vLine.move(to: CGPoint(x: center.x + offset, y: 0))
+                        vLine.addLine(to: CGPoint(x: center.x + offset, y: size.height))
+                        layer.stroke(vLine, with: .color(t.graticule.opacity(0.45)), lineWidth: px)
+
+                        var hLine = Path()
+                        hLine.move(to: CGPoint(x: 0, y: center.y + offset))
+                        hLine.addLine(to: CGPoint(x: size.width, y: center.y + offset))
+                        layer.stroke(hLine, with: .color(t.graticule.opacity(0.45)), lineWidth: px)
+                    }
+                }
+            }
+
+            // Outer 0 dB circle & inner -6 dB reference ring
+            let outerCircle = Path(ellipseIn: CGRect(
+                x: center.x - radius, y: center.y - radius,
+                width: radius * 2, height: radius * 2
+            ))
+            context.stroke(outerCircle, with: .color(t.graticule), lineWidth: px * 1.2)
+
+            let innerR = radius * 0.5
+            let innerCircle = Path(ellipseIn: CGRect(
+                x: center.x - innerR, y: center.y - innerR,
+                width: innerR * 2, height: innerR * 2
+            ))
+            context.stroke(
+                innerCircle,
+                with: .color(t.graticule),
+                style: StrokeStyle(lineWidth: px, dash: [3, 3])
+            )
+
+            // Calibrated M/S diamond inscribed inside 0 dB circle
+            var diamond = Path()
+            diamond.move(to: CGPoint(x: center.x, y: center.y - radius))
+            diamond.addLine(to: CGPoint(x: center.x + radius, y: center.y))
+            diamond.addLine(to: CGPoint(x: center.x, y: center.y + radius))
+            diamond.addLine(to: CGPoint(x: center.x - radius, y: center.y))
+            diamond.closeSubpath()
+            context.stroke(diamond, with: .color(t.graticule.opacity(0.85)), lineWidth: px)
+
+            // Vertical M (+0°) and horizontal S (±90°) axes
+            var msAxes = Path()
+            msAxes.move(to: CGPoint(x: center.x, y: center.y - radius))
+            msAxes.addLine(to: CGPoint(x: center.x, y: center.y + radius))
+            msAxes.move(to: CGPoint(x: center.x - radius, y: center.y))
+            msAxes.addLine(to: CGPoint(x: center.x + radius, y: center.y))
+            context.stroke(msAxes, with: .color(t.graticule), lineWidth: px)
+
+            // 45° L (-45°) and R (+45°) axes
+            let diag = radius * 0.70710678
+            var lrAxes = Path()
+            lrAxes.move(to: CGPoint(x: center.x - diag, y: center.y - diag))
+            lrAxes.addLine(to: CGPoint(x: center.x + diag, y: center.y + diag))
+            lrAxes.move(to: CGPoint(x: center.x + diag, y: center.y - diag))
+            lrAxes.addLine(to: CGPoint(x: center.x - diag, y: center.y + diag))
+            context.stroke(lrAxes, with: .color(t.graticule), lineWidth: px * 1.15)
+
+            // Graticule labels: M, L, R, +S, -S, -6 dB, 0 dB. S is L - R, so it is positive on the left.
+            let axisFont = Font.system(size: compact ? 8.5 : 9.5, weight: .semibold, design: .monospaced)
+            let ringFont = Font.system(size: compact ? 7.5 : 8.5, weight: .regular, design: .monospaced)
+            let labelOffset: CGFloat = compact ? 10 : 12
+
+            context.draw(
+                Text("M").font(axisFont).foregroundColor(t.screenMutedInk),
+                at: CGPoint(x: center.x, y: center.y - radius - labelOffset)
+            )
+            context.draw(
+                Text("L").font(axisFont).foregroundColor(t.screenInk),
+                at: CGPoint(x: center.x - diag - labelOffset * 0.8, y: center.y - diag - labelOffset * 0.8)
+            )
+            context.draw(
+                Text("R").font(axisFont).foregroundColor(t.screenInk),
+                at: CGPoint(x: center.x + diag + labelOffset * 0.8, y: center.y - diag - labelOffset * 0.8)
+            )
+            context.draw(
+                Text("−S").font(axisFont).foregroundColor(t.screenMutedInk),
+                at: CGPoint(x: center.x + radius + labelOffset, y: center.y)
+            )
+            context.draw(
+                Text("+S").font(axisFont).foregroundColor(t.screenMutedInk),
+                at: CGPoint(x: center.x - radius - labelOffset, y: center.y)
+            )
+            if !compact {
+                context.draw(
+                    Text("−6 dB").font(ringFont).foregroundColor(t.screenMutedInk.opacity(0.85)),
+                    at: CGPoint(x: center.x + 18, y: center.y - innerR + 7)
+                )
+                context.draw(
+                    Text("0 dB").font(ringFont).foregroundColor(t.screenMutedInk.opacity(0.85)),
+                    at: CGPoint(x: center.x + 16, y: center.y - radius + 7)
+                )
+            }
+        }
+    }
+}
+
 // MARK: - Rolling Waterfall Spectrogram Panel
 
 /// Time-scrolling 48-band logarithmic waterfall spectrogram with calibrated frequency & dB legends.
@@ -585,50 +605,23 @@ public struct WaterfallSpectrogramPanel: View {
         SpectrogramFrequencyAxis.ticks(sampleRate: sampleRate, compact: compact)
     }
 
-    private static func buildLookupTable(for palette: LiveSpectrogramPalette) -> [Color] {
-        let stops: [(pos: Double, r: Double, g: Double, b: Double)] = palette.stops.compactMap { stop in
-            guard let rgb = StudioSRGB(hex: stop.hex) else { return nil }
-            return (Double(stop.position), rgb.redComponent, rgb.greenComponent, rgb.blueComponent)
-        }.sorted { $0.pos < $1.pos }
-
-        guard !stops.isEmpty else {
-            return (0..<256).map { i in Color(white: Double(i) / 255.0) }
-        }
-
-        return (0..<256).map { idx in
-            let t = Double(idx) / 255.0
-            if t <= stops[0].pos {
-                let s = stops[0]
-                return Color(red: s.r, green: s.g, blue: s.b)
-            }
-            if t >= stops[stops.count - 1].pos {
-                let s = stops[stops.count - 1]
-                return Color(red: s.r, green: s.g, blue: s.b)
-            }
-            for i in 0..<(stops.count - 1) {
-                let a = stops[i]
-                let b = stops[i + 1]
-                if t >= a.pos && t <= b.pos {
-                    let span = max(0.0001, b.pos - a.pos)
-                    let f = (t - a.pos) / span
-                    return Color(
-                        red: a.r + (b.r - a.r) * f,
-                        green: a.g + (b.g - a.g) * f,
-                        blue: a.b + (b.b - a.b) * f
-                    )
-                }
-            }
-            let last = stops[stops.count - 1]
-            return Color(red: last.r, green: last.g, blue: last.b)
-        }
+    /// One pixel per point: every cell of the waterfall starts and ends on a whole point.
+    private static func picture(_ history: SpectrogramHistoryBuffer, colors: [StudioSRGB], size: CGSize) -> (image: CGImage, rect: CGRect)? {
+        let width = Int(size.width.rounded(.up)), height = Int(size.height.rounded(.up))
+        let bytes = SpectrogramRaster.pixels(history, colors: colors, width: size.width, height: size.height)
+        guard !bytes.isEmpty, let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let provider = CGDataProvider(data: Data(bytes) as CFData),
+              let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+                                  space: space, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+                                  provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent) else { return nil }
+        return (image, CGRect(x: 0, y: 0, width: width, height: height))
     }
 
     public var body: some View {
         let resolved = activePalette
-        let lut = Self.buildLookupTable(for: resolved)
-        let floorColor = lut.first ?? Color(red: 0.043, green: 0.043, blue: 0.047)
+        let colors = SpectrogramRaster.colors(for: resolved)
+        let floorColor = colors.first?.color ?? Color(red: 0.043, green: 0.043, blue: 0.047)
         let px = 1.0 / max(1.0, displayScale)
-        let frames = history.orderedFrames
 
         VStack(alignment: .leading, spacing: compact ? 6 : 8) {
             HStack(spacing: 8) {
@@ -667,35 +660,12 @@ public struct WaterfallSpectrogramPanel: View {
                     context.fill(clipPath, with: .color(floorColor))
 
                     let maxCols = max(1, history.maxFrames)
-                    let bands = max(1, history.bandCount)
                     let colWidth = size.width / CGFloat(maxCols)
-                    let bandHeight = size.height / CGFloat(bands)
-                    let startCol = max(0, maxCols - frames.count)
 
                     context.drawLayer { layer in
                         layer.clip(to: clipPath)
-
-                        for (frameOffset, row) in frames.enumerated() {
-                            let colIndex = startCol + frameOffset
-                            let x0 = (CGFloat(colIndex) * colWidth).rounded(.down)
-                            let x1 = (CGFloat(colIndex + 1) * colWidth).rounded(.up)
-                            let w = max(1, x1 - x0)
-
-                            let bandLimit = min(row.count, bands)
-                            for b in 0..<bandLimit {
-                                let magnitude = row[b]
-                                guard magnitude > 0.004 else { continue }
-                                let lutIdx = min(255, max(0, Int((magnitude * 255.0).rounded())))
-                                let yBottom = size.height - CGFloat(b) * bandHeight
-                                let yTop = size.height - CGFloat(b + 1) * bandHeight
-                                let cell = CGRect(
-                                    x: x0,
-                                    y: yTop.rounded(.down),
-                                    width: w,
-                                    height: max(1, (yBottom - yTop).rounded(.up))
-                                )
-                                layer.fill(Path(cell), with: .color(lut[lutIdx]))
-                            }
+                        if let picture = Self.picture(history, colors: colors, size: size) {
+                            layer.draw(Image(decorative: picture.image, scale: 1).interpolation(.none), in: picture.rect)
                         }
 
                         // Calibrated subtle reference rules aligned to exact frequency ticks
@@ -762,6 +732,6 @@ public struct WaterfallSpectrogramPanel: View {
             .accessibilityHidden(true)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: "Waterfall spectrogram, \(frames.count) frames, \(resolved.displayName) palette, 28 hertz to \(Int(clamped: SpectrogramFrequencyAxis.maxFrequencyHz(for: sampleRate).rounded())) hertz"))
+        .accessibilityLabel(Text(verbatim: "Waterfall spectrogram, \(history.count) frames, \(resolved.displayName) palette, 28 hertz to \(Int(clamped: SpectrogramFrequencyAxis.maxFrequencyHz(for: sampleRate).rounded())) hertz"))
     }
 }

@@ -425,6 +425,11 @@ final class WaveNAudioDSPTests: XCTestCase {
         XCTAssertFalse(truncated.isBitExact, "Truncated prefix comparison must NEVER claim bit-exact")
         XCTAssertEqual(truncated.comparedFrames, 4_000)
         XCTAssertNotEqual(truncated.pcmSHA256A, truncated.pcmSHA256B, "Full-file SHA-256 must stream past cap all the way to EOF")
+
+        // Two equal files stay equal, however long they are: the hash covers all of both.
+        let same = try await BinaryPCMComparator.compare(urlA: urlA, urlB: urlA, alignOffset: false, maxFramesToCompare: 4_000)
+        XCTAssertTrue(same.isBitExact)
+        XCTAssertFalse(same.wasTruncated)
     }
 
     // MARK: - 5. ClippingDetector, ClippingMetrics & SignalPathBuilder Integration

@@ -329,6 +329,22 @@ final class WaveNFoundationTests: XCTestCase {
         XCTAssertEqual(quietMid.parametricBands().count, 2)
     }
 
+    /// Boosts worked out by hand from formula 1 and table 1 of ISO 226:2023 at 80 Hz and 10 kHz.
+    func testNightContourBoostsAreThoseOfISO226Edition2023() {
+        for (level, bass, treble) in [(60.0, 5.98, 1.20), (40.0, 12.42, 2.35)] {
+            let quiet = NightContourSettings(
+                isEnabled: true,
+                referenceSPLdB: 78.0,
+                listeningVolumeLinear: pow(10.0, (level - 78.0) / 20.0),
+                targetTrackLUFS: -14.0,
+                maxBassBoostDb: 15.0,
+                maxTrebleBoostDb: 9.0
+            )
+            XCTAssertEqual(quiet.computedBassBoostDb, bass, accuracy: 0.03)
+            XCTAssertEqual(quiet.computedTrebleBoostDb, treble, accuracy: 0.03)
+        }
+    }
+
     func testHearingDoseMathNIOSHAndWHOExactness() {
         // NIOSH: 85 dB for 8h = 100%, 88 dB for 4h = 100%, 85 dB for 1h = 12.5%
         XCTAssertEqual(HearingDoseMath.nioshDosePercent(seconds: 8.0 * 3_600.0, atSPLdB: 85.0), 100.0, accuracy: 1e-6)

@@ -438,12 +438,12 @@ public struct Wave4DSPLabView: View {
 
         var curve = Path()
         let bypassedOrBlind = isProtectedOrBlind
+        let response = bypassedOrBlind ? [] : appState.playbackEngine.equalizer.combinedMagnitudeResponseDb(
+            atFrequenciesHz: (0...samples).map { pow(10.0, minLog + Double($0) / Double(samples) * (maxLog - minLog)) }
+        )
         for i in 0...samples {
             let t = Double(i) / Double(samples)
-            let freq = pow(10.0, minLog + t * (maxLog - minLog))
-            let db: Double = bypassedOrBlind
-                ? 0.0
-                : max(-18.0, min(18.0, appState.playbackEngine.equalizer.combinedMagnitudeResponseDb(atFrequencyHz: freq)))
+            let db: Double = bypassedOrBlind ? 0.0 : max(-18.0, min(18.0, response[i]))
             let x = padX + CGFloat(t) * plotW
             let y = padY + CGFloat((18.0 - db) / 36.0) * plotH
             if i == 0 {
@@ -617,16 +617,25 @@ public struct Wave4DSPLabView: View {
                 .controlSize(.small)
                 .disabled(convControlsDisabled)
 
-                Toggle("Auto-normalize IR", isOn: Binding(
-                    get: { conv.autoNormalizeGain },
-                    set: { v in
-                        var updated = conv
-                        updated.autoNormalizeGain = v
-                        appState.updateConvolutionSettings(updated)
+                HStack {
+                    Toggle("Auto-normalize IR", isOn: Binding(
+                        get: { conv.autoNormalizeGain },
+                        set: { v in
+                            var updated = conv
+                            updated.autoNormalizeGain = v
+                            appState.updateConvolutionSettings(updated)
+                        }
+                    ))
+                    .font(SKTokens.captionFont(textSize))
+                    .disabled(convControlsDisabled)
+                    Spacer()
+                    if conv.autoNormalizeGain, let loaded {
+                        Text(shownNumber("%+.1f dB", 20 * log10(Double(loaded.normalizationGainLinear))))
+                            .font(SKTokens.monoCaption(textSize))
+                            .monospacedDigit()
+                            .foregroundStyle(palette.secondaryInk)
                     }
-                ))
-                .font(SKTokens.captionFont(textSize))
-                .disabled(convControlsDisabled)
+                }
             }
             .opacity(convControlsDisabled ? 0.55 : 1.0)
         }

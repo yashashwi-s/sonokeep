@@ -198,6 +198,13 @@ public final class MobileGaplessDecoderStream: @unchecked Sendable {
         lock.unlock()
     }
 
+    /// Whether the songs overlap in what was read last. The ear is behind by what waits in the ring buffer.
+    var isCrossfading: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return crossfadeActive
+    }
+
     public var isLoopActive: Bool {
         lock.lock()
         defer { lock.unlock() }
@@ -785,6 +792,10 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
     let sleepFadeRequested = CompatAtomicBool(false)
     let sleepFadeTotalFrames = CompatAtomicUInt64(0)
 
+    // Where the latest crossfade begins and ends in the ring, `.max` while unknown (written by the decoder)
+    private let crossfadeFromFrame = CompatAtomicUInt64(.max)
+    private let crossfadeToFrame = CompatAtomicUInt64(.max)
+
     // Audio-thread-exclusive state (never accessed concurrently)
     private var completedEventSentForGeneration: UInt64 = 0
     private var smoothMuteGain: Float = 0.0
@@ -901,9 +912,30 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
         sleepFadeTotalFrames.store(0, ordering: .releasing)
     }
 
+    var isSleepFading: Bool { sleepFadeTotalFrames.load(ordering: .acquiring) != 0 }
+
+    /// Called by the decoder after every block it has read, with the place of that block in the ring.
+    func noteCrossfade(isRunning: Bool, blockStart: UInt64, blockFrames: Int) {
+        let isNoted = crossfadeFromFrame.load(ordering: .relaxed) != .max && crossfadeToFrame.load(ordering: .relaxed) == .max
+        if isRunning, !isNoted {
+            crossfadeToFrame.store(.max, ordering: .releasing)
+            crossfadeFromFrame.store(blockStart, ordering: .releasing)
+        } else if !isRunning, isNoted {
+            crossfadeToFrame.store(blockStart &+ UInt64(max(0, blockFrames)), ordering: .releasing)
+        }
+    }
+
+    /// Whether the overlap of two songs is what is heard now.
+    var isCrossfadeAudible: Bool {
+        let heard = renderedRingFrame.load(ordering: .acquiring)
+        return heard >= crossfadeFromFrame.load(ordering: .acquiring) && heard < crossfadeToFrame.load(ordering: .acquiring)
+    }
+
     func resetForNewStream(generation: UInt64, originRingFrame: UInt64, baseSeconds: Double) {
         activeGeneration.store(generation, ordering: .releasing)
         decoderFinishedFlag.store(false, ordering: .releasing)
+        crossfadeFromFrame.store(.max, ordering: .releasing)
+        crossfadeToFrame.store(.max, ordering: .releasing)
         cancelSleepFade()
         setSegmentTiming(originRingFrame: originRingFrame, baseSeconds: baseSeconds)
         renderedRingFrame.store(originRingFrame, ordering: .releasing)
@@ -1311,6 +1343,9 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     public var onStreamCompleted: (() -> Void)?
     public var onPrivateAuditionStreamCompleted: (() -> Void)?
     public var onSleepFadeFinished: (() -> Void)?
+    /// A crossfade or the sleep timer has begun or stopped changing the sound.
+    public var onRunningFadesChanged: (() -> Void)?
+    private var shownFades: [Bool] = [false, false]
     public var onRouteChanged: ((AudioOutputRouteKind, String) -> Void)?
     public var onRouteChangedWithReason: ((AudioOutputRouteKind, String, AVAudioSession.RouteChangeReason?) -> Void)?
     public var onHeadphonesUnplugged: (() -> Void)?
@@ -2930,6 +2965,14 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         } else if abs(playbackRate - 1.0) >= 0.001 {
             labels.append(String(localized: "Speed \(shownNumber("%.4g", playbackRate))×"))
         }
+        if !isPrivateAuditionActive, let ctx = renderContext {
+            if ctx.isCrossfadeAudible {
+                labels.append(String(localized: "Crossfade"))
+            }
+            if ctx.isSleepFading {
+                labels.append(String(localized: "Sleep Timer"))
+            }
+        }
         return labels
     }
 
@@ -3080,6 +3123,31 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             let outRate = context.outputSampleRate
             let lowWatermarkFree = max(chunkFrames, context.ringBuffer.capacityFrames / 3)
 
+            /// Waits for room as long as it takes, unless something else is to be played.
+            func writeAll(_ left: [Float], _ right: [Float], frames: Int) {
+                var written = 0
+                while written < frames && cancelGen.load(ordering: .acquiring) == generation {
+                    let step = left.withUnsafeBufferPointer { lPtr in
+                        right.withUnsafeBufferPointer { rPtr in
+                            context.ringBuffer.write(
+                                left: lPtr.baseAddress!.advanced(by: written),
+                                right: rPtr.baseAddress!.advanced(by: written),
+                                frameCount: frames - written
+                            )
+                        }
+                    }
+                    if step > 0 {
+                        written += step
+                    } else {
+                        wakeCondition.lock()
+                        if cancelGen.load(ordering: .acquiring) == generation {
+                            _ = wakeCondition.wait(until: Date().addingTimeInterval(0.05))
+                        }
+                        wakeCondition.unlock()
+                    }
+                }
+            }
+
             while cancelGen.load(ordering: .acquiring) == generation {
                 let free = context.ringBuffer.availableToWrite
                 if free < lowWatermarkFree {
@@ -3210,6 +3278,15 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                     decodePractice.reset()
                 }
 
+                let currentRate = Double(bitPattern: speedRateBits.load(ordering: .acquiring))
+                let currentPitch = speedPitchFlag.load(ordering: .acquiring)
+                if abs(currentRate - speedDSP.currentRate) > 0.001 || currentPitch != speedDSP.isPitchPreserved {
+                    let change = speedDSP.change(
+                        rate: currentRate, preservePitch: currentPitch, outLeft: &stretchedL, outRight: &stretchedR
+                    )
+                    writeAll(stretchedL, stretchedR, frames: change.drained)
+                }
+
                 let toDecode = min(chunkFrames, free)
                 let writeOriginFrame = context.ringBuffer.currentWriteFrame
 
@@ -3227,6 +3304,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                     guard cancelGen.load(ordering: .acquiring) == generation else {
                         break
                     }
+
+                    context.noteCrossfade(isRunning: stream.isCrossfading, blockStart: writeOriginFrame, blockFrames: result.frames)
 
                     // Enqueue any sample-accurate gapless/crossfade segment markers BEFORE writing frames
                     if !result.transitions.isEmpty {
@@ -3278,34 +3357,13 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                     }
 
                     if result.frames > 0 {
-                        let currentRate = Double(bitPattern: speedRateBits.load(ordering: .acquiring))
-                        let currentPitch = speedPitchFlag.load(ordering: .acquiring)
-                        if abs(currentRate - speedDSP.currentRate) > 0.001 || currentPitch != speedDSP.isPitchPreserved {
-                            speedDSP.configure(rate: currentRate, preservePitch: currentPitch, sampleRate: outRate)
-                        }
-
                         if speedDSP.isIdentity {
-                            var written = 0
-                            while written < result.frames && cancelGen.load(ordering: .acquiring) == generation {
-                                let step = bufL.withUnsafeBufferPointer { lPtr in
-                                    bufR.withUnsafeBufferPointer { rPtr in
-                                        context.ringBuffer.write(
-                                            left: lPtr.baseAddress!.advanced(by: written),
-                                            right: rPtr.baseAddress!.advanced(by: written),
-                                            frameCount: result.frames - written
-                                        )
-                                    }
-                                }
-                                if step > 0 {
-                                    written += step
-                                } else {
-                                    wakeCondition.lock()
-                                    if cancelGen.load(ordering: .acquiring) == generation {
-                                        _ = wakeCondition.wait(until: Date().addingTimeInterval(0.05))
-                                    }
-                                    wakeCondition.unlock()
+                            bufL.withUnsafeBufferPointer { lPtr in
+                                bufR.withUnsafeBufferPointer { rPtr in
+                                    speedDSP.remember(lPtr.baseAddress!, rPtr.baseAddress!, frames: result.frames)
                                 }
                             }
+                            writeAll(bufL, bufR, frames: result.frames)
                         } else {
                             let stretchedFrames = bufL.withUnsafeBufferPointer { lPtr in
                                 bufR.withUnsafeBufferPointer { rPtr in
@@ -3318,27 +3376,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                                     )
                                 }
                             }
-                            var written = 0
-                            while written < stretchedFrames && cancelGen.load(ordering: .acquiring) == generation {
-                                let step = stretchedL.withUnsafeBufferPointer { lPtr in
-                                    stretchedR.withUnsafeBufferPointer { rPtr in
-                                        context.ringBuffer.write(
-                                            left: lPtr.baseAddress!.advanced(by: written),
-                                            right: rPtr.baseAddress!.advanced(by: written),
-                                            frameCount: stretchedFrames - written
-                                        )
-                                    }
-                                }
-                                if step > 0 {
-                                    written += step
-                                } else {
-                                    wakeCondition.lock()
-                                    if cancelGen.load(ordering: .acquiring) == generation {
-                                        _ = wakeCondition.wait(until: Date().addingTimeInterval(0.05))
-                                    }
-                                    wakeCondition.unlock()
-                                }
-                            }
+                            writeAll(stretchedL, stretchedR, frames: stretchedFrames)
                         }
                     }
 
@@ -3354,6 +3392,9 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                             wakeCondition.unlock()
                             continue
                         }
+                        // At a changed speed the last tenth of a second is still in the speed control.
+                        let rest = speedDSP.flush(outLeft: &stretchedL, outRight: &stretchedR)
+                        writeAll(stretchedL, stretchedR, frames: rest)
                         context.decoderFinishedFlag.store(true, ordering: .releasing)
                         break
                     }
@@ -3847,6 +3888,14 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         pollTimer = nil
     }
 
+    private func updateShownFades(_ context: MobileAudioRenderContext) {
+        let fades = [context.isCrossfadeAudible, context.isSleepFading]
+        guard fades != shownFades else { return }
+        shownFades = fades
+        refreshFormatSnapshotDSPStages()
+        onRunningFadesChanged?()
+    }
+
     private func drainRenderEventsAndUpdateProgress() {
         if privatePCMSource.consumeNaturalCompletion() {
             benchProbe.stopListening()
@@ -3902,6 +3951,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                 stopPollTimer()
                 status = .paused
                 resetClippingCounter()
+                updateShownFades(ctx)
                 onSleepFadeFinished?()
                 return
             case .practiceWrap:
@@ -3917,6 +3967,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                 refreshFormatSnapshotDSPStages()
             }
         }
+
+        updateShownFades(ctx)
 
         if status == .playing {
             refreshClippingMetrics()

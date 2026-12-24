@@ -1447,6 +1447,72 @@ final class MobilePlaybackTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(start), 0.3, accuracy: 0.01)
     }
 
+    func testTheDecoderKnowsWhenTwoSongsOverlap() throws {
+        let sr = 48_000
+        let u1 = tempDir.appendingPathComponent("overlap1.wav")
+        let u2 = tempDir.appendingPathComponent("overlap2.wav")
+        _ = try writePhaseContinuousWAV(to: u1, sampleRate: sr, frameCount: sr, frequencyHz: 440.0)
+        _ = try writePhaseContinuousWAV(to: u2, sampleRate: sr, frameCount: sr, frequencyHz: 660.0)
+        let t1 = makeTrack(url: u1, title: "A", album: "One", albumArtist: "X", trackNumber: 1, durationSeconds: 1.0)
+        let t2 = makeTrack(url: u2, title: "B", album: "Two", albumArtist: "Y", trackNumber: 1, durationSeconds: 1.0)
+        let stream = MobileGaplessDecoderStream(
+            track: t1, decoder: try AudioDecoderFactory.open(track: t1), outputSampleRate: Double(sr),
+            crossfadeEnabled: true, crossfadeDurationSeconds: 0.3
+        )
+        defer { stream.close() }
+        stream.setPreloadedNext(track: t2, decoder: try AudioDecoderFactory.open(track: t2))
+        var l = [Float](repeating: 0, count: 1024)
+        var r = l
+        var overlapping = 0
+        while true {
+            let result = try stream.readStereoFrames(left: &l, right: &r, maxFrames: 1024)
+            if stream.isCrossfading { overlapping += result.frames }
+            if result.reachedEOF { break }
+        }
+        XCTAssertEqual(Double(overlapping) / Double(sr), 0.3, accuracy: 0.05)
+        XCTAssertFalse(stream.isCrossfading)
+    }
+
+    /// The signal path lists what is changing the sound now, not what is still waiting in the buffer.
+    @MainActor
+    func testRunningFadesAreListedInTheSignalPath() throws {
+        let ring = MobileGaplessRingBuffer(capacityPowerOfTwo: 65_536)
+        let context = MobileAudioRenderContext(
+            ringBuffer: ring, equalizerDSP: EqualizerDSP(), replayGainProcessor: ReplayGainProcessor(), crossfeedDSP: CrossfeedDSP(),
+            stereoMatrixDSP: StereoMatrixDSP(), convolutionEngine: ConvolutionEngine(), outputSampleRate: 48_000
+        )
+        context.resetForNewStream(generation: 1, originRingFrame: 0, baseSeconds: 0)
+        XCTAssertFalse(context.isCrossfadeAudible)
+        context.noteCrossfade(isRunning: true, blockStart: 10_000, blockFrames: 1_000)
+        context.renderedRingFrame.store(9_999, ordering: .releasing)
+        XCTAssertFalse(context.isCrossfadeAudible, "The overlap is decoded, but not heard yet")
+        context.renderedRingFrame.store(10_000, ordering: .releasing)
+        XCTAssertTrue(context.isCrossfadeAudible)
+        context.noteCrossfade(isRunning: true, blockStart: 11_000, blockFrames: 1_000)
+        context.noteCrossfade(isRunning: false, blockStart: 12_000, blockFrames: 1_000)
+        context.renderedRingFrame.store(12_999, ordering: .releasing)
+        XCTAssertTrue(context.isCrossfadeAudible)
+        context.renderedRingFrame.store(13_000, ordering: .releasing)
+        XCTAssertFalse(context.isCrossfadeAudible)
+
+        let engine = MobileAudioEngine(enableAudioSession: false)
+        let track = Track(filePath: "/x.wav", format: .wav, sampleRate: 48_000, bitDepth: 16, durationSeconds: 60, isLossless: true)
+        engine.configureWaveMTestingContext(track: track)
+        var changes = 0
+        engine.onRunningFadesChanged = { changes += 1 }
+        XCTAssertFalse(engine.activeDSPStageLabels().contains("Sleep Timer"))
+        engine.beginSleepFadeOut(durationSeconds: 5)
+        var left = [Float](repeating: 0, count: 256)
+        var right = left
+        engine.renderWaveMTestingBlock(left: &left, right: &right, frameCount: 256)
+        XCTAssertTrue(engine.currentFormatSnapshot.activeDSPStages.contains("Sleep Timer"))
+        engine.cancelSleepFadeOut()
+        engine.renderWaveMTestingBlock(left: &left, right: &right, frameCount: 256)
+        XCTAssertFalse(engine.currentFormatSnapshot.activeDSPStages.contains("Sleep Timer"))
+        XCTAssertEqual(changes, 2)
+        engine.stop()
+    }
+
     /// A short song after a long one must not be over while a long crossfade still holds it down.
     func testACrossfadeTakesLessThanHalfOfAShortNextSong() throws {
         let sr = 48_000

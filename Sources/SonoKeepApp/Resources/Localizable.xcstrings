@@ -2270,6 +2270,100 @@
         }
       }
     },
+    "%@ LU louder": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ LU lauter"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ LU louder"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ LU más alta"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ LU plus fort"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ LU大きい"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ LU 더 큼"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "响 %@ LU"
+          }
+        }
+      }
+    },
+    "%@ LU quieter": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ LU leiser"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ LU quieter"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ LU más baja"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ LU moins fort"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ LU小さい"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ LU 더 작음"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轻 %@ LU"
+          }
+        }
+      }
+    },
     "%@ Missing Album Artist": {
       "extractionState": "manual",
       "localizations": {
@@ -23196,49 +23290,49 @@
         }
       }
     },
-    "0 VU = −18 dBFS RMS · sine reference": {
+    "0 VU = −18 dBFS RMS · sine with −15 dBFS peaks": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "0 VU = −18 dBFS RMS · Sinus-Referenz"
+            "value": "0 VU = −18 dBFS RMS · Sinus mit −15 dBFS Spitze"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "0 VU = −18 dBFS RMS · sine reference"
+            "value": "0 VU = −18 dBFS RMS · sine with −15 dBFS peaks"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "0 VU = −18 dBFS RMS · referencia sinusoidal"
+            "value": "0 VU = −18 dBFS RMS · onda sinusoidal con picos de −15 dBFS"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "0 VU = −18 dBFS RMS · référence sinusoïdale"
+            "value": "0 VU = −18 dBFS RMS · sinusoïde avec crêtes à −15 dBFS"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "0 VU = −18 dBFS RMS · 正弦波基準"
+            "value": "0 VU = −18 dBFS RMS · ピーク−15 dBFSの正弦波"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "0 VU = −18 dBFS RMS · 사인파 기준"
+            "value": "0 VU = −18 dBFS RMS · 피크 −15 dBFS 사인파"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "0 VU = −18 dBFS RMS · 正弦波参考"
+            "value": "0 VU = −18 dBFS RMS · 峰值 −15 dBFS 的正弦波"
           }
         }
       }
@@ -27873,49 +27967,49 @@
         }
       }
     },
-    "10 KHZ TREBLE": {
+    "TREBLE AT 10 kHz": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "HÖHEN 10 KHZ"
+            "value": "HÖHEN BEI 10 kHz"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "10 KHZ TREBLE"
+            "value": "TREBLE AT 10 kHz"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "AGUDOS 10 KHZ"
+            "value": "AGUDOS A 10 kHz"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "AIGUS 10 KHZ"
+            "value": "AIGUS À 10 kHz"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "10 KHZ 高音"
+            "value": "10 kHzの高音"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "10 KHZ 고음"
+            "value": "10 kHz 고음"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "10 KHZ 高音"
+            "value": "10 kHz 高音"
           }
         }
       }
@@ -30269,49 +30363,49 @@
         }
       }
     },
-    "80 HZ BASS": {
+    "BASS AT 80 Hz": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "BASS 80 HZ"
+            "value": "BASS BEI 80 Hz"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "80 HZ BASS"
+            "value": "BASS AT 80 Hz"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "GRAVES 80 HZ"
+            "value": "GRAVES A 80 Hz"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "GRAVES 80 HZ"
+            "value": "GRAVES À 80 Hz"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "80 HZ 低音"
+            "value": "80 Hzの低音"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "80 HZ 저음"
+            "value": "80 Hz 저음"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "80 HZ 低音"
+            "value": "80 Hz 低音"
           }
         }
       }
@@ -97025,49 +97119,143 @@
         }
       }
     },
-    "Decoded canonical PCM streams match identically within 24-bit precision.": {
+    "Edition B is %@ LU louder": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die dekodierten kanonischen PCM-Streams sind innerhalb von 24 Bit Genauigkeit identisch."
+            "value": "Ausgabe B ist %@ LU lauter"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Decoded canonical PCM streams match identically within 24-bit precision."
+            "value": "Edition B is %@ LU louder"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Los flujos PCM canónicos decodificados coinciden exactamente con precisión de 24 bits."
+            "value": "La edición B suena %@ LU más alta"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les flux PCM canoniques décodés sont identiques à une précision de 24 bits."
+            "value": "L’édition B est plus forte de %@ LU"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "デコードした正規化PCMストリームは、24ビット精度で完全に一致します。"
+            "value": "エディションBは%@ LU大きい"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "디코딩된 표준 PCM 스트림이 24비트 정밀도에서 동일합니다."
+            "value": "에디션 B가 %@ LU 더 큼"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "解码后的规范 PCM 数据流在 24 位精度内完全一致。"
+            "value": "版本 B 响 %@ LU"
+          }
+        }
+      }
+    },
+    "Edition B is %@ LU quieter": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgabe B ist %@ LU leiser"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edition B is %@ LU quieter"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La edición B suena %@ LU más baja"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’édition B est moins forte de %@ LU"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エディションBは%@ LU小さい"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "에디션 B가 %@ LU 더 작음"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "版本 B 轻 %@ LU"
+          }
+        }
+      }
+    },
+    "Every sample is the same. 32-bit whole-number files are compared at 24 bits.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jedes Sample ist gleich. Dateien mit 32 Bit als Ganzzahl werden mit 24 Bit verglichen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every sample is the same. 32-bit whole-number files are compared at 24 bits."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todas las muestras son iguales. Los archivos de 32 bits enteros se comparan a 24 bits."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chaque échantillon est identique. Les fichiers 32 bits entiers sont comparés sur 24 bits."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべてのサンプルが同じです。32ビット整数のファイルは24ビットで比較します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모든 샘플이 같습니다. 32비트 정수 파일은 24비트로 비교합니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每个采样都相同。32 位整数文件按 24 位比较。"
           }
         }
       }
@@ -169033,53 +169221,6 @@
         }
       }
     },
-    "Lossless (> 320)": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verlustfrei (> 320)"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lossless (> 320)"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sin pérdida (> 320)"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sans perte (> 320)"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ロスレス（> 320）"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "무손실(> 320)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无损（> 320）"
-          }
-        }
-      }
-    },
     "Lossless + DSP": {
       "extractionState": "manual",
       "localizations": {
@@ -193470,49 +193611,49 @@
         }
       }
     },
-    "No audible difference measured, probably the same master": {
+    "No clear difference measured, probably the same master": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kein hörbarer Unterschied gemessen, wahrscheinlich dasselbe Master"
+            "value": "Kein deutlicher Unterschied gemessen, wahrscheinlich dasselbe Master"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No audible difference measured, probably the same master"
+            "value": "No clear difference measured, probably the same master"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se mide ninguna diferencia audible, probablemente sea el mismo máster"
+            "value": "No se mide ninguna diferencia clara, probablemente sea el mismo máster"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aucune différence audible mesurée, probablement le même master"
+            "value": "Aucune différence nette mesurée, probablement le même master"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "聴き取れる差は計測されません。おそらく同じマスターです"
+            "value": "はっきりした差は計測されません。おそらく同じマスターです"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "들리는 차이가 측정되지 않았습니다. 같은 마스터일 가능성이 높습니다"
+            "value": "뚜렷한 차이가 측정되지 않았습니다. 같은 마스터일 가능성이 높습니다"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "未测得可闻差异，可能是同一母带"
+            "value": "未测得明显差异，可能是同一母带"
           }
         }
       }
@@ -262352,49 +262493,49 @@
         }
       }
     },
-    "Scientifically compare two audio files with ReplayGain loudness matching & p-value report": {
+    "Compare two versions at the same loudness without knowing which one plays": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zwei Audiodateien wissenschaftlich vergleichen, mit ReplayGain-Lautheitsangleich und p-Wert-Bericht"
+            "value": "Zwei Versionen bei gleicher Lautheit vergleichen, ohne zu wissen, welche spielt"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Scientifically compare two audio files with ReplayGain loudness matching & p-value report"
+            "value": "Compare two versions at the same loudness without knowing which one plays"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Comparar dos archivos de audio con rigor científico, igualando la sonoridad con ReplayGain e informe de valor p"
+            "value": "Compara dos versiones con la misma sonoridad sin saber cuál suena"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Comparer scientifiquement deux fichiers audio avec alignement ReplayGain et rapport de valeur p"
+            "value": "Comparez deux versions à sonie égale sans savoir laquelle joue"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ReplayGainで音量を揃え、p値レポート付きで2つのオーディオファイルを科学的に比較"
+            "value": "2つのバージョンを、どちらが再生中か知らずに同じ音量で比較"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "ReplayGain 음량 맞춤과 p값 보고서로 두 오디오 파일을 과학적으로 비교"
+            "value": "어느 쪽이 재생 중인지 모른 채 두 버전을 같은 음량으로 비교"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "用 ReplayGain 响度匹配和 p 值报告科学对比两个音频文件"
+            "value": "在不知道播放的是哪一个的情况下，以相同响度比较两个版本"
           }
         }
       }
@@ -336220,13 +336361,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Solo cruce · reproducción aislada"
+            "value": "Solo crossfeed · reproducción aislada"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diaphonie seule · écoute isolée"
+            "value": "Crossfeed seul · écoute isolée"
           }
         },
         "ja": {

@@ -916,6 +916,15 @@ final class MobileWaveNTests: XCTestCase {
     }
 
     @MainActor
+    func testHearingDoseCountsHowLoudTheSongIs() {
+        var loud = Track(filePath: "/loud.flac", format: .flac, sampleRate: 44_100, bitDepth: 16, isLossless: true)
+        loud.replayGainTrackDb = -10
+        XCTAssertEqual(MobilePlaybackController.levelAboveTypicalSongDb(track: loud, replayGainDb: nil), 6, accuracy: 1e-9)
+        XCTAssertEqual(MobilePlaybackController.levelAboveTypicalSongDb(track: loud, replayGainDb: -10), -4, accuracy: 1e-9)
+        XCTAssertEqual(MobilePlaybackController.levelAboveTypicalSongDb(track: nil, replayGainDb: nil), 0)
+    }
+
+    @MainActor
     func testSingleOwnerHearingDoseLegacyMigrationAndUpstreamStereoMatrixHeadroom() async throws {
         let db = try LibraryDatabase.inMemory()
         let defaults = makeIsolatedDefaults()

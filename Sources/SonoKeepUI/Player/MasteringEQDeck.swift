@@ -614,10 +614,8 @@ private struct EQDeckChart: View {
         let y = rect.minY + rect.height * Plot.normalizedY(forGainDb: db)
         let ink = selected ? ref.terracottaLow.color : ref.primaryInk.color
         if selected, active, band.isEnabled,
-           let nearest = snapshot.frequenciesHz.indices.min(by: {
-               abs(snapshot.frequenciesHz[$0] - band.frequencyHz) < abs(snapshot.frequenciesHz[$1] - band.frequencyHz)
-           }) {
-            let composite = rect.minY + rect.height * Plot.normalizedY(forGainDb: snapshot.magnitudeDb[nearest])
+           let onCurve = snapshot.magnitudeDb(nearestToFrequencyHz: band.frequencyHz) {
+            let composite = rect.minY + rect.height * Plot.normalizedY(forGainDb: onCurve)
             context.fill(Path(CGRect(x: x, y: min(y, composite), width: 1 / scale, height: abs(y - composite))),
                          with: .color(ink))
         }

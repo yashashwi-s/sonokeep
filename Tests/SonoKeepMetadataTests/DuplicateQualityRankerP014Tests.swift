@@ -51,4 +51,16 @@ final class DuplicateQualityRankerP014Tests: XCTestCase {
         XCTAssertEqual(ranked.rankedCopies.first?.trackID, genuine.id)
         XCTAssertEqual(ranked.rankedCopies.last?.trackID, upsampled.id)
     }
+
+    func testALowBitrateIsJudgedByTheCodec() {
+        func isCalledLow(_ format: AudioFormat, _ kbps: Int) -> Bool {
+            let track = Track(filePath: "/a", format: format, sampleRate: 48_000, bitrateKbps: kbps, isLossless: false)
+            return DuplicateQualityRanker.evaluate(track: track).warnings.contains { $0.contains("kbps") }
+        }
+        XCTAssertFalse(isCalledLow(.opus, 160))
+        XCTAssertTrue(isCalledLow(.opus, 64))
+        XCTAssertFalse(isCalledLow(.aac, 128))
+        XCTAssertTrue(isCalledLow(.mp3, 128))
+        XCTAssertFalse(isCalledLow(.mp3, 192))
+    }
 }

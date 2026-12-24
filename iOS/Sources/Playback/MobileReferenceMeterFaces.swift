@@ -7,6 +7,8 @@ import SonoKeepAudio
 struct MobileTelemetryDisplay<Content: View>: View {
     @ObservedObject var controller: MobilePlaybackController
     var isCovered: Bool = false
+    /// Called with each new frame before it is shown, only while music plays.
+    var onFrame: ((AudioMeterSnapshot) -> Void)? = nil
     @ViewBuilder let content: (AudioMeterSnapshot) -> Content
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduced
@@ -36,6 +38,7 @@ struct MobileTelemetryDisplay<Content: View>: View {
                     let now = ProcessInfo.processInfo.systemUptime
                     if next.reduced && snapshot.isAvailable && now - lastUpdate < 0.25 { return }
                     lastUpdate = now
+                    onFrame?(snapshot)
                     frame = snapshot
                 }
                 subscription = (distributor, token)
@@ -67,8 +70,8 @@ struct MobileReferenceMeterFaces: View {
     @Environment(\.mobileThemePalette) private var themePalette
     @Environment(\.dismiss) private var dismiss
     @State private var selectedTab: MobileReferenceInstrumentTab = .all
-    @State private var spectrogramHistory = SpectrogramHistoryBuffer()
-    @State private var loudnessHistory = LoudnessHistoryBuffer()
+    @State private var history = InstrumentHistory()
+    @State private var historyResets = 0
     @AppStorage("mobile.loudness.target.v1") private var loudnessTargetRaw: String = LoudnessTargetReference.replayGain18.rawValue
 
     private var loudnessTarget: Binding<LoudnessTargetReference> {
@@ -80,6 +83,7 @@ struct MobileReferenceMeterFaces: View {
 
     var body: some View {
         let face = studio.value.look.meterFace
+        let _ = historyResets // the history itself is not observed
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
@@ -91,7 +95,7 @@ struct MobileReferenceMeterFaces: View {
                             Spacer(minLength: 4)
                             MobileInfoPopoverButton(
                                 title: String(localized: "Meter Calibration"),
-                                message: String(localized: "0 VU = −18 dBFS RMS (sine wave reference). Sample Peak uses 1 s hold, 20 dB/s decay, and OVER ≥ −0.1 dBFS. Goniometer displays a 45° M/S vectorscope with Pearson phase correlation (−1 to +1). Loudness follows ITU-R BS.1770-4 / EBU R128 with 4× oversampled True Peak (dBTP).")
+                                message: String(localized: "0 VU = −18 dBFS RMS (a sine with −15 dBFS peaks). Sample Peak uses 1 s hold, 20 dB/s decay, and OVER ≥ −0.1 dBFS. Goniometer displays a 45° M/S vectorscope with Pearson phase correlation (−1 to +1). Loudness follows ITU-R BS.1770-4 / EBU R128 with 4× oversampled True Peak (dBTP).")
                             )
                         }
                         Text(LocalizedStringKey(face.summary))
@@ -132,7 +136,7 @@ struct MobileReferenceMeterFaces: View {
                     }
 
                     // Single shared MobileTelemetryDisplay observer feeds all active reference instruments.
-                    MobileTelemetryDisplay(controller: controller) { frame in
+                    MobileTelemetryDisplay(controller: controller, onFrame: { [history] in history.add($0) }) { frame in
                         VStack(alignment: .leading, spacing: 14) {
                             if selectedTab == .all || selectedTab == .vuAndPeak {
                                 MobileMeterPanelContent(
@@ -153,12 +157,13 @@ struct MobileReferenceMeterFaces: View {
                             if selectedTab == .all || selectedTab == .loudness {
                                 MobileBroadcastLoudnessPanel(
                                     frame: frame,
-                                    history: loudnessHistory,
+                                    history: history.loudness,
                                     target: loudnessTarget,
                                     face: face,
                                     onResetIntegrated: {
                                         controller.engine.telemetryTap.resetLoudness()
-                                        loudnessHistory.reset()
+                                        history.resetLoudness()
+                                        historyResets += 1
                                     },
                                     compact: false
                                 )
@@ -166,22 +171,12 @@ struct MobileReferenceMeterFaces: View {
                             if selectedTab == .all || selectedTab == .waterfall {
                                 waterfallPalettePicker
                                 MobileWaterfallSpectrogramPanel(
-                                    history: spectrogramHistory,
+                                    history: history.spectrogram,
                                     palette: studio.value.spectrogramPalette,
                                     hasStudioPass: studio.owned || studio.isLockedPreview,
                                     compact: false,
                                     sampleRate: frame.sampleRate
                                 )
-                            }
-                        }
-                        .onChange(of: frame) { _, next in
-                            if next.isAvailable && controller.isPlaying {
-                                spectrogramHistory.append(bands: next.spectrum48)
-                                loudnessHistory.append(LoudnessTelemetrySample(
-                                    momentaryLUFS: next.momentaryLUFS,
-                                    shortTermLUFS: next.shortTermLUFS,
-                                    truePeakDBTP: max(next.truePeakLeftDBTP, next.truePeakRightDBTP)
-                                ))
                             }
                         }
                     }
@@ -194,8 +189,8 @@ struct MobileReferenceMeterFaces: View {
             .safeAreaInset(edge: .bottom, spacing: 0) { MobilePreviewBar() }
         }
         .onChange(of: controller.currentTrack?.id) { _, _ in
-            spectrogramHistory.reset()
-            loudnessHistory.reset()
+            history.reset()
+            historyResets += 1
         }
     }
 
