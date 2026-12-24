@@ -14,7 +14,8 @@ Working notes for two launch films. The films, their source, music and pictures 
 - Film 3: always inwards, never back out. The single sample in the waveform is a dot, and the dot is a record.
 
 ## State
-- 24 Dec 2026, run 1: film 2 drawn in full in both formats and checked; its last ten seconds are drawn once more with the devices a little smaller. Film 3 is being drawn in both formats.
+- 24 Dec 2026, run 1: film 2 is finished in both formats and was handed over in the session (37.8 seconds, minus 15 LUFS, true peak minus 4.5 dB, no jump and no repeated picture). Film 3 is drawn in both formats (40 seconds); seconds 11 to 21 are drawn once more, because the wide stripes of the waveform flickered.
+- The board script (scripts/board/send.sh) was not used: it puts films, encrypted, into this public repository, and the task of this run forbids that. The owner decides.
 
 ## Where the files go
 This machine can read the draft release but not write to it (the upload is refused: only JSON bodies pass), and films or their source may not go into this public repository. Finished films and films-b-source.tar.gz are handed over in the session. The owner can put them into the draft: `gh release upload film-cloud <files> --clobber`.
