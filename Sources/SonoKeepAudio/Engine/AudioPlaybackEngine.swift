@@ -4425,9 +4425,9 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             && !renderState.privatePCMSource.isActive
     }
 
-    /// Music is playing, or fading out because Pause was pressed a moment ago.
+    /// Music is playing, or still fading out because Pause or another song was chosen a moment ago.
     private var isSounding: Bool {
-        (status == .playing || (status == .paused && !renderState.isFadedOut))
+        (status == .playing || !renderState.isFadedOut)
             && (halOutputStream?.isRunning == true || avEngine?.isRunning == true)
     }
 

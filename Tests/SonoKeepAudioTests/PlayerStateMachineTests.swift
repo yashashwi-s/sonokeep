@@ -84,6 +84,27 @@ final class PlayerStateMachineTests: XCTestCase {
         report(player, "after pause")
     }
 
+    /// The second press comes while the song before is still fading out.
+    func testPressingNextTwiceOrStopRightAfterItDoesNotClick() async throws {
+        let songs = try songs([120_000, 120_000, 120_000])
+        let player = OfflinePlayer(songs: songs, speed: 1)
+        defer { player.close() }
+        player.setBlock(256)
+        for name in ["next", "stop"] {
+            await player.play(songs)
+            await player.listen(15_000)
+            let start = player.left.count
+            player.run { await player.next() }
+            try await Task.sleep(for: .milliseconds(7))
+            if name == "next" { await player.next() } else { player.engine.stop() }
+            await player.settle()
+            await player.listen(9_000)
+            let step = player.biggestStep(from: start - 1)
+            XCTAssertLessThan(step.step, 0.02, "next, then \(name): \(step.at - start) frames later")
+        }
+        report(player, "twice")
+    }
+
     func testResumeAfterASeekInPauseFadesIn() async throws {
         let songs = try songs([120_000])
         let player = OfflinePlayer(songs: songs)
