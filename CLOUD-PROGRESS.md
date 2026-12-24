@@ -61,12 +61,16 @@
 | 8c6a027 | crossfade, Mac and iPhone: when the ending file is shorter than it says, the next song jumped to full level in the middle of its fade | own tests, Mac and iPhone check to come |
 | 752cf1f | sync to a drive: the progress counted songs that are already there, so the bar ran to 99 % and stood still | own test, Mac check to come |
 | (no change) | equalizer, stereo controls, crossfeed, loudness, limiter, night mode together: random changes, any block size | lab: 60 rounds here and 100 with the version of claude/audiophile: never above the limit, the same for every block size, the file's own samples again when all is off |
+| 82e968d | Mac: at another speed the next song was shown, and got its own loudness, up to 80 ms of music too early | own test, Mac check to come |
+| efe2b30 | Mac: after clearing an A-B loop the buffered repeats played on for up to 3 s | own test, Mac check to come |
+| d3a892e | phone sync, Mac side: a batch sent twice at once, or the app ending between two steps, counted plays twice; ratings, plays, edits and playlist changes made on the Mac during a push were overwritten | PhonePushTests, lab: failed before, pass now |
+| 0c1218b | phone sync, phone side: the same for what is done on the phone while it takes over the Mac's songs | RandomPhoneSyncTests, lab |
 
 ## Speed, still slow (50,000 songs, lab, ms)
 Loading all songs 750 to 1170; search inside a word or without a hit about 880 (`searchTrackIDs` builds whole songs; an unproven repair lies on claude/sound-library-wip-speed in `unproven/`); classical works 338; scan manifest 366; column browser labels 457; jump to the end by album artist 203; saving 200 scanned songs 208. The search repair in `unproven/` replaces SQLite's own text matching; judged too risky before launch. Reading the tags of a file takes 1 to 3 ms, writing 10 ms (8 MB MP3) to 54 ms (30 MB WAV), nearly all of it copying the file.
 
 ## Open: found by reading, not proven
-- Phone sync, by reading only: the same push handled twice at once, or the Mac ending between saving plays and their marker, could count plays twice (`MacCompanionSyncServer.handleMutationPushBody`); an edit the Mac writes into the file gets no time, so an older phone edit wins; after a change from library-only to writing files an older phone edit of another field of that song loses.
+- Phone sync, by reading only: an edit the Mac writes into the file gets no time, so an older phone edit wins; after a change from library-only to writing files an older phone edit of another field of that song loses.
 - Review R-17 (thump up to 22 dB when the headphone correction changes) is in e88cc2c, which is only on claude/audiophile; the line does not exist here. To repair there: `if isNewSlot || typeChanged || isLargeChange`.
 - For whoever joins the branches: `MobileSyncManager.swift` collides with claude/iphone-ipad; `mergeRemoteTrackIntoLocal` lives in Core now as `mergePulledTrack`.
 - `AppState.performScan` (UI): two files that swap names while the app is closed (01.mp3 and 02.mp3) also swap ratings, plays and playlist places, because a row is found by its path first. Finding rows by size and time first would touch every scan; not before launch.

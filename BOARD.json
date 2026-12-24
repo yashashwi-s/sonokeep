@@ -1,7 +1,7 @@
 {
  "area": "sound",
- "updated": "2026-12-24T19:26:34Z",
- "now": "Testing the sound effects with thousands of random changes; two helpers work on the phone sync and on a faster search.",
+ "updated": "2026-12-24T19:36:49Z",
+ "now": "Several repairs wait for their check on the real Macs; meanwhile faster search and more sync tests.",
  "cards": [
   {
    "id": "SND-1",
@@ -76,10 +76,12 @@
    "id": "SND-6",
    "title": "Honest progress numbers for scans, imports and sync",
    "type": "polish",
-   "status": "todo",
-   "note": "The pages need them for their progress bars.",
-   "updated": "2026-12-24T09:35:00Z",
-   "commits": [],
+   "status": "testing",
+   "note": "Syncing to a drive counted songs that are already there, so the bar ran to 99 percent and stood still. It now counts only what is left to do. Scans and imports are being looked at.",
+   "updated": "2026-12-24T19:36:49Z",
+   "commits": [
+    "752cf1f"
+   ],
    "media": [],
    "comments": []
   },
@@ -153,11 +155,12 @@
    "title": "Changing the playback speed: clicks, late reaction, missing end",
    "type": "bug",
    "status": "testing",
-   "note": "On the Mac a new speed was heard only two to three seconds later, and with the pitch following the speed it clicked. Now it is heard at once. On the iPhone the last 80 thousandths of a second of the last song were missing at another speed. The new test changes the speed 1,000 times over without a jump; the check on a real Mac is running.",
-   "updated": "2026-12-24T19:26:34Z",
+   "note": "On the Mac a new speed was heard only two to three seconds later, and with the pitch following the speed it clicked. Now it is heard at once, and the next song is shown when it is really heard. On the iPhone the last moment of the last song was missing at another speed. A test changes the speed 1,000 times without a jump; the check on a real Mac is running.",
+   "updated": "2026-12-24T19:36:49Z",
    "commits": [
     "a31ace9",
-    "cd39628"
+    "cd39628",
+    "82e968d"
    ],
    "media": [],
    "comments": []
@@ -174,13 +177,66 @@
    ],
    "media": [],
    "comments": []
+  },
+  {
+   "id": "SND-13",
+   "title": "Crossfade: the next song could suddenly become loud",
+   "type": "bug",
+   "status": "testing",
+   "note": "This happened when the ending song was shorter than its file says, for example a broken download. The next song now rises evenly to its level, on Mac and iPhone. The check on real devices is running.",
+   "updated": "2026-12-24T19:36:49Z",
+   "commits": [
+    "8c6a027"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "SND-14",
+   "title": "A cleared A-B loop went on for up to three seconds",
+   "type": "bug",
+   "status": "testing",
+   "note": "Repeats that were already prepared still played. Now the song goes on at once. The check on a real Mac is running.",
+   "updated": "2026-12-24T19:36:49Z",
+   "commits": [
+    "efe2b30"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "SND-15",
+   "title": "Plays, ratings and edits made during a phone sync",
+   "type": "bug",
+   "status": "testing",
+   "note": "What was played, rated or edited on the Mac or the iPhone while they synced could be lost, and plays could count twice after a broken connection. Repaired; the test lab shows it, the check on real devices is running.",
+   "updated": "2026-12-24T19:36:49Z",
+   "commits": [
+    "d3a892e",
+    "0c1218b"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "SND-16",
+   "title": "Rare tags became unreadable after an edit",
+   "type": "bug",
+   "status": "testing",
+   "note": "Compressed parts of some MP3 tags, written by other programs. Repaired and proved in the test lab.",
+   "updated": "2026-12-24T19:36:49Z",
+   "commits": [
+    "b2deb42"
+   ],
+   "media": [],
+   "comments": []
   }
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-24T19:26:34Z",
-  "window": 35,
+  "at": "2026-12-24T19:36:49Z",
+  "window": 58,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 31
+  "week": 34
  }
 }
