@@ -32,5 +32,10 @@ Working notes for the launch film. The film's source and pictures are not in thi
 | 47.6 | far back: all machines, all playing | |
 | 50.7 | end card on the wall above | icon, SonoKeep, The music player for the music you own., Mac, iPhone, iPad |
 
+## How the pieces are handed over
+- Working sessions in the cloud can read the draft release but not write to it, and the film's source may not go into this public repository. So a finished film-source.tar.gz is handed to the owner in the session, and the owner puts it into the draft: `gh release upload film-cloud film-source.tar.gz --clobber`.
+- When it is there, a push that changes render-now.txt draws the film on Macs (.github/workflows/film.yml, two at a time) and puts it into the draft. The first line is for example: `draw tall 1080 60 24 14 8 film-1-vertical.mp4` (shape, width, pictures a second, exposures, crf, parts, name).
+- To continue by hand: unpack film-source.tar.gz, source.tar.aa+ab, assets.tar and music.tar from the draft; put vendor/ and fonts/ from source.tar into film/, link film/media to Source/media and film/assets to Source/assets; single pictures with `ARGS=scene=take PLAYWRIGHT=... node lib/render.mjs still out/ tall 540 4.4,22 8`.
+
 ## State
-- 24 Dec 2026, run 1: material read, song chosen, sound mix first version (minus 15 LUFS, true peak minus 3 dB).
+- 24 Dec 2026, run 1: material read; song chosen; sound mix first version (minus 15 LUFS, true peak minus 3 dB); the room, the machines and the whole take exist and can be drawn from the first second to the end card. Now: light, distances, words, small faults.

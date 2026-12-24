@@ -1,6 +1,5 @@
 name: Film
 # Draws the launch film. Starts only when render-now.txt changes. First line of that file:
-#   save                                        only put the film's source into the draft release
 #   draw <tall|wide> <width> <fps> <exposures> <crf> <parts> <name of the finished file> [only this part]
 on:
   push:
@@ -27,12 +26,9 @@ jobs:
       - uses: actions/checkout@v7
       - id: plan
         run: |
-          gh api $API/$DRAFT --jq .body | sed -n 's/^film-1-source: //p' | base64 -d > src.tar.xz
-          test -s src.tar.xz
-          echo "hash=$(sha256sum src.tar.xz | cut -c1-8)" >> $GITHUB_OUTPUT
-          mkdir s && tar -xJf src.tar.xz -C s && tar -czf film-source.tar.gz -C s film
-          gh api "$API/$DRAFT/assets?per_page=100" --jq '.[]|select(.name=="film-source.tar.gz")|.id' | while read i; do gh api -X DELETE $API/assets/$i; done
-          curl -sSf -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/gzip' --data-binary @film-source.tar.gz "https://uploads.github.com/$API/$DRAFT/assets?name=film-source.tar.gz" > /dev/null
+          # the source of the film is only in the private draft, never in this repository
+          I=$(gh api "$API/$DRAFT/assets?per_page=100" --jq '.[]|select(.name=="film-source.tar.gz").id'); test -n "$I"
+          gh api -H 'Accept: application/octet-stream' $API/assets/$I | sha256sum | cut -c1-8 | sed 's/^/hash=/' >> $GITHUB_OUTPUT
           read -r what a b c d e n out only < render-now.txt
           if [ "$what" = draw ]; then
             echo "draw=1" >> $GITHUB_OUTPUT; echo "args=$a $b $c $d $e $n $out" >> $GITHUB_OUTPUT
