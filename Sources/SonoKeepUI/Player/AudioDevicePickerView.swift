@@ -652,7 +652,7 @@ public struct AudioDevicePickerView: View {
             if appState.playbackEngine.isDoPActive {
                 return String(localized: "Active: set the volume on your DAC.")
             }
-            return AppVolumeFormatter.clamped(appState.volume) < 0.9999
+            return appState.fullVolumeMakesBitPerfect && AppVolumeFormatter.clamped(appState.volume) < 0.9999
                 ? String(localized: "Active: set the volume to 100% for bit-perfect.")
                 : String(localized: "Active: other apps cannot use this device.")
         }

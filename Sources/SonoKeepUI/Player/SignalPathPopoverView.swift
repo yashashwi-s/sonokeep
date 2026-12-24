@@ -381,7 +381,7 @@ internal enum PlayerIcons {
         case .builtIn: return String(localized: "Built-in")
         case .usb: return String(localized: "USB DAC")
         case .bluetooth: return "Bluetooth"
-        case .airPlay: return "AirPlay 2"
+        case .airPlay: return "AirPlay"
         case .hdmiDisplayPort: return String(localized: "HDMI / DisplayPort")
         case .networkRenderer: return String(localized: "Network")
         case .virtual: return String(localized: "Virtual")

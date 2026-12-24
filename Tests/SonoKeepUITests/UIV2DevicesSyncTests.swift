@@ -212,8 +212,8 @@ final class UIV2DevicesSyncTests: XCTestCase {
     @MainActor
     func testAudioOutputBitPerfectBadgeTellsLiveFromCapableAndHonestAirPlayNote() {
         XCTAssertEqual(
-            AudioOutputPopoverView.airPlayResampledNote,
-            "AirPlay · resampled, not bit-perfect"
+            AudioOutputPopoverView.airPlayNote,
+            "AirPlay · not bit-perfect"
         )
         XCTAssertEqual(AudioOutputPopoverView.bitPerfectBadgeLabel, "BIT-PERFECT")
         XCTAssertNotNil(AirPlaySoundSettingsButton.settingsURL)

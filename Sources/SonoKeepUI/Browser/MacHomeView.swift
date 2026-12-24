@@ -36,7 +36,7 @@ public struct MacHomeView: View {
             case .recentlyAdded: return String(localized: "Recently Added")
             case .heavyRotation: return String(localized: "Heavy Rotation")
             case .onThisDay: return String(localized: "On This Day")
-            case .hiResShowcase: return String(localized: "Hi-Res & Lossless Masters")
+            case .hiResShowcase: return String(localized: "Hi-Res & Lossless Albums")
             }
         }
 
@@ -304,7 +304,7 @@ public struct MacHomeView: View {
             }
         case .hiResShowcase:
             if !hiResAlbums.isEmpty {
-                albumShelf(title: shelf.title, subtitle: String(localized: "24-bit Hi-Res PCM & DSD masters ready for bit-perfect playback"), albums: hiResAlbums)
+                albumShelf(title: shelf.title, subtitle: String(localized: "24-bit albums, high sample rates and DSD"), albums: hiResAlbums)
             }
         }
     }

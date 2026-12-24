@@ -1,4 +1,6 @@
+import AVFoundation
 import Foundation
+import SonoKeepAudio
 import SonoKeepCore
 import XCTest
 @testable import SonoKeep
@@ -72,5 +74,29 @@ final class MobileSignalPathTruthTests: XCTestCase {
 
     func testAnUnknownRateIsNotShownAsANumber() {
         XCTAssertEqual(MobilePlaybackTelemetry.formatRate(0), "–")
+    }
+
+    /// The stages were listed before the song's own numbers were in place, so the first song went without its ReplayGain.
+    @MainActor
+    func testReplayGainOfTheFirstSongIsListed() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).wav")
+        defer { try? FileManager.default.removeItem(at: url) }
+        do {
+            let file = try AVAudioFile(forWriting: url, settings: [
+                AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 2, AVLinearPCMBitDepthKey: 16
+            ])
+            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 24_000))
+            buffer.frameLength = 24_000
+            try file.write(from: buffer)
+        }
+        var track = Track(
+            filePath: url.path, format: .wav, codecName: "WAV", sampleRate: 48_000, bitDepth: 16, channels: 2, durationSeconds: 0.5, isLossless: true
+        )
+        track.replayGainTrackDb = -6
+        let engine = MobileAudioEngine(enableAudioSession: false)
+        engine.replayGainSettings = ReplayGainSettings(mode: .track)
+        try await engine.play(track: track, startPaused: true)
+        XCTAssertEqual(engine.currentFormatSnapshot.activeDSPStages, ["ReplayGain"])
+        engine.stop()
     }
 }

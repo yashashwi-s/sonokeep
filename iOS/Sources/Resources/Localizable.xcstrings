@@ -44663,48 +44663,49 @@
         }
       }
     },
-    "Convolves playback through a local WAV, AIFF, or CAF impulse response for room correction, crossfeed, or studio acoustic modeling.": {
+    "Convolves playback through a local WAV, AIFF, or CAF impulse response for room correction, crossfeed, or the sound of another room.": {
+      "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Faltet die Wiedergabe über eine lokale WAV-, AIFF- oder CAF-Impulsantwort für Raumkorrektur, Crossfeed oder Studioakustik."
+            "value": "Faltet die Wiedergabe mit einer lokalen Impulsantwort (WAV, AIFF oder CAF) für Raumkorrektur, Crossfeed oder den Klang eines anderen Raums."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Convolves playback through a local WAV, AIFF, or CAF impulse response for room correction, crossfeed, or studio acoustic modeling."
+            "value": "Convolves playback through a local WAV, AIFF, or CAF impulse response for room correction, crossfeed, or the sound of another room."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aplica convolución a la reproducción con una respuesta al impulso local WAV, AIFF o CAF para corrección de sala, crossfeed o modelado acústico de estudio."
+            "value": "Convoluciona la reproducción con una respuesta al impulso local WAV, AIFF o CAF para corregir la sala, aplicar crossfeed o recrear el sonido de otra sala."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Applique par convolution une réponse impulsionnelle locale WAV, AIFF ou CAF pour la correction acoustique de pièce, le crossfeed ou la modélisation de studio."
+            "value": "Convolue la lecture avec une réponse impulsionnelle locale WAV, AIFF ou CAF pour la correction de pièce, le crossfeed ou le son d’une autre pièce."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ローカルのWAV、AIFF、またはCAFインパルス応答を畳み込み、ルーム補正・クロスフィード・スタジオ音響モデリングを行います。"
+            "value": "ローカルのWAV、AIFF、CAFのインパルス応答で再生音を畳み込みます。ルーム補正、クロスフィード、別の部屋の響きの再現に使えます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "룸 보정, 크로스피드 또는 스튜디오 음향 모델링을 위해 로컬 WAV, AIFF 또는 CAF 임펄스 응답을 통해 재생 오디오를 컨볼루션 처리합니다."
+            "value": "로컬 WAV, AIFF, CAF 임펄스 응답으로 재생음을 컨볼루션합니다. 룸 보정, 크로스피드, 다른 공간의 울림 재현에 쓸 수 있습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "通过本地 WAV、AIFF 或 CAF 脉冲响应文件对播放音频进行卷积处理，实现房间声学校正、交叉馈送或录音室声学模拟。"
+            "value": "使用本地 WAV、AIFF 或 CAF 脉冲响应对播放进行卷积，用于房间校正、交叉馈送或模拟其他房间的声音。"
           }
         }
       }
@@ -54433,49 +54434,49 @@
         }
       }
     },
-    "DSD tracks are decoded cleanly to high-resolution PCM on iPhone and iPad for loudness-matched blind audition.": {
+    "DSD tracks are converted to PCM on iPhone and iPad for loudness-matched blind audition.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "DSD-Titel werden auf iPhone und iPad sauber in hochauflösendes PCM dekodiert, für einen lautheitsangepassten Blindvergleich."
+            "value": "DSD-Titel werden auf iPhone und iPad für den lautheitsgleichen Blindtest in PCM umgewandelt."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "DSD tracks are decoded cleanly to high-resolution PCM on iPhone and iPad for loudness-matched blind audition."
+            "value": "DSD tracks are converted to PCM on iPhone and iPad for loudness-matched blind audition."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Las pistas DSD se decodifican limpiamente a PCM de alta resolución en el iPhone y el iPad para una escucha a ciegas con sonoridad igualada."
+            "value": "Las pistas DSD se convierten a PCM en el iPhone y el iPad para la audición a ciegas con volumen igualado."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les morceaux DSD sont décodés proprement en PCM haute résolution sur iPhone et iPad pour une écoute à l’aveugle à niveau aligné."
+            "value": "Les titres DSD sont convertis en PCM sur iPhone et iPad pour l’écoute à l’aveugle à niveau égal."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "DSDの曲は、ラウドネスを合わせたブラインド試聴のため、iPhoneとiPadで高解像度PCMに正しくデコードされます。"
+            "value": "DSDの曲は、音量をそろえたブラインド試聴のためにiPhoneとiPadでPCMに変換されます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "DSD 트랙은 라우드니스를 맞춘 블라인드 청취를 위해 iPhone 및 iPad에서 고해상도 PCM으로 깨끗하게 디코딩됩니다."
+            "value": "DSD 트랙은 음량을 맞춘 블라인드 청취를 위해 iPhone과 iPad에서 PCM으로 변환됩니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "DSD 曲目会在 iPhone 和 iPad 上干净地解码为高解析度 PCM，用于响度匹配的盲听。"
+            "value": "在 iPhone 和 iPad 上，DSD 曲目会转换为 PCM，用于响度匹配的盲听。"
           }
         }
       }
@@ -82838,53 +82839,6 @@
         }
       }
     },
-    "Hi-Res Masters": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hi-Res-Master"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hi-Res Masters"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Másteres Hi-Res"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Masters Hi-Res"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ハイレゾマスター"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "고해상도 마스터"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "高解析度母带"
-          }
-        }
-      }
-    },
     "Hi-Res Only": {
       "localizations": {
         "de": {
@@ -83114,6 +83068,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "检测到高解析度内容（%@）"
+          }
+        }
+      }
+    },
+    "Hi-res content or no sign of lossy encoding": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hi-Res-Inhalt oder kein Hinweis auf verlustbehaftete Kodierung"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hi-res content or no sign of lossy encoding"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contenido Hi-Res o sin indicios de codificación con pérdida"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contenu Hi-Res ou aucun signe d’encodage avec perte"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ハイレゾの内容、または非可逆圧縮の痕跡なし"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "고해상도 내용 또는 손실 인코딩 흔적 없음"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有高解析度内容或无有损编码迹象"
           }
         }
       }
@@ -137804,53 +137805,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "前置增益（未标定歌曲）"
-          }
-        }
-      }
-    },
-    "Precision 0.5 dB attenuation between coarse 16-step iOS USB-C DAC volume detents. Saved independently per output device.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Feine Absenkung in 0,5-dB-Schritten zwischen den 16 groben Lautstärkestufen von iOS am USB-C-DAC. Wird für jeden Ausgang getrennt gesichert."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Precision 0.5 dB attenuation between coarse 16-step iOS USB-C DAC volume detents. Saved independently per output device."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Atenuación precisa en pasos de 0,5 dB entre los 16 niveles de volumen de iOS para DAC USB-C. Se guarda por separado para cada salida."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Atténuation fine par pas de 0,5 dB entre les 16 crans de volume d’iOS pour DAC USB-C. Enregistrée séparément pour chaque sortie."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "USB-C DAC使用時のiOSの16段階の音量の間を、0.5 dB単位で細かく調整します。出力デバイスごとに保存されます。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "USB-C DAC에서 iOS의 16단계 음량 사이를 0.5dB 단위로 세밀하게 조절합니다. 출력 기기별로 따로 저장됩니다."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在 iOS 对 USB-C DAC 的 16 级音量之间，以 0.5 dB 精细衰减。按输出设备分别保存。"
           }
         }
       }
@@ -196645,6 +196599,53 @@
         }
       }
     },
+    "Turns this output down in steps of 0.5 dB, finer than the volume buttons. Saved for each output device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Senkt diesen Ausgang in Schritten von 0,5 dB ab, feiner als die Lautstärketasten. Wird für jedes Ausgabegerät gespeichert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turns this output down in steps of 0.5 dB, finer than the volume buttons. Saved for each output device."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Baja esta salida en pasos de 0,5 dB, más finos que los de los botones de volumen. Se guarda para cada dispositivo de salida."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Baisse cette sortie par pas de 0,5 dB, plus fins que ceux des boutons de volume. Enregistré pour chaque appareil de sortie."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この出力を0.5 dB単位で下げます。音量ボタンより細かく調整でき、出力デバイスごとに保存されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 출력을 0.5dB씩 낮춥니다. 음량 버튼보다 세밀하며 출력 기기별로 저장됩니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以 0.5 dB 为步进降低此输出，比音量键更精细，并按输出设备分别保存。"
+          }
+        }
+      }
+    },
     "Turntable": {
       "extractionState": "manual",
       "localizations": {
@@ -202847,147 +202848,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已校验 %@ 并记入完整性记录。"
-          }
-        }
-      }
-    },
-    "Verified Hi-Res": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Geprüftes Hi-Res"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verified Hi-Res"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hi-Res verificado"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hi-Res vérifié"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "検証済みハイレゾ"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "검증된 고해상도"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已验证高解析度"
-          }
-        }
-      }
-    },
-    "Verified Lossless": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Geprüft verlustfrei"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verified Lossless"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sin pérdida verificado"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sans perte vérifié"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "検証済みロスレス"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "검증된 무손실"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已验证无损"
-          }
-        }
-      }
-    },
-    "Verified Lossless or Hi-Res": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Geprüft verlustfrei oder Hi-Res"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verified Lossless or Hi-Res"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sin pérdida o Hi-Res verificado"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sans perte ou Hi-Res vérifié"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "検証済みロスレスまたはハイレゾ"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "검증된 무손실 또는 고해상도"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已验证无损或高解析度"
           }
         }
       }

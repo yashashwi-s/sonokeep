@@ -329,7 +329,7 @@ public struct TransportAppVolumeControlView: View {
             volume: $appState.volume,
             isMuted: $appState.isMuted,
             isVolumeLocked: engine.isDoPActive,
-            isExclusivePCM: engine.isProtectedOutputBypassingDSP && !engine.isDoPActive,
+            isExclusivePCM: appState.fullVolumeMakesBitPerfect,
             showReadout: showReadout,
             sliderWidth: sliderWidth,
             systemSilence: appState.systemOutputSilence,
@@ -362,11 +362,11 @@ struct AirPlaySoundSettingsButton: View {
 
 /// Table-stakes Audio Output popover (Opus Spec 9.6, shortcut `⌥⌘O`):
 /// - **This Mac**: CoreAudio output devices, with a `BIT-PERFECT` label on the active one while the sound really is.
-/// - **AirPlay**: speakers macOS is connected to, a way to connect one, speakers found on the network, and the note `"AirPlay · resampled, not bit-perfect"`.
+/// - **AirPlay**: speakers macOS is connected to, a way to connect one, speakers found on the network, and the note `"AirPlay · not bit-perfect"`.
 public struct AudioOutputPopoverView: View {
     public static let bitPerfectBadgeLabel = "BIT-PERFECT"
     public static let bitPerfectCapableLabel = String(localized: "Bit-perfect capable")
-    public static let airPlayResampledNote = String(localized: "AirPlay · resampled, not bit-perfect")
+    public static let airPlayNote = String(localized: "AirPlay · not bit-perfect")
     public static let shortcutHint = "⌥⌘O"
 
     @EnvironmentObject private var appState: AppState
@@ -696,7 +696,7 @@ public struct AudioOutputPopoverView: View {
         if appState.playbackEngine.isDoPActive {
             return String(localized: "Exclusive · set the volume on your DAC")
         }
-        if AppVolumeFormatter.clamped(appState.volume) < 0.9999 {
+        if appState.fullVolumeMakesBitPerfect, AppVolumeFormatter.clamped(appState.volume) < 0.9999 {
             return String(localized: "Exclusive · set volume to 100% for bit-perfect")
         }
         return String(localized: "Exclusive Mode active")
@@ -832,7 +832,7 @@ public struct AudioOutputPopoverView: View {
                     .font(SKTokens.monoCaption(textSize))
                     .foregroundStyle(palette.secondaryInk)
                     .accessibilityHidden(true)
-                Text(Self.airPlayResampledNote)
+                Text(Self.airPlayNote)
                     .font(SKTokens.monoCaption(textSize))
                     .foregroundStyle(palette.secondaryInk)
             }
@@ -849,7 +849,7 @@ public struct AudioOutputPopoverView: View {
                     )
             )
             .accessibilityElement(children: .combine)
-            .accessibilityLabel(Self.airPlayResampledNote)
+            .accessibilityLabel(Self.airPlayNote)
 
             if !mountedAirPlayDevices.isEmpty {
                 VStack(spacing: SKTokens.space4) {
@@ -1049,6 +1049,14 @@ public struct AudioOutputPopoverView: View {
         Rectangle()
             .fill(palette.hairline)
             .frame(height: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
+    }
+}
+
+extension AppState {
+    /// Whether the volume is what stands between this song and bit-perfect: exclusive output without effects, a lossless
+    /// file. A lossy file or Exclusive Mode alone never gets there, so nothing may promise it.
+    var fullVolumeMakesBitPerfect: Bool {
+        playbackEngine.isProtectedOutputBypassingDSP && !playbackEngine.isDoPActive && (currentTrack?.isLosslessSource ?? true)
     }
 }
 

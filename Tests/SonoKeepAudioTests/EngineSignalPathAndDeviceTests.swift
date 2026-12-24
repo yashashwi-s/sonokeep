@@ -191,6 +191,35 @@ final class EngineSignalPathAndDeviceTests: XCTestCase {
         XCTAssertFalse(dopPath.isResampling)
     }
 
+    /// The player has to hand every running stage to the signal path, and only those.
+    @MainActor
+    func testTheEngineTellsTheSignalPathWhatRuns() {
+        let engine = AudioPlaybackEngine()
+        let track = Track(filePath: "/music/a.flac", format: .flac, sampleRate: 44_100, bitDepth: 16, channels: 2, isLossless: true)
+        engine.setCurrentTrackForTesting(track, durationSeconds: 10)
+        func titles() -> Set<String> { Set(engine.signalPath.nodes.map(\.title)) }
+
+        engine.setABXGainTrimDb(-2)
+        XCTAssertTrue(titles().contains("Level Match for A/B"))
+        engine.setABXGainTrimDb(0)
+        XCTAssertFalse(titles().contains("Level Match for A/B"))
+
+        engine.sleepFadeTriggered = true
+        XCTAssertTrue(titles().contains("Sleep Timer"))
+        engine.sleepFadeTriggered = false
+        XCTAssertFalse(titles().contains("Sleep Timer"))
+        XCTAssertFalse(titles().contains("Peak Limiter"))
+
+        // A flat equalizer that is switched on does nothing; the headphone correction works without it.
+        engine.equalizer.updateConfiguration(
+            enabled: true, preampDb: 0, graphicGainsDb: [Double](repeating: 0, count: 10), parametricBands: [],
+            headphoneProfile: HeadphoneProfile(id: "signal-path-test", name: "Test", manufacturer: "", preampDb: -3, bands: [])
+        )
+        engine.refreshSignalPathForDSPLab()
+        XCTAssertTrue(titles().isSuperset(of: ["Headphone Correction", "Peak Limiter"]))
+        XCTAssertFalse(titles().contains("Equalizer"))
+    }
+
     // MARK: - CoreAudioDeviceManager & Sample-Rate Selection Tests
 
     func testCoreAudioDeviceEnumerationSafeHeadless() {

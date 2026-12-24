@@ -298,7 +298,7 @@ public struct MobileNightContourView: View {
             title: String(localized: "FINE VOLUME TRIM"),
             trailing: abs(trimDb) < 0.05 ? String(localized: "0.0 dB UNITY") : Self.signed("%.1f dB", trimDb),
             infoTitle: String(localized: "Fine Volume Trim"),
-            infoMessage: String(localized: "Precision 0.5 dB attenuation between coarse 16-step iOS USB-C DAC volume detents. Saved independently per output device.")
+            infoMessage: String(localized: "Turns this output down in steps of 0.5 dB, finer than the volume buttons. Saved for each output device.")
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
