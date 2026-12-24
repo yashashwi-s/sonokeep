@@ -459,6 +459,27 @@ final class MobileConnectTests: XCTestCase {
         XCTAssertNil(store.listDownloadFailure?.message, "Stopping is not a failure")
     }
 
+    /// After each song, the whole download folder was listed on the main thread.
+    func testANewDownloadIsCountedWithoutListingTheFolder() async throws {
+        let store = try makeServerStore()
+        _ = try await store.downloadSongForOffline(try serverSong("rolling"))
+        try Data(repeating: 1, count: 500).write(to: store.rollingCacheDirectory.appendingPathComponent("stray.flac"))
+        _ = try await store.downloadSongForOffline(try serverSong("pinned"), pinned: true)
+        XCTAssertEqual(store.rollingCacheBytes, 2_000, "The other file is not seen, because nothing was listed")
+        XCTAssertEqual(store.pinnedCacheBytes, 2_000)
+        XCTAssertEqual(store.offlineCacheBytes, 4_000)
+        XCTAssertTrue(store.isSongCachedOffline("rolling"))
+        XCTAssertTrue(store.isSongPinned("pinned"))
+
+        // A full listing agrees.
+        try FileManager.default.removeItem(at: store.rollingCacheDirectory.appendingPathComponent("stray.flac"))
+        store.scanOfflineCacheInventory()
+        XCTAssertEqual(store.rollingCacheBytes, 2_000)
+        XCTAssertEqual(store.pinnedCacheBytes, 2_000)
+        XCTAssertTrue(store.isSongCachedOffline("rolling"))
+        XCTAssertTrue(store.isSongCachedOffline("pinned"))
+    }
+
     func testOneSongFromAServerCanBeStopped() async throws {
         let store = try makeServerStore()
         var ends = 0

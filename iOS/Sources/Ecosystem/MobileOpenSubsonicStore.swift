@@ -229,6 +229,8 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     private var timesLeft = 0
     private var leavingObserver: AnyCancellable?
     private var isSavedCatalogLoaded = false
+    /// The folders were listed once, so that a new song only has to be added to the list.
+    private var hasInventory = false
     private var missingCoverKeys: Set<String> = []
 
     public var activeProfile: MobileOpenSubsonicServerProfile? {
@@ -936,10 +938,15 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         if shouldPin {
             pinnedSongIDs.insert(song.id)
             scheduleSnapshotSave()
-        } else {
-            enforceOfflineCacheBudget(keeping: savedURL)
         }
-        scanOfflineCacheInventory()
+        if hasInventory, cachedSongPathsByID[song.id] == nil {
+            addToInventory(savedURL, songID: song.id, pinned: shouldPin)
+            // Counts at least what the budget counts, so below it there is nothing to remove.
+            if !shouldPin, rollingCacheBytes > rollingBudgetBytes { enforceOfflineCacheBudget(keeping: savedURL) }
+        } else {
+            if !shouldPin { enforceOfflineCacheBudget(keeping: savedURL) }
+            scanOfflineCacheInventory()
+        }
         return makeTrack(from: song, localURL: savedURL)
     }
 
@@ -1186,6 +1193,16 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         }
     }
 
+    private var rollingBudgetBytes: Int64 { Int64(activeProfile?.maxOfflineCacheMB ?? 2048) * 1_048_576 }
+
+    /// Adds one new file without listing the folders, which takes a while with thousands of songs.
+    private func addToInventory(_ file: URL, songID: String, pinned: Bool) {
+        let size = Int64((try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        cachedSongPathsByID[songID] = file.path
+        if pinned { pinnedCacheBytes += size } else { rollingCacheBytes += size }
+        offlineCacheBytes = pinnedCacheBytes + rollingCacheBytes
+    }
+
     /// Scans both Permanent Pinned (`Pinned/`) and Rolling LRU (`Rolling/` + legacy flat) directories.
     public func scanOfflineCacheInventory() {
         loadCacheManifest()
@@ -1256,6 +1273,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         pinnedCacheBytes = pinnedTotal
         rollingCacheBytes = rollingTotal
         offlineCacheBytes = pinnedTotal + rollingTotal
+        hasInventory = true
     }
 
     /// Enforces `maxOfflineCacheMB` ONLY against Rolling LRU cache files.
@@ -1266,8 +1284,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         func stem(ofPath path: String) -> String { URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent }
         var neededStems = Set((queueOwner.map { $0.queue.dropFirst(max(0, $0.currentQueueIndex)) } ?? []).map { stem(ofPath: $0.filePath) })
         if let savedURL { neededStems.insert(stem(ofPath: savedURL.path)) }
-        let budgetMB = activeProfile?.maxOfflineCacheMB ?? 2048
-        let maxBytes = maxBytesOverride ?? (Int64(budgetMB) * 1_048_576)
+        let maxBytes = maxBytesOverride ?? rollingBudgetBytes
         let fm = FileManager.default
 
         var rollingEntries: [(url: URL, stem: String, size: Int64, date: Date)] = []
