@@ -74,6 +74,24 @@ final class PhoneSyncRuleTests: XCTestCase {
         XCTAssertGreaterThan(try XCTUnwrap(saved).updatedAt, ahead)
     }
 
+    func testANewNameOfABookmarkReachesTheOtherDevice() async throws {
+        let mac = try LibraryDatabase.inMemory(), phone = try LibraryDatabase.inMemory()
+        // Set by a device whose clock runs ahead, so the new name is written with an older time.
+        var mark = TrackBookmark(trackID: UUID(), trackPath: "", positionSeconds: 3, name: "Bookmark 1", createdAt: ahead)
+        try await mac.upsertBookmark(mark)
+        try await phone.upsertBookmark(mark)
+        mark.name = "Guitar solo"
+        try await mac.upsertBookmark(mark, now: early)
+        for _ in 0..<2 {
+            let macSide = try await mac.fetchLocalSidecarBundle(), phoneSide = try await phone.fetchLocalSidecarBundle()
+            try await phone.applyMergedSidecarBundle(SidecarMergeEngine.merge(local: phoneSide, incoming: macSide))
+            try await mac.applyMergedSidecarBundle(SidecarMergeEngine.merge(local: macSide, incoming: phoneSide))
+        }
+        let onMac = try await mac.fetchAllBookmarks(), onPhone = try await phone.fetchAllBookmarks()
+        XCTAssertEqual(onMac.map(\.name), ["Guitar solo"])
+        XCTAssertEqual(onPhone, onMac)
+    }
+
     func testWhatWasDeletedHereDoesNotComeBackFromTheOtherDevice() async throws {
         let database = try LibraryDatabase.inMemory()
         let track = UUID()

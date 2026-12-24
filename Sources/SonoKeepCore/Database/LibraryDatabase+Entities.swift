@@ -1697,7 +1697,8 @@ extension LibraryDatabase {
         return ids
     }
 
-    public func upsertBookmark(_ bookmark: TrackBookmark) throws {
+    /// A bookmark has no date of change of its own, so a new name makes `createdAt` new: the other device then takes the name.
+    public func upsertBookmark(_ bookmark: TrackBookmark, now: Date = Date()) throws {
         let handle = try requireHandle()
         let stmt = try prepare("""
         INSERT INTO track_bookmarks (
@@ -1710,7 +1711,10 @@ extension LibraryDatabase {
             cue_track_number = excluded.cue_track_number,
             position_seconds = excluded.position_seconds,
             name = excluded.name,
-            created_at = excluded.created_at;
+            created_at = CASE
+                WHEN excluded.name <> track_bookmarks.name AND excluded.created_at <= track_bookmarks.created_at
+                THEN MAX(?, track_bookmarks.created_at + 0.001)
+                ELSE excluded.created_at END;
         """)
         defer { sqlite3_finalize(stmt) }
         Self.bindText(stmt, 1, bookmark.id.uuidString)
@@ -1721,6 +1725,7 @@ extension LibraryDatabase {
         sqlite3_bind_double(stmt, 6, bookmark.positionSeconds)
         Self.bindText(stmt, 7, bookmark.name)
         sqlite3_bind_double(stmt, 8, bookmark.createdAt.timeIntervalSince1970)
+        sqlite3_bind_double(stmt, 9, now.timeIntervalSince1970)
         guard sqlite3_step(stmt) == SQLITE_DONE else {
             throw SonoKeepError.databaseError(Self.errorMessage(handle))
         }
