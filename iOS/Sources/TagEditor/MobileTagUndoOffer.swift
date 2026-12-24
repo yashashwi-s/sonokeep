@@ -8,13 +8,19 @@ struct MobileTagUndoOffer: ViewModifier {
     /// Only once per window, or one shake would ask twice for the same edit.
     var usesWindowUndo = true
     @Environment(\.nowPlayingLibrary) private var library
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// The small player grows with the text.
+    private var bottomSpace: CGFloat {
+        bottomPadding + (dynamicTypeSize.isAccessibilitySize ? 24 : 0)
+    }
 
     func body(content: Content) -> some View {
         content.overlay(alignment: .bottom) {
             if let library {
                 MobileTagUndoBanner(store: library, history: library.tagUndo, usesWindowUndo: usesWindowUndo)
                     .padding(.horizontal, 20)
-                    .padding(.bottom, bottomPadding)
+                    .padding(.bottom, bottomSpace)
             }
         }
     }
@@ -32,6 +38,7 @@ private struct MobileTagUndoBanner: View {
     @Environment(\.undoManager) private var undoManager
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var editIDs: [UUID] { history.edits.map(\.id) }
 
@@ -60,9 +67,13 @@ private struct MobileTagUndoBanner: View {
     }
 
     private func offer(_ edit: MobileTagEditRecord) -> some View {
-        HStack(spacing: 12) {
+        // Side by side, the largest text leaves so little room that words break in the middle.
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
             Text("Tags changed: \(MobileLibraryFormatting.songCountLabel(edit.songs.count))")
-            Spacer(minLength: 8)
+            if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 8) }
             Button("Undo") { undo(edit) }
                 .buttonStyle(MobileTextButtonStyle())
                 .font(.subheadline.weight(.semibold))
