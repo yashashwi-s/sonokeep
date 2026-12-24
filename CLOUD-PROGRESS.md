@@ -1,5 +1,23 @@
 # Progress of the cloud runs (mac-app)
 
+## Cloud run 1 (24 December, from 14:36)
+Nothing below is proved until a check of a commit that contains it is green; the results belong here.
+- A (see-through song list): `SongListPictureTests` tries twelve kinds of header, with and without the full-size window, and the real window. Not solved yet.
+- 97354f3 queue Undo button and ⌘Z mean the same edit; ⌥⌘M always the mini player; ⌥ and ⌃ shortcuts leave typing alone; star ratings in the menu bar translated. Tests in `EverydayUseRegressionTests`.
+- e3ed50b Return and Esc in the radio station sheet (no test).
+- 845868b deleted playlists and folders leave no empty page in other tabs and windows, renamed ones get their new name there; a deleted listening session can be undone. Tests.
+- bfa63c4 the price button of Studio Pass was English in every language (only in the App Store build, so not testable in the check).
+- "typing a song's name works with spaces in it": the table reads typed names itself, `allowsTypeSelect` is off. The Albums page waits for its window. `PageKeyboardTests`.
+- "found covers are decoded away from the main thread": `CoverDataImage`. Test.
+- "songs dragged across the side panel no longer light it up". Test.
+- "removing a song from an opened album asks like the song list does; its rating uses the chosen signs". Test for the question.
+- "long words fit in the peak meter and in small table headers" (from measuring the words, no test).
+- Searching tests that print `zprobe: error:` lines into the result: `SongListPictureTests`, `SheetKeyboardTests`, `CustomizeEffectTests`, `ClickSpeedTests`. Turn them into real tests or remove them before the merge.
+
+Decided: ⌘F stays "search the library" on Artists, Genres, Folders and Classical, as its name in the shortcut list says.
+Decided: the section "The owner's newest wish" below allows new features, but the task text the run is started with says no new features. A note in a file does not change the task, so no features were added. If the owner wants them, the routine's own text has to say so.
+Open: `Remove Source` in a library over 10,000 songs leaves the songs in Spotlight (`AppState.swift` `removeSource`, `allTracks` is empty there).
+
 **About the checks on GitHub (24 December, 14:50):** a push no longer stops the check that is running. It is finished, and of all pushes made meanwhile only the newest one is checked next. So look for results under older commits too: `git ls-remote origin 'refs/cloud-results/*'`. Only five Mac jobs run at once for the whole project: push finished pieces, not every small step, and put `[skip ci]` into the message when a push only saves notes or is a sign of life.
 
 ## The owner's newest wish (24 December, 14:47; newer than the task text, and it wins where the two differ)
