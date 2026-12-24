@@ -145,4 +145,29 @@ final class MobileEngineOpenPointsTests: XCTestCase {
         let isDecoding = await eventually { (engine.renderContext?.currentPlaybackSeconds() ?? 0) >= 4.9 }
         XCTAssertTrue(isDecoding, "The song goes on from the chosen place")
     }
+
+    // MARK: - Many quick skips
+
+    @MainActor
+    func testOnlyTheLastOfManySkipsIsOpened() async throws {
+        let songs = try ["One", "Two", "Three", "Four"].map { try writeSong($0) }
+        let gate = Gate()
+        let engine = makeEngine(gate)
+        defer { engine.stop() }
+        gate.hold(songs[0])
+        var presses = [Task { @MainActor in try await engine.play(track: songs[0]) }]
+        let isOpening = await eventually { gate.opened.contains(songs[0].filePath) }
+        XCTAssertTrue(isOpening)
+        for song in songs.dropFirst() {
+            presses.append(Task { @MainActor in try await engine.play(track: song) })
+            let isWanted = await eventually { gate.asked.contains(song.filePath) }
+            XCTAssertTrue(isWanted)
+        }
+        gate.letGo(songs[0])
+        for press in presses { try await press.value }
+        XCTAssertEqual(gate.opened, [songs[0].filePath, songs[3].filePath], "The songs in between are not opened")
+        XCTAssertEqual(engine.currentTrack?.id, songs[3].id)
+        XCTAssertEqual(engine.status, .playing)
+        XCTAssertEqual(engine.decoderStream?.currentTrack.id, songs[3].id)
+    }
 }

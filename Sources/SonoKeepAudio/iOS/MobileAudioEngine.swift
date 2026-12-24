@@ -1566,6 +1566,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     private var opensPaused = false
     /// Where the listener has moved to in the song that is being opened.
     private var seekWhileOpening: Double?
+    /// Goes up with every new song and every stop, so that skipped songs aren't opened at all.
+    private nonisolated let wantedSong = CompatAtomicUInt64(0)
     private var pendingSeekTargetSeconds: Double = 0.0
     private var currentTrackDuration: Double = 0
     private var stopAtEndOfCurrentTrack: Bool = false
@@ -1890,6 +1892,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         currentGeneration &+= 1
         let gen = currentGeneration
         decodeCancelGeneration.store(gen, ordering: .releasing)
+        wantedSong.store(gen, ordering: .releasing)
         signalDecodeWake()
 
         clearPendingTransitions()
@@ -1933,10 +1936,17 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
 
         // 4. Open decoder & prime first PCM burst on high-priority decode queue (< 150 ms target)
         let accessResolver = self.securityScopedAccessResolver
-        let opened: (stream: MobileGaplessDecoderStream, format: DecodedAudioFormat, primedEOF: Bool, effectiveStartOffset: Double)
+        let wantedSong = self.wantedSong
+        typealias OpenedSong = (stream: MobileGaplessDecoderStream, format: DecodedAudioFormat, primedEOF: Bool, effectiveStartOffset: Double)
+        let openedSong: OpenedSong?
         do {
-            opened = try await withCheckedThrowingContinuation { continuation in
+            openedSong = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<OpenedSong?, any Error>) in
                 decodeQueue.async {
+                    // Skipped before its turn came: only the last song of many quick skips is opened.
+                    guard wantedSong.load(ordering: .acquiring) == gen else {
+                        continuation.resume(returning: nil)
+                        return
+                    }
                     let primaryAccessLease = accessResolver?(track.filePath)
                     var leaseTransferredToStream = false
                     defer {
@@ -1964,6 +1974,12 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                                     effectiveStart = trim
                                 }
                             }
+                        }
+                        // Skipped while the file was opened. The sound buffer belongs to the next song already.
+                        guard wantedSong.load(ordering: .acquiring) == gen else {
+                            decoder.close()
+                            continuation.resume(returning: nil)
+                            return
                         }
                         if effectiveStart > 0.01 {
                             try? decoder.seek(toSeconds: effectiveStart)
@@ -2099,7 +2115,9 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                             ctx.decoderFinishedFlag.store(true, ordering: .releasing)
                         }
 
-                        continuation.resume(returning: (stream, decoder.format, result.reachedEOF, effectiveStart))
+                        continuation.resume(returning: (
+                            stream: stream, format: decoder.format, primedEOF: result.reachedEOF, effectiveStartOffset: effectiveStart
+                        ))
                     } catch {
                         continuation.resume(throwing: error)
                     }
@@ -2119,6 +2137,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         }
 
         // Guard against superseding play() call while opening
+        guard let opened = openedSong else { return }
         guard gen == currentGeneration else {
             opened.stream.close()
             return
@@ -2299,6 +2318,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         isSeeking = false
         currentGeneration &+= 1
         decodeCancelGeneration.store(currentGeneration, ordering: .releasing)
+        wantedSong.store(currentGeneration, ordering: .releasing)
         openingGeneration = nil
         seekWhileOpening = nil
         signalDecodeWake()
