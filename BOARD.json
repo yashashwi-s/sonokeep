@@ -1,12 +1,12 @@
 {
  "area": "film",
- "updated": "2026-12-24T19:50:00Z",
- "now": "SHORT: five clips are being recorded again with a surer finger; the equalizer clip gets clearer words.",
+ "updated": "2026-12-24T20:36:00Z",
+ "now": "SHORT: three new clips are on the board and being judged; four more are waiting for a Mac to record them.",
  "limits": {
-  "at": "2026-12-24T20:18:11Z",
-  "window": 82,
+  "at": "2026-12-24T20:36:00Z",
+  "window": 85,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 35
+  "week": 38
  },
  "cards": [
   {
@@ -25,8 +25,8 @@
    "title": "SHORT-1: one player, many looks",
    "type": "film",
    "status": "doing",
-   "note": "The words run through all six looks, but not yet at the same line. It is recorded again.",
-   "updated": "2026-12-24T16:29:42Z",
+   "note": "The six looks have to begin at the same line. The steps are mended, and it is recorded again.",
+   "updated": "2026-12-24T20:36:00Z",
    "commits": [],
    "media": [
     {
@@ -65,8 +65,8 @@
    "title": "SHORT-3: messy files become an album",
    "type": "film",
    "status": "doing",
-   "note": "The robot got stuck at the name of the first song. The steps are being mended.",
-   "updated": "2026-12-24T16:29:42Z",
+   "note": "Almost there: all seven names and the cover were recorded, only the name of the album was missing. It is recorded again.",
+   "updated": "2026-12-24T20:36:00Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -76,21 +76,39 @@
    "title": "SHORT-4: the wall of covers",
    "type": "film",
    "status": "testing",
-   "note": "Recorded: three covers in a row, a flick, and the letters under the thumb. The second half has to be livelier. Not judged yet.",
-   "updated": "2026-12-24T16:29:42Z",
+   "note": "Recorded again with a livelier second half; the finger lies on the letter that lights up. Being judged.",
+   "updated": "2026-12-24T20:36:00Z",
    "commits": [],
-   "media": [],
+   "media": [
+    {
+     "file": "short-4-the-wall-preview.mp4",
+     "caption": "First version"
+    },
+    {
+     "file": "short-4-the-wall-cover.jpg",
+     "caption": "Cover"
+    }
+   ],
    "comments": []
   },
   {
    "id": "SHORT-5",
    "title": "SHORT-5: tap a line of the lyrics",
    "type": "film",
-   "status": "doing",
-   "note": "The robot was too slow to find the line. The steps are being mended.",
-   "updated": "2026-12-24T16:29:42Z",
+   "status": "testing",
+   "note": "The robot taps the line in time now, and the song jumps back with it, round and round. Being judged.",
+   "updated": "2026-12-24T20:36:00Z",
    "commits": [],
-   "media": [],
+   "media": [
+    {
+     "file": "short-5-tap-the-line-preview.mp4",
+     "caption": "First version"
+    },
+    {
+     "file": "short-5-tap-the-line-cover.jpg",
+     "caption": "Cover"
+    }
+   ],
    "comments": []
   },
   {
@@ -141,11 +159,20 @@
    "id": "SHORT-10",
    "title": "SHORT-10: the first minute",
    "type": "film",
-   "status": "todo",
-   "note": "The robot got stuck in the file window. The steps are being mended.",
-   "updated": "2026-12-24T16:29:42Z",
+   "status": "testing",
+   "note": "One uncut recording of about half a minute: an empty app, one folder, 62 songs, and one of them plays. Recorded in a simulator. Being judged.",
+   "updated": "2026-12-24T20:36:00Z",
    "commits": [],
-   "media": [],
+   "media": [
+    {
+     "file": "short-10-first-half-minute-preview.mp4",
+     "caption": "First version"
+    },
+    {
+     "file": "short-10-first-half-minute-cover.jpg",
+     "caption": "Cover"
+    }
+   ],
    "comments": []
   },
   {
