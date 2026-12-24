@@ -48,12 +48,12 @@
    "at": "2026-12-24T14:01:55Z"
   }
  ],
- "now": "The improved film is being drawn in full size on the Macs, about an hour.",
- "updated": "2026-12-24T14:03:18Z",
+ "now": "9 of 12 parts of the improved film are drawn. The shared limit is used up until 00:20; then the film is checked and sent.",
+ "updated": "2026-12-24T16:18:00Z",
  "limits": {
-  "at": "2026-12-24T14:03:22Z",
-  "window": 29,
+  "at": "2026-12-24T16:18:01Z",
+  "window": 96,
   "reset": "2026-12-24T18:50:00Z",
-  "week": 17
+  "week": 26
  }
 }
