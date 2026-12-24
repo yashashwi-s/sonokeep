@@ -454,7 +454,9 @@ public final class CarPlaySceneDelegate: UIResponder,
         let nowPlaying = CPNowPlayingTemplate.shared
 
         var buttons: [CPNowPlayingButton] = []
-        if let heartImage = UIImage(systemName: snapshot.isLoved ? "heart.fill" : "heart") {
+        // While the radio is on, the bookmark puts its song on the Heard List. A heart is for songs of the library.
+        let stationSongSaved = router.isStationSongSaved
+        if stationSongSaved == nil, let heartImage = UIImage(systemName: snapshot.isLoved ? "heart.fill" : "heart") {
             let loveButton = CPNowPlayingImageButton(image: heartImage) { [weak self] _ in
                 Task { @MainActor [weak self] in
                     guard let self else { return }
@@ -496,7 +498,8 @@ public final class CarPlaySceneDelegate: UIResponder,
         rateButton.isSelected = abs(snapshot.playbackRate - 1.0) > 0.01
         buttons.append(rateButton)
 
-        if let bookmarkImage = UIImage(systemName: snapshot.hasBookmarkOnCurrentTrack ? "bookmark.fill" : "bookmark") {
+        let hasBookmark = stationSongSaved ?? snapshot.hasBookmarkOnCurrentTrack
+        if let bookmarkImage = UIImage(systemName: hasBookmark ? "bookmark.fill" : "bookmark") {
             let bookmarkButton = CPNowPlayingImageButton(image: bookmarkImage) { [weak self] _ in
                 Task { @MainActor [weak self] in
                     guard let self else { return }
@@ -504,7 +507,7 @@ public final class CarPlaySceneDelegate: UIResponder,
                     self.updateNowPlayingButtons()
                 }
             }
-            bookmarkButton.isSelected = snapshot.hasBookmarkOnCurrentTrack
+            bookmarkButton.isSelected = hasBookmark
             buttons.append(bookmarkButton)
         }
 

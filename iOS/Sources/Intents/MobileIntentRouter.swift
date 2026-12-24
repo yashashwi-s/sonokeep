@@ -436,6 +436,11 @@ public final class MobileIntentRouter: ObservableObject {
 
     public func togglePlayPause() async {
         if let controller = playbackController {
+            // A station that is on or paused is what the listener means, not the song before it.
+            if (controller as? MobilePlaybackController)?.liveRadio?.answer(.toggle) == true {
+                postPlaybackStateNotification(action: "togglePlayPause")
+                return
+            }
             await (controller as? MobilePlaybackController)?.restoreLastSessionIfNeeded()
             controller.togglePlayPause()
             postPlaybackStateNotification(action: "togglePlayPause")
@@ -480,6 +485,10 @@ public final class MobileIntentRouter: ObservableObject {
 
     public func setPlaying(_ shouldPlay: Bool) async {
         if let controller = playbackController {
+            if shouldPlay, (controller as? MobilePlaybackController)?.liveRadio?.answer(.play) == true {
+                postPlaybackStateNotification(action: "play")
+                return
+            }
             if shouldPlay {
                 await (controller as? MobilePlaybackController)?.restoreLastSessionIfNeeded()
                 if !controller.isPlaying && (controller.currentTrack != nil || !controller.queue.isEmpty) {
@@ -523,6 +532,9 @@ public final class MobileIntentRouter: ObservableObject {
     @discardableResult
     public func toggleLoveCurrentTrack() async -> Bool {
         if let concrete = playbackController as? MobilePlaybackController {
+            if let radio = concrete.liveRadio, radio.player.systemStation != nil {
+                return saveAnnouncedSong(of: radio, in: concrete)
+            }
             await concrete.restoreLastSessionIfNeeded()
             guard concrete.currentTrack != nil else { return false }
             await concrete.toggleLoveCurrentTrack()
@@ -622,6 +634,9 @@ public final class MobileIntentRouter: ObservableObject {
     @discardableResult
     public func bookmarkCurrentTrack(note: String? = nil) async -> Bool {
         if let concrete = playbackController as? MobilePlaybackController {
+            if let radio = concrete.liveRadio, radio.player.systemStation != nil {
+                return saveAnnouncedSong(of: radio, in: concrete)
+            }
             await concrete.restoreLastSessionIfNeeded()
             guard concrete.currentTrack != nil else { return false }
             let created = await concrete.addBookmark(name: note)
@@ -709,6 +724,24 @@ public final class MobileIntentRouter: ObservableObject {
     }
 
     var isRadioOnAir: Bool { stationOnAir != nil }
+
+    /// Heart and bookmark in CarPlay: `nil` while no station is on or paused, else whether its song is on the Heard List.
+    var isStationSongSaved: Bool? {
+        guard let radio = (playbackController as? MobilePlaybackController)?.liveRadio,
+              radio.player.systemStation != nil else { return nil }
+        return radio.isAnnouncedSongSaved
+    }
+
+    /// Heart and bookmark mean the song the station announced, never the one paused before the radio.
+    /// It goes to the Heard List, as with the button on the radio page. Returns false when there is nothing to save.
+    private func saveAnnouncedSong(of radio: MobileRadioStore, in controller: MobilePlaybackController) -> Bool {
+        // Until the first announcement the station's own name stands in for the title.
+        let isSaved = radio.player.announcedSong != nil
+            && (radio.isAnnouncedSongSaved || radio.bookmarkCurrentTrack() != nil)
+        // The widget may already show another heart. It gets the real one back.
+        controller.refreshSystemOutputsForSessionChange()
+        return isSaved
+    }
 
     private func stationSummary(_ station: InternetRadioStation, from controller: MobilePlaybackController) -> String {
         if controller.hideTrackTitleOnLockScreen {

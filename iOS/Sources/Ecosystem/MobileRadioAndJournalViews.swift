@@ -106,11 +106,7 @@ private struct RadioBrowser: View {
     private func liveStation(_ station: InternetRadioStation) -> some View {
         let hasTitle = radio.player.announcedSong != nil
         let metadata = [radio.liveArtist, radio.liveTitle].filter { !$0.isEmpty }.joined(separator: " — ")
-        let saved = radio.discoveryBookmarks.first.map {
-            $0.title == radio.liveTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-                && $0.artist == radio.liveArtist.trimmingCharacters(in: .whitespacesAndNewlines)
-                && $0.stationName == station.name
-        } ?? false
+        let saved = radio.isAnnouncedSongSaved
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading))
             : AnyLayout(HStackLayout(spacing: 12))

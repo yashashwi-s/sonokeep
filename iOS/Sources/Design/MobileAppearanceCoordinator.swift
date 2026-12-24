@@ -791,7 +791,7 @@ extension LiveSpectrogramPalette: MobileListeningChoice {}
     func importStudioDocument(data: Data, pathExtension: String) throws {
         if pathExtension == StudioThemeDocument.kindIdentifier {
             let theme = try StudioThemeDocument.decodeValidated(from: data)
-            edit({ $0.look = theme.toAppearancePreferences() }, label: theme.name)
+            edit({ $0.look = theme.mobileLook(keeping: $0.look) }, label: theme.name)
         } else {
             let layout = try StudioLayoutDocument.decodeValidated(from: data)
             struct ImportedMobileExtras: Decodable {
@@ -830,6 +830,28 @@ extension LiveSpectrogramPalette: MobileListeningChoice {}
                 }
             }, label: layout.name)
         }
+    }
+}
+
+extension StudioThemeDocument {
+    /// The look in this file. What the file does not say, such as stage, meter, lyrics and saved colors, stays as it is.
+    /// Once `toAppearancePreferences(keeping:)` from the Mac's branch is here, it takes the place of this body.
+    func mobileLook(keeping current: StudioAppearancePreferences) -> StudioAppearancePreferences {
+        let standard = StudioAppearancePreferences.default
+        var look = toAppearancePreferences()
+        if look.recentCustomHexes.isEmpty { look.recentCustomHexes = current.recentCustomHexes }
+        look.lastFreeSkin = look.skin.isStudioPass ? current.lastFreeSkin : look.skin
+        look.lastFreeAccent = look.accentSource.isStudioPass ? current.lastFreeAccent : look.accentSource
+        if look.stageStyle == standard.stageStyle { look.stageStyle = current.stageStyle }
+        if look.meterFace == standard.meterFace { look.meterFace = current.meterFace }
+        if look.linerTreatment == standard.linerTreatment { look.linerTreatment = current.linerTreatment }
+        if look.lyricsTreatment == standard.lyricsTreatment { look.lyricsTreatment = current.lyricsTreatment }
+        if look.spectrogramPalette == standard.spectrogramPalette { look.spectrogramPalette = current.spectrogramPalette }
+        if look.waveformPresentation == standard.waveformPresentation {
+            look.waveformPresentation = current.waveformPresentation
+        }
+        look.appIcon = current.appIcon
+        return look
     }
 }
 

@@ -822,7 +822,7 @@ public struct MobileAppearanceSettingsView: View {
                 let data = try handle.read(upToCount: StudioLayoutDocument.maxBytes + 1) ?? Data()
                 if url.pathExtension.lowercased() == StudioThemeDocument.kindIdentifier {
                     let theme = try StudioThemeDocument.decodeValidated(from: data)
-                    studio.edit { $0.look = theme.toAppearancePreferences() }
+                    studio.edit { $0.look = theme.mobileLook(keeping: $0.look) }
                 } else {
                     let layout = try StudioLayoutDocument.decodeValidated(from: data)
                     let mobile = try JSONDecoder().decode(MobileLayoutExtras.self, from: data)

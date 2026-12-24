@@ -223,6 +223,14 @@ public final class MobileRadioStore: ObservableObject {
         return item
     }
 
+    /// True when the song on air was the last one put on the Heard List.
+    var isAnnouncedSongSaved: Bool {
+        guard let last = discoveryBookmarks.first, let station = activeStation else { return false }
+        return last.title == liveTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+            && last.artist == liveArtist.trimmingCharacters(in: .whitespacesAndNewlines)
+            && last.stationName == station.name
+    }
+
     public func deleteBookmark(_ id: UUID) {
         discoveryBookmarks.removeAll { $0.id == id }
         persistBookmarks()
