@@ -2572,6 +2572,15 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         seek(to: currentPlaybackTimeSeconds)
     }
 
+    /// What follows `track`, the song that is heard. Near its end the decoder is already in the next one, and what it holds
+    /// ready is the song after that.
+    private func songToFollow(_ track: Track) -> Track? {
+        guard let stream = activeStreamBox.current() else { return nil }
+        let decoding = stream.currentTrack
+        let isStillInTrack = decoding.id == track.id && decoding.filePath == track.filePath
+        return isStillInTrack ? stream.preloadedNextTrack : decoding
+    }
+
     private func reopen(_ track: Track, at seconds: Double, followedBy next: Track, generation: UInt64) {
         let resumePlaying = (status == .playing)
         let wasPrivate = isPrivateAuditionActive
@@ -3811,7 +3820,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         resetClippingCounter()
         benchProbe.reset(track: currentTrack?.id, generation: currentGeneration)
 
-        guard let track = currentTrack else {
+        // A song that has ended stays ended. The next start builds the graph for the new rate.
+        guard let track = currentTrack, status != .stopped else {
             configuredOutputSampleRate = clamped
             refreshFormatSnapshotDSPStages()
             return
@@ -3819,7 +3829,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
 
         let wasPlaying = (status == .playing)
         let savedTime = currentPlaybackTimeSeconds
-        let preloaded = activeStreamBox.current()?.preloadedNextTrack
+        let preloaded = songToFollow(track)
         let wasPrivate = isPrivateAuditionActive
         let savedTrimDb = auditionGainTrimDb
         Task { @MainActor [weak self] in
@@ -3891,7 +3901,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     private func handleMediaServicesReset() {
         let wasPlaying = (status == .playing)
         let savedTrack = currentTrack
-        let savedPreloaded = activeStreamBox.current()?.preloadedNextTrack
+        let savedPreloaded = savedTrack.flatMap { songToFollow($0) }
         let savedTime = currentPlaybackTimeSeconds
         let wasPrivate = isPrivateAuditionActive
         let savedTrimDb = auditionGainTrimDb

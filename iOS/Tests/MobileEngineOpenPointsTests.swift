@@ -240,4 +240,24 @@ final class MobileEngineOpenPointsTests: XCTestCase {
         XCTAssertEqual(engine.currentTrack?.id, two.id)
         XCTAssertEqual(gate.opened.filter { $0 == one.filePath }.count, 1)
     }
+
+    /// The decoder is up to three seconds ahead. A new rate in the last seconds of a song must not skip the next one.
+    @MainActor
+    func testANewOutputRateNearTheEndOfASongDoesNotSkipTheNextOne() async throws {
+        let one = try writeSong("One", seconds: 1), two = try writeSong("Two")
+        let gate = Gate()
+        let engine = makeEngine(gate)
+        defer { engine.stop() }
+        try await engine.play(track: one, nextTrack: two, startPaused: true)
+        let isDecodingTwo = await eventually { engine.decoderStream?.currentTrack.id == two.id }
+        XCTAssertTrue(isDecodingTwo)
+        XCTAssertEqual(engine.currentTrack?.id, one.id, "The first song is still the one that is heard")
+        engine.reconfigureForHardwareSampleRateChange(newSampleRate: 96_000)
+        let isOneOpenedAgain = await eventually { gate.opened.filter { $0 == one.filePath }.count == 2 }
+        XCTAssertTrue(isOneOpenedAgain)
+        let isTwoNext = await eventually { gate.opened.filter { $0 == two.filePath }.count == 2 }
+        XCTAssertTrue(isTwoNext)
+        XCTAssertEqual(engine.currentTrack?.id, one.id)
+        XCTAssertEqual(engine.status, .paused)
+    }
 }
