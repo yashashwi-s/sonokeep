@@ -40,6 +40,74 @@ final class PhoneSyncRuleTests: XCTestCase {
         XCTAssertGreaterThan(SyncMergeEngine.tagEditTime(ahead, previous: ahead, now: early), ahead)
     }
 
+    func testAnEditToSomethingFromADeviceWithAFastClockCountsAsLater() async throws {
+        let database = try LibraryDatabase.inMemory()
+        let track = UUID()
+        var loop = TrackPracticeLoop(trackID: track, trackPath: "", name: "Old", startSeconds: 1, endSeconds: 9, createdAt: ahead, updatedAt: ahead)
+        var note = TrackMarginalia(trackID: track, timestampSeconds: 1, note: "Old", createdAt: ahead, updatedAt: ahead)
+        var edition = PhysicalEdition(artist: "A", title: "Old", format: .cd, createdAt: ahead, updatedAt: ahead)
+        var queue = SavedQueue(name: "Old", trackIDs: [track], updatedAt: ahead)
+        var smart = SmartPlaylist(name: "Old", dateCreated: ahead, dateModified: ahead)
+        for name in ["Old", "New"] {
+            loop.name = name; note.note = name; edition.title = name; queue.name = name; smart.name = name
+            try await database.upsertPracticeLoop(loop)
+            try await database.upsertTrackMarginalia(note)
+            try await database.savePhysicalEdition(edition, replaceLinks: false, links: [])
+            try await database.upsertSavedQueue(queue)
+            try await database.upsertSmartPlaylist(smart)
+            loop.updatedAt = early; note.updatedAt = early; edition.updatedAt = early; queue.updatedAt = early; smart.dateModified = early
+        }
+        let bundle = try await database.fetchLocalSidecarBundle()
+        XCTAssertGreaterThan(try XCTUnwrap(bundle.practiceLoops.first).updatedAt, ahead)
+        XCTAssertGreaterThan(try XCTUnwrap(bundle.marginalia.first).updatedAt, ahead)
+        XCTAssertGreaterThan(try XCTUnwrap(bundle.physicalEditions.first).updatedAt, ahead)
+        XCTAssertGreaterThan(try XCTUnwrap(bundle.savedQueues.first).updatedAt, ahead)
+        let storedSmart = try await database.fetchSmartPlaylist(id: smart.id)
+        XCTAssertEqual(storedSmart?.name, "New")
+        XCTAssertGreaterThan(try XCTUnwrap(storedSmart).dateModified, ahead)
+
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let notes = LocalAlbumNotesStore(storageURL: file)
+        _ = try await notes.save(albumKey: "k", albumTitle: "T", albumArtist: "A", note: "Old", updatedAt: ahead)
+        let saved = try await notes.save(albumKey: "k", albumTitle: "T", albumArtist: "A", note: "New", updatedAt: early)
+        XCTAssertGreaterThan(try XCTUnwrap(saved).updatedAt, ahead)
+    }
+
+    func testWhatWasDeletedHereDoesNotComeBackFromTheOtherDevice() async throws {
+        let database = try LibraryDatabase.inMemory()
+        let track = UUID()
+        let loop = TrackPracticeLoop(trackID: track, trackPath: "", name: "L", startSeconds: 1, endSeconds: 9, createdAt: ahead, updatedAt: ahead)
+        let note = TrackMarginalia(trackID: track, timestampSeconds: 1, note: "N", createdAt: ahead, updatedAt: ahead)
+        let edition = PhysicalEdition(albumKey: "k", artist: "A", title: "E", format: .cd, createdAt: ahead, updatedAt: ahead)
+        let queue = SavedQueue(name: "Q", trackIDs: [track], updatedAt: ahead)
+        let mark = TrackBookmark(trackID: track, trackPath: "", positionSeconds: 3, name: "B", createdAt: ahead)
+        try await database.upsertPracticeLoop(loop)
+        try await database.upsertTrackMarginalia(note)
+        try await database.upsertPhysicalEdition(edition)
+        try await database.upsertSavedQueue(queue)
+        try await database.upsertBookmark(mark)
+        let other = try await database.fetchLocalSidecarBundle()
+
+        try await database.deletePracticeLoop(id: loop.id, now: early)
+        try await database.deleteTrackMarginalia(id: note.id, now: early)
+        try await database.deletePhysicalEdition(id: edition.id, now: early)
+        try await database.deleteSavedQueue(id: queue.id, now: early)
+        try await database.deleteBookmark(id: mark.id, now: early)
+        let merged = SidecarMergeEngine.merge(local: try await database.fetchLocalSidecarBundle(), incoming: other)
+        XCTAssertTrue(merged.practiceLoops.isEmpty)
+        XCTAssertTrue(merged.marginalia.isEmpty)
+        XCTAssertTrue(merged.physicalEditions.isEmpty)
+        XCTAssertTrue(merged.savedQueues.isEmpty)
+        XCTAssertTrue(merged.bookmarks.isEmpty)
+        XCTAssertEqual(merged.tombstones.count, 5)
+
+        // Put back, for example from an archive, it stays.
+        try await database.upsertPhysicalEdition(edition)
+        let again = SidecarMergeEngine.merge(local: try await database.fetchLocalSidecarBundle(), incoming: merged)
+        XCTAssertEqual(again.physicalEditions.map(\.title), ["E"])
+    }
+
     private func list(_ songs: [UUID]) -> SyncPlaylistSnapshot {
         SyncPlaylistSnapshot(
             playlistID: UUID(), name: "List", metadataUpdatedAt: early, originDeviceID: "mac",
