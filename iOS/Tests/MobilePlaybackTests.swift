@@ -1445,6 +1445,35 @@ final class MobilePlaybackTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(start), 0.3, accuracy: 0.01)
     }
 
+    /// A short song after a long one must not be over while a long crossfade still holds it down.
+    func testACrossfadeTakesLessThanHalfOfAShortNextSong() throws {
+        let sr = 48_000
+        let u1 = tempDir.appendingPathComponent("long.wav")
+        let u2 = tempDir.appendingPathComponent("short.wav")
+        _ = try writePhaseContinuousWAV(to: u1, sampleRate: sr, frameCount: 3 * sr, frequencyHz: 440.0)
+        _ = try writePhaseContinuousWAV(to: u2, sampleRate: sr, frameCount: sr / 2, frequencyHz: 660.0)
+        let t1 = makeTrack(url: u1, title: "A", album: "One", albumArtist: "X", trackNumber: 1, durationSeconds: 3.0)
+        let t2 = makeTrack(url: u2, title: "B", album: "Two", albumArtist: "Y", trackNumber: 1, durationSeconds: 0.5)
+        let stream = MobileGaplessDecoderStream(
+            track: t1, decoder: try AudioDecoderFactory.open(track: t1), outputSampleRate: Double(sr),
+            crossfadeEnabled: true, crossfadeDurationSeconds: 4
+        )
+        defer { stream.close() }
+        stream.setPreloadedNext(track: t2, decoder: try AudioDecoderFactory.open(track: t2))
+        var start: Double?
+        var frames = 0
+        var l = [Float](repeating: 0, count: 2048)
+        var r = l
+        while true {
+            let result = try stream.readStereoFrames(left: &l, right: &r, maxFrames: 2048)
+            frames += result.frames
+            if let change = result.transitions.first(where: \.wasCrossfaded) { start = change.nextStartSeconds }
+            if result.reachedEOF { break }
+        }
+        XCTAssertEqual(try XCTUnwrap(start), 0.225, accuracy: 0.01)
+        XCTAssertEqual(Double(frames) / Double(sr), 3.275, accuracy: 0.05)
+    }
+
     /// A song that iCloud still has to fetch must not hold up the screen, so this check never opens the file.
     func testFormatCheckBeforePlayingDoesNotTouchTheFile() {
         let missing = URL(fileURLWithPath: "/nowhere/song.flac")
