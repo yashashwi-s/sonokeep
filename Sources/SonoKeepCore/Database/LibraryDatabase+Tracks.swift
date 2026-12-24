@@ -1067,10 +1067,10 @@ extension LibraryDatabase {
         let sqlHints = parsedQuery.sqlPrefilters()
         let likePrefilter = parsedQuery.sqlLikePrefilter()
         let sourceNameMap: [UUID: String] = parsedQuery.referencesSourcesOrFreeText ? try fetchSourceNameMap() : [:]
-        let needsVirtualTags = parsedQuery.referencesVirtualTags
-        let compiledVirtualTags: [CompiledVirtualTag] = needsVirtualTags
-            ? virtualTags.compactMap { try? VirtualTagEngine.shared.compile($0) }
-            : []
+        let wantedTags = parsedQuery.virtualTagKeys
+        let compiledVirtualTags = virtualTags
+            .filter { wantedTags.contains($0.key.lowercased()) }
+            .compactMap { try? VirtualTagEngine.shared.compile($0) }
 
         func executeSearch(ftsMatch: String?) throws -> [Track] {
             let handle = try requireHandle()
@@ -1095,11 +1095,8 @@ extension LibraryDatabase {
                 if stepRC == SQLITE_ROW {
                     let track = Self.readTrack(from: stmt, hasOmittedBlobs: true)
                     var vtags: [String: String] = [:]
-                    if needsVirtualTags {
-                        vtags.reserveCapacity(compiledVirtualTags.count)
-                        for compiled in compiledVirtualTags {
-                            vtags[compiled.key] = compiled.evaluate(for: track)
-                        }
+                    for compiled in compiledVirtualTags {
+                        vtags[compiled.key] = compiled.evaluate(for: track)
                     }
                     let srcName = track.sourceID.flatMap { sourceNameMap[$0] }
                     if parsedQuery.matches(track: track, virtualTags: vtags, sourceName: srcName) {
@@ -1252,10 +1249,10 @@ extension LibraryDatabase {
         }
 
         let sourceNameMap: [UUID: String] = query.referencesSourcesOrFreeText ? try fetchSourceNameMap() : [:]
-        let needsVirtualTags = query.referencesVirtualTags
-        let compiledVirtualTags: [CompiledVirtualTag] = needsVirtualTags
-            ? virtualTags.compactMap { try? VirtualTagEngine.shared.compile($0) }
-            : []
+        let wantedTags = query.virtualTagKeys
+        let compiledVirtualTags = virtualTags
+            .filter { wantedTags.contains($0.key.lowercased()) }
+            .compactMap { try? VirtualTagEngine.shared.compile($0) }
 
         func executeSearchIDs(ftsMatch: String?) throws -> Set<UUID> {
             let handle = try requireHandle()
@@ -1281,11 +1278,8 @@ extension LibraryDatabase {
                 if stepRC == SQLITE_ROW {
                     let track = Self.readTrack(from: stmt, hasOmittedBlobs: true)
                     var vtags: [String: String] = [:]
-                    if needsVirtualTags {
-                        vtags.reserveCapacity(compiledVirtualTags.count)
-                        for compiled in compiledVirtualTags {
-                            vtags[compiled.key] = compiled.evaluate(for: track)
-                        }
+                    for compiled in compiledVirtualTags {
+                        vtags[compiled.key] = compiled.evaluate(for: track)
                     }
                     let srcName = track.sourceID.flatMap { sourceNameMap[$0] }
                     if query.matches(track: track, virtualTags: vtags, sourceName: srcName) {

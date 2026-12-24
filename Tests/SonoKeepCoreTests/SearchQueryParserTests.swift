@@ -184,6 +184,8 @@ final class SearchQueryParserTests: XCTestCase {
         // Virtual tags & custom fields
         XCTAssertTrue(SearchQueryParser.parse("virtual:decade:1950s").matches(track: f.miles, virtualTags: milesVTags))
         XCTAssertTrue(SearchQueryParser.parse("virtual:hi_res:\"CD Lossless\"").matches(track: f.bjork, virtualTags: bjorkVTags))
+        XCTAssertEqual(SearchQueryParser.parse("jazz -virtual:Decade:1950s (virtual:hi_res:Lossy OR year:1959)").virtualTagKeys, ["decade", "hi_res"])
+        XCTAssertEqual(SearchQueryParser.parse("jazz year:1959").virtualTagKeys, [])
         XCTAssertTrue(SearchQueryParser.parse("custom:edition:HDtracks").matches(track: f.miles))
     }
 

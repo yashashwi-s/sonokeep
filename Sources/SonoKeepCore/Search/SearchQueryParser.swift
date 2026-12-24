@@ -435,9 +435,11 @@ public struct SearchQuery: Sendable, Hashable {
     }
 
     /// Returns true if any predicate in this query references a `virtual:<key>:<val>` tag.
-    public var referencesVirtualTags: Bool {
-        guard let root else { return false }
-        return Self.expressionReferencesVirtualTags(root)
+    public var referencesVirtualTags: Bool { !virtualTagKeys.isEmpty }
+
+    /// The custom tags this query asks for, in lower case. A search works out only these for each song.
+    public var virtualTagKeys: Set<String> {
+        root.map(Self.virtualTagKeys) ?? []
     }
 
     /// Returns true if any predicate in this query references `source:` or free-text/free-regex terms.
@@ -1267,16 +1269,16 @@ public struct SearchQuery: Sendable, Hashable {
 
     // MARK: - AST Helpers
 
-    private static func expressionReferencesVirtualTags(_ expr: SearchExpression) -> Bool {
+    private static func virtualTagKeys(_ expr: SearchExpression) -> Set<String> {
         switch expr {
-        case .term(.virtualTag):
-            return true
+        case .term(.virtualTag(let key, _, _)):
+            return [key.lowercased()]
         case .term:
-            return false
+            return []
         case .not(let inner):
-            return expressionReferencesVirtualTags(inner)
+            return virtualTagKeys(inner)
         case .and(let items), .or(let items):
-            return items.contains { expressionReferencesVirtualTags($0) }
+            return items.reduce(into: []) { $0.formUnion(virtualTagKeys($1)) }
         }
     }
 
