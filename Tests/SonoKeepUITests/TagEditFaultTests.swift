@@ -322,4 +322,23 @@ final class TagEditFaultTests: XCTestCase {
         XCTAssertTrue(isUnloved, "Command-Z still takes the heart back")
         XCTAssertFalse(undo.canUndo, "the step of the edit is gone")
     }
+
+    // MARK: - R-39
+
+    func testPlaysOfTrashedDuplicatesGoToTheCopyThatWasKept() {
+        let kept = Track(filePath: "/Music/a.flac", title: "Song")
+        var trashed = Track(filePath: "/Music/b.mp3", title: "Song"), left = Track(filePath: "/Music/c.mp3", title: "Song")
+        trashed.playCount = 7
+        trashed.isLoved = true
+        left.playCount = 100
+        var keptNow = kept
+        keptNow.playCount = 1
+        // The choice of the start decides, whatever is chosen on the page by now.
+        let choice = DuplicateTrashPlan.Choice(keptID: kept.id, duplicates: [trashed, left])
+        let merged = DuplicateTrashPlan.mergingPlayStats([choice], keptNow: [kept.id: keptNow], removedIDs: [trashed.id])
+        XCTAssertEqual(merged.before, [keptNow])
+        XCTAssertEqual(merged.after.map(\.id), [kept.id])
+        XCTAssertEqual(merged.after.first?.playCount, 8)
+        XCTAssertEqual(merged.after.first?.isLoved, true)
+    }
 }
