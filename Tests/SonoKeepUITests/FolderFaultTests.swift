@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 import SonoKeepTestSupport
 @testable import SonoKeepCore
@@ -107,5 +108,24 @@ final class FolderFaultTests: XCTestCase {
         await state.scanSource(source)
         XCTAssertTrue(state.unreadableSourceIDs.isEmpty)
         XCTAssertEqual(state.toast?.title, String(localized: "Scan Complete"))
+    }
+
+    // MARK: - R-42
+
+    func testOnlyAFolderScanSaysThatMusicIsBeingRead() async throws {
+        let (app, music) = try folders()
+        let state = await start(app)
+        state.isScanning = true
+        XCTAssertFalse(state.isReadingMusicFolders, "an analysis reads no folder")
+        state.isScanning = false
+
+        var readings: [Bool] = []
+        let watch = state.$scanStatusText.sink { text in
+            if !text.isEmpty { readings.append(state.isReadingMusicFolders) }
+        }
+        await state.addSource(url: music)
+        watch.cancel()
+        XCTAssertEqual(readings.first, true)
+        XCTAssertFalse(state.isReadingMusicFolders)
     }
 }

@@ -7360,6 +7360,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         return !stoppedSourceIDs.contains(sourceID)
     }
 
+    /// Songs of a music folder are being read. `isScanning` is also on while songs are analyzed or checked.
+    var isReadingMusicFolders: Bool { isScanning && !(primaryState ?? self).scanningSourceIDs.isEmpty }
+
     static let unreadableFolderTitle = String(localized: "Music Folder Can’t Be Read")
 
     static func unreadableFolderExplanation(_ names: String) -> String {
