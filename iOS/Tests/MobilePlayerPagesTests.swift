@@ -201,4 +201,43 @@ final class MobilePlayerPagesTests: XCTestCase {
         XCTAssertEqual(player.currentQueueIndex, 1)
         XCTAssertNotNil(player.lastPlaybackError)
     }
+
+    /// The library can be busy for a while, for example with an import. Skipping must not wait for it.
+    @MainActor
+    func testSkippingDoesNotWaitForABusyLibrary() async throws {
+        let tracks = try await songs("One", "Two")
+        let player = makePlayer()
+        defer { player.stopPlayback() }
+        await player.play(tracks: tracks, startingAt: 0)
+        await player.saveCurrentQueue(named: "Evening")
+        await player.recordListeningElapsedForTesting(seconds: 31)
+
+        let database = try XCTUnwrap(self.database)
+        let begun = expectation(description: "the library is busy")
+        let busy = Task.detached { await database.stayBusy(seconds: 2) { begun.fulfill() } }
+        await fulfillment(of: [begun], timeout: 5)
+        let start = Date()
+        let skip = Task { @MainActor in await player.nextTrack() }
+        while player.currentTrack?.id != tracks[1].id, Date().timeIntervalSince(start) < 1.5 { await Task.yield() }
+        XCTAssertEqual(player.currentTrack?.id, tracks[1].id)
+        await skip.value
+        // Another queue as well, although the place in the saved one has to be kept.
+        await player.play(tracks: [tracks[0]], startingAt: 0)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 1.9)
+
+        await busy.value
+        await player.waitForPendingQueueWrites()
+        let history = try await database.fetchPlayHistory(from: nil, to: nil, limit: 10)
+        XCTAssertEqual(history.map(\.trackID), [tracks[0].id])
+        let place = try await database.fetchSavedQueues().first?.currentIndex
+        XCTAssertEqual(place, 1)
+    }
+}
+
+private extension LibraryDatabase {
+    /// Keeps the library occupied, as a large import does.
+    func stayBusy(seconds: TimeInterval, begun: @Sendable () -> Void) {
+        begun()
+        Thread.sleep(forTimeInterval: seconds)
+    }
 }
