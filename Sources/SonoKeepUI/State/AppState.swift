@@ -5328,7 +5328,9 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             saveListeningState(of: previousTrack)
         }
         guard let tid = queueManager.currentTrackID,
-              let track = await resolveFullTrack(id: tid) else { return false }
+              let track = await resolveFullTrack(id: tid),
+              // In a large library a song may come from the database. Next was pressed again meanwhile, and that song has started.
+              queueManager.currentTrackID == tid else { return false }
         self.currentTrack = track
         self.scrobbleTrackedTrackID = track.id
         self.hasScrobbledCurrentPlay = false

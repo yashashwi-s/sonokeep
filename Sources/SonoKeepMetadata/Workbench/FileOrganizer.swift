@@ -638,6 +638,7 @@ public enum FileOrganizer {
             try fm.copyItem(at: srcURL, to: tmpSibling)
             try fm.moveItem(at: tmpSibling, to: dstURL)
             movedToDestination = true
+            DriveFlush.waitUntilStored(dstURL)
             try fm.removeItem(at: srcURL)
         } catch {
             try? fm.removeItem(at: tmpSibling)

@@ -99,6 +99,16 @@ final class RandomDriveSyncTests: XCTestCase {
                     songs[index].track = new
                 default: break
                 }
+                // The drive was pulled out while the list of its songs was being written.
+                if step > 0, random.chance(20) {
+                    let list = drive.appendingPathComponent(PortableSyncManifest.filename)
+                    let whole = try Data(contentsOf: list)
+                    switch random.below(3) {
+                    case 0: try Data(count: whole.count).write(to: list)
+                    case 1: try whole.prefix(random.below(whole.count)).write(to: list)
+                    default: try FileManager.default.removeItem(at: list)
+                    }
+                }
                 let chosen = songs.indices.shuffled(using: &random).prefix(1 + random.below(songs.count))
                 let list = PortablePlaylistExportSpec(name: "List", trackIDs: chosen.map { songs[$0].track.id })
 

@@ -250,6 +250,29 @@ final class DataSafetyRegressionTests: XCTestCase {
         XCTAssertNil(state.tracksByID.values.first { $0.title == "Else" })
     }
 
+    // MARK: - Playback
+
+    /// The first song comes slowly from the database, the second is at hand. The second must be the one that plays.
+    func testNextPressedTwiceQuicklyPlaysTheLaterSong() async throws {
+        let songs = try (1...3).map { number in
+            Track(filePath: try writeSong("\(number).wav", title: "Song \(number)", seconds: 2).path, format: .wav, durationSeconds: 2, title: "Song \(number)")
+        }
+        try await state.database.upsertTracks(songs)
+        let state = try XCTUnwrap(self.state)
+        for _ in 0..<5 {
+            state.resolvedTrackCache.removeAll()
+            state.queueTracksByID.removeAll()
+            state.queueManager.replaceQueue(songs.map(\.id), startAt: 0)
+            state.cacheResolvedTrack(songs[2])
+            async let first: Void = state.nextTrack()
+            async let second: Void = state.nextTrack()
+            _ = await (first, second)
+            XCTAssertEqual(state.queueManager.currentTrackID, songs[2].id)
+            XCTAssertEqual(state.currentTrack?.title, "Song 3")
+            state.playbackEngine.stop()
+        }
+    }
+
     // MARK: - Scans
 
     func testFolderMovedWhileTheAppWasClosedKeepsItsTracks() async throws {

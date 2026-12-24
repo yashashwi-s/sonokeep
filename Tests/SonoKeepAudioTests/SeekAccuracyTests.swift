@@ -82,7 +82,7 @@ final class SeekAccuracyTests: XCTestCase {
                 ("a.wv", ["-c:a", "wavpack"], 0), ("cbr.mp3", ["-c:a", "libmp3lame", "-b:a", "192k"], 0.0005),
                 ("low.mp3", ["-c:a", "libmp3lame", "-b:a", "96k"], 0.0005), ("vbr.mp3", ["-c:a", "libmp3lame", "-q:a", "2"], 0.0005),
                 ("aac.m4a", ["-c:a", "aac", "-b:a", "192k"], 0.0005), ("raw.aac", ["-c:a", "aac", "-b:a", "192k"], 0.0005),
-                ("a.ogg", ["-c:a", "libvorbis"], 0.0005), ("a.opus", ["-c:a", "libopus", "-b:a", "128k"], 0.0005)
+                ("a.ogg", ["-c:a", "vorbis", "-strict", "-2"], 0.0005), ("a.opus", ["-c:a", "libopus", "-b:a", "128k"], 0.0005)
             ] as [(String, [String], Float)] {
                 let process = Process()
                 process.executableURL = ffmpeg
