@@ -12,10 +12,9 @@ permissions:
   actions: write
   contents: write
 
-# A check that runs is always finished; of the pushes made meanwhile only the newest one waits.
 concurrency:
   group: ${{ github.event_name == 'push' && github.run_id || format('cloud-check-{0}', github.ref) }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 env:
   COMMIT: ${{ inputs.commit }}
