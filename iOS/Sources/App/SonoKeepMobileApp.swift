@@ -952,6 +952,7 @@ private struct SonoKeepMainSceneRoot: View {
         .environment(\.mobileRadioStore, container.radioStore)
         .environment(\.mobilePlaybackController, playback)
         .environment(\.mobileSyncManager, syncManager)
+        .environment(\.windowImporter, importManager)
     }
 }
 

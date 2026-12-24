@@ -458,6 +458,7 @@ public struct IPadWorkspaceView<
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.openWindow) private var openWindow
     @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
+    @Environment(\.windowImporter) private var importer
 
     public init(
         selection: Binding<IPadSidebarDestination>,
@@ -523,6 +524,7 @@ public struct IPadWorkspaceView<
             VStack(spacing: 0) {
                 workspaceToolbar(metrics)
                 Divider()
+                if let importer, !showsImportItself { WindowImportBar(importer: importer) }
                 columns(metrics)
 
                 if nowPlayingState.isMiniPlayerVisible {
@@ -595,6 +597,14 @@ public struct IPadWorkspaceView<
                 detailPath = NavigationPath()
                 selection = .library(.playlists)
             }
+        }
+    }
+
+    /// Home, Add Music, Settings and "Add your music" have their own progress.
+    private var showsImportItself: Bool {
+        switch selection {
+        case .home, .importMusic, .settings: return true
+        default: return isLibraryEmpty
         }
     }
 
@@ -1102,6 +1112,36 @@ public struct IPadWorkspaceView<
         }
         .padding(.horizontal, 10)
         .background(palette.canvasBackground) // the page starts right below, so a bar material would show as a band
+    }
+}
+
+private struct WindowImporterKey: EnvironmentKey {
+    static let defaultValue: MobileImportManager? = nil
+}
+
+extension EnvironmentValues {
+    /// Imports that a page of the iPad window started, for example by a drop of files.
+    var windowImporter: MobileImportManager? {
+        get { self[WindowImporterKey.self] }
+        set { self[WindowImporterKey.self] = newValue }
+    }
+}
+
+/// Says how far a longer import is, and stops it, while another page is open.
+private struct WindowImportBar: View {
+    @ObservedObject var importer: MobileImportManager
+
+    var body: some View {
+        if importer.isLongImport {
+            ImportProgressRow(
+                text: importer.importProgressText ?? String(localized: "Importing audio"),
+                fraction: importer.importFraction,
+                onStop: importer.canStopImport ? { importer.stopImport() } : nil
+            )
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+            Divider()
+        }
     }
 }
 
