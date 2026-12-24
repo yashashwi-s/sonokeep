@@ -170,4 +170,33 @@ final class MobileEngineOpenPointsTests: XCTestCase {
         XCTAssertEqual(engine.status, .playing)
         XCTAssertEqual(engine.decoderStream?.currentTrack.id, songs[3].id)
     }
+
+    /// The next song is opened while this one plays. Jumping in this one must not leave a gap before the next.
+    @MainActor
+    func testJumpingKeepsTheNextSongThatIsBeingOpened() async throws {
+        let one = try writeSong("One"), two = try writeSong("Two"), three = try writeSong("Three")
+        let gate = Gate()
+        let engine = makeEngine(gate)
+        defer { engine.stop() }
+        gate.hold(two)
+        try await engine.play(track: one, nextTrack: two)
+        let isOpening = await eventually { gate.opened.contains(two.filePath) }
+        XCTAssertTrue(isOpening)
+        engine.seek(to: 3)
+        gate.letGo(two)
+        let isReady = await eventually { engine.decoderStream?.preloadedNextTrack?.id == two.id }
+        XCTAssertTrue(isReady)
+
+        // The queue changes while a song is opened to follow: that song must not follow any more.
+        gate.hold(three)
+        engine.preloadNextTrack(three)
+        let isOpeningThree = await eventually { gate.opened.contains(three.filePath) }
+        XCTAssertTrue(isOpeningThree)
+        engine.preloadNextTrack(two)
+        gate.letGo(three)
+        let isTwoOpenedAgain = await eventually { gate.opened.filter { $0 == two.filePath }.count == 2 }
+        XCTAssertTrue(isTwoOpenedAgain)
+        let isTwoNext = await eventually { engine.decoderStream?.preloadedNextTrack?.id == two.id }
+        XCTAssertTrue(isTwoNext)
+    }
 }

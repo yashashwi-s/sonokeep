@@ -1568,6 +1568,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     private var seekWhileOpening: Double?
     /// Goes up with every new song and every stop, so that skipped songs aren't opened at all.
     private nonisolated let wantedSong = CompatAtomicUInt64(0)
+    /// Goes up whenever another song, or none, is to follow the playing one. A jump inside the song doesn't change it.
+    private nonisolated let wantedNextSong = CompatAtomicUInt64(0)
     private var pendingSeekTargetSeconds: Double = 0.0
     private var currentTrackDuration: Double = 0
     private var stopAtEndOfCurrentTrack: Bool = false
@@ -1893,6 +1895,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         let gen = currentGeneration
         decodeCancelGeneration.store(gen, ordering: .releasing)
         wantedSong.store(gen, ordering: .releasing)
+        changeWantedNextSong()
         signalDecodeWake()
 
         clearPendingTransitions()
@@ -2319,6 +2322,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         currentGeneration &+= 1
         decodeCancelGeneration.store(currentGeneration, ordering: .releasing)
         wantedSong.store(currentGeneration, ordering: .releasing)
+        changeWantedNextSong()
         openingGeneration = nil
         seekWhileOpening = nil
         signalDecodeWake()
@@ -2574,10 +2578,18 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         }
     }
 
+    @discardableResult
+    private func changeWantedNextSong() -> UInt64 {
+        let next = wantedNextSong.load(ordering: .relaxed) &+ 1
+        wantedNextSong.store(next, ordering: .releasing)
+        return next
+    }
+
     /// Pre-opens `track` on the dedicated background preload queue so the active stream
     /// transitions gaplessly without ever contending with the active PCM decode loop.
     public func preloadNextTrack(_ track: Track?) {
         guard let stream = activeStreamBox.current() else { return }
+        let request = changeWantedNextSong()
 
         if isPrivateAuditionActive || armedPracticeLoop != nil {
             preloadQueue.async {
@@ -2602,15 +2614,14 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             return
         }
 
-        let gen = currentGeneration
-        let cancelGen = decodeCancelGeneration
+        let wantedNextSong = self.wantedNextSong
         let currentTrackForTransition = self.currentTrack
         let transitionConfig = self.transitionIntelligenceSettings
         let fallbackCrossfadeEnabled = self.crossfadeEnabled
         let fallbackCrossfadeSeconds = self.crossfadeDurationSeconds
         let accessResolver = self.securityScopedAccessResolver
         preloadQueue.async {
-            guard cancelGen.load(ordering: .acquiring) == gen else { return }
+            guard wantedNextSong.load(ordering: .acquiring) == request else { return }
             let nextAccessLease = accessResolver?(track.filePath)
             var leaseTransferredToStream = false
             defer {
@@ -2625,7 +2636,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             }
             do {
                 let nextDec = try AudioDecoderFactory.open(track: track)
-                guard cancelGen.load(ordering: .acquiring) == gen else {
+                guard wantedNextSong.load(ordering: .acquiring) == request else {
                     nextDec.close()
                     return
                 }
@@ -2659,6 +2670,11 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                         if (try? nextDec.seek(toFrame: targetFrame)) != nil {
                             nextStartFrame = targetFrame
                         }
+                    }
+                    // Measuring both songs takes a while, and the queue may have changed meanwhile.
+                    guard wantedNextSong.load(ordering: .acquiring) == request else {
+                        nextDec.close()
+                        return
                     }
                     if transitionConfig.sweetFadesEnabled {
                         stream.updateCrossfade(enabled: plan.shouldCrossfade, durationSeconds: plan.overlapSeconds)
@@ -2787,6 +2803,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         practicePassIndex = 0
         effectivePracticeRatios = try RehearsalMath.ratios(for: practiceController.drive)
         livePracticeBox.update(session: practiceController.session, bypassed: false, bumpRevision: true)
+        changeWantedNextSong()
         if let stream = activeStreamBox.current() {
             stream.clearPreloadedNext()
             stream.updateCrossfade(enabled: false, durationSeconds: crossfadeDurationSeconds)
