@@ -28393,15 +28393,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "%@ · %lld non-kept (%@)",
-  "language": "es",
-  "form": "",
-  "old": "%@ · %lld sin conservar (%@)",
-  "new": "%@ · %lld copias sobrantes (%@)",
-  "why": "\"sin conservar\" is unclear"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Files are moved to macOS Trash and never permanently deleted. You can undo this action during the current session (⌘Z).",
   "language": "es",
   "form": "",
@@ -111367,46 +111358,6 @@
   "old": "已拒绝为“%@”写入标签（%@）",
   "new": "未为“%@”写入标签（%@）",
   "why": "拒绝 sounds hostile"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Refused batch tag write '%@' for %lld tracks",
-  "language": "zh-Hans",
-  "form": "plural.one",
-  "old": "已拒绝对 %2$lld 首曲目批量写入标签“%1$@”",
-  "new": "未对 %2$lld 首曲目批量写入标签“%1$@”",
-  "why": "拒绝 sounds hostile",
-  "split": true
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Refused batch tag write '%@' for %lld tracks",
-  "language": "zh-Hans",
-  "form": "plural.one",
-  "old": "已拒绝对 %2$lld 首曲目批量写入标签“%1$@”",
-  "new": "未对 %2$lld 首曲目批量写入标签“%1$@”",
-  "why": "拒绝 sounds hostile",
-  "split": true
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Refused batch tag write '%@' for %lld tracks",
-  "language": "zh-Hans",
-  "form": "plural.other",
-  "old": "已拒绝对 %2$lld 首曲目批量写入标签“%1$@”",
-  "new": "未对 %2$lld 首曲目批量写入标签“%1$@”",
-  "why": "拒绝 sounds hostile",
-  "split": true
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Refused batch tag write '%@' for %lld tracks",
-  "language": "zh-Hans",
-  "form": "plural.other",
-  "old": "已拒绝对 %2$lld 首曲目批量写入标签“%1$@”",
-  "new": "未对 %2$lld 首曲目批量写入标签“%1$@”",
-  "why": "拒绝 sounds hostile",
-  "split": true
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",

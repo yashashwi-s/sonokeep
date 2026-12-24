@@ -70,6 +70,10 @@ def main(src, only=None):
                     if check(c, None): print(lang, 'typography breaks', old); bad += 1; continue
                     out.append(c); m += 1
         print(lang, len(work), 'texts corrected in', n, 'places, typography in', m, 'more')
+    # one plain text and singular/plural for the same place: only one of them can count
+    spot = lambda c: (c['file'], c['key'], c['language'])
+    split, plain = ({spot(c) for c in out if c.get('split')}, {spot(c) for c in out if not c['form']})
+    out[:] = [c for c in out if spot(c) not in split & plain or bool(c.get('split')) == (c['language'] in ('de', 'es', 'fr'))]
     # another branch has another old text already: "also" says what it becomes there
     at = {(c['file'], c['key'], c['language'], c['form']): c for c in out}
     for v in json.load(open(f'{HERE}/work/variants.json', encoding='utf-8')):
