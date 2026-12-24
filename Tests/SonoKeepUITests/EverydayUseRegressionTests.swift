@@ -483,6 +483,7 @@ final class EverydayUseRegressionTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         let station = try XCTUnwrap(InternetRadioStation.curatedDefaults.first)
+        InternetRadioTunerView.changeStations(shown: [station], in: defaults) { $0.removeAll() }
         XCTAssertEqual(InternetRadioTunerView.putBack(station, at: 3, in: defaults).map(\.id), [station.id])
         XCTAssertEqual(InternetRadioTunerView.putBack(station, at: 0, in: defaults).map(\.id), [station.id], "Only once")
     }

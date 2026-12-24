@@ -169,7 +169,10 @@ final class EndOfTrackTests: XCTestCase {
         let songs = try await play(seconds: [20, 20])
         let folder = URL(fileURLWithPath: songs[0].filePath).deletingLastPathComponent()
         state.sources = [LibrarySource(name: "Drive", rootPath: folder.path)]
-        try FileManager.default.removeItem(at: folder)
+        // A drive that is gone: the folder is not at its place any more.
+        let away = folder.deletingLastPathComponent().appendingPathComponent("Away-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.moveItem(at: folder, to: away)
+        addTeardownBlock { try? FileManager.default.removeItem(at: away) }
         state.playbackEngine.onReadError?(songs[0], CocoaError(.fileReadCorruptFile))
         await pause(0.1)
         state.playbackEngine.stop()

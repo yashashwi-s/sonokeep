@@ -15,7 +15,8 @@ final class NarrowWindowTests: XCTestCase {
         return robot.views(NSSplitView.self).filter { $0.enclosingScrollView == nil }.compactMap { pane -> String? in
             let frame = pane.convert(pane.bounds, to: nil)
             guard frame.maxX > edge + 1 || frame.minX < -1 else { return nil }
-            return "\(Int(frame.minX))–\(Int(frame.maxX)) in \(Int(edge))"
+            let parts = pane.arrangedSubviews.map { "\(Int($0.frame.minX))+\(Int($0.frame.width)) needs \(Int($0.fittingSize.width))" }
+            return "\(Int(frame.minX))–\(Int(frame.maxX)) in \(Int(edge)), parts \(parts), safe area \(pane.safeAreaInsets.left) \(pane.safeAreaInsets.right)"
         }
     }
 
@@ -54,8 +55,10 @@ final class NarrowWindowTests: XCTestCase {
         for page in [SidebarDestination.artists, .genres, .folders] {
             robot.state.destination = page
             func panes() -> [CGFloat] {
-                robot.views(NSSplitView.self).filter { $0.arrangedSubviews.count == 2 && robot.table?.isDescendant(of: $0) == true }
-                    .min { $0.frame.width < $1.frame.width }?.arrangedSubviews.map(\.frame.width) ?? []
+                // The split view of the page is the one nearest to the songs.
+                var view = robot.table?.superview
+                while let here = view, !(here is NSSplitView) { view = here.superview }
+                return (view as? NSSplitView)?.arrangedSubviews.map(\.frame.width) ?? []
             }
             let fits = await eventually {
                 let widths = panes()

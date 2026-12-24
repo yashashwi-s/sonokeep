@@ -101,6 +101,7 @@ public enum GroupedNames {
         case "Unknown Artist": return String(localized: "Unknown Artist")
         case "Unknown Album": return String(localized: "Unknown Album")
         case "Unknown Composer": return String(localized: "Unknown Composer")
+        case "Various Artists": return String(localized: "Various Artists")
         default: return name
         }
     }

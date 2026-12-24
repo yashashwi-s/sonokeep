@@ -11,7 +11,7 @@ import SonoKeepTestSupport
 final class RadioAnswersFirstTests: XCTestCase {
 
     private var state: AppState!
-    private let station = InternetRadioStation(name: "Nowhere", streamURL: "http://radio.invalid/stream")
+    private let station = InternetRadioStation(name: "Nowhere", streamURL: "https://radio.invalid/stream")
 
     override func setUp() async throws {
         try await super.setUp()
