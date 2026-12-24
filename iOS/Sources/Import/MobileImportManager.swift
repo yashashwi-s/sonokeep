@@ -1,5 +1,6 @@
 import Foundation
 import CryptoKit
+import Network
 import SonoKeepAudio
 import SwiftUI
 import SonoKeepCore
@@ -30,6 +31,9 @@ public struct MobileImportReport: Sendable, Equatable {
     public var failedCount: Int
     public var linkedFolderFallbackNotice: String?
     public var refusalMessages: [String]
+    /// Songs that are only in iCloud and could not be downloaded now.
+    public var stillInCloudCount = 0
+    public var wasStopped = false
 
     public init(
         importedCount: Int = 0,
@@ -65,6 +69,13 @@ public struct MobileImportReport: Sendable, Equatable {
         if failedCount > 0 {
             parts.append(String(localized: "Could not import \(countText(failedCount, "file"))."))
         }
+        if stillInCloudCount > 0 {
+            let songs = countText(stillInCloudCount, "song")
+            parts.append(String(localized: "Could not download \(songs) from iCloud. Check your internet connection and free storage, then try again."))
+        }
+        if wasStopped {
+            parts.append(String(localized: "Stopped before the end."))
+        }
         if let notice = linkedFolderFallbackNotice, !notice.isEmpty {
             parts.append(notice)
         }
@@ -82,6 +93,7 @@ public struct MobileImportReport: Sendable, Equatable {
 public final class MobileImportManager: ObservableObject, MobileImportControlling {
     @Published public private(set) var isImporting: Bool = false
     @Published public private(set) var importProgressText: String? = nil
+    @Published public private(set) var canStopImport = false
     @Published public private(set) var lastImportSummary: String? = nil
     @Published public private(set) var lastRefusalMessage: String? = nil
     @Published public private(set) var wifiTransferURL: String? = nil
@@ -102,6 +114,14 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     @Published public private(set) var latestReceipt: MobileImportReceipt?
     @Published public private(set) var retryableFileCount = 0
     private var importSerialTail: Task<Void, Never>?
+    private var stopRequested = false
+    private var backgroundTime: MobileBackgroundTime?
+    private var cloudDownloadTask: Task<Bool, Never>?
+    /// Songs of the running import that are in the library already.
+    private var savedTrackIDs = Set<UUID>()
+    private static let songsPerSave = 25
+    /// Tests replace this.
+    var downloadFromCloud: @Sendable (URL) async -> Bool = { await MobileImportManager.downloadFromICloud($0) }
     private var hasDarwinShareInboxObserver = false
     private var receiptURL: URL {
         shareInboxDirectoryURL.deletingLastPathComponent().appendingPathComponent("LatestImport.json")
@@ -204,10 +224,58 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             for await _ in stream {}
         }
         await previous?.value
+        stopRequested = false
+        savedTrackIDs = []
+        backgroundTime = importBackgroundTime()
         defer {
+            backgroundTime?.end()
+            backgroundTime = nil
             continuation.finish()
         }
         return try await operation()
+    }
+
+    /// The user can end a long import. Songs that are already added stay.
+    public func stopImport() {
+        guard canStopImport else { return }
+        canStopImport = false
+        stopRequested = true
+        importProgressText = String(localized: "Stopping")
+        cloudDownloadTask?.cancel()
+    }
+
+    /// For imports the user started and waits for: they can be stopped, and the screen stays on, because a locked
+    /// iPhone gives the app only a few more seconds.
+    private func whileTheUserWaits<T>(_ operation: @MainActor () async -> T) async -> T {
+        let awake = UUID()
+        SharedIdleTimerCoordinator.shared.acquire(token: awake)
+        canStopImport = true
+        defer {
+            canStopImport = false
+            SharedIdleTimerCoordinator.shared.release(token: awake)
+        }
+        return await operation()
+    }
+
+    private func importBackgroundTime() -> MobileBackgroundTime {
+        MobileBackgroundTime("Import") { [weak self] in self?.cloudDownloadTask?.cancel() }
+    }
+
+    /// Asked before every file. When iOS gives the app no more time, the import goes on at the next visit.
+    private func mayGoOn() async -> Bool {
+        if backgroundTime?.isOver == true {
+            await MobileBackgroundWork.waitUntilForeground()
+            backgroundTime = importBackgroundTime()
+        }
+        return !stopRequested
+    }
+
+    /// Saves a long import on the way. Everything would be lost if iOS ended the app before the last song.
+    private func saveOnTheWay(_ tracks: [Track], in database: LibraryDatabase) async {
+        let unsaved = tracks.suffix(Self.songsPerSave).filter { !savedTrackIDs.contains($0.id) }
+        guard unsaved.count == Self.songsPerSave else { return }
+        guard (try? await database.upsertTracks(unsaved)) != nil else { return } // The end of the import tries again.
+        savedTrackIDs.formUnion(unsaved.map(\.id))
     }
 
     // MARK: - Files, Linked Folders & Open in SonoKeep
@@ -218,7 +286,9 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     public func importFileURLs(_ urls: [URL], linkFolderIfPossible: Bool) async {
         guard !urls.isEmpty else { return }
         await runSerializedImport {
-            await performImportFileURLs(urls, linkFolderIfPossible: linkFolderIfPossible)
+            await whileTheUserWaits {
+                await performImportFileURLs(urls, linkFolderIfPossible: linkFolderIfPossible)
+            }
         }
     }
 
@@ -245,7 +315,11 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         var managedCopies = Set<UUID>()
         var seenHashes = Set<String>()
 
-        for rawURL in urls {
+        for (index, rawURL) in urls.enumerated() {
+            guard await mayGoOn() else {
+                report.wasStopped = true
+                break
+            }
             let isDir: Bool = LinkedFoldersStore.withSecurityScopedAccess(to: rawURL) { scopedURL in
                 (try? scopedURL.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
             }
@@ -262,6 +336,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                             inPlace: true,
                             sourceID: record.id,
                             linkedRootURL: resolvedURL,
+                            downloadsFromICloud: true,
                             seenHashes: &seenHashes
                         )
                         report.importedCount += folderResult.report.importedCount
@@ -270,6 +345,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                         report.failedCount += folderResult.report.failedCount
                         report.failedItems.append(contentsOf: folderResult.report.failedItems)
                         report.refusalMessages.append(contentsOf: folderResult.report.refusalMessages)
+                        report.stillInCloudCount += folderResult.report.stillInCloudCount
+                        report.wasStopped = report.wasStopped || folderResult.report.wasStopped
                         newlyImportedTracks.append(contentsOf: folderResult.tracks)
 
                         let totalInSource = (try? await database.fetchScanManifest(sourceID: record.id).values.reduce(0) { $0 + $1.count }) ?? folderResult.totalKnownTrackCount
@@ -291,6 +368,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                             inPlace: false,
                             sourceID: nil,
                             linkedRootURL: nil,
+                            downloadsFromICloud: true,
                             seenHashes: &seenHashes
                         )
                         report.importedCount += folderResult.report.importedCount
@@ -299,6 +377,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                         report.failedCount += folderResult.report.failedCount
                         report.failedItems.append(contentsOf: folderResult.report.failedItems)
                         report.refusalMessages.append(contentsOf: folderResult.report.refusalMessages)
+                        report.stillInCloudCount += folderResult.report.stillInCloudCount
+                        report.wasStopped = report.wasStopped || folderResult.report.wasStopped
                         managedCopies.formUnion(folderResult.tracks.map(\.id))
                         newlyImportedTracks.append(contentsOf: folderResult.tracks)
                     }
@@ -309,6 +389,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                         inPlace: false,
                         sourceID: nil,
                         linkedRootURL: nil,
+                        downloadsFromICloud: true,
                         seenHashes: &seenHashes
                     )
                     report.importedCount += folderResult.report.importedCount
@@ -317,10 +398,24 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                     report.failedCount += folderResult.report.failedCount
                     report.failedItems.append(contentsOf: folderResult.report.failedItems)
                     report.refusalMessages.append(contentsOf: folderResult.report.refusalMessages)
+                    report.stillInCloudCount += folderResult.report.stillInCloudCount
+                    report.wasStopped = report.wasStopped || folderResult.report.wasStopped
                     managedCopies.formUnion(folderResult.tracks.map(\.id))
                     newlyImportedTracks.append(contentsOf: folderResult.tracks)
                 }
             } else {
+                if urls.count > 1 { importProgressText = String(localized: "Importing \(index + 1) of \(urls.count)") }
+                if Self.isOnlyInCloud(rawURL) {
+                    importProgressText = String(localized: "Downloading \(index + 1) of \(urls.count) from iCloud")
+                    guard await fetchFromCloud(rawURL) else {
+                        if stopRequested {
+                            report.wasStopped = true
+                            break
+                        }
+                        report.stillInCloudCount += 1
+                        continue
+                    }
+                }
                 let alreadyInMusicDir = rawURL.resolvingSymlinksInPath().standardizedFileURL.path
                     .hasPrefix(musicDirectoryURL.resolvingSymlinksInPath().standardizedFileURL.path + "/")
                 let outcome = await importSingleFileWithSecurityScope(
@@ -334,20 +429,31 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 )
                 if !alreadyInMusicDir, case .imported(let track) = outcome { managedCopies.insert(track.id) }
                 applySingleOutcome(outcome, filename: rawURL.lastPathComponent, to: &report, newlyImported: &newlyImportedTracks)
+                await saveOnTheWay(newlyImportedTracks, in: database)
             }
         }
 
         await finishBatch(newlyImportedTracks, report: report, database: database, managedCopies: managedCopies)
     }
 
-    /// Re-scans every linked folder (on demand or on app foreground) to discover newly added files without copying.
+    /// Re-scans every linked folder when the app comes back, to discover newly added files without copying.
+    /// It never downloads anything the user did not ask for.
     public func rescanLinkedFolders() async {
         await runSerializedImport {
-            await performRescanLinkedFolders()
+            await performRescanLinkedFolders(downloadsFromICloud: false)
         }
     }
 
-    private func performRescanLinkedFolders() async {
+    /// The same because the user asked for it: new songs that are only in iCloud are downloaded.
+    public func rescanLinkedFoldersNow() async {
+        await runSerializedImport {
+            await whileTheUserWaits {
+                await performRescanLinkedFolders(downloadsFromICloud: true)
+            }
+        }
+    }
+
+    private func performRescanLinkedFolders(downloadsFromICloud: Bool) async {
         guard let database else { return }
         let currentFolders = linkedFoldersStore.allRecords()
         guard !currentFolders.isEmpty else { return }
@@ -368,6 +474,10 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         let knownSources = (try? await database.fetchSources()) ?? []
         let knownRoots = Dictionary(knownSources.map { ($0.id, $0.rootPath) }, uniquingKeysWith: { first, _ in first })
         for record in currentFolders {
+            guard await mayGoOn() else {
+                report.wasStopped = true
+                break
+            }
             importProgressText = String(localized: "Scanning \(record.displayName)")
             guard let resolved = linkedFoldersStore.resolve(record: record) else {
                 try? await database.markSourceOffline(sourceID: record.id, isOffline: true)
@@ -408,6 +518,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 sourceID: record.id,
                 linkedRootURL: resolved.url,
                 existingManifest: existingManifest,
+                downloadsFromICloud: downloadsFromICloud,
                 seenHashes: &seenHashes
             )
 
@@ -417,6 +528,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             report.failedCount += folderResult.report.failedCount
             report.failedItems.append(contentsOf: folderResult.report.failedItems)
             report.refusalMessages.append(contentsOf: folderResult.report.refusalMessages)
+            report.stillInCloudCount += folderResult.report.stillInCloudCount
+            report.wasStopped = report.wasStopped || folderResult.report.wasStopped
             newlyImportedTracks.append(contentsOf: folderResult.tracks)
 
             // Mark evicted iCloud Drive placeholders (`*.icloud` / `.notDownloaded`) offline instead of
@@ -637,7 +750,9 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
 
     public func importFromAppleMusicLibrary() async -> (imported: Int, skippedDRMOrCloud: Int, message: String) {
         await runSerializedImport {
-            await performImportFromAppleMusicLibrary()
+            await whileTheUserWaits {
+                await performImportFromAppleMusicLibrary()
+            }
         }
     }
 
@@ -678,9 +793,11 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         let summary = await appleMusicImporter.importLocalSongs(
             progress: { [weak self] status in
                 await MainActor.run { [weak self] in
-                    self?.importProgressText = status
+                    guard let self, !self.stopRequested else { return }
+                    self.importProgressText = status
                 }
             },
+            mayGoOn: { [weak self] in await self?.mayGoOn() ?? false },
             isAlreadyImported: { exportedURL in
                 let hash = await Task.detached(priority: .userInitiated) {
                     try? SyncSHA256.hashFile(at: exportedURL)
@@ -731,6 +848,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         }
         var classificationNotice: String?
         if !importedTracks.isEmpty {
+            savedTrackIDs.formUnion(importedTracks.map(\.id))
             do {
                 try await finalizeImportedTracks(importedTracks, in: database)
             } catch {
@@ -739,7 +857,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             }
         }
         applyFinishedReport(report, imported: importedTracks)
-        lastImportSummary = [summary.message, classificationNotice].compactMap { $0 }.joined(separator: " ")
+        let stopNotice = stopRequested ? String(localized: "Stopped before the end.") : nil
+        lastImportSummary = [summary.message, stopNotice, classificationNotice].compactMap { $0 }.joined(separator: " ")
         return (summary.imported, summary.skippedDRMOrCloud, summary.message)
     }
 
@@ -977,6 +1096,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         var pendingDuplicates = 0
         var seenHashes = Set<String>()
         for (index, url) in files.enumerated() {
+            guard await mayGoOn() else { break }
             importProgressText = String(localized: "Importing shared file \(index + 1) of \(files.count)")
             guard let database else {
                 report.failedItems.append(retainForRetry(url, reason: String(localized: "Library database is unavailable.")))
@@ -1049,28 +1169,38 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         sourceID: UUID?,
         linkedRootURL: URL?,
         existingManifest: [String: [TrackScanFingerprint]] = [:],
+        downloadsFromICloud: Bool,
         seenHashes: inout Set<String>
     ) async -> DirectoryScanResult {
-        let scanEnumeration: (candidates: [URL], evictedPaths: Set<String>, isIncomplete: Bool) = await Task.detached(priority: .userInitiated) {
+        let scanEnumeration: (candidates: [URL], evicted: [URL], isIncomplete: Bool) = await Task.detached(priority: .userInitiated) {
             LinkedFoldersStore.withSecurityScopedAccess(to: rootURL) { scopedRoot in
                 Self.enumerateAudioCandidates(in: scopedRoot)
             }
         }.value
-        let candidates = scanEnumeration.candidates
-        let evictedPaths = scanEnumeration.evictedPaths
-        let presentPaths = Set(candidates.map { $0.resolvingSymlinksInPath().standardizedFileURL.path }).union(evictedPaths)
+        func path(of url: URL) -> String { url.resolvingSymlinksInPath().standardizedFileURL.path }
+        var evictedPaths = Set(scanEnumeration.evicted.map(path(of:)))
+        // A song the library already knows is not downloaded again: iOS may have removed it to make room.
+        let toDownload = downloadsFromICloud
+            ? scanEnumeration.evicted.filter { existingManifest[path(of: $0)] == nil } : []
+        let candidates = scanEnumeration.candidates + toDownload
+        let presentPaths = Set(scanEnumeration.candidates.map(path(of:))).union(evictedPaths)
         let knownIDs = Set(existingManifest.values.joined().map(\.id))
         let removedPaths = sourceID.map(RemovedLinkedSongs.paths(inFolder:)) ?? []
 
         var report = MobileImportReport()
         var tracks: [Track] = []
-        var discoveredPaths = Set<String>()
+        // All of them, also when the user stops before the end: a file that was not read yet is still there.
+        var discoveredPaths = Set(scanEnumeration.candidates.map(path(of:)))
         var refreshedTrackIDs = Set<UUID>()
         var unchangedCount = 0
+        var failedDownloads = 0
 
         for (idx, fileURL) in candidates.enumerated() {
-            let standardizedPath = fileURL.resolvingSymlinksInPath().standardizedFileURL.path
-            discoveredPaths.insert(standardizedPath)
+            guard await mayGoOn() else {
+                report.wasStopped = true
+                break
+            }
+            let standardizedPath = path(of: fileURL)
             if inPlace, existingManifest[standardizedPath] == nil, removedPaths.contains(standardizedPath) { continue }
 
             if inPlace, let existingEntries = existingManifest[standardizedPath], let existing = existingEntries.first {
@@ -1088,6 +1218,34 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 }
             }
 
+            if evictedPaths.contains(standardizedPath) {
+                importProgressText = String(localized: "Downloading \(idx + 1) of \(candidates.count) from iCloud")
+                LinkedFoldersStore.withSecurityScopedAccess(to: rootURL) { _ in
+                    for next in candidates.dropFirst(idx + 1).prefix(3) {
+                        try? FileManager.default.startDownloadingUbiquitousItem(at: next)
+                    }
+                }
+                let arrived = await LinkedFoldersStore.withSecurityScopedAccess(to: rootURL) { _ in
+                    await fetchFromCloud(fileURL)
+                }
+                guard arrived else {
+                    if stopRequested {
+                        report.wasStopped = true
+                        break
+                    }
+                    report.stillInCloudCount += 1
+                    failedDownloads += 1
+                    // Without a connection every other song would fail the same way.
+                    if failedDownloads == 3 {
+                        report.stillInCloudCount += candidates.count - idx - 1
+                        break
+                    }
+                    continue
+                }
+                failedDownloads = 0
+                evictedPaths.remove(standardizedPath)
+                discoveredPaths.insert(standardizedPath)
+            }
             importProgressText = String(localized: "Importing \(idx + 1) of \(candidates.count)")
 
             let outcome: SingleFileImportOutcome = await LinkedFoldersStore.withSecurityScopedAccess(to: rootURL) { _ in
@@ -1110,6 +1268,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 continue
             }
             applySingleOutcome(outcome, filename: fileURL.lastPathComponent, to: &report, newlyImported: &tracks)
+            await saveOnTheWay(tracks, in: database)
         }
 
         return DirectoryScanResult(
@@ -1409,6 +1568,9 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         let affectedAlbumKeys = Set(imported.map { AlbumGrouper.canonicalAlbumKey(for: $0) })
         let existing = await Self.libraryTracks(sharingAlbumsWith: imported, in: database)
         let importedIDs = Set(imported.map(\.id))
+        // Songs saved on the way may have been played, rated or removed since. Their row in the library counts.
+        let savedIDs = savedTrackIDs.intersection(importedIDs)
+        let saved = savedIDs.isEmpty ? [] : try await database.fetchTracks(ids: Array(savedIDs))
         let relatedExisting = existing.filter {
             !importedIDs.contains($0.id) && affectedAlbumKeys.contains(AlbumGrouper.canonicalAlbumKey(for: $0))
         }
@@ -1421,7 +1583,11 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             }
         }
 
-        var classified = imported
+        var classified = imported.filter { !savedIDs.contains($0.id) }
+        classified += saved.filter { track in
+            guard let releaseType = releaseTypeByTrackID[track.id] else { return false }
+            return releaseType != track.albumReleaseType
+        }
         for i in classified.indices {
             if let releaseType = releaseTypeByTrackID[classified[i].id] {
                 classified[i].albumReleaseType = releaseType
@@ -1440,7 +1606,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             try await finalizeImportedTracks(tracks, in: database)
             applyFinishedReport(result, imported: tracks, removedTracks: removedTracks)
         } catch {
-            for track in tracks {
+            let kept = tracks.filter { savedTrackIDs.contains($0.id) }
+            for track in tracks where !savedTrackIDs.contains(track.id) {
                 let url = URL(fileURLWithPath: track.filePath)
                 let reason = String(localized: "Couldn’t save to the library.")
                 // Move only copies created by this operation, never a linked or user-owned original.
@@ -1451,7 +1618,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                                                                     reason: reason, stagedFilePath: nil))
                 }
             }
-            applyFinishedReport(result, imported: [], removedTracks: removedTracks)
+            applyFinishedReport(result, imported: kept, removedTracks: removedTracks)
         }
     }
 
@@ -1546,9 +1713,73 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         return body(url)
     }
 
+    /// iCloud Drive keeps a song that is not on the device as an empty stand-in called `.Song.flac.icloud`,
+    /// or as the file itself with nothing in it.
+    nonisolated static func isOnlyInCloud(_ url: URL) -> Bool {
+        LinkedFoldersStore.withSecurityScopedAccess(to: url) { url in
+            let values = try? url.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey])
+            if values?.isUbiquitousItem == true { return values?.ubiquitousItemDownloadingStatus == .notDownloaded }
+            let standIn = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).icloud")
+            return !FileManager.default.fileExists(atPath: url.path) && FileManager.default.fileExists(atPath: standIn.path)
+        }
+    }
+
+    /// Waits for one song from iCloud. Leaving the app interrupts the wait, not the import.
+    private func fetchFromCloud(_ url: URL) async -> Bool {
+        while await mayGoOn() {
+            let download = downloadFromCloud
+            let task = Task { await download(url) }
+            cloudDownloadTask = task
+            let arrived = await task.value
+            cloudDownloadTask = nil
+            if arrived { return true }
+            if backgroundTime?.isOver != true { return false }
+        }
+        return false
+    }
+
+    nonisolated static func downloadFromICloud(_ url: URL) async -> Bool {
+        final class Reader: @unchecked Sendable {
+            let coordinator = NSFileCoordinator(filePresenter: nil)
+        }
+        let reader = Reader()
+        // The read below waits for as long as it takes. Without a connection that can be for ever.
+        let guardian = Task {
+            for _ in 0..<180 {
+                try await Task.sleep(for: .seconds(10))
+                guard await hasConnection() else { break }
+            }
+            reader.coordinator.cancel()
+        }
+        defer { guardian.cancel() }
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let isReadable = LinkedFoldersStore.withSecurityScopedAccess(to: url) { url -> Bool in
+                        try? FileManager.default.startDownloadingUbiquitousItem(at: url)
+                        var isReadable = false
+                        var problem: NSError?
+                        reader.coordinator.coordinate(readingItemAt: url, options: [], error: &problem) { ready in
+                            isReadable = FileManager.default.isReadableFile(atPath: ready.path)
+                        }
+                        return isReadable
+                    }
+                    continuation.resume(returning: isReadable)
+                }
+            }
+        } onCancel: {
+            reader.coordinator.cancel()
+        }
+    }
+
+    private nonisolated static func hasConnection() async -> Bool {
+        for await path in NWPathMonitor() { return path.status == .satisfied }
+        return true
+    }
+
     private nonisolated static func enumerateAudioCandidates(
         in rootURL: URL
-    ) -> (candidates: [URL], evictedPaths: Set<String>, isIncomplete: Bool) {
+    ) -> (candidates: [URL], evicted: [URL], isIncomplete: Bool) {
         let fm = FileManager.default
         var isIncomplete = false
         guard let enumerator = fm.enumerator(
@@ -1572,7 +1803,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             .union(SupportedMobileFormats.refusedExtensions)
 
         var results: [URL] = []
-        var evictedPaths = Set<String>()
+        var evicted: [URL] = []
         for case let itemURL as URL in enumerator {
             let name = itemURL.lastPathComponent
             let vals = try? itemURL.resourceValues(forKeys: [
@@ -1595,9 +1826,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 let realName = String(name.dropFirst().dropLast(".icloud".count))
                 let ext = URL(fileURLWithPath: realName).pathExtension.lowercased()
                 if knownAudioExtensions.contains(ext) {
-                    let realURL = itemURL.deletingLastPathComponent().appendingPathComponent(realName)
-                    let realPath = realURL.resolvingSymlinksInPath().standardizedFileURL.path
-                    evictedPaths.insert(realPath)
+                    evicted.append(itemURL.deletingLastPathComponent().appendingPathComponent(realName))
                 }
                 continue
             }
@@ -1613,14 +1842,15 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 continue
             }
             if vals?.isUbiquitousItem == true && vals?.ubiquitousItemDownloadingStatus == .notDownloaded {
-                let path = itemURL.resolvingSymlinksInPath().standardizedFileURL.path
-                evictedPaths.insert(path)
+                evicted.append(itemURL)
                 continue
             }
             results.append(itemURL)
         }
-        let sorted = results.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
-        return (sorted, evictedPaths, isIncomplete)
+        func inOrder(_ urls: [URL]) -> [URL] {
+            urls.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+        }
+        return (inOrder(results), inOrder(evicted), isIncomplete)
     }
 
     private nonisolated static func copyIntoMusicDirectory(

@@ -914,7 +914,8 @@ private struct EmptyLibrarySceneHost: View {
                 errorMessage: fileImporterErrorMessage ?? libraryStore.lastErrorMessage,
                 onFromMac: { container.handleEmptyStateAction(.fromMac, presentation: presentation) },
                 onFromFiles: { container.handleEmptyStateAction(.fromFiles, presentation: presentation) },
-                onTrySampleMusic: { container.handleEmptyStateAction(.trySampleMusic, presentation: presentation) }
+                onTrySampleMusic: { container.handleEmptyStateAction(.trySampleMusic, presentation: presentation) },
+                onStopImport: importManager.canStopImport ? { importManager.stopImport() } : nil
             )
         }
     }
@@ -1006,7 +1007,7 @@ private struct MobileSettingsSceneHost: View {
                 onImportFromFiles: { presentation.presentFilePickerForImport() },
                 onRescanLinkedFolders: {
                     Task {
-                        await importManager.rescanLinkedFolders()
+                        await importManager.rescanLinkedFoldersNow()
                         await libraryStore.reload()
                     }
                 },

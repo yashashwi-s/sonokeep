@@ -151,6 +151,7 @@ public struct AppleMusicAppImporter: Sendable {
     /// Requests Music library authorization and imports all readable local non-DRM songs via `importExportedFile`.
     public func importLocalSongs(
         progress: (@Sendable (String) async -> Void)? = nil,
+        mayGoOn: (@Sendable () async -> Bool)? = nil,
         isAlreadyImported: (@Sendable (URL) async -> Bool)? = nil,
         importExportedFile: @Sendable (URL, String) async -> AppleMusicSingleImportOutcome
     ) async -> AppleMusicImportSummary {
@@ -185,6 +186,7 @@ public struct AppleMusicAppImporter: Sendable {
         defer { try? FileManager.default.removeItem(at: tempRoot) }
 
         for (index, item) in eligible.enumerated() {
+            if let mayGoOn, await !mayGoOn() { break }
             await progress?(String(localized: "Importing \(index + 1) of \(totalEligible) from Music app"))
             let mediaItem = eligibleMediaItems.removeValue(forKey: item.persistentID)
             guard let assetURL = item.assetURL else {

@@ -78,13 +78,10 @@ public struct ImportHubView: View {
         MobileList {
             if importManager.isImporting {
                 Section("Progress") {
-                    HStack(spacing: 12) {
-                        ProgressView()
-                        Text(importManager.importProgressText ?? String(localized: "Importing audio"))
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                    .accessibilityElement(children: .combine)
+                    ImportProgressRow(
+                        text: importManager.importProgressText ?? String(localized: "Importing audio"),
+                        onStop: importManager.canStopImport ? { importManager.stopImport() } : nil
+                    )
                 }
             }
 
@@ -256,7 +253,7 @@ public struct ImportHubView: View {
                         .contextMenu {
                             Button {
                                 Task {
-                                    await importManager.rescanLinkedFolders()
+                                    await importManager.rescanLinkedFoldersNow()
                                 }
                             } label: {
                                 Label("Rescan Linked Folders", systemImage: "arrow.clockwise")
@@ -280,7 +277,7 @@ public struct ImportHubView: View {
 
                     Button {
                         Task {
-                            await importManager.rescanLinkedFolders()
+                            await importManager.rescanLinkedFoldersNow()
                         }
                     } label: {
                         Label("Rescan Linked Folders", systemImage: "arrow.clockwise")

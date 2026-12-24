@@ -23,11 +23,12 @@ final class MobileBackgroundTime {
     /// iOS took the time back. What is not finished has to wait for the next visit.
     private(set) var isOver = false
 
-    init(_ name: String) {
+    init(_ name: String, whenOver: @escaping @MainActor () -> Void = {}) {
         task = UIApplication.shared.beginBackgroundTask(withName: name) {
             // UIKit calls this on the main thread and stops the app if the task is not ended before it returns.
             MainActor.assumeIsolated {
                 self.isOver = true
+                whenOver()
                 self.end()
             }
         }

@@ -78,4 +78,110 @@ final class MobileRealDeviceTests: XCTestCase {
         let measured = try await database.fetchTrack(id: track.id)
         XCTAssertNotNil(measured?.replayGainTrackDb, "The scan goes on when the app is back")
     }
+
+    // MARK: - Songs that are still in iCloud, and long imports
+
+    private actor Calls {
+        private(set) var urls: [URL] = []
+        private(set) var savedSongs = 0
+        func add(_ url: URL) { urls.append(url) }
+        func note(savedSongs: Int) { self.savedSongs = savedSongs }
+    }
+
+    @MainActor
+    private func makeImporter() -> MobileImportManager {
+        MobileImportManager(
+            database: database,
+            musicDirectoryURL: folder.appendingPathComponent("Music", isDirectory: true),
+            artworkCacheDirectoryURL: folder.appendingPathComponent("Artwork", isDirectory: true),
+            shareInboxDirectoryURL: folder.appendingPathComponent("ShareInbox", isDirectory: true),
+            linkedFoldersStore: LinkedFoldersStore(storageURL: folder.appendingPathComponent("linked-folders.json"))
+        )
+    }
+
+    /// What iCloud Drive leaves in a folder for a song that is not on the device.
+    private func leaveInCloud(_ name: String, in directory: URL) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data("stand-in".utf8).write(to: directory.appendingPathComponent(".\(name).icloud"))
+    }
+
+    @MainActor
+    func testLinkingAFolderDownloadsTheSongsThatAreStillInICloud() async throws {
+        let drive = folder.appendingPathComponent("Drive", isDirectory: true)
+        try writeTone("Here.wav", pitch: 440, in: drive)
+        try leaveInCloud("There.wav", in: drive)
+        let source = try writeTone("There.wav", pitch: 550, in: folder.appendingPathComponent("Cloud", isDirectory: true))
+        let calls = Calls()
+        let importer = makeImporter()
+        importer.downloadFromCloud = { url in
+            await calls.add(url)
+            try? FileManager.default.removeItem(at: url.deletingLastPathComponent().appendingPathComponent(".There.wav.icloud"))
+            return (try? FileManager.default.copyItem(at: source, to: url)) != nil
+        }
+        await importer.importFileURLs([drive], linkFolderIfPossible: true)
+
+        let titles = Set(try await database.fetchAllTracks().map(\.title))
+        XCTAssertEqual(titles, ["Here", "There"])
+        let asked = await calls.urls.map(\.lastPathComponent)
+        XCTAssertEqual(asked, ["There.wav"])
+
+        // Coming back to the app looks for new songs, but it never downloads what nobody asked for.
+        try leaveInCloud("Later.wav", in: drive)
+        await importer.rescanLinkedFolders()
+        let askedLater = await calls.urls.count
+        XCTAssertEqual(askedLater, 1)
+    }
+
+    @MainActor
+    func testWithoutAConnectionTheImportSaysThatSongsAreInICloud() async throws {
+        let drive = folder.appendingPathComponent("Drive", isDirectory: true)
+        for index in 0..<10 { try leaveInCloud("Song \(index).wav", in: drive) }
+        let calls = Calls()
+        let importer = makeImporter()
+        importer.downloadFromCloud = { url in
+            await calls.add(url)
+            return false
+        }
+        await importer.importFileURLs([drive], linkFolderIfPossible: true)
+        let tries = await calls.urls.count
+        XCTAssertEqual(tries, 3, "It gives up instead of waiting for every song")
+        XCTAssertEqual(importer.lastImportReport?.stillInCloudCount, 10)
+        XCTAssertEqual(importer.lastImportSummary?.contains("iCloud"), true)
+    }
+
+    @MainActor
+    func testALongImportIsSavedOnTheWayAndCanBeStopped() async throws {
+        let drive = folder.appendingPathComponent("Drive", isDirectory: true)
+        for index in 0..<30 { try writeTone("Song \(index).wav", pitch: 200 + Double(index) * 20, in: drive) }
+        for index in 0..<3 { try leaveInCloud("Cloud \(index).wav", in: drive) }
+        let calls = Calls()
+        let importer = makeImporter()
+        let library = try XCTUnwrap(database)
+        // The songs in iCloud come last, so this runs in the middle of the import.
+        importer.downloadFromCloud = { [weak importer] url in
+            await calls.add(url)
+            let saved = (try? await library.fetchAllTracks()) ?? []
+            await calls.note(savedSongs: saved.count)
+            if var first = saved.first {
+                first.rating = 80
+                try? await library.upsertTrack(first)
+            }
+            await importer?.stopImport()
+            return false
+        }
+        await importer.importFileURLs([drive], linkFolderIfPossible: true)
+
+        let savedOnTheWay = await calls.savedSongs
+        XCTAssertEqual(savedOnTheWay, 25, "Songs are in the library before the import ends")
+        let tries = await calls.urls.count
+        XCTAssertEqual(tries, 1)
+        let tracks = try await library.fetchAllTracks()
+        XCTAssertEqual(tracks.count, 30, "What was read before the stop stays")
+        XCTAssertEqual(tracks.filter { $0.rating == 80 }.count, 1, "A rating given during the import is kept")
+        XCTAssertEqual(importer.lastImportReport?.wasStopped, true)
+        XCTAssertEqual(importer.lastImportReport?.importedCount, 30)
+        XCTAssertEqual(importer.lastImportReport?.stillInCloudCount, 0)
+        XCTAssertFalse(importer.canStopImport)
+        XCTAssertFalse(importer.isImporting)
+    }
 }

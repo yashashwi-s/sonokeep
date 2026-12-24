@@ -15,6 +15,29 @@ extension EnvironmentValues {
     }
 }
 
+/// What an import is doing, with a way out of a long one.
+struct ImportProgressRow: View {
+    let text: String
+    let onStop: (() -> Void)?
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ProgressView()
+            Text(text)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            if let onStop {
+                Spacer(minLength: 8)
+                Button("Stop", action: onStop)
+                    .buttonStyle(.borderless)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+                    .mobilePointerHover(.highlight)
+            }
+        }
+    }
+}
+
 /// Empty-library onboarding with an optional route to the complete import hub.
 public struct EmptyLibraryView: View {
     public let isImporting: Bool
@@ -23,6 +46,7 @@ public struct EmptyLibraryView: View {
     public let refusalMessage: String?
     public let errorMessage: String?
     public let onOpenMoreSources: (() -> Void)?
+    public let onStopImport: (() -> Void)?
     public let onFromMac: () -> Void
     public let onFromFiles: () -> Void
     public let onTrySampleMusic: () -> Void
@@ -40,7 +64,8 @@ public struct EmptyLibraryView: View {
         onFromMac: @escaping () -> Void,
         onFromFiles: @escaping () -> Void,
         onTrySampleMusic: @escaping () -> Void,
-        onOpenMoreSources: (() -> Void)? = nil
+        onOpenMoreSources: (() -> Void)? = nil,
+        onStopImport: (() -> Void)? = nil
     ) {
         self.isImporting = isImporting
         self.progressText = progressText
@@ -48,6 +73,7 @@ public struct EmptyLibraryView: View {
         self.refusalMessage = refusalMessage
         self.errorMessage = errorMessage
         self.onOpenMoreSources = onOpenMoreSources
+        self.onStopImport = onStopImport
         self.onFromMac = onFromMac
         self.onFromFiles = onFromFiles
         self.onTrySampleMusic = onTrySampleMusic
@@ -78,13 +104,7 @@ public struct EmptyLibraryView: View {
 
             if isImporting {
                 Section("Progress") {
-                    HStack(spacing: 12) {
-                        ProgressView()
-                        Text(progressText ?? String(localized: "Adding music"))
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                    .accessibilityElement(children: .combine)
+                    ImportProgressRow(text: progressText ?? String(localized: "Adding music"), onStop: onStopImport)
                 }
             }
 
