@@ -97,7 +97,7 @@ final class AASongListPictureTests: XCTestCase {
         try await state.database.upsertTracks(MacRobot.songs(60))
         await state.reloadTracksFromDatabase()
         state.currentTrack = state.allTracks.first
-        for kind in [1, 4, 5, 6] {
+        for kind in [0, 7, 8] {
             for (scale, dark) in [(1, false), (1, true)] {
                 SongTableHeaderLook.kindForSearch = kind
                 ShotWindow.scale = CGFloat(scale)
@@ -145,7 +145,7 @@ final class AASongListPictureTests: XCTestCase {
                 bitmap.draw(in: NSRect(x: 0, y: 0, width: 930, height: 600), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: false, hints: nil)
                 NSGraphicsContext.restoreGraphicsState()
                 if let scroll = songList(in: host) { say("\(name) pocket: \(scroll.subviews.map { outline($0, 1) }.filter { $0.hasPrefix("NSScrollPocket") }.joined())") }
-                if kind == 4 || kind == 6 { send(small, name.replacingOccurrences(of: " ", with: "-"), quality: 0.3) }
+                if kind != 8 || !dark { send(small, name.replacingOccurrences(of: " ", with: "-"), quality: 0.3) }
                 window.contentView = nil
                 window.close()
             }
