@@ -1019,7 +1019,8 @@ public struct NewMusicInboxView: View {
                 Task { await scanWatchFolders() }
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("audio.sonokeep.commandPaletteFileInbox"))) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: .commandPaletteFileInbox)) { note in
+            guard note.isMeant(for: appState) else { return }
             Task { await fileGroupsIntoLibrary(selectedGroups) }
         }
         .sheet(isPresented: $showWatchFoldersSheet) {
