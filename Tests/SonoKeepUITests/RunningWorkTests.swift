@@ -90,4 +90,35 @@ final class RunningWorkTests: XCTestCase {
         XCTAssertEqual(state.allTracks.count, 60)
         XCTAssertFalse(state.allTracks.contains(where: \.isOffline))
     }
+
+    func testDroppedFilesSayWhatHappenedToThem() async throws {
+        var files = try writeSongs(12, in: "Dropped")
+        let broken = folder.appendingPathComponent("Broken.flac")
+        try Data("not music".utf8).write(to: broken)
+        files.append(broken)
+        let state = await makeState("Drop")
+
+        await state.importDroppedURLs(files, isMacAppStore: false)
+        XCTAssertEqual(state.allTracks.count, 12)
+        XCTAssertEqual(state.toast?.title, String(localized: "Imported Tracks"))
+        XCTAssertTrue(state.toast?.detail?.contains(countText(1, "file")) == true, state.toast?.detail ?? "no message")
+
+        await state.importDroppedURLs(Array(files.prefix(12)), isMacAppStore: false)
+        XCTAssertEqual(state.allTracks.count, 12)
+        XCTAssertEqual(state.toast?.title, String(localized: "Already in Your Library"))
+
+        await state.importDroppedURLs([broken], isMacAppStore: false)
+        XCTAssertEqual(state.toast?.title, String(localized: "Files Not Added"))
+        XCTAssertEqual(state.toast?.isError, true)
+    }
+
+    func testDroppedFilesStopWhenAsked() async throws {
+        let files = try writeSongs(5, in: "Stopped")
+        let state = await makeState("DropStop")
+        let work = WorkCounter(total: files.count)
+        work.requestStop()
+        let read = await DroppedFiles(files, isMacAppStore: false).readSongs(database: state.database, work: work)
+        XCTAssertTrue(read.newTracks.isEmpty)
+        XCTAssertEqual(read.unreadableCount, 0)
+    }
 }

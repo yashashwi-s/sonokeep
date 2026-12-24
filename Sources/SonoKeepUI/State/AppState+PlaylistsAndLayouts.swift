@@ -148,35 +148,10 @@ extension AppState {
             return
         }
         guard !urls.isEmpty else { return }
-        let fm = FileManager.default
-        var directories: [URL] = []
-        var audioFiles: [URL] = []
-        var cueFiles: [URL] = []
-        var playlistFiles: [URL] = []
-        var skippedWMACount = 0
+        // The files may be on a slow or sleeping drive, so nothing here asks for them on the main thread.
+        let dropped = await Task.detached(priority: .userInitiated) { DroppedFiles(urls, isMacAppStore: isMacAppStore) }.value
 
-        for rawURL in urls {
-            guard rawURL.isFileURL else { continue }
-            let url = rawURL.standardizedFileURL
-            var isDir: ObjCBool = false
-            guard fm.fileExists(atPath: url.path, isDirectory: &isDir) else { continue }
-            if isDir.boolValue {
-                directories.append(url)
-            } else {
-                let ext = url.pathExtension.lowercased()
-                if ext == "cue" {
-                    cueFiles.append(url)
-                } else if ["m3u", "m3u8", "pls", "xspf"].contains(ext) {
-                    playlistFiles.append(url)
-                } else if AudioFormat.isSupportedInCurrentBuild(fileExtension: ext, isMacAppStore: isMacAppStore) {
-                    audioFiles.append(url)
-                } else if AudioFormat.isUnsupportedInMacAppStore(fileExtension: ext, isMacAppStore: isMacAppStore) {
-                    skippedWMACount += 1
-                }
-            }
-        }
-
-        for dirURL in directories {
+        for dirURL in dropped.folders {
             if let existing = sources.first(where: {
                 URL(fileURLWithPath: $0.rootPath, isDirectory: true).standardizedFileURL.path == dirURL.path
             }) {
@@ -186,90 +161,64 @@ extension AppState {
             }
         }
 
-        var newlyImported: [Track] = []
-        var resolvedTrackIDs: [UUID] = []
-        var cueBackingPaths = Set<String>()
-
-        for cueURL in cueFiles {
-            if let sheet = try? CueSheetEngine.parse(url: cueURL) {
-                let audioURL = cueURL.deletingLastPathComponent()
-                    .appendingPathComponent(sheet.audioFileName)
-                    .standardizedFileURL
-                guard fm.fileExists(atPath: audioURL.path) else { continue }
-                cueBackingPaths.insert(audioURL.path.lowercased())
-                let existing = ((try? await database.fetchTracks(filePath: audioURL.path)) ?? [])
-                    .filter { $0.cueSheetPath != nil }
-                if !existing.isEmpty {
-                    resolvedTrackIDs.append(contentsOf: existing.map(\.id))
-                } else if let cueTracks = try? CueSheetEngine.expandToVirtualTracks(sheet, audioURL: audioURL, sourceID: nil) {
-                    newlyImported.append(contentsOf: cueTracks)
-                    resolvedTrackIDs.append(contentsOf: cueTracks.map(\.id))
-                }
-            }
+        if dropped.songFileCount > 0 || dropped.skippedWMACount > 0 {
+            await addDroppedSongs(dropped, targetPlaylistID: targetPlaylistID)
         }
 
-        for fileURL in audioFiles {
-            if cueBackingPaths.contains(fileURL.path.lowercased()) { continue }
-            let existing = (try? await database.fetchTracks(filePath: fileURL.path)) ?? []
-            if let match = existing.first {
-                resolvedTrackIDs.append(match.id)
-                continue
-            }
-            if let (track, artworks) = try? MetadataIO.readTrack(at: fileURL, sourceID: nil) {
-                var t = track
-                if let front = artworks.first(where: { $0.kind == .frontCover }) ?? artworks.first,
-                   let info = ArtworkManager.inspectImage(front.data) {
-                    t.artworkHash = info.sha256
-                    t.artworkWidth = info.width
-                    t.artworkHeight = info.height
-                    t.hasFrontCover = true
-                    try? await database.saveArtwork(
-                        hash: info.sha256,
-                        mimeType: info.mimeType,
-                        width: info.width,
-                        height: info.height,
-                        data: front.data
-                    )
-                }
-                newlyImported.append(t)
-                resolvedTrackIDs.append(t.id)
-            }
+        for plURL in dropped.playlists {
+            await importPlaylistFile(plURL)
         }
+    }
 
-        if !newlyImported.isEmpty {
-            try? await database.upsertTracks(newlyImported)
+    private func addDroppedSongs(_ dropped: DroppedFiles, targetPlaylistID: UUID?) async {
+        guard beginWriteOperation() else { return }
+        defer { endWriteOperation() }
+        let work = runningWork.begin(String(localized: "Adding files…"), total: dropped.songFileCount)
+        defer { runningWork.end(work) }
+        let db = database
+        let read = await Task.detached(priority: .userInitiated) { await dropped.readSongs(database: db, work: work) }.value
+
+        if !read.newTracks.isEmpty {
+            do {
+                try await database.upsertTracks(read.newTracks)
+            } catch {
+                showToast(String(localized: "Files Not Added"), detail: error.plainText, isError: true)
+                return
+            }
             if preferences.spotlightIndexingEnabled {
-                try? await spotlightIndexer.indexTracks(newlyImported)
+                try? await spotlightIndexer.indexTracks(read.newTracks)
             }
             await reloadTracksFromDatabase()
         }
 
-        if let targetPlaylistID, !resolvedTrackIDs.isEmpty {
-            await addTracks(resolvedTrackIDs, toManualPlaylist: targetPlaylistID)
-            if let wmaNotice = AudioFormat.macAppStoreSkippedWMAMessage(count: skippedWMACount) {
-                let playlistName = manualPlaylists.first(where: { $0.id == targetPlaylistID })?.name ?? String(localized: "Playlist")
-                showToast(
-                    String(localized: "Added to \(playlistName)"),
-                    detail: "\(countText(resolvedTrackIDs.count, "track")). \(wmaNotice)",
-                    durationSeconds: 6.0
-                )
-            }
-        } else if !newlyImported.isEmpty {
-            if let wmaNotice = AudioFormat.macAppStoreSkippedWMAMessage(count: skippedWMACount) {
-                showToast(
-                    String(localized: "Imported Tracks"),
-                    detail: String(localized: "Added \(countText(newlyImported.count, "track")). \(wmaNotice)"),
-                    durationSeconds: 6.0
-                )
-            } else {
-                showToast(String(localized: "Imported Tracks"), detail: String(localized: "Added \(countText(newlyImported.count, "track"))"))
-            }
-        } else if let wmaNotice = AudioFormat.macAppStoreSkippedWMAMessage(count: skippedWMACount) {
-            showToast(String(localized: "WMA Files Skipped"), detail: wmaNotice, durationSeconds: 6.0)
+        var notes: [String] = []
+        if read.unreadableCount > 0 {
+            notes.append(String(localized: "Could not be read: \(countText(read.unreadableCount, "file"))."))
+        }
+        if let wmaNotice = AudioFormat.macAppStoreSkippedWMAMessage(count: dropped.skippedWMACount) { notes.append(wmaNotice) }
+        let note = notes.joined(separator: " ")
+        func say(_ title: String, _ detail: String?, isError: Bool = false) {
+            let parts = [detail.map { note.isEmpty ? $0 : $0 + "." }, note.isEmpty ? nil : note].compactMap { $0 }
+            showToast(title, detail: parts.joined(separator: " "), isError: isError, durationSeconds: note.isEmpty ? 3.5 : 6.0)
         }
 
-        for plURL in playlistFiles {
-            await importPlaylistFile(plURL)
+        if let targetPlaylistID, !read.trackIDs.isEmpty {
+            await addTracks(read.trackIDs, toManualPlaylist: targetPlaylistID)
+        }
+        if work.stopRequested {
+            say(String(localized: "Adding Stopped"), String(localized: "Added \(countText(read.newTracks.count, "track"))"))
+        } else if let targetPlaylistID, !read.trackIDs.isEmpty {
+            guard !note.isEmpty else { return }
+            let playlistName = manualPlaylists.first(where: { $0.id == targetPlaylistID })?.name ?? String(localized: "Playlist")
+            say(String(localized: "Added to \(playlistName)"), countText(read.trackIDs.count, "track"))
+        } else if !read.newTracks.isEmpty {
+            say(String(localized: "Imported Tracks"), String(localized: "Added \(countText(read.newTracks.count, "track"))"))
+        } else if !read.trackIDs.isEmpty {
+            say(String(localized: "Already in Your Library"), countText(read.trackIDs.count, "track"))
+        } else if read.unreadableCount > 0 {
+            say(String(localized: "Files Not Added"), nil, isError: true)
+        } else if dropped.skippedWMACount > 0 {
+            say(String(localized: "WMA Files Skipped"), nil)
         }
     }
 
