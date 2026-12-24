@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-24T21:30:28Z",
- "now": "Everything of the night is proven on the iPhone and on the Mac. One small text is being checked. The plan's limit is nearly used up, the work goes on at 05:22.",
+ "updated": "2026-12-24T23:52:15Z",
+ "now": "Good morning. Everything of the night passes on the iPhone and the Mac. Now: large libraries and memory on a real phone, and small things that people look for in the first hour.",
  "limits": {
-  "at": "2026-12-24T21:16:18Z",
-  "window": 89,
-  "reset": "2026-12-24T23:50:00Z",
-  "week": 38
+  "at": "2026-12-24T23:51:32Z",
+  "window": 1,
+  "reset": "2026-12-25T04:50:00Z",
+  "week": 40
  },
  "cards": [
   {
@@ -864,12 +864,34 @@
    "id": "IOS-52",
    "title": "Various Artists in your language too",
    "type": "polish",
-   "status": "testing",
-   "note": "Compilations were filed under the English words Various Artists in every language. The check is to come.",
-   "updated": "2026-12-24T21:16:46Z",
+   "status": "done",
+   "note": "Compilations were filed under the English words Various Artists in every language. Proved: everything was built, all Mac tests and 381 iPhone tests passed.",
+   "updated": "2026-12-24T23:52:15Z",
    "commits": [
     "19e3362"
    ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-53",
+   "title": "A library of 50,000 songs on a real phone",
+   "type": "speed",
+   "status": "doing",
+   "note": "iOS ends apps that use too much memory, and simulators never show it. Every place that holds many songs or pictures is read for memory and for work that delays a tap.",
+   "updated": "2026-12-24T23:52:15Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-54",
+   "title": "Small things people look for in the first hour",
+   "type": "feature",
+   "status": "doing",
+   "note": "The app is compared with other good players. Only what is small, safe and finished goes in, and only until noon.",
+   "updated": "2026-12-24T23:52:15Z",
+   "commits": [],
    "media": [],
    "comments": []
   }
