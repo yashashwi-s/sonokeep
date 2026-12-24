@@ -210,7 +210,9 @@ public struct MobileHeardInFullView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text("DATE")
-                    .frame(width: 60, alignment: .leading)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(width: dateWidth, alignment: .leading)
                 Text("ALBUM")
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text("DURATION")

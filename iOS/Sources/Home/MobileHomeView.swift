@@ -6,6 +6,7 @@ import SwiftUI
 /// when no local songs have been imported or synced yet.
 public struct MobileHomeView: View {
     @ObservedObject private var store: MobileLibraryStore
+    private let importer: MobileImportManager?
     private let onOpenEmptyStateAction: ((MobileEmptyStateAction) -> Void)?
 
     @Environment(\.displayScale) private var displayScale
@@ -34,9 +35,11 @@ public struct MobileHomeView: View {
 
     public init(
         store: MobileLibraryStore,
+        importer: MobileImportManager? = nil,
         onOpenEmptyStateAction: ((MobileEmptyStateAction) -> Void)? = nil
     ) {
         self.store = store
+        self.importer = importer
         self.onOpenEmptyStateAction = onOpenEmptyStateAction
     }
 
@@ -111,6 +114,7 @@ public struct MobileHomeView: View {
             MobileTagEditorSheet(tracks: tracksForTagEditor, store: store)
                 .mobileSheetTheme()
         }
+        .opensSongPages(store: store)
         .confirmSongRemoval($pendingRemoval, store: store)
         .confirmationDialog(
             "Delete Saved Queue?",
@@ -253,78 +257,83 @@ public struct MobileHomeView: View {
 
     private var homeScrollContent: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 32) {
-                if let errorMessage = store.lastErrorMessage {
-                    MobileLibraryErrorBanner(
-                        message: errorMessage,
-                        onRetry: { Task { await store.reload() } },
-                        onDismiss: { store.clearError() }
-                    )
-                    .padding(.horizontal, horizontalMargin)
-                }
-
-                let now = Date()
-                let visible = store.homeConfig.visibleSections.filter { item in
-                    store.presentation(forHomeSectionID: item.id).timeOfDayRule.matches(date: now)
-                }
-                let visiblePinned = store.homeCustomization.pinnedSections.filter {
-                    $0.isVisible && $0.timeOfDayRule.matches(date: now)
-                }
-                // M9: check only visible, valid smart-playlist pins so hidden or deleted pins
-                // do not suppress the automatic smart playlists shelf.
-                let hasVisibleValidPin = visible.contains { item in
-                    if case .smartPlaylist(let id) = item.kind {
-                        return store.smartPlaylist(by: id) != nil
+            VStack(alignment: .leading, spacing: 0) {
+                if let importer { HomeImportStatus(importer: importer) }
+                LazyVStack(alignment: .leading, spacing: 32) {
+                    if let errorMessage = store.lastErrorMessage {
+                        MobileLibraryErrorBanner(
+                            message: errorMessage,
+                            onRetry: { Task { await store.reload() } },
+                            onDismiss: { store.clearError() }
+                        )
+                        .padding(.horizontal, horizontalMargin)
                     }
-                    return false
-                }
-                let showSmart = !store.smartPlaylists.isEmpty && (studio.value.smart == .show || (studio.value.smart == .automatic && !hasVisibleValidPin))
-                if visible.isEmpty && visiblePinned.isEmpty && !showSmart {
-                    ContentUnavailableView {
-                        Label("No Home Sections", systemImage: "rectangle.stack")
-                    } description: {
-                        Text("Choose sections to show on Home.")
-                    } actions: {
-                        Button("Customize Home") {
-                            showingSectionEditor = true
+
+                    let now = Date()
+                    let visible = store.homeConfig.visibleSections.filter { item in
+                        store.presentation(forHomeSectionID: item.id).timeOfDayRule.matches(date: now)
+                    }
+                    let visiblePinned = store.homeCustomization.pinnedSections.filter {
+                        $0.isVisible && $0.timeOfDayRule.matches(date: now)
+                    }
+                    // M9: check only visible, valid smart-playlist pins so hidden or deleted pins
+                    // do not suppress the automatic smart playlists shelf.
+                    let hasVisibleValidPin = visible.contains { item in
+                        if case .smartPlaylist(let id) = item.kind {
+                            return store.smartPlaylist(by: id) != nil
                         }
-                        .buttonStyle(.borderedProminent)
-                        .mobileProminentButtonTint()
-                        .mobilePointerHover(.highlight)
+                        return false
                     }
-                    .padding(.top, 36)
-                } else {
-                    ForEach(visible) { item in
-                        sectionView(for: item)
-                            .contextMenu {
-                                Button("Customize Home Sections…", systemImage: "slider.horizontal.3") {
-                                    showingSectionEditor = true
-                                }
+                    let showSmart = !store.smartPlaylists.isEmpty && (studio.value.smart == .show || (studio.value.smart == .automatic && !hasVisibleValidPin))
+                    if visible.isEmpty && visiblePinned.isEmpty && !showSmart {
+                        ContentUnavailableView {
+                            Label("No Home Sections", systemImage: "rectangle.stack")
+                        } description: {
+                            Text("Choose sections to show on Home.")
+                        } actions: {
+                            Button {
+                                showingSectionEditor = true
+                            } label: {
+                                Text("Customize Home").frame(minHeight: 30)
                             }
-                    }
-
-                    ForEach(visiblePinned) { pinned in
-                        pinnedSectionView(for: pinned)
-                            .contextMenu {
-                                Button("Customize Home Sections…", systemImage: "slider.horizontal.3") {
-                                    showingSectionEditor = true
+                            .buttonStyle(.borderedProminent)
+                            .mobileProminentButtonTint()
+                            .mobilePointerHover(.highlight)
+                        }
+                        .padding(.top, 36)
+                    } else {
+                        ForEach(visible) { item in
+                            sectionView(for: item)
+                                .contextMenu {
+                                    Button("Customize Home Sections…", systemImage: "slider.horizontal.3") {
+                                        showingSectionEditor = true
+                                    }
                                 }
-                            }
+                        }
+
+                        ForEach(visiblePinned) { pinned in
+                            pinnedSectionView(for: pinned)
+                                .contextMenu {
+                                    Button("Customize Home Sections…", systemImage: "slider.horizontal.3") {
+                                        showingSectionEditor = true
+                                    }
+                                }
+                        }
+
+                        mobileInstantMixesHeader
+
+                        if showSmart { defaultSmartPlaylistsShelf }
+
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 12) { footerButtons(stacked: false) }
+                            VStack(alignment: .leading, spacing: 10) { footerButtons(stacked: true) }
+                        }
+                        .padding(.horizontal, horizontalMargin)
+                        .padding(.top, 4)
                     }
-
-                    mobileInstantMixesHeader
-
-                    if showSmart { defaultSmartPlaylistsShelf }
-
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 12) { footerButtons(stacked: false) }
-                        VStack(alignment: .leading, spacing: 10) { footerButtons(stacked: true) }
-                    }
-                    .padding(.horizontal, horizontalMargin)
-                    .padding(.top, 4)
                 }
+                .padding(.vertical, horizontalMargin)
             }
-            .padding(.vertical, horizontalMargin)
         }
         .background(palette.canvasBackground)
         .refreshable {
@@ -343,7 +352,7 @@ public struct MobileHomeView: View {
             } label: {
                 Label("Shuffle Library", systemImage: "shuffle")
                     .lineLimit(stacked ? nil : 1)
-                    .frame(maxWidth: stacked ? .infinity : nil)
+                    .frame(maxWidth: stacked ? .infinity : nil, minHeight: 30)
             }
             .buttonStyle(.bordered)
             .mobilePointerHover(.highlight)
@@ -354,7 +363,7 @@ public struct MobileHomeView: View {
         } label: {
             Label(stacked ? "Customize Home" : "Customize", systemImage: "slider.horizontal.3")
                 .lineLimit(stacked ? nil : 1)
-                .frame(maxWidth: stacked ? .infinity : nil)
+                .frame(maxWidth: stacked ? .infinity : nil, minHeight: 30)
         }
         .buttonStyle(.bordered)
         .mobilePointerHover(.highlight)
@@ -418,7 +427,7 @@ public struct MobileHomeView: View {
                         NavigationLink {
                             AlbumsGridView(store: store, initialSort: .recentlyAdded)
                         } label: {
-                            Text("See All").font(.subheadline).frame(minWidth: 44, minHeight: 44)
+                            sectionTrailingLabel("See All")
                         }
                     } else if item.kind == .albums {
                         seeAllDestinationButton(sidebarDestination: .library(.albums)) {
@@ -446,7 +455,7 @@ public struct MobileHomeView: View {
                         NavigationLink {
                             SmartPlaylistDetailView(playlistID: id, store: store)
                         } label: {
-                            Text("Open").font(.subheadline).frame(minWidth: 44, minHeight: 44)
+                            sectionTrailingLabel("Open")
                         }
                     } else {
                         sectionTrailingButton("Play All") { play(tracks, index: 0, section: item) }
@@ -472,7 +481,7 @@ public struct MobileHomeView: View {
                             NavigationLink {
                                 ManualPlaylistDetailView(playlistID: playlist.id, store: store)
                             } label: {
-                                Text("Open").font(.subheadline).frame(minWidth: 44, minHeight: 44)
+                                sectionTrailingLabel("Open")
                             }
                         }
                         renderTracks(previewTracks, displayStyle: pinned.displayStyle, isContinueListening: false, isMostPlayed: false) { index in
@@ -490,7 +499,7 @@ public struct MobileHomeView: View {
                             NavigationLink {
                                 FolderNodeDetailView(node: node, store: store)
                             } label: {
-                                Text("Open").font(.subheadline).frame(minWidth: 44, minHeight: 44)
+                                sectionTrailingLabel("Open")
                             }
                         }
                         renderTracks(previewTracks, displayStyle: pinned.displayStyle, isContinueListening: false, isMostPlayed: false) { index in
@@ -553,11 +562,11 @@ public struct MobileHomeView: View {
                                 Text(track.displayTitle)
                                     .font(.subheadline.weight(.medium))
                                     .foregroundStyle(.primary)
-                                    .lineLimit(1)
+                                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                                 Text(track.artistDisplay)
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
-                                    .lineLimit(1)
+                                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                             }
                             .frame(width: cardWidth, alignment: .leading)
                         }
@@ -757,7 +766,7 @@ public struct MobileHomeView: View {
                 .mobilePointerHover(.highlight)
             }
             quietEmptyHint("Playlist unavailable · Relink or Remove")
-            Menu("Relink") {
+            Menu {
                 ForEach(store.smartPlaylists) { playlist in
                     Button(playlist.name) {
                         var updated = store.homeConfig
@@ -768,7 +777,11 @@ public struct MobileHomeView: View {
                         }
                     }
                 }
-            }.padding(.horizontal, horizontalMargin).disabled(store.smartPlaylists.isEmpty)
+            } label: {
+                Text("Relink").frame(minWidth: 44, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+            }
+            .padding(.horizontal, horizontalMargin)
+            .disabled(store.smartPlaylists.isEmpty)
         }
     }
 
@@ -926,23 +939,25 @@ public struct MobileHomeView: View {
             NavigationLink {
                 compactDestination()
             } label: {
-                Text("See All")
-                    .font(.subheadline)
-                    .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
-                    .contentShape(Rectangle())
+                sectionTrailingLabel("See All")
             }
             .mobilePointerHover(.highlight)
         }
     }
 
     private func sectionTrailingButton(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.subheadline)
-                .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
-                .contentShape(Rectangle())
-        }
-        .mobilePointerHover(.highlight)
+        Button(action: action) { sectionTrailingLabel(title) }
+            .mobilePointerHover(.highlight)
+    }
+
+    /// Beside a long title the words stay in one line and the title takes a second one.
+    private func sectionTrailingLabel(_ title: LocalizedStringKey) -> some View {
+        Text(title)
+            .font(.subheadline)
+            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+            .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: false)
+            .frame(minWidth: 44, minHeight: 44, alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
+            .contentShape(Rectangle())
     }
 
     private func sectionHeader<Trailing: View>(
@@ -950,7 +965,12 @@ public struct MobileHomeView: View {
         subtitle: String?,
         @ViewBuilder trailing: () -> Trailing
     ) -> some View {
-        HStack(alignment: .center) {
+        // Side by side, the largest text sizes leave the title too little room for a whole word.
+        let isStacked = dynamicTypeSize.isAccessibilitySize
+        let layout = isStacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(alignment: .center))
+        return layout {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.title3.weight(.semibold))
@@ -962,9 +982,10 @@ public struct MobileHomeView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            Spacer(minLength: 8)
+            if !isStacked { Spacer(minLength: 8) }
             trailing()
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, horizontalMargin)
     }
 
@@ -1126,6 +1147,7 @@ public struct MobileHomeView: View {
         onTap: @escaping () -> Void
     ) -> some View {
         let isPlayingThis = store.nowPlayingTrackID == track.id
+        let trailingIsBelow = showsBelow(trailingText)
         return Button(action: onTap) {
             HStack(spacing: 12) {
                 if !dynamicTypeSize.isAccessibilitySize {
@@ -1165,16 +1187,16 @@ public struct MobileHomeView: View {
                     if let progress {
                         ProgressView(value: progress).controlSize(.mini).tint(palette.accentColor)
                     }
+                    if trailingIsBelow { trailingLabel(trailingText) }
                 }
 
                 Spacer(minLength: 8)
 
-                Text(trailingText)
-                    .font(palette.captionFont(.footnote, baseSize: 13))
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
+                if !trailingIsBelow {
+                    trailingLabel(trailingText)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
@@ -1204,6 +1226,21 @@ public struct MobileHomeView: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(compactTrackAccessibilityLabel(track: track, trailingText: trailingText, isPlayingThis: isPlayingThis))
+    }
+
+    private func trailingLabel(_ text: String) -> some View {
+        Text(text)
+            .font(palette.captionFont(.footnote, baseSize: 13))
+            .foregroundStyle(.secondary)
+            .monospacedDigit()
+    }
+
+    /// "12 Wiedergaben" beside the title would leave it a few letters on a narrow screen, and with the largest text
+    /// sizes it would not fit on the screen at all.
+    private func showsBelow(_ trailingText: String) -> Bool {
+        if dynamicTypeSize.isAccessibilitySize { return true }
+        guard trailingText.count > 8 else { return false }
+        return metrics.containerWidth < 350 || dynamicTypeSize >= .xxLarge
     }
 
     private func compactTrackAccessibilityLabel(track: Track, trailingText: String, isPlayingThis: Bool) -> String {
@@ -1322,6 +1359,27 @@ public struct MobileHomeView: View {
         }
         .buttonStyle(.plain)
         .mobilePointerHover(.highlight)
+    }
+}
+
+/// An import goes on after its page was closed, so Home says how far it is and can stop it.
+private struct HomeImportStatus: View {
+    @ObservedObject var importer: MobileImportManager
+    @Environment(\.mobileThemePalette) private var palette
+
+    var body: some View {
+        if importer.isLongImport {
+            ImportProgressRow(
+                text: importer.importProgressText ?? String(localized: "Importing audio"),
+                fraction: importer.importFraction,
+                onStop: importer.canStopImport ? { importer.stopImport() } : nil
+            )
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(.horizontal, MobileDesignTokens.libraryMargin)
+            .padding(.top, 8)
+        }
     }
 }
 

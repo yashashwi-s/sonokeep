@@ -39,6 +39,31 @@ public enum SyncTransferError: Error, LocalizedError, Sendable, Equatable {
             return "Exceeded retry limit for chunk at byte offset \(offset)."
         }
     }
+
+    private static let refusedKeyDetail = "refused key"
+    private static let closedHandshakeDetail = "handshake closed"
+
+    /// The other device answered, but does not accept this device's key or pairing code.
+    public var isRefusedKey: Bool {
+        if case .connectionFailed(let detail) = self { return detail == Self.refusedKeyDetail }
+        return false
+    }
+
+    /// The other device was reached, but the secure connection did not come about.
+    public var isHandshakeFailure: Bool {
+        if case .connectionFailed(let detail) = self { return detail == Self.closedHandshakeDetail || isRefusedKey }
+        return false
+    }
+
+    /// Tells a refused key from a missing connection, which need different advice.
+    public static func connectFailure(_ error: NWError) -> SyncTransferError {
+        if case .tls(let status) = error {
+            // Closed in the middle of the handshake (-9805, -9806, -9816): the app was quit or restarted its listener.
+            let closedInHandshake: [OSStatus] = [-9805, -9806, -9816]
+            return .connectionFailed(closedInHandshake.contains(status) ? closedHandshakeDetail : refusedKeyDetail)
+        }
+        return .connectionFailed(error.localizedDescription)
+    }
 }
 
 /// Streaming SHA-256 utilities for content hashing and chunk verification.
@@ -292,6 +317,8 @@ public final class SyncFramedConnection: @unchecked Sendable {
     private let queue: DispatchQueue
     private let lock = NSLock()
     private var isClosed = false
+    private var isRequestRunning = false
+    private var waitingRequests: [CheckedContinuation<Void, Never>] = []
 
     public init(connection: NWConnection, queue: DispatchQueue = DispatchQueue(label: "audio.sonokeep.sync.conn", qos: .userInitiated)) {
         self.connection = connection
@@ -334,8 +361,25 @@ public final class SyncFramedConnection: @unchecked Sendable {
         }
     }
 
+    /// How long an answer may take before the other device counts as gone, for example because it fell asleep.
+    public static let replyTimeoutSeconds: TimeInterval = 180
+    /// For requests that make the Mac read or write many music files before it answers. The first sync works out a
+    /// checksum of every song, which takes far longer than minutes on an external drive. A Mac that fell asleep or
+    /// left the network is still noticed within half a minute, because the connection itself is watched.
+    public static let longReplyTimeoutSeconds: TimeInterval = 3_600
+
     /// Starts the `NWConnection` and awaits `.ready` (or throws on `.failed`/`.cancelled`).
+    /// Cancelling the task ends the attempt at once.
     public func start(timeoutSeconds: TimeInterval = 15.0) async throws {
+        try Task.checkCancellation()
+        try await withTaskCancellationHandler {
+            try await waitUntilReady(timeoutSeconds: timeoutSeconds)
+        } onCancel: {
+            self.close()
+        }
+    }
+
+    private func waitUntilReady(timeoutSeconds: TimeInterval) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             let gate = StartGate(continuation: continuation)
             let work = DispatchWorkItem { [weak self] in
@@ -345,12 +389,19 @@ public final class SyncFramedConnection: @unchecked Sendable {
             gate.setTimeout(work)
             queue.asyncAfter(deadline: .now() + max(0.5, timeoutSeconds), execute: work)
 
-            connection.stateUpdateHandler = { state in
+            connection.stateUpdateHandler = { [weak self] state in
                 switch state {
                 case .ready:
                     gate.finish(.success(()))
                 case .failed(let err):
-                    gate.finish(.failure(SyncTransferError.connectionFailed(err.localizedDescription)))
+                    gate.finish(.failure(SyncTransferError.connectFailure(err)))
+                case .waiting(let err):
+                    // A refused key does not get better by waiting. A missing network can.
+                    let failure = SyncTransferError.connectFailure(err)
+                    if failure.isHandshakeFailure {
+                        gate.finish(.failure(failure))
+                        self?.close()
+                    }
                 case .cancelled:
                     gate.finish(.failure(SyncTransferError.connectionClosed))
                 default:
@@ -358,6 +409,11 @@ public final class SyncFramedConnection: @unchecked Sendable {
                 }
             }
             connection.start(queue: queue)
+            if lock.withLock({ isClosed }) {
+                // Stopped before it began.
+                connection.cancel()
+                gate.finish(.failure(SyncTransferError.connectionClosed))
+            }
         }
     }
 
@@ -411,8 +467,44 @@ public final class SyncFramedConnection: @unchecked Sendable {
         }
     }
 
-    /// Sends a request frame and awaits the paired response frame on this lane.
-    public func request(_ frame: SyncFrame) async throws -> SyncFrame {
+    /// Waits until no other request uses this connection. Requests go in the order they were made.
+    private func waitForTurn() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let isFree = lock.withLock { () -> Bool in
+                guard isRequestRunning else {
+                    isRequestRunning = true
+                    return true
+                }
+                waitingRequests.append(continuation)
+                return false
+            }
+            if isFree { continuation.resume() }
+        }
+    }
+
+    private func endTurn() {
+        let next = lock.withLock { () -> CheckedContinuation<Void, Never>? in
+            guard !waitingRequests.isEmpty else {
+                isRequestRunning = false
+                return nil
+            }
+            return waitingRequests.removeFirst()
+        }
+        next?.resume()
+    }
+
+    /// Sends a request frame and awaits the paired response frame on this lane. Without an answer in time the
+    /// connection is closed, which ends the wait with an error. Answers carry no reference to their question, so
+    /// only one request is under way at a time; otherwise two callers could receive each other's answer.
+    public func request(
+        _ frame: SyncFrame,
+        timeoutSeconds: TimeInterval = SyncFramedConnection.replyTimeoutSeconds
+    ) async throws -> SyncFrame {
+        await waitForTurn()
+        defer { endTurn() }
+        let giveUp = DispatchWorkItem { [weak self] in self?.close() }
+        queue.asyncAfter(deadline: .now() + timeoutSeconds, execute: giveUp)
+        defer { giveUp.cancel() }
         try await send(frame)
         let response = try await receiveFrame()
         if response.header.msgType == .error {
@@ -617,6 +709,7 @@ public actor SyncParallelTCPPool {
         // so `.skpart` always stays a valid resumable prefix on disk.
         var nextOffset = writer.currentByteOffset
         while nextOffset < totalBytes {
+            try Task.checkCancellation()
             var windowOffsets: [Int64] = []
             var cursor = nextOffset
             for _ in 0..<lanes.count where cursor < totalBytes {
@@ -708,7 +801,11 @@ public actor SyncParallelTCPPool {
                 preferAAC256: preferAAC256
             )
             let reqFrame = try SyncFrame.json(msgType: .fileChunkReq, body: req)
-            let respFrame = try await lane.request(reqFrame)
+            // Turning a long song into AAC happens before the first answer and can take minutes.
+            let respFrame = try await lane.request(
+                reqFrame,
+                timeoutSeconds: preferAAC256 ? 900 : SyncFramedConnection.replyTimeoutSeconds
+            )
             guard respFrame.header.msgType == .fileChunkResp else {
                 throw SyncTransferError.unexpectedResponse(respFrame.header.msgType)
             }

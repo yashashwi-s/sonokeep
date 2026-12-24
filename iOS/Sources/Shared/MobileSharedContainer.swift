@@ -34,8 +34,17 @@ public enum MobileAppGroup {
     public static var artworkCacheDirectoryURL: URL {
         let dir = containerURL.appendingPathComponent("ArtworkCache", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        _ = keepsArtworkCacheOutOfBackups
         return dir
     }
+
+    /// The covers are made again from the songs and the library, so they need no room in somebody's iCloud backup.
+    private static let keepsArtworkCacheOutOfBackups: Bool = {
+        var dir = containerURL.appendingPathComponent("ArtworkCache", isDirectory: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        return (try? dir.setResourceValues(values)) != nil
+    }()
 
     public static var shareInboxDirectoryURL: URL {
         let dir = containerURL.appendingPathComponent("ShareInbox", isDirectory: true)
@@ -489,7 +498,7 @@ public enum MobileSyncPhase: Equatable, Sendable {
 
     /// The status line without the song and speed, for the page that shows them on their own line.
     public var headline: String {
-        if case .syncing(let completed, let total, _, _) = self {
+        if case .syncing(let completed, let total, _, _) = self, total > 0 {
             return String(localized: "Syncing \(completed) of \(total)\("")")
         }
         return statusLine
@@ -503,6 +512,8 @@ public enum MobileSyncPhase: Equatable, Sendable {
             return String(localized: "Looking for your Mac")
         case .pairing:
             return String(localized: "Pairing with your Mac")
+        case .syncing(_, 0, _, _):
+            return String(localized: "Checking for changes")
         case .syncing(let completed, let total, let bps, let title):
             let speed = bps > 0 ? " · " + transferSpeedText(bps) : ""
             if let title, !title.isEmpty {

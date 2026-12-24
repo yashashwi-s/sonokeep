@@ -65,6 +65,7 @@ private struct ServerBrowser: View {
     @State private var loadingDetail = false
     @State private var detail: SongList?
     @State private var detailError: String?
+    @State private var request: Task<Void, Never>?
 
     private var busy: Bool {
         servers.isConnecting || servers.isLoadingCatalog || loadingDetail
@@ -75,7 +76,7 @@ private struct ServerBrowser: View {
             serverSection
             if let profile = servers.activeProfile {
                 catalogControls(profile)
-                if busy { ProgressView("Contacting server") }
+                if busy { busyRow }
                 if let message = detailError ?? servers.lastError {
                     Section {
                         Text(message)
@@ -90,7 +91,7 @@ private struct ServerBrowser: View {
             }
         }
         .mobileGroupedListSurface()
-        .onAppear { servers.loadSavedCatalogIfNeeded() }
+        .task { await servers.loadSavedCatalog() }
         .sheet(isPresented: $adding) {
             ServerSheet(servers: servers).mobileSheetTheme()
         }
@@ -134,6 +135,23 @@ private struct ServerBrowser: View {
         }
     }
 
+    private var busyRow: some View {
+        HStack(spacing: 12) {
+            ProgressView()
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Contacting server")
+                if servers.loadedAlbumCount > 0 {
+                    Text(countText(servers.loadedAlbumCount, "album"))
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 8)
+            Button("Stop") { request?.cancel() }
+                .buttonStyle(.bordered)
+        }
+        .frame(minHeight: 44)
+    }
+
     private var serverSection: some View {
         Section {
             ForEach(servers.profiles) { profile in
@@ -174,7 +192,7 @@ private struct ServerBrowser: View {
         } footer: {
             Text("Select a server locally. Connect when you’re ready to browse its catalog.")
         }
-        .disabled(busy || !servers.downloadingSongIDs.isEmpty)
+        .disabled(busy)
     }
 
     private func catalogControls(_ profile: MobileOpenSubsonicServerProfile) -> some View {
@@ -202,11 +220,11 @@ private struct ServerBrowser: View {
                 Button {
                     let selectedOrder = order
                     detailError = nil
-                    Task {
+                    request = Task {
                         guard await servers.testConnection(for: profile),
                               servers.activeProfile?.id == profile.id else { return }
                         await servers.loadCatalog(albumListType: selectedOrder.listType)
-                        if servers.lastError == nil { loadedOrder = selectedOrder }
+                        if servers.lastError == nil, !Task.isCancelled { loadedOrder = selectedOrder }
                     }
                 } label: {
                     Label(loadedOrder == nil ? "Connect & Load Catalog" : "Refresh Catalog",
@@ -322,9 +340,9 @@ private struct ServerBrowser: View {
         query = text
         searchedQuery = ""
         detailError = nil
-        Task {
+        request = Task {
             await servers.searchServer(query: text)
-            if servers.lastError == nil { searchedQuery = text }
+            if servers.lastError == nil, !Task.isCancelled { searchedQuery = text }
         }
     }
 
@@ -333,14 +351,15 @@ private struct ServerBrowser: View {
         loadingDetail = true
         detailError = nil
         servers.clearError()
-        Task {
+        request = Task {
             defer { loadingDetail = false }
             do {
                 let songs = try await load()
-                guard id == servers.activeProfile?.id else { return }
+                guard id == servers.activeProfile?.id, !Task.isCancelled else { return }
                 detail = SongList(title: title, artist: artist, coverArtID: coverArtID, songs: songs, profileID: id)
             } catch {
-                detailError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Couldn’t load songs."))
+                guard !Task.isCancelled else { return }
+                detailError = MobileOpenSubsonicStore.plainMessage(error, fallback: String(localized: "Couldn’t load songs."))
             }
         }
     }
@@ -475,10 +494,10 @@ private struct ServerSheet: View {
                     } else if let parsed = url, parsed.scheme?.lowercased() == "http" {
                         if MobileOpenSubsonicStore.isLocalNetworkHost(parsed.host) {
                             Label("Unencrypted HTTP is only recommended on a trusted local network. Use HTTPS whenever possible.", systemImage: "exclamationmark.triangle.fill")
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(.cautionInk)
                         } else {
                             Label("Non-local HTTP sends requests unencrypted over the internet and may be blocked by iOS App Transport Security. Switch to HTTPS.", systemImage: "exclamationmark.triangle.fill")
-                                .foregroundStyle(.red)
+                                .foregroundStyle(.criticalInk)
                         }
                     } else if editing != nil {
                         Text("Leave the password empty to keep the saved one.")
@@ -549,7 +568,7 @@ private struct ServerSheet: View {
                 let reply = try await client.ping()
                 status = String(localized: "Connected · \(reply.serverType ?? "OpenSubsonic") · API \(reply.version)")
             } catch {
-                status = UserFacingErrorFormatter.format(error, fallback: String(localized: "Couldn’t connect to this server."))
+                status = MobileOpenSubsonicStore.plainMessage(error, fallback: String(localized: "Couldn’t connect to this server."))
             }
         }
     }
@@ -560,7 +579,6 @@ private struct ServerSongList: View {
     let playback: MobilePlaybackController?
     let list: ServerBrowser.SongList
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var savedCount: Int?
     @State private var failure: String?
 
     private var missing: [OpenSubsonicSong] {
@@ -589,6 +607,14 @@ private struct ServerSongList: View {
         } message: {
             Text(failure ?? "")
         }
+        .onChange(of: servers.listDownload == nil) { _, ended in
+            guard ended, missing.isEmpty else { return }
+            MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+        }
+    }
+
+    private var isDownloadingThisList: Bool {
+        servers.listDownload.map { $0.songIDs == list.songs.map(\.id) } ?? false
     }
 
     @ViewBuilder
@@ -614,45 +640,46 @@ private struct ServerSongList: View {
             Label("Play", systemImage: "play.fill").frame(minHeight: 44)
         }
         .disabled(playback == nil || servers.activeProfile?.id != list.profileID)
-        if let savedCount {
-            HStack(spacing: 12) {
-                ProgressView()
-                Text("Downloading \(savedCount + 1) of \(list.songs.count)").monospacedDigit()
-            }
-            .frame(minHeight: 44)
+        if let failed = servers.listDownloadFailure, failed.songIDs == list.songs.map(\.id) {
+            Label(failed.message, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.secondary)
+        }
+        if isDownloadingThisList {
+            ServerListDownloadRow(servers: servers)
         } else if missing.isEmpty {
             Label("Downloaded", systemImage: "checkmark.circle").foregroundStyle(.secondary).frame(minHeight: 44)
         } else {
             Button { downloadAll() } label: {
                 Label("Download All", systemImage: "arrow.down.circle").frame(minHeight: 44)
             }
-            .disabled(servers.activeProfile?.id != list.profileID)
+            .disabled(servers.activeProfile?.id != list.profileID || servers.listDownload != nil)
         }
     }
 
-    /// Songs that fail are reported at the end, so one of them doesn't stop the rest.
     private func downloadAll() {
-        let songs = missing
-        savedCount = list.songs.count - songs.count
-        Task {
-            var firstError: Error?
-            for song in songs {
-                guard servers.activeProfile?.id == list.profileID else { break }
-                do {
-                    try await servers.downloadSongForOffline(song, pinned: true)
-                    ServerDownloads.record(song, profileID: list.profileID, paths: servers.cachedSongPathsByID)
-                    savedCount = min(list.songs.count - 1, (savedCount ?? 0) + 1)
-                } catch {
-                    firstError = firstError ?? error
-                    if error is URLError { break }
+        let servers = servers
+        let profileID = list.profileID
+        servers.downloadList(list.songs, missing: missing) { song in
+            ServerDownloads.record(song, profileID: profileID, paths: servers.cachedSongPathsByID)
+        }
+    }
+}
+
+/// How far "Download All" has come, with a way to end it.
+private struct ServerListDownloadRow: View {
+    @ObservedObject var servers: MobileOpenSubsonicStore
+
+    var body: some View {
+        if let download = servers.listDownload {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 12) {
+                    Text("Downloading \(min(download.total, download.done + 1)) of \(download.total)").monospacedDigit()
+                    Spacer(minLength: 8)
+                    Button("Stop") { servers.stopListDownload() }
+                        .buttonStyle(.bordered)
                 }
+                ProgressView(value: Double(download.done), total: Double(max(1, download.total)))
             }
-            savedCount = nil
-            if let firstError {
-                failure = UserFacingErrorFormatter.format(firstError, fallback: String(localized: "Couldn’t download this song."))
-            } else {
-                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-            }
+            .padding(.vertical, 4)
         }
     }
 }
@@ -774,7 +801,7 @@ private struct ServerSongRows: View {
                 downloadedIDs.insert(song.id)
                 MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
             } catch {
-                message = UserFacingErrorFormatter.format(error, fallback: String(localized: "Couldn’t download this song."))
+                message = MobileOpenSubsonicStore.plainMessage(error, fallback: String(localized: "Couldn’t download this song."))
             }
         }
     }
@@ -846,6 +873,11 @@ private struct ServerDownloadsView: View {
     var body: some View {
         let songs = downloads.filter { servers.cachedSongPathsByID[$0.id] != nil }
         MobileList {
+            if servers.listDownload != nil {
+                Section { ServerListDownloadRow(servers: servers) }
+            } else if let failed = servers.listDownloadFailure {
+                Section { Text(failed.message).font(.footnote).foregroundStyle(.secondary) }
+            }
             if songs.isEmpty {
                 ContentUnavailableView("No Downloads", systemImage: "arrow.down.circle",
                     description: Text("Use the download button beside a song to keep an offline copy."))
@@ -858,5 +890,6 @@ private struct ServerDownloadsView: View {
         .navigationTitle("Downloads")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { downloads = ServerDownloads.songs(profileID: profileID) }
+        .onChange(of: servers.listDownload) { _, _ in downloads = ServerDownloads.songs(profileID: profileID) }
     }
 }

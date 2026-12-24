@@ -179,6 +179,7 @@ public struct FoldersBrowserView: View {
                     }
                     .listRowBackground(MobileRowSurface(palette.canvasBackground))
                     .mobilePointerHover(.highlight)
+                    .songGroupMenu(store: store) { folder.allTracksRecursive }
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
@@ -335,13 +336,16 @@ public struct FolderNodeDetailView: View {
                                     }
                                 }
                                 .mobilePointerHover(.highlight)
+                                .songGroupMenu(store: store) { child.allTracksRecursive }
                             }
                         }
                     }
 
                     if !current.tracks.isEmpty {
                         Section("Files") {
-                            ForEach(Array(current.tracks.enumerated()), id: \.element.id) { index, track in
+                            ForEach(NumberedRows(current.tracks)) { row in
+                                let index = row.index
+                                let track = row.item
                                 MobileRichTrackRow(
                                     track: track,
                                     subtitle: "\(track.artistDisplay) · \(track.formatBadge)",
@@ -389,6 +393,7 @@ public struct FolderNodeDetailView: View {
                     .mobileSheetTheme()
             }
         }
+        .opensSongPages(store: store)
         .confirmSongRemoval($removal, store: store)
     }
 }

@@ -86,7 +86,7 @@ struct MobileSongPickerSheet: View {
                     .foregroundStyle(.primary)
                 Text(details.filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondaryInk)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)

@@ -71,6 +71,7 @@ struct MobileRecordRackView: View {
     let railState: AlphabetRailState
     @Binding var pendingID: String?
     @Binding var ownedPhysicallyOnly: Bool
+    let emptyView: MobileAlbumsEmptyView
     @Environment(\.mobileStudio) private var studio
     @Environment(\.mobileThemePalette) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduced
@@ -153,11 +154,10 @@ struct MobileRecordRackView: View {
                             scheduleWindowLoad(immediate: true)
                         }
                         .overlay {
-                            if activeAlbums.isEmpty {
-                                ContentUnavailableView(
-                                    ownedPhysicallyOnly ? "No Physically Owned Albums" : "No Albums",
-                                    systemImage: ownedPhysicallyOnly ? "books.vertical" : "square.stack"
-                                )
+                            if activeAlbums.isEmpty && ownedPhysicallyOnly {
+                                ContentUnavailableView("No Physically Owned Albums", systemImage: "books.vertical")
+                            } else if activeAlbums.isEmpty {
+                                emptyView
                             } else if loaded == nil {
                                 ProgressView("Arranging records…")
                             }
@@ -488,12 +488,25 @@ struct MobileRecordRackView: View {
 
     private func loadPhysicalOwnership() async {
         guard let editions = try? await store.database.fetchAllPhysicalEditions(), !Task.isCancelled else { return }
+        let albums = albums
+        // Working out the key of every album takes a while in a large library, and scrolling must not wait for it.
+        let mapped = await Task.detached(priority: .userInitiated) {
+            Self.physicalFormats(of: albums, in: editions)
+        }.value
+        guard !Task.isCancelled else { return }
+        physicalFormatByAlbumID = mapped
+    }
+
+    nonisolated static func physicalFormats(
+        of albums: [GroupedAlbum], in editions: [PhysicalEdition]
+    ) -> [String: PhysicalMediaFormat] {
         var byKey: [String: PhysicalMediaFormat] = [:]
         for edition in editions {
             if let key = edition.albumKey, !key.isEmpty, byKey[key] == nil {
                 byKey[key] = edition.format
             }
         }
+        guard !byKey.isEmpty else { return [:] }
         var mapped: [String: PhysicalMediaFormat] = [:]
         for album in albums {
             if let format = byKey[album.id] {
@@ -503,6 +516,6 @@ struct MobileRecordRackView: View {
                 mapped[album.id] = format
             }
         }
-        physicalFormatByAlbumID = mapped
+        return mapped
     }
 }

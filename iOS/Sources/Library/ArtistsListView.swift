@@ -83,7 +83,9 @@ public struct ArtistsListView: View {
                     HStack(spacing: 0) {
                         ScrollView {
                             LazyVGrid(columns: iPadColumns, spacing: 24) {
-                                ForEach(Array(store.artists.enumerated()), id: \.element.id) { index, artist in
+                                ForEach(NumberedRows(store.artists)) { row in
+                                    let index = row.index
+                                    let artist = row.item
                                     NavigationLink {
                                         ArtistDetailView(artistKey: artist.id, store: store)
                                     } label: {
@@ -116,6 +118,7 @@ public struct ArtistsListView: View {
                                     }
                                     .buttonStyle(.plain)
                                     .mobilePointerHover(.lift)
+                                    .songGroupMenu(store: store) { artist.tracks }
                                     .id(artist.id)
                                     .onAppear {
                                         let top = visibleTracker.insert(index)
@@ -154,7 +157,9 @@ public struct ArtistsListView: View {
             } else {
                 ScrollViewReader { proxy in
                     HStack(spacing: showsRail ? -MobileDesignTokens.railOverlap : 0) {
-                        List(Array(store.artists.enumerated()), id: \.element.id) { index, artist in
+                        List(NumberedRows(store.artists)) { row in
+                            let index = row.index
+                            let artist = row.item
                             NavigationLink {
                                 ArtistDetailView(artistKey: artist.id, store: store)
                             } label: {
@@ -181,6 +186,7 @@ public struct ArtistsListView: View {
                             .listRowBackground(MobileRowSurface(palette.canvasBackground))
                             .listRowSeparator(index == 0 ? .hidden : .automatic, edges: .top)
                             .mobilePointerHover(.highlight)
+                            .songGroupMenu(store: store) { artist.tracks }
                             .id(artist.id)
                             .onAppear {
                                 let top = visibleTracker.insert(index)
@@ -318,6 +324,7 @@ public struct ArtistDetailView: View {
         .onAppear {
             if anchorTrackID == nil { anchorTrackID = artist?.tracks.first?.id }
         }
+        .opensSongPages(store: store, from: .artist(artistKey))
         .iPadNowPlayingToolbarItem()
         .sheet(isPresented: Binding(
             get: { tracksToEditTags != nil },
@@ -338,6 +345,7 @@ public struct ArtistDetailView: View {
             }
         }
         .confirmSongRemoval($removal, store: store)
+        .environment(\.songPageOpener, nil) // the page below must not answer for this one
         .task(id: "\(artistKey)-\(store.searchIndexVersion)-\(store.artistsVersion)-\(store.lovedVersion)-\(store.trackStatsVersion)-\(store.playHistoryStats.totalPlays)") {
             guard let currentArtist = artist else {
                 cachedTopSongs = []
@@ -440,9 +448,11 @@ public struct ArtistDetailView: View {
                                                 .lineLimit(1)
                                         }
                                         .frame(maxWidth: .infinity, alignment: .leading)
+                                        .contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain)
                                     .mobilePointerHover(.lift)
+                                    .contextMenu { albumMenu(album) }
                                 }
                             }
                         }
@@ -455,7 +465,9 @@ public struct ArtistDetailView: View {
                         .accessibilityAddTraits(.isHeader)
 
                     LazyVStack(spacing: 0) {
-                        ForEach(Array(artist.tracks.enumerated()), id: \.element.id) { index, track in
+                        ForEach(NumberedRows(artist.tracks)) { row in
+                            let index = row.index
+                            let track = row.item
                             artistTrackRow(index: index, track: track, tracks: artist.tracks)
                                 .padding(.vertical, 6)
                                 .padding(.horizontal, 14)
@@ -472,6 +484,17 @@ public struct ArtistDetailView: View {
         }
         .background(palette.canvasBackground)
         .navigationTitle(artist.name)
+    }
+
+    @ViewBuilder
+    private func albumMenu(_ album: GroupedAlbum) -> some View {
+        MobileAlbumActionsMenuContent(
+            album: album,
+            store: store,
+            onAddToPlaylist: { trackIDsToAddToPlaylist = $0.trackIDs },
+            onEditTags: { tracksToEditTags = $0.tracks },
+            onRequestRemoval: { removal = $0 }
+        )
     }
 
     private func compactArtistDetailBody(_ artist: MobileArtistGroup) -> some View {
@@ -527,13 +550,16 @@ public struct ArtistDetailView: View {
                                 }
                             }
                             .mobilePointerHover(.highlight)
+                            .contextMenu { albumMenu(album) }
                         }
                     }
                 }
             }
 
             Section("Songs") {
-                ForEach(Array(artist.tracks.enumerated()), id: \.element.id) { index, track in
+                ForEach(NumberedRows(artist.tracks)) { row in
+                    let index = row.index
+                    let track = row.item
                     artistTrackRow(index: index, track: track, tracks: artist.tracks)
                 }
             }

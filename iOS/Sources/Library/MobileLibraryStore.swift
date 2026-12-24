@@ -439,7 +439,10 @@ public final class MobileLibraryStore: ObservableObject {
     private let originDeviceID: String
     private let isInMemoryStore: Bool
 
-    @Published public private(set) var tracks: [Track] = []
+    /// Not `@Published`, because that copies all songs when one of them changes: at 50,000 songs more than 50 MB for
+    /// each heart. Whoever writes to `allTracks` calls `objectWillChange.send()` first.
+    public var tracks: [Track] { allTracks }
+    private var allTracks: [Track] = []
     @Published public private(set) var groupedAlbums: [GroupedAlbum] = []
     @Published public private(set) var artists: [MobileArtistGroup] = []
     @Published public private(set) var genres: [MobileCategoryGroup] = []
@@ -514,7 +517,12 @@ public final class MobileLibraryStore: ObservableObject {
     public var onSwitchSavedQueue: ((UUID) async -> Void)?
     public var onDeleteSavedQueue: ((UUID) async -> Void)?
     public var onTrackUpdated: ((Track) -> Void)?
+    /// For several songs at once, so the player looks through its queue once instead of once per song.
+    var onTracksUpdated: (([Track]) -> Void)?
     public var onTracksDeleted: ((Set<UUID>) -> Void)?
+
+    /// Tag edits that can still be undone. Watched only by the views that offer it.
+    let tagUndo = MobileTagUndoHistory()
 
     private var playbackStateCancellables: Set<AnyCancellable> = []
 
@@ -551,6 +559,7 @@ public final class MobileLibraryStore: ObservableObject {
     }
 
     var cachedSongListResult: CachedSongListResult?
+    let songNameOrder = SongNameOrder()
     var cachedAlbumGridResult: CachedAlbumGridResult?
 
     private struct HomeShelfCacheKey: Equatable {
@@ -568,10 +577,16 @@ public final class MobileLibraryStore: ObservableObject {
     private var reloadTask: Task<ReloadSnapshot, Error>?
     private var rebuildArtistsTask: Task<Void, Never>?
     private var rebuildArtistsGeneration: UInt64 = 0
+    /// Counts changes to songs in memory, so work done from an older copy is noticed.
+    private var songChangeCount: UInt64 = 0
+    /// Counts deleted saved queues, so a reload that read them before notices.
+    private var savedQueueDeletions: UInt64 = 0
     private var statsRefreshTask: Task<Void, Never>?
     private var statsRefreshGeneration: UInt64 = 0
     private var backgroundPatchRecomputeTask: Task<Void, Never>?
     private var backgroundPatchRecomputeGeneration: UInt64 = 0
+    /// The task above still has smart playlists to work out. A later change that cancels it has to do it instead.
+    private var smartPlaylistsAwaitRefresh = false
     private var backgroundSmartRefreshTask: Task<Void, Never>?
     private var backgroundSmartRefreshGeneration: UInt64 = 0
 
@@ -596,6 +611,8 @@ public final class MobileLibraryStore: ObservableObject {
     private var activeReloadGeneration: UInt64 = 0
     private var libraryChangeReloadTask: Task<Void, Never>?
     private var hasUnseenLibraryChange = false
+    /// Songs with a new heart, rating, play or volume since the last reload. Lists on screen keep the copy they were made with.
+    private var trackIDsNewerThanLists: Set<UUID> = []
     /// Songs rated, loved or played while a reload was reading the library.
     private var trackIDsPatchedDuringReload: Set<UUID> = []
     private var hasCheckedRelocatedContainerPaths = false
@@ -739,8 +756,21 @@ public final class MobileLibraryStore: ObservableObject {
                     self?.isPlaybackPlaying = playing
                 }
                 .store(in: &playbackStateCancellables)
+            // A queue can be deleted in the player too. Home must not go on offering it.
+            var knownQueues = Set(concrete.savedQueues.map(\.id))
+            concrete.$savedQueues
+                .sink { [weak self] queues in
+                    let ids = Set(queues.map(\.id))
+                    let gone = knownQueues.subtracting(ids)
+                    knownQueues = ids
+                    if !gone.isEmpty { self?.forgetSavedQueues(gone) }
+                }
+                .store(in: &playbackStateCancellables)
             onTrackUpdated = { [weak concrete] updated in
                 concrete?.syncUpdatedTrack(updated)
+            }
+            onTracksUpdated = { [weak concrete] updated in
+                concrete?.syncUpdatedTracks(updated)
             }
             onTracksDeleted = { [weak concrete] deletedIDs in
                 concrete?.removeTracks(withIDs: deletedIDs)
@@ -799,6 +829,18 @@ public final class MobileLibraryStore: ObservableObject {
         let fuzzyIndex: FuzzyLibrarySearchIndex
     }
 
+    /// The library that a reload replaced. Letting go of 50,000 songs and all their groups takes longer than a frame,
+    /// so it happens on another thread.
+    private final class ReplacedLibrary: @unchecked Sendable {
+        private var parts: [Any]
+
+        init(_ parts: [Any]) { self.parts = parts }
+
+        func letGo() {
+            DispatchQueue.global(qos: .utility).async { self.parts.removeAll() }
+        }
+    }
+
     /// Refreshes once for a burst of library changes. During a Wi-Fi transfer every song reports a change; restarting
     /// the refresh each time kept the phone busy and could leave new songs unseen until the transfer ended.
     private func reloadAfterLibraryChange() {
@@ -833,6 +875,9 @@ public final class MobileLibraryStore: ObservableObject {
         let shouldRepairContainerPaths = !self.hasCheckedRelocatedContainerPaths
         let byTrackArtist = self.groupArtistsByTrackArtist
         let splitMultiValue = self.splitMultiValueArtists
+        let artistsGeneration = rebuildArtistsGeneration
+        let playlistVersion = playlistMutationVersion
+        let queueDeletions = savedQueueDeletions
         self.hasCheckedRelocatedContainerPaths = true
 
         let worker = Task.detached(priority: .userInitiated) { () throws -> ReloadSnapshot in
@@ -1029,15 +1074,40 @@ public final class MobileLibraryStore: ObservableObject {
                     return row.canListenLocally
                 } ?? false
             }.value
+            // A playlist made, changed or deleted while the library was read is not in the snapshot, and a saved queue
+            // deleted meanwhile still is.
+            var manualPlaylists = snapshot.manualPlaylists
+            var smartPlaylists = snapshot.smartPlaylists
+            var savedQueues = snapshot.savedQueues
+            var readVersion = playlistVersion
+            var readQueueDeletions = queueDeletions
+            while generation == activeReloadGeneration,
+                  readVersion != playlistMutationVersion || readQueueDeletions != savedQueueDeletions {
+                readVersion = playlistMutationVersion
+                readQueueDeletions = savedQueueDeletions
+                savedQueues = try await db.fetchSavedQueues()
+                manualPlaylists = try await db.fetchManualPlaylists()
+                smartPlaylists = try await db.fetchSmartPlaylists()
+            }
             guard generation == activeReloadGeneration else { return }
             self.reloadTask = nil
             self.backgroundPatchRecomputeTask?.cancel()
             self.backgroundPatchRecomputeGeneration &+= 1
+            self.smartPlaylistsAwaitRefresh = false
             self.backgroundSmartRefreshTask?.cancel()
             self.backgroundSmartRefreshGeneration &+= 1
             self.flightReceipt = intact ? receipt : nil
             let changedDuringReload = self.trackIDsPatchedDuringReload.compactMap { self.tracksByID[$0] }
-            self.tracks = snapshot.tracks
+            let replaced = ReplacedLibrary([
+                self.allTracks, self.tracksByID, self.trackIndexByID, self.groupedAlbums, self.albumsByID, self.albumIDByTrackID,
+                self.artists, self.artistsByID, self.artistsByFuzzyName, self.artistKeysByTrackID,
+                self.genres, self.genresByID, self.genresByFuzzyName, self.genreKeysByTrackID,
+                self.composers, self.composersByID, self.composersByFuzzyName, self.composerKeysByTrackID,
+                self.folders, self.foldersByPath, self.smartPlaylistTracksByID, self.fuzzyIndex
+            ] as [Any])
+            defer { replaced.letGo() }
+            self.objectWillChange.send()
+            self.allTracks = snapshot.tracks
             self.tracksByID = snapshot.tracksByID
             self.trackIndexByID = snapshot.trackIndexByID
             self.hasHiResTracks = snapshot.hasHiResTracks
@@ -1063,10 +1133,10 @@ public final class MobileLibraryStore: ObservableObject {
             self.foldersByPath = snapshot.foldersByPath
             self.sources = snapshot.sources
             self.sourceNamesByID = snapshot.sourceNamesByID
-            self.manualPlaylists = snapshot.manualPlaylists
-            self.smartPlaylists = snapshot.smartPlaylists
+            self.manualPlaylists = manualPlaylists
+            self.smartPlaylists = smartPlaylists
             self.smartPlaylistTracksByID = snapshot.smartPlaylistTracksByID
-            self.savedQueues = snapshot.savedQueues
+            self.savedQueues = savedQueues
             self.playHistoryStats = snapshot.playHistoryStats
             self.thisTimeLastYearTracks = snapshot.thisTimeLastYearTracks
             self.cachedRecentlyAddedAlbums = snapshot.recentlyAddedAlbums
@@ -1084,8 +1154,13 @@ public final class MobileLibraryStore: ObservableObject {
             self.cachedAlbumGridResult = nil
             self.hasCompletedInitialLoad = true
             self.isLoading = false
+            self.trackIDsNewerThanLists.removeAll()
             self.reapplyListeningChanges(changedDuringReload)
+            if readVersion != playlistVersion { self.refreshSmartPlaylistsAfterPlaylistMutation() }
+            // Another way of grouping artists was chosen while the library was read.
+            if self.rebuildArtistsGeneration != artistsGeneration { self.rebuildArtistGroupsInPlace() }
             self.publishControlPlaylistsToSharedGroup()
+            self.learnSongNames(in: snapshot.tracks)
         } catch is CancellationError {
             guard generation == activeReloadGeneration else { return }
             self.reloadTask = nil
@@ -1099,6 +1174,15 @@ public final class MobileLibraryStore: ObservableObject {
             )
             self.hasCompletedInitialLoad = true
             self.isLoading = false
+        }
+    }
+
+    /// Comparing the names of a large library takes a moment. Doing it now lets Songs open at once later.
+    private func learnSongNames(in library: [Track]) {
+        guard library.count > 2_000 else { return }
+        let order = songNameOrder
+        Task.detached(priority: .userInitiated) {
+            SongListQuery.learnNames(of: library, in: order)
         }
     }
 
@@ -1642,12 +1726,27 @@ public final class MobileLibraryStore: ObservableObject {
         return keyed.prefix(max(1, limit)).map(\.album)
     }
 
-    private nonisolated static func computeRecentlyAddedTracks(from tracks: [Track], limit: Int) -> [Track] {
-        let sorted = tracks.sorted { lhs, rhs in
-            if lhs.dateAdded != rhs.dateAdded { return lhs.dateAdded > rhs.dateAdded }
-            return lhs.displayTitle.localizedStandardCompare(rhs.displayTitle) == .orderedAscending
+    /// The first songs by plays, then by date, newest first, then by title. Songs without a key are left out.
+    /// Sorts small keys, because a song is more than a kilobyte and would be moved about sixteen times.
+    private nonisolated static func firstSongs(
+        of tracks: [Track], limit: Int, key: (Track) -> (plays: Int, date: Date)?
+    ) -> [Track] {
+        var keys: [(plays: Int, date: Date, index: Int)] = []
+        for (index, track) in tracks.enumerated() {
+            if let found = key(track) { keys.append((plays: found.plays, date: found.date, index: index)) }
         }
-        return Array(sorted.prefix(max(1, limit)))
+        keys.sort { lhs, rhs in
+            if lhs.plays != rhs.plays { return lhs.plays > rhs.plays }
+            if lhs.date != rhs.date { return lhs.date > rhs.date }
+            let titles = tracks[lhs.index].displayTitle.localizedStandardCompare(tracks[rhs.index].displayTitle)
+            if titles != .orderedSame { return titles == .orderedAscending }
+            return lhs.index < rhs.index
+        }
+        return keys.prefix(max(1, limit)).map { tracks[$0.index] }
+    }
+
+    nonisolated static func computeRecentlyAddedTracks(from tracks: [Track], limit: Int) -> [Track] {
+        firstSongs(of: tracks, limit: limit) { track in (plays: 0, date: track.dateAdded) }
     }
 
     private nonisolated static func isEffectiveHiRes(_ track: Track) -> Bool {
@@ -1655,35 +1754,22 @@ public final class MobileLibraryStore: ObservableObject {
         return track.computedIsHiRes || (lossless && (track.sampleRate > 48_000 || track.bitDepth > 16))
     }
 
-    private nonisolated static func computeRecentlyPlayedTracks(from tracks: [Track], limit: Int) -> [Track] {
-        let played = tracks.filter { $0.lastPlayed != nil }.sorted { lhs, rhs in
-            let lDate = lhs.lastPlayed ?? .distantPast
-            let rDate = rhs.lastPlayed ?? .distantPast
-            if lDate != rDate { return lDate > rDate }
-            return lhs.displayTitle.localizedStandardCompare(rhs.displayTitle) == .orderedAscending
+    nonisolated static func computeRecentlyPlayedTracks(from tracks: [Track], limit: Int) -> [Track] {
+        firstSongs(of: tracks, limit: limit) { track in
+            track.lastPlayed.map { (plays: 0, date: $0) }
         }
-        return Array(played.prefix(max(1, limit)))
     }
 
-    private nonisolated static func computeMostPlayedTracks(from tracks: [Track], limit: Int) -> [Track] {
-        let played = tracks.filter { $0.playCount > 0 }.sorted { lhs, rhs in
-            if lhs.playCount != rhs.playCount { return lhs.playCount > rhs.playCount }
-            let lDate = lhs.lastPlayed ?? .distantPast
-            let rDate = rhs.lastPlayed ?? .distantPast
-            if lDate != rDate { return lDate > rDate }
-            return lhs.displayTitle.localizedStandardCompare(rhs.displayTitle) == .orderedAscending
+    nonisolated static func computeMostPlayedTracks(from tracks: [Track], limit: Int) -> [Track] {
+        firstSongs(of: tracks, limit: limit) { track in
+            track.playCount > 0 ? (plays: track.playCount, date: track.lastPlayed ?? .distantPast) : nil
         }
-        return Array(played.prefix(max(1, limit)))
     }
 
-    private nonisolated static func computeLovedTracks(from tracks: [Track], limit: Int) -> [Track] {
-        let loved = tracks.filter(\.isLoved).sorted { lhs, rhs in
-            let lDate = lhs.lovedUpdatedAt ?? lhs.dateAdded
-            let rDate = rhs.lovedUpdatedAt ?? rhs.dateAdded
-            if lDate != rDate { return lDate > rDate }
-            return lhs.displayTitle.localizedStandardCompare(rhs.displayTitle) == .orderedAscending
+    nonisolated static func computeLovedTracks(from tracks: [Track], limit: Int) -> [Track] {
+        firstSongs(of: tracks, limit: limit) { track in
+            track.isLoved ? (plays: 0, date: track.lovedUpdatedAt ?? track.dateAdded) : nil
         }
-        return Array(loved.prefix(max(1, limit)))
     }
 
     public func tracks(for smartPlaylist: SmartPlaylist) -> [Track] {
@@ -2092,9 +2178,16 @@ public final class MobileLibraryStore: ObservableObject {
         guard !tracks.isEmpty else { return }
         let clamped = max(0, min(tracks.count - 1, index))
         guard let handler = onPlayTracks else { return }
+        let songs = upToDate(tracks)
         Task {
-            await handler(tracks, clamped)
+            await handler(songs, clamped)
         }
+    }
+
+    /// The player shows the heart, uses the volume and counts on from the plays of the copy it is given. Without this, a song loved in the list
+    /// and then played had an empty heart in Now Playing, and the next tap there loved it again.
+    private func upToDate(_ songs: [Track]) -> [Track] {
+        trackIDsNewerThanLists.isEmpty ? songs : replacing(trackIDsNewerThanLists, in: songs)
     }
 
     public func playAlbum(_ album: GroupedAlbum, shuffled: Bool = false) {
@@ -2105,12 +2198,12 @@ public final class MobileLibraryStore: ObservableObject {
 
     public func playNext(_ tracks: [Track]) {
         guard !tracks.isEmpty else { return }
-        onEnqueueNext?(tracks)
+        onEnqueueNext?(upToDate(tracks))
     }
 
     public func addToQueue(_ tracks: [Track]) {
         guard !tracks.isEmpty else { return }
-        onEnqueueLast?(tracks)
+        onEnqueueLast?(upToDate(tracks))
     }
 
     public func activateSavedQueue(_ queue: SavedQueue) {
@@ -2133,9 +2226,7 @@ public final class MobileLibraryStore: ObservableObject {
             } else {
                 try await database.deleteSavedQueue(id: id)
             }
-            savedQueues.removeAll { $0.id == id }
-            homeShelfMutationRevision &+= 1
-            invalidateHomeShelfCache()
+            forgetSavedQueues([id])
         } catch {
             lastErrorMessage = UserFacingErrorFormatter.format(
                 error,
@@ -2143,6 +2234,13 @@ public final class MobileLibraryStore: ObservableObject {
             )
             MobileHaptics.error()
         }
+    }
+
+    private func forgetSavedQueues(_ ids: Set<UUID>) {
+        savedQueueDeletions &+= 1
+        savedQueues.removeAll { ids.contains($0.id) }
+        homeShelfMutationRevision &+= 1
+        invalidateHomeShelfCache()
     }
 
     // MARK: - Track Rating & Loved Mutations (Synced LWW + Change Log)
@@ -2164,11 +2262,7 @@ public final class MobileLibraryStore: ObservableObject {
                 track.isLoved = isLoved
                 track.lovedUpdatedAt = now
             }
-            for id in trackIDs {
-                if let updated = tracksByID[id] {
-                    onTrackUpdated?(updated)
-                }
-            }
+            tellPlayer(trackIDs.compactMap { tracksByID[$0] })
             if trackIDs.count == 1, let single = trackIDs.first {
                 NotificationCenter.default.post(
                     name: .sonoKeepMobileTrackMetadataDidChange,
@@ -2187,6 +2281,14 @@ public final class MobileLibraryStore: ObservableObject {
                 fallback: String(localized: "Couldn't update loved status. Try again.")
             )
             MobileHaptics.error()
+        }
+    }
+
+    private func tellPlayer(_ updated: [Track]) {
+        if updated.count > 1, let onTracksUpdated {
+            onTracksUpdated(updated)
+        } else {
+            for track in updated { onTrackUpdated?(track) }
         }
     }
 
@@ -2209,11 +2311,7 @@ public final class MobileLibraryStore: ObservableObject {
                 track.rating = clamped
                 track.ratingUpdatedAt = now
             }
-            for id in trackIDs {
-                if let updated = tracksByID[id] {
-                    onTrackUpdated?(updated)
-                }
-            }
+            tellPlayer(trackIDs.compactMap { tracksByID[$0] })
             if trackIDs.count == 1, let single = trackIDs.first {
                 NotificationCenter.default.post(
                     name: .sonoKeepMobileTrackMetadataDidChange,
@@ -2312,6 +2410,23 @@ public final class MobileLibraryStore: ObservableObject {
         }
     }
 
+    /// Only looks up what changed. A genre can hold half the library.
+    private func replacing(_ changed: Set<UUID>, in songs: [Track]) -> [Track] {
+        var next = songs
+        for index in songs.indices where changed.contains(songs[index].id) {
+            if let live = tracksByID[songs[index].id] { next[index] = live }
+        }
+        return next
+    }
+
+    private func replacing(_ changed: Set<String>, in albums: [GroupedAlbum]) -> [GroupedAlbum] {
+        var next = albums
+        for index in albums.indices where changed.contains(albums[index].id) {
+            if let live = albumsByID[albums[index].id] { next[index] = live }
+        }
+        return next
+    }
+
     public func applySurgicalTrackPatches(
         trackIDs: [UUID],
         refreshSmartPlaylists: Bool = true,
@@ -2326,20 +2441,28 @@ public final class MobileLibraryStore: ObservableObject {
         var loveChanged = false
         var statsChanged = false
 
+        guard trackIDs.contains(where: { tracksByID[$0] != nil }) else { return }
+        objectWillChange.send()
         for id in trackIDs {
             guard var updated = tracksByID[id] else { continue }
             let wasLoved = updated.isLoved
             let oldRating = updated.rating
             let oldPlayCount = updated.playCount
             let oldLastPlayed = updated.lastPlayed
+            let oldGain = updated.replayGainTrackDb
+            let oldPeak = updated.replayGainTrackPeak
             mutate(&updated)
+            if wasLoved != updated.isLoved || oldRating != updated.rating || oldPlayCount != updated.playCount
+                || oldGain != updated.replayGainTrackDb || oldPeak != updated.replayGainTrackPeak {
+                trackIDsNewerThanLists.insert(id)
+            }
             if wasLoved != updated.isLoved { loveChanged = true }
             if oldRating != updated.rating || oldPlayCount != updated.playCount || oldLastPlayed != updated.lastPlayed {
                 statsChanged = true
             }
             tracksByID[id] = updated
-            if let idx = trackIndexByID[id], tracks.indices.contains(idx), tracks[idx].id == id {
-                tracks[idx] = updated
+            if let idx = trackIndexByID[id], allTracks.indices.contains(idx), allTracks[idx].id == id {
+                allTracks[idx] = updated
             }
             touchedTrackIDSet.insert(id)
             if let albumID = albumIDByTrackID[id] {
@@ -2357,10 +2480,12 @@ public final class MobileLibraryStore: ObservableObject {
             didMutate = true
         }
         guard didMutate else { return }
+        songChangeCount &+= 1
         if isLoading { trackIDsPatchedDuringReload.formUnion(touchedTrackIDSet) }
         homeShelfMutationRevision &+= 1
         invalidateHomeShelfCache()
-        cachedSongListResult = nil
+        // The Songs list stays: its query changes when hearts, ratings or plays decide which songs it shows, its rows
+        // ask for the live song, and `upToDate` gives the player the live song too.
         cachedAlbumGridResult = nil
         if loveChanged { lovedVersion &+= 1 }
         if statsChanged { trackStatsVersion &+= 1 }
@@ -2369,7 +2494,7 @@ public final class MobileLibraryStore: ObservableObject {
         if !touchedAlbumIDs.isEmpty {
             for albumID in touchedAlbumIDs {
                 guard let existing = albumsByID[albumID] else { continue }
-                let updatedAlbumTracks = existing.tracks.map { tracksByID[$0.id] ?? $0 }
+                let updatedAlbumTracks = replacing(touchedTrackIDSet, in: existing.tracks)
                 let rebuilt = GroupedAlbum(
                     id: existing.id,
                     title: existing.title,
@@ -2400,8 +2525,8 @@ public final class MobileLibraryStore: ObservableObject {
         for artistID in touchedArtistIDs {
             guard let idx = artistIndexByID[artistID], artists.indices.contains(idx) else { continue }
             let existing = artists[idx]
-            let patchedTracks = existing.tracks.map { tracksByID[$0.id] ?? $0 }
-            let patchedAlbums = existing.albums.map { albumsByID[$0.id] ?? $0 }
+            let patchedTracks = replacing(touchedTrackIDSet, in: existing.tracks)
+            let patchedAlbums = replacing(touchedAlbumIDs, in: existing.albums)
             let rebuilt = MobileArtistGroup(
                 id: existing.id,
                 name: existing.name,
@@ -2417,8 +2542,8 @@ public final class MobileLibraryStore: ObservableObject {
         for genreID in touchedGenreIDs {
             guard let idx = genreIndexByID[genreID], genres.indices.contains(idx) else { continue }
             let existing = genres[idx]
-            let patchedTracks = existing.tracks.map { tracksByID[$0.id] ?? $0 }
-            let patchedAlbums = existing.albums.map { albumsByID[$0.id] ?? $0 }
+            let patchedTracks = replacing(touchedTrackIDSet, in: existing.tracks)
+            let patchedAlbums = replacing(touchedAlbumIDs, in: existing.albums)
             let rebuilt = MobileCategoryGroup(
                 id: existing.id,
                 name: existing.name,
@@ -2434,8 +2559,8 @@ public final class MobileLibraryStore: ObservableObject {
         for composerID in touchedComposerIDs {
             guard let idx = composerIndexByID[composerID], composers.indices.contains(idx) else { continue }
             let existing = composers[idx]
-            let patchedTracks = existing.tracks.map { tracksByID[$0.id] ?? $0 }
-            let patchedAlbums = existing.albums.map { albumsByID[$0.id] ?? $0 }
+            let patchedTracks = replacing(touchedTrackIDSet, in: existing.tracks)
+            let patchedAlbums = replacing(touchedAlbumIDs, in: existing.albums)
             let rebuilt = MobileCategoryGroup(
                 id: existing.id,
                 name: existing.name,
@@ -2454,6 +2579,12 @@ public final class MobileLibraryStore: ObservableObject {
                 folders = patchedFolders.nodes
                 foldersByPath = Self.indexFoldersByPath(patchedFolders.nodes)
             }
+        }
+
+        if refreshSmartPlaylists {
+            // Everything it works on is worked out again below, from newer songs.
+            backgroundSmartRefreshTask?.cancel()
+            backgroundSmartRefreshGeneration &+= 1
         }
 
         // Refresh lightweight Home top-N caches incrementally on background priority if large,
@@ -2475,10 +2606,12 @@ public final class MobileLibraryStore: ObservableObject {
                 }
                 smartPlaylistTracksByID = nextSmart
                 smartMembershipVersion &+= 1
+                publishControlPlaylistsToSharedGroup()
             }
         } else {
             let trackSnapshot = tracks
-            let smartList = refreshSmartPlaylists ? smartPlaylists : []
+            if refreshSmartPlaylists { smartPlaylistsAwaitRefresh = true }
+            let smartList = smartPlaylistsAwaitRefresh ? smartPlaylists : []
             let manualList = manualPlaylists
             let names = sourceNamesByID
             backgroundPatchRecomputeTask?.cancel()
@@ -2511,9 +2644,12 @@ public final class MobileLibraryStore: ObservableObject {
                     self.cachedRecentlyPlayedTracks = rp
                     self.cachedMostPlayedTracks = mp
                     self.cachedLovedTracks = lv
-                    if let nextSmart {
+                    // Not when a playlist changed meanwhile: that worked them out again with the new rules.
+                    if let nextSmart, self.smartPlaylistsAwaitRefresh {
+                        self.smartPlaylistsAwaitRefresh = false
                         self.smartPlaylistTracksByID = nextSmart
                         self.smartMembershipVersion &+= 1
+                        self.publishControlPlaylistsToSharedGroup()
                     }
                     self.homeShelfMutationRevision &+= 1
                     self.invalidateHomeShelfCache()
@@ -2524,38 +2660,6 @@ public final class MobileLibraryStore: ObservableObject {
     }
 
     // MARK: - Tag & Artwork Editing (Single & Batch, Syncs Back to Mac)
-
-    private struct ArtworkChangeLogPayload: Codable {
-        let mimeType: String
-        let width: Int
-        let height: Int
-    }
-
-    private nonisolated static let syncableTagFieldRawValues: Set<String> = [
-        TrackMetadataField.title.rawValue,
-        TrackMetadataField.artist.rawValue,
-        TrackMetadataField.artists.rawValue,
-        TrackMetadataField.album.rawValue,
-        TrackMetadataField.albumArtist.rawValue,
-        TrackMetadataField.albumArtists.rawValue,
-        TrackMetadataField.genre.rawValue,
-        TrackMetadataField.genres.rawValue,
-        TrackMetadataField.composer.rawValue,
-        TrackMetadataField.work.rawValue,
-        TrackMetadataField.movement.rawValue,
-        TrackMetadataField.movementNumber.rawValue,
-        TrackMetadataField.movementTotal.rawValue,
-        TrackMetadataField.conductor.rawValue,
-        TrackMetadataField.orchestra.rawValue,
-        TrackMetadataField.year.rawValue,
-        TrackMetadataField.trackNumber.rawValue,
-        TrackMetadataField.trackTotal.rawValue,
-        TrackMetadataField.discNumber.rawValue,
-        TrackMetadataField.discTotal.rawValue,
-        TrackMetadataField.lyrics.rawValue,
-        TrackMetadataField.isCompilation.rawValue,
-        TrackMetadataField.artwork.rawValue
-    ]
 
     private nonisolated static func inspectImageMetadata(_ data: Data) -> (width: Int, height: Int, mimeType: String) {
         if let source = CGImageSourceCreateWithData(data as CFData, nil) {
@@ -2573,309 +2677,137 @@ public final class MobileLibraryStore: ObservableObject {
         (try? await database.fetchLyrics(trackID: trackID)) ?? (nil, nil)
     }
 
+    /// Changes the tags in the library, not in the music files. Stopping the task before the end changes nothing.
     public func applyTagEdits(_ draft: MobileTagEditDraft, to trackIDs: [UUID]) async throws {
-        guard !trackIDs.isEmpty, draft.hasChanges else { return }
+        try await applyTagEdits(draft, to: trackIDs, progress: MobileTagProgress())
+    }
 
-        let existingTracks = try await database.fetchTracks(ids: trackIDs, includeBlobs: true)
-        guard !existingTracks.isEmpty else { return }
+    func applyTagEdits(_ draft: MobileTagEditDraft, to trackIDs: [UUID], progress: MobileTagProgress) async throws {
+        var seen: Set<UUID> = []
+        let ids = trackIDs.filter { seen.insert($0).inserted }
+        guard !ids.isEmpty, draft.hasChanges else { return }
+        try Task.checkCancellation()
+        // Leaving the app right after Save must not stop it half-way.
+        let time = MobileBackgroundTime("Tag edit")
+        defer { time.end() }
+        progress.start(ids.count)
+
+        let existingTracks = try await database.fetchTracks(ids: ids)
+        guard !existingTracks.isEmpty else { throw MobileTagEditError.songsGone }
+        try Task.checkCancellation()
 
         let artworkCache = self.artworkCache
-        let originDeviceID = self.originDeviceID
         let librarySnapshotByID = self.tracksByID
-
-        struct PreparedTagEditCommit: Sendable {
-            let pendingArtworkRecord: CachedArtwork?
-            let updatedTracks: [Track]
-            let pendingChangeLogs: [LibraryDatabase.AtomicChangeLogRecord]
-            let invalidatedPathHashes: [String]
-        }
-
-        let prepared = try await Task.detached(priority: .userInitiated) { () throws -> PreparedTagEditCommit in
-            let encoder = JSONEncoder()
-            var pendingArtworkRecord: CachedArtwork?
-            var pendingChangeLogs: [LibraryDatabase.AtomicChangeLogRecord] = []
-            var newArtworkMeta: ArtworkDimensions?
-
-            if let artworkData = draft.replacementArtworkData, !artworkData.isEmpty {
-                let stored = artworkCache.storeArtworkData(artworkData)
-                let dims: ArtworkDimensions
+        let prepared = await Task.detached(priority: .userInitiated) { () -> PreparedTagEdit in
+            var cover: ArtworkDimensions?
+            if let data = draft.replacementArtworkData, !data.isEmpty {
+                let stored = artworkCache.storeArtworkData(data)
                 if let stored, stored.width > 0, stored.height > 0 {
-                    dims = stored
+                    cover = stored
                 } else {
-                    let inspected = Self.inspectImageMetadata(artworkData)
-                    dims = ArtworkDimensions(
+                    let inspected = Self.inspectImageMetadata(data)
+                    cover = ArtworkDimensions(
                         width: inspected.width,
                         height: inspected.height,
                         mimeType: inspected.mimeType,
-                        sha256: stored?.sha256 ?? MobileArtworkCache.sha256Hex(artworkData)
+                        sha256: stored?.sha256 ?? MobileArtworkCache.sha256Hex(data)
                     )
                 }
-                pendingArtworkRecord = CachedArtwork(
-                    hash: dims.sha256,
-                    mimeType: dims.mimeType,
-                    width: dims.width,
-                    height: dims.height,
-                    data: artworkData
-                )
-                let artworkPayload = ArtworkChangeLogPayload(
-                    mimeType: dims.mimeType,
-                    width: dims.width,
-                    height: dims.height
-                )
-                let encodedArtworkPayload = try encoder.encode(artworkPayload)
-                guard let artworkPayloadJSON = String(data: encodedArtworkPayload, encoding: .utf8) else {
-                    throw CocoaError(.fileWriteInapplicableStringEncoding)
-                }
-                pendingChangeLogs.append(LibraryDatabase.AtomicChangeLogRecord(
-                    entityType: .artwork,
-                    entityID: dims.sha256,
-                    op: .upsert,
-                    payloadJSON: artworkPayloadJSON,
-                    originDeviceID: originDeviceID,
-                    updatedAt: Date()
-                ))
-                newArtworkMeta = dims
             }
 
-            var updatedTracks: [Track] = []
-            var syncEdits: [SyncTrackTagEdit] = []
-            var invalidatedPathHashes: [String] = []
-            updatedTracks.reserveCapacity(existingTracks.count)
-
+            // A song is part of a single, an EP or an album. That depends on all songs of the album after the edit.
+            var library = librarySnapshotByID
             for original in existingTracks {
-                var edited = original
-                var explicitChangedFields: Set<String> = []
-
-                if case .set(let val) = draft.title {
-                    edited.title = val
-                }
-                if case .set(let val) = draft.artists {
-                    edited.artists = val
-                }
-                if case .set(let val) = draft.album {
-                    edited.album = val
-                }
-                if case .set(let val) = draft.albumArtists {
-                    edited.albumArtists = val
-                }
-                if case .set(let val) = draft.composers {
-                    edited.composers = val
-                }
-                if case .set(let val) = draft.genres {
-                    edited.genres = val
-                }
-                if case .set(let val) = draft.year {
-                    edited.year = val
-                }
-                if case .set(let val) = draft.trackNumber {
-                    edited.trackNumber = val
-                }
-                if case .set(let val) = draft.trackTotal {
-                    edited.trackTotal = val
-                }
-                if case .set(let val) = draft.discNumber {
-                    edited.discNumber = val
-                }
-                if case .set(let val) = draft.discTotal {
-                    edited.discTotal = val
-                }
-                if case .set(let val) = draft.isCompilation {
-                    edited.isCompilation = val
-                }
-                if case .set(let val) = draft.work {
-                    let cleaned = val?.trimmingCharacters(in: .whitespacesAndNewlines)
-                    edited.work = (cleaned?.isEmpty == false) ? cleaned : nil
-                }
-                if case .set(let val) = draft.movement {
-                    let cleaned = val?.trimmingCharacters(in: .whitespacesAndNewlines)
-                    edited.movement = (cleaned?.isEmpty == false) ? cleaned : nil
-                }
-                if case .set(let val) = draft.movementNumber {
-                    edited.movementNumber = val
-                }
-                if case .set(let val) = draft.movementTotal {
-                    edited.movementTotal = val
-                }
-                if case .set(let val) = draft.conductors {
-                    edited.conductors = val
-                }
-                if case .set(let val) = draft.orchestra {
-                    let cleaned = val?.trimmingCharacters(in: .whitespacesAndNewlines)
-                    edited.orchestra = (cleaned?.isEmpty == false) ? cleaned : nil
-                }
-
-                var lyricsTouched = false
-                if case .set(let val) = draft.lyricsPlain {
-                    let cleaned = val?.trimmingCharacters(in: .whitespacesAndNewlines)
-                    let nextPlain = (cleaned?.isEmpty == false) ? val : nil
-                    if nextPlain != original.lyricsPlain {
-                        edited.lyricsPlain = nextPlain
-                        lyricsTouched = true
-                    }
-                }
-                if case .set(let val) = draft.lyricsSyncedLRC {
-                    let cleaned = val?.trimmingCharacters(in: .whitespacesAndNewlines)
-                    let nextSynced = (cleaned?.isEmpty == false) ? val : nil
-                    if nextSynced != original.lyricsSyncedLRC {
-                        edited.lyricsSyncedLRC = nextSynced
-                        lyricsTouched = true
-                    }
-                }
-                if lyricsTouched {
-                    explicitChangedFields.insert(TrackMetadataField.lyrics.rawValue)
-                    let hasPlain = !(edited.lyricsPlain?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
-                    let hasSynced = !(edited.lyricsSyncedLRC?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
-                    edited.hasLyricsFlag = hasPlain || hasSynced
-                }
-
-                var artworkDidMutate = false
-                if let art = newArtworkMeta {
-                    if original.artworkHash != art.sha256
-                        || original.artworkWidth != art.width
-                        || original.artworkHeight != art.height
-                        || !original.hasFrontCover {
-                        edited.artworkHash = art.sha256
-                        edited.artworkWidth = art.width
-                        edited.artworkHeight = art.height
-                        edited.hasFrontCover = true
-                        explicitChangedFields.insert(TrackMetadataField.artwork.rawValue)
-                        artworkDidMutate = true
-                    }
-                } else if draft.removeArtwork {
-                    let alreadyExplicitlyRemoved = original.artworkHash == nil
-                        && !original.hasFrontCover
-                        && original.userEditedFields.contains(TrackMetadataField.artwork.rawValue)
-                    if !alreadyExplicitlyRemoved {
-                        edited.artworkHash = nil
-                        edited.artworkWidth = 0
-                        edited.artworkHeight = 0
-                        edited.hasFrontCover = false
-                        explicitChangedFields.insert(TrackMetadataField.artwork.rawValue)
-                        artworkDidMutate = true
-                    }
-                }
-
-                var diffed = Track.diffEditableFields(from: original, to: edited)
-                diffed.formUnion(explicitChangedFields)
-                guard !diffed.isEmpty else { continue }
-
-                if artworkDidMutate && !original.filePath.isEmpty {
-                    invalidatedPathHashes.append(MobileArtworkCache.pathCacheHash(for: original.filePath))
-                }
-
-                let ts = SyncMergeEngine.nextMonotonicTimestamp(after: original.tagsUpdatedAt)
-                edited.userEditedFields.formUnion(diffed)
-                edited.tagsUpdatedAt = ts
-                edited.dateModified = max(original.dateModified, ts)
-                updatedTracks.append(edited)
-
-                let syncableDiff = diffed.intersection(Self.syncableTagFieldRawValues)
-                if !syncableDiff.isEmpty {
-                    let isArtworkRemoval = syncableDiff.contains(TrackMetadataField.artwork.rawValue)
-                        && draft.removeArtwork
-                        && newArtworkMeta == nil
-                    syncEdits.append(SyncTrackTagEdit(
-                        trackID: edited.id,
-                        userEditedFields: syncableDiff,
-                        updatedAt: ts,
-                        originDeviceID: originDeviceID,
-                        title: syncableDiff.contains(TrackMetadataField.title.rawValue) ? edited.title : nil,
-                        artists: syncableDiff.contains(TrackMetadataField.artist.rawValue) ? edited.artists : nil,
-                        album: syncableDiff.contains(TrackMetadataField.album.rawValue) ? edited.album : nil,
-                        albumArtists: syncableDiff.contains(TrackMetadataField.albumArtist.rawValue) ? edited.albumArtists : nil,
-                        genres: syncableDiff.contains(TrackMetadataField.genre.rawValue) ? edited.genres : nil,
-                        composers: syncableDiff.contains(TrackMetadataField.composer.rawValue) ? edited.composers : nil,
-                        year: syncableDiff.contains(TrackMetadataField.year.rawValue) ? edited.year : nil,
-                        trackNumber: syncableDiff.contains(TrackMetadataField.trackNumber.rawValue) ? edited.trackNumber : nil,
-                        trackTotal: syncableDiff.contains(TrackMetadataField.trackTotal.rawValue) ? edited.trackTotal : nil,
-                        discNumber: syncableDiff.contains(TrackMetadataField.discNumber.rawValue) ? edited.discNumber : nil,
-                        discTotal: syncableDiff.contains(TrackMetadataField.discTotal.rawValue) ? edited.discTotal : nil,
-                        lyricsPlain: syncableDiff.contains(TrackMetadataField.lyrics.rawValue) ? edited.lyricsPlain : nil,
-                        lyricsSyncedLRC: syncableDiff.contains(TrackMetadataField.lyrics.rawValue) ? edited.lyricsSyncedLRC : nil,
-                        isCompilation: syncableDiff.contains(TrackMetadataField.isCompilation.rawValue) ? edited.isCompilation : nil,
-                        work: edited.work,
-                        movement: edited.movement,
-                        movementNumber: edited.movementNumber,
-                        movementTotal: edited.movementTotal,
-                        conductors: edited.conductors,
-                        orchestra: edited.orchestra,
-                        artworkHash: syncableDiff.contains(TrackMetadataField.artwork.rawValue) ? edited.artworkHash : nil,
-                        artworkRemoved: isArtworkRemoval ? true : nil
-                    ))
+                library[original.id] = draft.applied(to: original, cover: cover).track
+            }
+            let editedIDs = Set(existingTracks.map(\.id))
+            var releaseTypes: [UUID: AlbumReleaseType] = [:]
+            releaseTypes.reserveCapacity(editedIDs.count)
+            for album in AlbumGrouper.group(tracks: Array(library.values)) {
+                for track in album.tracks where editedIDs.contains(track.id) {
+                    releaseTypes[track.id] = album.releaseType
                 }
             }
-
-            guard !updatedTracks.isEmpty else {
-                return PreparedTagEditCommit(
-                    pendingArtworkRecord: nil,
-                    updatedTracks: [],
-                    pendingChangeLogs: [],
-                    invalidatedPathHashes: []
-                )
-            }
-
-            // Reclassify albumReleaseType off-main using the full album track group rather than a single-track slice.
-            var simulatedLibraryByID = librarySnapshotByID
-            for edited in updatedTracks {
-                simulatedLibraryByID[edited.id] = edited
-            }
-            let recomputedAlbums = AlbumGrouper.group(tracks: Array(simulatedLibraryByID.values))
-            var releaseTypeByTrackID: [UUID: AlbumReleaseType] = [:]
-            releaseTypeByTrackID.reserveCapacity(simulatedLibraryByID.count)
-            for album in recomputedAlbums {
-                for track in album.tracks {
-                    releaseTypeByTrackID[track.id] = album.releaseType
-                }
-            }
-            for idx in updatedTracks.indices {
-                updatedTracks[idx].albumReleaseType = releaseTypeByTrackID[updatedTracks[idx].id]
-                    ?? AlbumGrouper.classifyReleaseType(for: [updatedTracks[idx]])
-            }
-
-            for edit in syncEdits {
-                let encoded = try encoder.encode(edit)
-                guard let payloadJSON = String(data: encoded, encoding: .utf8) else {
-                    throw CocoaError(.fileWriteInapplicableStringEncoding)
-                }
-                pendingChangeLogs.append(LibraryDatabase.AtomicChangeLogRecord(
-                    entityType: .track,
-                    entityID: edit.trackID.uuidString,
-                    op: .tagEdit,
-                    payloadJSON: payloadJSON,
-                    originDeviceID: originDeviceID,
-                    updatedAt: edit.updatedAt
-                ))
-            }
-
-            return PreparedTagEditCommit(
-                pendingArtworkRecord: pendingArtworkRecord,
-                updatedTracks: updatedTracks,
-                pendingChangeLogs: pendingChangeLogs,
-                invalidatedPathHashes: invalidatedPathHashes
-            )
+            return PreparedTagEdit(cover: cover, releaseTypes: releaseTypes)
         }.value
+        try Task.checkCancellation()
 
-        guard !prepared.updatedTracks.isEmpty else { return }
-
-        try await database.commitAtomicTagEdits(
-            artwork: prepared.pendingArtworkRecord,
-            tracks: prepared.updatedTracks,
-            changeLogs: prepared.pendingChangeLogs
-        )
-
-        for pathHash in Set(prepared.invalidatedPathHashes) {
-            artworkCache.invalidate(hash: pathHash)
-        }
-
-        await reload()
-        for updated in prepared.updatedTracks {
-            if let reloaded = tracksByID[updated.id] {
-                onTrackUpdated?(reloaded)
-            } else {
-                onTrackUpdated?(updated)
+        let commit = try await database.commitMobileTagEdit(
+            draft,
+            cover: prepared.cover,
+            releaseTypes: prepared.releaseTypes,
+            to: ids,
+            originDeviceID: originDeviceID,
+            onProgress: { done in
+                try Task.checkCancellation()
+                Task { @MainActor in progress.reach(done) }
             }
+        )
+        progress.reach(ids.count) // Songs that had these tags already were not written. Stop has nothing to stop now.
+        guard let edit = commit.edit else { return }
+        await showTagChanges(commit.tracks, changedCover: prepared.cover != nil || draft.removeArtwork)
+        tagUndo.add(edit)
+    }
+
+    /// Gives every song of this edit its old tags back, except where they were changed again later.
+    /// Returns the number of songs, 0 when the edit was undone already.
+    @discardableResult
+    func undoTagEdit(_ edit: MobileTagEditRecord) async throws -> Int {
+        guard tagUndo.begin(edit) else { return 0 }
+        let time = MobileBackgroundTime("Undo tag edit")
+        defer {
+            tagUndo.end()
+            time.end()
         }
-        postLibraryDidChangeNotification()
+        let (songs, waiting) = tagUndo.split(edit)
+        guard !songs.isEmpty else { throw MobileTagEditError.changedSince }
+        let artwork = TrackMetadataField.artwork.rawValue
+        let changedCover = songs.contains { $0.fields.contains(artwork) }
+        var restored: [Track] = []
+        var found = 0
+        do {
+            for start in stride(from: 0, to: songs.count, by: 200) {
+                let end = min(start + 200, songs.count)
+                let part = try await database.undoMobileTagEdit(
+                    edit, songs: Array(songs[start..<end]), originDeviceID: originDeviceID
+                )
+                found += part.found
+                restored += part.restored
+                tagUndo.progress.reach(end)
+            }
+        } catch {
+            // The edit stays in the history. A second try finishes the rest.
+            if !restored.isEmpty { await showTagChanges(restored, changedCover: changedCover) }
+            throw error
+        }
+        tagUndo.progress.reach(edit.songs.count)
+        tagUndo.finish(edit, waiting: waiting)
+        guard found > 0 else { throw MobileTagEditError.songsGone }
+        guard !restored.isEmpty else { throw MobileTagEditError.changedSince }
+        await showTagChanges(restored, changedCover: changedCover)
+        return restored.count
+    }
+
+    private struct PreparedTagEdit: Sendable {
+        let cover: ArtworkDimensions?
+        let releaseTypes: [UUID: AlbumReleaseType]
+    }
+
+    private func showTagChanges(_ changed: [Track], changedCover: Bool) async {
+        // A task of its own: Stop may have come after the last song was written, and the lists must show it anyway.
+        let refresh = Task {
+            if changedCover {
+                let cache = artworkCache
+                await Task.detached(priority: .userInitiated) {
+                    let paths = Set(changed.lazy.map(\.filePath).filter { !$0.isEmpty })
+                    for path in paths { cache.invalidate(hash: MobileArtworkCache.pathCacheHash(for: path)) }
+                }.value
+            }
+            await reload()
+            tellPlayer(changed.map { tracksByID[$0.id] ?? $0 })
+            postLibraryDidChangeNotification()
+        }
+        await refresh.value
     }
 
     // MARK: - Manual & Smart Playlists CRUD
@@ -2923,6 +2855,7 @@ public final class MobileLibraryStore: ObservableObject {
         playlistMutationVersion &+= 1
         homeShelfMutationRevision &+= 1
         invalidateHomeShelfCache()
+        smartPlaylistsAwaitRefresh = false
         guard !smartPlaylists.isEmpty else {
             smartPlaylistTracksByID = [:]
             smartMembershipVersion &+= 1
@@ -3040,22 +2973,32 @@ public final class MobileLibraryStore: ObservableObject {
     public func addTracks(
         _ trackIDs: [UUID],
         toManualPlaylist playlistID: UUID,
-        at position: PlaylistInsertPosition
+        at position: PlaylistInsertPosition,
+        leavingOutExisting: Bool = false
     ) async throws {
         guard !trackIDs.isEmpty else { return }
         let updated = try await database.editMobilePlaylist(id: playlistID) { current in
+            let present = leavingOutExisting ? Set(current.trackIDs) : []
+            let added = trackIDs.filter { !present.contains($0) }
             switch position {
             case .top:
-                current.trackIDs.insert(contentsOf: trackIDs, at: 0)
+                current.trackIDs.insert(contentsOf: added, at: 0)
             case .bottom:
-                current.trackIDs.append(contentsOf: trackIDs)
+                current.trackIDs.append(contentsOf: added)
             case .atIndex(let index):
                 let clamped = max(0, min(current.trackIDs.count, index))
-                current.trackIDs.insert(contentsOf: trackIDs, at: clamped)
+                current.trackIDs.insert(contentsOf: added, at: clamped)
             }
         }
         upsertManualPlaylistInMemory(updated)
         postLibraryDidChangeNotification()
+    }
+
+    /// How many of these songs the playlist holds already.
+    func songsAlready(inManualPlaylist playlistID: UUID, of trackIDs: [UUID]) -> Int {
+        guard let playlist = manualPlaylist(by: playlistID) else { return 0 }
+        let present = Set(playlist.trackIDs)
+        return trackIDs.reduce(0) { $0 + (present.contains($1) ? 1 : 0) }
     }
 
     public func removeTracks(
@@ -3377,6 +3320,7 @@ public final class MobileLibraryStore: ObservableObject {
         rebuildArtistsTask?.cancel()
         rebuildArtistsGeneration &+= 1
         let generation = rebuildArtistsGeneration
+        let songChanges = songChangeCount
         let albumsSnapshot = groupedAlbums
         let tracksSnapshot = tracks
         let albumsMap = albumsByID
@@ -3398,6 +3342,11 @@ public final class MobileLibraryStore: ObservableObject {
             guard !Task.isCancelled else { return }
             await MainActor.run { [weak self] in
                 guard let self, self.rebuildArtistsGeneration == generation else { return }
+                guard self.songChangeCount == songChanges else {
+                    // A heart or a rating came in between and would be lost.
+                    self.rebuildArtistGroupsInPlace()
+                    return
+                }
                 self.artists = indexed.groups
                 self.artistsByID = indexed.byID
                 self.artistsByFuzzyName = indexed.byFuzzyName
@@ -3479,7 +3428,7 @@ public final class MobileLibraryStore: ObservableObject {
         return parts.isEmpty ? [cleaned] : parts
     }
 
-    private nonisolated static func buildArtistGroups(
+    nonisolated static func buildArtistGroups(
         albums: [GroupedAlbum],
         tracks: [Track] = [],
         albumsByID: [String: GroupedAlbum] = [:],
@@ -3532,15 +3481,9 @@ public final class MobileLibraryStore: ObservableObject {
             for name in effectiveTokens {
                 let key = AlbumGrouper.normalizeGroupingToken(name)
                 guard seenForTrack.insert(key).inserted else { continue }
-                if var entry = bucket[key] {
-                    entry.tracks.append(track)
-                    if let albumKey { entry.albumIDs.insert(albumKey) }
-                    bucket[key] = entry
-                } else {
-                    var set = Set<String>()
-                    if let albumKey { set.insert(albumKey) }
-                    bucket[key] = (name, [track], set)
-                }
+                // Added in place. Taking the entry out first copied the whole artist for every song.
+                bucket[key, default: (name: name, tracks: [], albumIDs: [])].tracks.append(track)
+                if let albumKey { bucket[key]?.albumIDs.insert(albumKey) }
             }
         }
 
@@ -3565,7 +3508,7 @@ public final class MobileLibraryStore: ObservableObject {
         }
     }
 
-    private nonisolated static func buildCategoryGroups(
+    nonisolated static func buildCategoryGroups(
         tracks: [Track],
         albumsByID: [String: GroupedAlbum],
         albumIDs: [UUID: String],
@@ -3579,17 +3522,9 @@ public final class MobileLibraryStore: ObservableObject {
                 let cleaned = AlbumGrouper.cleanDisplayString(raw)
                 guard !cleaned.isEmpty else { continue }
                 let key = AlbumGrouper.normalizeGroupingToken(cleaned)
-                if var entry = bucket[key] {
-                    entry.tracks.append(track)
-                    if let albumKey {
-                        entry.albumIDs.insert(albumKey)
-                    }
-                    bucket[key] = entry
-                } else {
-                    var set = Set<String>()
-                    if let albumKey { set.insert(albumKey) }
-                    bucket[key] = (cleaned, [track], set)
-                }
+                // Added in place. Taking the entry out first copied the whole genre for every song.
+                bucket[key, default: (name: cleaned, tracks: [], albumIDs: [])].tracks.append(track)
+                if let albumKey { bucket[key]?.albumIDs.insert(albumKey) }
             }
         }
 
@@ -3846,8 +3781,8 @@ public final class MobileLibraryStore: ObservableObject {
             let node = updatedNodes[i]
             var localChanged = false
             var newTracks = node.tracks
-            for tIdx in newTracks.indices {
-                let tid = newTracks[tIdx].id
+            for tIdx in node.tracks.indices {
+                let tid = node.tracks[tIdx].id
                 if touchedIDs.contains(tid), let live = tracksByID[tid] {
                     newTracks[tIdx] = live
                     localChanged = true

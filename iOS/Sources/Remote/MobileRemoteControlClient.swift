@@ -85,6 +85,9 @@ public final class MobileRemoteControlClient: ObservableObject {
     @Published public private(set) var connectionState: ConnectionState = .disconnected
     @Published public private(set) var snapshot = RemoteNowPlayingSnapshot()
     @Published public private(set) var searchResults: [RemoteQueueItem] = []
+    @Published private(set) var isSearching = false
+    /// The search the results belong to, so that finding nothing can be said.
+    @Published private(set) var searchedQuery = ""
     @Published public private(set) var lastError: String?
     @Published private(set) var nearbyMacs: [NearbyMac] = []
     @Published private(set) var discoveryMessage: String?
@@ -363,6 +366,8 @@ public final class MobileRemoteControlClient: ObservableObject {
         resolver = nil
         snapshot = RemoteNowPlayingSnapshot()
         searchResults = []
+        searchedQuery = ""
+        isSearching = false
         lastError = nil
     }
 
@@ -460,14 +465,18 @@ public final class MobileRemoteControlClient: ObservableObject {
     }
 
     public func searchMacLibrary(query: String) async {
-        guard isConnected, let pairing = activePairing else { return }
+        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard isConnected, !query.isEmpty, let pairing = activePairing else { return }
         let ticket = generation
         searchRevision &+= 1
         let revision = searchRevision
+        isSearching = true
+        defer { if revision == searchRevision { isSearching = false } }
         do {
             let data = try await request("search", pairing: pairing, query: query)
             guard generation == ticket, revision == searchRevision, !Task.isCancelled else { return }
             searchResults = try JSONDecoder().decode(RemoteSearchResponse.self, from: data).results
+            searchedQuery = query
             lastError = nil
         } catch {
             guard generation == ticket, revision == searchRevision, !Task.isCancelled else { return }

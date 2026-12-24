@@ -1,0 +1,421 @@
+import XCTest
+@testable import SonoKeepAudio
+import SonoKeepCore
+@testable import SonoKeep
+
+/// What happens to presses, jumps and changes of the sound output while the next song is still being opened.
+final class MobileEngineOpenPointsTests: XCTestCase {
+    private var folder: URL!
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SonoKeepOpenPoints-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: folder)
+        try super.tearDownWithError()
+    }
+
+    // MARK: - Helpers
+
+    /// Silence that a decoder accepts, long enough not to end during a test.
+    private func writeSong(_ title: String, rate: Int = 48_000, seconds: Int = 40) throws -> Track {
+        let url = folder.appendingPathComponent("\(title).wav")
+        let byteCount = rate * 2 * seconds
+        var file = Data()
+        func text(_ value: String) { file.append(contentsOf: Array(value.utf8)) }
+        func number<T: FixedWidthInteger>(_ value: T) {
+            withUnsafeBytes(of: value.littleEndian) { file.append(contentsOf: $0) }
+        }
+        text("RIFF"); number(UInt32(36 + byteCount)); text("WAVE")
+        text("fmt "); number(UInt32(16)); number(UInt16(1)); number(UInt16(1))
+        number(UInt32(rate)); number(UInt32(rate * 2)); number(UInt16(2)); number(UInt16(16))
+        text("data"); number(UInt32(byteCount))
+        file.append(Data(count: byteCount))
+        try file.write(to: url)
+        return Track(filePath: url.path, format: .wav, sampleRate: rate, bitDepth: 16, channels: 1,
+                     durationSeconds: Double(seconds), isLossless: true, title: title, artists: ["Artist"], album: "Album")
+    }
+
+    /// The engine asks for access to a file before it opens it, so a test can see every opening and hold it up.
+    private final class Gate: @unchecked Sendable {
+        private let lock = NSLock()
+        private var held: [String: DispatchSemaphore] = [:]
+        private var askedPaths: [String] = []
+        private var openedPaths: [String] = []
+
+        func hold(_ track: Track) { lock.withLock { held[track.filePath] = DispatchSemaphore(value: 0) } }
+        func letGo(_ track: Track) { _ = lock.withLock { held.removeValue(forKey: track.filePath) }?.signal() }
+
+        /// Files somebody wanted to play. This part runs on the main thread.
+        var asked: [String] { lock.withLock { askedPaths } }
+        /// Files that were really opened, away from the main thread.
+        var opened: [String] { lock.withLock { openedPaths } }
+
+        func access(_ path: String) {
+            if Thread.isMainThread {
+                lock.withLock { askedPaths.append(path) }
+                return
+            }
+            let semaphore: DispatchSemaphore? = lock.withLock {
+                openedPaths.append(path)
+                return held[path]
+            }
+            _ = semaphore?.wait(timeout: .now() + 60)
+        }
+    }
+
+    @MainActor
+    private func makeEngine(_ gate: Gate) -> MobileAudioEngine {
+        let engine = MobileAudioEngine(enableAudioSession: false)
+        engine.securityScopedAccessResolver = { path in
+            gate.access(path)
+            return nil
+        }
+        return engine
+    }
+
+    @MainActor
+    private func eventually(_ condition: () -> Bool) async -> Bool {
+        for _ in 0..<1_500 {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return condition()
+    }
+
+    // MARK: - Presses and jumps while a song is opened
+
+    @MainActor
+    func testTheLastPressCountsWhileTheNextSongOpens() async throws {
+        let one = try writeSong("One"), two = try writeSong("Two"), three = try writeSong("Three")
+        let gate = Gate()
+        let engine = makeEngine(gate)
+        defer { engine.stop() }
+        try await engine.play(track: one)
+        XCTAssertEqual(engine.status, .playing)
+
+        gate.hold(two)
+        let second = Task { @MainActor in try await engine.play(track: two) }
+        let isOpeningTwo = await eventually { gate.opened.contains(two.filePath) }
+        XCTAssertTrue(isOpeningTwo)
+        engine.pause()
+        engine.resume()
+        XCTAssertNotEqual(engine.status, .playing, "The song before must not sound again")
+        engine.pause()
+        gate.letGo(two)
+        try await second.value
+        XCTAssertEqual(engine.currentTrack?.id, two.id)
+        XCTAssertEqual(engine.status, .paused, "Pause was pressed last")
+
+        gate.hold(three)
+        let third = Task { @MainActor in try await engine.play(track: three, startPaused: true) }
+        let isOpeningThree = await eventually { gate.opened.contains(three.filePath) }
+        XCTAssertTrue(isOpeningThree)
+        engine.pause()
+        engine.resume()
+        gate.letGo(three)
+        try await third.value
+        XCTAssertEqual(engine.currentTrack?.id, three.id)
+        XCTAssertEqual(engine.status, .playing, "Play was pressed last")
+    }
+
+    @MainActor
+    func testJumpingWhileTheNextSongOpensStaysWithThatSong() async throws {
+        let one = try writeSong("One"), two = try writeSong("Two")
+        let gate = Gate()
+        let engine = makeEngine(gate)
+        defer { engine.stop() }
+        try await engine.play(track: one)
+
+        gate.hold(two)
+        let second = Task { @MainActor in try await engine.play(track: two) }
+        let isOpening = await eventually { gate.opened.contains(two.filePath) }
+        XCTAssertTrue(isOpening)
+        engine.seek(to: 5)
+        engine.setPlaybackRate(1.25)
+        gate.letGo(two)
+        try await second.value
+        XCTAssertEqual(engine.currentTrack?.id, two.id)
+        XCTAssertEqual(engine.status, .playing)
+        XCTAssertGreaterThanOrEqual(engine.currentPlaybackTimeSeconds, 4.9)
+        let isDecoding = await eventually { (engine.renderContext?.currentPlaybackSeconds() ?? 0) >= 4.9 }
+        XCTAssertTrue(isDecoding, "The song goes on from the chosen place")
+    }
+
+    // MARK: - Many quick skips
+
+    @MainActor
+    func testOnlyTheLastOfManySkipsIsOpened() async throws {
+        let songs = try ["One", "Two", "Three", "Four"].map { try writeSong($0) }
+        let gate = Gate()
+        let engine = makeEngine(gate)
+        defer { engine.stop() }
+        gate.hold(songs[0])
+        var presses = [Task { @MainActor in try await engine.play(track: songs[0]) }]
+        let isOpening = await eventually { gate.opened.contains(songs[0].filePath) }
+        XCTAssertTrue(isOpening)
+        for song in songs.dropFirst() {
+            presses.append(Task { @MainActor in try await engine.play(track: song) })
+            let isWanted = await eventually { gate.asked.contains(song.filePath) }
+            XCTAssertTrue(isWanted)
+        }
+        gate.letGo(songs[0])
+        for press in presses { try await press.value }
+        XCTAssertEqual(gate.opened, [songs[0].filePath, songs[3].filePath], "The songs in between are not opened")
+        XCTAssertEqual(engine.currentTrack?.id, songs[3].id)
+        XCTAssertEqual(engine.status, .playing)
+        XCTAssertEqual(engine.decoderStream?.currentTrack.id, songs[3].id)
+    }
+
+    /// The next song is opened while this one plays. Jumping in this one must not leave a gap before the next.
+    @MainActor
+    func testJumpingKeepsTheNextSongThatIsBeingOpened() async throws {
+        let one = try writeSong("One"), two = try writeSong("Two"), three = try writeSong("Three")
+        let gate = Gate()
+        let engine = makeEngine(gate)
+        defer { engine.stop() }
+        gate.hold(two)
+        try await engine.play(track: one, nextTrack: two)
+        let isOpening = await eventually { gate.opened.contains(two.filePath) }
+        XCTAssertTrue(isOpening)
+        engine.seek(to: 3)
+        gate.letGo(two)
+        let isReady = await eventually { engine.decoderStream?.preloadedNextTrack?.id == two.id }
+        XCTAssertTrue(isReady)
+
+        // The queue changes while a song is opened to follow: that song must not follow any more.
+        gate.hold(three)
+        engine.preloadNextTrack(three)
+        let isOpeningThree = await eventually { gate.opened.contains(three.filePath) }
+        XCTAssertTrue(isOpeningThree)
+        engine.preloadNextTrack(two)
+        gate.letGo(three)
+        let isTwoOpenedAgain = await eventually { gate.opened.filter { $0 == two.filePath }.count == 2 }
+        XCTAssertTrue(isTwoOpenedAgain)
+        let isTwoNext = await eventually { engine.decoderStream?.preloadedNextTrack?.id == two.id }
+        XCTAssertTrue(isTwoNext)
+    }
+
+    /// Skipping 15 seconds ahead shortly before the end lands on the last moment, where the next song already begins.
+    @MainActor
+    func testJumpingToTheLastMomentShowsTheNextSong() async throws {
+        let one = try writeSong("One", seconds: 20), two = try writeSong("Two")
+        let engine = makeEngine(Gate())
+        defer { engine.stop() }
+        try await engine.play(track: one, nextTrack: two, startPaused: true)
+        let isReady = await eventually { engine.decoderStream?.preloadedNextTrack?.id == two.id }
+        XCTAssertTrue(isReady)
+        var followed: [UUID] = []
+        var hasLanded = false
+        engine.onGaplessTrackAdvanced = { track, _ in followed.append(track.id) }
+        engine.onProgressUpdated = { seconds, _ in if seconds > 19.9 { hasLanded = true } }
+        engine.seek(to: 19.98)
+        let isThere = await eventually { hasLanded }
+        XCTAssertTrue(isThere)
+        XCTAssertEqual(engine.currentTrack?.id, one.id, "Nothing of the next song was heard yet")
+
+        // The player stays paused, so this test is the only one that takes sound out of the buffer.
+        engine.renderContext?.isPlayingFlag.store(true, ordering: .releasing)
+        var left = [Float](repeating: 0, count: 2_048)
+        var right = left
+        engine.renderWaveMTestingBlock(left: &left, right: &right, frameCount: 2_048)
+        XCTAssertEqual(followed, [two.id])
+        XCTAssertEqual(engine.currentTrack?.id, two.id)
+    }
+
+    // MARK: - The output changes its sample rate
+
+    /// A DAC plugged in while nothing plays: the next song must not run at half speed.
+    @MainActor
+    func testANewOutputRateWhileNothingPlaysIsUsedByTheNextSong() async throws {
+        let one = try writeSong("One"), fine = try writeSong("Fine", rate: 96_000, seconds: 20)
+        let engine = makeEngine(Gate())
+        defer { engine.stop() }
+        try await engine.play(track: one, startPaused: true)
+        XCTAssertEqual(engine.renderContext?.outputSampleRate, 48_000)
+        engine.stop()
+        engine.reconfigureForHardwareSampleRateChange(newSampleRate: 96_000)
+        try await engine.play(track: fine, startPaused: true)
+        XCTAssertEqual(engine.configuredSampleRateHz, 96_000)
+        XCTAssertEqual(engine.renderContext?.outputSampleRate, 96_000)
+    }
+
+    /// A DAC often switches its rate in the moment the next song is opened. The song before must not come back.
+    @MainActor
+    func testANewOutputRateWhileTheNextSongOpensDoesNotBringBackTheSongBefore() async throws {
+        let one = try writeSong("One"), two = try writeSong("Two")
+        let gate = Gate()
+        let engine = makeEngine(gate)
+        defer { engine.stop() }
+        try await engine.play(track: one)
+        gate.hold(two)
+        let second = Task { @MainActor in try await engine.play(track: two) }
+        let isOpening = await eventually { gate.opened.contains(two.filePath) }
+        XCTAssertTrue(isOpening)
+        engine.reconfigureForHardwareSampleRateChange(newSampleRate: 96_000)
+        gate.letGo(two)
+        try await second.value
+        // Once for the old rate and once for the new one.
+        let isOpenedAgain = await eventually { gate.opened.filter { $0 == two.filePath }.count == 2 }
+        XCTAssertTrue(isOpenedAgain)
+        let isPlaying = await eventually { engine.status == .playing }
+        XCTAssertTrue(isPlaying)
+        XCTAssertEqual(engine.currentTrack?.id, two.id)
+        XCTAssertEqual(gate.opened.filter { $0 == one.filePath }.count, 1)
+    }
+
+    /// The decoder is up to three seconds ahead. A new rate in the last seconds of a song must not skip the next one.
+    @MainActor
+    func testANewOutputRateNearTheEndOfASongDoesNotSkipTheNextOne() async throws {
+        let one = try writeSong("One", seconds: 1), two = try writeSong("Two")
+        let gate = Gate()
+        let engine = makeEngine(gate)
+        defer { engine.stop() }
+        try await engine.play(track: one, nextTrack: two, startPaused: true)
+        let isDecodingTwo = await eventually { engine.decoderStream?.currentTrack.id == two.id }
+        XCTAssertTrue(isDecodingTwo)
+        XCTAssertEqual(engine.currentTrack?.id, one.id, "The first song is still the one that is heard")
+        engine.reconfigureForHardwareSampleRateChange(newSampleRate: 96_000)
+        let isOneOpenedAgain = await eventually { gate.opened.filter { $0 == one.filePath }.count == 2 }
+        XCTAssertTrue(isOneOpenedAgain)
+        let isTwoNext = await eventually { gate.opened.filter { $0 == two.filePath }.count == 2 }
+        XCTAssertTrue(isTwoNext)
+        XCTAssertEqual(engine.currentTrack?.id, one.id)
+        XCTAssertEqual(engine.status, .paused)
+    }
+
+    // MARK: - Other things that happen while a song is opened
+
+    @MainActor
+    func testALoopSwitchedOffWhileTheSongIsOpenedAgainStaysOff() async throws {
+        let one = try writeSong("One")
+        let gate = Gate()
+        let engine = makeEngine(gate)
+        defer { engine.stop() }
+        try await engine.play(track: one, startPaused: true)
+        let loop = TrackPracticeLoop(trackID: one.id, trackPath: one.filePath, name: "Solo", startSeconds: 2, endSeconds: 6)
+        try await engine.arm(loop: loop, plan: nil)
+        XCTAssertEqual(engine.decoderStream?.isLoopActive, true)
+        gate.hold(one)
+        let again = Task { @MainActor in try await engine.play(track: one, startPaused: true) }
+        let isOpening = await eventually { gate.opened.count == 2 }
+        XCTAssertTrue(isOpening)
+        await engine.disarm()
+        gate.letGo(one)
+        try await again.value
+        XCTAssertEqual(engine.decoderStream?.isLoopActive, false)
+    }
+
+    /// iOS can start its sound system anew at any moment. The song being opened goes on, not the one before.
+    @MainActor
+    func testARestartOfTheSoundSystemWhileTheNextSongOpensStaysWithThatSong() async throws {
+        let one = try writeSong("One"), two = try writeSong("Two")
+        let gate = Gate()
+        let engine = makeEngine(gate)
+        defer { engine.stop() }
+        try await engine.play(track: one)
+        gate.hold(two)
+        let second = Task { @MainActor in try await engine.play(track: two) }
+        let isOpening = await eventually { gate.opened.contains(two.filePath) }
+        XCTAssertTrue(isOpening)
+        var isBack = false
+        engine.onMediaServicesReset = { isBack = true }
+        engine.handleMediaServicesReset()
+        gate.letGo(two)
+        try await second.value
+        let isDone = await eventually { isBack }
+        XCTAssertTrue(isDone)
+        XCTAssertEqual(engine.currentTrack?.id, two.id)
+        XCTAssertEqual(engine.status, .playing)
+        XCTAssertEqual(gate.opened.filter { $0 == one.filePath }.count, 1)
+    }
+
+    // MARK: - The saved room response
+
+    @MainActor
+    private func makePlayer(_ defaults: UserDefaults) throws -> MobilePlaybackController {
+        MobilePlaybackController(
+            database: try LibraryDatabase(inMemory: true), engine: MobileAudioEngine(enableAudioSession: false),
+            musicDirectoryURL: folder, userDefaults: defaults, enableSystemIntegration: false
+        )
+    }
+
+    /// Saves a room response the way the listener does, and gives the settings a new start of the app begins with.
+    @MainActor
+    private func defaultsWithRoomResponse() async throws -> (defaults: UserDefaults, copy: URL) {
+        let suite = "audio.sonokeep.tests.openpoints.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let room = try writeSong("Room \(UUID().uuidString)", seconds: 1)
+        let player = try makePlayer(defaults)
+        try await player.loadImpulseResponse(from: URL(fileURLWithPath: room.filePath))
+        let path = try XCTUnwrap(player.convolutionSettings.impulseFilePath)
+        return (defaults, try XCTUnwrap(MobilePlaybackController.resolveImpulseURL(for: path)))
+    }
+
+    @MainActor
+    func testTheSavedRoomResponseIsReadyBeforeTheFirstSong() async throws {
+        let saved = try await defaultsWithRoomResponse()
+        defer { try? FileManager.default.removeItem(at: saved.copy) }
+        let song = try writeSong("One")
+        let player = try makePlayer(saved.defaults)
+        defer { player.stopPlayback() }
+        XCTAssertNil(player.loadedImpulseInfo, "The start of the app does not wait for it")
+        XCTAssertNotNil(player.storedImpulseTask)
+        player.storedImpulseWaitLimit = .seconds(60)
+        await player.play(tracks: [song], startingAt: 0)
+        XCTAssertTrue(player.isPlaying)
+        XCTAssertEqual(player.loadedImpulseInfo?.frameCount, 48_000)
+        XCTAssertNotNil(player.engine.convolutionEngine.currentLoadedInfo)
+        XCTAssertNil(player.storedImpulseTask)
+    }
+
+    /// A room response that takes long to read must not keep the music silent.
+    @MainActor
+    func testTheFirstSongDoesNotWaitForeverForTheRoomResponse() async throws {
+        let saved = try await defaultsWithRoomResponse()
+        defer { try? FileManager.default.removeItem(at: saved.copy) }
+        let song = try writeSong("One")
+        let player = try makePlayer(saved.defaults)
+        defer { player.stopPlayback() }
+        let reading = try XCTUnwrap(player.storedImpulseTask)
+        player.storedImpulseWaitLimit = .zero
+        await player.play(tracks: [song], startingAt: 0)
+        XCTAssertTrue(player.isPlaying)
+        await reading.value
+        XCTAssertEqual(player.loadedImpulseInfo?.frameCount, 48_000)
+        XCTAssertTrue(player.engine.convolutionEngine.isAudioThreadActive)
+        XCTAssertTrue(player.isPlaying)
+    }
+
+    @MainActor
+    func testADamagedRoomResponseDoesNotStopTheMusic() async throws {
+        let saved = try await defaultsWithRoomResponse()
+        defer { try? FileManager.default.removeItem(at: saved.copy) }
+        try Data("not music".utf8).write(to: saved.copy)
+        let song = try writeSong("One")
+        let player = try makePlayer(saved.defaults)
+        defer { player.stopPlayback() }
+        await player.play(tracks: [song], startingAt: 0)
+        XCTAssertTrue(player.isPlaying)
+        XCTAssertNil(player.loadedImpulseInfo)
+        XCTAssertFalse(player.engine.convolutionEngine.isAudioThreadActive)
+    }
+
+    @MainActor
+    func testARoomResponseRemovedWhileItIsReadStaysRemoved() async throws {
+        let saved = try await defaultsWithRoomResponse()
+        defer { try? FileManager.default.removeItem(at: saved.copy) }
+        let player = try makePlayer(saved.defaults)
+        let reading = try XCTUnwrap(player.storedImpulseTask)
+        player.clearImpulseResponse()
+        await reading.value
+        XCTAssertNil(player.loadedImpulseInfo)
+        XCTAssertNil(player.convolutionSettings.impulseFilePath)
+        XCTAssertNil(player.engine.convolutionEngine.currentLoadedInfo)
+        XCTAssertFalse(player.engine.convolutionEngine.isAudioThreadActive)
+    }
+}

@@ -148,6 +148,13 @@ public struct MobileOpenSubsonicServerProfile: Codable, Sendable, Hashable, Iden
     }
 }
 
+/// "Download All" for one album or playlist. It goes on when its page is closed.
+public struct MobileServerListDownload: Equatable, Sendable {
+    public let songIDs: [String]
+    public internal(set) var done: Int
+    public let total: Int
+}
+
 /// Opt-in mobile OpenSubsonic / Navidrome / Jellyfin / Gonic client with:
 /// - Split **Permanent Pinned Cache** (never evicted by LRU) vs **Rolling LRU Cache**
 /// - Independent **Wi-Fi vs Cellular Transcode Profiles**
@@ -188,6 +195,11 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     @Published public private(set) var offlineCatalogUpdatedAt: Date? = nil
     /// True once something was asked of the selected server. Covers are only fetched from then on.
     @Published public private(set) var isServerInUse: Bool = false
+    /// Albums received so far while a catalog is loading.
+    @Published public private(set) var loadedAlbumCount = 0
+    @Published public private(set) var listDownload: MobileServerListDownload?
+    /// Why the last "Download All" ended early or left songs out, and the songs it was about.
+    @Published public private(set) var listDownloadFailure: (songIDs: [String], message: String)?
 
     private var cachedSongsByAlbumID: [String: [OpenSubsonicSong]] = [:]
     private var cachedSongsByPlaylistID: [String: [OpenSubsonicSong]] = [:]
@@ -206,6 +218,8 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     /// Its queue decides which downloaded songs may not be evicted yet.
     private weak var queueOwner: MobilePlaybackController?
     private var snapshotSaveTask: Task<Void, Never>?
+    private var snapshotWrites: Task<Void, Never>?
+    private var listDownloadTask: Task<Void, Never>?
     private var isSavedCatalogLoaded = false
     private var missingCoverKeys: Set<String> = []
 
@@ -252,7 +266,22 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         scanOfflineCacheInventory()
     }
 
+    /// The same for the server screen: a big catalog is read away from the main thread.
+    func loadSavedCatalog() async {
+        guard !isSavedCatalogLoaded else { return }
+        isSavedCatalogLoaded = true
+        guard let profileID = activeProfile?.id else { return }
+        let url = offlineCatalogSnapshotURL
+        let snapshot = await Task.detached(priority: .userInitiated) {
+            Self.readSnapshot(at: url, profileID: profileID)
+        }.value
+        guard activeProfile?.id == profileID else { return }
+        if let snapshot, albums.isEmpty { apply(snapshot) }
+        scanOfflineCacheInventory()
+    }
+
     deinit {
+        listDownloadTask?.cancel()
         prefetchTask?.cancel()
         pathMonitor?.cancel()
         if ownsURLSession {
@@ -426,8 +455,10 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     public func deleteProfile(_ id: UUID) {
         cancelPrefetch()
         if id == activeProfile?.id {
+            stopListDownload()
             snapshotSaveTask?.cancel()
             snapshotSaveTask = nil
+            snapshotWrites?.cancel()
             isServerInUse = false
         }
         if let profile = profiles.first(where: { $0.id == id }) {
@@ -458,7 +489,8 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     public func selectProfile(_ id: UUID) {
         guard profiles.contains(where: { $0.id == id }) else { return }
         cancelPrefetch()
-        if snapshotSaveTask != nil { saveOfflineCatalogSnapshot() }
+        if id != activeProfile?.id { stopListDownload() }
+        if snapshotSaveTask != nil { saveSnapshotInBackground() }
         isServerInUse = false
         activeProfileID = id
         albums = []
@@ -475,8 +507,9 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         isUsingOfflineCatalogSnapshot = false
         offlineCatalogUpdatedAt = nil
         persistProfiles()
-        loadOfflineCatalogSnapshot()
         scanOfflineCacheInventory()
+        isSavedCatalogLoaded = false
+        Task { await loadSavedCatalog() }
     }
 
     public func clearError() {
@@ -516,7 +549,8 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             }
             return true
         } catch {
-            lastError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Couldn't reach this music server."))
+            guard !Task.isCancelled else { return false }
+            lastError = Self.plainMessage(error, fallback: String(localized: "Couldn't reach this music server."))
             serverStatusMessage = nil
             return false
         }
@@ -525,11 +559,17 @@ public final class MobileOpenSubsonicStore: ObservableObject {
     public func loadCatalog(albumListType: String = "newest") async {
         guard let profileID = activeProfile?.id else { return }
         isLoadingCatalog = true
+        loadedAlbumCount = 0
         lastError = nil
-        defer { isLoadingCatalog = false }
+        defer {
+            isLoadingCatalog = false
+            loadedAlbumCount = 0
+        }
         do {
             let client = try makeClient()
-            async let albumsTask = Self.allAlbums(ofType: albumListType, from: client)
+            async let albumsTask = Self.allAlbums(ofType: albumListType, from: client) { [weak self] count in
+                await self?.noteLoadedAlbums(count)
+            }
             async let artistsTask = client.getArtists()
             async let playlistsTask = client.getPlaylists()
             let (fetchedAlbums, fetchedArtists, fetchedPlaylists) = try await (albumsTask, artistsTask, playlistsTask)
@@ -540,21 +580,63 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             self.artists = fetchedArtists
             self.playlists = fetchedPlaylists
             self.isUsingOfflineCatalogSnapshot = false
-            saveOfflineCatalogSnapshot()
+            saveSnapshotInBackground()
         } catch {
-            guard activeProfile?.id == profileID else { return }
-            loadOfflineCatalogSnapshot()
+            guard activeProfile?.id == profileID, !Task.isCancelled else { return }
+            if albums.isEmpty { loadOfflineCatalogSnapshot() }
             if !albums.isEmpty, error is URLError {
                 isUsingOfflineCatalogSnapshot = true
                 serverStatusMessage = String(localized: "Offline · showing the saved catalog")
             } else {
-                lastError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Couldn't load catalog from server."))
+                lastError = Self.plainMessage(error, fallback: String(localized: "Couldn't load catalog from server."))
             }
         }
     }
 
+    private func noteLoadedAlbums(_ count: Int) {
+        if isLoadingCatalog { loadedAlbumCount = count }
+    }
+
+    /// What went wrong with a music server and what to do about it.
+    nonisolated static func plainMessage(_ error: any Error, fallback: String) -> String {
+        let wrongSignIn = String(localized: "The server didn’t accept the user name or password. Check them under Edit.")
+        let notAMusicServer = String(localized: "There is no music server at this address. Check the address and the port.")
+        switch error {
+        case OpenSubsonicError.serverError(let code, let message):
+            if [40, 41, 42, 43, 44].contains(code) { return wrongSignIn }
+            return message.isEmpty ? fallback : message
+        case OpenSubsonicError.httpStatus(let status):
+            switch status {
+            case 401, 403: return wrongSignIn
+            case 500...: return String(localized: "The service has a problem right now. Try again later.")
+            default: return notAMusicServer
+            }
+        case OpenSubsonicError.decodingFailed:
+            return notAMusicServer
+        case let error as CocoaError where error.code == .propertyListReadCorrupt:
+            // Something else, such as a web page, answered instead of the music server.
+            return notAMusicServer
+        case let error as URLError:
+            switch error.code {
+            case .timedOut:
+                return String(localized: "The server took too long to answer. Try again.")
+            case .appTransportSecurityRequiresSecureConnection:
+                return String(localized: "iOS allows unencrypted addresses only on your own network. Use an address that begins with https.")
+            case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .notConnectedToInternet, .networkConnectionLost:
+                return String(localized: "This server can’t be reached. Check the address, that the server is on, and your network.")
+            default:
+                break
+            }
+        default:
+            break
+        }
+        return UserFacingErrorFormatter.format(error, fallback: fallback)
+    }
+
     /// Servers hand out at most 500 albums per request. Random has no pages: every request is a new draw.
-    private static func allAlbums(ofType type: String, from client: OpenSubsonicClient) async throws -> [OpenSubsonicAlbum] {
+    nonisolated private static func allAlbums(
+        ofType type: String, from client: OpenSubsonicClient, onPage: @escaping @Sendable (Int) async -> Void
+    ) async throws -> [OpenSubsonicAlbum] {
         guard type != "random" else { return try await client.getAlbumList(type: type, size: 60) }
         let pageSize = 500
         var all: [OpenSubsonicAlbum] = []
@@ -562,6 +644,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         for page in 0..<40 {
             let albums = try await client.getAlbumList(type: type, size: pageSize, offset: page * pageSize)
             all.append(contentsOf: albums.filter { seen.insert($0.id).inserted })
+            await onPage(all.count)
             if albums.count < pageSize { break }
         }
         return all
@@ -624,8 +707,8 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             guard activeProfile?.id == profileID else { return }
             searchResult = found
         } catch {
-            guard activeProfile?.id == profileID else { return }
-            lastError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Search failed on server."))
+            guard activeProfile?.id == profileID, !Task.isCancelled else { return }
+            lastError = Self.plainMessage(error, fallback: String(localized: "Search failed on server."))
         }
     }
 
@@ -664,18 +747,40 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         snapshotSaveTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled else { return }
-            self?.saveOfflineCatalogSnapshot()
+            self?.saveSnapshotInBackground()
         }
+    }
+
+    /// The catalog of a big server takes a while to write, so this happens away from the main thread, in order.
+    private func saveSnapshotInBackground() {
+        snapshotSaveTask?.cancel()
+        snapshotSaveTask = nil
+        guard let profileID = activeProfile?.id else { return }
+        let snapshot = currentSnapshot(for: profileID)
+        let url = offlineCatalogSnapshotURL
+        let previous = snapshotWrites
+        snapshotWrites = Task.detached(priority: .utility) {
+            await previous?.value
+            guard !Task.isCancelled else { return }
+            Self.writeSnapshot(snapshot, to: url)
+        }
+        offlineCatalogUpdatedAt = snapshot.savedAt
     }
 
     public func saveOfflineCatalogSnapshot() {
         snapshotSaveTask?.cancel()
         snapshotSaveTask = nil
+        snapshotWrites?.cancel()
         guard let profileID = activeProfile?.id else { return }
-        let now = Date()
-        let snapshot = MobileOpenSubsonicOfflineCatalogSnapshot(
+        let snapshot = currentSnapshot(for: profileID)
+        guard Self.writeSnapshot(snapshot, to: offlineCatalogSnapshotURL) else { return }
+        offlineCatalogUpdatedAt = snapshot.savedAt
+    }
+
+    private func currentSnapshot(for profileID: UUID) -> MobileOpenSubsonicOfflineCatalogSnapshot {
+        MobileOpenSubsonicOfflineCatalogSnapshot(
             serverProfileID: profileID,
-            savedAt: now,
+            savedAt: Date(),
             albums: albums,
             artists: artists,
             playlists: playlists,
@@ -684,27 +789,34 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             pinnedSongIDs: Array(pinnedSongIDs).sorted(),
             pinnedAlbumIDs: Array(pinnedAlbumIDs).sorted()
         )
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        guard let data = try? encoder.encode(snapshot) else { return }
-        try? FileManager.default.createDirectory(at: activeServerCacheDirectory, withIntermediateDirectories: true)
-        try? data.write(to: offlineCatalogSnapshotURL, options: .atomic)
-        offlineCatalogUpdatedAt = now
     }
 
-    public func loadOfflineCatalogSnapshot() {
-        guard let profileID = activeProfile?.id else { return }
-        let url = offlineCatalogSnapshotURL
-        guard FileManager.default.fileExists(atPath: url.path),
-              let data = try? Data(contentsOf: url) else {
-            return
-        }
+    @discardableResult
+    nonisolated private static func writeSnapshot(_ snapshot: MobileOpenSubsonicOfflineCatalogSnapshot, to url: URL) -> Bool {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        guard let data = try? encoder.encode(snapshot) else { return false }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: url, options: .atomic)
+        return true
+    }
+
+    nonisolated private static func readSnapshot(at url: URL, profileID: UUID) -> MobileOpenSubsonicOfflineCatalogSnapshot? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         guard let snapshot = try? decoder.decode(MobileOpenSubsonicOfflineCatalogSnapshot.self, from: data),
-              snapshot.serverProfileID == profileID else {
-            return
-        }
+              snapshot.serverProfileID == profileID else { return nil }
+        return snapshot
+    }
+
+    public func loadOfflineCatalogSnapshot() {
+        guard let profileID = activeProfile?.id,
+              let snapshot = Self.readSnapshot(at: offlineCatalogSnapshotURL, profileID: profileID) else { return }
+        apply(snapshot)
+    }
+
+    private func apply(_ snapshot: MobileOpenSubsonicOfflineCatalogSnapshot) {
         self.albums = snapshot.albums
         self.artists = snapshot.artists
         self.playlists = snapshot.playlists
@@ -777,7 +889,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             if shouldPin {
                 let promoted = promoteFileToPinnedIfNeeded(existingURL: existing, songID: song.id)
                 pinnedSongIDs.insert(song.id)
-                saveOfflineCatalogSnapshot()
+                scheduleSnapshotSave()
                 scanOfflineCacheInventory()
                 return makeTrack(from: song, localURL: promoted)
             }
@@ -811,7 +923,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
 
         if shouldPin {
             pinnedSongIDs.insert(song.id)
-            saveOfflineCatalogSnapshot()
+            scheduleSnapshotSave()
         } else {
             enforceOfflineCacheBudget(keeping: savedURL)
         }
@@ -846,6 +958,48 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         if failure != nil { pinnedAlbumIDs.remove(album.id) }
         saveOfflineCatalogSnapshot()
         if let failure { throw failure }
+    }
+
+    /// Downloads the songs of one album or playlist one after the other. A song that fails doesn't stop the rest.
+    func downloadList(
+        _ list: [OpenSubsonicSong], missing: [OpenSubsonicSong], onSaved: @escaping @MainActor (OpenSubsonicSong) -> Void
+    ) {
+        guard listDownload == nil, !missing.isEmpty, let profileID = activeProfile?.id else { return }
+        listDownloadFailure = nil
+        listDownload = MobileServerListDownload(
+            songIDs: list.map(\.id), done: max(0, list.count - missing.count), total: list.count
+        )
+        listDownloadTask = Task { [weak self] in
+            var firstError: (any Error)?
+            for song in missing {
+                guard let self, !Task.isCancelled, self.activeProfile?.id == profileID else { break }
+                do {
+                    _ = try await self.downloadSongForOffline(song, pinned: true)
+                    onSaved(song)
+                    if !Task.isCancelled { self.listDownload?.done += 1 }
+                } catch {
+                    if Task.isCancelled || error is CancellationError { break }
+                    firstError = firstError ?? error
+                    // Without a connection the next song would fail as well.
+                    if error is URLError { break }
+                }
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.listDownload = nil
+            self.listDownloadTask = nil
+            if let firstError {
+                self.listDownloadFailure = (list.map(\.id), Self.plainMessage(
+                    firstError, fallback: String(localized: "Couldn’t download this song.")
+                ))
+            }
+        }
+    }
+
+    /// Songs that already arrived stay.
+    func stopListDownload() {
+        listDownloadTask?.cancel()
+        listDownloadTask = nil
+        listDownload = nil
     }
 
     /// True for a copy the server converted to a smaller format.
@@ -933,7 +1087,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             return
         } catch {
             if prefetchGeneration == generation {
-                lastError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Couldn't stream song from server."))
+                lastError = Self.plainMessage(error, fallback: String(localized: "Couldn't stream song from server."))
             }
         }
     }
@@ -949,6 +1103,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         cancelPrefetch()
         let fm = FileManager.default
         if includePinned {
+            snapshotWrites?.cancel()
             if let profileID = activeProfile?.id {
                 try? fm.removeItem(at: profileCacheDirectory(for: profileID))
             } else {
@@ -1128,7 +1283,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         toDirectory directory: URL
     ) async throws -> URL {
         let fm = FileManager.default
-        try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+        let profileID = activeProfile?.id
         let ext = transcode.fileExtensionOverride ?? ((song.suffix?.isEmpty == false) ? song.suffix! : "flac")
         let stem = Self.cacheStem(forSongID: song.id)
         let targetURL = directory.appendingPathComponent("\(stem).\(ext)")
@@ -1149,6 +1304,10 @@ public final class MobileOpenSubsonicStore: ObservableObject {
                 message: failure?["message"] as? String ?? String(localized: "The server didn’t send this song.")
             )
         }
+        // The server may have been removed or changed meanwhile. Its folder must not come back.
+        try Task.checkCancellation()
+        guard activeProfile?.id == profileID else { throw CancellationError() }
+        try fm.createDirectory(at: directory, withIntermediateDirectories: true)
         if fm.fileExists(atPath: partURL.path) {
             try? fm.removeItem(at: partURL)
         }

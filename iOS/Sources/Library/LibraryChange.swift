@@ -25,8 +25,13 @@ final class LibraryChange: ObservableObject {
         guard !isWorking else { return }
         isWorking = true
         failure = nil
+        // Leaving the app right after the tap must not stop the change half-way.
+        let time = MobileBackgroundTime("Library change")
         Task {
-            defer { isWorking = false }
+            defer {
+                isWorking = false
+                time.end()
+            }
             do { try await work() }
             catch let error as MusicCleanupError {
                 MobileHaptics.error()
@@ -43,16 +48,61 @@ final class LibraryChange: ObservableObject {
     }
 }
 
+/// A button of words only that answers a touch on 44 by 44 points. A frame around such a button makes it look as tall,
+/// but only the words themselves take the touch.
+struct MobileTextButtonStyle: ButtonStyle {
+    var tinted = true
+    @Environment(\.isEnabled) private var isEnabled
+
+    init(tinted: Bool = true) {
+        self.tinted = tinted
+    }
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(tinted ? AnyShapeStyle(.tint) : AnyShapeStyle(.foreground))
+            .opacity(isEnabled ? (configuration.isPressed ? 0.4 : 1) : 0.35)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+    }
+}
+
+/// Shows its content only when the work behind it is still going on after 0.3 seconds. What is ready sooner shows nothing.
+struct MobileLateView<Content: View>: View {
+    private let content: Content
+    @State private var isDue = false
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        ZStack {
+            if isDue {
+                content
+            } else {
+                Color.clear.frame(width: 1, height: 1)
+            }
+        }
+        .task {
+            try? await Task.sleep(for: .milliseconds(300))
+            if !Task.isCancelled { isDue = true }
+        }
+    }
+}
+
 extension View {
     @MainActor
     func libraryChangeFeedback(_ change: LibraryChange) -> some View {
         disabled(change.isWorking)
             .overlay {
                 if change.isWorking {
-                    ProgressView()
-                        .padding(16)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
-                        .accessibilityLabel("Updating library")
+                    MobileLateView {
+                        ProgressView()
+                            .padding(16)
+                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+                            .accessibilityLabel("Updating library")
+                    }
                 }
             }
             .alert(item: Binding(get: { change.failure }, set: { change.failure = $0 })) { failure in
@@ -189,31 +239,57 @@ struct MobilePlayShuffleBar: View {
     }
 
     var body: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: 10))
-            : AnyLayout(HStackLayout(spacing: 12))
-
-        layout {
-            Button(action: onPlay) {
-                Label(playTitle, systemImage: "play.fill")
-                    .mobileButtonLabel()
-                    .frame(maxWidth: .infinity)
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(spacing: 10) {
+                    playButton(oneLine: false)
+                    shuffleButton(oneLine: false)
+                }
+            } else {
+                // "Ordner abspielen" does not fit beside "Zufällig" on a small iPhone. Two rows read better than one
+                // button of two lines next to one of a single line.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) {
+                        playButton(oneLine: true)
+                        shuffleButton(oneLine: true)
+                    }
+                    VStack(spacing: 10) {
+                        playButton(oneLine: false)
+                        shuffleButton(oneLine: false)
+                    }
+                }
             }
-            .buttonStyle(.borderedProminent)
-            .mobileProminentButtonTint()
-            .mobilePointerHover(.highlight)
-            .disabled(isDisabled)
-
-            Button(action: onShuffle) {
-                Label("Shuffle", systemImage: "shuffle")
-                    .mobileButtonLabel()
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.bordered)
-            .mobilePointerHover(.highlight)
-            .disabled(isDisabled)
         }
         .frame(maxWidth: (horizontalSizeClass == .regular && !dynamicTypeSize.isAccessibilitySize) ? regularMaxWidth : .infinity, alignment: .leading)
+    }
+}
+
+extension MobilePlayShuffleBar {
+    private func playButton(oneLine: Bool) -> some View {
+        Button(action: onPlay) {
+            Label(playTitle, systemImage: "play.fill")
+                .mobileButtonLabel()
+                .lineLimit(oneLine ? 1 : nil)
+                .fixedSize(horizontal: oneLine, vertical: false)
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+        .mobileProminentButtonTint()
+        .mobilePointerHover(.highlight)
+        .disabled(isDisabled)
+    }
+
+    private func shuffleButton(oneLine: Bool) -> some View {
+        Button(action: onShuffle) {
+            Label("Shuffle", systemImage: "shuffle")
+                .mobileButtonLabel()
+                .lineLimit(oneLine ? 1 : nil)
+                .fixedSize(horizontal: oneLine, vertical: false)
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.bordered)
+        .mobilePointerHover(.highlight)
+        .disabled(isDisabled)
     }
 }
 
@@ -233,6 +309,8 @@ struct MobileTrackActionsMenuContent: View {
     let onAddToPlaylist: ([UUID]) -> Void
     let onEditTags: ([Track]) -> Void
     let onRequestRemoval: (SongRemoval) -> Void
+    /// Set on the page of a playlist.
+    var onRemoveFromPlaylist: (() -> Void)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -261,6 +339,7 @@ struct MobileTrackActionsMenuContent: View {
             Label("Add to Playlist", systemImage: "text.badge.plus")
         }
         Divider()
+        SongPageButtons(track: liveTrack, store: store)
         Button {
             let targetLoved = !liveTrack.isLoved
             Task {
@@ -283,9 +362,68 @@ struct MobileTrackActionsMenuContent: View {
         } label: {
             Label("Edit Tags", systemImage: "tag")
         }
+        ShareSongFileButton(track: liveTrack)
         Divider()
+        if let onRemoveFromPlaylist {
+            Button(action: onRemoveFromPlaylist) {
+                Label("Remove from Playlist", systemImage: "minus.circle")
+            }
+        }
         Button(role: .destructive) {
             onRequestRemoval(SongRemoval([liveTrack]))
+        } label: {
+            Label("Remove from Device", systemImage: "trash")
+        }
+    }
+}
+
+/// What a long touch on an album offers, the same wherever one is shown.
+struct MobileAlbumActionsMenuContent: View {
+    let album: GroupedAlbum
+    let store: MobileLibraryStore
+    let onAddToPlaylist: (GroupedAlbum) -> Void
+    let onEditTags: (GroupedAlbum) -> Void
+    let onRequestRemoval: (SongRemoval) -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button {
+            store.playAlbum(album, shuffled: false)
+        } label: {
+            Label("Play", systemImage: "play")
+        }
+        Button {
+            store.playAlbum(album, shuffled: true)
+        } label: {
+            Label("Shuffle", systemImage: "shuffle")
+        }
+        Button {
+            store.playNext(album.tracks)
+            MobileHaptics.queueAdded(reduceMotion: reduceMotion)
+        } label: {
+            Label("Play Next", systemImage: "text.insert")
+        }
+        Button {
+            store.addToQueue(album.tracks)
+            MobileHaptics.queueAdded(reduceMotion: reduceMotion)
+        } label: {
+            Label("Add to Queue", systemImage: "text.append")
+        }
+        Divider()
+        Button {
+            onAddToPlaylist(album)
+        } label: {
+            Label("Add to Playlist", systemImage: "text.badge.plus")
+        }
+        Button {
+            onEditTags(album)
+        } label: {
+            Label("Edit Album Tags", systemImage: "tag")
+        }
+        Divider()
+        Button(role: .destructive) {
+            onRequestRemoval(SongRemoval(album.tracks, album: album.title))
         } label: {
             Label("Remove from Device", systemImage: "trash")
         }
@@ -303,6 +441,7 @@ struct MobileRichTrackRow: View {
     let onAddToPlaylist: ([UUID]) -> Void
     let onEditTags: ([Track]) -> Void
     let onRequestRemoval: (SongRemoval) -> Void
+    let onRemoveFromPlaylist: (() -> Void)?
 
     @Environment(\.mobileThemePalette) private var palette
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -317,7 +456,8 @@ struct MobileRichTrackRow: View {
         onPlay: @escaping () -> Void,
         onAddToPlaylist: @escaping ([UUID]) -> Void,
         onEditTags: @escaping ([Track]) -> Void,
-        onRequestRemoval: @escaping (SongRemoval) -> Void
+        onRequestRemoval: @escaping (SongRemoval) -> Void,
+        onRemoveFromPlaylist: (() -> Void)? = nil
     ) {
         self.track = track
         self.subtitle = subtitle ?? track.artistDisplay
@@ -329,6 +469,7 @@ struct MobileRichTrackRow: View {
         self.onAddToPlaylist = onAddToPlaylist
         self.onEditTags = onEditTags
         self.onRequestRemoval = onRequestRemoval
+        self.onRemoveFromPlaylist = onRemoveFromPlaylist
     }
 
     var body: some View {
@@ -410,7 +551,8 @@ struct MobileRichTrackRow: View {
                     onPlay: onPlay,
                     onAddToPlaylist: onAddToPlaylist,
                     onEditTags: onEditTags,
-                    onRequestRemoval: onRequestRemoval
+                    onRequestRemoval: onRequestRemoval,
+                    onRemoveFromPlaylist: onRemoveFromPlaylist
                 )
             } label: {
                 Image(systemName: "ellipsis")
@@ -430,8 +572,16 @@ struct MobileRichTrackRow: View {
                 onPlay: onPlay,
                 onAddToPlaylist: onAddToPlaylist,
                 onEditTags: onEditTags,
-                onRequestRemoval: onRequestRemoval
+                onRequestRemoval: onRequestRemoval,
+                onRemoveFromPlaylist: onRemoveFromPlaylist
             )
         }
+        .modifier(MobileSongSwipes(
+            track: track,
+            store: store,
+            addToPlaylist: onAddToPlaylist,
+            editTags: onEditTags,
+            removeFromPlaylist: onRemoveFromPlaylist
+        ))
     }
 }

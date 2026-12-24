@@ -132,7 +132,8 @@ public struct MobileYearsAndFormatsView: View {
                         ProgressView("Filtering…")
                     }
                 } else {
-                    ContentUnavailableView("No Music Yet", systemImage: "music.note.list")
+                    ContentUnavailableView("No Music Yet", systemImage: "music.note.list",
+                                           description: Text("Songs you sync or import will appear here."))
                 }
             } else {
                 ProgressView("Reading collection…")
@@ -315,7 +316,9 @@ public struct MobileYearsAndFormatsView: View {
                         }
                     }
                 } else {
-                    ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
+                    ForEach(NumberedRows(tracks)) { row in
+                        let index = row.index
+                        let track = row.item
                         Button { store.play(tracks: tracks, startingAt: index) } label: {
                             resultLabel(track.displayTitle, "\(track.artistDisplay) · \(track.album) · \(track.format.displayName)")
                         }
@@ -377,7 +380,7 @@ public struct MobileBookmarksHubView: View {
                             }
                             .buttonStyle(.plain)
                             .disabled(group.track == nil || playback == nil)
-                            .swipeActions {
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                 Button("Delete", role: .destructive) {
                                     Task {
                                         do {

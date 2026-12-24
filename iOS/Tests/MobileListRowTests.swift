@@ -1,3 +1,4 @@
+import SonoKeepCore
 import SwiftUI
 import UIKit
 import XCTest
@@ -58,5 +59,15 @@ final class MobileListRowTests: XCTestCase {
             return first.feedback.alpha == 0
         }
         XCTAssertTrue(released)
+    }
+
+    func testNumberedRowsGiveEverySongItsPlaceInTheList() {
+        let songs = (0..<3).map { Track(filePath: "/tmp/\($0).wav", format: .wav, title: "Song \($0)") }
+        let rows = NumberedRows(songs)
+        XCTAssertEqual(rows.count, 3)
+        XCTAssertEqual(rows.map(\.index), [0, 1, 2])
+        XCTAssertEqual(rows.map(\.id), songs.map(\.id))
+        XCTAssertEqual(rows.last?.item.title, "Song 2")
+        XCTAssertTrue(NumberedRows([Track]()).isEmpty)
     }
 }

@@ -252,7 +252,7 @@ public struct HomeSectionEditorSheet: View {
             HStack {
                 Text("Home Sections")
                 Spacer()
-                EditButton().textCase(nil).frame(minHeight: 44)
+                EditButton().textCase(nil).buttonStyle(MobileTextButtonStyle())
             }
         } footer: {
             Text("Tap a section to edit its rules. Use Edit to reorder sections or remove pinned playlists and genres.")

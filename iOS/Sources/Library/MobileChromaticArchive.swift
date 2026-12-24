@@ -38,6 +38,7 @@ enum MobileArchiveIndex {
     }
 
     static func scan(_ albums: [GroupedAlbum], database: LibraryDatabase, cache: MobileArtworkCache,
+                     progress: @MainActor (_ done: Int, _ total: Int) -> Void = { _, _ in },
                      publish: @MainActor (Wall, Bool) -> Void) async {
         let hashes = Set(albums.compactMap(\.artworkHash).filter { !$0.isEmpty })
         var signatures = (try? await database.fetchArtworkArchiveSignatures(hashes: Array(hashes))) ?? [:]
@@ -93,6 +94,7 @@ enum MobileArchiveIndex {
             return
         }
 
+        await progress(0, targets.count)
         var batch: [ArtworkArchiveSignature] = []
         var completed = 0
         var nextUpdate = 32
@@ -139,6 +141,7 @@ enum MobileArchiveIndex {
                 enqueueNext()
 
                 let finished = completed == targets.count
+                if finished || completed.isMultiple(of: 4) { await progress(completed, targets.count) }
                 if batch.count >= 32 || (finished && !batch.isEmpty) {
                     try? await database.upsertArtworkArchiveSignatures(batch)
                     batch.removeAll(keepingCapacity: true)
@@ -152,10 +155,43 @@ enum MobileArchiveIndex {
     }
 }
 
+/// How many covers have been read. An object of its own, so that counting does not draw the whole wall again.
+@MainActor
+final class MobileArchiveProgress: ObservableObject {
+    @Published private(set) var done = 0
+    @Published private(set) var total = 0
+
+    func show(_ done: Int, of total: Int) {
+        self.done = done
+        self.total = total
+    }
+}
+
+private struct MobileArchiveProgressBar: View {
+    @ObservedObject var progress: MobileArchiveProgress
+    @Environment(\.mobileThemePalette) private var palette
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                Text("Indexing artwork")
+                Spacer(minLength: 4)
+                Text("\(progress.done) of \(progress.total)")
+                    .monospacedDigit()
+            }
+            .font(.subheadline)
+            .foregroundStyle(palette.primaryInk)
+            ProgressView(value: Double(progress.done), total: Double(max(1, progress.total)))
+        }
+        .padding(.vertical, 8)
+    }
+}
+
 struct MobileChromaticArchive: View {
     let albums: [GroupedAlbum]
     let store: MobileLibraryStore
     let revision: Int
+    let emptyView: MobileAlbumsEmptyView
     @Environment(\.displayScale) private var scale
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) private var type
@@ -165,6 +201,7 @@ struct MobileChromaticArchive: View {
     @State private var update: MobileArchiveIndex.Wall?
     @State private var lastRevision: Int?
     @State private var busy = false
+    @State private var progress = MobileArchiveProgress()
     @State private var browsing = false
     @State private var showEdition = false
     @State private var gallery = false
@@ -218,7 +255,13 @@ struct MobileChromaticArchive: View {
             }
             .simultaneousGesture(DragGesture(minimumDistance: 8).onChanged { _ in browsing = true })
             .safeAreaInset(edge: .top, spacing: 0) {
-                if let pending = update {
+                if busy {
+                    MobileLateView {
+                        MobileArchiveProgressBar(progress: progress)
+                            .padding(.horizontal, margin)
+                            .background(.bar)
+                    }
+                } else if let pending = update {
                     HStack(spacing: 10) {
                         Image(systemName: "swatchpalette")
                             .foregroundStyle(palette.accentColor)
@@ -226,8 +269,7 @@ struct MobileChromaticArchive: View {
                         Text("Updated colour sort ready")
                             .font(.subheadline)
                             .foregroundStyle(palette.primaryInk)
-                            .lineLimit(1)
-                        Spacer()
+                        Spacer(minLength: 4)
                         Button {
                             wall = pending
                             update = nil
@@ -255,7 +297,7 @@ struct MobileChromaticArchive: View {
                 }
             }
             .overlay {
-                if albums.isEmpty { ContentUnavailableView("No Albums", systemImage: "square.stack") }
+                if albums.isEmpty { emptyView }
             }
         }
         .toolbar {
@@ -291,7 +333,8 @@ struct MobileChromaticArchive: View {
                 return
             }
             busy = true
-            await MobileArchiveIndex.scan(albums, database: store.database, cache: store.artworkCache) { next, scanning in
+            await MobileArchiveIndex.scan(albums, database: store.database, cache: store.artworkCache,
+                                          progress: { progress.show($0, of: $1) }) { next, scanning in
                 guard !Task.isCancelled else { return }
                 busy = scanning
                 if browsing { update = next } else { wall = next }

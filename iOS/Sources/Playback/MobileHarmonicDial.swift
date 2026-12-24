@@ -154,6 +154,10 @@ public struct MobileHarmonicDial: View {
 
             if !embedded {
                 analysisActionRow
+                if isScanningLibrary {
+                    ProgressView(value: Double(min(scanCompleted, scanTotal)), total: Double(max(1, scanTotal)))
+                        .tint(dialPrimaryInk)
+                }
 
                 meterFacePickerRow
             }
@@ -225,7 +229,7 @@ public struct MobileHarmonicDial: View {
                             let ly = center.y + CGFloat(sin(midRad)) * labelR
                             let textColor: Color = isExact
                                 ? dialSurfacePaper
-                                : (isCompatible ? dialPrimaryInk : dialSecondaryInk.opacity(0.72))
+                                : (isCompatible ? dialPrimaryInk : dialSecondaryInk)
                             let label = Text(key.camelotCode)
                                 .font(.system(size: isMajor ? 10.5 : 9.5, weight: isExact ? .bold : .medium, design: .monospaced))
                                 .foregroundStyle(textColor)
@@ -336,7 +340,8 @@ public struct MobileHarmonicDial: View {
                         selectedFilterKey = nil
                     }
                     .font(.system(.caption, design: .monospaced, weight: .semibold))
-                    .frame(minHeight: 36)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
                 }
             }
 
@@ -399,6 +404,7 @@ public struct MobileHarmonicDial: View {
                     scanTask?.cancel()
                     scanTask = nil
                     isScanningLibrary = false
+                    statusMessage = String(localized: "Stopped before the end.")
                 } label: {
                     Text("Stop (\(scanCompleted)/\(scanTotal))")
                         .font(.system(.caption, design: .monospaced, weight: .semibold))
@@ -691,6 +697,8 @@ public struct MobileHarmonicDial: View {
         scanTask = Task(priority: .background) {
             let analyzer = HarmonicKeyAnalyzer()
             var done = 0
+            var measured = 0
+            var pausedByDevice = false
             var pendingBatch: [UUID: TrackHarmonicAnalysis] = [:]
             var lastFlushTime = ContinuousClock.now
 
@@ -722,6 +730,7 @@ public struct MobileHarmonicDial: View {
                         self.statusMessage = String(localized: "Paused automatically in Low Power Mode.")
                         self.isScanningLibrary = false
                     }
+                    pausedByDevice = true
                     break
                 }
                 let state = ProcessInfo.processInfo.thermalState
@@ -731,11 +740,13 @@ public struct MobileHarmonicDial: View {
                         self.statusMessage = String(localized: "Paused automatically due to device thermal state.")
                         self.isScanningLibrary = false
                     }
+                    pausedByDevice = true
                     break
                 }
                 if let result = try? await analyzer.analyze(track: item) {
                     try? await db.upsertHarmonicAnalysis(result)
                     pendingBatch[item.id] = result
+                    measured += 1
                 }
                 done += 1
                 await flushBatchIfNeeded(force: false)
@@ -744,8 +755,10 @@ public struct MobileHarmonicDial: View {
             // A cancelled scan must not touch the state of the scan that may have replaced it.
             guard !Task.isCancelled else { return }
             await reloadAnalyses()
+            let summary = pausedByDevice ? nil : String(localized: "\(measured) of \(candidates.count) songs")
             await MainActor.run {
                 self.isScanningLibrary = false
+                if let summary { self.statusMessage = String(localized: "Finished: \(summary)") }
             }
         }
     }

@@ -200,6 +200,8 @@ public struct MobileThemePalette: Sendable, Equatable {
     public let accentButtonFill: Color
     /// Soft translucent wash derived from the active accent for pills, chips, and subtle badges.
     public let accentSoftFill: Color
+    /// The same wash for the accent of the player, which can come from the cover.
+    let playerSoftFill: Color
     /// Focused selection fill harmonized with the active surface and accent.
     public let selectionBackground: Color
     /// Subtle border color for selected cards, pills, and active drop targets.
@@ -213,6 +215,9 @@ public struct MobileThemePalette: Sendable, Equatable {
     public let primaryInk: Color
     public let secondaryInk: Color
     public let tertiaryInk: Color
+    /// Behind the title bar and behind the player at the bottom of the iPad window. Washed only as far as text allows.
+    let headerBackground: Color
+    let transportBackground: Color
     public let separator: Color
     public let criticalColor: Color
     public let cautionColor: Color
@@ -648,6 +653,28 @@ public struct MobileAlphabetJumpMenu: View {
     }
 }
 
+/// Text colours of the look for views that do not read the palette themselves: `.foregroundStyle(.secondaryInk)`.
+/// The system's own secondary, red and orange are too pale for small text on light pages (3.4:1, 3.6:1 and 2.2:1).
+struct MobilePaletteInk: ShapeStyle {
+    enum Role: Sendable { case secondary, critical, caution }
+    let role: Role
+
+    func resolve(in environment: EnvironmentValues) -> Color {
+        let palette = environment.mobileThemePalette
+        switch role {
+        case .secondary: return palette.secondaryInk
+        case .critical: return palette.criticalColor
+        case .caution: return palette.cautionColor
+        }
+    }
+}
+
+extension ShapeStyle where Self == MobilePaletteInk {
+    static var secondaryInk: MobilePaletteInk { MobilePaletteInk(role: .secondary) }
+    static var criticalInk: MobilePaletteInk { MobilePaletteInk(role: .critical) }
+    static var cautionInk: MobilePaletteInk { MobilePaletteInk(role: .caution) }
+}
+
 extension StudioSRGB {
     var color: Color { Color(.sRGB, red: redComponent, green: greenComponent, blue: blueComponent) }
 }
@@ -712,19 +739,36 @@ public enum MobileDesignTokens {
     }
 
     // MARK: - Status Colors (WCAG AA Independent of User Accent)
-    public static let criticalColor = Color(uiColor: UIColor { traits in
-        if traits.userInterfaceStyle == .dark {
-            return UIColor(red: 255.0 / 255.0, green: 115.0 / 255.0, blue: 107.0 / 255.0, alpha: 1.0)
-        }
-        return UIColor(red: 185.0 / 255.0, green: 28.0 / 255.0, blue: 28.0 / 255.0, alpha: 1.0)
-    })
+    private static let criticalInk = (light: StudioSRGB(r: 185, g: 28, b: 28), dark: StudioSRGB(r: 255, g: 115, b: 107))
+    private static let cautionInk = (light: StudioSRGB(r: 138, g: 90, b: 0), dark: StudioSRGB(r: 229, g: 174, b: 50))
 
-    public static let cautionColor = Color(uiColor: UIColor { traits in
-        if traits.userInterfaceStyle == .dark {
-            return UIColor(red: 229.0 / 255.0, green: 174.0 / 255.0, blue: 50.0 / 255.0, alpha: 1.0)
+    /// The warning colour, moved only as far as it needs to be read on every surface of the look, selected rows too.
+    private static func statusInk(_ ink: (light: StudioSRGB, dark: StudioSRGB), in studio: ResolvedStudioPalette) -> Color {
+        let base = studio.isDark ? ink.dark : ink.light
+        return base.readableForeground(against: studio.surfaces.allReadingBackgrounds, isDarkScheme: studio.isDark,
+                                       fallbackInk: studio.surfaces.text).color.color
+    }
+
+    /// The tint over `base`, as strong as the text on it allows.
+    private static func readableWash(_ tint: StudioSRGB, over base: StudioSRGB, inks: [StudioSRGB]) -> Color {
+        for amount in [1.0, 0.8, 0.6, 0.4, 0.2] {
+            let candidate = base.mixed(with: tint, amount: amount)
+            if inks.allSatisfy({ $0.contrastRatio(against: candidate) >= 4.5 }) { return candidate.color }
         }
-        return UIColor(red: 138.0 / 255.0, green: 90.0 / 255.0, blue: 0.0 / 255.0, alpha: 1.0)
-    })
+        return base.color
+    }
+
+    /// Marks of the signal path. The system colours are too pale for a small icon on a light page.
+    static let losslessColor = signalColor(light: StudioSRGB(r: 21, g: 107, b: 47), dark: .systemGreen)
+    static let processedColor = signalColor(light: StudioSRGB(r: 10, g: 106, b: 123), dark: .systemTeal)
+    static let convertedColor = signalColor(light: StudioSRGB(r: 154, g: 75, b: 0), dark: .systemOrange)
+
+    private static func signalColor(light: StudioSRGB, dark: UIColor) -> Color {
+        Color(uiColor: UIColor { traits in
+            if traits.userInterfaceStyle == .dark { return dark.resolvedColor(with: traits) }
+            return UIColor(red: light.redComponent, green: light.greenComponent, blue: light.blueComponent, alpha: 1)
+        })
+    }
 
     private static func legacyColor(_ source: StudioAccentSource, fill: Bool) -> Color {
         Color(uiColor: UIColor { traits in
@@ -834,6 +878,8 @@ public enum MobileDesignTokens {
             let resolved = resolve(look, dark: effectiveDark, seed: seed, flags: flags)
             let surfaces = resolved.surfaces
             let roles = resolved.accent
+            let player = resolved.playerAccent
+            let inks = [surfaces.text, surfaces.detail, roles.foreground]
             return MobileThemePalette(
                 studio: resolved, look: look, freeTheme: cosmetics.freeTheme,
                 supporterTheme: supporterTheme,
@@ -842,11 +888,16 @@ public enum MobileDesignTokens {
                 effectiveAppIcon: effectiveIcon,
                 increaseContrast: flags.increaseContrast,
                 instrument: WaveKReferencePalette.resolved(isDark: resolved.isDark).on(surfaces.canvas), accentTint: roles.foreground.color, buttonTint: roles.fill.color,
-                accentColor: roles.foreground.color, accentButtonFill: roles.fill.color, accentSoftFill: roles.softWash.color,
+                accentColor: roles.foreground.color, accentButtonFill: roles.fill.color, accentSoftFill: readableWash(roles.softWash, over: surfaces.surface, inks: inks),
+                playerSoftFill: readableWash(player.softWash, over: surfaces.surface, inks: [player.foreground]),
                 selectionBackground: surfaces.selection.color, selectionBorder: roles.ring.color, preferredColorScheme: scheme,
                 canvasBackground: surfaces.canvas.color, groupedBackground: surfaces.canvas.color, surfaceBackground: surfaces.surface.color,
                 primaryInk: surfaces.text.color, secondaryInk: surfaces.detail.color, tertiaryInk: surfaces.detail.color,
-                separator: surfaces.hairline.color, criticalColor: criticalColor, cautionColor: cautionColor)
+                headerBackground: readableWash(resolved.chromeHeaderBackground, over: surfaces.sidebar, inks: inks),
+                transportBackground: readableWash(resolved.transportBackground, over: surfaces.canvas,
+                                                  inks: inks + [player.foreground]),
+                separator: surfaces.hairline.color,
+                criticalColor: statusInk(criticalInk, in: resolved), cautionColor: statusInk(cautionInk, in: resolved))
         }
     }
 
@@ -1049,11 +1100,13 @@ private struct MobileGroupedListSurfaceModifier: ViewModifier {
 }
 
 private struct MobileSheetThemeModifier: ViewModifier {
+    let holdsWindowLayout: Bool
     @Environment(\.mobileCosmetics) private var cosmetics
     @Environment(\.mobileSupporterEntitlement) private var entitlement
 
     func body(content: Content) -> some View {
         content.mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
+            .modifier(HoldsWindowLayout(isActive: holdsWindowLayout))
     }
 }
 
@@ -1111,7 +1164,7 @@ public struct MobileThemeModifier: ViewModifier {
                                                   dark: scheme == .dark, seed: studio.seed, flags: flags)
         content
             .fontDesign(resolved.design)
-            .toolbarBackground(resolved.studio.chromeHeaderBackground.color, for: .navigationBar)
+            .toolbarBackground(resolved.headerBackground, for: .navigationBar)
             .environment(\.mobileThemePalette, resolved)
             .environment(\.mobileCosmetics, cosmetics)
             .environment(\.mobileSupporterEntitlement, entitlement)
@@ -1152,8 +1205,10 @@ public extension View {
     }
 
     /// Re-applies the active theme palette and preferred color scheme on presented child sheets.
-    func mobileSheetTheme() -> some View {
-        modifier(MobileSheetThemeModifier())
+    /// While the sheet is open, the iPad window keeps the layout the sheet belongs to. Pass false for a sheet that
+    /// the other layout shows in its own way, such as the queue.
+    func mobileSheetTheme(holdsWindowLayout: Bool = true) -> some View {
+        modifier(MobileSheetThemeModifier(holdsWindowLayout: holdsWindowLayout))
     }
 
     /// Applies the WCAG-AA white-text-safe button fill tint to `.borderedProminent` CTAs.

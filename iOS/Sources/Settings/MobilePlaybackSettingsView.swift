@@ -19,6 +19,12 @@ public struct MobileLoudnessScanStatus: Sendable, Equatable {
         self.totalNeedingScan = max(0, totalNeedingScan)
     }
 
+    /// How far a running scan is, or nil while the number of songs is not known yet.
+    var fraction: Double? {
+        guard isScanning, totalNeedingScan > 0 else { return nil }
+        return min(1, Double(scannedCount) / Double(totalNeedingScan))
+    }
+
     public var summaryText: String {
         if isScanning {
             if totalNeedingScan > 0 {
@@ -343,7 +349,10 @@ public struct MobilePlaybackSettingsView: View {
                     Text(action.displayName).tag(action)
                 }
             }
-            Toggle("Swipe Up to Peek Queue", isOn: $gesturePreferences.swipeUpForQueuePeek)
+            // The iPad player always has the queue one tap away and knows no such swipe.
+            if UIDevice.current.userInterfaceIdiom != .pad {
+                Toggle("Swipe Up to Peek Queue", isOn: $gesturePreferences.swipeUpForQueuePeek)
+            }
             if let playback {
                 PlaybackAlbumSwipeToggleRow(controller: playback)
             }
@@ -362,6 +371,7 @@ public struct MobilePlaybackSettingsView: View {
                 PlaybackSettingsSleepTimerRow(
                     clock: playbackClock,
                     sleepTimerEndOfSong: sleepTimerEndOfSong,
+                    otherStatus: sleepTimerStatusText,
                     onTap: onOpenSleepTimer
                 )
             } else {
@@ -407,20 +417,22 @@ public struct MobilePlaybackSettingsView: View {
     }
 }
 
-private struct PlaybackSettingsSleepTimerRow: View {
+struct PlaybackSettingsSleepTimerRow: View {
     @ObservedObject var clock: MobilePlaybackClock
     let sleepTimerEndOfSong: Bool
+    /// Timers without a clock: a number of songs, the end of the album or of the queue. "Off" without a timer.
+    let otherStatus: String
     let onTap: () -> Void
     @Environment(\.mobileThemePalette) private var palette
 
-    private var statusText: String {
+    var statusText: String {
         if sleepTimerEndOfSong {
             return String(localized: "End of this song")
         }
         if let rem = clock.sleepTimerRemainingSeconds, rem > 0 {
             return MobileDesignTokens.formatDuration(rem)
         }
-        return String(localized: "Off")
+        return otherStatus
     }
 
     var body: some View {
@@ -535,6 +547,9 @@ private struct PlaybackReplayGainSection: View {
                     Text(loudnessScanStatus.summaryText)
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(palette.secondaryInk)
+                    if let fraction = loudnessScanStatus.fraction {
+                        ProgressView(value: fraction)
+                    }
                 }
                 .accessibilityElement(children: .combine)
 
@@ -544,9 +559,11 @@ private struct PlaybackReplayGainSection: View {
 
                 HStack(spacing: MobileDesignTokens.space8) {
                     if loudnessScanStatus.isScanning {
-                        ProgressView()
-                            .controlSize(.small)
-                            .accessibilityHidden(true)
+                        if loudnessScanStatus.fraction == nil {
+                            ProgressView()
+                                .controlSize(.small)
+                                .accessibilityHidden(true)
+                        }
                         Button("Stop") { onStopLoudnessScan() }
                             .buttonStyle(.bordered)
                             .controlSize(.regular)

@@ -97,7 +97,14 @@ public struct MobileTagEditorSheet: View {
     @State private var showingDiscardConfirmation = false
 
     @State private var isSaving = false
+    @State private var isUndoing = false
+    @State private var saveTask: Task<Void, Never>?
+    @StateObject private var saveProgress = MobileTagProgress()
+    /// The last edit of these songs since the app was opened.
+    @State private var lastEdit: MobileTagEditRecord?
     @State private var errorMessage: String?
+    /// Counts up with every error, also when the same one happens twice.
+    @State private var errorCount = 0
 
     private var isBatchEdit: Bool {
         tracks.count > 1
@@ -193,7 +200,7 @@ public struct MobileTagEditorSheet: View {
     private var preview: String {
         var lines = classicalChanges.map { tag in
             let value = classicalModes[tag] == .clear ? String(localized: "Clear") : classicalText[tag, default: ""]
-            return "\(tag.rawValue) → \(value)"
+            return "\(tag.title) → \(value)"
         }
         if plainMode == .clear && syncedMode == .clear {
             lines.append(String(localized: "Clear plain lyrics and synced lyrics (LRC)"))
@@ -229,29 +236,7 @@ public struct MobileTagEditorSheet: View {
 
     public var body: some View {
         NavigationStack {
-            MobileForm {
-                if let errorMessage, !errorMessage.isEmpty {
-                    Section {
-                        HStack(alignment: .top, spacing: 10) {
-                            Image(systemName: "exclamationmark.triangle")
-                                .foregroundStyle(palette.criticalColor)
-                                .accessibilityHidden(true)
-                            Text(errorMessage)
-                                .font(.footnote)
-                                .foregroundStyle(palette.criticalColor)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                    }
-                }
-                artworkSection
-                coreMetadataSection
-                numberingSection
-                classicalSection
-                lyricsSection
-                syncPolicyFooterSection
-            }
-            .disabled(isSaving || readingLRC || isProcessingArtwork)
-            .mobileGroupedListSurface()
+            editorForm
             .navigationTitle(sheetTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -271,7 +256,7 @@ public struct MobileTagEditorSheet: View {
                         if !classicalChanges.isEmpty || (isBatchEdit && !clearedFormats.isEmpty) {
                             showingClearConfirmation = true
                         } else {
-                            Task { await saveEdits() }
+                            saveTask = Task { await saveEdits() }
                         }
                     }
                     .fontWeight(.semibold)
@@ -283,7 +268,7 @@ public struct MobileTagEditorSheet: View {
                     ) {
                         Button("Save Changes", role: (clearedFormats.isEmpty && !classicalModes.values.contains(.clear)) ? nil : .destructive) {
                             let confirmed = clearedFormats
-                            Task { await saveEdits(confirmedClear: confirmed) }
+                            saveTask = Task { await saveEdits(confirmedClear: confirmed) }
                         }
                         Button("Keep Editing", role: .cancel) {}
                     } message: {
@@ -326,6 +311,7 @@ public struct MobileTagEditorSheet: View {
                 Task { await loadPickedPhoto(nextItem) }
             }
             .task {
+                lastEdit = store.tagUndo.newestEdit(of: Set(tracks.map(\.id)))
                 await hydrateSingleTrackLyricsIfNeeded()
             }
         }
@@ -333,6 +319,113 @@ public struct MobileTagEditorSheet: View {
     }
 
     // MARK: - Sections
+
+    private static let errorRowID = "tag-editor-error"
+
+    private var editorForm: some View {
+        ScrollViewReader { proxy in
+            MobileForm {
+                errorSection
+                artworkSection
+                coreMetadataSection
+                numberingSection
+                classicalSection
+                lyricsSection
+                undoSection
+                syncPolicyFooterSection
+            }
+            .disabled(isSaving || readingLRC || isProcessingArtwork)
+            .mobileGroupedListSurface()
+            .overlay {
+                savingOverlay
+            }
+            .onChange(of: errorCount) { _, _ in
+                // The message stands at the top. Without this, Save seemed to do nothing further down.
+                Task { @MainActor in
+                    withAnimation(reduceMotion ? nil : .default) {
+                        proxy.scrollTo(Self.errorRowID, anchor: .top)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var savingOverlay: some View {
+        if isUndoing {
+            MobileLateView {
+                MobileTagProgressCard(progress: store.tagUndo.progress, isUndo: true)
+            }
+        } else if isSaving {
+            MobileLateView {
+                MobileTagProgressCard(progress: saveProgress, onStop: { saveTask?.cancel() })
+            }
+        }
+    }
+
+    /// The offer after saving is gone after a few seconds. Here the last edit can still be taken back.
+    @ViewBuilder
+    private var undoSection: some View {
+        if let lastEdit, !hasUnsavedChanges {
+            Section {
+                Button {
+                    Task { await undoLastEdit(lastEdit) }
+                } label: {
+                    Label("Undo Last Tag Edit", systemImage: "arrow.uturn.backward")
+                        .frame(maxWidth: .infinity, minHeight: MobileDesignTokens.minTapTarget, alignment: .leading)
+                }
+                .mobilePointerHover(.highlight)
+            } footer: {
+                Text("Tags changed: \(MobileLibraryFormatting.songCountLabel(lastEdit.songs.count))")
+            }
+        }
+    }
+
+    private func undoLastEdit(_ edit: MobileTagEditRecord) async {
+        guard !isSaving else { return }
+        errorMessage = nil
+        isSaving = true
+        isUndoing = true
+        defer {
+            isSaving = false
+            isUndoing = false
+        }
+        do {
+            let count = try await store.undoTagEdit(edit)
+            if count > 0 {
+                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                store.tagUndo.say(String(localized: "Tags restored: \(MobileLibraryFormatting.songCountLabel(count))"))
+            }
+            dismiss()
+        } catch {
+            lastEdit = store.tagUndo.newestEdit(of: Set(tracks.map(\.id)))
+            showError(UserFacingErrorFormatter.format(error, fallback: String(localized: "Couldn't undo the tag changes")))
+        }
+    }
+
+    @ViewBuilder
+    private var errorSection: some View {
+        if let errorMessage, !errorMessage.isEmpty {
+            Section {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "exclamationmark.triangle")
+                        .foregroundStyle(palette.criticalColor)
+                        .accessibilityHidden(true)
+                    Text(errorMessage)
+                        .font(.footnote)
+                        .foregroundStyle(palette.criticalColor)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .id(Self.errorRowID)
+            }
+        }
+    }
+
+    private func showError(_ message: String) {
+        errorMessage = message
+        errorCount += 1
+        MobileHaptics.error(reduceMotion: reduceMotion)
+    }
 
     private var artworkSection: some View {
         Section("Artwork") {
@@ -535,7 +628,7 @@ public struct MobileTagEditorSheet: View {
         VStack(alignment: .leading, spacing: 4) {
             let mode = classicalModes[tag, default: .keep]
             if isBatchEdit {
-                Picker(tag.rawValue, selection: Binding(
+                Picker(tag.title, selection: Binding(
                     get: { classicalModes[tag, default: .keep] },
                     set: { classicalModes[tag] = $0 }
                 )) {
@@ -543,10 +636,10 @@ public struct MobileTagEditorSheet: View {
                 }
                 .frame(minHeight: 44)
             } else {
-                Text(LocalizedStringKey(tag.rawValue)).font(.subheadline).foregroundStyle(.secondary)
+                Text(tag.title).font(.subheadline).foregroundStyle(.secondary)
             }
             if !isBatchEdit || mode == .replace {
-                TextField(tag.rawValue, text: Binding(
+                TextField(tag.title, text: Binding(
                     get: { classicalText[tag, default: ""] },
                     set: { text in
                         classicalText[tag] = text
@@ -1021,7 +1114,9 @@ public struct MobileTagEditorSheet: View {
             }
         }
         do {
-            guard let rawData = try await item.loadTransferable(type: Data.self), !rawData.isEmpty else { return }
+            guard let rawData = try await item.loadTransferable(type: Data.self), !rawData.isEmpty else {
+                throw CocoaError(.fileReadUnknown)
+            }
             guard !Task.isCancelled, artworkPickGeneration == gen else { return }
             let prepared = try await Task.detached(priority: .userInitiated) {
                 try Self.prepareReplacementArtwork(from: rawData)
@@ -1033,8 +1128,7 @@ public struct MobileTagEditorSheet: View {
             errorMessage = nil
         } catch {
             guard artworkPickGeneration == gen else { return }
-            errorMessage = (error as? ArtworkImportError)?.errorDescription ?? String(localized: "Couldn't load the selected photo.")
-            MobileHaptics.error(reduceMotion: reduceMotion)
+            showError((error as? ArtworkImportError)?.errorDescription ?? String(localized: "Couldn't load the selected photo."))
         }
     }
 
@@ -1063,8 +1157,7 @@ public struct MobileTagEditorSheet: View {
             errorMessage = nil
         } catch {
             if (error as? CocoaError)?.code == .userCancelled { return }
-            errorMessage = String(localized: "Couldn’t import lyrics. Choose a UTF-8 .lrc file up to 2 MB with timestamped lines.")
-            MobileHaptics.error(reduceMotion: reduceMotion)
+            showError(String(localized: "Couldn’t import lyrics. Choose a UTF-8 .lrc file up to 2 MB with timestamped lines."))
         }
     }
 
@@ -1104,13 +1197,11 @@ public struct MobileTagEditorSheet: View {
                 errorMessage = nil
             } catch {
                 guard artworkPickGeneration == gen else { return }
-                errorMessage = (error as? ArtworkImportError)?.errorDescription ?? String(localized: "Couldn't read the selected image file.")
-                MobileHaptics.error(reduceMotion: reduceMotion)
+                showError((error as? ArtworkImportError)?.errorDescription ?? String(localized: "Couldn't read the selected image file."))
             }
         case .failure(let error):
             if let cocoa = error as? CocoaError, cocoa.code == .userCancelled { return }
-            errorMessage = UserFacingErrorFormatter.format(error, fallback: String(localized: "Couldn't open the selected image file."))
-            MobileHaptics.error(reduceMotion: reduceMotion)
+            showError(UserFacingErrorFormatter.format(error, fallback: String(localized: "Couldn't open the selected image file.")))
         }
     }
 
@@ -1124,8 +1215,7 @@ public struct MobileTagEditorSheet: View {
             return .some(nil)
         }
         guard let parsed = Int(trimmed), range.contains(parsed) else {
-            errorMessage = String(localized: "Enter a valid \(fieldName) between \(range.lowerBound) and \(range.upperBound), or leave it blank.")
-            MobileHaptics.error(reduceMotion: reduceMotion)
+            showError(String(localized: "Enter a valid \(fieldName) between \(range.lowerBound) and \(range.upperBound), or leave it blank."))
             return nil
         }
         return .some(parsed)
@@ -1225,13 +1315,14 @@ public struct MobileTagEditorSheet: View {
 
         do {
             let ids = tracks.map(\.id)
-            try await store.applyTagEdits(draft, to: ids)
+            try await store.applyTagEdits(draft, to: ids, progress: saveProgress)
             MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
             onSaved?()
             dismiss()
+        } catch is CancellationError {
+            showError(String(localized: "Stopped. No tags were changed."))
         } catch {
-            errorMessage = UserFacingErrorFormatter.format(error, fallback: String(localized: "Couldn't save your tag edits. Try again."))
-            MobileHaptics.error(reduceMotion: reduceMotion)
+            showError(UserFacingErrorFormatter.format(error, fallback: String(localized: "Couldn't save your tag edits. Try again.")))
         }
     }
 }
@@ -1244,6 +1335,7 @@ private enum ClassicalTag: String, CaseIterable, Sendable {
     case conductor = "Conductor"
     case orchestra = "Orchestra"
 
+    var title: String { NSLocalizedString(rawValue, comment: "") }
     var numeric: Bool { self == .number || self == .total }
 
     func value(in track: Track?) -> String {

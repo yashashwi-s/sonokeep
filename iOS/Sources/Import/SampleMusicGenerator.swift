@@ -126,6 +126,7 @@ public struct SampleMusicGenerator: Sendable {
         var globalSampleIndex = 0
 
         for spec in movements {
+            try Task.checkCancellation()
             let audioURL = albumDir.appendingPathComponent(spec.fileName)
             let frameCount = Int(Double(sampleRate) * spec.durationSeconds)
             try Self.writeMusicalGaplessWAV(
@@ -410,6 +411,7 @@ public struct SampleMusicGenerator: Sendable {
         var globalSampleIndex = 0
 
         for spec in movements {
+            try Task.checkCancellation()
             let audioURL = albumDir.appendingPathComponent(spec.fileName)
             let frameCount = Int(Double(sampleRate) * spec.durationSeconds)
             try Self.writeMusicalGaplessWAV(

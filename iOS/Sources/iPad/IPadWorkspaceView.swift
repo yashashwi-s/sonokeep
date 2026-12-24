@@ -1,6 +1,7 @@
 import SwiftUI
 import SonoKeepCore
 import SonoKeepMetadata
+import UIKit
 
 // MARK: - iPad Sidebar Destination Model
 
@@ -109,6 +110,46 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
         didSet { preferences.panel = panel }
     }
     var paletteVisible = false
+    /// Goes up when the page that is already chosen is asked for again, which brings its first page back.
+    var stackResets = 0
+
+    /// Sheets that are open over this window's pages. Read only where it matters, so opening one redraws nothing.
+    /// Each one answers whether it is really still there, so a sheet that closed unnoticed can never hold the window.
+    private var openSheets: [UUID: @MainActor () -> Bool] = [:]
+    /// The width class the window shows right now.
+    @ObservationIgnored var shownTier: MobileLayoutTier?
+    /// What is typed in Search, for the next time its page is built.
+    @ObservationIgnored var searchText = ""
+    /// The album page on screen. Most pages open it with links that no navigation path records.
+    @ObservationIgnored var openAlbum: OpenAlbum?
+
+    struct OpenAlbum: Equatable {
+        let id: String
+        let page: UUID
+    }
+
+    func sheetOpened(_ id: UUID, isStillOpen: @escaping @MainActor () -> Bool = { true }) {
+        openSheets[id] = isStillOpen
+    }
+
+    func sheetClosed(_ id: UUID) {
+        if openSheets[id] != nil { openSheets[id] = nil }
+    }
+
+    @MainActor var hasOpenSheet: Bool {
+        openSheets.values.contains { isStillOpen in isStillOpen() }
+    }
+
+    @MainActor func forgetClosedSheets() {
+        for (id, isStillOpen) in openSheets where !isStillOpen() { openSheets[id] = nil }
+    }
+
+    /// The narrow and the wide layout are two different sets of pages, and a sheet closes with the page it belongs to.
+    /// So a window that is resized with a sheet open, such as the tag editor, changes over when the sheet is closed.
+    @MainActor func tier(measured: MobileLayoutTier) -> MobileLayoutTier {
+        guard let shownTier, (shownTier == .compact) != (measured == .compact), hasOpenSheet else { return measured }
+        return shownTier == .compact ? .compact : .split
+    }
 
     init(preferences: MobileInspectorPreferences = .init()) {
         self.preferences = preferences
@@ -125,6 +166,120 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
 
 struct IPadAlbumRoute: Hashable {
     let id: String
+}
+
+/// Tells the window that a sheet is open, for as long as the sheet is on screen.
+struct HoldsWindowLayout: ViewModifier {
+    let isActive: Bool
+    @Environment(IPadWorkspacePresentation.self) private var workspace: IPadWorkspacePresentation?
+    @State private var sheetID = UUID()
+    @State private var place = SheetPlace()
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                SheetPlaceReader(place: place).accessibilityHidden(true)
+            }
+            .onAppear { hold() }
+            .onDisappear {
+                // A full-screen page above the sheet hides it, but the sheet is still open.
+                if !place.isCovered { workspace?.sheetClosed(sheetID) }
+            }
+    }
+
+    private func hold() {
+        guard isActive else { return }
+        let sheet = place
+        // The place goes with the sheet's view, so a sheet that is torn down counts as closed.
+        workspace?.sheetOpened(sheetID) { [weak sheet] in sheet?.isOpen ?? false }
+    }
+}
+
+/// Where a sheet is on screen. UIKit knows whether it is still presented, also when SwiftUI said nothing.
+@MainActor
+final class SheetPlace {
+    private weak var page: UIViewController?
+    private var wasPlaced = false
+
+    func put(on page: UIViewController) {
+        self.page = page
+        wasPlaced = true
+    }
+
+    var isOpen: Bool {
+        guard wasPlaced else { return true } // just opening
+        return page?.presentingViewController != nil
+    }
+
+    var isCovered: Bool {
+        isOpen && page?.presentedViewController != nil
+    }
+}
+
+private struct SheetPlaceReader: UIViewRepresentable {
+    let place: SheetPlace
+
+    final class Probe: UIView {
+        weak var place: SheetPlace?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil else { return }
+            var responder: UIResponder? = next
+            while let current = responder {
+                if let page = current as? UIViewController {
+                    place?.put(on: page)
+                    return
+                }
+                responder = current.next
+            }
+        }
+    }
+
+    func makeUIView(context: Context) -> Probe {
+        let probe = Probe()
+        probe.isUserInteractionEnabled = false
+        probe.place = place
+        return probe
+    }
+
+    func updateUIView(_ probe: Probe, context: Context) {
+        probe.place = place
+    }
+}
+
+/// Brings typed search words back when the page is built again: after a change of the window's width, or a look at
+/// another page of the sidebar.
+struct KeepsTypedSearch: ViewModifier {
+    @Binding var text: String
+    @Environment(IPadWorkspacePresentation.self) private var workspace: IPadWorkspacePresentation?
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                guard text.isEmpty, let typed = workspace?.searchText, !typed.isEmpty else { return }
+                text = typed
+            }
+            .onChange(of: text) { _, typed in workspace?.searchText = typed }
+    }
+}
+
+/// Lets the window find the open album again when its width class changes.
+struct KeepsOpenAlbum: ViewModifier {
+    let albumID: String
+    @Environment(IPadWorkspacePresentation.self) private var workspace: IPadWorkspacePresentation?
+    @State private var page = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { workspace?.openAlbum = IPadWorkspacePresentation.OpenAlbum(id: albumID, page: page) }
+            .onDisappear {
+                // The page goes in the same moment as the old layout, and the new one still has to read this.
+                Task { @MainActor in
+                    if workspace?.openAlbum?.page == page { workspace?.openAlbum = nil }
+                }
+            }
+    }
 }
 
 /// The detail stack stays mounted while either side column collapses or moves over the library.
@@ -175,7 +330,6 @@ public struct IPadWorkspaceView<
     @Environment(\.mobilePlaybackController) private var playback
     @State private var customize = false
     @State private var pendingArrangementPresentation: StudioIPadArrangement?
-    @State private var stackResets = 0
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(IPadWorkspacePresentation.self) private var scenePresentation: IPadWorkspacePresentation?
     @State private var localPresentation = IPadWorkspacePresentation()
@@ -438,7 +592,7 @@ public struct IPadWorkspaceView<
             workspace.drawerVisible = false
             detailPath = NavigationPath()
             if destination == selection {
-                stackResets += 1
+                workspace.stackResets += 1
             } else {
                 selection = destination
             }
@@ -597,7 +751,7 @@ public struct IPadWorkspaceView<
                     }
                     // Most pages open with links that the path does not record, so clearing the path
                     // alone would leave the old page on screen under a new title.
-                    .id(StackIdentity(source: selection, resets: stackResets))
+                    .id(StackIdentity(source: selection, resets: workspace.stackResets))
                     .environment(\.mobileLayoutMetrics, MobileLayoutMetrics(size: detail.size))
                     .mobileAudioFileDropTarget(onDropAudioURLs: onDropAudioURLs)
                 }
@@ -672,6 +826,7 @@ public struct IPadWorkspaceView<
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .keyboardShortcut(.cancelAction)
                     .mobilePointerHover(.highlight)
                     .accessibilityLabel("Close Sources")
                 }
@@ -1034,7 +1189,7 @@ public struct IPadMiniPlayerDockBar<ArtworkContent: View>: View {
             .padding(.horizontal, metrics.horizontalMargin)
             .padding(.vertical, studio.value.listening.iPadDockHeight == .studio ? 20 : 8)
         }
-        .background(palette.studio.transportBackground.color)
+        .background(palette.transportBackground)
     }
 
     @Environment(\.mobileStudio) private var studio
@@ -1159,6 +1314,8 @@ struct IPadListeningInspector: View {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(Color.secondary)
                         .frame(width: 44, height: 44)
                 }
+                // Escape closes the inspector only where it lies over the page.
+                .keyboardShortcut(workspace.floatingInspector ? KeyboardShortcut.cancelAction : nil)
                 .accessibilityLabel("Close Listening Inspector")
             }
             .padding(.leading, 16)
@@ -1308,6 +1465,16 @@ struct IPadListeningInspector: View {
                             }
                             .buttonStyle(.plain)
                             .mobileDraggableTrack(track)
+                            .contextMenu { // a mouse cannot swipe a row
+                                Button("Play", systemImage: "play") {
+                                    guard state.queue.indices.contains(index) else { return }
+                                    actions.onSelectQueueIndex(index)
+                                }
+                                Button("Remove", systemImage: "trash", role: .destructive) {
+                                    guard state.queue.indices.contains(index) else { return }
+                                    actions.onRemoveQueueItems(IndexSet(integer: index))
+                                }
+                            }
                             .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                             .listRowBackground(Color.clear)
                             .id(entry.id)

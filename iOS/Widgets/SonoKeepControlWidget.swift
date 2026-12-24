@@ -198,7 +198,7 @@ struct SonoKeepConfiguredTargetProvider: AppIntentControlValueProvider {
             )
         }
         return SonoKeepConfiguredTargetState(
-            title: "Play Playlist / Queue",
+            title: String(localized: "Play Playlist or Queue"),
             systemImage: "music.note.list",
             targetKind: nil,
             targetIdentifier: nil

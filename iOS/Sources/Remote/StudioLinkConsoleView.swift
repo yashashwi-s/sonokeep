@@ -442,7 +442,7 @@ public final class StudioLinkSessionController: ObservableObject {
         session = nil
         availableOutputDevices = []
         currentOutputUID = nil
-        connectionState = .failed("Connection to Mac interrupted.")
+        connectionState = .failed(String(localized: "Connection to Mac interrupted."))
         lastError = String(localized: "Connection to Mac interrupted.")
         Task { await failedSession.disconnect() }
     }
@@ -539,19 +539,14 @@ public struct StudioLinkConsoleView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             console.beginViewing(viewerID: viewerID, scenePhase: scenePhase)
-            syncManager?.startDiscovery()
+            syncManager?.beginDiscovery(for: "studioLink")
         }
         .onDisappear {
             console.endViewing(viewerID: viewerID)
-            syncManager?.stopDiscovery()
+            syncManager?.endDiscovery(for: "studioLink")
         }
         .onChange(of: scenePhase) { _, phase in
             console.setScenePhase(phase, for: viewerID)
-            if phase == .active {
-                syncManager?.startDiscovery()
-            } else {
-                syncManager?.stopDiscovery()
-            }
         }
     }
 

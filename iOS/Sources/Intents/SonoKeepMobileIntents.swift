@@ -18,6 +18,71 @@ public enum SonoKeepIntentError: Error, CustomLocalizedStringResourceConvertible
     }
 }
 
+/// The reason playback gave, or a plain sentence about what was asked for.
+private func playbackProblem(_ fallback: String) async -> SonoKeepIntentError {
+    let reason = await MainActor.run { MobileIntentRouter.shared.lastCommandError }
+    return .notFound(reason ?? fallback)
+}
+
+/// Starts the app's player if Siri or Shortcuts woke the app. Until the device was unlocked once after a restart,
+/// the library can't be read, and an action must not claim that it worked.
+private func openPlayer() async throws {
+    let isReady = await MainActor.run {
+        let container = MobileAppContainer.shared
+        if container.databaseOpenError != nil { container.retryDurableDatabaseAccess() }
+        return MobileIntentRouter.shared.hasAttachedPlaybackController
+    }
+    guard isReady else { throw SonoKeepIntentError.libraryUnavailable }
+}
+
+/// Shortcuts asks again for every letter typed, and grouping a big library takes a while. The answer is kept until
+/// the library changes.
+private actor IntentAlbumList {
+    static let shared = IntentAlbumList()
+
+    private struct Stamp: Equatable {
+        let database: ObjectIdentifier
+        let lastChange: Int64
+        let songs: Int
+    }
+
+    private var stamp: Stamp?
+    private var readAt = Date.distantPast
+    private var albums: [AlbumAppEntity] = []
+    private var reading: (stamp: Stamp, task: Task<[AlbumAppEntity], any Error>)?
+
+    func albums(in db: LibraryDatabase) async throws -> [AlbumAppEntity] {
+        let now = Stamp(
+            database: ObjectIdentifier(db), lastChange: try await db.latestChangeLogSeq(), songs: try await db.fetchTrackCount()
+        )
+        if stamp == now, Date().timeIntervalSince(readAt) < 120 { return albums }
+        if let reading, reading.stamp == now { return try await reading.task.value }
+        let task = Task { () -> [AlbumAppEntity] in
+            try await db.fetchGroupedAlbums(includeOffline: false).map { AlbumAppEntity(album: $0) }
+        }
+        reading = (now, task)
+        defer { if reading?.stamp == now { reading = nil } }
+        let loaded = try await task.value
+        albums = loaded
+        stamp = now
+        readAt = Date()
+        return loaded
+    }
+}
+
+/// The albums as the open app shows them, or read from the library while it is still loading.
+private func currentAlbums() async throws -> [AlbumAppEntity] {
+    let shown = await MainActor.run { () -> [GroupedAlbum]? in
+        guard let library = MobileAppContainer.shared.libraryStore, library.hasCompletedInitialLoad else { return nil }
+        return library.groupedAlbums
+    }
+    if let shown {
+        return shown.filter { $0.tracks.contains { !$0.isOffline } }.map { AlbumAppEntity(album: $0) }
+    }
+    let db = try await MainActor.run { try MobileIntentRouter.shared.resolveDatabase() }
+    return try await IntentAlbumList.shared.albums(in: db)
+}
+
 // MARK: - Shared Fuzzy Query Helper
 
 private enum IntentFuzzyRanking {
@@ -98,6 +163,12 @@ public struct AlbumAppEntity: AppEntity, Sendable, Hashable {
         self.year = year
     }
 
+    init(album: GroupedAlbum) {
+        self.init(
+            id: album.id, title: album.title, artist: album.albumArtist, trackCount: album.trackCount, year: album.year
+        )
+    }
+
     public var displayRepresentation: DisplayRepresentation {
         let subtitleText: String
         if let year {
@@ -146,17 +217,7 @@ public struct AlbumEntityQuery: EnumerableEntityQuery, EntityStringQuery, Sendab
     }
 
     private func loadAlbums() async throws -> [AlbumAppEntity] {
-        let db = try await MainActor.run { try MobileIntentRouter.shared.resolveDatabase() }
-        let grouped = try await db.fetchGroupedAlbums(includeOffline: false)
-        return grouped.map { album in
-            AlbumAppEntity(
-                id: album.id,
-                title: album.title,
-                artist: album.albumArtist,
-                trackCount: album.trackCount,
-                year: album.year
-            )
-        }
+        try await currentAlbums()
     }
 }
 
@@ -310,17 +371,16 @@ public struct ArtistEntityQuery: EnumerableEntityQuery, EntityStringQuery, Senda
     }
 
     private func loadArtists() async throws -> [ArtistAppEntity] {
-        let db = try await MainActor.run { try MobileIntentRouter.shared.resolveDatabase() }
-        let albums = try await db.fetchGroupedAlbums(includeOffline: false)
+        let albums = try await currentAlbums()
 
         var byKey: [String: (name: String, tracks: Int, albums: Int)] = [:]
         for album in albums {
-            let key = AlbumGrouper.normalizeGroupingToken(album.albumArtist)
+            let key = AlbumGrouper.normalizeGroupingToken(album.artist)
             guard !key.isEmpty else { continue }
             if let existing = byKey[key] {
                 byKey[key] = (existing.name, existing.tracks + album.trackCount, existing.albums + 1)
             } else {
-                byKey[key] = (album.albumArtist, album.trackCount, 1)
+                byKey[key] = (album.artist, album.trackCount, 1)
             }
         }
 
@@ -432,10 +492,10 @@ public struct PlayAlbumIntent: AudioPlaybackIntent {
     }
 
     public func perform() async throws -> some IntentResult & ProvidesDialog {
-        await MainActor.run { _ = MobileAppContainer.shared }
+        try await openPlayer()
         let played = await MobileIntentRouter.shared.playAlbum(albumKey: album.id)
         guard played else {
-            throw SonoKeepIntentError.notFound(String(localized: "No playable tracks found for \(album.title)."))
+            throw await playbackProblem(String(localized: "No playable tracks found for \(album.title)."))
         }
         return .result(dialog: "Playing \(album.title).")
     }
@@ -463,13 +523,13 @@ public struct PlayPlaylistIntent: AudioPlaybackIntent {
     }
 
     public func perform() async throws -> some IntentResult & ProvidesDialog {
-        await MainActor.run { _ = MobileAppContainer.shared }
+        try await openPlayer()
         let played = await MobileIntentRouter.shared.playPlaylist(
             id: playlist.playlistID,
             isSmart: playlist.isSmart
         )
         guard played else {
-            throw SonoKeepIntentError.notFound(String(localized: "No playable tracks found in \(playlist.name)."))
+            throw await playbackProblem(String(localized: "No playable tracks found in \(playlist.name)."))
         }
         return .result(dialog: "Playing \(playlist.name).")
     }
@@ -497,10 +557,10 @@ public struct PlayArtistIntent: AudioPlaybackIntent {
     }
 
     public func perform() async throws -> some IntentResult & ProvidesDialog {
-        await MainActor.run { _ = MobileAppContainer.shared }
+        try await openPlayer()
         let played = await MobileIntentRouter.shared.playArtist(name: artist.name)
         guard played else {
-            throw SonoKeepIntentError.notFound(String(localized: "No playable tracks found for \(artist.name)."))
+            throw await playbackProblem(String(localized: "No playable tracks found for \(artist.name)."))
         }
         return .result(dialog: "Playing \(artist.name).")
     }
@@ -528,9 +588,9 @@ public struct TogglePlaybackIntent: AudioPlaybackIntent {
         }) {
             return .result(dialog: radioIsOn ? "Playing SonoKeep." : "Paused SonoKeep.")
         }
-        await MobileIntentRouter.shared.togglePlayPause()
-        let isPlaying = await MainActor.run {
-            MobileIntentRouter.shared.currentQueueSnapshot().isPlaying
+        try await openPlayer()
+        guard let isPlaying = await MobileIntentRouter.shared.togglePlayPauseAndWait() else {
+            throw await playbackProblem(String(localized: "Nothing is currently playing in SonoKeep."))
         }
         return .result(dialog: isPlaying ? "Playing SonoKeep." : "Paused SonoKeep.")
     }
@@ -558,7 +618,7 @@ public struct SwitchSavedQueueIntent: AudioPlaybackIntent {
     }
 
     public func perform() async throws -> some IntentResult & ProvidesDialog {
-        await MainActor.run { _ = MobileAppContainer.shared }
+        try await openPlayer()
         let switched = await MobileIntentRouter.shared.switchSavedQueue(id: savedQueue.id)
         guard switched else {
             throw SonoKeepIntentError.notFound(String(localized: "Saved queue \(savedQueue.name) was not found."))
@@ -593,7 +653,7 @@ public struct BookmarkCurrentTrackIntent: AudioPlaybackIntent {
     }
 
     public func perform() async throws -> some IntentResult & ProvidesDialog {
-        await MainActor.run { _ = MobileAppContainer.shared }
+        try await openPlayer()
         let added = await MobileIntentRouter.shared.bookmarkCurrentTrack(note: note)
         guard added else {
             throw SonoKeepIntentError.notFound(String(localized: "Nothing is currently playing in SonoKeep."))
@@ -617,7 +677,7 @@ public struct ToggleLoveCurrentTrackIntent: AudioPlaybackIntent {
     }
 
     public func perform() async throws -> some IntentResult & ProvidesDialog {
-        await MainActor.run { _ = MobileAppContainer.shared }
+        try await openPlayer()
         let ok = await MobileIntentRouter.shared.toggleLoveCurrentTrack()
         guard ok else {
             throw SonoKeepIntentError.notFound(String(localized: "Nothing is currently playing in SonoKeep."))
@@ -654,9 +714,9 @@ public struct StartSleepTimerIntent: AudioPlaybackIntent {
 
     public func perform() async throws -> some IntentResult & ProvidesDialog {
         let clamped = max(1, min(180, minutes))
+        try await openPlayer()
         _ = await MainActor.run {
-            _ = MobileAppContainer.shared
-            return MobileIntentRouter.shared.startSleepTimer(minutes: clamped)
+            MobileIntentRouter.shared.startSleepTimer(minutes: clamped)
         }
         return .result(dialog: "SonoKeep sleep timer set for \(clamped) minutes.")
     }
@@ -677,9 +737,9 @@ public struct ToggleEQBypassIntent: AudioPlaybackIntent {
     }
 
     public func perform() async throws -> some IntentResult & ProvidesDialog {
+        try await openPlayer()
         let bypassed = await MainActor.run {
-            _ = MobileAppContainer.shared
-            return MobileIntentRouter.shared.toggleEQBypass()
+            MobileIntentRouter.shared.toggleEQBypass()
         }
         if let bypassed {
             return .result(dialog: bypassed ? "Equalizer bypassed in SonoKeep." : "Equalizer enabled in SonoKeep.")

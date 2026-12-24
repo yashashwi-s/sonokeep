@@ -68,7 +68,7 @@ public struct MobileCrossfeedCurveView: View {
         let secondaryInk = isDark ? Color(white: 0.70) : Color(white: 0.38)
         let gridInk = isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.12)
         let directColor = Color.accentColor
-        let crossColor = isDark ? Color(red: 0.95, green: 0.62, blue: 0.25) : Color(red: 0.78, green: 0.36, blue: 0.08)
+        let crossColor = isDark ? Color(red: 0.95, green: 0.62, blue: 0.25) : Color(red: 0.70, green: 0.31, blue: 0.04)
 
         VStack(alignment: .leading, spacing: 8) {
             let readoutText = active ? shownNumber("%.0f Hz · %.1f dB", cutoffHz, feedLevelDb) : String(localized: "Bypassed")

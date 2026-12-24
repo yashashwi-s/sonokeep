@@ -15,14 +15,49 @@ extension EnvironmentValues {
     }
 }
 
+/// What an import is doing, with a way out of a long one.
+struct ImportProgressRow: View {
+    let text: String
+    var fraction: Double? = nil
+    let onStop: (() -> Void)?
+
+    var body: some View {
+        HStack(spacing: 12) {
+            if fraction == nil { ProgressView() }
+            VStack(alignment: .leading, spacing: 6) {
+                Text(text)
+                    .font(.subheadline)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                if let fraction { ProgressView(value: min(1, max(0, fraction))) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let onStop {
+                // The frame is inside the button. Around it, only the word would take the touch.
+                Button(action: onStop) {
+                    Text("Stop")
+                        .lineLimit(1)
+                        .fixedSize()
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                    .mobilePointerHover(.highlight)
+            }
+        }
+    }
+}
+
 /// Empty-library onboarding with an optional route to the complete import hub.
 public struct EmptyLibraryView: View {
     public let isImporting: Bool
     public let progressText: String?
+    public let progressFraction: Double?
     public let statusMessage: String?
     public let refusalMessage: String?
     public let errorMessage: String?
     public let onOpenMoreSources: (() -> Void)?
+    public let onStopImport: (() -> Void)?
     public let onFromMac: () -> Void
     public let onFromFiles: () -> Void
     public let onTrySampleMusic: () -> Void
@@ -34,20 +69,24 @@ public struct EmptyLibraryView: View {
     public init(
         isImporting: Bool = false,
         progressText: String? = nil,
+        progressFraction: Double? = nil,
         statusMessage: String? = nil,
         refusalMessage: String? = nil,
         errorMessage: String? = nil,
         onFromMac: @escaping () -> Void,
         onFromFiles: @escaping () -> Void,
         onTrySampleMusic: @escaping () -> Void,
-        onOpenMoreSources: (() -> Void)? = nil
+        onOpenMoreSources: (() -> Void)? = nil,
+        onStopImport: (() -> Void)? = nil
     ) {
         self.isImporting = isImporting
         self.progressText = progressText
+        self.progressFraction = progressFraction
         self.statusMessage = statusMessage
         self.refusalMessage = refusalMessage
         self.errorMessage = errorMessage
         self.onOpenMoreSources = onOpenMoreSources
+        self.onStopImport = onStopImport
         self.onFromMac = onFromMac
         self.onFromFiles = onFromFiles
         self.onTrySampleMusic = onTrySampleMusic
@@ -78,13 +117,10 @@ public struct EmptyLibraryView: View {
 
             if isImporting {
                 Section("Progress") {
-                    HStack(spacing: 12) {
-                        ProgressView()
-                        Text(progressText ?? String(localized: "Adding music"))
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                    .accessibilityElement(children: .combine)
+                    ImportProgressRow(
+                        text: progressText ?? String(localized: "Adding music"), fraction: progressFraction,
+                        onStop: onStopImport
+                    )
                 }
             }
 

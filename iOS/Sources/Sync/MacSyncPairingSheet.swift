@@ -19,6 +19,7 @@ public struct MacSyncPairingSheet: View {
     @State private var selectedMac: SyncDiscoveredMac?
     @State private var codeInput: String = ""
     @State private var isPairing: Bool = false
+    @State private var pairingTask: Task<Void, Never>?
     @State private var errorMessage: String?
     @State private var discoveryAttempt = 0
     @State private var showSearchTroubleshooting: Bool = false
@@ -46,16 +47,20 @@ public struct MacSyncPairingSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") {
-                        clearTransientCode()
-                        dismiss()
+                        // While pairing, this stops the attempt and keeps the page open.
+                        if isPairing {
+                            pairingTask?.cancel()
+                        } else {
+                            clearTransientCode()
+                            dismiss()
+                        }
                     }
-                    .disabled(isPairing)
                 }
             }
             .interactiveDismissDisabled(isPairing)
             .task(id: discoveryAttempt) {
                 showSearchTroubleshooting = false
-                syncManager.startDiscovery()
+                syncManager.beginDiscovery(for: "pairing")
                 try? await Task.sleep(nanoseconds: 12_000_000_000)
                 if !Task.isCancelled && syncManager.discoveredMacs.isEmpty {
                     if reduceMotion {
@@ -74,7 +79,7 @@ public struct MacSyncPairingSheet: View {
                 }
             }
             .onDisappear {
-                if syncManager.pairedPeers.isEmpty { syncManager.stopDiscovery() }
+                syncManager.endDiscovery(for: "pairing")
                 clearTransientCode()
             }
         }
@@ -108,7 +113,9 @@ public struct MacSyncPairingSheet: View {
                     .accessibilityElement(children: .combine)
                 }
 
-                if showSearchTroubleshooting {
+                if syncManager.isLocalNetworkOff {
+                    localNetworkSection
+                } else if showSearchTroubleshooting {
                     Section("Still Looking for Your Mac?") {
                         Text("Make sure SonoKeep is open on your Mac, both devices are on the same Wi-Fi network, and Local Network access is enabled for SonoKeep.")
                             .font(.footnote)
@@ -167,7 +174,7 @@ public struct MacSyncPairingSheet: View {
 
                                 Spacer(minLength: 8)
 
-                                if isAlreadyPaired {
+                                if isAlreadyPaired && !mac.isPairingOpen {
                                     Text("Paired")
                                         .font(.caption.weight(.medium))
                                         .foregroundStyle(Color.secondary)
@@ -180,11 +187,12 @@ public struct MacSyncPairingSheet: View {
                             }
                             .contentShape(Rectangle())
                         }
-                        .disabled(isAlreadyPaired)
+                        // A paired Mac that shows a code wants to be paired again, for example after it removed this device.
+                        .disabled(isAlreadyPaired && !mac.isPairingOpen)
                         .mobilePointerHover(.highlight)
                         .accessibilityLabel(mac.displayName)
                         .accessibilityValue(statusSubtitle(for: mac, isAlreadyPaired: isAlreadyPaired))
-                        .accessibilityHint(isAlreadyPaired ? "Already paired with this device" : "Tap to enter the 6-digit pairing code")
+                        .accessibilityHint(isAlreadyPaired && !mac.isPairingOpen ? "Already paired with this device" : "Tap to enter the 6-digit pairing code")
                     }
                 } header: {
                     Text("Nearby Macs")
@@ -195,6 +203,27 @@ public struct MacSyncPairingSheet: View {
         }
         .listStyle(.insetGrouped)
         .mobileGroupedListSurface()
+    }
+
+    private var localNetworkSection: some View {
+        Section {
+            Label(
+                MobileSyncClientError.localNetworkOff.localizedDescription,
+                systemImage: "exclamationmark.triangle"
+            )
+            .font(.footnote)
+            .foregroundStyle(palette.cautionColor)
+            #if canImport(UIKit)
+            Button {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
+            } label: {
+                Label("Open Settings", systemImage: "gearshape")
+            }
+            .mobilePointerHover(.highlight)
+            #endif
+        }
     }
 
     // MARK: - Step 2: One-Time 6-Digit Numeric Code Entry
@@ -232,7 +261,7 @@ public struct MacSyncPairingSheet: View {
 
                 VStack(spacing: 12) {
                     Button {
-                        Task { await submitPairing(for: mac) }
+                        pairingTask = Task { await submitPairing(for: mac) }
                     } label: {
                         HStack(spacing: 8) {
                             if isPairing {
@@ -360,6 +389,9 @@ public struct MacSyncPairingSheet: View {
             isPairing = false
             onPaired?()
             dismiss()
+        } catch is CancellationError {
+            isPairing = false
+            isCodeFieldFocused = true
         } catch {
             clearTransientCode()
             MobileHaptics.error(reduceMotion: reduceMotion)
@@ -388,7 +420,7 @@ public struct MacSyncPairingSheet: View {
     }
 
     private func statusSubtitle(for mac: SyncDiscoveredMac, isAlreadyPaired: Bool) -> String {
-        if isAlreadyPaired {
+        if isAlreadyPaired && !mac.isPairingOpen {
             return String(localized: "Already paired")
         }
         if mac.isPairingOpen {

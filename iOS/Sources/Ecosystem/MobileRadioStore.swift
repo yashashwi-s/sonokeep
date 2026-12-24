@@ -2,6 +2,7 @@ import AVFoundation
 import Combine
 import Foundation
 import SwiftUI
+import SonoKeepAudio
 import SonoKeepCore
 import SonoKeepIntegrations
 
@@ -75,7 +76,7 @@ public final class MobileRadioStore: ObservableObject {
             try session.setCategory(.playback, mode: .default, options: [])
             try session.setActive(true)
         } catch {
-            lastError = String(localized: "Couldn't activate playback audio session: \(error.plainText)")
+            lastError = MobileAudioEngine.outputProblem([error])
         }
     }
 

@@ -52,6 +52,8 @@ public actor MobileLoudnessBackgroundScanner {
     private let database: LibraryDatabase
     private var scanTask: Task<Int, Never>?
     private var isScanning: Bool = false
+    /// A stopped scan ends a moment later; by then the next one may be running.
+    private var scanNumber = 0
 
     #if os(iOS)
     private final class BGRegistrationState: @unchecked Sendable {
@@ -152,6 +154,8 @@ public actor MobileLoudnessBackgroundScanner {
     ) {
         guard !isScanning else { return }
         isScanning = true
+        scanNumber += 1
+        let number = scanNumber
         scanTask = Task.detached(priority: .background) { [weak self] in
             guard let self else { return 0 }
             let count = await self.performScan(
@@ -159,7 +163,7 @@ public actor MobileLoudnessBackgroundScanner {
                 onProgress: onProgress,
                 onTrackScanned: onTrackScanned
             )
-            await self.markFinished()
+            await self.markFinished(number)
             return count
         }
     }
@@ -184,7 +188,8 @@ public actor MobileLoudnessBackgroundScanner {
         )
     }
 
-    private func markFinished() {
+    private func markFinished(_ number: Int) {
+        guard number == scanNumber else { return }
         isScanning = false
         scanTask = nil
     }
@@ -254,9 +259,14 @@ public actor MobileLoudnessBackgroundScanner {
             }
 
             // Analyze off-actor at `.background` priority; never touches the audio file on disk.
-            let scanResult: ReplayGainResult? = await Task.detached(priority: .background) {
+            let measuring = Task.detached(priority: .background) {
                 try? await ReplayGainScanner.scanTrack(at: fileURL)
-            }.value
+            }
+            let scanResult: ReplayGainResult? = await withTaskCancellationHandler {
+                await measuring.value
+            } onCancel: {
+                measuring.cancel()
+            }
 
             if Task.isCancelled { break }
 
@@ -287,6 +297,8 @@ public actor MobileLoudnessBackgroundScanner {
             await Task.yield()
         }
 
+        // Whoever stopped the scan already knows, and the next scan may be reporting by now.
+        if Task.isCancelled { return scannedCount }
         onProgress?(
             MobileLoudnessScanProgress(
                 completed: processedCount,

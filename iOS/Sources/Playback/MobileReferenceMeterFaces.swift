@@ -222,6 +222,8 @@ private struct InstrumentInk: Equatable {
     let needle: Color
     let danger: Color
     let border: Color
+    /// The warning colour on the frame around the dial. One face has a light dial in a black frame.
+    let frameDanger: Color
 
     init(_ face: StudioMeterFace, dark: Bool) {
         switch face {
@@ -306,9 +308,10 @@ private struct InstrumentInk: Equatable {
             tick = StudioSRGB(hex: "#141618")?.color ?? .black
             numeral = StudioSRGB(hex: "#141618")?.color ?? .black
             needle = StudioSRGB(hex: "#141618")?.color ?? .black
-            danger = StudioSRGB(hex: "#C73828")?.color ?? .red
+            danger = StudioSRGB(hex: "#982819")?.color ?? .red
             border = Color.white.opacity(0.22)
         }
+        frameDanger = face == .nagraSilver ? StudioSRGB(r: 227, g: 96, b: 79).color : danger
     }
 }
 
@@ -394,7 +397,7 @@ struct MobileMeterPanelContent: View {
             Text(String(localized: "Held") + " " + reading(held, floor: -60))
             Text("dBFS").font(.caption)
             Label("OVER", systemImage: "exclamationmark.triangle.fill")
-                .font(.footnote.bold()).foregroundStyle(ink.danger)
+                .font(.footnote.bold()).foregroundStyle(ink.frameDanger)
                 .opacity(over ? 1 : 0).accessibilityHidden(!over)
         }
         .font(.system(size: readoutSize).monospacedDigit())

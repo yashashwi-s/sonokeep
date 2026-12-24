@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import SonoKeepCore
 import SonoKeepSync
 
@@ -96,10 +97,11 @@ public struct MacSyncDetailView: View {
             Text("These songs left your Mac sync scope. SonoKeep will remove their local copies. Your Mac library will stay unchanged.")
         }
         .onAppear {
-            syncManager.startDiscovery()
+            syncManager.beginDiscovery(for: "macSync")
         }
         .onDisappear {
-            syncManager.stopDiscovery()
+            // Automatic sync goes on looking for the paired Mac when this page is closed.
+            syncManager.endDiscovery(for: "macSync")
         }
         .task {
             await syncManager.refreshScopeCatalog()
@@ -186,6 +188,9 @@ public struct MacSyncDetailView: View {
                     .mobilePointerHover(.highlight)
 
                 default:
+                    if case .searching = syncManager.phase, !syncManager.pairedPeers.isEmpty {
+                        searchHelp
+                    }
                     if let lastSync = syncManager.lastSyncDate {
                         Text("Last synced \(lastSync.formatted(.relative(presentation: .named)))")
                             .font(.footnote)
@@ -227,6 +232,28 @@ public struct MacSyncDetailView: View {
                 }
             }
             .padding(.vertical, 4)
+        }
+    }
+
+    /// What to do while the paired Mac cannot be found.
+    @ViewBuilder
+    private var searchHelp: some View {
+        if syncManager.isLocalNetworkOff {
+            Text(MobileSyncClientError.localNetworkOff.localizedDescription)
+                .font(.footnote)
+                .foregroundStyle(palette.cautionColor)
+            Button("Open Settings") {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.regular)
+            .mobilePointerHover(.highlight)
+        } else {
+            Text("Make sure SonoKeep is open on your Mac, both devices are on the same Wi-Fi network, and Local Network access is enabled for SonoKeep.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
         }
     }
 

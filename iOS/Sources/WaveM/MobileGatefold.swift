@@ -25,9 +25,9 @@ struct MobileGatefold: View {
             let rows = album?.tracks ?? [track]
             VStack(spacing: 8) {
                 HStack {
-                    Button(practice ? wm("deck.open") : wm("deck.title")) { practice.toggle() }.frame(minHeight: 44)
+                    Button(practice ? wm("deck.open") : wm("deck.title")) { practice.toggle() }.buttonStyle(MobileTextButtonStyle())
                     Spacer()
-                    Button(wm("flight.compare")) { comparing = true }.frame(minHeight: 44)
+                    Button(wm("flight.compare")) { comparing = true }.buttonStyle(MobileTextButtonStyle())
                 }
                 if practice {
                     MobileRehearsal(workspace: workspace, player: workspace.player, track: track,
@@ -40,7 +40,7 @@ struct MobileGatefold: View {
                                 if wide {
                                     Button(fraction >= 0.5 ? wm("deck.close") : wm("deck.open")) {
                                         settle(fraction < 0.5)
-                                    }.frame(minHeight: 44)
+                                    }.buttonStyle(MobileTextButtonStyle())
                                 } else {
                                     Button { page -= 1 } label: { Image(systemName: "chevron.left").frame(width: 44,height: 44) }
                                         .disabled(page == 0).accessibilityLabel(wm("up"))
@@ -137,7 +137,7 @@ struct MobileGatefold: View {
                             Text(row.displayTitle).bold(workspace.selection?.trackID == row.id)
                             Spacer()
                             Text(MobileLibraryFormatting.trackDuration(row.effectiveDurationSeconds)).font(.caption.monospacedDigit())
-                        }.frame(minHeight: 44)
+                        }.frame(minHeight: 44).contentShape(Rectangle())
                     }
                 }
             }.padding(12)

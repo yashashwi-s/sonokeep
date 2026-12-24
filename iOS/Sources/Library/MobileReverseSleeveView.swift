@@ -185,7 +185,7 @@ struct MobileLinerPaper: View {
                     .accessibilityAddTraits(.isHeader)
                 if document.localVersions.count > 1, let showEditions {
                     Button(action: showEditions) {
-                        Label("Editions", systemImage: "square.stack").frame(minHeight: 44)
+                        Label("Editions", systemImage: "square.stack").frame(minHeight: 44).contentShape(Rectangle())
                     }.buttonStyle(.plain)
                 }
                 ForEach(document.discs) { disc in

@@ -25,6 +25,7 @@ public struct MobileAnnotatedFolioView: View {
     @State private var editingItem: TrackMarginalia?
     @State private var showingNewEditor = false
     @State private var statusMessage: String?
+    @State private var itemToDelete: TrackMarginalia?
 
     public init(store: MobileLibraryStore, playback: MobilePlaybackController) {
         self.store = store
@@ -35,6 +36,12 @@ public struct MobileAnnotatedFolioView: View {
 
     private var hairline: CGFloat {
         max(0.5, 1.0 / max(1.0, displayScale))
+    }
+
+    private var deletionTitle: String {
+        guard let itemToDelete else { return String(localized: "Delete Note") }
+        let time = MobileLibraryFormatting.trackDuration(itemToDelete.timestampSeconds)
+        return String(localized: "Delete note at \(time)")
     }
 
     private var isSelectedTrackPlaying: Bool {
@@ -118,7 +125,23 @@ public struct MobileAnnotatedFolioView: View {
                 )
             }
         }
+        .confirmationDialog(
+            deletionTitle,
+            isPresented: Binding(get: { itemToDelete != nil }, set: { if !$0 { itemToDelete = nil } }),
+            titleVisibility: .visible,
+            presenting: itemToDelete
+        ) { item in
+            Button("Delete Note", role: .destructive) {
+                Task { await deleteMarginalia(item) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { item in
+            Text(item.note)
+        }
         .task(id: selectedTrack?.id) {
+            statusMessage = nil
+            // The notes of this song show before its booklet is found, and must not open the one of the song before.
+            booklets = []
             if selectedTrack == nil {
                 selectedTrack = playback.currentTrack ?? store.tracks.first
                 if selectedTrack != nil {
@@ -163,14 +186,16 @@ public struct MobileAnnotatedFolioView: View {
                     }
                     .buttonStyle(.plain)
                 }
-                Button("Change") {
+                Button {
                     showingTrackPicker = true
+                } label: {
+                    Text("Change")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 12)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.steelReference.color.opacity(0.6), lineWidth: hairline))
                 }
-                .font(.caption.weight(.semibold))
-                .padding(.horizontal, 12)
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
-                .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.steelReference.color.opacity(0.6), lineWidth: hairline))
                 .buttonStyle(.plain)
             }
         }
@@ -270,6 +295,11 @@ public struct MobileAnnotatedFolioView: View {
 
     private func notesListCard(track: Track) -> some View {
         instrumentCard(title: String(localized: "FOLIO ENTRIES"), trailing: String(localized: "TIME-ORDERED")) {
+            if let statusMessage {
+                Text(statusMessage)
+                    .font(.caption)
+                    .foregroundStyle(palette.secondaryInk.color)
+            }
             if marginalia.isEmpty {
                 Text("No marginalia anchored to this track yet. Record mastering observations, score cues, or liner booklet page references.")
                     .font(.caption)
@@ -278,66 +308,7 @@ public struct MobileAnnotatedFolioView: View {
                 VStack(spacing: 10) {
                     ForEach(marginalia) { item in
                         VStack(alignment: .leading, spacing: 6) {
-                            HStack(spacing: 8) {
-                                Button {
-                                    jumpTo(item, in: track)
-                                } label: {
-                                    Text(MobileLibraryFormatting.trackDuration(item.timestampSeconds))
-                                        .font(.system(.caption, design: .monospaced, weight: .bold))
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 4)
-                                        .foregroundStyle(palette.instrumentPaper.color)
-                                        .background(categoryColor(item.category), in: RoundedRectangle(cornerRadius: 3))
-                                        .frame(minWidth: 44, minHeight: 44, alignment: .leading)
-                                        .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("Jump to \(MobileLibraryFormatting.trackDuration(item.timestampSeconds))")
-
-                                Text(categoryTitle(item.category).uppercased())
-                                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                                    .foregroundStyle(categoryColor(item.category))
-
-                                if let page = item.bookletPageIndex {
-                                    Button {
-                                        guard !booklets.isEmpty else { return }
-                                        requestedBookletPageIndex = max(0, page)
-                                        showingBookletSheet = true
-                                    } label: {
-                                        Label("p. \(page + 1)", systemImage: "book")
-                                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                                            .foregroundStyle(booklets.isEmpty ? palette.secondaryInk.color.opacity(0.6) : palette.prussian.color)
-                                            .frame(minWidth: 44, minHeight: 44)
-                                            .contentShape(Rectangle())
-                                    }
-                                    .buttonStyle(.plain)
-                                    .disabled(booklets.isEmpty)
-                                    .accessibilityLabel(booklets.isEmpty ? "Booklet page \(page + 1) unavailable" : "Open booklet page \(page + 1)")
-                                }
-
-                                Spacer()
-
-                                Button {
-                                    editingItem = item
-                                } label: {
-                                    Image(systemName: "pencil")
-                                        .frame(width: 44, height: 44)
-                                        .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("Edit note at \(MobileLibraryFormatting.trackDuration(item.timestampSeconds))")
-
-                                Button(role: .destructive) {
-                                    Task { await deleteMarginalia(item) }
-                                } label: {
-                                    Image(systemName: "trash")
-                                        .foregroundStyle(palette.oxblood.color)
-                                        .frame(width: 44, height: 44)
-                                        .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("Delete note at \(MobileLibraryFormatting.trackDuration(item.timestampSeconds))")
-                            }
+                            entryHeader(item, in: track)
 
                             Text(item.note)
                                 .font(.subheadline)
@@ -351,6 +322,96 @@ public struct MobileAnnotatedFolioView: View {
                     }
                 }
             }
+        }
+    }
+
+    /// One line where it fits. On a narrow screen the kind of note goes below instead of breaking between its letters.
+    private func entryHeader(_ item: TrackMarginalia, in track: Track) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                timeButton(item, in: track)
+                categoryLabel(item).fixedSize()
+                bookletButton(item)
+                Spacer(minLength: 0)
+                changeButtons(item)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 8) {
+                    timeButton(item, in: track)
+                    bookletButton(item)
+                    Spacer(minLength: 0)
+                    changeButtons(item)
+                }
+                categoryLabel(item)
+            }
+        }
+    }
+
+    private func timeButton(_ item: TrackMarginalia, in track: Track) -> some View {
+        Button {
+            jumpTo(item, in: track)
+        } label: {
+            Text(MobileLibraryFormatting.trackDuration(item.timestampSeconds))
+                .font(.system(.caption, design: .monospaced, weight: .bold))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .foregroundStyle(palette.instrumentPaper.color)
+                .background(categoryColor(item.category), in: RoundedRectangle(cornerRadius: 3))
+                .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Jump to \(MobileLibraryFormatting.trackDuration(item.timestampSeconds))")
+    }
+
+    private func categoryLabel(_ item: TrackMarginalia) -> some View {
+        Text(categoryTitle(item.category).uppercased())
+            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+            .foregroundStyle(categoryColor(item.category))
+    }
+
+    @ViewBuilder
+    private func bookletButton(_ item: TrackMarginalia) -> some View {
+        if let page = item.bookletPageIndex {
+            Button {
+                guard !booklets.isEmpty else { return }
+                requestedBookletPageIndex = max(0, page)
+                showingBookletSheet = true
+            } label: {
+                Label("p. \(page + 1)", systemImage: "book")
+                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(booklets.isEmpty ? palette.secondaryInk.color.opacity(0.6) : palette.prussian.color)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(booklets.isEmpty)
+            .accessibilityLabel(booklets.isEmpty ? "Booklet page \(page + 1) unavailable" : "Open booklet page \(page + 1)")
+        }
+    }
+
+    private func changeButtons(_ item: TrackMarginalia) -> some View {
+        HStack(spacing: 8) {
+            Button {
+                editingItem = item
+            } label: {
+                Image(systemName: "pencil")
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Edit note at \(MobileLibraryFormatting.trackDuration(item.timestampSeconds))")
+
+            Button(role: .destructive) {
+                itemToDelete = item
+            } label: {
+                Image(systemName: "trash")
+                    .foregroundStyle(palette.oxblood.color)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Delete note at \(MobileLibraryFormatting.trackDuration(item.timestampSeconds))")
         }
     }
 
@@ -391,12 +452,6 @@ public struct MobileAnnotatedFolioView: View {
                     }
                     .buttonStyle(.plain)
                 }
-
-                if let statusMessage {
-                    Text(statusMessage)
-                        .font(.caption)
-                        .foregroundStyle(palette.secondaryInk.color)
-                }
             }
         }
     }
@@ -410,11 +465,19 @@ public struct MobileAnnotatedFolioView: View {
             return
         }
         let targetTrackID = track.id
-        let fetchedMarginalia = (try? await store.database.fetchTrackMarginalia(trackID: targetTrackID)) ?? []
+        do {
+            let fetched = try await store.database.fetchTrackMarginalia(trackID: targetTrackID)
+            guard !Task.isCancelled, selectedTrack?.id == targetTrackID else { return }
+            marginalia = fetched
+        } catch {
+            guard !Task.isCancelled, selectedTrack?.id == targetTrackID else { return }
+            marginalia = []
+            statusMessage = error.plainText
+        }
+        // Looking for booklets reads the folder of the album. The notes do not wait for that.
         let albumTracks = store.album(containing: targetTrackID)?.tracks ?? [track]
         let fetchedBooklets = await MobileAlbumBooklets.discover(for: albumTracks)
         guard !Task.isCancelled, selectedTrack?.id == targetTrackID else { return }
-        marginalia = fetchedMarginalia
         booklets = fetchedBooklets
     }
 
@@ -572,11 +635,24 @@ private struct MarginaliaEditorSheet: View {
     let onSave: (TrackMarginalia) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.mobileThemePalette) private var theme
     @State private var timestampSeconds: Double
     @State private var noteText: String
     @State private var category: MarginaliaCategory
     @State private var linkBookletPage: Bool
     @State private var bookletPageOneBased: Int
+    @State private var confirmingDiscard = false
+
+    /// Only what was typed or chosen counts, not a moved slider without a word beside it.
+    private var hasEdits: Bool {
+        let trimmed = noteText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let existing else { return !trimmed.isEmpty }
+        let page: Int? = linkBookletPage ? bookletPageOneBased - 1 : nil
+        return trimmed != existing.note
+            || category != existing.category
+            || abs(timestampSeconds - existing.timestampSeconds) > 0.001
+            || page != existing.bookletPageIndex
+    }
 
     init(
         track: Track,
@@ -636,7 +712,9 @@ private struct MarginaliaEditorSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") {
+                        if hasEdits { confirmingDiscard = true } else { dismiss() }
+                    }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
@@ -659,7 +737,12 @@ private struct MarginaliaEditorSheet: View {
                     .disabled(noteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
+            .confirmationDialog("Discard your note changes?", isPresented: $confirmingDiscard, titleVisibility: .visible) {
+                Button("Discard Changes", role: .destructive) { dismiss() }
+                Button("Keep Editing", role: .cancel) {}
+            }
         }
+        .interactiveDismissDisabled(hasEdits)
         .mobilePresentationSizingForm()
     }
 
@@ -670,10 +753,10 @@ private struct MarginaliaEditorSheet: View {
         } label: {
             Text(title)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(selected ? Color(.systemBackground) : Color.primary)
+                .foregroundStyle(selected ? theme.onFill : theme.primaryInk)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .contentShape(Rectangle())
-                .background(selected ? Color.accentColor : Color.secondary.opacity(0.14), in: RoundedRectangle(cornerRadius: 8))
+                .background(selected ? theme.accentButtonFill : Color.secondary.opacity(0.14), in: RoundedRectangle(cornerRadius: 8))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])

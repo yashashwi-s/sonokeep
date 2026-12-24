@@ -124,8 +124,9 @@ struct WidgetNowPlayingSnapshot: Codable, Sendable, Equatable {
     private static let cosmeticsDefaultsKey = "audio.sonokeep.mobile.cosmeticPreferences.v1"
     private static let entitlementDefaultsKey = "audio.sonokeep.mobile.supporterEntitlement.v1"
 
+    /// The app writes the title in its own language when nothing is playing.
     var hasActiveTrack: Bool {
-        trackID != nil || (!title.isEmpty && title != "Not Playing")
+        trackID != nil || (!title.isEmpty && title != "Not Playing" && title != String(localized: "Not Playing"))
     }
 
     var accentColor: Color {
@@ -209,7 +210,8 @@ struct WidgetNowPlayingSnapshot: Codable, Sendable, Equatable {
 
         switch SKAccentColor(rawValue: rawValue) ?? .system {
         case .system:
-            return .accentColor
+            // The blue the app itself uses for this choice. The system's blue is too pale for text on a light widget.
+            return adaptiveColor(light: (46, 100, 190), dark: (128, 182, 255))
         case .vermilion:
             return adaptiveColor(light: (182, 58, 10), dark: (245, 124, 68))
         case .slateBlue:
@@ -232,12 +234,12 @@ struct WidgetNowPlayingSnapshot: Codable, Sendable, Equatable {
         if isPrivacyRedacted && hasActiveTrack {
             return "SonoKeep"
         }
-        return title
+        return hasActiveTrack ? title : String(localized: "Not Playing")
     }
 
     var displayArtist: String {
         if isPrivacyRedacted && hasActiveTrack {
-            return isPlaying ? "Private Listening" : "Paused"
+            return isPlaying ? String(localized: "Private Listening") : String(localized: "Paused")
         }
         return artist
     }
@@ -641,7 +643,16 @@ struct NowPlayingWidgetView: View {
     // Respect host rendering in StandBy, tinted mode and on the Lock Screen.
     private var oled: Bool { skin == .highContrastOLED && showsContainerBackground && renderingMode == .fullColor }
     private var ink: Color { oled ? .white : .primary }
-    private var detail: Color { oled ? Color(white: 0.84) : .secondary }
+    private var detail: Color {
+        if oled { return Color(white: 0.84) }
+        guard renderingMode == .fullColor else { return .secondary }
+        // The system's secondary grey is too pale for small text on a light widget.
+        return Color(uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor.secondaryLabel.resolvedColor(with: traits)
+                : UIColor(red: 100 / 255, green: 100 / 255, blue: 105 / 255, alpha: 1)
+        })
+    }
     private var accent: Color {
         guard renderingMode == .fullColor else { return .primary }
         return oled ? Color(red: 0.51, green: 0.82, blue: 1) : entry.snapshot.accentColor
@@ -838,29 +849,30 @@ struct NowPlayingWidgetView: View {
 
             Divider()
 
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Quick Access")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(detail)
-
-                quickLinkRow(
-                    title: "Library",
-                    systemImage: "music.note.list",
-                    destination: WidgetDeepLinks.library
-                )
-                quickLinkRow(
-                    title: "Loved",
-                    systemImage: "heart.fill",
-                    destination: WidgetDeepLinks.loved
-                )
-                quickLinkRow(
-                    title: "Recently Added",
-                    systemImage: "clock",
-                    destination: WidgetDeepLinks.recentlyAdded
-                )
+            // On a small iPhone, or with large text, the last row would be cut off.
+            ViewThatFits(in: .vertical) {
+                quickAccess(rows: 3)
+                quickAccess(rows: 2)
+                quickAccess(rows: 1)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func quickAccess(rows: Int) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Quick Access")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(detail)
+
+            quickLinkRow(title: "Library", systemImage: "music.note.list", destination: WidgetDeepLinks.library)
+            if rows > 1 {
+                quickLinkRow(title: "Loved", systemImage: "heart.fill", destination: WidgetDeepLinks.loved)
+            }
+            if rows > 2 {
+                quickLinkRow(title: "Recently Added", systemImage: "clock", destination: WidgetDeepLinks.recentlyAdded)
+            }
+        }
     }
 
     private var extraLargeView: some View {
@@ -1044,12 +1056,14 @@ struct NowPlayingWidgetView: View {
                     .background(ink.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
             }
             .buttonStyle(.plain)
-            .disabled(!entry.snapshot.hasActiveTrack)
             .accessibilityLabel(entry.snapshot.isLoved ? "Remove from Loved" : "Love Song")
         }
+        // Without a song a tap opens the app.
+        .disabled(!entry.snapshot.hasActiveTrack)
+        .opacity(entry.snapshot.hasActiveTrack ? 1 : 0.45)
     }
 
-    private func quickLinkRow(title: String, systemImage: String, destination: URL) -> some View {
+    private func quickLinkRow(title: LocalizedStringKey, systemImage: String, destination: URL) -> some View {
         Link(destination: destination) {
             HStack(spacing: 10) {
                 Image(systemName: systemImage)

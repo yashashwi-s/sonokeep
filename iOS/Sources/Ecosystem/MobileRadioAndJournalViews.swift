@@ -255,7 +255,7 @@ private struct AddRadioStationSheet: View {
                         if containsCleartextHTTP {
                             Label("Unencrypted http:// streams may be blocked by iOS off your local network. Prefer https:// streams when available.", systemImage: "exclamationmark.triangle.fill")
                                 .font(.footnote)
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(.cautionInk)
                         }
                     }
                 } else {
@@ -270,7 +270,7 @@ private struct AddRadioStationSheet: View {
                         if containsCleartextHTTP {
                             Label("Unencrypted http:// streams may be blocked by iOS off your local network. Prefer https:// streams when available.", systemImage: "exclamationmark.triangle.fill")
                                 .font(.footnote)
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(.cautionInk)
                         }
                     }
                 }

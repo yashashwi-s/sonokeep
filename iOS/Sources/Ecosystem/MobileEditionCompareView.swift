@@ -37,6 +37,9 @@ public struct MobileEditionCompareView: View {
     @State private var manualNudgeSeconds: Double = 0.0
 
     @State private var isAnalyzing: Bool = false
+    /// How many of the four measurements are finished: loudness and waveform of each edition.
+    @State private var finishedMeasurements = 0
+    @State private var attempt = 0
     @State private var analysisError: String?
 
     @State private var rockerPosition: EditionRockerPosition = .a
@@ -133,7 +136,7 @@ public struct MobileEditionCompareView: View {
     }
 
     private var pairTaskKey: String {
-        "\(trackA.id.uuidString)|\(trackB?.id.uuidString ?? "none")"
+        "\(trackA.id.uuidString)|\(trackB?.id.uuidString ?? "none")|\(attempt)"
     }
 
     public var body: some View {
@@ -242,6 +245,12 @@ public struct MobileEditionCompareView: View {
         } else if let fpA = fingerprintA, let fpB = fingerprintB, let currentDiff = diff, let resolvedB = trackB {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
+                    if let auditionProblem = analysisError {
+                        Label(auditionProblem, systemImage: "exclamationmark.triangle")
+                            .font(.footnote)
+                            .foregroundStyle(inks.cut.color)
+                    }
+
                     editionHeaderStrip(trackB: resolvedB, fpA: fpA, fpB: fpB, diff: currentDiff)
 
                     if horizontalSizeClass == .regular {
@@ -1010,36 +1019,58 @@ public struct MobileEditionCompareView: View {
                 .fill(inks.toleranceBand.color.opacity(0.45))
                 .frame(height: hairline)
 
-            HStack(spacing: 12) {
-                Button {
-                    toggleAudition()
-                } label: {
-                    Image(systemName: isAuditioning ? "stop.fill" : "play.fill")
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(inks.editionA.color)
-                        .frame(width: 48, height: 48)
-                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(inks.toleranceBand.color.opacity(0.5), lineWidth: hairline))
+            // The wide rocker is too wide for 320 points, and large text needs its own line.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    dockPlayButton
+                    braunRocker(metrics: .phone)
+                    dockReadout(trimLabel)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(isAuditioning ? "Stop Audition" : "Audition Loudness-Matched")
-
-                braunRocker(metrics: .phone)
-
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(HeardInFullIndexEntry.formatDuration(auditionPositionA))
-                        .font(.system(.caption, design: .monospaced, weight: .semibold))
-                        .monospacedDigit()
-                    Text(trimLabel)
-                        .font(.system(.caption2, design: .monospaced))
-                        .monospacedDigit()
-                        .foregroundStyle(inks.secondary.color)
+                HStack(spacing: 12) {
+                    dockPlayButton
+                    braunRocker(metrics: .pad)
+                    dockReadout(trimLabel)
                 }
-                .frame(minWidth: 68, alignment: .trailing)
+                VStack(spacing: 6) {
+                    HStack(spacing: 12) {
+                        dockPlayButton
+                        braunRocker(metrics: .phone)
+                    }
+                    dockReadout(trimLabel)
+                }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
         }
         .background(paperColor)
+    }
+
+    private var dockPlayButton: some View {
+        Button {
+            toggleAudition()
+        } label: {
+            Image(systemName: isAuditioning ? "stop.fill" : "play.fill")
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(inks.editionA.color)
+                .frame(width: 48, height: 48)
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(inks.toleranceBand.color.opacity(0.5), lineWidth: hairline))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isAuditioning ? "Stop Audition" : "Audition Loudness-Matched")
+    }
+
+    private func dockReadout(_ trimLabel: String) -> some View {
+        VStack(alignment: .trailing, spacing: 2) {
+            Text(HeardInFullIndexEntry.formatDuration(auditionPositionA))
+                .font(.system(.caption, design: .monospaced, weight: .semibold))
+                .monospacedDigit()
+            Text(trimLabel)
+                .font(.system(.caption2, design: .monospaced))
+                .monospacedDigit()
+                .foregroundStyle(inks.secondary.color)
+        }
+        .lineLimit(1)
+        .frame(minWidth: 68, alignment: .trailing)
     }
 
     private func iPadRockerBar(diff: EditionDiff) -> some View {
@@ -1205,11 +1236,15 @@ public struct MobileEditionCompareView: View {
 
     private var analyzingState: some View {
         VStack(spacing: 12) {
-            ProgressView()
-            Text("Measuring fingerprints and aligning envelopes…")
-                .font(.system(.footnote, design: .monospaced))
+            ProgressView(value: Double(finishedMeasurements), total: 4)
+                .frame(maxWidth: 220)
+            Text("Measuring both songs: \(finishedMeasurements) of 4 steps done")
+                .font(.footnote)
+                .monospacedDigit()
+                .multilineTextAlignment(.center)
                 .foregroundStyle(inks.secondary.color)
         }
+        .padding(.horizontal, 32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
@@ -1221,6 +1256,17 @@ public struct MobileEditionCompareView: View {
                 .font(.footnote)
                 .foregroundStyle(inks.secondary.color)
                 .multilineTextAlignment(.center)
+            Button {
+                attempt += 1
+            } label: {
+                Text("Try Again")
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 18)
+                    .frame(minHeight: 44)
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(inks.editionA.color, lineWidth: hairline))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
         .padding(32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1311,23 +1357,31 @@ public struct MobileEditionCompareView: View {
         physicalEditionA = (try? await store.database.fetchPhysicalEditions(albumKey: keyA))?.first
         physicalEditionB = (try? await store.database.fetchPhysicalEditions(albumKey: keyB))?.first
 
+        guard !Task.isCancelled else { return }
         isAnalyzing = true
-        defer { isAnalyzing = false }
+        finishedMeasurements = 0
+        // When the pair changes, the next comparison is already running when this one ends.
+        defer { if !Task.isCancelled { isAnalyzing = false } }
 
         do {
             let analyzer = MasterFingerprintAnalyzer()
             let waveAnalyzer = WaveformAnalyzer()
-            async let fpATask = analyzer.analyze(track: trackA, cache: fingerprintCache)
-            async let fpBTask = analyzer.analyze(track: resolvedB, cache: fingerprintCache)
-            async let envATask = waveAnalyzer.analyzeSpectral(for: trackA, bins: 512)
-            async let envBTask = waveAnalyzer.analyzeSpectral(for: resolvedB, bins: 512)
+            let cache = fingerprintCache
+            let songA = trackA
+            async let fpATask = counted { try await analyzer.analyze(track: songA, cache: cache) }
+            async let fpBTask = counted { try await analyzer.analyze(track: resolvedB, cache: cache) }
+            async let envATask = counted { try await waveAnalyzer.analyzeSpectral(for: songA, bins: 512) }
+            async let envBTask = counted { try await waveAnalyzer.analyzeSpectral(for: resolvedB, bins: 512) }
 
             let (fpA, fpB) = try await (fpATask, fpBTask)
             let envA = try? await envATask
             let envB = try? await envBTask
             guard !Task.isCancelled else { return }
 
-            let aligned = EditionAligner.align(fingerprintA: fpA, fingerprintB: fpB)
+            let aligned = await Task.detached(priority: .userInitiated) {
+                EditionAligner.align(fingerprintA: fpA, fingerprintB: fpB)
+            }.value
+            guard !Task.isCancelled else { return }
             self.fingerprintA = fpA
             self.fingerprintB = fpB
             self.envelopeA = envA
@@ -1337,6 +1391,14 @@ public struct MobileEditionCompareView: View {
             guard !Task.isCancelled else { return }
             analysisError = UserFacingErrorFormatter.format(error, fallback: String(localized: "One of the songs couldn’t be read."))
         }
+    }
+
+    /// Adds one step to the progress bar when a measurement is done.
+    @MainActor
+    private func counted<T: Sendable>(_ measure: @Sendable () async throws -> T) async throws -> T {
+        let result = try await measure()
+        if !Task.isCancelled { finishedMeasurements += 1 }
+        return result
     }
 
     private func updateKeyboardCompareBridge() {
@@ -1384,7 +1446,11 @@ public struct MobileEditionCompareView: View {
     }
 
     private func triggerAuditionSwitch(to position: EditionRockerPosition) {
-        guard let playback, let resolvedB = trackB else { return }
+        guard let playback, let resolvedB = trackB else {
+            isAuditioning = false
+            return
+        }
+        analysisError = nil
         if auditionToken == nil {
             auditionToken = playback.beginPrivateAudition()
         }

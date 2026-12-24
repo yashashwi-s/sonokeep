@@ -940,7 +940,6 @@ private struct EQResponseGraph: View {
     @Environment(\.mobileThemePalette) private var palette
     @State private var selectedBand: Int?
     @State private var startingGain = 0.0
-    @GestureState private var dragging = false
 
     private static let frequencies = EqualizerDSP.logarithmicPlotFrequencies(count: 96)
     private static let labels = [(31.0, "31"), (125.0, "125"), (500.0, "500"),
@@ -954,11 +953,6 @@ private struct EQResponseGraph: View {
 
         func x(_ hz: Double) -> CGFloat { rect.minX + rect.width * log10(hz / 20) / 3 }
         func y(_ db: Double) -> CGFloat { rect.midY - rect.height * EQPlotGeometry.clampGainDb(db) / 36 }
-
-        func nearest(to touch: CGFloat) -> Int {
-            let frequencies = EQPreset.graphicFrequenciesHz
-            return frequencies.indices.min { abs(x(frequencies[$0]) - touch) < abs(x(frequencies[$1]) - touch) } ?? 0
-        }
     }
 
     var body: some View {
@@ -970,8 +964,20 @@ private struct EQResponseGraph: View {
                     drawResponse(in: &context, plot: plot)
                 }
                 .dynamicTypeSize(...DynamicTypeSize.xLarge) // the scale has a fixed margin
-                .contentShape(Rectangle())
-                .highPriorityGesture(adjustment(plot), including: settings.isEnabled ? .all : .none)
+                .overlay {
+                    if settings.isEnabled {
+                        BandDragArea(
+                            band: { band(at: $0, plot: plot) },
+                            begin: { index in
+                                selectedBand = index
+                                startingGain = graphicGain(settings, index)
+                                onEdit(true)
+                            },
+                            move: { adjust(by: $0, plot: plot) },
+                            end: finish
+                        )
+                    }
+                }
             }
             .frame(height: 196)
             .accessibilityHidden(true)
@@ -983,7 +989,8 @@ private struct EQResponseGraph: View {
                     .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
         }
-        .onChange(of: dragging) { _, active in if !active { finish() } }
+        .onChange(of: settings.isEnabled) { _, enabled in if !enabled { finish() } }
+        .onDisappear(perform: finish)
     }
 
     private func drawGrid(in context: inout GraphicsContext, plot: Plot) {
@@ -1005,51 +1012,122 @@ private struct EQResponseGraph: View {
         }
     }
 
+    private func response() -> [Double] {
+        EqualizerDSP.frequencyResponseCurve(settings: settings, frequenciesHz: Self.frequencies, sampleRate: sampleRate)
+    }
+
+    // Interpolate the same plotted samples so the handles stay on the combined response,
+    // even with overlapping filters, preamp and headphone compensation.
+    private func handles(on db: [Double], plot: Plot) -> [CGPoint] {
+        EQPreset.graphicFrequenciesHz.map { hz -> CGPoint in
+            let sample = log10(hz / 20) / 3 * Double(db.count - 1)
+            let left = max(0, min(db.count - 2, Int(sample)))
+            let t = CGFloat(sample - Double(left))
+            let from: CGFloat = plot.y(db[left])
+            let to: CGFloat = plot.y(db[left + 1])
+            let y: CGFloat = from + (to - from) * t
+            return CGPoint(x: plot.x(hz), y: y)
+        }
+    }
+
     private func drawResponse(in context: inout GraphicsContext, plot: Plot) {
         let frequencies = Self.frequencies
-        let db = EqualizerDSP.frequencyResponseCurve(settings: settings, frequenciesHz: frequencies, sampleRate: sampleRate)
+        let db = response()
         var curve = Path()
         for i in frequencies.indices {
             let point = CGPoint(x: plot.x(frequencies[i]), y: plot.y(db[i]))
             if i == 0 { curve.move(to: point) } else { curve.addLine(to: point) }
         }
         context.stroke(curve, with: .color(palette.playerAccent), style: StrokeStyle(lineWidth: 2.5, lineJoin: .round))
-        // Interpolate the same plotted samples so the handles stay on the combined response,
-        // even with overlapping filters, preamp and headphone compensation.
-        for (index, hz) in EQPreset.graphicFrequenciesHz.enumerated() {
-            let sample = log10(hz / 20) / 3 * Double(db.count - 1)
-            let left = max(0, min(db.count - 2, Int(sample)))
-            let t = sample - Double(left)
-            let y = plot.y(db[left]) * (1 - t) + plot.y(db[left + 1]) * t
+        for (index, point) in handles(on: db, plot: plot).enumerated() {
             let radius: CGFloat = index == selectedBand ? 8 : 5
-            let handle = CGRect(x: plot.x(hz) - radius, y: y - radius, width: radius * 2, height: radius * 2)
+            let handle = CGRect(x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2)
             context.fill(Path(ellipseIn: handle), with: .color(palette.canvasBackground))
             context.stroke(Path(ellipseIn: handle), with: .color(palette.primaryInk), lineWidth: 2)
         }
     }
 
-    private func adjustment(_ plot: Plot) -> some Gesture {
-        DragGesture(minimumDistance: 0)
-            .updating($dragging) { _, state, _ in state = true }
-            .onChanged { drag in
-                guard settings.isEnabled else { return }
-                let index = selectedBand ?? plot.nearest(to: drag.startLocation.x)
-                if selectedBand == nil {
-                    selectedBand = index
-                    startingGain = graphicGain(settings, index)
-                    onEdit(true)
-                }
-                let gain = startingGain - Double(drag.translation.height / plot.rect.height) * 36
-                let next = EQPlotGeometry.clampGainDb((gain * 10).rounded() / 10)
-                if next != graphicGain(settings, index) { setGain(index, next) }
-            }
-            .onEnded { _ in finish() }
+    private func band(at touch: CGPoint, plot: Plot) -> Int? {
+        EQHandleTouch.index(at: touch, handles: handles(on: response(), plot: plot))
+    }
+
+    private func adjust(by height: CGFloat, plot: Plot) {
+        guard settings.isEnabled, let index = selectedBand else { return }
+        let gain = startingGain - Double(height / plot.rect.height) * 36
+        let next = EQPlotGeometry.clampGainDb((gain * 10).rounded() / 10)
+        if next != graphicGain(settings, index) { setGain(index, next) }
     }
 
     private func finish() {
         guard selectedBand != nil else { return }
         selectedBand = nil
         onEdit(false)
+    }
+}
+
+/// Which handle a finger means. A touch away from all of them belongs to the list around the curve.
+enum EQHandleTouch {
+    static func index(at touch: CGPoint, handles: [CGPoint], reach: CGFloat = 26) -> Int? {
+        guard let nearest = handles.indices.min(by: { abs(handles[$0].x - touch.x) < abs(handles[$1].x - touch.x) }),
+              abs(handles[nearest].x - touch.x) <= reach, abs(handles[nearest].y - touch.y) <= reach else { return nil }
+        return nearest
+    }
+}
+
+/// Only a touch on a handle starts a drag, and then the list and the sheet wait for it.
+/// Everywhere else the page scrolls as usual, without changing the sound.
+private struct BandDragArea: UIViewRepresentable {
+    let band: (CGPoint) -> Int?
+    let begin: (Int) -> Void
+    let move: (CGFloat) -> Void
+    let end: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.backgroundColor = .clear
+        let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.drag(_:)))
+        pan.maximumNumberOfTouches = 1
+        pan.delegate = context.coordinator
+        view.addGestureRecognizer(pan)
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) { context.coordinator.area = self }
+
+    @MainActor final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var area: BandDragArea
+        private var touched: Int?
+        init(_ area: BandDragArea) { self.area = area }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            guard let view = gestureRecognizer.view else { return false }
+            touched = area.band(touch.location(in: view))
+            return touched != nil
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            touched != nil && otherGestureRecognizer is UIPanGestureRecognizer
+        }
+
+        @objc func drag(_ pan: UIPanGestureRecognizer) {
+            guard let view = pan.view else { return }
+            switch pan.state {
+            case .began:
+                guard let touched else { return }
+                area.begin(touched)
+                // The first few points only decided that this is a drag. They must not make the gain jump.
+                pan.setTranslation(.zero, in: view)
+            case .changed:
+                area.move(pan.translation(in: view).y)
+            case .ended, .cancelled, .failed:
+                area.end()
+            default:
+                break
+            }
+        }
     }
 }
 

@@ -71,6 +71,10 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
+        # Full refresh rate for animations on iPhones with ProMotion.
+        CADisableMinimumFrameDurationOnPhone: true
+        # AirPlay suggests speakers for this app the way it does for other music players.
+        AVInitialRouteSharingPolicy: LongFormAudio
         UIApplicationSupportsIndirectInputEvents: true
         UIBackgroundModes:
           - audio

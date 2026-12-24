@@ -74,17 +74,21 @@ public struct ImportHubView: View {
         return types
     }
 
+    /// The result of the Music app import stands at its button, so it is not said a second time above.
+    static func generalSummary(_ summary: String?, shownBelow musicAppResult: String?) -> String? {
+        guard let summary, !summary.isEmpty, summary != musicAppResult else { return nil }
+        return summary
+    }
+
     public var body: some View {
         MobileList {
             if importManager.isImporting {
                 Section("Progress") {
-                    HStack(spacing: 12) {
-                        ProgressView()
-                        Text(importManager.importProgressText ?? String(localized: "Importing audio"))
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                    .accessibilityElement(children: .combine)
+                    ImportProgressRow(
+                        text: importManager.importProgressText ?? String(localized: "Importing audio"),
+                        fraction: importManager.importFraction,
+                        onStop: importManager.canStopImport ? { importManager.stopImport() } : nil
+                    )
                 }
             }
 
@@ -132,13 +136,14 @@ public struct ImportHubView: View {
                 }
             }
             if importManager.retryableFileCount > 0 {
-                Section("Staged Files (\(importManager.retryableFileCount))") {
+                Section("Files to Try Again (\(importManager.retryableFileCount))") {
                     Button("Retry Failed", systemImage: "arrow.clockwise") {
                         Task { await importManager.retryFailedImports() }
                     }.disabled(importManager.isImporting)
                 }
             }
-            if let summary = importManager.lastImportSummary, !summary.isEmpty, !importManager.isImporting {
+            if !importManager.isImporting,
+               let summary = Self.generalSummary(importManager.lastImportSummary, shownBelow: appleMusicStatusMessage) {
                 Text(summary).font(.footnote).foregroundStyle(.secondary)
             }
 
@@ -219,6 +224,15 @@ public struct ImportHubView: View {
                     Text(appleMusicStatusMessage)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                    if AppleMusicAppImporter.isAccessDenied {
+                        Button {
+                            guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+                            UIApplication.shared.open(url)
+                        } label: {
+                            Label("Open Settings", systemImage: "gearshape")
+                        }
+                        .mobilePointerHover(.highlight)
+                    }
                 }
             } header: {
                 Text("Music App")
@@ -256,7 +270,7 @@ public struct ImportHubView: View {
                         .contextMenu {
                             Button {
                                 Task {
-                                    await importManager.rescanLinkedFolders()
+                                    await importManager.rescanLinkedFoldersNow()
                                 }
                             } label: {
                                 Label("Rescan Linked Folders", systemImage: "arrow.clockwise")
@@ -280,7 +294,7 @@ public struct ImportHubView: View {
 
                     Button {
                         Task {
-                            await importManager.rescanLinkedFolders()
+                            await importManager.rescanLinkedFoldersNow()
                         }
                     } label: {
                         Label("Rescan Linked Folders", systemImage: "arrow.clockwise")
@@ -307,6 +321,7 @@ public struct ImportHubView: View {
                     Task { await music.store.reload() }
                 }) {
                     MobileListeningFlightView(room: music.flight, done: { showingRoom = false })
+                        .mobileSheetTheme()
                 }
             }
             if showSampleMusicOption {

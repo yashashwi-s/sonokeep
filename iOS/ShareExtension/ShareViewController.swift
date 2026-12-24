@@ -19,6 +19,7 @@ final class ShareViewController: UIViewController {
         var stagedCount: Int = 0
         var refusedCount: Int = 0
         var failedCount: Int = 0
+        var isDeviceFull = false
         var refusalReasons: [String] = []
     }
 
@@ -27,6 +28,8 @@ final class ShareViewController: UIViewController {
     private let detailLabel = UILabel()
     private let refusalLabel = UILabel()
     private let activityIndicator = UIActivityIndicatorView(style: .medium)
+    private let progressBar = UIProgressView(progressViewStyle: .default)
+    private let progressLabel = UILabel()
     private let doneButton = UIButton(configuration: .filled())
 
     private var hasStartedProcessing = false
@@ -60,6 +63,8 @@ final class ShareViewController: UIViewController {
 
     private func configureUI() {
         view.backgroundColor = .systemGroupedBackground
+        // The card does not scroll, so its text stops growing before it leaves the screen.
+        view.maximumContentSizeCategory = .accessibilityMedium
 
         let card = UIView()
         card.backgroundColor = .secondarySystemGroupedBackground
@@ -74,14 +79,14 @@ final class ShareViewController: UIViewController {
         iconView.contentMode = .scaleAspectFit
         iconView.isAccessibilityElement = false
 
-        titleLabel.text = String(localized: "Staging for SonoKeep")
+        titleLabel.text = String(localized: "Adding to SonoKeep")
         titleLabel.font = .preferredFont(forTextStyle: .headline)
         titleLabel.adjustsFontForContentSizeCategory = true
         titleLabel.textColor = .label
         titleLabel.textAlignment = .center
         titleLabel.numberOfLines = 0
 
-        detailLabel.text = String(localized: "SonoKeep will index these files when you open the app.")
+        detailLabel.text = String(localized: "Keep this open until all files are copied.")
         detailLabel.font = .preferredFont(forTextStyle: .subheadline)
         detailLabel.adjustsFontForContentSizeCategory = true
         detailLabel.textColor = .secondaryLabel
@@ -98,11 +103,17 @@ final class ShareViewController: UIViewController {
         activityIndicator.hidesWhenStopped = true
         activityIndicator.startAnimating()
 
-        var buttonConfig = UIButton.Configuration.filled()
-        buttonConfig.title = String(localized: "Done")
+        progressLabel.font = .preferredFont(forTextStyle: .footnote)
+        progressLabel.adjustsFontForContentSizeCategory = true
+        progressLabel.textColor = .secondaryLabel
+        progressBar.isHidden = true
+        progressLabel.isHidden = true
+
+        // Ends the copying while it runs. Files that already arrived stay.
+        var buttonConfig = UIButton.Configuration.gray()
+        buttonConfig.title = String(localized: "Cancel")
         buttonConfig.cornerStyle = .medium
         doneButton.configuration = buttonConfig
-        doneButton.isEnabled = false
         doneButton.addAction(UIAction { [weak self] _ in
             self?.finishExtension()
         }, for: .primaryActionTriggered)
@@ -113,12 +124,15 @@ final class ShareViewController: UIViewController {
             detailLabel,
             refusalLabel,
             activityIndicator,
+            progressBar,
+            progressLabel,
             doneButton
         ])
         stack.axis = .vertical
         stack.alignment = .center
         stack.spacing = 12
         stack.setCustomSpacing(18, after: activityIndicator)
+        stack.setCustomSpacing(18, after: progressLabel)
         stack.translatesAutoresizingMaskIntoConstraints = false
         card.addSubview(stack)
 
@@ -134,6 +148,7 @@ final class ShareViewController: UIViewController {
             stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 20),
             stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -20),
 
+            progressBar.widthAnchor.constraint(equalTo: stack.widthAnchor),
             doneButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 140)
         ])
     }
@@ -149,21 +164,44 @@ final class ShareViewController: UIViewController {
 
         guard let inboxDir = Self.resolveShareInboxDirectory() else {
             presentOutcome(ShareBatchOutcome(failedCount: providers.count))
-            detailLabel.text = String(localized: "0 staged · \(providers.count) failed\nCouldn’t access the shared inbox. Open SonoKeep and import from Files.")
+            detailLabel.text = String(localized: "SonoKeep couldn’t receive the files. Open SonoKeep and add them from Files.")
             return
         }
+        Self.removeAbandonedCopies(in: inboxDir)
         var outcome = ShareBatchOutcome()
 
-        for provider in providers {
-            guard !Task.isCancelled else { return }
+        for (index, provider) in providers.enumerated() {
+            guard !Task.isCancelled else { break }
+            showProgress(index, of: providers.count)
             await handleItemProvider(provider, inboxDirectory: inboxDir, outcome: &outcome)
         }
 
-        guard !Task.isCancelled else { return }
         if outcome.stagedCount > 0 {
             Self.postShareInboxStagedNotification()
         }
+        guard !Task.isCancelled else { return }
         presentOutcome(outcome)
+    }
+
+    private func showProgress(_ done: Int, of total: Int) {
+        guard total > 1 else { return }
+        activityIndicator.stopAnimating()
+        progressBar.isHidden = false
+        progressLabel.isHidden = false
+        progressBar.setProgress(Float(done) / Float(total), animated: done > 0)
+        progressLabel.text = String(localized: "\(done + 1) of \(total)")
+    }
+
+    /// A copy that was cut off, because iOS ended the extension, would take up space forever.
+    private static func removeAbandonedCopies(in inboxDirectory: URL) {
+        let fm = FileManager.default
+        let files = (try? fm.contentsOfDirectory(
+            at: inboxDirectory, includingPropertiesForKeys: [.contentModificationDateKey]
+        )) ?? []
+        for file in files where file.pathExtension == "tmp" && file.lastPathComponent.hasPrefix(".") {
+            let changed = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+            if let changed, Date().timeIntervalSince(changed) > 3_600 { try? fm.removeItem(at: file) }
+        }
     }
 
     private static func postShareInboxStagedNotification() {
@@ -238,6 +276,7 @@ final class ShareViewController: UIViewController {
         case staged
         case refused(String)
         case failed
+        case deviceFull
     }
 
     private func applyStageResult(_ result: SingleStageResult, to outcome: inout ShareBatchOutcome) {
@@ -251,6 +290,9 @@ final class ShareViewController: UIViewController {
             }
         case .failed:
             outcome.failedCount += 1
+        case .deviceFull:
+            outcome.failedCount += 1
+            outcome.isDeviceFull = true
         }
     }
 
@@ -400,7 +442,7 @@ final class ShareViewController: UIViewController {
         do {
             try fm.createDirectory(at: inboxDirectory, withIntermediateDirectories: true)
             guard hasSufficientSpace(for: sourceURL, in: inboxDirectory) else {
-                return .failed
+                return .deviceFull
             }
             let prefix = String(UUID().uuidString.prefix(8)).lowercased()
             let finalURL = inboxDirectory.appendingPathComponent("\(prefix)__\(cleanName)")
@@ -410,6 +452,8 @@ final class ShareViewController: UIViewController {
             try fm.copyItem(at: sourceURL, to: tempURL)
             try fm.moveItem(at: tempURL, to: finalURL)
             return .staged
+        } catch let error as CocoaError where error.code == .fileWriteOutOfSpace {
+            return .deviceFull
         } catch {
             return .failed
         }
@@ -452,7 +496,12 @@ final class ShareViewController: UIViewController {
     @MainActor
     private func presentOutcome(_ outcome: ShareBatchOutcome) {
         activityIndicator.stopAnimating()
-        doneButton.isEnabled = true
+        progressBar.isHidden = true
+        progressLabel.isHidden = true
+        var buttonConfig = UIButton.Configuration.filled()
+        buttonConfig.title = String(localized: "Done")
+        buttonConfig.cornerStyle = .medium
+        doneButton.configuration = buttonConfig
 
         let symbolConfig = UIImage.SymbolConfiguration(pointSize: 32, weight: .medium)
         let incomplete = outcome.failedCount > 0 || outcome.refusedCount > 0
@@ -460,16 +509,24 @@ final class ShareViewController: UIViewController {
         let symbol = incomplete || !hasFiles ? "exclamationmark.triangle.fill" : "checkmark.circle.fill"
         iconView.image = UIImage(systemName: symbol, withConfiguration: symbolConfig)
         iconView.tintColor = incomplete || !hasFiles ? .systemOrange : .systemGreen
-        titleLabel.text = hasFiles ? String(localized: "Staged for SonoKeep") : String(localized: "No Files Staged")
-        var counts = [
-            String(localized: "\(outcome.stagedCount) staged"),
-            String(localized: "\(outcome.failedCount) failed")
-        ]
-        if outcome.refusedCount > 0 { counts.append(String(localized: "\(outcome.refusedCount) unsupported")) }
-        let nextStep = hasFiles
-            ? String(localized: "Open SonoKeep to index the staged files in your library.")
-            : String(localized: "Share supported audio files to try again.")
-        detailLabel.text = counts.joined(separator: " · ") + "\n" + nextStep
+        titleLabel.text = hasFiles ? String(localized: "Ready for SonoKeep") : String(localized: "Nothing Was Added")
+        var lines: [String] = []
+        if outcome.failedCount > 0 {
+            lines.append(String(localized: "Could not import \(countText(outcome.failedCount, "file"))."))
+        }
+        if outcome.isDeviceFull {
+            lines.append(String(localized: "There isn't enough storage space available."))
+        }
+        if outcome.refusedCount > 0 {
+            lines.append(String(localized: "Skipped \(countText(outcome.refusedCount, "unsupported file"))."))
+        }
+        if hasFiles {
+            let files = countText(outcome.stagedCount, "file")
+            lines.append(String(localized: "Open SonoKeep to add \(files) to your library."))
+        } else if !outcome.isDeviceFull {
+            lines.append(String(localized: "Share supported audio files to try again."))
+        }
+        detailLabel.text = lines.joined(separator: "\n")
 
         if let firstRefusal = outcome.refusalReasons.first {
             refusalLabel.text = firstRefusal

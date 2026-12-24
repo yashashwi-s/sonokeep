@@ -504,6 +504,11 @@ final class MobileImportTests: XCTestCase {
         XCTAssertEqual(sessionPIN.count, 6)
         XCTAssertGreaterThan(port, 0)
 
+        // Another network gives the device another address. The server stays, the address on the screen follows.
+        manager.refreshWiFiTransferAddress(.init(ipAddress: "192.168.7.20", interfaceName: "en0", isLocalWiFi: true))
+        XCTAssertEqual(manager.wifiTransferURL, "http://192.168.7.20:\(port)")
+        XCTAssertTrue(manager.isLocalWiFiAvailable)
+
         let sessionConfig = URLSessionConfiguration.ephemeral
         sessionConfig.timeoutIntervalForRequest = 10
         let session = URLSession(configuration: sessionConfig)
@@ -863,6 +868,24 @@ final class MobileImportTests: XCTestCase {
     }
 
     // MARK: - Test 6: Share Sheet Inbox Ingestion & Apple Music Honest Item Filtering
+
+    @MainActor
+    func testSharedFilesWaitWhileTheLibraryCannotBeOpened() async throws {
+        let manager = makeManager()
+        let shared = shareInboxDirURL.appendingPathComponent("a1b2c3d4__Waiting.wav")
+        try writeTaggedWAV(
+            to: shared, frequencyHz: 330, durationSeconds: 0.35, title: "Waiting",
+            artist: "Share Sender", album: "Shared Inbox", trackNumber: 1, trackTotal: 1
+        )
+        manager.acceptsSharedFiles = false
+        await manager.ingestShareExtensionInbox()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: shared.path), "The file waits for the library")
+
+        manager.acceptsSharedFiles = true
+        await manager.ingestShareExtensionInbox()
+        let tracks = try await database.fetchAllTracks()
+        XCTAssertEqual(tracks.map(\.title), ["Waiting"])
+    }
 
     @MainActor
     func testShareInboxIngestionAndAppleMusicFiltering() async throws {

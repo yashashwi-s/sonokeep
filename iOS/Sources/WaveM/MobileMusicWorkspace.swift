@@ -165,6 +165,9 @@ extension Track {
 private struct MusicWorkspaceKey: EnvironmentKey {
     static let defaultValue: MobileMusicWorkspace? = nil
 }
+private struct ShowsMusicKey: EnvironmentKey {
+    static let defaultValue = false
+}
 private struct PresentMusicKey: EnvironmentKey {
     static let defaultValue: () -> Void = {}
 }
@@ -172,6 +175,11 @@ extension EnvironmentValues {
     var musicWorkspace: MobileMusicWorkspace? {
         get { self[MusicWorkspaceKey.self] }
         set { self[MusicWorkspaceKey.self] = newValue }
+    }
+    /// True for a view under the pages that `musicHost()` opens over it.
+    var showsMusicWorkspace: Bool {
+        get { self[ShowsMusicKey.self] }
+        set { self[ShowsMusicKey.self] = newValue }
     }
     var presentMusicWorkspace: () -> Void {
         get { self[PresentMusicKey.self] }
@@ -219,6 +227,7 @@ private struct MusicHost: ViewModifier {
     @State private var presented = false
     func body(content: Content) -> some View {
         content.environment(\.presentMusicWorkspace, { presented = true })
+            .environment(\.showsMusicWorkspace, presented)
             .focusedSceneValue(\.musicCommand, { surface in
                 guard let workspace else { return }
                 workspace.open(surface)
@@ -227,6 +236,7 @@ private struct MusicHost: ViewModifier {
             .sheet(isPresented: $presented, onDismiss: { workspace?.close() }) {
                 if let workspace {
                     MusicNavigation(workspace: workspace)
+                        .mobileSheetTheme()
                         .mobilePresentationSizingPage()
                 }
             }
@@ -266,7 +276,7 @@ struct MusicNavigation: View {
         let ink = theme.instrument
         return VStack(alignment: .leading, spacing: 8) {
             if let selection = workspace.selection, let track = workspace.store.track(by: selection.trackID) {
-                Text(track.title).font(.headline)
+                Text(track.displayTitle).font(.headline)
                 if let range = selection.mediaRange {
                     Text(shownNumber("%.3f – %.3f s", range.lowerBound, range.upperBound))
                         .font(.callout.monospacedDigit())

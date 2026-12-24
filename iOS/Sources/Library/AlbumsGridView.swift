@@ -65,6 +65,27 @@ struct AlbumGridQuery: Hashable, Sendable {
     let version: Int
     let search: String
 
+    init(filter: MobileAlbumReleaseFilter, sort: MobileAlbumSortOption, version: Int, search: String) {
+        self.filter = filter
+        self.sort = sort
+        self.version = version
+        // The keyboard adds a space after a word it suggested, and no name contains that one.
+        self.search = search.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Why the page shows no album, so that it can say what to do next.
+    enum EmptyReason: Equatable {
+        case noAlbums
+        case filter
+        case search
+        case searchWithFilter
+    }
+
+    var emptyReason: EmptyReason {
+        if search.isEmpty { return filter == .all ? .noAlbums : .filter }
+        return filter == .all ? .search : .searchWithFilter
+    }
+
     func compute(from albums: [GroupedAlbum]) -> [GroupedAlbum] {
         guard !Task.isCancelled else { return [] }
         let base = albums.filter {
@@ -118,6 +139,40 @@ struct AlbumGridQuery: Hashable, Sendable {
                 let d2 = latestDates[rhs.id] ?? .distantPast
                 if d1 != d2 { return d1 > d2 }
                 return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
+            }
+        }
+    }
+}
+
+/// The page without albums, the same for the grid, the archive and the rack.
+struct MobileAlbumsEmptyView: View {
+    let query: AlbumGridQuery
+    let onShowAll: () -> Void
+
+    var body: some View {
+        switch query.emptyReason {
+        case .noAlbums:
+            ContentUnavailableView(
+                "No Albums",
+                systemImage: "square.stack",
+                description: Text("Albums you sync or import will appear here.")
+            )
+        case .filter:
+            ContentUnavailableView(
+                "No \(query.filter.title)",
+                systemImage: "square.stack",
+                description: Text("No releases classified under \(query.filter.title).")
+            )
+        case .search:
+            ContentUnavailableView.search(text: query.search)
+        case .searchWithFilter:
+            ContentUnavailableView {
+                Label("No Matching Music", systemImage: "line.3.horizontal.decrease.circle")
+            } description: {
+                Text("No results for “\(query.search)” with \(query.filter.title) selected.")
+            } actions: {
+                Button("Clear Filters", action: onShowAll)
+                    .buttonStyle(MobileTextButtonStyle())
             }
         }
     }
@@ -200,6 +255,10 @@ public struct AlbumsGridView: View {
 
     private var gridQuery: AlbumGridQuery {
         AlbumGridQuery(filter: filter, sort: sortOption, version: store.searchIndexVersion, search: search)
+    }
+
+    private var emptyView: MobileAlbumsEmptyView {
+        MobileAlbumsEmptyView(query: loadedQuery ?? gridQuery) { filter = .all }
     }
 
     private var isCompactGrid: Bool {
@@ -287,7 +346,7 @@ public struct AlbumsGridView: View {
             case .archive:
                 VStack(spacing: 4) {
                     releaseTypeFilterBar
-                    MobileChromaticArchive(albums: items, store: store, revision: archiveRevision)
+                    MobileChromaticArchive(albums: items, store: store, revision: archiveRevision, emptyView: emptyView)
                 }
             case .rack:
                 VStack(spacing: 4) {
@@ -295,7 +354,7 @@ public struct AlbumsGridView: View {
                     MobileRecordRackView(albums: items, store: store, revision: archiveRevision,
                                          anchors: studio.value.showAlphabetIndex ? albumAnchors : [],
                                          railState: alphabetRailState, pendingID: $pendingScrollAlbumID,
-                                         ownedPhysicallyOnly: $rackOwnedPhysicallyOnly)
+                                         ownedPhysicallyOnly: $rackOwnedPhysicallyOnly, emptyView: emptyView)
                 }
             case .grid:
                 grid(items)
@@ -452,18 +511,14 @@ public struct AlbumsGridView: View {
                                 .frame(maxWidth: .infinity)
                                 .padding(.top, 44)
                         } else if items.isEmpty {
-                            ContentUnavailableView(
-                                filter == .all ? "No Albums" : "No \(filter.title)",
-                                systemImage: "square.stack",
-                                description: Text(filter == .all
-                                    ? "Albums you sync or import will appear here."
-                                    : "No releases classified under \(filter.title).")
-                            )
-                            .padding(.top, 44)
+                            emptyView
+                                .padding(.top, 44)
                         } else {
                             let artSize = cellArtworkPointSize
                             LazyVGrid(columns: gridColumns, spacing: gridSpacing) {
-                                ForEach(Array(items.enumerated()), id: \.element.id) { index, album in
+                                ForEach(NumberedRows(items)) { row in
+                                    let index = row.index
+                                    let album = row.item
                                     albumGridCell(album, artworkSize: artSize)
                                         .id(album.id)
                                         .onAppear {
@@ -638,50 +693,19 @@ public struct AlbumsGridView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .mobilePointerHover(.lift)
         .mobileDraggableTracks(album.tracks)
         .contextMenu {
-            Button {
-                store.playAlbum(album, shuffled: false)
-            } label: {
-                Label("Play", systemImage: "play")
-            }
-            Button {
-                store.playAlbum(album, shuffled: true)
-            } label: {
-                Label("Shuffle", systemImage: "shuffle")
-            }
-            Button {
-                store.playNext(album.tracks)
-                MobileHaptics.queueAdded(reduceMotion: reduceMotion)
-            } label: {
-                Label("Play Next", systemImage: "text.insert")
-            }
-            Button {
-                store.addToQueue(album.tracks)
-                MobileHaptics.queueAdded(reduceMotion: reduceMotion)
-            } label: {
-                Label("Add to Queue", systemImage: "text.append")
-            }
-            Divider()
-            Button {
-                albumToAddToPlaylist = album
-            } label: {
-                Label("Add to Playlist", systemImage: "text.badge.plus")
-            }
-            Button {
-                albumToEditTags = album
-            } label: {
-                Label("Edit Album Tags", systemImage: "tag")
-            }
-            Divider()
-            Button(role: .destructive) {
-                removal = SongRemoval(album.tracks, album: album.title)
-            } label: {
-                Label("Remove from Device", systemImage: "trash")
-            }
+            MobileAlbumActionsMenuContent(
+                album: album,
+                store: store,
+                onAddToPlaylist: { albumToAddToPlaylist = $0 },
+                onEditTags: { albumToEditTags = $0 },
+                onRequestRemoval: { removal = $0 }
+            )
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(albumAccessibilityLabel(album))

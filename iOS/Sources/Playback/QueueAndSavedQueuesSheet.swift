@@ -491,9 +491,14 @@ public struct QueueAndSavedQueuesSheet: View {
                                 HStack {
                                     Text(controller.isPlaying ? "Now Playing" : "Current Song")
                                     Spacer()
-                                    Button("Clear Queue", role: .destructive) { confirmingClear = true }
-                                        .font(.caption)
-                                        .textCase(nil)
+                                    Button(role: .destructive) { confirmingClear = true } label: {
+                                        Text("Clear Queue")
+                                            .frame(minHeight: 44)
+                                            .contentShape(Rectangle())
+                                    }
+                                    .padding(.vertical, -12) // the larger touch area must not push the header apart
+                                    .font(.caption)
+                                    .textCase(nil)
                                 }
                                 let upcomingDuration = tracks.dropFirst(currentIdx + 1).reduce(0.0) {
                                     $0 + max(0, $1.effectiveDurationSeconds)
@@ -525,19 +530,8 @@ public struct QueueAndSavedQueuesSheet: View {
                                     .foregroundStyle(.secondary)
                             }
                             ForEach(upcoming, id: \.self) { index in
-                                upNextRow(index: index, track: tracks[index])
+                                upcomingRow(index: index, track: tracks[index], currentIdx: currentIdx)
                                     .moveDisabled(!query.isEmpty)
-                                    .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                                        if index > currentIdx + 1 {
-                                            Button {
-                                                controller.moveQueueItem(from: IndexSet(integer: index), to: currentIdx + 1)
-                                                MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-                                            } label: {
-                                                Label("Play Next", systemImage: "text.insert")
-                                            }
-                                            .tint(palette.accentColor)
-                                        }
-                                    }
                             }
                             .onMove { source, destination in
                                 guard query.isEmpty else { return }
@@ -586,6 +580,31 @@ public struct QueueAndSavedQueuesSheet: View {
                 }
             }
         }
+    }
+
+    /// A row with its own swipe actions no longer gets the Delete button of `onDelete`, so it brings its own.
+    /// Without the destructive role: the list would take the row away before the queue has changed.
+    private func upcomingRow(index: Int, track: Track, currentIdx: Int) -> some View {
+        upNextRow(index: index, track: track)
+            .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                if index > currentIdx + 1 {
+                    Button {
+                        controller.moveQueueItem(from: IndexSet(integer: index), to: currentIdx + 1)
+                        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+                    } label: {
+                        Label("Play Next", systemImage: "text.insert")
+                    }
+                    .tint(palette.accentColor)
+                }
+            }
+            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                Button("Remove") {
+                    // The music may have moved on while the row was open.
+                    guard controller.queue.indices.contains(index), controller.queue[index].id == track.id else { return }
+                    controller.removeQueueItem(at: IndexSet(integer: index))
+                }
+                .tint(.red)
+            }
     }
 
     private func upNextRow(index: Int, track: Track, isHistory: Bool = false) -> some View {
@@ -683,6 +702,18 @@ public struct QueueAndSavedQueuesSheet: View {
         }
     }
 
+    /// The queue that already plays is only shown. Loading it again would interrupt the song.
+    private func openQueue(_ saved: SavedQueue) {
+        guard controller.activeSavedQueueID != saved.id else {
+            selectedTab = .upNext
+            return
+        }
+        Task {
+            await controller.switchToSavedQueue(saved.id, preservePauseState: true)
+            if controller.queueError == nil { selectedTab = .upNext }
+        }
+    }
+
     private var savedQueuesList: some View {
         MobileList {
             if controller.savedQueues.isEmpty {
@@ -701,12 +732,7 @@ public struct QueueAndSavedQueuesSheet: View {
                             ? AnyLayout(VStackLayout(alignment: .leading))
                             : AnyLayout(HStackLayout(spacing: 12))
                         layout {
-                            Button {
-                                Task {
-                                    await controller.switchToSavedQueue(saved.id, preservePauseState: true)
-                                    if controller.queueError == nil { selectedTab = .upNext }
-                                }
-                            } label: {
+                            Button { openQueue(saved) } label: {
                                 HStack(spacing: 12) {
                                     VStack(alignment: .leading, spacing: 3) {
                                         HStack(spacing: 6) {
@@ -756,12 +782,7 @@ public struct QueueAndSavedQueuesSheet: View {
                             .tint(palette.accentColor)
                         }
                         .contextMenu {
-                            Button {
-                                Task {
-                                    await controller.switchToSavedQueue(saved.id, preservePauseState: true)
-                                    if controller.queueError == nil { selectedTab = .upNext }
-                                }
-                            } label: {
+                            Button { openQueue(saved) } label: {
                                 Label("Switch to Queue", systemImage: "play")
                             }
                             Button {

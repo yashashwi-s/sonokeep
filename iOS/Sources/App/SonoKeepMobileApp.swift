@@ -28,6 +28,7 @@ final class SonoKeepMobileAppDelegate: NSObject, UIApplicationDelegate {
     }
 
     func applicationWillTerminate(_ application: UIApplication) {
+        WidgetNowPlayingSnapshot.saveStoppedBeforeTermination()
         MobileLiveActivityCoordinator.endAllBeforeTermination()
     }
 }
@@ -179,6 +180,7 @@ final class MobileAppContainer: ObservableObject {
                 database: db,
                 linkedFoldersStore: foldersStore
             )
+            importer.acceptsSharedFiles = openFailureMessage == nil
             let sync = MobileSyncManager(
                 database: db,
                 observeAppLifecycle: !isRunningUnitTests,
@@ -208,23 +210,44 @@ final class MobileAppContainer: ObservableObject {
                 database: db
             )
 
-            Task { [weak self] in
-                guard let self else { return }
-                await playback.restoreLastSessionIfNeeded()
-                await importer.ingestShareExtensionInbox()
-                await library.reload()
-                await playback.refreshSavedQueues()
-                // C4: Do NOT fetch StoreKit products on startup; keep launch strictly zero-network.
-                self.syncWidgetAccentDefaults(reloadTimelines: true)
-                self.hasCompletedInitialStartup = true
-                if !sync.pairedPeers.isEmpty && sync.autoSyncEnabled {
-                    sync.startDiscovery()
-                }
-                if playback.loudnessLevellingEnabled {
-                    playback.startBackgroundLoudnessScan()
-                }
+            startUsingLibrary(library, playback: playback, importer: importer, sync: sync)
+        }
+    }
+
+    /// The library comes first. Shared files and linked folders can take minutes and must not keep it from showing.
+    private func startUsingLibrary(
+        _ library: MobileLibraryStore, playback: MobilePlaybackController,
+        importer: MobileImportManager, sync: MobileSyncManager
+    ) {
+        Task { [weak self] in
+            await playback.restoreLastSessionIfNeeded()
+            await library.reload()
+            await playback.refreshSavedQueues()
+            guard let self else { return }
+            // C4: Do NOT fetch StoreKit products on startup; keep launch strictly zero-network.
+            self.syncWidgetAccentDefaults(reloadTimelines: true)
+            if !sync.pairedPeers.isEmpty && sync.autoSyncEnabled {
+                sync.startDiscovery()
+            }
+            self.hasCompletedInitialStartup = true
+            await self.addWaitingMusic(importer)
+            await importer.addCopiesLeftBehind()
+            if playback.loudnessLevellingEnabled {
+                playback.startBackgroundLoudnessScan()
             }
         }
+    }
+
+    /// Songs shared from other apps, and new files in linked folders.
+    private func addWaitingMusic(_ importer: MobileImportManager) async {
+        await importer.ingestShareExtensionInbox()
+        // Throttle linked-folder disk walks to at most once every 5 minutes on foreground resume (E-P0-2).
+        // A widget or a background task can start the app without showing it.
+        let now = Date()
+        guard !importer.linkedFolders.isEmpty, !MobileBackgroundWork.isInBackground(),
+              now.timeIntervalSince(lastLinkedFolderRescanAt) >= 300 else { return }
+        lastLinkedFolderRescanAt = now
+        await importer.rescanLinkedFolders()
     }
 
     /// Re-opens the durable SQLite database and rebuilds all dependent services cleanly (C5 recovery flow).
@@ -279,21 +302,7 @@ final class MobileAppContainer: ObservableObject {
                     playbackController: playback,
                     database: durableDB
                 )
-                Task { [weak self] in
-                    guard let self else { return }
-                    await playback.restoreLastSessionIfNeeded()
-                    await importer.ingestShareExtensionInbox()
-                    await library.reload()
-                    await playback.refreshSavedQueues()
-                    self.syncWidgetAccentDefaults(reloadTimelines: true)
-                    self.hasCompletedInitialStartup = true
-                    if !sync.pairedPeers.isEmpty && sync.autoSyncEnabled {
-                        sync.startDiscovery()
-                    }
-                    if playback.loudnessLevellingEnabled {
-                        playback.startBackgroundLoudnessScan()
-                    }
-                }
+                startUsingLibrary(library, playback: playback, importer: importer, sync: sync)
             }
         } catch {
             databaseOpenError = UserFacingErrorFormatter.format(
@@ -304,20 +313,14 @@ final class MobileAppContainer: ObservableObject {
     }
 
     func handleForegroundActive() {
-        guard databaseOpenError == nil else { return }
+        guard databaseOpenError == nil else {
+            // After a restart the library can't be read until the device was unlocked once.
+            retryDurableDatabaseAccess()
+            return
+        }
         guard hasCompletedInitialStartup else { return }
         guard let importer = importManager, let sync = syncManager else { return }
-        Task { [weak self] in
-            guard let self else { return }
-            await importer.ingestShareExtensionInbox()
-            // Throttle linked-folder disk walks to at most once every 5 minutes on foreground resume (E-P0-2).
-            let now = Date()
-            if !importer.linkedFolders.isEmpty,
-               now.timeIntervalSince(self.lastLinkedFolderRescanAt) >= 300 {
-                self.lastLinkedFolderRescanAt = now
-                await importer.rescanLinkedFolders()
-            }
-        }
+        Task { [weak self] in await self?.addWaitingMusic(importer) }
         if !sync.pairedPeers.isEmpty && sync.autoSyncEnabled {
             sync.startDiscovery()
         }
@@ -380,8 +383,16 @@ final class MobileAppContainer: ObservableObject {
         }
         guard let importer = importManager, let library = libraryStore else { return }
         Task {
-            await importer.importFileURLs([url], linkFolderIfPossible: false)
+            await playbackController.restoreLastSessionIfNeeded()
+            let song = await importer.addOpenedFile(url)
             await library.reload()
+            guard let song else {
+                MobileIntentRouter.shared.openedFileError = importer.lastRefusalMessage ?? importer.lastImportSummary
+                return
+            }
+            // Tapping a file in Files means that somebody wants to hear it. The queue before can be brought back.
+            await playbackController.play(tracks: [song], startingAt: 0)
+            MobileIntentRouter.shared.openDestination(.nowPlaying)
         }
     }
 
@@ -636,6 +647,14 @@ private struct SavedQueueResumeFeedback: ViewModifier {
         } message: {
             Text(router.queueResumeError ?? "")
         }
+        .alert("Import Failed", isPresented: Binding(
+            get: { router.openedFileError != nil },
+            set: { if !$0 { router.openedFileError = nil } }
+        )) {
+            Button("OK", role: .cancel) { router.openedFileError = nil }
+        } message: {
+            Text(router.openedFileError ?? "")
+        }
     }
 }
 
@@ -657,6 +676,7 @@ private struct SonoKeepMainSceneRoot: View {
     @State private var sidebarSyncPhase: MobileSyncPhase
     @State private var isSearching = false
     @State private var fileImporterErrorMessage: String?
+    @State private var importResult: MobileImportReport?
 
     init(
         container: MobileAppContainer,
@@ -692,6 +712,27 @@ private struct SonoKeepMainSceneRoot: View {
             .environment(\.musicWorkspace, music)
     }
 
+    /// "Add your music" says itself what happened. Every other page would keep quiet about files that were left out.
+    @MainActor
+    private func explainImport() async {
+        guard !libraryStore.isEmpty, let report = importManager.lastImportReport, report.needsExplanation else { return }
+        // The file picker is still closing, or another page was opened during a long import. An alert on top of it would
+        // not show, and as it counts as shown, no later one would either.
+        repeat {
+            try? await Task.sleep(for: .milliseconds(500))
+        } while Self.isCovered
+        importResult = report
+    }
+
+    @MainActor
+    private static var isCovered: Bool {
+        let scenes = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .filter { $0.activationState == .foregroundActive || $0.activationState == .foregroundInactive }
+        guard !scenes.isEmpty else { return true }
+        return scenes.contains { $0.keyWindow?.rootViewController?.presentedViewController != nil }
+    }
+
     private var mainShellContent: some View {
         MobileAdaptiveShellView(
             isLoadingInitialLibrary: !libraryStore.hasCompletedInitialLoad,
@@ -713,6 +754,7 @@ private struct SonoKeepMainSceneRoot: View {
                     defer { MobileAudioDropHelper.cleanupStagedDropURLs(urls) }
                     await importManager.importFileURLs(urls, linkFolderIfPossible: false)
                     await libraryStore.reload()
+                    await explainImport()
                 }
             },
             onDropTracksToPlaylist: { trackIDs, playlistID in
@@ -724,7 +766,14 @@ private struct SonoKeepMainSceneRoot: View {
                 presentation.presentFilePickerForImport()
             },
             onSyncWithMacNow: {
-                Task { await syncManager.syncNow() }
+                Task {
+                    if syncManager.pairedPeers.isEmpty { try? await syncManager.reloadPairedPeers() }
+                    if syncManager.pairedPeers.isEmpty {
+                        presentation.presentMacSync(isPaired: false)
+                    } else {
+                        await syncManager.syncNow()
+                    }
+                }
             },
             onFocusSearch: { isSearching = true },
             onCompactSheetVisibilityChanged: { isPresented in
@@ -733,6 +782,7 @@ private struct SonoKeepMainSceneRoot: View {
             home: {
                 MobileHomeView(
                     store: libraryStore,
+                    importer: importManager,
                     onOpenEmptyStateAction: { action in
                         container.handleEmptyStateAction(action, presentation: presentation)
                     }
@@ -850,6 +900,7 @@ private struct SonoKeepMainSceneRoot: View {
                 Task {
                     await importManager.importFileURLs(urls, linkFolderIfPossible: true)
                     await libraryStore.reload()
+                    await explainImport()
                 }
             case .success:
                 break
@@ -871,6 +922,7 @@ private struct SonoKeepMainSceneRoot: View {
         } message: {
             Text(fileImporterErrorMessage ?? "")
         }
+        .modifier(ImportResultAlert(result: $importResult))
         .sheet(item: $presentation.activeSheet) { sheet in
             UtilitySheetDestinationView(container: container, sheet: sheet)
                 .mobileTheme(cosmetics: libraryStore.cosmetics, entitlement: supporter.entitlement)
@@ -887,6 +939,26 @@ private struct SonoKeepMainSceneRoot: View {
     }
 }
 
+private struct ImportResultAlert: ViewModifier {
+    @Binding var result: MobileImportReport?
+
+    private var title: LocalizedStringKey {
+        (result?.importedCount ?? 0) == 0 ? "Nothing Was Added" : "Some Files Were Not Added"
+    }
+
+    private var message: String {
+        [result?.summaryText, result?.firstRefusalMessage].compactMap { $0 }.joined(separator: " ")
+    }
+
+    func body(content: Content) -> some View {
+        content.alert(title, isPresented: Binding(get: { result != nil }, set: { if !$0 { result = nil } })) {
+            Button("OK", role: .cancel) { result = nil }
+        } message: {
+            Text(message)
+        }
+    }
+}
+
 /// Observes `importManager` only while the empty-library view is mounted, avoiding root-scene churn during imports.
 private struct EmptyLibrarySceneHost: View {
     let container: MobileAppContainer
@@ -897,11 +969,28 @@ private struct EmptyLibrarySceneHost: View {
     let fileImporterErrorMessage: String?
 
     var body: some View {
-        if presentation.showingListeningRoom && libraryStore.lastErrorMessage == nil
-            && fileImporterErrorMessage == nil && importManager.lastRefusalMessage == nil {
+        content
+            // Something went wrong while the room was open. Only a new message closes it: an old one that is still on
+            // the page must not keep the room from opening.
+            .onChange(of: importManager.lastRefusalMessage) { _, message in leaveRoom(toShow: message) }
+            .onChange(of: libraryStore.lastErrorMessage) { _, message in leaveRoom(toShow: message) }
+            .onChange(of: fileImporterErrorMessage) { _, message in leaveRoom(toShow: message) }
+    }
+
+    private func leaveRoom(toShow message: String?) {
+        guard message != nil, presentation.showingListeningRoom else { return }
+        presentation.showingListeningRoom = false
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if presentation.showingListeningRoom {
             MobileListeningFlightView(room: music.flight, done: {
-                presentation.showingListeningRoom = false
-                Task { await libraryStore.reload() }
+                Task {
+                    // Read the new songs first, or "Add your music" shows once more after they were added.
+                    if music.flight.phase == .kept { await libraryStore.reload() }
+                    presentation.showingListeningRoom = false
+                }
             })
             // The room has its own title and Done button.
             .toolbar(.hidden, for: .navigationBar)
@@ -909,12 +998,14 @@ private struct EmptyLibrarySceneHost: View {
             EmptyLibraryView(
                 isImporting: importManager.isImporting,
                 progressText: importManager.importProgressText,
+                progressFraction: importManager.importFraction,
                 statusMessage: importManager.lastImportSummary,
                 refusalMessage: importManager.lastRefusalMessage,
                 errorMessage: fileImporterErrorMessage ?? libraryStore.lastErrorMessage,
                 onFromMac: { container.handleEmptyStateAction(.fromMac, presentation: presentation) },
                 onFromFiles: { container.handleEmptyStateAction(.fromFiles, presentation: presentation) },
-                onTrySampleMusic: { container.handleEmptyStateAction(.trySampleMusic, presentation: presentation) }
+                onTrySampleMusic: { container.handleEmptyStateAction(.trySampleMusic, presentation: presentation) },
+                onStopImport: importManager.canStopImport ? { importManager.stopImport() } : nil
             )
         }
     }
@@ -930,6 +1021,7 @@ private struct MobileSettingsSceneHost: View {
     @ObservedObject var presentation: MobileScenePresentationState
 
     @State private var storageUsage: MobileStorageUsage?
+    @State private var rescanNote: String?
 
     private var cosmeticsBinding: Binding<CosmeticPreferences> {
         Binding(
@@ -983,7 +1075,10 @@ private struct MobileSettingsSceneHost: View {
                 pairedPeers: syncManager.pairedPeers,
                 lastSyncDate: syncManager.lastSyncDate,
                 hasSampleMusicImported: libraryStore.hasSampleMusicImported,
-                storageUsage: storageUsage
+                storageUsage: storageUsage,
+                hasLinkedFolders: !importManager.linkedFolders.isEmpty,
+                canStopImport: importManager.canStopImport,
+                rescanNote: rescanNote
             ),
             actions: MobileSettingsActions(
                 onOpenSupporter: { presentation.presentUtilitySheet(.supporter) },
@@ -1006,8 +1101,14 @@ private struct MobileSettingsSceneHost: View {
                 onImportFromFiles: { presentation.presentFilePickerForImport() },
                 onRescanLinkedFolders: {
                     Task {
-                        await importManager.rescanLinkedFolders()
+                        rescanNote = nil
+                        let before = importManager.latestReceipt?.timestamp
+                        await importManager.rescanLinkedFoldersNow()
                         await libraryStore.reload()
+                        rescanNote = MobileSettingsState.rescanNote(
+                            saidSomething: importManager.latestReceipt?.timestamp != before,
+                            unreachableFolders: importManager.linkedFolders.filter { !$0.isCurrentlyAvailable }.map(\.displayName)
+                        )
                     }
                 },
                 onOpenWiFiTransfer: { presentation.presentUtilitySheet(.wifiTransfer) },
@@ -1040,12 +1141,17 @@ private struct MobileSettingsSceneHost: View {
                         MobileStorageUsage.measure()
                     }.value
                     storageUsage = refreshed
-                }
+                },
+                onStopImport: { importManager.stopImport() }
             ),
             syncManager: syncManager,
             playbackClock: playback.clock,
             albumNotesStore: libraryStore.albumNotesStore
         )
+        .onChange(of: importManager.isImporting) { _, isImporting in
+            // The note is about the last rescan, and must not hide what a later import has to say.
+            if isImporting { rescanNote = nil }
+        }
         .task {
             // Measure storage usage lazily only when Settings opens instead of walking disk on every reload (E-P0-2).
             storageUsage = await Task.detached(priority: .utility) {
@@ -1198,7 +1304,9 @@ private struct MobileDeepLinkDestinationView: View {
                 }
 
                 Section {
-                    ForEach(Array(lovedTracks.enumerated()), id: \.element.id) { index, track in
+                    ForEach(NumberedRows(lovedTracks)) { row in
+                        let index = row.index
+                        let track = row.item
                         Button {
                             store.play(tracks: lovedTracks, startingAt: index)
                         } label: {
@@ -1631,6 +1739,7 @@ private struct SonoKeepNowPlayingSceneRoot: View {
             }
         )
         .musicHost()
+        .modifier(MobileTagUndoOffer())
         .environment(\.nowPlayingLibrary, libraryStore)
         .environment(\.mobilePlaybackController, playback)
         .environment(\.mobileSyncManager, syncManager)

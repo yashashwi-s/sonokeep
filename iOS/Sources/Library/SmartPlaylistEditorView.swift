@@ -1,5 +1,6 @@
 import SonoKeepCore
 import SwiftUI
+import UIKit
 
 /// Keep the original group hierarchy and identifiers, including rules synced from a Mac.
 public struct SmartPlaylistEditorView: View {
@@ -119,7 +120,8 @@ public struct SmartPlaylistEditorView: View {
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
                     Button("Done") {
-                        limitFieldFocused = false
+                        // The bar stands above the keyboard of every field here, not only of the limit.
+                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                     }
                 }
             }

@@ -154,10 +154,12 @@ extension LibraryDatabase {
     }
 
     /// Persists optional artwork, updated tracks, and sync change_log rows inside a single SQLite transaction.
+    /// `onProgress` hears how many tracks are written. When it throws, nothing at all is changed.
     public func commitAtomicTagEdits(
         artwork: CachedArtwork?,
         tracks: [Track],
-        changeLogs: [AtomicChangeLogRecord]
+        changeLogs: [AtomicChangeLogRecord],
+        onProgress: (@Sendable (Int) throws -> Void)? = nil
     ) throws {
         try withTransaction {
             if let artwork {
@@ -169,7 +171,18 @@ extension LibraryDatabase {
                     data: artwork.data
                 )
             }
-            if !tracks.isEmpty {
+            if let onProgress {
+                let step = 100
+                for start in stride(from: 0, to: tracks.count, by: step) {
+                    try onProgress(start)
+                    try upsertTracks(Array(tracks[start..<min(start + step, tracks.count)]))
+                }
+                // `upsertTracks` tidies the search index only for 500 tracks or more in one go.
+                if tracks.count >= 500 {
+                    try execute("INSERT INTO tracks_fts(tracks_fts, rank) VALUES('merge', 1000);")
+                }
+                try onProgress(tracks.count)
+            } else if !tracks.isEmpty {
                 try upsertTracks(tracks)
             }
             for entry in changeLogs {

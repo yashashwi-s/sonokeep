@@ -295,6 +295,11 @@ private struct JogDiscDeckView: View, Equatable {
                     )
                     .position(platterCenter)
             }
+            .onDisappear {
+                // The disc can go away under the finger, for example when a call pauses the song.
+                // Without this the player could no longer be pulled down.
+                if isDragging { onScrubbingChanged?(false) }
+            }
             .onChange(of: isGestureActive) { _, active in
                 // Gesture cancelled by system/scroll/sheet: reset cleanly without committing a seek.
                 if !active && isDragging {

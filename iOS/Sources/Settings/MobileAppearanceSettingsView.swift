@@ -18,6 +18,8 @@ public struct MobileAppearanceSettingsView: View {
     @State private var profileName = ""
     @State private var renamingProfile: StudioProfileDocument?
     @State private var renameProfileDraft = ""
+    @State private var deletingProfile: StudioProfileDocument?
+    @State private var confirmsProfileDeletion = false
     @State private var page: StudioPage = .look
 
     private enum StudioPage: String, CaseIterable {
@@ -141,7 +143,7 @@ public struct MobileAppearanceSettingsView: View {
                 profileRow(profile)
                     .swipeActions(edge: .trailing) {
                         if studio.preview == nil {
-                            Button("Delete", role: .destructive) { studio.deleteProfile(profile.id) }
+                            Button("Delete") { askToDelete(profile) }.tint(.red) // the row stays until the answer
                             Button("Rename") {
                                 renamingProfile = profile
                                 renameProfileDraft = profile.name
@@ -166,7 +168,7 @@ public struct MobileAppearanceSettingsView: View {
                                 renameProfileDraft = profile.name
                             }
                             Button("Delete", systemImage: "trash", role: .destructive) {
-                                studio.deleteProfile(profile.id)
+                                askToDelete(profile)
                             }
                         }
                     }
@@ -200,6 +202,21 @@ public struct MobileAppearanceSettingsView: View {
         } message: { _ in
             Text("The updated profile name will sync with your paired Mac over Wi-Fi.")
         }
+        .alert(
+            "Delete \"\(deletingProfile?.name ?? "")\"?",
+            isPresented: $confirmsProfileDeletion,
+            presenting: deletingProfile
+        ) { profile in
+            Button("Delete", role: .destructive) { studio.deleteProfile(profile.id) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("The profile also disappears from your paired Mac at the next sync.")
+        }
+    }
+
+    private func askToDelete(_ profile: StudioProfileDocument) {
+        deletingProfile = profile
+        confirmsProfileDeletion = true
     }
 
     private var canSaveProfile: Bool {

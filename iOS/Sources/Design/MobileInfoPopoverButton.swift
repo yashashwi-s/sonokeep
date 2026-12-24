@@ -9,6 +9,7 @@ public struct MobileInfoPopoverButton: View {
     public let tint: Color?
 
     @State private var isPresented = false
+    @Environment(\.mobileThemePalette) private var palette
 
     public init(
         title: String,
@@ -26,7 +27,7 @@ public struct MobileInfoPopoverButton: View {
         } label: {
             Image(systemName: "info.circle")
                 .font(.subheadline)
-                .foregroundStyle(tint ?? .secondary)
+                .foregroundStyle(tint ?? palette.secondaryInk)
                 .frame(minWidth: MobileDesignTokens.minTapTarget, minHeight: MobileDesignTokens.minTapTarget)
                 .contentShape(Rectangle())
                 .padding(.vertical, -10) // the target stays 44 points high, the row it stands in does not
@@ -43,7 +44,7 @@ public struct MobileInfoPopoverButton: View {
                         .foregroundStyle(.primary)
                     Text(message)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryInk)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .textCase(nil)

@@ -81,19 +81,23 @@ public struct AppleMusicImportSummary: Sendable, Equatable {
     public let duplicatesSkipped: Int
     public let failed: Int
     public let message: String
+    /// False when iOS or the user did not allow looking into the Music app.
+    public let hadAccess: Bool
 
     public init(
         imported: Int,
         skippedDRMOrCloud: Int,
         duplicatesSkipped: Int = 0,
         failed: Int = 0,
-        message: String
+        message: String,
+        hadAccess: Bool = true
     ) {
         self.imported = imported
         self.skippedDRMOrCloud = skippedDRMOrCloud
         self.duplicatesSkipped = duplicatesSkipped
         self.failed = failed
         self.message = message
+        self.hadAccess = hadAccess
     }
 }
 
@@ -150,7 +154,8 @@ public struct AppleMusicAppImporter: Sendable {
 
     /// Requests Music library authorization and imports all readable local non-DRM songs via `importExportedFile`.
     public func importLocalSongs(
-        progress: (@Sendable (String) async -> Void)? = nil,
+        progress: (@Sendable (_ text: String, _ step: Int, _ total: Int) async -> Void)? = nil,
+        mayGoOn: (@Sendable () async -> Bool)? = nil,
         isAlreadyImported: (@Sendable (URL) async -> Bool)? = nil,
         importExportedFile: @Sendable (URL, String) async -> AppleMusicSingleImportOutcome
     ) async -> AppleMusicImportSummary {
@@ -165,10 +170,10 @@ public struct AppleMusicAppImporter: Sendable {
             default:
                 msg = String(localized: "Media library permission is required to inspect local songs in the Music app.")
             }
-            return AppleMusicImportSummary(imported: 0, skippedDRMOrCloud: 0, message: msg)
+            return AppleMusicImportSummary(imported: 0, skippedDRMOrCloud: 0, message: msg, hadAccess: false)
         }
 
-        await progress?(String(localized: "Inspecting Music app library"))
+        await progress?(String(localized: "Inspecting Music app library"), 0, 0)
         var (descriptors, eligibleMediaItems) = loadMediaLibraryCandidates()
         let (eligible, skippedDRMOrCloud) = Self.classifyItems(descriptors)
         let totalInspected = descriptors.count
@@ -185,7 +190,8 @@ public struct AppleMusicAppImporter: Sendable {
         defer { try? FileManager.default.removeItem(at: tempRoot) }
 
         for (index, item) in eligible.enumerated() {
-            await progress?(String(localized: "Importing \(index + 1) of \(totalEligible) from Music app"))
+            if let mayGoOn, await !mayGoOn() { break }
+            await progress?(String(localized: "Importing \(index + 1) of \(totalEligible) from Music app"), index, totalEligible)
             let mediaItem = eligibleMediaItems.removeValue(forKey: item.persistentID)
             guard let assetURL = item.assetURL else {
                 failedCount += 1
@@ -244,6 +250,9 @@ public struct AppleMusicAppImporter: Sendable {
     }
 
     // MARK: - MediaPlayer & AVAssetExportSession Helpers
+
+    /// Only Settings can turn this on again; iOS asks no second time.
+    static var isAccessDenied: Bool { MPMediaLibrary.authorizationStatus() == .denied }
 
     private func requestAuthorization() async -> MPMediaLibraryAuthorizationStatus {
         let current = MPMediaLibrary.authorizationStatus()

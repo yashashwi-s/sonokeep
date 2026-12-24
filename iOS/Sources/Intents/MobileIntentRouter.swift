@@ -146,6 +146,8 @@ public final class MobileIntentRouter: ObservableObject {
     @Published public private(set) var pendingDestination: MobileDeepLinkDestination?
     @Published public private(set) var lastCommandError: String?
     @Published public var queueResumeError: String?
+    /// Why a file opened from another app could not be added.
+    @Published var openedFileError: String?
 
     public var onOpenDestination: ((MobileDeepLinkDestination) -> Void)?
 
@@ -197,6 +199,7 @@ public final class MobileIntentRouter: ObservableObject {
         }
         consumePendingWidgetCommandIfNeeded()
         drainPendingCommands()
+        if !notificationTokens.isEmpty { SiriNames.shared.keepUpToDate() }
     }
 
     public func detachPlaybackController() {
@@ -273,6 +276,10 @@ public final class MobileIntentRouter: ObservableObject {
                     "startingAt": clampedIndex
                 ]
             )
+            if !controller.isPlaying, let error = (controller as? MobilePlaybackController)?.lastPlaybackError {
+                lastCommandError = error
+                return false
+            }
             return true
         }
 
@@ -435,6 +442,26 @@ public final class MobileIntentRouter: ObservableObject {
         }
         enqueueColdCommand(.togglePlayPause)
         postPlaybackStateNotification(action: "togglePlayPause")
+    }
+
+    /// Play or pause for Siri, which says what happened: whether music plays now, or `nil` when it could not start.
+    func togglePlayPauseAndWait() async -> Bool? {
+        lastCommandError = nil
+        guard let controller = playbackController else { return nil }
+        let concrete = controller as? MobilePlaybackController
+        await concrete?.restoreLastSessionIfNeeded()
+        guard controller.currentTrack != nil || !controller.queue.isEmpty else { return nil }
+        let shouldPlay = !controller.isPlaying
+        await togglePlayPause()
+        // Opening the song can take a moment, for example from a file in iCloud.
+        for _ in 0..<60 where controller.isPlaying != shouldPlay && concrete?.lastPlaybackError == nil {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        guard controller.isPlaying == shouldPlay else {
+            lastCommandError = concrete?.lastPlaybackError
+            return nil
+        }
+        return shouldPlay
     }
 
     public func setPlaying(_ shouldPlay: Bool) async {
@@ -920,13 +947,16 @@ public final class MobileIntentRouter: ObservableObject {
             let virtualTags = (try? await db.fetchVirtualTags()) ?? VirtualTagDefinition.builtIns
             let manualPlaylists = (try? await db.fetchManualPlaylists()) ?? []
             let smartPlaylists = (try? await db.fetchSmartPlaylists()) ?? []
-            return SmartPlaylistEvaluator().evaluate(
-                smart,
-                tracks: allTracks,
-                virtualTagDefinitions: virtualTags,
-                manualPlaylists: manualPlaylists,
-                smartPlaylists: smartPlaylists
-            ).filter { !$0.isOffline }
+            // Checks every song, so it runs away from the main thread.
+            return await Task.detached(priority: .userInitiated) {
+                SmartPlaylistEvaluator().evaluate(
+                    smart,
+                    tracks: allTracks,
+                    virtualTagDefinitions: virtualTags,
+                    manualPlaylists: manualPlaylists,
+                    smartPlaylists: smartPlaylists
+                ).filter { !$0.isOffline }
+            }.value
         } else {
             guard let manual = try await db.fetchManualPlaylist(id: id), !manual.trackIDs.isEmpty else {
                 return []
@@ -940,6 +970,13 @@ public final class MobileIntentRouter: ObservableObject {
         guard !targetKey.isEmpty else { return [] }
         let db = try resolveDatabase()
         let allTracks = try await db.fetchAllTracks()
+        return await Task.detached(priority: .userInitiated) {
+            Self.songs(byArtistKey: targetKey, in: allTracks)
+        }.value
+    }
+
+    /// Looks at every song, so it runs away from the main thread.
+    nonisolated private static func songs(byArtistKey targetKey: String, in allTracks: [Track]) -> [Track] {
         let matched = allTracks.filter { track in
             guard !track.isOffline else { return false }
             let albumArtistKey = AlbumGrouper.normalizeGroupingToken(AlbumGrouper.resolvedAlbumArtist(for: track))

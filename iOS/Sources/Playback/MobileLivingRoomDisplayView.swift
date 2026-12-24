@@ -1014,7 +1014,7 @@ private struct LivingRoomPalette: Equatable {
 
     static var oledNight: LivingRoomPalette {
         let amberPrimarySRGB = StudioSRGB(hex: "#D8C8A8") ?? StudioSRGB(r: 216, g: 200, b: 168)
-        let amberSecondarySRGB = StudioSRGB(hex: "#8C7E66") ?? StudioSRGB(r: 140, g: 126, b: 102)
+        let amberSecondarySRGB = StudioSRGB(hex: "#9A8B70") ?? StudioSRGB(r: 154, g: 139, b: 112)
         return LivingRoomPalette(
             canvas: .black,
             surface: Color(red: 0.04, green: 0.036, blue: 0.03),
@@ -1022,7 +1022,7 @@ private struct LivingRoomPalette: Equatable {
             activeControlFill: Color(red: 0.14, green: 0.122, blue: 0.095).opacity(0.96),
             primaryInk: amberPrimarySRGB.color,
             secondaryInk: amberSecondarySRGB.color,
-            tertiaryInk: amberSecondarySRGB.color.opacity(0.75),
+            tertiaryInk: amberSecondarySRGB.color,
             hairline: amberPrimarySRGB.color.opacity(0.20),
             accent: amberPrimarySRGB.color,
             accentSRGB: amberPrimarySRGB,
@@ -1283,7 +1283,7 @@ private struct LivingRoomLyricsRail: View {
                     .foregroundStyle(
                         isActive
                             ? palette.primaryInk
-                            : palette.secondaryInk.opacity(isPast ? 0.45 : 0.68)
+                            : palette.secondaryInk.opacity(isPast ? 0.85 : 1)
                     )
                     .lineSpacing(wide ? 6 : 4)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -1306,7 +1306,7 @@ private struct LivingRoomLyricsRail: View {
                 .foregroundStyle(
                     isActive
                         ? palette.primaryInk
-                        : palette.secondaryInk.opacity(isPast ? 0.45 : 0.68)
+                        : palette.secondaryInk.opacity(isPast ? 0.85 : 1)
                 )
                 .lineSpacing(wide ? 6 : 4)
                 .frame(maxWidth: .infinity, alignment: .leading)

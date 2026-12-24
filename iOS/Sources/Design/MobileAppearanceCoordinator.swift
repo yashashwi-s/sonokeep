@@ -1015,7 +1015,12 @@ struct MobilePreviewBar: View {
                     Text(titleText)
                         .foregroundStyle(palette.primaryInk)
                         .lineLimit(2)
-                    actions
+                    // Long languages and large text need more than one line for the choices.
+                    ViewThatFits(in: .horizontal) {
+                        actions
+                        VStack(alignment: .leading, spacing: 0) { choices }
+                            .buttonStyle(.borderless)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -1038,24 +1043,31 @@ struct MobilePreviewBar: View {
     }
 
     private var actions: some View {
-        HStack(spacing: 14) {
-            if studio.isLockedPreview {
-                if studio.hasFreeChanges {
-                    Button("Keep Free Changes") { studio.keepFree() }
-                        .foregroundStyle(palette.primaryInk)
-                }
-                Button("Unlock") { unlock = true }
-                    .fontWeight(.semibold)
-                    .foregroundStyle(palette.accentColor)
-            } else {
-                Button("Keep Changes") { studio.keepChanges() }
-                    .fontWeight(.semibold)
-                    .foregroundStyle(palette.accentColor)
+        HStack(spacing: 14) { choices }
+            .buttonStyle(.borderless)
+    }
+
+    @ViewBuilder private var choices: some View {
+        if studio.isLockedPreview {
+            if studio.hasFreeChanges {
+                choice("Keep Free Changes", color: palette.primaryInk) { studio.keepFree() }
             }
-            Button("Revert") { studio.revert() }
-                .foregroundStyle(palette.secondaryInk)
+            choice("Unlock", color: palette.accentColor, weight: .semibold) { unlock = true }
+        } else {
+            choice("Keep Changes", color: palette.accentColor, weight: .semibold) { studio.keepChanges() }
         }
-        .frame(minHeight: 44)
-        .buttonStyle(.borderless)
+        choice("Revert", color: palette.secondaryInk) { studio.revert() }
+    }
+
+    private func choice(
+        _ title: LocalizedStringKey, color: Color, weight: Font.Weight = .medium, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Text(title)
+                .fontWeight(weight)
+                .foregroundStyle(color)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
     }
 }

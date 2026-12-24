@@ -43,6 +43,7 @@ public struct MobileTravelVaultView: View {
     )
     @State private var activeTab: SelectionTab = .albums
     @State private var searchText = ""
+    @State private var matches: Matches?
 
     /// Decimal SI gigabytes (1,000,000,000 B) matching `ByteCountFormatter` `.file` and iOS Storage.
     private static let bytesPerGBInt: Int64 = 1_000_000_000
@@ -86,20 +87,60 @@ public struct MobileTravelVaultView: View {
         )
     }
 
+    private struct FilterKey: Hashable {
+        let query: String
+        let version: Int
+    }
+
+    struct Matches: Sendable {
+        var albums: [GroupedAlbum] = []
+        var tracks: [Track] = []
+    }
+
+    private var filterKey: FilterKey {
+        FilterKey(query: searchText.trimmingCharacters(in: .whitespacesAndNewlines), version: store.searchIndexVersion)
+    }
+
+    /// Everything while nothing is typed, and until the first result is there.
     private var filteredAlbums: [GroupedAlbum] {
-        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return store.groupedAlbums }
-        return store.groupedAlbums.filter {
-            $0.title.localizedCaseInsensitiveContains(q) || $0.albumArtist.localizedCaseInsensitiveContains(q)
-        }
+        filterKey.query.isEmpty ? store.groupedAlbums : (matches?.albums ?? store.groupedAlbums)
     }
 
     private var filteredTracks: [Track] {
-        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return store.tracks }
-        return store.tracks.filter {
-            $0.displayTitle.localizedCaseInsensitiveContains(q) || $0.artistDisplay.localizedCaseInsensitiveContains(q)
+        filterKey.query.isEmpty ? store.tracks : (matches?.tracks ?? store.tracks)
+    }
+
+    nonisolated static func matches(_ query: String, albums: [GroupedAlbum], tracks: [Track]) -> Matches {
+        Matches(
+            albums: albums.filter {
+                !Task.isCancelled && ($0.title.localizedCaseInsensitiveContains(query)
+                    || $0.albumArtist.localizedCaseInsensitiveContains(query))
+            },
+            tracks: tracks.filter {
+                !Task.isCancelled && ($0.displayTitle.localizedCaseInsensitiveContains(query)
+                    || $0.artistDisplay.localizedCaseInsensitiveContains(query))
+            }
+        )
+    }
+
+    /// Looks through the library away from the main thread. In the page itself it ran again with every letter and
+    /// every step of the budget slider.
+    private func updateMatches() async {
+        let key = filterKey
+        guard !key.query.isEmpty else {
+            matches = nil
+            return
         }
+        let albums = store.groupedAlbums, tracks = store.tracks
+        let work = Task.detached(priority: .userInitiated) {
+            Self.matches(key.query, albums: albums, tracks: tracks)
+        }
+        let found = await withTaskCancellationHandler {
+            await work.value
+        } onCancel: {
+            work.cancel()
+        }
+        if !Task.isCancelled { matches = found }
     }
 
     public var body: some View {
@@ -135,6 +176,7 @@ public struct MobileTravelVaultView: View {
                 draftBudgetGB = max(2.0, min(256.0, Double(next.targetBudgetBytes) / Self.bytesPerGB))
             }
         }
+        .task(id: filterKey) { await updateMatches() }
         .task(id: planTaskKey) {
             let tracks = store.tracks
             let activePolicy = policy
@@ -389,6 +431,7 @@ public struct MobileTravelVaultView: View {
                                     }
                                     .padding(8)
                                     .frame(minHeight: 46)
+                                    .contentShape(Rectangle())
                                     .overlay(
                                         RoundedRectangle(cornerRadius: 4)
                                             .stroke(isPinned ? palette.prussian.color : palette.steelReference.color.opacity(0.3), lineWidth: hairline)
@@ -436,6 +479,7 @@ public struct MobileTravelVaultView: View {
                                     }
                                     .padding(8)
                                     .frame(minHeight: 46)
+                                    .contentShape(Rectangle())
                                     .overlay(
                                         RoundedRectangle(cornerRadius: 4)
                                             .stroke(isPinned ? palette.prussian.color : palette.steelReference.color.opacity(0.3), lineWidth: hairline)
