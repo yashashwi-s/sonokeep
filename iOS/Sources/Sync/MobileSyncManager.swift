@@ -2227,6 +2227,21 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         latestOnMac > 0 && latestOnMac < known ? 0 : known
     }
 
+    /// The songs that are gone from the Mac after all these changes. One that was removed there and came back with Undo
+    /// is on the Mac again, and this device must not offer to delete it.
+    nonisolated static func removedSongs(in entries: [ChangeLogEntry], listedByMac: Set<UUID>) -> Set<UUID> {
+        var removed = Set<UUID>()
+        for entry in entries where entry.entityType == .track {
+            guard let id = UUID(uuidString: entry.entityID) else { continue }
+            if entry.op == .delete {
+                removed.insert(id)
+            } else if listedByMac.contains(id) {
+                removed.remove(id)
+            }
+        }
+        return removed
+    }
+
     private func pullRemoteChanges(
         session: SyncClientSession,
         peer: inout SyncPeerRecord,
@@ -2334,9 +2349,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             guard let trackID = UUID(uuidString: entry.entityID) else { continue }
             switch entry.op {
             case .delete:
-                if localTracksByID[trackID] != nil {
-                    deletedCandidateIDs.insert(trackID)
-                }
+                break // Below, where the whole list is known.
 
             case .rating:
                 guard remoteTracksByID[trackID] == nil, var local = localTracksByID[trackID] else { continue }
@@ -2390,6 +2403,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 break
             }
         }
+
+        deletedCandidateIDs = Self.removedSongs(in: allEntries, listedByMac: presentRemoteIDs)
+            .filter { localTracksByID[$0] != nil }
 
         // Batch upsert metadata-only updates cleanly tagged with the Mac's origin so outbound sync never re-pushes them.
         if !metadataUpdatesToUpsert.isEmpty {
@@ -2872,52 +2888,58 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 self?.handleContinuedTaskLaunched(handle)
             },
             onOvernightTopUp: { [weak self] in
-                guard let self else { return false }
-                try? await self.reloadPairedPeers()
-                let overnightPeers = self.pairedPeers.filter { $0.scope.allowOvernightChargingTopUp }
-                guard !overnightPeers.isEmpty else { return true }
-
-                let alreadyReachable = overnightPeers.contains { self.resolveSyncEndpoint(forPeerID: $0.peerID) != nil }
-                var startedDiscovery = false
-                if !alreadyReachable {
-                    startedDiscovery = true
-                    self.peerBrowser.start()
-                    let deadline = Date().addingTimeInterval(6.0)
-                    while Date() < deadline && !Task.isCancelled && !self.isBackgroundExpirationActive {
-                        if overnightPeers.contains(where: { self.resolveSyncEndpoint(forPeerID: $0.peerID) != nil }) {
-                            break
-                        }
-                        try? await Task.sleep(nanoseconds: 250_000_000)
-                    }
-                }
-                defer {
-                    if startedDiscovery && !self.isAppInForeground {
-                        self.peerBrowser.stop()
-                    }
-                }
-
-                var allSucceeded = true
-                for peer in overnightPeers {
-                    guard !Task.isCancelled && !self.isBackgroundExpirationActive else {
-                        allSucceeded = false
-                        break
-                    }
-                    guard self.resolveSyncEndpoint(forPeerID: peer.peerID) != nil else { continue }
-                    await self.syncNow(preferredPeerIDString: peer.peerID)
-                    if case .idle = self.phase {
-                        continue
-                    } else {
-                        allSucceeded = false
-                    }
-                }
-
-                await self.refreshOvernightScheduleFromPairedPeers()
-                return allSucceeded
+                await self?.runOvernightTopUp() ?? false
             },
             onExpiration: { [weak self] in
                 self?.handleBackgroundTaskExpiration()
             }
         )
+    }
+
+    /// The night task. The app can still be the one that iOS cut short in an earlier background sync, and what stopped
+    /// that one must not stop this one.
+    func runOvernightTopUp() async -> Bool {
+        isBackgroundExpirationActive = false
+        try? await reloadPairedPeers()
+        let overnightPeers = pairedPeers.filter { $0.scope.allowOvernightChargingTopUp }
+        guard !overnightPeers.isEmpty else { return true }
+
+        let alreadyReachable = overnightPeers.contains { resolveSyncEndpoint(forPeerID: $0.peerID) != nil }
+        var startedDiscovery = false
+        if !alreadyReachable {
+            startedDiscovery = true
+            peerBrowser.start()
+            let deadline = Date().addingTimeInterval(6.0)
+            while Date() < deadline && !Task.isCancelled && !isBackgroundExpirationActive {
+                if overnightPeers.contains(where: { resolveSyncEndpoint(forPeerID: $0.peerID) != nil }) {
+                    break
+                }
+                try? await Task.sleep(nanoseconds: 250_000_000)
+            }
+        }
+        defer {
+            if startedDiscovery && !isAppInForeground {
+                peerBrowser.stop()
+            }
+        }
+
+        var allSucceeded = true
+        for peer in overnightPeers {
+            guard !Task.isCancelled && !isBackgroundExpirationActive else {
+                allSucceeded = false
+                break
+            }
+            guard resolveSyncEndpoint(forPeerID: peer.peerID) != nil else { continue }
+            await syncNow(preferredPeerIDString: peer.peerID)
+            if case .idle = phase {
+                continue
+            } else {
+                allSucceeded = false
+            }
+        }
+
+        await refreshOvernightScheduleFromPairedPeers()
+        return allSucceeded
     }
 
     private func loadPersistedPeersAndCatalog() async {
