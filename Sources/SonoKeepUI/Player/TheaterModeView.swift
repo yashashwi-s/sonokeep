@@ -150,7 +150,7 @@ struct TheaterModeView: View {
                 ForEach(StudioTheaterStage.allCases) { Text($0.displayName).tag($0) }
             }.labelsHidden().fixedSize()
             if listening.theaterStage == .albumStage {
-                ListeningRoomPicker(title: "Theater Stage", key: \.stageStyle)
+                ListeningRoomPicker(title: "Album Stage Style", key: \.stageStyle)
                     .labelsHidden().frame(maxWidth: compact ? 108 : 200)
                 Picker("Backdrop", selection: state.listeningBinding(\.theaterBackdrop, theater: true)) {
                     ForEach(StudioTheaterBackdrop.allCases) { Text($0.displayName).tag($0) }

@@ -128,8 +128,9 @@ struct StudioLook: View {
             state.editLook(previewLabel: label?(v)) { $0[keyPath: key] = v }
         })
     }
-    private func override<T>(_ key: WritableKeyPath<StudioAppearancePreferences,T?>, _ fallback: T) -> Binding<T> {
-        Binding(get: { a[keyPath: key] ?? fallback }, set: { v in state.editLook { $0[keyPath: key] = v } })
+    /// The theme's own value is stored as no choice, so that the next theme brings its own again.
+    private func override<T: Equatable>(_ key: WritableKeyPath<StudioAppearancePreferences,T?>, _ fallback: T) -> Binding<T> {
+        Binding(get: { a[keyPath: key] ?? fallback }, set: { v in state.editLook { $0[keyPath: key] = v == fallback ? nil : v } })
     }
     private func roles(_ source: StudioAccentSource, _ isDark: Bool) -> ResolvedStudioAccentRoles {
         inks.roles(skin: a.skin, isDark: isDark, source: source, hostAccent: StudioSRGB(ns: .controlAccentColor))
@@ -149,17 +150,11 @@ struct StudioLook: View {
                     colorDragCommitTask = nil
                     draggingCustomRGB = nil
                     hex = ""
-                    state.editDetails {
-                        $0.patch.appearance = .default
-                        $0.patch.activeStarterID = nil
-                        $0.syncedArtworkFrame = .clean
-                        $0.previewLabel = nil
-                        $0.text = .standard
-                        $0.density = .standard
-                    }
+                    state.resetLook()
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(p.accentText)
+                .buttonStyle(.textLink)
+                .disabled(!state.canResetLook)
+                .help("Brings back the first look, text size and row spacing. Your saved colors stay.")
             }
 
             Divider()
@@ -209,7 +204,7 @@ struct StudioLook: View {
                             }
 
                             VStack(alignment: .leading, spacing: 4) {
-                                ListeningRoomPicker(title: "Theater Stage", key: \.stageStyle)
+                                ListeningRoomPicker(title: "Album Stage Style", key: \.stageStyle)
                                 Text(a.stageStyle.summary)
                                     .font(.caption)
                                     .foregroundStyle(p.secondaryInk)
@@ -243,7 +238,7 @@ struct StudioLook: View {
                             StudioCustomFontsEditor()
                             Divider()
                             studioPicker(String(localized: "Cover Corners"), override(\.coverCornerOverride, a.skin.defaultCoverCorner), \.displayName, showPassBadge: showBadge, isStudioPass: \.isStudioPass)
-                            studioPicker(String(localized: "Panel style"), override(\.chromeStyleOverride, a.skin.defaultChromeStyle), \.displayName, showPassBadge: showBadge, isStudioPass: \.isStudioPass)
+                            studioPicker(String(localized: "Album Cards"), override(\.chromeStyleOverride, a.skin.defaultChromeStyle), \.displayName, showPassBadge: showBadge, isStudioPass: \.isStudioPass)
                             studioPicker(String(localized: "Alternating rows"), binding(\.zebraStyle), \.displayName)
                             studioPicker(String(localized: "Rating Glyphs"), binding(\.ratingGlyph), \.displayName, showPassBadge: showBadge, isStudioPass: \.isStudioPass)
                             studioPicker(String(localized: "Text Size"), Binding(get: { state.studioText }, set: { v in state.editDetails { $0.text = v } }), \.displayName)

@@ -232,6 +232,11 @@ struct StudioModes: View {
                 Toggle("Show Up Next", isOn: state.listeningBinding(\.miniPlayerShowQueue))
             }
             Button("Toggle Mini Player") { state.toggleMiniPlayer() }
+            Divider()
+            Button("Reset") { state.resetModes() }
+                .buttonStyle(.textLink)
+                .disabled(!state.canResetModes)
+                .help("Reset Theater Mode and Mini Player")
         }
     }
 }

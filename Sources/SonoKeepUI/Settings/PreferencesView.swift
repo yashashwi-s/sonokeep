@@ -849,9 +849,13 @@ private struct WorkspaceSettingsPane: View {
                 footer: String(localized: "Saved per active layout (currently \(appState.activeLayout.displayName)).")
             ) {
                 SettingsRow(label: String(localized: "Default Panel")) {
-                    Picker("Default Panel", selection: Binding(
-                        get: { appState.studioWorkspace.panelMode },
-                        set: { appState.setStudioRightPanel($0) }
+                    // Artwork or meters alone are none of these four, so none of them is marked then.
+                    Picker("Default Panel", selection: Binding<RightPanelMode?>(
+                        get: {
+                            let shown = appState.studioWorkspace
+                            return shown.panelMode == .none && !shown.rightPanelSlots.isEmpty ? nil : shown.panelMode
+                        },
+                        set: { if let mode = $0 { appState.setStudioRightPanel(mode) } }
                     )) {
                         ForEach(RightPanelMode.allCases) { mode in
                             Text(mode.shortDisplayName).tag(Optional(mode))
