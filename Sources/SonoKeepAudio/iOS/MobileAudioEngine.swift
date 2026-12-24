@@ -1559,8 +1559,21 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     private static let cutFadeSeconds = 0.010
     private var isBackgroundPlaybackMode: Bool = false
     private var isSeeking: Bool = false
-    /// Pause, a call or unplugged headphones while a song is still opening. It then opens paused.
-    private var pauseRequestedWhileOpening = false
+    /// The `currentGeneration` of a song that is still being opened. `status` can't tell: a pause meanwhile changes it.
+    private var openingGeneration: UInt64?
+    private var isOpeningSong: Bool { openingGeneration == currentGeneration }
+    /// What is being opened, in case the sound system of the device has to be started anew meanwhile.
+    private var openingSong: (track: Track, next: Track?, seconds: Double)?
+    /// How the song that is being opened begins. The last press of Play or Pause counts, and so do calls and headphones.
+    private var opensPaused = false
+    /// Where the listener has moved to in the song that is being opened.
+    private var seekWhileOpening: Double?
+    /// The output changed its sample rate while a song was opened for the rate before.
+    private var outputRateWhileOpening: Double?
+    /// Goes up with every new song and every stop, so that skipped songs aren't opened at all.
+    private nonisolated let wantedSong = CompatAtomicUInt64(0)
+    /// Goes up whenever another song, or none, is to follow the playing one. A jump inside the song doesn't change it.
+    private nonisolated let wantedNextSong = CompatAtomicUInt64(0)
     private var pendingSeekTargetSeconds: Double = 0.0
     private var currentTrackDuration: Double = 0
     private var stopAtEndOfCurrentTrack: Bool = false
@@ -1885,10 +1898,14 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         currentGeneration &+= 1
         let gen = currentGeneration
         decodeCancelGeneration.store(gen, ordering: .releasing)
+        self.wantedSong.store(gen, ordering: .releasing)
+        changeWantedNextSong()
         signalDecodeWake()
 
         clearPendingTransitions()
-        pauseRequestedWhileOpening = false
+        outputRateWhileOpening = nil
+        opensPaused = startPaused
+        seekWhileOpening = nil
         status = .loading
 
         let targetOutputRate: Double
@@ -1902,6 +1919,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         guard let ctx = renderContext else {
             throw SonoKeepError.audioEngineError(String(localized: "Mobile audio render context failed to initialize."))
         }
+        openingGeneration = gen
+        openingSong = (track, nextTrack, startAtSeconds)
         ctx.setAuditionLinearGain(currentAuditionLinearGain)
         ctx.setFineDigitalTrimLinearGain(currentFineDigitalTrimLinearGain)
         ctx.setPauseFadeMilliseconds(pauseFadeMilliseconds)
@@ -1917,6 +1936,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         let gainSettings = self.liveRGBox
         let decodePractice = self.decodePracticeBox
         let tiSettings = self.transitionIntelligenceSettings
+        let convolution = self.convolutionEngine
         let shouldCheckLeadingSilence = !privateAudition
             && tiSettings.skipSilenceEnabled
             && startAtSeconds < 0.001
@@ -1924,12 +1944,19 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             && (track.cueSheetPath == nil || track.cueSheetPath?.isEmpty == true)
             && (track.durationSeconds <= 0 || track.durationSeconds >= 15.0)
 
-        // 4. Open decoder & prime first PCM burst on high-priority decode queue (< 150 ms target)
+        // 4. Open decoder & prime ~85 ms of PCM on high-priority decode queue (< 150 ms target)
         let accessResolver = self.securityScopedAccessResolver
-        let opened: (stream: MobileGaplessDecoderStream, format: DecodedAudioFormat, primedEOF: Bool, effectiveStartOffset: Double)
+        let wantedSong = self.wantedSong
+        typealias OpenedSong = (stream: MobileGaplessDecoderStream, format: DecodedAudioFormat, primedEOF: Bool, effectiveStartOffset: Double)
+        let openedSong: OpenedSong?
         do {
-            opened = try await withCheckedThrowingContinuation { continuation in
+            openedSong = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<OpenedSong?, any Error>) in
                 decodeQueue.async {
+                    // Skipped before its turn came: only the last song of many quick skips is opened.
+                    guard wantedSong.load(ordering: .acquiring) == gen else {
+                        continuation.resume(returning: nil)
+                        return
+                    }
                     let primaryAccessLease = accessResolver?(track.filePath)
                     var leaseTransferredToStream = false
                     defer {
@@ -1958,6 +1985,12 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                                 }
                             }
                         }
+                        // Skipped while the file was opened. The sound buffer belongs to the next song already.
+                        guard wantedSong.load(ordering: .acquiring) == gen else {
+                            decoder.close()
+                            continuation.resume(returning: nil)
+                            return
+                        }
                         if effectiveStart > 0.01 {
                             try? decoder.seek(toSeconds: effectiveStart)
                         }
@@ -1980,7 +2013,10 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                         stream.setStopAtEndOfCurrentTrack(stopAtEnd, fadeOutSeconds: endFadeSec)
                         stream.setLoopRange(startSeconds: armedLoopStart, endSeconds: armedLoopEnd)
 
-                        // Flush old audio and prime an immediate ~85 ms burst (4096 frames)
+                        // Converting a long room response takes a while, and the main thread needs it ready below.
+                        convolution.updateSampleRate(targetOutputRate)
+
+                        // Flush old audio and prime an immediate ~85 ms burst
                         let originFrame = ctx.ringBuffer.flush(consumerIsStopped: !ctx.isPlayingFlag.load(ordering: .acquiring))
                         ctx.resetForNewStream(generation: gen, originRingFrame: originFrame, baseSeconds: effectiveStart)
                         decodePractice.reset()
@@ -2010,7 +2046,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                             self.decodeSpeedDSP.reset()
                         }
 
-                        let primeFrames = 4096
+                        // Measured in time: at 192 kHz a fixed count is used up before the decode loop has begun.
+                        let primeFrames = max(4096, Int(targetOutputRate * 0.085))
                         var pL = [Float](repeating: 0, count: primeFrames)
                         var pR = [Float](repeating: 0, count: primeFrames)
                         let result = try pL.withUnsafeMutableBufferPointer { lPtr in
@@ -2092,7 +2129,9 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                             ctx.decoderFinishedFlag.store(true, ordering: .releasing)
                         }
 
-                        continuation.resume(returning: (stream, decoder.format, result.reachedEOF, effectiveStart))
+                        continuation.resume(returning: (
+                            stream: stream, format: decoder.format, primedEOF: result.reachedEOF, effectiveStartOffset: effectiveStart
+                        ))
                     } catch {
                         continuation.resume(throwing: error)
                     }
@@ -2100,6 +2139,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             }
         } catch {
             if gen == currentGeneration {
+                openingGeneration = nil
                 status = .stopped
                 isPrivateAuditionActive = false
                 setAuditionGainTrimDb(0.0)
@@ -2111,9 +2151,15 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         }
 
         // Guard against superseding play() call while opening
+        guard let opened = openedSong else { return }
         guard gen == currentGeneration else {
             opened.stream.close()
             return
+        }
+
+        if armedLoopStart != nil, armedPracticeLoop == nil {
+            // The loop was switched off while the song was opened with it.
+            opened.stream.setLoopRange(startSeconds: nil, endSeconds: nil)
         }
 
         // Swap active stream
@@ -2163,10 +2209,18 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         )
 
         // Start audio engine immediately so tap-to-sound stays < 150 ms
-        if startPaused || pauseRequestedWhileOpening {
+        openingGeneration = nil
+        if opensPaused {
             ctx.isPlayingFlag.store(false, ordering: .releasing)
             status = .paused
+            if audioEngine?.isRunning == true {
+                pauseEngineAfterFade(milliseconds: pauseFadeMilliseconds)
+            }
         } else {
+            if startPaused, enableAudioSession {
+                // Play was pressed while a song was made ready without asking for the sound output.
+                activateAudioSessionIfNeeded(preferredSampleRate: targetOutputRate)
+            }
             ctx.isPlayingFlag.store(true, ordering: .releasing)
             if startAudioEngineIfNeeded() {
                 status = .playing
@@ -2179,10 +2233,12 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         }
 
         lastStartLatencyMilliseconds = (CFAbsoluteTimeGetCurrent() - tapStart) * 1000.0
+        let soughtSeconds = seekWhileOpening
+        seekWhileOpening = nil
         if isPrivateAuditionActive {
-            onPrivateAuditionProgressUpdated?(opened.effectiveStartOffset, currentTrackDuration)
+            onPrivateAuditionProgressUpdated?(soughtSeconds ?? opened.effectiveStartOffset, currentTrackDuration)
         } else {
-            onProgressUpdated?(opened.effectiveStartOffset, currentTrackDuration)
+            onProgressUpdated?(soughtSeconds ?? opened.effectiveStartOffset, currentTrackDuration)
         }
 
         // Continue filling bounded ring buffer on background decode queue
@@ -2194,6 +2250,15 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         if !privateAudition, armedPracticeLoop == nil, let nextTrack {
             preloadNextTrack(nextTrack)
         }
+        if let soughtSeconds { seek(to: soughtSeconds) }
+        if let changedRate = outputRateWhileOpening {
+            outputRateWhileOpening = nil
+            // It may have changed back since.
+            let rate = enableAudioSession ? AVAudioSession.sharedInstance().sampleRate : changedRate
+            if !isPrivateAuditionActive, rate >= 8_000.0, abs(rate - configuredOutputSampleRate) >= 1.0 {
+                reconfigureForHardwareSampleRateChange(newSampleRate: rate)
+            }
+        }
     }
 
     public func pause() {
@@ -2202,7 +2267,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         wasPlayingBeforeInterruption = false
         pendingEnginePauseTask?.cancel()
         pendingEnginePauseTask = nil
-        if status == .loading { pauseRequestedWhileOpening = true }
+        if isOpeningSong { opensPaused = true }
         guard let ctx = renderContext else {
             status = .paused
             return
@@ -2238,7 +2303,12 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     }
 
     public func resume() {
-        pauseRequestedWhileOpening = false
+        if isOpeningSong {
+            // It starts by itself as soon as it is open. Until then the song before it must not sound again.
+            opensPaused = false
+            status = .loading
+            return
+        }
         guard let ctx = renderContext, currentTrack != nil else { return }
         pendingEnginePauseTask?.cancel()
         pendingEnginePauseTask = nil
@@ -2278,6 +2348,10 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         isSeeking = false
         currentGeneration &+= 1
         decodeCancelGeneration.store(currentGeneration, ordering: .releasing)
+        wantedSong.store(currentGeneration, ordering: .releasing)
+        changeWantedNextSong()
+        openingGeneration = nil
+        seekWhileOpening = nil
         signalDecodeWake()
         stopPollTimer()
         benchProbe.reset(track: nil, generation: currentGeneration)
@@ -2308,6 +2382,11 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
 
     public func seek(to seconds: Double) {
         telemetryTap.requestFlush()
+        if isOpeningSong {
+            // `currentTrack` is still the song before. The wanted one goes to this place once it is open.
+            seekWhileOpening = max(0.0, seconds)
+            return
+        }
         guard let ctx = renderContext, let track = currentTrack else { return }
         let target = max(0.0, min(currentTrackDuration > 0 ? currentTrackDuration : seconds, seconds))
         // Bump generation so any active decode loop exits immediately before seeking
@@ -2338,6 +2417,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
 
         let practiceBox = self.livePracticeBox
         let decodePractice = self.decodePracticeBox
+        let gains = self.liveRGBox
+        let pendingTransitions = self.pendingTransitionsBox
 
         decodeQueue.async { [weak self] in
             guard let self else { return }
@@ -2383,7 +2464,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                 }
 
                 // Prime immediate post-seek chunk
-                let primeFrames = 2048
+                let primeFrames = max(2048, Int(outSR * 0.043))
                 var pL = [Float](repeating: 0, count: primeFrames)
                 var pR = [Float](repeating: 0, count: primeFrames)
                 let res = try pL.withUnsafeMutableBufferPointer { lPtr in
@@ -2424,6 +2505,11 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                         decodePractice.mediaCursor += (Double(written) * cursorRate) / max(1.0, outSR)
                     }
                 } else if res.frames > 0 {
+                    // After a jump to the last moment of a song this first piece already holds the beginning of the next one.
+                    Self.announce(
+                        res.transitions, writtenFrom: origin, generation: gen,
+                        context: ctx, gains: gains, pending: pendingTransitions
+                    )
                     if self.decodeSpeedDSP.isIdentity {
                         _ = pL.withUnsafeBufferPointer { lPtr in
                             pR.withUnsafeBufferPointer { rPtr in
@@ -2482,6 +2568,10 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                     } else {
                         ctx.isPlayingFlag.store(false, ordering: .releasing)
                         self.stopPollTimer()
+                        // The jump called off the sleep that a pause just before it had planned.
+                        if self.audioEngine?.isRunning == true {
+                            self.pauseEngineAfterFade(milliseconds: self.pauseFadeMilliseconds)
+                        }
                     }
                     if self.isPrivateAuditionActive {
                         self.onPrivateAuditionProgressUpdated?(target, self.currentTrackDuration)
@@ -2493,14 +2583,42 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                     }
                 }
             } catch {
+                let message = error.localizedDescription
                 Task { @MainActor in
                     if gen == self.currentGeneration {
                         self.isSeeking = false
+                        // Nothing more is decoded. What is left in the buffer is heard, then the song counts as ended.
+                        ctx.decoderFinishedFlag.store(true, ordering: .releasing)
+                        if self.status == .playing {
+                            ctx.isPlayingFlag.store(true, ordering: .releasing)
+                            if self.startAudioEngineIfNeeded() {
+                                self.startPollTimer()
+                            } else {
+                                ctx.isPlayingFlag.store(false, ordering: .releasing)
+                                self.status = .paused
+                                self.stopPollTimer()
+                            }
+                        }
                     }
-                    self.onError?(error.localizedDescription)
+                    self.onError?(message)
                 }
             }
         }
+    }
+
+    /// After a change of speed, pitch or practice loop. A song that is being opened takes the new values from the start.
+    private func decodeAgainFromHere() {
+        guard !isOpeningSong else { return }
+        seek(to: currentPlaybackTimeSeconds)
+    }
+
+    /// What follows `track`, the song that is heard. Near its end the decoder is already in the next one, and what it holds
+    /// ready is the song after that.
+    private func songToFollow(_ track: Track) -> Track? {
+        guard let stream = activeStreamBox.current() else { return nil }
+        let decoding = stream.currentTrack
+        let isStillInTrack = decoding.id == track.id && decoding.filePath == track.filePath
+        return isStillInTrack ? stream.preloadedNextTrack : decoding
     }
 
     private func reopen(_ track: Track, at seconds: Double, followedBy next: Track, generation: UInt64) {
@@ -2520,10 +2638,18 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         }
     }
 
+    @discardableResult
+    private func changeWantedNextSong() -> UInt64 {
+        let next = wantedNextSong.load(ordering: .relaxed) &+ 1
+        wantedNextSong.store(next, ordering: .releasing)
+        return next
+    }
+
     /// Pre-opens `track` on the dedicated background preload queue so the active stream
     /// transitions gaplessly without ever contending with the active PCM decode loop.
     public func preloadNextTrack(_ track: Track?) {
         guard let stream = activeStreamBox.current() else { return }
+        let request = changeWantedNextSong()
 
         if isPrivateAuditionActive || armedPracticeLoop != nil {
             preloadQueue.async {
@@ -2548,15 +2674,14 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             return
         }
 
-        let gen = currentGeneration
-        let cancelGen = decodeCancelGeneration
+        let wantedNextSong = self.wantedNextSong
         let currentTrackForTransition = self.currentTrack
         let transitionConfig = self.transitionIntelligenceSettings
         let fallbackCrossfadeEnabled = self.crossfadeEnabled
         let fallbackCrossfadeSeconds = self.crossfadeDurationSeconds
         let accessResolver = self.securityScopedAccessResolver
         preloadQueue.async {
-            guard cancelGen.load(ordering: .acquiring) == gen else { return }
+            guard wantedNextSong.load(ordering: .acquiring) == request else { return }
             let nextAccessLease = accessResolver?(track.filePath)
             var leaseTransferredToStream = false
             defer {
@@ -2571,7 +2696,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             }
             do {
                 let nextDec = try AudioDecoderFactory.open(track: track)
-                guard cancelGen.load(ordering: .acquiring) == gen else {
+                guard wantedNextSong.load(ordering: .acquiring) == request else {
                     nextDec.close()
                     return
                 }
@@ -2605,6 +2730,11 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                         if (try? nextDec.seek(toFrame: targetFrame)) != nil {
                             nextStartFrame = targetFrame
                         }
+                    }
+                    // Measuring both songs takes a while, and the queue may have changed meanwhile.
+                    guard wantedNextSong.load(ordering: .acquiring) == request else {
+                        nextDec.close()
+                        return
                     }
                     if transitionConfig.sweetFadesEnabled {
                         stream.updateCrossfade(enabled: plan.shouldCrossfade, durationSeconds: plan.overlapSeconds)
@@ -2695,7 +2825,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         refreshFormatSnapshotDSPStages()
 
         if changed, currentTrack != nil {
-            seek(to: currentPlaybackTimeSeconds)
+            decodeAgainFromHere()
         }
     }
 
@@ -2720,19 +2850,20 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         renderContext?.playbackRateBits.store(max(0.5, min(2.0, ratios.effectiveMediaRate)).bitPattern, ordering: .releasing)
         refreshFormatSnapshotDSPStages()
         if currentTrack != nil, activeStreamBox.current() != nil {
-            seek(to: currentPlaybackTimeSeconds)
+            decodeAgainFromHere()
         }
         return ratios
     }
 
     public func arm(loop: TrackPracticeLoop, plan: TrainingPlan?) async throws {
-        guard let track = currentTrack else { throw BenchError.unavailable }
+        guard let track = currentTrack, !isOpeningSong else { throw BenchError.unavailable }
         try practiceController.arm(loop: loop, plan: plan, track: track)
         armedPracticeLoop = loop
         armedTrainingPlan = plan
         practicePassIndex = 0
         effectivePracticeRatios = try RehearsalMath.ratios(for: practiceController.drive)
         livePracticeBox.update(session: practiceController.session, bypassed: false, bumpRevision: true)
+        changeWantedNextSong()
         if let stream = activeStreamBox.current() {
             stream.clearPreloadedNext()
             stream.updateCrossfade(enabled: false, durationSeconds: crossfadeDurationSeconds)
@@ -2748,7 +2879,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             stream.setLoopRange(startSeconds: nil, endSeconds: nil)
             stream.updateCrossfade(enabled: crossfadeEnabled, durationSeconds: crossfadeDurationSeconds)
             if currentTrack != nil {
-                seek(to: currentPlaybackTimeSeconds)
+                decodeAgainFromHere()
             }
         }
         refreshFormatSnapshotDSPStages()
@@ -2765,7 +2896,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
             stream.setLoopRange(startSeconds: nil, endSeconds: nil)
             stream.updateCrossfade(enabled: crossfadeEnabled, durationSeconds: crossfadeDurationSeconds)
             if currentTrack != nil {
-                seek(to: currentPlaybackTimeSeconds)
+                decodeAgainFromHere()
             }
         }
         refreshFormatSnapshotDSPStages()
@@ -3031,6 +3162,63 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
 
     // MARK: - Private Background Decode Pump
 
+    /// Tells the audio thread at which frame of the buffer the next song begins, so that its loudness and its name change
+    /// exactly there. Called on the decode queue, before the frames themselves are written.
+    private nonisolated static func announce(
+        _ transitions: [MobileGaplessTransition],
+        writtenFrom writeOriginFrame: UInt64,
+        generation: UInt64,
+        context: MobileAudioRenderContext,
+        gains: LiveReplayGainSettingsBox,
+        pending: MobilePendingTransitionsBox
+    ) {
+        guard !transitions.isEmpty else { return }
+        let outRate = context.outputSampleRate
+        let (rgSettings, isSeqAlbum) = gains.snapshot()
+        for transition in transitions where !transition.isLoopWrap {
+            let rg = ReplayGainProcessor.compute(
+                track: transition.nextTrack,
+                settings: rgSettings,
+                isSequentialAlbumPlayback: isSeqAlbum
+            )
+            let isDSD = (transition.nextTrack.format == .dsf || transition.nextTrack.format == .dff)
+            let dsdLabel = isDSD ? dsdRateLabel(for: transition.nextTrack) : nil
+            let snapshot = MobileEngineFormatSnapshot(
+                codecName: transition.nextFormat.codecName.isEmpty
+                    ? transition.nextTrack.format.displayName
+                    : transition.nextFormat.codecName,
+                bitDepth: sourceBitDepth(of: transition.nextTrack, decoded: transition.nextFormat.bitDepth),
+                sampleRateHz: isDSD
+                    ? (transition.nextTrack.sampleRate > 0 ? transition.nextTrack.sampleRate : 2_822_400)
+                    : Int(clamped: transition.nextFormat.sampleRate.rounded()),
+                channels: transition.nextFormat.channels,
+                outputSampleRateHz: outRate,
+                audioSessionSampleRateHz: outRate,
+                replayGainDB: rg.isActive ? rg.appliedGainDb : nil,
+                isDSDSource: isDSD,
+                dsdRateLabel: dsdLabel,
+                activeDSPStages: []
+            )
+            let markerID = pending.register(
+                track: transition.nextTrack,
+                format: snapshot
+            )
+            let boundaryFrame = writeOriginFrame &+ UInt64(transition.frameOffsetInBlock)
+            let marker = MobileGaplessSegmentMarker(
+                ringFrame: boundaryFrame,
+                markerID: markerID,
+                generation: generation,
+                trackStartSeconds: transition.nextStartSeconds,
+                replayGainLinear: rg.isActive ? rg.linearGain : 1.0,
+                replayGainBypassed: !rg.isActive,
+                preventClipping: rgSettings.preventClipping,
+                sampleRate: outRate,
+                wasCrossfaded: transition.wasCrossfaded
+            )
+            _ = context.segmentQueue.push(marker)
+        }
+    }
+
     private func startBackgroundDecodeLoop(
         generation: UInt64,
         stream: MobileGaplessDecoderStream,
@@ -3208,51 +3396,10 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                     }
 
                     // Enqueue any sample-accurate gapless/crossfade segment markers BEFORE writing frames
-                    if !result.transitions.isEmpty {
-                        let (rgSettings, isSeqAlbum) = rgBox.snapshot()
-                        for transition in result.transitions where !transition.isLoopWrap {
-                            let rg = ReplayGainProcessor.compute(
-                                track: transition.nextTrack,
-                                settings: rgSettings,
-                                isSequentialAlbumPlayback: isSeqAlbum
-                            )
-                            let isDSD = (transition.nextTrack.format == .dsf || transition.nextTrack.format == .dff)
-                            let dsdLabel = isDSD ? Self.dsdRateLabel(for: transition.nextTrack) : nil
-                            let snapshot = MobileEngineFormatSnapshot(
-                                codecName: transition.nextFormat.codecName.isEmpty
-                                    ? transition.nextTrack.format.displayName
-                                    : transition.nextFormat.codecName,
-                                bitDepth: Self.sourceBitDepth(of: transition.nextTrack, decoded: transition.nextFormat.bitDepth),
-                                sampleRateHz: isDSD
-                                    ? (transition.nextTrack.sampleRate > 0 ? transition.nextTrack.sampleRate : 2_822_400)
-                                    : Int(clamped: transition.nextFormat.sampleRate.rounded()),
-                                channels: transition.nextFormat.channels,
-                                outputSampleRateHz: outRate,
-                                audioSessionSampleRateHz: outRate,
-                                replayGainDB: rg.isActive ? rg.appliedGainDb : nil,
-                                isDSDSource: isDSD,
-                                dsdRateLabel: dsdLabel,
-                                activeDSPStages: []
-                            )
-                            let markerID = transitionsBox.register(
-                                track: transition.nextTrack,
-                                format: snapshot
-                            )
-                            let boundaryFrame = writeOriginFrame &+ UInt64(transition.frameOffsetInBlock)
-                            let marker = MobileGaplessSegmentMarker(
-                                ringFrame: boundaryFrame,
-                                markerID: markerID,
-                                generation: generation,
-                                trackStartSeconds: transition.nextStartSeconds,
-                                replayGainLinear: rg.isActive ? rg.linearGain : 1.0,
-                                replayGainBypassed: !rg.isActive,
-                                preventClipping: rgSettings.preventClipping,
-                                sampleRate: outRate,
-                                wasCrossfaded: transition.wasCrossfaded
-                            )
-                            _ = context.segmentQueue.push(marker)
-                        }
-                    }
+                    Self.announce(
+                        result.transitions, writtenFrom: writeOriginFrame, generation: generation,
+                        context: context, gains: rgBox, pending: transitionsBox
+                    )
 
                     if result.frames > 0 {
                         let currentRate = Double(bitPattern: speedRateBits.load(ordering: .acquiring))
@@ -3351,9 +3498,12 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
 
     private func ensureAudioGraphConfigured(outputSampleRate: Double) throws {
         let clampedRate = max(8_000.0, outputSampleRate)
+        // The rate of the existing graph counts: `configuredOutputSampleRate` also follows a DAC that is plugged in while
+        // nothing plays, and music decoded for the new rate would run too slowly or too fast through the old graph.
         if let engine = audioEngine,
-           renderContext != nil,
-           abs(configuredOutputSampleRate - clampedRate) < 1.0 {
+           let ctx = renderContext,
+           abs(ctx.outputSampleRate - clampedRate) < 1.0 {
+            configuredOutputSampleRate = clampedRate
             if !engine.isRunning {
                 engine.prepare()
             }
@@ -3435,7 +3585,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
 
     private func rebuildAudioEngineKeepingRenderContext() throws {
         guard let ctx = renderContext else { return }
-        let clampedRate = max(8_000.0, configuredOutputSampleRate)
+        let clampedRate = ctx.outputSampleRate
         audioEngine?.stop()
         audioEngine = nil
         sourceNode = nil
@@ -3496,6 +3646,10 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                 return true
             }
             #endif
+            // The output may have changed while the music was paused, and the graph is still connected in the old format.
+            if (try? rebuildAudioEngineKeepingRenderContext()) != nil, let rebuilt = audioEngine, (try? rebuilt.start()) != nil {
+                return true
+            }
             // Right after a call the output can still be taken for a moment. The second attempt reports it.
             if !isTryingToResumeAfterInterruption {
                 onError?(Self.outputProblem([sessionActivationError, error].compactMap { $0 }))
@@ -3709,19 +3863,25 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     /// (for example when plugging in a 96 kHz or 192 kHz USB-C DAC mid-playback).
     public func reconfigureForHardwareSampleRateChange(newSampleRate: Double) {
         let clamped = max(8_000.0, newSampleRate)
+        if isOpeningSong {
+            // `currentTrack` is still the song before, and starting that one again would push the wanted song aside.
+            outputRateWhileOpening = clamped
+            return
+        }
         equalizerDSP.sampleRate = clamped
         nightContourDSP.setSampleRate(clamped)
         crossfeedDSP.sampleRate = clamped
-        convolutionEngine.updateSampleRate(clamped)
 
         guard abs(clamped - configuredOutputSampleRate) >= 1.0 else {
+            convolutionEngine.updateSampleRate(clamped)
             refreshFormatSnapshotDSPStages()
             return
         }
         resetClippingCounter()
         benchProbe.reset(track: currentTrack?.id, generation: currentGeneration)
 
-        guard let track = currentTrack else {
+        // A song that has ended stays ended. The next start builds the graph for the new rate.
+        guard let track = currentTrack, status != .stopped else {
             configuredOutputSampleRate = clamped
             refreshFormatSnapshotDSPStages()
             return
@@ -3729,11 +3889,15 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
 
         let wasPlaying = (status == .playing)
         let savedTime = currentPlaybackTimeSeconds
-        let preloaded = activeStreamBox.current()?.preloadedNextTrack
+        let preloaded = songToFollow(track)
         let wasPrivate = isPrivateAuditionActive
         let savedTrimDb = auditionGainTrimDb
         Task { @MainActor [weak self] in
             guard let self, self.currentTrack?.id == track.id else { return }
+            if self.isOpeningSong {
+                self.outputRateWhileOpening = clamped
+                return
+            }
             try? await self.play(
                 track: track,
                 nextTrack: wasPrivate ? nil : preloaded,
@@ -3755,7 +3919,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         case .began:
             benchProbe.stopListening()
             // A second call during the first one finds the music paused already.
-            let wasPlaying = (status == .playing || status == .loading)
+            let wasPlaying = status == .playing || (status == .loading && !opensPaused)
                 || (isInterrupted && wasPlayingBeforeInterruption)
             if !isInterrupted { outputLeftDuringInterruption = false }
             isInterrupted = true
@@ -3794,11 +3958,13 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         }
     }
 
-    private func handleMediaServicesReset() {
-        let wasPlaying = (status == .playing)
-        let savedTrack = currentTrack
-        let savedPreloaded = activeStreamBox.current()?.preloadedNextTrack
-        let savedTime = currentPlaybackTimeSeconds
+    func handleMediaServicesReset() {
+        // While a song is opened, `currentTrack` is still the one before, which must not come back.
+        let opening = isOpeningSong ? openingSong : nil
+        let wasPlaying = opening == nil ? status == .playing : !opensPaused
+        let savedTrack = opening?.track ?? currentTrack
+        let savedPreloaded = opening == nil ? savedTrack.flatMap { songToFollow($0) } : opening?.next
+        let savedTime = opening.map { seekWhileOpening ?? $0.seconds } ?? currentPlaybackTimeSeconds
         let wasPrivate = isPrivateAuditionActive
         let savedTrimDb = auditionGainTrimDb
         audioEngine?.stop()

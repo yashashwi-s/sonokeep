@@ -165,6 +165,9 @@ public struct MobileBroadcastLoudnessPanel: View {
                         .foregroundStyle(abs(delta) <= 1.0 ? style.accent : style.secondaryInk)
                 }
             }
+            // On a small iPhone the three values shrink together instead of jumping between one line and two.
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Loudness telemetry")

@@ -67,6 +67,8 @@ private struct NowPlayingStage: View {
     private var palette: MobileThemePalette { theme.palette }
     @Environment(\.nowPlayingLibrary) private var library
     @Environment(\.mobileStudio) private var studio
+    @Environment(\.showsMusicWorkspace) private var showsMusicWorkspace
+    @State private var showingSongMenuPage = false
     @State private var showingInstruments = false
     @State private var lyricsHidden = false
     @State private var localPanel: IPadNowPlayingPanel?
@@ -103,6 +105,7 @@ private struct NowPlayingStage: View {
         showingInstruments || showingDrive || showingLivingRoomDisplay || showingPractice
             || showingLinerNotes || showingSignalPath || showingEQSheet || showingSleepTimerSheet
             || showingQueue.wrappedValue || syncSource != nil || jumpDestination != nil
+            || showingSongMenuPage || showsMusicWorkspace
     }
 
     private enum NowPlayingJumpDestination: Identifiable {
@@ -878,7 +881,7 @@ private struct NowPlayingStage: View {
     private var topBarTrailing: some View {
         Group {
             if let track = controller.currentTrack, let library {
-                NowPlayingSongMenu(track: track, store: library)
+                NowPlayingSongMenu(track: track, store: library, coversPlayer: $showingSongMenuPage)
             } else if let track = controller.currentTrack, let onEditTags {
                 Menu {
                     Button {

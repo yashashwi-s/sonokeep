@@ -625,6 +625,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
     }
     @Published public private(set) var loadedImpulseInfo: LoadedImpulseInfo?
+    /// The room response saved last time, while it is being read after the start of the app.
+    private(set) var storedImpulseTask: Task<Void, Never>?
+    /// The first song waits no longer than this for it. A file that is slow to read is heard as soon as it is ready.
+    var storedImpulseWaitLimit: Duration = .seconds(1)
 
     @Published public var transitionSettings: TransitionIntelligenceSettings {
         didSet {
@@ -1018,11 +1022,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         self.engine.pauseFadeMilliseconds = self.pauseFadeMilliseconds
         self.engine.applyStereoMatrixSettings(self.stereoMatrixSettings)
         self.engine.applyConvolutionSettings(self.convolutionSettings)
-        if let storedIRPath = self.convolutionSettings.impulseFilePath,
-           let resolvedURL = Self.resolveImpulseURL(for: storedIRPath),
-           FileManager.default.fileExists(atPath: resolvedURL.path) {
-            self.loadedImpulseInfo = try? self.engine.loadImpulseResponse(at: resolvedURL)
-        }
+        loadStoredImpulseResponse()
         self.engine.setPlaybackRate(self.playbackRate, preservePitch: self.preservePitch)
         self.telemetry = MobilePlaybackTelemetry(
             outputRouteName: self.engine.currentRouteName,
@@ -2873,7 +2873,52 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     // MARK: - Convolution Impulse Response Loader
 
+    /// Reading and converting a long room response can take a second, which the first page must not wait for.
+    /// The first song waits for it, see `startPlayingCurrentQueueIndex`.
+    private func loadStoredImpulseResponse() {
+        guard let storedPath = convolutionSettings.impulseFilePath,
+              let url = Self.resolveImpulseURL(for: storedPath),
+              FileManager.default.fileExists(atPath: url.path) else { return }
+        let convolution = engine.convolutionEngine
+        convolution.updateSampleRate(engine.configuredSampleRateHz)
+        storedImpulseTask = Task { @MainActor [weak self] in
+            while true {
+                let normalizes = self?.convolutionSettings.autoNormalizeGain
+                let info = await Task.detached(priority: .userInitiated) { () -> LoadedImpulseInfo? in
+                    try? convolution.loadImpulseFile(at: url)
+                }.value
+                guard let self else { return }
+                guard self.convolutionSettings.impulseFilePath == storedPath else {
+                    // Removed by the listener meanwhile. A new file is loaded only after this, see below.
+                    self.engine.clearImpulseResponse()
+                    break
+                }
+                guard let info else { break }
+                if abs(info.targetSampleRate - self.engine.configuredSampleRateHz) > 1
+                    || normalizes != self.convolutionSettings.autoNormalizeGain {
+                    // Made for another output or another setting than the present one.
+                    convolution.updateSampleRate(self.engine.configuredSampleRateHz)
+                    continue
+                }
+                self.loadedImpulseInfo = info
+                self.engine.applyConvolutionSettings(self.convolutionSettings)
+                self.syncEngineDSPStagesToTelemetry()
+                break
+            }
+            self?.storedImpulseTask = nil
+        }
+    }
+
+    private func waitForStoredImpulse() async {
+        let deadline = ContinuousClock.now.advanced(by: storedImpulseWaitLimit)
+        while storedImpulseTask != nil, ContinuousClock.now < deadline {
+            do { try await Task.sleep(for: .milliseconds(10)) } catch { return }
+        }
+    }
+
     public func loadImpulseResponse(from url: URL) async throws {
+        // Two files at once would leave it to chance which of them is heard.
+        await storedImpulseTask?.value
         let accessed = url.startAccessingSecurityScopedResource()
         defer { if accessed { url.stopAccessingSecurityScopedResource() } }
 
@@ -4010,6 +4055,12 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         }
         playbackGeneration += 1
         let generation = playbackGeneration
+        // Only right after the start of the app: without the saved room response the first seconds would sound different.
+        // Whatever is started last goes on.
+        if storedImpulseTask != nil, convolutionSettings.isEffectivelyActive {
+            await waitForStoredImpulse()
+            guard generation == playbackGeneration, queue.indices.contains(currentQueueIndex) else { return }
+        }
         let resolution = resolvePlayableTrack(queue[currentQueueIndex], queueIndex: currentQueueIndex)
         let track = resolution.track
         let limit = track.effectiveDurationSeconds
@@ -4090,7 +4141,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             guard generation == playbackGeneration else { return }
             // The queue may have changed while the file was opened. The song prepared to follow has to be the new one.
             if nextTrackCandidate()?.id != rawNext?.id { refreshPreloadedNextTrack() }
-            let actuallyPlaying = !startPaused && (engine.status == .playing)
+            // Play or Pause may have been pressed while the file was opened, so the player knows better than the request.
+            let actuallyPlaying = engine.status == .playing
             if position == 0, actuallyPlaying {
                 writeResumePosition(trackID: track.id, seconds: nil)
             }
