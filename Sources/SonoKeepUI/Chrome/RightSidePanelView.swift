@@ -397,7 +397,9 @@ private struct RightPanelQueueView: View {
     @Environment(\.skTextSize) private var textSize
     @Environment(\.skRowDensity) private var rowDensity
 
-    @State private var selectedQueueIndex: Int?
+    /// The place in the queue and the song there. The queue moves on, so the place alone would soon mean another song.
+    @State private var selection: (place: Int, song: UUID)?
+    @FocusState private var isListFocused: Bool
     @State private var confirmClearUpcoming: Bool = false
 
     private var upcomingItems: [AppState.QueuedTrackItem] {
@@ -442,18 +444,42 @@ private struct RightPanelQueueView: View {
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                List {
-                    ForEach(Array(upcomingItems.enumerated()), id: \.element.id) { rowIndex, entry in
-                        queueRow(entry, at: rowIndex)
+                ScrollViewReader { scroller in
+                    List {
+                        ForEach(Array(upcomingItems.enumerated()), id: \.element.id) { rowIndex, entry in
+                            queueRow(entry, at: rowIndex)
+                        }
+                        .onMove { source, destination in
+                            moveUpcomingItems(from: source, to: destination)
+                        }
                     }
-                    .onMove { source, destination in
-                        moveUpcomingItems(from: source, to: destination)
+                    .listStyle(.plain)
+                    .scrollContentBackground(.hidden)
+                    .background(palette.background)
+                    .focusable()
+                    .focused($isListFocused)
+                    .focusEffectDisabledIfAvailable()
+                    .onKeyPress(keys: [.upArrow, .downArrow], phases: [.down, .repeat]) { press in
+                        guard press.modifiers.isDisjoint(with: [.command, .option, .control]) else { return .ignored }
+                        step(press.key == .upArrow ? -1 : 1, scroller)
+                        return .handled
+                    }
+                    .onKeyPress(.return, phases: .down) { _ in
+                        guard let place = selection?.place else { return .ignored }
+                        Task { await appState.jumpToQueueIndex(place) }
+                        return .handled
+                    }
+                    .onDeleteCommand {
+                        if let place = selection?.place { remove(at: place) }
                     }
                 }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
-                .background(palette.background)
             }
+        }
+        .onDrop(of: DroppedSongs.songTypes, isTargeted: nil) { appState.queueDropped($0) }
+        .onChange(of: appState.queueTrackIDs) { _, queue in
+            guard let (place, song) = selection, !queue.indices.contains(place) || queue[place] != song else { return }
+            let places = queue.indices.filter { queue[$0] == song }
+            selection = places.min { abs($0 - place) < abs($1 - place) }.map { ($0, song) }
         }
         .confirmationDialog(
             "Clear Upcoming Queue?",
@@ -462,7 +488,7 @@ private struct RightPanelQueueView: View {
         ) {
             Button("Clear Upcoming Tracks", role: .destructive) {
                 appState.clearUpcomingQueue()
-                selectedQueueIndex = nil
+                selection = nil
             }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -545,7 +571,7 @@ private struct RightPanelQueueView: View {
     }
 
     private func queueRow(_ entry: AppState.QueuedTrackItem, at rowIndex: Int) -> some View {
-        let isSelected = (selectedQueueIndex == entry.queueIndex)
+        let isSelected = selection?.place == entry.queueIndex && selection?.song == entry.track.id
         return queueRowContent(entry)
             .padding(.horizontal, 4)
             .padding(.vertical, CGFloat(rowDensity.queueRowVerticalPadding))
@@ -555,7 +581,8 @@ private struct RightPanelQueueView: View {
             )
             .contentShape(Rectangle())
             .onTapGesture {
-                selectedQueueIndex = entry.queueIndex
+                selection = (entry.queueIndex, entry.track.id)
+                isListFocused = true
                 if NSApp.currentEvent?.clickCount == 2 {
                     Task { await appState.jumpToQueueIndex(entry.queueIndex) }
                 }
@@ -612,10 +639,7 @@ private struct RightPanelQueueView: View {
                 .monospacedDigit()
 
             Button {
-                appState.removeQueueItem(at: entry.queueIndex)
-                if selectedQueueIndex == entry.queueIndex {
-                    selectedQueueIndex = nil
-                }
+                remove(at: entry.queueIndex)
             } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 10, weight: .medium))
@@ -649,11 +673,27 @@ private struct RightPanelQueueView: View {
         }
         Divider()
         Button("Remove from Queue", role: .destructive) {
-            appState.removeQueueItem(at: entry.queueIndex)
-            if selectedQueueIndex == entry.queueIndex {
-                selectedQueueIndex = nil
-            }
+            remove(at: entry.queueIndex)
         }
+    }
+
+    private func step(_ rows: Int, _ scroller: ScrollViewProxy) {
+        let items = upcomingItems
+        guard !items.isEmpty else { return }
+        let row = items.firstIndex { $0.queueIndex == selection?.place }.map { $0 + rows } ?? 0
+        let entry = items[max(0, min(items.count - 1, row))]
+        selection = (entry.queueIndex, entry.track.id)
+        scroller.scrollTo(entry.id)
+    }
+
+    /// Takes a song out. When it was the selected one, the song that moves up is selected, so Delete can be pressed again.
+    private func remove(at place: Int) {
+        let items = upcomingItems
+        if selection?.place == place, let row = items.firstIndex(where: { $0.queueIndex == place }) {
+            let next = items.indices.contains(row + 1) ? items[row + 1] : row > 0 ? items[row - 1] : nil
+            selection = next.map { ($0.queueIndex > place ? $0.queueIndex - 1 : $0.queueIndex, $0.track.id) }
+        }
+        appState.removeQueueItem(at: place)
     }
 
     private func moveUpcomingItems(from source: IndexSet, to destination: Int) {

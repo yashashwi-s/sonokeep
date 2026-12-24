@@ -46,6 +46,54 @@ enum AlbumDragPayload {
     }
 }
 
+// MARK: - Dropped Songs
+
+/// The songs and files in something that was dropped: rows of the song table, an album cover, or files from the Finder.
+struct DroppedSongs {
+    static let songTypes: [UTType] = [.sonoKeepTrackID, .utf8PlainText]
+
+    private(set) var songs: [UUID] = []
+    private(set) var files: [URL] = []
+
+    @MainActor
+    init(_ providers: [NSItemProvider], in appState: AppState) async {
+        for provider in providers {
+            if let text = await Self.data(.sonoKeepTrackID, from: provider).map({ String(decoding: $0, as: UTF8.self) }),
+               let id = UUID(uuidString: text.trimmingCharacters(in: .whitespacesAndNewlines)) {
+                songs.append(id)
+            } else if let url = await Self.data(.fileURL, from: provider).flatMap({ URL(dataRepresentation: $0, relativeTo: nil) }) {
+                files.append(url)
+            } else if let text = await Self.data(.utf8PlainText, from: provider).map({ String(decoding: $0, as: UTF8.self) }) {
+                if let album = AlbumDragPayload.album(in: text) {
+                    songs += await appState.fetchTracksForAlbum(album: album.title, albumArtist: album.artist).map(\.id)
+                } else {
+                    songs += text.components(separatedBy: .newlines).compactMap { UUID(uuidString: $0.trimmingCharacters(in: .whitespaces)) }
+                }
+            }
+        }
+    }
+
+    @MainActor private static func data(_ type: UTType, from provider: NSItemProvider) async -> Data? {
+        guard provider.hasItemConformingToTypeIdentifier(type.identifier) else { return nil }
+        return await withCheckedContinuation { answer in
+            provider.loadDataRepresentation(forTypeIdentifier: type.identifier) { data, _ in answer.resume(returning: data) }
+        }
+    }
+}
+
+extension AppState {
+    /// Songs dropped on the queue go to its end.
+    func queueDropped(_ providers: [NSItemProvider]) -> Bool {
+        guard !providers.isEmpty else { return false }
+        Task {
+            let dropped = await DroppedSongs(providers, in: self)
+            let tracks = await resolveFullTracks(ids: dropped.songs)
+            if !tracks.isEmpty { appendToQueue(tracks) }
+        }
+        return true
+    }
+}
+
 // MARK: - O(1) Track Collection Change Token
 
 /// Constant-time identity token for detecting changes in a large `[Track]` array without

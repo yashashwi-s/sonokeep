@@ -4535,12 +4535,18 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         queueRedoStack.removeAll()
         syncQueueUndoFlags()
-        undoManager?.registerUndo(withTarget: self) { target in
+        if let undoManager { registerQueueUndo(actionName, isUndo: true, on: undoManager) }
+    }
+
+    /// Gives Edit > Undo and Edit > Redo the queue edit.
+    private func registerQueueUndo(_ actionName: String, isUndo: Bool, on undoManager: UndoManager) {
+        undoManager.registerUndo(withTarget: self) { [weak undoManager] target in
+            if let undoManager { target.registerQueueUndo(actionName, isUndo: !isUndo, on: undoManager) }
             Task { @MainActor in
-                _ = await target.undoQueueMutation()
+                _ = isUndo ? await target.undoQueueMutation() : await target.redoQueueMutation()
             }
         }
-        undoManager?.setActionName(actionName)
+        undoManager.setActionName(actionName)
     }
 
     private func syncQueueUndoFlags() {
