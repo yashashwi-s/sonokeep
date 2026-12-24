@@ -101,6 +101,8 @@ final class QueueRandomOrderTests: XCTestCase {
                     let mode: ShuffleMode = [.off, .tracks, .albums][random.below(3)]
                     log.append("shuffle \(mode)")
                     queue.setShuffleMode(mode, tracksByID: byID, seed: random.next())
+                    // Shuffling a queue that is not playing makes its first song the one that Play starts.
+                    if playing == nil, queue.playingIndex == 0 { playing = queue.currentTrackID }
                 case 7:
                     queue.repeatMode = [.off, .all, .one][random.below(3)]
                     log.append("repeat \(queue.repeatMode)")
