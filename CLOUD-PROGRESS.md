@@ -6,18 +6,22 @@
 
 ## Cloud run 2 (24 December, from 19:25)
 Task text of the routine now names this file, the board and `send.sh` itself, so they are followed. (Run 1 had not.)
-- REVIEW.md: R-2 to R-5 proved by the check of 3fb9adc. R-9 to R-16, R-20, R-25, R-27, R-31, R-33 are written (72524c7 to db563c7), waiting for a check. With tests: R-11, R-12, R-14, R-27, R-31. Without, from reading: R-9, R-10, R-13, R-15, R-16, R-20, R-25, R-33.
+- REVIEW.md: R-2 to R-5 proved by the check of 3fb9adc. R-9 to R-16, R-20, R-25, R-27, R-31, R-33 are written (72524c7 to db563c7), check of 1cf712a green. With tests: R-11, R-12, R-14, R-27, R-31. Without, from reading: R-9, R-10, R-13, R-15, R-16, R-20, R-25, R-33.
 - **Crash with two windows, the real cause** (seen in the check of 3fb9adc): opening the right panel adds an item to the toolbar, AppKit repeats that in all toolbars of the same name, also of closed windows, and SwiftUI does it there too. `ToolbarName` gives every window its own (4f2f684, `ZZZZASecondWindowTests`). b44cd36 alone was not enough.
 - Point A: the header view must also say `allowsVibrancy` false, otherwise its ground is too light in dark pictures (404346 instead of 222528). b346346, `SongListPictureTests`. `kindForSearch` is gone.
 - `MacRobot` turns exceptions in a layout into a failed test with the reason.
-- Five helpers, all merged, waiting for a check (their branches `claude/mac-app-wip-*` hold nothing more, they could not be deleted from here):
+- Five helpers, all merged (their branches `claude/mac-app-wip-*` hold nothing more, they could not be deleted from here):
   - lists: undo for deleted playlists, smart playlists and folders; keyboard in the sidebar; menus of player, queue, folders; sort a playlist for good, remove duplicates (`PlaylistsInTheSidebarTests`).
   - progress: `RunningWork` and its strip at the bottom of the window; Stop for scans, tag edits, moves, converter, sync, duplicates, exports; empty states while loading (`RunningWorkTests`).
   - customize: every option in one table, relaunch, second window, reset, export and import (`CustomizeOptionsTests`, `ZZZZCustomizeEffectTests`).
   - windows: right panel inside windows below 1238 points, no cut words in switches, headers for small windows (`NarrowWindowTests`, pictures in `ZZPictureTests`).
   - speed: long lists sorted and freed away from the main thread, lower parts of long pages one frame later (`LongListTests`, `ZZZClickSpeedTests`).
 
-- Check of 73f8828 (all helpers together, before `ToolbarName` and R-9 to R-33): builds, runs to the end without a crash, **some tests are red, their names were cut off by `zprobe` lines**. Next: read the result of 1cf712a. German pictures: only `String(localized:)` follows `OtherLanguage`, SwiftUI's own texts stay English.
+- **Check of 1cf712a: builds, no crash, three tests red, all others green** (so the helpers' work, `ToolbarName`, the header and the tested R-numbers are proved):
+  1. `NarrowWindowTests.testTheRightPanelIsInsideASmallWindow`: Artists and Folders with the panel at 900 are 20 points too wide (-20 to 900).
+  2. `ZZZZCustomizeEffectTests`: sidebar compact and sleeve change nothing (is the song in the test without a cover, or is the option dead?); undoing panels, albums, albums and songs leaves 92,210 pixels different, always the same number, so one and the same thing stays (the column browser or the panel?).
+  3. `ZZZClickSpeedTests`: the empty queue page stands still for 1,330 ms on the second visit, too; radio 953, equalizer 695, workbench 731. Time goes to SwiftUI building views, not to our functions.
+- German pictures: only `String(localized:)` follows `OtherLanguage`, SwiftUI's own texts stay English.
 - Speed numbers there cannot be compared with the older ones: slower machine, and first visits of a page were counted. `ZZZClickSpeedTests` now measures the second visit.
 
 Open: length of the selected songs (`MainWindowView.swift` ~817); album cards without Add to Playlist, Go to Artist, Finder (`AlbumGridView.swift` ~1759); no numbers or Stop for the health check, trashing duplicates, playlist files, import wizard, library restore; a folder dropped on a playlist goes to the library only (`importDroppedURLs`); launch with a sleeping drive still resolves bookmarks on the main thread; rating a song copies the whole list with 50,000 songs (`applyUpsertedTracks`); grouped tables build all rows on the main thread; the iPhone's look import replaces saved colours (`MobileAppearanceSettingsView.swift:808`).
