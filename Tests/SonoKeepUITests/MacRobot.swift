@@ -47,13 +47,26 @@ final class MacRobot {
             await state.reloadTracksFromDatabase()
         }
         await prepare(state)
+        window = Self.makeWindow(state, size)
+        await settle(0.6)
+    }
+
+    /// Another window of the same app.
+    init(besides first: MacRobot, size: NSSize = NSSize(width: 1_280, height: 800)) async {
+        folder = first.folder.appendingPathComponent("second", isDirectory: true)
+        state = first.state.makeSecondaryBrowserState()
+        window = Self.makeWindow(state, size)
+        await settle(0.6)
+    }
+
+    private static func makeWindow(_ state: AppState, _ size: NSSize) -> RobotWindow {
         let host = NSHostingView(rootView: MainWindowView().environmentObject(state).skThemedPresentation(appState: state))
         host.frame = NSRect(origin: .zero, size: size)
-        window = RobotWindow(contentRect: host.frame, styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        let window = RobotWindow(contentRect: host.frame, styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = host
         window.takeKeyboard()
-        await settle(0.6)
+        return window
     }
 
     /// Sheets only open on a window that is on the screen.
@@ -64,6 +77,7 @@ final class MacRobot {
 
     func close() {
         window.orderOut(nil)
+        window.toolbar = nil
         window.contentView = nil
         window.close()
         try? FileManager.default.removeItem(at: folder)
