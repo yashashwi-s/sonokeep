@@ -104,6 +104,8 @@ final class PlayerEnduranceTests: XCTestCase {
                     player.command("resume")
                     player.engine.resume()
                 }
+                // The output is opened again in the background.
+                for _ in 0..<500 where player.engine.status != .playing { try await Task.sleep(for: .milliseconds(10)) }
                 await player.checkWhatIsShown()
                 XCTAssertEqual(player.engine.status, .playing, "round \(round)")
             }
