@@ -601,6 +601,7 @@ public struct MobileCategoryDetailView: View {
             }
         }
         .iPadNowPlayingToolbarItem()
+        .modifier(KeepsOpenPage(route: allowPinGenreToHome ? .genre(group.id) : .composer(group.id)))
         .sheet(isPresented: Binding(
             get: { tracksToEditTags != nil },
             set: { if !$0 { tracksToEditTags = nil } }

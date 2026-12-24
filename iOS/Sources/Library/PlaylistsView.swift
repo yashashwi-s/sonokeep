@@ -756,6 +756,7 @@ public struct ManualPlaylistDetailView: View {
             }
         }
         .modifier(ConditionalIPadNowPlayingToolbarModifier(enabled: showsNowPlayingToolbarItem))
+        .modifier(KeepsOpenPage(route: .playlist(playlistID)))
         .libraryChangeFeedback(change)
         .sheet(isPresented: Binding(
             get: { tracksToEditTags != nil },
@@ -934,6 +935,7 @@ public struct SmartPlaylistDetailView: View {
             }
         }
         .iPadNowPlayingToolbarItem()
+        .modifier(KeepsOpenPage(route: .smartPlaylist(playlistID)))
         .libraryChangeFeedback(change)
         .sheet(isPresented: Binding(
             get: { tracksToEditTags != nil },

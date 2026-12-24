@@ -403,6 +403,7 @@ public struct MobileAdaptiveShellView<
     private func shell(tier: MobileLayoutTier) -> some View {
         shellWithSheets(tier: tier)
             .onChange(of: tier, initial: true) { _, shown in workspace.shownTier = shown }
+            .onChange(of: isPresentingNowPlaying) { _, isOpen in workspace.isPlayerOpen = isOpen }
             .onChange(of: sidebarDestination) { _, destination in
                 if case .library(let category) = destination {
                     lastLibraryCategory = category
@@ -607,26 +608,28 @@ public struct MobileAdaptiveShellView<
             if workspace.floatingInspector {
                 presentShellModal(.compactInspector)
             }
-            let openAlbum = workspace.openAlbum.map { IPadAlbumRoute(id: $0.id) }
+            let openPage = workspace.openPage?.route
             selectCompactRoot(for: sidebarDestination)
             switch sidebarDestination {
             case .settings: openSheetAfterPlayer(.settings)
             case .macSync: openSheetAfterPlayer(.macSync)
             case .importMusic: openSheetAfterPlayer(.importMusic)
             case .home, .search:
-                // Home and Search have no path of their own there, so an open album moves to Library.
-                if let openAlbum {
+                // Home and Search have no path of their own there, so an open page moves to Library.
+                if let openPage {
                     selectedTab = .library
                     compactSource = nil
-                    compactLibraryPath = NavigationPath([openAlbum])
+                    compactLibraryPath = iPadDetailPath.showing(openPage)
                 }
             default:
                 if iPadDetailPath.isEmpty {
                     pushCompactSource(sidebarDestination)
-                    if let openAlbum { compactLibraryPath.append(openAlbum) }
                 } else {
                     compactSource = nil
                     compactLibraryPath = iPadDetailPath
+                }
+                if let openPage, !openPage.isFirstPage(of: sidebarDestination) {
+                    compactLibraryPath = compactLibraryPath.showing(openPage)
                 }
             }
         } else if old == .compact {
@@ -647,14 +650,22 @@ public struct MobileAdaptiveShellView<
                 }
             } else {
                 onCompactSheetVisibilityChanged?(false)
-                if iPadDetailPath.isEmpty, let album = workspace.openAlbum {
-                    iPadDetailPath.append(IPadAlbumRoute(id: album.id))
-                }
+                if let openPage = workspace.openPage?.route { showInWideLayout(openPage) }
             }
             if next == .workstation && workspace.floatingInspector {
                 workspace.inspectorVisible = true
                 workspace.floatingInspector = false
             }
+        }
+    }
+
+    private func showInWideLayout(_ page: IPadPageRoute) {
+        // The Library tab does not record which of its lists led to the page. The sidebar has to show one.
+        if case .library = sidebarDestination, selectedTab == .library, compactSource == nil, iPadDetailPath.isEmpty {
+            sidebarDestination = .library(page.category)
+        }
+        if !page.isFirstPage(of: sidebarDestination) {
+            iPadDetailPath = iPadDetailPath.showing(page)
         }
     }
 
@@ -730,10 +741,11 @@ public struct MobileAdaptiveShellView<
         iPadDetailPath = NavigationPath()
         activeCompactSheet = nil
         // Asking for the page that is already chosen goes back to its first page. Search keeps its results,
-        // except when an album is open above them.
-        if destination == sidebarDestination && (destination != .search || workspace.openAlbum != nil) {
+        // except when another page is open above them.
+        if destination == sidebarDestination && (destination != .search || workspace.openPage != nil) {
             workspace.stackResets += 1
         }
+        workspace.openPage = nil
         sidebarDestination = destination
         if destination == .search { onFocusSearch() }
         guard tier == .compact else { return }
@@ -796,7 +808,7 @@ public struct MobileAdaptiveShellView<
             }
         case .album(let id):
             navigate(.library(.albums), tier: tier)
-            let route = IPadAlbumRoute(id: id)
+            let route = IPadPageRoute.album(id)
             iPadDetailPath.append(route)
             if tier == .compact { compactLibraryPath.append(route) }
         case .music(let surface):
@@ -844,6 +856,7 @@ public struct MobileAdaptiveShellView<
         workspace.floatingInspector = false
         workspace.drawerVisible = false
         if destination != .nowPlaying {
+            workspace.openPage = nil
             compactSource = nil
             dropWaitingSheet()
         }
@@ -1032,8 +1045,8 @@ public struct MobileAdaptiveShellView<
                 .navigationDestination(for: IPadSidebarDestination.self) { source in
                     compactSourceView(source)
                 }
-                .navigationDestination(for: IPadAlbumRoute.self) { route in
-                    if let library { AlbumDetailView(albumID: route.id, store: library) }
+                .navigationDestination(for: IPadPageRoute.self) { route in
+                    if let library { IPadPageRouteView(route: route, store: library) }
                 }
                 .navigationDestination(for: MobileDeepLinkDestination.self) { destination in
                     deepLinkDestinationContent(destination)
@@ -1263,6 +1276,7 @@ public struct MobileAdaptiveShellView<
                 guard !workspace.hasOpenSheet else { return }
                 if tier != .compact {
                     isPresentingNowPlaying = false
+                    workspace.openPage = nil
                     iPadDetailPath = NavigationPath()
                     sidebarDestination = .settings
                 } else if isPresentingNowPlaying {
@@ -1336,7 +1350,7 @@ public struct MobileAdaptiveShellView<
                 } else if tier != .compact {
                     if let library, let album = library.album(containing: track.id) {
                         navigate(.library(.albums), tier: tier)
-                        iPadDetailPath.append(IPadAlbumRoute(id: album.id))
+                        iPadDetailPath.append(IPadPageRoute.album(album.id))
                     } else {
                         workspace.panel = .queue
                         if tier == .workstation { workspace.inspectorVisible = true }

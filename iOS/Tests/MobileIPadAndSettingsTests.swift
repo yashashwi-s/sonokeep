@@ -72,6 +72,41 @@ final class MobileIPadAndSettingsTests: XCTestCase {
         XCTAssertFalse(place.isCovered)
     }
 
+    func testTheOpenPageIsPutOnTopOnlyOnce() {
+        let artist = IPadPageRoute.artist("tess arden")
+        let album = IPadPageRoute.album("low tide")
+        let one = NavigationPath().showing(artist)
+        XCTAssertEqual(one.count, 1)
+        XCTAssertEqual(one.showing(artist), one, "It is on top already")
+        XCTAssertEqual(one.showing(album).count, 2, "Back leads to the artist")
+
+        let list = NavigationPath([IPadSidebarDestination.library(.artists)])
+        XCTAssertEqual(list.showing(artist).count, 2)
+    }
+
+    func testAPlaylistFromTheSidebarIsNotOpenedTwice() {
+        let id = UUID()
+        XCTAssertTrue(IPadPageRoute.playlist(id).isFirstPage(of: .playlist(id)))
+        XCTAssertFalse(IPadPageRoute.playlist(id).isFirstPage(of: .playlist(UUID())))
+        XCTAssertFalse(IPadPageRoute.playlist(id).isFirstPage(of: .library(.playlists)))
+        XCTAssertTrue(IPadPageRoute.smartPlaylist(id).isFirstPage(of: .smartPlaylist(id)))
+        XCTAssertFalse(IPadPageRoute.album("low tide").isFirstPage(of: .library(.albums)))
+    }
+
+    func testThePlayerHidesTheOpenPageButDoesNotCloseIt() throws {
+        let workspace = try makeWorkspace()
+        let first = UUID()
+        workspace.openPage = .init(route: .artist("tess arden"), page: first)
+        workspace.isPlayerOpen = true
+        workspace.pageClosed(first)
+        XCTAssertEqual(workspace.openPage?.route, .artist("tess arden"))
+
+        workspace.isPlayerOpen = false
+        workspace.openPage = .init(route: .album("low tide"), page: UUID())
+        workspace.pageClosed(first)
+        XCTAssertEqual(workspace.openPage?.route, .album("low tide"), "The page that covers the artist is the open one")
+    }
+
     func testALinkWaitsUntilTheTagEditorIsClosed() async throws {
         let workspace = try makeWorkspace()
         XCTAssertTrue(workspace.canOpen(.link(.loved)), "Nothing is open")
