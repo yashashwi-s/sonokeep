@@ -1,12 +1,12 @@
 {
  "area": "sound",
- "updated": "2026-12-24T14:53:46Z",
- "now": "The first batch of repairs passed on a Mac and an iPhone simulator. The second batch is checked from 21:50 on.",
+ "updated": "2026-12-24T16:21:38Z",
+ "now": "The second batch of repairs is being checked on Apple's machines. The run goes on at 00:22.",
  "limits": {
-  "at": "2026-12-24T14:53:46Z",
-  "window": 85,
+  "at": "2026-12-24T16:21:38Z",
+  "window": 96,
   "reset": "2026-12-24T18:50:00Z",
-  "week": 25
+  "week": 26
  },
  "cards": [
   {
@@ -108,7 +108,7 @@
    "title": "The limiter keeps loud music clean",
    "type": "test",
    "status": "done",
-   "note": "Music up to 12 dB too loud leaves it below the highest level, also between the samples, without audible distortion, and music that fits passes untouched. Measured here. nothing had to be changed. The tests on a Mac pass too.",
+   "note": "Music up to 12 dB too loud leaves it below the highest level, also between the samples, without audible distortion, and music that fits passes untouched. Nothing had to be changed. The tests on a Mac pass too.",
    "updated": "2026-12-24T14:53:46Z",
    "commits": [],
    "media": [],
