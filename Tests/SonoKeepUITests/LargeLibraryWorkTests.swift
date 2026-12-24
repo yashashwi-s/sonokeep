@@ -25,6 +25,12 @@ final class LargeLibraryWorkTests: XCTestCase {
         return state
     }
 
+    /// What came in, in order.
+    @MainActor private final class Notes {
+        private(set) var all: [String] = []
+        func add(_ note: String) { all.append(note) }
+    }
+
     /// Where the dictionary lives in memory. A copy lives somewhere else.
     private func place(of songs: [UUID: Track]) -> UInt { unsafeBitCast(songs, to: UInt.self) }
 
@@ -188,24 +194,24 @@ final class LargeLibraryWorkTests: XCTestCase {
 
     func testOnlyTheNewestSelectionIsShown() async {
         let reader = SelectionValuesReader()
-        var shown: [String] = []
-        let few = Array(mixedSongs(500)), many = mixedSongs(3_000)
-        reader.read(few) { shown.append($0.texts["album"] ?? "") }
-        XCTAssertEqual(shown, ["Same"], "a normal selection shows at once")
+        let shown = Notes()
+        let few = mixedSongs(500), many = mixedSongs(3_000)
+        reader.read(few) { shown.add($0.texts["album"] ?? "") }
+        XCTAssertEqual(shown.all, ["Same"], "a normal selection shows at once")
 
-        reader.read(many) { shown.append("many \($0.stats.plays)") }
-        XCTAssertEqual(shown.count, 1, "the click does not wait for 3,000 songs")
-        reader.read(few) { shown.append("few \($0.stats.plays)") }
+        reader.read(many) { shown.add("many \($0.stats.plays)") }
+        XCTAssertEqual(shown.all.count, 1, "the click does not wait for 3,000 songs")
+        reader.read(few) { shown.add("few \($0.stats.plays)") }
         try? await Task.sleep(for: .milliseconds(500))
-        XCTAssertEqual(shown, ["Same", "few 1000"], "the selection had changed")
+        XCTAssertEqual(shown.all, ["Same", "few 1000"], "the selection had changed")
 
-        reader.read(many) { shown.append("many \($0.stats.plays)") }
-        let isThere = await eventually { shown.last == "many 6000" }
+        reader.read(many) { shown.add("many \($0.stats.plays)") }
+        let isThere = await eventually { shown.all.last == "many 6000" }
         XCTAssertTrue(isThere)
-        reader.read(many) { _ in shown.append("late") }
+        reader.read(many) { _ in shown.add("late") }
         reader.stop()
         try? await Task.sleep(for: .milliseconds(300))
-        XCTAssertEqual(shown.last, "many 6000")
+        XCTAssertEqual(shown.all.last, "many 6000")
     }
 
     /// The fields of 3,000 selected songs fill, open for editing, and follow the selection.
@@ -356,5 +362,127 @@ final class LargeLibraryWorkTests: XCTestCase {
         XCTAssertEqual(state.groupedRows.rows(for: state.displayedTracks, groupedBy: "album")?.count, 3_250)
         XCTAssertNil(state.groupedRows.rows(for: state.displayedTracks, groupedBy: "artist"))
         XCTAssertNil(GroupedRowsCache.prepared(MacRobot.songs(100), groupedBy: "album"))
+    }
+
+    // MARK: - Drives that do not answer
+
+    /// Lets one lookup wait like a sleeping drive does, and notes on which thread lookups run.
+    private final class SleepingDrive: @unchecked Sendable {
+        private let lock = NSLock()
+        private let answer = DispatchSemaphore(value: 0)
+        private var asked = 0, askedOnMain = false
+        var sleeping: UUID?
+
+        func lookUp(_ id: UUID) {
+            lock.withLock {
+                asked += 1
+                if Thread.isMainThread { askedOnMain = true }
+            }
+            if id == sleeping { _ = answer.wait(timeout: .now() + 60) }
+        }
+        func wakeUp() { answer.signal() }
+        var count: Int { lock.withLock { asked } }
+        var wasOnMain: Bool { lock.withLock { askedOnMain } }
+    }
+
+    private func makeSource(_ name: String, in folder: URL) throws -> LibrarySource {
+        let place = folder.appendingPathComponent(name, isDirectory: true)
+        try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+        guard let bookmark = try? place.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil) else {
+            throw XCTSkip("Bookmarks are not available here")
+        }
+        return LibrarySource(name: name, rootPath: place.standardizedFileURL.path, watchEnabled: false, bookmarkData: bookmark)
+    }
+
+    private func makeFolder() throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepDrives-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        return folder
+    }
+
+    func testASleepingDriveHoldsUpNeitherTheWindowNorOtherDrives() async throws {
+        let folder = try makeFolder()
+        let state = AppState(appDataDirectory: folder, inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        await state.ensureBootstrapped()
+        let slow = try makeSource("Slow", in: folder), quick = try makeSource("Quick", in: folder)
+        for source in [slow, quick] { try await state.database.upsertSource(source) }
+        state.sources = [slow, quick]
+        var song = Track(filePath: quick.rootPath + "/1.flac", title: "One")
+        song.sourceID = quick.id
+        try await state.database.upsertTracks([song])
+        let moved = folder.appendingPathComponent("Quick Moved", isDirectory: true)
+        try FileManager.default.moveItem(atPath: quick.rootPath, toPath: moved.path)
+
+        let drive = SleepingDrive()
+        drive.sleeping = slow.id
+        state.onFolderLookupForTesting = { drive.lookUp($0) }
+        let answers = Notes()
+        let lookup = Task {
+            let hasMoved = await state.resolveSecurityScopedBookmarksForSources()
+            answers.add("moved: \(hasMoved)")
+        }
+        let isQuickThere = await eventually { state.sources.first { $0.id == quick.id }?.rootPath.hasSuffix("/Quick Moved") == true }
+        XCTAssertTrue(isQuickThere, "the other drive is there already")
+        XCTAssertEqual(answers.all, [], "one drive has not answered yet")
+        XCTAssertEqual(drive.count, 2)
+        XCTAssertFalse(drive.wasOnMain, "the window stood still for the drive")
+
+        drive.wakeUp()
+        await lookup.value
+        XCTAssertEqual(answers.all, ["moved: true"])
+        let row = try await state.database.fetchTracks(ids: [song.id]).first
+        XCTAssertEqual(row?.filePath.hasSuffix("/Quick Moved/1.flac"), true, row?.filePath ?? "")
+        XCTAssertEqual(state.sources.first { $0.id == slow.id }?.rootPath, slow.rootPath)
+    }
+
+    func testASourceRemovedWhileItsDriveSleepsStaysRemoved() async throws {
+        let folder = try makeFolder()
+        let state = AppState(appDataDirectory: folder, inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        await state.ensureBootstrapped()
+        let slow = try makeSource("Slow", in: folder)
+        try await state.database.upsertSource(slow)
+        state.sources = [slow]
+        try FileManager.default.moveItem(atPath: slow.rootPath, toPath: folder.appendingPathComponent("Elsewhere").path)
+        let drive = SleepingDrive()
+        drive.sleeping = slow.id
+        state.onFolderLookupForTesting = { drive.lookUp($0) }
+        let lookup = Task { await state.resolveSecurityScopedBookmarksForSources() }
+        await eventually { drive.count == 1 }
+        await state.removeSource(slow, deleteTracks: true)
+        drive.wakeUp()
+        let hasMoved = await lookup.value
+        XCTAssertFalse(hasMoved)
+        XCTAssertTrue(state.sources.isEmpty)
+        XCTAssertNil(state.activeSecurityScopedURLs[slow.id])
+        let stored = try await state.database.fetchSources()
+        XCTAssertTrue(stored.isEmpty)
+    }
+
+    /// At launch the songs show before the drive answers, and a folder that moved is followed before anything is scanned.
+    func testTheLibraryShowsBeforeASleepingDriveAnswers() async throws {
+        let folder = try makeFolder()
+        let slow = try makeSource("Slow", in: folder)
+        let state = AppState(appDataDirectory: folder, inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        let drive = SleepingDrive()
+        drive.sleeping = slow.id
+        state.onFolderLookupForTesting = { drive.lookUp($0) }
+        var song = Track(filePath: slow.rootPath + "/1.flac", title: "One")
+        song.sourceID = slow.id
+        await state.ensureBootstrapped()
+        try await state.database.upsertSource(slow)
+        try await state.database.upsertTracks([song])
+        // The first launch found an empty library. This is the next one.
+        try FileManager.default.moveItem(atPath: slow.rootPath, toPath: folder.appendingPathComponent("Moved").path)
+
+        let launch = Task { await state.performBootstrap() }
+        let isShown = await eventually { state.allTracks.map(\.title) == ["One"] }
+        XCTAssertTrue(isShown, "the library waited for the drive")
+        XCTAssertFalse(drive.wasOnMain)
+        drive.wakeUp()
+        await launch.value
+        XCTAssertEqual(state.allTracks.first?.filePath.hasSuffix("/Moved/1.flac"), true)
+        XCTAssertEqual(state.sources.first?.rootPath.hasSuffix("/Moved"), true)
+        XCTAssertEqual(state.allTracks.first?.isOffline, false)
     }
 }
