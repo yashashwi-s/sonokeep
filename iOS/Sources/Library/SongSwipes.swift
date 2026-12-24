@@ -104,7 +104,8 @@ struct MobileSongSwipes: ViewModifier {
     private func trailingEdge(of row: some View) -> some View {
         if let removeFromPlaylist {
             // Without the destructive role: the list would take the row away before the playlist has changed.
-            row.swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            // No full swipe: nothing puts the song back to its place, so removing it takes a tap.
+            row.swipeActions(edge: .trailing, allowsFullSwipe: false) {
                 Button("Remove", action: removeFromPlaylist)
                     .tint(.red)
             }
