@@ -1057,6 +1057,10 @@ final class MobilePlaybackTests: XCTestCase {
         XCTAssertTrue(controller.isPlaying)
         XCTAssertEqual(controller.currentTrack?.filePath, relocatedFileURL.path)
         controller.stopPlayback()
+        let healedInLibrary = try await eventually {
+            try await db.fetchTrack(id: staleTrack.id)?.filePath == relocatedFileURL.path
+        }
+        XCTAssertTrue(healedInLibrary, "Playing a relocated track must also save its new path")
 
         // 2. Launch-time container repair rewrites both the managed source root and track paths in SQLite.
         try await db.upsertTrack(staleTrack)

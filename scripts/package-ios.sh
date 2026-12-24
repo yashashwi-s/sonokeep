@@ -68,4 +68,6 @@ for extension in "$APP"/PlugIns/*.appex; do
     codesign -d --entitlements - --xml "$extension" 2>/dev/null | grep -q group.audio.sonokeep.shared || { echo "ERROR: $extension lacks the app group" >&2; bad=1; }
 done
 [ "$bad" -eq 0 ] || exit 1
+rm -rf "$ROOT_DIR/dist/ios/SonoKeep.xcarchive"
+ditto "$WORK/SonoKeep.xcarchive" "$ROOT_DIR/dist/ios/SonoKeep.xcarchive"    # for scripts/upload-ios.sh
 echo "==> SonoKeep $version ($build) is ready: $OUT/SonoKeep.ipa ($(du -h "$OUT/SonoKeep.ipa" | cut -f1))"
