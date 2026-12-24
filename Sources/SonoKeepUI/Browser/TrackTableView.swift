@@ -3465,12 +3465,9 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         private func syncSelection(_ desiredIDs: Set<UUID>, on tableView: NSTableView) {
             // A playlist can hold a song twice. The id alone can't say which copy was picked, so keep the user's rows.
             if hasRepeatedTracks, Set(selectedTracksInTable().map(\.id)) == desiredIDs { return }
+            // In order: an index set takes long to build from thousands of rows in any order.
             var desiredIndexes = IndexSet()
-            for id in desiredIDs {
-                if let idx = trackRowIndexByID[id] {
-                    desiredIndexes.insert(idx)
-                }
-            }
+            for row in desiredIDs.compactMap({ trackRowIndexByID[$0] }).sorted() { desiredIndexes.insert(row) }
             if desiredIndexes != tableView.selectedRowIndexes {
                 isSyncingSelection = true
                 tableView.selectRowIndexes(desiredIndexes, byExtendingSelection: false)
@@ -4286,7 +4283,9 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             if ids != appState.selectedTrackIDs {
                 appState.selectedTrackIDs = ids
             }
-            QuickLookPreviewController.shared.updateSelection(tracks: selected)
+            if QLPreviewPanel.sharedPreviewPanelExists(), QLPreviewPanel.shared()?.isVisible == true {
+                QuickLookPreviewController.shared.updateSelection(tracks: selected)
+            }
         }
 
         func tableView(_ tableView: NSTableView, didClick tableColumn: NSTableColumn) {

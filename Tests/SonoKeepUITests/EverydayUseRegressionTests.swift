@@ -142,6 +142,22 @@ final class EverydayUseRegressionTests: XCTestCase {
         XCTAssertEqual(state.allTracks.map(\.id), [staying.id])
     }
 
+    func testWhatSeveralSongsHaveInCommon() {
+        var a = Track(filePath: "/a.flac", title: "A", artists: ["Ann", "Bob"]), b = Track(filePath: "/b.flac", title: "B", artists: ["Bob", "Cy"])
+        a.album = "One"
+        b.album = "One"
+        XCTAssertEqual(SharedTrackValues.value(in: [a, b]) { $0.album }, "One")
+        XCTAssertNil(SharedTrackValues.value(in: [a, b]) { $0.title })
+        XCTAssertNil(SharedTrackValues.value(in: []) { $0.title })
+        XCTAssertEqual(SharedTrackValues.value(in: [a, b]) { $0.comment ?? "" }, "")
+        let artists = SharedTrackValues.list(in: [a, b]) { $0.artists }
+        XCTAssertEqual(artists.common, ["Bob"])
+        XCTAssertTrue(artists.isMixed)
+        let genres = SharedTrackValues.list(in: [a, b]) { $0.genres }
+        XCTAssertEqual(genres.common, [])
+        XCTAssertFalse(genres.isMixed)
+    }
+
     func testAStartingSongDoesNotPublishTheWholeLibrary() async throws {
         let (state, songs) = try await makeState(songs: 3)
         try await state.database.updateWaveform(trackID: songs[0].id, peaks: [Float](repeating: 0.5, count: 360))

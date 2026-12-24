@@ -61,12 +61,17 @@ public enum FinderIntegration {
 
 /// Concrete `QLPreviewItem` representing an audio track or local file for Spacebar Quick Look.
 public final class QuickLookPreviewItem: NSObject, QLPreviewItem {
-    public let previewItemURL: URL?
+    /// Made when the panel shows this item: a FLAC needs a page with its tags and cover, and thousands of songs can be selected.
+    public private(set) lazy var previewItemURL: URL? = makeURL()
     public let previewItemTitle: String?
+    private let makeURL: () -> URL
 
     public init(url: URL, title: String? = nil) {
-        self.previewItemURL = url
-        self.previewItemTitle = title ?? url.lastPathComponent
+        previewItemTitle = title ?? url.lastPathComponent
+        makeURL = {
+            guard AudioQuickLookPreviewRenderer.needsCustomQuickLookPreview(for: url) else { return url }
+            return AudioQuickLookPreviewRenderer.writeTemporaryPreviewHTML(for: url) ?? url
+        }
         super.init()
     }
 }
@@ -92,13 +97,7 @@ public final class QuickLookPreviewController: NSObject, QLPreviewPanelDataSourc
     public func updateSelection(urls: [URL]) {
         self.items = urls
             .filter(\.isFileURL)
-            .map { url in
-                if AudioQuickLookPreviewRenderer.needsCustomQuickLookPreview(for: url),
-                   let htmlURL = AudioQuickLookPreviewRenderer.writeTemporaryPreviewHTML(for: url) {
-                    return QuickLookPreviewItem(url: htmlURL, title: url.lastPathComponent)
-                }
-                return QuickLookPreviewItem(url: url)
-            }
+            .map { QuickLookPreviewItem(url: $0) }
         refreshIfVisible()
     }
 
@@ -111,10 +110,6 @@ public final class QuickLookPreviewController: NSObject, QLPreviewPanelDataSourc
                 let label = track.artistDisplay.isEmpty
                     ? track.displayTitle
                     : "\(track.artistDisplay) - \(track.displayTitle)"
-                if AudioQuickLookPreviewRenderer.needsCustomQuickLookPreview(for: url),
-                   let htmlURL = AudioQuickLookPreviewRenderer.writeTemporaryPreviewHTML(for: url) {
-                    return QuickLookPreviewItem(url: htmlURL, title: label)
-                }
                 return QuickLookPreviewItem(url: url, title: label)
             }
         refreshIfVisible()

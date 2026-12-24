@@ -227,6 +227,29 @@ internal struct InspectorTagsDraftSnapshot: Equatable {
     }
 }
 
+/// What several songs have in common. Stops at the first difference, because Select All can mean 50,000 songs and about forty fields.
+enum SharedTrackValues {
+    /// The value all songs have, or nil when they differ or there are none.
+    static func value(in tracks: [Track], _ extractor: (Track) -> String) -> String? {
+        guard let first = tracks.first.map(extractor) else { return nil }
+        return tracks.allSatisfy { extractor($0) == first } ? first : nil
+    }
+
+    /// The entries all songs have, in the order of the first song, and whether any song has others.
+    static func list(in tracks: [Track], _ extractor: (Track) -> [String]) -> (common: [String], isMixed: Bool) {
+        guard let first = tracks.first.map(extractor) else { return ([], false) }
+        var common = Set(first), isMixed = false
+        for track in tracks {
+            let entries = extractor(track)
+            if entries == first { continue }
+            isMixed = true
+            common.formIntersection(entries)
+            if common.isEmpty { break }
+        }
+        return (isMixed ? first.filter(common.contains) : first, isMixed)
+    }
+}
+
 @MainActor
 internal final class InspectorTagsDraftCoordinator: ObservableObject {
     @Published var hasUnsavedChanges: Bool = false
@@ -1585,22 +1608,17 @@ private struct InspectorTagsEditorTab: View {
         removedCustomKeys.removeAll()
 
         func unifiedString(_ key: String, extractor: (Track) -> String) -> String {
-            let vals = Set(sourceTracks.map(extractor))
-            if vals.count == 1, let only = vals.first { return only }
-            if vals.count > 1 { mixedFields.insert(key) }
-            return ""
+            guard let shared = SharedTrackValues.value(in: sourceTracks, extractor) else {
+                if !sourceTracks.isEmpty { mixedFields.insert(key) }
+                return ""
+            }
+            return shared
         }
 
         func unifiedArray(_ key: String, extractor: (Track) -> [String]) -> [String] {
-            let arrays = sourceTracks.map(extractor)
-            guard let first = arrays.first else { return [] }
-            if arrays.allSatisfy({ $0 == first }) { return first }
-            mixedFields.insert(key)
-            var common = Set(first)
-            for arr in arrays.dropFirst() {
-                common.formIntersection(arr)
-            }
-            return first.filter { common.contains($0) }
+            let (common, isMixed) = SharedTrackValues.list(in: sourceTracks, extractor)
+            if isMixed { mixedFields.insert(key) }
+            return common
         }
 
         title = unifiedString("title") { $0.title }
@@ -1656,9 +1674,9 @@ private struct InspectorTagsEditorTab: View {
         var allKeys = Set<String>()
         for t in sourceTracks { allKeys.formUnion(t.customFields.keys) }
         customRows = allKeys.sorted().map { key in
-            let vals = Set(sourceTracks.map { ($0.customFields[key] ?? []).joined(separator: "; ") })
-            if vals.count > 1 { mixedFields.insert("custom:\(key)") }
-            return CustomRow(key: key, value: vals.count == 1 ? (vals.first ?? "") : "")
+            let shared = SharedTrackValues.value(in: sourceTracks) { ($0.customFields[key] ?? []).joined(separator: "; ") }
+            if shared == nil { mixedFields.insert("custom:\(key)") }
+            return CustomRow(key: key, value: shared ?? "")
         }
     }
 
