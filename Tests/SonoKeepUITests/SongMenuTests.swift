@@ -58,4 +58,22 @@ final class SongMenuTests: XCTestCase {
         XCTAssertEqual(songs("Several"), Array(ids[0...2]))
         XCTAssertEqual(songs("One"), [ids[3]])
     }
+
+    func testAGroupOffersPlaylists() async throws {
+        let songs = MacRobot.songs(4, albums: 2)
+        let robot = try await MacRobot(tracks: songs) { state in
+            state.destination = .allTracks
+            state.activeLayout.groupByField = "album"
+            await state.createManualPlaylist(name: "Kept")
+        }
+        defer { robot.close() }
+        let state = robot.state
+        let table = try XCTUnwrap(robot.table)
+        let isGrouped = await eventually { await robot.settle(0.1); return table.isGroupRow?(0) == true }
+        XCTAssertTrue(isGrouped)
+        let menu = try XCTUnwrap(table.onContextMenuRequested?(0))
+        try run([String(localized: "Add to Playlist"), "Kept"], in: menu)
+        await eventually { state.manualPlaylists.first?.trackIDs.isEmpty == false }
+        XCTAssertEqual(state.manualPlaylists.first?.trackIDs, [songs[0].id, songs[1].id])
+    }
 }

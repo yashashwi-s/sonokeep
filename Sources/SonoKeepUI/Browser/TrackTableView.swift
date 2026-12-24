@@ -5219,6 +5219,10 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     self?.appState.appendToQueue(groupTracks)
                 })
                 groupMenu.addItem(.separator())
+                groupMenu.addItem(addToPlaylistItem(
+                    String(localized: "Add to Playlist"), symbol: "music.note.list", playlists: playlistOptions, newName: groupTitle
+                ) { trackIDs })
+                groupMenu.addItem(.separator())
                 groupMenu.addItem(makeActionItem(String(localized: "Select All in Group (\(groupTracks.count))"), symbol: "checkmark.circle") { [weak self] in
                     guard let self else { return }
                     self.appState.selectedTrackIDs = Set(trackIDs)
@@ -5226,7 +5230,6 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                         self.syncSelection(self.appState.selectedTrackIDs, on: tableView)
                     }
                 })
-                _ = groupTitle
                 return groupMenu
             }
 
@@ -5462,42 +5465,13 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     })
 
                 case .addToPlaylist:
-                    let playlistItem = NSMenuItem(title: entry.title, action: nil, keyEquivalent: "")
-                    if let sym = entry.symbolName {
-                        playlistItem.image = NSImage(systemSymbolName: sym, accessibilityDescription: nil)
-                    }
-                    let playlistMenu = NSMenu(title: entry.title)
-                    playlistMenu.autoenablesItems = false
-                    if context.manualPlaylists.isEmpty {
-                        let empty = NSMenuItem(title: String(localized: "No Manual Playlists"), action: nil, keyEquivalent: "")
-                        empty.isEnabled = false
-                        playlistMenu.addItem(empty)
-                    } else {
-                        for pl in context.manualPlaylists {
-                            playlistMenu.addItem(makeActionItem(pl.name, symbol: "music.note.list") { [weak self] in
-                                guard let self else { return }
-                                Task {
-                                    let orderedIDs = await resolver.resolveTargetIDs()
-                                    if !orderedIDs.isEmpty {
-                                        await self.appState.addTracks(orderedIDs, toManualPlaylist: pl.id)
-                                    }
-                                }
-                            })
-                        }
-                    }
-                    playlistMenu.addItem(.separator())
-                    playlistMenu.addItem(makeActionItem(String(localized: "New Playlist from Selection"), symbol: "plus") { [weak self] in
-                        guard let self else { return }
-                        let defaultName = context.primaryAlbum.isEmpty ? context.primaryDisplayTitle : context.primaryAlbum
-                        Task {
-                            let orderedIDs = await resolver.resolveTargetIDs()
-                            if !orderedIDs.isEmpty {
-                                await self.appState.createManualPlaylist(name: defaultName, trackIDs: orderedIDs)
-                            }
-                        }
-                    })
-                    playlistItem.submenu = playlistMenu
-                    menu.addItem(playlistItem)
+                    menu.addItem(addToPlaylistItem(
+                        entry.title,
+                        symbol: entry.symbolName,
+                        playlists: context.manualPlaylists,
+                        newName: context.primaryAlbum.isEmpty ? context.primaryDisplayTitle : context.primaryAlbum,
+                        songs: resolver.resolveTargetIDs
+                    ))
 
                 case .showInPlaylists:
                     let showInItem = NSMenuItem(title: entry.title, action: nil, keyEquivalent: "")
@@ -5773,6 +5747,50 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     }
                 })
             }
+        }
+
+        /// "Add to Playlist" with all playlists and "New Playlist from Selection".
+        private func addToPlaylistItem(
+            _ title: String,
+            symbol: String?,
+            playlists: [TrackContextMenuPlaylistOption],
+            newName: String,
+            songs: @escaping @MainActor () async -> [UUID]
+        ) -> NSMenuItem {
+            let playlistItem = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            if let symbol {
+                playlistItem.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            }
+            let playlistMenu = NSMenu(title: title)
+            playlistMenu.autoenablesItems = false
+            if playlists.isEmpty {
+                let empty = NSMenuItem(title: String(localized: "No Manual Playlists"), action: nil, keyEquivalent: "")
+                empty.isEnabled = false
+                playlistMenu.addItem(empty)
+            }
+            for playlist in playlists {
+                playlistMenu.addItem(makeActionItem(playlist.name, symbol: "music.note.list") { [weak self] in
+                    guard let self else { return }
+                    Task {
+                        let orderedIDs = await songs()
+                        if !orderedIDs.isEmpty {
+                            await self.appState.addTracks(orderedIDs, toManualPlaylist: playlist.id)
+                        }
+                    }
+                })
+            }
+            playlistMenu.addItem(.separator())
+            playlistMenu.addItem(makeActionItem(String(localized: "New Playlist from Selection"), symbol: "plus") { [weak self] in
+                guard let self else { return }
+                Task {
+                    let orderedIDs = await songs()
+                    if !orderedIDs.isEmpty {
+                        await self.appState.createManualPlaylist(name: newName, trackIDs: orderedIDs)
+                    }
+                }
+            })
+            playlistItem.submenu = playlistMenu
+            return playlistItem
         }
 
         private func makeActionItem(_ title: String, symbol: String?, action: @escaping @MainActor () -> Void) -> NSMenuItem {
