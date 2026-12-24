@@ -361,6 +361,10 @@ public final class SyncFramedConnection: @unchecked Sendable {
 
     /// How long an answer may take before the other device counts as gone, for example because it fell asleep.
     public static let replyTimeoutSeconds: TimeInterval = 180
+    /// For requests that make the Mac read or write many music files before it answers. The first sync works out a
+    /// checksum of every song, which takes far longer than minutes on an external drive. A Mac that fell asleep or
+    /// left the network is still noticed within half a minute, because the connection itself is watched.
+    public static let longReplyTimeoutSeconds: TimeInterval = 3_600
 
     /// Starts the `NWConnection` and awaits `.ready` (or throws on `.failed`/`.cancelled`).
     /// Cancelling the task ends the attempt at once.
