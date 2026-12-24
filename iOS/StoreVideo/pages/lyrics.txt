@@ -1,0 +1,68 @@
+# The words of the song, line by line.
+music *
+mac look studio light
+launch
+sleep 4
+tap {Library}
+sleep 1
+tap~ {Albums},
+sleep 1
+find Pink Cloud
+sleep 1
+tap~ Pink Cloud
+sleep 2
+tap~ 2, Pink Cloud
+sleep 3
+tap~ {Now Playing, %@ by %@}
+sleep 2
+clip open slow
+sleep 0.1
+mark open
+tap {Show lyrics}
+sleep 0.6
+end
+sleep 1
+clip follow
+sleep 0.3
+mark follow
+sleep 20
+end
+shot follow
+tree follow
+clip jump
+sleep 1
+mark jump
+? tap~ Tape he made|Side two|Pink cloud over the river
+sleep 9
+end
+shot jump
+mac look graphite dark
+launch
+sleep 4
+tap~ {Now Playing, %@ by %@}
+sleep 2
+tap {Show lyrics}
+sleep 2
+? tap {Play}
+sleep 2
+clip dark
+sleep 0.3
+mark dark
+sleep 12
+end
+shot dark
+mac look paper light
+launch
+sleep 4
+tap~ {Now Playing, %@ by %@}
+sleep 2
+tap {Show lyrics}
+sleep 2
+? tap {Play}
+sleep 2
+clip paper
+sleep 0.3
+mark paper
+sleep 12
+end
+shot paper

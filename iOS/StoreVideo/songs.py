@@ -22,6 +22,9 @@ if os.path.exists(here + "/lyrics"):
 # A song about winter would tie the video to a season.
 SKIP = {"Carnival in the Snow", "Snow at Kambara"}
 
+# The simulator plays at 48 kHz. Albums that are heard in the videos have that rate, so the app has nothing to convert.
+HEARD = {"Pink Cloud", "Rain Below the Mountain", "Symphony No. 7 in A major, Op. 92"}
+
 
 def one(job):
     i, t = job
@@ -31,8 +34,8 @@ def one(job):
     folder = f"{out}/{clean(owners[0])}/{t['year'] or ''} - {clean(t['album'])}"
     os.makedirs(folder, exist_ok=True)
     f = f"{folder}/{t['disc_number'] or 1}{t['track_number'] or 0:02d} {clean(t['title'])}.flac"
-    bits = t["bit_depth"] or 16
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"anoisesrc=d=0.5:seed={i + 1}:a=0.004:r={t['sample_rate']}",
+    bits, rate = t["bit_depth"] or 16, 48000 if t["album"] in HEARD else t["sample_rate"]
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"anoisesrc=d=0.5:seed={i + 1}:a=0.004:r={rate}",
                     "-af", f"apad=whole_dur={max(20, t['duration_seconds'])}", "-ac", "2", "-c:a", "flac", "-compression_level", "0",
                     "-sample_fmt", "s32" if bits > 16 else "s16"] + (["-bits_per_raw_sample", "24"] if bits > 16 else []) + [f], check=True)
     tags = dict(TITLE=t["title"], ALBUM=t["album"], DATE=t["year"], TRACKNUMBER=t["track_number"], DISCNUMBER=t["disc_number"], WORK=t["work"],

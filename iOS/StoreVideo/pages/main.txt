@@ -10,30 +10,42 @@ sleep 2
 clip in
 sleep 0.5
 mark in
-mac sharing 0.25 Pink Cloud|Red Fuji|Water Lilies|Colour Wheel|Violette|Moon Over Kanazawa|Yellow Room|Point of Light|Lake Misaka|Bird on Lotus|Rain Below the Mountain|Night Ferry|Vase of Flowers|Woven|The Red Kerchief
-sleep 12
+mac sharing 0.45 Rain Below|Préludes|Sunny Autumn|Violette|Woven|Symphony No. 7|Pastures|Night Ferry|Pink Cloud
+sleep 11
 end
-# everything else, not recorded
+# Everything else, not recorded.
 mac share *
-sleep 60
+sleep 25
+launch
+sleep 4
+tap {Library}
+sleep 1
+tap~ {Albums},
+sleep 2
 clip wall slow
 sleep 0.15
 mark wall
-slide 0.5 0.82 0.5 0.3 1.5
-sleep 0.1
-slide 0.5 0.82 0.5 0.3 1.5
-sleep 0.3
+slide 0.5 0.82 0.5 0.28 3
+slide 0.5 0.82 0.5 0.28 3
+mark wall-end
 end
-find Rain Below the Mountain
+launch
+sleep 4
+tap {Library}
+sleep 1
+tap~ {Albums},
+sleep 1
+find Pink Cloud
+sleep 1
 clip open slow
 sleep 0.15
 mark open
-tap~ Rain Below the Mountain
+tap~ Pink Cloud
 sleep 0.9
 end
 shot album
-tap~ Below the Mountain, 3
-sleep 4
+tap~ 2, Pink Cloud
+sleep 12
 clip play slow
 sleep 0.1
 mark play
@@ -45,32 +57,43 @@ sleep 0.5
 mark playing
 sleep 6
 end
+clip night
+sleep 0.5
+mark day
+sleep 3
+mac scheme dark
+mark night
+sleep 5
+end
+mac scheme light
 launch
 sleep 4
 clip home slow
 sleep 0.15
 mark home
-slide 0.5 0.8 0.5 0.35 1.5
+slide 0.5 0.8 0.5 0.45 3
+mark home-end
+end
+shot home
+launch
+sleep 4
+? find {Customize}
+sleep 1
+clip customize slow
+sleep 0.15
+mark customize
+tap {Customize}
+sleep 0.9
+end
+shot customize
+tree customize
+clip collector slow
 sleep 0.1
-slide 0.5 0.8 0.5 0.35 1.5
-sleep 0.2
+mark collector
+? tap~ {Collector}
+sleep 0.4
 end
-launch
-sleep 4
-tap~ {Now Playing, %@ by %@}
+shot collector
+? tap {Done}
 sleep 2
-clip day
-sleep 0.5
-mark day
-sleep 5
-end
-mac look studio dark
-launch
-sleep 4
-tap~ {Now Playing, %@ by %@}
-sleep 2
-clip night
-sleep 0.5
-mark night
-sleep 5
-end
+shot home after

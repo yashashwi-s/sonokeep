@@ -1,0 +1,81 @@
+# Files on the phone: sent from any computer, found at once, played.
+music *-Pink Cloud&&Colour Wheel&&Lake Misaka
+mac look paper light
+launch
+sleep 4
+tap {Library}
+sleep 1
+tap~ {Albums},
+sleep 2
+clip wall slow
+sleep 0.15
+mark wall
+slide 0.5 0.82 0.5 0.28 3
+slide 0.5 0.82 0.5 0.28 3
+mark wall-end
+end
+launch
+sleep 4
+tap {Add Music}
+sleep 2
+find {Transfer from Web Browser}
+sleep 1
+tap~ {Transfer from Web Browser}
+sleep 3
+allow
+sleep 1
+shot transfer
+tree transfer
+clip send
+sleep 0.5
+mark send
+upload 0.35 Pink Cloud|Colour Wheel|Lake Misaka
+sleep 12
+end
+shot sent
+launch
+sleep 4
+tap {Search}
+sleep 2
+clip field slow
+sleep 0.1
+mark field
+tap {Search your music}
+sleep 0.8
+end
+clip find
+sleep 0.4
+mark find
+type p
+sleep 0.1
+type i
+sleep 0.1
+type n
+sleep 0.1
+type k
+sleep 3
+end
+shot found
+tree found
+clip open slow
+sleep 0.1
+mark open
+? tap~ Pink Cloud
+sleep 0.9
+end
+shot opened
+tap~ 2, Pink Cloud
+sleep 12
+? tap {Close}
+sleep 1
+clip play slow
+sleep 0.1
+mark play
+tap~ {Now Playing, %@ by %@}
+sleep 0.9
+end
+clip playing
+sleep 0.5
+mark playing
+sleep 6
+end

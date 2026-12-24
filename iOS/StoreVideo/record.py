@@ -48,7 +48,11 @@ def inbox():
 
 
 def album_files(name):
-    return sorted(f for f in glob.glob(songs + "/*/*/*") if name == "*" or name in os.path.basename(os.path.dirname(f)))
+    """All songs of an album. "*" is everything, "*-Woven" everything but that album."""
+    without = name[2:].split("&&") if name.startswith("*-") else []
+    album = lambda f: os.path.basename(os.path.dirname(f))
+    return sorted(f for f in glob.glob(songs + "/*/*/*")
+                  if (name[0] == "*" and not any(w in album(f) for w in without)) or name in album(f))
 
 
 def share(names):
@@ -104,8 +108,9 @@ def end():
 
 
 def later(names, pause):
+    """One album after the other. Each note takes the simulator a second, so they overlap."""
     for name in names:
-        share([name])
+        threading.Thread(target=share, args=([name],), daemon=True).start()
         time.sleep(pause)
 
 
@@ -130,6 +135,9 @@ def answer(request):
         return end()
     if verb == "look":
         return look(rest)
+    if verb == "scheme":  # light or dark, at once
+        sh("xcrun", "simctl", "ui", U, "appearance", rest)
+        return "ok"
     if verb == "share":
         return share(rest.split("|"))
     if verb == "sharing":  # sharing 0.5 Album|Album: one after the other, while the robot goes on

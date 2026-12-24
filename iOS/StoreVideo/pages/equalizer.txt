@@ -1,0 +1,98 @@
+# A curve drawn with the finger, presets, single frequencies, before and after.
+music *
+mac look studio light
+launch
+sleep 4
+tap {Library}
+sleep 1
+tap~ {Albums},
+sleep 1
+find Pink Cloud
+sleep 1
+tap~ Pink Cloud
+sleep 2
+tap~ 2, Pink Cloud
+sleep 3
+tap~ {Now Playing, %@ by %@}
+sleep 2
+clip open slow
+sleep 0.1
+mark open
+tap {Equalizer and Audio Lab}
+sleep 0.9
+end
+touch 0.84 0.372
+sleep 1
+shot on
+tree on
+clip draw slow
+sleep 0.1
+mark draw
+slide 0.181 0.586 0.181 0.556 0.3 0.02
+slide 0.261 0.586 0.261 0.560 0.3 0.02
+slide 0.337 0.586 0.337 0.573 0.3 0.02
+slide 0.417 0.586 0.417 0.595 0.3 0.02
+slide 0.497 0.586 0.497 0.603 0.3 0.02
+slide 0.575 0.586 0.575 0.597 0.3 0.02
+slide 0.653 0.586 0.653 0.580 0.3 0.02
+slide 0.731 0.586 0.731 0.570 0.3 0.02
+slide 0.809 0.586 0.809 0.562 0.3 0.02
+slide 0.887 0.586 0.887 0.567 0.3 0.02
+mark draw-end
+end
+shot drawn
+tree drawn
+clip compare slow
+sleep 0.2
+mark compare
+tap {Compare A/B}
+sleep 0.7
+tap {EQ Bypassed}
+sleep 0.7
+end
+shot compare
+clip routes slow
+sleep 0.1
+mark routes
+tap~ {Output Route}
+sleep 0.8
+end
+shot routes
+back
+sleep 1
+clip preset slow
+sleep 0.1
+mark preset
+tap~ {Preset}
+sleep 0.6
+mark choose
+? tap {Bass Boost}
+sleep 0.9
+end
+shot preset
+slide 0.5 0.8 0.5 0.45 0.8
+sleep 1
+shot bands
+clip bands slow
+sleep 0.1
+mark bands
+drag~ 0.6 0.12 0 31 Hz
+drag~ 0.6 -0.1 0 62 Hz
+end
+shot bands after
+launch
+sleep 4
+tap~ {Now Playing, %@ by %@}
+sleep 2
+tap {Equalizer and Audio Lab}
+sleep 2
+tap {Parametric}
+sleep 1
+shot parametric
+? find {Add Band}
+sleep 1
+shot add band
+? tap {Add Band}
+sleep 1
+shot band added
+tree band added

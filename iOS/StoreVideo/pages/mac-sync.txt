@@ -1,80 +1,73 @@
-# Real pairing and a real sync with mac-side, which has to be built before.
+# Real pairing and a real sync with mac-side, which has to be built before. Never through Settings.
 mac studio 482915
 mac look studio light
 launch
 sleep 4
-tap {Library}
-sleep 1
-tap {Settings}
-sleep 1
-find {Mac Sync}
-# Once without recording, for a question about the local network. An unpaired iPhone goes straight to the pairing page.
-tap {Mac Sync}
+shot empty
+tree empty
+# Once without recording, for the question about the local network.
+tap~ {From Your Mac}
 allow
 see 30 Studio Mac
-shot nearby macs
-tree nearby macs
+shot nearby
 tap {Cancel}
-sleep 1.5
-
-clip pair
-sleep 0.5
-tap {Mac Sync}
+sleep 2
+clip find slow
+sleep 0.1
+mark find
+tap~ {From Your Mac}
+sleep 1.2
+end
 see 20 Studio Mac
-sleep 1
-tap Studio Mac
-sleep 1.5
-# Or "tap 4" and so on, if the number pad is on the screen.
-type 4
-sleep 0.25
-type 8
-sleep 0.2
-type 2
-sleep 0.3
-type 9
-sleep 0.2
-type 1
-sleep 0.25
-type 5
-sleep 0.6
+clip code
+sleep 0.5
+mark code
+tap~ Studio Mac
+sleep 1.6
+? type 4
+sleep 0.15
+? type 8
+sleep 0.15
+? type 2
+sleep 0.15
+? type 9
+sleep 0.15
+? type 1
+sleep 0.15
+? type 5
+sleep 0.8
 mark pair
-tap {Pair}
-# The page closes by itself. The row in Settings now has the Mac's name.
-sleep 4
+? tap {Pair}
+sleep 5
 end
 shot paired
 tree paired
-
-# The iPhone chooses what to sync. (Not needed with MAC_CHOOSES=1, then tap Sync Now.)
-tap {Mac Sync}
-see 15 {In range}
-# It syncs once by itself, with nothing chosen yet.
-sleep 6
+launch
+sleep 5
+shot home after pairing
+tree home after pairing
+? tap~ {From Your Mac}|{Sync from Your Mac}
+sleep 4
 shot mac sync
 tree mac sync
-clip sync
-sleep 0.5
-tap~ {Sync Scope}
-sleep 1.2
-# A tap on the middle of the row does not move the switch. Take the place from the tree if this misses.
-tree scope
-touch 0.87 0.17
-sleep 1
+? tap~ {Sync Scope}
+sleep 2
 shot scope
-tap {Save}
-# Starts by itself about two seconds after the page is back. "Cancel Sync" is only there while it syncs.
-see 30 {Cancel Sync}
-mark syncing
-see 400 {Received: %@}
-mark synced
-sleep 1.5
+tree scope
+? touch 0.87 0.17
+sleep 1
+shot scope chosen
+? tap {Save}
+clip sync
+mark sync
+sleep 25
 end
 shot synced
 tree synced
-
 launch
 sleep 4
 tap {Library}
+sleep 1
 tap~ {Albums},
-sleep 3
-shot albums from the mac
+sleep 2
+shot albums

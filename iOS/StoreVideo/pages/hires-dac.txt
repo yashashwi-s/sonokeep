@@ -1,0 +1,51 @@
+# What happens to a file on its way to the ear. Only what is true on this screen, no device is shown.
+music *
+mac look graphite light
+launch
+sleep 4
+tap {Library}
+sleep 1
+tap~ {Albums},
+sleep 1
+find Pink Cloud
+sleep 1
+tap~ Pink Cloud
+sleep 2
+tap~ 2, Pink Cloud
+sleep 12
+clip play slow
+sleep 0.1
+mark play
+tap~ {Now Playing, %@ by %@}
+sleep 0.9
+end
+clip playing
+sleep 0.5
+mark playing
+sleep 7
+end
+shot playing
+clip path slow
+sleep 0.1
+mark path
+tap {Signal path}
+sleep 0.9
+end
+shot path
+tree path
+clip down slow
+sleep 0.1
+mark down
+slide 0.5 0.8 0.5 0.45 3
+mark down-end
+end
+shot down
+launch
+sleep 4
+tap {Library}
+sleep 1
+? find {Years & Formats}
+? tap~ {Years & Formats}
+sleep 3
+shot formats
+tree formats
