@@ -1,0 +1,22 @@
+#!/bin/bash
+# Two files of the same song beside the collection: one straight from the recording, one made from a 128 kbit/s MP3.
+# prepare/two-files.sh MUSIC-FOLDER
+set -euo pipefail
+here=$(cd "$(dirname "$0")/.." && pwd); music=$1; to="$music/Harbour Trio/2024 - Slow Lantern"; work=$(mktemp -d); mkdir -p "$to"
+python3 "$here/song.py" "$work/a.wav" 48
+ffmpeg -v error -y -i "$work/a.wav" -c:a libmp3lame -b:a 128k "$work/a.mp3"
+ffmpeg -v error -y -i "$work/a.mp3" -ar 44100 -sample_fmt s16 "$work/b.wav"
+cover=$(python3 - "$music-library.sqlite" "$music-covers" <<'P'
+import re, sqlite3, sys
+c = sqlite3.connect(sys.argv[1]); c.create_collation("MAC_LOCALIZED", lambda a, b: (a > b) - (a < b))
+h = c.execute("select artwork_hash from tracks where album='Snow at Kambara' limit 1").fetchone()[0]
+print(sys.argv[2] + "/" + re.sub(r"\W", "_", h[:40]) + ".jpg")
+P
+)
+n=0
+for f in a b; do
+  n=$((n+1)); [ $f = a ] && name="Slow Lantern (first file)" || name="Slow Lantern (second file)"
+  ffmpeg -v error -y -i "$work/$f.wav" -c:a flac "$to/$n $name.flac"
+  metaflac --remove-all-tags --set-tag="TITLE=$name" --set-tag="ARTIST=Harbour Trio" --set-tag="ALBUMARTIST=Harbour Trio" --set-tag="ALBUM=Slow Lantern" \
+    --set-tag="DATE=2024" --set-tag="GENRE=Jazz" --set-tag="TRACKNUMBER=$n" --import-picture-from="$cover" "$to/$n $name.flac"
+done

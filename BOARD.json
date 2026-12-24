@@ -1,0 +1,146 @@
+{
+ "area": "film",
+ "now": "The recorder for the Mac gets its first try, with clip 1.",
+ "updated": "2026-12-24T12:30:13Z",
+ "cards": [
+  {
+   "id": "CLIP-0",
+   "title": "A recorder that uses the real Mac app like a person",
+   "type": "film",
+   "status": "doing",
+   "note": "It moves the pointer like a hand, types, and records the screen with the sound. Written, first try on a GitHub Mac is on its way; how smooth the picture is there is not known yet.",
+   "commits": [],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-24T12:30:13Z"
+  },
+  {
+   "id": "CLIP-1",
+   "title": "The same song twice: which file is really lossless?",
+   "type": "film",
+   "status": "doing",
+   "note": "The first recording is on its way. The music is our own small piece, calculated by a program, so it is truly lossless and free of rights. A real recording would be better: the free music archives are blocked in this cloud environment. If you want one, allow archive.org in its network settings; without that the clip keeps our own piece.",
+   "commits": [],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-24T12:30:13Z"
+  },
+  {
+   "id": "CLIP-2",
+   "title": "One window, four people: list, columns, lyrics, themes, layouts",
+   "type": "film",
+   "status": "todo",
+   "note": "Not started.",
+   "commits": [],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-24T12:30:13Z"
+  },
+  {
+   "id": "CLIP-3",
+   "title": "An ugly album put right, and one step back",
+   "type": "film",
+   "status": "todo",
+   "note": "Not started.",
+   "commits": [],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-24T12:30:13Z"
+  },
+  {
+   "id": "CLIP-4",
+   "title": "Draw the sound: a point on the equalizer, and you hear it",
+   "type": "film",
+   "status": "todo",
+   "note": "Not started.",
+   "commits": [],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-24T12:30:13Z"
+  },
+  {
+   "id": "CLIP-5",
+   "title": "The iPad in landscape, with keyboard and finger",
+   "type": "film",
+   "status": "todo",
+   "note": "Not started.",
+   "commits": [],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-24T12:30:13Z"
+  },
+  {
+   "id": "CLIP-6",
+   "title": "No mouse: everything by typing",
+   "type": "film",
+   "status": "todo",
+   "note": "Not started.",
+   "commits": [],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-24T12:30:13Z"
+  },
+  {
+   "id": "CLIP-7",
+   "title": "Moving in: old ratings, play counts and dates are there again",
+   "type": "film",
+   "status": "todo",
+   "note": "Not started.",
+   "commits": [],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-24T12:30:13Z"
+  },
+  {
+   "id": "CLIP-8",
+   "title": "Classical music: works and movements",
+   "type": "film",
+   "status": "todo",
+   "note": "Not started.",
+   "commits": [],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-24T12:30:13Z"
+  },
+  {
+   "id": "CLIP-9",
+   "title": "Half a million songs, prepared for your Mac",
+   "type": "film",
+   "status": "todo",
+   "note": "Not started.",
+   "commits": [],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-24T12:30:13Z"
+  },
+  {
+   "id": "CLIP-10",
+   "title": "How few rows of a huge list really exist",
+   "type": "film",
+   "status": "todo",
+   "note": "Not started.",
+   "commits": [],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-24T12:30:13Z"
+  },
+  {
+   "id": "CLIP-11",
+   "title": "A playlist goes from the Mac to the iPhone",
+   "type": "film",
+   "status": "todo",
+   "note": "Not started.",
+   "commits": [],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-24T12:30:13Z"
+  }
+ ],
+ "replies": [],
+ "limits": {
+  "at": "2026-12-24T12:30:17Z",
+  "window": 91,
+  "reset": "2026-12-24T13:50:00Z",
+  "week": 12
+ }
+}

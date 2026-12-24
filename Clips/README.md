@@ -1,0 +1,16 @@
+# Clips of the app
+
+Short wide recordings of the real Mac app at real speed. One command makes one clip:
+
+    CLIPS_FRESH_USER=yes Clips/make.sh two-files
+
+It needs a Mac with Xcode, `brew install ffmpeg flac` and `pip3 install numpy scipy pillow`. **Use a new user account on the Mac**: the app keeps one
+library for each user, and the recorder adds a made-up collection to it. It takes over mouse and keyboard; do not touch
+them. Terminal needs Accessibility and Screen Recording in System Settings > Privacy & Security.
+
+- `steps/CLIP.txt`: what the person does. `prepare/CLIP.sh`: extra files for this clip.
+- `recorder/`: moves the pointer like a hand, types, and records the screen with the pointer and the sound. `log.txt` says how
+  many pictures really changed; nothing is added to make it smoother.
+- `collection.sh`: the made-up collection (silent files, old paintings as covers). `song.py`: our own small piece of music.
+- `edit.py CLIP FOLDER`: the cut. `--record` and `--edit` do only one half.
+- On GitHub: write the name of the clip into `record-now.txt` and push.

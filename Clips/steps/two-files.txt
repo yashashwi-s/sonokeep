@@ -1,0 +1,47 @@
+# Two lossless files of one song. The spectrogram of the first, then of the second.
+launch
+sleep 4
+click~ Choose Folder
+sleep 3
+folder music
+wait 90 Slow Lantern
+sleep 12
+window 0 40 1060 640
+key cmd+=
+key cmd+=
+sleep 1
+tree start
+click All Tracks
+sleep 2
+key cmd+f
+sleep 1
+type slow lantern
+sleep 2
+shot two rows
+tree two rows
+point 560 420
+record two-files 0 40 1060 640
+sleep 1.5
+click~ (first file)
+sleep 0.8
+key cmd+shift+y
+mark first
+wait 15 No sign of lossy
+mark first verdict
+sleep 1
+shot first spectrogram
+tree first spectrogram
+sleep 4
+click Done
+sleep 1
+click~ (second file)
+sleep 0.8
+key cmd+shift+y
+mark second
+wait 15 Suspected
+mark second verdict
+sleep 1
+shot second spectrogram
+sleep 6
+cut
+quit

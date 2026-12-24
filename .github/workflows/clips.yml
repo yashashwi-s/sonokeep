@@ -1,0 +1,62 @@
+name: Record clips
+# Records clips of the Mac app. Starts only when record-now.txt changes: one name of a clip in each line. One Mac at a time.
+on:
+  push:
+    branches: [claude/clips]
+    paths: [record-now.txt]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: clips
+  cancel-in-progress: false
+jobs:
+  record:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - id: key
+        run: echo "key=clips-app-$(git ls-files -s Sources Package.swift Packaging scripts/package-app.sh | shasum | cut -c1-24)" >> "$GITHUB_OUTPUT"
+      - id: cache
+        uses: actions/cache/restore@v4
+        with: { path: clips-app/app.zip, key: "${{ steps.key.outputs.key }}" }
+      - name: Tools
+        run: |
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install ffmpeg flac > /dev/null 2>&1; which ffmpeg metaflac
+          python3 -m pip install --quiet --break-system-packages numpy scipy pillow
+          system_profiler SPAudioDataType | grep -q "Output" || { brew install --cask blackhole-2ch && sudo killall coreaudiod; sleep 5; }
+          system_profiler SPAudioDataType SPDisplaysDataType | head -60
+      - name: The app
+        run: |
+          if [ -f clips-app/app.zip ]; then ditto -x -k clips-app/app.zip clips-app; exit 0; fi
+          ARCHS=arm64 scripts/package-app.sh release > build.txt 2>&1 || { tail -60 build.txt; exit 1; }
+          mkdir -p clips-app; ditto dist/SonoKeep.app clips-app/SonoKeep.app; ditto -c -k --keepParent clips-app/SonoKeep.app clips-app/app.zip
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with: { path: clips-app/app.zip, key: "${{ steps.key.outputs.key }}" }
+      - name: Record
+        run: |
+          status=0
+          for clip in $(grep -v '^#' record-now.txt); do
+            perl -e 'alarm 1200; exec @ARGV' Clips/make.sh "$clip" --record || status=1
+            for f in clips-out/"$clip"/*.mov; do   # smaller, without visible loss
+              [ -f "$f" ] && ffmpeg -v error -y -i "$f" -fps_mode passthrough -c:v libx264 -preset fast -crf 12 -pix_fmt yuv420p -c:a flac "${f%.mov}.mkv" && rm "$f"
+            done
+          done
+          ls -la clips-out/*; exit $status
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: recordings, path: clips-out, retention-days: 3 }
+  send:
+    needs: record
+    if: always()
+    runs-on: ubuntu-latest
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          git config user.name "clips"; git config user.email "actions@users.noreply.github.com"
+          gh run download "$GITHUB_RUN_ID" -n recordings -D "$RUNNER_TEMP/r"; cd "$RUNNER_TEMP/r"; list=()
+          for d in */; do d=${d%/}; zip -qr "$RUNNER_TEMP/clip-rec-$d.zip" "$d"; list+=("$RUNNER_TEMP/clip-rec-$d.zip" "recording"); done
+          cd "$GITHUB_WORKSPACE"; scripts/board/send.sh film "${list[@]}"
