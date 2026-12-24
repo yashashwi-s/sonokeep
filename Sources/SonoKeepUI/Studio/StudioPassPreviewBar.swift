@@ -191,7 +191,7 @@ struct StudioPassSheet: View {
                 Button("Restore Purchases") { Task { await store.transact(restore: true) } }
                 Spacer()
                 if let product = store.product {
-                    Button("Buy Once · \(product.displayPrice)") { Task { await store.transact(restore: false) } }
+                    Button(String(localized: "Buy Once") + " · " + product.displayPrice) { Task { await store.transact(restore: false) } }
                         .buttonStyle(StudioPrimaryButton())
                 } else {
                     Button("Retry") { Task { await store.load() } }
