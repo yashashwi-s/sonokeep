@@ -1,15 +1,15 @@
 {
  "area": "film",
- "updated": "2026-12-24T19:18:58Z",
- "now": "Film 1: the second version in vertical is complete. It is being looked at critically once more, then landscape is drawn.",
+ "updated": "2026-12-24T19:30:50Z",
+ "now": "Film 1, third version: landscape is being drawn in full size, vertical follows right after it.",
  "cards": [
   {
    "id": "FILM-1",
    "title": "One song, five machines",
    "type": "film",
    "status": "doing",
-   "note": "The second version in vertical is complete in full size: every picture is there, no jumps, sound level right. The iPhone and iPad are seen whole, the equalizer shows its whole curve, and there are four looks (record, cassette, tape reels, disc). Landscape still shows the first version; the second follows. Being repaired now: the search words no longer lie on top of the song list, and in landscape the iPhone and iPad keep clear of the edge.",
-   "updated": "2026-12-24T19:18:58Z",
+   "note": "The second version in vertical is complete; you can watch it now. A critical look at it found small faults, and the third version repairs them: the arm of the record player lifts before the record leaves, the CD no longer flashes white, the disc turns into the next screen when it lands on the iPhone and iPad, the lyrics scroll softly, the clock on the iPhone only runs forward, search opens out of its own search field, and the words never lie on the song list. In landscape the iPhone and iPad keep clear of the edge. Landscape is drawn first, then vertical. Until then landscape still shows the first version.",
+   "updated": "2026-12-24T19:30:50Z",
    "commits": [],
    "media": [
     {
@@ -57,9 +57,9 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-24T19:11:29Z",
-  "window": 4,
+  "at": "2026-12-24T19:26:21Z",
+  "window": 34,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 27
+  "week": 31
  }
 }
