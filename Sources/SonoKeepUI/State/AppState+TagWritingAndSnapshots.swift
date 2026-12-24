@@ -622,6 +622,7 @@ extension AppState {
                 }
                 artworkCacheRevision &+= 1
             }
+            await moveAlbumNotes(before: Array(previousTracksByID.values), after: finalTracks)
             self.tagTransactions = try await database.fetchTagTransactions(limit: 100)
             if finalTracks.count <= 500 {
                 let stats = try? await database.fetchLibraryStats()
@@ -1044,6 +1045,7 @@ extension AppState {
                 artworkCache.invalidate(hashes: affectedArtworkHashes)
                 artworkCacheRevision &+= 1
             }
+            await moveAlbumNotes(before: Array(currentTracksByID.values), after: restored)
             self.tagTransactions = try await database.fetchTagTransactions(limit: 100)
             if restored.count <= 500 {
                 let stats = try? await database.fetchLibraryStats()
