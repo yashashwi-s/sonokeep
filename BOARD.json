@@ -1,10 +1,10 @@
 {
  "area": "all",
- "updated": "2026-12-24T12:17:45Z",
- "now": "Four faults found in the newest Mac changes; the first check of everything together is running.",
+ "updated": "2026-12-24T12:18:10Z",
+ "now": "Five faults found so far; the first check of everything together is running.",
  "limits": {
-  "at": "2026-12-24T12:17:26Z",
-  "window": 84,
+  "at": "2026-12-24T12:17:56Z",
+  "window": 85,
   "reset": "2026-12-24T13:50:00Z",
   "week": 11
  },
@@ -25,8 +25,8 @@
    "title": "Reading every change of the other runs for faults",
    "type": "test",
    "status": "doing",
-   "note": "The changes to the Mac app are read: four faults, each with exact steps. The iPhone, iPad and sound changes are still being read.",
-   "updated": "2026-12-24T12:22:00Z",
+   "note": "The changes to the Mac app and the most important ones to the iPhone and iPad app are read: five faults, each with exact steps. Some iPhone pages and the sound changes are still to be read.",
+   "updated": "2026-12-24T12:25:00Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -49,6 +49,17 @@
    "status": "todo",
    "note": "After moving a slider with short pauses, Undo steps through the movement before it reaches what you did earlier. New since today, not in any published version. The Mac run repairs it.",
    "updated": "2026-12-24T12:22:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "ALL-5",
+   "title": "Stopping a rescan of linked folders can remove songs from the iPhone's library",
+   "type": "bug",
+   "status": "todo",
+   "note": "Only when a folder inside the linked folder was renamed before and the rescan is stopped halfway. The songs not reached yet leave the library and the playlists and lose hearts and ratings; the music files stay. Not in any published version. The iPhone run repairs it; if it does not within four hours, it is done here.",
+   "updated": "2026-12-24T12:25:00Z",
    "commits": [],
    "media": [],
    "comments": []
