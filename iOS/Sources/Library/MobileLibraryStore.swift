@@ -2743,6 +2743,7 @@ public final class MobileLibraryStore: ObservableObject {
                 Task { @MainActor in progress.reach(done) }
             }
         )
+        progress.reach(ids.count) // Songs that had these tags already were not written. Stop has nothing to stop now.
         guard let edit = commit.edit else { return }
         await showTagChanges(commit.tracks, changedCover: prepared.cover != nil || draft.removeArtwork)
         tagUndo.add(edit)
