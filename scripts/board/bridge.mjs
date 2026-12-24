@@ -52,7 +52,20 @@ export async function toBoard(file, name, more) {
   return { ...b, w: f.w, h: f.h, ...(film ? { seconds: f.seconds } : {}), thumb: { path: s.path }, digest: more.digest || digestOf(file), ...more };
 }
 
+/** GitHub takes the name off a draft whenever something else in it is changed without repeating it. Then nobody finds the films. */
+const named = { tag_name: "film-cloud", name: "film-cloud", draft: true };
+function change(fields) {
+  writeFileSync(join(work, "change.json"), JSON.stringify({ ...named, ...fields }));
+  run("gh", ["api", "-X", "PATCH", `repos/${REPO}/releases/${RELEASE}`, "--input", join(work, "change.json"), "--silent"]);
+}
+function draft() {
+  const release = JSON.parse(run("gh", ["api", `repos/${REPO}/releases/${RELEASE}`], { encoding: "utf8" }));
+  if (!release.draft) throw new Error("The release is not a draft any more. Nothing is written into it.");
+  return release;
+}
+
 async function files() {
+  if (draft().tag_name !== named.tag_name) change({});
   const refs = git("ls-remote", "origin", process.env.FILES_REFS || "refs/heads/claude/files-*").split("\n").filter(Boolean).map((l) => l.split("\t")).sort((a, b) => a[1].localeCompare(b[1]));
   const media = {};
   for (const [sha, ref] of refs) {
@@ -91,11 +104,9 @@ function history() {
 if (process.argv[1]?.endsWith("bridge.mjs") && process.argv[2] === "sync") {
   const media = await files();
   const { comments } = await api();
-  const release = JSON.parse(run("gh", ["api", `repos/${REPO}/releases/${RELEASE}`], { encoding: "utf8" }));
-  if (!release.draft) throw new Error("The release is not a draft any more. Nothing is written into it.");
   const body = JSON.stringify(comments.slice(-150).map(({ title, ...c }) => ({ ...c, about: title })), null, 1);
-  const fresh = body !== release.body;
-  if (fresh) { writeFileSync(join(work, "body.json"), JSON.stringify({ body })); run("gh", ["api", "-X", "PATCH", `repos/${REPO}/releases/${RELEASE}`, "--input", join(work, "body.json")]); console.log(comments.length, "comments passed on"); }
+  const fresh = body !== draft().body;
+  if (fresh) { change({ body }); console.log(comments.length, "comments passed on"); }
   if (fresh || Object.keys(media).length) await api({ media, ...(fresh ? { fetched: new Date().toISOString() } : {}) });
   // The board reads the newest twenty commits by itself; the older ones come from here, now and then.
   if (process.env.GITHUB_EVENT_NAME !== "push" && new Date().getMinutes() < 10) { try { await api({ history: history() }); } catch (e) { console.log(`::warning::history: ${e.message.slice(0, 200)}`); } }
