@@ -6,7 +6,7 @@ Working notes for two launch films: 4 "The band is the app", 5 "Side A". The fil
 
 ## State
 - 24 Dec 2026, run 1: branch started, material read, songs chosen.
-- Film 4: vertical finished and handed over in the session (2370 pictures, -15.7 LUFS, true peak -2.4 dB after AAC). Landscape is being drawn.
+- Film 4: both formats drawn, second version (steady figures on the meters, a slow step closer at the start); last checks running.
 - Film 5: built in both formats, movement checked picture by picture; waiting for the final light on the table, then both are drawn (about an hour).
 
 ## Files
