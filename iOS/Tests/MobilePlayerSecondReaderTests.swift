@@ -262,4 +262,30 @@ final class MobilePlayerSecondReaderTests: XCTestCase {
         player.undoLastQueueMutation()
         XCTAssertEqual(player.queue.map(\.isLoved), [true])
     }
+
+    // MARK: - Look files
+
+    /// Opening a look file set stage, meter, lyrics, waveform, saved colors and app icon back to their defaults.
+    func testALookFileLeavesAloneWhatItDoesNotSay() throws {
+        var current = StudioAppearancePreferences.default
+        current.recentCustomHexes = ["#112233"]
+        current.stageStyle = .vinylStage
+        current.meterFace = .precisionIvory
+        current.lyricsTreatment = .libretto
+        current.spectrogramPalette = .thermalMastering
+        current.waveformPresentation = .referenceSpectral
+        var shared = StudioAppearancePreferences.default
+        shared.scheme = .dark
+        shared.zebraStyle = try XCTUnwrap(StudioZebraStyle.allCases.first { $0 != .off })
+
+        let look = StudioThemeDocument(name: "Shared", appearance: shared).mobileLook(keeping: current)
+        XCTAssertEqual(look.scheme, .dark)
+        XCTAssertEqual(look.zebraStyle, shared.zebraStyle)
+        XCTAssertEqual(look.recentCustomHexes, ["#112233"])
+        XCTAssertEqual(look.stageStyle, .vinylStage)
+        XCTAssertEqual(look.meterFace, .precisionIvory)
+        XCTAssertEqual(look.lyricsTreatment, .libretto)
+        XCTAssertEqual(look.spectrogramPalette, .thermalMastering)
+        XCTAssertEqual(look.waveformPresentation, .referenceSpectral)
+    }
 }
