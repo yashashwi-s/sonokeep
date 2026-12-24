@@ -6391,6 +6391,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 folderWatcher.suppressPath(move.destinationPath, duration: 5.0)
             }
 
+            let work = runningWork.begin(String(localized: "Moving files…"), total: moves.count)
+            defer { runningWork.end(work) }
             executedMoves = try await Task.detached(priority: .userInitiated) {
                 moves.isEmpty
                     ? []
@@ -6398,9 +6400,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         moves,
                         createDirectories: true,
                         removeEmptySourceDirs: false,
-                        policy: policy
+                        policy: policy,
+                        onProgress: { try work.startItem($0) }
                     )
             }.value
+            work.set(done: moves.count)
             let destinations = Self.destinationsBySource(executedMoves)
             // Plays and ratings can change while the files move, so take the rows as they are now.
             let currentRows = try await database.fetchTracks(ids: affectedRows.map(\.id), includeBlobs: true)
@@ -6438,7 +6442,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 }.value) != nil
                 if movedBack { try? await database.markTagTransactionRestored(id: txID) }
             }
-            showToast(String(localized: "Inbox Promote Failed"), detail: error.plainText, isError: true)
+            if error is CancellationError {
+                showToast(String(localized: "Stopped"), detail: String(localized: "Everything is as it was before."))
+            } else {
+                showToast(String(localized: "Inbox Promote Failed"), detail: error.plainText, isError: true)
+            }
             return false
         }
     }

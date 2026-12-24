@@ -1649,6 +1649,8 @@ public struct TagWorkbenchView: View {
             )
             organizePlan = []
             appState.showToast(String(localized: "Files Organized"), detail: String(localized: "Moved \(countText(movedCount, "file"))"))
+        } catch is CancellationError {
+            appState.showToast(String(localized: "Stopped"), detail: String(localized: "Everything is as it was before."))
         } catch {
             let formatted = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not move files."))
             errorMessage = String(localized: "File move rolled back: \(formatted)")

@@ -1474,6 +1474,8 @@ extension AppState {
         }
 
         let policy = preferences.tagWritePolicy
+        let work = runningWork.begin(String(localized: "Moving files…"), total: moves.count)
+        defer { runningWork.end(work) }
         let pendingTx = TagEditTransaction(
             id: txID,
             operationName: String(localized: "Rename / Move Files (in progress: \(moves.count))"),
@@ -1494,9 +1496,11 @@ extension AppState {
                     moves,
                     createDirectories: true,
                     removeEmptySourceDirs: removeEmptySourceDirs,
-                    policy: policy
+                    policy: policy,
+                    onProgress: { try work.startItem($0) }
                 )
             }.value
+            work.set(done: moves.count)
 
             // Plays and ratings can change while the files move, so take the rows as they are now.
             let destinations = Self.destinationsBySource(completed)

@@ -37,6 +37,12 @@ final class WorkCounter: Sendable, Identifiable {
     func throwIfStopped() throws {
         if stopRequested { throw CancellationError() }
     }
+
+    /// `throwIfStopped` and `set` in one, for the start of each file.
+    func startItem(_ index: Int) throws {
+        try throwIfStopped()
+        set(done: index)
+    }
 }
 
 /// Everything long that runs now, for the strip at the bottom of every window. Windows share the one of the first window.

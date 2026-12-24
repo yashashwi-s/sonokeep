@@ -2025,6 +2025,9 @@ public struct NewMusicInboxView: View {
         let pattern = OrganizationRuleEngine.toBackendPattern(appState.preferences.organizationRuleTemplate)
         let service = inboxService
         let policy = appState.preferences.tagWritePolicy
+        let running = appState.musicRoot.runningWork
+        let work = running.begin(String(localized: "Filing albums…"))
+        defer { running.end(work) }
 
         do {
             let transactions = try await Task.detached(priority: .userInitiated) {
@@ -2035,7 +2038,11 @@ public struct NewMusicInboxView: View {
                     includeSidecars: true,
                     removeEmptySourceDirs: true,
                     fat32Safe: true,
-                    policy: policy
+                    policy: policy,
+                    onProgress: { filed, total in
+                        try work.throwIfStopped()
+                        work.set(done: filed, total: total)
+                    }
                 )
             }.value
 
@@ -2067,6 +2074,8 @@ public struct NewMusicInboxView: View {
                 toastText = String(localized: "Filed \(ready.count) albums into Library")
             }
             showFilingToast(toastText, canUndo: true)
+        } catch is CancellationError {
+            showFilingToast(String(localized: "Stopped. Everything is as it was before."), canUndo: false)
         } catch {
             errorMessage = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not file albums into your library."))
         }

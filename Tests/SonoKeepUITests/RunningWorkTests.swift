@@ -121,4 +121,56 @@ final class RunningWorkTests: XCTestCase {
         XCTAssertTrue(read.newTracks.isEmpty)
         XCTAssertEqual(read.unreadableCount, 0)
     }
+
+    // MARK: - Stop puts files back
+
+    func testStoppingATagEditPutsTheFilesBack() async throws {
+        let urls = try writeSongs(4, in: "Edit")
+        let before = try urls.map { try Data(contentsOf: $0) }
+        let tracks = try urls.map { try MetadataIO.readTrack(at: $0).track }
+        let edited = tracks.map { track -> Track in
+            var copy = track
+            copy.title = "Edited"
+            return copy
+        }
+        let writer = SafeTagWriter(snapshotDirectory: folder.appendingPathComponent("Snapshots", isDirectory: true))
+        let id = UUID()
+        let work = WorkCounter(total: 4)
+        XCTAssertThrowsError(try writer.writeTracks(
+            edited,
+            baseTracksByID: Dictionary(uniqueKeysWithValues: tracks.map { ($0.id, $0) }),
+            policy: .canWriteTags,
+            operationName: "Edit",
+            transactionID: id,
+            onProgress: { index in
+                if index == 2 { work.requestStop() }
+                try work.startItem(index)
+            }
+        )) { XCTAssertTrue($0 is CancellationError) }
+        XCTAssertEqual(work.count.done, 1, "Two files were written before Stop")
+        for (url, bytes) in zip(urls, before) {
+            XCTAssertEqual(try MetadataIO.readTrack(at: url).track.title, try titleIn(bytes, like: url))
+        }
+        XCTAssertEqual(writer.loadPersistedTransaction(id: id)?.isRestored, true)
+    }
+
+    private func titleIn(_ bytes: Data, like url: URL) throws -> String {
+        let copy = folder.appendingPathComponent("copy-\(UUID().uuidString).\(url.pathExtension)")
+        try bytes.write(to: copy)
+        return try MetadataIO.readTrack(at: copy).track.title
+    }
+
+    func testStoppingAMoveBringsTheFilesBack() async throws {
+        let urls = try writeSongs(4, in: "Move")
+        let target = folder.appendingPathComponent("Target", isDirectory: true)
+        let moves = urls.map {
+            FileMoveRecord(trackID: UUID(), sourcePath: $0.path, destinationPath: target.appendingPathComponent($0.lastPathComponent).path)
+        }
+        XCTAssertThrowsError(try FileOrganizer.executeMoves(moves, policy: .canWriteTags, onProgress: { index in
+            if index == 3 { throw CancellationError() }
+        })) { XCTAssertTrue($0 is CancellationError) }
+        for url in urls { XCTAssertTrue(FileManager.default.fileExists(atPath: url.path)) }
+        let left = (try? FileManager.default.contentsOfDirectory(atPath: target.path)) ?? []
+        XCTAssertEqual(left, [])
+    }
 }
