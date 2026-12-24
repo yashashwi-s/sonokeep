@@ -16,7 +16,7 @@ For this branch: The iPhone and iPad app.
 
 ## State (24 December, second cloud run)
 
-88f68ef: the whole app builds, all Mac tests pass; the iPhone tests did not run (a missing import in one test file, added since).
+c586ba1 and 88f68ef: the whole app builds, all Mac tests pass; the iPhone tests did not run (a missing import in one test file, added in 649a490: look for its result first).
 GREEN and proven: 8e0e080 and everything in the table below. Everything after it is NOT built yet: look for the check of the newest commit first.
 288e8c4 (song menus, long press) builds; 176 of 177 iPhone tests and all Mac tests pass. The one that failed was impatient, not the app: the scan had started again, measuring took over a minute.
 Second run: six subagents wrote (speed, player, iPad and settings, import, library pages, sync and servers), another one read each part and repaired what it found.

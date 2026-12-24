@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-24T12:13:00Z",
- "now": "The whole app builds with all repairs of today, and the Mac tests pass. The iPhone tests come next.",
+ "updated": "2026-12-24T12:37:06Z",
+ "now": "The whole app builds and the Mac tests pass. Waiting for the iPhone tests; the plan's limit for this window is nearly used up, new one at 19:20.",
  "limits": {
-  "at": "2026-12-24T12:11:22Z",
-  "window": 79,
+  "at": "2026-12-24T12:36:56Z",
+  "window": 93,
   "reset": "2026-12-24T13:50:00Z",
-  "week": 10
+  "week": 12
  },
  "cards": [
   {
