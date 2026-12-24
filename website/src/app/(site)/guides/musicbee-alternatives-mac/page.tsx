@@ -3,6 +3,7 @@ import { JsonLd } from "@/components/JsonLd";
 import { GetSonoKeep } from "@/components/GetSonoKeep";
 import { PlayersTable } from "@/components/PlayersTable";
 import { RIVALS, comparisonPath, type RivalId } from "@/data/compare";
+import { AVAILABILITY_SHORT } from "@/data/launch";
 import { MATCHUPS } from "@/data/matchups";
 import { longDate, updatedOn } from "@/lib/pages";
 import { buildJsonLdGraph, buildPageMetadata, SITE_URL } from "@/lib/seo";
@@ -130,6 +131,14 @@ export default function MusicBeeAlternativesGuidePage() {
           <PlayersTable label="SonoKeep and seven other music players for Mac" players={OTHERS}
             rows={["migration", "inbox", "edits", "browser", "looks", "flac", "cost", "portable", "platform"]} />
           <p className="article-meta">A dash means we found nothing about it on the maker’s pages. All 17 players are in the <Link href="/compare">full comparison</Link>.</p>
+          <article className="prose">
+            <h2>Start with one playlist</h2>
+            <p>
+              Export it from MusicBee, copy its songs to your Mac and open both in
+              SonoKeep. When it looks right, bring the rest.
+            </p>
+            <GetSonoKeep note={AVAILABILITY_SHORT} />
+          </article>
         </div>
       </section>
 

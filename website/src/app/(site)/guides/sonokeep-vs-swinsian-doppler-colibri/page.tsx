@@ -2,6 +2,7 @@ import Link from "@/components/IntentLink";
 import { JsonLd } from "@/components/JsonLd";
 import { GetSonoKeep } from "@/components/GetSonoKeep";
 import { PlayersTable } from "@/components/PlayersTable";
+import { AVAILABILITY_SHORT } from "@/data/launch";
 import { longDate, updatedOn } from "@/lib/pages";
 import { buildJsonLdGraph, buildPageMetadata, SITE_URL } from "@/lib/seo";
 
@@ -121,6 +122,14 @@ export default function FourWayComparisonGuidePage() {
               has an iPhone app of its own. Colibri plays folders and
               playlists and has no library or tag editor.
             </p>
+          </article>
+          <article className="prose">
+            <h2>Add a folder and see</h2>
+            <p>
+              Point SonoKeep to the music folder you use now. It leaves the
+              files alone, so your other player keeps working as before.
+            </p>
+            <GetSonoKeep note={AVAILABILITY_SHORT} />
           </article>
         </div>
       </section>
