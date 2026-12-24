@@ -5,7 +5,7 @@ import XCTest
 
 /// Every sheet of the main window closes with Esc, and a sheet that asks for a name can be typed into at once.
 @MainActor
-final class SheetKeyboardTests: XCTestCase {
+final class ZSheetKeyboardTests: XCTestCase {
     private func say(_ text: String) { print("zprobe: error: \(text)") }
 
     func testSearch() async throws {

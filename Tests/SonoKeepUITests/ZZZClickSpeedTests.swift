@@ -38,7 +38,7 @@ private final class StallWatch: @unchecked Sendable {
 
 /// How long the window stands still after a click, with 50,000 songs.
 @MainActor
-final class ClickSpeedTests: XCTestCase {
+final class ZZZClickSpeedTests: XCTestCase {
     private func say(_ text: String) { print("zprobe: error: \(text)") }
 
     func testStandstillAfterClicks() async throws {
@@ -123,28 +123,45 @@ final class ClickSpeedTests: XCTestCase {
         say("profile \(name): \(top.joined(separator: " | "))")
     }
 
-    func testWhatTakesTheTime() async throws {
-        for count in [9_000, 50_000] {
-            let robot = try await MacRobot(tracks: MacRobot.songs(count)) { $0.destination = .allTracks }
-            defer { robot.close() }
-            let state = robot.state
-            state.hasStudioPassEntitlement = true
-            await robot.settle(3)
-            await profile("\(count) select all", robot) { robot.table?.selectAll(nil) }
-            await profile("\(count) inspector", robot) { state.setStudioRightPanel(.artworkInspector) }
-            robot.table?.deselectAll(nil)
-            state.setStudioRightPanel(.none)
-            await robot.settle(1)
-            await profile("\(count) equalizer", robot) { state.destination = .eqAndDSP }
-            await profile("\(count) folders", robot) { state.destination = .folders }
-            await profile("\(count) formats", robot) { state.destination = .hiResAndFormats }
-            await profile("\(count) songs", robot) { state.destination = .allTracks }
-            guard count == 9_000 else { continue }
-            await profile("dark look", robot) { state.preferences.studioAppearance = StudioAppearancePreferences(skin: .graphite, scheme: .dark) }
-            await profile("palette", robot) { state.isCommandPalettePresented = true }
-            state.isCommandPalettePresented = false
-            await robot.settle(0.5)
-            await profile("customize", robot) { state.studioPresented = true }
-        }
+    private func open(_ count: Int) async throws -> MacRobot {
+        let robot = try await MacRobot(tracks: MacRobot.songs(count)) { $0.destination = .allTracks }
+        robot.state.hasStudioPassEntitlement = true
+        await robot.settle(3)
+        return robot
+    }
+
+    func testZWhatTakesTheTimeInPages() async throws {
+        let robot = try await open(9_000)
+        let state = robot.state
+        await profile("9000 equalizer", robot) { state.destination = .eqAndDSP }
+        await profile("9000 genres", robot) { state.destination = .genres }
+        await profile("9000 songs", robot) { state.destination = .allTracks }
+        robot.table?.selectAll(nil)
+        await profile("9000 inspector", robot) { state.setStudioRightPanel(.artworkInspector) }
+        robot.close()
+    }
+
+    func testZWhatTakesTheTimeInLooks() async throws {
+        let robot = try await open(9_000)
+        let state = robot.state
+        await profile("dark look", robot) { state.preferences.studioAppearance = StudioAppearancePreferences(skin: .graphite, scheme: .dark) }
+        await profile("palette", robot) { state.isCommandPalettePresented = true }
+        state.isCommandPalettePresented = false
+        await robot.settle(0.5)
+        await profile("customize", robot) { state.studioPresented = true }
+        robot.close()
+    }
+
+    func testZWhatTakesTheTimeWithManySongs() async throws {
+        let robot = try await open(50_000)
+        let state = robot.state
+        await profile("50000 formats", robot) { state.destination = .hiResAndFormats }
+        await profile("50000 folders", robot) { state.destination = .folders }
+        state.destination = .allTracks
+        await robot.settle(1)
+        robot.table?.selectAll(nil)
+        await robot.settle(1)
+        await profile("50000 inspector", robot) { state.setStudioRightPanel(.artworkInspector) }
+        robot.close()
     }
 }

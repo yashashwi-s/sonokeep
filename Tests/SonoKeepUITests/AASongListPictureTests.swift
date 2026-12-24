@@ -31,7 +31,7 @@ private final class FillingCell: NSTableHeaderCell {
 
 /// Temporary search for the cause.
 @MainActor
-final class SongListPictureTests: XCTestCase {
+final class AASongListPictureTests: XCTestCase {
     private func say(_ text: String) { print("zprobe: error: \(text)") }
 
     /// Ten steps from 0 (all there) to 9 (all see-through) for every field of a 16 by 10 grid.
