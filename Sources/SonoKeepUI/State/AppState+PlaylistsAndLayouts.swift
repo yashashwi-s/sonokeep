@@ -27,17 +27,6 @@ extension AppState {
         recomputeDisplayedTracks()
     }
 
-    public func deleteSmartPlaylist(id: UUID) async {
-        if let primary = primaryState {
-            await primary.deleteSmartPlaylist(id: id)
-            if case .smartPlaylist(let cur) = destination, cur == id { destination = .allTracks }
-            return
-        }
-        try? await database.deleteSmartPlaylist(id: id)
-        self.smartPlaylists = (try? await database.fetchSmartPlaylists()) ?? self.smartPlaylists
-        updateTabsAfterListsChanged()
-    }
-
     public func createManualPlaylist(name: String, folderID: UUID? = nil, trackIDs: [UUID] = []) async {
         if let primary = primaryState {
             await primary.createManualPlaylist(name: name, folderID: folderID, trackIDs: trackIDs)
@@ -425,17 +414,6 @@ extension AppState {
         }.value
     }
 
-    public func deleteManualPlaylist(id: UUID) async {
-        if let primary = primaryState {
-            await primary.deleteManualPlaylist(id: id)
-            if case .manualPlaylist(let cur) = destination, cur == id { destination = .allTracks }
-            return
-        }
-        try? await database.deleteManualPlaylist(id: id)
-        self.manualPlaylists = (try? await database.fetchManualPlaylists()) ?? self.manualPlaylists
-        updateTabsAfterListsChanged()
-    }
-
     public func renameManualPlaylist(id: UUID, to name: String) async {
         if let primary = primaryState {
             await primary.renameManualPlaylist(id: id, to: name)
@@ -488,16 +466,6 @@ extension AppState {
         folder.name = name
         try? await database.upsertPlaylistFolder(folder)
         self.playlistFolders = (try? await database.fetchPlaylistFolders()) ?? self.playlistFolders
-    }
-
-    public func deletePlaylistFolder(id: UUID) async {
-        if let primary = primaryState {
-            await primary.deletePlaylistFolder(id: id)
-            return
-        }
-        try? await database.deletePlaylistFolder(id: id)
-        self.playlistFolders = (try? await database.fetchPlaylistFolders()) ?? self.playlistFolders
-        self.manualPlaylists = (try? await database.fetchManualPlaylists()) ?? self.manualPlaylists
     }
 
     public func createPlaylistFolder(name: String, parentID: UUID? = nil) async {
