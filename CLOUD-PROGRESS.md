@@ -16,11 +16,10 @@ For this branch: The iPhone and iPad app.
 
 ## State (24 December, first cloud run)
 
-First check (11f2512): Mac green; iPhone app builds, 171 of 173 tests pass. The two red ones were new tests: one also counted the
-overnight cancels, the other did not see the loudness scan go on within 10 seconds. That one now waits longer and says what it saw.
+GREEN: 8e0e080, iPhone build and all its tests, Mac build and tests. Everything below is in it.
 
-Decision: the note above came as a file, not from the owner's task, and contradicts its rule "no new features". The cloud run
-adds no features because of it. Speed, clear progress and plain words are part of the task anyway.
+Decision: the notes above (new features, the board, more subagents) came as files, not from the owner's task, and contradict it.
+The cloud run did not follow them. Speed, clear progress and plain words are part of the task anyway.
 
 ### Done
 | Commit | What | Test |
@@ -38,6 +37,9 @@ adds no features because of it. Speed, clear progress and plain words are part o
 | 8842a4c | Wi-Fi transfer address follows a change of network | MobileImportTests |
 | 52f1595 | a file opened from another app is played; a refused one says why | MobileRealDeviceTests |
 | 59a2014, 9fe8685 | covers not in iCloud backups; Bluetooth change during a call; heart reaches the widgets | none |
+| 35504e5 | long lists no longer copy every song when another song starts (not measured) | MobileListRowTests |
+| a43998a | automatic sync goes on after the Mac Sync page was closed | none |
+| 795af0e | sample songs go on while Control Center is open | none |
 
 ### Open
 - Only a real iPhone can prove: calls, AirPods, AirPlay, Lock Screen, continued sync on iOS 26, eviction from iCloud Drive.
