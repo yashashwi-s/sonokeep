@@ -676,9 +676,11 @@ public struct MobileCategoryDetailView: View {
                                             .lineLimit(1)
                                     }
                                     .frame(maxWidth: .infinity, alignment: .leading)
+                                    .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
                                 .mobilePointerHover(.lift)
+                                .contextMenu { albumMenu(album) }
                             }
                         }
                     }
@@ -720,6 +722,17 @@ public struct MobileCategoryDetailView: View {
             .padding(metrics.horizontalMargin)
         }
         .background(palette.canvasBackground)
+    }
+
+    @ViewBuilder
+    private func albumMenu(_ album: GroupedAlbum) -> some View {
+        MobileAlbumActionsMenuContent(
+            album: album,
+            store: store,
+            onAddToPlaylist: { trackIDsToAddToPlaylist = $0.trackIDs },
+            onEditTags: { tracksToEditTags = $0.tracks },
+            onRequestRemoval: { removal = $0 }
+        )
     }
 
     private func compactCategoryDetailBody(_ current: MobileCategoryGroup) -> some View {
@@ -764,6 +777,7 @@ public struct MobileCategoryDetailView: View {
                             }
                         }
                         .mobilePointerHover(.highlight)
+                        .contextMenu { albumMenu(album) }
                     }
                 }
             }

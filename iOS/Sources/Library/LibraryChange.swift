@@ -342,6 +342,59 @@ struct MobileTrackActionsMenuContent: View {
     }
 }
 
+/// What a long touch on an album offers, the same wherever one is shown.
+struct MobileAlbumActionsMenuContent: View {
+    let album: GroupedAlbum
+    let store: MobileLibraryStore
+    let onAddToPlaylist: (GroupedAlbum) -> Void
+    let onEditTags: (GroupedAlbum) -> Void
+    let onRequestRemoval: (SongRemoval) -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button {
+            store.playAlbum(album, shuffled: false)
+        } label: {
+            Label("Play", systemImage: "play")
+        }
+        Button {
+            store.playAlbum(album, shuffled: true)
+        } label: {
+            Label("Shuffle", systemImage: "shuffle")
+        }
+        Button {
+            store.playNext(album.tracks)
+            MobileHaptics.queueAdded(reduceMotion: reduceMotion)
+        } label: {
+            Label("Play Next", systemImage: "text.insert")
+        }
+        Button {
+            store.addToQueue(album.tracks)
+            MobileHaptics.queueAdded(reduceMotion: reduceMotion)
+        } label: {
+            Label("Add to Queue", systemImage: "text.append")
+        }
+        Divider()
+        Button {
+            onAddToPlaylist(album)
+        } label: {
+            Label("Add to Playlist", systemImage: "text.badge.plus")
+        }
+        Button {
+            onEditTags(album)
+        } label: {
+            Label("Edit Album Tags", systemImage: "tag")
+        }
+        Divider()
+        Button(role: .destructive) {
+            onRequestRemoval(SongRemoval(album.tracks, album: album.title))
+        } label: {
+            Label("Remove from Device", systemImage: "trash")
+        }
+    }
+}
+
 struct MobileRichTrackRow: View {
     let track: Track
     let subtitle: String

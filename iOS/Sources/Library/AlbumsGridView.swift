@@ -693,50 +693,19 @@ public struct AlbumsGridView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .mobilePointerHover(.lift)
         .mobileDraggableTracks(album.tracks)
         .contextMenu {
-            Button {
-                store.playAlbum(album, shuffled: false)
-            } label: {
-                Label("Play", systemImage: "play")
-            }
-            Button {
-                store.playAlbum(album, shuffled: true)
-            } label: {
-                Label("Shuffle", systemImage: "shuffle")
-            }
-            Button {
-                store.playNext(album.tracks)
-                MobileHaptics.queueAdded(reduceMotion: reduceMotion)
-            } label: {
-                Label("Play Next", systemImage: "text.insert")
-            }
-            Button {
-                store.addToQueue(album.tracks)
-                MobileHaptics.queueAdded(reduceMotion: reduceMotion)
-            } label: {
-                Label("Add to Queue", systemImage: "text.append")
-            }
-            Divider()
-            Button {
-                albumToAddToPlaylist = album
-            } label: {
-                Label("Add to Playlist", systemImage: "text.badge.plus")
-            }
-            Button {
-                albumToEditTags = album
-            } label: {
-                Label("Edit Album Tags", systemImage: "tag")
-            }
-            Divider()
-            Button(role: .destructive) {
-                removal = SongRemoval(album.tracks, album: album.title)
-            } label: {
-                Label("Remove from Device", systemImage: "trash")
-            }
+            MobileAlbumActionsMenuContent(
+                album: album,
+                store: store,
+                onAddToPlaylist: { albumToAddToPlaylist = $0 },
+                onEditTags: { albumToEditTags = $0 },
+                onRequestRemoval: { removal = $0 }
+            )
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(albumAccessibilityLabel(album))

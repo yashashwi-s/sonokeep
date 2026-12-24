@@ -444,9 +444,11 @@ public struct ArtistDetailView: View {
                                                 .lineLimit(1)
                                         }
                                         .frame(maxWidth: .infinity, alignment: .leading)
+                                        .contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain)
                                     .mobilePointerHover(.lift)
+                                    .contextMenu { albumMenu(album) }
                                 }
                             }
                         }
@@ -478,6 +480,17 @@ public struct ArtistDetailView: View {
         }
         .background(palette.canvasBackground)
         .navigationTitle(artist.name)
+    }
+
+    @ViewBuilder
+    private func albumMenu(_ album: GroupedAlbum) -> some View {
+        MobileAlbumActionsMenuContent(
+            album: album,
+            store: store,
+            onAddToPlaylist: { trackIDsToAddToPlaylist = $0.trackIDs },
+            onEditTags: { tracksToEditTags = $0.tracks },
+            onRequestRemoval: { removal = $0 }
+        )
     }
 
     private func compactArtistDetailBody(_ artist: MobileArtistGroup) -> some View {
@@ -533,6 +546,7 @@ public struct ArtistDetailView: View {
                                 }
                             }
                             .mobilePointerHover(.highlight)
+                            .contextMenu { albumMenu(album) }
                         }
                     }
                 }
