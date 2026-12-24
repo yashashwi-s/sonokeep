@@ -147,7 +147,7 @@ final class PlayerStateMachineTests: XCTestCase {
     }
 
     func testAnyOrderOfButtonsKeepsEverySampleAndTheRightSongOnScreen() async throws {
-        for round in rounds(6) {
+        for round in 100..<150 {
             var random = SeededRandom(UInt64(round))
             let songs = try songs((0..<(3 + random.below(5))).map { _ in 9_000 + random.below(60_000) })
             let player = OfflinePlayer(songs: songs)
@@ -272,7 +272,7 @@ final class PlayerStateMachineTests: XCTestCase {
 
     /// Crossfades, tempo, equalizer and a device at another rate change the samples, but never with a click.
     func testEffectsAndCrossfadesNeverClick() async throws {
-        for round in rounds(4) {
+        for round in 100..<130 {
             var random = SeededRandom(UInt64(1_000 + round))
             let songs = try songs((0..<5).map { _ in 30_000 + random.below(60_000) })
             let player = OfflinePlayer(songs: songs, outputRate: random.pick([0, 0, 48_000]))
