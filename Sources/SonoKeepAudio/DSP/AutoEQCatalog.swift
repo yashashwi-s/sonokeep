@@ -108,12 +108,15 @@ public final class AutoEQCatalog: @unchecked Sendable {
     public static let shared = AutoEQCatalog()
 
     private let lock = NSLock()
+    /// Held while the file is read, so that two callers at the same time do not both read all of it.
+    private let loadLock = NSLock()
     private var isLoaded = false
+    private(set) var fullLoads = 0
     private var storedEntries: [AutoEQCatalogEntry] = []
     private var entriesByID: [String: AutoEQCatalogEntry] = [:]
     private var resolvedCache: [String: HeadphoneProfile] = [:]
 
-    private init() {}
+    init() {}
 
     /// Total number of offline AutoEQ profiles bundled in this build.
     public var count: Int {
@@ -143,22 +146,21 @@ public final class AutoEQCatalog: @unchecked Sendable {
     /// Resolves and caches a full `HeadphoneProfile` by its AutoEQ catalog ID.
     public func profile(id: String) -> HeadphoneProfile? {
         guard id.hasPrefix("autoeq:") else { return nil }
-        ensureLoaded()
         lock.lock()
-        if let cached = resolvedCache[id] {
-            lock.unlock()
-            return cached
-        }
-        guard let entry = entriesByID[id] else {
-            lock.unlock()
-            return nil
-        }
+        let cached = resolvedCache[id]
+        let loaded = isLoaded
         lock.unlock()
+        if let cached { return cached }
+
+        // At launch only the headphones in use are wanted: read their line and leave the other 8,849 alone.
+        guard let entry = (loaded ? nil : Self.loadBundledEntry(id: id)) ?? self.entry(id: id) else { return nil }
 
         let built = entry.toHeadphoneProfile()
         lock.lock()
+        defer { lock.unlock() }
+        // Two callers at once must get the same bands, or the equalizer takes the second for a change.
+        if let earlier = resolvedCache[id] { return earlier }
         resolvedCache[id] = built
-        lock.unlock()
         return built
     }
 
@@ -275,6 +277,8 @@ public final class AutoEQCatalog: @unchecked Sendable {
     // MARK: - Loading & Decompression
 
     private func ensureLoaded() {
+        loadLock.lock()
+        defer { loadLock.unlock() }
         lock.lock()
         if isLoaded {
             lock.unlock()
@@ -285,6 +289,7 @@ public final class AutoEQCatalog: @unchecked Sendable {
         let parsed = Self.loadBundledEntries()
 
         lock.lock()
+        fullLoads += 1
         if !isLoaded {
             storedEntries = parsed
             var map: [String: AutoEQCatalogEntry] = [:]
@@ -299,37 +304,49 @@ public final class AutoEQCatalog: @unchecked Sendable {
     }
 
     private static func loadBundledEntries() -> [AutoEQCatalogEntry] {
-        guard let url = locateCatalogResource(),
-              let compressed = try? Data(contentsOf: url),
-              let rawData = decompressZlib(compressed),
-              let text = String(data: rawData, encoding: .utf8) else {
-            return []
-        }
+        guard let text = loadBundledText().flatMap({ String(data: $0, encoding: .utf8) }) else { return [] }
 
         var entries: [AutoEQCatalogEntry] = []
         entries.reserveCapacity(9000)
 
         text.enumerateLines { line, _ in
-            guard !line.isEmpty else { return }
-            let cols = line.split(separator: "\t", omittingEmptySubsequences: false)
-            guard cols.count >= 7,
-                  let preamp = Double(cols[5]) else {
-                return
-            }
-            let formFactor = AutoEQFormFactor(rawValue: String(cols[3])) ?? .overEar
-            entries.append(
-                AutoEQCatalogEntry(
-                    id: String(cols[0]),
-                    name: String(cols[1]),
-                    manufacturer: String(cols[2]),
-                    formFactor: formFactor,
-                    source: String(cols[4]),
-                    preampDb: preamp,
-                    bandsRaw: String(cols[6])
-                )
-            )
+            if let entry = parseLine(line) { entries.append(entry) }
         }
         return entries
+    }
+
+    /// One entry straight from the file. Every line starts with its ID and a tab.
+    private static func loadBundledEntry(id: String) -> AutoEQCatalogEntry? {
+        guard let text = loadBundledText() else { return nil }
+        let lineStart = Data("\n\(id)\t".utf8)
+        let start: Data.Index
+        if text.starts(with: lineStart.dropFirst()) {
+            start = text.startIndex
+        } else if let found = text.range(of: lineStart) {
+            start = found.lowerBound + 1
+        } else {
+            return nil
+        }
+        let end = text[start...].firstIndex(of: 10) ?? text.endIndex
+        return String(data: text[start..<end], encoding: .utf8).flatMap(parseLine)
+    }
+
+    private static func loadBundledText() -> Data? {
+        locateCatalogResource().flatMap { try? Data(contentsOf: $0) }.flatMap(decompressZlib)
+    }
+
+    private static func parseLine(_ line: String) -> AutoEQCatalogEntry? {
+        let cols = line.split(separator: "\t", omittingEmptySubsequences: false)
+        guard cols.count >= 7, let preamp = Double(cols[5]) else { return nil }
+        return AutoEQCatalogEntry(
+            id: String(cols[0]),
+            name: String(cols[1]),
+            manufacturer: String(cols[2]),
+            formFactor: AutoEQFormFactor(rawValue: String(cols[3])) ?? .overEar,
+            source: String(cols[4]),
+            preampDb: preamp,
+            bandsRaw: String(cols[6])
+        )
     }
 
     private static func locateCatalogResource() -> URL? {
