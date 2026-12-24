@@ -1,12 +1,12 @@
 {
  "area": "sound",
- "updated": "2026-12-24T19:51:08Z",
- "now": "Conversion, words and drawing are put together. The import of equalizer files is being finished, then all of it goes to Apple's machines for a check.",
+ "updated": "2026-12-24T20:00:49Z",
+ "now": "All repairs of this night are put together and are being checked on Apple's machines.",
  "limits": {
-  "at": "2026-12-24T19:50:21Z",
-  "window": 71,
+  "at": "2026-12-24T20:00:33Z",
+  "window": 77,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 36
+  "week": 37
  },
  "cards": [
   {
@@ -266,11 +266,9 @@
    "title": "Clicks when the playing speed was changed on the Mac",
    "type": "bug",
    "status": "testing",
-   "note": "With \"keep pitch\" switched off, every change of the speed clicked audibly; with it on, going back from nearly double speed could click. Now the speed glides over in a fiftieth of a second. On the iPhone the last tenth of a second of the last song was missing at a changed speed; it is heard now. Measured here; the test on Apple's machines is still to come.",
-   "updated": "2026-12-24T19:49:32Z",
-   "commits": [
-    "7babc5f"
-   ],
+   "note": "With \"keep pitch\" switched off, every change of the speed clicked, and on the iPhone the end of the last song was missing at a changed speed. The run that looks after playback found and repaired the same at the same time, so its version is used and mine is taken out. The test on Apple's machines is still to come.",
+   "updated": "2026-12-24T20:00:49Z",
+   "commits": [],
    "media": [],
    "comments": []
   },
@@ -306,10 +304,11 @@
    "title": "Night Contour made the treble too strong",
    "type": "bug",
    "status": "testing",
-   "note": "It names an official standard for how we hear quiet music, but used an older formula with wrong values for the treble: about 1.6 times too much. Now it follows the 2023 edition. Quiet listening will sound a little softer at the top. Measured here. The test on Apple's machines is still to come.",
-   "updated": "2026-12-24T19:51:08Z",
+   "note": "It names an official standard for how we hear quiet music, but used an older formula with wrong values for the treble, and only half of the shown boost arrived at the ear. Now it follows the 2023 edition, and what is shown is what is heard. When listening quietly there is clearly more deep bass than before; that is what the standard asks for, but you will notice it. Measured here. The test on Apple's machines is still to come.",
+   "updated": "2026-12-24T20:00:49Z",
    "commits": [
-    "ac0d669"
+    "ac0d669",
+    "21f258b"
    ],
    "media": [],
    "comments": []
@@ -326,6 +325,19 @@
     "7f20789",
     "aa5a84e",
     "b22fb98"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "HIFI-25",
+   "title": "Equalizer files from other programs sounded different here",
+   "type": "bug",
+   "status": "testing",
+   "note": "Files made for Equalizer APO, the common equalizer on Windows, were read wrongly in many details: some filters became far too wide, settings for the left and the right ear were both put on both ears, and lines that cannot be used were ignored without a word. Now they sound as they do there, and the app says what it cannot use, in seven languages. If a file treats left and right differently, both sides get the left one, and the app says so. Measured with 400 made-up files. The test on Apple's machines is still to come.",
+   "updated": "2026-12-24T20:00:49Z",
+   "commits": [
+    "d4aace6"
    ],
    "media": [],
    "comments": []
