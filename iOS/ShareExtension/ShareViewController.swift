@@ -19,6 +19,7 @@ final class ShareViewController: UIViewController {
         var stagedCount: Int = 0
         var refusedCount: Int = 0
         var failedCount: Int = 0
+        var isDeviceFull = false
         var refusalReasons: [String] = []
     }
 
@@ -60,6 +61,8 @@ final class ShareViewController: UIViewController {
 
     private func configureUI() {
         view.backgroundColor = .systemGroupedBackground
+        // The card does not scroll, so its text stops growing before it leaves the screen.
+        view.maximumContentSizeCategory = .accessibilityMedium
 
         let card = UIView()
         card.backgroundColor = .secondarySystemGroupedBackground
@@ -74,14 +77,14 @@ final class ShareViewController: UIViewController {
         iconView.contentMode = .scaleAspectFit
         iconView.isAccessibilityElement = false
 
-        titleLabel.text = String(localized: "Staging for SonoKeep")
+        titleLabel.text = String(localized: "Adding to SonoKeep")
         titleLabel.font = .preferredFont(forTextStyle: .headline)
         titleLabel.adjustsFontForContentSizeCategory = true
         titleLabel.textColor = .label
         titleLabel.textAlignment = .center
         titleLabel.numberOfLines = 0
 
-        detailLabel.text = String(localized: "SonoKeep will index these files when you open the app.")
+        detailLabel.text = String(localized: "Keep this open until all files are copied.")
         detailLabel.font = .preferredFont(forTextStyle: .subheadline)
         detailLabel.adjustsFontForContentSizeCategory = true
         detailLabel.textColor = .secondaryLabel
@@ -149,7 +152,7 @@ final class ShareViewController: UIViewController {
 
         guard let inboxDir = Self.resolveShareInboxDirectory() else {
             presentOutcome(ShareBatchOutcome(failedCount: providers.count))
-            detailLabel.text = String(localized: "0 staged · \(providers.count) failed\nCouldn’t access the shared inbox. Open SonoKeep and import from Files.")
+            detailLabel.text = String(localized: "SonoKeep couldn’t receive the files. Open SonoKeep and add them from Files.")
             return
         }
         var outcome = ShareBatchOutcome()
@@ -238,6 +241,7 @@ final class ShareViewController: UIViewController {
         case staged
         case refused(String)
         case failed
+        case deviceFull
     }
 
     private func applyStageResult(_ result: SingleStageResult, to outcome: inout ShareBatchOutcome) {
@@ -251,6 +255,9 @@ final class ShareViewController: UIViewController {
             }
         case .failed:
             outcome.failedCount += 1
+        case .deviceFull:
+            outcome.failedCount += 1
+            outcome.isDeviceFull = true
         }
     }
 
@@ -400,7 +407,7 @@ final class ShareViewController: UIViewController {
         do {
             try fm.createDirectory(at: inboxDirectory, withIntermediateDirectories: true)
             guard hasSufficientSpace(for: sourceURL, in: inboxDirectory) else {
-                return .failed
+                return .deviceFull
             }
             let prefix = String(UUID().uuidString.prefix(8)).lowercased()
             let finalURL = inboxDirectory.appendingPathComponent("\(prefix)__\(cleanName)")
@@ -410,6 +417,8 @@ final class ShareViewController: UIViewController {
             try fm.copyItem(at: sourceURL, to: tempURL)
             try fm.moveItem(at: tempURL, to: finalURL)
             return .staged
+        } catch let error as CocoaError where error.code == .fileWriteOutOfSpace {
+            return .deviceFull
         } catch {
             return .failed
         }
@@ -460,16 +469,24 @@ final class ShareViewController: UIViewController {
         let symbol = incomplete || !hasFiles ? "exclamationmark.triangle.fill" : "checkmark.circle.fill"
         iconView.image = UIImage(systemName: symbol, withConfiguration: symbolConfig)
         iconView.tintColor = incomplete || !hasFiles ? .systemOrange : .systemGreen
-        titleLabel.text = hasFiles ? String(localized: "Staged for SonoKeep") : String(localized: "No Files Staged")
-        var counts = [
-            String(localized: "\(outcome.stagedCount) staged"),
-            String(localized: "\(outcome.failedCount) failed")
-        ]
-        if outcome.refusedCount > 0 { counts.append(String(localized: "\(outcome.refusedCount) unsupported")) }
-        let nextStep = hasFiles
-            ? String(localized: "Open SonoKeep to index the staged files in your library.")
-            : String(localized: "Share supported audio files to try again.")
-        detailLabel.text = counts.joined(separator: " · ") + "\n" + nextStep
+        titleLabel.text = hasFiles ? String(localized: "Ready for SonoKeep") : String(localized: "Nothing Was Added")
+        var lines: [String] = []
+        if outcome.failedCount > 0 {
+            lines.append(String(localized: "Could not import \(countText(outcome.failedCount, "file"))."))
+        }
+        if outcome.isDeviceFull {
+            lines.append(String(localized: "There isn't enough storage space available."))
+        }
+        if outcome.refusedCount > 0 {
+            lines.append(String(localized: "Skipped \(countText(outcome.refusedCount, "unsupported file"))."))
+        }
+        if hasFiles {
+            let files = countText(outcome.stagedCount, "file")
+            lines.append(String(localized: "Open SonoKeep to add \(files) to your library."))
+        } else if !outcome.isDeviceFull {
+            lines.append(String(localized: "Share supported audio files to try again."))
+        }
+        detailLabel.text = lines.joined(separator: "\n")
 
         if let firstRefusal = outcome.refusalReasons.first {
             refusalLabel.text = firstRefusal
