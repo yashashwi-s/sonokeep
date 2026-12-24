@@ -285,7 +285,7 @@ final class RandomTagTests: XCTestCase {
                 }
             }
         }
-        XCTAssertTrue(problems.isEmpty, "\n" + problems.sorted { $0.key < $1.key }.map { "[\($0.key)] \($0.value)" }.joined(separator: "\n"))
+        XCTAssertTrue(problems.isEmpty, problems.sorted { $0.key < $1.key }.map { "[\($0.key)] \($0.value)" }.joined(separator: " ¦ "))
     }
 
     /// Editing a file that is damaged already may be refused. It must never cost more of the song than the damage did.
@@ -341,7 +341,7 @@ final class RandomTagTests: XCTestCase {
                 }
             }
         }
-        XCTAssertTrue(problems.isEmpty, "\n" + problems.sorted { $0.key < $1.key }.map { "[\($0.key)] \($0.value)" }.joined(separator: "\n"))
+        XCTAssertTrue(problems.isEmpty, problems.sorted { $0.key < $1.key }.map { "[\($0.key)] \($0.value)" }.joined(separator: " ¦ "))
     }
 
     // MARK: - ID3 tags of other programs
@@ -548,6 +548,6 @@ final class RandomTagTests: XCTestCase {
             try writer.restoreTransaction(TagEditTransaction(operationName: "Edit", snapshots: [snapshot]), policy: .canWriteTags)
             if try Data(contentsOf: url) != file { report("undo \(isWAV ? "WAV" : "MP3")", label) }
         }
-        XCTAssertTrue(problems.isEmpty, "\n" + problems.sorted { $0.key < $1.key }.map { "[\($0.key)] \($0.value)" }.joined(separator: "\n"))
+        XCTAssertTrue(problems.isEmpty, problems.sorted { $0.key < $1.key }.map { "[\($0.key)] \($0.value)" }.joined(separator: " ¦ "))
     }
 }

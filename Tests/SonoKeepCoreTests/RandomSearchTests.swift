@@ -224,6 +224,6 @@ final class RandomSearchTests: XCTestCase {
             }
         }
         await db.close()
-        XCTAssertTrue(problems.isEmpty, "\n" + problems.sorted { $0.key < $1.key }.map { "[\($0.key)] \($0.value)" }.joined(separator: "\n"))
+        XCTAssertTrue(problems.isEmpty, problems.sorted { $0.key < $1.key }.map { "[\($0.key)] \($0.value)" }.joined(separator: " ¦ "))
     }
 }

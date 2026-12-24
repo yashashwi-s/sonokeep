@@ -63,7 +63,7 @@ final class RandomPlaylistTests: XCTestCase {
                 }
             }
         }
-        XCTAssertTrue(problems.isEmpty, "\n" + problems.sorted().prefix(12).joined(separator: "\n"))
+        XCTAssertTrue(problems.isEmpty, problems.sorted().prefix(12).joined(separator: " ¦ "))
     }
 
     // MARK: - CUE sheets
@@ -102,7 +102,7 @@ final class RandomPlaylistTests: XCTestCase {
                 }
             }
         }
-        XCTAssertTrue(problems.isEmpty, "\n" + problems.sorted().prefix(4).joined(separator: "\n"))
+        XCTAssertTrue(problems.isEmpty, problems.sorted().prefix(4).joined(separator: " ¦ "))
     }
 
     /// A start time that cannot be read is no reason to play the beginning of the album instead.
