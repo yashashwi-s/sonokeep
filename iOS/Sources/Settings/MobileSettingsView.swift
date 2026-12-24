@@ -740,13 +740,18 @@ public struct MobileSettingsView: View {
     private var playbackSummary: String {
         var items: [String] = []
         if loudnessLevellingEnabled { items.append(String(localized: "Loudness On")) }
-        if crossfadeEnabled { items.append(String(localized: "Crossfade \(String(format: "%.0f", crossfadeDurationSeconds)) s")) }
+        if crossfadeEnabled { items.append(String(localized: "Crossfade \(Self.crossfadeSeconds(crossfadeDurationSeconds)) s")) }
         let resolvedDeviceName = playback?.telemetry.outputRouteName ?? state.activeRouteName
         let activeEQ = state.perRouteEQ.settings(for: state.activeRouteKind, deviceName: resolvedDeviceName)
         if activeEQ.isEnabled || activeEQ.headphoneProfileID != nil || activeEQ.crossfeedPreset != .off {
             items.append(String(localized: "EQ On"))
         }
         return items.isEmpty ? String(localized: "Standard") : items.joined(separator: " · ")
+    }
+
+    /// The slider moves in half seconds, so 3.5 must not read as 4.
+    static func crossfadeSeconds(_ seconds: Double) -> String {
+        seconds.formatted(.number.precision(.fractionLength(0...1)))
     }
 
     private func macSyncSubtitle(primaryPeer: SyncPeerRecord?) -> String {

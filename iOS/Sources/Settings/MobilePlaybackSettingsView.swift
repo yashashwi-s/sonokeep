@@ -365,6 +365,7 @@ public struct MobilePlaybackSettingsView: View {
                 PlaybackSettingsSleepTimerRow(
                     clock: playbackClock,
                     sleepTimerEndOfSong: sleepTimerEndOfSong,
+                    otherStatus: sleepTimerStatusText,
                     onTap: onOpenSleepTimer
                 )
             } else {
@@ -410,20 +411,22 @@ public struct MobilePlaybackSettingsView: View {
     }
 }
 
-private struct PlaybackSettingsSleepTimerRow: View {
+struct PlaybackSettingsSleepTimerRow: View {
     @ObservedObject var clock: MobilePlaybackClock
     let sleepTimerEndOfSong: Bool
+    /// Timers without a clock: a number of songs, the end of the album or of the queue. "Off" without a timer.
+    let otherStatus: String
     let onTap: () -> Void
     @Environment(\.mobileThemePalette) private var palette
 
-    private var statusText: String {
+    var statusText: String {
         if sleepTimerEndOfSong {
             return String(localized: "End of this song")
         }
         if let rem = clock.sleepTimerRemainingSeconds, rem > 0 {
             return MobileDesignTokens.formatDuration(rem)
         }
-        return String(localized: "Off")
+        return otherStatus
     }
 
     var body: some View {

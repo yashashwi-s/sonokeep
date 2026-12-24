@@ -49,4 +49,22 @@ final class MobileIPadAndSettingsTests: XCTestCase {
         XCTAssertEqual(registry.takeWaitingRequest(), .album("kind of blue"), "The last wish counts")
         XCTAssertNil(registry.takeWaitingRequest(), "It is carried out once")
     }
+
+    // MARK: - Settings
+
+    func testTheSleepTimerRowNamesTimersThatHaveNoClock() {
+        let clock = MobilePlaybackClock()
+        func text(endOfSong: Bool = false, other: String) -> String {
+            PlaybackSettingsSleepTimerRow(clock: clock, sleepTimerEndOfSong: endOfSong, otherStatus: other, onTap: {}).statusText
+        }
+        XCTAssertEqual(text(other: "End of this album"), "End of this album")
+        clock.sleepTimerRemainingSeconds = 90
+        XCTAssertEqual(text(other: "Timer active"), "1:30")
+        XCTAssertNotEqual(text(endOfSong: true, other: "Off"), "Off")
+    }
+
+    func testTheCrossfadeSummaryKeepsHalfSeconds() {
+        XCTAssertEqual(MobileSettingsView.crossfadeSeconds(3), 3.formatted())
+        XCTAssertEqual(MobileSettingsView.crossfadeSeconds(3.5), 3.5.formatted())
+    }
 }
