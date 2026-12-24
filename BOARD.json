@@ -1,12 +1,12 @@
 {
  "area": "mac",
- "updated": "2026-12-24T23:58:00Z",
- "now": "Repairing the last red tests. Two helpers: slow pages (radio, equalizer), and small gaps such as undo for renaming a playlist.",
+ "updated": "2026-12-25T00:00:00Z",
+ "now": "The last red tests are being checked; one helper closes small gaps such as undo for renaming a playlist.",
  "limits": {
-  "at": "2026-12-24T23:51:32Z",
-  "window": 1,
+  "at": "2026-12-24T23:59:11Z",
+  "window": 18,
   "reset": "2026-12-25T04:50:00Z",
-  "week": 40
+  "week": 42
  },
  "cards": [
   {
@@ -630,6 +630,22 @@
    "media": [],
    "comments": [],
    "updated": "2026-12-24T21:52:00Z"
+  },
+  {
+   "id": "MAC-45",
+   "title": "Radio, equalizer and Tag Workbench answer the click at once",
+   "type": "speed",
+   "status": "testing",
+   "note": "The top of these pages is drawn first, the rest one frame later, and several parts are no longer built or measured twice. Written, not measured yet.",
+   "commits": [
+    "e94d7a55",
+    "739bb76d",
+    "c7cc3f25",
+    "8d736807"
+   ],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-25T00:00:00Z"
   }
  ],
  "replies": []
