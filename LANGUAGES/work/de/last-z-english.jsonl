@@ -1,0 +1,529 @@
+{"id": "24db2bc8", "form": "", "new": "Aktiviere „Links aus anderen Apps dürfen Änderungen vornehmen“ unter Einstellungen ▸ Integrationen.", "why": "clearer: faire des modifications is heavy, same words as the switch"}
+{"id": "e04b88e1", "form": "", "new": "Der Titel ist zu kurz für eine Spektralanalyse.", "why": "clearer: says the real reason"}
+{"id": "bb5cbeb8", "form": "", "new": "Die Spektralanalyse konnte nicht gestartet werden. Versuche es erneut.", "why": "clearer: FFT engine is jargon, no advice"}
+{"id": "81214777", "form": "", "new": "Nur Stereo-Effekt-Audio-Units können in die Wiedergabekette eingefügt werden.", "why": "clearer: internal type codes"}
+{"id": "2708a58d", "form": "", "new": "Die Audio Unit hat ungültige Audiodaten ausgegeben und wurde sicherheitshalber umgangen.", "why": "clearer: “non-finite output” is jargon"}
+{"id": "09dd6f15", "form": "", "new": "%@ hat keinen Stereo-Eingang und -Ausgang.", "why": "clearer: grammar after a negation: ni"}
+{"id": "bd6e3a64", "form": "", "new": "%@ braucht zu viel Rechenleistung. Umgehe einige Effekte, um Aussetzer zu vermeiden.", "why": "clearer: “processing budget”, “chain load” are jargon"}
+{"id": "8a88a408", "form": "", "new": "Der Exklusivmodus ist nur auf dem Mac verfügbar.", "why": "clearer: one name: Exclusive Mode"}
+{"id": "501132b0", "form": "", "new": "Exklusivmodus", "why": "clearer: one name: Exclusive Mode"}
+{"id": "895196ab", "form": "", "new": "Überblenden wird umgangen, solange der Exklusivmodus aktiv ist.", "why": "clearer: one name: Exclusive Mode"}
+{"id": "081c9217", "form": "", "new": "Das Wiedergabetempo ist auf 1× fixiert, solange der Exklusivmodus aktiv ist.", "why": "clearer: one name: Exclusive Mode; × sign"}
+{"id": "9b92442f", "form": "", "new": "Audio Units werden umgangen, solange der Exklusivmodus aktiv ist.", "why": "clearer: one name: Exclusive Mode"}
+{"id": "b3c261ff", "form": "", "new": "Exklusivmodus", "why": "clearer: one name: Exclusive Mode; gave “Exclusive Output output”"}
+{"id": "2f7fe18c", "form": "", "new": "Das Wiedergabetempo ist auf 1× fixiert, solange DSD over PCM (DoP) aktiv ist.", "why": "clearer: × sign as elsewhere"}
+{"id": "5dcb05b5", "form": "", "new": "Tempo %@×", "why": "clearer: × sign as elsewhere"}
+{"id": "463e42b0", "form": "", "new": "Privates Probehören ist mit der aktuellen Ausgabe nicht verfügbar.", "why": "clearer: one name: private audition"}
+{"id": "fb02e932", "form": "", "new": "Der erfasste Audioabschnitt ist nicht mehr aktuell. Versuche es erneut.", "why": "clearer: word list: capture is キャプチャ, 取り込み is ripping"}
+{"id": "71200c86", "form": "", "new": "Diese Passage konnte nicht zuverlässig erfasst werden. Versuche es erneut.", "why": "clearer: stiff: could not reliably capture"}
+{"id": "88be82cf", "form": "", "new": "Das private Probehören ist gerade belegt. Versuche es gleich noch einmal.", "why": "clearer: literal: the audition is busy"}
+{"id": "aca18ee1", "form": "", "new": "Auf deinem Gerät berechnet · Nichts verlässt deine Mediathek", "why": "clearer: also made on iPhone and iPad"}
+{"id": "bd0affa6", "form": "", "new": "Die Alben für den Hörraum konnten nicht hinzugefügt werden, weil ihre Kennung fehlt.", "why": "clearer: plain word for identifier"}
+{"id": "6910ae97", "form": "", "new": "Die Alben für den Hörraum konnten nicht hinzugefügt werden, weil die Liste leer ist.", "why": "clearer: code name “Listening Flight”, jargon"}
+{"id": "8bbb1b5b", "form": "", "new": "Die Alben für den Hörraum konnten nicht hinzugefügt werden, weil „%@“ zweimal in der Liste steht.", "why": "clearer: quotation marks as elsewhere"}
+{"id": "c5a187c9", "form": "", "new": "Einige Titel für den Hörraum wurden nicht vorbereitet. Versuche es erneut.", "why": "clearer: “receipt entry” is jargon, no advice"}
+{"id": "d7894542", "form": "", "new": "Der Hörraum-Titel „%@“ konnte nicht überprüft werden. Versuche es erneut.", "why": "clearer: track and item said twice"}
+{"id": "b3b1e697", "form": "", "new": "Cover ohne Rahmen, mit den gewählten Ecken", "why": "clearer: “resolved corner radius” is jargon"}
+{"id": "d616785c", "form": "", "new": "Passt sich dem Aussehen des Systems an", "why": "clearer: “system material widget” is jargon"}
+{"id": "98311b42", "form": "", "new": "Echtes Schwarz, das auf OLED-Displays den Akku schont (kostenlos)", "why": "clearer: color code, unclear English"}
+{"id": "8f9dfb77", "form": "", "new": "Dichte Konsole mit technischen Details und Live-Formatanzeige", "why": "clearer: stiff, two things in one row"}
+{"id": "451ed8b3", "form": "", "new": "Sanfter Coverhintergrund mit gut lesbarem Text", "why": "clearer: odd invented wording"}
+{"id": "38864450", "form": "", "new": "Schiefergraue Konsole, auf der sich Cover und technische Details die Bühne teilen", "why": "clearer: technical details, not measured values"}
+{"id": "5dae27e4", "form": "", "new": "Das ist nicht die richtige Art von Datei (%@ erwartet, %@ gefunden).", "why": "clearer: did not say what happened"}
+{"id": "2734e3ad", "form": "", "new": "Der Wert für „%@“ ist ungültig: %@", "why": "clearer: “field” is jargon, unclear"}
+{"id": "32ede630", "form": "", "new": "Die Datei konnte nicht gelesen werden: %@", "why": "clearer: “parse document” is jargon"}
+{"id": "619eea31", "form": "", "new": "„%@“ ist keine gültige Farbe. Gib sechs Hex-Ziffern ein.", "why": "clearer: “sRGB hex override” is jargon, no advice"}
+{"id": "b5479fbb", "form": "", "new": "Höchstens 3 Details sind erlaubt.", "why": "clearer: “tokens” is jargon, missing verb"}
+{"id": "ff12a422", "form": "", "new": "Pro Zeile sind höchstens %lld Elemente erlaubt.", "why": "clearer: “tokens” is jargon, missing verb"}
+{"id": "c0cd9c06", "form": "", "new": "Der Text von playlist.m3u8 konnte nicht gesichert werden", "why": "clearer: “UTF-8 encoding” is jargon"}
+{"id": "3a9d74c7", "form": "", "new": "Der Text von LINER_NOTES.txt konnte nicht gesichert werden", "why": "clearer: “UTF-8 encoding” is jargon"}
+{"id": "4e948380", "form": "", "new": "Diese Datei benötigt eine neuere Version von SonoKeep (Dateiversion %lld).", "why": "clearer: “schema” is jargon"}
+{"id": "ee2700ac", "form": "", "new": "Das Design in dieser Datei ist ungültig: %@", "why": "clearer: “specification” is jargon"}
+{"id": "8359c55e", "form": "", "new": "Der 1-Bit-DSD-Stream wird auf dem Gerät in hochauflösendes PCM umgewandelt.", "why": "clearer: “in pure Swift” is programmer language"}
+{"id": "709cdd69", "form": "", "new": "Wiedergabetempo zurücksetzen (1×)", "why": "clearer: × sign as elsewhere"}
+{"id": "4028c08e", "form": "", "new": "Der Modus „Nur Mediathek“ ist aktiviert. %@", "why": "clearer: one name: Library Only"}
+{"id": "abba71bd", "form": "", "new": "Leerzeichen kürzen, Zeichen vereinheitlichen, intelligente Großschreibung, Web- und Rip-Kommentare entfernen, Sortier-Tags erzeugen", "why": "clearer: jargon the English dropped"}
+{"id": "8757fea8", "form": "", "new": "Zum Radio", "why": "clearer: “Go to” as in the other commands"}
+{"id": "0734220f", "form": "", "new": "Zu den Einblicken", "why": "clearer: “Go to” as in the other commands"}
+{"id": "3a8d2d90", "form": "", "new": "Zu den Geräten", "why": "clearer: “Go to” as in the other commands"}
+{"id": "46db4a23", "form": "", "new": "AUv3, läuft getrennt von SonoKeep", "why": "clearer: “out-of-process hosting” is programmer language"}
+{"id": "35110960", "form": "", "new": "Älteres AUv2, läuft in SonoKeep; wird bei Fehlern automatisch umgangen", "why": "clearer: Audio Unit is feminine as in the AUv3 text"}
+{"id": "7450a841", "form": "", "new": "Der Equalizer und seine automatischen Regeln werden während der %@-Ausgabe umgangen, damit die Wiedergabe bitperfekt bleibt. Deine Geräteregeln, Genreregeln und das manuelle Preset (%@) bleiben gesichert.", "why": "clearer: “Auto-EQ routing” is easily taken for AutoEQ"}
+{"id": "9513b962", "form": "", "new": "Stellt Titel nach ihrem Klang zusammen (%lld analysiert) und sorgt für sanfte Übergänge. Zu 100 %% auf diesem Gerät berechnet.", "why": "clearer: all and 100% said twice"}
+{"id": "a3d9c8fa", "form": "plural.one", "new": "Wählt nach Genre, Ära, Künstler, Komponist und Bewertung, weil deine Mediathek %lld Titel hat. Die Auswahl nach Klang beginnt bei 10.000 analysierten Titeln.", "why": "clearer: jargon metadata similarity"}
+{"id": "a3d9c8fa", "form": "plural.other", "new": "Wählt nach Genre, Ära, Künstler, Komponist und Bewertung, weil deine Mediathek %lld Titel hat. Die Auswahl nach Klang beginnt bei 10.000 analysierten Titeln.", "why": "clearer: jargon metadata similarity"}
+{"id": "db42ce02", "form": "", "new": "Wählt nach Tags, bis die Klanganalyse fertig ist (%1$lld von %#@total@ analysiert).", "why": "clearer: Metadaten-Ähnlichkeit is jargon"}
+{"id": "43ef5480", "form": "", "new": "Die ausgewählte Datei ist kein ausführbares Programm.", "why": "clearer: “executable binary” is jargon"}
+{"id": "632fa0c1", "form": "", "new": "Zeichne eine Linie auf die Klangkarte, um eine Route zu erstellen.", "why": "clearer: word list: parcours"}
+{"id": "e926dd72", "form": "", "new": "Eine Route kann nicht %lld Stationen haben. Wähle %lld bis %lld.", "why": "clearer: word list: parcours"}
+{"id": "5c7d96c6", "form": "", "new": "Die angeheftete Station %lld liegt nicht auf dieser Route.", "why": "clearer: word list: parcours"}
+{"id": "27bdb0f4", "form": "", "new": "Der Titel %@ kann nur an einer Station angeheftet werden.", "why": "clearer: word list: Station"}
+{"id": "e3a00b9f", "form": "", "new": "Es gibt keine analysierten Titel für die Klangkarte.", "why": "clearer: “project onto”, “provisional” are jargon"}
+{"id": "8fc0576b", "form": "", "new": "Die Daten der Klangkarte passen nicht zu dieser Version von SonoKeep.", "why": "clearer: “feature schema” is programmer language"}
+{"id": "dba6fc00", "form": "", "new": "Die Audiodaten der CD konnten nicht gelesen werden: %@", "why": "clearer: Das Audio der CD is stiff"}
+{"id": "f23dd355", "form": "", "new": "Der ausgelesene CD-Titel konnte nicht gesichert werden: %@", "why": "clearer: word list: CD ripping has トラック"}
+{"id": "82ff6d0e", "form": "", "new": "Audio-CD wird gelesen und AccurateRip-Prüfsummen werden berechnet", "why": "clearer: “CDDA” is jargon"}
+{"id": "4e32da58", "form": "", "new": "SonoKeep kennt diesen Link nicht: %@", "why": "clearer: “URL route” is programmer language"}
+{"id": "01ea1350", "form": "", "new": "Technische Details", "why": "clearer: no longer live in the English"}
+{"id": "1c292b71", "form": "", "new": "Token, API-Schlüssel und API-Secret sind erforderlich", "why": "clearer: variable names shown"}
+{"id": "e8f3c135", "form": "", "new": "Benutzername und API-Schlüssel sind für den Import der Wiedergaben erforderlich", "why": "clearer: variable names shown"}
+{"id": "0ae500f7", "form": "", "new": "Für „Now Playing“ braucht der Titel Künstler und Titelnamen", "why": "clearer: variable name shown; as for Last.fm"}
+{"id": "fde46bd0", "form": "", "new": "Das Passwort oder der Schlüssel enthält Zeichen, die nicht gesichert werden können.", "why": "clearer: “encoded as UTF-8” is jargon"}
+{"id": "bc89c130", "form": "", "new": "Der Server hat keine Daten zum Album %@ gesendet", "why": "clearer: says what happened, no id"}
+{"id": "47d7f2fc", "form": "", "new": "Der Server hat keine Daten zur Playlist %@ gesendet", "why": "clearer: says what happened, no id"}
+{"id": "54bf4a2c", "form": "", "new": "Die Antwort des Servers ist keine Subsonic-Antwort", "why": "clearer: “root object” is programmer language"}
+{"id": "09413bee", "form": "", "new": "Studio Link kann die Wiedergabe gerade nicht steuern.", "why": "clearer: “control handler” is programmer language"}
+{"id": "077a6411", "form": "", "new": "Studio Link kann die Wiedergabe gerade nicht übergeben.", "why": "clearer: “handoff handler” is programmer language"}
+{"id": "71f1b319", "form": "", "new": "Dieser Titel wurde auf dem Mac nicht gefunden (%@).", "why": "clearer: “content hash” is jargon"}
+{"id": "b055e4a2", "form": "", "new": "Die Synchronisierung wurde beendet, weil der Mac zu einer anderen Mediathek wechselt.", "why": "clearer: “sync server shutting down” is jargon"}
+{"id": "9ec036e9", "form": "", "new": "Die umgewandelte Datei wurde nicht gesichert, weil sie das Original ersetzt hätte.", "why": "clearer: says now what happened; conversion is 转换"}
+{"id": "3e3c390e", "form": "", "new": "Datei mit unsicherem Pfad übersprungen: %@", "why": "clearer: “manifest” is jargon"}
+{"id": "e86de17f", "form": "", "new": "Der Modus „Nur Mediathek“ ist aktiviert. Aktiviere „Sicheres Tag-Schreiben“ unter Einstellungen ▸ Allgemein.", "why": "clearer: one name: Library Only"}
+{"id": "cd2e87e9", "form": "", "new": "Der Titel ist offline, daher lässt sich seine Datei nicht ändern.", "why": "clearer: plainer: file instead of disk"}
+{"id": "ea79b322", "form": "", "new": "Der Schnappschuss von %@ konnte nicht überprüft werden, deshalb wurde nichts geändert.", "why": "clearer: “snapshot encoding” is jargon"}
+{"id": "3e28affe", "form": "", "new": "Der Schnappschuss konnte nicht überprüft werden, deshalb wurde nichts geändert: %@", "why": "clearer: “rollback precheck” is jargon"}
+{"id": "6e6adb50", "form": "", "new": "Identische Dateien (%lld exakte Kopien)", "why": "clearer: “SHA-256 content” is jargon"}
+{"id": "13129fa9", "form": "", "new": "Übereinstimmender Klang-Fingerabdruck (etwa %lld %% ähnlich, %lld Dateien)", "why": "clearer: “perceptual similarity” is jargon"}
+{"id": "3bdfb3ed", "form": "", "new": "Gleicher Künstler und Titel, Dauer weicht höchstens %lld s ab", "why": "clearer: auf x s genau means precision"}
+{"id": "03a9e286", "form": "", "new": "Die Dateien sind nicht mehr dort, wo SonoKeep sie gefunden hat, obwohl ihr Ordner verbunden ist.", "why": "clearer: jargon source and stored path"}
+{"id": "43a09d37", "form": "", "new": "Öffne „Verschobene Dateien neu verknüpfen“, um sie anhand von Inhalt, Klang oder Tags zu finden.", "why": "clearer: read as: moved by means of tags"}
+{"id": "5236e506", "form": "", "new": "Den Künstler eintragen, den die meisten Titel eines Albums gemeinsam haben, oder „Various Artists“ bei Alben mit mehreren Künstlern.", "why": "clearer: déduire l’artiste majoritaire is stiff"}
+{"id": "08756e65", "form": "", "new": "Weder in den Dateien noch in ihrem Ordner ein Cover gefunden", "why": "clearer: image de couverture associée is unclear"}
+{"id": "06adea41", "form": "", "new": "Übliche Schreibweise dieses Genres", "why": "clearer: “alias / normalization” is jargon"}
+{"id": "3494fd23", "form": "", "new": "Dein Mac zeigt keinen Kopplungscode an. Wähle dort zuerst „iPhone oder iPad koppeln“.", "why": "clearer: jargon, no advice"}
+{"id": "47fbde6d", "form": "", "new": "Der Kopplungsschlüssel ist ungültig: %@", "why": "clearer: key is キー everywhere else"}
+{"id": "07d111e0", "form": "", "new": "Dein Mac hat die Kopplung nicht bestätigt. Prüfe den 6-stelligen Code und versuche es erneut.", "why": "clearer: “server confirmation” is jargon"}
+{"id": "5e602292", "form": "", "new": "Noch keine Ordner", "why": "clearer: “indexed” is jargon"}
+{"id": "8e5217a9", "form": "", "new": "Füge deinen Musikordner hinzu und höre los. Deine Musik bleibt auf diesem Mac.", "why": "clearer: advertising words"}
+{"id": "9c62a37c", "form": "plural.one", "new": "%lld Titel aus der Datei aktualisiert", "why": "clearer: form was missing"}
+{"id": "9c62a37c", "form": "plural.other", "new": "%lld Titel aus den Dateien aktualisiert", "why": "clearer: form was missing"}
+{"id": "3b3cc55a", "form": "", "new": "Immer aktiv", "why": "clearer: Immer ein reads cut off"}
+{"id": "83b09473", "form": "", "new": "Jeder Titel kommt nur einmal vor. Es gelten die aktiven Auto-DJ-Regeln.", "why": "clearer: “deduplicated”, “pools” are jargon"}
+{"id": "048dccba", "form": "", "new": "Noch keine Lesezeichen. Drücke während der Wiedergabe %@, um die aktuelle Stelle zu sichern.", "why": "clearer: 時間位置 is not natural"}
+{"id": "e5c6745c", "form": "", "new": "Noch keine Lesezeichen. Wähle während der Wiedergabe „Lesezeichen hinzufügen“, um die aktuelle Stelle zu sichern.", "why": "clearer: 時間位置 is not natural"}
+{"id": "019672ee", "form": "", "new": "Startseite mit Sofort-Mixen und Alben zum Wiederentdecken", "why": "clearer: clumsy, advertising"}
+{"id": "46a3c04c", "form": "", "new": "Neue Alben prüfen und in die Mediathek einsortieren", "why": "clearer: en attente was the old meaning"}
+{"id": "8c17689e", "form": "", "new": "Deine Ordner durchsuchen", "why": "clearer: “filesystem hierarchy” is jargon"}
+{"id": "01d4f05b", "form": "", "new": "Duplikate nach Qualität vergleichen", "why": "clearer: word pile, unclear"}
+{"id": "dcd00754", "form": "", "new": "Aus anderen Tags berechnete Tags für Spalten und Suche", "why": "clearer: jargon expression"}
+{"id": "26aea975", "form": "", "new": "6-Band-Klangkonsole, Import und Export von EqualizerAPO-.txt-Dateien und Hörtest mit Sweep", "why": "clearer: jargon transparent, psychoacoustic"}
+{"id": "445f56a4", "form": "", "new": "Textdateien von EqualizerAPO oder AutoEQ in den SonoKeep-EQ laden", "why": "clearer: jargon parametric filter text"}
+{"id": "c7501cf6", "form": "", "new": "Verlustfreie Dateien auf fehlende oder beschädigte Audiodaten prüfen, ohne sie zu verändern", "why": "clearer: read as: whether files are missing"}
+{"id": "53e01ac7", "form": "", "new": "Ausgewählte Kopie als die zu behaltende markieren", "why": "clearer: clumsy"}
+{"id": "ab3bef32", "form": "", "new": "Die anderen Kopien in den Papierkorb legen", "why": "clearer: “non-kept” is wrong English"}
+{"id": "531ebd67", "form": "", "new": "Auswählen, was die rechte Seitenleiste zeigt", "why": "clearer: “trailing” is programmer language; one name"}
+{"id": "8af3a7e7", "form": "", "new": "DAC, anderes Gerät oder AirPlay auswählen", "why": "clearer: “CoreAudio” is jargon"}
+{"id": "bbbd921a", "form": "", "new": "In allen verbundenen Ordnern nach neuen und geänderten Dateien suchen", "why": "clearer: “re-index” is jargon"}
+{"id": "9f043cda", "form": "", "new": "Spaltenbrowser ein-/ausblenden", "why": "clearer: “cascading panes” is jargon"}
+{"id": "fe988545", "form": "", "new": "Mehrere Tag-Änderungen in einem Schritt ausführen", "why": "clearer: “transformation pipelines” is jargon"}
+{"id": "034b569e", "form": "", "new": "Ordner hinzufügen, Dateischutz wählen und eine Mediathek importieren", "why": "clearer: a library, not XML"}
+{"id": "225364f7", "form": "", "new": "Format %@. Klicken, um %@ auszuschließen.", "why": "clearer: “invert to NOT” is programmer language"}
+{"id": "27f26cba", "form": "", "new": "Jahre %@er. Klicken, um die %@er auszuschließen.", "why": "clearer: “invert to NOT” is programmer language"}
+{"id": "a6e8cd8b", "form": "", "new": "Genre %@. Klicken, um %@ auszuschließen.", "why": "clearer: “invert to NOT” is programmer language"}
+{"id": "60a6ca3e", "form": "", "new": "Klicken, um stattdessen auszuschließen", "why": "clearer: “invert into NOT filter” is programmer language"}
+{"id": "3ef0529b", "form": "", "new": "Klicken, um stattdessen einzuschließen", "why": "clearer: clumsy"}
+{"id": "8275ad01", "form": "", "new": "Plus die aktiven Filter.", "why": "clearer: one name: filters, not Focus filters"}
+{"id": "6c40eba4", "form": "", "new": "Fasst die aktiven Filter zu einer intelligenten Playlist zusammen, die sich laufend aktualisiert.", "why": "clearer: one name: filters, not Focus filters"}
+{"id": "9832adc8", "form": "", "new": "Keine Jahrzehnte gefunden", "why": "clearer: “indexed” is jargon"}
+{"id": "3e7955fa", "form": "", "new": "Keine Genres gefunden", "why": "clearer: “indexed” is jargon"}
+{"id": "da00ad39", "form": "", "new": "Für deine Mediathek gilt derzeit der Modus „Nur Mediathek“. Änderungen nur in SonoKeep behalten oder „Sicheres Tag-Schreiben“ aktivieren, um auch die Dateien zu aktualisieren? SonoKeep sichert vor jeder Änderung einen Schnappschuss.", "why": "clearer: one name: Library Only; snapshot"}
+{"id": "f1cf71c8", "form": "", "new": "„Sicheres Tag-Schreiben“ sichert vor jeder Dateiänderung einen Schnappschuss, damit du die Änderung widerrufen kannst. Du kannst jederzeit in den Einstellungen zurückwechseln.", "why": "clearer: “atomically”, “rollback” are jargon"}
+{"id": "de5b43d7", "form": "", "new": "Eingang · %@", "why": "clearer: “staging” is jargon"}
+{"id": "a8637b93", "form": "", "new": "Kein Ordner der Hauptmediathek ist verbunden.", "why": "clearer: a folder is connected, not online"}
+{"id": "cfe482ff", "form": "", "new": "Dateien an ihrem Ort belassen", "why": "clearer: am Ort belassen is not idiomatic"}
+{"id": "bf790433", "form": "", "new": "Die Quelle und alle ihre Titel werden aus der SonoKeep-Mediathek entfernt. Die Audiodateien selbst werden nicht gelöscht.", "why": "clearer: verb must agree with two subjects"}
+{"id": "14a24224", "form": "", "new": "Vorbereitet", "why": "clearer: “staged” is jargon"}
+{"id": "44e12827", "form": "", "new": "Für die Brimdrop-App vorbereitet", "why": "clearer: “staged” is jargon"}
+{"id": "7f21dffa", "form": "", "new": "Für das macOS-Teilen-Menü vorbereitet", "why": "clearer: “staged” is jargon"}
+{"id": "d1a9e5a0", "form": "", "new": "Vorbereiteten Ordner im Finder gezeigt", "why": "clearer: “staged” is jargon"}
+{"id": "77db9dd4", "form": "", "new": "Album konnte nicht für die Übertragung vorbereitet werden.", "why": "clearer: “stage” is jargon"}
+{"id": "20901354", "form": "", "new": "Gerät hinzufügen", "why": "clearer: one name: device, not target"}
+{"id": "ab8a58db", "form": "", "new": "Sync-Gerät hinzufügen", "why": "clearer: one name: device, not target"}
+{"id": "e1a755a7", "form": "", "new": "Gerätetyp", "why": "clearer: one name: device, not target"}
+{"id": "7f360aae", "form": "", "new": "Auswählen", "why": "clearer: “target” is unclear"}
+{"id": "eb2b60c8", "form": "", "new": "Es wird geprüft, was kopiert werden muss …", "why": "clearer: “incremental sync plan” is jargon"}
+{"id": "7903007f", "form": "", "new": "Wähle ein Ziellaufwerk oder einen Ordner, um zu sehen, was kopiert wird.", "why": "clearer: shorter, no jargon"}
+{"id": "e8f3d46f", "form": "", "new": "Neue und geänderte Dateien auf dieses Laufwerk oder in diesen Ordner kopieren", "why": "clearer: “incremental” is jargon"}
+{"id": "c6fcc79c", "form": "", "new": "Umwandlung", "why": "clearer: one name: convert"}
+{"id": "c336967f", "form": "", "new": "Sicheres Tag-Schreiben ist aktiv: Tag-Änderungen vom iPhone oder iPad werden in die Audiodateien geschrieben. Vorher wird ein Schnappschuss gesichert, damit du sie widerrufen kannst.", "why": "clearer: “atomically” is programmer language"}
+{"id": "a65da946", "form": "", "new": "GLEICHER NAME", "why": "clearer: “collision” is programmer language"}
+{"id": "8162dda4", "form": "", "new": "ERSETZT", "why": "clearer: “sanitized” is programmer language"}
+{"id": "6902630d", "form": "", "new": "%@ gefunden. Dateien mit gleichem Namen erhalten am Ende eine Nummer.", "why": "clearer: “path collision”, “suffixes” are jargon"}
+{"id": "57a9e85d", "form": "", "new": "%@ Namenskonflikte", "why": "clearer: “path collisions” is programmer language"}
+{"id": "60ab1149", "form": "", "new": "1 Namenskonflikt", "why": "clearer: “path collision” is programmer language"}
+{"id": "c2e7d587", "form": "", "new": "%@ Zeichen, die ersetzt werden.", "why": "clearer: “sanitized” is programmer language"}
+{"id": "fbe1e3d0", "form": "", "new": "%@ · In den Eingang entpacken", "why": "clearer: “stage” is jargon"}
+{"id": "aa323afc", "form": "", "new": "Aktiviere „Sicheres Tag-Schreiben“ unter Einstellungen ▸ Allgemein, um Dateien in deine Mediathek zu bewegen.", "why": "clearer: word list: from the inbox pasar a la biblioteca"}
+{"id": "c5242d79", "form": "", "new": "Der Modus „Nur Mediathek“ ist aktiviert. Aktiviere „Sicheres Tag-Schreiben“ unter Einstellungen ▸ Allgemein, um Dateien in deine Mediathek zu bewegen.", "why": "clearer: word list: from the inbox pasar a la biblioteca"}
+{"id": "4a745d3a", "form": "", "new": "A/B-Schalter für Ausgaben", "why": "clearer: Kippschalter zum Vorhören is odd"}
+{"id": "185d39ff", "form": "", "new": "Ausgabenvergleich", "why": "clearer: one name for the window; \"diff\" is a programmer word"}
+{"id": "cd3dfb7d", "form": "", "new": "Wähle zwei Ausgaben einer Aufnahme, um Lautheit, Dynamik und Spektrum zu vergleichen.", "why": "clearer: says what it does; no \"diff\""}
+{"id": "d6c0949c", "form": "", "new": "Lautheit und Spektrum werden gemessen, beide Ausgaben werden ausgerichtet …", "why": "clearer: jargon in a progress text"}
+{"id": "8979b85c", "form": "", "new": "%@ · %@ · jeder Titel zu mindestens 90 %% gespielt, der Reihe nach, keiner übersprungen", "why": "clearer: sign and slogan instead of a sentence"}
+{"id": "c74df358", "form": "", "new": "Mittlere Hälfte (Q1–Q3)", "why": "clearer: legend, must stay short"}
+{"id": "92fd6f73", "form": "", "new": "BEREICHE (3–5)", "why": "clearer: right dash for a range"}
+{"id": "de9dc9e8", "form": "", "new": "Noch nicht genug gehört, um verborgene Schätze zu finden.", "why": "clearer: unclear, jargon"}
+{"id": "9d21073c", "form": "", "new": "PNG mit %@×%@ px, auf diesem Mac erstellt, mit eingebetteter Textzusammenfassung.", "why": "clearer: ローカルで is jargon"}
+{"id": "5dd7e7e1", "form": "", "new": "Ungesicherte Änderungen", "why": "clearer: says what the badge means"}
+{"id": "2b1b7275", "form": "", "new": "Zu sicherem Tag-Schreiben wechseln (sichert vor jeder Dateiänderung einen Schnappschuss)", "why": "clearer: one name: snapshot before tag writing"}
+{"id": "67717aba", "form": "", "new": "SonoKeep schreibt Tag- und Coveränderungen in deine Audiodateien und sichert vor jeder Änderung automatisch einen Schnappschuss. In den Einstellungen kannst du jederzeit zu „Nur Mediathek“ zurückwechseln.", "why": "clearer: one name: snapshot before tag writing"}
+{"id": "699ba8f6", "form": "", "new": "Änderungen an CUE-Titeln werden nur in der Mediathek gesichert", "why": "clearer: the edits are saved, not the tracks"}
+{"id": "97f1f6e4", "form": "", "new": "Name des neuen eigenen Felds", "why": "clearer: name instead of key"}
+{"id": "563fbfef", "form": "", "new": "Werte, durch Semikolon getrennt", "why": "clearer: plural, one value is not separated"}
+{"id": "95660dc8", "form": "", "new": "Allen Titeln hinzufügen; eigene Werte einzelner Titel (%@) bleiben erhalten", "why": "clearer: says what happens to all tracks"}
+{"id": "2812ae6b", "form": "", "new": "Das Bild konnte nicht gelesen werden. Versuche es mit einer anderen Datei.", "why": "clearer: jargon; says what to do"}
+{"id": "62ca0ea0", "form": "", "new": "%1$@ auf %2$@ px verkleinern", "why": "clearer: space before the unit"}
+{"id": "f1508551", "form": "", "new": "Noch kein Songtext.", "why": "clearer: no lyrics, not no lines loaded"}
+{"id": "75992995", "form": "", "new": "Drücke während der Wiedergabe T, um der markierten Zeile die aktuelle Zeit zu geben. Die .lrc-Datei wird neben dem Titel gesichert, der Titel selbst bleibt unverändert.", "why": "clearer: jargon sidecar"}
+{"id": "8ca32d5f", "form": "", "new": "Bezug zu deinen Dateien", "why": "clearer: unclear label"}
+{"id": "c9c8f229", "form": "plural.one", "new": "Spektrogramm von %@, Abtastrate %@, %lld Referenzlinie", "why": "clearer: canvas is a programmer's word"}
+{"id": "c9c8f229", "form": "plural.other", "new": "Spektrogramm von %@, Abtastrate %@, %lld Referenzlinien", "why": "clearer: canvas is a programmer's word"}
+{"id": "a3e6b0a0", "form": "", "new": "Keine Audio-Ausgabegeräte gefunden.", "why": "clearer: CoreAudio is a programmer word"}
+{"id": "b84f046e", "form": "", "new": "Nur zur Information", "why": "clearer: \"read-only\" is wrong for a speaker"}
+{"id": "22b31b8c", "form": "", "new": "Anzeigen sind bei DSD-Ausgabe (DoP) nicht verfügbar", "why": "clearer: jargon DoP DSD passthrough"}
+{"id": "f097f926", "form": "", "new": "Art der Anzeige", "why": "clearer: other meaning: type, not mode"}
+{"id": "7238ab26", "form": "", "new": "Für dieses Gerät nutzen", "why": "clearer: jargon bind; button names this device"}
+{"id": "371d6e75", "form": "", "new": "%@ Kopfhörerprofile · auch offline", "why": "clearer: jargon: targets, network requests"}
+{"id": "81c213f1", "form": "", "new": "Noch keine parametrischen Bänder.", "why": "clearer: band is 频段 beside 频段 %lld"}
+{"id": "9589adf1", "form": "", "new": "Band %lld auswählen", "why": "clearer: band is 频段"}
+{"id": "47ae68f7", "form": "", "new": "Band entfernen", "why": "clearer: band is 频段, remove is 移除"}
+{"id": "422d5564", "form": "", "new": "Doppelklicken, um ein Glockenband hinzuzufügen", "why": "clearer: band is 频段"}
+{"id": "563dc170", "form": "", "new": "Doppelklicken, um ein Band hinzuzufügen oder den Pegel zurückzusetzen. ⇧ + Ziehen für Feineinstellung. ⌥ + Scrollen für Q. Rechtsklick für Band-Optionen.", "why": "clearer: band is 频段"}
+{"id": "087295d1", "form": "", "new": "%@ hat eine eigene Einstellung, daher wirken Änderungen hier nur auf dieses Gerät. Um eine Einstellung zu teilen, wähle für das Gerät unter Einstellungen ▸ Audio „Globale Einstellung“.", "why": "clearer: same path sign as everywhere else"}
+{"id": "43d621bb", "form": "", "new": "Springt zu dieser Zeile im Titel", "why": "clearer: Liedzeile is off the word list"}
+{"id": "e45614d9", "form": "", "new": "Keine Wiedergabe", "why": "clearer: \"stream\" is jargon; same as in Quick Peek"}
+{"id": "ae5d92c3", "form": "", "new": "Es läuft keine Musik.", "why": "clearer: \"stream\" is jargon"}
+{"id": "db6ba2d9", "form": "", "new": "Es läuft kein Titel.", "why": "clearer: \"active track\" is unclear"}
+{"id": "0b8d6e06", "form": "", "new": "Die Wiedergabe stoppt nach dem aktuellen Titel. Zum Abbrechen klicken.", "why": "clearer: Activé : arrêt is telegram style"}
+{"id": "32209103", "form": "", "new": "Die Wiedergabe stoppt nach dem aktuellen Album. Zum Abbrechen klicken.", "why": "clearer: Activé : arrêt is telegram style"}
+{"id": "9eada56b", "form": "", "new": "Die Wiedergabe stoppt nach einem Titel, den du in der Warteschlange gewählt hast. Zum Abbrechen klicken.", "why": "clearer: it is not this track"}
+{"id": "0910f534", "form": "", "new": "Aktive EQ-Regel: %@", "why": "clearer: \"Auto-EQ\" is mistaken for AutoEQ"}
+{"id": "825a0163", "form": "", "new": "Füge auf diesem Mac installierte Stereoeffekte hinzu (Audio Units, AUv2 oder AUv3). Sie wirken von oben nach unten. Ein fehlerhaftes Plug-in wird umgangen, und die Musik läuft weiter.", "why": "clearer: programmer words: host, isolate, out-of-process"}
+{"id": "1dce5562", "form": "", "new": "Füge auf diesem Mac installierte Stereoeffekte hinzu (Audio Units, AUv2 oder AUv3). Es ändert sich nichts, bis du einen hinzufügst.", "why": "clearer: jargon the English dropped"}
+{"id": "aba79ebd", "form": "", "new": "Dieses Plug-in kann nicht mit dem Direktsignal gemischt werden.", "why": "clearer: says why, without jargon"}
+{"id": "bcf76211", "form": "", "new": "Dieses Plug-in hat keine Einstellungen, die sich hier ändern lassen.", "why": "clearer: jargon writable Audio Unit parameters"}
+{"id": "8accd2e1", "form": "", "new": "%lld aktiv · %lld wegen eines Fehlers aus", "why": "clearer: \"isolated\" is unclear"}
+{"id": "b235d408", "form": "", "new": "Nächste Titel", "why": "clearer: one name: Up Next"}
+{"id": "02e81354", "form": "", "new": "%@ Einträge", "why": "clearer: \"event\" is a programmer word; the journal says entries"}
+{"id": "8ae9cd1f", "form": "", "new": "1 Eintrag", "why": "clearer: \"event\" is a programmer word; the journal says entries"}
+{"id": "62ff90f7", "form": "", "new": "Schreibt Tags nur, wenn du hier klickst und „Sicheres Tag-Schreiben“ eingeschaltet ist.", "why": "clearer: clumsy order of the two conditions"}
+{"id": "799d41bb", "form": "", "new": "Gib für Regeln mit eigenem Feld einen Feldnamen ein.", "why": "clearer: name instead of key"}
+{"id": "ac9df103", "form": "", "new": "Treffer werden gesucht …", "why": "clearer: evaluating says nothing to a listener"}
+{"id": "b7e56762", "form": "", "new": "Name des eigenen Felds", "why": "clearer: name instead of key"}
+{"id": "ed5bf02b", "form": "", "new": "Vorhandenes eigenes Feld wählen", "why": "clearer: name instead of key"}
+{"id": "25e5d9f6", "form": "", "new": "%@ · Wiedergabe über macOS, ohne EQ und Effekte", "why": "clearer: programmer word: HAL"}
+{"id": "62d75227", "form": "", "new": "Live-Internetradio", "why": "clearer: \"zero background network\" is jargon"}
+{"id": "bf8e771c", "form": "", "new": "Wähle unten einen Sender. Er läuft über macOS und spielt beim Stöbern weiter. EQ und Effekte wirken nur bei deinen eigenen Dateien.", "why": "clearer: programmer word: HAL"}
+{"id": "8dd6198a", "form": "", "new": "Das Klangradio auf dem Gerät schaltet sich ab 10.000 analysierten Titeln von selbst ein.", "why": "clearer: number written as elsewhere in the app"}
+{"id": "2e2a0d77", "form": "", "new": "Nutzt deine Tags, während die Klanganalyse auf dem Gerät läuft (analysierte Titel: %@ von %@).", "why": "clearer: jargon metadata similarity"}
+{"id": "ab987787", "form": "", "new": "Analysiere deine Mediathek im Hintergrund, um das Klangradio freizuschalten, das nach dem Klang auswählt.", "why": "clearer: por timbre is jargon"}
+{"id": "ca0c6b8d", "form": "", "new": "Diesen Titel überspringen und in %@ seltener spielen (⌘⌫)", "why": "clearer: jargon weight; key signs"}
+{"id": "121c71ea", "form": "", "new": "Nicht dieser: %@ überspringen und seltener spielen", "why": "clearer: jargon weight"}
+{"id": "e2e0cab5", "form": "", "new": "%@ übersprungen. Der Titel wird seltener gespielt.", "why": "clearer: jargon weight"}
+{"id": "3c3ffe96", "form": "", "new": "OpenSubsonic-Server in deinem Netzwerk", "why": "clearer: jargon, 本地局域网 says it twice"}
+{"id": "a96ced3b", "form": "", "new": "Gib einen Port zwischen 1024 und 65535 ein.", "why": "clearer: jargon valid TCP port"}
+{"id": "eb40b2cb", "form": "", "new": "Benutzername", "why": "clearer: the field asks for the name"}
+{"id": "a6d26fb2", "form": "", "new": "Lange Mixe, Sets und klassische Werke laufen dort weiter, wo du aufgehört hast.", "why": "clearer: point de reprise is jargon"}
+{"id": "fe049b6a", "form": "", "new": "Tags schreiben", "why": "clearer: \"policy\" is a programmer word"}
+{"id": "a965d68a", "form": "", "new": "Zeigt eine kleine Karte „Jetzt läuft“ in der Nähe des Zeigers (⌥⌘P). Die App, die du gerade nutzt, bleibt im Vordergrund.", "why": "clearer: jargon steals focus"}
+{"id": "9ade2502", "form": "", "new": "Alben mit kleineren Covern werden unter „Mediathek-Zustand“ aufgeführt.", "why": "clearer: said the album is small"}
+{"id": "5827528b", "form": "", "new": "Quelle entfernen und Titel behalten", "why": "clearer: \"indexed\" is jargon; pairs with the other button"}
+{"id": "c95a9b98", "form": "", "new": "SonoKeep nutzt das von dir gewählte FFmpeg nicht mehr.", "why": "clearer: se ha olvidado la ubicación was literal"}
+{"id": "2b546a23", "form": "", "new": "FFmpeg wählen", "why": "clearer: \"binary\" is a programmer word; same as the button"}
+{"id": "eb1ba514", "form": "", "new": "Verbindung zu Discord", "why": "clearer: \"IPC\" is a programmer word"}
+{"id": "afeca807", "form": "", "new": "Links aus anderen Apps dürfen Änderungen vornehmen", "why": "clearer: liens externes suggests the web"}
+{"id": "fbd9afad", "form": "", "new": "Links aus anderen Apps können dann Titel bewerten und die Wiedergabe steuern.", "why": "clearer: jargon automation links"}
+{"id": "ac19ecf7", "form": "", "new": "Offline-Warteschlange gesendet", "why": "clearer: same name as its button"}
+{"id": "4b37d471", "form": "", "new": "Diese temporäre Mediathek kann nicht gesichert werden.", "why": "clearer: programmer words: in-memory database mode"}
+{"id": "f00f43c3", "form": "", "new": "Diese temporäre Mediathek kann nicht gesichert werden.", "why": "clearer: programmer words: in-memory database mode"}
+{"id": "e48c122c", "form": "", "new": "Keine Probleme gefunden.", "why": "clearer: \"tables and indexes\" is jargon"}
+{"id": "61f7d58d", "form": "", "new": "Die Prüfung um %@ hat Probleme in der Mediathek gefunden. Falls etwas fehlt, öffne ein Backup.", "why": "clearer: jargon; says what to do"}
+{"id": "5df68683", "form": "", "new": "Probleme gefunden.", "why": "clearer: \"inconsistencies\" is jargon"}
+{"id": "70638032", "form": "", "new": "Mediathek-Datei aufgeräumt.", "why": "clearer: jargon compressed storage; same verb as in Help"}
+{"id": "d95534dd", "form": "", "new": "Mittelklick auf einen Wert in der Titelliste", "why": "clearer: read as: click the middle of the value"}
+{"id": "65014924", "form": "", "new": "Mittelklick auf einen Wert filtert den aktuellen Tab", "why": "clearer: \"metadata cell\" is jargon"}
+{"id": "d240339c", "form": "", "new": "Filtert den aktuellen Tab nach dem angeklickten Wert. Andere Filter bleiben.", "why": "clearer: long and technical"}
+{"id": "faa8a599", "form": "", "new": "Öffnet einen Eintrag der Seitenleiste oder eine Playlist in einem neuen Tab.", "why": "clearer: jargon workspace tab"}
+{"id": "d21c3228", "form": "", "new": "Wechsle zwischen getrennten Mediatheken ohne Neustart. Jede Mediathek behält eigene Titel, Playlists, Bewertungen, Verlauf, Lesezeichen und Ausschlüsse. Erscheinungsbild, Kurzbefehle, Ausgabegeräte und EQ-Routing gelten für die ganze App.", "why": "clearer: one name: library, not catalog; \"isolated\""}
+{"id": "9d6f7134", "form": "", "new": "In der aktuellen Mediathek läuft gerade Musik. Beim Wechseln wird die Wiedergabe gestoppt und die andere Mediathek geöffnet.", "why": "clearer: one name: library; stiff"}
+{"id": "a9b5a00b", "form": "", "new": "Kopiert die SonoKeep-Mediathek mit Playlists, Bewertungen und Tags. Deine Audiodateien bleiben an ihrem Ort und werden nicht kopiert.", "why": "clearer: one name: library; jargon: references"}
+{"id": "b4727590", "form": "", "new": "Mediathek duplizieren", "why": "clearer: one name: library"}
+{"id": "424b2d81", "form": "", "new": "Mediathek duplizieren …", "why": "clearer: one name: library"}
+{"id": "3142a3a9", "form": "", "new": "Mediathek sichern …", "why": "clearer: one name: library"}
+{"id": "2e01d7a1", "form": "", "new": "Klang der Titel wird analysiert (0/%lld) …", "why": "clearer: \"sonic vectors\" is jargon; same as the other line"}
+{"id": "5be5c8cd", "form": "", "new": "Klang der Titel wird analysiert (%lld/%lld) …", "why": "clearer: \"sonic vectors\" is jargon; same as the other line"}
+{"id": "fb135602", "form": "", "new": "Läuft auf Port %@ (OpenSubsonic 1.16.1)", "why": "clearer: jargon listening on LAN port"}
+{"id": "b59a8228", "form": "", "new": "Sichert deinen Skin als .sktheme-Datei, die du teilen kannst.", "why": "clearer: community and bundle are gone"}
+{"id": "97ba2927", "form": "", "new": "Cover konnte nicht in SonoKeep gesichert werden: %@", "why": "clearer: jargon cache"}
+{"id": "6ced8a8e", "form": "", "new": "Es gibt keine Titel, die geändert werden können.", "why": "clearer: jargon target tracks"}
+{"id": "54f1faf5", "form": "", "new": "Du hast die Mediathek gewechselt, während Tags geschrieben wurden. Prüfe die Titel und versuche es erneut.", "why": "clearer: unclear; says what to do"}
+{"id": "18b7f2fb", "form": "", "new": "Du hast die Mediathek gewechselt, bevor die Änderung gesichert werden konnte. Wechsle zurück und versuche es erneut.", "why": "clearer: unclear; says what to do"}
+{"id": "361df033", "form": "", "new": "Im Modus „Nur Mediathek“ können keine Rohtags bearbeitet werden. Aktiviere „Sicheres Tag-Schreiben“ unter Einstellungen ▸ Allgemein.", "why": "clearer: article missing, same wording as elsewhere"}
+{"id": "75d81dd0", "form": "", "new": "„%@“ ist offline. Verbinde das Laufwerk wieder.", "why": "clearer: double quotation marks for names"}
+{"id": "e247f8bf", "form": "", "new": "„%@“ ist nicht mehr in dieser Mediathek.", "why": "clearer: jargon active library database"}
+{"id": "9a4ce09d", "form": "", "new": "Der Titel wurde in dieser Mediathek nicht gefunden: %@", "why": "clearer: jargon: verify, database"}
+{"id": "80235732", "form": "", "new": "Du hast die Mediathek gewechselt, daher wurden die Rohtags nicht geschrieben. Versuche es erneut.", "why": "clearer: unclear; says what to do"}
+{"id": "1de0b4f9", "form": "", "new": "Die Datei wurde bewegt, nachdem du die Rohtags geöffnet hast. Lade die Rohtags neu und versuche es dann erneut.", "why": "clearer: inspection is jargon"}
+{"id": "1c393fce", "form": "", "new": "Die zu kopierende Mediathek wurde unter %@ nicht gefunden.", "why": "clearer: jargon source library database"}
+{"id": "f4771dde", "form": "", "new": "Mediathek nach %@ kopiert. Beide nutzen dieselben Audiodateien.", "why": "clearer: one name: library; jargon: references"}
+{"id": "c9899b64", "form": "", "new": "%@ wird schon von macOS oder einer anderen App verwendet. Der bisherige Kurzbefehl bleibt erhalten.", "why": "clearer: refuses to register: jargon, too long"}
+{"id": "f7081581", "form": "", "new": "Eine Regel schaltet ihn aus. Ändere sie unter Equalizer ▸ Routing.", "why": "clearer: same path sign as everywhere else"}
+{"id": "ae912038", "form": "", "new": "Stopp nach dem Titel aufgehoben", "why": "clearer: read as: stop after the cancelled track"}
+{"id": "bab2d997", "form": "", "new": "Dateien nicht abgespielt", "why": "clearer: title of an error; \"scratch\" is jargon"}
+{"id": "ac23a4be", "form": "plural.one", "new": "%lld Titel, nicht in deine Mediathek aufgenommen", "why": "clearer: \"scratch\" is jargon"}
+{"id": "ac23a4be", "form": "plural.other", "new": "%lld Titel, nicht in deine Mediathek aufgenommen", "why": "clearer: 一時的な曲 did not explain anything"}
+{"id": "a778fbbc", "form": "", "new": "Der Mac hat die Mediathek gewechselt. Versuche es erneut.", "why": "clearer: says now what one can do"}
+{"id": "dc5606a8", "form": "", "new": "Der Mac hat die Mediathek gewechselt. Versuche es erneut.", "why": "clearer: says now what one can do"}
+{"id": "c4e00593", "form": "", "new": "Der Mac hat die Mediathek gewechselt. Synchronisiere erneut.", "why": "clearer: long and technical"}
+{"id": "299d7b88", "form": "", "new": "Der Mac hat die Mediathek gewechselt. Versuche es erneut.", "why": "clearer: long and technical"}
+{"id": "b329a9be", "form": "", "new": "Der Mac hat die Mediathek gewechselt. Öffne die Anzeigen erneut.", "why": "clearer: jargon reconnect to current library"}
+{"id": "78fe940a", "form": "", "new": "Der Mac hat die Mediathek gewechselt. Versuche es erneut.", "why": "clearer: long and technical"}
+{"id": "cba7a170", "form": "", "new": "Der Mac hat die Mediathek gewechselt. Synchronisiere erneut.", "why": "clearer: jargon sidecar"}
+{"id": "d21fa06a", "form": "", "new": "Der Mac hat während der Synchronisierung die Mediathek gewechselt. Synchronisiere erneut.", "why": "clearer: jargon sidecar"}
+{"id": "88068199", "form": "", "new": "Der Schlüssel ist im Schlüsselbund gesichert. Der Code kann nicht noch einmal verwendet werden.", "why": "clearer: programmer words: 256-bit, invalidated"}
+{"id": "3d4f41a2", "form": "", "new": "Audioausgabe getrennt – kein anderes Ausgabegerät verfügbar", "why": "clearer: dash is not Japanese style"}
+{"id": "1b7468d1", "form": "", "new": "Mediathek konnte nicht gelesen werden", "why": "clearer: \"database read\" is jargon"}
+{"id": "da0f5d11", "form": "", "new": "Mediathek konnte nicht geladen werden", "why": "clearer: error form of the word list"}
+{"id": "874effb6", "form": "", "new": "Beispielmediathek wird erstellt …", "why": "clearer: 再生できる was a wrong reading"}
+{"id": "006cee55", "form": "", "new": "Titel auf %@ sind wieder verfügbar", "why": "clearer: \"tracks restored online\" is wrong English; %@ is the drive"}
+{"id": "3094f043", "form": "", "new": "Ein Feld des Spaltenbrowsers ist unbekannt, oder es gibt mehr als einen Inspektor.", "why": "clearer: says now what is wrong"}
+{"id": "64615551", "form": "", "new": "Name des eigenen Felds …", "why": "clearer: name instead of key, field not tag"}
+{"id": "302d0618", "form": "", "new": "Namen haben 1 bis 48 Zeichen, ohne $ { } < > ; `", "why": "clearer: name instead of key"}
+{"id": "f90e3e24", "form": "", "new": "Füge interne, externe und Netzwerklaufwerke hinzu, auf Wunsch auch einen Eingangsordner für neue Musik.", "why": "clearer: jargon indexing and access rights"}
+{"id": "ad43ff13", "form": "", "new": "Durchsuche große Mediatheken mit Feldern, Zahlenbereichen, regulären Ausdrücken sowie AND, OR und NOT.", "why": "clearer: English no longer promises 200,000 tracks"}
+{"id": "f2506369", "form": "", "new": "Alle Tastaturkurzbefehle aus den Menüs von SonoKeep.", "why": "clearer: jargon the English dropped"}
+{"id": "a2127b1e", "form": "", "new": "Eingang für neue Musik", "why": "clearer: jargon workflow"}
+{"id": "d81fd0a0", "form": "", "new": "Intelligente Playlists aktualisieren sich von selbst. Kombiniere Regeln und Regelgruppen (Alle erfüllen / Beliebige erfüllen) für Standard-Tags, Dynamikumfang, Abtastrate, ReplayGain und virtuelle Tags. Mit ⌥⌘N erstellst du eine.", "why": "clearer: règles booléennes imbriquées is jargon"}
+{"id": "47338af0", "form": "", "new": "Aktiviere „Sicheres Tag-Schreiben“ unter Einstellungen ▸ Allgemein, wenn Tag-Änderungen in FLAC-, MP3-, MP4/M4A-, Ogg-, Opus-, WavPack-, APE-, WAV-, AIFF- oder DSF-Dateien geschrieben werden sollen. SonoKeep legt vor jeder Änderung einen Schnappschuss an, damit du sie zurücknehmen kannst.", "why": "clearer: English dropped the all-or-nothing promise"}
+{"id": "874101f4", "form": "", "new": "SonoKeep zeigt jeden Titel von Album-Abbildern in einer Datei und von CUE-Sheets mit mehreren Dateien einzeln an, mit genauem Anfang und Ende.", "why": "clearer: jargon indexing"}
+{"id": "9235af6b", "form": "", "new": "Physische Exemplare", "why": "clearer: one name: Physical Copy; “edition” is a release; a count follows"}
+{"id": "2db3a459", "form": "", "new": "Einige Stationen haben keinen Treffer. Erweitere oder entferne sie, bevor du abspielst oder sicherst.", "why": "clearer: stop is 경유지 in the word list"}
+{"id": "36cdeadd", "form": "", "new": "Titel an Klangkarte senden", "why": "clearer: no longer related tracks"}
+{"id": "a6593fe2", "form": "", "new": "Randnotizen als Markdown kopiert", "why": "clearer: stiff, notes not folio"}
+{"id": "62afa098", "form": "", "new": "Halte oben Randnotizen zu Stellen im Titel fest. Notizen mit einer Booklet-Seite blättern auch in einem geöffneten Fenster des digitalen Booklets um.", "why": "clearer: jargon booklet anchors"}
+{"id": "2317331c", "form": "", "new": "Ear-Match-Testfrequenz", "why": "clearer: sonde is jargon, one spelling"}
+{"id": "755c6753", "form": "", "new": "Die dekodierten Audiodaten beider Dateien sind bei 24 Bit Genauigkeit identisch.", "why": "clearer: Das dekodierte Audio is stiff"}
+{"id": "77cddbbe", "form": "", "new": "In deiner Mediathek sind noch keine Alben.", "why": "clearer: jargon indexed"}
+{"id": "1e9de556", "form": "", "new": "Liest deine Dateien von Anfang bis Ende und findet Titel, die abgeschnitten oder beschädigt sind oder einen defekten Header haben.", "why": "clearer: jargon decode read-only"}
+{"id": "da96a865", "form": "", "new": "Noch keine Dateien geprüft.", "why": "clearer: 索引, 検証, デコード is jargon"}
+{"id": "d8a85c12", "form": "", "new": "Die Prüfung liest deine Dateien nur. Sie verändert sie nie.", "why": "clearer: slogan: 100% read-only"}
+{"id": "107b19e2", "form": "", "new": "Deine gewählten Quellen werden durchsucht …", "why": "clearer: jargon metadata sources"}
+{"id": "0143a2b3", "form": "", "new": "Änderungen (%lld/%lld ausgewählt)", "why": "clearer: jargon field differences"}
+{"id": "9264b739", "form": "", "new": "Wähle links einen Vorschlag, um seine Änderungen zu prüfen.", "why": "clearer: Feldänderungen is jargon"}
+{"id": "b9db8aa0", "form": "", "new": "Funktioniert offline. Exportiere deine Sammlung aus Discogs als CSV und ziehe sie hierher. SonoKeep gleicht sie nach Barcode, Katalognummer und Titel ab.", "why": "clearer: 100 % hors ligne is an advert"}
+{"id": "46803c85", "form": "", "new": "Identische Dateien", "why": "clearer: \"hash\" is a programmer word"}
+{"id": "ce567482", "form": "", "new": "Ähnliche Tags", "why": "clearer: \"fuzzy\" is a programmer word"}
+{"id": "4e67d9d1", "form": "", "new": "Keine Duplikate gefunden.", "why": "clearer: groupe is needless here"}
+{"id": "748e644e", "form": "", "new": "Tasten: ↑↓ Gruppen · ←→ Kopien · K behalten · ⌘⌫ andere in den Papierkorb", "why": "clearer: jeter is off the word list"}
+{"id": "0a966993", "form": "plural.one", "new": "Keine Duplikate in %lld Titel gefunden.", "why": "clearer: groupe is needless here"}
+{"id": "0a966993", "form": "plural.other", "new": "Keine Duplikate in %lld Titeln gefunden.", "why": "clearer: groupe is needless here"}
+{"id": "02ecf570", "form": "", "new": "Ausgewählte Genres zu „%@“ zusammenführen", "why": "clearer: jargon merge target"}
+{"id": "6d3d2f33", "form": "", "new": "Ausgewählte Genres zu %@ zusammenführen", "why": "clearer: jargon merge target"}
+{"id": "9fc725c8", "form": "", "new": "Alter Pfad:", "why": "clearer: jargon prefix"}
+{"id": "4a09afc6", "form": "", "new": "Neuer Pfad:", "why": "clearer: jargon prefix"}
+{"id": "12724dd5", "form": "", "new": "%@ abgerufen. Nichts davon ist in deiner Mediathek.", "why": "clearer: aucune correspondance locale is jargon"}
+{"id": "6836e29a", "form": "", "new": "Die Integritätsprüfung hat Probleme in der Mediathek gefunden. Falls etwas fehlt, öffne ein Backup unter Einstellungen ▸ Mediathek & Backups.", "why": "clearer: says what to do"}
+{"id": "94f300bf", "form": "", "new": "Library.xml mit Playlists. Spätere Importe zeigen nur die Änderungen", "why": "clearer: jargon delta comparison"}
+{"id": "dc778753", "form": "", "new": "%@ wird mit deiner Mediathek verglichen …", "why": "clearer: long and technical"}
+{"id": "e56935e4", "form": "plural.one", "new": "%lld neuer Titel kann hinzugefügt werden. Keine Konflikte mit deinen Änderungen.", "why": "clearer: conflit de champs is jargon"}
+{"id": "e56935e4", "form": "plural.other", "new": "%lld neue Titel können hinzugefügt werden. Keine Konflikte mit deinen Änderungen.", "why": "clearer: フィールドの競合 is jargon"}
+{"id": "6e70648c", "form": "", "new": "Keine Unterschiede bei Tags, Bewertungen oder Wiedergaben gefunden.", "why": "clearer: jargon \"play-stat differences\""}
+{"id": "d46839a9", "form": "", "new": "Wähle in Schritt 1 eine Quelldatei, um die Änderungen vorab zu sehen.", "why": "clearer: stiff: compare differences in advance"}
+{"id": "d2f5b869", "form": "", "new": "Gesperrt: Manuell hinzugefügte Cover werden nie überschrieben.", "why": "clearer: 常に保証 was odd"}
+{"id": "e66a90f7", "form": "", "new": "Importvorschau konnte nicht erstellt werden.", "why": "clearer: programmer word \"compute\""}
+{"id": "883bc0ec", "form": "", "new": "Das Cover der anderen Titel des Albums konnte nicht gelesen werden.", "why": "clearer: jargon \"image bytes\", \"donor tracks\""}
+{"id": "7c99b27c", "form": "", "new": "Albumcover übernehmen (%lld)", "why": "clearer: same command as Copier depuis l’album"}
+{"id": "008e8cf6", "form": "", "new": ".log-Datei öffnen …", "why": "clearer: programmer word \"parse\""}
+{"id": "33b50e71", "form": "", "new": "Protokoll öffnen", "why": "clearer: programmer word \"parse\""}
+{"id": "9e5c1d22", "form": "", "new": "Aktionsgruppen-Editor", "why": "clearer: two names: pipeline, action group"}
+{"id": "c033ecd3", "form": "", "new": "Schritte der Aktionsgruppe (integriert)", "why": "clearer: two names: pipeline, action group"}
+{"id": "97c9f2f0", "form": "", "new": "Noch keine Schritte. Füge einen Schritt hinzu, um deine Aktionsgruppe aufzubauen.", "why": "clearer: two names: pipeline, action group"}
+{"id": "612055b4", "form": "", "new": "Gruppe prüfen", "why": "clearer: two names; button beside is Save Group"}
+{"id": "2b3f4e06", "form": "", "new": "Gruppe anwenden", "why": "clearer: two names; button beside is Save Group"}
+{"id": "579fc87f", "form": "", "new": "Änderungen ansehen", "why": "clearer: programmer word \"diff\""}
+{"id": "a5081dfc", "form": "", "new": "Tags prüfen", "why": "clearer: programmer word \"parse\""}
+{"id": "4a489e93", "form": "", "new": "Bereinigung prüfen", "why": "clearer: jargon \"NFC\"; card says Unicode Cleanup"}
+{"id": "47d32738", "form": "", "new": "Vorschau ansehen", "why": "clearer: preview of the moves, not results"}
+{"id": "4a4fcfca", "form": "", "new": "Das Bewegen wurde abgebrochen: %@", "why": "clearer: programmer word \"rolled back\""}
+{"id": "b83ae63f", "form": "", "new": "Schnappschüsse (%lld)", "why": "clearer: two names: snapshot, transaction"}
+{"id": "aeca977d", "form": "", "new": "Intelligente Playlists und Tabellenspalten, die v:%@ verwenden, funktionieren mit diesem virtuellen Tag dann nicht mehr.", "why": "clearer: read as: no longer apply to this tag"}
+{"id": "43068fe2", "form": "", "new": "Rohtags werden gelesen …", "why": "clearer: one name: sin procesar"}
+{"id": "be779bb9", "form": "", "new": "Rohtags werden aus der Datei gelesen …", "why": "clearer: one name: sin procesar"}
+{"id": "10b487c4", "form": "", "new": "Neuer Rohframe", "why": "clearer: programmer word \"stage\""}
+{"id": "79491682", "form": "", "new": "Zu Änderungen hinzufügen", "why": "clearer: programmer word \"stage\""}
+{"id": "50ace0a6", "form": "", "new": "Zu Änderungen hinzufügen", "why": "clearer: programmer word \"stage\""}
+{"id": "461c010e", "form": "", "new": "Wird hinzugefügt", "why": "clearer: programmer word \"staged\""}
+{"id": "e633111b", "form": "", "new": "%@ zum Löschen markieren", "why": "clearer: programmer word \"stage\""}
+{"id": "2c0bb148", "form": "", "new": "Es konnte kein Schnappschuss vorbereitet werden, daher wird nichts geschrieben. Prüfe die Datei und ihre Zugriffsrechte.", "why": "clearer: one name: snapshot before tag writing"}
+{"id": "37afbe2a", "form": "", "new": "Prüfe deine Änderungen, bevor sie in die Datei geschrieben werden. Alle anderen Tags, das Cover und der Ton selbst bleiben genau, wie sie sind.", "why": "clearer: programmer words \"payload\", \"byte-for-byte\""}
+{"id": "1ef43ea5", "form": "", "new": "Datei wird geprüft und ein Schnappschuss vorbereitet …", "why": "clearer: one name: snapshot before tag writing"}
+{"id": "02a676c2", "form": "", "new": "Bereit zum Schreiben. Vorher wird ein Schnappschuss gesichert und geprüft, damit du die Änderungen widerrufen kannst.", "why": "clearer: jargon \"rollback snapshot precheck\""}
+{"id": "207431d8", "form": "", "new": "Es konnte kein Schnappschuss vorbereitet werden, daher wird nichts geschrieben. Prüfe die Datei und ihre Zugriffsrechte.", "why": "clearer: one name: snapshot before tag writing"}
+{"id": "f4e4e62a", "form": "", "new": "Tag-Änderungen nur in der SonoKeep-Mediathek speichern oder in die Audiodateien schreiben, mit automatischen Schnappschüssen.", "why": "clearer: one name: snapshot before tag writing"}
+{"id": "07203b54", "form": "", "new": "SonoKeep schreibt künftige Tag-Änderungen in deine Audiodateien. Vor jeder Änderung wird ein Schnappschuss gesichert, damit du sie widerrufen kannst.", "why": "clearer: one name: snapshot before tag writing"}
+{"id": "68af3bf8", "form": "", "new": "Wird zu SonoKeep kopiert", "why": "clearer: programmer word \"staging\""}
+{"id": "65cc3c36", "form": "", "new": "SonoKeep fügt diese Dateien deiner Mediathek hinzu, wenn du die App öffnest.", "why": "clearer: 登録 did not say where"}
+{"id": "3bf10596", "form": "", "new": "0 kopiert · %lld fehlgeschlagen\nDie Dateien konnten nicht kopiert werden. Öffne SonoKeep und importiere sie aus „Dateien“.", "why": "clearer: staged is a programmer word"}
+{"id": "90e026fd", "form": "", "new": "Keine Dateien kopiert", "why": "clearer: programmer word \"staged\""}
+{"id": "79cace81", "form": "", "new": "Zu SonoKeep kopiert", "why": "clearer: programmer word \"staged\""}
+{"id": "3fab43c8", "form": "", "new": "%lld kopiert", "why": "clearer: staged is a programmer word"}
+{"id": "f9d96227", "form": "", "new": "Öffne SonoKeep, um die kopierten Dateien zu deiner Mediathek hinzuzufügen.", "why": "clearer: jargon \"index\", \"staged\""}
+{"id": "41f9f447", "form": "", "new": "Falls der Speicher voll ist, schaffe in den iOS-Einstellungen Platz und tippe auf „Mediathek erneut öffnen“. Deine vorhandene Mediathek-Datei unter %@ wurde nicht verändert.", "why": "clearer: the button is called Try Opening Library Again"}
+{"id": "8c1e30a7", "form": "", "new": "Starte bei einem beliebigen Album eine Album-Sitzung und höre es ohne Überspringen durch. Dann wird es hier festgehalten.", "why": "clearer: flowery: leaves a collector's record"}
+{"id": "2db9950d", "form": "", "new": "Tippe oben auf „Fehlende messen“, um DR14-Werte auf diesem Gerät zu berechnen und den Dynamikumfang deiner Mediathek nach Erscheinungsjahren darzustellen.", "why": "clearer: programmer word \"streaming\""}
+{"id": "405e67a1", "form": "", "new": "Es gibt keine Titel mehr zu messen. Nicht verfügbare, beschädigte und DSD-Titel werden übersprungen.", "why": "clearer: jargon \"decodable PCM tracks\""}
+{"id": "e1a8e238", "form": "", "new": "Gib die Serveradresse ohne Benutzernamen und Passwort ein. Lass alles ab einem ? oder # weg.", "why": "clearer: ohne alles nach is clumsy"}
+{"id": "9825be7f", "form": "", "new": "Wähle einen Server. Verbinde dich, sobald du seinen Katalog durchsuchen möchtest.", "why": "clearer: ローカルに保存した is gone"}
+{"id": "af4c8ca8", "form": "", "new": "Diese Adresse beginnt mit http. Anfragen gehen dann unverschlüsselt durchs Internet, und iOS kann sie blockieren. Nimm eine Adresse, die mit https beginnt.", "why": "clearer: jargon \"App Transport Security\""}
+{"id": "8478859e", "form": "", "new": "%@ nicht mehr in Downloads behalten", "why": "clearer: the file is not removed, only unpinned"}
+{"id": "cd1d5d5c", "form": "", "new": "%@ in Downloads behalten", "why": "clearer: two names: pin, download"}
+{"id": "48f0a924", "form": "", "new": "%@ laden", "why": "clearer: two names: pin, download"}
+{"id": "c192f0ba", "form": "", "new": "Für diesen Titel war nicht genug Speicherplatz frei. Schaffe Platz und versuche es erneut.", "why": "clearer: jargon \"cache\"; now says what to do"}
+{"id": "153592c8", "form": "", "new": "Audiowiedergabe konnte nicht gestartet werden: %@", "why": "clearer: jargon \"activate playback audio session\""}
+{"id": "969e6868", "form": "", "new": "Auswahl nach Genre, Ära und Künstler. Das akustische Radio braucht %@ analysierte Titel, und auch der Ausgangstitel muss analysiert sein.", "why": "clearer: seed is 种子 in the word list"}
+{"id": "1ac87c92", "form": "", "new": "SonoKeep braucht Zugriff auf deine Medienbibliothek, um lokale Titel in der Musik-App zu finden. Erlaube ihn in den Einstellungen.", "why": "clearer: jargon \"inspect\"; now says what to do"}
+{"id": "08793677", "form": "", "new": "Nicht importierte Dateien (%lld)", "why": "clearer: one does not réessayer a file"}
+{"id": "48407f5f", "form": "", "new": "Der Import wurde unterbrochen. Versuche es erneut.", "why": "clearer: does not say what to do"}
+{"id": "e150c095", "form": "", "new": "Der Import wurde unterbrochen. Versuche es erneut.", "why": "clearer: does not say what to do"}
+{"id": "44aea545", "form": "", "new": "%@ konnte nicht gelesen werden. Die Datei ist vielleicht beschädigt oder keine Audiodatei.", "why": "clearer: jargon \"audio header\""}
+{"id": "64b29464", "form": "", "new": "Dieser Browser sendet Dateien auf eine Art, die SonoKeep nicht empfangen kann. Versuche es mit einem anderen Browser.", "why": "clearer: receives a way of sending: broken sentence"}
+{"id": "70497cb7", "form": "", "new": "Der Upload konnte nicht gelesen werden. Versuche es erneut.", "why": "clearer: programmer words \"malformed multipart\""}
+{"id": "6570b959", "form": "", "new": "Der Upload wurde unterbrochen. Versuche es erneut.", "why": "clearer: programmer word \"multipart\""}
+{"id": "d929c63c", "form": "", "new": "Der Upload konnte nicht gelesen werden. Versuche es erneut.", "why": "clearer: programmer words \"multipart upload stream\""}
+{"id": "31d6d9a5", "form": "", "new": "Lesezeichen hinzufügen", "why": "clearer: two names: drop, add a bookmark"}
+{"id": "1d189906", "form": "", "new": "Unter „%@“ sind keine Alben in deiner Mediathek.", "why": "clearer: albums, not physical records"}
+{"id": "b59f85ff", "form": "", "new": "Mehrere Künstler trennen", "why": "clearer: Mehrfach-Künstler is not German"}
+{"id": "7855f2eb", "form": "", "new": "Sucht auf diesem Gerät nach Titeln mit gleichem Barcode, gleicher Katalognummer oder gleichen Album-Tags.", "why": "clearer: US spelling, clumsy \"strictly against\""}
+{"id": "e044a66b", "form": "", "new": "Neues physisches Exemplar", "why": "clearer: jargon \"accession card\"; the button says Physical Copy"}
+{"id": "bb3f56a1", "form": "", "new": "Kein passendes lokales Album gefunden. Das Exemplar wird ohne Verknüpfung gesichert.", "why": "clearer: seul says something else"}
+{"id": "58a60b7f", "form": "", "new": "Gruppen lassen sich nicht tiefer verschachteln. Streiche nach links, um eine Regel zu entfernen.", "why": "clearer: jargon \"maximum nesting depth\""}
+{"id": "6da8c5d5", "form": "", "new": "Vergleiche A, B, das verborgene X und sein Gegenstück Y. Die Abtastrate der Ausgabe bleibt während des Tests gleich, und welcher Titel welcher war, bleibt bis zum Ende verborgen.", "why": "clearer: jargon the English dropped"}
+{"id": "8565205e", "form": "", "new": "B um %@ dB an die gemessene Lautheit angepasst", "why": "clearer: jargon \"master fingerprint trim\""}
+{"id": "0c7490a1", "form": "", "new": "Lautheitsanzeigen", "why": "clearer: meters, not measured values"}
+{"id": "7dc57a0a", "form": "", "new": "Audioanzeigen", "why": "clearer: meters, not measured values"}
+{"id": "b947c8d1", "form": "", "new": "Starte die Wiedergabe für Cover, Live-Songtexte und Live-Audioanzeigen.", "why": "clearer: meters, not measured values"}
+{"id": "0ce2b004", "form": "", "new": "Wohnzimmer-Display", "why": "clearer: two names: StandBy, Display"}
+{"id": "39393f9e", "form": "", "new": ".lrc-Datei", "why": "clearer: programmer word \"sidecar\""}
+{"id": "88f32abf", "form": "", "new": "Scrobbeln ist nicht möglich, weil die Mediathek nicht geöffnet ist. Starte SonoKeep neu und versuche es erneut.", "why": "clearer: jargon \"library database\"; now says what to do"}
+{"id": "9eedb606", "form": "", "new": "Übermittlung fehlgeschlagen. Prüfe deine Verbindung und Anmeldedaten. Deine Scrobbles bleiben erhalten und werden später gesendet.", "why": "clearer: error form of the word list"}
+{"id": "7788819e", "form": "", "new": "Gib eine ListenBrainz-Serveradresse ein, die mit https beginnt, ohne Benutzernamen und Passwort. Lass alles ab einem ? oder # weg.", "why": "clearer: ohne alles nach is clumsy"}
+{"id": "a8ac4328", "form": "", "new": "Die Anmeldedaten konnten nicht im Schlüsselbund gesichert werden. Entsperre dein Gerät und versuche es erneut.", "why": "clearer: sign-in details instead of credentials"}
+{"id": "8140fd98", "form": "", "new": "Sechs einfache Klangregler zusätzlich zu deinem aktuellen EQ. Deine EQ-Einstellungen bleiben, wie sie sind, und der Headroom wird automatisch geschützt.", "why": "clearer: jargon non-destructive"}
+{"id": "0b57cf9d", "form": "", "new": "Kein Clipping", "why": "clearer: clumsy, counterpart is Clipping Detected"}
+{"id": "b754b702", "form": "", "new": "Warteschlange sichern …", "why": "clearer: two names: queue session, saved queue"}
+{"id": "d43205e5", "form": "", "new": "Gespeicherte Warteschlangen", "why": "clearer: two names: saved session, saved queue"}
+{"id": "de271465", "form": "", "new": "Die Suche nach Macs ist nicht möglich. Prüfe den Zugriff auf das lokale Netzwerk oder gib die Adresse deines Mac ein.", "why": "clearer: jargon \"discovery\""}
+{"id": "8db79b24", "form": "", "new": "Die Adresse dieses Mac wurde nicht gefunden. Gib sie manuell ein.", "why": "clearer: jargon \"resolve\""}
+{"id": "d14f5c8e", "form": "", "new": "Dieser Mac hat nicht geantwortet. Gib seine lokale Adresse manuell ein.", "why": "clearer: jargon \"discovery timed out\""}
+{"id": "8130eecc", "form": "", "new": "Trägt die Adresse ein und verbindet sich, wenn dieser Mac bereits gekoppelt ist.", "why": "clearer: jargon \"advertised address\""}
+{"id": "412437be", "form": "", "new": "Dein Mac hat diesen Befehl nicht angenommen. Versuche es erneut.", "why": "clearer: programmer words \"rejected control command\""}
+{"id": "af401218", "form": "", "new": "Dein Mac konnte nicht gesteuert werden. Versuche es erneut.", "why": "clearer: programmer words \"control command failed\""}
+{"id": "e5cc9e62", "form": "", "new": "Dein Mac hat die Warteschlange nicht übergeben. Versuche es erneut.", "why": "clearer: no article, does not say what to do"}
+{"id": "94ad924b", "form": "", "new": "Dein Mac hat die Warteschlange nicht angenommen. Versuche es erneut.", "why": "clearer: no article, does not say what to do"}
+{"id": "10c1d0ff", "form": "", "new": "Kein Titel aus der Warteschlange deines Mac ist mit diesem Gerät synchronisiert.", "why": "clearer: easier to follow"}
+{"id": "7a53136c", "form": "", "new": "Mac-Sync ist hier nicht verfügbar. Schließe diese Ansicht und öffne sie erneut.", "why": "clearer: programmer words \"view context\""}
+{"id": "b471df4a", "form": "", "new": "Skin-Anpassungen · Studio Pass", "why": "clearer: skin is 皮肤, 外观 is look"}
+{"id": "c96cc483", "form": "", "new": "Verwendet die Farben und Schriften von %@", "why": "clearer: デフォルト said nothing"}
+{"id": "97855386", "form": "", "new": "Verwendet die Farben von %@. Einzelne Farben lassen sich für Hell oder Dunkel ändern.", "why": "clearer: Reprend X is unclear"}
+{"id": "0c4e3cce", "form": "", "new": "Bittet iOS, die Abtastrate deines USB-C-DACs an jeden Titel anzupassen, bis 192 kHz, sofern der DAC das unterstützt.", "why": "clearer: jargon the English dropped"}
+{"id": "db1fe91f", "form": "", "new": "Lege fest, was Gesten auf dem Cover in „Jetzt läuft“ tun. Mit dem Album-Wischen kommst du zum nächsten oder vorherigen Album.", "why": "clearer: advertising, names another app"}
+{"id": "d1226a99", "form": "", "new": "DSD → 32-Bit-Float-PCM (%@)", "why": "clearer: programmer words \"Pure-Swift\""}
+{"id": "3fb6ceea", "form": "", "new": "Das Überspringen auf dem Sperrbildschirm ersetzt Vor/Zurück durch ±10/15/30-s-Sprungtasten. Automatisches Fortsetzen über Bluetooth ist aus, bis du es für ein Gerät aktivierst.", "why": "clearer: appareil par appareil hides that it is off"}
+{"id": "566655e2", "form": "", "new": "Deine Musik bleibt auf deinen Geräten. Kein Konto und keine Werbung.", "why": "clearer: old text only said it is saved"}
+{"id": "fa319d4a", "form": "", "new": "Von links wischen", "why": "clearer: programmer word \"leading\"; hint says left edge"}
+{"id": "b39d5781", "form": "", "new": "Von rechts wischen", "why": "clearer: programmer word \"trailing\"; hint says right edge"}
+{"id": "fc6c3db5", "form": "", "new": "Wähle, was passiert, wenn du in einer Liste über einen Titel wischst. In deinen eigenen Playlists entfernt das Wischen von rechts den Titel aus der Playlist. Auf dem iPad gibt es in breiten Tabellen und auf den Seiten von Künstlern und Genres kein Wischen: Nutze dort das Menü neben dem Titel. Diese Aktionen funktionieren auch mit VoiceOver.", "why": "clearer: programmer word \"trailing\""}
+{"id": "a669e9f8", "form": "", "new": "Standardmäßig aus: Es wird nichts gesendet, bis du einen Dienst aktivierst. Ein aktivierter Dienst erhält Titel, Künstler, Alben und Hörzeiten, auch von Scrobbles, die noch warten.", "why": "clearer: jargon network traffic"}
+{"id": "51275b5d", "form": "", "new": "Gib für einen eigenen ListenBrainz-Server zuerst dessen https-Adresse ein, bevor du dein Token einträgst.", "why": "clearer: jargon \"base URL\""}
+{"id": "4a2cc80b", "form": "", "new": "Last.fm braucht alle drei Schlüssel. Sie bleiben im Schlüsselbund dieses Geräts.", "why": "clearer: small letter as everywhere else"}
+{"id": "5a60bcc1", "form": "", "new": "Änderungen werden beim Sichern wirksam. Wenn du einen Dienst deaktivierst, werden seine Anmeldedaten entfernt. Ausstehende Scrobbles bleiben auf diesem Gerät.", "why": "clearer: sign-in details, scrobbles"}
+{"id": "424c123c", "form": "", "new": "Albumnotizen werden auf diesem Gerät gespeichert. Beim Teilen macht SonoKeep daraus eine Markdown-Datei.", "why": "clearer: programmer words \"plain JSON\", \"on demand\""}
+{"id": "54f764ee", "form": "", "new": "Kein Konto, keine Werbung, keine Analysen. Nichts verlässt dieses Gerät, bis du einen Mac koppelst oder OpenSubsonic-Server, Internetradio oder Scrobbling aktivierst.", "why": "clearer: jargon network traffic, said twice"}
+{"id": "fde04204", "form": "", "new": "Diese Titel gehören nicht mehr zu deinem Mac-Sync. SonoKeep entfernt ihre lokalen Kopien. Deine Mac-Mediathek bleibt unverändert.", "why": "clearer: unclear \"left your sync scope\""}
+{"id": "e6078dff", "form": "", "new": "Nicht mehr synchronisiert (%lld)", "why": "clearer: Plus synchronisés can mean more synced"}
+{"id": "e4a97139", "form": "", "new": "Geschätzte Größe", "why": "clearer: the row shows songs and size, not a scope"}
+{"id": "47a51f77", "form": "", "new": "Wird nicht mehr vom Mac synchronisiert", "why": "clearer: unclear \"sync scope\""}
+{"id": "b515b8f9", "form": "", "new": "Dein Mac sendet verlustfreie Titel als AAC-Kopien mit 256 kbps und lässt deine Originale unberührt. Verlustbehaftete Dateien werden unverändert gesendet.", "why": "clearer: jargon the English dropped"}
+{"id": "7b6e3d90", "form": "", "new": "Gespeicherte Warteschlange", "why": "clearer: saved queue is 存储的队列 in the word list"}
+{"id": "cc745bb2", "form": "", "new": "RANDNOTIZEN", "why": "clearer: two names: note, folio entry"}
+{"id": "4cdf5e93", "form": "", "new": "RANDNOTIZEN EXPORTIEREN", "why": "clearer: word list: Randnotiz"}
+{"id": "c718fe1e", "form": "", "new": "MARKDOWN · JSON", "why": "clearer: advertising \"zero lock-in\""}
+{"id": "ed3968aa", "form": "", "new": "Randnotizen exportieren", "why": "clearer: word list: Randnotiz"}
+{"id": "b8d4913f", "form": "", "new": "Teilt deine Randnotizen als Markdown oder JSON, damit du sie in anderen Apps lesen kannst.", "why": "clearer: notes are 注釈 on this page"}
+{"id": "04670e09", "form": "", "new": "Ear-Match-Testtöne und Änderungen am Ausgangs-EQ pausieren während eines Blindtests oder privaten Probehörens.", "why": "clearer: stiff: application of the equalizer pauses"}
+{"id": "fa6ddcea", "form": "", "new": "Alle Testtöne bleiben bei höchstens −24,0 dBFS und werden über 25 ms ein- und ausgeblendet, um Gehör und Kopfhörer zu schützen.", "why": "clearer: jargon raised cosine, drivers"}
+{"id": "02a493d3", "form": "", "new": "LETZTE 7 TAGE", "why": "clearer: registre is not meant"}
+{"id": "22d6026d", "form": "", "new": "Bitgenaue Übereinstimmung (teilweise)", "why": "clearer: jargon \"truncated window\"; badge says Partial"}
+{"id": "64187879", "form": "", "new": "Innerhalb der 24-Bit-Toleranz (teilweise)", "why": "clearer: jargon \"truncated window\"; badge says Partial"}
+{"id": "6ebc8e50", "form": "", "new": "Vollbildanzeige mit großem Cover, Live-Songtexten und Audioanzeigen.", "why": "clearer: meters, not measured values"}
+{"id": "dcc3351d", "form": "", "new": "Für „%@“ wurde kein Schnappschuss vorbereitet (%@)", "why": "clearer: jargon rollback; snapshot is 快照"}
+{"id": "bac92cbf", "form": "", "new": "Der Schnappschuss „%@“ ist beschädigt oder stammt aus einer neueren Version. „%@“ wurde nicht verändert.", "why": "clearer: jargon rollback; snapshot is 快照"}
+{"id": "c512e90e", "form": "", "new": "Der Schnappschuss von „%@“ konnte nicht überprüft werden. Die Datei wurde nicht verändert.", "why": "clearer: jargon rollback; snapshot is 快照"}
+{"id": "b97f6be7", "form": "plural.one", "new": "Die Dateien konnten nicht geordnet werden (%@). Beim Zurückbewegen trat %lld Fehler auf: %@", "why": "clearer: files are moved back"}
+{"id": "b97f6be7", "form": "plural.other", "new": "Die Dateien konnten nicht geordnet werden (%@). Beim Zurückbewegen traten %lld Fehler auf: %@", "why": "clearer: files are moved back"}
+{"id": "a48860b6", "form": "", "new": "„%@“ kann im Modus „Nur Mediathek“ nicht wiederhergestellt werden", "why": "clearer: the mode is called 仅限资料库"}
+{"id": "c5a7a696", "form": "", "new": "Dieses Einsortieren (%@) wurde nicht gefunden oder ist bereits widerrufen", "why": "clearer: opération is needless"}
+{"id": "51b62abb", "form": "", "new": "Im Modus „Nur Mediathek“ kann die Größe der Cover nicht geändert werden", "why": "clearer: the mode is called 仅限资料库"}
+{"id": "ee0e1ef0", "form": "", "new": "Im Modus „Nur Mediathek“ kann das Cover nicht neben „%@“ gesichert werden", "why": "clearer: the mode's name; jargon sidecar"}
+{"id": "eaf19373", "form": "", "new": "Im Modus „Nur Mediathek“ kann der dauerhafte Gain nicht auf „%@“ angewendet werden", "why": "clearer: the mode is called 仅限资料库"}
+{"id": "6df77fa0", "form": "plural.one", "new": "Im Modus „Nur Mediathek“ wurde %lld Album aus dem Eingang nicht einsortiert", "why": "clearer: the mode is called 仅限资料库"}
+{"id": "6df77fa0", "form": "plural.other", "new": "Im Modus „Nur Mediathek“ wurden %lld Alben aus dem Eingang nicht einsortiert", "why": "clearer: the mode is called 仅限资料库"}
+{"id": "0108c2ac", "form": "plural.one", "new": "Im Modus „Nur Mediathek“ wurde %lld Datei nicht bewegt oder geordnet", "why": "clearer: the mode is called 仅限资料库"}
+{"id": "0108c2ac", "form": "plural.other", "new": "Im Modus „Nur Mediathek“ wurden %lld Dateien nicht bewegt oder geordnet", "why": "clearer: the mode is called 仅限资料库"}
+{"id": "4fd06e26", "form": "plural.one", "new": "Im Modus „Nur Mediathek“ wurde %lld doppelte Datei nicht in den Papierkorb gelegt", "why": "clearer: the mode is called 仅限资料库"}
+{"id": "4fd06e26", "form": "plural.other", "new": "Im Modus „Nur Mediathek“ wurden %lld doppelte Dateien nicht in den Papierkorb gelegt", "why": "clearer: the mode is called 仅限资料库"}
+{"id": "12119f61", "form": "plural.one", "new": "Im Modus „Nur Mediathek“ wurde das Bewegen von %lld Datei nicht widerrufen", "why": "clearer: the mode is called 仅限资料库"}
+{"id": "12119f61", "form": "plural.other", "new": "Im Modus „Nur Mediathek“ wurde das Bewegen von %lld Dateien nicht widerrufen", "why": "clearer: the mode is called 仅限资料库"}
+{"id": "9b6db2ec", "form": "", "new": "Im Modus „Nur Mediathek“ kann das Einsortieren nicht widerrufen werden", "why": "clearer: the mode is called 仅限资料库"}
+{"id": "778c3c26", "form": "", "new": "Im Modus „Nur Mediathek“ kann das Einsortieren nicht widerrufen werden", "why": "clearer: the mode is called 仅限资料库"}
+{"id": "f0268092", "form": "", "new": "Im Modus „Nur Mediathek“ kann die Songtextdatei für „%@“ nicht gesichert werden", "why": "clearer: the mode's name; jargon sidecar"}
+{"id": "30045ce3", "form": "", "new": "Das Gerät %@ unterstützt den Exklusivmodus nicht", "why": "clearer: Hog is gone in the English"}
+{"id": "1c4a6b9e", "form": "", "new": "Eine andere App nutzt den Exklusivmodus (PID %@)", "why": "clearer: Hog and process are jargon"}
+{"id": "a24e78f3", "form": "", "new": "Der Exklusivmodus lässt sich auf dem Gerät %@ nicht einstellen", "why": "clearer: Hog is gone in the English"}
+{"id": "bdce5828", "form": "", "new": "Exklusivmodus konnte nicht aktiviert werden (OSStatus %@)", "why": "clearer: Hog is gone in the English"}
+{"id": "f9592ac9", "form": "", "new": "Neben „%2$@“ gibt es bereits eine Songtextdatei namens „%1$@“.", "why": "clearer: jargon sidecar"}
+{"id": "285f10c4", "form": "", "new": "Eine leere Songtextdatei kann nicht geschrieben werden", "why": "clearer: jargon sidecar"}
+{"id": "f3eec431", "form": "", "new": "Die Songtextdatei konnte nicht gesichert werden.", "why": "clearer: jargon sidecar"}
+{"id": "e8deea4e", "form": "", "new": "Songtextdatei gesichert", "why": "clearer: jargon sidecar"}
+{"id": "dec22b22", "form": "", "new": ".lrc-Datei sichern", "why": "clearer: jargon sidecar"}
+{"id": "f154602d", "form": "", "new": "Songtextdatei neben der Audiodatei sichern", "why": "clearer: jargon sidecar"}
+{"id": "d817edd1", "form": "", "new": "Synchronisierte .lrc-Datei gesichert", "why": "clearer: jargon sidecar"}
+{"id": "1613e142", "form": "", "new": "Zeitmarken per Tippen setzen und eine .lrc-Datei für den laufenden Titel sichern", "why": "clearer: jargon sidecar"}
+{"id": "0a4b9b54", "form": "", "new": "%@ konnte nicht geschrieben werden: %@", "why": "clearer: écriture atomique is jargon"}
+{"id": "f5f8a687", "form": "", "new": "Port & Anmeldedaten", "why": "clearer: jargon LAN port and credentials"}
+{"id": "59a98813", "form": "", "new": "Ungesicherte Änderungen an den Last.fm-Anmeldedaten", "why": "clearer: sign-in details instead of credentials"}
+{"id": "d2687f84", "form": "", "new": "Die Geräte-ID „%@“ passt nicht zum gekoppelten Gerät „%@“.", "why": "clearer: ペイロード, TLS-PSKピア is programmer talk"}
+{"id": "a81c829d", "form": "", "new": "Die ZIP-Datei ist bei „%@“ beschädigt", "why": "clearer: jargon data bounds"}
+{"id": "18545a3b", "form": "", "new": "SonoKeep sendet nie Nutzungsdaten und lädt Absturzberichte nie automatisch hoch.", "why": "clearer: jargon telemetry"}
+{"id": "ca0583c2", "form": "", "new": "Der Name „%@“ ist für ein eigenes Feld nicht gültig.", "why": "clearer: name instead of key"}
+{"id": "4ebe695b", "form": "", "new": "Physisches Exemplar hinzufügen", "why": "clearer: one name: Physical Copy; “edition” is a release"}
+{"id": "467d778e", "form": "", "new": "Physisches Exemplar bearbeiten", "why": "clearer: one name: Physical Copy; “edition” is a release"}
+{"id": "9d1ba04f", "form": "", "new": "Physisches Exemplar bearbeiten", "why": "clearer: one name: Physical Copy; “edition” is a release"}
+{"id": "e3b1b809", "form": "", "new": "Physisches Exemplar löschen", "why": "clearer: one name: Physical Copy; “edition” is a release"}
+{"id": "2c5e14c2", "form": "", "new": "Physisches Exemplar löschen", "why": "clearer: one name: Physical Copy; “edition” is a release"}
+{"id": "08ea7e65", "form": "", "new": "Kein physisches Exemplar verknüpft.", "why": "clearer: one name: Physical Copy; “edition” is a release"}
+{"id": "13b06518", "form": "", "new": "Physisches Exemplar: %@ von %@", "why": "clearer: physical copy is 实体副本; no longer card"}
+{"id": "0f615346", "form": "", "new": "Audioausgabe für das private Probehören kann nicht gestartet werden.", "why": "clearer: one name: Probehören"}
+{"id": "ac0d4a04", "form": "", "new": "Aktuelle Warteschlange sichern …", "why": "clearer: one name: Saved Queue"}
+{"id": "b48185f6", "form": "", "new": "Warteschlange sichern", "why": "clearer: one name: Saved Queue"}
+{"id": "06ce2cb7", "form": "", "new": "Warteschlange sichern", "why": "clearer: one name: Saved Queue"}
+{"id": "2bff9fc7", "form": "", "new": "Warteschlange %@", "why": "clearer: one name: Saved Queue"}
+{"id": "28f10908", "form": "", "new": "Name der Warteschlange", "why": "clearer: one name: Saved Queue"}
+{"id": "5a0d0991", "form": "", "new": "Gespeicherte Warteschlangen", "why": "clearer: one name: Saved Queue"}
+{"id": "d8d4327e", "form": "", "new": "Gespeicherte Warteschlangen (%lld)", "why": "clearer: one name: Saved Queue"}
+{"id": "873c60a8", "form": "", "new": "Gespeicherte Warteschlange löschen", "why": "clearer: one name: Saved Queue"}
+{"id": "c449de0f", "form": "", "new": "Warteschlange gesichert", "why": "clearer: one name: Saved Queue"}
+{"id": "9de23703", "form": "", "new": "Warteschlange konnte nicht gesichert werden", "why": "clearer: one name: Saved Queue"}
+{"id": "0ca208e6", "form": "", "new": "Warteschlange wiederhergestellt", "why": "clearer: one name: Saved Queue"}
+{"id": "945ae42f", "form": "", "new": "Gespeicherte Warteschlange nicht verfügbar", "why": "clearer: one name: Saved Queue"}
+{"id": "7ff5c296", "form": "", "new": "A–B-Schleife", "why": "clearer: one form: A–B"}
+{"id": "9a7d6e97", "form": "", "new": "A–B-Schleife aufheben", "why": "clearer: one form: A–B"}
+{"id": "2186db23", "form": "", "new": "Aktive A–B-Schleife aufheben", "why": "clearer: same dash; clear is 清除"}
+{"id": "e0ec4acc", "form": "", "new": "Ear-Match-Kerbfilter angewendet", "why": "clearer: one spelling: Ear-Match"}
+{"id": "6221ceca", "form": "", "new": "Ear-Match-Testton nicht verfügbar", "why": "clearer: sonde is jargon, one spelling"}
+{"id": "5f360f91", "form": "", "new": "Band %lld entfernen", "why": "clearer: one name in the EQ: band"}
+{"id": "063421a5", "form": "", "new": "Füge zum Starten ein Band hinzu.", "why": "clearer: band is 频段"}
+{"id": "126878af", "form": "", "new": "Band %lld", "why": "clearer: one name in the EQ: band"}
+{"id": "86a59fc5", "form": "", "new": "Aktiviere den Equalizer, um Bänder einzustellen.", "why": "clearer: band is 频段"}
+{"id": "b643fd5f", "form": "", "new": "Tippe doppelt, um ein Band hinzuzufügen oder seinen Pegel auf null zu setzen. Ziehe einen Punkt für Frequenz und Pegel, ziehe zwei Finger auf oder zu für Q oder halte für Filtertypen gedrückt.", "why": "clearer: band is 频段; pinch goes both ways"}
+{"id": "438c6790", "form": "", "new": "Zu Eingang, Radio, Einblicken oder Geräten wechseln", "why": "clearer: the case was wrong"}

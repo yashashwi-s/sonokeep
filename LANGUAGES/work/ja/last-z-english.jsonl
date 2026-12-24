@@ -1,0 +1,455 @@
+{"id": "24db2bc8", "form": "", "new": "設定 ▸ 連携で「外部リンクによる変更を許可」をオンにしてください。", "why": "clearer: faire des modifications is heavy, same words as the switch"}
+{"id": "e04b88e1", "form": "", "new": "曲が短すぎるため、スペクトル解析ができません。", "why": "clearer: says the real reason"}
+{"id": "bb5cbeb8", "form": "", "new": "スペクトル解析を開始できませんでした。もう一度お試しください。", "why": "clearer: FFT engine is jargon, no advice"}
+{"id": "81214777", "form": "", "new": "再生チェーンに挿入できるのはステレオエフェクトのAudio Unitのみです。", "why": "clearer: internal type codes"}
+{"id": "2708a58d", "form": "", "new": "Audio Unitが無効な音声を出力したため、安全のためにバイパスしました。", "why": "clearer: “non-finite output” is jargon"}
+{"id": "09dd6f15", "form": "", "new": "%@にはステレオの入力と出力がありません。", "why": "clearer: grammar after a negation: ni"}
+{"id": "bd6e3a64", "form": "", "new": "%@の処理負荷が高すぎます。音切れを防ぐには、一部のエフェクトをバイパスしてください。", "why": "clearer: “processing budget”, “chain load” are jargon"}
+{"id": "8a88a408", "form": "", "new": "排他モードはMacでのみ使用できます。", "why": "clearer: one name: Exclusive Mode"}
+{"id": "501132b0", "form": "", "new": "排他モード", "why": "clearer: one name: Exclusive Mode"}
+{"id": "895196ab", "form": "", "new": "排他モードの使用中はクロスフェードが無効になります。", "why": "clearer: one name: Exclusive Mode"}
+{"id": "081c9217", "form": "", "new": "排他モードの使用中は再生速度が1×に固定されます。", "why": "clearer: one name: Exclusive Mode; × sign"}
+{"id": "9b92442f", "form": "", "new": "排他モードの使用中はAudio Unitがバイパスされます。", "why": "clearer: one name: Exclusive Mode"}
+{"id": "b3c261ff", "form": "", "new": "排他モード", "why": "clearer: one name: Exclusive Mode; gave “Exclusive Output output”"}
+{"id": "2f7fe18c", "form": "", "new": "DSD over PCM（DoP）の使用中は再生速度が1×に固定されます。", "why": "clearer: × sign as elsewhere"}
+{"id": "5dcb05b5", "form": "", "new": "速度 %@×", "why": "clearer: × sign as elsewhere"}
+{"id": "463e42b0", "form": "", "new": "現在の出力では、プライベート試聴は使用できません。", "why": "clearer: one name: private audition"}
+{"id": "fb02e932", "form": "", "new": "キャプチャした音声が古くなっています。もう一度お試しください。", "why": "clearer: word list: capture is キャプチャ, 取り込み is ripping"}
+{"id": "71200c86", "form": "", "new": "この部分を正しくキャプチャできませんでした。もう一度お試しください。", "why": "clearer: stiff: could not reliably capture"}
+{"id": "88be82cf", "form": "", "new": "プライベート試聴は使用中です。少し待ってからもう一度お試しください。", "why": "clearer: literal: the audition is busy"}
+{"id": "aca18ee1", "form": "", "new": "すべてこのデバイス上で計算 · ライブラリの外には何も送信されません", "why": "clearer: also made on iPhone and iPad"}
+{"id": "bd0affa6", "form": "", "new": "識別子がないため、リスニングルームのアルバムを追加できませんでした。", "why": "clearer: plain word for identifier"}
+{"id": "6910ae97", "form": "", "new": "リストが空のため、リスニングルームのアルバムを追加できませんでした。", "why": "clearer: code name “Listening Flight”, jargon"}
+{"id": "8bbb1b5b", "form": "", "new": "リストに「%@」が2回あるため、リスニングルームのアルバムを追加できませんでした。", "why": "clearer: quotation marks as elsewhere"}
+{"id": "c5a187c9", "form": "", "new": "リスニングルームの一部の曲を準備できませんでした。もう一度お試しください。", "why": "clearer: “receipt entry” is jargon, no advice"}
+{"id": "d7894542", "form": "", "new": "リスニングルームの曲「%@」を確認できませんでした。もう一度お試しください。", "why": "clearer: track and item said twice"}
+{"id": "b3b1e697", "form": "", "new": "枠なしのジャケット。角は選んだ形", "why": "clearer: “resolved corner radius” is jargon"}
+{"id": "d616785c", "form": "", "new": "システムの外観に合わせます", "why": "clearer: “system material widget” is jargon"}
+{"id": "98311b42", "form": "", "new": "OLED画面のバッテリーを節約する真っ黒な背景（無料）", "why": "clearer: color code, unclear English"}
+{"id": "8f9dfb77", "form": "", "new": "技術情報と再生中のフォーマットを表示する、情報量の多いコンソール", "why": "clearer: stiff, two things in one row"}
+{"id": "451ed8b3", "form": "", "new": "アートワークの柔らかな背景と読みやすい文字", "why": "clearer: odd invented wording"}
+{"id": "38864450", "form": "", "new": "アートワークと技術情報が同じ舞台に並ぶスレート色のコンソール", "why": "clearer: technical details, not measured values"}
+{"id": "5dae27e4", "form": "", "new": "ファイルの種類が違います（必要な種類：%@、実際の種類：%@）。", "why": "clearer: did not say what happened"}
+{"id": "2734e3ad", "form": "", "new": "「%@」の値が無効です：%@", "why": "clearer: “field” is jargon, unclear"}
+{"id": "32ede630", "form": "", "new": "ファイルを読み込めませんでした：%@", "why": "clearer: “parse document” is jargon"}
+{"id": "619eea31", "form": "", "new": "「%@」は有効な色ではありません。16進数6桁を入力してください。", "why": "clearer: “sRGB hex override” is jargon, no advice"}
+{"id": "b5479fbb", "form": "", "new": "詳細項目は最大3個です。", "why": "clearer: “tokens” is jargon, missing verb"}
+{"id": "ff12a422", "form": "", "new": "1行あたりの項目は最大%lld個です。", "why": "clearer: “tokens” is jargon, missing verb"}
+{"id": "c0cd9c06", "form": "", "new": "playlist.m3u8のテキストを保存できませんでした", "why": "clearer: “UTF-8 encoding” is jargon"}
+{"id": "3a9d74c7", "form": "", "new": "LINER_NOTES.txtのテキストを保存できませんでした", "why": "clearer: “UTF-8 encoding” is jargon"}
+{"id": "4e948380", "form": "", "new": "このファイルにはより新しいバージョンのSonoKeepが必要です（ファイルバージョン%lld）。", "why": "clearer: “schema” is jargon"}
+{"id": "ee2700ac", "form": "", "new": "このファイルのテーマは無効です：%@", "why": "clearer: “specification” is jargon"}
+{"id": "8359c55e", "form": "", "new": "1ビットDSDストリームを、デバイス上でハイレゾPCMに変換しています。", "why": "clearer: “in pure Swift” is programmer language"}
+{"id": "709cdd69", "form": "", "new": "再生速度をリセット（1×）", "why": "clearer: × sign as elsewhere"}
+{"id": "4028c08e", "form": "", "new": "「ライブラリのみ」モードがオンです。%@", "why": "clearer: one name: Library Only"}
+{"id": "abba71bd", "form": "", "new": "余分な空白の除去、文字の統一、スマートなタイトル表記、URLやリッピングのコメント削除、並べ替え用タグの生成", "why": "clearer: jargon the English dropped"}
+{"id": "0556a018", "form": "", "new": "クリックした曲をすぐに再生し、キューの残りの曲はその後に残します。", "why": "clearer: 今後の曲 was literal"}
+{"id": "46db4a23", "form": "", "new": "AUv3。SonoKeepとは別に動作", "why": "clearer: “out-of-process hosting” is programmer language"}
+{"id": "35110960", "form": "", "new": "旧式のAUv2。SonoKeep内で動作し、不具合があれば自動でバイパス", "why": "clearer: Audio Unit is feminine as in the AUv3 text"}
+{"id": "7450a841", "form": "", "new": "%@出力中は、ビットパーフェクト再生を保つためイコライザとその自動ルールをバイパスします。デバイスのルール、ジャンルのルール、手動プリセット（%@）は保存されたままです。", "why": "clearer: “Auto-EQ routing” is easily taken for AutoEQ"}
+{"id": "9513b962", "form": "", "new": "音の特徴が近い曲を組み合わせ（%lld曲を解析済み）、滑らかにつなぎます。計算は100%%このデバイス上で行います。", "why": "clearer: all and 100% said twice"}
+{"id": "a3d9c8fa", "form": "", "new": "ライブラリが%lld曲のため、ジャンル、年代、アーティスト、作曲家、評価をもとに選びます。サウンドによる選曲は、解析済みの曲が10,000曲になると始まります。", "why": "clearer: jargon metadata similarity"}
+{"id": "43ef5480", "form": "", "new": "選択したファイルは実行できるプログラムではありません。", "why": "clearer: “executable binary” is jargon"}
+{"id": "632fa0c1", "form": "", "new": "サウンドマップに線を描いてルートを作成してください。", "why": "clearer: word list: parcours"}
+{"id": "e926dd72", "form": "", "new": "ルートの地点を%lldか所にすることはできません。%lld〜%lldから選んでください。", "why": "clearer: word list: parcours"}
+{"id": "5c7d96c6", "form": "", "new": "固定した地点%lldはこのルートにありません。", "why": "clearer: word list: parcours"}
+{"id": "e3a00b9f", "form": "", "new": "サウンドマップに表示できる解析済みの曲がありません。", "why": "clearer: “project onto”, “provisional” are jargon"}
+{"id": "8fc0576b", "form": "", "new": "サウンドマップのデータが、このバージョンのSonoKeepに対応していません。", "why": "clearer: “feature schema” is programmer language"}
+{"id": "dba6fc00", "form": "", "new": "CDの音声を読み取れませんでした：%@", "why": "clearer: Das Audio der CD is stiff"}
+{"id": "f23dd355", "form": "", "new": "CDから取り込んだトラックを保存できませんでした：%@", "why": "clearer: word list: CD ripping has トラック"}
+{"id": "82ff6d0e", "form": "", "new": "オーディオCDを読み取り、AccurateRipチェックサムを計算中", "why": "clearer: “CDDA” is jargon"}
+{"id": "4e32da58", "form": "", "new": "SonoKeepで開けないリンクです：%@", "why": "clearer: “URL route” is programmer language"}
+{"id": "1c292b71", "form": "", "new": "トークン、APIキー、APIシークレットが必要です", "why": "clearer: variable names shown"}
+{"id": "e8f3c135", "form": "", "new": "再生回数の読み込みにはユーザ名とAPIキーが必要です", "why": "clearer: variable names shown"}
+{"id": "0ae500f7", "form": "", "new": "「再生中」の情報を送るには、曲のアーティストとタイトルが必要です", "why": "clearer: variable name shown; as for Last.fm"}
+{"id": "fde46bd0", "form": "", "new": "パスワードまたはキーに保存できない文字が含まれています。", "why": "clearer: “encoded as UTF-8” is jargon"}
+{"id": "54bf4a2c", "form": "", "new": "サーバの応答がSubsonicの応答ではありません", "why": "clearer: “root object” is programmer language"}
+{"id": "1163728d", "form": "", "new": "OpenSubsonicの応答を読み取れませんでした：%@", "why": "clearer: “parse” is programmer language"}
+{"id": "09413bee", "form": "", "new": "現在、Studio Linkで再生を操作できません。", "why": "clearer: “control handler” is programmer language"}
+{"id": "077a6411", "form": "", "new": "現在、Studio Linkで再生を引き継げません。", "why": "clearer: “handoff handler” is programmer language"}
+{"id": "71f1b319", "form": "", "new": "この曲はMacで見つかりませんでした（%@）。", "why": "clearer: “content hash” is jargon"}
+{"id": "b055e4a2", "form": "", "new": "Macが別のライブラリに切り替えているため、同期を停止しました。", "why": "clearer: “sync server shutting down” is jargon"}
+{"id": "9ec036e9", "form": "", "new": "変換したファイルは、元のファイルを置き換えてしまうため保存しませんでした。", "why": "clearer: says now what happened; conversion is 转换"}
+{"id": "3e3c390e", "form": "", "new": "安全でないパスのファイルをスキップしました：%@", "why": "clearer: “manifest” is jargon"}
+{"id": "e86de17f", "form": "", "new": "「ライブラリのみ」モードがオンです。設定 ▸ 一般で「安全なタグ書き込み」をオンにしてください。", "why": "clearer: one name: Library Only"}
+{"id": "ea79b322", "form": "", "new": "%@のスナップショットを確認できなかったため、何も変更していません。", "why": "clearer: “snapshot encoding” is jargon"}
+{"id": "3e28affe", "form": "", "new": "スナップショットを確認できなかったため、何も変更していません：%@", "why": "clearer: “rollback precheck” is jargon"}
+{"id": "6e6adb50", "form": "", "new": "同一のファイル（完全なコピー%lld件）", "why": "clearer: “SHA-256 content” is jargon"}
+{"id": "13129fa9", "form": "", "new": "音響フィンガープリントが一致（%2$lld件のファイル、類似度 約%1$lld%%）", "why": "clearer: “perceptual similarity” is jargon"}
+{"id": "3bdfb3ed", "form": "", "new": "アーティストとタイトルが一致し、長さの差は%lld秒以内", "why": "clearer: auf x s genau means precision"}
+{"id": "03a9e286", "form": "", "new": "フォルダは接続されていますが、SonoKeepが以前見つけた場所にファイルがありません。", "why": "clearer: jargon source and stored path"}
+{"id": "43a09d37", "form": "", "new": "「移動ファイルの再リンク」を使うと、移動したファイルを内容、音、タグを手がかりに探せます。", "why": "clearer: read as: moved by means of tags"}
+{"id": "5236e506", "form": "", "new": "アルバムのほとんどの曲に共通するアーティストを入力するか、複数アーティストのアルバムには「Various Artists」を入力します。", "why": "clearer: déduire l’artiste majoritaire is stiff"}
+{"id": "08756e65", "form": "", "new": "ファイルにもフォルダにもアートワークが見つかりません", "why": "clearer: image de couverture associée is unclear"}
+{"id": "06adea41", "form": "", "new": "このジャンルの一般的な表記", "why": "clearer: “alias / normalization” is jargon"}
+{"id": "3494fd23", "form": "", "new": "Macにペアリングコードが表示されていません。先にMacで「iPhoneまたはiPadをペアリング」を選んでください。", "why": "clearer: jargon, no advice"}
+{"id": "47fbde6d", "form": "", "new": "ペアリングキーが無効です：%@", "why": "clearer: key is キー everywhere else"}
+{"id": "5e602292", "form": "", "new": "フォルダはまだありません", "why": "clearer: “indexed” is jargon"}
+{"id": "8e5217a9", "form": "", "new": "ミュージックフォルダを追加すると、すぐに聴き始められます。音楽はこのMacから外に出ません。", "why": "clearer: advertising words"}
+{"id": "9c62a37c", "form": "", "new": "ディスクから%lld曲を再読み込みしました", "why": "clearer: form was missing"}
+{"id": "95a03337", "form": "", "new": "ディスクから1曲を再読み込みしました", "why": "clearer: title says Reloaded, not Synced"}
+{"id": "3b3cc55a", "form": "", "new": "常にオン", "why": "clearer: Immer ein reads cut off"}
+{"id": "83b09473", "form": "", "new": "同じ曲は一度だけ入ります。有効なAuto-DJルールが適用されます。", "why": "clearer: “deduplicated”, “pools” are jargon"}
+{"id": "048dccba", "form": "", "new": "ブックマークはまだありません。再生中に%@を押すと、現在の位置を保存できます。", "why": "clearer: 時間位置 is not natural"}
+{"id": "e5c6745c", "form": "", "new": "ブックマークはまだありません。再生中に「ブックマークを追加」を使うと、現在の位置を保存できます。", "why": "clearer: 時間位置 is not natural"}
+{"id": "019672ee", "form": "", "new": "インスタントミックスと、もう一度聴きたいアルバムのあるホーム画面", "why": "clearer: clumsy, advertising"}
+{"id": "8c17689e", "form": "", "new": "フォルダをブラウズ", "why": "clearer: “filesystem hierarchy” is jargon"}
+{"id": "dcd00754", "form": "", "new": "ほかのタグから計算するタグ。列と検索に使用", "why": "clearer: jargon expression"}
+{"id": "26aea975", "form": "", "new": "6バンドのトーンコンソール、EqualizerAPO .txtの読み込みと書き出し、聴感スイープ", "why": "clearer: jargon transparent, psychoacoustic"}
+{"id": "445f56a4", "form": "", "new": "EqualizerAPOまたはAutoEQのテキストファイルをSonoKeepのEQに読み込む", "why": "clearer: jargon parametric filter text"}
+{"id": "c7501cf6", "form": "", "new": "ロスレスファイルの途切れや破損を、ファイルを変更せずに確認", "why": "clearer: read as: whether files are missing"}
+{"id": "ab3bef32", "form": "", "new": "ほかのコピーをゴミ箱に入れる", "why": "clearer: “non-kept” is wrong English"}
+{"id": "3e4301d9", "form": "", "new": "選択したラジオの曲をスキップし、似た曲を減らす", "why": "clearer: “down-weight” is jargon"}
+{"id": "531ebd67", "form": "", "new": "右パネルに表示する内容を選択", "why": "clearer: “trailing” is programmer language; one name"}
+{"id": "8af3a7e7", "form": "", "new": "DAC、ほかのデバイス、またはAirPlayを選択", "why": "clearer: “CoreAudio” is jargon"}
+{"id": "bbbd921a", "form": "", "new": "接続中のすべてのフォルダで新規ファイルと変更されたファイルを検索", "why": "clearer: “re-index” is jargon"}
+{"id": "fe988545", "form": "", "new": "複数のタグ変更を一度に実行", "why": "clearer: “transformation pipelines” is jargon"}
+{"id": "034b569e", "form": "", "new": "フォルダの追加、ファイルの保護方法の選択、ライブラリの読み込み", "why": "clearer: a library, not XML"}
+{"id": "225364f7", "form": "", "new": "フォーマット%@。クリックすると%@を除外します。", "why": "clearer: “invert to NOT” is programmer language"}
+{"id": "27f26cba", "form": "", "new": "%@年代。クリックすると%@年代を除外します。", "why": "clearer: “invert to NOT” is programmer language"}
+{"id": "a6e8cd8b", "form": "", "new": "ジャンル%@。クリックすると%@を除外します。", "why": "clearer: “invert to NOT” is programmer language"}
+{"id": "60a6ca3e", "form": "", "new": "クリックして除外に切り替え", "why": "clearer: “invert into NOT filter” is programmer language"}
+{"id": "9832adc8", "form": "", "new": "年代が見つかりません", "why": "clearer: “indexed” is jargon"}
+{"id": "3e7955fa", "form": "", "new": "ジャンルが見つかりません", "why": "clearer: “indexed” is jargon"}
+{"id": "da00ad39", "form": "", "new": "ライブラリは現在「ライブラリのみ」モードです。編集内容をSonoKeep内だけに保持しますか、それとも「安全なタグ書き込み」をオンにしてファイルも更新しますか？ SonoKeepは変更のたびに事前にスナップショットを保存します。", "why": "clearer: one name: Library Only; snapshot"}
+{"id": "f1cf71c8", "form": "", "new": "「安全なタグ書き込み」は、ファイルを変更する前にスナップショットを保存するので、変更を取り消せます。設定でいつでも元に戻せます。", "why": "clearer: “atomically”, “rollback” are jargon"}
+{"id": "de5b43d7", "form": "", "new": "受信ボックス · %@", "why": "clearer: “staging” is jargon"}
+{"id": "a8637b93", "form": "", "new": "メインライブラリのフォルダが接続されていません。", "why": "clearer: a folder is connected, not online"}
+{"id": "cfe482ff", "form": "", "new": "ファイルを元の場所に残す", "why": "clearer: am Ort belassen is not idiomatic"}
+{"id": "20901354", "form": "", "new": "デバイスを追加", "why": "clearer: one name: device, not target"}
+{"id": "ab8a58db", "form": "", "new": "同期デバイスを追加", "why": "clearer: one name: device, not target"}
+{"id": "e1a755a7", "form": "", "new": "デバイスの種類", "why": "clearer: one name: device, not target"}
+{"id": "7f360aae", "form": "", "new": "選択", "why": "clearer: “target” is unclear"}
+{"id": "eb2b60c8", "form": "", "new": "コピーが必要な項目を確認中…", "why": "clearer: “incremental sync plan” is jargon"}
+{"id": "7903007f", "form": "", "new": "同期先のドライブまたはフォルダを選択すると、コピーされる内容を確認できます。", "why": "clearer: shorter, no jargon"}
+{"id": "e8f3d46f", "form": "", "new": "新しいファイルと変更されたファイルをこのドライブまたはフォルダにコピー", "why": "clearer: “incremental” is jargon"}
+{"id": "c6fcc79c", "form": "", "new": "変換", "why": "clearer: one name: convert"}
+{"id": "5945d02b", "form": "", "new": "持ち出しライブラリの容量プランナー", "why": "clearer: one name, as on the switch"}
+{"id": "c6e4f18f", "form": "", "new": "持ち出しライブラリの容量プランナーを有効にする", "why": "clearer: one name, as on the switch"}
+{"id": "a65da946", "form": "", "new": "同じ名前", "why": "clearer: “collision” is programmer language"}
+{"id": "57a9e85d", "form": "", "new": "名前の重複%@件", "why": "clearer: “path collisions” is programmer language"}
+{"id": "60ab1149", "form": "", "new": "名前の重複1件", "why": "clearer: “path collision” is programmer language"}
+{"id": "aa323afc", "form": "", "new": "ファイルをライブラリに移動するには、設定 ▸ 一般で「安全なタグ書き込み」をオンにしてください。", "why": "clearer: word list: from the inbox pasar a la biblioteca"}
+{"id": "c5242d79", "form": "", "new": "「ライブラリのみ」モードがオンです。ファイルをライブラリに移動するには、設定 ▸ 一般で「安全なタグ書き込み」をオンにしてください。", "why": "clearer: word list: from the inbox pasar a la biblioteca"}
+{"id": "185d39ff", "form": "", "new": "エディション比較", "why": "clearer: one name for the window; \"diff\" is a programmer word"}
+{"id": "cd3dfb7d", "form": "", "new": "同じ録音のエディションを2つ選択すると、ラウドネス、ダイナミクス、スペクトルを比較できます。", "why": "clearer: says what it does; no \"diff\""}
+{"id": "d6c0949c", "form": "", "new": "ラウドネスとスペクトルを測定し、2つのエディションの位置を合わせています…", "why": "clearer: jargon in a progress text"}
+{"id": "c74df358", "form": "", "new": "中央の半数（Q1–Q3）", "why": "clearer: legend, must stay short"}
+{"id": "92fd6f73", "form": "", "new": "セクション（3〜5）", "why": "clearer: right dash for a range"}
+{"id": "a004e8d3", "form": "", "new": "%@年のレポートをこのMacで準備中…", "why": "clearer: ローカルで計算 is jargon"}
+{"id": "de9dc9e8", "form": "", "new": "隠れた名曲を見つけるには、再生履歴がまだ足りません。", "why": "clearer: unclear, jargon"}
+{"id": "9d21073c", "form": "", "new": "このMacで作成した%@×%@ pxのPNG。テキストの要約入り。", "why": "clearer: ローカルで is jargon"}
+{"id": "2b1b7275", "form": "", "new": "「安全なタグ書き込み」に切り替える（ファイルを編集する前に毎回スナップショットを保存）", "why": "clearer: one name: snapshot before tag writing"}
+{"id": "67717aba", "form": "", "new": "SonoKeepはタグとアートワークの編集をオーディオファイルに書き込み、変更の前に毎回スナップショットを自動で保存します。「ライブラリのみ」には設定でいつでも戻せます。", "why": "clearer: one name: snapshot before tag writing"}
+{"id": "97f1f6e4", "form": "", "new": "新しいカスタムフィールドの名前", "why": "clearer: name instead of key"}
+{"id": "2812ae6b", "form": "", "new": "画像を読み取れませんでした。別のファイルをお試しください。", "why": "clearer: jargon; says what to do"}
+{"id": "f1508551", "form": "", "new": "歌詞はまだありません。", "why": "clearer: no lyrics, not no lines loaded"}
+{"id": "8ca32d5f", "form": "", "new": "ファイルとの関係", "why": "clearer: unclear label"}
+{"id": "2abe090d", "form": "", "new": "正解は非表示です", "why": "clearer: hidden, not locked"}
+{"id": "66b9cdf0", "form": "", "new": "Xがどちらだったかは、テストが終わると表示されます。", "why": "clearer: stiff, jargon"}
+{"id": "a3e6b0a0", "form": "", "new": "オーディオ出力デバイスが見つかりません。", "why": "clearer: CoreAudio is a programmer word"}
+{"id": "b84f046e", "form": "", "new": "情報のみ", "why": "clearer: \"read-only\" is wrong for a speaker"}
+{"id": "22b31b8c", "form": "", "new": "DSD出力（DoP）中はメーターを使用できません", "why": "clearer: jargon DoP DSD passthrough"}
+{"id": "f097f926", "form": "", "new": "メーターの種類", "why": "clearer: other meaning: type, not mode"}
+{"id": "371d6e75", "form": "", "new": "ヘッドフォンプロファイル%@件 · オフラインで使用可能", "why": "clearer: jargon: targets, network requests"}
+{"id": "81c213f1", "form": "", "new": "パラメトリックバンドはまだありません。", "why": "clearer: band is 频段 beside 频段 %lld"}
+{"id": "9589adf1", "form": "", "new": "バンド%lldを選択", "why": "clearer: band is 频段"}
+{"id": "47ae68f7", "form": "", "new": "バンドを削除", "why": "clearer: band is 频段, remove is 移除"}
+{"id": "422d5564", "form": "", "new": "ダブルクリックでピーキングバンドを追加", "why": "clearer: band is 频段"}
+{"id": "563dc170", "form": "", "new": "ダブルクリックでバンドを追加、またはゲインをリセット。Shiftキー＋ドラッグで微調整。Optionキー＋スクロールでQを調整。右クリックでバンドのオプション。", "why": "clearer: band is 频段"}
+{"id": "e45614d9", "form": "", "new": "再生中の項目はありません", "why": "clearer: \"stream\" is jargon; same as in Quick Peek"}
+{"id": "ae5d92c3", "form": "", "new": "再生中の項目はありません。", "why": "clearer: \"stream\" is jargon"}
+{"id": "4a757a0f", "form": "", "new": "A–Bループを解除", "why": "clearer: same dash as in the rest"}
+{"id": "6d96e314", "form": "", "new": "A–Bループ（A: %@、B: %@）。クリックで解除。", "why": "clearer: same dash as in the rest"}
+{"id": "0910f534", "form": "", "new": "有効なEQルール：%@", "why": "clearer: \"Auto-EQ\" is mistaken for AutoEQ"}
+{"id": "825a0163", "form": "", "new": "このMacにインストールされているステレオエフェクト（Audio Units、AUv2またはAUv3）を追加します。上から順に適用されます。問題が起きたプラグインはバイパスされ、再生は続きます。", "why": "clearer: programmer words: host, isolate, out-of-process"}
+{"id": "1dce5562", "form": "", "new": "このMacにインストールされているステレオエフェクト（Audio Units、AUv2またはAUv3）を追加します。追加するまでは何も変わりません。", "why": "clearer: jargon the English dropped"}
+{"id": "aba79ebd", "form": "", "new": "このプラグインはドライ信号とミックスできません。", "why": "clearer: says why, without jargon"}
+{"id": "bcf76211", "form": "", "new": "このプラグインには、ここで変更できる設定がありません。", "why": "clearer: jargon writable Audio Unit parameters"}
+{"id": "8accd2e1", "form": "", "new": "%lld個が有効 · %lld個はエラーのためオフ", "why": "clearer: \"isolated\" is unclear"}
+{"id": "b235d408", "form": "", "new": "次に再生", "why": "clearer: one name: Up Next"}
+{"id": "62ff90f7", "form": "", "new": "ここをクリックし、「安全なタグ書き込み」がオンのときだけタグを書き込みます。", "why": "clearer: clumsy order of the two conditions"}
+{"id": "799d41bb", "form": "", "new": "カスタムフィールドのルールにはフィールド名を入力してください。", "why": "clearer: name instead of key"}
+{"id": "ac9df103", "form": "", "new": "一致する曲を検索中…", "why": "clearer: evaluating says nothing to a listener"}
+{"id": "b7e56762", "form": "", "new": "カスタムフィールド名", "why": "clearer: name instead of key"}
+{"id": "ed5bf02b", "form": "", "new": "既存のカスタムフィールドを選択", "why": "clearer: name instead of key"}
+{"id": "25e5d9f6", "form": "", "new": "%@ · macOS経由で再生（EQとエフェクトなし）", "why": "clearer: programmer word: HAL"}
+{"id": "62d75227", "form": "", "new": "インターネットラジオ", "why": "clearer: \"zero background network\" is jargon"}
+{"id": "bf8e771c", "form": "", "new": "下のステーションを選択してください。macOS経由で再生され、ブラウズ中も続きます。EQとエフェクトは自分のファイルにのみ適用されます。", "why": "clearer: programmer word: HAL"}
+{"id": "8dd6198a", "form": "", "new": "解析済みの曲が10,000曲になると、デバイス上のサウンドラジオが自動でオンになります。", "why": "clearer: number written as elsewhere in the app"}
+{"id": "2e2a0d77", "form": "", "new": "デバイス上のサウンド解析が進む間は、タグをもとに選びます（%2$@曲中%1$@曲を解析済み）。", "why": "clearer: jargon metadata similarity"}
+{"id": "3c3ffe96", "form": "", "new": "ローカルネットワークのOpenSubsonicサーバ", "why": "clearer: jargon, 本地局域网 says it twice"}
+{"id": "a96ced3b", "form": "", "new": "1024〜65535のポート番号を入力してください。", "why": "clearer: jargon valid TCP port"}
+{"id": "eb40b2cb", "form": "", "new": "ユーザ名", "why": "clearer: the field asks for the name"}
+{"id": "fe049b6a", "form": "", "new": "タグの書き込み", "why": "clearer: \"policy\" is a programmer word"}
+{"id": "6bcf35e8", "form": "", "new": "ポインタの横にクイック表示", "why": "clearer: \"cursor HUD\" is jargon"}
+{"id": "949210fe", "form": "", "new": "クイック表示", "why": "clearer: \"HUD\" is jargon"}
+{"id": "a965d68a", "form": "", "new": "ポインタの近くに小さな「再生中」カードを表示します（⌥⌘P）。使用中のアプリは手前に表示されたままです。", "why": "clearer: jargon steals focus"}
+{"id": "9ade2502", "form": "", "new": "アートワークがこのサイズより小さいアルバムは、「ライブラリの状態」に表示されます。", "why": "clearer: said the album is small"}
+{"id": "8c7f331f", "form": "", "new": "自分で作成した項目", "why": "clearer: \"dynamic user items\" is a programmer phrase"}
+{"id": "7e20d06c", "form": "", "new": "任意の設定です。内蔵の12形式（FLAC、ALAC、MP3、AAC、WAV、AIFF、DSF、DFF、Ogg Vorbis、Opus、WavPack、APE）はFFmpegなしで再生できます。WMAなどの古い形式や、ほかの形式への変換が必要な場合にのみ、自分でインストールしたFFmpeg（/opt/homebrew/bin/ffmpegなど）を選択してください。", "why": "clearer: jargon decoding and binary"}
+{"id": "c95a9b98", "form": "", "new": "選択したFFmpegの使用をやめました。", "why": "clearer: se ha olvidado la ubicación was literal"}
+{"id": "2b546a23", "form": "", "new": "FFmpegを選択", "why": "clearer: \"binary\" is a programmer word; same as the button"}
+{"id": "eb1ba514", "form": "", "new": "Discordとの接続", "why": "clearer: \"IPC\" is a programmer word"}
+{"id": "afeca807", "form": "", "new": "外部リンクによる変更を許可", "why": "clearer: liens externes suggests the web"}
+{"id": "fbd9afad", "form": "", "new": "ほかのアプリのリンクから、曲の評価や再生の操作ができるようになります。", "why": "clearer: jargon automation links"}
+{"id": "4b37d471", "form": "", "new": "この一時的なライブラリはバックアップできません。", "why": "clearer: programmer words: in-memory database mode"}
+{"id": "f00f43c3", "form": "", "new": "この一時的なライブラリはバックアップできません。", "why": "clearer: programmer words: in-memory database mode"}
+{"id": "e48c122c", "form": "", "new": "問題は見つかりませんでした。", "why": "clearer: \"tables and indexes\" is jargon"}
+{"id": "61f7d58d", "form": "", "new": "%@のチェックでライブラリに問題が見つかりました。足りないものがある場合は、バックアップを開いてください。", "why": "clearer: jargon; says what to do"}
+{"id": "5df68683", "form": "", "new": "問題が見つかりました。", "why": "clearer: \"inconsistencies\" is jargon"}
+{"id": "70638032", "form": "", "new": "ライブラリのファイルを整理しました。", "why": "clearer: jargon compressed storage; same verb as in Help"}
+{"id": "fcf9334c", "form": "", "new": "テーマ、レイアウト、スマートプレイリスト、仮想タグ、ショートカットを1つのファイルにバックアップまたは移行します。パスワードとキーは含まれません。", "why": "clearer: passwords and keys instead of credentials"}
+{"id": "eb20a11f", "form": "", "new": "レイアウト、Studioテーマ、スマートプレイリスト、仮想タグ、ショートカットを保存します。パスワードとキーは含まれません。", "why": "clearer: passwords and keys instead of credentials"}
+{"id": "2439a368", "form": "", "new": "リモートコントロールのポート", "why": "clearer: jargon TCP"}
+{"id": "d95534dd", "form": "", "new": "曲リストの値を中クリック", "why": "clearer: read as: click the middle of the value"}
+{"id": "65014924", "form": "", "new": "値を中クリックして現在のタブを絞り込む", "why": "clearer: \"metadata cell\" is jargon"}
+{"id": "d240339c", "form": "", "new": "クリックした値で現在のタブを絞り込みます。ほかのフィルタはそのまま残ります。", "why": "clearer: long and technical"}
+{"id": "faa8a599", "form": "", "new": "サイドバーの項目やプレイリストを新しいタブで開きます。", "why": "clearer: jargon workspace tab"}
+{"id": "d21c3228", "form": "", "new": "再起動せずに別のライブラリに切り替えられます。曲、プレイリスト、評価、履歴、ブックマーク、除外項目はライブラリごとに保持されます。外観、ショートカット、出力デバイス、EQのルーティングはアプリ全体で共通です。", "why": "clearer: one name: library, not catalog; \"isolated\""}
+{"id": "9d6f7134", "form": "", "new": "現在のライブラリの曲を再生中です。切り替えると再生が停止し、もう一方のライブラリが開きます。", "why": "clearer: one name: library; stiff"}
+{"id": "a9b5a00b", "form": "", "new": "SonoKeepのライブラリを、プレイリスト、評価、タグとともにコピーします。オーディオファイルは元の場所に残り、コピーされません。", "why": "clearer: one name: library; jargon: references"}
+{"id": "b4727590", "form": "", "new": "ライブラリを複製", "why": "clearer: one name: library"}
+{"id": "424b2d81", "form": "", "new": "ライブラリを複製…", "why": "clearer: one name: library"}
+{"id": "3142a3a9", "form": "", "new": "ライブラリをバックアップ…", "why": "clearer: one name: library"}
+{"id": "2e01d7a1", "form": "", "new": "曲のサウンドを解析しています（0/%lld）…", "why": "clearer: \"sonic vectors\" is jargon; same as the other line"}
+{"id": "5be5c8cd", "form": "", "new": "曲のサウンドを解析しています（%lld/%lld）…", "why": "clearer: \"sonic vectors\" is jargon; same as the other line"}
+{"id": "fb135602", "form": "", "new": "ポート%@で実行中（OpenSubsonic 1.16.1）", "why": "clearer: jargon listening on LAN port"}
+{"id": "b59a8228", "form": "", "new": "スキンを、共有できる.skthemeファイルとして保存します。", "why": "clearer: community and bundle are gone"}
+{"id": "97ba2927", "form": "", "new": "SonoKeepにアートワークを保存できませんでした：%@", "why": "clearer: jargon cache"}
+{"id": "54f1faf5", "form": "", "new": "タグの書き込み中にライブラリが切り替えられました。曲を確認して、もう一度お試しください。", "why": "clearer: unclear; says what to do"}
+{"id": "18b7f2fb", "form": "", "new": "変更を保存する前にライブラリが切り替えられました。元のライブラリに戻して、もう一度お試しください。", "why": "clearer: unclear; says what to do"}
+{"id": "361df033", "form": "", "new": "「ライブラリのみ」モードでは生タグを編集できません。設定 ▸ 一般で「安全なタグ書き込み」をオンにしてください。", "why": "clearer: article missing, same wording as elsewhere"}
+{"id": "75d81dd0", "form": "", "new": "「%@」はオフラインです。ドライブを再接続してください。", "why": "clearer: double quotation marks for names"}
+{"id": "e247f8bf", "form": "", "new": "「%@」はこのライブラリにもうありません。", "why": "clearer: jargon active library database"}
+{"id": "9a4ce09d", "form": "", "new": "このライブラリに曲が見つかりませんでした：%@", "why": "clearer: jargon: verify, database"}
+{"id": "80235732", "form": "", "new": "ライブラリが切り替えられたため、生タグは書き込まれませんでした。もう一度お試しください。", "why": "clearer: unclear; says what to do"}
+{"id": "1c393fce", "form": "", "new": "コピーするライブラリが%@に見つかりませんでした。", "why": "clearer: jargon source library database"}
+{"id": "f4771dde", "form": "", "new": "ライブラリを%@にコピーしました。どちらも同じオーディオファイルを使います。", "why": "clearer: one name: library; jargon: references"}
+{"id": "bf35561a", "form": "", "new": "ライブラリを切り替えました（以前のサインイン情報が残っています）", "why": "clearer: telegram style, verb at the end"}
+{"id": "c9899b64", "form": "", "new": "%@はmacOSまたは別のアプリがすでに使用しています。以前のショートカットをそのまま使用します。", "why": "clearer: refuses to register: jargon, too long"}
+{"id": "76e8a754", "form": "", "new": "このテキストにはEqualizerAPOのフィルタ行がありません。", "why": "clearer: English word Filter in the sentence"}
+{"id": "bab2d997", "form": "", "new": "ファイルを再生できませんでした", "why": "clearer: title of an error; \"scratch\" is jargon"}
+{"id": "ac23a4be", "form": "", "new": "%lld曲（ライブラリには未追加）", "why": "clearer: 一時的な曲 did not explain anything"}
+{"id": "a778fbbc", "form": "", "new": "Macがライブラリを切り替えました。もう一度お試しください。", "why": "clearer: says now what one can do"}
+{"id": "dc5606a8", "form": "", "new": "Macがライブラリを切り替えました。もう一度お試しください。", "why": "clearer: says now what one can do"}
+{"id": "c4e00593", "form": "", "new": "Macがライブラリを切り替えました。もう一度同期してください。", "why": "clearer: long and technical"}
+{"id": "299d7b88", "form": "", "new": "Macがライブラリを切り替えました。もう一度お試しください。", "why": "clearer: long and technical"}
+{"id": "b329a9be", "form": "", "new": "Macがライブラリを切り替えました。メーターを開き直してください。", "why": "clearer: jargon reconnect to current library"}
+{"id": "78fe940a", "form": "", "new": "Macがライブラリを切り替えました。もう一度お試しください。", "why": "clearer: long and technical"}
+{"id": "cba7a170", "form": "", "new": "Macがライブラリを切り替えました。もう一度同期してください。", "why": "clearer: jargon sidecar"}
+{"id": "d21fa06a", "form": "", "new": "同期中にMacがライブラリを切り替えました。もう一度同期してください。", "why": "clearer: jargon sidecar"}
+{"id": "88068199", "form": "", "new": "キーをキーチェーンに保存しました。このコードはもう使えません。", "why": "clearer: programmer words: 256-bit, invalidated"}
+{"id": "2f45bc1c", "form": "", "new": "%@の接続が解除されました。ほかに使用できる出力がありません", "why": "clearer: dash is not Japanese style"}
+{"id": "3d4f41a2", "form": "", "new": "オーディオ出力の接続が解除されました。ほかに使用できる出力がありません", "why": "clearer: dash is not Japanese style"}
+{"id": "1b7468d1", "form": "", "new": "ライブラリを読み取れませんでした", "why": "clearer: \"database read\" is jargon"}
+{"id": "da0f5d11", "form": "", "new": "ライブラリを読み込めませんでした", "why": "clearer: error form of the word list"}
+{"id": "ed4f1640", "form": "", "new": "サインイン情報をキーチェーンに保存できませんでした", "why": "clearer: sign-in details instead of credentials"}
+{"id": "874effb6", "form": "", "new": "サンプルライブラリを作成中…", "why": "clearer: 再生できる was a wrong reading"}
+{"id": "006cee55", "form": "", "new": "%@の曲がまた使えるようになりました", "why": "clearer: \"tracks restored online\" is wrong English; %@ is the drive"}
+{"id": "afab3b45", "form": "", "new": "%3$@：%1$lld曲を更新（全%2$lld曲）。%4$@", "why": "clearer: jargon index"}
+{"id": "4b52ddf9", "form": "", "new": "%3$@：%1$lld曲を更新（全%2$lld曲）", "why": "clearer: jargon index"}
+{"id": "a1a8d8a7", "form": "", "new": "A–Bループを解除しました", "why": "clearer: same dash as in the rest"}
+{"id": "4825090e", "form": "", "new": "%@の曲はオフラインです。削除はされていません。", "why": "clearer: full stop missing"}
+{"id": "64615551", "form": "", "new": "カスタムフィールド名…", "why": "clearer: name instead of key, field not tag"}
+{"id": "302d0618", "form": "", "new": "名前は1〜48文字で、$ { } < > ; ` は使えません", "why": "clearer: name instead of key"}
+{"id": "59b14bba", "form": "", "new": "ダークの色", "why": "clearer: \"tokens\" is a programmer word"}
+{"id": "269ab41c", "form": "", "new": "ライトの色", "why": "clearer: \"tokens\" is a programmer word"}
+{"id": "35f5ba23", "form": "", "new": "アプリのバージョン、macOSのバージョン、アーキテクチャ、ライブラリの件数、ファイル保護モード、オーディオ出力設定だけを含むテキスト形式の技術情報を書き出します。ファイルパス、ファイル名、曲名、アーティスト名、ユーザ名は含まれません。添付する前に内容を確認できます。", "why": "clearer: ため gave a wrong reason"}
+{"id": "f90e3e24", "form": "", "new": "内蔵・外付け・ネットワークドライブを追加できます。新しい音楽用の受信ボックスフォルダも任意で使えます。", "why": "clearer: jargon indexing and access rights"}
+{"id": "ad43ff13", "form": "", "new": "フィールド、数値範囲、正規表現、AND、OR、NOTを使って、大きなライブラリを検索できます。", "why": "clearer: English no longer promises 200,000 tracks"}
+{"id": "f2506369", "form": "", "new": "SonoKeepのメニューにあるすべてのキーボードショートカットです。", "why": "clearer: jargon the English dropped"}
+{"id": "7a146e5b", "form": "", "new": "A–Bループ：Aを設定／Bを設定／解除", "why": "clearer: same dash as in the rest"}
+{"id": "f19f6a49", "form": "", "new": "追加した各フォルダはソースになります。外付けやネットワークのドライブが切断されると、その曲はドライブが戻るまで「オフライン」として淡色表示のまま一覧に残ります。", "why": "clearer: programmer words: security-scoped bookmark"}
+{"id": "874101f4", "form": "", "new": "SonoKeepは、単一ファイルのアルバムイメージと複数ファイルのCUEシートの曲を1曲ずつ、正確な開始位置と終了位置で表示します。", "why": "clearer: jargon indexing"}
+{"id": "3bc91ea7", "form": "", "new": "CUEシートのトラックは、1つのオーディオファイルを共有していることがあります。そのため、タグの編集は常にライブラリ内に保存され、共有ファイルが変更されることはありません。", "why": "clearer: サブトラック is jargon"}
+{"id": "9235af6b", "form": "", "new": "フィジカル盤", "why": "clearer: one name: Physical Copy; “edition” is a release; a count follows"}
+{"id": "2db3a459", "form": "", "new": "一致する曲のない地点があります。再生または保存する前に、範囲を広げるか削除してください。", "why": "clearer: stop is 경유지 in the word list"}
+{"id": "63e286a7", "form": "", "new": "検索を続ける", "why": "clearer: button, was twice too long"}
+{"id": "36cdeadd", "form": "", "new": "曲をサウンドマップに送る", "why": "clearer: no longer related tracks"}
+{"id": "cbb7579f", "form": "", "new": "キューに追加", "why": "clearer: button puts the tracks in the queue"}
+{"id": "a6593fe2", "form": "", "new": "注釈をMarkdownとしてコピーしました", "why": "clearer: stiff, notes not folio"}
+{"id": "62afa098", "form": "", "new": "上の曲の好きな位置に注釈を付けられます。ブックレットのページを指定した注釈は、開いているデジタルブックレットのページもめくります。", "why": "clearer: jargon booklet anchors"}
+{"id": "755c6753", "form": "", "new": "両方のファイルをデコードした音声は、24ビット精度で完全に同じです。", "why": "clearer: Das dekodierte Audio is stiff"}
+{"id": "77cddbbe", "form": "", "new": "ライブラリにアルバムはまだありません。", "why": "clearer: jargon indexed"}
+{"id": "1e9de556", "form": "", "new": "ファイルを最初から最後まで読み取り、途切れた曲、破損した曲、ヘッダが壊れた曲を見つけます。", "why": "clearer: jargon decode read-only"}
+{"id": "da96a865", "form": "", "new": "確認したファイルはまだありません。", "why": "clearer: 索引, 検証, デコード is jargon"}
+{"id": "d8a85c12", "form": "", "new": "この確認ではファイルを読み取るだけです。変更は一切しません。", "why": "clearer: slogan: 100% read-only"}
+{"id": "107b19e2", "form": "", "new": "選択したソースを検索中…", "why": "clearer: jargon metadata sources"}
+{"id": "80a1b55a", "form": "", "new": "検索すると候補が表示されます。", "why": "clearer: literal: run search to rank candidates"}
+{"id": "95a1507b", "form": "", "new": "CUEシートを読み取れませんでした。", "why": "clearer: 解析 is the sound analysis, here only read"}
+{"id": "46803c85", "form": "", "new": "同一ファイル", "why": "clearer: \"hash\" is a programmer word"}
+{"id": "ce567482", "form": "", "new": "似ているタグ", "why": "clearer: \"fuzzy\" is a programmer word"}
+{"id": "748e644e", "form": "", "new": "キー：↑↓ グループ · ←→ コピー · K 残す · ⌘⌫ 他をゴミ箱へ", "why": "clearer: jeter is off the word list"}
+{"id": "02ecf570", "form": "", "new": "選択したジャンルを「%@」に統合", "why": "clearer: jargon merge target"}
+{"id": "6d3d2f33", "form": "", "new": "選択したジャンルを%@に統合", "why": "clearer: jargon merge target"}
+{"id": "17d141b8", "form": "", "new": "残すジャンル", "why": "clearer: genre to keep, not standard genre"}
+{"id": "8818a1ce", "form": "", "new": "残すジャンルを選択", "why": "clearer: genre to keep, not standard genre"}
+{"id": "9fc725c8", "form": "", "new": "以前のパス：", "why": "clearer: jargon prefix"}
+{"id": "4a09afc6", "form": "", "new": "新しいパス：", "why": "clearer: jargon prefix"}
+{"id": "6836e29a", "form": "", "new": "整合性チェックでライブラリに問題が見つかりました。足りないものがある場合は、設定 ▸ ライブラリとバックアップでバックアップを開いてください。", "why": "clearer: says what to do"}
+{"id": "94f300bf", "form": "", "new": "プレイリストを含むLibrary.xml。次回以降の読み込みでは変更点のみ表示", "why": "clearer: jargon delta comparison"}
+{"id": "dc778753", "form": "", "new": "%@をライブラリと比較中…", "why": "clearer: long and technical"}
+{"id": "e56935e4", "form": "", "new": "%lld曲の新しい曲を追加できます。編集内容との競合はありません。", "why": "clearer: フィールドの競合 is jargon"}
+{"id": "6e70648c", "form": "", "new": "タグ、評価、再生回数に違いはありません。", "why": "clearer: jargon \"play-stat differences\""}
+{"id": "d2f5b869", "form": "", "new": "ロック済み：手動で追加したアートワークは上書きされません。", "why": "clearer: 常に保証 was odd"}
+{"id": "883bc0ec", "form": "", "new": "同じアルバムの曲からアートワークを読み取れませんでした。", "why": "clearer: jargon \"image bytes\", \"donor tracks\""}
+{"id": "f9138c8c", "form": "", "new": "このMac上で読み取ります。インターネット接続は不要です。", "why": "clearer: 解析 is the sound analysis, here only read"}
+{"id": "008e8cf6", "form": "", "new": ".logファイルを開く…", "why": "clearer: programmer word \"parse\""}
+{"id": "33b50e71", "form": "", "new": "ログを開く", "why": "clearer: programmer word \"parse\""}
+{"id": "a709eb56", "form": "", "new": "%@のログ（%@）をこのMacで読み取りました。", "why": "clearer: 解析 is the sound analysis, here only read"}
+{"id": "6187d199", "form": "", "new": "ログ%@を読み取れませんでした。", "why": "clearer: 解析 is the sound analysis, here only read"}
+{"id": "2e967769", "form": "", "new": "「%@」を削除しますか？保存したアクショングループがSonoKeepから削除されます。", "why": "clearer: two names: pipeline, action group"}
+{"id": "9e5c1d22", "form": "", "new": "アクショングループエディタ", "why": "clearer: two names: pipeline, action group"}
+{"id": "c033ecd3", "form": "", "new": "アクショングループのステップ（内蔵）", "why": "clearer: two names: pipeline, action group"}
+{"id": "97c9f2f0", "form": "", "new": "ステップがまだありません。ステップを追加してアクショングループを作成します。", "why": "clearer: two names: pipeline, action group"}
+{"id": "612055b4", "form": "", "new": "グループをプレビュー", "why": "clearer: two names; button beside is Save Group"}
+{"id": "2b3f4e06", "form": "", "new": "グループを適用", "why": "clearer: two names; button beside is Save Group"}
+{"id": "579fc87f", "form": "", "new": "変更をプレビュー", "why": "clearer: programmer word \"diff\""}
+{"id": "a5081dfc", "form": "", "new": "タグをプレビュー", "why": "clearer: programmer word \"parse\""}
+{"id": "4a489e93", "form": "", "new": "整理結果をプレビュー", "why": "clearer: jargon \"NFC\"; card says Unicode Cleanup"}
+{"id": "a2f43f16", "form": "", "new": "ファイルを移動", "why": "clearer: programmer word \"execute\"; dialog says Move Files"}
+{"id": "5faa455e", "form": "", "new": "ファイル名からタグを読み取れませんでした。", "why": "clearer: 解析 is the sound analysis, here only read"}
+{"id": "4a4fcfca", "form": "", "new": "ファイルの移動を中止しました：%@", "why": "clearer: programmer word \"rolled back\""}
+{"id": "b83ae63f", "form": "", "new": "スナップショット（%lld）", "why": "clearer: two names: snapshot, transaction"}
+{"id": "aeca977d", "form": "", "new": "v:%@を使用しているスマートプレイリストや表の列は、この仮想タグでは機能しなくなります。", "why": "clearer: read as: no longer apply to this tag"}
+{"id": "43068fe2", "form": "", "new": "生タグを読み込み中…", "why": "clearer: one name: sin procesar"}
+{"id": "be779bb9", "form": "", "new": "ファイルから生タグを読み込み中…", "why": "clearer: one name: sin procesar"}
+{"id": "10b487c4", "form": "", "new": "新しい生フレーム", "why": "clearer: programmer word \"stage\""}
+{"id": "79491682", "form": "", "new": "変更に追加", "why": "clearer: programmer word \"stage\""}
+{"id": "50ace0a6", "form": "", "new": "変更に追加", "why": "clearer: programmer word \"stage\""}
+{"id": "461c010e", "form": "", "new": "追加予定", "why": "clearer: programmer word \"staged\""}
+{"id": "e633111b", "form": "", "new": "%@を削除対象にする", "why": "clearer: programmer word \"stage\""}
+{"id": "2c0bb148", "form": "", "new": "スナップショットを準備できないため、書き込めません。ファイルとアクセス権を確認してください。", "why": "clearer: one name: snapshot before tag writing"}
+{"id": "37afbe2a", "form": "", "new": "ファイルに書き込む前に変更内容を確認してください。ほかのタグ、アートワーク、音声そのものは一切変わりません。", "why": "clearer: programmer words \"payload\", \"byte-for-byte\""}
+{"id": "1ef43ea5", "form": "", "new": "ファイルを確認し、スナップショットを準備中…", "why": "clearer: one name: snapshot before tag writing"}
+{"id": "02a676c2", "form": "", "new": "書き込む準備ができました。先にスナップショットを保存して確認するので、変更は取り消せます。", "why": "clearer: jargon \"rollback snapshot precheck\""}
+{"id": "207431d8", "form": "", "new": "スナップショットを準備できないため、書き込めません。ファイルとアクセス権を確認してください。", "why": "clearer: one name: snapshot before tag writing"}
+{"id": "f4e4e62a", "form": "", "new": "タグの編集をSonoKeepのライブラリ内だけに保存するか、スナップショットを自動で保存してオーディオファイルに書き戻すかを選びます。", "why": "clearer: one name: snapshot before tag writing"}
+{"id": "07203b54", "form": "", "new": "今後のタグ編集は、オーディオファイルにも書き込まれます。変更の前に毎回スナップショットを保存するので、取り消せます。", "why": "clearer: one name: snapshot before tag writing"}
+{"id": "68af3bf8", "form": "", "new": "SonoKeepにコピー中", "why": "clearer: programmer word \"staging\""}
+{"id": "65cc3c36", "form": "", "new": "アプリを開くと、これらのファイルがSonoKeepのライブラリに追加されます。", "why": "clearer: 登録 did not say where"}
+{"id": "3bf10596", "form": "", "new": "0件コピー済み · %lld件失敗\nファイルをコピーできませんでした。SonoKeepを開いて「ファイル」から読み込んでください。", "why": "clearer: staged is a programmer word"}
+{"id": "90e026fd", "form": "", "new": "コピーされたファイルはありません", "why": "clearer: programmer word \"staged\""}
+{"id": "79cace81", "form": "", "new": "SonoKeepにコピーしました", "why": "clearer: programmer word \"staged\""}
+{"id": "3fab43c8", "form": "", "new": "%lld件コピー済み", "why": "clearer: staged is a programmer word"}
+{"id": "f9d96227", "form": "", "new": "SonoKeepを開いて、コピーしたファイルをライブラリに追加してください。", "why": "clearer: jargon \"index\", \"staged\""}
+{"id": "8c1e30a7", "form": "", "new": "どのアルバムからでもアルバムセッションを開始できます。スキップせずに最後まで通して聴くと、ここに記録されます。", "why": "clearer: flowery: leaves a collector's record"}
+{"id": "405e67a1", "form": "", "new": "測定する曲は残っていません。オフライン、破損、DSDの曲はスキップされます。", "why": "clearer: jargon \"decodable PCM tracks\""}
+{"id": "e1a8e238", "form": "", "new": "ユーザ名、パスワード、および「?」や「#」以降を含まないサーバアドレスを入力してください。", "why": "clearer: ohne alles nach is clumsy"}
+{"id": "9825be7f", "form": "", "new": "サーバを選択してください。カタログを見る準備ができたら接続します。", "why": "clearer: ローカルに保存した is gone"}
+{"id": "af4c8ca8", "form": "", "new": "このアドレスはhttpで始まるため、通信が暗号化されずにインターネットを通り、iOSにブロックされる場合があります。httpsで始まるアドレスを使ってください。", "why": "clearer: jargon \"App Transport Security\""}
+{"id": "8478859e", "form": "", "new": "%@をダウンロードに残さない", "why": "clearer: the file is not removed, only unpinned"}
+{"id": "cd1d5d5c", "form": "", "new": "%@をダウンロードに残す", "why": "clearer: two names: pin, download"}
+{"id": "48f0a924", "form": "", "new": "%@をダウンロード", "why": "clearer: two names: pin, download"}
+{"id": "c192f0ba", "form": "", "new": "空き容量が足りないため、この曲をダウンロードできませんでした。空きを増やしてからもう一度お試しください。", "why": "clearer: jargon \"cache\"; now says what to do"}
+{"id": "153592c8", "form": "", "new": "オーディオの再生を開始できませんでした：%@", "why": "clearer: jargon \"activate playback audio session\""}
+{"id": "969e6868", "form": "", "new": "ジャンル、年代、アーティストを使用しています。音響ラジオには解析済みの曲が%@曲必要で、起点の曲も解析済みである必要があります。", "why": "clearer: seed is 种子 in the word list"}
+{"id": "1ac87c92", "form": "", "new": "「ミュージック」アプリのローカルの曲を探すには、メディアライブラリへのアクセスが必要です。「設定」で許可してください。", "why": "clearer: jargon \"inspect\"; now says what to do"}
+{"id": "08793677", "form": "", "new": "再試行できるファイル（%lld）", "why": "clearer: one does not réessayer a file"}
+{"id": "48407f5f", "form": "", "new": "読み込みが中断されました。もう一度お試しください。", "why": "clearer: does not say what to do"}
+{"id": "e150c095", "form": "", "new": "読み込みが中断されました。もう一度お試しください。", "why": "clearer: does not say what to do"}
+{"id": "44aea545", "form": "", "new": "%@を読み取れませんでした。ファイルが破損しているか、オーディオファイルではない可能性があります。", "why": "clearer: jargon \"audio header\""}
+{"id": "64b29464", "form": "", "new": "このブラウザの送信方法ではSonoKeepがファイルを受信できません。別のブラウザをお試しください。", "why": "clearer: receives a way of sending: broken sentence"}
+{"id": "70497cb7", "form": "", "new": "アップロードを読み取れませんでした。もう一度お試しください。", "why": "clearer: programmer words \"malformed multipart\""}
+{"id": "6570b959", "form": "", "new": "アップロードが中断されました。もう一度お試しください。", "why": "clearer: programmer word \"multipart\""}
+{"id": "d929c63c", "form": "", "new": "アップロードを読み取れませんでした。もう一度お試しください。", "why": "clearer: programmer words \"multipart upload stream\""}
+{"id": "1d189906", "form": "", "new": "%@に該当するアルバムはライブラリにありません。", "why": "clearer: albums, not physical records"}
+{"id": "7855f2eb", "form": "", "new": "バーコード、カタログ番号、またはアルバムタグが同じ曲をこのデバイスで探します。", "why": "clearer: US spelling, clumsy \"strictly against\""}
+{"id": "e044a66b", "form": "", "new": "新規フィジカル盤", "why": "clearer: jargon \"accession card\"; the button says Physical Copy"}
+{"id": "6da8c5d5", "form": "", "new": "A、B、非公開のX、その反対のYを聴き比べます。テスト中は出力サンプルレートが変わらず、どれがどの曲だったかはテストが終わるまで表示されません。", "why": "clearer: jargon the English dropped"}
+{"id": "8565205e", "form": "", "new": "測定したラウドネスに合わせてBを%@ dB調整", "why": "clearer: jargon \"master fingerprint trim\""}
+{"id": "0c7490a1", "form": "", "new": "ラウドネスメーター", "why": "clearer: meters, not measured values"}
+{"id": "7dc57a0a", "form": "", "new": "オーディオメーター", "why": "clearer: meters, not measured values"}
+{"id": "b947c8d1", "form": "", "new": "再生を開始すると、アートワーク、ライブ歌詞、リアルタイムのオーディオメーターが表示されます。", "why": "clearer: meters, not measured values"}
+{"id": "0ce2b004", "form": "", "new": "リビングディスプレイ", "why": "clearer: two names: StandBy, Display"}
+{"id": "88f32abf", "form": "", "new": "ライブラリが開いていないため、スクロブルできません。SonoKeepを再起動してもう一度お試しください。", "why": "clearer: jargon \"library database\"; now says what to do"}
+{"id": "9eedb606", "form": "", "new": "送信に失敗しました。接続とサインイン情報を確認してください。スクロブルは保存され、あとで送信されます。", "why": "clearer: error form of the word list"}
+{"id": "7788819e", "form": "", "new": "httpsで始まるListenBrainzサーバのアドレスを、ユーザ名、パスワード、および「?」や「#」以降を含めずに入力してください。", "why": "clearer: ohne alles nach is clumsy"}
+{"id": "a8ac4328", "form": "", "new": "サインイン情報をキーチェーンに保存できませんでした。デバイスのロックを解除して、もう一度お試しください。", "why": "clearer: sign-in details instead of credentials"}
+{"id": "8140fd98", "form": "", "new": "現在のEQに重ねて使う、6つのシンプルな音質調整です。EQの設定はそのまま残り、ヘッドルームは自動で確保されます。", "why": "clearer: jargon non-destructive"}
+{"id": "0b57cf9d", "form": "", "new": "クリッピングなし", "why": "clearer: clumsy, counterpart is Clipping Detected"}
+{"id": "b754b702", "form": "", "new": "キューを保存…", "why": "clearer: two names: queue session, saved queue"}
+{"id": "d43205e5", "form": "", "new": "保存済みキュー", "why": "clearer: two names: saved session, saved queue"}
+{"id": "de271465", "form": "", "new": "Macを検索できませんでした。ローカルネットワークへのアクセスを確認するか、Macのアドレスを入力してください。", "why": "clearer: jargon \"discovery\""}
+{"id": "d14f5c8e", "form": "", "new": "このMacから応答がありません。ローカルアドレスを手動で入力してください。", "why": "clearer: jargon \"discovery timed out\""}
+{"id": "412437be", "form": "", "new": "Macがこの操作を受け付けませんでした。もう一度お試しください。", "why": "clearer: programmer words \"rejected control command\""}
+{"id": "af401218", "form": "", "new": "Macを操作できませんでした。もう一度お試しください。", "why": "clearer: programmer words \"control command failed\""}
+{"id": "e5cc9e62", "form": "", "new": "Macからキューを引き継げませんでした。もう一度お試しください。", "why": "clearer: no article, does not say what to do"}
+{"id": "94ad924b", "form": "", "new": "Macがキューを受け付けませんでした。もう一度お試しください。", "why": "clearer: no article, does not say what to do"}
+{"id": "7a53136c", "form": "", "new": "ここではMac同期を利用できません。この画面を閉じて、もう一度開いてください。", "why": "clearer: programmer words \"view context\""}
+{"id": "b471df4a", "form": "", "new": "スキンの変更 · Studio Pass", "why": "clearer: skin is 皮肤, 外观 is look"}
+{"id": "c96cc483", "form": "", "new": "%@の色とフォントを使用", "why": "clearer: デフォルト said nothing"}
+{"id": "8ad32010", "form": "", "new": "カラー · Studio Pass", "why": "clearer: nuances is another word for the same"}
+{"id": "0c4e3cce", "form": "", "new": "USB-C DACのサンプルレートを曲ごとに合わせるようiOSに要求します。DACが対応している場合は最大192 kHzです。", "why": "clearer: jargon the English dropped"}
+{"id": "db1fe91f", "form": "", "new": "再生中画面のアートワーク操作を選択します。アルバムスワイプで前後のアルバムに移動できます。", "why": "clearer: advertising, names another app"}
+{"id": "cdb08ced", "form": "", "new": "FLAC、ALAC、WAV、AIFF、WavPack、APE、Ogg Vorbis、Opus、AAC、MP3、およびDSD64/128/256（.dsf/.dff、PCMに変換）をデバイス上でギャップレス再生できます。WMA（.wma）はiPhoneおよびiPadでは非対応です。", "why": "clearer: programmer words \"pure-Swift\""}
+{"id": "d1226a99", "form": "", "new": "DSD → 32ビットFloat PCM（%@）", "why": "clearer: programmer words \"Pure-Swift\""}
+{"id": "566655e2", "form": "", "new": "音楽がデバイスの外に出ることはありません。アカウントも広告も不要です。", "why": "clearer: old text only said it is saved"}
+{"id": "a669e9f8", "form": "", "new": "デフォルトではオフで、サービスをオンにするまで何も送信されません。オンにしたサービスには、未送信のスクロブルも含め、曲名、アーティスト、アルバム、再生時刻が送信されます。", "why": "clearer: jargon network traffic"}
+{"id": "51275b5d", "form": "", "new": "カスタムListenBrainzサーバを使う場合は、トークンを入力する前にhttpsのアドレスを入力してください。", "why": "clearer: jargon \"base URL\""}
+{"id": "4a2cc80b", "form": "", "new": "Last.fmには3つのキーすべてが必要です。キーはこのデバイスのキーチェーンに保存されます。", "why": "clearer: small letter as everywhere else"}
+{"id": "5a60bcc1", "form": "", "new": "変更は保存時に反映されます。サービスをオフにするとサインイン情報は削除され、未送信のスクロブルはこのデバイスに残ります。", "why": "clearer: sign-in details, scrobbles"}
+{"id": "424c123c", "form": "", "new": "アルバムノートはこのデバイスに保存されます。共有すると、SonoKeepがMarkdownファイルに変換します。", "why": "clearer: programmer words \"plain JSON\", \"on demand\""}
+{"id": "54f764ee", "form": "", "new": "アカウントも広告も利用状況の解析もありません。Macとペアリングするか、OpenSubsonicサーバ、インターネットラジオ、スクロブルをオンにするまで、このデバイスから何も送信されません。", "why": "clearer: jargon network traffic, said twice"}
+{"id": "e6078dff", "form": "", "new": "同期対象外になった曲（%lld）", "why": "clearer: Plus synchronisés can mean more synced"}
+{"id": "47a51f77", "form": "", "new": "Macからの同期対象ではなくなりました", "why": "clearer: unclear \"sync scope\""}
+{"id": "b515b8f9", "form": "", "new": "Macはロスレスの曲をAAC 256 kbpsに変換したコピーを送ります。元のファイルは変更されません。非可逆ファイルはそのまま送られます。", "why": "clearer: jargon the English dropped"}
+{"id": "7b6e3d90", "form": "", "new": "保存済みキュー", "why": "clearer: saved queue is 存储的队列 in the word list"}
+{"id": "a5b4f192", "form": "", "new": "曲の正確な位置に注釈を付けるには、曲を読み込むか再生してください。", "why": "clearer: タイムコード is jargon"}
+{"id": "cc745bb2", "form": "", "new": "注釈", "why": "clearer: two names: note, folio entry"}
+{"id": "4cdf5e93", "form": "", "new": "注釈を書き出す", "why": "clearer: word list: Randnotiz"}
+{"id": "c718fe1e", "form": "", "new": "MARKDOWN · JSON", "why": "clearer: advertising \"zero lock-in\""}
+{"id": "ed3968aa", "form": "", "new": "注釈を書き出す", "why": "clearer: word list: Randnotiz"}
+{"id": "b8d4913f", "form": "", "new": "注釈をMarkdownまたはJSONで共有し、ほかのアプリで読めるようにします。", "why": "clearer: notes are 注釈 on this page"}
+{"id": "424a6997", "form": "", "new": "再生位置に注釈を追加", "why": "clearer: タイムコード is jargon"}
+{"id": "4ffacf60", "form": "", "new": "再生位置ごとの注釈とブックレットのページへのリンク", "why": "clearer: notes are 注釈 on this page"}
+{"id": "fa6ddcea", "form": "", "new": "耳とヘッドフォンを保護するため、すべてのテスト音は−24.0 dBFS以下に抑えられ、25 msかけてフェードイン、フェードアウトします。", "why": "clearer: jargon raised cosine, drivers"}
+{"id": "22d6026d", "form": "", "new": "ビット完全一致（一部のみ）", "why": "clearer: jargon \"truncated window\"; badge says Partial"}
+{"id": "64187879", "form": "", "new": "24ビット許容範囲内（一部のみ）", "why": "clearer: jargon \"truncated window\"; badge says Partial"}
+{"id": "6ebc8e50", "form": "", "new": "大きなアートワーク、ライブ歌詞、オーディオメーターを表示するフルスクリーン画面です。", "why": "clearer: meters, not measured values"}
+{"id": "a48860b6", "form": "", "new": "「ライブラリのみ」モードがオンのため、「%@」を復元できません", "why": "clearer: the mode is called 仅限资料库"}
+{"id": "51b62abb", "form": "", "new": "「ライブラリのみ」モードがオンのため、アートワークのサイズを変更できません", "why": "clearer: the mode is called 仅限资料库"}
+{"id": "ee0e1ef0", "form": "", "new": "「ライブラリのみ」モードがオンのため、「%@」の隣にアートワークを保存できません", "why": "clearer: the mode's name; jargon sidecar"}
+{"id": "eaf19373", "form": "", "new": "「ライブラリのみ」モードがオンのため、「%@」に恒久ゲインを適用できません", "why": "clearer: the mode is called 仅限资料库"}
+{"id": "6df77fa0", "form": "", "new": "「ライブラリのみ」モードがオンのため、受信ボックスのアルバム%lld枚を整理しませんでした", "why": "clearer: the mode is called 仅限资料库"}
+{"id": "0108c2ac", "form": "", "new": "「ライブラリのみ」モードがオンのため、%lld個のファイルを移動または整理しませんでした", "why": "clearer: the mode is called 仅限资料库"}
+{"id": "4fd06e26", "form": "", "new": "「ライブラリのみ」モードがオンのため、%lld個の重複ファイルをゴミ箱に入れませんでした", "why": "clearer: the mode is called 仅限资料库"}
+{"id": "12119f61", "form": "", "new": "「ライブラリのみ」モードがオンのため、%lld件のファイル移動を取り消しませんでした", "why": "clearer: the mode is called 仅限资料库"}
+{"id": "9b6db2ec", "form": "", "new": "「ライブラリのみ」モードがオンのため、受信ボックスの整理を取り消せません", "why": "clearer: the mode is called 仅限资料库"}
+{"id": "778c3c26", "form": "", "new": "「ライブラリのみ」モードがオンのため、受信ボックスの整理を取り消せません", "why": "clearer: the mode is called 仅限资料库"}
+{"id": "f0268092", "form": "", "new": "「ライブラリのみ」モードがオンのため、「%@」の歌詞ファイルを保存できません", "why": "clearer: the mode's name; jargon sidecar"}
+{"id": "30045ce3", "form": "", "new": "デバイス%@は排他モードに対応していません", "why": "clearer: Hog is gone in the English"}
+{"id": "1c4a6b9e", "form": "", "new": "排他モードは別のアプリが使用中です（PID %@）", "why": "clearer: Hog and process are jargon"}
+{"id": "a24e78f3", "form": "", "new": "デバイス%@では排他モードを設定できません", "why": "clearer: Hog is gone in the English"}
+{"id": "bdce5828", "form": "", "new": "排他モードをオンにできませんでした（OSStatus %@）", "why": "clearer: Hog is gone in the English"}
+{"id": "f5f8a687", "form": "", "new": "ポートとサインイン情報", "why": "clearer: jargon LAN port and credentials"}
+{"id": "82b65bfc", "form": "", "new": "Last.fmのサインイン情報がありません：%@", "why": "clearer: sign-in details instead of credentials"}
+{"id": "59a98813", "form": "", "new": "Last.fmのサインイン情報に未保存の変更があります", "why": "clearer: sign-in details instead of credentials"}
+{"id": "d2687f84", "form": "", "new": "デバイスID「%@」が、ペアリング済みのデバイス「%@」と一致しません。", "why": "clearer: ペイロード, TLS-PSKピア is programmer talk"}
+{"id": "a81c829d", "form": "", "new": "ZIPファイルが「%@」で破損しています", "why": "clearer: jargon data bounds"}
+{"id": "18545a3b", "form": "", "new": "SonoKeepが使用状況データを送信したり、クラッシュレポートを自動でアップロードしたりすることはありません。", "why": "clearer: jargon telemetry"}
+{"id": "ca0583c2", "form": "", "new": "カスタムフィールド名「%@」は無効です。", "why": "clearer: name instead of key"}
+{"id": "13b06518", "form": "", "new": "フィジカル盤：%2$@の%1$@", "why": "clearer: physical copy is 实体副本; no longer card"}
+{"id": "ac0d4a04", "form": "", "new": "現在のキューを保存…", "why": "clearer: one name: Saved Queue"}
+{"id": "b48185f6", "form": "", "new": "キューを保存", "why": "clearer: one name: Saved Queue"}
+{"id": "06ce2cb7", "form": "", "new": "キューを保存", "why": "clearer: one name: Saved Queue"}
+{"id": "2bff9fc7", "form": "", "new": "キュー %@", "why": "clearer: one name: Saved Queue"}
+{"id": "28f10908", "form": "", "new": "キュー名", "why": "clearer: one name: Saved Queue"}
+{"id": "5a0d0991", "form": "", "new": "保存済みキュー", "why": "clearer: one name: Saved Queue"}
+{"id": "d8d4327e", "form": "", "new": "保存済みキュー（%lld）", "why": "clearer: one name: Saved Queue"}
+{"id": "873c60a8", "form": "", "new": "保存済みキューを削除", "why": "clearer: one name: Saved Queue"}
+{"id": "c449de0f", "form": "", "new": "キューを保存しました", "why": "clearer: one name: Saved Queue"}
+{"id": "9de23703", "form": "", "new": "キューを保存できませんでした", "why": "clearer: one name: Saved Queue"}
+{"id": "0ca208e6", "form": "", "new": "キューを復元しました", "why": "clearer: one name: Saved Queue"}
+{"id": "945ae42f", "form": "", "new": "保存済みキューを使用できません", "why": "clearer: one name: Saved Queue"}
+{"id": "7ff5c296", "form": "", "new": "A–Bループ", "why": "clearer: one form: A–B"}
+{"id": "9a7d6e97", "form": "", "new": "A–Bループを解除", "why": "clearer: one form: A–B"}
+{"id": "5c08f430", "form": "", "new": "現在の再生位置をA–Bループの終了点にする", "why": "clearer: same dash as in the rest"}
+{"id": "dbb58fc0", "form": "", "new": "現在の再生位置をA–Bループの開始点にする", "why": "clearer: same dash as in the rest"}
+{"id": "2186db23", "form": "", "new": "設定中のA–Bループを解除", "why": "clearer: same dash; clear is 清除"}
+{"id": "5f360f91", "form": "", "new": "バンド%lldを削除", "why": "clearer: one name in the EQ: band"}
+{"id": "063421a5", "form": "", "new": "バンドを追加して開始してください。", "why": "clearer: band is 频段"}
+{"id": "126878af", "form": "", "new": "バンド%lld", "why": "clearer: one name in the EQ: band"}
+{"id": "86a59fc5", "form": "", "new": "バンドを調整するにはイコライザを有効にしてください。", "why": "clearer: band is 频段"}
+{"id": "b643fd5f", "form": "", "new": "ダブルタップでバンドを追加、またはゲインを0にします。ノードをドラッグして周波数とゲインを調整、ピンチでQ値を調整、長押しでフィルタの種類を選択できます。", "why": "clearer: band is 频段; pinch goes both ways"}

@@ -1,0 +1,205 @@
+{"id": "24db2bc8", "form": "", "translations": {"fr": "Activez « Autoriser les liens d’autres apps à effectuer des modifications » dans Réglages ▸ Intégrations."}, "why": "faire des modifications is heavy, same words as the switch"}
+{"id": "afeca807", "form": "", "translations": {"fr": "Autoriser les liens d’autres apps à effectuer des modifications"}, "why": "liens externes suggests the web"}
+{"id": "fbd9afad", "form": "", "translations": {"fr": "Les liens d’autres apps peuvent alors noter des pistes et contrôler la lecture."}, "why": "automatisation is jargon"}
+{"id": "09dd6f15", "form": "", "translations": {"fr": "%@ n’a pas d’entrée ni de sortie stéréo."}, "why": "grammar after a negation: ni"}
+{"id": "88be82cf", "form": "", "translations": {"fr": "L’écoute privée est déjà en cours d’utilisation. Réessayez dans un instant."}, "why": "a listening is not occupée"}
+{"id": "35110960", "form": "", "translations": {"fr": "Ancienne AUv2, exécutée dans SonoKeep ; contournée automatiquement en cas de défaillance"}, "why": "Audio Unit is feminine as in the AUv3 text"}
+{"id": "632fa0c1", "form": "", "translations": {"fr": "Tracez une ligne sur la carte sonore pour créer un parcours."}, "why": "word list: parcours"}
+{"id": "e926dd72", "form": "", "translations": {"fr": "Un parcours ne peut pas compter %lld étapes. Choisissez de %lld à %lld."}, "why": "word list: parcours"}
+{"id": "5c7d96c6", "form": "", "translations": {"fr": "L’étape épinglée %lld ne fait pas partie de ce parcours."}, "why": "word list: parcours"}
+{"id": "43a09d37", "form": "", "translations": {"fr": "Ouvrez « Relier les fichiers déplacés » pour les retrouver par leur contenu, leur son ou leurs tags."}, "why": "without quotes the sentence is misread"}
+{"id": "26aea975", "form": "", "translations": {"fr": "Console de tonalité à 6 bandes, importation et exportation .txt EqualizerAPO et test d’écoute par balayage"}, "why": "balayage à l’oreille means nothing"}
+{"id": "748e644e", "form": "", "translations": {"fr": "Touches : ↑↓ groupes · ←→ copies · K garder · ⌘⌫ autres à la corbeille"}, "why": "jeter is off the word list"}
+{"id": "bf35561a", "form": "", "translations": {"fr": "Bibliothèque changée, anciens identifiants encore présents"}, "why": "telegram style, verb at the end"}
+{"id": "7c99b27c", "form": "", "translations": {"fr": "Copier la pochette de l’album (%lld)"}, "why": "same command as Copier depuis l’album"}
+{"id": "08793677", "form": "", "translations": {"fr": "Fichiers non importés (%lld)"}, "why": "one does not réessayer a file"}
+{"id": "e6078dff", "form": "", "translations": {"fr": "Ne sont plus synchronisés (%lld)"}, "why": "Plus synchronisés can mean more synced"}
+{"id": "4a2cc80b", "form": "", "translations": {"fr": "Last.fm a besoin des trois clés. Elles restent dans le trousseau de cet appareil."}, "why": "small letter as everywhere else"}
+{"id": "9b6db2ec", "form": "", "translations": {"fr": "Impossible d’annuler le classement en mode Bibliothèque uniquement"}, "why": "one name for the mode"}
+{"id": "778c3c26", "form": "", "translations": {"fr": "Impossible d’annuler le classement en mode Bibliothèque uniquement"}, "why": "one name for the mode"}
+{"id": "e04b88e1", "form": "", "translations": {"fr": "La piste est trop courte pour une analyse spectrale."}, "why": "says the real reason"}
+{"id": "38864450", "form": "", "translations": {"fr": "Console ardoise où pochette et détails techniques partagent la scène"}, "why": "not only measured values"}
+{"id": "a3d9c8fa", "form": "plural.one", "translations": {"fr": "Choisit selon le genre, l’époque, l’artiste, le compositeur et la note, car votre bibliothèque compte %lld piste. Le choix selon le son commence à 10 000 pistes analysées."}, "why": "affinité des métadonnées is jargon"}
+{"id": "a3d9c8fa", "form": "plural.other", "translations": {"fr": "Choisit selon le genre, l’époque, l’artiste, le compositeur et la note, car votre bibliothèque compte %lld pistes. Le choix selon le son commence à 10 000 pistes analysées."}, "why": "affinité des métadonnées is jargon"}
+{"id": "59deae55", "form": "", "translations": {"fr": "Utilise le genre, l’époque, l’artiste, le compositeur et la note pour trouver des morceaux dans votre bibliothèque (pistes : %@)."}, "why": "affinités is jargon"}
+{"id": "2e2a0d77", "form": "", "translations": {"fr": "Utilise vos tags pendant l’analyse sonore sur l’appareil (pistes analysées : %@ sur %@)."}, "why": "tags, as in the new English"}
+{"id": "bc89c130", "form": "", "translations": {"fr": "Le serveur n’a envoyé aucune donnée pour l’album %@"}, "why": "says what happened, no id"}
+{"id": "47d7f2fc", "form": "", "translations": {"fr": "Le serveur n’a envoyé aucune donnée pour la liste de lecture %@"}, "why": "says what happened, no id"}
+{"id": "5236e506", "form": "", "translations": {"fr": "Indiquer l’artiste commun à la plupart des pistes d’un album, ou « Various Artists » pour les albums à plusieurs artistes."}, "why": "déduire l’artiste majoritaire is stiff"}
+{"id": "08756e65", "form": "", "translations": {"fr": "Aucune pochette trouvée dans les fichiers ni dans leur dossier"}, "why": "image de couverture associée is unclear"}
+{"id": "048dccba", "form": "", "translations": {"fr": "Aucun signet. Appuyez sur %@ pendant la lecture pour enregistrer la position actuelle."}, "why": "noter un instant is unclear"}
+{"id": "e5c6745c", "form": "", "translations": {"fr": "Aucun signet. Utilisez Ajouter un signet pendant la lecture pour enregistrer la position actuelle."}, "why": "noter un instant is unclear"}
+{"id": "46a3c04c", "form": "", "translations": {"fr": "Examiner les nouveaux albums et les classer dans la bibliothèque"}, "why": "en attente was the old meaning"}
+{"id": "445f56a4", "form": "", "translations": {"fr": "Charger des fichiers texte EqualizerAPO ou AutoEQ dans l’EQ de SonoKeep"}, "why": "no jargon"}
+{"id": "034b569e", "form": "", "translations": {"fr": "Ajouter des dossiers, choisir la protection des fichiers et importer une bibliothèque"}, "why": "XML is jargon, verbs as in the neighbours"}
+{"id": "495192a4", "form": "", "translations": {"fr": "Vérifiez les tags, les pochettes et la sonie avant d’intégrer des pistes à votre bibliothèque principale."}, "why": "the object was missing"}
+{"id": "7903007f", "form": "", "translations": {"fr": "Choisissez un disque ou un dossier de destination pour voir ce qui sera copié."}, "why": "shorter, no jargon"}
+{"id": "61346c30", "form": "", "translations": {"fr": "Choisissez les dossiers de téléchargement ou d’extraction dont les albums apparaissent dans Réception avant d’être classés dans votre bibliothèque."}, "why": "the folders are not put into the Inbox"}
+{"id": "8979b85c", "form": "", "translations": {"fr": "%@ · %@ · chaque piste écoutée à au moins 90 %%, dans l’ordre, sans en sauter"}, "why": "no sign inside a sentence"}
+{"id": "a004e8d3", "form": "", "translations": {"fr": "Préparation du rapport %@ sur ce Mac…"}, "why": "calcul local is jargon"}
+{"id": "9d21073c", "form": "", "translations": {"fr": "PNG de %@×%@ px créé sur ce Mac, avec un résumé texte intégré."}, "why": "générée localement is jargon"}
+{"id": "5dd7e7e1", "form": "", "translations": {"fr": "Modifications non enregistrées"}, "why": "says what the badge means"}
+{"id": "699ba8f6", "form": "", "translations": {"fr": "Les modifications des pistes CUE sont enregistrées dans la bibliothèque uniquement"}, "why": "the edits are saved, not the tracks"}
+{"id": "97f1f6e4", "form": "", "translations": {"fr": "Nom du nouveau champ personnalisé"}, "why": "clé is jargon, now name"}
+{"id": "563fbfef", "form": "", "translations": {"fr": "Valeurs, séparées par des points-virgules"}, "why": "plural, one value is not separated"}
+{"id": "95660dc8", "form": "", "translations": {"fr": "Ajouter à toutes les pistes ; les valeurs propres à chaque piste (%@) sont conservées"}, "why": "says what happens to all tracks"}
+{"id": "515c0ab2", "form": "", "translations": {"fr": "Recherche dans Cover Art Archive…"}, "why": "interrogation is jargon"}
+{"id": "a8ae9ec5", "form": "", "translations": {"fr": "Ouvrir le studio de synchronisation pour caler les paroles en rythme"}, "why": "interactif, .lrc say nothing here"}
+{"id": "f1508551", "form": "", "translations": {"fr": "Pas encore de paroles."}, "why": "no lines are loaded by anybody"}
+{"id": "75992995", "form": "", "translations": {"fr": "Appuyez sur T pendant la lecture pour horodater chaque ligne surlignée. Le fichier .lrc est enregistré à côté du morceau, qui n’est pas modifié."}, "why": "un .lrc annexe, données audio are jargon"}
+{"id": "22b31b8c", "form": "", "translations": {"fr": "Indicateurs indisponibles en sortie DSD (DoP)"}, "why": "DSD DoP directe is jargon"}
+{"id": "f097f926", "form": "", "translations": {"fr": "Type d’indicateur"}, "why": "Mode instruments d’analyse is not French"}
+{"id": "7238ab26", "form": "", "translations": {"fr": "Pour ce périphérique"}, "why": "nothing is associated"}
+{"id": "0b8d6e06", "form": "", "translations": {"fr": "La lecture s’arrête après le morceau en cours. Cliquez pour annuler."}, "why": "Activé : arrêt is telegram style"}
+{"id": "32209103", "form": "", "translations": {"fr": "La lecture s’arrête après l’album en cours. Cliquez pour annuler."}, "why": "Activé : arrêt is telegram style"}
+{"id": "9eada56b", "form": "", "translations": {"fr": "La lecture s’arrête après un morceau choisi dans la file d’attente. Cliquez pour annuler."}, "why": "it is not this track"}
+{"id": "1dce5562", "form": "", "translations": {"fr": "Ajoutez des effets stéréo (Audio Units, AUv2 ou AUv3) installés sur ce Mac. Rien ne change tant que vous n’en ajoutez pas."}, "why": "same words as its twin text"}
+{"id": "bcf76211", "form": "", "translations": {"fr": "Ce module n’a aucun réglage modifiable ici."}, "why": "paramètre Audio Unit is jargon"}
+{"id": "799d41bb", "form": "", "translations": {"fr": "Saisissez un nom de champ pour les règles de champ personnalisé."}, "why": "clé is jargon, now name"}
+{"id": "b7e56762", "form": "", "translations": {"fr": "Nom du champ personnalisé"}, "why": "clé is jargon, now name"}
+{"id": "ed5bf02b", "form": "", "translations": {"fr": "Choisir un champ personnalisé existant"}, "why": "clé is jargon, now field"}
+{"id": "64615551", "form": "", "translations": {"fr": "Nom du champ personnalisé…"}, "why": "clé is jargon, field not tag"}
+{"id": "302d0618", "form": "", "translations": {"fr": "Les noms comptent de 1 à 48 caractères, sans $ { } < > ; `"}, "why": "clé is jargon, now name"}
+{"id": "ca0583c2", "form": "", "translations": {"fr": "Le nom de champ personnalisé « %@ » n’est pas valide."}, "why": "clé is jargon, whole sentence"}
+{"id": "ac9df103", "form": "", "translations": {"fr": "Recherche…"}, "why": "évaluation says nothing"}
+{"id": "17b43052", "form": "", "translations": {"fr": "Déposez le morceau pour lancer une station"}, "why": "initier is an anglicism"}
+{"id": "ca0c6b8d", "form": "", "translations": {"fr": "Passer ce morceau et le proposer moins souvent dans %@ (⌘⌫)"}, "why": "signs as everywhere else"}
+{"id": "e2e0cab5", "form": "", "translations": {"fr": "%@ passé. Il sera proposé moins souvent."}, "why": "telegram style"}
+{"id": "a96ced3b", "form": "", "translations": {"fr": "Saisissez un port compris entre 1024 et 65535."}, "why": "TCP valide is jargon"}
+{"id": "eb40b2cb", "form": "", "translations": {"fr": "Nom d’utilisateur"}, "why": "a name is entered"}
+{"id": "a6d26fb2", "form": "", "translations": {"fr": "Les longs mix, sets et œuvres classiques reprennent là où vous en étiez."}, "why": "point de reprise is jargon"}
+{"id": "a965d68a", "form": "", "translations": {"fr": "Affiche une petite carte « À l’écoute » près du pointeur (⌥⌘P). L’app que vous utilisez reste au premier plan."}, "why": "prendre le focus is jargon"}
+{"id": "9ade2502", "form": "", "translations": {"fr": "Les albums dont la pochette est plus petite apparaissent dans État de la bibliothèque."}, "why": "the cover is small, not the album"}
+{"id": "7e20d06c", "form": "", "translations": {"fr": "Facultatif. Les 12 formats intégrés (FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, APE) sont lus sans FFmpeg. Choisissez un FFmpeg que vous avez installé vous-même (par exemple /opt/homebrew/bin/ffmpeg) uniquement pour d’anciens formats comme le WMA ou pour convertir vers d’autres formats."}, "why": "binaire, conversions externes are jargon"}
+{"id": "ac19ecf7", "form": "", "translations": {"fr": "File hors ligne envoyée"}, "why": "same name as its button"}
+{"id": "70638032", "form": "", "translations": {"fr": "Fichier de la bibliothèque optimisé."}, "why": "same word as in the help"}
+{"id": "fcf9334c", "form": "", "translations": {"fr": "Sauvegardez ou transférez thèmes, dispositions, listes intelligentes, tags virtuels et raccourcis dans un seul fichier. Les mots de passe et les clés n’y figurent pas."}, "why": "un fichier sans identifiants is unclear"}
+{"id": "2439a368", "form": "", "translations": {"fr": "Port de la télécommande"}, "why": "TCP is jargon"}
+{"id": "d240339c", "form": "", "translations": {"fr": "Filtre l’onglet actuel selon la valeur cliquée. Les autres filtres restent."}, "why": "shorter, clearer"}
+{"id": "faa8a599", "form": "", "translations": {"fr": "Ouvre un élément de la barre latérale ou une liste de lecture dans un nouvel onglet."}, "why": "destination is jargon"}
+{"id": "fb135602", "form": "", "translations": {"fr": "Actif sur le port %@ (OpenSubsonic 1.16.1)"}, "why": "same words as the twin, no LAN"}
+{"id": "b59a8228", "form": "", "translations": {"fr": "Enregistre votre habillage dans un fichier .sktheme que vous pouvez partager."}, "why": "no community any more"}
+{"id": "97ba2927", "form": "", "translations": {"fr": "Impossible d’enregistrer la pochette dans SonoKeep : %@"}, "why": "cache is jargon"}
+{"id": "6ced8a8e", "form": "", "translations": {"fr": "Aucune piste à modifier."}, "why": "piste cible is jargon"}
+{"id": "e247f8bf", "form": "", "translations": {"fr": "« %@ » n’est plus dans cette bibliothèque."}, "why": "base de données is jargon"}
+{"id": "1de0b4f9", "form": "", "translations": {"fr": "Le fichier a été déplacé après l’ouverture des tags bruts. Rechargez-les, puis réessayez."}, "why": "inspection is jargon"}
+{"id": "1c393fce", "form": "", "translations": {"fr": "La bibliothèque à copier est introuvable à l’emplacement %@."}, "why": "base de données source is jargon"}
+{"id": "c9899b64", "form": "", "translations": {"fr": "%@ est déjà utilisé par macOS ou une autre app. L’ancien raccourci est conservé."}, "why": "shorter, no refusal"}
+{"id": "a778fbbc", "form": "", "translations": {"fr": "Le Mac a changé de bibliothèque. Réessayez."}, "why": "says what to do"}
+{"id": "dc5606a8", "form": "", "translations": {"fr": "Le Mac a changé de bibliothèque. Réessayez."}, "why": "says what to do"}
+{"id": "299d7b88", "form": "", "translations": {"fr": "Le Mac a changé de bibliothèque. Réessayez."}, "why": "long, bibliothèque active is needless"}
+{"id": "78fe940a", "form": "", "translations": {"fr": "Le Mac a changé de bibliothèque. Réessayez."}, "why": "long, bibliothèque active is needless"}
+{"id": "c4e00593", "form": "", "translations": {"fr": "Le Mac a changé de bibliothèque. Relancez la synchronisation."}, "why": "bibliothèque active is needless"}
+{"id": "cba7a170", "form": "", "translations": {"fr": "Le Mac a changé de bibliothèque. Relancez la synchronisation."}, "why": "fichiers annexes is jargon"}
+{"id": "b329a9be", "form": "", "translations": {"fr": "Le Mac a changé de bibliothèque. Rouvrez les indicateurs."}, "why": "reconnecter les indicateurs is jargon"}
+{"id": "d21fa06a", "form": "", "translations": {"fr": "Le Mac a changé de bibliothèque pendant la synchronisation. Relancez-la."}, "why": "fichiers annexes is jargon"}
+{"id": "2f45bc1c", "form": "", "translations": {"fr": "%@ déconnecté — aucune autre sortie disponible"}, "why": "sortie de secours is a fire exit"}
+{"id": "3d4f41a2", "form": "", "translations": {"fr": "Sortie audio déconnectée — aucune autre sortie disponible"}, "why": "sortie de secours is a fire exit"}
+{"id": "da0f5d11", "form": "", "translations": {"fr": "Impossible de charger la bibliothèque"}, "why": "données is needless, same as twins"}
+{"id": "ed4f1640", "form": "", "translations": {"fr": "Impossible d’enregistrer vos identifiants dans le trousseau"}, "why": "one name: identifiants"}
+{"id": "874effb6", "form": "", "translations": {"fr": "Création de la bibliothèque d’exemple…"}, "why": "génération is jargon"}
+{"id": "ad43ff13", "form": "", "translations": {"fr": "Cherchez dans de grandes bibliothèques avec des champs, des intervalles numériques, des expressions régulières et AND, OR et NOT."}, "why": "the claim is gone, logic named"}
+{"id": "f2506369", "form": "", "translations": {"fr": "Tous les raccourcis clavier des menus de SonoKeep."}, "why": "synchronisée avec la barre is odd"}
+{"id": "b2e3a16c", "form": "", "translations": {"fr": "Comment SonoKeep laisse vos fichiers intacts par défaut et enregistre un instantané avant chaque modification de tags que vous autorisez."}, "why": "long, instantanés de restauration is jargon"}
+{"id": "d81fd0a0", "form": "", "translations": {"fr": "Les listes intelligentes se mettent à jour toutes seules. Combinez des règles et des groupes de règles (Toutes les règles / Au moins une règle) sur les tags standard, la plage dynamique, la fréquence d’échantillonnage, ReplayGain et les tags virtuels. Appuyez sur ⌥⌘N pour en créer une."}, "why": "règles booléennes imbriquées is jargon"}
+{"id": "4a757a0f", "form": "", "translations": {"fr": "Effacer la boucle A–B"}, "why": "same dash as everywhere else"}
+{"id": "6d96e314", "form": "", "translations": {"fr": "Boucle A–B (A : %@, B : %@). Cliquez pour l’effacer."}, "why": "same dash as everywhere else"}
+{"id": "a1a8d8a7", "form": "", "translations": {"fr": "Boucle A–B effacée"}, "why": "same dash as everywhere else"}
+{"id": "7a146e5b", "form": "", "translations": {"fr": "Boucle A–B : définir A / définir B / effacer"}, "why": "same dash as everywhere else"}
+{"id": "5c08f430", "form": "", "translations": {"fr": "Marquer la fin de la boucle A–B à la position actuelle"}, "why": "same dash as everywhere else"}
+{"id": "dbb58fc0", "form": "", "translations": {"fr": "Marquer le début de la boucle A–B à la position actuelle"}, "why": "same dash as everywhere else"}
+{"id": "2186db23", "form": "", "translations": {"fr": "Effacer la boucle A–B active"}, "why": "one name: effacer la boucle"}
+{"id": "a6593fe2", "form": "", "translations": {"fr": "Annotations copiées en Markdown"}, "why": "Markdown du folio says nothing"}
+{"id": "62afa098", "form": "", "translations": {"fr": "Ajoutez ci-dessus des annotations à des moments précis du morceau. Celles qui renvoient à une page du livret font aussi tourner les pages du livret numérique s’il est ouvert."}, "why": "observations, ancres de livret are jargon"}
+{"id": "2317331c", "form": "", "translations": {"fr": "Fréquence de test Ear-Match"}, "why": "sonde is jargon, one spelling"}
+{"id": "e0ec4acc", "form": "", "translations": {"fr": "Filtres coupe-bande Ear-Match appliqués"}, "why": "one spelling: Ear-Match"}
+{"id": "6221ceca", "form": "", "translations": {"fr": "Tonalité de test Ear-Match indisponible"}, "why": "sonde is jargon, one spelling"}
+{"id": "77cddbbe", "form": "", "translations": {"fr": "Votre bibliothèque ne contient pas encore d’albums."}, "why": "local indexé is jargon"}
+{"id": "1e9de556", "form": "", "translations": {"fr": "Lit vos fichiers du début à la fin pour trouver les pistes tronquées, endommagées ou dont l’en-tête est défectueux."}, "why": "bad grammar: tronquées ou à l’en-tête"}
+{"id": "da96a865", "form": "", "translations": {"fr": "Aucun fichier vérifié pour l’instant."}, "why": "simple words"}
+{"id": "d8a85c12", "form": "", "translations": {"fr": "La vérification ne fait que lire vos fichiers. Elle ne les modifie jamais."}, "why": "100 % en lecture seule is stiff"}
+{"id": "107b19e2", "form": "", "translations": {"fr": "Recherche dans les sources choisies…"}, "why": "fournisseurs de métadonnées is jargon"}
+{"id": "80a1b55a", "form": "", "translations": {"fr": "Lancez une recherche pour voir les propositions."}, "why": "nothing is ranked by the user"}
+{"id": "f4d94253", "form": "", "translations": {"fr": "Recherche manuelle"}, "why": "requête is jargon, same as the hint"}
+{"id": "95a1507b", "form": "", "translations": {"fr": "Impossible de lire la feuille CUE."}, "why": "read, not analyse"}
+{"id": "b9db8aa0", "form": "", "translations": {"fr": "Fonctionne hors ligne. Exportez votre collection en CSV depuis Discogs et déposez-la ici. SonoKeep l’associe par code-barres, numéro de catalogue et titre."}, "why": "100 % hors ligne is an advert"}
+{"id": "4e67d9d1", "form": "", "translations": {"fr": "Aucun doublon trouvé."}, "why": "groupe is needless here"}
+{"id": "0a966993", "form": "plural.one", "translations": {"fr": "Aucun doublon trouvé dans %lld piste."}, "why": "groupe is needless here"}
+{"id": "0a966993", "form": "plural.other", "translations": {"fr": "Aucun doublon trouvé dans %lld pistes."}, "why": "groupe is needless here"}
+{"id": "02ecf570", "form": "", "translations": {"fr": "Fusionner les genres sélectionnés dans « %@ »"}, "why": "cible de fusion is jargon"}
+{"id": "6d3d2f33", "form": "", "translations": {"fr": "Fusionner les genres sélectionnés dans %@"}, "why": "cible de fusion is jargon"}
+{"id": "9fc725c8", "form": "", "translations": {"fr": "Ancien chemin :"}, "why": "préfixe is jargon"}
+{"id": "4a09afc6", "form": "", "translations": {"fr": "Nouveau chemin :"}, "why": "préfixe is jargon"}
+{"id": "e8bc9552", "form": "", "translations": {"fr": "Remplacer par la valeur Last.fm"}, "why": "valeur distante is jargon"}
+{"id": "12724dd5", "form": "", "translations": {"fr": "Récupéré : %@. Rien de tout cela n’est dans votre bibliothèque."}, "why": "aucune correspondance locale is jargon"}
+{"id": "e56935e4", "form": "plural.one", "translations": {"fr": "%lld nouveau morceau prêt à être ajouté. Aucun conflit avec vos modifications."}, "why": "conflit de champs is jargon"}
+{"id": "e56935e4", "form": "plural.other", "translations": {"fr": "%lld nouveaux morceaux prêts à être ajoutés. Aucun conflit avec vos modifications."}, "why": "conflit de champs is jargon"}
+{"id": "d2f5b869", "form": "", "translations": {"fr": "Verrouillé : les pochettes ajoutées manuellement ne sont jamais écrasées."}, "why": "Toujours garanti is another meaning"}
+{"id": "a709eb56", "form": "", "translations": {"fr": "Journal %@ (%@) lu sur ce Mac."}, "why": "says what was done"}
+{"id": "6187d199", "form": "", "translations": {"fr": "Impossible de lire le journal %@."}, "why": "read, not analyse"}
+{"id": "a735a208", "form": "", "translations": {"fr": "Sélection par genre, époque et artiste. La radio acoustique nécessite %@ morceaux utilisables."}, "why": "admissible is for candidates, not songs"}
+{"id": "0d058410", "form": "plural.one", "translations": {"fr": "Seul %lld morceau utilisable est disponible."}, "why": "admissible is for candidates, not songs"}
+{"id": "0d058410", "form": "plural.other", "translations": {"fr": "Seuls %lld morceaux utilisables sont disponibles."}, "why": "admissible is for candidates, not songs"}
+{"id": "f95ed86e", "form": "", "translations": {"fr": "La lecture aléatoire, la répétition, le fondu enchaîné et le coupe-silence restent désactivés pendant la session. SonoKeep suit les faces et les albums écoutés en entier."}, "why": "long, verrouille is needless"}
+{"id": "1d189906", "form": "", "translations": {"fr": "Aucun album de votre bibliothèque n’est classé sous %@."}, "why": "albums, whole sentence"}
+{"id": "bb3f56a1", "form": "", "translations": {"fr": "Aucun album local correspondant. L’exemplaire sera enregistré sans lien."}, "why": "seul says something else"}
+{"id": "8140fd98", "form": "", "translations": {"fr": "Six réglages de tonalité simples par-dessus votre EQ actuel. Vos réglages d’EQ ne changent pas et la marge de crête est protégée automatiquement."}, "why": "macros empilées, non destructive are jargon"}
+{"id": "20a800c8", "form": "", "translations": {"fr": "Signale l’écrêtage du signal traité et réduit le niveau avant traitement d’un seul geste. Le réglage fin baisse le volume numérique par pas de 0,5 dB (−24 à 0 dB), mémorisé par sortie, pour les intras sensibles et les DAC USB."}, "why": "post-DSP, one endless sentence"}
+{"id": "10c1d0ff", "form": "", "translations": {"fr": "Aucun morceau de la file d’attente de votre Mac n’est synchronisé avec cet appareil."}, "why": "easier to follow"}
+{"id": "c96cc483", "form": "", "translations": {"fr": "Reprend les couleurs et les polices de %@"}, "why": "réglages is unclear"}
+{"id": "97855386", "form": "", "translations": {"fr": "Reprend les couleurs de %@. Modifiez certaines couleurs pour le mode clair ou sombre."}, "why": "Reprend X is unclear"}
+{"id": "8ad32010", "form": "", "translations": {"fr": "Couleurs · Studio Pass"}, "why": "nuances is another word for the same"}
+{"id": "0c4e3cce", "form": "", "translations": {"fr": "Demande à iOS d’adapter la fréquence d’échantillonnage de votre DAC USB-C à chaque morceau, jusqu’à 192 kHz si le DAC le permet."}, "why": "long, matérielle, native are jargon"}
+{"id": "3fb6ceea", "form": "", "translations": {"fr": "Le saut sur l’écran verrouillé remplace les boutons Suivant/Précédent par des sauts de ±10/15/30 s. La reprise automatique Bluetooth est désactivée tant que vous ne l’activez pas pour un appareil."}, "why": "appareil par appareil hides that it is off"}
+{"id": "a669e9f8", "form": "", "translations": {"fr": "Désactivé par défaut : rien n’est envoyé tant que vous n’activez pas un service. Un service activé reçoit les titres, artistes, albums et heures d’écoute, y compris ceux des scrobbles en attente."}, "why": "trafic réseau is jargon, second sentence unclear"}
+{"id": "5a60bcc1", "form": "", "translations": {"fr": "Les modifications prennent effet à l’enregistrement. Désactiver un service supprime ses identifiants. Les scrobbles en attente restent sur cet appareil."}, "why": "scrobbles, not écoutes"}
+{"id": "f354fd27", "form": "", "translations": {"fr": "Choisissez le contenu de cet appareil, ici ou sur votre Mac. La modification la plus récente compte."}, "why": "half as long"}
+{"id": "a5b4f192", "form": "", "translations": {"fr": "Importez ou écoutez un morceau pour y ajouter des annotations à des moments précis."}, "why": "ancrer is jargon"}
+{"id": "c6964b9b", "form": "", "translations": {"fr": "Aucune annotation pour ce morceau. Notez ce que vous entendez, des repères de partition ou des pages du livret."}, "why": "ancrée, observations de mastering are jargon"}
+{"id": "b8d4913f", "form": "", "translations": {"fr": "Partage vos annotations en Markdown ou en JSON, pour les lire dans d’autres apps."}, "why": "JSON structuré, notes are off"}
+{"id": "04670e09", "form": "", "translations": {"fr": "Les tonalités de test Ear-Match et les modifications de l’EQ de sortie sont en pause pendant un test à l’aveugle ou une écoute privée."}, "why": "one name: écoute privée"}
+{"id": "a51495b9", "form": "", "translations": {"fr": "L’EQ de sortie ne peut pas être modifié pendant un test à l’aveugle ou une écoute privée."}, "why": "one name: écoute privée"}
+{"id": "c00da502", "form": "", "translations": {"fr": "Les réglages DSP sont en pause pendant un test à l’aveugle ou une écoute privée."}, "why": "one name: écoute privée"}
+{"id": "41eca6cc", "form": "", "translations": {"fr": "Terminez le test à l’aveugle ou l’écoute privée avant de lancer les tonalités de test Ear-Match."}, "why": "one name: écoute privée"}
+{"id": "02a493d3", "form": "", "translations": {"fr": "7 DERNIERS JOURS"}, "why": "registre is not meant"}
+{"id": "ce6096fd", "form": "", "translations": {"fr": "Ajoute un signet à la position de lecture actuelle dans SonoKeep."}, "why": "horodaté is needless"}
+{"id": "6adc465a", "form": "", "translations": {"fr": "Ajoute un signet à la position actuelle du morceau en cours dans SonoKeep."}, "why": "horodaté is needless"}
+{"id": "dcc3351d", "form": "", "translations": {"fr": "Aucun instantané n’a été préparé pour « %@ » (%@)"}, "why": "préparation refusée is harsh and unclear"}
+{"id": "bac92cbf", "form": "", "translations": {"fr": "L’instantané « %@ » est endommagé ou provient d’une version plus récente. « %@ » n’a pas été modifié."}, "why": "one name: instantané"}
+{"id": "c512e90e", "form": "", "translations": {"fr": "Impossible de vérifier l’instantané de « %@ ». Le fichier n’a pas été modifié."}, "why": "telegram style, one name"}
+{"id": "b97f6be7", "form": "plural.one", "translations": {"fr": "Impossible d’organiser les fichiers (%@). Leur remise en place a provoqué %lld erreur : %@"}, "why": "annulation is unclear here"}
+{"id": "b97f6be7", "form": "plural.other", "translations": {"fr": "Impossible d’organiser les fichiers (%@). Leur remise en place a provoqué %lld erreurs : %@"}, "why": "annulation is unclear here"}
+{"id": "a48860b6", "form": "", "translations": {"fr": "Impossible de restaurer « %@ » en mode Bibliothèque uniquement"}, "why": "one mode name, no transaction"}
+{"id": "c5a7a696", "form": "", "translations": {"fr": "Ce classement (%@) est introuvable ou déjà annulé"}, "why": "opération is needless"}
+{"id": "51b62abb", "form": "", "translations": {"fr": "Impossible de redimensionner les pochettes en mode Bibliothèque uniquement"}, "why": "one mode name, par lot is jargon"}
+{"id": "ee0e1ef0", "form": "", "translations": {"fr": "Impossible d’enregistrer la pochette à côté de « %@ » en mode Bibliothèque uniquement"}, "why": "one mode name, no refusée"}
+{"id": "eaf19373", "form": "", "translations": {"fr": "Impossible d’appliquer le gain définitif à « %@ » en mode Bibliothèque uniquement"}, "why": "one name for mode and gain"}
+{"id": "6df77fa0", "form": "plural.one", "translations": {"fr": "%lld album de Réception n’a pas été classé, car le mode Bibliothèque uniquement est activé"}, "why": "one name for the mode"}
+{"id": "6df77fa0", "form": "plural.other", "translations": {"fr": "%lld albums de Réception n’ont pas été classés, car le mode Bibliothèque uniquement est activé"}, "why": "one name for the mode"}
+{"id": "0108c2ac", "form": "plural.one", "translations": {"fr": "%lld fichier n’a pas été déplacé ni organisé, car le mode Bibliothèque uniquement est activé"}, "why": "one name for the mode"}
+{"id": "0108c2ac", "form": "plural.other", "translations": {"fr": "%lld fichiers n’ont pas été déplacés ni organisés, car le mode Bibliothèque uniquement est activé"}, "why": "one name for the mode"}
+{"id": "4fd06e26", "form": "plural.one", "translations": {"fr": "%lld fichier en double n’a pas été placé dans la corbeille, car le mode Bibliothèque uniquement est activé"}, "why": "one name for the mode"}
+{"id": "4fd06e26", "form": "plural.other", "translations": {"fr": "%lld fichiers en double n’ont pas été placés dans la corbeille, car le mode Bibliothèque uniquement est activé"}, "why": "one name for the mode"}
+{"id": "12119f61", "form": "plural.one", "translations": {"fr": "%lld déplacement de fichier n’a pas été annulé, car le mode Bibliothèque uniquement est activé"}, "why": "one name for the mode"}
+{"id": "12119f61", "form": "plural.other", "translations": {"fr": "%lld déplacements de fichiers n’ont pas été annulés, car le mode Bibliothèque uniquement est activé"}, "why": "one name for the mode"}
+{"id": "f0268092", "form": "", "translations": {"fr": "Impossible d’enregistrer le fichier de paroles de « %@ » en mode Bibliothèque uniquement"}, "why": "one name for the mode"}
+{"id": "30045ce3", "form": "", "translations": {"fr": "Le périphérique %@ ne prend pas en charge le mode exclusif"}, "why": "Hog is gone from the English"}
+{"id": "1c4a6b9e", "form": "", "translations": {"fr": "Une autre app utilise le mode exclusif (PID %@)"}, "why": "processus, Hog are jargon"}
+{"id": "a24e78f3", "form": "", "translations": {"fr": "Impossible de régler le mode exclusif sur le périphérique %@"}, "why": "Hog is gone from the English"}
+{"id": "bdce5828", "form": "", "translations": {"fr": "Impossible d’activer le mode exclusif (OSStatus %@)"}, "why": "Hog is gone from the English"}
+{"id": "f9592ac9", "form": "", "translations": {"fr": "Un fichier de paroles nommé « %1$@ » existe déjà à côté de « %2$@ »."}, "why": "fichier annexe hides that it is lyrics"}
+{"id": "dec22b22", "form": "", "translations": {"fr": "Enregistrer le fichier .lrc"}, "why": "le .lrc annexe is jargon"}
+{"id": "0a4b9b54", "form": "", "translations": {"fr": "Impossible d’écrire %@ : %@"}, "why": "écriture atomique is jargon"}
+{"id": "f5f8a687", "form": "", "translations": {"fr": "Port et identifiants"}, "why": "LAN is jargon"}
+{"id": "d2687f84", "form": "", "translations": {"fr": "L’ID d’appareil « %@ » ne correspond pas à l’appareil jumelé « %@ »."}, "why": "pair TLS-PSK is jargon"}
+{"id": "a81c829d", "form": "", "translations": {"fr": "Le fichier ZIP est endommagé à « %@ »"}, "why": "limites des données is jargon"}
+{"id": "18545a3b", "form": "", "translations": {"fr": "SonoKeep n’envoie jamais de données d’utilisation et ne transmet jamais de rapports de plantage automatiquement."}, "why": "télémétrie is jargon"}
+{"id": "13b06518", "form": "", "translations": {"fr": "Exemplaire physique : %@ de %@"}, "why": "fiche is needless, de before an artist"}
+{"id": "81c213f1", "form": "", "translations": {"fr": "Aucune bande paramétrique pour l’instant."}, "why": "bande as everywhere else"}
+{"id": "9589adf1", "form": "", "translations": {"fr": "Sélectionner la bande %lld"}, "why": "bande as everywhere else"}
+{"id": "47ae68f7", "form": "", "translations": {"fr": "Retirer la bande"}, "why": "bande as everywhere else"}
+{"id": "422d5564", "form": "", "translations": {"fr": "Double-cliquez pour ajouter une bande en cloche"}, "why": "bande as everywhere else"}
+{"id": "563dc170", "form": "", "translations": {"fr": "Double-cliquez pour ajouter une bande ou réinitialiser le gain. Maj-glisser pour la précision. Option-défilement pour Q. Clic droit pour les options de la bande."}, "why": "bande as everywhere else"}
+{"id": "063421a5", "form": "", "translations": {"fr": "Ajoutez une bande pour commencer."}, "why": "bande as everywhere else"}
+{"id": "86a59fc5", "form": "", "translations": {"fr": "Activez l’égaliseur pour régler les bandes."}, "why": "bande as everywhere else"}
+{"id": "b643fd5f", "form": "", "translations": {"fr": "Touchez deux fois pour ajouter une bande ou remettre son gain à zéro. Faites glisser un point pour régler la fréquence et le gain, pincez pour ajuster le facteur Q ou maintenez appuyé pour choisir le type de filtre."}, "why": "bande as everywhere else"}

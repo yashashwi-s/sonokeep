@@ -1,1 +1,2 @@
 {"id": "db42ce02", "form": "", "new": "소리 분석이 끝날 때까지 태그를 기준으로 선곡합니다(%2$lld개 중 %1$lld개 분석됨).", "why": "clearer"}
+{"id": "e3d1c157", "form": "", "new": "%@ 항목을 제거하시겠습니까?", "why": "the particle after an unknown word", "app": "iPhone"}

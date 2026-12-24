@@ -1202,7 +1202,7 @@
   "translations": {
    "de": "Alle Titel eines CUE-Sheets liegen in einer einzigen Audiodatei. Damit das Album-Abbild unversehrt bleibt, lassen sich die Rohtags nicht bearbeiten.",
    "es": "Las pistas de una hoja CUE comparten un único archivo de audio. Para proteger la imagen del álbum, las etiquetas sin procesar no se pueden editar.",
-   "fr": "Les pistes d’une feuille CUE partagent un seul fichier audio. Pour protéger l’image de l’album, les tags bruts ne sont pas modifiables.",
+   "fr": "Les pistes d’une feuille CUE partagent un seul fichier audio. Pour protéger ce fichier, les tags bruts ne sont pas modifiables.",
    "ja": "CUEシートのトラックは1つのオーディオファイルを共有しています。アルバムイメージを保護するため、生タグは編集できません。",
    "ko": "CUE 시트의 트랙은 하나의 오디오 파일을 함께 사용합니다. 공유 파일을 보호하기 위해 원본 태그를 편집할 수 없습니다.",
    "zh-Hans": "CUE 表中的音轨共用一个音频文件。为保护该文件，无法编辑原始标签。"
@@ -1282,7 +1282,7 @@
   "translations": {
    "de": "Der Modus „Nur Mediathek“ ist aktiviert. Aktiviere „Sicheres Tag-Schreiben“ in den Einstellungen, um Rohtags zu bearbeiten.",
    "es": "El modo Solo biblioteca está activado. Activa la escritura segura de etiquetas en Ajustes para editar las etiquetas sin procesar.",
-   "fr": "Le mode bibliothèque en lecture seule est actif. Activez l’écriture sécurisée des tags dans les Réglages pour modifier les tags bruts.",
+   "fr": "Le mode Bibliothèque uniquement est activé. Activez l’écriture sécurisée des tags dans les Réglages pour modifier les tags bruts.",
    "ja": "「ライブラリのみ」モードがオンです。生タグを編集するには、設定で「安全なタグ書き込み」をオンにしてください。",
    "ko": "라이브러리 전용 모드가 켜져 있습니다. 원본 태그를 편집하려면 설정에서 안전한 태그 쓰기를 켜세요.",
    "zh-Hans": "“仅限资料库”模式已打开。要编辑原始标签，请在“设置”中打开“安全标签写入”。"
@@ -3346,7 +3346,7 @@
   "translations": {
    "de": "Ogg-Dateien mit mehreren Streams lassen sich nicht sicher ändern.",
    "es": "En los archivos Ogg con varios flujos no se pueden escribir etiquetas de forma segura.",
-   "fr": "Les flux Ogg chaînés ou multiplexés ne peuvent pas être réécrits en toute sécurité.",
+   "fr": "Les fichiers Ogg à plusieurs flux ne peuvent pas être modifiés sans risque.",
    "ja": "複数のストリームを含むOggファイルには、タグを安全に書き込めません。",
    "ko": "스트림이 여러 개인 Ogg 파일에는 태그를 안전하게 쓸 수 없습니다.",
    "zh-Hans": "此 Ogg 文件包含多个流，无法安全地写入标签。"

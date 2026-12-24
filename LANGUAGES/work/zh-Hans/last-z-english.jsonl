@@ -1,0 +1,454 @@
+{"id": "24db2bc8", "form": "", "new": "请在“设置”▸“集成”中打开“允许外部链接进行更改”。", "why": "clearer: faire des modifications is heavy, same words as the switch"}
+{"id": "e04b88e1", "form": "", "new": "曲目太短，无法进行频谱分析。", "why": "clearer: says the real reason"}
+{"id": "bb5cbeb8", "form": "", "new": "无法开始频谱分析。请重试。", "why": "clearer: FFT engine is jargon, no advice"}
+{"id": "81214777", "form": "", "new": "只能在效果链中插入立体声效果器 Audio Unit。", "why": "clearer: internal type codes"}
+{"id": "09dd6f15", "form": "", "new": "%@ 没有立体声输入和输出。", "why": "clearer: grammar after a negation: ni"}
+{"id": "8a88a408", "form": "", "new": "独占模式仅适用于 Mac。", "why": "clearer: one name: Exclusive Mode"}
+{"id": "501132b0", "form": "", "new": "独占模式", "why": "clearer: one name: Exclusive Mode"}
+{"id": "895196ab", "form": "", "new": "独占模式启用时会绕过交叉淡入淡出。", "why": "clearer: one name: Exclusive Mode"}
+{"id": "081c9217", "form": "", "new": "独占模式启用时播放速度锁定为 1×。", "why": "clearer: one name: Exclusive Mode; × sign"}
+{"id": "9b92442f", "form": "", "new": "独占模式启用时会旁通 Audio Unit。", "why": "clearer: one name: Exclusive Mode"}
+{"id": "b3c261ff", "form": "", "new": "独占模式", "why": "clearer: one name: Exclusive Mode; gave “Exclusive Output output”"}
+{"id": "2f7fe18c", "form": "", "new": "DSD over PCM (DoP) 启用时播放速度锁定为 1×。", "why": "clearer: × sign as elsewhere"}
+{"id": "5dcb05b5", "form": "", "new": "速度 %@×", "why": "clearer: × sign as elsewhere"}
+{"id": "463e42b0", "form": "", "new": "当前输出无法使用私密试听。", "why": "clearer: one name: private audition"}
+{"id": "fb02e932", "form": "", "new": "捕获的音频已过期。请重试。", "why": "clearer: word list: capture is キャプチャ, 取り込み is ripping"}
+{"id": "71200c86", "form": "", "new": "这一段未能捕获成功。请重试。", "why": "clearer: stiff: could not reliably capture"}
+{"id": "88be82cf", "form": "", "new": "已有私密试听正在进行。请稍后重试。", "why": "clearer: literal: the audition is busy"}
+{"id": "aca18ee1", "form": "", "new": "在你的设备上计算 · 你的资料库数据绝不外传", "why": "clearer: also made on iPhone and iPad"}
+{"id": "bd0affa6", "form": "", "new": "无法添加聆听室专辑，因为缺少 ID。", "why": "clearer: plain word for identifier"}
+{"id": "6910ae97", "form": "", "new": "无法添加聆听室专辑，因为列表为空。", "why": "clearer: code name “Listening Flight”, jargon"}
+{"id": "8bbb1b5b", "form": "", "new": "无法添加聆听室专辑，因为“%@”在列表中出现了两次。", "why": "clearer: quotation marks as elsewhere"}
+{"id": "c5a187c9", "form": "", "new": "聆听室的部分曲目未准备好。请重试。", "why": "clearer: “receipt entry” is jargon, no advice"}
+{"id": "d7894542", "form": "", "new": "无法检查聆听室曲目“%@”。请重试。", "why": "clearer: track and item said twice"}
+{"id": "b3b1e697", "form": "", "new": "无框封面，使用你所选的圆角", "why": "clearer: “resolved corner radius” is jargon"}
+{"id": "d616785c", "form": "", "new": "跟随系统外观", "why": "clearer: “system material widget” is jargon"}
+{"id": "98311b42", "form": "", "new": "纯黑背景，在 OLED 屏幕上更省电（免费）", "why": "clearer: color code, unclear English"}
+{"id": "8f9dfb77", "form": "", "new": "信息密集的控制台，显示技术数据和实时音频格式", "why": "clearer: stiff, two things in one row"}
+{"id": "451ed8b3", "form": "", "new": "柔和的封面背景，文字清晰易读", "why": "clearer: odd invented wording"}
+{"id": "5dae27e4", "form": "", "new": "文件类型不正确（应为 %@，实际为 %@）。", "why": "clearer: did not say what happened"}
+{"id": "2734e3ad", "form": "", "new": "“%@”的值无效：%@", "why": "clearer: “field” is jargon, unclear"}
+{"id": "32ede630", "form": "", "new": "无法读取文件：%@", "why": "clearer: “parse document” is jargon"}
+{"id": "619eea31", "form": "", "new": "“%@”不是有效的颜色。请输入六位十六进制数字。", "why": "clearer: “sRGB hex override” is jargon, no advice"}
+{"id": "b5479fbb", "form": "", "new": "最多允许 3 个详情项。", "why": "clearer: “tokens” is jargon, missing verb"}
+{"id": "ff12a422", "form": "", "new": "每行最多允许 %lld 个项目。", "why": "clearer: “tokens” is jargon, missing verb"}
+{"id": "c0cd9c06", "form": "", "new": "无法存储 playlist.m3u8 的文本", "why": "clearer: “UTF-8 encoding” is jargon"}
+{"id": "3a9d74c7", "form": "", "new": "无法存储 LINER_NOTES.txt 的文本", "why": "clearer: “UTF-8 encoding” is jargon"}
+{"id": "4e948380", "form": "", "new": "此文件需要更新版本的 SonoKeep（文件版本 %lld）。", "why": "clearer: “schema” is jargon"}
+{"id": "ee2700ac", "form": "", "new": "此文件中的主题无效：%@", "why": "clearer: “specification” is jargon"}
+{"id": "8359c55e", "form": "", "new": "1 位 DSD 数据流在设备上转换为高解析度 PCM。", "why": "clearer: “in pure Swift” is programmer language"}
+{"id": "709cdd69", "form": "", "new": "重置播放速度（1×）", "why": "clearer: × sign as elsewhere"}
+{"id": "4028c08e", "form": "", "new": "“仅限资料库”模式已打开。%@", "why": "clearer: one name: Library Only"}
+{"id": "abba71bd", "form": "", "new": "清理多余空格、统一字符、智能调整标题大小写、移除网址和抓轨注释、生成排序标签", "why": "clearer: jargon the English dropped"}
+{"id": "ef1f018a", "form": "", "new": "清理新下载的项目", "why": "clearer: verb first, as buttons and actions"}
+{"id": "8757fea8", "form": "", "new": "前往电台", "why": "clearer: “Go to” as in the other commands"}
+{"id": "3a8d2d90", "form": "", "new": "前往设备", "why": "clearer: “Go to” as in the other commands"}
+{"id": "46db4a23", "form": "", "new": "AUv3，与 SonoKeep 分开运行", "why": "clearer: “out-of-process hosting” is programmer language"}
+{"id": "35110960", "form": "", "new": "旧式 AUv2，在 SonoKeep 内运行；出错时自动旁通", "why": "clearer: Audio Unit is feminine as in the AUv3 text"}
+{"id": "7450a841", "form": "", "new": "在 %@ 输出期间会旁通均衡器及其自动规则，以保持比特完美播放。你的设备规则、流派规则和手动预设（%@）仍会保留。", "why": "clearer: “Auto-EQ routing” is easily taken for AutoEQ"}
+{"id": "9513b962", "form": "", "new": "根据声音特征匹配曲目（已分析 %lld 首），过渡平滑。100%% 在此设备上计算。", "why": "clearer: all and 100% said twice"}
+{"id": "a3d9c8fa", "form": "", "new": "资料库中有 %lld 首曲目，因此目前按流派、年代、艺人、作曲家和评分选曲。已分析的曲目达到 10,000 首后，会改为按声音匹配。", "why": "clearer: jargon metadata similarity"}
+{"id": "632fa0c1", "form": "", "new": "在声音地图上画一条线来生成路线。", "why": "clearer: word list: parcours"}
+{"id": "e926dd72", "form": "", "new": "路线不能有 %lld 个站点。请选择 %lld 至 %lld 个。", "why": "clearer: word list: parcours"}
+{"id": "5c7d96c6", "form": "", "new": "固定的站点 %lld 不在此路线上。", "why": "clearer: word list: parcours"}
+{"id": "e3a00b9f", "form": "", "new": "没有可用于声音地图的已分析曲目。", "why": "clearer: “project onto”, “provisional” are jargon"}
+{"id": "8fc0576b", "form": "", "new": "声音地图的数据与此版本的 SonoKeep 不匹配。", "why": "clearer: “feature schema” is programmer language"}
+{"id": "dba6fc00", "form": "", "new": "无法读取 CD 音频：%@", "why": "clearer: Das Audio der CD is stiff"}
+{"id": "f23dd355", "form": "", "new": "无法存储抓取的 CD 音轨：%@", "why": "clearer: word list: CD ripping has トラック"}
+{"id": "82ff6d0e", "form": "", "new": "正在读取音频 CD 并计算 AccurateRip 校验和", "why": "clearer: “CDDA” is jargon"}
+{"id": "4e32da58", "form": "", "new": "SonoKeep 无法识别此链接：%@", "why": "clearer: “URL route” is programmer language"}
+{"id": "01ea1350", "form": "", "new": "技术数据", "why": "clearer: no longer live in the English"}
+{"id": "1c292b71", "form": "", "new": "需要令牌、API 密钥和 API 私钥", "why": "clearer: variable names shown"}
+{"id": "e8f3c135", "form": "", "new": "导入播放次数需要用户名和 API 密钥", "why": "clearer: variable names shown"}
+{"id": "0ae500f7", "form": "", "new": "“正在播放”需要曲目同时有艺人和标题", "why": "clearer: variable name shown; as for Last.fm"}
+{"id": "fde46bd0", "form": "", "new": "密码或密钥包含无法存储的字符。", "why": "clearer: “encoded as UTF-8” is jargon"}
+{"id": "54bf4a2c", "form": "", "new": "服务器的响应不是 Subsonic 响应", "why": "clearer: “root object” is programmer language"}
+{"id": "1163728d", "form": "", "new": "无法读取 OpenSubsonic 响应：%@", "why": "clearer: “parse” is programmer language"}
+{"id": "09413bee", "form": "", "new": "Studio Link 目前无法控制播放。", "why": "clearer: “control handler” is programmer language"}
+{"id": "077a6411", "form": "", "new": "Studio Link 目前无法接力播放。", "why": "clearer: “handoff handler” is programmer language"}
+{"id": "71f1b319", "form": "", "new": "在 Mac 上未找到此曲目（%@）。", "why": "clearer: “content hash” is jargon"}
+{"id": "b055e4a2", "form": "", "new": "Mac 正在切换到其他资料库，同步已停止。", "why": "clearer: “sync server shutting down” is jargon"}
+{"id": "9ec036e9", "form": "", "new": "转换后的文件会覆盖原始文件，因此未存储。", "why": "clearer: says now what happened; conversion is 转换"}
+{"id": "fb898125", "form": "", "new": "将无损转换为 AAC %lld kbps", "why": "clearer: one name: convert, as in the sync plan"}
+{"id": "3a6e74b4", "form": "", "new": "已转换：%@", "why": "clearer: one name: convert, as in the sync plan"}
+{"id": "3e3c390e", "form": "", "new": "已跳过路径不安全的文件：%@", "why": "clearer: “manifest” is jargon"}
+{"id": "e86de17f", "form": "", "new": "“仅限资料库”模式已打开。请在“设置”▸“通用”中打开“安全标签写入”。", "why": "clearer: one name: Library Only"}
+{"id": "cd2e87e9", "form": "", "new": "曲目已离线，因此无法更改其文件。", "why": "clearer: plainer: file instead of disk"}
+{"id": "ea79b322", "form": "", "new": "无法检查 %@ 的快照，因此未做任何更改。", "why": "clearer: “snapshot encoding” is jargon"}
+{"id": "3e28affe", "form": "", "new": "无法检查快照，因此未做任何更改：%@", "why": "clearer: “rollback precheck” is jargon"}
+{"id": "6e6adb50", "form": "", "new": "完全相同的文件（%lld 个副本）", "why": "clearer: “SHA-256 content” is jargon"}
+{"id": "43a09d37", "form": "", "new": "使用“重新关联”，通过内容、声音或标签查找已移动的文件。", "why": "clearer: read as: moved by means of tags"}
+{"id": "06adea41", "form": "", "new": "此流派的常用写法", "why": "clearer: “alias / normalization” is jargon"}
+{"id": "3494fd23", "form": "", "new": "你的 Mac 没有显示配对码。请先在 Mac 上选择“配对 iPhone 或 iPad”。", "why": "clearer: jargon, no advice"}
+{"id": "07d111e0", "form": "", "new": "你的 Mac 未确认配对。请核对 6 位配对码后重试。", "why": "clearer: “server confirmation” is jargon"}
+{"id": "5e602292", "form": "", "new": "还没有文件夹", "why": "clearer: “indexed” is jargon"}
+{"id": "8e5217a9", "form": "", "new": "添加音乐文件夹即可开始聆听。你的音乐始终保留在这台 Mac 上。", "why": "clearer: advertising words"}
+{"id": "9c62a37c", "form": "", "new": "已从磁盘重新载入 %lld 首曲目", "why": "clearer: form was missing"}
+{"id": "95a03337", "form": "", "new": "已从磁盘重新载入 1 首曲目", "why": "clearer: title says Reloaded, not Synced"}
+{"id": "3b3cc55a", "form": "", "new": "始终开启", "why": "clearer: Immer ein reads cut off"}
+{"id": "019672ee", "form": "", "new": "起始页，包含即时合辑和值得重温的专辑", "why": "clearer: clumsy, advertising"}
+{"id": "dcd00754", "form": "", "new": "由其他标签计算得出的标签，可用于列和搜索", "why": "clearer: jargon expression"}
+{"id": "26aea975", "form": "", "new": "6 段音色调校台、EqualizerAPO .txt 导入导出和试听扫频", "why": "clearer: jargon transparent, psychoacoustic"}
+{"id": "445f56a4", "form": "", "new": "将 EqualizerAPO 或 AutoEQ 文本文件载入 SonoKeep 均衡器", "why": "clearer: jargon parametric filter text"}
+{"id": "c7501cf6", "form": "", "new": "检查无损文件的音频是否残缺或损坏，不改动文件", "why": "clearer: read as: whether files are missing"}
+{"id": "53e01ac7", "form": "", "new": "将所选副本标记为要保留的副本", "why": "clearer: clumsy"}
+{"id": "ab3bef32", "form": "", "new": "将其他副本移到废纸篓", "why": "clearer: “non-kept” is wrong English"}
+{"id": "3e4301d9", "form": "", "new": "跳过所选电台曲目，并减少播放类似曲目", "why": "clearer: “down-weight” is jargon"}
+{"id": "531ebd67", "form": "", "new": "选择右侧面板显示的内容", "why": "clearer: “trailing” is programmer language; one name"}
+{"id": "8af3a7e7", "form": "", "new": "选择 DAC、其他设备或 AirPlay", "why": "clearer: “CoreAudio” is jargon"}
+{"id": "bbbd921a", "form": "", "new": "在所有已连接的文件夹中查找新增和更改的文件", "why": "clearer: “re-index” is jargon"}
+{"id": "9f043cda", "form": "", "new": "显示或隐藏分栏浏览器", "why": "clearer: “cascading panes” is jargon"}
+{"id": "fe988545", "form": "", "new": "一次执行多项标签更改", "why": "clearer: “transformation pipelines” is jargon"}
+{"id": "034b569e", "form": "", "new": "添加文件夹、选择文件保护方式和导入资料库", "why": "clearer: a library, not XML"}
+{"id": "225364f7", "form": "", "new": "格式 %@。点按可排除 %@。", "why": "clearer: “invert to NOT” is programmer language"}
+{"id": "27f26cba", "form": "", "new": "%@ 年代。点按可排除 %@ 年代。", "why": "clearer: “invert to NOT” is programmer language"}
+{"id": "a6e8cd8b", "form": "", "new": "流派 %@。点按可排除 %@。", "why": "clearer: “invert to NOT” is programmer language"}
+{"id": "60a6ca3e", "form": "", "new": "点按可改为排除", "why": "clearer: “invert into NOT filter” is programmer language"}
+{"id": "3ef0529b", "form": "", "new": "点按可改为包含", "why": "clearer: clumsy"}
+{"id": "9832adc8", "form": "", "new": "未找到年代", "why": "clearer: “indexed” is jargon"}
+{"id": "3e7955fa", "form": "", "new": "未找到流派", "why": "clearer: “indexed” is jargon"}
+{"id": "da00ad39", "form": "", "new": "你的资料库目前处于“仅限资料库”模式。要让编辑内容只保留在 SonoKeep 中，还是打开“安全标签写入”来同时更新文件？SonoKeep 会在每次更改前存储快照。", "why": "clearer: one name: Library Only; snapshot"}
+{"id": "f1cf71c8", "form": "", "new": "“安全标签写入”会在更改任何文件前存储快照，方便你撤销更改。你可以随时在“设置”中切换回来。", "why": "clearer: “atomically”, “rollback” are jargon"}
+{"id": "de5b43d7", "form": "", "new": "收件箱 · %@", "why": "clearer: “staging” is jargon"}
+{"id": "a8637b93", "form": "", "new": "没有已连接的主资料库文件夹。", "why": "clearer: a folder is connected, not online"}
+{"id": "cfe482ff", "form": "", "new": "文件保留原位置", "why": "clearer: am Ort belassen is not idiomatic"}
+{"id": "bf790433", "form": "", "new": "这将移除此来源，并从 SonoKeep 资料库中移除其所有曲目。磁盘上的音频文件不会删除。", "why": "clearer: verb must agree with two subjects"}
+{"id": "14a24224", "form": "", "new": "已准备好", "why": "clearer: “staged” is jargon"}
+{"id": "20901354", "form": "", "new": "添加设备", "why": "clearer: one name: device, not target"}
+{"id": "ab8a58db", "form": "", "new": "添加同步设备", "why": "clearer: one name: device, not target"}
+{"id": "e1a755a7", "form": "", "new": "设备类型", "why": "clearer: one name: device, not target"}
+{"id": "7f360aae", "form": "", "new": "选取", "why": "clearer: “target” is unclear"}
+{"id": "eb2b60c8", "form": "", "new": "正在检查需要拷贝的内容…", "why": "clearer: “incremental sync plan” is jargon"}
+{"id": "7903007f", "form": "", "new": "选取目标驱动器或文件夹，即可查看将拷贝哪些内容。", "why": "clearer: shorter, no jargon"}
+{"id": "e8f3d46f", "form": "", "new": "将新增和更改的文件拷贝到此驱动器或文件夹", "why": "clearer: “incremental” is jargon"}
+{"id": "c6fcc79c", "form": "", "new": "转换", "why": "clearer: one name: convert"}
+{"id": "5945d02b", "form": "", "new": "离线随行库规划", "why": "clearer: one name, as on the switch"}
+{"id": "c6e4f18f", "form": "", "new": "启用离线随行库规划", "why": "clearer: one name, as on the switch"}
+{"id": "a65da946", "form": "", "new": "同名", "why": "clearer: “collision” is programmer language"}
+{"id": "57a9e85d", "form": "", "new": "%@ 处名称冲突", "why": "clearer: “path collisions” is programmer language"}
+{"id": "60ab1149", "form": "", "new": "1 处名称冲突", "why": "clearer: “path collision” is programmer language"}
+{"id": "fbe1e3d0", "form": "", "new": "%@ · 解压到收件箱", "why": "clearer: “stage” is jargon"}
+{"id": "aa323afc", "form": "", "new": "要将文件移入资料库，请在“设置”▸“通用”中打开“安全标签写入”。", "why": "clearer: word list: from the inbox pasar a la biblioteca"}
+{"id": "c5242d79", "form": "", "new": "“仅限资料库”模式已打开。要将文件移入资料库，请在“设置”▸“通用”中打开“安全标签写入”。", "why": "clearer: word list: from the inbox pasar a la biblioteca"}
+{"id": "185d39ff", "form": "", "new": "版本对比", "why": "clearer: one name for the window; \"diff\" is a programmer word"}
+{"id": "cd3dfb7d", "form": "", "new": "选择同一录音的两个版本，比较响度、动态和频谱。", "why": "clearer: says what it does; no \"diff\""}
+{"id": "d6c0949c", "form": "", "new": "正在测量响度和频谱，并对齐两个版本…", "why": "clearer: jargon in a progress text"}
+{"id": "8979b85c", "form": "", "new": "%@ · %@ · 按顺序播放，每首至少播放 90%%，中途不跳过", "why": "clearer: sign and slogan instead of a sentence"}
+{"id": "c74df358", "form": "", "new": "中间一半（Q1–Q3）", "why": "clearer: legend, must stay short"}
+{"id": "92fd6f73", "form": "", "new": "版块（3–5）", "why": "clearer: right dash for a range"}
+{"id": "de9dc9e8", "form": "", "new": "播放记录还不够多，暂时无法找出隐藏佳作。", "why": "clearer: unclear, jargon"}
+{"id": "2b1b7275", "form": "", "new": "切换到安全标签写入（每次编辑文件前存储快照）", "why": "clearer: one name: snapshot before tag writing"}
+{"id": "67717aba", "form": "", "new": "SonoKeep 会将标签和封面编辑写入你的音频文件，并在每次更改前自动存储快照。你可随时在“设置”中切回“仅限资料库”。", "why": "clearer: one name: snapshot before tag writing"}
+{"id": "97f1f6e4", "form": "", "new": "新自定义字段名称", "why": "clearer: name instead of key"}
+{"id": "2812ae6b", "form": "", "new": "无法读取图像。请换一个文件试试。", "why": "clearer: jargon; says what to do"}
+{"id": "62ca0ea0", "form": "", "new": "将%1$@调整为 %2$@ px", "why": "clearer: space before the unit"}
+{"id": "faa486a5", "form": "", "new": "将高亮行设为当前播放时间（T）", "why": "clearer: clumsy: stamp the timestamp onto the line"}
+{"id": "f1508551", "form": "", "new": "还没有歌词。", "why": "clearer: no lyrics, not no lines loaded"}
+{"id": "75992995", "form": "", "new": "播放时按 T 为每个高亮行打时间戳。.lrc 文件存储在歌曲旁，歌曲本身不会更改。", "why": "clearer: jargon sidecar"}
+{"id": "9a923ca8", "form": "", "new": "此音频文件旁已有歌词文件。覆盖会替换其时间戳，不会更改音频文件。", "why": "clearer: jargon sidecar"}
+{"id": "8ca32d5f", "form": "", "new": "与文件的关系", "why": "clearer: unclear label"}
+{"id": "c9c8f229", "form": "", "new": "%@ 的频谱图，采样率 %@，%lld 条参考线", "why": "clearer: canvas is a programmer's word"}
+{"id": "2abe090d", "form": "", "new": "答案已隐藏", "why": "clearer: hidden, not locked"}
+{"id": "a3e6b0a0", "form": "", "new": "未找到音频输出设备。", "why": "clearer: CoreAudio is a programmer word"}
+{"id": "b84f046e", "form": "", "new": "仅供参考", "why": "clearer: \"read-only\" is wrong for a speaker"}
+{"id": "22b31b8c", "form": "", "new": "DSD 输出（DoP）时无法使用仪表", "why": "clearer: jargon DoP DSD passthrough"}
+{"id": "c1079255", "form": "", "new": "当前输出无法使用仪表。", "why": "clearer: 通道 is an audio channel"}
+{"id": "f097f926", "form": "", "new": "仪表类型", "why": "clearer: other meaning: type, not mode"}
+{"id": "7238ab26", "form": "", "new": "用于此设备", "why": "clearer: jargon bind; button names this device"}
+{"id": "371d6e75", "form": "", "new": "%@ 个耳机配置 · 可离线使用", "why": "clearer: jargon: targets, network requests"}
+{"id": "81c213f1", "form": "", "new": "还没有参量频段。", "why": "clearer: band is 频段 beside 频段 %lld"}
+{"id": "9589adf1", "form": "", "new": "选择频段 %lld", "why": "clearer: band is 频段"}
+{"id": "47ae68f7", "form": "", "new": "移除频段", "why": "clearer: band is 频段, remove is 移除"}
+{"id": "422d5564", "form": "", "new": "连按以添加峰值频段", "why": "clearer: band is 频段"}
+{"id": "563dc170", "form": "", "new": "连按可添加频段或重置增益。按住 Shift 键拖移可精细调整。按住 Option 键滚动可调整 Q 值。右键点按可显示频段选项。", "why": "clearer: band is 频段"}
+{"id": "087295d1", "form": "", "new": "%@ 有单独的设置，因此此处的更改只影响该设备。要共用设置，请在“设置”▸“音频”中为该设备选取“使用全局设置”。", "why": "clearer: same path sign as everywhere else"}
+{"id": "4a757a0f", "form": "", "new": "清除 A–B 循环", "why": "clearer: same dash as in the rest"}
+{"id": "6d96e314", "form": "", "new": "A–B 循环（A：%@，B：%@）。点按即可清除。", "why": "clearer: same dash as in the rest"}
+{"id": "0910f534", "form": "", "new": "当前均衡器规则：%@", "why": "clearer: \"Auto-EQ\" is mistaken for AutoEQ"}
+{"id": "825a0163", "form": "", "new": "添加此 Mac 上已安装的立体声效果器（Audio Units，AUv2 或 AUv3），按从上到下的顺序处理。出错的插件会被旁通，音乐继续播放。", "why": "clearer: programmer words: host, isolate, out-of-process"}
+{"id": "aba79ebd", "form": "", "new": "此插件无法与干声混合。", "why": "clearer: says why, without jargon"}
+{"id": "bcf76211", "form": "", "new": "此插件没有可在此处更改的设置。", "why": "clearer: jargon writable Audio Unit parameters"}
+{"id": "8accd2e1", "form": "", "new": "%lld 个已启用 · %lld 个因错误而关闭", "why": "clearer: \"isolated\" is unclear"}
+{"id": "b235d408", "form": "", "new": "待播清单", "why": "clearer: one name: Up Next"}
+{"id": "62ff90f7", "form": "", "new": "仅当你点按此处且已打开“安全标签写入”时才会写入标签。", "why": "clearer: clumsy order of the two conditions"}
+{"id": "799d41bb", "form": "", "new": "请为自定义字段规则输入字段名称。", "why": "clearer: name instead of key"}
+{"id": "b7e56762", "form": "", "new": "自定义字段名称", "why": "clearer: name instead of key"}
+{"id": "ed5bf02b", "form": "", "new": "选择现有的自定义字段", "why": "clearer: name instead of key"}
+{"id": "25e5d9f6", "form": "", "new": "%@ · 通过 macOS 播放，不使用均衡器和效果", "why": "clearer: programmer word: HAL"}
+{"id": "62d75227", "form": "", "new": "网络电台直播", "why": "clearer: \"zero background network\" is jargon"}
+{"id": "bf8e771c", "form": "", "new": "在下方选择电台。电台通过 macOS 播放，浏览时不会中断。均衡器和效果仅作用于你自己的文件。", "why": "clearer: programmer word: HAL"}
+{"id": "8dd6198a", "form": "", "new": "已分析的曲目达到 10,000 首后，设备端声学电台会自动启用。", "why": "clearer: number written as elsewhere in the app"}
+{"id": "2e2a0d77", "form": "", "new": "设备端声学分析进行期间，按标签选曲（已分析 %@ 首，共 %@ 首曲目）。", "why": "clearer: jargon metadata similarity"}
+{"id": "ca0c6b8d", "form": "", "new": "跳过此曲，并减少在“%@”中播放（⌘⌫）", "why": "clearer: jargon weight; key signs"}
+{"id": "121c71ea", "form": "", "new": "不要这首：跳过“%@”并减少播放", "why": "clearer: jargon weight"}
+{"id": "e2e0cab5", "form": "", "new": "已跳过 %@，以后会减少播放。", "why": "clearer: jargon weight"}
+{"id": "3c3ffe96", "form": "", "new": "你的网络上的 OpenSubsonic 服务器", "why": "clearer: jargon, 本地局域网 says it twice"}
+{"id": "a96ced3b", "form": "", "new": "请输入 1024 到 65535 之间的端口。", "why": "clearer: jargon valid TCP port"}
+{"id": "eb40b2cb", "form": "", "new": "用户名", "why": "clearer: the field asks for the name"}
+{"id": "fe049b6a", "form": "", "new": "标签写入", "why": "clearer: \"policy\" is a programmer word"}
+{"id": "6bcf35e8", "form": "", "new": "指针旁的速览", "why": "clearer: \"cursor HUD\" is jargon"}
+{"id": "949210fe", "form": "", "new": "速览", "why": "clearer: \"HUD\" is jargon"}
+{"id": "a965d68a", "form": "", "new": "在指针附近显示小巧的“正在播放”卡片（⌥⌘P），正在使用的 App 保持在最前。", "why": "clearer: jargon steals focus"}
+{"id": "8c7f331f", "form": "", "new": "你自己的项目", "why": "clearer: \"dynamic user items\" is a programmer phrase"}
+{"id": "5827528b", "form": "", "new": "移除来源并保留曲目", "why": "clearer: \"indexed\" is jargon; pairs with the other button"}
+{"id": "7e20d06c", "form": "", "new": "可选。全部 12 种内置格式（FLAC、ALAC、MP3、AAC、WAV、AIFF、DSF、DFF、Ogg Vorbis、Opus、WavPack、APE）无需 FFmpeg 即可播放。仅当你需要 WMA 等旧格式，或要转换为其他格式时，才需要选取自行安装的 FFmpeg（如 /opt/homebrew/bin/ffmpeg）。", "why": "clearer: jargon decoding and binary"}
+{"id": "c95a9b98", "form": "", "new": "SonoKeep 不再使用你选取的 FFmpeg。", "why": "clearer: se ha olvidado la ubicación was literal"}
+{"id": "2b546a23", "form": "", "new": "选取 FFmpeg", "why": "clearer: \"binary\" is a programmer word; same as the button"}
+{"id": "eb1ba514", "form": "", "new": "与 Discord 的连接", "why": "clearer: \"IPC\" is a programmer word"}
+{"id": "afeca807", "form": "", "new": "允许外部链接进行更改", "why": "clearer: liens externes suggests the web"}
+{"id": "fbd9afad", "form": "", "new": "其他 App 的链接即可为曲目评分和控制播放。", "why": "clearer: jargon automation links"}
+{"id": "4b37d471", "form": "", "new": "此临时资料库无法备份。", "why": "clearer: programmer words: in-memory database mode"}
+{"id": "f00f43c3", "form": "", "new": "此临时资料库无法备份。", "why": "clearer: programmer words: in-memory database mode"}
+{"id": "e48c122c", "form": "", "new": "未发现问题。", "why": "clearer: \"tables and indexes\" is jargon"}
+{"id": "61f7d58d", "form": "", "new": "%@ 的检查发现资料库存在问题。如果缺少内容，请打开备份。", "why": "clearer: jargon; says what to do"}
+{"id": "5df68683", "form": "", "new": "发现问题。", "why": "clearer: \"inconsistencies\" is jargon"}
+{"id": "70638032", "form": "", "new": "资料库文件已整理。", "why": "clearer: jargon compressed storage; same verb as in Help"}
+{"id": "fcf9334c", "form": "", "new": "将主题、布局、智能播放列表、虚拟标签和快捷键备份或迁移到一个文件中。不包含密码和密钥。", "why": "clearer: passwords and keys instead of credentials"}
+{"id": "eb20a11f", "form": "", "new": "存储布局、工作室主题、智能播放列表、虚拟标签和快捷键。不包含密码和密钥。", "why": "clearer: passwords and keys instead of credentials"}
+{"id": "2439a368", "form": "", "new": "遥控端口", "why": "clearer: jargon TCP"}
+{"id": "d95534dd", "form": "", "new": "中键点按曲目列表中的值", "why": "clearer: read as: click the middle of the value"}
+{"id": "65014924", "form": "", "new": "中键点按值以筛选当前标签页", "why": "clearer: \"metadata cell\" is jargon"}
+{"id": "d240339c", "form": "", "new": "按你点按的值筛选当前标签页，其他筛选条件保持不变。", "why": "clearer: long and technical"}
+{"id": "faa8a599", "form": "", "new": "在新标签页中打开边栏项目或播放列表。", "why": "clearer: jargon workspace tab"}
+{"id": "fb135602", "form": "", "new": "正在端口 %@ 上运行（OpenSubsonic 1.16.1）", "why": "clearer: jargon listening on LAN port"}
+{"id": "97ba2927", "form": "", "new": "无法将封面存储到 SonoKeep：%@", "why": "clearer: jargon cache"}
+{"id": "6ced8a8e", "form": "", "new": "没有要更改的曲目。", "why": "clearer: jargon target tracks"}
+{"id": "54f1faf5", "form": "", "new": "写入标签期间你切换了资料库。请检查这些曲目，然后重试。", "why": "clearer: unclear; says what to do"}
+{"id": "18b7f2fb", "form": "", "new": "更改存储前你切换了资料库。请切换回去，然后重试。", "why": "clearer: unclear; says what to do"}
+{"id": "361df033", "form": "", "new": "“仅限资料库”模式下无法编辑原始标签。请在“设置”▸“通用”中打开“安全标签写入”。", "why": "clearer: article missing, same wording as elsewhere"}
+{"id": "75d81dd0", "form": "", "new": "“%@”已离线。请重新连接其所在的驱动器。", "why": "clearer: double quotation marks for names"}
+{"id": "9a4ce09d", "form": "", "new": "在此资料库中找不到曲目：%@", "why": "clearer: jargon: verify, database"}
+{"id": "80235732", "form": "", "new": "你切换了资料库，因此未写入原始标签。请重试。", "why": "clearer: unclear; says what to do"}
+{"id": "1c393fce", "form": "", "new": "在 %@ 找不到要复制的资料库。", "why": "clearer: jargon source library database"}
+{"id": "bf35561a", "form": "", "new": "已切换资料库，但旧的登录信息仍在", "why": "clearer: telegram style, verb at the end"}
+{"id": "c9899b64", "form": "", "new": "%@ 已被 macOS 或其他 App 占用。原来的快捷键仍然有效。", "why": "clearer: refuses to register: jargon, too long"}
+{"id": "76e8a754", "form": "", "new": "此文本中没有 EqualizerAPO 滤波器行。", "why": "clearer: English word Filter in the sentence"}
+{"id": "bab2d997", "form": "", "new": "文件未播放", "why": "clearer: title of an error; \"scratch\" is jargon"}
+{"id": "a778fbbc", "form": "", "new": "Mac 已切换资料库。请重试。", "why": "clearer: says now what one can do"}
+{"id": "dc5606a8", "form": "", "new": "Mac 已切换资料库。请重试。", "why": "clearer: says now what one can do"}
+{"id": "c4e00593", "form": "", "new": "Mac 已切换资料库。请重新同步。", "why": "clearer: long and technical"}
+{"id": "299d7b88", "form": "", "new": "Mac 已切换资料库。请重试。", "why": "clearer: long and technical"}
+{"id": "b329a9be", "form": "", "new": "Mac 已切换资料库。请重新打开仪表。", "why": "clearer: jargon reconnect to current library"}
+{"id": "78fe940a", "form": "", "new": "Mac 已切换资料库。请重试。", "why": "clearer: long and technical"}
+{"id": "cba7a170", "form": "", "new": "Mac 已切换资料库。请重新同步。", "why": "clearer: jargon sidecar"}
+{"id": "d21fa06a", "form": "", "new": "同步期间 Mac 切换了资料库。请重新同步。", "why": "clearer: jargon sidecar"}
+{"id": "88068199", "form": "", "new": "密钥已存储到钥匙串。此配对码不能再次使用。", "why": "clearer: programmer words: 256-bit, invalidated"}
+{"id": "1b7468d1", "form": "", "new": "无法读取资料库", "why": "clearer: \"database read\" is jargon"}
+{"id": "ed4f1640", "form": "", "new": "无法将登录信息存储到钥匙串", "why": "clearer: sign-in details instead of credentials"}
+{"id": "006cee55", "form": "", "new": "%@ 上的曲目已可再次使用", "why": "clearer: \"tracks restored online\" is wrong English; %@ is the drive"}
+{"id": "afab3b45", "form": "", "new": "%3$@：已更新 %1$lld 首（共 %2$lld 首）。%4$@", "why": "clearer: jargon index"}
+{"id": "4b52ddf9", "form": "", "new": "%3$@：已更新 %1$lld 首（共 %2$lld 首）", "why": "clearer: jargon index"}
+{"id": "a1a8d8a7", "form": "", "new": "A–B 循环已清除", "why": "clearer: same dash as in the rest"}
+{"id": "38a1e606", "form": "", "new": "同专辑的其他曲目", "why": "clearer: other meaning: a track, not a cover"}
+{"id": "3094f043", "form": "", "new": "分栏浏览器中有未知字段，或检查器多于一个。", "why": "clearer: says now what is wrong"}
+{"id": "64615551", "form": "", "new": "自定义字段名称…", "why": "clearer: name instead of key, field not tag"}
+{"id": "302d0618", "form": "", "new": "名称须为 1–48 个字符，且不含 $ { } < > ; `", "why": "clearer: name instead of key"}
+{"id": "f90e3e24", "form": "", "new": "添加内置、外置和网络驱动器，还可为新音乐另设收件箱文件夹。", "why": "clearer: jargon indexing and access rights"}
+{"id": "ad43ff13", "form": "", "new": "用字段、数值范围、正则表达式以及 AND、OR 和 NOT 搜索大型资料库。", "why": "clearer: English no longer promises 200,000 tracks"}
+{"id": "b2e3a16c", "form": "", "new": "SonoKeep 如何默认不改动你的文件，并在你允许的每次标签编辑前存储快照。", "why": "clearer: jargon read-only, rollback"}
+{"id": "7a146e5b", "form": "", "new": "A–B 循环：设置 A / 设置 B / 清除", "why": "clearer: same dash as in the rest"}
+{"id": "f19f6a49", "form": "", "new": "你添加的每个文件夹都会成为一个来源。外置或网络驱动器断开连接时，其中的曲目仍留在列表中，以灰色显示为“离线”，直到驱动器恢复连接。", "why": "clearer: programmer words: security-scoped bookmark"}
+{"id": "a2127b1e", "form": "", "new": "用收件箱整理新音乐", "why": "clearer: jargon workflow"}
+{"id": "47338af0", "form": "", "new": "如需将标签更改写回 FLAC、MP3、MP4/M4A、Ogg、Opus、WavPack、APE、WAV、AIFF 或 DSF 文件，请在“设置”▸“通用”中打开“安全标签写入”。SonoKeep 会在每次更改前存储快照，方便你恢复。", "why": "clearer: English dropped the all-or-nothing promise"}
+{"id": "874101f4", "form": "", "new": "无论是单文件整轨专辑还是多文件 CUE 表，SonoKeep 都会逐首显示其中的曲目，起止位置准确。", "why": "clearer: jargon indexing"}
+{"id": "9235af6b", "form": "", "new": "实体副本", "why": "clearer: one name: Physical Copy; “edition” is a release; a count follows"}
+{"id": "2db3a459", "form": "", "new": "有些站点没有匹配的曲目。请先扩大范围或移除，再播放或存储。", "why": "clearer: stop is 경유지 in the word list"}
+{"id": "36cdeadd", "form": "", "new": "将曲目发送到声音地图", "why": "clearer: no longer related tracks"}
+{"id": "cbb7579f", "form": "", "new": "添加到队列", "why": "clearer: button puts the tracks in the queue"}
+{"id": "a6593fe2", "form": "", "new": "已将批注拷贝为 Markdown", "why": "clearer: stiff, notes not folio"}
+{"id": "e3fbfe04", "form": "", "new": "还没有批注", "why": "clearer: no notes yet, not markers"}
+{"id": "62afa098", "form": "", "new": "在上方为曲目的某个时间点添加批注。带画册页码的批注还会让已打开的“数字画册”窗口翻到该页。", "why": "clearer: jargon booklet anchors"}
+{"id": "77cddbbe", "form": "", "new": "资料库中还没有专辑。", "why": "clearer: jargon indexed"}
+{"id": "1e9de556", "form": "", "new": "从头到尾读取文件，找出不完整、损坏或文件头错误的曲目。", "why": "clearer: jargon decode read-only"}
+{"id": "d8a85c12", "form": "", "new": "检查只会读取文件，不会更改文件。", "why": "clearer: slogan: 100% read-only"}
+{"id": "107b19e2", "form": "", "new": "正在所选来源中搜索…", "why": "clearer: jargon metadata sources"}
+{"id": "80a1b55a", "form": "", "new": "搜索后，可能的匹配项会显示在这里。", "why": "clearer: literal: run search to rank candidates"}
+{"id": "0143a2b3", "form": "", "new": "更改（已选 %lld/%lld）", "why": "clearer: jargon field differences"}
+{"id": "46803c85", "form": "", "new": "相同文件", "why": "clearer: \"hash\" is a programmer word"}
+{"id": "ce567482", "form": "", "new": "相似标签", "why": "clearer: \"fuzzy\" is a programmer word"}
+{"id": "748e644e", "form": "", "new": "按键：↑↓ 切换组 · ←→ 切换副本 · K 保留 · ⌘⌫ 将其余移到废纸篓", "why": "clearer: jeter is off the word list"}
+{"id": "02ecf570", "form": "", "new": "将所选流派合并到“%@”", "why": "clearer: jargon merge target"}
+{"id": "6d3d2f33", "form": "", "new": "将所选流派合并到 %@", "why": "clearer: jargon merge target"}
+{"id": "17d141b8", "form": "", "new": "要保留的流派", "why": "clearer: genre to keep, not standard genre"}
+{"id": "8818a1ce", "form": "", "new": "选择要保留的流派", "why": "clearer: genre to keep, not standard genre"}
+{"id": "9fc725c8", "form": "", "new": "原路径：", "why": "clearer: jargon prefix"}
+{"id": "4a09afc6", "form": "", "new": "新路径：", "why": "clearer: jargon prefix"}
+{"id": "6836e29a", "form": "", "new": "完整性检查发现资料库存在问题。如果缺少内容，请在“设置”▸“资料库与备份”中打开备份。", "why": "clearer: says what to do"}
+{"id": "94f300bf", "form": "", "new": "Library.xml，包含播放列表。以后再次导入时仅显示更改", "why": "clearer: jargon delta comparison"}
+{"id": "dc778753", "form": "", "new": "正在比较 %@ 与你的资料库…", "why": "clearer: long and technical"}
+{"id": "6e70648c", "form": "", "new": "未发现标签、评分或播放次数的差异。", "why": "clearer: jargon \"play-stat differences\""}
+{"id": "d46839a9", "form": "", "new": "请在第 1 步选取源文件，以预览更改。", "why": "clearer: stiff: compare differences in advance"}
+{"id": "e66a90f7", "form": "", "new": "无法准备导入预览。", "why": "clearer: programmer word \"compute\""}
+{"id": "883bc0ec", "form": "", "new": "无法读取同专辑其他曲目的封面。", "why": "clearer: jargon \"image bytes\", \"donor tracks\""}
+{"id": "f9138c8c", "form": "", "new": "在这台 Mac 上读取，无需联网。", "why": "clearer: 解析 is the sound analysis, here only read"}
+{"id": "008e8cf6", "form": "", "new": "打开 .log 文件…", "why": "clearer: programmer word \"parse\""}
+{"id": "33b50e71", "form": "", "new": "打开日志", "why": "clearer: programmer word \"parse\""}
+{"id": "a709eb56", "form": "", "new": "已在这台 Mac 上读取 %@ 日志（%@）。", "why": "clearer: 解析 is the sound analysis, here only read"}
+{"id": "6187d199", "form": "", "new": "无法读取日志 %@。", "why": "clearer: 解析 is the sound analysis, here only read"}
+{"id": "2e967769", "form": "", "new": "要删除“%@”吗？此操作会从 SonoKeep 中移除已存储的操作组。", "why": "clearer: two names: pipeline, action group"}
+{"id": "798c6226", "form": "", "new": "此处没有曲目（%@）。", "why": "clearer: jargon scope"}
+{"id": "9e5c1d22", "form": "", "new": "操作组编辑器", "why": "clearer: two names: pipeline, action group"}
+{"id": "c033ecd3", "form": "", "new": "操作组步骤（内置）", "why": "clearer: two names: pipeline, action group"}
+{"id": "97c9f2f0", "form": "", "new": "还没有步骤。添加步骤即可建立你的操作组。", "why": "clearer: two names: pipeline, action group"}
+{"id": "612055b4", "form": "", "new": "预览组", "why": "clearer: two names; button beside is Save Group"}
+{"id": "2b3f4e06", "form": "", "new": "应用组", "why": "clearer: two names; button beside is Save Group"}
+{"id": "579fc87f", "form": "", "new": "预览更改", "why": "clearer: programmer word \"diff\""}
+{"id": "a5081dfc", "form": "", "new": "预览标签", "why": "clearer: programmer word \"parse\""}
+{"id": "4a489e93", "form": "", "new": "预览清理结果", "why": "clearer: jargon \"NFC\"; card says Unicode Cleanup"}
+{"id": "a2f43f16", "form": "", "new": "移动文件", "why": "clearer: programmer word \"execute\"; dialog says Move Files"}
+{"id": "4a4fcfca", "form": "", "new": "移动已停止：%@", "why": "clearer: programmer word \"rolled back\""}
+{"id": "3803cf39", "form": "", "new": "无法整理文件", "why": "clearer: says now what failed"}
+{"id": "b83ae63f", "form": "", "new": "快照（%lld）", "why": "clearer: two names: snapshot, transaction"}
+{"id": "aeca977d", "form": "", "new": "使用 v:%@ 的智能播放列表和表格列将不再起作用。", "why": "clearer: read as: no longer apply to this tag"}
+{"id": "43068fe2", "form": "", "new": "正在读取原始标签…", "why": "clearer: one name: sin procesar"}
+{"id": "be779bb9", "form": "", "new": "正在从文件读取原始标签…", "why": "clearer: one name: sin procesar"}
+{"id": "10b487c4", "form": "", "new": "新的原始帧", "why": "clearer: programmer word \"stage\""}
+{"id": "79491682", "form": "", "new": "加入更改", "why": "clearer: programmer word \"stage\""}
+{"id": "50ace0a6", "form": "", "new": "加入更改", "why": "clearer: programmer word \"stage\""}
+{"id": "461c010e", "form": "", "new": "将添加", "why": "clearer: programmer word \"staged\""}
+{"id": "e633111b", "form": "", "new": "将 %@ 标记为删除", "why": "clearer: programmer word \"stage\""}
+{"id": "2c0bb148", "form": "", "new": "无法准备快照，因此无法写入。请检查文件及其权限。", "why": "clearer: one name: snapshot before tag writing"}
+{"id": "37afbe2a", "form": "", "new": "写入文件前，请检查你的更改。其他标签、封面和音频本身都保持原样。", "why": "clearer: programmer words \"payload\", \"byte-for-byte\""}
+{"id": "1ef43ea5", "form": "", "new": "正在检查文件并准备快照…", "why": "clearer: one name: snapshot before tag writing"}
+{"id": "02a676c2", "form": "", "new": "可以写入。会先存储并验证快照，因此你可以撤销更改。", "why": "clearer: jargon \"rollback snapshot precheck\""}
+{"id": "207431d8", "form": "", "new": "无法准备快照，因此无法写入。请检查文件及其权限。", "why": "clearer: one name: snapshot before tag writing"}
+{"id": "f4e4e62a", "form": "", "new": "标签编辑可以只存储在 SonoKeep 资料库中，也可以写回音频文件并自动存储快照。", "why": "clearer: one name: snapshot before tag writing"}
+{"id": "07203b54", "form": "", "new": "今后 SonoKeep 会将标签编辑写入你的音频文件。每次更改前都会存储快照，因此你可以撤销。", "why": "clearer: one name: snapshot before tag writing"}
+{"id": "68af3bf8", "form": "", "new": "正在拷贝到 SonoKeep", "why": "clearer: programmer word \"staging\""}
+{"id": "65cc3c36", "form": "", "new": "打开 App 后，SonoKeep 会将这些文件添加到资料库。", "why": "clearer: 登録 did not say where"}
+{"id": "3bf10596", "form": "", "new": "已拷贝 0 个 · %lld 个失败\n无法拷贝文件。请打开 SonoKeep 并从“文件”导入。", "why": "clearer: staged is a programmer word"}
+{"id": "90e026fd", "form": "", "new": "未拷贝任何文件", "why": "clearer: programmer word \"staged\""}
+{"id": "79cace81", "form": "", "new": "已拷贝到 SonoKeep", "why": "clearer: programmer word \"staged\""}
+{"id": "3fab43c8", "form": "", "new": "已拷贝 %lld 个", "why": "clearer: staged is a programmer word"}
+{"id": "f9d96227", "form": "", "new": "打开 SonoKeep，即可将拷贝的文件添加到资料库。", "why": "clearer: jargon \"index\", \"staged\""}
+{"id": "41f9f447", "form": "", "new": "如果储存空间已满，请在 iOS“设置”中释放空间，然后轻点“再次打开资料库”。现有资料库文件（%@）未被修改。", "why": "clearer: the button is called Try Opening Library Again"}
+{"id": "8c1e30a7", "form": "", "new": "从任意专辑开始一次“专辑聆听”，从头听到尾、中途不跳过，这张专辑就会记录在这里。", "why": "clearer: flowery: leaves a collector's record"}
+{"id": "405e67a1", "form": "", "new": "没有其他可测量的歌曲。离线、损坏和 DSD 歌曲会跳过。", "why": "clearer: jargon \"decodable PCM tracks\""}
+{"id": "e1a8e238", "form": "", "new": "请输入服务器地址，不要包含用户名、密码，以及 ? 或 # 之后的内容。", "why": "clearer: ohne alles nach is clumsy"}
+{"id": "af4c8ca8", "form": "", "new": "此地址以 http 开头，请求会以未加密的方式经过互联网，iOS 可能会阻止。请使用以 https 开头的地址。", "why": "clearer: jargon \"App Transport Security\""}
+{"id": "8478859e", "form": "", "new": "不再将“%@”保留在已下载项目中", "why": "clearer: the file is not removed, only unpinned"}
+{"id": "cd1d5d5c", "form": "", "new": "将“%@”保留在已下载项目中", "why": "clearer: two names: pin, download"}
+{"id": "48f0a924", "form": "", "new": "下载“%@”", "why": "clearer: two names: pin, download"}
+{"id": "c192f0ba", "form": "", "new": "空间不足，无法下载此歌曲。请释放储存空间，然后重试。", "why": "clearer: jargon \"cache\"; now says what to do"}
+{"id": "153592c8", "form": "", "new": "无法开始播放音频：%@", "why": "clearer: jargon \"activate playback audio session\""}
+{"id": "969e6868", "form": "", "new": "正在按流派、年代和艺人选曲。声学电台需要 %@ 首已分析的歌曲，种子歌曲也必须已分析。", "why": "clearer: seed is 种子 in the word list"}
+{"id": "1ac87c92", "form": "", "new": "SonoKeep 需要访问你的媒体资料库，才能查找“音乐”App 中的本地歌曲。请在“设置”中允许访问。", "why": "clearer: jargon \"inspect\"; now says what to do"}
+{"id": "08793677", "form": "", "new": "可重试的文件（%lld）", "why": "clearer: one does not réessayer a file"}
+{"id": "48407f5f", "form": "", "new": "导入已中断。请重试。", "why": "clearer: does not say what to do"}
+{"id": "e150c095", "form": "", "new": "导入已中断。请重试。", "why": "clearer: does not say what to do"}
+{"id": "44aea545", "form": "", "new": "无法读取 %@。文件可能已损坏，或不是音频文件。", "why": "clearer: jargon \"audio header\""}
+{"id": "64b29464", "form": "", "new": "SonoKeep 不支持此浏览器发送文件的方式。请换用其他浏览器。", "why": "clearer: receives a way of sending: broken sentence"}
+{"id": "70497cb7", "form": "", "new": "无法读取上传的数据。请重试。", "why": "clearer: programmer words \"malformed multipart\""}
+{"id": "6570b959", "form": "", "new": "上传已中断。请重试。", "why": "clearer: programmer word \"multipart\""}
+{"id": "d929c63c", "form": "", "new": "无法读取上传的数据。请重试。", "why": "clearer: programmer words \"multipart upload stream\""}
+{"id": "d39160c3", "form": "", "new": "未找到与 %@ 相关的可播放歌曲。", "why": "clearer: two names on iPhone: track, song"}
+{"id": "aa5712ba", "form": "", "new": "“%@”中没有可播放的歌曲。", "why": "clearer: two names on iPhone: track, song"}
+{"id": "1d189906", "form": "", "new": "资料库中没有归入“%@”的专辑。", "why": "clearer: albums, not physical records"}
+{"id": "b59f85ff", "form": "", "new": "拆分多位艺人", "why": "clearer: Mehrfach-Künstler is not German"}
+{"id": "321dbbeb", "form": "", "new": "为你的唱片、CD、磁带和开盘带建立目录，记录母盘刻号与 Goldmine 品相评级。也可以导入 Discogs 的收藏文件（CSV）。无需账户。", "why": "clearer: account is 账户 in the word list"}
+{"id": "7855f2eb", "form": "", "new": "在此设备上查找条形码、目录编号或专辑标签相同的歌曲。", "why": "clearer: US spelling, clumsy \"strictly against\""}
+{"id": "e044a66b", "form": "", "new": "新建实体副本", "why": "clearer: jargon \"accession card\"; the button says Physical Copy"}
+{"id": "65356313", "form": "", "new": "关闭封套", "why": "clearer: the thing is the sleeve"}
+{"id": "6da8c5d5", "form": "", "new": "比较 A、B、隐藏的 X 和与之相对的 Y。测试期间输出采样率保持不变，答案在测试结束前不会揭晓。", "why": "clearer: jargon the English dropped"}
+{"id": "8565205e", "form": "", "new": "已按实测响度将 B 调整 %@ dB", "why": "clearer: jargon \"master fingerprint trim\""}
+{"id": "0ce2b004", "form": "", "new": "客厅显示屏", "why": "clearer: two names: StandBy, Display"}
+{"id": "4d2cf2cb", "form": "", "new": "歌词模式，切换至画廊", "why": "clearer: jargon \"colophon\""}
+{"id": "39393f9e", "form": "", "new": ".lrc 文件", "why": "clearer: programmer word \"sidecar\""}
+{"id": "88f32abf", "form": "", "new": "资料库未打开，无法进行 Scrobble。请重新启动 SonoKeep，然后重试。", "why": "clearer: jargon \"library database\"; now says what to do"}
+{"id": "9eedb606", "form": "", "new": "提交失败。请检查网络连接和登录信息。你的 Scrobble 会保留，稍后发送。", "why": "clearer: error form of the word list"}
+{"id": "7788819e", "form": "", "new": "请输入以 https 开头的 ListenBrainz 服务器地址，不要包含用户名、密码，以及 ? 或 # 之后的内容。", "why": "clearer: ohne alles nach is clumsy"}
+{"id": "a8ac4328", "form": "", "new": "无法将登录信息存储到钥匙串。请解锁设备后再试。", "why": "clearer: sign-in details instead of credentials"}
+{"id": "8140fd98", "form": "", "new": "在当前均衡器之上叠加六个简单的音色控制。你的均衡器设置保持不变，动态余量会自动得到保护。", "why": "clearer: jargon non-destructive"}
+{"id": "0b57cf9d", "form": "", "new": "无削波", "why": "clearer: clumsy, counterpart is Clipping Detected"}
+{"id": "de271465", "form": "", "new": "无法查找 Mac。请检查“本地网络”权限，或输入你的 Mac 的地址。", "why": "clearer: jargon \"discovery\""}
+{"id": "d14f5c8e", "form": "", "new": "这台 Mac 没有响应。请手动输入其本地地址。", "why": "clearer: jargon \"discovery timed out\""}
+{"id": "412437be", "form": "", "new": "你的 Mac 未接受此命令。请重试。", "why": "clearer: programmer words \"rejected control command\""}
+{"id": "af401218", "form": "", "new": "无法控制你的 Mac。请重试。", "why": "clearer: programmer words \"control command failed\""}
+{"id": "e5cc9e62", "form": "", "new": "你的 Mac 未移交播放队列。请重试。", "why": "clearer: no article, does not say what to do"}
+{"id": "94ad924b", "form": "", "new": "你的 Mac 未接受播放队列。请重试。", "why": "clearer: no article, does not say what to do"}
+{"id": "7a53136c", "form": "", "new": "此处无法使用 Mac 同步。请关闭此屏幕，然后重新打开。", "why": "clearer: programmer words \"view context\""}
+{"id": "b471df4a", "form": "", "new": "皮肤更改 · Studio Pass", "why": "clearer: skin is 皮肤, 外观 is look"}
+{"id": "db1fe91f", "form": "", "new": "选择“正在播放”中封面手势的作用。使用专辑滑动可切换到下一张或上一张专辑。", "why": "clearer: advertising, names another app"}
+{"id": "cdb08ced", "form": "", "new": "FLAC、ALAC、WAV、AIFF、WavPack、APE、Ogg Vorbis、Opus、AAC、MP3 和 DSD64/128/256（.dsf、.dff，转换为 PCM）均可在设备上无缝播放。iPhone 和 iPad 不支持 WMA（.wma）。", "why": "clearer: programmer words \"pure-Swift\""}
+{"id": "d1226a99", "form": "", "new": "DSD → 32 位浮点 PCM（%@）", "why": "clearer: programmer words \"Pure-Swift\""}
+{"id": "566655e2", "form": "", "new": "你的音乐只在你的设备上。无需账户，没有广告。", "why": "clearer: old text only said it is saved"}
+{"id": "a669e9f8", "form": "", "new": "默认关闭：打开服务前不会发送任何内容。打开的服务会收到歌曲标题、艺人、专辑和收听时间，包括仍在等待发送的 Scrobble。", "why": "clearer: jargon network traffic"}
+{"id": "51275b5d", "form": "", "new": "如使用自建 ListenBrainz 服务器，请先填写其 https 地址，再输入令牌。", "why": "clearer: jargon \"base URL\""}
+{"id": "4a2cc80b", "form": "", "new": "Last.fm 需要全部三个密钥。它们只存储在此设备的钥匙串中。", "why": "clearer: small letter as everywhere else"}
+{"id": "5a60bcc1", "form": "", "new": "更改在存储后生效。关闭某项服务会移除其登录信息，待发送的 Scrobble 会保留在此设备上。", "why": "clearer: sign-in details, scrobbles"}
+{"id": "424c123c", "form": "", "new": "专辑笔记存储在此设备上。分享时，SonoKeep 会将其转换为 Markdown 文件。", "why": "clearer: programmer words \"plain JSON\", \"on demand\""}
+{"id": "54f764ee", "form": "", "new": "没有账户、广告和数据分析。在你配对 Mac，或打开 OpenSubsonic 服务器、网络电台或 Scrobble 之前，任何数据都不会离开此设备。", "why": "clearer: jargon network traffic, said twice"}
+{"id": "e6078dff", "form": "", "new": "不再同步（%lld）", "why": "clearer: Plus synchronisés can mean more synced"}
+{"id": "e4a97139", "form": "", "new": "预计大小", "why": "clearer: the row shows songs and size, not a scope"}
+{"id": "47a51f77", "form": "", "new": "不再从你的 Mac 同步", "why": "clearer: unclear \"sync scope\""}
+{"id": "b515b8f9", "form": "", "new": "你的 Mac 会将无损歌曲以 AAC 256 kbps 副本发送，原始文件保持不变。有损文件按原样发送。", "why": "clearer: jargon the English dropped"}
+{"id": "7b6e3d90", "form": "", "new": "存储的队列", "why": "clearer: saved queue is 存储的队列 in the word list"}
+{"id": "cc745bb2", "form": "", "new": "批注", "why": "clearer: two names: note, folio entry"}
+{"id": "4cdf5e93", "form": "", "new": "导出批注", "why": "clearer: word list: Randnotiz"}
+{"id": "c718fe1e", "form": "", "new": "MARKDOWN · JSON", "why": "clearer: advertising \"zero lock-in\""}
+{"id": "ed3968aa", "form": "", "new": "导出批注", "why": "clearer: word list: Randnotiz"}
+{"id": "b8d4913f", "form": "", "new": "将批注分享为 Markdown 或 JSON，方便在其他 App 中阅读。", "why": "clearer: notes are 注釈 on this page"}
+{"id": "c8fdea95", "form": "", "new": "批注已存储。", "why": "clearer: the note, not its marker"}
+{"id": "04670e09", "form": "", "new": "盲测或私密试听期间，听感匹配测试音和输出均衡器的更改会暂停。", "why": "clearer: stiff: application of the equalizer pauses"}
+{"id": "fa6ddcea", "form": "", "new": "所有测试音均不超过 −24.0 dBFS，并以 25 ms 淡入淡出，以保护听力和耳机。", "why": "clearer: jargon raised cosine, drivers"}
+{"id": "a51495b9", "form": "", "new": "盲测或私密试听期间，无法更改输出均衡器。", "why": "clearer: same name for the test"}
+{"id": "6ebc8e50", "form": "", "new": "全屏幕显示，包含大尺寸封面、实时歌词和实时音频数据。", "why": "clearer: meters, not measured values"}
+{"id": "dcc3351d", "form": "", "new": "未为“%@”准备快照（%@）", "why": "clearer: jargon rollback; snapshot is 快照"}
+{"id": "bac92cbf", "form": "", "new": "快照“%@”已损坏或来自较新版本。“%@”未作改动。", "why": "clearer: jargon rollback; snapshot is 快照"}
+{"id": "c512e90e", "form": "", "new": "无法验证“%@”的快照。文件未作改动。", "why": "clearer: jargon rollback; snapshot is 快照"}
+{"id": "b97f6be7", "form": "", "new": "无法整理文件（%@）。将文件移回时出现 %lld 个错误：%@", "why": "clearer: files are moved back"}
+{"id": "a48860b6", "form": "", "new": "“仅限资料库”模式下无法恢复“%@”", "why": "clearer: the mode is called 仅限资料库"}
+{"id": "51b62abb", "form": "", "new": "“仅限资料库”模式下无法调整封面大小", "why": "clearer: the mode is called 仅限资料库"}
+{"id": "ee0e1ef0", "form": "", "new": "“仅限资料库”模式下无法在“%@”旁存储封面", "why": "clearer: the mode's name; jargon sidecar"}
+{"id": "eaf19373", "form": "", "new": "“仅限资料库”模式下无法对“%@”应用永久增益", "why": "clearer: the mode is called 仅限资料库"}
+{"id": "6df77fa0", "form": "", "new": "“仅限资料库”模式下无法归档收件箱中的 %lld 张专辑", "why": "clearer: the mode is called 仅限资料库"}
+{"id": "0108c2ac", "form": "", "new": "“仅限资料库”模式下无法移动或整理 %lld 个文件", "why": "clearer: the mode is called 仅限资料库"}
+{"id": "4fd06e26", "form": "", "new": "“仅限资料库”模式下无法将 %lld 个重复文件移到废纸篓", "why": "clearer: the mode is called 仅限资料库"}
+{"id": "12119f61", "form": "", "new": "“仅限资料库”模式下无法撤销 %lld 项文件移动", "why": "clearer: the mode is called 仅限资料库"}
+{"id": "9b6db2ec", "form": "", "new": "“仅限资料库”模式下无法撤销收件箱归档", "why": "clearer: the mode is called 仅限资料库"}
+{"id": "778c3c26", "form": "", "new": "“仅限资料库”模式下无法撤销收件箱归档", "why": "clearer: the mode is called 仅限资料库"}
+{"id": "f0268092", "form": "", "new": "“仅限资料库”模式下无法存储“%@”的歌词文件", "why": "clearer: the mode's name; jargon sidecar"}
+{"id": "30045ce3", "form": "", "new": "设备 %@ 不支持独占模式", "why": "clearer: Hog is gone in the English"}
+{"id": "1c4a6b9e", "form": "", "new": "另一个 App 正在使用独占模式（PID %@）", "why": "clearer: Hog and process are jargon"}
+{"id": "a24e78f3", "form": "", "new": "无法在设备 %@ 上设置独占模式", "why": "clearer: Hog is gone in the English"}
+{"id": "bdce5828", "form": "", "new": "无法打开独占模式（OSStatus %@）", "why": "clearer: Hog is gone in the English"}
+{"id": "f9592ac9", "form": "", "new": "“%2$@”旁边已有名为“%1$@”的歌词文件。", "why": "clearer: jargon sidecar"}
+{"id": "285f10c4", "form": "", "new": "歌词为空，无法写入歌词文件", "why": "clearer: jargon sidecar"}
+{"id": "f3eec431", "form": "", "new": "无法存储歌词文件。", "why": "clearer: jargon sidecar"}
+{"id": "e8deea4e", "form": "", "new": "歌词文件已存储", "why": "clearer: jargon sidecar"}
+{"id": "dec22b22", "form": "", "new": "存储 .lrc 文件", "why": "clearer: jargon sidecar"}
+{"id": "f154602d", "form": "", "new": "在音频文件旁存储歌词文件", "why": "clearer: jargon sidecar"}
+{"id": "d817edd1", "form": "", "new": "已存储同步 .lrc 文件", "why": "clearer: jargon sidecar"}
+{"id": "1613e142", "form": "", "new": "点按以标记时间，并为当前曲目存储 .lrc 文件", "why": "clearer: jargon sidecar"}
+{"id": "f1f33160", "form": "", "new": "空专辑无法发送到 Brimdrop", "why": "clearer: stiff: hand over to"}
+{"id": "f5f8a687", "form": "", "new": "端口与登录", "why": "clearer: jargon LAN port and credentials"}
+{"id": "82b65bfc", "form": "", "new": "缺少 Last.fm 登录信息：%@", "why": "clearer: sign-in details instead of credentials"}
+{"id": "59a98813", "form": "", "new": "Last.fm 登录信息有未存储的更改", "why": "clearer: sign-in details instead of credentials"}
+{"id": "a81c829d", "form": "", "new": "ZIP 文件在“%@”处已损坏", "why": "clearer: jargon data bounds"}
+{"id": "18545a3b", "form": "", "new": "SonoKeep 绝不发送使用数据，也不会自动上传崩溃报告。", "why": "clearer: jargon telemetry"}
+{"id": "ca0583c2", "form": "", "new": "自定义字段名称“%@”无效。", "why": "clearer: name instead of key"}
+{"id": "13b06518", "form": "", "new": "实体副本：%2$@的《%1$@》", "why": "clearer: physical copy is 实体副本; no longer card"}
+{"id": "c00da502", "form": "", "new": "盲测或私密试听期间，DSP 调整会暂停。", "why": "clearer: stiff, 进行期间 is too much"}
+{"id": "41eca6cc", "form": "", "new": "运行听感匹配测试音前，请先结束盲测或私密试听。", "why": "clearer: same name for the test"}
+{"id": "ac0d4a04", "form": "", "new": "存储当前队列…", "why": "clearer: one name: Saved Queue"}
+{"id": "b48185f6", "form": "", "new": "存储队列", "why": "clearer: one name: Saved Queue"}
+{"id": "06ce2cb7", "form": "", "new": "存储队列", "why": "clearer: one name: Saved Queue"}
+{"id": "2bff9fc7", "form": "", "new": "队列 %@", "why": "clearer: one name: Saved Queue"}
+{"id": "28f10908", "form": "", "new": "队列名称", "why": "clearer: one name: Saved Queue"}
+{"id": "5a0d0991", "form": "", "new": "存储的队列", "why": "clearer: one name: Saved Queue"}
+{"id": "d8d4327e", "form": "", "new": "存储的队列（%lld）", "why": "clearer: one name: Saved Queue"}
+{"id": "873c60a8", "form": "", "new": "删除存储的队列", "why": "clearer: one name: Saved Queue"}
+{"id": "c449de0f", "form": "", "new": "队列已存储", "why": "clearer: one name: Saved Queue"}
+{"id": "9de23703", "form": "", "new": "无法存储队列", "why": "clearer: one name: Saved Queue"}
+{"id": "0ca208e6", "form": "", "new": "播放队列已恢复", "why": "clearer: one name: Saved Queue"}
+{"id": "945ae42f", "form": "", "new": "存储的队列不可用", "why": "clearer: one name: Saved Queue"}
+{"id": "7ff5c296", "form": "", "new": "A–B 循环", "why": "clearer: one form: A–B"}
+{"id": "9a7d6e97", "form": "", "new": "清除 A–B 循环", "why": "clearer: one form: A–B"}
+{"id": "5c08f430", "form": "", "new": "在当前播放位置标记 A–B 循环终点", "why": "clearer: same dash as in the rest"}
+{"id": "dbb58fc0", "form": "", "new": "在当前播放位置标记 A–B 循环起点", "why": "clearer: same dash as in the rest"}
+{"id": "2186db23", "form": "", "new": "清除当前 A–B 循环", "why": "clearer: same dash; clear is 清除"}
+{"id": "5f360f91", "form": "", "new": "移除频段 %lld", "why": "clearer: one name in the EQ: band"}
+{"id": "063421a5", "form": "", "new": "添加频段以开始。", "why": "clearer: band is 频段"}
+{"id": "126878af", "form": "", "new": "频段 %lld", "why": "clearer: one name in the EQ: band"}
+{"id": "86a59fc5", "form": "", "new": "请先启用均衡器再调节频段。", "why": "clearer: band is 频段"}
+{"id": "b643fd5f", "form": "", "new": "轻点两下可添加频段或归零增益。拖动节点可调节频率与增益，双指开合可调整 Q 值，长按可选择滤波器类型。", "why": "clearer: band is 频段; pinch goes both ways"}

@@ -20,7 +20,13 @@ The ids stay the same, but new texts shift the parts: to go on, compare ids, not
 ## Unfinished work on other branches
 None.
 
+## The other scripts
+`make_twins.py` same English, different translation. `make_quotes.py` hints that name a button by another name than the button has. `merge_english.py`, `merge_missing.py` and `merge_website.py` make `english.json`, `missing.json` and `website-changes.json`. `from_english.py` puts the translations written for the clearer English into the main list too, because nobody who uses the app in German sees the English. Order: merge_english, from_english, merge, merge_missing.
+
 ## Where things stand
-25 December, 01:15 (Indian time): all texts of the four branches are read twice in all six languages, with the texts added until then (mac-app a99104a, iphone-ipad c27887e, sound-library 134b8f4), and names were compared once more (`make_twins.py`: same English, different translation). Tried on copies of the three branches: about 14,200 places go in, 100 to 185 are left out because the text is not on that branch, the check finds no problem, a second go changes nothing.
-The website's overview page is read in all six languages: `website-changes.json` (`merge_website.py`), not applied. `work/variants.json`: where the iPhone branch has another old text already.
-In work: the English originals (`work/en`, `merge_english.py` makes `english.json`) and words never translated (`work/missing-*.jsonl`).
+25 December, 01:15 (Indian time). Every text of the four branches is read twice in all six languages (mac-app adb4dde, iphone-ipad e66bce4, sound-library 6073018, main 11fe693), names are compared, and all 1,484 texts with a name or number in them were checked beside the source. On copies of the three branches about 16,400 places go in, 117 to 199 are left out because the text is not on that branch, `check_tree.py` finds no problem, a second go changes nothing.
+- `english.json`: 830 clearer originals, read twice, not applied. A new English text is a new key in the source and in both text files; `places` lists the lines. Before applying, look for tests that compare the old words, and check the width of “Saved Queues (%lld)”.
+- `missing.json`: 172 words never translated, with translations; the source has to be changed as well. `missing.md`: the same as a table, sentences the source glues together, and the promise of DSD on the iPhone that the app does not keep.
+- `website-changes.json`: 50 corrections, not applied.
+- `work/variants.json`: where the iPhone branch has another old text already.
+Open: seeing the texts on a real screen; texts added after the commits above (compare ids).

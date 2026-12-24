@@ -51,6 +51,7 @@
 {"id": "f097f926", "form": "", "translations": {"de": "Art der Anzeige"}, "why": "a kind of meter, not analysis"}
 {"id": "7238ab26", "form": "", "translations": {"de": "Für dieses Gerät nutzen"}, "why": "nothing is linked"}
 {"id": "43d621bb", "form": "", "translations": {"de": "Springt zu dieser Zeile im Titel"}, "why": "Liedzeile is off the word list"}
+{"id": "f1508551", "form": "", "translations": {"de": "Noch kein Songtext."}, "why": "no lines are loaded by anybody"}
 {"id": "0b8d6e06", "form": "", "translations": {"de": "Die Wiedergabe stoppt nach dem aktuellen Titel. Zum Abbrechen klicken."}, "why": "Aktiv: Stopp is telegram style"}
 {"id": "32209103", "form": "", "translations": {"de": "Die Wiedergabe stoppt nach dem aktuellen Album. Zum Abbrechen klicken."}, "why": "Aktiv: Stopp is telegram style"}
 {"id": "9eada56b", "form": "", "translations": {"de": "Die Wiedergabe stoppt nach einem Titel, den du in der Warteschlange gewählt hast. Zum Abbrechen klicken."}, "why": "it is not this track"}
