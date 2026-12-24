@@ -788,6 +788,8 @@ private struct NowPlayingStage: View {
             transportControls
             utilityActionBar
         }
+        // Their frames are fixed. Larger symbols would grow into each other on a 320 point wide screen.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .simultaneousGesture(
             DragGesture(minimumDistance: 24).onEnded { drag in
                 let delta = drag.translation
