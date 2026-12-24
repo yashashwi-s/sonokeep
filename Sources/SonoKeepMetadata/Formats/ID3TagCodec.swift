@@ -379,8 +379,8 @@ public enum ID3TagCodec {
         let bodyEnd = min(data.count, 10 + declaredBodySize)
         var body = Data(data[10..<bodyEnd])
 
-        // For ID3v2.3, tag-level unsync applies to the whole body before frame header parsing.
-        if tagUnsync && majorVersion == 3 {
+        // Up to ID3v2.3, tag-level unsync applies to the whole body before frame header parsing.
+        if tagUnsync && majorVersion <= 3 {
             body = removeUnsynchronization(body)
         }
 
@@ -752,7 +752,7 @@ public enum ID3TagCodec {
         let bodyEnd = min(data.count, 10 + declaredBodySize)
         var body = Data(data[10..<bodyEnd])
 
-        if tagUnsync && majorVersion == 3 {
+        if tagUnsync && majorVersion <= 3 {
             body = removeUnsynchronization(body)
         }
 
@@ -2319,7 +2319,7 @@ public enum ID3TagCodec {
         let bodyEnd = min(data.count, 10 + declaredBodySize)
         var body = Data(data[10..<bodyEnd])
 
-        if tagUnsync && majorVersion == 3 {
+        if tagUnsync && majorVersion <= 3 {
             body = removeUnsynchronization(body)
         }
 
