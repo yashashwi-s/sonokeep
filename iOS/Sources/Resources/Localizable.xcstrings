@@ -212041,6 +212041,52 @@
         }
       }
     },
+    "An edition of this size needs %lld albums. There are %lld here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für diese Größe braucht es %1$lld Alben. Hier sind %2$lld."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An edition of this size needs %lld albums. There are %lld here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una edición de este tamaño necesita %1$lld álbumes. Aquí hay %2$lld."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une édition de cette taille demande %1$lld albums. Il y en a %2$lld ici."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このサイズには%1$lld枚のアルバムが必要です。ここには%2$lld枚あります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 크기에는 앨범 %1$lld개가 필요합니다. 여기에는 %2$lld개가 있습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此尺寸需要 %1$lld 张专辑，这里有 %2$lld 张。"
+          }
+        }
+      }
+    },
     "artist": {
       "localizations": {
         "de": {

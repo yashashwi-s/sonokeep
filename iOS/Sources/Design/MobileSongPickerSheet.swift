@@ -32,6 +32,9 @@ struct MobileSongPickerSheet: View {
                 if let results {
                     if results.tracks.isEmpty && results.suggestions.isEmpty && !query.isEmpty {
                         ContentUnavailableView.search(text: searchText)
+                    } else if results.tracks.isEmpty && results.suggestions.isEmpty {
+                        ContentUnavailableView("No Songs", systemImage: "music.note",
+                                               description: Text("Songs you sync or import will appear here."))
                     } else {
                         list(results)
                     }
