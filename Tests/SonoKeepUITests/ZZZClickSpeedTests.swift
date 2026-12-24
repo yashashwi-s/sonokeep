@@ -89,6 +89,11 @@ final class ZZZClickSpeedTests: XCTestCase {
             await measure("customize off") { state.studioPresented = false }
             await measure("new tab") { state.openNewTab() }
             await measure("scroll") { robot.table?.scrollRowToVisible(count / 2) }
+            state.queueManager.replaceQueue(state.allTracks.map(\.id), startAt: 20, tracksByID: state.tracksByID)
+            await measure("whole library queued") { state.syncQueueSnapshot() }
+            await measure("queue page, full") { state.destination = .playQueue }
+            await measure("songs after it") { state.destination = .allTracks }
+            await measure("next song") { state.currentTrack = state.allTracks[21] }
             for start in stride(from: 0, to: lines.count, by: 10) {
                 say("speed \(count) \(start): " + lines[start..<min(start + 10, lines.count)].joined(separator: ", "))
             }
