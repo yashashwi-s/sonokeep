@@ -26,7 +26,7 @@ How sure: **Apple** = seen in German text of Apple's support pages (24 December 
 | pause / resume | Pause, pausieren / fortsetzen | known | – |
 | stop | stoppen | known | anhalten |
 | favorite, loved | Favorit, Favoriten | known | Lieblingstitel; geliebt |
-| mark as favorite | als Favorit markieren | own | favorisieren |
+| mark as favorite | als Favorit markieren (favorisieren is tolerated in short labels) | own | – |
 | play count, plays | Wiedergaben | known | Wiedergabezähler, Zähler, Abspielzähler |
 | skip count | Übersprungen | known | – |
 | rating | Bewertung | known | Wertung |
@@ -132,3 +132,9 @@ How sure: **Apple** = seen in German text of Apple's support pages (24 December 
 | app icon | App-Symbol | known | App-Icon |
 | fine volume trim | Lautstärke-Feinabgleich | own | Feintrimm, feine Lautstärke |
 | clip guard | Clipping-Schutz | own | Übersteuerungsschutz, Clip-Schutz |
+| pin / unpin | anheften / lösen | own | fixieren (only for locked values) |
+| integrity (audio, spectral) | Integrität | own; 38 to 6 in the app | Unversehrtheit |
+| Travel Vault | Reisetresor | own | Reise-Tresor |
+| file into library | in die Mediathek einsortieren | own | ablegen |
+| decode, encode | dekodieren, kodieren | own | codieren |
+| Sweet Fades / Silence Trimmer | Sanfte Übergänge / Stille kürzen | own | Sanfte Blende, Stille-Trimmer |

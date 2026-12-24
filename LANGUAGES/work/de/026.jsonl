@@ -1,0 +1,22 @@
+{"id": "5945d02b", "form": "", "new": "Reisetresor-Planer", "why": "same name as its switch"}
+{"id": "c6e4f18f", "form": "", "new": "Reisetresor-Planer aktivieren", "why": "same name as its switch"}
+{"id": "abebba2e", "form": "", "new": "Verlustfreie Alben anheften (%lld angeheftet)", "why": "the plan below says Angeheftet"}
+{"id": "a3bd98c3", "form": "", "new": "Alben zum Anheften filtern …", "why": "one word: anheften"}
+{"id": "c145bc31", "form": "", "new": "Alle lösen", "why": "one word: anheften and lösen"}
+{"id": "4da71b32", "form": "", "new": "Keine Alben zum Anheften verfügbar.", "why": "one word: anheften"}
+{"id": "a1c6a10e", "form": "", "new": "Ablageregel", "why": "shorter; the rule files albums"}
+{"id": "05d2407f", "form": "", "new": "Einsortieren widerrufen", "why": "word list: widerrufen; one verb"}
+{"id": "cefbb045", "form": "", "new": "Das letzte Einsortieren konnte nicht widerrufen werden.", "why": "word list: widerrufen; one verb"}
+{"id": "0a094a72", "form": "", "new": "Zum Einsortieren ein Album auswählen", "why": "one verb: einsortieren"}
+{"id": "62fbd973", "form": "", "new": "1 Album in die Mediathek einsortieren", "why": "one verb: einsortieren"}
+{"id": "9995d9c6", "form": "", "new": "%lld Alben in die Mediathek einsortieren", "why": "one verb: einsortieren"}
+{"id": "556cde27", "form": "", "new": "%1$@ einsortiert → %2$@", "why": "one verb: einsortieren"}
+{"id": "548cc2bc", "form": "plural.one", "new": "%lld Album in die Mediathek einsortiert", "why": "one verb: einsortieren"}
+{"id": "548cc2bc", "form": "plural.other", "new": "%lld Alben in die Mediathek einsortiert", "why": "one verb: einsortieren"}
+{"id": "b440e5a7", "form": "", "new": "Die Alben konnten nicht in deine Mediathek einsortiert werden.", "why": "one verb: einsortieren"}
+{"id": "5acad08e", "form": "", "new": "Neu scannen", "why": "word list: neu scannen"}
+{"id": "72e3f962", "form": "", "new": "Die überwachten Eingangsordner konnten nicht gescannt werden.", "why": "word list: scannen"}
+{"id": "8aea38f5", "form": "", "new": "Vorschau der Archivausgabe, %@, %@", "why": "one spelling: Archivausgabe"}
+{"id": "99bae837", "form": "", "new": "Integrität: %@", "why": "one name: Integrität"}
+{"id": "d7ceddae", "form": "", "new": "Bereich der Einblicke", "why": "word list: Einblicke"}
+{"id": "ac3529dd", "form": "", "new": "Einblicke in die Sammlung", "why": "word list: Einblicke"}

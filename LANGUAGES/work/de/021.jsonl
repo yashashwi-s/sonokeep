@@ -9,3 +9,4 @@
 {"id": "9a7d6e97", "form": "", "new": "A-B-Schleife aufheben", "why": "word list; nothing saved is deleted"}
 {"id": "da00ad39", "form": "", "new": "Deine Mediathek ist derzeit schreibgeschützt. Änderungen nur in SonoKeep behalten oder „Sicheres Tag-Schreiben“ aktivieren, um die Dateien zu aktualisieren, mit automatischen Backups zum Widerrufen?", "why": "clearer; word list: Backup"}
 {"id": "dc67a845", "form": "", "new": "Cover-Rückseite", "why": "one spelling: Cover-Rückseite"}
+{"id": "00dff484", "form": "", "new": "Cover, fehlende Tags und Dateiintegrität prüfen", "why": "one name: Integrität"}

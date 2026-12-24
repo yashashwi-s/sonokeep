@@ -298,6 +298,15 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Pressing Forensics & Vault Ledger…",
+  "language": "de",
+  "form": "",
+  "old": "Pressungsforensik & Tresorregister …",
+  "new": "Pressungsanalyse & Prüfprotokoll …",
+  "why": "the window's own names"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": " (Clipping Guard Active)",
   "language": "de",
   "form": "",
@@ -1132,6 +1141,24 @@
   "old": "Mediatheksuche fokussieren",
   "new": "Zur Mediatheksuche",
   "why": "“fokussieren” is developer language"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Integrity",
+  "language": "de",
+  "form": "",
+  "old": "Unversehrtheit",
+  "new": "Integrität",
+  "why": "one name: Integrität, 38 to 6"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Integrity",
+  "language": "de",
+  "form": "",
+  "old": "Unversehrtheit",
+  "new": "Integrität",
+  "why": "one name: Integrität, 38 to 6"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -2674,6 +2701,24 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Scan Library Spectral Integrity",
+  "language": "de",
+  "form": "",
+  "old": "Spektrale Unversehrtheit der Mediathek prüfen",
+  "new": "Spektrale Integrität der Mediathek prüfen",
+  "why": "one name: Integrität"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Inspect spectral cutoff and integrity verdict",
+  "language": "de",
+  "form": "",
+  "old": "Spektrale Grenzfrequenz und Befund zur Unversehrtheit ansehen",
+  "new": "Spektrale Grenzfrequenz und Befund zur Integrität ansehen",
+  "why": "one name: Integrität"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Pause Playback",
   "language": "de",
   "form": "",
@@ -2770,6 +2815,483 @@
   "old": "Coverrückseite",
   "new": "Cover-Rückseite",
   "why": "one spelling: Cover-Rückseite"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Audit artwork, missing tags, and file integrity",
+  "language": "de",
+  "form": "",
+  "old": "Cover, fehlende Tags und Dateiunversehrtheit prüfen",
+  "new": "Cover, fehlende Tags und Dateiintegrität prüfen",
+  "why": "one name: Integrität"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Harmonic Dial",
+  "language": "de",
+  "form": "",
+  "old": "Harmonie-Wählscheibe",
+  "new": "Harmonierad",
+  "why": "word list: Harmonierad"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "waveM.flight.dial",
+  "language": "de",
+  "form": "",
+  "old": "Harmonie-Rad",
+  "new": "Harmonierad",
+  "why": "word list: Harmonierad"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Filter by track or album artist",
+  "language": "de",
+  "form": "",
+  "old": "Nach Titel- oder Album-Künstler filtern",
+  "new": "Nach Künstler oder Album-Künstler filtern",
+  "why": "track artist, not title"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Scanning library",
+  "language": "de",
+  "form": "",
+  "old": "Mediathek wird durchsucht",
+  "new": "Mediathek wird gescannt",
+  "why": "word list: scannen"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Files added to your Inbox folder appear here for tagging before promotion.",
+  "language": "de",
+  "form": "",
+  "old": "Dateien aus deinem Eingangsordner erscheinen hier, damit du sie vor der Übernahme taggen kannst.",
+  "new": "Dateien aus deinem Eingangsordner erscheinen hier, damit du vor der Übernahme ihre Tags bearbeiten kannst.",
+  "why": "“taggen” is jargon"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Drag to resize Studio",
+  "language": "de",
+  "form": "",
+  "old": "Ziehen, um die Größe von Studio zu ändern",
+  "new": "Ziehen, um die Größe des Anpassungsstudios zu ändern",
+  "why": "Studio alone is unclear"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Import local songs, playlists, ratings, and play counts.",
+  "language": "de",
+  "form": "",
+  "old": "Importiere lokale Titel, Playlists, Bewertungen und Wiedergabezahlen.",
+  "new": "Importiere lokale Titel, Playlists, Bewertungen und Wiedergaben.",
+  "why": "word list: Wiedergaben"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Built-in presets can be reset at any time. Custom layouts can be renamed, duplicated, or deleted.",
+  "language": "de",
+  "form": "",
+  "old": "Integrierte Voreinstellungen lassen sich jederzeit zurücksetzen. Eigene Layouts kannst du umbenennen, duplizieren oder löschen.",
+  "new": "Integrierte Layouts lassen sich jederzeit zurücksetzen. Eigene Layouts kannst du umbenennen, duplizieren oder löschen.",
+  "why": "these are layouts; no Voreinstellungen"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Built-in Presets",
+  "language": "de",
+  "form": "",
+  "old": "Integrierte Voreinstellungen",
+  "new": "Integrierte Layouts",
+  "why": "these are layouts; no Voreinstellungen"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Pick a folder on your Mac or external drive. Files are indexed in place.",
+  "language": "de",
+  "form": "",
+  "old": "Wähle einen Ordner auf deinem Mac oder einem externen Laufwerk. Die Dateien werden an Ort und Stelle indexiert.",
+  "new": "Wähle einen Ordner auf deinem Mac oder einem externen Laufwerk. Die Dateien werden an Ort und Stelle indiziert.",
+  "why": "word list: indizieren"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Imported %@, %@, %@.",
+  "language": "de",
+  "form": "",
+  "old": "%@ importiert, %@, %@.",
+  "new": "Importiert: %@, %@, %@.",
+  "why": "old word order was broken"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Clear Upcoming Queue?",
+  "language": "de",
+  "form": "",
+  "old": "Anstehende Titel löschen?",
+  "new": "Anstehende Titel entfernen?",
+  "why": "nothing is deleted, only the queue"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Clear Upcoming Tracks",
+  "language": "de",
+  "form": "",
+  "old": "Anstehende Titel löschen",
+  "new": "Anstehende Titel entfernen",
+  "why": "nothing is deleted, only the queue"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Clear upcoming tracks",
+  "language": "de",
+  "form": "",
+  "old": "Anstehende Titel löschen",
+  "new": "Anstehende Titel entfernen",
+  "why": "nothing is deleted, only the queue"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ upcoming tracks",
+  "language": "de",
+  "form": "",
+  "old": "%@ nächste Titel",
+  "new": "%@ anstehende Titel",
+  "why": "same words as the button"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "1 upcoming track",
+  "language": "de",
+  "form": "",
+  "old": "1 nächster Titel",
+  "new": "1 anstehender Titel",
+  "why": "same words as the button"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "This removes %@ after the currently playing track.",
+  "language": "de",
+  "form": "",
+  "old": "Entfernt %@ nach dem aktuellen Titel.",
+  "new": "Nach dem aktuellen Titel wird entfernt: %@.",
+  "why": "grammar fits one and many"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "This removes the source and removes all of its indexed track entries from SonoKeep’s library. Audio files on disk will not be deleted.",
+  "language": "de",
+  "form": "",
+  "old": "Die Quelle und alle ihre indexierten Titel werden aus der SonoKeep-Mediathek entfernt. Audiodateien auf dem Datenträger werden nicht gelöscht.",
+  "new": "Die Quelle und alle ihre indizierten Titel werden aus der SonoKeep-Mediathek entfernt. Die Audiodateien selbst werden nicht gelöscht.",
+  "why": "word list: indizieren; clearer"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Portable Sync",
+  "language": "de",
+  "form": "",
+  "old": "Portabler Sync",
+  "new": "Player-Sync",
+  "why": "“Portabler Sync” means a portable sync"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Sidebar unavailable in Now Playing",
+  "language": "de",
+  "form": "",
+  "old": "Seitenleiste in „Aktueller Titel“ nicht verfügbar",
+  "new": "Seitenleiste in „Jetzt läuft“ nicht verfügbar",
+  "why": "word list: Jetzt läuft"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Transcoding rule",
+  "language": "de",
+  "form": "",
+  "old": "Transkodierungsregel",
+  "new": "Umwandlungsregel",
+  "why": "the rest of the page says umwandeln"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Safe Tag Writing is active: tag edits from your iPhone or iPad write atomically with undo snapshots.",
+  "language": "de",
+  "form": "",
+  "old": "Sicheres Tag-Schreiben ist aktiv: Tag-Änderungen vom iPhone oder iPad werden atomar geschrieben, mit Widerrufs-Snapshots.",
+  "new": "Sicheres Tag-Schreiben ist aktiv: Tag-Änderungen vom iPhone oder iPad werden atomar geschrieben, mit Schnappschüssen zum Widerrufen.",
+  "why": "word list: Schnappschuss"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Last sync %@",
+  "language": "de",
+  "form": "",
+  "old": "Letzter Abgleich %@",
+  "new": "Letzter Sync %@",
+  "why": "same words as on the device page"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Choose a portable player, SD card, USB drive, car drive, Rockbox iPod, or sync folder.",
+  "language": "de",
+  "form": "",
+  "old": "Wähle einen mobilen Player, eine SD-Karte, ein USB-Laufwerk, ein Autolaufwerk, einen Rockbox-iPod oder einen Sync-Ordner.",
+  "new": "Wähle einen tragbaren Player, eine SD-Karte, ein USB-Laufwerk, ein Autolaufwerk, einen Rockbox-iPod oder einen Sync-Ordner.",
+  "why": "same word as on the page"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Travel Vault Budget Planner",
+  "language": "de",
+  "form": "",
+  "old": "Speicherplaner für unterwegs",
+  "new": "Reisetresor-Planer",
+  "why": "same name as its switch"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Enable Travel Vault Budget Planner",
+  "language": "de",
+  "form": "",
+  "old": "Budgetplaner für den Reisetresor aktivieren",
+  "new": "Reisetresor-Planer aktivieren",
+  "why": "same name as its switch"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Pin Lossless Albums (%lld pinned)",
+  "language": "de",
+  "form": "",
+  "old": "Verlustfreie Alben fixieren (%lld fixiert)",
+  "new": "Verlustfreie Alben anheften (%lld angeheftet)",
+  "why": "the plan below says Angeheftet"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Filter albums to pin…",
+  "language": "de",
+  "form": "",
+  "old": "Alben zum Fixieren filtern …",
+  "new": "Alben zum Anheften filtern …",
+  "why": "one word: anheften"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Clear Pins",
+  "language": "de",
+  "form": "",
+  "old": "Fixierungen aufheben",
+  "new": "Alle lösen",
+  "why": "one word: anheften and lösen"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "No albums available to pin.",
+  "language": "de",
+  "form": "",
+  "old": "Keine Alben zum Fixieren verfügbar.",
+  "new": "Keine Alben zum Anheften verfügbar.",
+  "why": "one word: anheften"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Organization Rule",
+  "language": "de",
+  "form": "",
+  "old": "Organisationsregel",
+  "new": "Ablageregel",
+  "why": "shorter; the rule files albums"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Undo Filing",
+  "language": "de",
+  "form": "",
+  "old": "Ablage zurücknehmen",
+  "new": "Einsortieren widerrufen",
+  "why": "word list: widerrufen; one verb"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Could not undo the last filing.",
+  "language": "de",
+  "form": "",
+  "old": "Die letzte Ablage konnte nicht zurückgenommen werden.",
+  "new": "Das letzte Einsortieren konnte nicht widerrufen werden.",
+  "why": "word list: widerrufen; one verb"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Select an album to file",
+  "language": "de",
+  "form": "",
+  "old": "Zum Ablegen ein Album auswählen",
+  "new": "Zum Einsortieren ein Album auswählen",
+  "why": "one verb: einsortieren"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "File 1 Album into Library",
+  "language": "de",
+  "form": "",
+  "old": "1 Album in der Mediathek ablegen",
+  "new": "1 Album in die Mediathek einsortieren",
+  "why": "one verb: einsortieren"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "File %lld Albums into Library",
+  "language": "de",
+  "form": "",
+  "old": "%lld Alben in der Mediathek ablegen",
+  "new": "%lld Alben in die Mediathek einsortieren",
+  "why": "one verb: einsortieren"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Filed %@ → %@",
+  "language": "de",
+  "form": "",
+  "old": "%1$@ abgelegt → %2$@",
+  "new": "%1$@ einsortiert → %2$@",
+  "why": "one verb: einsortieren"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Filed %lld albums into Library",
+  "language": "de",
+  "form": "plural.one",
+  "old": "%lld Album in der Mediathek abgelegt",
+  "new": "%lld Album in die Mediathek einsortiert",
+  "why": "one verb: einsortieren"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Filed %lld albums into Library",
+  "language": "de",
+  "form": "plural.other",
+  "old": "%lld Alben in der Mediathek abgelegt",
+  "new": "%lld Alben in die Mediathek einsortiert",
+  "why": "one verb: einsortieren"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Could not file albums into your library.",
+  "language": "de",
+  "form": "",
+  "old": "Die Alben konnten nicht in deiner Mediathek abgelegt werden.",
+  "new": "Die Alben konnten nicht in deine Mediathek einsortiert werden.",
+  "why": "one verb: einsortieren"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Rescan",
+  "language": "de",
+  "form": "",
+  "old": "Erneut scannen",
+  "new": "Neu scannen",
+  "why": "word list: neu scannen"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Could not scan Inbox watch folders.",
+  "language": "de",
+  "form": "",
+  "old": "Die überwachten Eingangsordner konnten nicht durchsucht werden.",
+  "new": "Die überwachten Eingangsordner konnten nicht gescannt werden.",
+  "why": "word list: scannen"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Archive Edition preview, %@, %@",
+  "language": "de",
+  "form": "",
+  "old": "Vorschau der Archiv-Ausgabe, %@, %@",
+  "new": "Vorschau der Archivausgabe, %@, %@",
+  "why": "one spelling: Archivausgabe"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Integrity: %@",
+  "language": "de",
+  "form": "",
+  "old": "Unversehrtheit: %@",
+  "new": "Integrität: %@",
+  "why": "one name: Integrität"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Insights Section",
+  "language": "de",
+  "form": "",
+  "old": "Analysebereich",
+  "new": "Bereich der Einblicke",
+  "why": "word list: Einblicke"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Collection Insights",
+  "language": "de",
+  "form": "",
+  "old": "Sammlungsanalyse",
+  "new": "Einblicke in die Sammlung",
+  "why": "word list: Einblicke"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Spectral Integrity",
+  "language": "de",
+  "form": "",
+  "old": "Spektrale Unversehrtheit",
+  "new": "Spektrale Integrität",
+  "why": "one name: Integrität"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Spectral integrity breakdown",
+  "language": "de",
+  "form": "",
+  "old": "Aufschlüsselung der spektralen Unversehrtheit",
+  "new": "Aufschlüsselung der spektralen Integrität",
+  "why": "one name: Integrität"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%@ · %@ · every track ≥90%% in order, zero skips",
+  "language": "de",
+  "form": "",
+  "old": "%@ · %@ · jeder Titel zu ≥90%% in Reihenfolge, keiner übersprungen",
+  "new": "%@ · %@ · jeder Titel zu ≥90 %% in Reihenfolge, keiner übersprungen",
+  "why": "space before the percent sign"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "%lld of %lld albums measured (%lld%%) · line: typical album, band: middle half",
+  "language": "de",
+  "form": "",
+  "old": "Gemessene Alben: %lld von %lld (%lld%%) · Linie: typisches Album, Band: mittlere Hälfte",
+  "new": "Gemessene Alben: %lld von %lld (%lld %%) · Linie: typisches Album, Band: mittlere Hälfte",
+  "why": "space before the percent sign"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Export Heard in Full Index",
+  "language": "de",
+  "form": "",
+  "old": "„Ganz gehört“-Index exportieren",
+  "new": "„Vollständig gehört“-Index exportieren",
+  "why": "same name as the page"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Heard in Full Index Exported",
+  "language": "de",
+  "form": "",
+  "old": "„Ganz gehört“-Index exportiert",
+  "new": "„Vollständig gehört“-Index exportiert",
+  "why": "same name as the page"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -8766,6 +9288,15 @@
   "why": "word list: pausieren"
  },
  {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Travel Vault",
+  "language": "de",
+  "form": "",
+  "old": "Reise-Tresor",
+  "new": "Reisetresor",
+  "why": "one spelling: Reisetresor"
+ },
+ {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Finishing tag writes…",
   "language": "de",
@@ -8979,15 +9510,6 @@
   "form": "",
   "old": "ABX-Vergleich …",
   "new": "ABX-Vergleich …",
-  "why": "typography only"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Pressing Forensics & Vault Ledger…",
-  "language": "de",
-  "form": "",
-  "old": "Pressungsforensik & Tresorregister …",
-  "new": "Pressungsforensik & Tresorregister …",
   "why": "typography only"
  },
  {
@@ -9735,15 +10257,6 @@
   "form": "",
   "old": "Alben filtern …",
   "new": "Alben filtern …",
-  "why": "typography only"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Filter albums to pin…",
-  "language": "de",
-  "form": "",
-  "old": "Alben zum Fixieren filtern …",
-  "new": "Alben zum Fixieren filtern …",
   "why": "typography only"
  },
  {

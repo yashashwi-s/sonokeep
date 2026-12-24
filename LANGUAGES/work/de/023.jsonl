@@ -1,0 +1,11 @@
+{"id": "828dd2c4", "form": "", "new": "Importiere lokale Titel, Playlists, Bewertungen und Wiedergaben.", "why": "word list: Wiedergaben"}
+{"id": "a8824726", "form": "", "new": "Integrierte Layouts lassen sich jederzeit zurücksetzen. Eigene Layouts kannst du umbenennen, duplizieren oder löschen.", "why": "these are layouts; no Voreinstellungen"}
+{"id": "75e55ed6", "form": "", "new": "Integrierte Layouts", "why": "these are layouts; no Voreinstellungen"}
+{"id": "e08876f7", "form": "", "new": "Wähle einen Ordner auf deinem Mac oder einem externen Laufwerk. Die Dateien werden an Ort und Stelle indiziert.", "why": "word list: indizieren"}
+{"id": "d1017348", "form": "", "new": "Importiert: %@, %@, %@.", "why": "old word order was broken"}
+{"id": "8cb9c97f", "form": "", "new": "Anstehende Titel entfernen?", "why": "nothing is deleted, only the queue"}
+{"id": "ec9f660b", "form": "", "new": "Anstehende Titel entfernen", "why": "nothing is deleted, only the queue"}
+{"id": "ef2e8ccd", "form": "", "new": "Anstehende Titel entfernen", "why": "nothing is deleted, only the queue"}
+{"id": "a1394762", "form": "", "new": "%@ anstehende Titel", "why": "same words as the button"}
+{"id": "4df012ae", "form": "", "new": "1 anstehender Titel", "why": "same words as the button"}
+{"id": "2c2b7928", "form": "", "new": "Nach dem aktuellen Titel wird entfernt: %@.", "why": "grammar fits one and many"}
