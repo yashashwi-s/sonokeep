@@ -1,12 +1,12 @@
 {
  "area": "all",
- "updated": "2026-12-24T19:45:00Z",
- "now": "The third version waits for a free Mac to be checked. The newest work of the sound and iPhone runs is read.",
+ "updated": "2026-12-24T19:55:00Z",
+ "now": "The third version is being checked on the iPhone, the Mac part waits for a free machine.",
  "limits": {
-  "at": "2026-12-24T19:41:55Z",
-  "window": 63,
+  "at": "2026-12-24T19:51:26Z",
+  "window": 72,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 35
+  "week": 36
  },
  "cards": [
   {
@@ -259,9 +259,9 @@
    "id": "ALL-23",
    "title": "The iPhone promises to play DSD files, but refuses every one of them",
    "type": "bug",
-   "status": "todo",
-   "note": "DSD songs can be added on iPhone and iPad and are named on several pages, yet Play only shows an error, in English. Seen in the source, not tried on a device. The part that plays DSD on the Mac should also work there, so the iPhone run switches it on and proves it with a test. If that does not work, the promise is taken out of all texts before the app goes to Apple.",
-   "updated": "2026-12-24T19:45:00Z",
+   "status": "testing",
+   "note": "Repaired by the sound run: the iPhone and iPad now play the DSD files they take in. The repair was read and is right, and its test plays a real DSD tone. The check of the whole app is still to come.",
+   "updated": "2026-12-24T19:55:00Z",
    "commits": [],
    "media": [],
    "comments": []
