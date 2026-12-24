@@ -1,26 +1,35 @@
 {
  "area": "film",
- "updated": "2026-12-24T11:05:44Z",
- "now": "Building film 4.",
+ "updated": "2026-12-24T11:38:16Z",
+ "now": "Drawing film 5: vertical is being finished, landscape is next.",
  "cards": [
   {
    "id": "FILM-4",
    "title": "The band is the app",
    "type": "film",
-   "status": "you",
-   "note": "Finished in vertical and landscape, 40 seconds. To see it here, open the session that made it and write: I allow it, send the films, previews and sources with scripts/board/send.sh film.\n\nhttps://claude.ai/code/session_01CcEqHEXHqSM6V4dMT83bki\n\nThe app's own controls play the song: the snare turns the covers, the bass moves the equalizer, the tape keeps the time.\nMusic: Keep the Funk ON. Vertical and landscape.",
-   "updated": "2026-12-24T11:05:44Z",
+   "status": "done",
+   "note": "Finished in vertical and landscape, 40 seconds, checked picture by picture and for sound levels.\nThe app's own controls play the song: the snare turns the covers, the bass moves the equalizer, the tape keeps the time.\nMusic: Keep the Funk ON.",
+   "updated": "2026-12-24T11:38:16Z",
    "commits": [],
-   "media": [],
+   "media": [
+    {
+     "file": "film-4-vertical-preview.mp4",
+     "caption": "The band is the app, vertical"
+    },
+    {
+     "file": "film-4-landscape-preview.mp4",
+     "caption": "The band is the app, landscape"
+    }
+   ],
    "comments": []
   },
   {
    "id": "FILM-5",
    "title": "Side A",
    "type": "film",
-   "status": "todo",
-   "note": "A handwritten cassette card unfolds, with pictures of the app stuck in.\nMusic: Thanks for another day. Vertical and landscape.",
-   "updated": "2026-12-24T09:35:00Z",
+   "status": "doing",
+   "note": "A handwritten cassette card unfolds on a table, with pictures of the app stuck in, and turns over to side B, where the player is playing. 44 seconds. Being drawn in final quality.\nMusic: Thanks for another day. Vertical and landscape.",
+   "updated": "2026-12-24T11:38:16Z",
    "commits": [],
    "media": [],
    "comments": []

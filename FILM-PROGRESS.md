@@ -9,10 +9,10 @@ Working notes for two launch films: 4 "The band is the app", 5 "Side A". The fil
 ## State
 - 24 Dec 2026, run 1: branch started, material read, songs chosen.
 - Film 4: finished in both formats and handed over in the session (2370 pictures each, -15.7 LUFS, true peak -2.4 dB after AAC, no black or repeated pictures).
-- Film 5: is being drawn in final quality, vertical first (34 of 44 parts at 11:23 UTC), then landscape.
+- Film 5: vertical is drawn and being checked, landscape is being drawn.
 
 ## Files
-This machine may read the draft release but not write into it (binary uploads are refused), and the source may not go into this public repository, so a workflow could not reach it either. Finished films and films-c-source.tar.gz are therefore handed over in the session itself. The owner can put them into the draft: `gh release upload film-cloud <files> --clobber`. A later run should first look for films-c-source.tar.gz in the draft; README.txt inside says how to go on.
+The owner allowed `scripts/board/send.sh film` for the films, previews and sources (in the session, 24 December). It encrypts the files and the job on GitHub puts them into the draft. films-c-source.tar.gz holds the programs for both films; README.txt inside says how to go on.
 
 ## Music (taken, please choose others)
 - Film 4: "Keep the Funk ON" (97 bpm). It begins with a snare alone on two and four, then a riff, then the bass, then the whole band, so the parts of the app can come in one by one without any trick.
