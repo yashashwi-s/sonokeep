@@ -969,6 +969,13 @@ public struct AddToPlaylistSheet: View {
 
     @State private var insertPosition: PlaylistInsertPosition = .bottom
     @State private var newPlaylistName = ""
+    @State private var repeated: RepeatedSongs?
+
+    /// A playlist that holds some or all of the chosen songs already.
+    private struct RepeatedSongs {
+        let playlist: ManualPlaylist
+        let count: Int
+    }
 
     public init(
         trackIDs: [UUID],
@@ -1021,12 +1028,7 @@ public struct AddToPlaylistSheet: View {
                         ForEach(store.manualPlaylists) { playlist in
                             let localCount = store.manualPlaylistSummary(for: playlist).localCount
                             Button {
-                                change.perform(String(localized: "Couldn't add these songs")) {
-                                    try await store.addTracks(trackIDs, toManualPlaylist: playlist.id, at: insertPosition)
-                                    MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
-                                    onCompleted?()
-                                    dismiss()
-                                }
+                                choose(playlist)
                             } label: {
                                 HStack {
                                     Text(playlist.name)
@@ -1050,6 +1052,15 @@ public struct AddToPlaylistSheet: View {
             .mobileGroupedListSurface()
             .navigationTitle("Add \(MobileLibraryFormatting.songCountLabel(trackIDs.count))")
             .navigationBarTitleDisplayMode(.inline)
+            .alert(
+                "Add Songs Again?",
+                isPresented: Binding(get: { repeated != nil }, set: { if !$0 { repeated = nil } }),
+                presenting: repeated
+            ) { found in
+                repeatedSongsButtons(found)
+            } message: { found in
+                Text("Already in “\(found.playlist.name)”: \(MobileLibraryFormatting.songCountLabel(found.count))")
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
@@ -1059,6 +1070,35 @@ public struct AddToPlaylistSheet: View {
         .mobilePresentationSizingForm()
         .libraryChangeFeedback(change)
         .interactiveDismissDisabled(change.isWorking)
+    }
+
+    @ViewBuilder
+    private func repeatedSongsButtons(_ found: RepeatedSongs) -> some View {
+        Button("Add Anyway") { add(to: found.playlist) }
+        if found.count < trackIDs.count {
+            Button("Add Only New Songs") { add(to: found.playlist, leavingOutExisting: true) }
+        }
+        Button("Cancel", role: .cancel) {}
+    }
+
+    private func choose(_ playlist: ManualPlaylist) {
+        let count = store.songsAlready(inManualPlaylist: playlist.id, of: trackIDs)
+        if count > 0 {
+            repeated = RepeatedSongs(playlist: playlist, count: count)
+        } else {
+            add(to: playlist)
+        }
+    }
+
+    private func add(to playlist: ManualPlaylist, leavingOutExisting: Bool = false) {
+        change.perform(String(localized: "Couldn't add these songs")) {
+            try await store.addTracks(
+                trackIDs, toManualPlaylist: playlist.id, at: insertPosition, leavingOutExisting: leavingOutExisting
+            )
+            MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+            onCompleted?()
+            dismiss()
+        }
     }
 }
 

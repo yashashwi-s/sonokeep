@@ -47,6 +47,20 @@ final class MobileTagUndoTests: XCTestCase {
 
     // MARK: - Playlists and saved queues
 
+    func testSongsInThePlaylistCanBeLeftOut() async throws {
+        let songs = (1...3).map { song("Song \($0)", number: $0) }
+        try await load(songs)
+        let ids = songs.map(\.id)
+        let playlist = try await store.createManualPlaylist(name: "Road", trackIDs: [ids[0], ids[1]])
+        XCTAssertEqual(store.songsAlready(inManualPlaylist: playlist.id, of: [ids[1], ids[2]]), 1)
+        XCTAssertEqual(store.songsAlready(inManualPlaylist: playlist.id, of: [ids[2]]), 0)
+
+        try await store.addTracks([ids[1], ids[2]], toManualPlaylist: playlist.id, at: .bottom, leavingOutExisting: true)
+        XCTAssertEqual(store.manualPlaylist(by: playlist.id)?.trackIDs, ids)
+        try await store.addTracks([ids[0]], toManualPlaylist: playlist.id, at: .top)
+        XCTAssertEqual(store.manualPlaylist(by: playlist.id)?.trackIDs, [ids[0]] + ids, "Add Anyway still adds it again")
+    }
+
     func testASavedQueueDeletedDuringAReloadStaysDeleted() async throws {
         let songs = (1...300).map { song("Song \($0)", number: $0) }
         try await load(songs)

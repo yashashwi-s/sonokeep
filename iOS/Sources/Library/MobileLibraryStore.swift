@@ -3166,22 +3166,32 @@ public final class MobileLibraryStore: ObservableObject {
     public func addTracks(
         _ trackIDs: [UUID],
         toManualPlaylist playlistID: UUID,
-        at position: PlaylistInsertPosition
+        at position: PlaylistInsertPosition,
+        leavingOutExisting: Bool = false
     ) async throws {
         guard !trackIDs.isEmpty else { return }
         let updated = try await database.editMobilePlaylist(id: playlistID) { current in
+            let present = leavingOutExisting ? Set(current.trackIDs) : []
+            let added = trackIDs.filter { !present.contains($0) }
             switch position {
             case .top:
-                current.trackIDs.insert(contentsOf: trackIDs, at: 0)
+                current.trackIDs.insert(contentsOf: added, at: 0)
             case .bottom:
-                current.trackIDs.append(contentsOf: trackIDs)
+                current.trackIDs.append(contentsOf: added)
             case .atIndex(let index):
                 let clamped = max(0, min(current.trackIDs.count, index))
-                current.trackIDs.insert(contentsOf: trackIDs, at: clamped)
+                current.trackIDs.insert(contentsOf: added, at: clamped)
             }
         }
         upsertManualPlaylistInMemory(updated)
         postLibraryDidChangeNotification()
+    }
+
+    /// How many of these songs the playlist holds already.
+    func songsAlready(inManualPlaylist playlistID: UUID, of trackIDs: [UUID]) -> Int {
+        guard let playlist = manualPlaylist(by: playlistID) else { return 0 }
+        let present = Set(playlist.trackIDs)
+        return trackIDs.reduce(0) { $0 + (present.contains($1) ? 1 : 0) }
     }
 
     public func removeTracks(
