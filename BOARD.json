@@ -1,7 +1,7 @@
 {
  "area": "film",
- "updated": "2026-12-24T11:51:04Z",
- "now": "STORE: the first recordings exist. The robot now records the main page, the classical page and a real sync with a Mac.",
+ "updated": "2026-12-24T12:19:27Z",
+ "now": "STORE: a Mac at GitHub is recording the main page, the classical page and a real sync right now.",
  "cards": [
   {
    "id": "STORE-0",
@@ -117,9 +117,9 @@
   }
  ],
  "limits": {
-  "at": "2026-12-24T11:21:34Z",
-  "window": 55,
+  "at": "2026-12-24T12:19:23Z",
+  "window": 85,
   "reset": "2026-12-24T13:50:00Z",
-  "week": 7
+  "week": 11
  }
 }
