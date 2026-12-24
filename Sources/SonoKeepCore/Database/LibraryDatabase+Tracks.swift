@@ -1861,12 +1861,12 @@ extension LibraryDatabase {
         return results
     }
 
-    public func setRating(trackID: UUID, rating: Int) throws {
+    public func setRating(trackID: UUID, rating: Int, now: Date = Date()) throws {
         guard let track = try fetchTrack(id: trackID) else {
             throw SonoKeepError.databaseError("Track not found for setRating: \(trackID.uuidString)")
         }
         let clamped = max(0, min(100, rating))
-        let updatedAt = SyncMergeEngine.nextMonotonicTimestamp(after: track.ratingUpdatedAt)
+        let updatedAt = SyncMergeEngine.nextMonotonicTimestamp(after: track.ratingUpdatedAt, now: now)
         let handle = try requireHandle()
         try withTransaction {
             let upd = try prepare("UPDATE tracks SET rating = ?, rating_updated_at = ? WHERE id = ?;")
@@ -1905,9 +1905,9 @@ extension LibraryDatabase {
         }
     }
 
-    public func setLoved(trackID: UUID, isLoved: Bool) throws {
+    public func setLoved(trackID: UUID, isLoved: Bool, now: Date = Date()) throws {
         let existing = try fetchTrack(id: trackID)
-        let updatedAt = SyncMergeEngine.nextMonotonicTimestamp(after: existing?.lovedUpdatedAt)
+        let updatedAt = SyncMergeEngine.nextMonotonicTimestamp(after: existing?.lovedUpdatedAt, now: now)
         let handle = try requireHandle()
         try withTransaction {
             let upd = try prepare("UPDATE tracks SET is_loved = ?, loved_updated_at = ? WHERE id = ?;")
