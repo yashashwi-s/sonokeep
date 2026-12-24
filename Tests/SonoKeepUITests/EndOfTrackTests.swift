@@ -140,6 +140,46 @@ final class EndOfTrackTests: XCTestCase {
         XCTAssertEqual(state.currentTrack?.id, songs[0].id)
     }
 
+    /// A drive that disappears ends the song like its real end. The place in a long recording has to survive that.
+    func testALongRecordingKeepsItsPlaceWhenItsFileCannotBeRead() async throws {
+        let songs = try await play(seconds: [80])
+        state.preferences.resumeThresholdMinutes = 1
+        let song = songs[0]
+        func saved() async throws -> Double? { try await state.database.fetchTrack(id: song.id)?.resumePositionSeconds }
+
+        state.seek(to: 30)
+        await eventually { self.state.playbackEngine.liveCurrentTimeSeconds >= 30 }
+        state.playbackEngine.onReadError?(song, CocoaError(.fileReadCorruptFile))
+        await pause(0.1)
+        state.playbackEngine.stop()
+        await state.handleTrackDidFinish(song)
+        await pause(0.3)
+        let kept = try await saved()
+        XCTAssertEqual(kept ?? 0, 30, accuracy: 3)
+
+        // The real end still forgets it.
+        await state.handleTrackDidFinish(song)
+        await pause(0.3)
+        let forgotten = try await saved()
+        XCTAssertNil(forgotten)
+    }
+
+    /// With the whole folder gone, the next songs cannot be played either. The music waits at the song instead of running through the queue.
+    func testTheMusicWaitsAtTheSongWhenItsDriveIsGone() async throws {
+        let songs = try await play(seconds: [20, 20])
+        let folder = URL(fileURLWithPath: songs[0].filePath).deletingLastPathComponent()
+        state.sources = [LibrarySource(name: "Drive", rootPath: folder.path)]
+        try FileManager.default.removeItem(at: folder)
+        state.playbackEngine.onReadError?(songs[0], CocoaError(.fileReadCorruptFile))
+        await pause(0.1)
+        state.playbackEngine.stop()
+        await state.handleTrackDidFinish(songs[0])
+        await pause(0.5)
+        XCTAssertEqual(state.playbackEngine.status, .stopped)
+        XCTAssertEqual(state.currentTrack?.id, songs[0].id)
+        XCTAssertEqual(state.queueManager.currentTrackID, songs[0].id)
+    }
+
     func testRepeatOneGivesUpOnASongThatCannotBeRead() async throws {
         let songs = try await play(seconds: [20])
         state.queueManager.repeatMode = .one

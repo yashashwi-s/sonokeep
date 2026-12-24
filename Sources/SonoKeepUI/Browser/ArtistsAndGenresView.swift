@@ -8,6 +8,7 @@ public struct ArtistsView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
+    @State private var pageWidth: CGFloat = 0
 
     private struct ArtistEntry: Identifiable, Hashable, Sendable {
         let name: String
@@ -240,7 +241,7 @@ public struct ArtistsView: View {
                     }
                 }
             }
-            .frame(minWidth: 160, idealWidth: 248, maxWidth: 330)
+            .modifier(ListPaneWidth(page: pageWidth, ideal: 248, most: 330))
 
             // Right Detail Pane
             if let entry = activeEntry {
@@ -265,6 +266,8 @@ public struct ArtistsView: View {
                     Divider()
                     TrackTableView(tracks: activeTableTracks, customTracksRevision: activeTableTracksRevision)
                 }
+                // With a width of its own, the headers cannot push the page out of a small window.
+                .frame(minWidth: 240, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             } else if !hasLoadedOnce || appState.isHydratingLargeLibrary {
                 VStack(spacing: 8) {
                     ProgressView()
@@ -305,6 +308,7 @@ public struct ArtistsView: View {
                 .background(palette.background)
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
         .onAppear {
             if let pending = appState.pendingArtistName {
                 selectedArtist = pending
@@ -958,6 +962,7 @@ public struct GenresView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
+    @State private var pageWidth: CGFloat = 0
 
     private struct GenreEntry: Identifiable, Hashable, Sendable {
         let name: String
@@ -1090,7 +1095,7 @@ public struct GenresView: View {
                     .background(palette.surface)
                 }
             }
-            .frame(minWidth: 160, idealWidth: 244, maxWidth: 320)
+            .modifier(ListPaneWidth(page: pageWidth, ideal: 244, most: 320))
 
             // Right Detail Pane
             if let entry = activeEntry {
@@ -1117,6 +1122,8 @@ public struct GenresView: View {
                     Divider()
                     TrackTableView(tracks: activeTableTracks, customTracksRevision: activeTableTracksRevision)
                 }
+                // With a width of its own, the headers cannot push the page out of a small window.
+                .frame(minWidth: 240, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             } else if !hasLoadedOnce || appState.isHydratingLargeLibrary {
                 VStack(spacing: 8) {
                     ProgressView()
@@ -1157,6 +1164,7 @@ public struct GenresView: View {
                 .background(palette.background)
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
         .onAppear {
             rebuildGenreIndex()
         }

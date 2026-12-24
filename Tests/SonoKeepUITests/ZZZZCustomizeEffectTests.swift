@@ -38,6 +38,29 @@ final class ZZZZCustomizeEffectTests: XCTestCase {
         return count
     }
 
+    /// The part of the window in which two pictures differ.
+    private func place(_ a: NSBitmapImageRep, _ other: NSBitmapImageRep?) -> String {
+        guard let b = other, a.bytesPerRow == b.bytesPerRow, a.pixelsHigh == b.pixelsHigh, let x = a.bitmapData, let y = b.bitmapData else { return "?" }
+        let step = max(1, a.bitsPerPixel / 8), row = a.bytesPerRow
+        var left = Int.max, right = -1, top = Int.max, bottom = -1
+        for line in 0..<a.pixelsHigh where memcmp(x + line * row, y + line * row, a.pixelsWide * step) != 0 {
+            for column in 0..<a.pixelsWide where memcmp(x + line * row + column * step, y + line * row + column * step, 3) != 0 {
+                left = min(left, column); right = max(right, column); top = min(top, line); bottom = max(bottom, line)
+            }
+        }
+        return "x \(left) to \(right), y \(top) to \(bottom) of \(a.pixelsWide) × \(a.pixelsHigh)"
+    }
+
+    /// Where the panes and the columns of the window are.
+    private func frames(_ robot: MacRobot) -> String {
+        let panes = robot.views(NSSplitView.self).flatMap { split in
+            split.arrangedSubviews.map { "\(Int($0.frame.minX))+\(Int($0.frame.width))" }
+        }
+        let columns = robot.table?.tableColumns.map { "\($0.identifier.rawValue) \(Int($0.width))" } ?? []
+        let list = robot.table?.enclosingScrollView.map { NSStringFromRect($0.convert($0.bounds, to: nil)) } ?? "no list"
+        return "panes \(panes) list \(list) columns \(columns)"
+    }
+
     /// Looks until the picture is as expected or the time is up.
     private func look(_ robot: MacRobot, against base: NSBitmapImageRep, _ expected: (Int) -> Bool) async throws -> Int {
         let end = Date().addingTimeInterval(timeLimit(3))
@@ -45,6 +68,40 @@ final class ZZZZCustomizeEffectTests: XCTestCase {
             await robot.settle(0.15)
             let found = difference(base, try XCTUnwrap(robot.picture()))
             if expected(found) || Date() >= end { return found }
+        }
+    }
+
+    /// The sidebar can only be seen in what the window server shows.
+    func testTheSidebarCoverShowsAndGoes() async throws {
+        StudioPassManager.shared.setOwnedForTesting(true)
+        defer { StudioPassManager.shared.setOwnedForTesting(false) }
+        let robot = try await MacRobot(size: NSSize(width: 1_280, height: 800), tracks: MacRobot.songs(80)) { state in
+            state.preferences.studioAppearance = StudioAppearancePreferences(scheme: .light)
+            state.destination = .allTracks
+            state.currentTrack = state.allTracks.first
+        }
+        defer { robot.close() }
+        await robot.show()
+        func grab() throws -> NSBitmapImageRep {
+            NSBitmapImageRep(cgImage: try XCTUnwrap(ZZPictureTests.onScreen(robot.window)))
+        }
+        func change(from base: NSBitmapImageRep, _ expected: (Int) -> Bool) async throws -> Int {
+            let end = Date().addingTimeInterval(timeLimit(3))
+            while true {
+                await robot.settle(0.2)
+                let found = difference(base, try grab())
+                if expected(found) || Date() >= end { return found }
+            }
+        }
+        await robot.settle(1)
+        let base = try grab()
+        for mode in [StudioSidebarArtworkMode.compact, .sleeve] {
+            robot.state.editWorkspace { $0.sidebarArtworkMode = mode }
+            let shown = try await change(from: base) { $0 > 1_000 }
+            XCTAssertGreaterThan(shown, 1_000, "the sidebar shows no \(mode) cover")
+            robot.state.undoStudio()
+            let after = try await change(from: base) { $0 < 500 }
+            XCTAssertLessThan(after, 500, "the \(mode) cover stays after Undo")
         }
     }
 
@@ -75,6 +132,7 @@ final class ZZZZCustomizeEffectTests: XCTestCase {
         var weak: [String] = [], left: [String] = [], numbers: [String] = []
         func tryAll(_ choices: [Choice]) async throws {
             let base = try XCTUnwrap(robot.picture())
+            let before = frames(robot)
             await robot.settle(0.5)
             let still = difference(base, try XCTUnwrap(robot.picture()))
             numbers.append("[still \(still)]")
@@ -88,7 +146,12 @@ final class ZZZZCustomizeEffectTests: XCTestCase {
                 let after = try await look(robot, against: base) { $0 <= few }
                 numbers.append("\(choice.name) \(shown)/\(after)")
                 if shown <= few { weak.append(choice.name) }
-                if after > many { left.append("\(choice.name) \(after)") }
+                if after > many {
+                    left.append("\(choice.name) \(after)")
+                    if left.count == 1 {
+                        print("zprobe: error: LEFT \(choice.name): \(place(base, robot.picture())), before \(before), after \(frames(robot))")
+                    }
+                }
             }
         }
 
@@ -154,6 +217,8 @@ final class ZZZZCustomizeEffectTests: XCTestCase {
         // These need more than this window shows: covers from files, a measured waveform, names with other first letters,
         // the title bar. The line below says which of them can move to the strict ones.
         var unsure: Set<String> = ["covers sharp", "covers soft", "album covers sharp", "album covers soft", "wave spectral", "letters rail",
+                                   // The sidebar's glass is empty in these pictures; testTheSidebarCoverShowsAndGoes looks at the screen.
+                                   "sidebar compact", "sidebar sleeve",
                                    "album letters", "empty sections", "toolbar button", "player lines"]
         unsure.formUnion(StudioArtworkFrameStyle.allCases.map { "frame \($0)" })
         print("zprobe: error: choices without effect: \(weak); left behind: \(left); shown/after: \(numbers.joined(separator: ", "))")

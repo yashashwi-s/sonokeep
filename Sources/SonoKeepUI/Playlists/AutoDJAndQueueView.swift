@@ -797,17 +797,9 @@ public struct PlayQueueView: View {
     }
 
     private var headerBar: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) {
-                queueTitle.fixedSize()
-                Spacer(minLength: 0)
-                queueModes.fixedSize()
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                queueTitle
-                queueModes
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+        RowOrStack(spacing: 12) {
+            queueTitle
+            queueModes
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -998,17 +990,9 @@ public struct PlayQueueView: View {
 
     private var upNextTab: some View {
         VStack(spacing: 0) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 10) {
-                    queueStops.fixedSize()
-                    Spacer(minLength: 0)
-                    queueActions.fixedSize()
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    queueStops
-                    queueActions
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+            RowOrStack(spacing: 10) {
+                queueStops
+                queueActions
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
