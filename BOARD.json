@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-24T14:41:56Z",
+ "updated": "2026-12-24T15:10:55Z",
  "now": "Every page of the app has now been read once. One check builds and tests all of it.",
  "limits": {
-  "at": "2026-12-24T14:41:40Z",
-  "window": 81,
+  "at": "2026-12-24T15:10:49Z",
+  "window": 90,
   "reset": "2026-12-24T18:50:00Z",
-  "week": 24
+  "week": 25
  },
  "cards": [
   {
