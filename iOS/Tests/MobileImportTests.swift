@@ -946,6 +946,13 @@ final class MobileImportTests: XCTestCase {
         )
         XCTAssertTrue(summaryText.contains("Imported 1 song"))
         XCTAssertTrue(summaryText.contains("Skipped 3 streaming or DRM-protected items"))
+        XCTAssertFalse(summaryText.contains("storage space"))
+
+        let fullText = AppleMusicAppImporter.formatSummaryMessage(
+            totalInspected: 9, imported: 1, skippedDRMOrCloud: 0, duplicatesSkipped: 0, failed: 1, ranOutOfSpace: true
+        )
+        XCTAssertTrue(fullText.contains("There isn't enough storage space available."))
+        XCTAssertTrue(AppleMusicAppImporter.isStorageFull(at: tempRootURL, forBytes: Int64.max / 2))
     }
 
     // MARK: - Fixture Helper

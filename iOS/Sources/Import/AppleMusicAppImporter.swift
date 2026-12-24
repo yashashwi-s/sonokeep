@@ -132,7 +132,8 @@ public struct AppleMusicAppImporter: Sendable {
         imported: Int,
         skippedDRMOrCloud: Int,
         duplicatesSkipped: Int,
-        failed: Int
+        failed: Int,
+        ranOutOfSpace: Bool = false
     ) -> String {
         if totalInspected == 0 {
             return String(localized: "No songs were found in the Music app on this device.")
@@ -148,6 +149,9 @@ public struct AppleMusicAppImporter: Sendable {
         }
         if failed > 0 {
             parts.append(String(localized: "\(countText(failed, "item")) could not be exported."))
+        }
+        if ranOutOfSpace {
+            parts.append(String(localized: "There isn't enough storage space available."))
         }
         return parts.joined(separator: " ")
     }
@@ -182,6 +186,7 @@ public struct AppleMusicAppImporter: Sendable {
         var importedCount = 0
         var duplicateCount = 0
         var failedCount = 0
+        var ranOutOfSpace = false
         let totalEligible = eligible.count
 
         let tempRoot = FileManager.default.temporaryDirectory
@@ -225,12 +230,19 @@ public struct AppleMusicAppImporter: Sendable {
                     importedCount += 1
                 case .duplicate:
                     duplicateCount += 1
-                case .refused, .failed:
+                case .refused:
                     failedCount += 1
+                case .failed:
+                    failedCount += 1
+                    let size = (try? exportedURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+                    ranOutOfSpace = Self.isStorageFull(at: tempRoot, forBytes: Int64(size))
                 }
             } catch {
                 failedCount += 1
+                ranOutOfSpace = Self.isStorageFull(at: tempRoot, forBytes: 0)
             }
+            // Every other song would fail as well, one after the other.
+            if ranOutOfSpace { break }
         }
 
         let message = Self.formatSummaryMessage(
@@ -238,7 +250,8 @@ public struct AppleMusicAppImporter: Sendable {
             imported: importedCount,
             skippedDRMOrCloud: skippedDRMOrCloud,
             duplicatesSkipped: duplicateCount,
-            failed: failedCount
+            failed: failedCount,
+            ranOutOfSpace: ranOutOfSpace
         )
         return AppleMusicImportSummary(
             imported: importedCount,
@@ -247,6 +260,17 @@ public struct AppleMusicAppImporter: Sendable {
             failed: failedCount,
             message: message
         )
+    }
+
+    /// The same reserve of 64 MB that every import leaves free.
+    static func isStorageFull(at folder: URL, forBytes bytes: Int64) -> Bool {
+        let values = try? folder.resourceValues(forKeys: [
+            .volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey
+        ])
+        let important: Int64 = values?.volumeAvailableCapacityForImportantUsage ?? 0
+        let free: Int64 = important > 0 ? important : Int64(values?.volumeAvailableCapacity ?? 0)
+        guard free > 0 else { return false }
+        return free < bytes + 64 * 1024 * 1024
     }
 
     // MARK: - MediaPlayer & AVAssetExportSession Helpers
