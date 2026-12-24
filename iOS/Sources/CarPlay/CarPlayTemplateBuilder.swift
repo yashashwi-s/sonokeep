@@ -194,7 +194,7 @@ public final class CarPlayTemplateBuilder {
                     defer { completion() }
                     guard let self else { return }
                     if !self.router.currentQueueSnapshot().isPlaying {
-                        await self.router.setPlaying(true)
+                        await self.router.resumeSong()
                     }
                     onPresentNowPlaying()
                 }
@@ -1155,12 +1155,12 @@ public final class CarPlayTemplateBuilder {
             let songNoun = album.trackCount == 1 ? String(localized: "song") : String(localized: "songs")
             let detail: String
             if let year = album.year {
-                detail = "\(album.albumArtist) · \(year)"
+                detail = "\(album.albumArtist.shownName) · \(year)"
             } else {
-                detail = "\(album.albumArtist) · \(album.trackCount) \(songNoun)"
+                detail = "\(album.albumArtist.shownName) · \(album.trackCount) \(songNoun)"
             }
             let item = CPListItem(
-                text: album.title,
+                text: album.title.shownName,
                 detailText: detail,
                 image: UIImage(systemName: "square.stack"),
                 accessoryImage: nil,
@@ -1190,7 +1190,7 @@ public final class CarPlayTemplateBuilder {
     ) -> CPListTemplate {
         let tracks = album.tracks.filter { !$0.isOffline }
         guard !tracks.isEmpty else {
-            let empty = CPListTemplate(title: album.title, sections: [])
+            let empty = CPListTemplate(title: album.title.shownName, sections: [])
             empty.emptyViewTitleVariants = [String(localized: "No Songs")]
             empty.emptyViewSubtitleVariants = [String(localized: "No local songs available for this album.")]
             return empty
@@ -1240,12 +1240,12 @@ public final class CarPlayTemplateBuilder {
             }
         }
 
-        let template = CPListTemplate(title: album.title, sections: [])
+        let template = CPListTemplate(title: album.title.shownName, sections: [])
         template.emptyViewTitleVariants = [String(localized: "No Songs")]
         let browser = InPlacePaginatedTrackBrowser(
             template: template,
             builder: self,
-            title: album.title,
+            title: album.title.shownName,
             tracks: tracks,
             headerItems: [playAllItem, shuffleAlbumItem, playNextItem],
             showTrackNumbers: true,
@@ -1294,7 +1294,7 @@ public final class CarPlayTemplateBuilder {
                     let albumNoun = artist.albums.count == 1 ? String(localized: "album") : String(localized: "albums")
                     let songNoun = artist.trackCount == 1 ? String(localized: "song") : String(localized: "songs")
                     let item = CPListItem(
-                        text: artist.name,
+                        text: artist.name.shownName,
                         detailText: "\(artist.albums.count) \(albumNoun) · \(artist.trackCount) \(songNoun)",
                         image: UIImage(systemName: "music.mic"),
                         accessoryImage: nil,
@@ -1540,7 +1540,7 @@ public final class CarPlayTemplateBuilder {
             let songNoun = album.trackCount == 1 ? String(localized: "song") : String(localized: "songs")
             let detail = album.year.map { "\($0) · \(album.trackCount) \(songNoun)" } ?? "\(album.trackCount) \(songNoun)"
             let item = CPListItem(
-                text: album.title,
+                text: album.title.shownName,
                 detailText: detail,
                 image: UIImage(systemName: "square.stack"),
                 accessoryImage: nil,
@@ -1924,8 +1924,8 @@ public final class CarPlayTemplateBuilder {
 
         for album in results.albums.prefix(allocations[1]) {
             let item = CPListItem(
-                text: album.album,
-                detailText: String(localized: "Album · \(album.albumArtist)"),
+                text: album.album.shownName,
+                detailText: String(localized: "Album · \(album.albumArtist.shownName)"),
                 image: UIImage(systemName: "square.stack")
             )
             item.userInfo = CarPlaySearchSelection.album(album.albumKey)
@@ -1935,7 +1935,7 @@ public final class CarPlayTemplateBuilder {
         for artist in results.artists.prefix(allocations[2]) {
             let noun = artist.trackCount == 1 ? String(localized: "song") : String(localized: "songs")
             let item = CPListItem(
-                text: artist.name,
+                text: artist.name.shownName,
                 detailText: String(localized: "Artist · \(artist.trackCount) \(noun)"),
                 image: UIImage(systemName: "music.mic")
             )
@@ -1981,8 +1981,8 @@ public final class CarPlayTemplateBuilder {
 
         let albumItems = results.albums.prefix(perCategoryCap).map { album -> CPListItem in
             let item = CPListItem(
-                text: album.album,
-                detailText: album.albumArtist,
+                text: album.album.shownName,
+                detailText: album.albumArtist.shownName,
                 image: UIImage(systemName: "square.stack")
             )
             item.handler = { _, completion in
@@ -1997,7 +1997,7 @@ public final class CarPlayTemplateBuilder {
         let artistItems = results.artists.prefix(perCategoryCap).map { artist -> CPListItem in
             let noun = artist.trackCount == 1 ? String(localized: "song") : String(localized: "songs")
             let item = CPListItem(
-                text: artist.name,
+                text: artist.name.shownName,
                 detailText: "\(artist.trackCount) \(noun)",
                 image: UIImage(systemName: "music.mic")
             )

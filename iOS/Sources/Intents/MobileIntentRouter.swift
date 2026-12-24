@@ -483,6 +483,12 @@ public final class MobileIntentRouter: ObservableObject {
         return shouldPlay
     }
 
+    /// For a button that names the song. A station that was on last is over then.
+    func resumeSong() async {
+        (playbackController as? MobilePlaybackController)?.liveRadio?.answer(.stop)
+        await setPlaying(true)
+    }
+
     public func setPlaying(_ shouldPlay: Bool) async {
         if let controller = playbackController {
             if shouldPlay, (controller as? MobilePlaybackController)?.liveRadio?.answer(.play) == true {

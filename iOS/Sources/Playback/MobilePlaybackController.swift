@@ -68,10 +68,10 @@ public struct MobileControlTargetEntry: Codable, Sendable, Equatable, Identifiab
 /// Edition Compare or Blind ABX audition so teardown restores the exact prior track,
 /// position, and queue cleanly without losing state.
 public struct MobilePlaybackAuditionSnapshot: Equatable, Sendable {
-    public let track: Track?
+    public internal(set) var track: Track?
     public let positionSeconds: Double
     public let wasPlaying: Bool
-    public let queue: [Track]
+    public internal(set) var queue: [Track]
     public let currentQueueIndex: Int
     public let queueSourceLabel: String?
     public let activeSavedQueueID: UUID?
@@ -3678,6 +3678,14 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     /// A download from a server changed its folder. The song that plays goes on, and the queue finds the others again.
     func songFileDidMove(from oldPath: String, to newPath: String) {
+        engine.songFileDidMove(from: oldPath, to: newPath)
+        if var held = activeAuditionSnapshot {
+            if held.track?.filePath == oldPath { held.track?.filePath = newPath }
+            for place in held.queue.indices where held.queue[place].filePath == oldPath {
+                held.queue[place].filePath = newPath
+            }
+            activeAuditionSnapshot = held
+        }
         if var playing = currentTrack, playing.filePath == oldPath {
             playing.filePath = newPath
             currentTrack = playing
@@ -5835,8 +5843,11 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 ?? userDefaults.string(forKey: DefaultsKey.activeAccentRawValue)
                 ?? SKAccentColor.system.rawValue
         }
+        // While a station is on, the Lock Screen shows it by itself. A card with the song paused before it would be wrong,
+        // because its buttons mean the station.
+        let isStationOn = liveRadio?.player.systemStation != nil
         MobileLiveActivityCoordinator.shared.sync(
-            track: currentTrack,
+            track: isStationOn ? nil : currentTrack,
             isPlaying: isPlaying,
             elapsedSeconds: currentTime,
             durationSeconds: duration,
