@@ -38,4 +38,6 @@ Working notes for the launch film. The film's source and pictures are not in thi
 - To continue by hand: unpack film-source.tar.gz, source.tar.aa+ab, assets.tar and music.tar from the draft; put vendor/ and fonts/ from source.tar into film/, link film/media to Source/media and film/assets to Source/assets; single pictures with `ARGS=scene=take PLAYWRIGHT=... node lib/render.mjs still out/ tall 540 4.4,22 8`.
 
 ## State
-- 24 Dec 2026, run 1: material read; song chosen; sound mix first version (minus 15 LUFS, true peak minus 3 dB); the room, the machines and the whole take exist and can be drawn from the first second to the end card. Now: light, distances, words, small faults.
+- 24 Dec 2026, run 1: the whole take can be drawn in both shapes, first second to end card: room, machines, the travelling disc, files that become covers, search, equalizer, three looks, iPhone, iPad, all machines, end card. Camera checked by numbers (tools/smooth.py): no jumps. Sound mixed: minus 15 LUFS, true peak minus 3 dB, also after AAC.
+- Now: small moving preview, then repair, then the full preview at 540 by 960.
+- Open for the owner: the finished film-source.tar.gz has to be put into the draft by hand (see above), without it the Macs cannot draw the final film.
