@@ -11,3 +11,8 @@
 - Dropped: home screen (only the plain standard screen in a simulator). Put aside: from the desk (needs the real Mac app beside the simulator).
 - Waiting for the Mac: third batch (run 51605681365): curve, line, looks, wall, minute, files, stars; then the two files (record-mac.txt, only when nothing else waits).
 - Critic, first round: looks 5 of 10 (too slow, only colours change, nothing alive) -> new recording with the words of the song running through all six, 12 s, a change every 2 s, and "looks" instead of "players". Film part 7 of 10 (no ending, camera cut off) -> now eight bars, starts with the whole sentence, ends calmly and runs into the first picture.
+- 24 Dec 22:00 IST, third batch is here (all recordings in the private store as short-rec-tall-*.zip). Cut automatically, not judged yet:
+  - curve, wall, stars: the recordings are right. Wall: hardly anything happens in its second half -> end it when the letters are back at A and give the flick more room. Stars: check the travel of the view.
+  - line and looks: searching for the line takes the robot 4 seconds and more, the page has moved on by then -> touch fixed places instead (the active line and the lines above it stand at known heights), and seek with the slider first.
+  - files: the title field did not open the keyboard (see "one song" and "keyboard"). minute: "Open" and what follows did not work in the file picker (see its pictures).
+- Next in the new window: judge curve, wall and stars (critic), send them; mend line, looks, files, minute and record them again.

@@ -1,12 +1,12 @@
 {
  "area": "film",
- "updated": "2026-12-24T15:19:48Z",
- "now": "SHORT: a Mac is recording seven clips. They are cut by themselves as soon as they arrive; the next look at them is at the latest at 00:22, when the new window opens.",
+ "updated": "2026-12-24T16:29:42Z",
+ "now": "SHORT: waiting for the new window at 00:22. Three more clips are recorded well (equalizer, wall of covers, stars) and come to the board after that.",
  "limits": {
-  "at": "2026-12-24T15:19:37Z",
-  "window": 92,
+  "at": "2026-12-24T16:29:29Z",
+  "window": 98,
   "reset": "2026-12-24T18:50:00Z",
-  "week": 25
+  "week": 26
  },
  "cards": [
   {
@@ -25,8 +25,8 @@
    "title": "SHORT-1: one player, many looks",
    "type": "film",
    "status": "doing",
-   "note": "The critic gave 5 of 10: only the colours change and nothing is alive. New idea, being recorded: the words of the song run on through six looks, so the letters change too, and it is a third shorter.",
-   "updated": "2026-12-24T14:33:37Z",
+   "note": "The words run through all six looks, but not yet at the same line. It is recorded again.",
+   "updated": "2026-12-24T16:29:42Z",
    "commits": [],
    "media": [
     {
@@ -44,9 +44,9 @@
    "id": "SHORT-2",
    "title": "SHORT-2: a finger on the equalizer",
    "type": "film",
-   "status": "doing",
-   "note": "Not begun.",
-   "updated": "2026-12-24T13:54:40Z",
+   "status": "testing",
+   "note": "Recorded: a finger pulls the bass out and puts it back, then the bright half. Not judged yet.",
+   "updated": "2026-12-24T16:29:42Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -55,9 +55,9 @@
    "id": "SHORT-3",
    "title": "SHORT-3: messy files become an album",
    "type": "film",
-   "status": "todo",
-   "note": "The steps are written and wait for the Mac.",
-   "updated": "2026-12-24T14:04:41Z",
+   "status": "doing",
+   "note": "The robot got stuck at the name of the first song. The steps are being mended.",
+   "updated": "2026-12-24T16:29:42Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -66,9 +66,9 @@
    "id": "SHORT-4",
    "title": "SHORT-4: the wall of covers",
    "type": "film",
-   "status": "todo",
-   "note": "One recording is under way; a second one with smoother scrolling comes after it.",
-   "updated": "2026-12-24T13:54:40Z",
+   "status": "testing",
+   "note": "Recorded: three covers in a row, a flick, and the letters under the thumb. The second half has to be livelier. Not judged yet.",
+   "updated": "2026-12-24T16:29:42Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -78,8 +78,8 @@
    "title": "SHORT-5: tap a line of the lyrics",
    "type": "film",
    "status": "doing",
-   "note": "The steps are written and wait for the Mac.",
-   "updated": "2026-12-24T14:04:41Z",
+   "note": "The robot was too slow to find the line. The steps are being mended.",
+   "updated": "2026-12-24T16:29:42Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -99,9 +99,9 @@
    "id": "SHORT-7",
    "title": "SHORT-7: five stars and play counts",
    "type": "film",
-   "status": "todo",
-   "note": "The steps are written and wait for the Mac.",
-   "updated": "2026-12-24T13:54:40Z",
+   "status": "testing",
+   "note": "Recorded: five stars for a song, and it stands in a playlist nobody put it into. Not judged yet.",
+   "updated": "2026-12-24T16:29:42Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -133,8 +133,8 @@
    "title": "SHORT-10: the first minute",
    "type": "film",
    "status": "todo",
-   "note": "Steps are written: an empty app, one folder, and the collection plays, in one recording.",
-   "updated": "2026-12-24T14:15:56Z",
+   "note": "The robot got stuck in the file window. The steps are being mended.",
+   "updated": "2026-12-24T16:29:42Z",
    "commits": [],
    "media": [],
    "comments": []
