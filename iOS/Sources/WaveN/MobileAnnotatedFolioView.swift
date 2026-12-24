@@ -140,6 +140,8 @@ public struct MobileAnnotatedFolioView: View {
         }
         .task(id: selectedTrack?.id) {
             statusMessage = nil
+            // The notes of this song show before its booklet is found, and must not open the one of the song before.
+            booklets = []
             if selectedTrack == nil {
                 selectedTrack = playback.currentTrack ?? store.tracks.first
                 if selectedTrack != nil {
