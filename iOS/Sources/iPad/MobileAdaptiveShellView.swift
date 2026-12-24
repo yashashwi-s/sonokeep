@@ -2,8 +2,9 @@ import SwiftUI
 import SonoKeepCore
 import UIKit
 
-/// What the separate player window can ask a library window to do.
+/// What the separate player window, a widget or a Shortcut can ask a library window to do.
 enum MobileLibraryWindowRequest: Equatable, Sendable {
+    case link(MobileDeepLinkDestination)
     case page(IPadSidebarDestination)
     case album(String)
     case importFromFiles
@@ -11,6 +12,7 @@ enum MobileLibraryWindowRequest: Equatable, Sendable {
     @MainActor func post() {
         let center = NotificationCenter.default
         switch self {
+        case .link(let destination): MobileIntentRouter.shared.openDestination(destination)
         case .page(let destination): center.post(name: .sonoKeepMobileNavigateSidebarDestination, object: destination)
         case .album(let id): center.post(name: .sonoKeepMobileNavigateAlbumRoute, object: id)
         case .importFromFiles: center.post(name: .sonoKeepMobileOpenImportSheet, object: nil)
@@ -418,10 +420,10 @@ public struct MobileAdaptiveShellView<
                     id: windowRouteID,
                     isActive: scenePhase == .active
                 ) { destination in
-                    handleDeepLink(destination)
+                    openFromOutside(.link(destination))
                 }
                 if let pending = MobileIntentRouter.shared.consumePendingDestination() {
-                    handleDeepLink(pending)
+                    openFromOutside(.link(pending))
                 }
                 if let waiting = MobileDeepLinkSceneRegistry.shared.takeWaitingRequest() {
                     // This window starts to listen for it only after it has appeared.
@@ -442,25 +444,15 @@ public struct MobileAdaptiveShellView<
             }
             .onReceive(NotificationCenter.default.publisher(for: .sonoKeepMobileNavigateSidebarDestination)) { note in
                 guard MobileDeepLinkSceneRegistry.shared.shouldHandleCrossWindowNotification(for: windowRouteID) else { return }
-                if !workspace.hasOpenSheet, let destination = note.object as? IPadSidebarDestination {
-                    navigate(destination, tier: tier)
-                }
+                if let destination = note.object as? IPadSidebarDestination { openFromOutside(.page(destination)) }
             }
             .onReceive(NotificationCenter.default.publisher(for: .sonoKeepMobileNavigateAlbumRoute)) { note in
                 guard MobileDeepLinkSceneRegistry.shared.shouldHandleCrossWindowNotification(for: windowRouteID) else { return }
-                if !workspace.hasOpenSheet, let albumID = note.object as? String, !albumID.isEmpty {
-                    execute(.album(albumID), tier: tier)
-                }
+                if let albumID = note.object as? String, !albumID.isEmpty { openFromOutside(.album(albumID)) }
             }
             .onReceive(NotificationCenter.default.publisher(for: .sonoKeepMobileOpenImportSheet)) { _ in
-                guard MobileDeepLinkSceneRegistry.shared.shouldHandleCrossWindowNotification(for: windowRouteID),
-                      !workspace.hasOpenSheet else { return }
-                if isPresentingNowPlaying {
-                    pendingActionAfterNowPlayingDismiss = .importFromFiles
-                    isPresentingNowPlaying = false
-                } else {
-                    onImportFromFiles()
-                }
+                guard MobileDeepLinkSceneRegistry.shared.shouldHandleCrossWindowNotification(for: windowRouteID) else { return }
+                openFromOutside(.importFromFiles)
             }
     }
 
@@ -811,6 +803,40 @@ public struct MobileAdaptiveShellView<
             guard let music else { return }
             music.open(surface)
             presentMusicWorkspace()
+        }
+    }
+
+    /// Something asked for from outside this window's pages. An open sheet, such as the tag editor, belongs to the page
+    /// below it and would go with that page, unsaved edits included. So the wish waits until the sheet is closed.
+    private func openFromOutside(_ request: MobileLibraryWindowRequest) {
+        if activeShellModal == .commandPalette { activeShellModal = nil } // nothing in there can be lost
+        let isWaiting = workspace.waitingRequest != nil
+        guard workspace.canOpen(request) else {
+            guard !isWaiting else { return }
+            Task { @MainActor in
+                if let request = await workspace.requestAfterSheets() { carryOut(request) }
+            }
+            return
+        }
+        carryOut(request)
+    }
+
+    private func carryOut(_ request: MobileLibraryWindowRequest) {
+        let tier = workspace.shownTier ?? .compact
+        switch request {
+        case .link(let destination):
+            handleDeepLink(destination)
+        case .page(let destination):
+            navigate(destination, tier: tier)
+        case .album(let id):
+            execute(.album(id), tier: tier)
+        case .importFromFiles:
+            if isPresentingNowPlaying {
+                pendingActionAfterNowPlayingDismiss = .importFromFiles
+                isPresentingNowPlaying = false
+            } else {
+                onImportFromFiles()
+            }
         }
     }
 

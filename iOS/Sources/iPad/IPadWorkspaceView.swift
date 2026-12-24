@@ -144,6 +144,25 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
         for (id, isStillOpen) in openSheets where !isStillOpen() { openSheets[id] = nil }
     }
 
+    /// What was asked for from outside while a sheet was open. The last wish counts.
+    @ObservationIgnored private(set) var waitingRequest: MobileLibraryWindowRequest?
+
+    /// False while a sheet is open: then the request is kept for `requestAfterSheets`.
+    @MainActor func canOpen(_ request: MobileLibraryWindowRequest) -> Bool {
+        guard hasOpenSheet else { return true }
+        waitingRequest = request
+        return false
+    }
+
+    /// The kept request, as soon as no sheet is open any more.
+    @MainActor func requestAfterSheets() async -> MobileLibraryWindowRequest? {
+        while hasOpenSheet {
+            try? await Task.sleep(for: .milliseconds(150))
+        }
+        defer { waitingRequest = nil }
+        return waitingRequest
+    }
+
     /// The narrow and the wide layout are two different sets of pages, and a sheet closes with the page it belongs to.
     /// So a window that is resized with a sheet open, such as the tag editor, changes over when the sheet is closed.
     @MainActor func tier(measured: MobileLayoutTier) -> MobileLayoutTier {

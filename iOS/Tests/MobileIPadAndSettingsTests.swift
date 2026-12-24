@@ -72,6 +72,25 @@ final class MobileIPadAndSettingsTests: XCTestCase {
         XCTAssertFalse(place.isCovered)
     }
 
+    func testALinkWaitsUntilTheTagEditorIsClosed() async throws {
+        let workspace = try makeWorkspace()
+        XCTAssertTrue(workspace.canOpen(.link(.loved)), "Nothing is open")
+        XCTAssertNil(workspace.waitingRequest)
+
+        let tagEditor = UUID()
+        workspace.sheetOpened(tagEditor)
+        XCTAssertFalse(workspace.canOpen(.link(.loved)), "The page below the editor has to stay")
+        XCTAssertFalse(workspace.canOpen(.link(.recentlyAdded)))
+
+        let opened = Task { @MainActor in await workspace.requestAfterSheets() }
+        await Task.yield()
+        XCTAssertEqual(workspace.waitingRequest, .link(.recentlyAdded), "Still kept while the editor is open")
+        workspace.sheetClosed(tagEditor)
+        let request = await opened.value
+        XCTAssertEqual(request, .link(.recentlyAdded), "The last wish counts")
+        XCTAssertNil(workspace.waitingRequest, "It is carried out once")
+    }
+
     // MARK: - Several windows
 
     func testARequestFromThePlayerWindowWaitsForALibraryWindow() {
