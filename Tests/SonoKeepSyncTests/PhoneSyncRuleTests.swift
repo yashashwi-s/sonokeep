@@ -47,4 +47,13 @@ final class PhoneSyncRuleTests: XCTestCase {
         XCTAssertEqual(merged.liveTrackIDs, [a, b])
         XCTAssertEqual(merged.toManualPlaylist().dateModified, early.addingTimeInterval(20))
     }
+
+    func testDeletingASongFromThePhoneLeavesItInTheMacsPlaylist() {
+        let (a, b, c) = (UUID(), UUID(), UUID())
+        let both = list([a, b])
+        // B was deleted from the phone, then C was added to the playlist there.
+        let phone = both.reconciled(with: edit(both, [a, c], after: 10), originDeviceID: "phone", absentTrackIDs: [b])
+        XCTAssertEqual(Set(SyncMergeEngine.mergePlaylist(local: both, remote: phone).liveTrackIDs), [a, b, c])
+        XCTAssertEqual(both.reconciled(with: edit(both, [a], after: 10), originDeviceID: "phone", absentTrackIDs: [b]), both)
+    }
 }

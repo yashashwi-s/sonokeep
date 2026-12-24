@@ -1930,7 +1930,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         var playlistSnapshots: [SyncPlaylistSnapshot] = []
         for pid in changedManualPlaylistIDs {
             if let playlist = try await database.fetchManualPlaylist(id: pid) {
-                let snapshot = buildUpdatedPlaylistSnapshot(for: playlist)
+                let snapshot = try await buildUpdatedPlaylistSnapshot(for: playlist)
                 persistedState.playlistSnapshots[pid] = snapshot
                 playlistSnapshots.append(snapshot)
             }
@@ -2297,7 +2297,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             let remoteSnapshot = remotePlaylistSnapshotsByID[remotePlaylist.id]
                 ?? makeSnapshot(from: remotePlaylist, originDeviceID: peer.peerID)
             if let localPlaylist = try await database.fetchManualPlaylist(id: remotePlaylist.id) {
-                let localSnapshot = buildUpdatedPlaylistSnapshot(for: localPlaylist)
+                let localSnapshot = try await buildUpdatedPlaylistSnapshot(for: localPlaylist)
                 let mergedSnapshot = SyncMergeEngine.mergePlaylist(local: localSnapshot, remote: remoteSnapshot)
                 persistedState.playlistSnapshots[remotePlaylist.id] = mergedSnapshot
                 let mergedManual = mergedSnapshot.toManualPlaylist(dateCreated: localPlaylist.dateCreated)
@@ -2625,7 +2625,14 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             originDeviceID: localPeerID,
             entries: []
         )
-        return previous.reconciled(with: playlist, originDeviceID: localPeerID)
+        // Songs deleted from this device are gone from its playlists too. They must stay in the playlist on the Mac.
+        let gone = Set(previous.liveTrackIDs).subtracting(playlist.trackIDs)
+        var absent = gone
+        if !gone.isEmpty {
+            let present = try await database.fetchTracks(ids: Array(gone))
+            absent.subtract(present.map(\.id))
+        }
+        return previous.reconciled(with: playlist, originDeviceID: localPeerID, absentTrackIDs: absent)
     }
 
     private func makeSnapshot(from playlist: ManualPlaylist, originDeviceID: String) -> SyncPlaylistSnapshot {
