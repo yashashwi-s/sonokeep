@@ -92,9 +92,9 @@ public struct NightContourSettings: Codable, Sendable, Hashable {
         let refSPL = Self.clamp(referenceSPLdB, min: 65.0, max: 90.0, fallback: 78.0)
         let cap = Self.clamp(maxBassBoostDb, min: 0.0, max: 15.0, fallback: 12.0)
         let rawDelta = Self.iso226CompensationDeltaDb(
-            alpha: 0.386,
-            lu: -10.3,
-            tf: 31.7,
+            alpha: 0.456,
+            lu: -10.4,
+            tf: 31.5,
             referencePhon: refSPL,
             currentPhon: estimatedSPLdB
         )
@@ -110,8 +110,8 @@ public struct NightContourSettings: Codable, Sendable, Hashable {
         let refSPL = Self.clamp(referenceSPLdB, min: 65.0, max: 90.0, fallback: 78.0)
         let cap = Self.clamp(maxTrebleBoostDb, min: 0.0, max: 9.0, fallback: 6.0)
         let rawDelta = Self.iso226CompensationDeltaDb(
-            alpha: 0.286,
-            lu: -11.5,
+            alpha: 0.323,
+            lu: -10.9,
             tf: 13.9,
             referencePhon: refSPL,
             currentPhon: estimatedSPLdB
@@ -157,9 +157,9 @@ public struct NightContourSettings: Codable, Sendable, Hashable {
     /// Computes relative SPL excess `L_p(f, L_N) - L_N` in dB from ISO 226:2023 Table 1 parameters.
     private static func iso226RelativeExcessDb(alpha: Double, lu: Double, tf: Double, phon: Double) -> Double {
         let clampedPhon = max(20.0, min(100.0, phon))
-        let thresholdTerm = pow(0.4 * pow(10.0, ((tf + lu) / 10.0) - 9.0), alpha)
-        let af = 4.47e-3 * (pow(10.0, 0.025 * clampedPhon) - 1.15) + thresholdTerm
-        let lp = (10.0 / alpha) * log10(max(af, 1e-12)) - lu + 93.97940008672037
+        let thresholdTerm = pow(10.0, alpha * (tf + lu) / 10.0)
+        let loudnessTerm = pow(4e-10, 0.3 - alpha) * (pow(10.0, 0.03 * clampedPhon) - pow(10.0, 0.072))
+        let lp = (10.0 / alpha) * log10(max(loudnessTerm + thresholdTerm, 1e-12)) - lu
         return lp - clampedPhon
     }
 
