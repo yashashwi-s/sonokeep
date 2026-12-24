@@ -859,6 +859,10 @@ private struct InspectorTagsEditorTab: View {
     /// so external inline or Tag Workbench edits refresh the Inspector immediately while rating/love clicks
     /// never disrupt dirty edits.
     private var selectionSignature: SelectionDataSignature {
+        // Thousands of songs: any change of the library counts, reading all their tags takes longer than loading them again.
+        if tracks.count > 500 {
+            return SelectionDataSignature(trackIDs: tracks.map(\.id), tagDigest: appState.libraryDataRevision)
+        }
         var hasher = Hasher()
         for t in tracks {
             hasher.combine(t.id)
