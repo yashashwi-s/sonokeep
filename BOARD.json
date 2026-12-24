@@ -1,10 +1,10 @@
 {
  "area": "ios",
- "updated": "2026-12-24T14:15:38Z",
- "now": "The work of five helpers is put together and goes to the check. Meanwhile I read all of it once more.",
+ "updated": "2026-12-24T14:17:08Z",
+ "now": "Five parts wait for a free Mac to be checked. Two helpers read the pages nobody had read yet.",
  "limits": {
-  "at": "2026-12-24T14:15:12Z",
-  "window": 58,
+  "at": "2026-12-24T14:15:57Z",
+  "window": 59,
   "reset": "2026-12-24T18:50:00Z",
   "week": 21
  },
@@ -381,11 +381,12 @@
    "title": "Adding music has no dead ends",
    "type": "bug",
    "status": "testing",
-   "note": "Copy-protected songs are refused with a clear sentence instead of being added and staying silent. Broken files can be deleted. A folder that does not open says what to check. Not built or tested yet.",
-   "updated": "2026-12-24T14:15:38Z",
+   "note": "Copy-protected songs are refused with a clear sentence instead of being added and staying silent. Broken files can be deleted. A folder that does not open says what to check. An import from the Music app stops when the device is full and says so. Not built or tested yet.",
+   "updated": "2026-12-24T14:17:08Z",
    "commits": [
     "2db11b7",
-    "15407fe"
+    "15407fe",
+    "ceacfb6"
    ],
    "media": [],
    "comments": []

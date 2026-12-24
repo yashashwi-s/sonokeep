@@ -17,7 +17,10 @@ For this branch: The iPhone and iPad app.
 ## State (24 December, third cloud run)
 
 GREEN and proven: 649a490 (iPhone 280 tests, all Mac tests). That covers everything up to this round.
-Third round (24 December, 19:30): five helpers, saved as claude/iphone-ipad-wip-import, -ipad, -play, -eco, -pages.
+Third round (24 December, 19:30): five helpers, all merged (0202ee4), NOT built yet: its check is the first thing to look at. Two more: claude/iphone-ipad-wip-pages2 and -sync2.
+First suspects if it is red: HomeSongRow.ID, NavigationPath.showing, asksAboutRepeatedSongs with a private method, the radio store in MobileKeyboardCommands, MobilePlaybackEdgeTests (testAnOldReportOfTheFade...), MobileScreenSizeTests.
+R-6 of REVIEW.md: confirmed and repaired in b604ea6, together with five more ways to the same loss (MobileScanSafetyTests).
+SWIFT_VERSION stays 5 in iOS/project.yml: with 6, main-actor closures that system frameworks call on other queues would crash on real devices.
 Second run: six subagents wrote (speed, player, iPad and settings, import, library pages, sync and servers), another one read each part and repaired what it found.
 What changed is in BOARD.json, ticket by ticket with commits. Tests: MobileLargeLibraryTests, MobilePlayerPagesTests, MobileIPadAndSettingsTests, MobileCloudImportTests,
 MobileLibraryPagesTests, MobileConnectTests, MobileSongMenuTests, MobileScreenSizeTests.
@@ -50,9 +53,12 @@ Decision: a full swipe no longer removes a song from a playlist, it takes a tap 
 - Songs lie in the app group container and are part of an iCloud backup. Left as it is: excluding them could lose imported songs.
 - Songs left without a library row by versions before 4efae72 stay in the Music folder: a scan would bring back deleted songs.
 - Every import, deletion and tag edit still reads the whole library again (away from the main thread). Partial updates are too risky before launch.
-- iPad: at the change between the narrow and the wide layout only albums and typed search are kept, not other open pages, selections or the scroll place.
-- A link from a widget changes the page under an open tag editor (MobileAdaptiveShellView, handleDeepLink).
-- Server downloads end when iOS suspends the app; a single song has no Stop (MobileOpenSubsonicStore).
+- iPad: at the change between narrow and wide the top page stays; lost are the Composers list's inner pages, Collection and Years & Formats opened inside Home or Library, selections, scroll place, deeper steps back.
+- Links from widgets wait until an open sheet is closed; nothing on screen says so.
+- A song taken out of a playlist and then deleted from the phone before the next sync stays in the Mac's playlist (chosen over losing songs).
+- Unsaved scrobbling settings are lost without a question on the way back (MobileSettingsView, MobileScrobblePreferences).
+- A heart or rating that can't be saved shows its reason only on Home and Library (MobileLibraryStore.lastErrorMessage).
+- A skip during the sleep timer's fade brings full loudness back until the timer ends. Left: whoever skips is awake.
 - No page was seen in a picture yet; contrast of all looks is calculated in MobileLooksTests.
 - Left on purpose: the system's grey for second lines is about 3.4:1 on light pages, red Delete buttons 3.5:1. Replacing the grey (style .secondaryInk) would touch 282 lines in 43 files: after the launch.
 
@@ -62,7 +68,6 @@ Decision: a full swipe no longer removes a song from a playlist, it takes a tap 
 
 - Tried and taken out (8eddca0, reverted): arrow keys and Return in library lists on iPad. The page had to take the keyboard focus by itself, and without a real iPad nobody can prove that typing and tapping stay as they are.
 - Undo of a changed cover can't restore the old one on the Mac when the phone never knew its fingerprint.
-- Dropping songs on a playlist adds them again without asking (PlaylistsView, SonoKeepMobileApp).
 
 ### Read and fine
 Route changes, media reset, linked folders and bookmarks, radio (reconnect, calls), Live Activity, widget commands, Shortcuts, Mac Remote,
