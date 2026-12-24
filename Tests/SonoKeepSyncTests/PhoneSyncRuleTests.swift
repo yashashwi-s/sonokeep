@@ -35,7 +35,9 @@ final class PhoneSyncRuleTests: XCTestCase {
             try await database.upsertTracks([song])
             try await database.upsertBookmark(bookmark)
         }
-        try await mac.upsertBookmark(bookmark.renamed("Guitar solo"))
+        var renamed = bookmark
+        renamed.name = "Guitar solo"
+        try await mac.upsertBookmark(renamed)
         for _ in 0..<2 {
             let fromPhone = try await phone.fetchLocalSidecarBundle(originDeviceID: "phone")
             let fromMac = try await mac.fetchLocalSidecarBundle(originDeviceID: "mac")

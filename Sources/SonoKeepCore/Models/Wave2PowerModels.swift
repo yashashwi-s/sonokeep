@@ -756,20 +756,6 @@ public struct TrackBookmark: Codable, Sendable, Hashable, Identifiable {
         self.createdAt = createdAt
     }
 
-    /// The same bookmark under another name. Its date moves on by a moment nobody sees, so that a sync can tell the new name
-    /// from the old one.
-    public func renamed(_ name: String) -> TrackBookmark {
-        var copy = self
-        copy.name = name
-        copy.createdAt = createdAt.addingTimeInterval(0.01)
-        return copy
-    }
-
-    /// Whether this is a later version of the same bookmark. Dates lose a little precision on their way to another device.
-    func isLaterVersion(of other: TrackBookmark) -> Bool {
-        id == other.id && createdAt.timeIntervalSince(other.createdAt) > 0.005
-    }
-
     public var formattedTimestamp: String {
         let total = max(0, Int(clamped: positionSeconds.rounded(.down)))
         let h = total / 3600

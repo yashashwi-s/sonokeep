@@ -1108,7 +1108,6 @@ extension LibraryDatabase {
                 }
                 let existingBookmarks = try fetchAllBookmarks()
                 var existingIDs = Set(existingBookmarks.map(\.id))
-                let existingByID = Dictionary(existingBookmarks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
                 var existingPosKeys = Set(existingBookmarks.map {
                     BookmarkPosKey(
                         trackID: $0.trackID,
@@ -1124,8 +1123,6 @@ extension LibraryDatabase {
                         tenthSec: SidecarMergeEngine.safeInt(max(0.0, bm.positionSeconds.isFinite ? bm.positionSeconds : 0.0) * 10.0)
                     )
                     if existingIDs.contains(bm.id) || existingPosKeys.contains(posKey) {
-                        // Renamed on the other device.
-                        if let known = existingByID[bm.id], bm.isLaterVersion(of: known) { try upsertBookmark(bm) }
                         continue
                     }
                     try upsertBookmark(bm)
