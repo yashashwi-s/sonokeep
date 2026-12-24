@@ -369,7 +369,7 @@ def sound(video, length):
     loud = float(r[r.rindex("I:") + 2:].split()[0])
     done = f"{out}/{name}.mp4"
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", video, "-i", song, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-af",
-                    f"{cut},volume={-14 - loud}dB,aresample=192000,alimiter=limit=0.72:level=0:attack=2:release=60,aresample=48000",
+                    f"{cut},volume={-14 - loud}dB,aresample=192000,alimiter=limit=0.70:level=0:attack=2:release=60,aresample=48000",
                     "-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-ac", "2", "-map_metadata", "-1", "-movflags", "+faststart", "-t", str(length), done], check=True)
     os.remove(video)
     print(done)
