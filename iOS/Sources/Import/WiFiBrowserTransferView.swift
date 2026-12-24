@@ -108,7 +108,7 @@ public struct WiFiBrowserTransferView: View {
                         }
 
                         HStack(spacing: 12) {
-                            Text("Transfer server is stopped.")
+                            Text(isStarting ? "Loading…" : "Transfer server is stopped.")
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                             Spacer()
@@ -127,6 +127,7 @@ public struct WiFiBrowserTransferView: View {
                             .mobileProminentButtonTint()
                             .controlSize(.regular)
                             .mobilePointerHover(.highlight)
+                            .disabled(isStarting)
                         }
                     }
                 }
@@ -138,7 +139,8 @@ public struct WiFiBrowserTransferView: View {
             }
 
             Section {
-                if importManager.wifiTransfers.isEmpty {
+                if let file = importManager.incomingWiFiFile { incomingRow(file) }
+                if importManager.wifiTransfers.isEmpty, importManager.incomingWiFiFile == nil {
                     Text("Drag audio files or folders onto the page in your computer browser. Songs appear here as they finish.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -249,6 +251,26 @@ public struct WiFiBrowserTransferView: View {
             copyResetTask = nil
             SharedIdleTimerCoordinator.shared.release(token: idleTimerToken)
             importManager.stopWiFiTransferServer()
+        }
+    }
+
+    /// The page opens the connection by itself, so its first moment counts as starting too.
+    private var isStarting: Bool {
+        importManager.isStartingWiFiTransfer || (!isViewActive && importManager.wifiTransferErrorMessage == nil)
+    }
+
+    private func incomingRow(_ file: WiFiIncomingFile) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(file.filename)
+                    .font(.body)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                Text("\(fileSizeText(file.received)) of \(fileSizeText(file.total))")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+            ProgressView(value: min(1, Double(file.received) / Double(max(1, file.total))))
         }
     }
 

@@ -113,6 +113,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
     @Published public private(set) var wifiTransferURL: String? = nil
     @Published public private(set) var isWiFiTransferRunning: Bool = false
     @Published public private(set) var wifiTransferErrorMessage: String? = nil
+    @Published private(set) var isStartingWiFiTransfer = false
+    @Published private(set) var incomingWiFiFile: WiFiIncomingFile?
 
     @Published public private(set) var wifiLoopbackURL: String? = nil
     @Published public private(set) var wifiListeningPort: UInt16? = nil
@@ -1054,9 +1056,19 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                         self.lastRefusalMessage = reason
                     }
                 }
+            },
+            onReceiving: { [weak self] file in
+                // In this order: the last call says that nothing is on its way any more.
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    MainActor.assumeIsolated {
+                        self.incomingWiFiFile = self.isWiFiTransferRunning ? file : nil
+                    }
+                }
             }
         )
         self.pendingWiFiServer = server
+        isStartingWiFiTransfer = true
 
         do {
             let info = try await server.start(preferredPort: preferredWiFiPort)
@@ -1066,11 +1078,13 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             guard !Task.isCancelled, self.wifiServerGeneration == activeGeneration, self.pendingWiFiServer === server else {
                 server.stop()
                 if self.pendingWiFiServer === server {
+                    self.isStartingWiFiTransfer = false
                     self.pendingWiFiServer = nil
                 }
                 return
             }
             self.pendingWiFiServer = nil
+            self.isStartingWiFiTransfer = false
             self.wifiServer = server
             self.wifiTransferURL = info.displayURL
             self.wifiLoopbackURL = info.loopbackURL
@@ -1083,11 +1097,13 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         } catch {
             server.stop()
             if self.pendingWiFiServer === server {
+                self.isStartingWiFiTransfer = false
                 self.pendingWiFiServer = nil
             }
             guard !Task.isCancelled, self.wifiServerGeneration == activeGeneration else {
                 return
             }
+            self.isStartingWiFiTransfer = false
             self.wifiServer = nil
             self.wifiTransferURL = nil
             self.wifiLoopbackURL = nil
@@ -1117,6 +1133,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         pendingWiFiServer = nil
         wifiServer?.stop()
         wifiServer = nil
+        isStartingWiFiTransfer = false
+        incomingWiFiFile = nil
         isWiFiTransferRunning = false
         wifiTransferURL = nil
         wifiLoopbackURL = nil
