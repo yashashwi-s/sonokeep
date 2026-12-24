@@ -2484,7 +2484,11 @@
    "ja": "不明な作曲家",
    "ko": "알 수 없는 작곡가",
    "zh-Hans": "未知作曲家"
-  }
+  },
+  "key_exists": [
+   "Sources",
+   "iOS"
+  ]
  },
  {
   "text": "Selected",
@@ -2689,8 +2693,11 @@
    "fr": "Morceau d’arrivée",
    "ja": "到着曲",
    "ko": "도착 노래",
-   "zh-Hans": "终点歌曲"
-  }
+   "zh-Hans": "目标歌曲"
+  },
+  "key_exists": [
+   "iOS"
+  ]
  },
  {
   "text": "Seed song",
@@ -2710,7 +2717,10 @@
    "ja": "起点の曲",
    "ko": "시작 노래",
    "zh-Hans": "种子歌曲"
-  }
+  },
+  "key_exists": [
+   "iOS"
+  ]
  },
  {
   "text": "Seed artist",
@@ -2730,7 +2740,10 @@
    "ja": "起点のアーティスト",
    "ko": "시작 아티스트",
    "zh-Hans": "种子艺人"
-  }
+  },
+  "key_exists": [
+   "iOS"
+  ]
  },
  {
   "text": "Song Radio",
@@ -2744,13 +2757,16 @@
    }
   ],
   "translations": {
-   "de": "Titelradio",
+   "de": "Titel-Radio",
    "es": "Radio de la canción",
    "fr": "Radio du morceau",
-   "ja": "曲ラジオ",
+   "ja": "曲のラジオ",
    "ko": "노래 라디오",
    "zh-Hans": "歌曲电台"
-  }
+  },
+  "key_exists": [
+   "iOS"
+  ]
  },
  {
   "text": "Artist Radio",
@@ -2772,7 +2788,8 @@
    "zh-Hans": "艺人电台"
   },
   "key_exists": [
-   "Sources"
+   "Sources",
+   "iOS"
   ]
  },
  {
@@ -2901,7 +2918,8 @@
    "zh-Hans": "未知专辑"
   },
   "key_exists": [
-   "Sources"
+   "Sources",
+   "iOS"
   ]
  },
  {
@@ -3116,12 +3134,16 @@
   ],
   "translations": {
    "de": "Ausgabe B ist %@ LU lauter",
-   "es": "La edición B suena %@ LU más fuerte",
+   "es": "La edición B suena %@ LU más alta",
    "fr": "L’édition B est plus forte de %@ LU",
-   "ja": "エディションBの方が%@ LU大きいです",
-   "ko": "에디션 B가 %@ LU 더 큽니다",
+   "ja": "エディションBは%@ LU大きい",
+   "ko": "에디션 B가 %@ LU 더 큼",
    "zh-Hans": "版本 B 响 %@ LU"
-  }
+  },
+  "key_exists": [
+   "Sources",
+   "iOS"
+  ]
  },
  {
   "text": "Edition B is %@ LU quieter",
@@ -3136,12 +3158,16 @@
   ],
   "translations": {
    "de": "Ausgabe B ist %@ LU leiser",
-   "es": "La edición B suena %@ LU más bajo",
+   "es": "La edición B suena %@ LU más baja",
    "fr": "L’édition B est moins forte de %@ LU",
-   "ja": "エディションBの方が%@ LU小さいです",
-   "ko": "에디션 B가 %@ LU 더 작습니다",
+   "ja": "エディションBは%@ LU小さい",
+   "ko": "에디션 B가 %@ LU 더 작음",
    "zh-Hans": "版本 B 轻 %@ LU"
-  }
+  },
+  "key_exists": [
+   "Sources",
+   "iOS"
+  ]
  },
  {
   "text": "%@ Copy",
@@ -3305,12 +3331,15 @@
   ],
   "translations": {
    "de": "SonoKeep spielt diese fragmentierte M4A-Datei ab, schreibt aber keine Tags hinein. Deine Änderungen bleiben in der Mediathek.",
-   "es": "SonoKeep reproduce este archivo M4A fragmentado, pero no escribe etiquetas en él. Tus cambios se conservan en la biblioteca.",
+   "es": "SonoKeep reproduce este archivo M4A fragmentado, pero no escribe etiquetas en él. Tus cambios se quedan en la biblioteca.",
    "fr": "SonoKeep lit ce fichier M4A fragmenté, mais n’y écrit pas de tags. Vos modifications restent dans la bibliothèque.",
-   "ja": "SonoKeepはこのフラグメント化されたM4Aファイルを再生できますが、タグは書き込みません。編集内容はライブラリに残ります。",
+   "ja": "SonoKeepはこの断片化されたM4Aファイルを再生できますが、タグは書き込みません。編集内容はライブラリに残ります。",
    "ko": "SonoKeep은 이 조각화된 M4A 파일을 재생할 수 있지만 태그는 쓰지 않습니다. 편집한 내용은 라이브러리에 유지됩니다.",
-   "zh-Hans": "SonoKeep 可以播放此分段 M4A 文件，但不会向其中写入标签。你的编辑会保留在资料库中。"
-  }
+   "zh-Hans": "SonoKeep 可以播放这个分段的 M4A 文件，但不会向其中写入标签。你的编辑会保留在资料库中。"
+  },
+  "key_exists": [
+   "Sources"
+  ]
  },
  {
   "text": "SonoKeep plays RF64 WAV files but doesn't write tags into them. Your edits stay in the library.",
@@ -3325,12 +3354,15 @@
   ],
   "translations": {
    "de": "SonoKeep spielt RF64-WAV-Dateien ab, schreibt aber keine Tags hinein. Deine Änderungen bleiben in der Mediathek.",
-   "es": "SonoKeep reproduce archivos WAV RF64, pero no escribe etiquetas en ellos. Tus cambios se conservan en la biblioteca.",
+   "es": "SonoKeep reproduce archivos WAV RF64, pero no escribe etiquetas en ellos. Tus cambios se quedan en la biblioteca.",
    "fr": "SonoKeep lit les fichiers WAV RF64, mais n’y écrit pas de tags. Vos modifications restent dans la bibliothèque.",
    "ja": "SonoKeepはRF64形式のWAVファイルを再生できますが、タグは書き込みません。編集内容はライブラリに残ります。",
    "ko": "SonoKeep은 RF64 WAV 파일을 재생할 수 있지만 태그는 쓰지 않습니다. 편집한 내용은 라이브러리에 유지됩니다.",
    "zh-Hans": "SonoKeep 可以播放 RF64 WAV 文件，但不会向其中写入标签。你的编辑会保留在资料库中。"
-  }
+  },
+  "key_exists": [
+   "Sources"
+  ]
  },
  {
   "text": "Chained or multiplexed Ogg streams cannot be safely rewritten.",
@@ -3453,26 +3485,6 @@
   }
  },
  {
-  "text": "DSD files (.dsf, .dff) are not supported on iPhone and iPad. Keep them on Mac or convert to FLAC/ALAC.",
-  "places": [
-   {
-    "app": "iphone",
-    "file": "Sources/SonoKeepAudio/Engine/AudioDecoder.swift",
-    "line": 1179,
-    "where": "Message in the player when a DSD song is opened on the iPhone or iPad",
-    "remark": "Plain string in the error; UserFacingErrorFormatter shows whole sentences as they are. key is in no text file, Mac too. The text contradicts the app: DSD is in SupportedMobileFormats and the import page promises DSD playback, so check the code (#if os(iOS), line 1178) before translating"
-   }
-  ],
-  "translations": {
-   "de": "DSD-Dateien (.dsf, .dff) werden auf iPhone und iPad nicht unterstützt. Lass sie auf dem Mac oder konvertiere sie in FLAC/ALAC.",
-   "es": "Los archivos DSD (.dsf, .dff) no son compatibles con iPhone y iPad. Déjalos en el Mac o conviértelos a FLAC/ALAC.",
-   "fr": "Les fichiers DSD (.dsf, .dff) ne sont pas pris en charge sur iPhone et iPad. Gardez-les sur le Mac ou convertissez-les en FLAC/ALAC.",
-   "ja": "iPhoneとiPadはDSDファイル（.dsf、.dff）に対応していません。Macに置いておくか、FLAC/ALACに変換してください。",
-   "ko": "DSD 파일(.dsf, .dff)은 iPhone과 iPad에서 지원되지 않습니다. Mac에 두거나 FLAC/ALAC으로 변환하세요.",
-   "zh-Hans": "iPhone 和 iPad 不支持 DSD 文件（.dsf、.dff）。请将其保留在 Mac 上，或转换为 FLAC/ALAC。"
-  }
- },
- {
   "text": "Invalid Studio Link response.",
   "places": [
    {
@@ -3511,5 +3523,29 @@
    "ko": "iPhone 스피커",
    "zh-Hans": "iPhone 扬声器"
   }
+ },
+ {
+  "text": "Lossless Direct",
+  "places": [
+   {
+    "app": "iphone",
+    "file": "iOS/Sources/Playback/MobileAlbumSessionController.swift",
+    "line": 348,
+    "where": "Album session: how the music goes out",
+    "remark": "Only on claude/all and claude/audiophile: String(localized:) is there, but the merge lost the key from both text files. It exists on claude/iphone-ipad"
+   }
+  ],
+  "translations": {
+   "de": "Verlustfrei direkt",
+   "es": "Sin pérdida directo",
+   "fr": "Sans perte direct",
+   "ja": "ロスレスダイレクト",
+   "ko": "무손실 직접 출력",
+   "zh-Hans": "无损直通"
+  },
+  "key_exists": [
+   "Sources",
+   "iOS"
+  ]
  }
 ]

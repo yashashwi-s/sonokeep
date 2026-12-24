@@ -203,12 +203,12 @@ Found on 25 December by following plain texts to the screen: 172 different ones.
 | iPhone | Sources/SonoKeepAudio/Engine/AudioDecoder.swift:360 | AAC audio stream in %@ contains no decodable frames. | Message in the player when a damaged song can’t be started |
 | iPhone | Sources/SonoKeepAudio/Engine/AudioDecoder.swift:173 | Unable to seek to the CUE start position in %@. | Message in the player when a song of a CUE sheet can’t be started |
 | iPhone | Sources/SonoKeepAudio/Engine/AudioDecoder.swift:149 | Unable to configure PCM audio format for %@. | Message in the player when a damaged song can’t be started |
-| iPhone | Sources/SonoKeepAudio/Engine/AudioDecoder.swift:1179 | DSD files (.dsf, .dff) are not supported on iPhone and iPad. Keep them on Mac or convert to FLAC/ALAC. | Message in the player when a DSD song is opened on the iPhone or iPad |
 | iPhone | Sources/SonoKeepSync/SyncServiceEndpoints.swift:1064 | Invalid Studio Link response. | Studio Link and Mac Remote: red error line when the Mac answers with something unreadable (other app version) |
 | iPhone | Sources/SonoKeepAudio/iOS/MobileAudioEngine.swift:1809 | iPhone Speaker | Name of the output (player, Signal Path, EQ per output) while the system reports none; also line 1374 |
+| iPhone | iOS/Sources/Playback/MobileAlbumSessionController.swift:348 | Lossless Direct | Album session; only on claude/all and claude/audiophile, where the key got lost from both text files. claude/iphone-ipad still has it |
 
-## The iPhone promises DSD and refuses it
-`Sources/SonoKeepAudio/Engine/AudioDecoder.swift:1178` refuses every .dsf and .dff file on iPhone and iPad (“not supported on iPhone and iPad”), and syncing leaves them out. But these texts promise that they play: MobilePlaybackSettingsView.swift:410 and 417, SupporterView.swift:66, ImportHubView.swift:340, WiFiBrowserTransferView.swift:191, WiFiBrowserTransferServer.swift:1924, MobileABXView.swift:211, MobilePressingForensicsView.swift:126, MobileSharedContainer.swift:647 and 694. Either the decoder is switched on there or the texts change, in English and in all languages.
+## The iPhone promised DSD and refused it
+Settled on claude/iphone-ipad (ea018b3): the app now plays the DSD files it takes in, so the texts stay. Its check on a Mac is still open.
 
 ## Sentences the source glues together
 Here a translated sentence gets an English word, an internal name or a wrong form put into it, so no translation can make it right (newest Mac work, below Sources/).

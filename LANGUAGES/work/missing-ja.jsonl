@@ -3,4 +3,3 @@
 {"text": "Offline File", "new": "オフラインのファイル", "why": "a kind of file, offline is オフライン"}
 {"text": "Read-Only Library Mode is active. Enable Safe Tag Writing in Settings to edit raw frames.", "new": "「ライブラリのみ」モードがオンです。生タグを編集するには、設定で「安全なタグ書き込み」をオンにしてください。", "why": "mode is called ライブラリのみ"}
 {"text": "Chained or multiplexed Ogg streams cannot be safely rewritten.", "new": "複数のストリームを含むOggファイルには、タグを安全に書き込めません。", "why": "jargon and ことができません"}
-{"text": "DSD files (.dsf, .dff) are not supported on iPhone and iPad. Keep them on Mac or convert to FLAC/ALAC.", "new": "iPhoneとiPadはDSDファイル（.dsf、.dff）に対応していません。Macに置いておくか、FLAC/ALACに変換してください。", "why": "subject of 対応 was wrong"}
