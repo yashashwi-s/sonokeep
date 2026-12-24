@@ -1,12 +1,12 @@
 {
  "area": "mac",
- "updated": "2026-12-24T19:21:00Z",
- "now": "Repairing the last three red tests; two helpers work on dragging and menus, and on speed with 50,000 songs.",
+ "updated": "2026-12-24T19:26:00Z",
+ "now": "Waiting for the first check of tonight's repairs; one helper still works on speed with 50,000 songs.",
  "limits": {
-  "at": "2026-12-24T19:18:48Z",
-  "window": 16,
+  "at": "2026-12-24T19:25:03Z",
+  "window": 29,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 29
+  "week": 30
  },
  "cards": [
   {
@@ -456,6 +456,77 @@
    "media": [],
    "comments": [],
    "updated": "2026-12-24T19:21:00Z"
+  },
+  {
+   "id": "MAC-34",
+   "title": "Folders and files dropped on a playlist land in the playlist",
+   "type": "bug",
+   "status": "testing",
+   "note": "They only went into the library. Now they are added in the order of the drop, songs you already have included, and one Undo takes them out of the playlist again. Written with tests, the check is still to come.",
+   "commits": [
+    "763c16e"
+   ],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-24T19:26:00Z"
+  },
+  {
+   "id": "MAC-35",
+   "title": "Album covers: Add to Playlist, Go to Artist, Reveal in Finder",
+   "type": "feature",
+   "status": "testing",
+   "note": "The right-click menu of a cover now has what the song list has. Group headers and the Classical page can add to a playlist too. Written with tests, the check is still to come.",
+   "commits": [
+    "89d7613",
+    "e1ae800"
+   ],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-24T19:26:00Z"
+  },
+  {
+   "id": "MAC-36",
+   "title": "The title says how long the selected songs are together",
+   "type": "feature",
+   "status": "testing",
+   "note": "Beside the number of selected songs stands their total time. Written with tests, the check is still to come.",
+   "commits": [
+    "8d093d6"
+   ],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-24T19:26:00Z"
+  },
+  {
+   "id": "MAC-37",
+   "title": "Undo for playlists and replaced queues is exact",
+   "type": "bug",
+   "status": "testing",
+   "note": "Two quick additions to a playlist both stay, a new playlist can be taken back, every replaced queue comes back in turn, and an open menu keeps its songs while a scan runs. Written with tests, the check is still to come.",
+   "commits": [
+    "8bb1a47",
+    "39f6c81",
+    "8efbcec",
+    "b678009",
+    "968fce8",
+    "ee802e1"
+   ],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-24T19:26:00Z"
+  },
+  {
+   "id": "MAC-38",
+   "title": "Progress for the library check, duplicates and imports",
+   "type": "feature",
+   "status": "testing",
+   "note": "They now show that they are running; the check and moving duplicates to the Trash show numbers and can be stopped. Only stopping the check has a test. Written with tests, the check is still to come.",
+   "commits": [
+    "1507e55"
+   ],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-24T19:26:00Z"
   }
  ],
  "replies": []

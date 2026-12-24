@@ -11,7 +11,9 @@ Written, waiting for the checks of fb3e02d and 16dd23f and of the commits after 
 - The sidebar's cover cannot be seen in `cacheDisplay` pictures; `testTheSidebarCoverShowsAndGoes` looks at the screen. What stays behind after undoing a panel is printed as `LEFT` (cause still unknown).
 - R-32, the Mac's half (8ed6972, a4054c5): place kept after a read error, the music waits while the folder is gone. The iPhone's half belongs to the iPhone run.
 - Doubts of REVIEW.md: a failed undo emptied the undo list (eccb14e); Execute Moves on an old plan (eccb14e); album notes lost with a new album name (`AppState+AlbumNotes.swift`). All three were real.
-- Helpers at work: claude/mac-app-wip-drops (drops on playlists, album menus, length of the selection), claude/mac-app-wip-speed2 (inspector, ratings, grouped tables, launch). Not started: numbers and Stop for health check, duplicates to the Trash, playlist files, import wizard, library restore.
+- Merged, not built yet: claude/mac-app-wip-drops (drops on playlists, menus of album covers, length of the selection, exact undo for playlists and queues). `AlbumMenuTests` skips itself when macOS builds no menu items: look whether it ran. Left out: several albums selected at once, Finder files on the queue, undo for renaming a playlist or making a folder.
+- 1507e55: progress for the health check (Stop), duplicates to the Trash (Stop), imports and playlist files.
+- Helper at work: claude/mac-app-wip-speed2 (inspector, ratings, grouped tables, launch).
 
 ## Cloud run 2 (24 December, from 19:25)
 Task text of the routine now names this file, the board and `send.sh` itself, so they are followed. (Run 1 had not.)
