@@ -1,12 +1,12 @@
 {
  "area": "all",
- "updated": "2026-12-24T19:26:00Z",
- "now": "The third version with everything together is being built. 16 new faults are written down for the runs to repair.",
+ "updated": "2026-12-24T19:28:00Z",
+ "now": "The third version with everything together waits for a free Mac to be checked. Two helpers play a user's day through the app: first start without network, and two windows with 50,000 songs.",
  "limits": {
-  "at": "2026-12-24T19:19:52Z",
-  "window": 18,
+  "at": "2026-12-24T19:24:06Z",
+  "window": 26,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 29
+  "week": 30
  },
  "cards": [
   {
@@ -14,8 +14,8 @@
    "title": "One version of the app with everything together",
    "type": "test",
    "status": "testing",
-   "note": "The second version with all work of today is checked. Both apps build, and the iPhone and iPad app passes all its tests. On the Mac a few new tests fail: Artists and Folders are slightly too wide in a small window, the queue page takes a little too long, and some choices in Customize change nothing you can see. The Mac run knows these from its own check. One sync test ran out of time and is watched.",
-   "updated": "2026-12-24T16:14:00Z",
+   "note": "The third version has all work up to one o'clock at night, and the corrected texts in six languages. Its check on the Macs is waiting for a free machine. The second version was green on iPhone and iPad; on the Mac a few new tests failed, and the Mac run has repaired them since.",
+   "updated": "2026-12-24T19:28:00Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -148,9 +148,11 @@
    "title": "Sync can lose playlist songs, tag corrections and deletions",
    "type": "bug",
    "status": "doing",
-   "note": "Playlist songs stay on the Mac and deletions stay. Reading the repairs showed cases that are still open: corrections on the Mac when tags are written into the files, some changes after a restored backup, a renamed bookmark, and plays with two paired Macs.",
-   "updated": "2026-12-24T19:26:00Z",
-   "commits": [],
+   "note": "Playlist songs stay on the Mac, deletions stay, and a bookmark renamed on the Mac now gets its new name on the phone (repaired here, tried out with two libraries). Still open: corrections on the Mac when tags are written into the files, some changes after a restored backup, and plays with two paired Macs. The last one is rare and waits until after the launch, because a mistake there would count plays twice.",
+   "updated": "2026-12-24T19:28:00Z",
+   "commits": [
+    "1c70ea5"
+   ],
    "media": [],
    "comments": []
   },
