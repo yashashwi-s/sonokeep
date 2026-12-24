@@ -57,6 +57,55 @@ struct SongGroupMenuContent: View {
     }
 }
 
+/// Play, Play Next and Add to Queue for the songs somebody marked in a list, or for all songs of an open page.
+struct MarkedSongsMenuContent: View {
+    let store: MobileLibraryStore
+    /// Not on pages that have a Play button.
+    var showsPlay = true
+    /// The songs in the order of the list.
+    let songs: @MainActor () -> [Track]
+    var onDone: () -> Void = {}
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// The marked songs in the order they are shown in, not in the order they were tapped.
+    static func songs(marked: Set<UUID>, in list: [Track]) -> [Track] {
+        list.filter { marked.contains($0.id) }
+    }
+
+    var body: some View {
+        if showsPlay {
+            Button {
+                use { store.play(tracks: $0, startingAt: 0) }
+            } label: {
+                Label("Play", systemImage: "play")
+            }
+        }
+        Button {
+            use {
+                store.playNext($0)
+                MobileHaptics.queueAdded(reduceMotion: reduceMotion)
+            }
+        } label: {
+            Label("Play Next", systemImage: "text.insert")
+        }
+        Button {
+            use {
+                store.addToQueue($0)
+                MobileHaptics.queueAdded(reduceMotion: reduceMotion)
+            }
+        } label: {
+            Label("Add to Queue", systemImage: "text.append")
+        }
+    }
+
+    private func use(_ action: ([Track]) -> Void) {
+        let chosen = songs()
+        guard !chosen.isEmpty else { return }
+        action(chosen)
+        onDone()
+    }
+}
+
 extension View {
     /// Play, Shuffle, Play Next, Add to Queue and Add to Playlist for everything a row stands for.
     func songGroupMenu(store: MobileLibraryStore, isEmpty: Bool = false, songs: @escaping @MainActor () -> [Track]) -> some View {
