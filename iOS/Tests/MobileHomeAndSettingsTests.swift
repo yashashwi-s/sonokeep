@@ -91,4 +91,30 @@ final class MobileHomeAndSettingsTests: XCTestCase {
         let stopped = MobileLoudnessScanStatus(isScanning: false, scannedCount: 5, totalNeedingScan: 20)
         XCTAssertTrue(stopped.summaryText.contains("15"), stopped.summaryText)
     }
+
+    // MARK: - Song Info
+
+    func testSongInfoShowsWhatIsKnownAndLeavesOutWhatIsNot() {
+        var track = Track(
+            filePath: "/Music/Low Tide/01 One.flac", fileSize: 30_000_000, format: .flac, sampleRate: 96_000, bitDepth: 24,
+            durationSeconds: 185, isLossless: true, title: "One", artists: ["Tess Arden"], album: "Low Tide"
+        )
+        track.albumArtists = ["Tess Arden"]
+        track.trackNumber = 1
+        track.trackTotal = 9
+        let tags = SongInfoLine.tags(of: track)
+        XCTAssertEqual(tags.map(\.value).prefix(3), ["One", "Tess Arden", "Low Tide"])
+        XCTAssertEqual(tags.count, 4, "No line for the genre, the composer, the year, the disc or the same artist again")
+
+        let file = SongInfoLine.file(of: track, folder: "").map(\.value)
+        XCTAssertTrue(file.contains("01 One.flac"))
+        XCTAssertTrue(file.contains("96 kHz"))
+        XCTAssertFalse(file.contains(""))
+        XCTAssertEqual(Set(SongInfoLine.file(of: track, folder: "Jazz").map(\.id)).count, file.count + 1, "Every line has its own label")
+
+        track.rating = 80
+        track.playCount = 3
+        let listening = SongInfoLine.listening(of: track).map(\.value)
+        XCTAssertEqual(listening.prefix(2), ["★★★★", "3"])
+    }
 }

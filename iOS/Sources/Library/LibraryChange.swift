@@ -363,6 +363,7 @@ struct MobileTrackActionsMenuContent: View {
             Label("Edit Tags", systemImage: "tag")
         }
         ShareSongFileButton(track: liveTrack)
+        SongInfoButton(track: liveTrack)
         Divider()
         if let onRemoveFromPlaylist {
             Button(action: onRemoveFromPlaylist) {

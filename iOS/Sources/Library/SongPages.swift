@@ -27,6 +27,8 @@ enum SongPage: Hashable, Identifiable {
 @MainActor
 final class SongPageOpener: ObservableObject {
     @Published var page: SongPage?
+    /// The song whose details are shown.
+    @Published var info: Track?
     /// The page the song is on. Its menu does not offer to open that one again.
     let current: SongPage?
 
@@ -63,6 +65,10 @@ private struct SongPagesModifier: ViewModifier {
             .environment(\.songPageOpener, opener)
             .navigationDestination(item: $opener.page) { page in
                 destination(page)
+            }
+            .sheet(item: $opener.info) { track in
+                SongInfoSheet(track: track, store: store)
+                    .mobileSheetTheme()
             }
             .onChange(of: opener.page) { _, page in
                 if page != nil { onOpen() }
