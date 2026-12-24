@@ -17,6 +17,7 @@ For this branch: The iPhone and iPad app.
 ## State (24 December, second cloud run)
 
 GREEN and proven: 8e0e080 and everything in the table below. Everything after it is NOT built yet: look for the check of the newest commit first.
+288e8c4 (song menus, long press) builds; 176 of 177 iPhone tests and all Mac tests pass. The one that failed was impatient, not the app: the scan had started again, measuring took over a minute.
 Second run: six subagents wrote (speed, player, iPad and settings, import, library pages, sync and servers), another one read each part and repaired what it found.
 What changed is in BOARD.json, ticket by ticket with commits. Tests: MobileLargeLibraryTests, MobilePlayerPagesTests, MobileIPadAndSettingsTests, MobileCloudImportTests,
 MobileLibraryPagesTests, MobileConnectTests, MobileSongMenuTests, MobileScreenSizeTests.

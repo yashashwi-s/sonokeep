@@ -1,10 +1,10 @@
 {
  "area": "ios",
- "updated": "2026-12-24T11:41:03Z",
+ "updated": "2026-12-24T11:50:07Z",
  "now": "All repairs of this afternoon are on their way to the test Macs. Results take about an hour.",
  "limits": {
-  "at": "2026-12-24T11:41:08Z",
-  "window": 68,
+  "at": "2026-12-24T11:49:43Z",
+  "window": 69,
   "reset": "2026-12-24T13:50:00Z",
   "week": 9
  },
@@ -70,8 +70,8 @@
    "title": "Obvious things that are missing",
    "type": "feature",
    "status": "testing",
-   "note": "Songs: Go to Album, Go to Artist, Share Song File. Artists, genres, playlists and albums: a long press plays, shuffles or queues them. Next: undo for tag edits. Written and read by a second pair of eyes, not built or tested yet. New things only until 25 December, noon.",
-   "updated": "2026-12-24T11:29:12Z",
+   "note": "Songs: Go to Album, Go to Artist, Share Song File. Artists, genres, playlists and albums: a long press plays, shuffles or queues them. The first version is built, and the test of where the song menu leads passed. The later corrections wait for the next check. New things only until 25 December, noon.",
+   "updated": "2026-12-24T11:50:07Z",
    "commits": [
     "9e76b39",
     "a055c24",
