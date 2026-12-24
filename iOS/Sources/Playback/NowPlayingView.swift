@@ -348,16 +348,19 @@ private struct NowPlayingStage: View {
                 }
                 .frame(width: size.width * artFraction)
                 ScrollView {
-                    VStack(spacing: 8) {
+                    // A phone on its side is low: long names take fewer lines, so every button stays on the screen.
+                    let low = size.height < 375
+                    let titleLines = size.height < 330 ? 1 : 2
+                    VStack(spacing: low ? 4 : 8) {
                         if isEditorial {
-                            editorialMetadataBlock(for: track)
+                            editorialMetadataBlock(for: track, titleLines: titleLines, oneCreditLine: low)
                         } else {
-                            trackMetadataAndLoveRow(for: track)
+                            trackMetadataAndLoveRow(for: track, titleLines: titleLines, oneCreditLine: low)
                             formatTelemetryBadge
                         }
                         controls(track, compact: true, allowSwipeUpQueue: false)
                     }
-                    .padding(.vertical, 6)
+                    .padding(.vertical, low ? 2 : 6)
                     .frame(minHeight: size.height)
                 }
                 .scrollBounceBehavior(.basedOnSize)
@@ -598,7 +601,7 @@ private struct NowPlayingStage: View {
         return parts.joined(separator: " · ")
     }
 
-    private func editorialMetadataBlock(for track: Track) -> some View {
+    private func editorialMetadataBlock(for track: Track, titleLines: Int = 2, oneCreditLine: Bool = false) -> some View {
         let meta = resolvedMetadata(for: track)
         let spec = audioSpecificationLine(for: track)
         let hairline = 1.0 / max(1.0, displayScale)
@@ -609,12 +612,13 @@ private struct NowPlayingStage: View {
                         .font(theme.paper ? .system(size: 24, weight: .semibold, design: .serif) : palette.headingFont(.title2, baseSize: 24))
                         .tracking(palette.studio.typography == .system ? -0.35 : 0)
                         .foregroundStyle(theme.ink)
-                        .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : titleLines)
+                        .minimumScaleFactor(titleLines == 1 ? 0.8 : 1)
                     if let line2 = meta.line2 {
                         Button {
                             jumpToArtist(for: track)
                         } label: {
-                            MobileCreditLine(text: line2)
+                            MobileCreditLine(text: line2, oneLine: oneCreditLine)
                                 .font(palette.bodyFont(.body, baseSize: 17))
                                 .foregroundStyle(palette.secondaryInk)
                         }
@@ -1099,7 +1103,7 @@ private struct NowPlayingStage: View {
 
     // MARK: - Track Metadata, Love Button & Real Format Telemetry Badge
 
-    private func trackMetadataAndLoveRow(for track: Track) -> some View {
+    private func trackMetadataAndLoveRow(for track: Track, titleLines: Int = 2, oneCreditLine: Bool = false) -> some View {
         let tpl = studio.value.metadataTemplate
         let resolved = tpl.resolve(for: track)
         let line2IntentionallyEmpty = (tpl.preset == .custom && tpl.line2Tokens.isEmpty)
@@ -1108,7 +1112,8 @@ private struct NowPlayingStage: View {
                 Text(resolved.line1.isEmpty ? track.displayTitle : resolved.line1)
                     .font(theme.paper ? .system(.title3, design: .serif, weight: .semibold) : palette.headingFont(.title3, baseSize: 20))
                     .foregroundStyle(theme.ink)
-                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : titleLines)
+                    .minimumScaleFactor(titleLines == 1 ? 0.8 : 1)
 
                 if !line2IntentionallyEmpty {
                     let artistLine = resolved.line2.isEmpty
@@ -1117,7 +1122,7 @@ private struct NowPlayingStage: View {
                     Button {
                         jumpToArtist(for: track)
                     } label: {
-                        MobileCreditLine(text: artistLine)
+                        MobileCreditLine(text: artistLine, oneLine: oneCreditLine)
                             .font(palette.bodyFont(.body, baseSize: 17))
                             .foregroundStyle(palette.secondaryInk)
                     }
@@ -1705,12 +1710,21 @@ private struct NowPlayingLiveLyricsView: View {
 struct MobileCreditLine: View {
     let text: String
     var alignment: HorizontalAlignment = .leading
+    var oneLine = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let parts = text.components(separatedBy: " · ")
         let multiline: TextAlignment = alignment == .center ? .center : .leading
-        if parts.count == 2 {
+        if oneLine {
+            // The album's name also stands at the top of the player, so the artist alone is enough when space is short.
+            ViewThatFits(in: .horizontal) {
+                Text(text).lineLimit(1)
+                Text(parts[0]).lineLimit(1)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(text)
+        } else if parts.count == 2 {
             let limit = typeSize.isAccessibilitySize ? nil : 1
             ViewThatFits(in: .horizontal) {
                 Text(text).lineLimit(1)
