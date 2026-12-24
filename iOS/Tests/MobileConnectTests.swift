@@ -393,6 +393,30 @@ final class MobileConnectTests: XCTestCase {
         await session.disconnect()
     }
 
+    /// The remote page has no meters, so nobody noticed that the Mac was gone, and every later press failed.
+    func testStudioLinkNoticesAMacThatIsGone() async throws {
+        let mac = FakeMac()
+        let server = SyncServerListener(handler: mac, pskStore: InMemorySyncPSKStore())
+        defer { Task { await server.stopAll() } }
+        _ = try await server.startSyncListener(advertiseBonjour: false)
+        let (code, pairingPort) = try await server.startPairingWindow()
+        let manager = makeManager(database: try LibraryDatabase.inMemory())
+        try await manager.pair(with: discovered(mac, port: pairingPort), sixDigitCode: code.code)
+        let port = await server.syncPort
+        manager.setDirectEndpoint(try loopback(try XCTUnwrap(port)), forPeerID: mac.serverPeerID)
+        let peer = try XCTUnwrap(manager.pairedPeers.first)
+
+        let console = StudioLinkSessionController()
+        await console.connect(peer: peer, using: manager)
+        XCTAssertTrue(console.connectionState.isConnected)
+
+        await server.stopAll()
+        let ack = await console.sendControl(StudioLinkControlCommand(action: .pause))
+        XCTAssertNil(ack)
+        XCTAssertFalse(console.connectionState.isConnected, "The page offers to connect again")
+        XCTAssertNotNil(console.lastError)
+    }
+
     // MARK: - Music servers
 
     private func makeServerStore() throws -> MobileOpenSubsonicStore {
@@ -433,6 +457,27 @@ final class MobileConnectTests: XCTestCase {
         XCTAssertTrue(store.isSongCachedOffline("first"))
         XCTAssertFalse(store.isSongCachedOffline("third"))
         XCTAssertNil(store.listDownloadFailure?.message, "Stopping is not a failure")
+    }
+
+    /// After each song, the whole download folder was listed on the main thread.
+    func testANewDownloadIsCountedWithoutListingTheFolder() async throws {
+        let store = try makeServerStore()
+        _ = try await store.downloadSongForOffline(try serverSong("rolling"))
+        try Data(repeating: 1, count: 500).write(to: store.rollingCacheDirectory.appendingPathComponent("stray.flac"))
+        _ = try await store.downloadSongForOffline(try serverSong("pinned"), pinned: true)
+        XCTAssertEqual(store.rollingCacheBytes, 2_000, "The other file is not seen, because nothing was listed")
+        XCTAssertEqual(store.pinnedCacheBytes, 2_000)
+        XCTAssertEqual(store.offlineCacheBytes, 4_000)
+        XCTAssertTrue(store.isSongCachedOffline("rolling"))
+        XCTAssertTrue(store.isSongPinned("pinned"))
+
+        // A full listing agrees.
+        try FileManager.default.removeItem(at: store.rollingCacheDirectory.appendingPathComponent("stray.flac"))
+        store.scanOfflineCacheInventory()
+        XCTAssertEqual(store.rollingCacheBytes, 2_000)
+        XCTAssertEqual(store.pinnedCacheBytes, 2_000)
+        XCTAssertTrue(store.isSongCachedOffline("rolling"))
+        XCTAssertTrue(store.isSongCachedOffline("pinned"))
     }
 
     func testOneSongFromAServerCanBeStopped() async throws {
@@ -542,5 +587,36 @@ final class MobileConnectTests: XCTestCase {
         let emptyQueue = await router.togglePlayPauseAndWait()
         XCTAssertNil(emptyQueue)
         XCTAssertEqual(router.queuedCommandCount, 0)
+    }
+
+    /// "Play or Pause" and "Current Song" mean the station while the radio is on, not the song paused before it.
+    func testPlayOrPauseAnswersForTheRadio() async throws {
+        let database = try LibraryDatabase.inMemory()
+        let router = MobileIntentRouter(database: database, registerSystemObservers: false)
+        let player = try makePlayer(database)
+        router.attach(playbackController: player, database: database)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "MobileConnectTests-\(UUID().uuidString)"))
+        let radio = MobileRadioStore(userDefaults: defaults)
+        radio.attach(playback: player)
+        XCTAssertNil(router.stationOnAir)
+        let song = Track(
+            filePath: folder.appendingPathComponent("before.flac").path, format: .flac, durationSeconds: 60,
+            isLossless: true, title: "Before", artists: ["Nobody"], album: "Lost", albumArtists: ["Nobody"]
+        )
+        player.enqueueLast([song])
+
+        radio.player.play(station: InternetRadioStation(name: "Night Radio", streamURL: "https://radio.invalid/live.mp3"))
+        XCTAssertEqual(router.stationOnAir?.name, "Night Radio")
+        XCTAssertEqual(router.currentTrackInfoSummary(), "Night Radio")
+
+        let afterFirst = await router.togglePlayPauseAndWait()
+        XCTAssertEqual(afterFirst, false, "The station is paused")
+        XCTAssertFalse(player.isPlaying, "and the song before it stays quiet")
+        XCTAssertNil(router.stationOnAir)
+
+        let afterSecond = await router.togglePlayPauseAndWait()
+        XCTAssertEqual(afterSecond, true)
+        XCTAssertTrue(radio.isOn)
+        radio.stop()
     }
 }

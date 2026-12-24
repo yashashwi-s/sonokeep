@@ -218,6 +218,7 @@ public final class StudioLinkSessionController: ObservableObject {
             return ack
         } catch {
             guard connectionGeneration == gen else { return nil }
+            guard !endIfConnectionIsLost(error, session: session, generation: gen) else { return nil }
             lastError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Control command failed."), nearbyDevice: true)
             return nil
         }
@@ -281,6 +282,13 @@ public final class StudioLinkSessionController: ObservableObject {
             )
             guard connectionGeneration == gen else { return }
 
+            // The file can be missing here. The Mac then goes on playing.
+            if remote.isPlaying, !playback.isPlaying, let problem = playback.lastPlaybackError {
+                lastError = problem
+                handoffStatus = nil
+                return
+            }
+
             if remote.isPlaying {
                 // Pause Mac only AFTER this device has accepted and started the handed-off queue.
                 _ = try? await session.sendStudioLinkControl(StudioLinkControlCommand(action: .pause))
@@ -294,8 +302,9 @@ public final class StudioLinkSessionController: ObservableObject {
             }
         } catch {
             guard connectionGeneration == gen else { return }
-            lastError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not complete handoff from Mac."), nearbyDevice: true)
             handoffStatus = nil
+            guard !endIfConnectionIsLost(error, session: session, generation: gen) else { return }
+            lastError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not complete handoff from Mac."), nearbyDevice: true)
         }
     }
 
@@ -344,8 +353,9 @@ public final class StudioLinkSessionController: ObservableObject {
             handoffStatus = String(localized: "Sent \(countText(payload.queueTrackIDs.count, "track")) to Mac.")
         } catch {
             guard connectionGeneration == gen else { return }
-            lastError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not send queue to Mac."), nearbyDevice: true)
             handoffStatus = nil
+            guard !endIfConnectionIsLost(error, session: session, generation: gen) else { return }
+            lastError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not send queue to Mac."), nearbyDevice: true)
         }
     }
 
@@ -432,6 +442,20 @@ public final class StudioLinkSessionController: ObservableObject {
                 }
             }
         }
+    }
+
+    /// Without the meters on screen nothing else notices that the Mac is gone, and every later press would fail too.
+    /// An answer from the Mac, even a refusal, means that the connection works.
+    private func endIfConnectionIsLost(_ error: any Error, session: SyncClientSession, generation: UInt64) -> Bool {
+        if error is DecodingError || error is CancellationError { return false }
+        if let error = error as? SyncTransferError {
+            switch error {
+            case .connectionClosed, .connectionFailed: break
+            default: return false
+            }
+        }
+        handleFatalPollingFailure(for: session, generation: generation)
+        return true
     }
 
     private func handleFatalPollingFailure(for failedSession: SyncClientSession, generation: UInt64) {

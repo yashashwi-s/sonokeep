@@ -283,6 +283,7 @@ final class MobileAppContainer: ObservableObject {
                 albumNotesStore: library.albumNotesStore
             )
 
+            radioStore.attach(playback: playback)
             library.attachPlaybackController(playback)
             library.onTracksDeleted = { [weak playback, weak sync] deletedIDs in
                 playback?.removeTracks(withIDs: deletedIDs)
