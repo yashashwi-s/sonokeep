@@ -34,8 +34,17 @@ public enum MobileAppGroup {
     public static var artworkCacheDirectoryURL: URL {
         let dir = containerURL.appendingPathComponent("ArtworkCache", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        _ = keepsArtworkCacheOutOfBackups
         return dir
     }
+
+    /// The covers are made again from the songs and the library, so they need no room in somebody's iCloud backup.
+    private static let keepsArtworkCacheOutOfBackups: Bool = {
+        var dir = containerURL.appendingPathComponent("ArtworkCache", isDirectory: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        return (try? dir.setResourceValues(values)) != nil
+    }()
 
     public static var shareInboxDirectoryURL: URL {
         let dir = containerURL.appendingPathComponent("ShareInbox", isDirectory: true)

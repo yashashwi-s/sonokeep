@@ -442,7 +442,7 @@ public final class StudioLinkSessionController: ObservableObject {
         session = nil
         availableOutputDevices = []
         currentOutputUID = nil
-        connectionState = .failed("Connection to Mac interrupted.")
+        connectionState = .failed(String(localized: "Connection to Mac interrupted."))
         lastError = String(localized: "Connection to Mac interrupted.")
         Task { await failedSession.disconnect() }
     }
