@@ -1,7 +1,7 @@
 {
  "area": "film",
- "updated": "2026-12-24T10:54:49Z",
- "now": "Film 1: the preview is nearly drawn; the Macs start on the full size film next.",
+ "updated": "2026-12-24T11:05:31Z",
+ "now": "Film 1: measured on a Mac, the full size film takes about 40 minutes for each format. Vertical starts now.",
  "cards": [
   {
    "id": "FILM-1",
@@ -9,7 +9,7 @@
    "type": "film",
    "status": "doing",
    "note": "A room in 3D, one take without a cut, 55 seconds. A copy of the turning record lifts off and travels: it becomes the reel of a cassette, then a CD, then goes into an old computer full of messy files. When the drums come back, the Mac lights up and the files become covers. Then search, the equalizer, three looks, iPhone, iPad, and at the end all machines in one picture.\nMusic: Funky Martian, one unbroken stretch. The whole film can be drawn in vertical and in landscape; the full preview is not finished yet.",
-   "updated": "2026-12-24T10:54:49Z",
+   "updated": "2026-12-24T11:05:31Z",
    "commits": [],
    "media": [
     {
