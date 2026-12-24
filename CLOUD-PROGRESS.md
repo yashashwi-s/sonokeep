@@ -65,6 +65,9 @@
 | efe2b30 | Mac: after clearing an A-B loop the buffered repeats played on for up to 3 s | own test, Mac check to come |
 | d3a892e | phone sync, Mac side: a batch sent twice at once, or the app ending between two steps, counted plays twice; ratings, plays, edits and playlist changes made on the Mac during a push were overwritten | PhonePushTests, lab: failed before, pass now |
 | 0c1218b | phone sync, phone side: the same for what is done on the phone while it takes over the Mac's songs | RandomPhoneSyncTests, lab |
+| 5037f89 | review R-76: iPhone and iPad refused every DSD file (`#if os(iOS)` in `AudioDecoder.openDecoder`) although all pages promise them | own test plays a DSF tone; the file itself is checked in the lab, iPhone check to come |
+
+iPhone check of 2680feb: green (speed effect on the iPhone, renamed bookmark). Mac check of 2680feb still running when this was written. Unfinished work: claude/sound-library-wip-library (faster search).
 
 ## Speed, still slow (50,000 songs, lab, ms)
 Loading all songs 750 to 1170; search inside a word or without a hit about 880 (`searchTrackIDs` builds whole songs; an unproven repair lies on claude/sound-library-wip-speed in `unproven/`); classical works 338; scan manifest 366; column browser labels 457; jump to the end by album artist 203; saving 200 scanned songs 208. The search repair in `unproven/` replaces SQLite's own text matching; judged too risky before launch. Reading the tags of a file takes 1 to 3 ms, writing 10 ms (8 MB MP3) to 54 ms (30 MB WAV), nearly all of it copying the file.

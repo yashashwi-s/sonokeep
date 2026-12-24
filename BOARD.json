@@ -1,7 +1,7 @@
 {
  "area": "sound",
- "updated": "2026-12-24T19:36:49Z",
- "now": "Several repairs wait for their check on the real Macs; meanwhile faster search and more sync tests.",
+ "updated": "2026-12-24T19:44:52Z",
+ "now": "The first repairs of tonight passed the check on the iPhone; the check on the Mac is still running.",
  "cards": [
   {
    "id": "SND-1",
@@ -230,13 +230,26 @@
    ],
    "media": [],
    "comments": []
+  },
+  {
+   "id": "SND-17",
+   "title": "iPhone and iPad refused the DSD files they promise to play",
+   "type": "bug",
+   "status": "testing",
+   "note": "DSD files (.dsf and .dff) could be added, but Play showed an error. The block is gone and a test plays a real DSD tone. The check on a simulated iPhone is still to come.",
+   "updated": "2026-12-24T19:44:52Z",
+   "commits": [
+    "5037f89"
+   ],
+   "media": [],
+   "comments": []
   }
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-24T19:36:49Z",
-  "window": 58,
+  "at": "2026-12-24T19:44:52Z",
+  "window": 67,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 34
+  "week": 35
  }
 }
