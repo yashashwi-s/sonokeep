@@ -289,4 +289,27 @@ final class MobileJourneyTests: XCTestCase {
         XCTAssertEqual(songs.count, 1)
         XCTAssertNotNil(songs.first?.sourceID)
     }
+
+    @MainActor
+    func testTheQueueFindsASongWhoseDriveHasAnotherPath() async throws {
+        let first = try writeTone("Song.wav", pitch: 440, in: folder.appendingPathComponent("Before"))
+        let second = try writeTone("Song.wav", pitch: 440, in: folder.appendingPathComponent("After"))
+        let song = Track(filePath: first.path, title: "Song")
+        let other = Track(filePath: "/music/other.flac", title: "Other")
+        try await database.upsertTracks([song, other])
+        let store = MobileLibraryStore(database: database, inMemory: true)
+        await store.reload()
+        let told = expectation(description: "The player hears about the song that moved")
+        store.onTrackUpdated = { updated in
+            XCTAssertEqual(updated.id, song.id)
+            XCTAssertEqual(updated.filePath, second.path)
+            told.fulfill()
+        }
+        try await database.changeMobileTracks([song.id]) { track in
+            track.filePath = second.path
+            return true
+        }
+        await store.reload()
+        await fulfillment(of: [told], timeout: 10)
+    }
 }
