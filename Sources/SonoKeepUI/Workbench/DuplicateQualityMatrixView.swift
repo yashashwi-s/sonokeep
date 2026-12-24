@@ -508,10 +508,12 @@ public struct DuplicateQualityMatrixView: View {
             }
             return .ignored
         }
-        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("audio.sonokeep.commandPaletteKeepDuplicate"))) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: .commandPaletteKeepDuplicate)) { note in
+            guard note.isMeant(for: appState) else { return }
             setFocusedCopyAsKeep()
         }
-        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("audio.sonokeep.commandPaletteTrashDuplicates"))) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: .commandPaletteTrashDuplicates)) { note in
+            guard note.isMeant(for: appState) else { return }
             promptTrashForFocusedCluster()
         }
         .onDisappear {

@@ -9,6 +9,14 @@ public extension Notification.Name {
     static let commandPaletteRadioNotThis = Notification.Name("audio.sonokeep.commandPaletteRadioNotThis")
 }
 
+extension Notification {
+    /// A command goes to the pages of one window. The same page in another window must not carry it out as well.
+    @MainActor func isMeant(for state: AppState) -> Bool {
+        guard let window = userInfo?["stateID"] as? ObjectIdentifier else { return true }
+        return window == ObjectIdentifier(state)
+    }
+}
+
 public struct CommandPaletteView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.skPalette) private var palette

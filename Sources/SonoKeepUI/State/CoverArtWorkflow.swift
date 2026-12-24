@@ -380,7 +380,7 @@ public final class CoverMatchPreviewModel: ObservableObject, Identifiable {
         self.autoSearchOnAppear = autoSearchOnAppear
         if let first = requests.first {
             self.searchAlbumQuery = first.searchAlbum ?? first.displayTitle
-            self.searchArtistQuery = first.searchArtist ?? (first.displayArtist == "Unknown Artist" ? "" : first.displayArtist)
+            self.searchArtistQuery = first.searchArtist ?? (first.displayArtist == String(localized: "Unknown Artist") ? "" : first.displayArtist)
         }
     }
 
@@ -389,7 +389,7 @@ public final class CoverMatchPreviewModel: ObservableObject, Identifiable {
         activeRequestIndex = index
         let req = requests[index]
         searchAlbumQuery = req.searchAlbum ?? req.displayTitle
-        searchArtistQuery = req.searchArtist ?? (req.displayArtist == "Unknown Artist" ? "" : req.displayArtist)
+        searchArtistQuery = req.searchArtist ?? (req.displayArtist == String(localized: "Unknown Artist") ? "" : req.displayArtist)
         candidates = []
         selectedCandidateID = nil
         errorMessage = nil

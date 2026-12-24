@@ -198,7 +198,7 @@ public struct AutoTagWizardView: View {
                 set: { activeTrackID = $0 }
             )) {
                 ForEach(targetTracks) { track in
-                    Text("\(track.displayTitle) · \(track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay)")
+                    Text("\(track.displayTitle) · \(track.artistDisplay.isEmpty ? String(localized: "Unknown Artist") : track.artistDisplay)")
                         .tag(track.id)
                 }
             }

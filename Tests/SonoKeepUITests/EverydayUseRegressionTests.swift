@@ -282,6 +282,25 @@ final class EverydayUseRegressionTests: XCTestCase {
         XCTAssertFalse(other.isAnalyzingSonicLibrary)
     }
 
+    func testACommandReachesOnlyTheWindowItWasGivenIn() async throws {
+        let (state, _) = try await makeState(songs: 1)
+        let other = state.makeSecondaryBrowserState()
+        let note = Notification(name: .commandPaletteFileInbox, userInfo: ["stateID": ObjectIdentifier(other)])
+        XCTAssertTrue(note.isMeant(for: other))
+        XCTAssertFalse(note.isMeant(for: state))
+        // No page may listen without asking.
+        let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/SonoKeepUI")
+        let files = FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" } ?? []
+        XCTAssertFalse(files.isEmpty)
+        for file in files {
+            let lines = try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n")
+            for (index, line) in lines.enumerated() where line.contains("publisher(for: .commandPalette") {
+                XCTAssertTrue(lines[index + 1].contains("isMeant(for: appState)"), "\(file.lastPathComponent):\(index + 1)")
+            }
+        }
+    }
+
     func testAPageOfARemovedMusicFolderIsLeft() async throws {
         let (state, _) = try await makeState(songs: 1)
         let source = LibrarySource(name: "Drive", rootPath: "/Volumes/Drive/Music")

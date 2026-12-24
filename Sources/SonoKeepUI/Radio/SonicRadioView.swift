@@ -201,7 +201,8 @@ public struct SonicRadioView: View {
             hasLoadedAnalysis = false
             refreshModeAndQueue()
         }
-        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("audio.sonokeep.commandPaletteRadioNotThis"))) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: .commandPaletteRadioNotThis)) { note in
+            guard note.isMeant(for: appState) else { return }
             guard appState.radioWorkspaceMode == .seed else { return }
             if let selID = selectedQueueTrackID ?? queueItems.first?.track.id,
                let item = queueItems.first(where: { $0.track.id == selID }) {

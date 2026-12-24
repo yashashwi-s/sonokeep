@@ -121,7 +121,7 @@ public struct StartingViewPreviewSnapshot: Equatable, Sendable {
             return StartingViewAlbumPreview(
                 id: summary.id,
                 title: displayAlbum.isEmpty ? (representativeTrack?.displayTitle ?? String(localized: "Untitled")) : displayAlbum,
-                artist: displayArtist.isEmpty ? (representativeTrack?.artistDisplay ?? "Unknown Artist") : displayArtist,
+                artist: displayArtist.isEmpty ? (representativeTrack?.artistDisplay ?? String(localized: "Unknown Artist")) : displayArtist,
                 year: summary.year,
                 trackCount: summary.trackCount,
                 artworkHash: summary.artworkHash,
