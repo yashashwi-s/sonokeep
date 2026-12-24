@@ -27,5 +27,6 @@ if [ "$what" != --edit ]; then
   if ! pgrep -f 'person --screen' > /dev/null; then nohup clips-app/person --screen > clips-app/screen.txt 2>&1 & fi
   for i in $(seq 20); do ! grep -qE 'ready|not possible' clips-app/screen.txt 2>/dev/null || break; sleep 1; done; cat clips-app/screen.txt || true
   clips-app/person clips-app/SonoKeep.app "Clips/steps/$clip.txt" "$out" "$music" 2>&1 | tee "$out/log.txt" || echo "some steps failed, see log.txt"
+  [ ! -f "$music-rows/log.txt" ] || cp "$music-rows/log.txt" "$out/heap.txt"      # what the row counter really read
 fi
 if [ "$what" != --record ]; then python3 Clips/edit.py "$clip" "$out"; fi

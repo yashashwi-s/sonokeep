@@ -1,7 +1,7 @@
 {
  "area": "film",
  "now": "Clip 1 is here as a rough version. Seven clips and the first iPad clip wait for a free Mac, with the newest app.",
- "updated": "2026-12-24T19:40:00Z",
+ "updated": "2026-12-24T19:43:00Z",
  "cards": [
   {
    "id": "CLIP-0",
@@ -116,22 +116,22 @@
    "title": "Half a million songs, prepared for your Mac",
    "type": "film",
    "status": "todo",
-   "note": "Being prepared: the library, the steps and the edit for your Mac.",
+   "note": "The library, the steps and the edit are written. A trial with 20,000 songs on a GitHub Mac comes next; the real one with 500,000 is for your Mac.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T19:40:00Z"
+   "updated": "2026-12-24T19:43:00Z"
   },
   {
    "id": "CLIP-10",
    "title": "How few rows of a huge list really exist",
    "type": "film",
    "status": "todo",
-   "note": "Being prepared together with clip 9.",
+   "note": "Written: the list, and beside it a small window that counts the rows really in memory. Its first trial comes next. The count includes rows kept for reuse.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T19:40:00Z"
+   "updated": "2026-12-24T19:43:00Z"
   },
   {
    "id": "CLIP-11",
@@ -147,9 +147,9 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-24T19:38:42Z",
-  "window": 60,
+  "at": "2026-12-24T19:42:03Z",
+  "window": 64,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 34
+  "week": 35
  }
 }
