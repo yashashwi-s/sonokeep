@@ -1,12 +1,12 @@
 {
  "area": "mac",
- "updated": "2026-12-24T20:14:00Z",
- "now": "Waiting for the big check of everything written tonight; then what is red gets repaired.",
+ "updated": "2026-12-24T20:36:00Z",
+ "now": "Two urgent faults that tonight's repairs had brought in are repaired; the big check is about to start.",
  "limits": {
-  "at": "2026-12-24T20:08:36Z",
-  "window": 80,
+  "at": "2026-12-24T20:29:37Z",
+  "window": 84,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 37
+  "week": 38
  },
  "cards": [
   {
@@ -598,10 +598,38 @@
    "type": "bug",
    "status": "testing",
    "note": "Previews in the Tag Workbench, Genre Cleanup and Library Health are now applied to the songs as they are at that moment, not as they were when the preview was made. With a test, the check is still to come.",
-   "commits": [],
+   "commits": [
+    "b2b99f5"
+   ],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T20:14:00Z"
+   "updated": "2026-12-24T20:36:00Z"
+  },
+  {
+   "id": "MAC-43",
+   "title": "Built-in radio stations could disappear after a bookmark",
+   "type": "bug",
+   "status": "testing",
+   "note": "Brought in by a repair of tonight and found by the second pair of eyes before any release. With a test, the check is still to come.",
+   "commits": [
+    "4441d910"
+   ],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-24T20:36:00Z"
+  },
+  {
+   "id": "MAC-44",
+   "title": "Tag edits on Mac and iPhone at the same time are decided field by field",
+   "type": "bug",
+   "status": "testing",
+   "note": "A genre changed on the Mac threw away a title that was still waiting on the iPhone, brought in by a repair of tonight. Now only the same field counts, the newer one wins. Undo no longer brings back a removed song, and a second edit during a long first one stays. With tests, the check is still to come.",
+   "commits": [
+    "4441d910"
+   ],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-24T20:36:00Z"
   }
  ],
  "replies": []
