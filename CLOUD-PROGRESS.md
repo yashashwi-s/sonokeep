@@ -23,6 +23,7 @@ MobileLibraryPagesTests, MobileConnectTests, MobileSongMenuTests, MobileScreenSi
 If the check is red, first suspects: the TLS errors in MobileConnectTests, the page widths in MobileScreenSizeTests (its rule was never tried), the time limits in MobileLargeLibraryTests.
 Pictures: the store of GitHub's artifacts is blocked by the network settings of this machine, so none can be fetched or sent.
 Decision: the layout of an iPad window changes only after an open sheet is closed, so that no unsaved edit is lost.
+Decision: a full swipe no longer removes a song from a playlist, it takes a tap on Remove, because there is no undo for it.
 
 ### Done
 | Commit | What | Test |
@@ -57,6 +58,10 @@ Decision: the layout of an iPad window changes only after an open sheet is close
 ### Missing things, found in the second run (added only when small and safe)
 - Song menus did not lead to the album or the artist, and a song's file could not be shared: added (9e76b39, MobileSongMenuTests).
 - A long press on an artist, genre or playlist did nothing: added Play, Shuffle, Play Next, Add to Queue (no test, menus only).
+
+- Tried and taken out (8eddca0, reverted): arrow keys and Return in library lists on iPad. The page had to take the keyboard focus by itself, and without a real iPad nobody can prove that typing and tapping stay as they are.
+- Undo of a changed cover can't restore the old one on the Mac when the phone never knew its fingerprint.
+- Dropping songs on a playlist adds them again without asking (PlaylistsView, SonoKeepMobileApp).
 
 ### Read and fine
 Route changes, media reset, linked folders and bookmarks, radio (reconnect, calls), Live Activity, widget commands, Shortcuts, Mac Remote,
