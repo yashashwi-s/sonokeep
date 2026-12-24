@@ -391,6 +391,7 @@ public struct FolderNodeDetailView: View {
                     .mobileSheetTheme()
             }
         }
+        .opensSongPages(store: store)
         .confirmSongRemoval($removal, store: store)
     }
 }

@@ -617,6 +617,7 @@ public struct MobileCategoryDetailView: View {
                     .mobileSheetTheme()
             }
         }
+        .opensSongPages(store: store)
         .confirmSongRemoval($removal, store: store)
     }
 

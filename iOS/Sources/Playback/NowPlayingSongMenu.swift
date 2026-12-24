@@ -78,6 +78,7 @@ struct NowPlayingSongMenu: View {
             } label: {
                 Label("Edit Tags", systemImage: "tag")
             }
+            ShareSongFileButton(track: track)
             Button {
                 MobileHaptics.loveToggled(isLoved: !track.isLoved, reduceMotion: reduceMotion)
                 Task { await store.toggleLoved(for: track) }

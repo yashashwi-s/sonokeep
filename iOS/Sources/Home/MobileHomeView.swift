@@ -111,6 +111,7 @@ public struct MobileHomeView: View {
             MobileTagEditorSheet(tracks: tracksForTagEditor, store: store)
                 .mobileSheetTheme()
         }
+        .opensSongPages(store: store)
         .confirmSongRemoval($pendingRemoval, store: store)
         .confirmationDialog(
             "Delete Saved Queue?",

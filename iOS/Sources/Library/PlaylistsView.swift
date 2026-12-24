@@ -769,6 +769,7 @@ public struct ManualPlaylistDetailView: View {
                     .mobileSheetTheme()
             }
         }
+        .opensSongPages(store: store)
         .confirmSongRemoval($removal, store: store)
     }
 }
@@ -946,6 +947,7 @@ public struct SmartPlaylistDetailView: View {
                     .mobileSheetTheme()
             }
         }
+        .opensSongPages(store: store)
         .confirmSongRemoval($removal, store: store)
     }
 }

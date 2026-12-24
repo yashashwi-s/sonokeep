@@ -921,6 +921,7 @@ public struct SongsListView: View {
                 .mobileSheetTheme()
             }
         }
+        .opensSongPages(store: store)
         .confirmSongRemoval($removal, store: store) {
             selectedTrackIDs.removeAll()
             isSelecting = false

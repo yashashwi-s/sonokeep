@@ -266,6 +266,7 @@ struct MobileTrackActionsMenuContent: View {
             Label("Add to Playlist", systemImage: "text.badge.plus")
         }
         Divider()
+        SongPageButtons(track: liveTrack, store: store)
         Button {
             let targetLoved = !liveTrack.isLoved
             Task {
@@ -288,6 +289,7 @@ struct MobileTrackActionsMenuContent: View {
         } label: {
             Label("Edit Tags", systemImage: "tag")
         }
+        ShareSongFileButton(track: liveTrack)
         Divider()
         Button(role: .destructive) {
             onRequestRemoval(SongRemoval([liveTrack]))
