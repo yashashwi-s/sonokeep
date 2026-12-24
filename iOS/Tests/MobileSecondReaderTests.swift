@@ -1,0 +1,98 @@
+import SonoKeepCore
+import SwiftUI
+import XCTest
+@testable import SonoKeep
+
+/// Faults that a second reader found after the pages were done.
+@MainActor
+final class MobileSecondReaderTests: XCTestCase {
+    private var folder: URL!
+    private var database: LibraryDatabase!
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SonoKeepSecondReader-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        database = try LibraryDatabase(inMemory: true)
+    }
+
+    override func tearDownWithError() throws {
+        database?.closeSynchronously()
+        try? FileManager.default.removeItem(at: folder)
+        try super.tearDownWithError()
+    }
+
+    private func makeImporter() -> MobileImportManager {
+        MobileImportManager(
+            database: database,
+            musicDirectoryURL: folder.appendingPathComponent("Music", isDirectory: true),
+            artworkCacheDirectoryURL: folder.appendingPathComponent("Artwork", isDirectory: true),
+            shareInboxDirectoryURL: folder.appendingPathComponent("ShareInbox", isDirectory: true),
+            linkedFoldersStore: LinkedFoldersStore(storageURL: folder.appendingPathComponent("linked-folders.json"))
+        )
+    }
+
+    /// A short tone. Every `pitch` is another song.
+    private func writeTone(_ name: String, pitch: Double, in directory: URL) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let rate = 44_100
+        var samples = Data()
+        for frame in 0..<(rate / 4) {
+            let value = sin(2.0 * Double.pi * pitch * Double(frame) / Double(rate)) * 12_000.0
+            withUnsafeBytes(of: Int16(value).littleEndian) { samples.append(contentsOf: $0) }
+        }
+        var file = Data()
+        func text(_ value: String) { file.append(contentsOf: Array(value.utf8)) }
+        func number<T: FixedWidthInteger>(_ value: T) {
+            withUnsafeBytes(of: value.littleEndian) { file.append(contentsOf: $0) }
+        }
+        text("RIFF"); number(UInt32(36 + samples.count)); text("WAVE")
+        text("fmt "); number(UInt32(16)); number(UInt16(1)); number(UInt16(1))
+        number(UInt32(rate)); number(UInt32(rate * 2)); number(UInt16(2)); number(UInt16(16))
+        text("data"); number(UInt32(samples.count))
+        file.append(samples)
+        try file.write(to: directory.appendingPathComponent(name))
+    }
+
+    // MARK: - Linked folders
+
+    /// A folder that can't be read is what the app sees of a drive that is away.
+    private func setReadable(_ isReadable: Bool, _ directory: URL) throws {
+        try FileManager.default.setAttributes(
+            [.posixPermissions: isReadable ? 0o755 : 0o000], ofItemAtPath: directory.path
+        )
+    }
+
+    func testASongMovedToADriveThatIsAwayKeepsEverything() async throws {
+        let importer = makeImporter()
+        let first = folder.appendingPathComponent("Drive", isDirectory: true)
+        let second = folder.appendingPathComponent("Shelf", isDirectory: true)
+        try writeTone("Moved.wav", pitch: 300, in: first)
+        try writeTone("Stays.wav", pitch: 400, in: first)
+        try writeTone("Other.wav", pitch: 500, in: second)
+        await importer.importFileURLs([first, second], linkFolderIfPossible: true)
+        let songs = try await database.fetchAllTracks()
+        XCTAssertEqual(songs.count, 3)
+        var song = try XCTUnwrap(songs.first { $0.filePath.hasSuffix("/Drive/Moved.wav") })
+        song.rating = 80
+        try await database.upsertTrack(song)
+
+        try FileManager.default.moveItem(
+            at: first.appendingPathComponent("Moved.wav"), to: second.appendingPathComponent("Moved.wav")
+        )
+        try setReadable(false, second)
+        defer { try? setReadable(true, second) }
+        await importer.rescanLinkedFolders()
+        let missing = try await database.fetchTrack(id: song.id)
+        XCTAssertEqual(missing?.rating, 80, "The other drive may have it")
+        XCTAssertEqual(missing?.isOffline, true)
+
+        try setReadable(true, second)
+        await importer.rescanLinkedFolders()
+        let found = try await database.fetchTrack(id: song.id)
+        XCTAssertEqual(found?.rating, 80)
+        XCTAssertEqual(found?.isOffline, false)
+        XCTAssertEqual(found?.filePath.hasSuffix("/Shelf/Moved.wav"), true)
+    }
+}

@@ -647,6 +647,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         // Removed at the end: a song missing in one folder may have been moved to the next one.
         var missingTrackIDs: [UUID] = []
         var otherPlaces: [UUID: SongPlace] = [:]
+        var sawEveryFolder = true
 
         let knownSources = (try? await database.fetchSources()) ?? []
         let knownRoots = Dictionary(knownSources.map { ($0.id, $0.rootPath) }, uniquingKeysWith: { first, _ in first })
@@ -657,12 +658,14 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             }
             showProgress(String(localized: "Scanning \(record.displayName)"), 0, of: 0)
             guard let resolved = linkedFoldersStore.resolve(record: record) else {
+                sawEveryFolder = false
                 try? await database.markSourceOffline(sourceID: record.id, isOffline: true)
                 linkedFoldersStore.updateScanStats(id: record.id, trackCount: record.lastTrackCount, isAvailable: false)
                 continue
             }
 
             guard Self.canReadFolder(resolved.url) else {
+                sawEveryFolder = false
                 try? await database.markSourceOffline(sourceID: record.id, isOffline: true)
                 linkedFoldersStore.updateScanStats(id: record.id, trackCount: record.lastTrackCount, isAvailable: false)
                 continue
@@ -699,6 +702,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             }
             // The drive can be pulled out, or its server go away, in the middle of the scan.
             let isStillThere = Self.canReadFolder(resolved.url)
+            if folderResult.isIncomplete || !isStillThere { sawEveryFolder = false }
 
             // Mark evicted iCloud Drive placeholders (`*.icloud` / `.notDownloaded`) offline instead of
             // deleting them from SQLite so play counts, ratings, playlists, and bookmarks are preserved.
@@ -733,8 +737,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         }
 
         if !missingTrackIDs.isEmpty {
-            if report.wasStopped {
-                // The folders that were not looked at may have them.
+            if report.wasStopped || !sawEveryFolder {
+                // The folders that were not looked at, or not completely, may have them.
                 if await markOffline(missingTrackIDs, in: database) { updatedOfflineState = true }
             } else {
                 await removeMissingSongs(missingTrackIDs, otherPlaces: otherPlaces, database: database)
