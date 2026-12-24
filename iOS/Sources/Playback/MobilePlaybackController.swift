@@ -2303,8 +2303,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             return
         }
         pushUndo(snapshot, offersToast: true)
+        // The music may have gone on to the next song while the library was asked.
+        let previousIndex = currentQueueIndex
         removeQueueItems(at: IndexSet(integer: index))
-        noteIndexShift(from: snapshot.currentQueueIndex)
+        noteIndexShift(from: previousIndex)
     }
 
     private func undoDestinationAppend(_ destination: SavedQueue, trackID: UUID) {
