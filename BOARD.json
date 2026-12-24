@@ -1,47 +1,39 @@
 {
  "area": "film",
- "updated": "2026-12-24T11:44:14Z",
- "now": "Film 1 in full size: landscape 3 of 14 parts are drawn. The Macs are shared, so it takes longer than planned.",
  "cards": [
   {
-   "id": "FILM-1",
-   "title": "One song, five machines",
+   "id": "FILM-C",
+   "title": "Landscape version of the original vertical film",
    "type": "film",
-   "status": "doing",
-   "note": "A room in 3D, one take without a cut, 55 seconds. A copy of the turning record lifts off and travels: it becomes the reel of a cassette, then a CD, then goes into an old computer full of messy files. When the drums come back, the Mac lights up and the files become covers. Then search, the equalizer, three looks, iPhone, iPad, and at the end all machines in one picture.\nMusic: Funky Martian, one unbroken stretch. The whole film can be drawn in vertical and in landscape; the full preview is not finished yet.",
-   "updated": "2026-12-24T11:44:14Z",
    "commits": [],
    "media": [
     {
-     "file": "film-1-still-1976.png",
-     "caption": "How it begins"
-    },
-    {
-     "file": "film-1-still-end.png",
-     "caption": "The end, vertical"
-    },
-    {
-     "file": "film-1-still-landscape-end.png",
-     "caption": "The end, landscape"
-    },
-    {
-     "file": "film-1-vertical-preview.mp4",
-     "caption": "First complete preview, vertical, small"
+     "file": "film-old-landscape-start.jpg",
+     "caption": "Where it starts: one picture a second, before the work"
     }
    ],
-   "comments": []
-  },
-  {
-   "id": "FILM-1-SEND",
-   "title": "How film 1 gets from the cloud to you",
-   "type": "film",
-   "status": "done",
-   "note": "You allowed the board's way of sending on 24 December. The source, the pictures and later the films come that way.",
-   "updated": "2026-12-24T10:54:49Z",
-   "commits": [],
-   "media": [],
-   "comments": []
+   "comments": [
+    "cmy1i9l364zpl"
+   ],
+   "status": "doing",
+   "note": "The same film, song, words and rhythm, 62.5 seconds. The first picture shows how it looked before any work: words lie on top of things, the Mac is small, records and tapes are cut off. All of that is being framed anew.",
+   "updated": "2026-12-24T12:17:25Z"
   }
  ],
- "replies": []
+ "replies": [
+  {
+   "to": "cmy1i9l364zpl",
+   "text": "Started. Every shot gets its own wide frame, with the Mac large enough to read the app. A moving preview comes first, then the full film.",
+   "status": "doing",
+   "at": "2026-12-24T12:17:25Z"
+  }
+ ],
+ "now": "Every shot of the film is being framed anew for a wide picture.",
+ "updated": "2026-12-24T12:17:25Z",
+ "limits": {
+  "at": "2026-12-24T12:17:30Z",
+  "window": 84,
+  "reset": "2026-12-24T13:50:00Z",
+  "week": 11
+ }
 }
