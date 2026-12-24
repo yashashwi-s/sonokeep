@@ -55,6 +55,55 @@ final class PlayerStateMachineTests: XCTestCase {
         report(player, "album")
     }
 
+    /// The music still fades out when the next button is pressed right after Pause.
+    func testAButtonPressedRightAfterPauseDoesNotClick() async throws {
+        let songs = try songs([120_000, 120_000])
+        let player = OfflinePlayer(songs: songs, speed: 2)
+        defer { player.close() }
+        player.engine.pauseFadeMilliseconds = 500
+        for name in ["next", "seek", "stop", "stop and play"] {
+            await player.play(songs)
+            await player.listen(22_000)
+            player.engine.pause()
+            await player.listen(2_000)
+            let start = player.left.count
+            switch name {
+            case "next": await player.next()
+            case "seek":
+                try await player.engine.seek(to: 0.7)
+                player.engine.resume()
+            case "stop": player.engine.stop()
+            default:
+                player.engine.stop()
+                await player.play(songs)
+            }
+            await player.listen(20_000)
+            let step = player.biggestStep(from: start - 1)
+            XCTAssertLessThan(step.step, 0.02, "pause, then \(name): \(step.at - start) frames later")
+        }
+        report(player, "after pause")
+    }
+
+    func testResumeAfterASeekInPauseFadesIn() async throws {
+        let songs = try songs([120_000])
+        let player = OfflinePlayer(songs: songs)
+        defer { player.close() }
+        await player.play(songs)
+        await player.listen(9_000)
+        player.engine.pause()
+        await player.listen(9_000)
+        for seconds in [0.913, 1.507] {
+            try await player.engine.seek(to: seconds)
+            player.engine.resume()
+            await player.listen(9_000)
+            player.engine.pause()
+            await player.listen(9_000)
+        }
+        let step = player.biggestStep()
+        XCTAssertLessThan(step.step, 0.02, "at \(step.at)")
+        report(player, "seek in pause")
+    }
+
     /// A device with large buffers asks for the fade-out long after a seek or skip was pressed.
     func testSeekAndSkipDoNotClickWithLargeBuffers() async throws {
         let songs = try songs([120_000, 120_000])
@@ -191,7 +240,8 @@ final class PlayerStateMachineTests: XCTestCase {
             loud += left.prefix(block.frames).filter { $0 > 0.49 }.count
             if block.reachedEOF || block.frames == 0 { break }
         }
-        XCTAssertEqual(frames, 5 * 44_100 + 22_050, "The songs overlap by half of the short one")
+        // A fade begins at the border of a block.
+        XCTAssertEqual(Double(frames), 5 * 44_100 + 22_050, accuracy: 1_024, "The songs overlap by half of the short one")
         XCTAssertGreaterThan(loud, 20_000)
     }
 

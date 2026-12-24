@@ -3745,8 +3745,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         playbackGeneration &+= 1
         let generation = playbackGeneration
         // Music that is cut off in the middle of a wave clicks. Fade it out first, as pause and seek do.
-        let fadesOutFirst = status == .playing && !isDoPActive
-            && ((halOutputStream?.isRunning ?? false) || (avEngine?.isRunning ?? false))
+        let fadesOutFirst = isSounding && !isDoPActive
         setStatus(.loading)
         needsOutputRebuildOnResume = false
         isDoPSleepStopPending = false
@@ -3760,6 +3759,10 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             let elapsed = DispatchTime.now().uptimeNanoseconds - fadingOutput.startedAt.uptimeNanoseconds
             if elapsed < 14_000_000 {
                 try? await Task.sleep(nanoseconds: 14_000_000 - elapsed)
+                guard generation == playbackGeneration else { return }
+            }
+            for _ in 0..<50 where self.fadingOutput?.id == fadingOutput.id && fadingOutput.isRunning && !renderState.isFadedOut {
+                try? await Task.sleep(nanoseconds: 4_000_000)
                 guard generation == playbackGeneration else { return }
             }
         }
@@ -4417,9 +4420,14 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
     /// Samples that have to reach the device as they are, exclusive or DoP, are never faded.
     private var canFadeOutOnStop: Bool {
-        status == .playing
+        isSounding
             && !isDoPActive && !isExclusiveModeActive && !isProtectedOutputBypassingDSP
             && !renderState.privatePCMSource.isActive
+    }
+
+    /// Music is playing, or fading out because Pause was pressed a moment ago.
+    private var isSounding: Bool {
+        (status == .playing || (status == .paused && !renderState.isFadedOut))
             && (halOutputStream?.isRunning == true || avEngine?.isRunning == true)
     }
 
@@ -4470,7 +4478,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         playbackGeneration &+= 1
         let generation = playbackGeneration
         let clamped = max(0.0, min(seconds, durationSeconds > 0 ? durationSeconds : seconds))
-        let wasPlaying = (status == .playing)
+        let fadesOutFirst = isSounding
 
         // If paused pending output rebuild (e.g. after switching output device while paused), just update seek cursor
         if status == .paused && needsOutputRebuildOnResume {
@@ -4479,7 +4487,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             return
         }
 
-        if wasPlaying {
+        if fadesOutFirst {
             renderState.startFade(to: 0.0, durationMs: isDoPActive ? 0.0 : 12.0, actionOnComplete: .none)
             if !isDoPActive {
                 await waitForFadeOut(generation: generation)
@@ -4549,6 +4557,8 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             remainingSleepFadeSeconds: preserveCountdownFade ? sleepTimerRemainingSeconds : nil,
             mediaSpeedRate: seekMediaRate
         )
+        // Paused music is silent. Without this, Resume would begin at full level in the middle of a wave.
+        if !isPlayingNow, !isDoPActive { renderState.startFade(to: 0.0, durationMs: 0.0) }
         renderState.setVolume(Self.perceptualVolumeToLinear(volume), muted: isMuted)
         benchProbe.reset(track: track.id, generation: generation)
         currentTimeSeconds = clamped
