@@ -1,12 +1,12 @@
 {
  "area": "ios",
- "updated": "2026-12-24T15:11:50Z",
- "now": "Everything is built, the Mac tests pass and 327 of 328 iPhone tests. The last one was a mistake in the test and runs once more.",
+ "updated": "2026-12-24T16:09:44Z",
+ "now": "Everything written so far is built and all tests pass, on the Mac and the iPhone. The plan's limit is nearly used up, the work goes on at 00:22.",
  "limits": {
-  "at": "2026-12-24T15:11:47Z",
-  "window": 91,
+  "at": "2026-12-24T16:09:38Z",
+  "window": 95,
   "reset": "2026-12-24T18:50:00Z",
-  "week": 25
+  "week": 26
  },
  "cards": [
   {
@@ -488,9 +488,9 @@
    "id": "IOS-27",
    "title": "Siri, Mac Remote and Studio Link tell the truth",
    "type": "bug",
-   "status": "testing",
-   "note": "Siri means the radio while it plays, not the song before it. When the Mac is gone, the remote says so and offers to connect again. A failed handoff no longer stops the music on the Mac. Everything is built. One new test for the radio failed because of the test itself, not the app; it is corrected and runs once more.",
-   "updated": "2026-12-24T15:11:38Z",
+   "status": "done",
+   "note": "Siri means the radio while it plays, not the song before it. When the Mac is gone, the remote says so and offers to connect again. A failed handoff no longer stops the music on the Mac. Proved: built, all Mac and iPhone tests passed.",
+   "updated": "2026-12-24T16:09:44Z",
    "commits": [
     "2513942",
     "f99929a"
@@ -518,9 +518,9 @@
    "id": "IOS-29",
    "title": "Nothing you made is lost by one tap",
    "type": "bug",
-   "status": "testing",
-   "note": "Cancel asks before timed lyrics or the answers of a blind test are thrown away. An existing lyrics file is always asked about before it is replaced. A changed sync choice is saved or cancelled, never dropped silently. Proved: everything was built, all Mac tests and all iPhone tests about this passed. The newest addition, asking before unsaved scrobbling settings are lost, waits for the next check.",
-   "updated": "2026-12-24T15:11:38Z",
+   "status": "done",
+   "note": "Cancel asks before timed lyrics or the answers of a blind test are thrown away. An existing lyrics file is always asked about before it is replaced. A changed sync choice is saved or cancelled, never dropped silently. Proved: everything was built, all Mac tests and all iPhone tests about this passed. The same goes for unsaved scrobbling settings; that part is built, but has no test of its own.",
+   "updated": "2026-12-24T16:09:44Z",
    "commits": [
     "be7661b",
     "aed16a9",
