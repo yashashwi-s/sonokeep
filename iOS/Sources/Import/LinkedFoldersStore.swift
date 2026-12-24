@@ -351,7 +351,9 @@ public final class LinkedFoldersStore: @unchecked Sendable {
 
             let bookmarkData: Data
             do {
-                bookmarkData = try standardized.bookmarkData(
+                // From the picker's own URL: a URL made from its path carries no permission, and the
+                // folder could not be opened again after the next start.
+                bookmarkData = try scopedURL.bookmarkData(
                     options: .minimalBookmark,
                     includingResourceValuesForKeys: nil,
                     relativeTo: nil
