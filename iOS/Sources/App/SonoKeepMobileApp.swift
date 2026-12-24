@@ -1739,6 +1739,7 @@ private struct SonoKeepNowPlayingSceneRoot: View {
             }
         )
         .musicHost()
+        .modifier(MobileTagUndoOffer())
         .environment(\.nowPlayingLibrary, libraryStore)
         .environment(\.mobilePlaybackController, playback)
         .environment(\.mobileSyncManager, syncManager)
