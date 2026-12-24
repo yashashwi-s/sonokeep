@@ -405,20 +405,22 @@ public struct PerRouteEQSheet: View {
             let defaultName = url.deletingPathExtension().lastPathComponent
             let parsed = EqualizerAPOCodec.parse(text, defaultName: defaultName)
             guard !parsed.bands.isEmpty else {
-                apoStatusMessage = String(localized: "No valid EqualizerAPO filter bands were found in this file.")
+                apoStatusMessage = [String(localized: "No valid EqualizerAPO filter bands were found in this file."), parsed.warningText]
+                    .filter { !$0.isEmpty }.joined(separator: "\n\n")
                 return
             }
             var updated = currentSettings
             updated.isEnabled = true
-            updated.preampDb = max(-18.0, min(18.0, parsed.preampDb))
+            updated.preampDb = parsed.preampDb
             // The file describes the whole curve, so the sliders must not add to it.
             updated.graphicGainsDb = Array(repeating: 0, count: 10)
-            updated.parametricBands = Array(parsed.bands.prefix(max(1, EqualizerDSP.maxActiveBands - 10)))
+            updated.parametricBands = parsed.bands
             let saved = controller.saveCustomEQPreset(name: parsed.name, from: updated)
             updated.presetID = saved.id
             controller.updateEQSettings(updated, for: selectedRoute, deviceName: activeDeviceName)
             let warnText = parsed.warnings.isEmpty ? "" : " (\(countText(parsed.warnings.count, "warning")))"
             apoStatusMessage = String(localized: "Imported \"\(parsed.name)\" with \(updated.parametricBands.count) bands and \(formatDb(updated.preampDb)) preamp\(warnText).")
+            if !parsed.warnings.isEmpty { apoStatusMessage? += "\n\n" + parsed.warningText }
         } catch {
             apoStatusMessage = error.plainText
         }

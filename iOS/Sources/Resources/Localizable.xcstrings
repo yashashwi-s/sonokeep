@@ -94811,6 +94811,52 @@
         }
       }
     },
+    "Left out, because it cannot be used here: “%@”": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weggelassen, weil es hier nicht verwendet werden kann: „%@“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left out, because it cannot be used here: “%@”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se omitió porque no se puede usar aquí: «%@»"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ignoré, car inutilisable ici : « %@ »"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ここでは使えないため省きました：“%@”"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "여기서 쓸 수 없어 제외함: “%@”"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已略过，因为此处无法使用：“%@”"
+          }
+        }
+      }
+    },
     "Left Rail": {
       "extractionState": "manual",
       "localizations": {
@@ -185796,6 +185842,190 @@
         }
       }
     },
+    "The file has %lld filters. Only the first %lld are used.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei hat %lld Filter. Nur die ersten %lld werden verwendet."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file has %lld filters. Only the first %lld are used."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El archivo tiene %lld filtros. Solo se usan los primeros %lld."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le fichier contient %lld filtres. Seuls les %lld premiers sont utilisés."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルにはフィルタが%lld個あります。最初の%lld個だけを使います。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일에 필터가 %lld개 있습니다. 처음 %lld개만 사용합니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件中有 %lld 个滤波器，仅使用前 %lld 个。"
+          }
+        }
+      }
+    },
+    "The file has different settings for left and right. The equalizer treats both sides alike and uses the ones for the left.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei hat verschiedene Einstellungen für links und rechts. Der Equalizer behandelt beide Seiten gleich und verwendet die für links."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file has different settings for left and right. The equalizer treats both sides alike and uses the ones for the left."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El archivo tiene ajustes distintos para izquierda y derecha. El ecualizador trata ambos lados por igual y usa los de la izquierda."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le fichier contient des réglages différents pour la gauche et la droite. L’égaliseur traite les deux côtés de la même façon et utilise ceux de gauche."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルには左右で異なる設定があります。イコライザは両側を同じに扱うため、左側の設定を使います。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일의 왼쪽과 오른쪽 설정이 다릅니다. 이퀄라이저는 양쪽을 똑같이 처리하므로 왼쪽 설정을 사용합니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件中左右声道的设置不同。均衡器对两侧作相同处理，因此使用左侧的设置。"
+          }
+        }
+      }
+    },
+    "The file has different settings for left and right. The equalizer treats both sides alike and uses the ones for the right.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei hat verschiedene Einstellungen für links und rechts. Der Equalizer behandelt beide Seiten gleich und verwendet die für rechts."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file has different settings for left and right. The equalizer treats both sides alike and uses the ones for the right."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El archivo tiene ajustes distintos para izquierda y derecha. El ecualizador trata ambos lados por igual y usa los de la derecha."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le fichier contient des réglages différents pour la gauche et la droite. L’égaliseur traite les deux côtés de la même façon et utilise ceux de droite."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルには左右で異なる設定があります。イコライザは両側を同じに扱うため、右側の設定を使います。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일의 왼쪽과 오른쪽 설정이 다릅니다. 이퀄라이저는 양쪽을 똑같이 처리하므로 오른쪽 설정을 사용합니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件中左右声道的设置不同。均衡器对两侧作相同处理，因此使用右侧的设置。"
+          }
+        }
+      }
+    },
+    "The file has settings for several devices. Only those for “%@” are used.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei hat Einstellungen für mehrere Geräte. Verwendet werden nur die für „%@“."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file has settings for several devices. Only those for “%@” are used."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El archivo tiene ajustes para varios dispositivos. Solo se usan los de «%@»."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le fichier contient des réglages pour plusieurs appareils. Seuls ceux de « %@ » sont utilisés."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルには複数の機器の設定があります。“%@”の設定だけを使います。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일에 여러 기기의 설정이 있습니다. “%@”의 설정만 사용합니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件中有多个设备的设置，仅使用“%@”的设置。"
+          }
+        }
+      }
+    },
     "The file is lossless, but SonoKeep changes the sound on its way. The list shows how.": {
       "extractionState": "manual",
       "localizations": {
@@ -220767,6 +220997,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "“%@”不是 SonoKeep 可以播放的格式。"
+          }
+        }
+      }
+    },
+    "“%@”: %@ is out of range, %@ is used.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“: %@ liegt außerhalb des möglichen Bereichs, verwendet wird %@."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”: %@ is out of range, %@ is used."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@»: %@ está fuera del margen posible; se usa %@."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "« %@ » : %@ est hors limites, %@ est utilisé."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”：%@は範囲外のため、%@を使います。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”: %@은(는) 범위를 벗어나 %@을(를) 사용합니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”：%@ 超出范围，改用 %@。"
           }
         }
       }

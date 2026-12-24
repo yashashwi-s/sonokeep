@@ -1898,6 +1898,7 @@ public struct EQAndDSPView: View {
             let inferredName = url.deletingPathExtension().lastPathComponent
                 .replacingOccurrences(of: " ParametricEQ", with: "")
                 .replacingOccurrences(of: " GraphicEQ", with: "")
+            defer { appState.showEqualizerFileWarnings(EqualizerAPOCodec.parse(text)) }
             guard let parsed = HeadphoneProfile.parseAutoEQText(text, name: inferredName) else {
                 appState.showToast(
                     String(localized: "Invalid AutoEQ File"),
