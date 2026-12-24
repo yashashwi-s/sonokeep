@@ -1,7 +1,7 @@
 {
  "area": "film",
- "updated": "2026-12-24T21:55:00Z",
- "now": "STORE: a pause until 05:22 for the plan's limit. The other five iPhone videos are recorded and are being cut meanwhile; a Mac records the first iPad scenes.",
+ "updated": "2026-12-24T23:57:29Z",
+ "now": "STORE: the main page, Mac Sync and Hi-res are here to watch, all in new versions. Being recorded now: Own your music and Lyrics once more, the iPad, then German and Japanese.",
  "cards": [
   {
    "id": "STORE-0",
@@ -20,9 +20,9 @@
    "id": "STORE-1",
    "title": "STORE-1: App Store video, main page",
    "type": "film",
-   "status": "doing",
-   "note": "The first version can be watched. The next one shows the albums arriving faster, a smoother scroll, and a Home that is really arranged on the screen.",
-   "updated": "2026-12-24T19:31:51Z",
+   "status": "testing",
+   "note": "Second version, 22 seconds. Albums arrive and fill the library, an even scroll, a song plays, Home is arranged and really changes, light turns dark. Checked: Apple's format, loudness, every step of the scroll.",
+   "updated": "2026-12-24T23:57:29Z",
    "commits": [],
    "media": [
     {
@@ -38,9 +38,9 @@
    "id": "STORE-2",
    "title": "STORE-2: App Store video, Own your music",
    "type": "film",
-   "status": "testing",
-   "note": "The first version can be watched. The next one ends with the sent album in the library, and shows another album than the main video.",
-   "updated": "2026-12-24T19:31:51Z",
+   "status": "doing",
+   "note": "Recorded once more: the search did not find the album that had just been sent, so the end was empty. The earlier version can still be watched.",
+   "updated": "2026-12-24T23:57:29Z",
    "commits": [],
    "media": [
     {
@@ -74,9 +74,9 @@
    "id": "STORE-4",
    "title": "STORE-4: App Store video, Lyrics",
    "type": "film",
-   "status": "testing",
-   "note": "The first version can be watched. The next one follows the words faster and turns from light to dark while the song goes on.",
-   "updated": "2026-12-24T19:31:51Z",
+   "status": "doing",
+   "note": "Recorded once more: the tap on a line missed. The change from light to dark in the middle of the song works now. The earlier version can still be watched.",
+   "updated": "2026-12-24T23:57:29Z",
    "commits": [],
    "media": [
     {
@@ -111,8 +111,8 @@
    "title": "STORE-6: App Store video, Hi-res",
    "type": "film",
    "status": "testing",
-   "note": "The first version can be watched. The next one opens the signal path much earlier.",
-   "updated": "2026-12-24T19:31:51Z",
+   "note": "Second version, 16 seconds. Another album than the other videos. The signal path opens after two seconds and fills the screen, step by step. No external device is shown, because none can be recorded. Checked: Apple's format and loudness.",
+   "updated": "2026-12-24T23:57:29Z",
    "commits": [],
    "media": [
     {
@@ -128,11 +128,16 @@
    "id": "STORE-7",
    "title": "STORE-7: App Store video, Mac sync",
    "type": "film",
-   "status": "todo",
-   "note": "The pairing and the sync work and are recorded. Missing: albums arriving in the library, recorded now.",
-   "updated": "2026-12-24T19:31:51Z",
+   "status": "testing",
+   "note": "First version, 19 seconds. A real sync: the iPhone finds the Mac, the code is typed, the albums arrive with their covers. Recorded with a small helper that runs the Mac app's own sync. Checked: Apple's format and loudness.",
+   "updated": "2026-12-24T23:57:29Z",
    "commits": [],
-   "media": [],
+   "media": [
+    {
+     "file": "store-mac-sync-iphone-en-preview.mp4",
+     "caption": "iPhone, English, with sound"
+    }
+   ],
    "comments": [
     "cmy1fzbtn2vll"
    ]
@@ -147,9 +152,9 @@
   }
  ],
  "limits": {
-  "at": "2026-12-24T21:53:57Z",
-  "window": 94,
-  "reset": "2026-12-24T23:50:00Z",
-  "week": 39
+  "at": "2026-12-24T23:52:41Z",
+  "window": 4,
+  "reset": "2026-12-25T04:50:00Z",
+  "week": 40
  }
 }
