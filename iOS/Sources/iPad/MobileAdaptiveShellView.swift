@@ -257,6 +257,7 @@ public struct MobileAdaptiveShellView<
     @Environment(\.mobilePlaybackController) private var playback
     @Environment(\.nowPlayingLibrary) private var injectedLibrary
     @Environment(\.mobileStudio) private var studio
+    @Environment(\.mobileSyncManager) private var syncManager
     @Environment(\.musicWorkspace) private var music
     @Environment(\.presentMusicWorkspace) private var presentMusicWorkspace
     @Environment(\.scenePhase) private var scenePhase
@@ -286,6 +287,7 @@ public struct MobileAdaptiveShellView<
         case command(IPadPaletteCommand)
         case openCompactSheet(CompactUtilitySheet)
         case importFromFiles
+        case syncWithMac
     }
 
     public enum CompactUtilitySheet: String, Identifiable {
@@ -595,6 +597,8 @@ public struct MobileAdaptiveShellView<
                 if tier == .compact { activeCompactSheet = sheet }
             case .importFromFiles:
                 onImportFromFiles()
+            case .syncWithMac:
+                onSyncWithMacNow()
             }
         }
     }
@@ -1296,7 +1300,17 @@ public struct MobileAdaptiveShellView<
                 }
             },
             onSyncWithMacNow: {
-                onSyncWithMacNow()
+                // Without a paired Mac this opens the pairing sheet, which can't show above another sheet or the player.
+                if let syncManager, !syncManager.pairedPeers.isEmpty {
+                    onSyncWithMacNow()
+                } else if !workspace.hasOpenSheet {
+                    if isPresentingNowPlaying {
+                        pendingActionAfterNowPlayingDismiss = .syncWithMac
+                        isPresentingNowPlaying = false
+                    } else {
+                        onSyncWithMacNow()
+                    }
+                }
             },
             onPlayAlbumSession: {
                 guard let controller = playback ?? studio.playback,
