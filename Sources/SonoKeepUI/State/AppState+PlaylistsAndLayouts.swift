@@ -16,17 +16,6 @@ extension AppState {
         await saveFocusAsSmartPlaylist(name: name)
     }
 
-    public func upsertSmartPlaylist(_ playlist: SmartPlaylist) async {
-        if let primary = primaryState {
-            await primary.upsertSmartPlaylist(playlist)
-            return
-        }
-        try? await database.upsertSmartPlaylist(playlist)
-        self.smartPlaylists = (try? await database.fetchSmartPlaylists()) ?? self.smartPlaylists
-        updateTabsAfterListsChanged()
-        recomputeDisplayedTracks()
-    }
-
     public func createManualPlaylist(name: String, folderID: UUID? = nil, trackIDs: [UUID] = []) async {
         if let primary = primaryState {
             await primary.createManualPlaylist(name: name, folderID: folderID, trackIDs: trackIDs)
@@ -48,7 +37,7 @@ extension AppState {
         let p = ManualPlaylist(name: name, folderID: folderID, trackIDs: trackIDs)
         try await database.upsertManualPlaylist(p)
         self.manualPlaylists = (try? await database.fetchManualPlaylists()) ?? self.manualPlaylists
-        registerUndo(ofNewPlaylist: p.id)
+        registerUndo(ofNew: .playlist(p.id), String(localized: "New Playlist"))
         showToast(String(localized: "Playlist Created"), detail: name)
     }
 
@@ -519,20 +508,6 @@ extension AppState {
         }.value
     }
 
-    public func renameManualPlaylist(id: UUID, to name: String) async {
-        if let primary = primaryState {
-            await primary.renameManualPlaylist(id: id, to: name)
-            return
-        }
-        // Start from the current playlist, not the caller's copy, so songs added since are kept.
-        guard var playlist = manualPlaylists.first(where: { $0.id == id }) else { return }
-        playlist.name = name
-        playlist.dateModified = Date()
-        try? await database.upsertManualPlaylist(playlist)
-        self.manualPlaylists = (try? await database.fetchManualPlaylists()) ?? self.manualPlaylists
-        updateTabsAfterListsChanged()
-    }
-
     /// Puts a playlist into a folder, or back to the top level for nil.
     public func moveManualPlaylist(id: UUID, toFolder folderID: UUID?) async {
         let initiatingUndo = self.undoManager
@@ -561,27 +536,6 @@ extension AppState {
             Task { @MainActor in await target.moveManualPlaylist(id: playlistID, toFolder: previous, undoManager: nil) }
         }
         undoManager.setActionName(String(localized: "Move to Folder"))
-    }
-
-    public func renamePlaylistFolder(id: UUID, to name: String) async {
-        if let primary = primaryState {
-            await primary.renamePlaylistFolder(id: id, to: name)
-            return
-        }
-        guard var folder = playlistFolders.first(where: { $0.id == id }) else { return }
-        folder.name = name
-        try? await database.upsertPlaylistFolder(folder)
-        self.playlistFolders = (try? await database.fetchPlaylistFolders()) ?? self.playlistFolders
-    }
-
-    public func createPlaylistFolder(name: String, parentID: UUID? = nil) async {
-        if let primary = primaryState {
-            await primary.createPlaylistFolder(name: name, parentID: parentID)
-            return
-        }
-        let f = PlaylistFolder(name: name, parentFolderID: parentID, sortOrder: playlistFolders.count)
-        try? await database.upsertPlaylistFolder(f)
-        self.playlistFolders = (try? await database.fetchPlaylistFolders()) ?? self.playlistFolders
     }
 
     public func upsertVirtualTag(_ def: VirtualTagDefinition) async {

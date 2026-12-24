@@ -56,10 +56,10 @@ extension AppState {
         }
     }
 
-    /// Undo takes a new playlist away again. Redo brings it back with the songs it had by then.
-    func registerUndo(ofNewPlaylist id: UUID) {
-        let created = DeletedPlaylists(.playlist(id))
-        registerLibraryUndo(String(localized: "New Playlist")) { state in
+    /// Undo takes a new playlist or folder away again. Redo brings it back with what it had in it by then.
+    func registerUndo(ofNew item: DeletedPlaylists.Item, _ actionName: String) {
+        let created = DeletedPlaylists(item)
+        registerLibraryUndo(actionName) { state in
             _ = await state.delete(created)
         } redo: { state in
             await state.putBack(created)

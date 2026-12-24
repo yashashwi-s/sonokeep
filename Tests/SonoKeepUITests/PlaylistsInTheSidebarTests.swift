@@ -98,10 +98,10 @@ final class PlaylistsInTheSidebarTests: XCTestCase {
     func testADeletedSmartPlaylistComesBackWithItsRules() async throws {
         let state = try await library(MacRobot.songs(3))
         let undo = UndoManager()
-        state.undoManager = undo
         let rules = SmartRuleGroup(matchMode: .any, children: [.predicate(SmartRulePredicate(field: .title, op: .contains, value: "00001"))])
         let smart = SmartPlaylist(name: "One", rootGroup: rules, sortBy: .title, sortAscending: true, wholeAlbumsMode: true)
         await state.upsertSmartPlaylist(smart)
+        state.undoManager = undo
         state.destination = .smartPlaylist(smart.id)
         await state.deleteSmartPlaylist(id: smart.id)
         XCTAssertTrue(state.smartPlaylists.isEmpty)

@@ -7079,12 +7079,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     public func saveFocusAsSmartPlaylist(name: String) async {
         let sp = smartPlaylistForActiveFilters(name: name)
-        try? await database.upsertSmartPlaylist(sp)
-        let refreshed = (try? await database.fetchSmartPlaylists()) ?? self.smartPlaylists
-        if let primary = primaryState {
-            primary.smartPlaylists = refreshed
-        }
-        self.smartPlaylists = refreshed
+        guard await upsertSmartPlaylist(sp) else { return }
         destination = .smartPlaylist(sp.id)
         showToast(String(localized: "Smart Playlist Created"), detail: name)
     }
