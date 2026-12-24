@@ -1,12 +1,12 @@
 {
  "area": "mac",
- "updated": "2026-12-24T20:57:00Z",
- "now": "Everything written tonight builds. Two new tests were set up wrongly and are repaired; the full test run comes next.",
+ "updated": "2026-12-24T21:26:00Z",
+ "now": "The full test run of everything written tonight is running.",
  "limits": {
-  "at": "2026-12-24T20:52:03Z",
-  "window": 87,
+  "at": "2026-12-24T21:24:02Z",
+  "window": 91,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 38
+  "week": 39
  },
  "cards": [
   {

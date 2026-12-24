@@ -17,6 +17,7 @@ final class UnknownNamesInOtherLanguagesTests: XCTestCase {
             XCTAssertEqual(card.displayAlbum, "Unbekanntes Album")
             XCTAssertEqual(card.displayArtist, "Unbekannter Künstler")
             XCTAssertEqual(GroupedNames.shown("Unknown Composer"), "Unbekannter Komponist")
+            XCTAssertEqual(GroupedNames.shown("Various Artists"), "Verschiedene Interpreten")
             XCTAssertEqual(GroupedNames.shown("Kind of Blue"), "Kind of Blue")
             XCTAssertEqual(AlbumGrouper.group(tracks: [song]).first?.id, group.id)
         }
