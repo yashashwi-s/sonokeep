@@ -1627,6 +1627,13 @@ internal final class AudioRenderState: @unchecked Sendable {
         Float(bitPattern: atomicSleepGainBits.load(ordering: .acquiring))
     }
 
+    /// Whether the reader has written the last sample of the stream into the ring buffer.
+    internal var isEndMarked: Bool {
+        os_unfair_lock_lock(&controlLock)
+        defer { os_unfair_lock_unlock(&controlLock) }
+        return eofRingFrame != nil
+    }
+
     /// Whether the last buffer handed to the device ended in silence.
     internal var isFadedOut: Bool {
         Float(bitPattern: atomicFadeGainBits.load(ordering: .acquiring)) <= 0.0005
@@ -3049,6 +3056,20 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
         sourceNode = node
     }
 
+    /// Tests: render into memory at this rate (0: the rate of each song) and never open a device.
+    internal var offlineOutputRateForTesting: Double?
+
+    /// Tests: what the device would play next. `nil` while the output is not running.
+    internal func renderOfflineForTesting(frameCount: Int) -> AVAudioPCMBuffer? {
+        guard offlineOutputRateForTesting != nil,
+              let engine = [avEngine, fadingOutput?.engine].compactMap({ $0 }).first(where: \.isRunning),
+              let buffer = AVAudioPCMBuffer(
+                  pcmFormat: engine.manualRenderingFormat, frameCapacity: AVAudioFrameCount(frameCount)
+              ),
+              (try? engine.renderOffline(AVAudioFrameCount(frameCount), to: buffer)) == .success else { return nil }
+        return buffer
+    }
+
     internal func setCurrentTrackForTesting(_ track: Track?, durationSeconds: Double) {
         self.currentTrack = track
         self.durationSeconds = durationSeconds
@@ -3777,6 +3798,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
 
             // Hardware sample-rate switching (non-blocking async) & Exclusive/Hog Mode
             var targetOutputRate = outputDev?.nominalSampleRate ?? decFormat.sampleRate
+            if let rate = offlineOutputRateForTesting, rate > 0 { targetOutputRate = rate }
             if let dev = outputDev {
                 let shouldSwitchRate = devSettings?.autoSampleRateSwitching ?? true
                 if shouldSwitchRate || decFormat.isDoP {
@@ -4852,6 +4874,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
     // MARK: - Private Audio Graph & Reader Management
 
     private func resolveActiveOutputDevice() -> AudioDeviceInfo? {
+        if offlineOutputRateForTesting != nil { return nil }
         if let pinnedUID = pinnedOutputDeviceUID {
             if let pinned = deviceManager.device(forUID: pinnedUID) {
                 return pinned
@@ -4938,6 +4961,10 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             interleaved: false
         ) else {
             throw SonoKeepError.audioEngineError(String(localized: "Failed to create stereo Float32 AVAudioFormat at \(String(sampleRate)) Hz"))
+        }
+
+        if offlineOutputRateForTesting != nil {
+            try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 8_192)
         }
 
         let capturedRenderState = renderState

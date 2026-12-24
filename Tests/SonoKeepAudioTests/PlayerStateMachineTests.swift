@@ -1,0 +1,195 @@
+import Foundation
+import XCTest
+@testable import SonoKeepAudio
+@testable import SonoKeepCore
+
+/// Presses the player's buttons in random, repeatable order and listens to every sample that comes out.
+///
+/// `SONOKEEP_PLAYER_ROUNDS` runs more rounds, `SONOKEEP_PLAYER_START` starts from another round.
+@MainActor
+final class PlayerStateMachineTests: XCTestCase {
+    private var folder: URL!
+
+    override func setUp() async throws {
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("SonoKeepPlayer-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() async throws {
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    private func rounds(_ usual: Int) -> Range<Int> {
+        let environment = ProcessInfo.processInfo.environment
+        let start = environment["SONOKEEP_PLAYER_START"].flatMap(Int.init) ?? 0
+        return start..<(start + (environment["SONOKEEP_PLAYER_ROUNDS"].flatMap(Int.init) ?? usual))
+    }
+
+    private func songs(_ lengths: [Int], sampleRate: Int = 44_100) throws -> [CountedSong] {
+        try lengths.enumerated().map {
+            try CountedSong(number: $0.offset + 1, frames: $0.element, album: "Album \($0.offset / 2)", sampleRate: sampleRate, in: folder)
+        }
+    }
+
+    private func report(_ player: OfflinePlayer, _ label: String, file: StaticString = #filePath, line: UInt = #line) {
+        for problem in player.problems.prefix(6) { XCTFail("\(label): \(problem)", file: file, line: line) }
+        if player.problems.count > 6 { XCTFail("\(label): and \(player.problems.count - 6) more", file: file, line: line) }
+    }
+
+    /// The simple case first: an album from start to end is its files, one after the other.
+    func testAnAlbumIsHeardSampleBySample() async throws {
+        let songs = try songs([60_000, 44_100, 100_001, 30_011, 70_000])
+        let player = OfflinePlayer(songs: songs)
+        defer { player.close() }
+        await player.play(songs)
+        await player.listen(400_000)
+        XCTAssertEqual(player.engine.status, .stopped)
+        XCTAssertEqual(player.finished.map(\.song), [1, 2, 3, 4, 5])
+        let runs = player.runs()
+        XCTAssertEqual(runs.map(\.song), [1, 2, 3, 4, 5])
+        // The first song fades in, the others follow without a gap.
+        XCTAssertEqual(runs.dropFirst().map(\.frame), [0, 0, 0, 0])
+        XCTAssertEqual(runs.dropFirst().map(\.count), [44_100, 100_001, 30_011, 70_000])
+        XCTAssertTrue(player.left[runs.last!.end...].allSatisfy { $0 == 0 })
+        player.checkEverySample()
+        report(player, "album")
+    }
+
+    func testAnyOrderOfButtonsKeepsEverySampleAndTheRightSongOnScreen() async throws {
+        for round in rounds(6) {
+            var random = SeededRandom(UInt64(round))
+            let songs = try songs((0..<(3 + random.below(5))).map { _ in 9_000 + random.below(60_000) })
+            let player = OfflinePlayer(songs: songs)
+            defer { player.close() }
+            player.queue.repeatMode = random.pick([.off, .all, .all, .one])
+            player.engine.pauseFadeMilliseconds = random.pick([5, 35, 35, 120])
+            player.command("play")
+            await player.play(songs, startAt: random.below(songs.count))
+            for _ in 0..<40 {
+                press(player, songs: songs, random: &random)
+                player.setBlock([128, 512, 1_024, 4_096][random.below(4)])
+                switch random.below(4) {
+                case 0: break
+                case 1: await player.listen(random.below(1_500))
+                case 2: await player.listen(random.below(20_000))
+                default: await player.checkWhatIsShown()
+                }
+            }
+            await player.settle()
+            await player.checkWhatIsShown()
+            player.checkEverySample()
+            let step = player.biggestStep()
+            if step.step > 0.02 { player.problem("a click of \(step.step) at \(step.at)") }
+            report(player, "round \(round)")
+        }
+    }
+
+    private func press(_ player: OfflinePlayer, songs: [CountedSong], random: inout SeededRandom) {
+        let engine = player.engine
+        switch random.below(17) {
+        case 0:
+            let index = random.below(songs.count)
+            player.command("play \(index + 1)")
+            player.run { await player.play(songs, startAt: index) }
+        case 1, 2:
+            player.command("next")
+            player.run { await player.next() }
+        case 3:
+            player.command("previous")
+            player.run { await player.previous() }
+        case 4, 5, 6:
+            let part = random.pick([0, 0.2, 0.5, 0.8, 0.97, 0.999, 1, 1.4])
+            let seconds = part * engine.durationSeconds
+            player.command("seek \(part)")
+            player.run { try? await engine.seek(to: seconds) }
+        case 7, 8:
+            player.command("play or pause")
+            engine.togglePlayPause()
+        case 9:
+            player.command("resume")
+            engine.resume()
+        case 10:
+            player.command("stop")
+            engine.stop()
+            let again = random.below(songs.count)
+            player.run { await player.play(songs, startAt: again) }
+        case 11:
+            let song = random.pick(songs)
+            player.command("add song \(song.number)")
+            player.queue.playNext([song.track.id])
+            player.preload()
+        case 12:
+            let count = player.queue.queue.count
+            guard count > 2 else { return }
+            let index = random.below(count)
+            player.command("remove \(index)")
+            player.queue.remove(at: index)
+            player.preload()
+        case 13:
+            let count = player.queue.queue.count
+            guard count > 1 else { return }
+            player.command("move")
+            player.queue.move(fromOffsets: [random.below(count)], toOffset: random.below(count + 1))
+            player.preload()
+        case 14:
+            player.command("shuffle")
+            player.queue.setShuffleMode(player.queue.shuffleMode == .off ? .tracks : .off, seed: random.next())
+            player.preload()
+        case 15:
+            player.command("repeat")
+            player.queue.repeatMode = random.pick([.off, .all, .one])
+            player.preload()
+        default:
+            player.command("nothing buffered")
+            engine.dropBufferedTransition()
+        }
+    }
+
+    /// Crossfades, tempo, equalizer and a device at another rate change the samples, but never with a click.
+    func testEffectsAndCrossfadesNeverClick() async throws {
+        for round in rounds(4) {
+            var random = SeededRandom(UInt64(1_000 + round))
+            let songs = try songs((0..<5).map { _ in 30_000 + random.below(60_000) })
+            let player = OfflinePlayer(songs: songs, outputRate: random.pick([0, 0, 48_000]))
+            defer { player.close() }
+            let engine = player.engine
+            player.queue.repeatMode = .all
+            engine.crossfadeSeconds = random.pick([0, 0.3, 0.8])
+            engine.skipCrossfadeOnConsecutiveAlbumTracks = false
+            player.command("play")
+            await player.play(songs)
+            for _ in 0..<25 {
+                switch random.below(7) {
+                case 0:
+                    player.command("speed")
+                    engine.playbackSpeedRate = random.pick([0.5, 0.8, 1, 1, 1.25, 2])
+                case 1:
+                    player.command("equalizer")
+                    engine.equalizer.apply(preset: EQPreset.builtIns.randomElement(using: &random), enabled: random.chance(60))
+                case 2:
+                    player.command("crossfeed")
+                    engine.crossfeedPreset = random.pick([.off, .default])
+                case 3:
+                    player.command("volume")
+                    engine.volume = random.pick([1, 0.9, 0.7])
+                case 4:
+                    player.command("mute")
+                    engine.isMuted.toggle()
+                default:
+                    press(player, songs: songs, random: &random)
+                }
+                await player.listen(random.below(15_000))
+            }
+            engine.isMuted = false
+            engine.playbackSpeedRate = 1
+            await player.settle()
+            let step = player.biggestStep()
+            if step.step > 0.05 {
+                let near = player.commands.filter { abs($0.at - step.at) < 30_000 }.map { "\($0.name)@\($0.at)" }
+                player.problem("a click of \(step.step) at \(step.at), near \(near)")
+            }
+            XCTAssertTrue(player.left.allSatisfy(\.isFinite))
+            report(player, "round \(round)")
+        }
+    }
+}
