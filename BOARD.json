@@ -1,12 +1,12 @@
 {
  "area": "all",
- "updated": "2026-12-24T19:58:00Z",
- "now": "The third version is being checked on the iPhone, the Mac part waits for a free machine. The Mac run repairs the new faults quickly, and each repair is read here.",
+ "updated": "2026-12-24T20:08:00Z",
+ "now": "The third version is green on iPhone and iPad, a Mac is checking the other half. The fourth version with tonight's repairs is already put together and waits its turn.",
  "limits": {
-  "at": "2026-12-24T19:53:03Z",
-  "window": 74,
+  "at": "2026-12-24T20:05:11Z",
+  "window": 79,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 36
+  "week": 37
  },
  "cards": [
   {
@@ -14,8 +14,8 @@
    "title": "One version of the app with everything together",
    "type": "test",
    "status": "testing",
-   "note": "The third version has all work up to one o'clock at night, and the corrected texts in six languages. Its check on the Macs is waiting for a free machine. The second version was green on iPhone and iPad; on the Mac a few new tests failed, and the Mac run has repaired them since.",
-   "updated": "2026-12-24T19:28:00Z",
+   "note": "The third version, with all work up to one o'clock at night, passes every test on iPhone and iPad. The Mac half is being checked now. A fourth version with about 45 repairs of tonight is put together and is checked after it.",
+   "updated": "2026-12-24T20:08:00Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -25,8 +25,8 @@
    "title": "Reading every change of the other runs for faults",
    "type": "test",
    "status": "doing",
-   "note": "76 faults found so far, each proven in the source or by a test. The newest come from playing a user's day through the app: first start, no network, two windows, a library of 50,000 songs, widgets, CarPlay and the radio. The most serious ones have tickets of their own. The runs repair them; what is still open after four hours is repaired here.",
-   "updated": "2026-12-24T19:45:00Z",
+   "note": "76 faults found so far, each proven in the source or by a test. The Mac and iPhone runs have repaired nearly all of them tonight; two readers are checking the last thirty repairs now.",
+   "updated": "2026-12-24T20:08:00Z",
    "commits": [],
    "media": [],
    "comments": []
