@@ -4515,7 +4515,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             guard rows.indices.contains(row) else { return }
             switch rows[row] {
             case .groupHeader(_, _, _, let trackIDs):
-                let groupTracks = trackIDs.compactMap(shownTrack)
+                let groupTracks = trackIDs.compactMap { shownTrack($0) }
                 guard !groupTracks.isEmpty else { return }
                 pendingPlayTask?.cancel()
                 pendingPlayTask = Task { [weak self] in
@@ -5130,7 +5130,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             guard rows.indices.contains(clickedRow) else { return nil }
 
             if case .groupHeader(_, let groupTitle, _, let trackIDs) = rows[clickedRow] {
-                let groupTracks = trackIDs.compactMap(shownTrack)
+                let groupTracks = trackIDs.compactMap { shownTrack($0) }
                 guard !groupTracks.isEmpty else { return nil }
                 let groupMenu = NSMenu(title: String(localized: "Group Actions"))
                 groupMenu.addItem(makeActionItem(String(localized: "Play Group"), symbol: "play.fill") { [weak self] in

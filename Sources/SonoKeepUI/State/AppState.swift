@@ -2219,7 +2219,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     public func makeSecondaryBrowserState() -> AppState {
         let root = primaryState ?? self
         let secondary = AppState(sharingPrimary: root)
-        let taken = Set(root.secondaryWindowStates.allObjects.map(\.toolbarID))
+        let taken = Set(root.secondaryWindowStates.allObjects.map { $0.toolbarID })
         secondary.toolbarID = (2...).lazy.map { "\(Self.mainToolbarID)-\($0)" }.first { !taken.contains($0) } ?? secondary.toolbarID
         Self.copyToolbarArrangement(to: secondary.toolbarID)
         root.secondaryWindowStates.add(secondary)
