@@ -936,6 +936,9 @@ internal final class SongTableHeaderCell: NSTableHeaderCell {
 }
 
 internal final class SonoKeepNSTableView: NSTableView {
+    var onNameTyped: ((String) -> Void)?
+    private var typedName = ""
+    private var lastTypedAt = Date.distantPast
     var onQuickLookPressed: (() -> Void)?
     var onReturnPressed: (() -> Void)?
     var onOptionReturnPressed: (() -> Void)?
@@ -1065,8 +1068,22 @@ internal final class SonoKeepNSTableView: NSTableView {
             return
         }
 
-        if flags.isSubset(of: .shift) { PageKeyboard.noteTyping(event.characters) }
+        if flags.isSubset(of: .shift), let letters = event.characters, typeName(letters) { return }
         super.keyDown(with: event)
+    }
+
+    /// Typing a name finds the song. A name may contain spaces but does not start with one.
+    private func typeName(_ letters: String) -> Bool {
+        if Date().timeIntervalSince(lastTypedAt) > 1 { typedName = "" }
+        guard !letters.isEmpty, letters.unicodeScalars.allSatisfy({ scalar in
+            // The arrow and function keys are "letters" from F700 on.
+            !CharacterSet.controlCharacters.contains(scalar) && !(0xF700...0xF8FF).contains(scalar.value)
+        }), !(typedName.isEmpty && letters == " ") else { return false }
+        lastTypedAt = Date()
+        typedName += letters
+        PageKeyboard.noteTyping(letters)
+        onNameTyped?(typedName)
+        return true
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
@@ -2305,7 +2322,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         tableView.allowsColumnReordering = true
         tableView.allowsColumnResizing = true
         tableView.allowsColumnSelection = false
-        tableView.allowsTypeSelect = true
+        tableView.allowsTypeSelect = false // The table reads typed names itself, with spaces in them.
         tableView.rowHeight = palette.effectiveTableRowHeight(density: rowDensity, textSize: textSize)
         tableView.intercellSpacing = NSSize(width: 6, height: 1)
         tableView.columnAutoresizingStyle = .noColumnAutoresizing
@@ -2330,6 +2347,9 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
 
         tableView.isEditingInline = { [weak coord = context.coordinator] in
             coord?.isInlineEditing ?? false
+        }
+        tableView.onNameTyped = { [weak coord = context.coordinator] text in
+            coord?.selectSong(startingWith: text)
         }
         tableView.onQuickLookPressed = { [weak coord = context.coordinator] in
             coord?.triggerQuickLookForSelection()
@@ -3789,30 +3809,33 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             return rowView
         }
 
-        /// A large library has only the rows around the visible ones in memory, so the database looks for the typed name.
-        func tableView(_ tableView: NSTableView, nextTypeSelectMatchFromRow startRow: Int, toRow endRow: Int, for searchString: String) -> Int {
+        /// Selects the first song whose name starts with the typed text. A large library has only the rows around the
+        /// visible ones in memory, so the database looks for it.
+        func selectSong(startingWith text: String) {
+            guard let tableView else { return }
             guard isVirtualizedMode else {
-                let count = tableView.numberOfRows
-                guard count > 0, startRow >= 0 else { return -1 }
-                let length = endRow >= startRow ? endRow - startRow : count - startRow + endRow
-                for step in 0...max(0, min(length, count - 1)) {
-                    let row = (startRow + step) % count
+                let row = rows.indices.first { row in
                     let name = self.tableView(tableView, typeSelectStringFor: nil, row: row)
-                    if name?.range(of: searchString, options: [.anchored, .caseInsensitive, .diacriticInsensitive]) != nil { return row }
+                    return name?.range(of: text, options: [.anchored, .caseInsensitive, .diacriticInsensitive]) != nil
                 }
-                return -1
+                if let row { show(row: row, in: tableView) }
+                return
             }
             let store = appState.virtualizedTrackStore, revision = lastVirtualizedRevision
             let sort = virtualizedSortSpec, query = virtualizedQuery, source = virtualizedSourceID, tags = virtualTags
             typedNameTask?.cancel()
             typedNameTask = Task { @MainActor [weak self, weak tableView] in
-                let found = try? await store.rowIndex(startingWith: searchString, sort: sort, query: query, sourceID: source, virtualTags: tags)
+                let found = try? await store.rowIndex(startingWith: text, sort: sort, query: query, sourceID: source, virtualTags: tags)
                 guard let row = found, !Task.isCancelled, let self, let tableView, self.isVirtualizedMode,
-                      self.lastVirtualizedRevision == revision, row < tableView.numberOfRows else { return }
-                tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
-                tableView.scrollRowToVisible(row)
+                      self.lastVirtualizedRevision == revision else { return }
+                self.show(row: row, in: tableView)
             }
-            return -1
+        }
+
+        private func show(row: Int, in tableView: NSTableView) {
+            guard row < tableView.numberOfRows else { return }
+            tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+            tableView.scrollRowToVisible(row)
         }
 
         func tableView(_ tableView: NSTableView, typeSelectStringFor tableColumn: NSTableColumn?, row: Int) -> String? {
