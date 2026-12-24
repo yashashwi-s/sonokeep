@@ -1,15 +1,15 @@
 {
  "area": "film",
- "updated": "2026-12-24T09:44:11Z",
+ "updated": "2026-12-24T11:05:44Z",
  "now": "Building film 4.",
  "cards": [
   {
    "id": "FILM-4",
    "title": "The band is the app",
    "type": "film",
-   "status": "doing",
-   "note": "The app's own controls play the song: the snare turns the covers, the bass moves the equalizer, the tape keeps the time.\nMusic: Keep the Funk ON. Vertical and landscape.",
-   "updated": "2026-12-24T09:35:00Z",
+   "status": "you",
+   "note": "Finished in vertical and landscape, 40 seconds. To see it here, open the session that made it and write: I allow it, send the films, previews and sources with scripts/board/send.sh film.\n\nhttps://claude.ai/code/session_01CcEqHEXHqSM6V4dMT83bki\n\nThe app's own controls play the song: the snare turns the covers, the bass moves the equalizer, the tape keeps the time.\nMusic: Keep the Funk ON. Vertical and landscape.",
+   "updated": "2026-12-24T11:05:44Z",
    "commits": [],
    "media": [],
    "comments": []
