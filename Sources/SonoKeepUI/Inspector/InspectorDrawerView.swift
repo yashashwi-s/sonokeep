@@ -228,19 +228,24 @@ internal struct InspectorTagsDraftSnapshot: Equatable {
 }
 
 /// What several songs have in common. Stops at the first difference, because Select All can mean 50,000 songs and about forty fields.
+/// Reads the songs by index, because a loop over them copies every field of every song.
 enum SharedTrackValues {
     /// The value all songs have, or nil when they differ or there are none.
     static func value(in tracks: [Track], _ extractor: (Track) -> String) -> String? {
         guard let first = tracks.first.map(extractor) else { return nil }
-        return tracks.allSatisfy { extractor($0) == first } ? first : nil
+        return tracks.indices.allSatisfy { extractor(tracks[$0]) == first } ? first : nil
+    }
+
+    static func contains(in tracks: [Track], _ matches: (Track) -> Bool) -> Bool {
+        tracks.indices.contains { matches(tracks[$0]) }
     }
 
     /// The entries all songs have, in the order of the first song, and whether any song has others.
     static func list(in tracks: [Track], _ extractor: (Track) -> [String]) -> (common: [String], isMixed: Bool) {
         guard let first = tracks.first.map(extractor) else { return ([], false) }
         var common = Set(first), isMixed = false
-        for track in tracks {
-            let entries = extractor(track)
+        for index in tracks.indices {
+            let entries = extractor(tracks[index])
             if entries == first { continue }
             isMixed = true
             common.formIntersection(entries)
@@ -616,8 +621,8 @@ public struct InspectorDrawerView: View {
     }
 
     private func selectionHeader(for headerTracks: [Track]) -> some View {
-        let cueOnly = !headerTracks.isEmpty && headerTracks.allSatisfy { $0.cueSheetPath != nil || $0.cueTrackNumber != nil }
-        let hasAnyCueSubtrack = headerTracks.contains(where: { $0.cueSheetPath != nil || $0.cueTrackNumber != nil })
+        let hasAnyCueSubtrack = SharedTrackValues.contains(in: headerTracks) { $0.cueSheetPath != nil || $0.cueTrackNumber != nil }
+        let cueOnly = hasAnyCueSubtrack && !SharedTrackValues.contains(in: headerTracks) { $0.cueSheetPath == nil && $0.cueTrackNumber == nil }
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 if let track = headerTracks.first {
@@ -728,16 +733,21 @@ private final class SelectionStatsCache {
     private var token: TrackCollectionToken?
     private var cached = Stats()
 
-    func stats(for newToken: TrackCollectionToken, tracks: () -> [Track]) -> Stats {
+    /// `latest` are the lists that may hold a newer copy of a song.
+    func stats(for newToken: TrackCollectionToken, of selection: [Track], latest: () -> [[UUID: Track]]) -> Stats {
         guard newToken != token else { return cached }
         var stats = Stats()
         var skippedTracks = 0
-        let selection = tracks()
-        for track in selection {
+        let lists = latest()
+        func add(_ track: Track) {
             stats.plays += track.playCount
             stats.skips += track.skipCount
             if let played = track.lastPlayed { stats.lastPlayed = max(stats.lastPlayed ?? played, played) }
             if track.isSkippedInAutomation { skippedTracks += 1 }
+        }
+        for index in selection.indices {
+            let id = selection[index].id
+            if let newer = lists.lazy.compactMap({ $0[id] }).first { add(newer) } else { add(selection[index]) }
         }
         stats.anySkipped = skippedTracks > 0
         stats.allSkipped = !selection.isEmpty && skippedTracks == selection.count
@@ -1391,9 +1401,10 @@ private struct InspectorTagsEditorTab: View {
         let active = activeTracks
         let singleTrackID = active.count == 1 ? active[0].id : nil
         let stats = statsCache.stats(
-            for: TrackCollectionToken(tracks: active, revisionHint: appState.libraryDataRevision)
+            for: TrackCollectionToken(tracks: active, revisionHint: appState.libraryDataRevision),
+            of: active
         ) {
-            active.map { appState.tracksByID[$0.id] ?? appState.resolvedTrackCache[$0.id] ?? $0 }
+            [appState.tracksByID, appState.resolvedTrackCache]
         }
 
         let isRatingMixed = mixedFields.contains("rating") && !dirtyFields.contains("rating")
@@ -1661,22 +1672,27 @@ private struct InspectorTagsEditorTab: View {
         sortAlbumArtist = unifiedString("sortAlbumArtist") { $0.sortAlbumArtist ?? "" }
         sortComposer = unifiedString("sortComposer") { $0.sortComposer ?? "" }
 
-        let compVals = Set(sourceTracks.map(\.isCompilation))
+        func distinct<Value: Hashable>(_ value: (Track) -> Value) -> Set<Value> {
+            var found = Set<Value>()
+            for index in sourceTracks.indices where found.count < 2 { found.insert(value(sourceTracks[index])) }
+            return found
+        }
+        let compVals = distinct { $0.isCompilation }
         if compVals.count > 1 { mixedFields.insert("isCompilation") }
         isCompilation = compVals.count == 1 ? (compVals.first ?? false) : false
-        let gapVals = Set(sourceTracks.map(\.isGapless))
+        let gapVals = distinct { $0.isGapless }
         if gapVals.count > 1 { mixedFields.insert("isGapless") }
         isGapless = gapVals.count == 1 ? (gapVals.first ?? false) : false
 
-        let ratings = Set(sourceTracks.map(\.rating))
+        let ratings = distinct { $0.rating }
         if ratings.count > 1 { mixedFields.insert("rating") }
         rating = ratings.count == 1 ? (ratings.first ?? 0) : 0
-        let loveds = Set(sourceTracks.map(\.isLoved))
+        let loveds = distinct { $0.isLoved }
         if loveds.count > 1 { mixedFields.insert("isLoved") }
         isLoved = loveds.count == 1 ? (loveds.first ?? false) : false
 
         var allKeys = Set<String>()
-        for t in sourceTracks { allKeys.formUnion(t.customFields.keys) }
+        for index in sourceTracks.indices where !sourceTracks[index].customFields.isEmpty { allKeys.formUnion(sourceTracks[index].customFields.keys) }
         customRows = allKeys.sorted().map { key in
             let shared = SharedTrackValues.value(in: sourceTracks) { ($0.customFields[key] ?? []).joined(separator: "; ") }
             if shared == nil { mixedFields.insert("custom:\(key)") }

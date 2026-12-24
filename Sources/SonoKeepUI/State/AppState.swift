@@ -4198,6 +4198,14 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     }
 
     // MARK: - Selection & Memoized Projections
+    /// Reads by index and gives back the list itself when all of it is selected: a song has so many fields that copying
+    /// 50,000 of them takes a noticeable moment.
+    private func selectedSongs(in list: [Track]) -> [Track] {
+        let chosen = selectedTrackIDs
+        let rows = list.indices.filter { chosen.contains(list[$0].id) }
+        return rows.count == list.count ? list : rows.map { list[$0] }
+    }
+
     public var selectedTracks: [Track] {
         guard !selectedTrackIDs.isEmpty else { return [] }
         let cacheKey = SelectedTracksCacheKey(
@@ -4229,7 +4237,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 resolved = []
             }
         } else if !displayedTracks.isEmpty {
-            let fromDisplayed = displayedTracks.filter { selectedTrackIDs.contains($0.id) }
+            let fromDisplayed = selectedSongs(in: displayedTracks)
             if fromDisplayed.count == selectedTrackIDs.count {
                 resolved = fromDisplayed
             } else if !fromDisplayed.isEmpty {
@@ -4239,7 +4247,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     .compactMap { tracksByID[$0] ?? queueTracksByID[$0] ?? resolvedTrackCache[$0] }
                 resolved = fromDisplayed + leftover
             } else if !resolvedSelectedTracks.isEmpty {
-                let fromResolved = resolvedSelectedTracks.filter { selectedTrackIDs.contains($0.id) }
+                let fromResolved = selectedSongs(in: resolvedSelectedTracks)
                 if fromResolved.count == selectedTrackIDs.count {
                     resolved = fromResolved
                 } else if !fromResolved.isEmpty {
@@ -4249,7 +4257,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         .compactMap { tracksByID[$0] ?? queueTracksByID[$0] ?? resolvedTrackCache[$0] }
                     resolved = fromResolved + leftover
                 } else if !allTracks.isEmpty {
-                    let fromAll = allTracks.filter { selectedTrackIDs.contains($0.id) }
+                    let fromAll = selectedSongs(in: allTracks)
                     resolved = !fromAll.isEmpty
                         ? fromAll
                         : selectedTrackIDs
@@ -4261,7 +4269,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                         .compactMap { tracksByID[$0] ?? queueTracksByID[$0] ?? resolvedTrackCache[$0] }
                 }
             } else if !allTracks.isEmpty {
-                let fromAll = allTracks.filter { selectedTrackIDs.contains($0.id) }
+                let fromAll = selectedSongs(in: allTracks)
                 resolved = !fromAll.isEmpty
                     ? fromAll
                     : selectedTrackIDs
@@ -4273,7 +4281,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     .compactMap { tracksByID[$0] ?? queueTracksByID[$0] ?? resolvedTrackCache[$0] }
             }
         } else if !resolvedSelectedTracks.isEmpty {
-            let fromResolved = resolvedSelectedTracks.filter { selectedTrackIDs.contains($0.id) }
+            let fromResolved = selectedSongs(in: resolvedSelectedTracks)
             if fromResolved.count == selectedTrackIDs.count {
                 resolved = fromResolved
             } else if !fromResolved.isEmpty {
@@ -4283,7 +4291,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     .compactMap { tracksByID[$0] ?? queueTracksByID[$0] ?? resolvedTrackCache[$0] }
                 resolved = fromResolved + leftover
             } else if !allTracks.isEmpty {
-                let fromAll = allTracks.filter { selectedTrackIDs.contains($0.id) }
+                let fromAll = selectedSongs(in: allTracks)
                 resolved = !fromAll.isEmpty
                     ? fromAll
                     : selectedTrackIDs
@@ -4295,7 +4303,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                     .compactMap { tracksByID[$0] ?? queueTracksByID[$0] ?? resolvedTrackCache[$0] }
             }
         } else if !allTracks.isEmpty {
-            let fromAll = allTracks.filter { selectedTrackIDs.contains($0.id) }
+            let fromAll = selectedSongs(in: allTracks)
             resolved = !fromAll.isEmpty
                 ? fromAll
                 : selectedTrackIDs

@@ -100,7 +100,7 @@ final class ZZZClickSpeedTests: XCTestCase {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("sample-\(UUID().uuidString).txt")
         let tool = Process()
         tool.executableURL = URL(fileURLWithPath: "/usr/bin/sample")
-        tool.arguments = ["\(ProcessInfo.processInfo.processIdentifier)", "3", "1", "-mayDie", "-file", file.path]
+        tool.arguments = ["\(ProcessInfo.processInfo.processIdentifier)", "8", "2", "-mayDie", "-file", file.path]
         tool.standardOutput = FileHandle.nullDevice
         tool.standardError = FileHandle.nullDevice
         do { try tool.run() } catch { return nil }
@@ -127,9 +127,9 @@ final class ZZZClickSpeedTests: XCTestCase {
     private func profile(_ name: String, _ robot: MacRobot, _ action: @MainActor () -> Void) async {
         print("zprobe: error: profile \(name) starts")
         guard let (tool, file) = startSampling() else { say("profile \(name): no tool"); return }
-        await robot.settle(0.9)
+        await robot.settle(3.5)
         action()
-        await robot.settle(3)
+        await robot.settle(4)
         var turns = 0
         while tool.isRunning, turns < 100 {
             turns += 1
@@ -149,10 +149,6 @@ final class ZZZClickSpeedTests: XCTestCase {
         let robot = try await open(9_000)
         let state = robot.state
         await profile("9000 equalizer", robot) { state.destination = .eqAndDSP }
-        await profile("9000 genres", robot) { state.destination = .genres }
-        await profile("9000 songs", robot) { state.destination = .allTracks }
-        robot.table?.selectAll(nil)
-        await profile("9000 inspector", robot) { state.setStudioRightPanel(.artworkInspector) }
         robot.close()
     }
 
@@ -171,7 +167,7 @@ final class ZZZClickSpeedTests: XCTestCase {
         let robot = try await open(50_000)
         let state = robot.state
         await profile("50000 formats", robot) { state.destination = .hiResAndFormats }
-        await profile("50000 folders", robot) { state.destination = .folders }
+        await profile("50000 classical", robot) { state.destination = .classical }
         state.destination = .allTracks
         await robot.settle(1)
         robot.table?.selectAll(nil)

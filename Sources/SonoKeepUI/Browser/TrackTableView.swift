@@ -2516,14 +2516,53 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             case track(Track, displayIndex: Int)
         }
 
+        /// The rows of a list in memory. Without groups they are the list itself: a song has so many fields that copying
+        /// 50,000 of them makes the window stand still.
+        struct TableRows: RandomAccessCollection {
+            private(set) var tracks: [Track] = []
+            private var grouped: [TableRow]?
+
+            init() {}
+            init(tracks: [Track]) { self.tracks = tracks }
+            init(grouped: [TableRow]) { self.grouped = grouped }
+
+            var startIndex: Int { 0 }
+            var endIndex: Int { grouped?.count ?? tracks.count }
+            subscript(row: Int) -> TableRow { grouped?[row] ?? .track(tracks[row], displayIndex: row + 1) }
+
+            func rowByTrackID() -> [UUID: Int] {
+                var map: [UUID: Int] = [:]
+                map.reserveCapacity(count)
+                if let grouped {
+                    for (index, row) in grouped.enumerated() {
+                        if case .track(let track, _) = row { map[track.id] = index }
+                    }
+                } else {
+                    for index in tracks.indices { map[tracks[index].id] = index }
+                }
+                return map
+            }
+
+            func hasSameOrder(as other: TableRows) -> Bool {
+                guard count == other.count, (grouped == nil) == (other.grouped == nil) else { return false }
+                if grouped == nil { return tracks.indices.allSatisfy { tracks[$0].id == other.tracks[$0].id } }
+                return zip(self, other).allSatisfy { pair in
+                    switch pair {
+                    case (.track(let a, let oldIndex), .track(let b, let newIndex)): return a.id == b.id && oldIndex == newIndex
+                    case (.groupHeader(let a, _, _, _), .groupHeader(let b, _, _, _)): return a == b
+                    default: return false
+                    }
+                }
+            }
+        }
+
         var appState: AppState
         weak var tableView: SonoKeepNSTableView?
         var lastAppliedBackgroundPalette: SKTokens.Palette?
         weak var alphabetState: TrackTableAlphabetState?
 
         private var tracks: [Track] = []
-        private var trackByID: [UUID: Track] = [:]
-        private var rows: [TableRow] = []
+        private var rows = TableRows()
         private var trackRowIndexByID: [UUID: Int] = [:]
         private var hasRepeatedTracks = false
         private var isVirtualizedMode: Bool = false
@@ -2996,8 +3035,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 if modeChanged {
                     self.isVirtualizedMode = true
                     self.tracks.removeAll(keepingCapacity: false)
-                    self.trackByID.removeAll(keepingCapacity: false)
-                    self.rows.removeAll(keepingCapacity: false)
+                    self.rows = TableRows()
                     self.trackRowIndexByID.removeAll(keepingCapacity: false)
                     self.lastTracksRevision = -1
                     self.lastCustomTracksRevision = nil
@@ -3124,11 +3162,6 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     self.lastCustomTracksRevision = isUsingAppStateDisplayedTracks ? nil : customTracksRevision
                     self.lastTracksCount = newTracks.count
                     self.isSingleAlbumContext = TrackNumberColumnPolicy.isSingleAlbum(tracks: effectiveTracks)
-
-                    var byID: [UUID: Track] = [:]
-                    byID.reserveCapacity(effectiveTracks.count)
-                    for t in effectiveTracks { byID[t.id] = t }
-                    self.trackByID = byID
                 } else {
                     effectiveTracks = self.tracks
                 }
@@ -3137,13 +3170,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 let rebuiltRows = Self.buildRows(from: effectiveTracks, groupByField: normalizedGroupBy)
                 self.rows = rebuiltRows
 
-                var rowMap: [UUID: Int] = [:]
-                rowMap.reserveCapacity(effectiveTracks.count)
-                for (rowIdx, row) in rebuiltRows.enumerated() {
-                    if case .track(let t, _) = row {
-                        rowMap[t.id] = rowIdx
-                    }
-                }
+                let rowMap = rebuiltRows.rowByTrackID()
                 self.trackRowIndexByID = rowMap
                 self.hasRepeatedTracks = rowMap.count < effectiveTracks.count
 
@@ -3151,7 +3178,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     pendingReloadAfterEdit = true
                 } else if !isInitialLoad, !destinationChanged, !sortChanged, !groupByChanged,
                           !singleAlbumContextChanged, !vtagsChanged,
-                          Self.haveSameOrder(previousRows, rebuiltRows) {
+                          previousRows.hasSameOrder(as: rebuiltRows) {
                     // A rating, love or play count change: redraw only the rows whose content differs.
                     var dirtyRows = IndexSet()
                     tableView.enumerateAvailableRowViews { _, row in
@@ -3225,23 +3252,13 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             }
         }
 
-        private static func haveSameOrder(_ old: [TableRow], _ new: [TableRow]) -> Bool {
-            guard old.count == new.count else { return false }
-            return zip(old, new).allSatisfy { pair in
-                switch pair {
-                case (.track(let a, let oldIndex), .track(let b, let newIndex)): return a.id == b.id && oldIndex == newIndex
-                case (.groupHeader(let a, _, _, _), .groupHeader(let b, _, _, _)): return a == b
-                default: return false
-                }
-            }
+        private func shownTrack(_ id: UUID) -> Track? {
+            guard let row = trackRowIndexByID[id], rows.indices.contains(row), case .track(let track, _) = rows[row] else { return nil }
+            return track
         }
 
-        private static func buildRows(from tracks: [Track], groupByField: String?) -> [TableRow] {
-            guard let groupByField, !groupByField.isEmpty else {
-                return tracks.enumerated().map { idx, track in
-                    .track(track, displayIndex: idx + 1)
-                }
-            }
+        private static func buildRows(from tracks: [Track], groupByField: String?) -> TableRows {
+            guard let groupByField, !groupByField.isEmpty else { return TableRows(tracks: tracks) }
 
             var orderedKeys: [String] = []
             var titlesByKey: [String: String] = [:]
@@ -3270,7 +3287,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     result.append(.track(t, displayIndex: idx + 1))
                 }
             }
-            return result
+            return TableRows(grouped: result)
         }
 
         private static func groupTitle(for track: Track, field: String) -> String {
@@ -4498,7 +4515,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             guard rows.indices.contains(row) else { return }
             switch rows[row] {
             case .groupHeader(_, _, _, let trackIDs):
-                let groupTracks = trackIDs.compactMap { trackByID[$0] }
+                let groupTracks = trackIDs.compactMap(shownTrack)
                 guard !groupTracks.isEmpty else { return }
                 pendingPlayTask?.cancel()
                 pendingPlayTask = Task { [weak self] in
@@ -5113,7 +5130,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             guard rows.indices.contains(clickedRow) else { return nil }
 
             if case .groupHeader(_, let groupTitle, _, let trackIDs) = rows[clickedRow] {
-                let groupTracks = trackIDs.compactMap { trackByID[$0] }
+                let groupTracks = trackIDs.compactMap(shownTrack)
                 guard !groupTracks.isEmpty else { return nil }
                 let groupMenu = NSMenu(title: String(localized: "Group Actions"))
                 groupMenu.addItem(makeActionItem(String(localized: "Play Group"), symbol: "play.fill") { [weak self] in
