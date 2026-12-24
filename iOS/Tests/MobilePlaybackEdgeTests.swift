@@ -86,6 +86,29 @@ final class MobilePlaybackEdgeTests: XCTestCase {
         samples.map { abs($0) }.max() ?? 0
     }
 
+    // MARK: - An empty queue
+
+    @MainActor
+    func testTheFirstSongAddedToAnEmptyQueueWaitsInThePlayer() async throws {
+        let one = try writeSong("One"), two = try writeSong("Two")
+        for addsLast in [true, false] {
+            let player = try makePlayer()
+            if addsLast { player.enqueueLast([one, two]) } else { player.enqueueNext([one, two]) }
+            XCTAssertEqual(player.currentTrack?.id, one.id, "The player shows it")
+            XCTAssertFalse(player.isPlaying, "Adding does not start the music")
+            player.togglePlayPause()
+            let plays = await eventually { player.isPlaying && player.engine.status == .playing }
+            XCTAssertTrue(plays)
+            XCTAssertEqual(player.engine.currentTrack?.id, one.id)
+            player.stopPlayback()
+        }
+        let player = try makePlayer()
+        player.enqueueLast([one])
+        player.undoLastQueueMutation()
+        XCTAssertNil(player.currentTrack)
+        XCTAssertTrue(player.queue.isEmpty)
+    }
+
     // MARK: - Missing files
 
     @MainActor

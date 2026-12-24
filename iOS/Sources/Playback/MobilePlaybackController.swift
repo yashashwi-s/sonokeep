@@ -1585,6 +1585,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         if queue.isEmpty {
             queue = tracks
             currentQueueIndex = 0
+            showWaitingSong()
             persistImplicitSession()
             return
         }
@@ -1612,10 +1613,24 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         queue.append(contentsOf: tracks)
         if queue.count == tracks.count {
             currentQueueIndex = 0
+            showWaitingSong()
         } else if wasAtLastTrack {
             refreshPreloadedNextTrack()
         }
         persistActiveSavedQueueSnapshotAsync()
+    }
+
+    /// The first song of an empty queue waits in the player. Without it nothing would show that there is a queue now.
+    private func showWaitingSong() {
+        guard currentTrack == nil, !hasPrivateAudition, let first = queue.first else { return }
+        isMiniPlayerDismissed = false
+        currentTrack = first
+        isCurrentTrackLoved = first.isLoved
+        currentTime = 0.0
+        duration = first.effectiveDurationSeconds
+        playbackStatus = .stopped
+        loadArtworkAndLyricsAsync(for: first)
+        updateSystemNowPlaying(includeArtwork: false, reloadWidget: true)
     }
 
     public func moveQueueItem(from source: IndexSet, to destination: Int) {
