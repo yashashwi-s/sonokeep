@@ -11,3 +11,4 @@
   3. songs.py: hero albums at 24-bit/48 kHz, because the simulator plays at 48 kHz and says "Resampled" for 96 kHz.
   4. mac-sync.txt: go in through Home, plus button, "Sync from Your Mac", never through Settings (it shows things that must not be in a video).
   5. Write own-your-music, equalizer (switch at 0.84 0.37, graph 0.18-0.89 wide, zero line at 0.586, 1 dB = 0.0043), lyrics, hires-dac.
+- 24 Dec 20:15 IST: lyrics iPhone English first version is on the board (cuts/lyrics.json fits its recording store-rec-lyrics-iphone-en.zip in the private draft). Run 51606805713 records main, equalizer, own-your-music, hires-dac, classical, mac-sync. Then: get.sh = fetch store-rec-PAGE-DEVICE-LANG.zip from the draft, cut.py --stills, look, cut. Still to write: cuts for own-your-music, hires-dac, mac-sync; the "fine" scene in cuts/equalizer.json.
