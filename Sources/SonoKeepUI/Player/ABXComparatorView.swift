@@ -658,7 +658,7 @@ private struct ABXSearchableTrackPickerPopover: View {
             Text(title)
                 .font(SKTokens.bodyFont(textSize, weight: .semibold))
                 .foregroundStyle(palette.ink)
-            TextField("Search all \(appState.allTracks.count.formatted()) tracks by title, artist, album, or format…", text: $query)
+            TextField("Search all \(appState.allTracks.count) tracks by title, artist, album, or format…", text: $query)
                 .textFieldStyle(.roundedBorder)
                 .controlSize(.small)
                 .accessibilityLabel("\(title) search")

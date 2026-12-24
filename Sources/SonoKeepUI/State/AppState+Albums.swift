@@ -234,10 +234,9 @@ public struct AlbumSummaryCardModel: Identifiable, Hashable, Sendable {
     }
 
     public func accessibilityLabel(isExpanded: Bool = false) -> String {
-        let trackNoun = trackCount == 1 ? "track" : "tracks"
         var parts: [String] = [
             "\(album) by \(displayArtist)",
-            "\(trackCount) \(trackNoun)"
+            countText(trackCount, "track")
         ]
         if let year, year > 0 {
             parts.append(String(year))

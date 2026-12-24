@@ -276,31 +276,31 @@ final class MobileAuditRegressionTests: XCTestCase {
                     localizations[locale],
                     "Missing locale '\(locale)' for key '\(key)'"
                 )
-                let stringUnit = try XCTUnwrap(
-                    localeEntry["stringUnit"] as? [String: String],
-                    "Missing stringUnit for key '\(key)' locale '\(locale)'"
-                )
-                XCTAssertEqual(stringUnit["state"], "translated", "Untranslated entry for '\(key)' [\(locale)]")
-                let value = stringUnit["value"] ?? ""
-                XCTAssertFalse(
-                    value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                    "Empty localized value for '\(key)' [\(locale)]"
-                )
+                let stringUnits = Self.stringUnits(in: localeEntry)
+                XCTAssertFalse(stringUnits.isEmpty, "Missing stringUnit for key '\(key)' locale '\(locale)'")
+                for stringUnit in stringUnits {
+                    XCTAssertEqual(stringUnit["state"], "translated", "Untranslated entry for '\(key)' [\(locale)]")
+                    let value = stringUnit["value"] ?? ""
+                    XCTAssertFalse(
+                        value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                        "Empty localized value for '\(key)' [\(locale)]"
+                    )
+                }
             }
 
             // Source language ("en"): either explicitly populated with non-empty translated text,
             // or omitted when the key itself is human-readable English (never for dot-namespaced keys).
             if let enEntry = localizations["en"] {
-                let stringUnit = try XCTUnwrap(
-                    enEntry["stringUnit"] as? [String: String],
-                    "Missing stringUnit for key '\(key)' locale 'en'"
-                )
-                XCTAssertEqual(stringUnit["state"], "translated", "Untranslated 'en' entry for '\(key)'")
-                let value = stringUnit["value"] ?? ""
-                XCTAssertFalse(
-                    value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                    "Empty 'en' localized value for '\(key)'"
-                )
+                let stringUnits = Self.stringUnits(in: enEntry)
+                XCTAssertFalse(stringUnits.isEmpty, "Missing stringUnit for key '\(key)' locale 'en'")
+                for stringUnit in stringUnits {
+                    XCTAssertEqual(stringUnit["state"], "translated", "Untranslated 'en' entry for '\(key)'")
+                    let value = stringUnit["value"] ?? ""
+                    XCTAssertFalse(
+                        value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                        "Empty 'en' localized value for '\(key)'"
+                    )
+                }
             } else {
                 let isSymbolicNamespaceKey = key.hasPrefix("waveM.")
                     || key.hasPrefix("waveN.")
@@ -311,6 +311,34 @@ final class MobileAuditRegressionTests: XCTestCase {
                 )
             }
         }
+    }
+
+    /// Every text of one language: a single one, or one for each singular and plural form.
+    private static func stringUnits(in entry: [String: Any]) -> [[String: String]] {
+        var units: [[String: String]] = []
+        if let unit = entry["stringUnit"] as? [String: String] { units.append(unit) }
+        let variations = entry["variations"] as? [String: Any]
+        let plural = variations?["plural"] as? [String: [String: Any]] ?? [:]
+        let substitutions = entry["substitutions"] as? [String: [String: Any]] ?? [:]
+        for part in plural.values { units += stringUnits(in: part) }
+        for part in substitutions.values { units += stringUnits(in: part) }
+        return units
+    }
+
+    func testOneIsSingularInTheAppsOwnWords() throws {
+        func shown(_ phrase: String.LocalizationValue, in language: String) throws -> String {
+            let path = try XCTUnwrap(Bundle.main.path(forResource: language, ofType: "lproj"))
+            let words = try XCTUnwrap(Bundle(path: path))
+            return String(localized: phrase, bundle: words, locale: Locale(identifier: language))
+        }
+        XCTAssertEqual(try shown("\(1) selected", in: "fr"), "1 sélectionné")
+        XCTAssertEqual(try shown("\(2) selected", in: "fr"), "2 sélectionnés")
+        XCTAssertEqual(try shown("\(UInt64(1)) clipped samples", in: "en"), "1 clipped sample")
+        XCTAssertEqual(try shown("\(UInt64(12_000)) clipped samples", in: "en"), "12,000 clipped samples")
+        XCTAssertEqual(try shown("\(1) of \(1) songs", in: "en"), "1 of 1 song")
+        XCTAssertEqual(try shown("\(1) of \(5) songs", in: "de"), "1 von 5 Titeln")
+        XCTAssertEqual(try shown("\(1) tracks, \(2) discs", in: "es"), "1 pista, 2 discos")
+        XCTAssertEqual(try shown("\(0) seconds", in: "fr"), "0 seconde")
     }
 
     // MARK: - 2. AppIcon Asset Catalog & AlternateAppIcon Parity + Zero Hardcoded "$19.99"

@@ -1260,7 +1260,6 @@ final class StudioDesignSystemTests: XCTestCase {
 
     /// A translation with a missing or wrong placeholder shows nonsense or crashes, and only in that language.
     func testEveryTranslationFitsItsPhrase() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let placeholder = try NSRegularExpression(pattern: #"%(?:(\d+)\$)?[-+0 #]*\d*(?:\.\d+)?(@|lld|ld|d|lf|f|llu|u)"#)
         func placeholders(_ text: String) -> [String] {
             let text = text.replacingOccurrences(of: "%%", with: "") as NSString
@@ -1270,23 +1269,110 @@ final class StudioDesignSystemTests: XCTestCase {
             }
         }
         for path in ["Sources/SonoKeepApp/Resources/Localizable.xcstrings", "iOS/Sources/Resources/Localizable.xcstrings"] {
-            let file = try JSONSerialization.jsonObject(with: Data(contentsOf: root.appendingPathComponent(path))) as? [String: Any]
+            let file = try JSONSerialization.jsonObject(with: Data(contentsOf: Self.repository.appendingPathComponent(path))) as? [String: Any]
             let phrases = try XCTUnwrap(file?["strings"] as? [String: [String: Any]])
             XCTAssertGreaterThan(phrases.count, 4_000)
             for (phrase, entry) in phrases {
-                var values: [String: String] = [:]
+                var values: [String: [String]] = [:]
                 for (language, content) in entry["localizations"] as? [String: [String: Any]] ?? [:] {
-                    values[language] = (content["stringUnit"] as? [String: Any])?["value"] as? String
+                    values[language] = try sentences(content, "\(path) \(language): '\(phrase)'")
                 }
                 // A phrase that is the same in every language has no translations at all.
                 guard !values.isEmpty else { continue }
                 XCTAssertTrue(Set(values.keys).isSuperset(of: ["de", "es", "fr", "ja", "ko", "zh-Hans"]), "\(path): '\(phrase)' lacks a language")
-                let expected = Set(placeholders(values["en"] ?? phrase))
-                for (language, value) in values {
-                    XCTAssertFalse(value.isEmpty, "\(path) \(language): '\(phrase)' is empty")
-                    XCTAssertTrue(expected.isSuperset(of: placeholders(value)), "\(path) \(language): '\(phrase)' became '\(value)'")
+                let expected = Set(placeholders(values["en"]?.last ?? phrase))
+                for (language, forms) in values {
+                    for value in forms {
+                        XCTAssertFalse(value.isEmpty, "\(path) \(language): '\(phrase)' is empty")
+                        XCTAssertTrue(expected.isSuperset(of: placeholders(value)), "\(path) \(language): '\(phrase)' became '\(value)'")
+                    }
+                    XCTAssertEqual(Set(forms.map { Set(placeholders($0)) }).count, 1, "\(path) \(language): singular and plural of '\(phrase)' differ in their placeholders")
                 }
             }
         }
+    }
+
+    private static let repository = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+
+    /// What one language can show for a phrase: one sentence, or the singular and the plural one.
+    private func sentences(_ content: [String: Any], _ name: String) throws -> [String] {
+        func text(_ part: [String: Any]?) -> String? {
+            (part?["stringUnit"] as? [String: Any])?["value"] as? String
+        }
+        func forms(_ part: [String: Any]) throws -> [String] {
+            let variations = part["variations"] as? [String: Any]
+            let plural = try XCTUnwrap(variations?["plural"] as? [String: [String: Any]], name)
+            XCTAssertEqual(Set(plural.keys), ["one", "other"], name)
+            return [try XCTUnwrap(text(plural["one"]), name), try XCTUnwrap(text(plural["other"]), name)]
+        }
+        if content["variations"] != nil { return try forms(content) }
+        let sentence = try XCTUnwrap(text(content), name)
+        guard let parts = content["substitutions"] as? [String: [String: Any]] else {
+            XCTAssertFalse(sentence.contains("%#@"), name)
+            return [sentence]
+        }
+        var result = [sentence, sentence]
+        for (part, rule) in parts {
+            let position = try XCTUnwrap(rule["argNum"] as? Int, name)
+            let kind = try XCTUnwrap(rule["formatSpecifier"] as? String, name)
+            XCTAssertTrue(sentence.contains("%#@\(part)@"), name)
+            for (index, form) in try forms(rule).enumerated() {
+                XCTAssertTrue(form.contains("%arg"), name)
+                let number = form.replacingOccurrences(of: "%arg", with: "%\(position)$\(kind)")
+                result[index] = result[index].replacingOccurrences(of: "%#@\(part)@", with: number)
+            }
+        }
+        XCTAssertFalse(result.contains { $0.contains("%#@") }, name)
+        return result
+    }
+
+    /// The words a person sees, through Apple's own catalogue compiler: 1 is singular (in French 0 is too),
+    /// and large numbers keep the separators of the language.
+    func testOneIsSingularInTheCompiledCatalogue() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let catalogue = Self.repository.appendingPathComponent("Sources/SonoKeepApp/Resources/Localizable.xcstrings")
+        let compiler = Process()
+        compiler.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
+        compiler.arguments = ["xcstringstool", "compile", catalogue.path, "--output-directory", folder.path]
+        try compiler.run()
+        compiler.waitUntilExit()
+        XCTAssertEqual(compiler.terminationStatus, 0)
+
+        func shown(_ phrase: String.LocalizationValue, in language: String) throws -> String {
+            let words = try XCTUnwrap(Bundle(path: folder.appendingPathComponent("\(language).lproj").path))
+            return String(localized: phrase, bundle: words, locale: Locale(identifier: language))
+        }
+        func number(_ value: Int, in language: String) -> String {
+            value.formatted(.number.locale(Locale(identifier: language)))
+        }
+
+        // One number, with a text behind it.
+        XCTAssertEqual(try shown("\(0) selected · \("x")", in: "fr"), "0 sélectionné · x")
+        XCTAssertEqual(try shown("\(1) selected · \("x")", in: "fr"), "1 sélectionné · x")
+        XCTAssertEqual(try shown("\(2) selected · \("x")", in: "fr"), "2 sélectionnés · x")
+        XCTAssertEqual(try shown("\(12_000) selected · \("x")", in: "fr"), number(12_000, in: "fr") + " sélectionnés · x")
+        XCTAssertEqual(try shown("\(0) plays", in: "en"), "0 plays")
+        XCTAssertEqual(try shown("\(1) plays", in: "en"), "1 play")
+        XCTAssertEqual(try shown("\(12_000) plays", in: "en"), "12,000 plays")
+        XCTAssertEqual(try shown("\(1) plays", in: "de"), "1 Wiedergabe")
+        XCTAssertEqual(try shown("\(1) plays", in: "ja"), try shown("\(2) plays", in: "ja").replacingOccurrences(of: "2", with: "1"))
+
+        // The number stands behind a text.
+        XCTAssertEqual(try shown("\("Jazz"): \(1) tracks", in: "es"), "Jazz: 1 pista")
+        XCTAssertEqual(try shown("\("Jazz"): \(2) tracks", in: "es"), "Jazz: 2 pistas")
+
+        // Two and three numbers: each language turns on the one its grammar follows.
+        XCTAssertEqual(try shown("\(1) of \(1) tracks", in: "en"), "1 of 1 track")
+        XCTAssertEqual(try shown("\(1) of \(12_000) tracks", in: "en"), "1 of 12,000 tracks")
+        XCTAssertEqual(try shown("\(1) of \(5) tracks", in: "de"), "1 von 5 Titeln")
+        XCTAssertEqual(try shown("\(1) of \(5) tracks", in: "es"), "1 de 5 pistas")
+        XCTAssertEqual(try shown("\(1) of \(5) tracks", in: "fr"), "1 piste sur 5")
+        XCTAssertEqual(try shown("\(2) of \(12_000) tracks", in: "fr"), "2 pistes sur " + number(12_000, in: "fr"))
+        XCTAssertEqual(try shown("\(1) hours \(2) minutes \(1) seconds", in: "en"), "1 hour 2 minutes 1 second")
+        XCTAssertEqual(try shown("\(2) hours \(1) minutes \(0) seconds", in: "de"), "2 Stunden 1 Minute 0 Sekunden")
+        XCTAssertEqual(try shown("\(1) local tracks across \(1) albums · 100% offline & private", in: "en"), "1 local track across 1 album · 100% offline & private")
     }
 }

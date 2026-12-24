@@ -557,7 +557,7 @@ public struct Wave6DiscoveryLabView: View {
             Text(title)
                 .font(SKTokens.bodyFont(textSize, weight: .semibold))
                 .foregroundStyle(palette.ink)
-            TextField("Search all \(appState.allTracks.count.formatted()) tracks…", text: query)
+            TextField("Search all \(appState.allTracks.count) tracks…", text: query)
                 .textFieldStyle(.roundedBorder)
                 .controlSize(.small)
                 .accessibilityLabel("\(title) search")

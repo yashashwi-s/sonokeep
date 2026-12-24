@@ -340,7 +340,7 @@ public struct PressingForensicsView: View {
                 }
                 return notes.joined(separator: " · ").prefix(1).uppercased() + notes.joined(separator: " · ").dropFirst() + "."
             }
-            return String(localized: "\(result.differingSamples.formatted()) differing samples across \(result.comparedFrames.formatted()) compared \(channelDesc) frames.")
+            return String(localized: "\(result.differingSamples) differing samples across \(result.comparedFrames.formatted()) compared \(channelDesc) frames.")
         }()
         let deltaText: String = result.formatMismatchReason != nil ? "—" : (!result.maxDeltaDB.isFinite || result.maxDeltaDB <= -199.0)
             ? "−∞ dB"

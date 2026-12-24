@@ -2654,9 +2654,9 @@ private struct InspectorArtworkTab: View {
                 await appState.reloadTracksFromDatabase()
                 // Use the resized track's new hash; the old one would bring back the pre-resize cover.
                 await loadArtworks(for: modifiedTracks.first { $0.id == primaryTrack.id } ?? primaryTrack)
-                let countWord = modifiedTracks.count == 1 ? "track" : "tracks"
-                statusText = String(localized: "Resized artwork on \(modifiedTracks.count) \(countWord) to ≤\(maxDim) px.")
-                appState.showToast(String(localized: "Bulk Resize Complete"), detail: String(localized: "Resized \(modifiedTracks.count) \(countWord)"))
+                let resized = countText(modifiedTracks.count, "track")
+                statusText = String(localized: "Resized artwork on \(resized) to ≤\(maxDim) px.")
+                appState.showToast(String(localized: "Bulk Resize Complete"), detail: String(localized: "Resized \(resized)"))
             } catch {
                 statusText = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not resize embedded artwork."))
             }

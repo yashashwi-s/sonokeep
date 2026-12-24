@@ -3,7 +3,11 @@ import Foundation
 /// "1 track", "2 tracks", "12,000 tracks" — used wherever a count is shown to the user.
 /// The app's word file holds "1 track" and "%@ tracks", so each language uses its own word forms.
 public func countText(_ count: Int, _ singular: String, plural: String? = nil) -> String {
-    guard count != 1 else { return NSLocalizedString("1 \(singular)", comment: "") }
+    if count == 1 { return NSLocalizedString("1 \(singular)", comment: "") }
+    // French counts nothing as one: "0 piste".
+    if count == 0, Bundle.main.preferredLocalizations.first?.hasPrefix("fr") == true {
+        return NSLocalizedString("1 \(singular)", comment: "").replacingOccurrences(of: "1", with: "0")
+    }
     let key = "%@ \(plural ?? singular + "s")"
     return NSLocalizedString(key, comment: "").replacingOccurrences(of: "%@", with: count.formatted())
 }
