@@ -1,0 +1,83 @@
+# An album with bad tags, the Finder beside it. Corrected in one go, then one undo. The files stay as they are.
+launch
+sleep 4
+click~ Choose Folder
+sleep 3
+folder music
+wait 90 Choose Your Starting View
+sleep 20
+shot after the first scan
+tree after the first scan
+try~ Not Now
+sleep 1
+window 340 40 900 697
+key ctrl+cmd+1
+sleep 1.5
+click All Tracks
+sleep 1
+key ctrl+cmd+s
+sleep 1
+key cmd+=
+sleep 0.5
+tree classic layout
+shot classic layout
+# The menu of the headings: only number, title, artist and album stay.
+column Genre
+shot one column less
+column Year
+column Time
+column Format
+column Rating
+sleep 0.5
+key cmd+f
+sleep 0.8
+type low water
+sleep 2
+key cmd+i
+sleep 1
+finder low_water_rip 0 40 340 697
+sleep 1.5
+shot both windows
+tree both windows
+point 800 560
+record undo 0 40 1240 697
+mark start
+sleep 2.4
+click~ Seven Gulls
+sleep 0.6
+key cmd+a
+wait 5 8 Tracks Selected
+sleep 0.8
+mark artist
+click Add artists to all tracks
+sleep 0.3
+type The Tidewater
+sleep 0.5
+click Replace all
+sleep 0.8
+mark album
+field Album
+sleep 0.3
+type Low Water
+sleep 0.9
+shot two changes
+mark save
+click~ Changes to Library
+wait 6 Keep in SonoKeep Only
+sleep 2
+shot where to keep them
+click Keep in SonoKeep Only
+mark saved
+wait 8 undo snapshot saved
+point 640 470
+sleep 3
+shot in order
+mark undo
+key cmd+z
+wait 8 Snapshot Restored
+mark undone
+sleep 4.2
+shot as before
+cut
+tree after undo
+quit

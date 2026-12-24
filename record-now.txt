@@ -1,5 +1,7 @@
+# one name of a clip in each line
 two-files
 draw-the-sound
+works
 no-mouse
 same-library
-# second try
+undo

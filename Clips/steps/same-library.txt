@@ -4,8 +4,11 @@ sleep 4
 click~ Choose Folder
 sleep 3
 folder music
-wait 90 Slow Lantern
-sleep 12
+wait 90 Choose Your Starting View
+sleep 20
+try~ Not Now
+sleep 1
+shot after the first scan
 window 0 40 1060 640
 key cmd+=
 sleep 1

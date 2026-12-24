@@ -285,6 +285,7 @@ for line in try! String(contentsOfFile: stepsFile, encoding: .utf8).split(separa
     case "menu":
         let path = rest.components(separatedBy: " > ")
         if let item = menuItem(path) { toFront(); AXUIElementPerformAction(item, kAXPressAction as CFString) } else { fine = false }
+    case "finder", "field", "column", "pick": fine = more(verb, rest) // finder.swift
     case "wait":
         let two = rest.split(separator: " ", maxSplits: 1).map(String.init), limit = Date().addingTimeInterval(Double(two[0])!)
         fine = false; while !fine, Date() < limit { fine = find(two[1], loose: true) != nil; if !fine { pause(0.3) } }
