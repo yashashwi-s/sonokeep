@@ -789,10 +789,14 @@ private struct PlaybackHardwareAndLockScreenSection: View {
                         Label(device, systemImage: "dot.radiowaves.left.and.right")
                             .font(.subheadline)
                         Spacer()
-                        Button("Remove", role: .destructive) {
+                        Button(role: .destructive) {
                             controller.setBluetoothAutoResume(false, forDeviceName: device)
+                        } label: {
+                            Text("Remove")
+                                .font(.caption)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
                         }
-                        .font(.caption)
                         .buttonStyle(.borderless)
                     }
                 }

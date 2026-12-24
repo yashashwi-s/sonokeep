@@ -1218,14 +1218,18 @@ private struct MobileThemeOverridesEditorView: View {
                 }
             ), supportsOpacity: false)
             if currentHex != nil {
-                Button("Clear") {
+                Button {
                     debounceTasks[tokenKey]?.cancel()
                     debounceTasks.removeValue(forKey: tokenKey)
                     draftHexByToken.removeValue(forKey: tokenKey)
                     pendingKeyPathsByToken.removeValue(forKey: tokenKey)
                     studio.edit { $0.look.themeOverrides[keyPath: keyPath] = nil }
+                } label: {
+                    Text("Clear")
+                        .font(.caption)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
-                .font(.caption)
                 .buttonStyle(.borderless)
             }
         }
