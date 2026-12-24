@@ -1104,6 +1104,15 @@ private struct ManualPlaylistSidebarRow: View {
             }
             Divider()
             Button("Rename…") { onRename() }
+            if !appState.playlistFolders.isEmpty {
+                Menu("Move to Folder") {
+                    folderButton(String(localized: "Top Level"), nil)
+                    Divider()
+                    ForEach(appState.playlistFolders.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }) { folder in
+                        folderButton(folder.name, folder.id)
+                    }
+                }
+            }
             Button("Export M3U8…") { onExportM3U8() }
             Divider()
             Button("Delete", role: .destructive) { onDelete() }
@@ -1111,6 +1120,11 @@ private struct ManualPlaylistSidebarRow: View {
         .accessibilityLabel("Playlist \(playlist.name), \(countText(playlist.trackIDs.count, "track"))")
         .accessibilityHint("Drop tracks here to add to playlist")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func folderButton(_ name: String, _ folderID: UUID?) -> some View {
+        Button(name) { Task { await appState.moveManualPlaylist(id: playlist.id, toFolder: folderID) } }
+            .disabled(playlist.folderID == folderID)
     }
 
     private func handleDrop(providers: [NSItemProvider]) -> Bool {
