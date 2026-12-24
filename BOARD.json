@@ -1,6 +1,6 @@
 {
  "area": "ios",
- "updated": "2026-12-24T21:04:31Z",
+ "updated": "2026-12-24T21:04:41Z",
  "now": "Everything of the night is built for iPhone and iPad and passes all its tests. The Mac half of the same check is still waiting for a free machine.",
  "limits": {
   "at": "2026-12-24T20:56:04Z",
@@ -600,8 +600,8 @@
    "title": "A reviewer's first day, played through step by step",
    "type": "test",
    "status": "done",
-   "note": "Done, by reading the program step by step. The large faults have tickets of their own. Small ones: a song that iOS moved back to iCloud is recognised, unlinking a folder during a scan loses no songs of other folders, and the question before unlinking says what is lost. Not looked at yet: refused notifications and a whole day without network. Proved: the iPhone and iPad app was built and all its tests passed (381, one more needs a real device).",
-   "updated": "2026-12-24T21:04:31Z",
+   "note": "Done, by reading the program step by step. The large faults have tickets of their own. Small ones: a song that iOS moved back to iCloud is recognised, unlinking a folder during a scan loses no songs of other folders, and the question before unlinking says what is lost. The day without network has a ticket of its own (IOS-45). Proved: the iPhone and iPad app was built and all its tests passed (381, one more needs a real device).",
+   "updated": "2026-12-24T21:04:41Z",
    "commits": [
     "084687f",
     "4cd2c07",
@@ -668,8 +668,8 @@
    "title": "Lock Screen card, widgets and two iPad windows",
    "type": "bug",
    "status": "done",
-   "note": "When iOS had ended the app, the card on the Lock Screen still said that music plays. A widget had a button that did nothing before the first song. A command in one iPad window moved the page in the other. Lyrics scrolled with a trackpad jumped back. Proved: the iPhone and iPad app was built and all its tests passed (381, one more needs a real device); the Lock Screen and the trackpad need real devices.",
-   "updated": "2026-12-24T21:04:31Z",
+   "note": "When iOS had ended the app, the card on the Lock Screen still said that music plays. A widget had a button that did nothing before the first song. A command in one iPad window moved the page in the other. Lyrics scrolled with a trackpad jumped back. The app was built and all its tests passed. The card's state and the command between windows have tests of their own; the widget's button and the trackpad have none, and the Lock Screen and the trackpad need real devices.",
+   "updated": "2026-12-24T21:04:41Z",
    "commits": [
     "a18f1d7",
     "1465628",
@@ -716,8 +716,8 @@
    "title": "Importing from the Music app twice adds nothing twice",
    "type": "bug",
    "status": "done",
-   "note": "A second import added the whole collection again. The app now remembers which songs it has. Songs imported with an earlier test version are not remembered. The import itself needs a real iPhone to be proved. Proved: the iPhone and iPad app was built and all its tests passed (381, one more needs a real device).",
-   "updated": "2026-12-24T21:04:31Z",
+   "note": "A second import added the whole collection again. The app now remembers which songs it has. Songs imported with an earlier test version are not remembered. The app was built and the memory is tested, but the import itself can only be proved on a real iPhone.",
+   "updated": "2026-12-24T21:04:41Z",
    "commits": [
     "3f9725a"
    ],

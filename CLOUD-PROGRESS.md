@@ -30,7 +30,7 @@ The widget shows the station while the radio plays: c79d30d. Open: "Various Arti
 68aea5b: built, all iPhone tests passed except MobileReviewedSyncTests.testTheNightTaskRuns... (it used iOS's real task planner, which throws in tests; the app registers its tasks at launch). Corrected. A test with MobileSyncBackgroundTasks always needs its own `taskSubmitter`.
 REVIEW.md, second round (green on the iPhone in e3c87ac): R-87 7d4bbc4, R-90 0208f0c and dbe65fd, R-83 R-84 R-85 R-89 dbe65fd (the Live Activity ends while a station is on, the system shows the station itself). R-88 stays, it errs on the safe side. R-86 left open: a song taken out of a playlist by hand and deleted from the phone while a sync runs stays in the Mac's playlist; making up for it later needs a note that survives the deletion.
 Left until after the launch, with R-30: a Mac restored from a backup does not get the phone's older ratings, hearts and playlist edits again (pushOutboundMutations, lastOutSeq), and its new plays reach the phone only once they pass the old count (mergePulledTrack). Sending everything again could count plays twice.
-Small, open: Play Next in the last seconds of the last song with Repeat All is heard a round later (handleGaplessAdvance); AudioDecoder.swift:260 has an English message that shows for about two seconds.
+Small, open: AudioDecoder.swift:260 has an English message that shows for about two seconds.
 When claude/sound-library comes in: MobileSyncManager already uses SyncMergeEngine.mergePulledTrack; take its tests for it from there.
 wip branches: nothing in them is missing here; they can't be deleted from the cloud.
 Syntax check on Linux: `docker run --rm -v "$PWD":/w:ro -w /w swift:6.2-noble swiftc -frontend -parse FILES` (start dockerd first).
