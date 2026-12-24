@@ -211,6 +211,7 @@ private struct NowPlayingStage: View {
         .environment(\.mobileThemePalette, palette)
         .environment(\.colorScheme, theme.scheme)
         .interactiveDismissDisabled(isScrubbingActive)
+        .scrollDisabled(isScrubbingActive) // for every page below: the disc and the timeline own the finger
         .onChange(of: stage) { _, _ in lyricsHidden = false; panel.wrappedValue = nil }
         .safeAreaInset(edge: .bottom, spacing: 0) { MobilePreviewBar() }
         .overlay {
@@ -730,7 +731,7 @@ private struct NowPlayingStage: View {
     private func vinylStageHero(width: CGFloat) -> some View {
         MobileVinylStageArtwork(
             stageWidth: width,
-            isPlaying: controller.isPlaying,
+            isPlaying: controller.isPlaying && !isCovered,
             artworkPrimary: controller.artworkSeed?.primary,
             accentColor: palette.studio.accent.fill
         ) {
