@@ -53,10 +53,10 @@ final class MobilePlaybackEdgeTests: XCTestCase {
     }
 
     @MainActor
-    private func makePlayer() throws -> MobilePlaybackController {
+    private func makePlayer(database: LibraryDatabase? = nil) throws -> MobilePlaybackController {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "audio.sonokeep.tests.edges.\(UUID().uuidString)"))
         return MobilePlaybackController(
-            database: try LibraryDatabase(inMemory: true), engine: MobileAudioEngine(enableAudioSession: false),
+            database: try database ?? LibraryDatabase(inMemory: true), engine: MobileAudioEngine(enableAudioSession: false),
             musicDirectoryURL: folder, userDefaults: defaults, enableSystemIntegration: false
         )
     }
@@ -148,6 +148,30 @@ final class MobilePlaybackEdgeTests: XCTestCase {
         let engine = MobileAudioEngine(enableAudioSession: false)
         engine.pause()
         XCTAssertEqual(engine.status, .stopped)
+    }
+
+    @MainActor
+    func testASongThatBreaksOffKeepsItsPlaceAndAFinishedOneDoesNot() async throws {
+        for breaksOff in [true, false] {
+            let database = try LibraryDatabase(inMemory: true)
+            let player = try makePlayer(database: database)
+            defer { player.stopPlayback() }
+            let one = try writeSong("One", seconds: 60)
+            try await database.upsertTracks([one])
+            await player.play(tracks: [one], startingAt: 0, sourceLabel: nil, elapsedSeconds: 30, startPaused: true)
+            try await database.updateResumePosition(trackID: one.id, seconds: 20)
+            let context = try XCTUnwrap(player.engine.renderContext)
+            context.readFailedFlag.store(breaksOff, ordering: .releasing)
+            await player.handleStreamCompleted()
+            await player.waitForPendingQueueWrites()
+            let stored = try await database.fetchTrack(id: one.id)
+            let place = try XCTUnwrap(stored).resumePositionSeconds
+            if breaksOff {
+                XCTAssertEqual(try XCTUnwrap(place), 30, accuracy: 1)
+            } else {
+                XCTAssertNil(place)
+            }
+        }
     }
 
     // MARK: - The sleep timer
