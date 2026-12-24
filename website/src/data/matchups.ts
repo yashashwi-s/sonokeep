@@ -69,9 +69,9 @@ export const MATCHUPS: Record<RivalId, Matchup> = {
     lead: "Sit down at your Mac, choose an album and it plays through your DAC. SonoKeep is one free app that reads your folders on the Mac or a NAS, with no server and no account.",
     gain: "Your music plays from the Mac in front of you",
     gains: [
-      ["Your music folders work as they are", "Add the folders Roon uses, on your Mac, an external drive or a NAS. Playlists, edits and play counts made in Roon stay in Roon, because SonoKeep has no import for them."],
       ["Your DAC switches to each song’s rate", "Play a CD rip and then a 96 kHz download, and SonoKeep sets a compatible DAC to match each one. The Signal Path display shows if anything changes the sound on the way."],
       ["No subscription", "SonoKeep is free. You can put it on your Mac next to Roon and add the same folders. It needs no internet connection to play them."],
+      ["Your music folders work as they are", "Add the folders Roon uses, on your Mac, an external drive or a NAS. Playlists, edits and play counts made in Roon stay in Roon, because SonoKeep has no import for them."],
     ],
     picture: "classical",
     rows: ["cost", "offline", "rates", "dsd", "edits", "classical", "portable", "streaming"],
@@ -316,7 +316,7 @@ export const MATCHUPS: Record<RivalId, Matchup> = {
     lead: "Connect your DAC, choose an album and press play. SonoKeep is a free hi-fi player with no trial period, and it runs on Intel Macs as well as the newest ones.",
     gain: "Hi-fi on the Mac you already have",
     gains: [
-      ["It costs nothing to listen", "Get SonoKeep from the Mac App Store and use it. You don’t sign up or enter a key."],
+      ["There’s nothing to sign up for", "Get SonoKeep from the Mac App Store and add your music folder. It needs no account and no key."],
       ["Your Intel Mac is welcome too", "An Intel Mac can sit by the stereo and feed your DAC. SonoKeep supports up to 384 kHz and can keep system sounds out of the music."],
       ["Adjust it to your headphones", "Load a profile for your model or set the ten-band equalizer yourself. Switch it off to hear the recording without changes."],
     ],
