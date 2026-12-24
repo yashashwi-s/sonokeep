@@ -9,14 +9,26 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: write
   contents: write
 
 concurrency:
-  group: board
+  group: ${{ github.event_name == 'push' && github.run_id || 'board' }}
   cancel-in-progress: false
 
 jobs:
+  # A push only makes GitHub's bot start the real run. Nobody gets mail when that one fails or a newer one replaces it.
+  start:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: for i in 1 2 3; do gh workflow run board.yml -R "$GITHUB_REPOSITORY" --ref main && break; sleep 10; done
+
   board:
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
