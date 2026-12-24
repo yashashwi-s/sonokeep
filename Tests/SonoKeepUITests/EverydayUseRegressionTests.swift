@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SonoKeepTestSupport
 import XCTest
 @testable import SonoKeepCore
@@ -139,6 +140,24 @@ final class EverydayUseRegressionTests: XCTestCase {
         XCTAssertEqual(state.libraryStats.totalTracks, 1)
         XCTAssertFalse(state.isVirtualizedLibraryMode)
         XCTAssertEqual(state.allTracks.map(\.id), [staying.id])
+    }
+
+    func testAStartingSongDoesNotPublishTheWholeLibrary() async throws {
+        let (state, songs) = try await makeState(songs: 3)
+        try await state.database.updateWaveform(trackID: songs[0].id, peaks: [Float](repeating: 0.5, count: 360))
+        var published = 0
+        let watching = state.$allTracks.dropFirst().sink { _ in published += 1 }
+        defer { watching.cancel() }
+        state.currentTrack = songs[0]
+        state.loadWaveformAsync(for: songs[0])
+        let isThere = await eventually { state.playbackProgress.currentWaveform.count == 360 }
+        XCTAssertTrue(isThere)
+        XCTAssertEqual(state.currentTrack?.waveformPeaks.count, 360)
+        XCTAssertEqual(published, 0)
+        state.loadWaveformAsync(for: songs[1])
+        XCTAssertTrue(state.playbackProgress.currentWaveform.isEmpty)
+        state.loadWaveformAsync(for: songs[0])
+        XCTAssertEqual(state.playbackProgress.currentWaveform.count, 360, "A song played before shows its waveform at once")
     }
 
     func testADeletedListeningSessionComesBackWithUndo() async throws {

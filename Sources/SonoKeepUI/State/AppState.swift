@@ -5268,10 +5268,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             if self.currentTrack?.id == trackID {
                 self.currentTrack?.waveformPeaks = peaks
             }
-            self.tracksByID[trackID]?.waveformPeaks = peaks
-            if let idx = self.allTracks.firstIndex(where: { $0.id == trackID }) {
-                self.allTracks[idx].waveformPeaks = peaks
-            }
+            // Not into `allTracks`: that would copy the whole library and draw every page again for each song that starts.
             if shouldPersist {
                 let encoded = Self.encodeWaveformData(peaks)
                 Task.detached(priority: .utility) {

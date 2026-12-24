@@ -19,6 +19,13 @@ public final class PlaybackProgressState: ObservableObject {
     private(set) var spectralRevision: UInt64 = 0
     private let spectralCache = SpectralWaveformCache()
     private var analysisTask: Task<Void, Never>?
+    /// The songs played last show their waveform at once when they start again.
+    private var recentPeaks: [UUID: [Float]] = [:]
+
+    private func remember(_ peaks: [Float], for trackID: UUID) {
+        if recentPeaks.count >= 50 { recentPeaks.removeAll() }
+        recentPeaks[trackID] = peaks
+    }
 
     /// Runs before a song is decoded, so skipping through songs reads none of them. Tests replace it.
     var waitBeforeDecoding: @Sendable () async throws -> Void = { try await Task.sleep(for: .milliseconds(120)) }
@@ -66,16 +73,12 @@ public final class PlaybackProgressState: ObservableObject {
             return
         }
 
-        if !track.waveformPeaks.isEmpty {
-            currentWaveform = track.waveformPeaks
-        } else {
-            currentWaveform = []
-        }
+        currentWaveform = track.waveformPeaks.isEmpty ? recentPeaks[track.id] ?? [] : track.waveformPeaks
 
         let revision = spectralRevision
         let cache = spectralCache
         let waitBeforeDecoding = waitBeforeDecoding
-        let hasInlineLegacyPeaks = !track.waveformPeaks.isEmpty
+        let hasInlineLegacyPeaks = !currentWaveform.isEmpty
 
         analysisTask = Task(priority: .utility) { [weak self] in
             // Strictly drain predecessor cancellation before opening another decoder.
@@ -90,6 +93,7 @@ public final class PlaybackProgressState: ObservableObject {
                     await MainActor.run { [weak self] in
                         guard let self, self.spectralTrackID == track.id, self.spectralRevision == revision else { return }
                         self.currentWaveform = cachedLegacy
+                        self.remember(cachedLegacy, for: track.id)
                         onLegacyPeaksResolved?(track.id, cachedLegacy, false)
                     }
                 }
@@ -115,6 +119,7 @@ public final class PlaybackProgressState: ObservableObject {
                     self.spectralWaveformEnvelope = unified.envelope
                     if !unified.legacyPeaks.isEmpty && (self.currentWaveform.isEmpty || shouldPersistLegacy) {
                         self.currentWaveform = unified.legacyPeaks
+                        self.remember(unified.legacyPeaks, for: track.id)
                         onLegacyPeaksResolved?(track.id, unified.legacyPeaks, shouldPersistLegacy)
                     }
                 }
