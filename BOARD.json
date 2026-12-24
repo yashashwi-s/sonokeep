@@ -1,7 +1,7 @@
 {
  "area": "sound",
- "updated": "2026-12-24T15:32:50Z",
- "now": "The latest repairs passed the check on the Macs. Waiting for the last two and for the new time window at 00:20.",
+ "updated": "2026-12-24T16:33:27Z",
+ "now": "All repairs so far passed the checks on the Macs. Waiting for the new time window at 00:20.",
  "cards": [
   {
    "id": "SND-1",
@@ -116,9 +116,9 @@
    "id": "SND-9",
    "title": "Sync with lost connection, full disk and wrong clock",
    "type": "test",
-   "status": "testing",
-   "note": "The phone: random edits on both sides with lost and doubled messages and wrong clocks found real faults: removed songs, deleted notes and old playlist names could come back, and some tag edits never arrived. All repaired and proved on a real Mac and a simulated iPhone. Two later repairs still wait for their proof: stopping a copy to a drive could delete playlists there, and songs on a drive that was away never reached the phone.",
-   "updated": "2026-12-24T15:32:50Z",
+   "status": "done",
+   "note": "The phone: random edits on both sides with lost and doubled messages and wrong clocks found real faults: removed songs, deleted notes and old playlist names could come back, and some tag edits never arrived. All repaired and proved on a real Mac and a simulated iPhone. Also repaired and proved: stopping a copy to a drive could delete playlists there, and songs on a drive that was away never reached the phone.",
+   "updated": "2026-12-24T16:33:27Z",
    "commits": [
     "7bd6206",
     "aea36ed",
@@ -151,8 +151,8 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-24T15:32:33Z",
-  "window": 93,
+  "at": "2026-12-24T16:33:14Z",
+  "window": 99,
   "reset": "2026-12-24T18:50:00Z",
   "week": 26
  }

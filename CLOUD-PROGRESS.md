@@ -12,7 +12,7 @@
 `docker pull swift:6.1` works. SonoKeepCore and most of SonoKeepMetadata compile there with small stand-ins (os, CryptoKit, Accelerate, `String(localized:)`, `replaceItemAt`), so the random tests run in seconds instead of an hour. Not possible there: Core Audio, pictures, Network, UI, SonoKeepAudio. The C decoders can be fuzzed with clang's libFuzzer.
 
 ## Done on 24 December
-"Lab" = failed before and passes now on Linux with many more rounds than the default. **Mac and iPhone checks of 2384142: all green** (everything up to 0f60488; the check of 02e7297 covers the rest). **Before that fffa52b: all green**, so every row up to f440282 is proven there. The Mac check of bc93d62 passed every fix up to fd2f07f; it was red only for one Opus finding (fixed since) and one wrong new test.
+"Lab" = failed before and passes now on Linux with many more rounds than the default. **Mac and iPhone checks of 02e7297: all green**, so every row below is proven there. **Before that fffa52b: all green**, so every row up to f440282 is proven there. The Mac check of bc93d62 passed every fix up to fd2f07f; it was red only for one Opus finding (fixed since) and one wrong new test.
 | commit | what | how proven |
 |---|---|---|
 | 8f10ec8, 61536b8, f04a77d, 30438de, c274884 | helper on the Mac: queue with duplicates, late next song, short song in a crossfade, ID3v2.2, search as smart playlist | iPhone check of 93811bb green; queue 3,000 rounds in the lab |
@@ -51,8 +51,8 @@
 | bc6df64, 6254a4d | phone sync, tags: the phone could miss a Mac edit for good; an older phone edit beat a newer Mac one; library-only lyrics were missing from the first sync | the same |
 | b8f2bc1 | phone sync, notes, loops, queues, copies, bookmarks, smart playlists: edits or deletions made on a slower clock were undone; copies deleted on the phone always came back | the same |
 | c133d0b, f889603, 0e1c4ef, 0f60488 | speed with 50,000 songs (lab on Linux, ms before -> after, median of 3): smart playlists sorted by album artist 3141 -> 409, by album 1857 -> 632, by year 1567 -> 806, genre is Jazz 223 -> 72; folder tree 826 -> 434; covers of the column browser 1145 -> 336; grouping all albums 2931 -> 1805; search without a hit 1076 -> 882 | QuickAnswerTests: same answers as the slow way; same output for 50,000 songs (album grouping: only 10,000 random texts through its helpers). Not measured on a Mac |
-| f045166 | sorting a list (10,000 songs, lab, ms before -> after): album 561 -> 80, artist 701 -> 185, album artist 737 -> 183, genre 1080 -> 447, title 588 -> 420, calculated tags 1675 -> 563; numbers unchanged | QuickAnswerTests; lab: same order as the old code in every column, 6 random libraries. App itself not built here |
-| fc6652b | review R-19: stopping a drive sync while playlists are written deleted the ones not reached | own test, not run yet |
+| f045166 | sorting a list (10,000 songs, lab, ms before -> after): album 561 -> 80, artist 701 -> 185, album artist 737 -> 183, genre 1080 -> 447, title 588 -> 420, calculated tags 1675 -> 563; numbers unchanged | QuickAnswerTests; lab: same order as the old code in every column, 6 random libraries. App built and tested on the Mac |
+| fc6652b | review R-19: stopping a drive sync while playlists are written deleted the ones not reached | own test, green on the Mac |
 | 8d5379a | review R-24, R-28: the phone never got songs of a drive that was away at the first sync, and never heard of a removed music folder | own test, lab; the change log keeps one entry per song however often a drive comes and goes |
 
 ## Speed, still slow (50,000 songs, lab, ms)
