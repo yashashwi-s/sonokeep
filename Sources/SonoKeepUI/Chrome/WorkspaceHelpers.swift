@@ -171,20 +171,6 @@ enum SonoKeepFormatters {
     static func dateShort(_ date: Date) -> String {
         shortDateFormatter.string(from: date)
     }
-
-    static func starsString(rating: Int) -> String {
-        let clamped = max(0, min(100, rating))
-        guard clamped > 0 else { return "" }
-        let full = clamped / 20
-        let half = (clamped % 20) >= 10
-        var out = String(repeating: "★", count: full)
-        if half && full < 5 {
-            out += "½"
-        }
-        let empty = max(0, 5 - full - (half ? 1 : 0))
-        out += String(repeating: "☆", count: empty)
-        return out
-    }
 }
 
 // MARK: - BrowserPaneField Display Metadata

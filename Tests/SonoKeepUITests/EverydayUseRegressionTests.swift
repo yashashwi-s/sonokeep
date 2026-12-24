@@ -155,6 +155,24 @@ final class EverydayUseRegressionTests: XCTestCase {
         XCTAssertTrue(RightSidePanelView.canBeATab(board))
     }
 
+    func testRemovingFromTheLibraryAsksUnlessThatIsSwitchedOff() async throws {
+        let (state, _) = try await makeState(songs: 1)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        var removed = 0
+        state.preferences.confirmBeforeRemovingFromLibrary = true
+        state.askBeforeRemovingFromLibrary(count: 1, title: "Song 1", in: window) { removed += 1 }
+        let question = try XCTUnwrap(window.attachedSheet)
+        XCTAssertEqual(removed, 0)
+        window.endSheet(question, returnCode: .alertFirstButtonReturn)
+        let isRemoved = await eventually { removed == 1 }
+        XCTAssertTrue(isRemoved)
+        state.preferences.confirmBeforeRemovingFromLibrary = false
+        state.askBeforeRemovingFromLibrary(count: 1, title: "Song 1", in: window) { removed += 1 }
+        XCTAssertEqual(removed, 2)
+    }
+
     func testOptionAndControlShortcutsLeaveTypingAlone() {
         XCTAssertFalse(SKGlobalKeyMonitorPolicy.allowsAppShortcut(modifierFlags: .option, isEditingText: true))
         XCTAssertFalse(SKGlobalKeyMonitorPolicy.allowsAppShortcut(modifierFlags: [.control, .shift], isEditingText: true))

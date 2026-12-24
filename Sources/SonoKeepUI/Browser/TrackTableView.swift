@@ -4665,34 +4665,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     self?.selectAfterRemoving(next)
                 }
             }
-            if !appState.preferences.confirmBeforeRemovingFromLibrary { return remove() }
-            let alert = NSAlert()
-            alert.alertStyle = .warning
-            if ids.count == 1, let singleTitle {
-                alert.messageText = String(localized: "Remove “\(singleTitle)” from Library?")
-            } else {
-                alert.messageText = String(localized: "Remove \(ids.count) tracks from Library?")
-            }
-            alert.informativeText = String(localized: "This removes the selection from your library and playlists. Your audio files will stay on disk.")
-            let confirm = alert.addButton(withTitle: String(localized: "Remove from Library"))
-            confirm.hasDestructiveAction = true
-            confirm.keyEquivalent = ""
-            alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = "\r"
-            alert.showsSuppressionButton = true
-            alert.suppressionButton?.title = String(localized: "Do not ask again")
-            let handleResponse: (NSApplication.ModalResponse) -> Void = { [weak self] response in
-                guard response == .alertFirstButtonReturn, let self else { return }
-                if alert.suppressionButton?.state == .on {
-                    self.appState.preferences.confirmBeforeRemovingFromLibrary = false
-                    self.appState.savePreferences()
-                }
-                remove()
-            }
-            if let window = tableView?.window {
-                alert.beginSheetModal(for: window, completionHandler: handleResponse)
-            } else {
-                handleResponse(alert.runModal())
-            }
+            appState.askBeforeRemovingFromLibrary(count: ids.count, title: singleTitle, in: tableView?.window, then: remove)
         }
 
         func triggerQuickLookForSelection() {

@@ -2107,9 +2107,7 @@ private struct AlbumInlineDetailPanel: View {
                 Spacer(minLength: 8)
 
                 if track.rating > 0 {
-                    Text(SonoKeepFormatters.starsString(rating: track.rating))
-                        .font(SKTokens.captionFont(textSize))
-                        .foregroundStyle(palette.secondaryInk)
+                    RatingReadout(rating: track.rating, size: textSize.captionFontSize - 1)
                 }
 
                 Text(track.formatBadge)
@@ -2178,7 +2176,9 @@ private struct AlbumInlineDetailPanel: View {
                 .disabled(track.isOffline)
             Divider()
             Button("Remove from Library", role: .destructive) {
-                Task { await appState.removeTracksFromLibrary([track.id]) }
+                appState.askBeforeRemovingFromLibrary(count: 1, title: track.displayTitle, in: NSApp.keyWindow) {
+                    Task { await appState.removeTracksFromLibrary([track.id]) }
+                }
             }
         }
     }
