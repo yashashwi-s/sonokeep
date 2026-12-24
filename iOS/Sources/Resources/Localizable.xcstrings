@@ -42688,7 +42688,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Weiterhören, Zuletzt hinzugefügt, Alben, Favoriten & gespeicherte Warteschlangen"
+            "value": "Weiterhören, Neu hinzugefügt, Alben, Favoriten & gespeicherte Warteschlangen"
           }
         },
         "en": {
@@ -42700,7 +42700,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seguir escuchando, Añadido recientemente, Álbumes, Favoritas y Colas guardadas"
+            "value": "Seguir escuchando, Recién añadido, Álbumes, Favoritas y Colas guardadas"
           }
         },
         "fr": {
@@ -54721,7 +54721,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Profil dédié à %@"
+            "value": "Profil dédié : %@"
           }
         },
         "ja": {
@@ -54739,7 +54739,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 的专用配置"
+            "value": "%@的专用配置"
           }
         }
       }
@@ -77203,7 +77203,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zu „Zuletzt hinzugefügt“"
+            "value": "Zu „Neu hinzugefügt“"
           }
         },
         "en": {
@@ -77215,7 +77215,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ir a Añadido recientemente"
+            "value": "Ir a Recién añadido"
           }
         },
         "fr": {
@@ -80933,7 +80933,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hi-Res-Audio, Ungespielte Alben, Zuletzt hinzugefügt, Fokus auf Verlustfrei"
+            "value": "Hi-Res-Audio, Ungespielte Alben, Neu hinzugefügt, Fokus auf Verlustfrei"
           }
         },
         "en": {
@@ -80945,7 +80945,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Audio Hi-Res, Álbumes sin reproducir, Añadido recientemente, Selección sin pérdida"
+            "value": "Audio Hi-Res, Álbumes sin reproducir, Recién añadido, Selección sin pérdida"
           }
         },
         "fr": {
@@ -141923,7 +141923,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zuletzt hinzugefügt"
+            "value": "Neu hinzugefügt"
           }
         },
         "en": {
@@ -141969,7 +141969,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Anzahl „Zuletzt hinzugefügt“"
+            "value": "Anzahl „Neu hinzugefügt“"
           }
         },
         "en": {
@@ -141981,7 +141981,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cantidad en Añadido recientemente"
+            "value": "Cantidad en Recién añadido"
           }
         },
         "fr": {
@@ -200409,7 +200409,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zuletzt hinzugefügt anzeigen"
+            "value": "Neu hinzugefügt anzeigen"
           }
         },
         "en": {
@@ -200421,7 +200421,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ver Añadido recientemente"
+            "value": "Ver Recién añadido"
           }
         },
         "fr": {

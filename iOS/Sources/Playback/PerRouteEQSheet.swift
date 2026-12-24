@@ -980,7 +980,7 @@ private struct EQResponseGraph: View {
                     .font(.footnote.weight(.semibold).monospacedDigit())
             } else {
                 Text(settings.isEnabled ? "Drag a band up or down to adjust gain." : "Enable the equalizer to adjust bands.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
         }
         .onChange(of: dragging) { _, active in if !active { finish() } }

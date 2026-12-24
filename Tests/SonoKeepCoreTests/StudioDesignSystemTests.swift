@@ -1229,6 +1229,9 @@ final class StudioDesignSystemTests: XCTestCase {
         XCTAssertEqual(countText(0, "track"), "0 tracks")
         XCTAssertEqual(countText(1, "track"), "1 track")
         XCTAssertEqual(countText(2, "CUE track"), "2 CUE tracks")
+        XCTAssertEqual(transferSpeedText(48_600_000), "48.6 MB/s")
+        XCTAssertEqual(transferSpeedText(51_000_000), "51.0 MB/s")
+        XCTAssertEqual(transferSpeedText(.infinity).suffix(2), "/s")
     }
 
     /// A translation with a missing or wrong placeholder shows nonsense or crashes, and only in that language.

@@ -496,17 +496,17 @@ public enum MobileSyncPhase: Equatable, Sendable {
         case .pairing:
             return String(localized: "Pairing with your Mac")
         case .syncing(let completed, let total, let bps, let title):
-            let mbps = bps > 0 ? shownNumber(" · %.1f MB/s", bps / 1_048_576.0) : ""
+            let speed = bps > 0 ? " · " + transferSpeedText(bps) : ""
             if let title, !title.isEmpty {
-                return String(localized: "Syncing \(completed) of \(total) · \(title)\(mbps)")
+                return String(localized: "Syncing \(completed) of \(total) · \(title)\(speed)")
             }
-            return String(localized: "Syncing \(completed) of \(total)\(mbps)")
+            return String(localized: "Syncing \(completed) of \(total)\(speed)")
         case .pausedBackground(let remaining):
             return remaining > 0
                 ? String(localized: "Paused, open SonoKeep to finish (\(remaining) left)")
                 : String(localized: "Paused, open SonoKeep to finish")
         case .storageFull(let needed, _):
-            let mb = max(1, Int((Double(needed) / 1_048_576.0).rounded(.up)))
+            let mb = max(1, Int((Double(needed) / 1_000_000.0).rounded(.up)))
             return String(localized: "Not enough space. Free \(mb) MB to continue")
         case .error(let msg):
             return msg

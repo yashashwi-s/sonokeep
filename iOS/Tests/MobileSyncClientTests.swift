@@ -987,7 +987,7 @@ final class MobileSyncClientTests: XCTestCase {
         }
 
         XCTAssertEqual(manager.phase, .storageFull(neededBytes: expectedShortfall, availableBytes: availableBytes))
-        XCTAssertEqual(manager.phase.statusLine, "Not enough space. Free 4 MB to continue")
+        XCTAssertEqual(manager.phase.statusLine, "Not enough space. Free 5 MB to continue")
         XCTAssertFalse(idleTimer.isIdleTimerDisabled, "Idle timer must always reset to false on storage full")
 
         // Wait deterministically for the server actor to record the storageFull frame

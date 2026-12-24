@@ -78072,7 +78072,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seguir escuchando, Añadido recientemente, Álbumes, Favoritas y Colas guardadas"
+            "value": "Seguir escuchando, Recién añadido, Álbumes, Favoritas y Colas guardadas"
           }
         },
         "fr": {
@@ -133576,7 +133576,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ir a Añadido recientemente"
+            "value": "Ir a Recién añadido"
           }
         },
         "fr": {
@@ -137932,7 +137932,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Audio Hi-Res, Álbumes sin reproducir, Añadido recientemente, Selección sin pérdida"
+            "value": "Audio Hi-Res, Álbumes sin reproducir, Recién añadido, Selección sin pérdida"
           }
         },
         "fr": {
@@ -231344,7 +231344,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cantidad en Añadidas recientemente"
+            "value": "Cantidad en Recién añadido"
           }
         },
         "fr": {

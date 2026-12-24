@@ -26,3 +26,12 @@ public func fileSizeText(_ bytes: Int64) -> String {
     formatter.allowsNonnumericFormatting = false
     return formatter.string(fromByteCount: max(0, bytes))
 }
+
+/// "48.6 MB/s", "48,6 Mo/s" — counted like the file sizes next to it.
+public func transferSpeedText(_ bytesPerSecond: Double) -> String {
+    let formatter = ByteCountFormatter()
+    formatter.countStyle = .file
+    formatter.allowsNonnumericFormatting = false
+    formatter.zeroPadsFractionDigits = true
+    return formatter.string(fromByteCount: Int64(clamped: max(0, bytesPerSecond))) + "/s"
+}

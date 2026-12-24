@@ -2142,8 +2142,7 @@ private struct YourIPhoneSyncPageView: View {
                             .foregroundStyle(palette.secondaryInk)
                             .monospacedDigit()
                         if controller.telemetry.bytesPerSecond > 0 {
-                            let mbps = controller.telemetry.bytesPerSecond / (1024.0 * 1024.0)
-                            Text(shownNumber("· %.1f MB/s", mbps))
+                            Text("· " + transferSpeedText(controller.telemetry.bytesPerSecond))
                                 .font(SKTokens.monoCaption(textSize))
                                 .foregroundStyle(palette.ink)
                                 .monospacedDigit()
