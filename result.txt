@@ -1,0 +1,82 @@
+mac: build success, tests failure
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.024 (0.024) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.026 (0.026) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.030 (0.031) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.035 (0.035) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.063 (0.063) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.111 (0.112) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.113 (0.113) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.160 (0.161) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.363 (0.364) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.449 (0.449) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.652 (0.653) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 1.219 (1.220) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.007 (0.008) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.019 (0.020) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.026 (0.027) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.065 (0.065) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.468 (0.469) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.974 (0.975) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 9.185 (9.186) seconds
+	 Executed 5 tests, with 1 test skipped and 0 failures (0 unexpected) in 3.767 (3.768) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.001 (0.002) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.002 (0.002) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.002 (0.003) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.015 (0.016) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.021 (0.023) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.023 (0.024) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.042 (0.043) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.071 (0.072) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.176 (0.178) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.246 (0.247) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.376 (0.377) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.445 (0.446) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 11.714 (11.715) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 2.049 (2.050) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 2.056 (2.057) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 9.504 (9.505) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.065 (0.066) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.122 (0.124) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.126 (0.127) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.154 (0.155) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.193 (0.194) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.209 (0.210) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.508 (0.509) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.637 (0.638) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.729 (0.730) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.954 (0.955) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 5.417 (5.418) seconds
+	 Executed 7 tests, with 7 tests skipped and 0 failures (0 unexpected) in 0.007 (0.008) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.008 (0.009) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.017 (0.018) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.042 (0.043) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.289 (0.291) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 1.210 (1.212) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 13.432 (13.434) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 2.077 (2.078) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 2.610 (2.611) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 2.683 (2.685) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 69.765 (69.768) seconds
+	 Executed 8 tests, with 1 test skipped and 0 failures (0 unexpected) in 5.550 (5.551) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.002 (0.003) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.044 (0.045) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.157 (0.159) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.280 (0.282) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.302 (0.304) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 1.388 (1.389) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 1.492 (1.494) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 14.907 (14.908) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 2.615 (2.617) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 25.099 (25.102) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 3.028 (3.030) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 30.302 (30.304) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 4.194 (4.196) seconds
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepAudioTests/PlayerEnduranceTests.swift:108: error: -[SonoKeepAudioTests.PlayerEnduranceTests testUnpluggingTheOutputKeepsSongAndPlace] : XCTAssertEqual failed: ("paused") is not equal to ("playing") - round 0
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepAudioTests/PlayerEnduranceTests.swift:108: error: -[SonoKeepAudioTests.PlayerEnduranceTests testUnpluggingTheOutputKeepsSongAndPlace] : XCTAssertEqual failed: ("paused") is not equal to ("playing") - round 1
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepAudioTests/PlayerEnduranceTests.swift:108: error: -[SonoKeepAudioTests.PlayerEnduranceTests testUnpluggingTheOutputKeepsSongAndPlace] : XCTAssertEqual failed: ("paused") is not equal to ("playing") - round 2
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepAudioTests/PlayerEnduranceTests.swift:108: error: -[SonoKeepAudioTests.PlayerEnduranceTests testUnpluggingTheOutputKeepsSongAndPlace] : XCTAssertEqual failed: ("paused") is not equal to ("playing") - round 3
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepAudioTests/PlayerEnduranceTests.swift:108: error: -[SonoKeepAudioTests.PlayerEnduranceTests testUnpluggingTheOutputKeepsSongAndPlace] : XCTAssertEqual failed: ("paused") is not equal to ("playing") - round 4
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepAudioTests/PlayerEnduranceTests.swift:108: error: -[SonoKeepAudioTests.PlayerEnduranceTests testUnpluggingTheOutputKeepsSongAndPlace] : XCTAssertEqual failed: ("paused") is not equal to ("playing") - round 5
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepAudioTests/SeekAccuracyTests.swift:135: error: -[SonoKeepAudioTests.SeekAccuracyTests testAJumpAndACueSheetGiveTheSameSamplesAsPlayingThrough] : XCTAssertTrue failed - a.opus: 3 of 40 jumps differ, worst 0.052994847 after jump to 196155, 252 frames later
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepAudioTests/SeekAccuracyTests.swift:136: error: -[SonoKeepAudioTests.SeekAccuracyTests testAJumpAndACueSheetGiveTheSameSamplesAsPlayingThrough] : XCTAssertEqual failed: ("11") is not equal to ("12") - ["source.wav", "a.flac", "alac.m4a", "a.aiff", "a.wv", "cbr.mp3", "low.mp3", "vbr.mp3", "aac.m4a", "raw.aac", "a.opus"]
+No crash report was written: the tests failed without a crash.
