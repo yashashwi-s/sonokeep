@@ -1079,6 +1079,13 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 await self?.showProgress(status, step, of: total)
             },
             mayGoOn: { [weak self] in await self?.mayGoOn() ?? false },
+            hasSong: { persistentID in
+                guard let song = MusicAppSongs.song(for: persistentID) else { return false }
+                return (try? await database.fetchTrack(id: song)) != nil
+            },
+            didAdd: { persistentID in
+                if let song = collector.all().last { MusicAppSongs.remember(persistentID, as: song.id) }
+            },
             isAlreadyImported: { exportedURL in
                 let hash = await Task.detached(priority: .userInitiated) {
                     try? SyncSHA256.hashFile(at: exportedURL)

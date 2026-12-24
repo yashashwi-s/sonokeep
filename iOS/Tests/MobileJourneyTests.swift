@@ -232,4 +232,18 @@ final class MobileJourneyTests: XCTestCase {
         XCTAssertEqual(importer.lastImportReport?.failedCount, 0)
         XCTAssertEqual(importer.linkedFolders.map(\.displayName), ["Other"])
     }
+
+    // MARK: - The Music app
+
+    func testASongOfTheMusicAppIsRecognisedTheSecondTime() throws {
+        let name = "audio.sonokeep.tests.journey"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let song = UUID()
+        MusicAppSongs.remember(UInt64.max, as: song, defaults: defaults)
+        MusicAppSongs.remember(0, as: UUID(), defaults: defaults)
+        XCTAssertEqual(MusicAppSongs.song(for: UInt64.max, defaults: defaults), song)
+        XCTAssertNil(MusicAppSongs.song(for: 0, defaults: defaults), "Not a song")
+        XCTAssertNil(MusicAppSongs.song(for: 7, defaults: defaults))
+    }
 }
