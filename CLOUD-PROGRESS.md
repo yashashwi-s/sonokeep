@@ -16,9 +16,9 @@ For this branch: The iPhone and iPad app.
 
 ## State (24 December, third cloud run)
 
-GREEN and proven: 649a490 (iPhone 280 tests, all Mac tests). That covers everything up to this round.
-Third round (24 December, 19:30): five helpers, all merged (0202ee4), NOT built yet: its check is the first thing to look at. Two more helpers (pages2, sync2) are merged after it and need a check of their own.
-First suspects if it is red: HomeSongRow.ID, NavigationPath.showing, asksAboutRepeatedSongs with a private method, the radio store in MobileKeyboardCommands, MobilePlaybackEdgeTests (testAnOldReportOfTheFade...), MobileScreenSizeTests.
+GREEN on the iPhone: 0202ee4 (314 tests). GREEN on both: 649a490 (iPhone 280 tests, all Mac tests).
+Third round (24 December, 19:30): five helpers, all merged and proven in 0202ee4. Two more helpers (pages2, sync2) and the repairs of R-23 and R-26 came after it: the check of the commit with the message "docs: the first five parts are proven" is the first thing to look at.
+First suspects if it is red: MobileYearsAndFormatsView (allowsHitTesting on a Section), MobileRecordRackView (onChange), MobileIntentRouter (import SonoKeepIntegrations), MobileSyncedDeletionTests.
 R-6 of REVIEW.md: confirmed and repaired in b604ea6, together with five more ways to the same loss (MobileScanSafetyTests).
 R-21: repaired in 16f7560: a song that is missing in the phone's playlist because it was deleted from the phone is put back before the playlist goes to the Mac; this covers confirmPendingDeletions too (MobileSyncClientTests).
 R-23: repaired in b6adfa5: a Mac whose newest number is lower than the known one is asked for everything again (MobileSyncedDeletionTests). Not covered: the Mac has made more changes than it lost before the phone syncs.

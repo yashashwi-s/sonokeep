@@ -1,10 +1,10 @@
 {
  "area": "ios",
- "updated": "2026-12-24T14:33:27Z",
- "now": "The faults the second reader found in syncing are repaired. The check of the first five parts is running on a Mac.",
+ "updated": "2026-12-24T14:36:14Z",
+ "now": "The first five parts are proved on the iPhone: 314 tests passed. The next check has the newest repairs.",
  "limits": {
-  "at": "2026-12-24T14:32:17Z",
-  "window": 75,
+  "at": "2026-12-24T14:36:04Z",
+  "window": 77,
   "reset": "2026-12-24T18:50:00Z",
   "week": 23
  },
@@ -347,9 +347,9 @@
    "id": "IOS-18",
    "title": "Stopping a rescan never removes songs",
    "type": "bug",
-   "status": "testing",
-   "note": "If you renamed a folder and stopped the rescan halfway, songs from it could leave the library and lose hearts and plays. The same could happen when iCloud was slow or a drive was pulled out. Now such songs wait until a complete rescan has looked for them. The music files were never touched. Not built or tested yet.",
-   "updated": "2026-12-24T14:15:38Z",
+   "status": "done",
+   "note": "If you renamed a folder and stopped the rescan halfway, songs from it could leave the library and lose hearts and plays. The same could happen when iCloud was slow or a drive was pulled out. Now such songs wait until a complete rescan has looked for them. The music files were never touched. Proved: the iPhone and iPad app was built and all 314 tests passed.",
+   "updated": "2026-12-24T14:36:14Z",
    "commits": [
     "b604ea6"
    ],
@@ -360,9 +360,9 @@
    "id": "IOS-19",
    "title": "iPad: links wait, dropped songs are not doubled, open pages stay",
    "type": "bug",
-   "status": "testing",
-   "note": "A tap on a widget no longer changes the page under an unsaved edit. Dropping songs a playlist already has asks first, as the menu does. An open artist, playlist or folder stays open when the window changes its size. Space pauses the radio. Not built or tested yet.",
-   "updated": "2026-12-24T14:15:38Z",
+   "status": "done",
+   "note": "A tap on a widget no longer changes the page under an unsaved edit. Dropping songs a playlist already has asks first, as the menu does. An open artist, playlist or folder stays open when the window changes its size. Space pauses the radio. Proved: the iPhone and iPad app was built and all 314 tests passed.",
+   "updated": "2026-12-24T14:36:14Z",
    "commits": [
     "ef76a0a",
     "86b28df",
@@ -381,7 +381,7 @@
    "title": "Adding music has no dead ends",
    "type": "bug",
    "status": "testing",
-   "note": "Copy-protected songs are refused with a clear sentence instead of being added and staying silent. Broken files can be deleted. A folder that does not open says what to check. An import from the Music app stops when the device is full and says so. Not built or tested yet.",
+   "note": "Copy-protected songs are refused with a clear sentence instead of being added and staying silent. Broken files can be deleted. A folder that does not open says what to check. An import from the Music app stops when the device is full and says so. The first part is built and tested, the later corrections wait for the next check.",
    "updated": "2026-12-24T14:17:08Z",
    "commits": [
     "2db11b7",
@@ -395,9 +395,9 @@
    "id": "IOS-21",
    "title": "The sleep timer, Repeat and the queue do what they say",
    "type": "bug",
-   "status": "testing",
-   "note": "Adding a song to an empty queue showed nothing, now it waits in the small player. A missing last song no longer stops Repeat. The sleep timer no longer stops the music again after you press Play. Lock Screen and headphones need a real iPhone. Not built or tested yet.",
-   "updated": "2026-12-24T14:15:38Z",
+   "status": "done",
+   "note": "Adding a song to an empty queue showed nothing, now it waits in the small player. A missing last song no longer stops Repeat. The sleep timer no longer stops the music again after you press Play. Lock Screen and headphones need a real iPhone. Proved: the iPhone and iPad app was built and all 314 tests passed. The parts for the Lock Screen and headphones are built, but only a real iPhone can show them.",
+   "updated": "2026-12-24T14:36:14Z",
    "commits": [
     "02407ed",
     "ee12962",
@@ -415,7 +415,7 @@
    "title": "Syncing with the Mac forgets nothing",
    "type": "bug",
    "status": "testing",
-   "note": "Music chosen while a sync was running went back to the old choice. Deleting a song on the phone could also take it out of a playlist on the Mac. Songs deleted after an interrupted sync came back. Bookmarks and records deleted on the phone came back with the next sync. After a backup was restored on the Mac, its changes no longer reached the phone. Not built or tested yet.",
+   "note": "Music chosen while a sync was running went back to the old choice. Deleting a song on the phone could also take it out of a playlist on the Mac. Songs deleted after an interrupted sync came back. Bookmarks and records deleted on the phone came back with the next sync. After a backup was restored on the Mac, its changes no longer reached the phone. The first part is built and tested, the later corrections wait for the next check.",
    "updated": "2026-12-24T14:33:27Z",
    "commits": [
     "16f7560",
@@ -430,9 +430,9 @@
    "id": "IOS-23",
    "title": "Server downloads can be stopped and go on after a pause",
    "type": "feature",
-   "status": "testing",
-   "note": "A single song has a Stop button. A download that iOS cut off starts again when you come back. Not built or tested yet.",
-   "updated": "2026-12-24T14:15:38Z",
+   "status": "done",
+   "note": "A single song has a Stop button. A download that iOS cut off starts again when you come back. Proved: the iPhone and iPad app was built and all 314 tests passed.",
+   "updated": "2026-12-24T14:36:14Z",
    "commits": [
     "c6f3835"
    ],
@@ -443,9 +443,9 @@
    "id": "IOS-24",
    "title": "The Studio Pass page says what is happening",
    "type": "polish",
-   "status": "testing",
-   "note": "It shows when it waits for the App Store, closing the payment window is no longer an error, and the privacy policy is linked. Not built or tested yet.",
-   "updated": "2026-12-24T14:15:38Z",
+   "status": "done",
+   "note": "It shows when it waits for the App Store, closing the payment window is no longer an error, and the privacy policy is linked. Proved: the iPhone and iPad app was built and all 314 tests passed.",
+   "updated": "2026-12-24T14:36:14Z",
    "commits": [
     "91e370e"
    ],
@@ -456,9 +456,9 @@
    "id": "IOS-25",
    "title": "Song Info, and Add to Playlist for whole artists, genres and folders",
    "type": "feature",
-   "status": "testing",
-   "note": "Song Info shows tags, format, size, folder, plays and dates. Not built or tested yet.",
-   "updated": "2026-12-24T14:15:38Z",
+   "status": "done",
+   "note": "Song Info shows tags, format, size, folder, plays and dates. Proved: the iPhone and iPad app was built and all 314 tests passed.",
+   "updated": "2026-12-24T14:36:14Z",
    "commits": [
     "c1120df",
     "12a410f"
@@ -470,9 +470,9 @@
    "id": "IOS-26",
    "title": "Home, Search and Settings: complete menus and correct numbers",
    "type": "bug",
-   "status": "testing",
-   "note": "Songs and albums on Home have the full menu. The loudness scan no longer says that measured songs are not measured. Settings without effect are gone. Empty tools say what to do. Not built or tested yet.",
-   "updated": "2026-12-24T14:15:38Z",
+   "status": "done",
+   "note": "Songs and albums on Home have the full menu. The loudness scan no longer says that measured songs are not measured. Settings without effect are gone. Empty tools say what to do. Proved: the iPhone and iPad app was built and all 314 tests passed.",
+   "updated": "2026-12-24T14:36:14Z",
    "commits": [
     "5673062",
     "bdb0c27",
