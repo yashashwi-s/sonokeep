@@ -1,13 +1,13 @@
-# Presses every entry of the menu bar, once with nothing playing and once while a song plays
-sleep 4
+# Presses every entry of the menu bar while a song plays
+launch
+sleep 3
 click~ Choose Folder
 sleep 3
 folder music
-wait 60 Low Tide
+wait 60 Harbour
 sleep 4
-size 1360 860
-main
-click~ Songs
+size 1440 900
+click All Tracks
 sleep 2
 double~ Harbour
 sleep 2

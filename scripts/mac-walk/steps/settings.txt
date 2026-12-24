@@ -1,0 +1,70 @@
+# Presses every control on every page of the settings
+launch
+sleep 3
+click~ Choose Folder
+sleep 3
+folder music
+wait 60 Harbour
+sleep 4
+size 1440 900
+key cmd+,
+sleep 2
+click General
+sleep 1
+shot settings General
+press 150 Settings General
+key cmd+,
+sleep 2
+click Appearance
+sleep 1
+shot settings Appearance
+press 150 Settings Appearance
+key cmd+,
+sleep 2
+click Workspace
+sleep 1
+shot settings Workspace
+press 150 Settings Workspace
+key cmd+,
+sleep 2
+click Sources
+sleep 1
+shot settings Sources
+press 150 Settings Sources
+key cmd+,
+sleep 2
+click Playback
+sleep 1
+shot settings Playback
+press 150 Settings Playback
+key cmd+,
+sleep 2
+click Shortcuts
+sleep 1
+shot settings Shortcuts
+press 150 Settings Shortcuts
+key cmd+,
+sleep 2
+click Audio
+sleep 1
+shot settings Audio
+press 150 Settings Audio
+key cmd+,
+sleep 2
+click Integrations
+sleep 1
+shot settings Integrations
+press 150 Settings Integrations
+key cmd+,
+sleep 2
+click Library & Backups
+sleep 1
+shot settings Library & Backups
+press 150 Settings Library & Backups
+key cmd+,
+sleep 2
+click About SonoKeep
+sleep 1
+shot settings About SonoKeep
+press 150 Settings About SonoKeep
+shot the end

@@ -1,46 +1,64 @@
 # What a new user does in the first ten minutes
-sleep 4
+launch
+sleep 3
 shot first start
 tree first start
 click~ Choose Folder
 sleep 3
 shot open panel
 folder music
-sleep 6
-shot after choosing the folder
-wait 60 Low Tide
 sleep 3
-main
-size 1360 860
+shot after choosing the folder
+wait 60 Harbour
+sleep 3
+size 1440 900
 sleep 2
 shot library
 tree library
-click~ Songs
+click All Tracks
 sleep 2
 shot songs
 double~ Harbour
-sleep 3
+wait 8 Pause
+sleep 2
 shot playing
 tree playing
 key space
-sleep 1
+wait 4 Play
 shot paused
 key space
+wait 4 Pause
 key cmd+right
 sleep 2
 shot next song
-click~ Equalizer
+right~ Undertow
 sleep 1
-shot equalizer
+shot context menu of a song
 key escape
+click~ Equalizer and Effects
+sleep 2
+shot equalizer
+tree equalizer
+key escape
+sleep 1
 key cmd+k
 sleep 1
 type night
 sleep 1
+wait 3 Night Bus
 shot command palette
 key escape
+gone Jump to view
+key cmd+k
 sleep 1
+type albums
+sleep 1
+key return
+gone Jump to view
+sleep 1
+shot albums through the palette
 key cmd+f
+sleep 1
 type tide
 sleep 2
 shot search
@@ -48,24 +66,33 @@ key cmd+a
 key delete
 key escape
 sleep 1
-click~ Albums
+click Albums
 sleep 2
 shot albums
+tree albums
 click~ Night Bus
 sleep 2
 shot album open
+tree album open
 key escape
-key cmd+alt+m
+click Artists
+sleep 2
+shot artists
+click Home
+sleep 2
+shot home
+click All Tracks
+sleep 1
+menu Window > Toggle Mini Player
 sleep 3
 shot mini player
 tree mini player
-key cmd+alt+m
+menu Window > Toggle Mini Player
 sleep 2
 shot after mini player
 key cmd+,
 sleep 3
 shot settings
-tree settings
 key cmd+w
 sleep 1
 menu View > Theater Mode
@@ -79,6 +106,12 @@ shot studio
 tree studio
 key escape
 sleep 1
+size 900 600
+sleep 1
+shot small window
+size 1440 900
+quit
 launch
-sleep 4
+wait 20 Harbour
+sleep 2
 shot opened again

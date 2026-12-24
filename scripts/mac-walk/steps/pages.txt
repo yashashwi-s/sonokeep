@@ -1,12 +1,12 @@
 # Opens every page in the sidebar and presses every control on it
-sleep 4
+launch
+sleep 3
 click~ Choose Folder
 sleep 3
 folder music
-wait 60 Low Tide
+wait 60 Harbour
 sleep 4
-size 1360 860
-main
-crawl 75
+size 1440 900
+crawl 90
 sleep 2
 shot the end

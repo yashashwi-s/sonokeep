@@ -150,6 +150,10 @@ func key(_ combination: String) {
 }
 func type(_ text: String) {
     for character in text {
+        if let code = character == " " ? 49 : codes[String(character)] { // the same events a keyboard sends
+            for down in [true, false] { let event = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down); event?.flags = []; event?.post(tap: .cghidEventTap); pause(0.02) }
+            continue
+        }
         let letters = Array(String(character).utf16)
         for down in [true, false] {
             let event = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: down); event?.flags = []
@@ -157,6 +161,14 @@ func type(_ text: String) {
         }
         pause(0.03)
     }
+}
+func paste(_ text: String) { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string); key("cmd+v") }
+
+/// The machine starts with a small screen; most people have a bigger one.
+func biggerScreen() {
+    let display = CGMainDisplayID(), modes = (CGDisplayCopyAllDisplayModes(display, nil) as? [CGDisplayMode]) ?? []
+    if let best = modes.filter({ $0.width <= 1920 && $0.height <= 1200 }).max(by: { $0.width * $0.height < $1.width * $1.height }) { CGDisplaySetDisplayMode(display, best, nil); pause(2) }
+    say("screen \(CGDisplayPixelsWide(display))×\(CGDisplayPixelsHigh(display)), \(modes.count) sizes possible")
 }
 func toFront() {
     guard let running = NSRunningApplication(processIdentifier: pid), !running.isActive else { return }
@@ -168,22 +180,22 @@ func toFront() {
 let leaveAlone = ["Quit", "Hide SonoKeep", "Hide Others", "Show All", "Log Out", "Restart", "Shut Down", "Minimize", "Services", "Enter Full Screen", "Exit Full Screen", "Start Dictation", "AutoFill", "Emoji", "Writing Tools"]
 let harmful = ["delete", "remove", "reset", "trash", "erase", "start over", "restore", "buy", "forget", "uninstall", "clear"]
 
-/// Closes whatever the last press opened, until only the main window is left.
-func tidy() {
-    for _ in 0..<4 {
-        let open = windows(); let sheets = open.contains { children($0).contains { role($0) == kAXSheetRole } }
-        if open.count <= 1, !sheets { break }
-        key("escape"); pause(0.3)
-        for window in windows().dropLast(windows().count > 1 ? 0 : 1) {
-            let title: String = attribute(window, kAXTitleAttribute) ?? "", kind: String = attribute(window, kAXSubroleAttribute) ?? ""
-            if windows().count > 1, title != mainTitle || kind == kAXDialogSubrole, let button: AXUIElement = attribute(window, kAXCloseButtonAttribute) {
-                AXUIElementPerformAction(button, kAXPressAction as CFString); pause(0.3)
-            }
+/// Closes whatever the last press opened. Escape has to be enough for a sheet or a popover; if it is not, that is a finding.
+func tidy(_ keep: [AXUIElement], after what: String) {
+    func sheet() -> AXUIElement? { windows().lazy.flatMap(children).first { role($0) == kAXSheetRole } }
+    func extra() -> [AXUIElement] { windows().filter { window in !keep.contains { CFEqual($0, window) } } }
+    for turn in 0..<4 {
+        if sheet() == nil, extra().isEmpty { break }
+        toFront(); key("escape"); pause(0.45)
+        if turn == 1, let sheet = sheet() {
+            say("STUCK a sheet stays open after Escape: \(what)"); shot("stuck \(what)")
+            var inside = [sheet], step = 0; while step < inside.count, inside.count < 3000 { inside += children(inside[step]); step += 1 }
+            if let close = inside.first(where: { role($0) == kAXButtonRole && ["Cancel", "Done", "Close", "OK", "Not Now", "Don’t Save"].contains(label($0)) }) { AXUIElementPerformAction(close, kAXPressAction as CFString); pause(0.5) }
         }
+        for window in extra() { if let button: AXUIElement = attribute(window, kAXCloseButtonAttribute) { AXUIElementPerformAction(button, kAXPressAction as CFString); pause(0.3) } }
     }
-    NSWorkspace.shared.runningApplications.filter { ["com.apple.Safari", "com.apple.finder.Open", "com.apple.TextEdit"].contains($0.bundleIdentifier ?? "") }.forEach { $0.forceTerminate() }
+    for other in NSWorkspace.shared.runningApplications where other.activationPolicy == .regular && other.processIdentifier != pid && !["com.apple.finder", "com.apple.Terminal"].contains(other.bundleIdentifier ?? "") { other.forceTerminate() }
 }
-var mainTitle = ""
 
 func menuSweep() {
     guard let bar: AXUIElement = attribute(app, kAXMenuBarAttribute) else { say("FAIL no menu bar"); failures += 1; return }
@@ -195,7 +207,7 @@ func menuSweep() {
             return children(child).isEmpty ? [path + [name]] : entries(child, path + [name])
         }
     }
-    let all = entries(bar, []); say("menu bar: \(all.count) entries")
+    let all = entries(bar, []), keep = windows(); say("menu bar: \(all.count) entries")
     var pressed = 0, grey = 0
     for path in all {
         guard let item = menuItem(path) else { continue } // some entries change their name after a press
@@ -203,7 +215,7 @@ func menuSweep() {
         let name = path.joined(separator: " > ")
         toFront(); AXUIElementPerformAction(item, kAXPressAction as CFString); pressed += 1
         pause(0.15); answerTime("menu \(name)"); pause(0.9); shot("menu \(name)")
-        if survived("menu \(name)") { tidy(); survived("closing what \(name) opened") }
+        if survived("menu \(name)") { tidy(keep, after: name); survived("closing what \(name) opened") }
     }
     say("menu bar: \(pressed) pressed, \(grey) grey")
 }
@@ -217,30 +229,38 @@ func menuItem(_ path: [String]) -> AXUIElement? {
     return element
 }
 
-/// Presses every control on the page that is open now, each one once.
+/// Presses every control on the page that is open now, each one once. `home` brings the page back when a press leads somewhere else.
 var known = Set<String>()
-func pressAll(_ page: String, seconds: Double) {
-    let limit = Date().addingTimeInterval(seconds); var count = 0
+func sidebar() -> CGRect { everything(limit: 1500).first { role($0) == kAXScrollAreaRole && (frame($0)?.width ?? 999) < 320 }.flatMap(frame) ?? .zero }
+func title() -> String { windows().first.flatMap { attribute($0, kAXTitleAttribute) } ?? "" }
+func pressAll(_ page: String, seconds: Double, home: () -> Void = {}) {
+    let limit = Date().addingTimeInterval(seconds), keep = windows(), side = page.hasPrefix("Settings") ? .zero : sidebar(), here = title(); var count = 0
+    /// The title bar and the player at the bottom are the same on every page: once is enough.
+    func place(_ element: AXUIElement, _ box: CGRect, _ area: CGRect) -> String {
+        let name = label(element), shared = !page.hasPrefix("Settings") && (box.midY < area.minY + 54 || box.midY > area.maxY - 72)
+        return "\(shared ? "every page" : page)|\(role(element))|\(name.isEmpty ? "\(Int(box.minX)),\(Int(box.minY))" : name)"
+    }
     while Date() < limit {
         let area = windows().first.flatMap(frame) ?? .zero
         let next = everything(limit: 5000).first { element in
-            let kind = role(element)
-            guard [kAXButtonRole, kAXCheckBoxRole, kAXRadioButtonRole, kAXPopUpButtonRole, kAXMenuButtonRole, kAXDisclosureTriangleRole, "AXSwitch", "AXLink"].contains(kind),
+            guard [kAXButtonRole, kAXCheckBoxRole, kAXRadioButtonRole, kAXPopUpButtonRole, kAXMenuButtonRole, kAXDisclosureTriangleRole, "AXSwitch", "AXLink"].contains(role(element)),
                   attribute(element, kAXSubroleAttribute, as: String.self).map({ ![kAXCloseButtonSubrole, kAXMinimizeButtonSubrole, kAXZoomButtonSubrole, "AXFullScreenButton"].contains($0) }) ?? true,
-                  let box = frame(element), box.width > 4, box.height > 4, area.contains(CGPoint(x: box.midX, y: box.midY)) else { return false }
-            let name = label(element), place = "\(page)|\(kind)|\(name.isEmpty ? "\(Int(box.minX)),\(Int(box.minY))" : name)"
-            return !harmful.contains { name.localizedCaseInsensitiveContains($0) } && !known.contains(place)
+                  let box = frame(element), box.width > 4, box.height > 4, area.contains(CGPoint(x: box.midX, y: box.midY)), !side.contains(CGPoint(x: box.midX, y: box.midY)) else { return false }
+            let name = label(element)
+            return !harmful.contains { name.localizedCaseInsensitiveContains($0) } && !known.contains(place(element, box, area))
         }
-        guard let next, let box = frame(next) else { break }
+        guard let next, let box = frame(next) else { say("\(page): everything pressed"); break }
         let name = label(next), what = "\(page): \(role(next).dropFirst(2)) “\(name)”"
-        known.insert("\(page)|\(role(next))|\(name.isEmpty ? "\(Int(box.minX)),\(Int(box.minY))" : name)")
+        known.insert(place(next, box, area))
         if name.isEmpty { say("NAMELESS \(what) at \(Int(box.midX)),\(Int(box.midY))") }
         guard attribute(next, kAXEnabledAttribute, as: Bool.self) ?? true else { continue }
         toFront(); click(CGPoint(x: box.midX, y: box.midY)); count += 1
         pause(0.1); answerTime(what); pause(0.5); shot(what)
-        guard survived(what) else { break }
-        key("escape"); pause(0.2); tidy()
-        guard survived("closing \(what)") else { break }
+        guard survived(what) else { home(); break }
+        key("escape"); pause(0.2); tidy(keep, after: what)
+        guard survived("closing \(what)") else { home(); break }
+        if title() != here { home(); pause(0.6) }
+        if windows().isEmpty { say("no window left after \(what)"); break }
     }
     say("\(page): \(count) controls pressed")
 }
@@ -248,19 +268,17 @@ func pressAll(_ page: String, seconds: Double) {
 /// Goes through the sidebar from top to bottom and presses everything on each page.
 func crawl(secondsPerPage: Double) {
     func rows() -> [AXUIElement] {
-        guard let list = everything(limit: 5000).first(where: { role($0) == kAXOutlineRole || (role($0) == kAXListRole) }) else { return [] }
-        return children(list).filter { role($0) == kAXRowRole || role($0) == kAXGroupRole }
+        let side = sidebar()
+        return everything(limit: 3000).filter { element in role(element) == kAXButtonRole && !label(element).isEmpty && (frame(element).map { side.contains(CGPoint(x: $0.midX, y: $0.midY)) } ?? false) }
     }
-    let total = rows().count; say("sidebar: \(total) rows")
-    for index in 0..<total {
-        let now = rows(); guard index < now.count else { break }
-        AXUIElementPerformAction(now[index], "AXScrollToVisible" as CFString); pause(0.2)
-        var inside = [now[index]], step = 0; while step < inside.count, inside.count < 60 { inside += children(inside[step]); step += 1 }
-        let name = inside.map(label).first { !$0.isEmpty } ?? "row \(index)"
-        guard let box = frame(now[index]), box.height > 4 else { continue }
-        toFront(); click(CGPoint(x: box.midX, y: box.midY)); pause(0.1); answerTime("page \(name)"); pause(1.2); shot("page \(name)")
+    for section in rows() where labels(section).contains("Collapsed") { if let box = frame(section) { toFront(); click(CGPoint(x: box.midX, y: box.midY)); pause(0.6) } }
+    var names: [String] = []; for name in rows().map(label) where !name.hasSuffix("section") && !names.contains(name) { names.append(name) }
+    say("sidebar: \(names.count) pages: \(names.joined(separator: ", "))")
+    for name in names {
+        func open() { if let row = rows().first(where: { label($0) == name }), let box = frame(row) { toFront(); click(CGPoint(x: box.midX, y: box.midY)) } else { say("FAIL the sidebar has no \(name) now"); failures += 1 } }
+        open(); pause(0.1); answerTime("page \(name)"); pause(1.2); shot("page \(name)")
         guard survived("page \(name)") else { continue }
-        pressAll(name, seconds: secondsPerPage)
+        pressAll(name, seconds: secondsPerPage, home: open)
     }
 }
 
@@ -277,13 +295,13 @@ func press(_ text: String, loose: Bool, button: CGMouseButton = .left, times: In
 
 guard AXIsProcessTrusted() else { say("FAIL this machine does not allow controlling other apps"); exit(1) }
 try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+biggerScreen()
 for line in try! String(contentsOfFile: stepsFile, encoding: .utf8).split(separator: "\n").map({ $0.trimmingCharacters(in: .whitespaces) }) where !line.isEmpty && !line.hasPrefix("#") {
     let parts = line.split(separator: " ", maxSplits: 1).map(String.init), verb = parts[0], rest = parts.count > 1 ? parts[1] : ""
     var fine = true
     switch verb {
     case "launch": quit(); launch()
     case "quit": quit()
-    case "main": mainTitle = windows().first.flatMap { attribute($0, kAXTitleAttribute) } ?? ""; say("main window: \(mainTitle)")
     case "size":
         let numbers = rest.split(separator: " ").compactMap { Double($0) }; var place = CGPoint(x: 40, y: 40), extent = CGSize(width: numbers[0], height: numbers[1])
         if let window = windows().first {
@@ -297,16 +315,17 @@ for line in try! String(contentsOfFile: stepsFile, encoding: .utf8).split(separa
     case "right~": fine = press(rest, loose: true, button: .right)
     case "key": toFront(); key(rest)
     case "type": type(rest)
-    case "folder": key("cmd+shift+g"); pause(1.2); type(rest == "music" ? music : rest); pause(0.8); key("return"); pause(1.5); key("return")
+    case "folder": key("cmd+shift+g"); pause(1.5); key("cmd+a"); paste(rest == "music" ? music : rest); pause(1); key("return"); pause(1.5); shot("the folder in the open panel"); key("return")
     case "menu":
         let path = rest.components(separatedBy: " > ")
         if let item = menuItem(path) { toFront(); AXUIElementPerformAction(item, kAXPressAction as CFString) } else { fine = false }
     case "wait":
         let two = rest.split(separator: " ", maxSplits: 1).map(String.init), limit = Date().addingTimeInterval(Double(two[0])!)
         fine = false; while !fine, Date() < limit { fine = find(two[1], loose: true) != nil; if !fine { pause(0.5) } }
+    case "gone": let limit = Date().addingTimeInterval(4); while find(rest, loose: true) != nil, Date() < limit { pause(0.3) }; fine = find(rest, loose: true) == nil
     case "sleep": pause(Double(rest)!)
     case "shot": shot(rest)
-    case "tidy": tidy()
+    case "tidy": tidy(Array(windows().prefix(1)), after: "tidy")
     case "tree":
         let text = everything().map { "\(role($0)) \(labels($0).joined(separator: " | ")) \(frame($0).map { "\(Int($0.minX)),\(Int($0.minY)) \(Int($0.width))×\(Int($0.height))" } ?? "")" }
         try? text.joined(separator: "\n").write(to: out.appendingPathComponent("tree \(rest).txt"), atomically: true, encoding: .utf8)
@@ -316,7 +335,7 @@ for line in try! String(contentsOfFile: stepsFile, encoding: .utf8).split(separa
     default: say("FAIL unknown step \(line)"); failures += 1
     }
     if !["sleep", "shot", "tree", "wait", "quit"].contains(verb), alive() { pause(0.15); answerTime(line) }
-    if verb != "quit" { survived(line) }
+    if verb != "quit", pid != 0 { survived(line) }
     if fine { say("ok   \(line)") } else { failures += 1; say("FAIL \(line)"); shot("fail \(line)") }
 }
 say("\(pictures) pictures, \(failures) failed steps, \(crashes) crashes, \(slow.count) slow answers")

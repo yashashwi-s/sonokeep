@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        steps: [person, menus, pages]
+        steps: [person, menus, pages, settings]
     name: ${{ matrix.steps }}
     runs-on: macos-26
     timeout-minutes: 60
