@@ -33,6 +33,8 @@ public struct MobileImportReport: Sendable, Equatable {
     public var refusalMessages: [String]
     /// Songs that are only in iCloud and could not be downloaded now.
     public var stillInCloudCount = 0
+    /// A folder, or something in it, did not open: no connection, or a drive that is not ready.
+    var hasUnreadFolder = false
     public var wasStopped = false
 
     public init(
@@ -53,7 +55,7 @@ public struct MobileImportReport: Sendable, Equatable {
 
     /// Something was left out, or nothing was added. The new songs in the library would not tell.
     var needsExplanation: Bool {
-        failedCount + refusedCount + stillInCloudCount > 0 || (importedCount == 0 && !wasStopped)
+        hasUnreadFolder || failedCount + refusedCount + stillInCloudCount > 0 || (importedCount == 0 && !wasStopped)
     }
 
     public var firstRefusalMessage: String? {
@@ -80,6 +82,9 @@ public struct MobileImportReport: Sendable, Equatable {
         if stillInCloudCount > 0 {
             let songs = countText(stillInCloudCount, "song")
             parts.append(String(localized: "Could not download \(songs) from iCloud. Check your internet connection and free storage, then try again."))
+        }
+        if hasUnreadFolder {
+            parts.append(String(localized: "Part of the folder couldn’t be opened. Check its drive or your connection, then add the folder again."))
         }
         if wasStopped {
             parts.append(String(localized: "Stopped before the end."))
@@ -491,6 +496,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                             downloadsFromICloud: true,
                             seenHashes: &seenHashes
                         )
+                        report.hasUnreadFolder = report.hasUnreadFolder || folderResult.hasUnreadFolder
                         report.importedCount += folderResult.report.importedCount
                         report.duplicatesSkipped += folderResult.report.duplicatesSkipped
                         report.refusedCount += folderResult.report.refusedCount
@@ -513,7 +519,6 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                         linkedFolders = linkedFoldersStore.allRecords()
 
                     case .fallbackToCopy(let reason):
-                        report.linkedFolderFallbackNotice = reason
                         let folderResult = await scanDirectory(
                             at: rawURL,
                             database: database,
@@ -523,6 +528,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                             downloadsFromICloud: true,
                             seenHashes: &seenHashes
                         )
+                        report.hasUnreadFolder = report.hasUnreadFolder || folderResult.hasUnreadFolder
                         report.importedCount += folderResult.report.importedCount
                         report.duplicatesSkipped += folderResult.report.duplicatesSkipped
                         report.refusedCount += folderResult.report.refusedCount
@@ -531,6 +537,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                         report.refusalMessages.append(contentsOf: folderResult.report.refusalMessages)
                         report.stillInCloudCount += folderResult.report.stillInCloudCount
                         report.wasStopped = report.wasStopped || folderResult.report.wasStopped
+                        // It says that the files were copied.
+                        if !folderResult.tracks.isEmpty { report.linkedFolderFallbackNotice = reason }
                         managedCopies.formUnion(folderResult.tracks.map(\.id))
                         newlyImportedTracks.append(contentsOf: folderResult.tracks)
                     }
@@ -544,6 +552,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                         downloadsFromICloud: true,
                         seenHashes: &seenHashes
                     )
+                    report.hasUnreadFolder = report.hasUnreadFolder || folderResult.hasUnreadFolder
                     report.importedCount += folderResult.report.importedCount
                     report.duplicatesSkipped += folderResult.report.duplicatesSkipped
                     report.refusedCount += folderResult.report.refusedCount
@@ -731,6 +740,17 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         }
 
         linkedFolders = linkedFoldersStore.allRecords()
+        if !downloadsFromICloud {
+            // Nobody asked for this scan. The files it leaves out are the same ones every time the app is opened, so
+            // it only speaks about new songs, and the last import stays on its page.
+            report = MobileImportReport()
+            if newlyImportedTracks.isEmpty {
+                if removedAnyTracks || updatedOfflineState {
+                    NotificationCenter.default.post(name: .sonoKeepMobileLibraryDidChange, object: nil)
+                }
+                return
+            }
+        }
         if !newlyImportedTracks.isEmpty || report != MobileImportReport() || removedAnyTracks || updatedOfflineState {
             await finishBatch(
                 newlyImportedTracks,
@@ -1304,6 +1324,14 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         }
     }
 
+    /// Files that will never be readable would otherwise ask to be tried again for ever.
+    func deleteFailedImports() async {
+        await runSerializedImport {
+            for file in stagedFiles(in: retryDirectory) { try? FileManager.default.removeItem(at: file) }
+            retryableFileCount = stagedFiles(in: retryDirectory).count
+        }
+    }
+
     // Enumerate only our private directories. A receipt is never authority to delete an arbitrary path.
     private func stagedFiles(in directory: URL) -> [URL] {
         let entries = (try? FileManager.default.contentsOfDirectory(
@@ -1419,6 +1447,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         var refreshedTrackIDs: Set<UUID>
         /// Part of the folder was not read, so a song that was not seen may still be there under another name.
         var isIncomplete: Bool
+        var hasUnreadFolder: Bool
         /// Files with the same music as a song in the library, by the song's ID.
         var duplicatePaths: [UUID: String]
         /// Files that could not be read this time.
@@ -1552,6 +1581,7 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             totalKnownTrackCount: scan.unchangedCount + refreshedTrackIDs.count + tracks.count,
             refreshedTrackIDs: refreshedTrackIDs,
             isIncomplete: scan.isIncomplete || report.wasStopped || hasUnreadCloudFiles || foundNothing,
+            hasUnreadFolder: scan.isIncomplete,
             duplicatePaths: duplicatePaths,
             unreadableNames: unreadableNames,
             unreadableSizes: unreadableSizes
@@ -2037,7 +2067,8 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         let values = try? url.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey])
         let isUbiquitous = values?.isUbiquitousItem == true
         let isPlaceholder = url.lastPathComponent.hasPrefix(".") && url.lastPathComponent.hasSuffix(".icloud")
-        guard isUbiquitous || isPlaceholder else {
+        // Dropbox and others also hand out files that only arrive when a coordinated read asks for them.
+        guard isUbiquitous || isPlaceholder || !FileManager.default.isReadableFile(atPath: url.path) else {
             return body(url)
         }
         if values?.ubiquitousItemDownloadingStatus != .current {

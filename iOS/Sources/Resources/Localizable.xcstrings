@@ -57677,6 +57677,53 @@
         }
       }
     },
+    "Delete These Files": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Dateien löschen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete These Files"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminar estos archivos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer ces fichiers"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "これらのファイルを削除"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 파일 삭제"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除这些文件"
+          }
+        }
+      }
+    },
     "Delete all saved music from this server?": {
       "extractionState": "manual",
       "localizations": {
@@ -57907,6 +57954,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "要删除“%@”的备注吗？"
+          }
+        }
+      }
+    },
+    "Delete these files?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Dateien löschen?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete these files?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Eliminar estos archivos?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer ces fichiers ?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "これらのファイルを削除しますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 파일을 삭제하시겠습니까?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要删除这些文件吗？"
           }
         }
       }
@@ -129540,6 +129634,53 @@
         }
       }
     },
+    "Part of the folder couldn’t be opened. Check its drive or your connection, then add the folder again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Teil des Ordners ließ sich nicht öffnen. Prüfe das Laufwerk oder deine Verbindung und füge den Ordner dann noch einmal hinzu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Part of the folder couldn’t be opened. Check its drive or your connection, then add the folder again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo abrir parte de la carpeta. Comprueba la unidad o tu conexión y vuelve a añadir la carpeta."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une partie du dossier n’a pas pu être ouverte. Vérifiez le disque ou votre connexion, puis ajoutez de nouveau le dossier."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フォルダの一部を開けませんでした。ドライブまたは接続を確認してから、もう一度フォルダを追加してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "폴더의 일부를 열 수 없습니다. 드라이브나 연결 상태를 확인한 다음 폴더를 다시 추가하십시오."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件夹的一部分无法打开。请检查驱动器或你的网络连接，然后重新添加该文件夹。"
+          }
+        }
+      }
+    },
     "Password": {
       "localizations": {
         "de": {
@@ -171016,6 +171157,53 @@
         }
       }
     },
+    "Songs with copy protection (.m4p) can only be played in the Music app.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Songs mit Kopierschutz (.m4p) lassen sich nur in der App „Musik“ abspielen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Songs with copy protection (.m4p) can only be played in the Music app."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las canciones con protección anticopia (.m4p) solo se pueden reproducir en la app Música."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les morceaux protégés contre la copie (.m4p) ne peuvent être lus que dans l’app Musique."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コピー防止付きの曲（.m4p）は「ミュージック」アプリでのみ再生できます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "복사 방지된 노래(.m4p)는 음악 앱에서만 재생할 수 있습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "受版权保护的歌曲（.m4p）只能在“音乐”App 中播放。"
+          }
+        }
+      }
+    },
     "Songs with genre tags will appear here.": {
       "localizations": {
         "de": {
@@ -172083,6 +172271,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "SonoKeep 无法接收这些文件。请打开 SonoKeep 并从“文件”添加。"
+          }
+        }
+      }
+    },
+    "SonoKeep deletes its own copies. The originals stay where they are.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep löscht seine eigenen Kopien. Die Originale bleiben, wo sie sind."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep deletes its own copies. The originals stay where they are."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep elimina sus propias copias. Los originales se quedan donde están."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep supprime ses propres copies. Les originaux restent à leur place."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeepが自分のコピーを削除します。元のファイルはそのまま残ります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep이 자체 사본을 삭제합니다. 원본은 원래 위치에 그대로 남습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SonoKeep 会删除自己的副本。原始文件会保留在原处。"
           }
         }
       }
