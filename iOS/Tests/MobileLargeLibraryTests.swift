@@ -302,4 +302,49 @@ final class MobileLargeLibraryTests: XCTestCase {
         XCTAssertEqual(Store.computeMostPlayedTracks(from: library, limit: 64).map(\.id), most.prefix(64).map(\.id))
         XCTAssertEqual(Store.computeLovedTracks(from: library, limit: 128).map(\.id), loved.prefix(128).map(\.id))
     }
+
+    // MARK: - Changes that meet each other
+
+    func testPlaylistsAndGroupingChosenDuringARefreshStay() async throws {
+        let store = try await makeStore(Self.songs(3_000))
+        store.splitMultiValueArtists = false
+        let joined = await eventually { !store.artists.contains { $0.name == "Guest" } }
+        XCTAssertTrue(joined)
+        var names: [String] = []
+        for round in 1...6 {
+            let refresh = Task { await store.reload() }
+            try await Task.sleep(for: .milliseconds(Double(round * round) * 6))
+            let name = "Made in round \(round)"
+            try await store.createManualPlaylist(name: name, trackIDs: [store.tracks[round].id])
+            names.append(name)
+            store.groupArtistsByTrackArtist = round.isMultiple(of: 2)
+            await refresh.value
+            XCTAssertEqual(Set(store.manualPlaylists.map(\.name)), Set(names), "round \(round)")
+            let grouped = await eventually {
+                store.artists.contains { $0.name == "Guest" } == store.groupArtistsByTrackArtist
+            }
+            XCTAssertTrue(grouped, "round \(round)")
+        }
+    }
+
+    func testASmartPlaylistFollowsAHeartWhenAnotherChangeComesRightAfter() async throws {
+        let store = try await makeStore(Self.songs(3_000))
+        let smart = SmartPlaylist(
+            name: "Loved",
+            rootGroup: SmartRuleGroup(
+                matchMode: .all,
+                children: [.predicate(SmartRulePredicate(field: .isLoved, op: .isTrue, value: "true"))]
+            )
+        )
+        try await store.upsertSmartPlaylist(smart)
+        let id = try XCTUnwrap(store.tracks.first { !$0.isLoved }?.id)
+        store.applySurgicalTrackPatches(trackIDs: [id]) { $0.isLoved = true }
+        // The place in a song is saved when it starts, and doesn't matter to playlists.
+        store.applySurgicalTrackPatches(trackIDs: [id], refreshSmartPlaylists: false) { $0.resumePositionSeconds = 20 }
+        let current = try XCTUnwrap(store.smartPlaylist(by: smart.id))
+        let followed = await eventually { store.tracks(for: current).contains { $0.id == id } }
+        XCTAssertTrue(followed)
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertTrue(store.tracks(for: current).contains { $0.id == id }, "An older result must not come back")
+    }
 }

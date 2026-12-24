@@ -574,10 +574,14 @@ public final class MobileLibraryStore: ObservableObject {
     private var reloadTask: Task<ReloadSnapshot, Error>?
     private var rebuildArtistsTask: Task<Void, Never>?
     private var rebuildArtistsGeneration: UInt64 = 0
+    /// Counts changes to songs in memory, so work done from an older copy is noticed.
+    private var songChangeCount: UInt64 = 0
     private var statsRefreshTask: Task<Void, Never>?
     private var statsRefreshGeneration: UInt64 = 0
     private var backgroundPatchRecomputeTask: Task<Void, Never>?
     private var backgroundPatchRecomputeGeneration: UInt64 = 0
+    /// The task above still has smart playlists to work out. A later change that cancels it has to do it instead.
+    private var smartPlaylistsAwaitRefresh = false
     private var backgroundSmartRefreshTask: Task<Void, Never>?
     private var backgroundSmartRefreshGeneration: UInt64 = 0
 
@@ -856,6 +860,8 @@ public final class MobileLibraryStore: ObservableObject {
         let shouldRepairContainerPaths = !self.hasCheckedRelocatedContainerPaths
         let byTrackArtist = self.groupArtistsByTrackArtist
         let splitMultiValue = self.splitMultiValueArtists
+        let artistsGeneration = rebuildArtistsGeneration
+        let playlistVersion = playlistMutationVersion
         self.hasCheckedRelocatedContainerPaths = true
 
         let worker = Task.detached(priority: .userInitiated) { () throws -> ReloadSnapshot in
@@ -1052,10 +1058,20 @@ public final class MobileLibraryStore: ObservableObject {
                     return row.canListenLocally
                 } ?? false
             }.value
+            // A playlist made, changed or deleted while the library was read is not in the snapshot.
+            var manualPlaylists = snapshot.manualPlaylists
+            var smartPlaylists = snapshot.smartPlaylists
+            var readVersion = playlistVersion
+            while generation == activeReloadGeneration, readVersion != playlistMutationVersion {
+                readVersion = playlistMutationVersion
+                manualPlaylists = try await db.fetchManualPlaylists()
+                smartPlaylists = try await db.fetchSmartPlaylists()
+            }
             guard generation == activeReloadGeneration else { return }
             self.reloadTask = nil
             self.backgroundPatchRecomputeTask?.cancel()
             self.backgroundPatchRecomputeGeneration &+= 1
+            self.smartPlaylistsAwaitRefresh = false
             self.backgroundSmartRefreshTask?.cancel()
             self.backgroundSmartRefreshGeneration &+= 1
             self.flightReceipt = intact ? receipt : nil
@@ -1095,8 +1111,8 @@ public final class MobileLibraryStore: ObservableObject {
             self.foldersByPath = snapshot.foldersByPath
             self.sources = snapshot.sources
             self.sourceNamesByID = snapshot.sourceNamesByID
-            self.manualPlaylists = snapshot.manualPlaylists
-            self.smartPlaylists = snapshot.smartPlaylists
+            self.manualPlaylists = manualPlaylists
+            self.smartPlaylists = smartPlaylists
             self.smartPlaylistTracksByID = snapshot.smartPlaylistTracksByID
             self.savedQueues = snapshot.savedQueues
             self.playHistoryStats = snapshot.playHistoryStats
@@ -1118,6 +1134,9 @@ public final class MobileLibraryStore: ObservableObject {
             self.isLoading = false
             self.trackIDsNewerThanLists.removeAll()
             self.reapplyListeningChanges(changedDuringReload)
+            if readVersion != playlistVersion { self.refreshSmartPlaylistsAfterPlaylistMutation() }
+            // Another way of grouping artists was chosen while the library was read.
+            if self.rebuildArtistsGeneration != artistsGeneration { self.rebuildArtistGroupsInPlace() }
             self.publishControlPlaylistsToSharedGroup()
             self.learnSongNames(in: snapshot.tracks)
         } catch is CancellationError {
@@ -2434,6 +2453,7 @@ public final class MobileLibraryStore: ObservableObject {
             didMutate = true
         }
         guard didMutate else { return }
+        songChangeCount &+= 1
         if isLoading { trackIDsPatchedDuringReload.formUnion(touchedTrackIDSet) }
         homeShelfMutationRevision &+= 1
         invalidateHomeShelfCache()
@@ -2534,6 +2554,12 @@ public final class MobileLibraryStore: ObservableObject {
             }
         }
 
+        if refreshSmartPlaylists {
+            // Everything it works on is worked out again below, from newer songs.
+            backgroundSmartRefreshTask?.cancel()
+            backgroundSmartRefreshGeneration &+= 1
+        }
+
         // Refresh lightweight Home top-N caches incrementally on background priority if large,
         // or immediately for small libraries.
         if tracks.count <= 2_500 {
@@ -2556,7 +2582,8 @@ public final class MobileLibraryStore: ObservableObject {
             }
         } else {
             let trackSnapshot = tracks
-            let smartList = refreshSmartPlaylists ? smartPlaylists : []
+            if refreshSmartPlaylists { smartPlaylistsAwaitRefresh = true }
+            let smartList = smartPlaylistsAwaitRefresh ? smartPlaylists : []
             let manualList = manualPlaylists
             let names = sourceNamesByID
             backgroundPatchRecomputeTask?.cancel()
@@ -2589,7 +2616,9 @@ public final class MobileLibraryStore: ObservableObject {
                     self.cachedRecentlyPlayedTracks = rp
                     self.cachedMostPlayedTracks = mp
                     self.cachedLovedTracks = lv
-                    if let nextSmart {
+                    // Not when a playlist changed meanwhile: that worked them out again with the new rules.
+                    if let nextSmart, self.smartPlaylistsAwaitRefresh {
+                        self.smartPlaylistsAwaitRefresh = false
                         self.smartPlaylistTracksByID = nextSmart
                         self.smartMembershipVersion &+= 1
                     }
@@ -2995,6 +3024,7 @@ public final class MobileLibraryStore: ObservableObject {
         playlistMutationVersion &+= 1
         homeShelfMutationRevision &+= 1
         invalidateHomeShelfCache()
+        smartPlaylistsAwaitRefresh = false
         guard !smartPlaylists.isEmpty else {
             smartPlaylistTracksByID = [:]
             smartMembershipVersion &+= 1
@@ -3449,6 +3479,7 @@ public final class MobileLibraryStore: ObservableObject {
         rebuildArtistsTask?.cancel()
         rebuildArtistsGeneration &+= 1
         let generation = rebuildArtistsGeneration
+        let songChanges = songChangeCount
         let albumsSnapshot = groupedAlbums
         let tracksSnapshot = tracks
         let albumsMap = albumsByID
@@ -3470,6 +3501,11 @@ public final class MobileLibraryStore: ObservableObject {
             guard !Task.isCancelled else { return }
             await MainActor.run { [weak self] in
                 guard let self, self.rebuildArtistsGeneration == generation else { return }
+                guard self.songChangeCount == songChanges else {
+                    // A heart or a rating came in between and would be lost.
+                    self.rebuildArtistGroupsInPlace()
+                    return
+                }
                 self.artists = indexed.groups
                 self.artistsByID = indexed.byID
                 self.artistsByFuzzyName = indexed.byFuzzyName
