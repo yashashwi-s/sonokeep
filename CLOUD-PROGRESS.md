@@ -1,12 +1,14 @@
 # Progress of the cloud runs (mac-app)
 
-Written on 24 December by a helper on the owner's Mac, who had to stop because that Mac went offline. Its lab, its folders and its files other than these commits are not reachable from the cloud: the first cloud run takes over here. The commits below are on this branch; the check on GitHub is their first build. Repair what is red first, then review them with a critical eye, then go on.
+Written on 24 December by a helper on the owner's Mac (last state 14:41). Its lab and its files other than these commits are not reachable from the cloud. The cloud run takes over from here: add your own part above this line and keep the file short. MacRobot.press now sends plain keys straight to the window (throughApp: true sends them through the app, in: names another window).
 
 
 Branch `t3/mac-interaction-polish`, base 31ab854, worktree (local copy).
 Local commits only. Nothing pushed, no branch, run or pull request of mine on GitHub.
 
-**The four commits below have never been compiled. Do not merge before a build and the tests are green.**
+**Lab, 24 Dec 14:41: 9555b7b compiles. VirtualizedTrackStoreTests 5 of 5 green. PageKeyboardTests 4 of 10 green, 6 red. Do not merge yet.**
+Reasons for the red ones: the robot sent letters through the app, which drops them for a window that is not on screen (so the search, typed names and
+albums tests never got their keys), and the Albums page really did not take the keyboard on opening. a938435 changes both; result below when known.
 
 ## Commits (oldest first)
 1. 14508df "the songs and albums get the keyboard back…" Proved BEFORE the fix with a robot test (lab run, loose commit 38c5c95): after Esc in the

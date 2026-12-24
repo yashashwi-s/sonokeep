@@ -48,8 +48,9 @@ enum PageKeyboard {
                       !state.theaterPresented, !state.showsMusicWorkspace else { return }
                 guard isFree(in: window) else { continue }
                 guard let table = songTable(in: window) else {
+                    // The grid may still be on its way into the window, so ask again until it has the keyboard.
                     NotificationCenter.default.post(name: albumGridTakesIt, object: nil, userInfo: ["stateID": ObjectIdentifier(state)])
-                    return
+                    continue
                 }
                 window.makeFirstResponder(table)
                 if selectingFirstSong {

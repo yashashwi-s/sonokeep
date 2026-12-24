@@ -23,6 +23,7 @@ final class PageKeyboardTests: XCTestCase {
         await findSearch(robot)
         XCTAssertTrue(robot.isTyping, robot.focus)
         await robot.type("album 0003")
+        XCTAssertEqual(robot.state.searchQuery, "album 0003")
         await robot.press("escape")
         await robot.settle(0.4)
         XCTAssertEqual(robot.state.searchQuery, "")
@@ -88,7 +89,7 @@ final class PageKeyboardTests: XCTestCase {
         await robot.settle(0.6)
         await robot.type("equalizer")
         XCTAssertEqual(robot.state.searchQuery, "")
-        XCTAssertTrue(robot.isTyping, robot.focus)
+        XCTAssertEqual(robot.typedText, "equalizer", robot.focus)
     }
 
     func testTypingANameFindsTheSong() async throws {
