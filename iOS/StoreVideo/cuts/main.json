@@ -1,0 +1,79 @@
+{
+ "colour": "red",
+ "fade": 0.35,
+ "music": {
+  "song": 1077,
+  "from": 1.921,
+  "out": 1.5
+ },
+ "stills": [
+  0.5,
+  2.5,
+  5,
+  8,
+  10.5,
+  13,
+  17,
+  20,
+  23
+ ],
+ "shots": [
+  {
+   "clip": "in",
+   "from": "in+0.2",
+   "len": 4,
+   "say": "in"
+  },
+  {
+   "clip": "wall",
+   "from": "wall+0",
+   "len": 4,
+   "say": "wall",
+   "colour": "teal"
+  },
+  {
+   "clip": "open",
+   "from": "open+0",
+   "len": 1,
+   "say": "play",
+   "colour": "red"
+  },
+  {
+   "clip": "play",
+   "from": "play+0",
+   "len": 1,
+   "say": "play",
+   "colour": "red"
+  },
+  {
+   "clip": "playing",
+   "from": "playing+0",
+   "len": 4,
+   "say": "play",
+   "colour": "red",
+   "fade": 0.1
+  },
+  {
+   "clip": "home",
+   "from": "home+0",
+   "len": 4,
+   "say": "home",
+   "colour": "cream"
+  },
+  {
+   "clip": "day",
+   "from": "day+0",
+   "len": 2,
+   "say": "dark",
+   "colour": "sky"
+  },
+  {
+   "clip": "night",
+   "from": "night+0",
+   "len": 4,
+   "say": "dark",
+   "colour": "black",
+   "fade": 0.6
+  }
+ ]
+}
