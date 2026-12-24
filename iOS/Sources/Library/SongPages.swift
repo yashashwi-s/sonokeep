@@ -29,12 +29,19 @@ final class SongPageOpener: ObservableObject {
     @Published var page: SongPage?
     /// The song whose details are shown.
     @Published var info: Track?
+    /// The songs of an artist, a genre or a folder that go into a playlist.
+    @Published var songsForPlaylist: SongPick?
     /// The page the song is on. Its menu does not offer to open that one again.
     let current: SongPage?
 
     init(current: SongPage? = nil) {
         self.current = current
     }
+}
+
+struct SongPick: Identifiable {
+    let id = UUID()
+    let trackIDs: [UUID]
 }
 
 private struct SongPageOpenerKey: EnvironmentKey {
@@ -68,6 +75,10 @@ private struct SongPagesModifier: ViewModifier {
             }
             .sheet(item: $opener.info) { track in
                 SongInfoSheet(track: track, store: store)
+                    .mobileSheetTheme()
+            }
+            .sheet(item: $opener.songsForPlaylist) { pick in
+                AddToPlaylistSheet(trackIDs: pick.trackIDs, store: store)
                     .mobileSheetTheme()
             }
             .onChange(of: opener.page) { _, page in

@@ -188,6 +188,7 @@ public struct FoldersBrowserView: View {
         }
         .searchable(text: $searchText, prompt: "Search folders")
         .navigationTitle("Folders")
+        .opensSongPages(store: store)
         .task(id: folderQueryKey) {
             let key = folderQueryKey
             if !key.searchText.isEmpty && hasComputedFolders {
