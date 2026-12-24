@@ -1,10 +1,10 @@
 {
  "area": "film",
- "updated": "2026-12-24T20:36:00Z",
- "now": "SHORT: three new clips are on the board and being judged; four more are waiting for a Mac to record them.",
+ "updated": "2026-12-24T21:22:00Z",
+ "now": "SHORT: the two lossless files are recorded on the Mac; six pages of the iPhone app are recorded next, with all that matters clear of the buttons of a phone.",
  "limits": {
-  "at": "2026-12-24T20:55:42Z",
-  "window": 87,
+  "at": "2026-12-24T21:22:00Z",
+  "window": 89,
   "reset": "2026-12-24T23:50:00Z",
   "week": 38
  },
@@ -75,9 +75,9 @@
    "id": "SHORT-4",
    "title": "SHORT-4: the wall of covers",
    "type": "film",
-   "status": "testing",
-   "note": "Recorded again with a livelier second half; the finger lies on the letter that lights up. Being judged.",
-   "updated": "2026-12-24T20:36:00Z",
+   "status": "doing",
+   "note": "A strict viewer gave 4 of 10: scrolling covers is nothing new, the letters are the point. Recorded again: it starts with the finger on the letters.",
+   "updated": "2026-12-24T21:22:00Z",
    "commits": [],
    "media": [
     {
@@ -95,9 +95,9 @@
    "id": "SHORT-5",
    "title": "SHORT-5: tap a line of the lyrics",
    "type": "film",
-   "status": "testing",
-   "note": "The robot taps the line in time now, and the song jumps back with it, round and round. Being judged.",
-   "updated": "2026-12-24T20:36:00Z",
+   "status": "doing",
+   "note": "A strict viewer gave 5 of 10: best idea, but the line that lights up lay under the captions of the phone, and there was only one tap. Recorded again with a tap every few seconds.",
+   "updated": "2026-12-24T21:22:00Z",
    "commits": [],
    "media": [
     {
@@ -115,9 +115,9 @@
    "id": "SHORT-6",
    "title": "SHORT-6: two files, one of them lies",
    "type": "film",
-   "status": "todo",
-   "note": "Will be recorded on the Mac: the iPhone app has no picture of the whole sound. The song is one made by calculation, because the licensed songs are MP3 files themselves and cannot be called truly lossless.",
-   "updated": "2026-12-24T14:15:56Z",
+   "status": "doing",
+   "note": "Recorded on the Mac: two files of one song, and the picture of the sound shows which one was an MP3. Being cut.",
+   "updated": "2026-12-24T21:22:00Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -160,8 +160,8 @@
    "title": "SHORT-10: the first minute",
    "type": "film",
    "status": "testing",
-   "note": "One uncut recording of about half a minute: an empty app, one folder, 62 songs, and one of them plays. Recorded in a simulator. Being judged.",
-   "updated": "2026-12-24T20:36:00Z",
+   "note": "A strict viewer gave 4 of 10 for the uncut version. The new one opens with the finished collection and then shows the folder it came from, 19 seconds. Not judged yet.",
+   "updated": "2026-12-24T21:22:00Z",
    "commits": [],
    "media": [
     {
