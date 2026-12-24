@@ -183,7 +183,9 @@ public enum EarMatchSweepGenerator {
             ? max(0.05, min(4.0, bandwidthOctaves))
             : (1.0 / 3.0)
         let twoPowBW = pow(2.0, bw)
-        let q = min(24.0, max(0.3, sqrt(twoPowBW) / max(1e-4, twoPowBW - 1.0)))
+        // Two filters in a row are narrower than one; with this share of the Q both together are as wide as wanted.
+        let twoStageShare = (2.0.squareRoot() - 1.0).squareRoot()
+        let q = min(24.0, max(0.3, twoStageShare * sqrt(twoPowBW) / max(1e-4, twoPowBW - 1.0)))
 
         let coeffs = BiquadCoefficients.design(
             type: .bandPass,
