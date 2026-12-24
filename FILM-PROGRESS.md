@@ -37,11 +37,11 @@ Working notes for the launch film. The film's source and pictures are not in thi
 | 50.7 | end card on the wall above | icon, SonoKeep, The music player for the music you own., Mac, iPhone, iPad |
 
 ## How the pieces are handed over
-- Working sessions in the cloud can read the draft release but not write to it, and the film's source may not go into this public repository. So a finished film-source.tar.gz is handed to the owner in the session, and the owner puts it into the draft: `gh release upload film-cloud film-source.tar.gz --clobber`.
+- Working sessions in the cloud can read the draft release but not write to it. The owner allowed (24 December, in the session) to send the film, its preview and film-source.tar.gz with `scripts/board/send.sh film FILE "caption"`. The board's job puts them into the draft; a push without [skip ci] starts that job.
 - When it is there, a push that changes render-now.txt draws the film on Macs (.github/workflows/film.yml, two at a time) and puts it into the draft. The first line is for example: `draw tall 1080 60 24 14 8 film-1-vertical.mp4` (shape, width, pictures a second, exposures, crf, parts, name).
 - To continue by hand: unpack film-source.tar.gz, source.tar.aa+ab, assets.tar and music.tar from the draft; put vendor/ and fonts/ from source.tar into film/, link film/media to Source/media and film/assets to Source/assets; single pictures with `ARGS=scene=take PLAYWRIGHT=... node lib/render.mjs still out/ tall 540 4.4,22 8`.
 
 ## State
 - 24 Dec 2026, run 1: the whole take can be drawn in both shapes, first second to end card: room, machines, the travelling disc, files that become covers, search, equalizer, three looks, iPhone, iPad, all machines, end card. Camera checked by numbers (tools/smooth.py): no jumps. Sound mixed: minus 15 LUFS, true peak minus 3 dB, also after AAC.
 - Small moving preview seen and repaired. The full vertical preview (540 by 960, 30 pictures a second) is being drawn since 09:46 UTC in the session of run 1. Seconds 0 to 15 are checked: no jumps, no repeated pictures.
-- Open for the owner: the finished film-source.tar.gz has to be put into the draft by hand (see above), without it the Macs cannot draw the final film.
+- Run 1, 10:55 UTC: source sent. Next: one part measured on a Mac, then vertical, then landscape.

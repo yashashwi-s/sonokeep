@@ -1,7 +1,7 @@
 {
  "area": "film",
- "updated": "2026-12-24T10:12:23Z",
- "now": "Drawing the vertical preview of film 1. The first 15 of 55 seconds are checked and run without a jump.",
+ "updated": "2026-12-24T10:54:49Z",
+ "now": "Film 1: the preview is nearly drawn; the Macs start on the full size film next.",
  "cards": [
   {
    "id": "FILM-1",
@@ -9,18 +9,31 @@
    "type": "film",
    "status": "doing",
    "note": "A room in 3D, one take without a cut, 55 seconds. A copy of the turning record lifts off and travels: it becomes the reel of a cassette, then a CD, then goes into an old computer full of messy files. When the drums come back, the Mac lights up and the files become covers. Then search, the equalizer, three looks, iPhone, iPad, and at the end all machines in one picture.\nMusic: Funky Martian, one unbroken stretch. The whole film can be drawn in vertical and in landscape; the full preview is not finished yet.",
-   "updated": "2026-12-24T10:12:23Z",
+   "updated": "2026-12-24T10:54:49Z",
    "commits": [],
-   "media": [],
+   "media": [
+    {
+     "file": "film-1-still-1976.png",
+     "caption": "How it begins"
+    },
+    {
+     "file": "film-1-still-end.png",
+     "caption": "The end, vertical"
+    },
+    {
+     "file": "film-1-still-landscape-end.png",
+     "caption": "The end, landscape"
+    }
+   ],
    "comments": []
   },
   {
    "id": "FILM-1-SEND",
    "title": "How film 1 gets from the cloud to you",
    "type": "film",
-   "status": "you",
-   "note": "The safety system of this session stopped me from putting the film's source, even encrypted, into the public repository. The board's way of sending files does the same, so I have not used it. The files are delivered in the session itself. To go on, either allow the sending in the session, or put film-source.tar.gz into the draft yourself. Without an answer the preview stays in the session and the film is not drawn in full size.",
-   "updated": "2026-12-24T09:46:49Z",
+   "status": "done",
+   "note": "You allowed the board's way of sending on 24 December. The source, the pictures and later the films come that way.",
+   "updated": "2026-12-24T10:54:49Z",
    "commits": [],
    "media": [],
    "comments": []
