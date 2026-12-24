@@ -4544,8 +4544,14 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         let generation = playbackGeneration
         let finishedTrack = currentTrack
         if let finished = finishedTrack {
-            writeResumePosition(trackID: finished.id, seconds: nil)
-            if albumSessionController.isSessionActive {
+            // A drive that goes away ends a song too. Its place is kept, so that it can go on there later.
+            let brokeOff = engine.brokeOffBeforeTheEnd && duration - currentTime >= 15
+            if brokeOff {
+                saveResumePosition()
+            } else {
+                writeResumePosition(trackID: finished.id, seconds: nil)
+            }
+            if !brokeOff, albumSessionController.isSessionActive {
                 let dur = finished.effectiveDurationSeconds
                 albumSessionController.handleProgress(trackID: finished.id, positionSeconds: dur, durationSeconds: dur)
             }

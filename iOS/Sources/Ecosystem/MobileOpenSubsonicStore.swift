@@ -372,6 +372,7 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             ? (parsed.host ?? String(localized: "Music Server"))
             : name.trimmingCharacters(in: .whitespacesAndNewlines)
 
+        let previousID = activeProfile?.id
         let profile: MobileOpenSubsonicServerProfile
         if let existingID, let idx = profiles.firstIndex(where: { $0.id == existingID }) {
             var updated = profiles[idx]
@@ -400,9 +401,15 @@ public final class MobileOpenSubsonicStore: ObservableObject {
             do {
                 try KeychainCredentialStore.save(key: profile.keychainPasswordKey, value: password)
             } catch {
+                // Trying again must not leave the same server in the list twice.
+                if existingID == nil { profiles.removeAll { $0.id == profile.id } }
                 lastError = String(localized: "Could not save server password to Keychain: \(error.plainText)")
                 throw error
             }
+        }
+        if let previousID, previousID != profile.id {
+            activeProfileID = previousID
+            leaveActiveServer()
         }
         activeProfileID = profile.id
         persistProfiles()
@@ -502,11 +509,22 @@ public final class MobileOpenSubsonicStore: ObservableObject {
 
     public func selectProfile(_ id: UUID) {
         guard profiles.contains(where: { $0.id == id }) else { return }
-        cancelPrefetch()
         if id != activeProfile?.id { stopAllDownloads() }
+        leaveActiveServer(stoppingDownloads: false)
+        activeProfileID = id
+        persistProfiles()
+        scanOfflineCacheInventory()
+        isSavedCatalogLoaded = false
+        Task { await loadSavedCatalog() }
+    }
+
+    /// Ends what still runs for the server in use and forgets its catalog in memory, before another one takes its place.
+    /// A download that went on would ask the next server for songs of this one.
+    private func leaveActiveServer(stoppingDownloads: Bool = true) {
+        cancelPrefetch()
+        if stoppingDownloads { stopAllDownloads() }
         if snapshotSaveTask != nil { saveSnapshotInBackground() }
         isServerInUse = false
-        activeProfileID = id
         albums = []
         artists = []
         playlists = []
@@ -520,10 +538,6 @@ public final class MobileOpenSubsonicStore: ObservableObject {
         pinnedAlbumIDs = []
         isUsingOfflineCatalogSnapshot = false
         offlineCatalogUpdatedAt = nil
-        persistProfiles()
-        scanOfflineCacheInventory()
-        isSavedCatalogLoaded = false
-        Task { await loadSavedCatalog() }
     }
 
     public func clearError() {
