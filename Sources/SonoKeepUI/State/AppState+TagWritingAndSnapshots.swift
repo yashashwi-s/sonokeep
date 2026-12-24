@@ -532,11 +532,13 @@ extension AppState {
         //   into `userEditedFields` so rescans and folder-watcher events preserve them.
         // Writing many files takes a while. What was rated, loved or played meanwhile stays, unless this edit is about it.
         if modifiedDisk { await onBeforeSavingTagsForTesting?() }
-        let rowsNow = modifiedDisk ? ((try? await database.fetchTracks(ids: updatedTracks.map(\.id), includeBlobs: false)) ?? []) : []
-        let rowsNowByID = Dictionary(rowsNow.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let finalTracks: [Track] = updatedTracks.map { rawUpdated in
+        let rowsNow = modifiedDisk ? (try? await database.fetchTracks(ids: updatedTracks.map(\.id), includeBlobs: false)) : nil
+        let rowsNowByID = Dictionary((rowsNow ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let finalTracks: [Track] = updatedTracks.compactMap { rawUpdated in
             var track = rawUpdated
             let prev = previousTracksByID[track.id]
+            // Removed from the library meanwhile: saving it would bring it back, without its playlists.
+            if rowsNow != nil, prev != nil, rowsNowByID[track.id] == nil { return nil }
             // Rows in memory do not carry the time of the latest rating.
             track.ratingUpdatedAt = [track.ratingUpdatedAt, prev?.ratingUpdatedAt].compactMap { $0 }.max()
             track.lovedUpdatedAt = [track.lovedUpdatedAt, prev?.lovedUpdatedAt].compactMap { $0 }.max()
@@ -1084,15 +1086,16 @@ extension AppState {
     }
 
     /// Reading or restoring many files takes a while. `rows` were made from the rows in `old`; this gives them the ratings,
-    /// hearts and plays that came since.
+    /// hearts and plays that came since, and leaves out songs that were removed from the library since.
     private func withWhatHappenedMeanwhile(_ rows: [Track], since old: [UUID: Track]) async -> [Track] {
         guard let read = try? await database.fetchTracks(ids: rows.map(\.id)) else { return rows }
-        let now = Dictionary(read.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        return rows.map { row in
-            guard let old = old[row.id], let now = now[row.id] else { return row }
-            var row = row
-            row.takeOverWhatHappened(since: old, now: now)
-            return row
+        let readByID = Dictionary(read.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return rows.compactMap { row in
+            guard let before = old[row.id] else { return row }
+            guard let now = readByID[row.id] else { return nil }
+            var kept = row
+            kept.takeOverWhatHappened(since: before, now: now)
+            return kept
         }
     }
 

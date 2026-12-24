@@ -178,4 +178,19 @@ final class TagEditFaultTests: XCTestCase {
             XCTAssertEqual(stored?.resumePositionSeconds, seconds, step)
         }
     }
+
+    func testASongRemovedWhileItsTagsAreWrittenStaysRemoved() async throws {
+        let (state, songs, _) = try await written(2)
+        let edited = songs.map { song in
+            var song = song
+            song.album = "New Album"
+            return song
+        }
+        meanwhile(state) { try? await state.database.deleteTracks(ids: [songs[0].id]) }
+        let isSaved = await state.commitTagEdits(updatedTracks: edited, operationName: "Album")
+        XCTAssertTrue(isSaved)
+        let removed = try await row(state, songs[0]), kept = try await row(state, songs[1])
+        XCTAssertNil(removed)
+        XCTAssertEqual(kept?.album, "New Album")
+    }
 }
