@@ -249,15 +249,15 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
 
     // MARK: - Published State (`MobileSyncControlling`)
 
-    @Published public private(set) var phase: MobileSyncPhase = .idle {
+    @Published public var phase: MobileSyncPhase = .idle {
         didSet {
             if phase != oldValue {
                 handlePhaseTransition(to: phase)
             }
         }
     }
-    @Published public private(set) var discoveredMacs: [SyncDiscoveredMac] = []
-    @Published public private(set) var pairedPeers: [SyncPeerRecord] = []
+    @Published public var discoveredMacs: [SyncDiscoveredMac] = []
+    @Published public var pairedPeers: [SyncPeerRecord] = []
     @Published public var scope: SyncScopeConfiguration {
         didSet {
             guard scope != oldValue else { return }
@@ -274,7 +274,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             }
         }
     }
-    @Published public private(set) var lastSyncDate: Date?
+    @Published public var lastSyncDate: Date?
 
     // MARK: - Extended Published State for UI
 
@@ -284,19 +284,19 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             savePersistedState()
         }
     }
-    @Published public private(set) var pendingDeletions: [MobilePendingDeletion] = []
-    @Published public private(set) var skippedUnsupportedSummary: String?
-    @Published public private(set) var sidecarSyncWarning: String?
+    @Published public var pendingDeletions: [MobilePendingDeletion] = []
+    @Published public var skippedUnsupportedSummary: String?
+    @Published public var sidecarSyncWarning: String?
     /// Names the songs the Mac could not send in the last sync.
-    @Published public private(set) var failedTransferSummary: String?
-    @Published public private(set) var estimatedTransferBytes: Int64 = 0
-    @Published public private(set) var lastSyncReceipt: MobileLastSyncReceipt?
-    @Published public private(set) var matchedTrackCount: Int = 0
-    @Published public private(set) var activeCheckpoint: MobileSyncCheckpoint?
-    @Published public private(set) var availableAlbumsForScope: [GroupedAlbum] = []
-    @Published public private(set) var availableArtistsForScope: [String] = []
-    @Published public private(set) var availableManualPlaylistsForScope: [ManualPlaylist] = []
-    @Published public private(set) var availableSmartPlaylistsForScope: [SmartPlaylist] = []
+    @Published public var failedTransferSummary: String?
+    @Published public var estimatedTransferBytes: Int64 = 0
+    @Published public var lastSyncReceipt: MobileLastSyncReceipt?
+    @Published public var matchedTrackCount: Int = 0
+    @Published public var activeCheckpoint: MobileSyncCheckpoint?
+    @Published public var availableAlbumsForScope: [GroupedAlbum] = []
+    @Published public var availableArtistsForScope: [String] = []
+    @Published public var availableManualPlaylistsForScope: [ManualPlaylist] = []
+    @Published public var availableSmartPlaylistsForScope: [SmartPlaylist] = []
 
     // MARK: - Dependencies
 
@@ -417,6 +417,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     // MARK: - Discovery & Auto-Sync
 
     public func startDiscovery() {
+        if FilmControl.on { return }
         peerBrowser.start()
         if case .idle = phase, discoveredMacs.isEmpty {
             phase = .searching
@@ -424,6 +425,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     }
 
     public func stopDiscovery() {
+        if FilmControl.on { return }
         autoSyncDebounceTask?.cancel()
         autoSyncDebounceTask = nil
         peerBrowser.stop()
@@ -1234,6 +1236,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     // MARK: - Scope Catalog Refresh
 
     public func refreshScopeCatalog() async {
+        if FilmControl.on { return }
         do {
             let albums = try await database.fetchGroupedAlbums(includeOffline: true)
             let manualPlaylists = try await database.fetchManualPlaylists()

@@ -152,9 +152,11 @@ public extension View {
         maxWidth: CGFloat = 400,
         @ViewBuilder content: @escaping () -> InspectorContent
     ) -> some View {
-        inspector(isPresented: isPresented) {
-            content()
-                .inspectorColumnWidth(min: minWidth, ideal: idealWidth, max: maxWidth)
+        HStack(spacing: 0) {
+            self
+            if isPresented.wrappedValue {
+                ShotPanel(width: idealWidth + 24) { content() }
+            }
         }
     }
 }

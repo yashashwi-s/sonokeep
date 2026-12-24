@@ -6,7 +6,7 @@ import SonoKeepSync
 /// only invalidate meter-reading cards rather than the entire Studio Link or Remote view hierarchy.
 @MainActor
 public final class StudioLinkMetersState: ObservableObject {
-    @Published public fileprivate(set) var payload: StudioLinkMeterPayload = StudioLinkMeterPayload()
+    @Published public var payload: StudioLinkMeterPayload = StudioLinkMeterPayload()
     public init() {}
 }
 
@@ -36,17 +36,17 @@ public final class StudioLinkSessionController: ObservableObject {
         metersState.payload
     }
 
-    @Published public private(set) var connectionState: ConnectionState = .disconnected
-    @Published public private(set) var selectedPeerID: String?
-    @Published public private(set) var eqBypassed: Bool = false
+    @Published public var connectionState: ConnectionState = .disconnected
+    @Published public var selectedPeerID: String?
+    @Published public var eqBypassed: Bool = false
     /// Strictly populated from live `StudioLinkMeterPayload.availableOutputs` reported by the paired Mac.
-    @Published public private(set) var availableOutputDevices: [StudioLinkOutputDevice] = []
-    @Published public private(set) var currentOutputUID: String?
-    @Published public private(set) var lastError: String?
-    @Published public private(set) var handoffStatus: String?
-    @Published public private(set) var isHandingOff: Bool = false
-    @Published public private(set) var activeViewerTokens: Set<UUID> = []
-    @Published public private(set) var activeSceneViewerTokens: Set<UUID> = []
+    @Published public var availableOutputDevices: [StudioLinkOutputDevice] = []
+    @Published public var currentOutputUID: String?
+    @Published public var lastError: String?
+    @Published public var handoffStatus: String?
+    @Published public var isHandingOff: Bool = false
+    @Published public var activeViewerTokens: Set<UUID> = []
+    @Published public var activeSceneViewerTokens: Set<UUID> = []
 
     /// Count of distinct active console viewer tokens.
     public var activeViewers: Int {
@@ -67,8 +67,10 @@ public final class StudioLinkSessionController: ObservableObject {
     private var meterPollTask: Task<Void, Never>?
     private var connectionGeneration: UInt64 = 0
 
+    public var filmLive = false
     public var isPollingActive: Bool {
-        session != nil && connectionState.isConnected && !activeViewerTokens.isEmpty && !activeSceneViewerTokens.isEmpty
+        if filmLive { return true }
+        return session != nil && connectionState.isConnected && !activeViewerTokens.isEmpty && !activeSceneViewerTokens.isEmpty
     }
 
     public init() {}
@@ -392,6 +394,7 @@ public final class StudioLinkSessionController: ObservableObject {
     // MARK: - Viewer & Scene Gated 30 Hz Polling Loop
 
     private func updateMeterPollingState() {
+        if filmLive { return }
         if isPollingActive, let session {
             guard meterPollTask == nil else { return }
             start30HzMeterPolling(session: session, generation: connectionGeneration)

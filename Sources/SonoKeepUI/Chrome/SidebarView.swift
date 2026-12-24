@@ -140,7 +140,7 @@ public struct SidebarView: View {
     }
 
     public var body: some View {
-        ScrollView {
+        ShotScroll {
             LazyVStack(alignment: .leading, spacing: 12) {
                 if shouldShowInboxRow {
                     inboxSection

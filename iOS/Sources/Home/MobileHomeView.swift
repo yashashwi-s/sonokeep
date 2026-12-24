@@ -99,6 +99,7 @@ public struct MobileHomeView: View {
             }
         }
         .navigationBarTitleDisplayMode(selectSidebarDestination == nil ? .large : .inline)
+        .onReceive(FilmControl.shared.$serial.dropFirst().receive(on: DispatchQueue.main)) { _ in if let s = FilmControl.shared.sheet { showingSectionEditor = s == "homeEdit" } }
         .sheet(isPresented: $showingSectionEditor) {
             HomeSectionEditorSheet(store: store)
                 .mobileSheetTheme()

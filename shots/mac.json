@@ -1,0 +1,182 @@
+[
+ {
+  "name": "albums",
+  "go": "albums",
+  "look": {
+   "skin": "paper",
+   "accentSource": {
+    "!": 1,
+    "preset": {
+     "_0": "vermilion"
+    }
+   }
+  },
+  "w": 1200,
+  "h": 860,
+  "track": "Pink Cloud"
+ },
+ {
+  "name": "classical",
+  "go": "classical",
+  "composer": "Ludwig van Beethoven",
+  "look": {
+   "skin": "studio",
+   "accentSource": {
+    "!": 1,
+    "preset": {
+     "_0": "vermilion"
+    }
+   }
+  },
+  "w": 1200,
+  "h": 860,
+  "track": "Pink Cloud"
+ },
+ {
+  "name": "devices",
+  "go": "devices",
+  "look": {
+   "skin": "studio",
+   "accentSource": {
+    "!": 1,
+    "preset": {
+     "_0": "vermilion"
+    }
+   }
+  },
+  "w": 1200,
+  "h": 860,
+  "track": "Pink Cloud"
+ },
+ {
+  "name": "eq",
+  "go": "eq",
+  "eq": [
+   4.5,
+   3.6,
+   1.6,
+   -1.2,
+   -2.4,
+   -1.4,
+   0.8,
+   2.6,
+   4.2,
+   3.4
+  ],
+  "look": {
+   "skin": "studio",
+   "accentSource": {
+    "!": 1,
+    "preset": {
+     "_0": "vermilion"
+    }
+   }
+  },
+  "w": 1200,
+  "h": 860,
+  "track": "Pink Cloud"
+ },
+ {
+  "name": "mac",
+  "go": "albums",
+  "look": {
+   "skin": "studio",
+   "accentSource": {
+    "!": 1,
+    "preset": {
+     "_0": "vermilion"
+    }
+   }
+  },
+  "w": 1440,
+  "h": 935,
+  "track": "Pink Cloud"
+ },
+ {
+  "name": "playlist",
+  "go": "playlist",
+  "playlist": "Sunday Morning",
+  "look": {
+   "skin": "studio",
+   "accentSource": {
+    "!": 1,
+    "preset": {
+     "_0": "vermilion"
+    }
+   }
+  },
+  "w": 1200,
+  "h": 860,
+  "track": "Pink Cloud"
+ },
+ {
+  "name": "rack",
+  "go": "albums",
+  "segment": 2,
+  "look": {
+   "skin": "graphite",
+   "accentSource": {
+    "!": 1,
+    "preset": {
+     "_0": "vermilion"
+    }
+   }
+  },
+  "dark": true,
+  "w": 1200,
+  "h": 860,
+  "track": "Pink Cloud"
+ },
+ {
+  "name": "signal",
+  "view": "signal",
+  "look": {
+   "skin": "paper",
+   "accentSource": {
+    "!": 1,
+    "preset": {
+     "_0": "vermilion"
+    }
+   }
+  },
+  "w": 280,
+  "h": 340,
+  "scale": 6,
+  "track": "Pink Cloud"
+ },
+ {
+  "name": "songs",
+  "go": "tracks",
+  "look": {
+   "skin": "paper",
+   "accentSource": {
+    "!": 1,
+    "preset": {
+     "_0": "vermilion"
+    }
+   }
+  },
+  "w": 1200,
+  "h": 860,
+  "track": "Pink Cloud"
+ },
+ {
+  "name": "tags",
+  "go": "tracks",
+  "panel": "artworkInspector",
+  "selectTitle": "Loto",
+  "writing": true,
+  "look": {
+   "skin": "studio",
+   "accentSource": {
+    "!": 1,
+    "preset": {
+     "_0": "vermilion"
+    }
+   }
+  },
+  "w": 1200,
+  "h": 860,
+  "track": "Pink Cloud"
+ }
+]

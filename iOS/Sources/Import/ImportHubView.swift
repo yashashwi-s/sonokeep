@@ -44,6 +44,7 @@ public struct ImportHubView: View {
 
     @Environment(\.musicWorkspace) private var music
     @State private var showingRoom = false
+    @State private var filmTransfer = false
     @State private var isPresentingFileImporter = false
     @State private var activeFilePickerMode: FilePickerMode = .audioFiles
     @State private var pickerErrorMessage: String?
@@ -336,6 +337,8 @@ public struct ImportHubView: View {
         .mobileReadableFormMargins()
         .mobilePresentationSizingPage()
         .navigationTitle("Add Music")
+        .navigationDestination(isPresented: $filmTransfer) { WiFiBrowserTransferView(importManager: importManager) }
+        .onReceive(FilmControl.shared.$serial.dropFirst().receive(on: DispatchQueue.main)) { _ in if let s = FilmControl.shared.sheet { filmTransfer = s == "transfer" } }
         .toolbar {
             if showsDoneButton {
                 ToolbarItem(placement: .confirmationAction) {

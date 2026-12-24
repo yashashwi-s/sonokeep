@@ -1,0 +1,5 @@
+launch
+sleep 4
+rotate left
+sleep 3
+shot rotated

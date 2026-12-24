@@ -1,0 +1,67 @@
+name: Screens
+on:
+  push:
+    branches: ["check/**"]
+permissions:
+  contents: read
+concurrency:
+  group: screens-last
+  cancel-in-progress: true
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          swift build --build-tests > build.log 2>&1; r=$?
+          grep -E "error:|Build complete" build.log | sort -u | head -40; exit $r
+      - run: |
+          N=$(python3 -c "import json;print(*[s['name'] for s in json.load(open('shots/mac.json'))])")
+          for l in en de es fr ja ko zh-Hans; do echo "== $l"; bash shots/mac.sh $l $N; done
+          find out -name '*.png' | wc -l
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: mac, path: out, retention-days: 1 }
+  app:
+    runs-on: macos-26
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          brew install xcodegen > /dev/null 2>&1
+          xcodegen generate --quiet --spec iOS/project.yml
+          xcodebuild -project iOS/SonoKeepMobile.xcodeproj -scheme SonoKeepMobile -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/s ARCHS=arm64 CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= build > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -40; exit 1; }
+          tar -czf app.tgz -C .build/s/Build/Products/Debug-iphonesimulator SonoKeep.app
+      - uses: actions/upload-artifact@v4
+        with: { name: app, path: app.tgz, retention-days: 1 }
+  shoot:
+    needs: app
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { device: "iPhone 17 Pro Max", kind: iphone }
+          - { device: "iPad Pro 13-inch", kind: ipad }
+    name: ${{ matrix.kind }}
+    runs-on: macos-26
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with: { name: app }
+      - run: |
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install ffmpeg flac xcodegen > /dev/null 2>&1; echo brew $?
+          tar -xzf app.tgz; python3 shots/mksongs.py shots/library.sqlite "$PWD/songs"
+      - run: |
+          id=$(xcrun simctl list devices available | grep -F "${{ matrix.device }}" | tail -1 | grep -oE '[0-9A-F-]{36}'); echo "$id"
+          xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b > /dev/null
+          xcrun simctl install "$id" SonoKeep.app; xcrun simctl launch "$id" audio.sonokeep.mac; sleep 12
+          mkdir -p out
+          if [ "${{ matrix.kind }}" = ipad ]; then
+            (cd iOS/Walk && xcodegen generate --quiet && TEST_RUNNER_WALK_STEPS=$OLDPWD/shots/rotate.txt TEST_RUNNER_WALK_OUT=$OLDPWD/out/rotate xcodebuild -project SonoKeepWalk.xcodeproj -scheme Walk -destination "platform=iOS Simulator,id=$id" -derivedDataPath "$RUNNER_TEMP/walk" test 2>&1 | grep -E "WALK|error|SUCC|FAILED" | head -20)
+          fi
+          RUN=$(cat shots/run.json) python3 shots/drive.py "$id" ${{ matrix.kind }} "$PWD/songs" "$PWD/out"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.kind }}", path: out, retention-days: 1 }

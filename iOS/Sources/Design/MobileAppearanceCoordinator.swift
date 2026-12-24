@@ -864,7 +864,7 @@ struct StudioSceneModifier: ViewModifier {
                     return
                 }
                 var saved = data.flatMap { try? JSONDecoder().decode(MobileStudioSettings.self, from: $0) } ?? .migrated(library.cosmetics)
-                if let window, let local = try? JSONDecoder().decode(StudioListeningPreferences.self, from: window) {
+                if FilmControl.shared.serial < 0, let window, let local = try? JSONDecoder().decode(StudioListeningPreferences.self, from: window) {
                     saved.listening.iPadArrangement = local.iPadArrangement
                     saved.listening.iPadDockHeight = local.iPadDockHeight
                     saved.listening.iPadSplitRatio = local.iPadSplitRatio

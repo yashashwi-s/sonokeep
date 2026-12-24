@@ -493,6 +493,7 @@ struct SonoKeepMobileApp: App {
             case .active:
                 guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
                 container.handleForegroundActive()
+                FilmControl.shared.start(container)
             case .inactive, .background:
                 guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
                 container.playbackController.checkpointSession()
@@ -1647,6 +1648,138 @@ private struct SonoKeepNowPlayingSceneRoot: View {
                     .presentationDetents([.medium, .large])
                     .mobileSheetTheme()
             }
+        }
+    }
+}
+
+// MARK: - Store pictures only (temporary branch, never merged)
+import SonoKeepSync
+import Network
+
+@MainActor final class FilmControl: ObservableObject {
+    static let shared = FilmControl()
+    static let on = true
+    @Published var serial = 0
+    var sheet: String?; var panel: String?; var now: Bool?; var go: String?; var album: String?
+    private var last: Data?; private var timer: Timer?
+    private var hold: (@MainActor () -> Void)?
+    weak var container: MobileAppContainer?
+    static var root: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0] }
+
+    func start(_ c: MobileAppContainer) {
+        guard timer == nil else { return }
+        container = c
+        UIApplication.shared.isIdleTimerDisabled = true
+        timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in Task { @MainActor in FilmControl.shared.poll() } }
+    }
+    private func reply(_ s: String) { try? s.data(using: .utf8)?.write(to: Self.root.appendingPathComponent("film.out")) }
+    private func poll() {
+        hold?()
+        guard let d = try? Data(contentsOf: Self.root.appendingPathComponent("film.json")), d != last else { return }
+        guard let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return }
+        last = d
+        Task { await apply(o) }
+    }
+    private func merge(_ a: [String: Any], _ b: [String: Any]) -> [String: Any] {
+        a.merging(b) { x, y in
+            if let y = y as? [String: Any], y["!"] != nil { return y.filter { $0.key != "!" } }
+            if let x = x as? [String: Any], let y = y as? [String: Any] { return self.merge(x, y) }
+            return y
+        }
+    }
+    private func apply(_ o: [String: Any]) async {
+        guard let c = container, let lib = c.libraryStore else { reply("no library"); return }
+        let p = c.playbackController
+        var note = "done"
+        if let paths = o["import"] as? [String] { await c.importManager?.importFileURLs(paths.map { URL(fileURLWithPath: $0) }, linkFolderIfPossible: false) }
+        if let s = o["settings"] as? [String: Any] {
+            do {
+                let base = try JSONSerialization.jsonObject(with: JSONEncoder().encode(MobileStudioSettings())) as? [String: Any] ?? [:]
+                let v = try JSONDecoder().decode(MobileStudioSettings.self, from: JSONSerialization.data(withJSONObject: merge(base, s)))
+                UserDefaults.standard.set(try JSONEncoder().encode(v), forKey: "mobile.studio.preferences.v1")
+            } catch { note = "settings: \(error)" }
+        }
+        let all: [Track] = lib.tracks
+        if let title = o["song"] as? String {
+            if let t = all.first(where: { $0.title == title }) {
+                let list = all.filter { $0.album == t.album }.sorted { ($0.trackNumber ?? 0) < ($1.trackNumber ?? 0) }
+                let at = o["seek"] as? Double ?? 84
+                let lrc = o["lrc"] as? String
+                let out = ["de": "Kopfhörer", "es": "Auriculares", "fr": "Écouteurs", "ja": "ヘッドフォン", "ko": "헤드폰", "zh": "耳机"][String((Locale.preferredLanguages.first ?? "en").prefix(2))] ?? "Headphones"
+                p.queue = list; p.currentQueueIndex = list.firstIndex { $0.id == t.id } ?? 0; p.currentTrack = t
+                hold = { [weak p] in
+                    guard let p else { return }
+                    if p.currentTrack?.id != t.id { p.currentTrack = t }
+                    if p.lastPlaybackError != nil { p.lastPlaybackError = nil }
+                    if let lrc, p.parsedSyncedLyrics.isEmpty { p.currentLyrics = LyricsData(plainText: nil, syncedLRC: lrc, language: "eng", source: "embedded"); p.parsedSyncedLyrics = LyricsManager.parseLRC(lrc).lines }
+                    if !p.isPlaying { p.isPlaying = true }
+                    if abs(p.clock.currentTime - at) > 0.01 { p.clock.currentTime = at }
+                    if abs(p.clock.duration - t.durationSeconds) > 0.01 { p.clock.duration = t.durationSeconds }
+                    if p.telemetry.sampleRateHz != 96_000 || p.telemetry.codecName != "FLAC" || p.telemetry.outputRouteKind != .wiredHeadphones {
+                        var m = p.telemetry
+                        m.codecName = "FLAC"; m.bitDepth = 24; m.sampleRateHz = 96_000; m.channels = 2
+                        m.outputRouteName = out; m.outputRouteKind = .wiredHeadphones
+                        m.outputSampleRateHz = 96_000; m.audioSessionSampleRateHz = 96_000; m.isLosslessSource = true
+                        p.telemetry = m
+                    }
+                }
+                hold?(); p.loadArtworkAndLyricsAsync(for: t)
+            } else { note = "no song \(title)" }
+        }
+        if let g = o["eq"] as? [Double] {
+            let curve = EQSettings(isEnabled: o["eqOn"] as? Bool ?? true, presetID: "custom", preampDb: o["preamp"] as? Double ?? -4, graphicGainsDb: g)
+            p.perRouteEQ = PerRouteEQStore(settingsByRoute: [.wiredHeadphones: curve], settingsByDeviceName: [p.telemetry.outputRouteName: curve])
+        }
+        if let title = o["syncing"] as? String, let s = c.syncManager {
+            let mac = "5B0C2E1A-MAC"
+            s.pairedPeers = [SyncPeerRecord(peerID: mac, displayName: "Studio Mac", deviceModel: "MacBook Air", scope: SyncScopeConfiguration(syncEntireLibrary: true), pairedAt: Date().addingTimeInterval(-900_000), lastSyncAt: Date().addingTimeInterval(-86_000))]
+            s.discoveredMacs = [SyncDiscoveredMac(peerID: mac, displayName: "Studio Mac", endpoint: .hostPort(host: "192.168.1.20", port: 52100), txtRecords: [:])]
+            s.scope = SyncScopeConfiguration(syncEntireLibrary: true)
+            s.phase = .syncing(completed: 214, total: 318, bytesPerSecond: 48.6 * 1_048_576, currentTrackTitle: title)
+        }
+        if o["link"] != nil {
+            let k = StudioLinkSessionController.shared, t = p.currentTrack
+            let outs = [StudioLinkOutputDevice(uid: "dac", name: "USB DAC", isActive: true), StudioLinkOutputDevice(uid: "mac", name: "MacBook Air Speakers")]
+            k.connectionState = .connected(peerID: "5B0C2E1A-MAC", peerName: "Studio Mac"); k.selectedPeerID = "5B0C2E1A-MAC"; k.filmLive = true
+            k.availableOutputDevices = outs; k.currentOutputUID = "dac"
+            k.metersState.payload = StudioLinkMeterPayload(leftRMSdBFS: -15.2, rightRMSdBFS: -16.1, leftPeakdBFS: -4.8, rightPeakdBFS: -5.6, momentaryLUFS: -14.6, shortTermLUFS: -15.1, integratedLUFS: -15.8, correlation: 0.72, clippedSampleCount: 0, sampleRateHz: 96_000, bitDepth: 24, outputDeviceName: "USB DAC", isBitPerfect: true, trackTitle: t?.title ?? "", artistName: t?.artistDisplay ?? "", albumName: t?.album ?? "", currentTimeSeconds: 84, durationSeconds: t?.durationSeconds ?? 240, isPlaying: true, availableOutputs: outs, currentOutputUID: "dac", volumeLinear: 1)
+        }
+        if let names = o["transfers"] as? [String], let m = c.importManager {
+            m.wifiTransferURL = "http://192.168.1.24:8080"; m.wifiTransferPIN = "408216"; m.isWiFiTransferRunning = true; m.isLocalWiFiAvailable = true; m.wifiTransferErrorMessage = nil
+            m.wifiTransfers = names.enumerated().compactMap { i, n in
+                all.first { $0.title == n }.map { WiFiTransferRecord(filename: "\($0.title).flac", displayTitle: $0.title, byteCount: Int64(41_000_000 + (i * 7_300_000) % 31_000_000), status: .imported) }
+            }
+        }
+        sheet = o["sheet"] as? String; panel = o["panel"] as? String; now = o["now"] as? Bool; go = o["go"] as? String; album = o["album"] as? String
+        if o["rotate"] != nil {
+            for s in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) { s.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) { e in print("rotate", e) } }
+        }
+        if let scheme = o["scheme"] as? String { for w in windows { w.overrideUserInterfaceStyle = scheme == "dark" ? .dark : .light } }
+        UIView.setAnimationsEnabled(false)
+        serial += 1
+        try? await Task.sleep(for: .seconds(0.4))
+        UIView.setAnimationsEnabled(true)
+        if let y = o["scroll"] as? Double, let s = mainScroll { s.setContentOffset(CGPoint(x: s.contentOffset.x, y: y - s.adjustedContentInset.top), animated: false) }
+        if let w = o["wait"] as? Double { try? await Task.sleep(for: .seconds(w)) }
+        reply("\(note) | \(o["id"] ?? "") | \(all.count) songs | \(p.currentTrack?.title ?? "-") | \(windows.first.map { "\($0.bounds.size)" } ?? "")")
+    }
+    private var windows: [UIWindow] { UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).filter { !$0.isHidden && $0.bounds.height > 300 } }
+    private func scrolls(_ v: UIView) -> [UIScrollView] { (v as? UIScrollView).map { [$0] } ?? v.subviews.flatMap(scrolls) }
+    private var mainScroll: UIScrollView? {
+        guard let w = windows.last else { return nil }
+        return scrolls(w).filter { $0.window != nil && $0.bounds.height > 200 && $0.contentSize.height > $0.bounds.height }.last
+    }
+    var destination: IPadSidebarDestination? {
+        guard let go else { return nil }
+        let p = go.split(separator: ":", maxSplits: 1).map(String.init)
+        switch p[0] {
+        case "home", "homeEdit": return .home
+        case "library": return MobileLibraryCategory(rawValue: p.count > 1 ? p[1] : "").map { .library($0) }
+        case "studioLink": return .studioLink
+        case "macSync": return .macSync
+        case "import": return .importMusic
+        case "settings": return .settings
+        default: return nil
         }
     }
 }

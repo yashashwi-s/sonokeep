@@ -495,6 +495,17 @@ public struct IPadNowPlayingSplitView<
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea(.keyboard)
         .musicHost()
+        .onReceive(FilmControl.shared.$serial.dropFirst().receive(on: DispatchQueue.main)) { _ in
+            guard let s = FilmControl.shared.sheet else { return }
+                if s == "practice" { showingPractice = true }
+                if s == "instruments" { showingInstruments = true }
+                if s == "signal" { showingSignalPath = true }
+                if s == "living" { showingLivingRoomDisplay = true }
+                if s == "none" { showingPractice = false }
+                if s == "none" { showingInstruments = false }
+                if s == "none" { showingSignalPath = false }
+                if s == "none" { showingLivingRoomDisplay = false }
+        }
         .sheet(isPresented: $showingPractice) {
             if let controller = playback ?? studio.playback {
                 MobileStudyPracticeSheet(controller: controller).mobileSheetTheme()

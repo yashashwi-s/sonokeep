@@ -107,7 +107,7 @@ public struct MainWindowView: View {
 
     private var navigationWorkspace: some View {
         let palette = resolvedPalette
-        return NavigationSplitView(columnVisibility: $columnVisibility) {
+        return ShotSplit {
             SidebarView()
                 .studioHighlight(.sidebar, appState, palette)
                 .navigationSplitViewColumnWidth(min: 180, ideal: 210, max: 280)
@@ -154,6 +154,13 @@ public struct MainWindowView: View {
             }
             .background(palette.background)
             .frame(minWidth: 420)
+            .overlay(alignment: .topLeading) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(resolvedDestinationTitle).font(.system(size: 13, weight: .semibold)).foregroundStyle(palette.ink)
+                    Text(navigationSubtitleText).font(.system(size: 11)).foregroundStyle(palette.secondaryInk)
+                }
+                .lineLimit(1).padding(.leading, 14).offset(y: -37)
+            }
             .navigationTitle(resolvedDestinationTitle)
             .navigationSubtitle(navigationSubtitleText)
             .task(id: [appState.displayedTracksRevision, appState.virtualizedQueryRevision, appState.libraryDataRevision, showsPartOfLibrary ? 1 : 0]) {
@@ -2093,6 +2100,40 @@ private struct TransportChromeLayout: Layout {
                 at: CGPoint(x: bounds.minX, y: bounds.minY + workspaceHeight),
                 proposal: ProposedViewSize(width: bounds.width, height: transportHeight)
             )
+        }
+    }
+}
+
+/// Temporary branch only: the top of a page without a scroll view (macOS 26 cannot draw its edge effect into a picture).
+struct ShotScroll<C: View>: View {
+    @ViewBuilder var content: () -> C
+    var body: some View { Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity).overlay(alignment: .top) { content() }.clipped() }
+}
+
+/// Temporary branch only: the inspector column laid out flat.
+struct ShotPanel<C: View>: View {
+    @Environment(\.skPalette) private var palette
+    let width: CGFloat
+    @ViewBuilder var content: () -> C
+    var body: some View {
+        HStack(spacing: 0) {
+            Rectangle().fill(palette.hairline).frame(width: 1)
+            content().padding(.top, 44).frame(width: width).background(palette.background)
+        }
+    }
+}
+
+/// Temporary branch only: the same two columns laid out flat, because the glass sidebar cannot be drawn into a picture.
+struct ShotSplit<S: View, D: View>: View {
+    @Environment(\.skPalette) private var palette
+    @ViewBuilder var sidebar: () -> S
+    @ViewBuilder var detail: () -> D
+    var body: some View {
+        HStack(spacing: 0) {
+            sidebar().padding(.top, 44).frame(width: 214)
+                .background(palette.resolved?.surfaces.sidebar.color ?? palette.background)
+            Rectangle().fill(palette.hairline).frame(width: 1)
+            detail().padding(.top, 44).background(palette.background)
         }
     }
 }

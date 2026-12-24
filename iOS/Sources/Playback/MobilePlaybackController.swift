@@ -186,8 +186,8 @@ public final class MobilePlaybackClock: ObservableObject {
 /// decodes publish a playback-controller change.
 @MainActor
 public final class MobileWaveformState: ObservableObject {
-    @Published public private(set) var envelope: WaveformEnvelope?
-    @Published public private(set) var trackID: UUID?
+    @Published public var envelope: WaveformEnvelope?
+    @Published public var trackID: UUID?
     private let cache = SpectralWaveformCache(maxBytes: 32 * 1024 * 1024)
     private var revision: UInt64 = 0
     private var analysis: Task<Void, Never>?
@@ -283,7 +283,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     public let metersState = MobilePlaybackMetersState()
 
     public let waveform = MobileWaveformState()
-    @Published public private(set) var currentTrack: Track? {
+    @Published public var currentTrack: Track? {
         didSet {
             if oldValue?.id != currentTrack?.id || oldValue?.filePath != currentTrack?.filePath
                 || oldValue?.cueStartSeconds != currentTrack?.cueStartSeconds
@@ -293,9 +293,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             }
         }
     }
-    @Published public private(set) var isPlaying: Bool = false
-    @Published public private(set) var isMiniPlayerDismissed: Bool = false
-    @Published public private(set) var activeEarMatchPreviewToken: UUID? = nil
+    @Published public var isPlaying: Bool = false
+    @Published public var isMiniPlayerDismissed: Bool = false
+    @Published public var activeEarMatchPreviewToken: UUID? = nil
     public var currentTime: Double {
         get { clock.currentTime }
         set {
@@ -312,8 +312,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             }
         }
     }
-    @Published public private(set) var queueSourceLabel: String? = nil
-    @Published public private(set) var queue: [Track] = []
+    @Published public var queueSourceLabel: String? = nil
+    @Published public var queue: [Track] = []
     public var remainingQueueDurationSeconds: Double {
         guard queue.indices.contains(currentQueueIndex) else { return 0 }
         let total = duration > 0 ? duration : queue[currentQueueIndex].effectiveDurationSeconds
@@ -321,9 +321,9 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             $0 + max(0, $1.effectiveDurationSeconds)
         }
     }
-    @Published public private(set) var currentQueueIndex: Int = 0
-    @Published public private(set) var isShuffleEnabled: Bool = false
-    @Published public private(set) var shuffleMode: ShuffleMode = .off
+    @Published public var currentQueueIndex: Int = 0
+    @Published public var isShuffleEnabled: Bool = false
+    @Published public var shuffleMode: ShuffleMode = .off
     public var isShuffled: Bool { shuffleMode != .off }
     @Published public var stopAfterCurrentTrack: Bool = false {
         didSet {
@@ -335,11 +335,11 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     // A track ID identifies a recording, not an occurrence. Keep original positions
     // alongside shuffled entries, so repeats, edits and insertions survive unshuffle.
     private var originalPositions: [Int]?
-    @Published public private(set) var savedQueues: [SavedQueue] = []
-    @Published public private(set) var queueError: String?
+    @Published public var savedQueues: [SavedQueue] = []
+    @Published public var queueError: String?
     private var inMemorySavedTracks: [UUID: [Track]] = [:]
-    @Published public private(set) var activeSavedQueueID: UUID?
-    @Published public private(set) var telemetry: MobilePlaybackTelemetry = MobilePlaybackTelemetry()
+    @Published public var activeSavedQueueID: UUID?
+    @Published public var telemetry: MobilePlaybackTelemetry = MobilePlaybackTelemetry()
 
     @Published public var perRouteEQ: PerRouteEQStore {
         didSet {
@@ -447,10 +447,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         get { clock.sleepTimerRemainingSeconds }
         set { clock.sleepTimerRemainingSeconds = newValue }
     }
-    @Published public private(set) var isSleepTimerTimedActive: Bool = false
-    @Published public private(set) var sleepTimerEndOfSong: Bool = false
-    @Published public private(set) var sleepTimerMode: MobileSleepTimerMode = .off
-    @Published public private(set) var sleepTimerRemainingSongs: Int? = nil
+    @Published public var isSleepTimerTimedActive: Bool = false
+    @Published public var sleepTimerEndOfSong: Bool = false
+    @Published public var sleepTimerMode: MobileSleepTimerMode = .off
+    @Published public var sleepTimerRemainingSongs: Int? = nil
     @Published public var sleepTimerFadeOutSeconds: Double {
         didSet {
             let clamped = max(2.0, min(15.0, sleepTimerFadeOutSeconds))
@@ -466,7 +466,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     public var hasActiveSleepTimer: Bool {
         sleepTimerMode != .off || sleepTimerRemainingSongs != nil
     }
-    @Published public private(set) var lastPlaybackError: String?
+    @Published public var lastPlaybackError: String?
 
     // MARK: - Wave M2 & Wave N Audio Lab, Speed, Loop, Bookmarks, Lyrics Sync & Gestures (100% Free)
 
@@ -579,7 +579,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             persistCodable(Array(bluetoothAutoResumeDeviceNames).sorted(), forKey: DefaultsKey.bluetoothAutoResumeDevices)
         }
     }
-    @Published public private(set) var queueUndoRevision: UInt64 = 0
+    @Published public var queueUndoRevision: UInt64 = 0
     private struct EQScopedUndoSnapshot: Equatable {
         let route: AudioOutputRouteKind
         let deviceName: String?
@@ -606,7 +606,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             syncEngineDSPStagesToTelemetry()
         }
     }
-    @Published public private(set) var loadedImpulseInfo: LoadedImpulseInfo?
+    @Published public var loadedImpulseInfo: LoadedImpulseInfo?
 
     @Published public var transitionSettings: TransitionIntelligenceSettings {
         didSet {
@@ -652,8 +652,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
         return b > a + 0.25
     }
 
-    @Published public private(set) var currentTrackBookmarks: [TrackBookmark] = []
-    @Published public private(set) var currentTrackPracticeLoops: [TrackPracticeLoop] = []
+    @Published public var currentTrackBookmarks: [TrackBookmark] = []
+    @Published public var currentTrackPracticeLoops: [TrackPracticeLoop] = []
 
     @Published public var lyricsOffsetSeconds: Double = 0.0 {
         didSet {
@@ -704,10 +704,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     private var savedQueueSessionStates: [String: SavedQueueSessionState] = [:]
     private var savedQueueShuffleModes: [String: ShuffleMode] = [:]
-    @Published public private(set) var queueUndoDescription: String? = nil
+    @Published public var queueUndoDescription: String? = nil
     /// True when the last change took songs out of the queue, so the queue shows an Undo button for it.
     private(set) var queueUndoOffersToast = false
-    @Published public private(set) var queueRedoDescription: String? = nil
+    @Published public var queueRedoDescription: String? = nil
     private var undoStack: [QueueUndoSnapshot] = []
     private var redoStack: [QueueUndoSnapshot] = []
     private var destinationUndoTask: Task<Void, Never>?
@@ -765,20 +765,20 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     // MARK: - Additional Published UI State
 
-    @Published public private(set) var playbackStatus: PlaybackStatus = .stopped
+    @Published public var playbackStatus: PlaybackStatus = .stopped
     @Published public var repeatMode: RepeatMode = .off {
         didSet { if repeatMode != oldValue { persistImplicitSession() } }
     }
-    @Published public private(set) var currentArtworkImage: UIImage?
-    @Published public private(set) var artworkSeed: ArtworkColorSeed?
-    @Published public private(set) var currentArtworkTintColor: Color?
-    @Published public private(set) var isCurrentTrackLoved: Bool = false
-    @Published public private(set) var currentLyrics: LyricsData = LyricsData()
-    @Published public private(set) var parsedSyncedLyrics: [SyncedLyricLine] = []
-    @Published public private(set) var isScanningLoudness: Bool = false
-    @Published public private(set) var loudnessScanProgressText: String?
-    @Published public private(set) var loudnessScannedCount: Int = 0
-    @Published public private(set) var loudnessTotalNeedingScan: Int = 0
+    @Published public var currentArtworkImage: UIImage?
+    @Published public var artworkSeed: ArtworkColorSeed?
+    @Published public var currentArtworkTintColor: Color?
+    @Published public var isCurrentTrackLoved: Bool = false
+    @Published public var currentLyrics: LyricsData = LyricsData()
+    @Published public var parsedSyncedLyrics: [SyncedLyricLine] = []
+    @Published public var isScanningLoudness: Bool = false
+    @Published public var loudnessScanProgressText: String?
+    @Published public var loudnessScannedCount: Int = 0
+    @Published public var loudnessTotalNeedingScan: Int = 0
 
     // MARK: - Dependencies & Internal State
 
@@ -795,8 +795,8 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private let logger = Logger(subsystem: "audio.sonokeep.mac", category: "MobilePlayback")
 
     @Published private(set) var scrobbleSettings = MobileScrobbleSettings()
-    @Published public private(set) var pendingScrobbles: [ScrobbleQueueItem] = []
-    @Published public private(set) var syncingScrobbles = false
+    @Published public var pendingScrobbles: [ScrobbleQueueItem] = []
+    @Published public var syncingScrobbles = false
     @Published private(set) var scrobbleMessage: String?
     public var pendingScrobbleCount: Int { pendingScrobbles.count }
     public var scrobbleStatusSummary: String {
@@ -4988,7 +4988,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
 
     // MARK: - Artwork Downscaling, Subtle Color Tint & Local Lyrics
 
-    private func loadArtworkAndLyricsAsync(for track: Track) {
+    func loadArtworkAndLyricsAsync(for track: Track) {
         let sameTrack = (lastLoadedLyricsTrackID == track.id)
         if !sameTrack {
             currentLyrics = LyricsData()
