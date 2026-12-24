@@ -304,7 +304,11 @@ final class MobileAppContainer: ObservableObject {
     }
 
     func handleForegroundActive() {
-        guard databaseOpenError == nil else { return }
+        guard databaseOpenError == nil else {
+            // After a restart the library can't be read until the device was unlocked once.
+            retryDurableDatabaseAccess()
+            return
+        }
         guard hasCompletedInitialStartup else { return }
         guard let importer = importManager, let sync = syncManager else { return }
         Task { [weak self] in
