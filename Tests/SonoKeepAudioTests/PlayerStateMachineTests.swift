@@ -149,7 +149,11 @@ final class PlayerStateMachineTests: XCTestCase {
             await player.checkWhatIsShown()
             player.checkEverySample()
             let step = player.biggestStep()
-            if step.step > 0.02 { player.problem("a click of \(step.step) at \(step.at)") }
+            if step.step > 0.02 {
+                let near = player.commands.filter { $0.at > step.at - 12_000 && $0.at < step.at + 5_000 }.map { "\($0.name)@\($0.at)" }
+                let samples = player.left[max(0, step.at - 3)...min(player.left.count - 1, step.at + 2)].map { String(format: "%.3f", $0) }
+                player.problem("a click of \(step.step) at \(step.at) \(samples), pause fade \(Int(player.engine.pauseFadeMilliseconds)) ms, near \(near)")
+            }
             report(player, "round \(round)")
         }
     }
