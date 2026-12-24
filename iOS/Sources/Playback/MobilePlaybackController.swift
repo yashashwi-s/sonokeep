@@ -4135,6 +4135,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
             self.completeSleepTimerStop()
         }
 
+        engine.onRunningFadesChanged = { [weak self] in
+            self?.syncEngineDSPStagesToTelemetry()
+        }
+
         engine.onRouteChangedWithReason = { [weak self] kind, name, reason in
             guard let self else { return }
             self.handleRouteChange(kind: kind, name: name, reason: reason)
