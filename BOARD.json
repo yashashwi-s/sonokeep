@@ -27,6 +27,18 @@
     {
      "file": "film-1-vertical-preview.mp4",
      "caption": "First complete preview, vertical, small"
+    },
+    {
+     "file": "film-1-vertical-cover.png",
+     "caption": "Cover, vertical"
+    },
+    {
+     "file": "film-1-landscape-cover.png",
+     "caption": "Cover, landscape"
+    },
+    {
+     "file": "film-1-second-version-app-part.png",
+     "caption": "Second version: the app part, vertical"
     }
    ],
    "comments": []
