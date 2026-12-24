@@ -73,11 +73,11 @@ struct MobileSessionLines: View {
                 HStack(spacing: 8) {
                     Button(start?.displayName ?? wm("lines.from")) { choose(false) }
                         .lineLimit(1)
-                        .frame(minHeight: 44)
+                        .buttonStyle(MobileTextButtonStyle())
                     Image(systemName: "arrow.right")
                     Button(target?.displayName ?? wm("lines.to")) { choose(true) }
                         .lineLimit(1)
-                        .frame(minHeight: 44)
+                        .buttonStyle(MobileTextButtonStyle())
                     Spacer(minLength: 4)
                     optionsMenu
                 }
@@ -85,7 +85,7 @@ struct MobileSessionLines: View {
                     HStack {
                         Button(start?.displayName ?? wm("lines.from")) { choose(false) }
                             .lineLimit(1)
-                            .frame(minHeight: 44)
+                            .buttonStyle(MobileTextButtonStyle())
                         Spacer()
                         optionsMenu
                     }
@@ -94,13 +94,13 @@ struct MobileSessionLines: View {
                             .font(.subheadline)
                         Button(target?.displayName ?? wm("lines.to")) { choose(true) }
                             .lineLimit(1)
-                            .frame(minHeight: 44)
+                            .buttonStyle(MobileTextButtonStyle())
                     }
                 }
             }.font(.headline)
             if indexing {
                 ProgressView(wm("lines.partial") + "  \(indexCount) / \(store.tracks.count)")
-                Button(wm("cancel")) { indexingTask?.cancel() }.frame(minHeight: 44)
+                Button(wm("cancel")) { indexingTask?.cancel() }.buttonStyle(MobileTextButtonStyle())
             } else {
                 GeometryReader { proxy in
                     let wide = proxy.size.width >= 720 && !itinerary && !voiceOver
@@ -125,7 +125,7 @@ struct MobileSessionLines: View {
                                         ForEach(result.recurringContributors, id: \.entity) { name in
                                             Button(name.entity.displayName + " · \(name.sharedTrackCount)") {
                                                 target = name.entity
-                                            }.frame(minHeight: 44)
+                                            }.buttonStyle(MobileTextButtonStyle())
                                         }
                                     }
                                     ForEach(stations) { station in stationRow(station) }
@@ -255,13 +255,13 @@ struct MobileSessionLines: View {
                     }.frame(minHeight: 44, alignment: .leading)
                 }
                 if expanded == station.id || itinerary || voiceOver {
-                    Button(wm("lines.proof")) { proof = station }.frame(minHeight: 44)
+                    Button(wm("lines.proof")) { proof = station }.buttonStyle(MobileTextButtonStyle())
                     if let row = station.rows.first {
                         HStack {
                             Button(wm("map.pin")) {
                                 if !pins.insert(row.trackID).inserted { pins.remove(row.trackID) }
-                            }.bold(pins.contains(row.trackID)).frame(minHeight: 44)
-                            Button(wm("lines.alternate")) { excluded.insert(row.trackID) }.frame(minHeight: 44)
+                            }.bold(pins.contains(row.trackID)).buttonStyle(MobileTextButtonStyle())
+                            Button(wm("lines.alternate")) { excluded.insert(row.trackID) }.buttonStyle(MobileTextButtonStyle())
                         }
                     }
                 }
@@ -277,10 +277,10 @@ struct MobileSessionLines: View {
         return VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Button(wm("lines.follow")) { workspace.perform { try await workspace.commit(draft, action: .play) } }
-                    .frame(minHeight: 44).bold()
+                    .buttonStyle(MobileTextButtonStyle()).bold()
                 Spacer()
                 Button(wm("map.title")) { workspace.open(.map, draft: draft) }
-                    .frame(minHeight: 44)
+                    .buttonStyle(MobileTextButtonStyle())
                     .disabled(tracks.count > 50)
             }
             if tracks.count > 50 {

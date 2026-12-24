@@ -33,6 +33,13 @@ final class MobileLibraryPagesTests: XCTestCase {
         XCTAssertTrue(appeared)
     }
 
+    func testButtonsOfWordsAreLargeEnoughForAFinger() {
+        let button = Button("A") {}.buttonStyle(MobileTextButtonStyle())
+        let size = UIHostingController(rootView: button).sizeThatFits(in: CGSize(width: 300, height: 300))
+        XCTAssertGreaterThanOrEqual(size.width, 44)
+        XCTAssertGreaterThanOrEqual(size.height, 44)
+    }
+
     // MARK: - Albums
 
     private func song(_ title: String, album: String = "Blue", artist: String = "Ann") -> Track {

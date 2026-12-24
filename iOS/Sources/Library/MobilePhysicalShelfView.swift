@@ -108,8 +108,7 @@ public struct MobilePhysicalShelfView: View {
                         Spacer()
                         Button("Dismiss") { self.statusMessage = nil }
                             .font(.caption.weight(.semibold))
-                            .frame(minWidth: 44, minHeight: 44)
-                            .contentShape(Rectangle())
+                            .buttonStyle(MobileTextButtonStyle())
                     }
                     .padding(10)
                     .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.celadonHigh.color.opacity(0.5), lineWidth: hairline))
@@ -124,7 +123,7 @@ public struct MobilePhysicalShelfView: View {
                             .font(.subheadline)
                         Button("Try Again") { Task { await reloadShelf() } }
                             .font(.subheadline.weight(.semibold))
-                            .frame(minHeight: 44)
+                            .buttonStyle(MobileTextButtonStyle())
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 } else if filteredEditions.isEmpty {
@@ -672,17 +671,13 @@ public struct PhysicalAccessionCardView: View {
         if let onEdit {
             Button("Edit", action: onEdit)
                 .font(.system(.caption, design: .monospaced, weight: .semibold))
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
-                .buttonStyle(.plain)
+                .buttonStyle(MobileTextButtonStyle(tinted: false))
         }
         if let onDelete {
             Button("Remove", role: .destructive, action: onDelete)
                 .font(.system(.caption, design: .monospaced))
                 .foregroundStyle(palette.oxblood.color)
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
-                .buttonStyle(.plain)
+                .buttonStyle(MobileTextButtonStyle(tinted: false))
         }
     }
 

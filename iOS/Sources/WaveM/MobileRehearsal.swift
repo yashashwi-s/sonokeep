@@ -267,7 +267,7 @@ struct MobileRehearsal: View {
                 player.abLoopEndSeconds = b
                 _ = await player.saveCurrentPracticeLoop()
             }
-        }.disabled(!valid).frame(minHeight: 44)
+        }.disabled(!valid).buttonStyle(MobileTextButtonStyle())
     }
 
     private func timeField(_ label: String, field: TimeField, bound: Binding<Double>) -> some View {
@@ -496,7 +496,7 @@ struct MobileRehearsal: View {
                         a = loop.startSeconds
                         b = loop.endSeconds
                         boundsChanged()
-                    }.frame(minHeight: 44)
+                    }.buttonStyle(MobileTextButtonStyle())
                     Spacer()
                     Menu {
                         Button(wm("name")) { loopName = loop.name; renaming = loop }

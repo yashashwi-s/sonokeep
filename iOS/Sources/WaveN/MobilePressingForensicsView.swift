@@ -316,7 +316,7 @@ public struct MobilePressingForensicsView: View {
                                         startVerifyTrack(track, acceptingCurrentFile: true)
                                     }
                                     .font(.caption.weight(.semibold))
-                                    .frame(minHeight: 44)
+                                    .buttonStyle(MobileTextButtonStyle())
                                     .disabled(isVerifyingVault)
                                     .accessibilityHint("If you replaced this file yourself")
                                 }

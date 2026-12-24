@@ -166,7 +166,7 @@ public struct MobileSearchView: View {
                         Text("No results for “\(trimmedQuery)” with \(NSLocalizedString(filter.rawValue, comment: "")) selected.")
                     } actions: {
                         Button("Clear Filters") { filter = .all }
-                            .frame(minHeight: 44)
+                            .buttonStyle(MobileTextButtonStyle())
                     }
                 }
             }
@@ -293,8 +293,7 @@ public struct MobileSearchView: View {
                         }
                         .font(.caption)
                         .textCase(nil)
-                        .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
-                        .contentShape(Rectangle())
+                        .buttonStyle(MobileTextButtonStyle())
                         .mobilePointerHover(.highlight)
                     }
                 }
@@ -476,13 +475,11 @@ public struct MobileSearchView: View {
                 ProgressView("Loading more \(shownTitle)…").frame(minHeight: 44)
             } else if hasMore {
                 Button("Show More · \(shown) shown") { expansion?.limit += 250 }
-                    .frame(minHeight: 44)
-                    .buttonStyle(.borderless)
+                    .buttonStyle(MobileTextButtonStyle())
                     .accessibilityLabel("Show more \(shownTitle), \(shown) shown")
             }
             Button("Show Less · \(count)") { expansion = nil }
-                .frame(minHeight: 44)
-                .buttonStyle(.borderless)
+                .buttonStyle(MobileTextButtonStyle())
                 .accessibilityLabel("Show fewer \(shownTitle)")
         } else if matches.count > 5 {
             Button {

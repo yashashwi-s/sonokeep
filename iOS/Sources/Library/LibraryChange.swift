@@ -48,6 +48,25 @@ final class LibraryChange: ObservableObject {
     }
 }
 
+/// A button of words only that answers a touch on 44 by 44 points. A frame around such a button makes it look as tall,
+/// but only the words themselves take the touch.
+struct MobileTextButtonStyle: ButtonStyle {
+    var tinted = true
+    @Environment(\.isEnabled) private var isEnabled
+
+    init(tinted: Bool = true) {
+        self.tinted = tinted
+    }
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(tinted ? AnyShapeStyle(.tint) : AnyShapeStyle(.foreground))
+            .opacity(isEnabled ? (configuration.isPressed ? 0.4 : 1) : 0.35)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+    }
+}
+
 /// Shows its content only when the work behind it is still going on after 0.3 seconds. What is ready sooner shows nothing.
 struct MobileLateView<Content: View>: View {
     private let content: Content

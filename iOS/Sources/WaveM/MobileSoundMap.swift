@@ -293,9 +293,9 @@ struct MobileSoundMap: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Button(wm("map.order") + " · \(ids.count)") { expanded.toggle() }.frame(minHeight: 44)
+                    Button(wm("map.order") + " · \(ids.count)") { expanded.toggle() }.buttonStyle(MobileTextButtonStyle())
                     Spacer()
-                    Button(wm("map.add")) { choosing = true }.frame(minHeight: 44).disabled(slots.count >= 50)
+                    Button(wm("map.add")) { choosing = true }.buttonStyle(MobileTextButtonStyle()).disabled(slots.count >= 50)
                 }
                 if let map {
                     Text(wm("map.coverage") + "  \(map.coverage.measuredCount) / \(map.coverage.provisionalCount) / \(missing)")
@@ -305,23 +305,23 @@ struct MobileSoundMap: View {
                     if solution?.isApproximate == true { Text(wm("map.approx")).font(.caption) }
                 }
                 if scan != nil {
-                    Button(wm("cancel") + " · \(progress)") { scan?.cancel() }.frame(minHeight: 44)
+                    Button(wm("cancel") + " · \(progress)") { scan?.cancel() }.buttonStyle(MobileTextButtonStyle())
                 } else if missing > 0 {
-                    Button(wm("map.analyze")) { startScan() }.frame(minHeight: 44)
+                    Button(wm("map.analyze")) { startScan() }.buttonStyle(MobileTextButtonStyle())
                 }
                 if !slots.isEmpty {
                     ViewThatFits {
                         HStack { commitActions }
                         VStack(alignment: .leading) { commitActions }
                     }.disabled(solving || slots.contains(nil))
-                    Button(wm("map.reverse")) { edit { $0.reverse() } }.frame(minHeight: 44)
+                    Button(wm("map.reverse")) { edit { $0.reverse() } }.buttonStyle(MobileTextButtonStyle())
                 }
                 ForEach(slots.indices, id: \.self) { i in
                     if wide || expanded || voiceOver || i < 3 {
                         if let id = slots[i], let row = store.track(by: id) { station(i, row) }
                         else {
                             Button("\(i+1) · " + wm("map.gap")) { radius *= 1.5; resolve(final: true) }
-                                .frame(minHeight: 44)
+                                .buttonStyle(MobileTextButtonStyle())
                         }
                         Divider()
                     }
@@ -331,9 +331,9 @@ struct MobileSoundMap: View {
     }
 
     @ViewBuilder private var commitActions: some View {
-        Button(wm("play")) { commit(.play) }.frame(minHeight: 44)
-        Button(wm("map.append")) { commit(.append) }.frame(minHeight: 44)
-        Button(wm("map.save")) { saving = true }.frame(minHeight: 44)
+        Button(wm("play")) { commit(.play) }.buttonStyle(MobileTextButtonStyle())
+        Button(wm("map.append")) { commit(.append) }.buttonStyle(MobileTextButtonStyle())
+        Button(wm("map.save")) { saving = true }.buttonStyle(MobileTextButtonStyle())
     }
 
     private func station(_ i: Int, _ row: Track) -> some View {

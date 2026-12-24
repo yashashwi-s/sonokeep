@@ -1007,8 +1007,7 @@ public struct AddToPlaylistSheet: View {
                                 dismiss()
                             }
                         }
-                        .buttonStyle(.borderless)
-                        .frame(minHeight: 44)
+                        .buttonStyle(MobileTextButtonStyle())
                         .disabled(newPlaylistName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }

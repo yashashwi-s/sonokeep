@@ -172,7 +172,7 @@ struct MobileAlbumsEmptyView: View {
                 Text("No results for “\(query.search)” with \(query.filter.title) selected.")
             } actions: {
                 Button("Clear Filters", action: onShowAll)
-                    .frame(minHeight: 44)
+                    .buttonStyle(MobileTextButtonStyle())
             }
         }
     }
