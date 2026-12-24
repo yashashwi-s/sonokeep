@@ -753,6 +753,8 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
 
     let isPlayingFlag = CompatAtomicBool(false)
     let decoderFinishedFlag = CompatAtomicBool(false)
+    /// The song could not be read to its end: a drive went away, or the file is damaged.
+    let readFailedFlag = CompatAtomicBool(false)
     let activeGeneration = CompatAtomicUInt64(0)
     let renderedRingFrame = CompatAtomicUInt64(0)
     let segmentOriginRingFrame = CompatAtomicUInt64(0)
@@ -888,6 +890,7 @@ internal final class MobileAudioRenderContext: @unchecked Sendable {
     func resetForNewStream(generation: UInt64, originRingFrame: UInt64, baseSeconds: Double) {
         activeGeneration.store(generation, ordering: .releasing)
         decoderFinishedFlag.store(false, ordering: .releasing)
+        readFailedFlag.store(false, ordering: .releasing)
         cancelSleepFade()
         setSegmentTiming(originRingFrame: originRingFrame, baseSeconds: baseSeconds)
         renderedRingFrame.store(originRingFrame, ordering: .releasing)
@@ -3111,6 +3114,11 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         return ctx.decoderFinishedFlag.load(ordering: .acquiring) && ctx.ringBuffer.availableToRead == 0
     }
 
+    /// The music ended because the rest of the song could not be read, not because the song was over.
+    public var brokeOffBeforeTheEnd: Bool {
+        renderContext?.readFailedFlag.load(ordering: .acquiring) ?? false
+    }
+
     /// Current playback elapsed position in seconds from the real-time render frame counter.
     public var currentPlaybackTimeSeconds: Double {
         if isSeeking {
@@ -3375,6 +3383,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                             break
                         }
                     } catch {
+                        context.readFailedFlag.store(true, ordering: .releasing)
                         context.decoderFinishedFlag.store(true, ordering: .releasing)
                         let message = error.localizedDescription
                         Task { @MainActor [weak self] in
@@ -3495,6 +3504,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                         break
                     }
                 } catch {
+                    context.readFailedFlag.store(true, ordering: .releasing)
                     context.decoderFinishedFlag.store(true, ordering: .releasing)
                     let message = error.localizedDescription
                     Task { @MainActor [weak self] in
