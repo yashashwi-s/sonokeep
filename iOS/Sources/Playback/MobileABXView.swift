@@ -197,7 +197,7 @@ public struct MobileABXView: View {
             }
 
             if containsDSDTrack {
-                warningCallout(String(localized: "DSD tracks are decoded cleanly to high-resolution PCM on iPhone and iPad for loudness-matched blind audition."))
+                warningCallout(String(localized: "DSD tracks are converted to PCM on iPhone and iPad for loudness-matched blind audition."))
             }
 
             if let warning = currentConfig?.missingLoudnessMatchWarning {

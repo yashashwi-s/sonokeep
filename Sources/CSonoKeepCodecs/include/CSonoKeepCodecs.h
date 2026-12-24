@@ -26,6 +26,7 @@ typedef struct {
     int32_t bit_depth;
     int64_t total_frames;
     char codec_name[32];
+    int32_t is_float; /* the file stores floating-point samples */
 } SKCodecInfo;
 
 typedef struct SKVorbisDecoder SKVorbisDecoder;

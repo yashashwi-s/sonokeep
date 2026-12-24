@@ -1018,7 +1018,7 @@ private struct StudioLinkLiveTelemetrySection: View {
 
         return consoleCard(
             title: String(localized: "SIGNAL PATH & OUTPUT"),
-            trailing: m.isBitPerfect ? String(localized: "BIT-PERFECT") : String(localized: "DSP ACTIVE")
+            trailing: m.isBitPerfect ? String(localized: "BIT-PERFECT") : String(localized: "NOT BIT-PERFECT")
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {

@@ -348,6 +348,10 @@ final class DSPTests: XCTestCase {
         equalizer.isComparing = false
         XCTAssertTrue(equalizer.isEffectivelyActive)
         XCTAssertEqual(equalizer.graphicGainsDb, Array(repeating: 6, count: 10))
+        // The signal path still names the equalizer while only its level is applied.
+        equalizer.preampDb = -12
+        equalizer.isComparing = true
+        XCTAssertTrue(equalizer.isEqualizerActive)
     }
 
     func testAutoEQParametricParser() {

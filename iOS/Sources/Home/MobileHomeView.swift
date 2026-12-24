@@ -1295,8 +1295,8 @@ public struct MobileHomeView: View {
                 }
 
                 if hasHiResTracks {
-                    instantMixChip(title: String(localized: "Hi-Res Masters"), icon: "hifispeaker") {
-                        runOffMainMix(title: String(localized: "Hi-Res Masters")) { tracks in
+                    instantMixChip(title: String(localized: "Hi-Res"), icon: "hifispeaker") {
+                        runOffMainMix(title: String(localized: "Hi-Res")) { tracks in
                             Array(tracks.filter { $0.computedIsHiRes || $0.format.isDSD }.shuffled().prefix(35))
                         }
                     }

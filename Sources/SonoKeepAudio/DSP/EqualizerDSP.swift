@@ -679,6 +679,8 @@ public final class EqualizerDSP: @unchecked Sendable {
         var bandCount: Int = 0
         var bands: [StagedBand] = Array(repeating: StagedBand(), count: EqualizerDSP.maxActiveBands)
         var isEffectivelyActive: Bool = false
+        var isEqualizerActive: Bool = false
+        var isHeadphoneCorrectionActive: Bool = false
     }
 
     // Configuration state protected by configLock (for writers & queries)
@@ -804,11 +806,14 @@ public final class EqualizerDSP: @unchecked Sendable {
         }
         set {
             os_unfair_lock_lock(&configLock)
-            if _isComparing != newValue {
+            let isChange = _isComparing != newValue
+            if isChange {
                 _isComparing = newValue
                 rebuildAndPublishLocked()
             }
+            let cb = isChange ? _onConfigurationChanged : nil
             os_unfair_lock_unlock(&configLock)
+            cb?()
         }
     }
 
@@ -1001,6 +1006,20 @@ public final class EqualizerDSP: @unchecked Sendable {
         os_unfair_lock_lock(&stagingLock)
         defer { os_unfair_lock_unlock(&stagingLock) }
         return staged.isEffectivelyActive
+    }
+
+    /// True if the equalizer itself (bands or preamp) changes the sound, whatever the headphone correction does.
+    public var isEqualizerActive: Bool {
+        os_unfair_lock_lock(&stagingLock)
+        defer { os_unfair_lock_unlock(&stagingLock) }
+        return staged.isEqualizerActive
+    }
+
+    /// True if the headphone correction changes the sound; it also works with the equalizer switched off.
+    public var isHeadphoneCorrectionActive: Bool {
+        os_unfair_lock_lock(&stagingLock)
+        defer { os_unfair_lock_unlock(&stagingLock) }
+        return staged.isHeadphoneCorrectionActive
     }
 
     // MARK: - Batch Updates
@@ -1443,10 +1462,12 @@ public final class EqualizerDSP: @unchecked Sendable {
             }
         }
 
+        var isEqualizerActive = hasActiveProcessing
+        var isHeadphoneCorrectionActive = false
         if !_isProtectedBypassed, !_isComparing, let profile = _headphoneProfile {
             combinedPreampDb += profile.preampDb
             if abs(profile.preampDb) > 1e-4 {
-                hasActiveProcessing = true
+                isHeadphoneCorrectionActive = true
             }
             for band in profile.bands where newBands.count < Self.maxActiveBands {
                 if band.isEnabled {
@@ -1459,7 +1480,7 @@ public final class EqualizerDSP: @unchecked Sendable {
                     )
                     newBands.append(StagedBand(coefficients: coeffs, filterType: band.filterType))
                     if !coeffs.isIdentity {
-                        hasActiveProcessing = true
+                        isHeadphoneCorrectionActive = true
                     }
                 } else {
                     newBands.append(StagedBand(coefficients: .identity, filterType: band.filterType))
@@ -1472,8 +1493,10 @@ public final class EqualizerDSP: @unchecked Sendable {
                 isEnabled: _isEnabled, preampDb: _preampDb, graphicGainsDb: _graphicGainsDb,
                 parametricBands: _parametricBands, headphoneProfile: _headphoneProfile, sampleRate: _sampleRate
             )
-            hasActiveProcessing = combinedPreampDb < 0
+            isEqualizerActive = combinedPreampDb < -1e-4 // the level is still changed
         }
+
+        hasActiveProcessing = isEqualizerActive || isHeadphoneCorrectionActive
 
         let linearPreamp = Float(pow(10.0, combinedPreampDb / 20.0))
         _configVersion &+= 1
@@ -1482,6 +1505,8 @@ public final class EqualizerDSP: @unchecked Sendable {
         os_unfair_lock_lock(&stagingLock)
         staged.isEnabled = hasActiveProcessing
         staged.isEffectivelyActive = hasActiveProcessing
+        staged.isEqualizerActive = isEqualizerActive
+        staged.isHeadphoneCorrectionActive = isHeadphoneCorrectionActive
         staged.sampleRate = _sampleRate
         staged.preampLinear = hasActiveProcessing ? linearPreamp : 1.0
         staged.bandCount = newBands.count

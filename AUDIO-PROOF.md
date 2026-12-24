@@ -20,6 +20,16 @@ What the app says, what is true, how it was measured. "Lab" = the app's own Swif
 | Compare A/B (equalizer off and on) is fair | on the iPhone the side without equalizer was up to 5.9 LU louder; the Mac had no such button | lab: all presets and built-in headphones with noise shaped like average music: within 0.28 LU; very bassy or bright sound: within 1.3 and 2.6 LU; own test | built on both; "about the same loudness" is what the help says; buttons not built on a Mac yet |
 | Speed from 0.5x to 2x | pitch right within 0.001 cents, level within 0.001 dB, distortion -104 dB or lower (tape style) and -142 dB (pitch kept) for 100 Hz, 1 and 8 kHz; a tone too high for the new speed is removed, what folds back is below -97 dB; song length within 0.1 % (tape style) | lab, 44.1 and 96 kHz | right; a jump of the speed from 1.1x to 0.9x in tape style leaves a faint tick (about -64 dBFS) |
 | Processing cost at 96 kHz, percent of one core of a cloud machine | 20 equalizer filters 0.9, limiter 0.8, crossfeed, balance and night contour below 0.1 each, room correction 0.8 (8,192 samples) to 7.9 (131,072) | lab | right |
+| Mac: "Bit-perfect" | in no round did a sample change under this badge; an untouched, verified exclusive path is always called so | lab, 4,000 random combinations sent through the render code, bits compared (SignalPathTruthTests) | badge right |
+| Mac: "Lossless" | was also shown for surround mixed to stereo, for 32-bit whole-number files (the app works in 32-bit float) and for devices with fewer bits than the file | lab, same test, fails on the old code | fixed; Mac check open |
+| Mac: "1:1 Native Match" | a conversion inside the app was hidden when file and device had the same rate | lab, same test | fixed; Mac check open |
+| Mac: no stage is missing | surround mix, peak limiter, A/B level match and sleep timer fade were missing; equalizer and headphone correction were named even when flat | lab for the list, what the player hands over only read | fixed; Mac check open |
+| Mac: mute, speed with changed pitch | mute was "-120 dB", speed was called "Practice" | lab | fixed; Mac check open |
+| AirPlay and CarPlay | nobody can see what is sent; it was called lossless | lab for the badge | fixed: "Not confirmed"; Mac check open |
+| Bit-perfect from the first sample | every song start had a fade of up to 25 ms, also in bit-perfect mode | read; without the fade the render code passes bits unchanged (lab) | fixed for a start at 0:00; jumps and pauses still fade on purpose; Mac check open |
+| iPhone signal path | ReplayGain missing for the first song; "Matched" wrong for converted DSD; lossless marks wrong for surround and AirPlay; speed 1.25 shown as 1.2 | lab for the logic, 6,000 combinations, no samples sent; the rest read | fixed; iPhone check open |
+| "Enhanced", "Verified Lossless", "true hi-res", "macOS never resamples", "64-bit" for every effect and others | not provable or wrong | read, compared with the code | reworded in seven languages |
+| Meter labels: 1 s hold, 20 dB/s, OVER at -0.1 dBFS, 0 VU = -18 dBFS; waveform bands 160 Hz and 2.5 kHz | the same in the code | read | right |
 | Mono | was 0.707 x (L + R): the same signal on both sides became 3 dB louder and could pass full scale. Now 0.5 x (L + R) | arithmetic; changed test | fixed; Mac check open |
 | Night contour cannot clip after the limiter (Mac) | bass boost and volume together stay at or below 0 dB at the 12 settings tried | lab: volume 1, 0.5, 0.1 with songs of -9 to -30 LUFS | right |
 | Integrated loudness, scanner and live meter | EBU Tech 3341 cases 1 to 6 (6 with 5.0 channels): within 0.05 LU at 44.1, 48, 96 and 192 kHz; both give the same number | lab | right |
@@ -43,6 +53,9 @@ What the app says, what is true, how it was measured. "Lab" = the app's own Swif
 Apple's sample rate converter, file decoding, real devices. These need tests on the Mac.
 
 ## Suspicions from reading, not measured yet
+- During a blind ABX test the menu bar player and the quality card may show the signal badge, which could give the answer away.
+- iPhone signal path: a running crossfade and the sleep timer fade are not shown.
+- Words not compared in depth yet: bit comparator, hearing dose, dynamic range, website and press kit.
 - `ReplayGainScanner.applyPermanentGainAdjustment`: raises the level of a file without checking the peak first.
 - Stereo impulse files converted to another sample rate: check the level of the result.
 
@@ -52,11 +65,11 @@ Apple's sample rate converter, file decoding, real devices. These need tests on 
 ## Next
 1. Push without [skip ci] after 19:50 Indian time and read the result. 9f0acad: iPhone green; on the Mac only two player tests failed (Opus jump, unplugged output), both repaired on claude/sound-library and merged here since.
 2. Random but repeatable test of all setting combinations for "bit-perfect" and the signal path (`SignalPathBuilder`).
-3. Dynamic range, meters and spectrum, false hi-res detection, converter (a subagent works on claude/audiophile-wip-analysis); signal path and words (claude/audiophile-wip-honesty).
+3. Dynamic range, meters and spectrum, false hi-res detection, converter (a subagent works on claude/audiophile-wip-analysis).
 4. The faint tick when the speed jumps in tape style.
 5. The list of what listeners from other players miss (part D).
 
 The lab also runs the repository's own test files: DSPTests, DSDAndDecoderTests, BroadcastLoudnessDetectorTests and AutoEQCatalogTests all pass there; in Wave4DSPLabTests one of its tests cannot run, because it needs Apple's file reader.
 
 ## Unfinished work on other branches
-claude/audiophile-wip-analysis and claude/audiophile-wip-honesty, see above; to be merged when finished.
+claude/audiophile-wip-analysis, still worked on. claude/audiophile-wip-honesty is merged.

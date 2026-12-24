@@ -389,9 +389,9 @@ public struct SonoKeepHelpView: View {
             helpSection(String(localized: "Lossless Splitting"), body: String(localized: "Use Workbench ▸ CUE & Convert to split a single-file album image into individual FLAC, ALAC, WAV, or AIFF tracks while preserving metadata."))
 
         case .audioAndDAC:
-            helpSection(String(localized: "Direct CoreAudio HAL & Exclusive Mode"), body: String(localized: "Click the Output Device button in the transport bar to select a USB DAC, enable Exclusive Mode, and turn on automatic hardware sample-rate switching so macOS never resamples your stream."))
+            helpSection(String(localized: "Direct CoreAudio HAL & Exclusive Mode"), body: String(localized: "Click the Output Device button in the transport bar to select a USB DAC, enable Exclusive Mode, and turn on automatic sample-rate switching. The sample rate is then converted only if the DAC does not support the one of the file."))
             helpSection(String(localized: "Bit-Perfect Signal Path"), body: String(localized: "Click the Output button to inspect every active processing stage. Bit-Perfect lights up only when Exclusive Mode and matching physical format are verified with EQ and ReplayGain bypassed."))
-            helpSection(String(localized: "DSD over PCM (DoP v1.1)"), body: String(localized: "DSF and DFF files play natively via DoP v1.1 on stereo 24-bit+ exclusive DAC outputs matching the DSD/16 carrier rate, or fall back cleanly to high-precision PCM conversion."))
+            helpSection(String(localized: "DSD over PCM (DoP v1.1)"), body: String(localized: "DSF and DFF files are sent to the DAC unchanged as DoP v1.1 if it takes stereo at 24 bits or more in Exclusive Mode and at 1/16 of the DSD rate. Otherwise they are converted to PCM."))
 
         case .troubleshooting:
             helpSection(String(localized: "Database Integrity & Backups"), body: String(localized: "SonoKeep backs up your library by itself. In Settings ▸ Library & Backups you can make a backup now, open an earlier one as its own library, check the library file or tidy it up."))

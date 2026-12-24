@@ -35,6 +35,12 @@ public struct SignalPathContext: Sendable {
     public var nightContourSummary: String?
     public var fineDigitalTrimDb: Double
     public var clippingMetrics: ClippingMetrics
+    /// Level match of a blind A/B comparison, in dB.
+    public var abxGainTrimDb: Double
+    /// "Prevent Clipping" is on, so the limiter runs whenever something can raise the level.
+    public var limiterEnabled: Bool
+    /// The sleep timer is turning the music down.
+    public var isSleepFading: Bool
 
     public init(
         track: Track,
@@ -68,7 +74,10 @@ public struct SignalPathContext: Sendable {
         practiceSpeedBypassReason: String? = nil,
         nightContourSummary: String? = nil,
         fineDigitalTrimDb: Double = 0.0,
-        clippingMetrics: ClippingMetrics = .zero
+        clippingMetrics: ClippingMetrics = .zero,
+        abxGainTrimDb: Double = 0.0,
+        limiterEnabled: Bool = false,
+        isSleepFading: Bool = false
     ) {
         self.track = track
         self.decoderFormat = decoderFormat
@@ -102,10 +111,14 @@ public struct SignalPathContext: Sendable {
         self.nightContourSummary = nightContourSummary
         self.fineDigitalTrimDb = fineDigitalTrimDb
         self.clippingMetrics = clippingMetrics
+        self.abxGainTrimDb = abxGainTrimDb
+        self.limiterEnabled = limiterEnabled
+        self.isSleepFading = isSleepFading
     }
 }
 
-/// Builds a live audiophile `SignalPathInfo` describing every stage from source codec to DAC output.
+/// Builds the `SignalPathInfo` that names every stage from the file to the output device.
+/// A stage is marked lossless only if no sample can change in it.
 public enum SignalPathBuilder {
     public static func build(context: SignalPathContext) -> SignalPathInfo {
         let track = context.track
@@ -113,7 +126,10 @@ public enum SignalPathBuilder {
         let isSourceLossless = track.isLosslessSource
 
         let decodedRate = context.decoderFormat?.sampleRate ?? Double(max(1, track.sampleRate))
-        let effectiveBitDepth = context.decoderFormat?.bitDepth ?? max(16, track.bitDepth)
+        let effectiveBitDepth = context.decoderFormat?.bitDepth ?? (track.bitDepth > 0 ? track.bitDepth : 16)
+        let isFloatSource = context.decoderFormat?.isFloatingPoint ?? false
+        // The app works in 32-bit float, which holds whole numbers up to 24 bits and 32-bit float itself.
+        let fitsFloat32 = effectiveBitDepth <= (isFloatSource ? 32 : 24)
         let channels = context.decoderFormat?.channels ?? max(1, track.channels)
         let channelLabel = channels == 1 ? String(localized: "channels.mono", defaultValue: "Mono") : (channels == 2 ? String(localized: "Stereo") : "\(channels)ch")
 
@@ -158,8 +174,10 @@ public enum SignalPathBuilder {
                 decoderLossless = false
             }
         } else {
-            decoderDetail = String(localized: "Decoded to \(formatSampleRate(decodedRate)) / 32-bit Float PCM")
-            decoderLossless = isSourceLossless
+            decoderDetail = isSourceLossless && !fitsFloat32
+                ? String(localized: "Rounded to 32-bit Float PCM at \(formatSampleRate(decodedRate)) (24-bit precision)")
+                : String(localized: "Decoded to \(formatSampleRate(decodedRate)) / 32-bit Float PCM")
+            decoderLossless = isSourceLossless && fitsFloat32
         }
         nodes.append(
             SignalPathNode(
@@ -190,7 +208,7 @@ public enum SignalPathBuilder {
                 SignalPathNode(
                     stage: "ReplayGain",
                     title: String(localized: "ReplayGain Bypassed"),
-                    detail: context.isDoPActive ? String(localized: "Bypassed for bit-transparent DoP") : String(localized: "Off"),
+                    detail: context.isDoPActive ? String(localized: "Bypassed for bit-transparent DoP") : String(localized: "Not applied"),
                     isLosslessStep: true
                 )
             )
@@ -198,6 +216,18 @@ public enum SignalPathBuilder {
 
         // 4. DSP stages (Speed/Pitch, EQ, Headphone Correction, Audio Units, Crossfeed, Crossfade)
         var anyDSPActive = false
+        let isDownmixed = !context.isDoPActive && channels > 2
+        if isDownmixed {
+            anyDSPActive = true
+            nodes.append(
+                SignalPathNode(
+                    stage: "DSP",
+                    title: String(localized: "Surround to Stereo"),
+                    detail: String(localized: "\(channels) channels mixed down to 2"),
+                    isLosslessStep: false
+                )
+            )
+        }
         let hasRateChange = context.playbackRate.isFinite && abs(context.playbackRate - 1.0) > 1e-6
         let hasPitchChange = context.appliedPitchCents.isFinite && context.appliedPitchCents != 0.0
         if !context.isDoPActive {
@@ -206,7 +236,11 @@ public enum SignalPathBuilder {
                 let title: String
                 let detail: String
                 if hasRateChange && hasPitchChange {
-                    title = context.practiceMode == .tape ? String(localized: "Tape Speed & Pitch") : String(localized: "Practice Speed & Pitch")
+                    switch context.practiceMode {
+                    case .tape: title = String(localized: "Tape Speed & Pitch")
+                    case .lock: title = String(localized: "Practice Speed & Pitch")
+                    case nil: title = String(localized: "Playback Speed")
+                    }
                     detail = shownNumber("%.3g× · %+.2f¢", context.playbackRate, context.appliedPitchCents)
                 } else if hasPitchChange {
                     title = String(localized: "Pitch Tuning")
@@ -245,7 +279,7 @@ public enum SignalPathBuilder {
                     )
                 )
             }
-            if let hpName = context.headphoneProfileName, !hpName.isEmpty {
+            if let hpName = context.headphoneProfileName {
                 anyDSPActive = true
                 nodes.append(
                     SignalPathNode(
@@ -256,7 +290,7 @@ public enum SignalPathBuilder {
                     )
                 )
             }
-            if let nightSummary = context.nightContourSummary, !nightSummary.isEmpty {
+            if let nightSummary = context.nightContourSummary {
                 anyDSPActive = true
                 nodes.append(
                     SignalPathNode(
@@ -289,7 +323,7 @@ public enum SignalPathBuilder {
                     )
                 )
             }
-            if let convName = context.convolutionName, !convName.isEmpty {
+            if let convName = context.convolutionName {
                 anyDSPActive = true
                 let detail = context.convolutionLatencyMs > 0
                     ? String(localized: "\(convName) · \(shownNumber("%.1f", context.convolutionLatencyMs)) ms latency")
@@ -303,7 +337,7 @@ public enum SignalPathBuilder {
                     )
                 )
             }
-            if let matrixSummary = context.stereoMatrixSummary, !matrixSummary.isEmpty {
+            if let matrixSummary = context.stereoMatrixSummary {
                 anyDSPActive = true
                 nodes.append(
                     SignalPathNode(
@@ -332,6 +366,49 @@ public enum SignalPathBuilder {
                         stage: "DSP",
                         title: String(localized: "Crossfade"),
                         detail: String(localized: "Dual-stream equal-power overlap active"),
+                        isLosslessStep: false
+                    )
+                )
+            }
+            if context.abxGainTrimDb.isFinite, abs(context.abxGainTrimDb) >= 0.005 {
+                anyDSPActive = true
+                nodes.append(
+                    SignalPathNode(
+                        stage: "DSP",
+                        title: String(localized: "Level Match for A/B"),
+                        detail: shownNumber("%+.2f dB", context.abxGainTrimDb),
+                        isLosslessStep: false
+                    )
+                )
+            }
+            // The same condition as `ReplayGainProcessor.processLimiterStereo`.
+            let runsLimiter = context.limiterEnabled && (
+                (rgActive && context.replayGain.linearGain > 1.0001)
+                    || context.eqActive
+                    || context.headphoneProfileName != nil
+                    || context.convolutionName != nil
+                    || context.stereoMatrixSummary != nil
+                    || context.crossfeedPreset != .off
+                    || (context.audioUnitsActiveCount > 0 && context.audioUnitsBypassedReason == nil)
+            )
+            if runsLimiter {
+                anyDSPActive = true
+                nodes.append(
+                    SignalPathNode(
+                        stage: "DSP",
+                        title: String(localized: "Peak Limiter"),
+                        detail: String(localized: "Turns down only peaks close to 0 dBFS"),
+                        isLosslessStep: false
+                    )
+                )
+            }
+            if context.isSleepFading {
+                anyDSPActive = true
+                nodes.append(
+                    SignalPathNode(
+                        stage: "DSP",
+                        title: String(localized: "Sleep Timer"),
+                        detail: String(localized: "The music is fading out"),
                         isLosslessStep: false
                     )
                 )
@@ -371,8 +448,11 @@ public enum SignalPathBuilder {
 
         // 4b. Post-DSP Headroom Clipping Warning stage (never emitted for clean unity lossless passthrough, protected passthrough, or DoP)
         let isDoP = context.isDoPActive
-        let hasFineTrim = !isDoP && context.fineDigitalTrimDb < -0.005
-        let isUnityVolume = context.volumeLinear >= 0.9999 && !hasFineTrim
+        // Anything up to 0.005 dB is not applied (`AudioRenderState.setFineDigitalTrimDb`).
+        let hasFineTrim = !isDoP && context.fineDigitalTrimDb <= -0.005
+        let isFullVolume = context.volumeLinear > 0.999999
+        let isMuted = context.volumeLinear <= 0
+        let isUnityVolume = isFullVolume && !hasFineTrim
         let bitPerfectEnabled = context.deviceSettings?.bitPerfectEnabled ?? false
         let isProtectedPassthrough = isDoP || (
             bitPerfectEnabled &&
@@ -391,9 +471,9 @@ public enum SignalPathBuilder {
             let detail: String
             if context.clippingMetrics.suggestedAttenuationDb < -0.05 {
                 let headroom = shownNumber("%.1f", context.clippingMetrics.suggestedAttenuationDb)
-                detail = String(localized: "Clipping detected (\(samples)) · Recommend \(headroom) dB headroom")
+                detail = String(localized: "Peaks above 0 dBFS (\(samples)) · Recommend \(headroom) dB headroom")
             } else {
-                detail = String(localized: "Clipping detected (\(samples) at 0.0 dBFS)")
+                detail = String(localized: "Peaks at 0 dBFS (\(samples))")
             }
             nodes.append(
                 SignalPathNode(
@@ -406,13 +486,22 @@ public enum SignalPathBuilder {
         }
 
         // 5. Volume & Fine Digital Trim stage
-        if !isUnityVolume && !isDoP {
-            let volDb = context.volumeLinear >= 0.9999 ? 0.0 : 20.0 * log10(max(Double(context.volumeLinear), 1e-6))
+        if isMuted {
+            nodes.append(
+                SignalPathNode(
+                    stage: "Volume",
+                    title: String(localized: "Muted"),
+                    detail: String(localized: "No music reaches the output"),
+                    isLosslessStep: false
+                )
+            )
+        } else if !isUnityVolume && !isDoP {
+            let volDb = isFullVolume ? 0.0 : 20.0 * log10(max(Double(context.volumeLinear), 1e-6))
             let totalDb = volDb + (hasFineTrim ? context.fineDigitalTrimDb : 0.0)
-            let title = (hasFineTrim && context.volumeLinear >= 0.9999) ? String(localized: "Fine Digital Trim") : String(localized: "Software Volume")
-            let detail = (hasFineTrim && context.volumeLinear < 0.9999)
-                ? String(localized: "\(shownNumber("%.1f", totalDb)) dB (Vol \(shownNumber("%.1f", volDb)) dB + Trim \(shownNumber("%.1f", context.fineDigitalTrimDb)) dB)")
-                : shownNumber("%.1f dB (32-bit Float)", totalDb)
+            let title = (hasFineTrim && isFullVolume) ? String(localized: "Fine Digital Trim") : String(localized: "Software Volume")
+            let detail = (hasFineTrim && !isFullVolume)
+                ? String(localized: "\(shownNumber(totalDb > -1 ? "%.2f" : "%.1f", totalDb)) dB (Vol \(shownNumber("%.1f", volDb)) dB + Trim \(shownNumber("%.2f", context.fineDigitalTrimDb)) dB)")
+                : shownNumber(totalDb > -1 ? "%.2f dB (32-bit Float)" : "%.1f dB (32-bit Float)", totalDb)
             nodes.append(
                 SignalPathNode(
                     stage: "Volume",
@@ -435,13 +524,18 @@ public enum SignalPathBuilder {
         // 6. Sample-rate matching stage
         let liveHardwareRate = context.verifiedHardwareSampleRate ?? context.verifiedHardwareState?.verifiedNominalSampleRate
         let outRate = liveHardwareRate ?? (context.outputSampleRate > 0 ? context.outputSampleRate : decodedRate)
-        let isResampling = abs(decodedRate - outRate) >= 1.0
+        // The app converts to its output rate first; macOS converts again if the device runs at another one.
+        let engineRate = context.outputSampleRate > 0 ? context.outputSampleRate : outRate
+        let convertsInApp = abs(decodedRate - engineRate) >= 1.0
+        let convertsInSystem = abs(engineRate - outRate) >= 1.0
+        let isResampling = convertsInApp || convertsInSystem
+        let rateSteps = [decodedRate] + (convertsInApp ? [engineRate] : []) + (convertsInSystem ? [outRate] : [])
         nodes.append(
             SignalPathNode(
                 stage: "Sample Rate",
                 title: isResampling ? String(localized: "Sample Rate Conversion") : String(localized: "Native Sample Rate"),
                 detail: isResampling
-                    ? "\(formatSampleRate(decodedRate)) → \(formatSampleRate(outRate))"
+                    ? rateSteps.map(formatSampleRate).joined(separator: " → ")
                     : String(localized: "\(formatSampleRate(outRate)) (1:1 Native Match)"),
                 isLosslessStep: !isResampling
             )
@@ -454,7 +548,26 @@ public enum SignalPathBuilder {
         // Every Bluetooth codec macOS offers compresses the sound on its way to the headphones.
         let isBluetooth = context.outputDevice?.transportType == .bluetooth
         if isBluetooth { outputTags.append(String(localized: "Compressed for Bluetooth")) }
+        // macOS does not tell what AirPlay sends to the speaker, so nothing is claimed about it.
+        let isAirPlay = context.outputDevice?.transportType == .airPlay
+        if isAirPlay { outputTags.append(String(localized: "Quality over AirPlay unknown")) }
         let hwState = context.verifiedHardwareState
+        // A device that takes fewer bits than the file has cannot get every sample unchanged.
+        let losesBitsAtOutput: Bool = {
+            guard isSourceLossless, !isSourceDSD else { return false }
+            // Direct output sends whole numbers, which cannot hold every floating-point sample.
+            if context.isDirectHALOutput, isFloatSource { return true }
+            guard let hw = hwState, hw.isPhysicalFormatVerified, hw.physicalBitsPerChannel > 0 else {
+                return false
+            }
+            if hw.isPhysicalSignedInteger { return isFloatSource || Int(hw.physicalBitsPerChannel) < effectiveBitDepth }
+            return hw.physicalBitsPerChannel < 32
+        }()
+        if losesBitsAtOutput {
+            let sentBits = context.isDirectHALOutput ? (context.directHALFormat == .int24Packed ? 24 : 32) : Int.max
+            let deviceBits = hwState.flatMap { $0.isPhysicalFormatVerified ? Int($0.physicalBitsPerChannel) : nil } ?? sentBits
+            outputTags.append(String(localized: "Rounded to \(min(sentBits, deviceBits))-bit"))
+        }
         if context.isDirectHALOutput {
             if let hw = hwState, hw.isPhysicalFormatVerified {
                 let kind = hw.isPhysicalSignedInteger ? "Int" : "Float"
@@ -482,16 +595,17 @@ public enum SignalPathBuilder {
                 stage: "Output",
                 title: deviceName,
                 detail: outputTags.joined(separator: " • "),
-                isLosslessStep: !isResampling && !isBluetooth
+                isLosslessStep: !isBluetooth && !isAirPlay && !losesBitsAtOutput
             )
         )
 
         // Determine final SignalQualityBadge with honest hardware verification:
         // .bitPerfect requires Direct HAL + Hog Mode + verified signed-integer physical format
         // + verified hardware rate match + <= 24-bit source + stereo + clean DSP.
-        let isProcessingClean = !rgActive && !anyDSPActive && isUnityVolume && !showClippingWarning && (!isSourceDSD || isDoP)
+        let isProcessingClean = !rgActive && !anyDSPActive && isUnityVolume && !showClippingWarning
+            && (isSourceDSD ? isDoP : fitsFloat32) && !losesBitsAtOutput
         let isStereo = (channels == 2)
-        let isSourceBitDepthEligible = isSourceDSD ? context.isDoPActive : (effectiveBitDepth <= 24)
+        let isSourceBitDepthEligible = isSourceDSD ? context.isDoPActive : (effectiveBitDepth <= 24 && !isFloatSource)
         let isVerifiedRateMatch: Bool = {
             guard let hwRate = liveHardwareRate else { return false }
             let nominalOut = context.outputSampleRate > 0 ? context.outputSampleRate : decodedRate
@@ -502,9 +616,9 @@ public enum SignalPathBuilder {
                 return false
             }
             if context.isDoPActive {
-                return hw.physicalBitsPerChannel >= 24
+                return hw.physicalBitsPerChannel >= 24 && hw.physicalChannels != 1
             }
-            return hw.physicalBitsPerChannel >= UInt32(max(16, effectiveBitDepth))
+            return hw.physicalBitsPerChannel >= UInt32(max(16, effectiveBitDepth)) && hw.physicalChannels != 1
         }()
         let isVerifiedBitPerfect = (
             (bitPerfectEnabled || context.isDoPActive) &&
@@ -524,6 +638,8 @@ public enum SignalPathBuilder {
             badge = .resampled
         } else if !isProcessingClean {
             badge = .enhanced
+        } else if isAirPlay {
+            badge = .unconfirmed
         } else if isVerifiedBitPerfect {
             badge = .bitPerfect
         } else {
