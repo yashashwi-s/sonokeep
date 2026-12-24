@@ -1,9 +1,9 @@
 {
  "area": "all",
- "updated": "2026-12-24T12:18:10Z",
- "now": "Five faults found so far; the first check of everything together is running.",
+ "updated": "2026-12-24T12:19:41Z",
+ "now": "Seven faults found so far; the first check of everything together is running.",
  "limits": {
-  "at": "2026-12-24T12:17:56Z",
+  "at": "2026-12-24T12:19:24Z",
   "window": 85,
   "reset": "2026-12-24T13:50:00Z",
   "week": 11
@@ -25,8 +25,8 @@
    "title": "Reading every change of the other runs for faults",
    "type": "test",
    "status": "doing",
-   "note": "The changes to the Mac app and the most important ones to the iPhone and iPad app are read: five faults, each with exact steps. Some iPhone pages and the sound changes are still to be read.",
-   "updated": "2026-12-24T12:25:00Z",
+   "note": "The most important changes to the Mac app, the iPhone and iPad app and the sound and library are read: seven faults, each proven by exact steps or in a small test. Some iPhone pages and most of the new tests are still to be read.",
+   "updated": "2026-12-24T12:28:00Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -60,6 +60,17 @@
    "status": "todo",
    "note": "Only when a folder inside the linked folder was renamed before and the rescan is stopped halfway. The songs not reached yet leave the library and the playlists and lose hearts and ratings; the music files stay. Not in any published version. The iPhone run repairs it; if it does not within four hours, it is done here.",
    "updated": "2026-12-24T12:25:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "ALL-6",
+   "title": "Ratings and titles changed while the library is being scanned can get lost",
+   "type": "bug",
+   "status": "todo",
+   "note": "A repair from today only did half of it: a rating given during a scan is kept inside, but the list shows the old one, and the next edit of that song deletes it. A title typed during a scan is still replaced. Both shown in a small test. The sound run repairs it; if it does not within four hours, it is done here.",
+   "updated": "2026-12-24T12:28:00Z",
    "commits": [],
    "media": [],
    "comments": []
