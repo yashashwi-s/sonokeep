@@ -4440,7 +4440,10 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                 currentQueueIndex = 0
             } else if currentQueueIndex + 1 < queue.count,
                       let forwardIdx = queue[(currentQueueIndex + 1)...].firstIndex(where: { $0.id == newTrack.id }) {
-                currentQueueIndex = forwardIdx
+                // It was decoded before other songs were put in front of it. They follow now and are not left out.
+                currentQueueIndex += 1
+                originalPositions?.move(fromOffsets: IndexSet(integer: forwardIdx), toOffset: currentQueueIndex)
+                queue.move(fromOffsets: IndexSet(integer: forwardIdx), toOffset: currentQueueIndex)
             } else if let idx = queue.firstIndex(where: { $0.id == newTrack.id }) {
                 currentQueueIndex = idx
             }
