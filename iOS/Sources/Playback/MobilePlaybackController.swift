@@ -874,6 +874,7 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
     private var lastWidgetReloadDate: Date = .distantPast
     private var widgetReloadTask: Task<Void, Never>?
     private var lastNowPlayingProgressPush: Date = .distantPast
+    private var lastLoopCardRenewal: Date = .distantPast
     private var lastNotedPositionAt = Date.distantPast
     private var lifecycleObservers: [NSObjectProtocol] = []
     private var outputVolumeObservation: NSKeyValueObservation?
@@ -4379,6 +4380,12 @@ public final class MobilePlaybackController: ObservableObject, MobilePlaybackCon
                     status: self.playbackStatus,
                     playbackRate: self.playbackRate
                 )
+                // A repeating passage goes on past the time at which the song would have ended. Without this, the card on
+                // the Lock Screen would take the music for stopped.
+                if self.engine.isEngineLoopArmed, Date().timeIntervalSince(self.lastLoopCardRenewal) >= 30 {
+                    self.lastLoopCardRenewal = Date()
+                    self.updateSystemNowPlaying(includeArtwork: false, reloadWidget: false)
+                }
             }
         }
 
