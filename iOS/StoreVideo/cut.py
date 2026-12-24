@@ -175,15 +175,16 @@ def glide(path, begin, end, scrolls):
         pick.append(last)
     off = np.array([way[j] - g for j, g in zip(pick, goal)])
     print(f"{os.path.basename(path)}: {way[-1] - way[0]:.0f} px, {len(way)} pictures, away from the even path: middle {np.median(np.abs(off)):.0f}, worst {np.abs(off).max():.0f} px")
-    want = sorted({inside[j] for j in pick})
-    size, kept = W0 * H0 * 3, {}
-    pipe = subprocess.Popen(["ffmpeg", "-v", "fatal", "-i", path, "-fps_mode", "passthrough", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"], stdout=subprocess.PIPE)
-    for i in range(want[-1] + 1):
-        data = pipe.stdout.read(size)
-        if i in want:
-            kept[i] = np.frombuffer(data, np.uint8).reshape(H0, W0, 3)
-    pipe.kill()
+    kept = pictures(path, {inside[j] for j in pick}, W0, H0)
     return [kept[inside[j]] for j in pick]
+
+
+def pictures(path, numbers, w, h):
+    """Only the wanted pictures of a recording, by their number."""
+    numbers = sorted(numbers)
+    raw = subprocess.run(["ffmpeg", "-v", "fatal", "-i", path, "-vf", "select='" + "+".join(f"eq(n,{i})" for i in numbers) + "'", "-fps_mode", "passthrough",
+                          "-frames:v", str(len(numbers)), "-pix_fmt", "rgb24", "-f", "rawvideo", "-"], capture_output=True).stdout
+    return dict(zip(numbers, np.frombuffer(raw, np.uint8).reshape(-1, h, w, 3)))
 
 
 def frames(shot):
@@ -201,16 +202,17 @@ def frames(shot):
                    for x in steps if x[3].startswith("scroll ") and at <= float(x[0]) and float(x[1]) <= last + 0.01]
         got = glide(f"{rec}/{clip['name']}.mov", begin, last - clip["start"] + 0.5, scrolls)
         return got + [got[-1]] * max(0, n - len(got))
-    size = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height", "-of", "csv=p=0", f"{rec}/{clip['name']}.mov"],
-                          capture_output=True, text=True).stdout.strip().split(",")
-    w, h = int(size[0]), int(size[1])
-    vf = f"trim=start={begin:.4f},setpts=(PTS-{begin:.4f}/TB)/{speed},fps={FPS}:start_time=0:round=down,tpad=stop_mode=clone:stop_duration={shot['len'] + 1}"
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", f"{rec}/{clip['name']}.mov", "-vf", vf, "-frames:v", str(n), "-pix_fmt", "rgb24", "-f", "rawvideo", "-"],
-                         capture_output=True).stdout
-    got = np.frombuffer(raw, np.uint8).reshape(-1, h, w, 3)
-    if len(got) < n:
-        sys.exit(f"{shot['clip']} is too short: {len(got)} of {n} pictures")
-    return got
+    path = f"{rec}/{clip['name']}.mov"
+    probe = json.loads(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height:packet=pts_time", "-of", "json", path],
+                                      capture_output=True, text=True).stdout)
+    w, h = probe["streams"][0]["width"], probe["streams"][0]["height"]
+    times = np.array(sorted(float(p["pts_time"]) for p in probe["packets"]))
+    if begin + shot["len"] * speed > clip["end"] - clip["start"] + 0.5 * speed and not clip["slow"]:
+        print(f"{shot['clip']}: the recording ends before the shot, the last picture stays")
+    # A recording has a picture only where something changed: the one that is on the screen at each moment.
+    at = [max(0, int(np.searchsorted(times, begin + k / FPS * speed + 1e-4, "right")) - 1) for k in range(n)]
+    kept = pictures(path, set(at), w, h)
+    return [kept[i] for i in at]
 
 
 def change(path, begin, number):
@@ -236,6 +238,10 @@ def ease(t):
 def screen(picture, shot, t):
     """The recording on its coloured ground. view: [x, y, width] in parts of the screen; two views make a slow move."""
     ph, pw = picture.shape[:2]
+    if "card" in shot:  # only a part of the screen, from and to in parts of its height
+        y0, y1 = [v * ph for v in shot["card"]]
+        cw = W - 2 * MARGIN
+        return Image.fromarray(picture).resize((cw, round((y1 - y0) * cw / pw)), Image.LANCZOS, box=(0, y0, pw, y1))
     views = shot.get("view") or [0, 0, 1]
     if device == "ipad":
         views = shot.get("ipad") or views
@@ -253,6 +259,12 @@ def screen(picture, shot, t):
     return img.resize((cw, hh), Image.LANCZOS, box=box)
 
 
+def card(w, h, r):
+    m = Image.new("L", (w * 4, h * 4))
+    ImageDraw.Draw(m).rounded_rectangle((0, 0, w * 4 - 1, h * 4 - 1), r * 4, fill=255)
+    return m.resize((w, h), Image.LANCZOS)
+
+
 def rounded(w, h, r):
     m = Image.new("L", (w * 4, (h + r) * 4))
     ImageDraw.Draw(m).rounded_rectangle((0, 0, w * 4 - 1, (h + r) * 4 - 1), r * 4, fill=255)
@@ -263,7 +275,8 @@ def whole(shot, picture, t):
     ground = Image.new("RGB", (W, H), colours[shot["colour"]][0])
     img = screen(picture, shot, t)
     r = int(62 * U)
-    ground.paste(img, (MARGIN, TOP), rounded(img.width, img.height, r))
+    mask = (card if "card" in shot else rounded)(img.width, img.height, r)
+    ground.paste(img, (MARGIN, TOP), mask)
     return ground
 
 

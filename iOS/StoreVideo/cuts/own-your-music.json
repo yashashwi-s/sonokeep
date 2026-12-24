@@ -31,7 +31,11 @@
    "say": "send",
    "colour": "green",
    "arrival": 1,
-   "before": 0.5
+   "before": 0.5,
+   "card": [
+    0.43,
+    1
+   ]
   },
   {
    "clip": "field",
@@ -42,11 +46,12 @@
   },
   {
    "clip": "find",
-   "from": "find+4.6",
+   "from": "find+0.6",
    "len": 3.374,
    "say": "find",
    "colour": "yellow",
-   "fade": 0.15
+   "fade": 0.15,
+   "speed": 2.2
   },
   {
    "clip": "open",
