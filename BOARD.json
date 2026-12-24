@@ -1,7 +1,7 @@
 {
  "area": "sound",
- "updated": "2026-12-24T19:55:52Z",
- "now": "Faster search is in. The next check on the Macs decides about the newest repairs.",
+ "updated": "2026-12-24T20:16:30Z",
+ "now": "All repairs of tonight are in; they wait for a free Mac to be checked.",
  "cards": [
   {
    "id": "SND-1",
@@ -250,9 +250,9 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-24T19:54:57Z",
-  "window": 75,
+  "at": "2026-12-24T20:15:59Z",
+  "window": 82,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 36
+  "week": 37
  }
 }
