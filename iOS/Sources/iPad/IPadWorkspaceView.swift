@@ -109,6 +109,8 @@ public enum IPadSidebarDestination: Hashable, Sendable, Identifiable {
         didSet { preferences.panel = panel }
     }
     var paletteVisible = false
+    /// Goes up when the page that is already chosen is asked for again, which brings its first page back.
+    var stackResets = 0
 
     /// Sheets that are open over this window's pages. Read only where it matters, so opening one redraws nothing.
     private(set) var openSheets: Set<UUID> = []
@@ -153,12 +155,13 @@ struct IPadAlbumRoute: Hashable {
 
 /// Tells the window that a sheet is open, for as long as the sheet is on screen.
 struct HoldsWindowLayout: ViewModifier {
+    let isActive: Bool
     @Environment(IPadWorkspacePresentation.self) private var workspace: IPadWorkspacePresentation?
     @State private var sheetID = UUID()
 
     func body(content: Content) -> some View {
         content
-            .onAppear { workspace?.sheetOpened(sheetID) }
+            .onAppear { if isActive { workspace?.sheetOpened(sheetID) } }
             .onDisappear { workspace?.sheetClosed(sheetID) }
     }
 }
@@ -245,7 +248,6 @@ public struct IPadWorkspaceView<
     @Environment(\.mobilePlaybackController) private var playback
     @State private var customize = false
     @State private var pendingArrangementPresentation: StudioIPadArrangement?
-    @State private var stackResets = 0
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(IPadWorkspacePresentation.self) private var scenePresentation: IPadWorkspacePresentation?
     @State private var localPresentation = IPadWorkspacePresentation()
@@ -508,7 +510,7 @@ public struct IPadWorkspaceView<
             workspace.drawerVisible = false
             detailPath = NavigationPath()
             if destination == selection {
-                stackResets += 1
+                workspace.stackResets += 1
             } else {
                 selection = destination
             }
@@ -667,7 +669,7 @@ public struct IPadWorkspaceView<
                     }
                     // Most pages open with links that the path does not record, so clearing the path
                     // alone would leave the old page on screen under a new title.
-                    .id(StackIdentity(source: selection, resets: stackResets))
+                    .id(StackIdentity(source: selection, resets: workspace.stackResets))
                     .environment(\.mobileLayoutMetrics, MobileLayoutMetrics(size: detail.size))
                     .mobileAudioFileDropTarget(onDropAudioURLs: onDropAudioURLs)
                 }
@@ -742,6 +744,7 @@ public struct IPadWorkspaceView<
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .keyboardShortcut(.cancelAction)
                     .mobilePointerHover(.highlight)
                     .accessibilityLabel("Close Sources")
                 }
@@ -1229,6 +1232,8 @@ struct IPadListeningInspector: View {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(Color.secondary)
                         .frame(width: 44, height: 44)
                 }
+                // Escape closes the inspector only where it lies over the page.
+                .keyboardShortcut(workspace.floatingInspector ? KeyboardShortcut.cancelAction : nil)
                 .accessibilityLabel("Close Listening Inspector")
             }
             .padding(.leading, 16)

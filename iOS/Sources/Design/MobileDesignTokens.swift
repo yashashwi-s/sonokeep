@@ -1049,12 +1049,13 @@ private struct MobileGroupedListSurfaceModifier: ViewModifier {
 }
 
 private struct MobileSheetThemeModifier: ViewModifier {
+    let holdsWindowLayout: Bool
     @Environment(\.mobileCosmetics) private var cosmetics
     @Environment(\.mobileSupporterEntitlement) private var entitlement
 
     func body(content: Content) -> some View {
         content.mobileTheme(cosmetics: cosmetics, entitlement: entitlement)
-            .modifier(HoldsWindowLayout())
+            .modifier(HoldsWindowLayout(isActive: holdsWindowLayout))
     }
 }
 
@@ -1153,8 +1154,10 @@ public extension View {
     }
 
     /// Re-applies the active theme palette and preferred color scheme on presented child sheets.
-    func mobileSheetTheme() -> some View {
-        modifier(MobileSheetThemeModifier())
+    /// While the sheet is open, the iPad window keeps the layout the sheet belongs to. Pass false for a sheet that
+    /// the other layout shows in its own way, such as the queue.
+    func mobileSheetTheme(holdsWindowLayout: Bool = true) -> some View {
+        modifier(MobileSheetThemeModifier(holdsWindowLayout: holdsWindowLayout))
     }
 
     /// Applies the WCAG-AA white-text-safe button fill tint to `.borderedProminent` CTAs.
