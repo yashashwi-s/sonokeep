@@ -1,12 +1,12 @@
 {
  "area": "film",
- "updated": "2026-12-24T14:04:41Z",
+ "updated": "2026-12-24T14:15:56Z",
  "now": "SHORT: the looks, the equalizer and the wall are being recorded; the words, the messy files and the stars come next.",
  "limits": {
-  "at": "2026-12-24T13:54:40Z",
-  "window": 3,
+  "at": "2026-12-24T14:14:33Z",
+  "window": 57,
   "reset": "2026-12-24T18:50:00Z",
-  "week": 13
+  "week": 21
  },
  "cards": [
   {
@@ -80,8 +80,8 @@
    "title": "SHORT-6: two files, one of them lies",
    "type": "film",
    "status": "todo",
-   "note": "Not begun.",
-   "updated": "2026-12-24T12:30:03Z",
+   "note": "Will be recorded on the Mac: the iPhone app has no picture of the whole sound. The song is one made by calculation, because the licensed songs are MP3 files themselves and cannot be called truly lossless.",
+   "updated": "2026-12-24T14:15:56Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -102,8 +102,8 @@
    "title": "SHORT-8: from the Mac to the iPhone",
    "type": "film",
    "status": "todo",
-   "note": "Not begun.",
-   "updated": "2026-12-24T12:30:03Z",
+   "note": "Put aside for now: the real Mac app would have to run beside the phone on one machine, with a question of the system that no robot may answer. Nothing is invented instead.",
+   "updated": "2026-12-24T14:15:56Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -113,8 +113,8 @@
    "title": "SHORT-9: widgets and lock screen",
    "type": "film",
    "status": "todo",
-   "note": "Not begun.",
-   "updated": "2026-12-24T12:30:03Z",
+   "note": "Dropped: a simulator shows widgets only on the plain standard screen between standard apps. That would not be worth watching.",
+   "updated": "2026-12-24T14:15:56Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -124,10 +124,58 @@
    "title": "SHORT-10: the first minute",
    "type": "film",
    "status": "todo",
-   "note": "Not begun.",
-   "updated": "2026-12-24T12:30:03Z",
+   "note": "Steps are written: an empty app, one folder, and the collection plays, in one recording.",
+   "updated": "2026-12-24T14:15:56Z",
    "commits": [],
    "media": [],
+   "comments": []
+  },
+  {
+   "id": "SHORT-12",
+   "title": "SHORT-12: a song, a tape, a disc, a file",
+   "type": "film",
+   "status": "testing",
+   "note": "The first 18 seconds of film 1 work as a story of their own. First version: nobody but the maker has judged it yet.",
+   "updated": "2026-12-24T14:15:56Z",
+   "commits": [],
+   "media": [
+    {
+     "file": "short-12-then-a-file-preview.mp4",
+     "caption": "First version"
+    }
+   ],
+   "comments": []
+  },
+  {
+   "id": "SHORT-13",
+   "title": "SHORT-13: cover pictures of the five films",
+   "type": "film",
+   "status": "testing",
+   "note": "One frame of each film that can still be read when it is very small.",
+   "updated": "2026-12-24T14:15:56Z",
+   "commits": [],
+   "media": [
+    {
+     "file": "short-film-1-cover.jpg",
+     "caption": "Film 1"
+    },
+    {
+     "file": "short-film-2-cover.jpg",
+     "caption": "Film 2"
+    },
+    {
+     "file": "short-film-3-cover.jpg",
+     "caption": "Film 3"
+    },
+    {
+     "file": "short-film-4-cover.jpg",
+     "caption": "Film 4"
+    },
+    {
+     "file": "short-film-5-cover.jpg",
+     "caption": "Film 5"
+    }
+   ],
    "comments": []
   }
  ],
