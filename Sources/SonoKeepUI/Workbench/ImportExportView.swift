@@ -1213,11 +1213,12 @@ public struct ImportExportView: View {
                 pageLimit: lfmPageLimit
             )
             lfmFetchedCount = stats.count
-            let matches = appState.lastFMClient.matchPlayCounts(
-                stats: stats,
-                against: try await appState.wholeLibraryTracks(),
-                strategy: lfmMergeStrategy
-            )
+            let client = appState.lastFMClient
+            let library = try await appState.wholeLibraryTracks()
+            let strategy = lfmMergeStrategy
+            let matches = await Task.detached(priority: .userInitiated) {
+                client.matchPlayCounts(stats: stats, against: library, strategy: strategy)
+            }.value
             lfmMatches = matches
             if matches.isEmpty {
                 statusBanner = String(localized: "Fetched \(countText(stats.count, "Last.fm track")); none matched local library.")
