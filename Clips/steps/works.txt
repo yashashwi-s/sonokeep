@@ -1,0 +1,52 @@
+# In the list every row of a symphony reads the same. In Classical it is one work, with its movements, once for each conductor.
+launch
+sleep 4
+click~ Choose Folder
+sleep 3
+folder music
+wait 90 Choose Your Starting View
+sleep 20
+shot after the first scan
+tree after the first scan
+try~ Not Now
+sleep 1
+window 0 40 1060 640
+key ctrl+cmd+1
+sleep 1.5
+click All Tracks
+sleep 1
+menu View > Hide Right Panel
+sleep 1
+key cmd+=
+key cmd+=
+sleep 1
+tree list
+shot list
+# A look at the other side before the take. The app draws it faster the second time.
+click Classical
+sleep 2
+shot classical
+tree classical
+click All Tracks
+sleep 2
+point 700 420
+record works 0 40 1060 640
+mark start
+sleep 3.5
+click Classical
+sleep 2
+mark classical
+click Ludwig van Beethoven
+sleep 3.5
+shot first recording
+mark second
+click~ Ingrid Solvay Marlowe Chamber Orchestra
+sleep 4
+shot second recording
+mark brahms
+click Johannes Brahms
+sleep 3.5
+shot brahms
+cut
+tree brahms
+quit
