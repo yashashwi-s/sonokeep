@@ -238,7 +238,7 @@ struct MasteringEQDeck: View {
         .onExitCommand { cancel() }
         .help("Double-click to add a filter or reset gain. Shift-drag for precision. Option-scroll for Q. Right-click for filter options.")
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Mastering EQ. Output spectrum · Mono sum")
+        .accessibilityLabel("Mastering EQ. Output spectrum · Louder channel")
         .accessibilityValue(readout)
         .accessibilityAction(named: "Increase frequency") { adjust(hz: 1) }
         .accessibilityAction(named: "Decrease frequency") { adjust(hz: -1) }
@@ -514,7 +514,7 @@ private struct EQDeckSpectrum: View {
                 }
             }
             if !protected {
-                Text(current.isAvailable ? String(localized: "Output spectrum · Mono sum") : current.unavailableReason ?? String(localized: "Output spectrum unavailable"))
+                Text(current.isAvailable ? String(localized: "Output spectrum · Louder channel") : current.unavailableReason ?? String(localized: "Output spectrum unavailable"))
                     .lineLimit(1)
                     .foregroundStyle(current.isAvailable ? ref.steelReference.color : ref.terracottaLow.color)
                     .padding(.horizontal, 12)

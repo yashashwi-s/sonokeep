@@ -275,8 +275,8 @@ public struct TagWorkbenchView: View {
             }
         } message: {
             Text(rgCreateBackupForPermanent
-                 ? "Re-encodes \(countText(rgRows.count, "file")) to permanently adjust audio volume. A backup copy of each original file will be created first."
-                 : "Re-encodes \(countText(rgRows.count, "file")) to permanently adjust audio volume. Backups are off. Original files will be overwritten.")
+                 ? "Re-encodes \(countText(rgRows.count, "file")) to permanently adjust audio volume. Songs only get louder as far as their peaks allow. A backup copy of each original file will be created first."
+                 : "Re-encodes \(countText(rgRows.count, "file")) to permanently adjust audio volume. Songs only get louder as far as their peaks allow. Backups are off. Original files will be overwritten.")
         }
     }
 
@@ -2122,9 +2122,20 @@ public struct TagWorkbenchView: View {
             guard let row = scannedRows[track.id] else { continue }
             permanentGainStatusText = String(localized: "Adjusting \(track.displayTitle)…")
             let url = URL(fileURLWithPath: track.filePath)
-            let gain = (rgScanMode == .album && rgUseAlbumGainForPermanent)
-                ? (row.albumGainDb ?? row.trackGainDb)
-                : row.trackGainDb
+            // The songs of an album stay in balance: its highest peak limits all of them alike.
+            let gain: Double
+            if rgScanMode == .album, rgUseAlbumGainForPermanent, let albumGain = row.albumGainDb {
+                gain = ReplayGainScanner.gainWithoutClipping(
+                    albumGain, truePeak: row.albumPeak ?? 0, lossyFormat: !track.format.isLossless
+                )
+            } else {
+                gain = row.trackGainDb
+            }
+            if gain == 0, rgScanMode == .album, (row.albumGainDb ?? 0) > 0 {
+                errorMessage = String(localized: "The song already reaches full volume, so it can't be made louder without distortion.")
+                permanentGainCompleted = idx + 1
+                continue
+            }
             appState.folderWatcher.suppressPath(url.path, duration: 5.0)
             do {
                 // The rewritten file gets the tags read here, so a file that cannot be read stays as it is.

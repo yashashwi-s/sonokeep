@@ -198,7 +198,7 @@ struct MobileMasteringEQDeck: View {
                     Text(unavailable ?? String(localized: "Output spectrum unavailable"))
                     Text("Editing EQ curve without live spectrum")
                 } else if active {
-                    Text(controller.isPlaying ? "Output spectrum · Mono sum" : "Output spectrum · Paused")
+                    Text(controller.isPlaying ? "Output spectrum · Louder channel" : "Output spectrum · Paused")
                 } else {
                     Text("Profile preview · Inactive output")
                 }

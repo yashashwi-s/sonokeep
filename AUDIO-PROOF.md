@@ -32,6 +32,15 @@ What the app says, what is true, how it was measured. "Lab" = the app's own Swif
 | iPhone signal path | ReplayGain missing for the first song; "Matched" wrong for converted DSD; lossless marks wrong for surround and AirPlay; speed 1.25 shown as 1.2 | lab for the logic, 6,000 combinations, no samples sent; the rest read | fixed; iPhone check open |
 | "Enhanced", "Verified Lossless", "true hi-res", "macOS never resamples", "64-bit" for every effect and others | not provable or wrong | read, compared with the code | reworded in seven languages |
 | Meter labels: 1 s hold, 20 dB/s, OVER at -0.1 dBFS, 0 VU = -18 dBFS; waveform bands 160 Hz and 2.5 kHz | the same in the code | read | right |
+| Dynamic range score (DR) | ignored the rest after the last full 3 s and the 44.1 kHz block rule; up to 1 point off | lab: 17 made-up files against an own numpy version of dr14_t.meter; own test | fixed, equal within 0.02 dB; album DR averages whole-number scores as the TT log does; stored values stay until scanned again; Mac check open |
+| Spectrum: 0 dB is full scale | read -1.6 to -3.2 dB (-5.9 at 384 kHz), one side only -8 to -9, one side inverted nothing | lab: 40 tones at 8 rates; own test | fixed: 0.00 dB; low tones stay in their own band at high rates too; Mac check open |
+| VU, sample peak, true peak, OVER, correlation, balance | 0 VU = -18 dBFS RMS, 99 % after 300 ms; peaks right within 0.002 dB; +1, -1 and 0 | lab, 8 rates | right |
+| "Suspected fake lossless" | 51 of 164 honest files were accused (radio, old records, early digital) | lab: 164 honest and 106 doubtful made-up files, real codecs through ffmpeg; own test | fixed: 0 of 164. Still found: 12 of 22 blown-up CDs, 4 of 6 for each low-bitrate codec; the rest is answered with "can't tell"; Mac check open |
+| ReplayGain with broken tags | "nan" or an endless cut made silence, a peak of 32767 turned the song down 90 dB | lab; own test fails on the old code | fixed: counted as missing; Mac check open |
+| Permanent gain | raised without looking at the peak (29 % of the samples clipped in the test), made 16-bit FLAC 24 bits | ffmpeg by hand; own test for the limit | fixed; the whole tool has not run yet, Mac check open |
+| Converter through ffmpeg | 96 to 44.1 kHz folded 23 kHz back at -20 dB and took 1.3 dB off 20 kHz; no dither at 16 bits; DSD became 16 bits | ffmpeg by hand with the new settings: -124 dB and 0.0 dB | fixed; the whole converter has not run yet, Mac check open |
+| Blind test statistics, edition alignment, bit comparison | probability equals scipy; alignment within 1 ms; one 24-bit step is found | lab | right; files with 32-bit whole numbers are compared at 24 bits only |
+| Cost of meters and spectrum | 0.5 % of a core at 44.1 kHz, 4 % at 384 kHz | lab | right |
 | Mono | was 0.707 x (L + R): the same signal on both sides became 3 dB louder and could pass full scale. Now 0.5 x (L + R) | arithmetic; changed test | fixed; Mac check open |
 | Night contour cannot clip after the limiter (Mac) | bass boost and volume together stay at or below 0 dB at the 12 settings tried | lab: volume 1, 0.5, 0.1 with songs of -9 to -30 LUFS | right |
 | Integrated loudness, scanner and live meter | EBU Tech 3341 cases 1 to 6 (6 with 5.0 channels): within 0.05 LU at 44.1, 48, 96 and 192 kHz; both give the same number | lab | right |
@@ -55,6 +64,8 @@ What the app says, what is true, how it was measured. "Lab" = the app's own Swif
 Apple's sample rate converter, file decoding, real devices. These need tests on the Mac.
 
 ## Suspicions from reading, not measured yet
+- 96 kHz copies of radio or early digital recordings may still be called "possibly upsampled".
+- `ReplayGainScanner.applyPermanentGainAdjustment` keeps a file without tags if they cannot be written back (`try?`); tag writing belongs to claude/sound-library.
 - iPhone signal path: a running crossfade and the sleep timer fade are not shown.
 - Words not compared in depth yet: bit comparator, hearing dose, dynamic range, website and press kit.
 - `ReplayGainScanner.applyPermanentGainAdjustment`: raises the level of a file without checking the peak first.
@@ -66,11 +77,11 @@ Apple's sample rate converter, file decoding, real devices. These need tests on 
 ## Next
 1. Push without [skip ci] after 19:50 Indian time and read the result. 9f0acad: iPhone green; on the Mac only two player tests failed (Opus jump, unplugged output), both repaired on claude/sound-library and merged here since.
 2. Random but repeatable test of all setting combinations for "bit-perfect" and the signal path (`SignalPathBuilder`).
-3. Dynamic range, meters and spectrum, false hi-res detection, converter (a subagent works on claude/audiophile-wip-analysis).
+3. Everything merged after ec9c0e1 (room correction at other rates, meters, DR, false lossless, ReplayGain, converter) still needs a push without [skip ci], from 21:50 Indian time on.
 4. The faint tick when the speed jumps in tape style.
 5. The list of what listeners from other players miss (part D).
 
 The lab also runs the repository's own test files: DSPTests, DSDAndDecoderTests, BroadcastLoudnessDetectorTests and AutoEQCatalogTests all pass there; in Wave4DSPLabTests one of its tests cannot run, because it needs Apple's file reader.
 
 ## Unfinished work on other branches
-claude/audiophile-wip-analysis, still worked on. claude/audiophile-wip-honesty is merged.
+None; claude/audiophile-wip-analysis and claude/audiophile-wip-honesty are merged.

@@ -1,12 +1,12 @@
 {
  "area": "sound",
- "updated": "2026-12-24T14:25:07Z",
- "now": "Today's repairs are being built and tested on Apple's machines; meters and dynamic range are being measured.",
+ "updated": "2026-12-24T14:27:30Z",
+ "now": "Waiting for the first check of today's repairs on Apple's machines; then the last repairs are checked too.",
  "limits": {
-  "at": "2026-12-24T14:25:07Z",
-  "window": 70,
+  "at": "2026-12-24T14:27:30Z",
+  "window": 73,
   "reset": "2026-12-24T18:50:00Z",
-  "week": 22
+  "week": 23
  },
  "cards": [
   {
@@ -176,7 +176,75 @@
    "status": "testing",
    "note": "A file made for CD music changed the highest treble by up to half a decibel too much or too little with 192 kHz music. Now its curve is kept exactly. Measured here; the test on Apple's machines is still to come.",
    "updated": "2026-12-24T14:25:07Z",
-   "commits": [],
+   "commits": [
+    "7c21796"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "HIFI-15",
+   "title": "Honest recordings were accused of being fake lossless",
+   "type": "bug",
+   "status": "testing",
+   "note": "Old records, radio recordings and early digital albums have little treble, and 51 of 164 honest test songs were called suspicious. Now none is. Real cases are still found, and where the sound does not tell, the app says that it cannot tell. Measured here; the test on Apple's machines is still to come.",
+   "updated": "2026-12-24T14:27:30Z",
+   "commits": [
+    "b724bf0",
+    "3591039"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "HIFI-16",
+   "title": "The spectrum showed levels that were too low",
+   "type": "bug",
+   "status": "testing",
+   "note": "A tone at full level read 2 to 9 dB too low, depending on its pitch and the side it came from. Now it reads right at every sample rate, and low notes no longer smear over many bars. Measured here; the test on Apple's machines is still to come.",
+   "updated": "2026-12-24T14:27:30Z",
+   "commits": [
+    "b724bf0"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "HIFI-17",
+   "title": "Dynamic range now matches the reference meter",
+   "type": "bug",
+   "status": "testing",
+   "note": "The DR number left out the end of a song and handled CD music slightly differently from the meter it is named after, up to one point off. Songs already measured keep their old number until they are measured again. Measured here; the test on Apple's machines is still to come.",
+   "updated": "2026-12-24T14:27:30Z",
+   "commits": [
+    "be1b499"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "HIFI-18",
+   "title": "Making songs permanently louder could distort them",
+   "type": "bug",
+   "status": "testing",
+   "note": "The tool that writes a louder version of a song did not look at how much room was left. Now it stops below the highest level, says so when there is no room, and keeps the quality of the file. ReplayGain with broken values in a file is ignored instead of silencing the song. Measured here; the test on Apple's machines is still to come.",
+   "updated": "2026-12-24T14:27:30Z",
+   "commits": [
+    "113e7b4"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "HIFI-19",
+   "title": "Converting to another sample rate added false tones",
+   "type": "bug",
+   "status": "testing",
+   "note": "Conversions that use the extra tool ffmpeg let very high tones fold back into the music and lost a little treble. Now both are clean, and music reduced to 16 bits is rounded in the way studios do it (dither). Measured here; the test on Apple's machines is still to come.",
+   "updated": "2026-12-24T14:27:30Z",
+   "commits": [
+    "113e7b4"
+   ],
    "media": [],
    "comments": []
   }

@@ -1902,8 +1902,8 @@ public extension AppState {
         return StudioLinkMeterPayload(
             leftRMSdBFS: telemetry.isAvailable ? Double(telemetry.leftRMSdBFS) : -120.0,
             rightRMSdBFS: telemetry.isAvailable ? Double(telemetry.rightRMSdBFS) : -120.0,
-            leftPeakdBFS: telemetry.isAvailable ? Double(telemetry.leftPeakHolddBFS) : -120.0,
-            rightPeakdBFS: telemetry.isAvailable ? Double(telemetry.rightPeakHolddBFS) : -120.0,
+            leftPeakdBFS: telemetry.isAvailable ? Double(telemetry.leftLinkPeakDBFS) : -120.0,
+            rightPeakdBFS: telemetry.isAvailable ? Double(telemetry.rightLinkPeakDBFS) : -120.0,
             momentaryLUFS: telemetry.isAvailable ? Double(telemetry.momentaryLUFS) : -70.0,
             shortTermLUFS: telemetry.isAvailable ? Double(telemetry.shortTermLUFS) : -70.0,
             integratedLUFS: telemetry.isAvailable ? Double(telemetry.integratedLUFS) : -70.0,

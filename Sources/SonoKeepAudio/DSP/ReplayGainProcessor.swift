@@ -139,36 +139,42 @@ public final class ReplayGainProcessor: @unchecked Sendable {
             preferredMode = isSequentialAlbumPlayback ? .album : .track
         }
 
+        // Broken tags count as missing: no real song needs 60 dB, and a peak in the tens is a sample value of another scale
+        // that would turn the music down to nothing.
+        func gain(_ value: Double?) -> Double? { value.flatMap { abs($0) <= 60 ? $0 : nil } }
+        func peak(_ value: Double?) -> Double? { value.flatMap { $0 > 0 && $0 <= 16 ? $0 : nil } }
+        let trackPeak = peak(track.replayGainTrackPeak), albumPeak = peak(track.replayGainAlbumPeak)
+
         let selectedGainDb: Double?
         let selectedPeak: Double?
         let actualMode: ReplayGainMode
 
         if preferredMode == .album {
-            if let albumGain = track.replayGainAlbumDb {
+            if let albumGain = gain(track.replayGainAlbumDb) {
                 selectedGainDb = albumGain
-                selectedPeak = track.replayGainAlbumPeak ?? track.replayGainTrackPeak
+                selectedPeak = albumPeak ?? trackPeak
                 actualMode = .album
-            } else if let trackGain = track.replayGainTrackDb {
+            } else if let trackGain = gain(track.replayGainTrackDb) {
                 selectedGainDb = trackGain
-                selectedPeak = track.replayGainTrackPeak ?? track.replayGainAlbumPeak
+                selectedPeak = trackPeak ?? albumPeak
                 actualMode = .track
             } else {
                 selectedGainDb = nil
-                selectedPeak = track.replayGainAlbumPeak ?? track.replayGainTrackPeak
+                selectedPeak = albumPeak ?? trackPeak
                 actualMode = .album
             }
         } else {
-            if let trackGain = track.replayGainTrackDb {
+            if let trackGain = gain(track.replayGainTrackDb) {
                 selectedGainDb = trackGain
-                selectedPeak = track.replayGainTrackPeak ?? track.replayGainAlbumPeak
+                selectedPeak = trackPeak ?? albumPeak
                 actualMode = .track
-            } else if let albumGain = track.replayGainAlbumDb {
+            } else if let albumGain = gain(track.replayGainAlbumDb) {
                 selectedGainDb = albumGain
-                selectedPeak = track.replayGainAlbumPeak ?? track.replayGainTrackPeak
+                selectedPeak = albumPeak ?? trackPeak
                 actualMode = .album
             } else {
                 selectedGainDb = nil
-                selectedPeak = track.replayGainTrackPeak ?? track.replayGainAlbumPeak
+                selectedPeak = trackPeak ?? albumPeak
                 actualMode = .track
             }
         }
