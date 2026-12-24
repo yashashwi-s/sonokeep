@@ -1,0 +1,28 @@
+# The words run along, a finger taps an earlier line, the song goes there.
+music Pink Cloud
+mac look graphite dark
+launch
+sleep 4
+tap Library
+sleep 1
+tap~ Albums,
+sleep 2
+tap~ Pink Cloud
+sleep 1
+? tap~ 2, Pink Cloud
+sleep 3
+tap~ Now Playing,
+sleep 2
+tap Show lyrics
+sleep 1
+see 60 Pink cloud over the train
+sleep 6
+clip line
+sleep 0.3
+mark line
+sleep 7
+mark tap
+tap Pink cloud over the car park
+sleep 9
+end
+shot line

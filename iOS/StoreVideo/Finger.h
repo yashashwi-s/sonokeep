@@ -6,4 +6,6 @@
 @interface Finger : NSObject
 /// points: CGPoint values, times: seconds from the start, one for each point. Returns what went wrong, or nil.
 + (nullable NSString *)follow:(nonnull NSArray<NSValue *> *)points times:(nonnull NSArray<NSNumber *> *)times lift:(double)lift orientation:(NSInteger)orientation;
+/// Two fingers at the same time.
++ (nullable NSString *)follow:(nonnull NSArray<NSValue *> *)points and:(nullable NSArray<NSValue *> *)others times:(nonnull NSArray<NSNumber *> *)times lift:(double)lift orientation:(NSInteger)orientation;
 @end

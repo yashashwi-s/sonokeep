@@ -10,6 +10,7 @@ import XCTest
 ///   tap <what> | tap~ <part of it> | touch <x> <y> | hold <seconds> <what> | see <seconds> <part of it>
 ///   slide <x1> <y1> <x2> <y2> <seconds> [<rest in seconds>]      a finger that starts and stops softly
 ///   drag~ <seconds> <dx> <dy> <part of it>       takes hold of something and moves it by part of the screen
+///   pinch <x> <y> <distance at first> <in the end> <seconds>     two fingers, distances in parts of the width
 ///   flick <x1> <y1> <x2> <y2> <seconds>          a finger that leaves while it moves, the page runs on
 ///   upload <pause> <Album|Album>    sends albums through "Transfer from Web Browser" while the robot goes on
 ///   type <text> | back | shot <name> | tree <name> | allow | rotate left|portrait
@@ -104,12 +105,15 @@ final class Robot: XCTestCase {
 
     /// Moves the finger and notes where it was, so that a cut can show it: touches.tsv has the moment it set off, the
     /// moment it was over, when it left the glass, the size of the screen, and time:x:y for every place.
-    private func finger(_ points: [NSValue], _ times: [NSNumber], _ lift: Double) -> String? {
+    private func finger(_ points: [NSValue], _ times: [NSNumber], _ lift: Double, and others: [NSValue]? = nil) -> String? {
         let start = Date().timeIntervalSince1970
-        let failed = Finger.follow(points, times: times, lift: lift, orientation: XCUIDevice.shared.orientation == .landscapeLeft ? 3 : 1)
-        let places = zip(times, points).map { String(format: "%.3f:%.1f:%.1f", $0.doubleValue, $1.cgPointValue.x, $1.cgPointValue.y) }
-        touches += String(format: "%.3f\t%.3f\t%.3f\t%.0f\t%.0f\t", start, Date().timeIntervalSince1970, lift, app.frame.width, app.frame.height)
-            + places.joined(separator: " ") + "\n"
+        let failed = Finger.follow(points, and: others, times: times, lift: lift, orientation: XCUIDevice.shared.orientation == .landscapeLeft ? 3 : 1)
+        let end = Date().timeIntervalSince1970
+        for hand in [points, others].compactMap({ $0 }) {
+            let places = zip(times, hand).map { String(format: "%.3f:%.1f:%.1f", $0.doubleValue, $1.cgPointValue.x, $1.cgPointValue.y) }
+            touches += String(format: "%.3f\t%.3f\t%.3f\t%.0f\t%.0f\t", start, end, lift, app.frame.width, app.frame.height)
+                + places.joined(separator: " ") + "\n"
+        }
         try? touches.write(to: out.appendingPathComponent("touches.tsv"), atomically: true, encoding: .utf8)
         return failed
     }
@@ -174,6 +178,19 @@ final class Robot: XCTestCase {
             let n = numbers(rest)
             guard n.count >= 5 else { return "bad step" }
             return move(point(n[0], n[1]), point(n[2], n[3]), n[4], rest: n.count > 5 ? n[5] : 0.12, soft: verb == "slide")
+        case "pinch": // pinch <x> <y> <distance at the start> <at the end> <seconds>, distances in parts of the width
+            let n = numbers(rest)
+            guard n.count == 5 else { return "bad step" }
+            let middle = point(n[0], n[1]), length = n[4] * slow, count = max(8, Int(length * 60))
+            var one: [NSValue] = [], two: [NSValue] = [], times: [NSNumber] = []
+            for i in 0...count {
+                let t = Double(i) / Double(count), s = t * t * (3 - 2 * t)
+                let half = app.frame.width * (n[2] + (n[3] - n[2]) * s) / 2
+                one.append(NSValue(cgPoint: CGPoint(x: middle.x - half * 0.6, y: middle.y + half * 0.8)))
+                two.append(NSValue(cgPoint: CGPoint(x: middle.x + half * 0.6, y: middle.y - half * 0.8)))
+                times.append(NSNumber(value: length * t))
+            }
+            return finger(one, times, length + 0.06 * slow, and: two)
         case "drag~":
             let split = rest.split(separator: " ", maxSplits: 3).map(String.init)
             guard split.count == 4, let seconds = Double(split[0]), let dx = Double(split[1]), let dy = Double(split[2]),
