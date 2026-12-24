@@ -118,6 +118,7 @@ public struct FolderTreeView: View {
                             .font(SKTokens.captionFont(textSize))
                             .foregroundStyle(palette.secondaryInk)
                     }
+                    .shownAfterAMoment()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(palette.surface)
                 } else if filteredOutlineRoots.isEmpty {
@@ -230,6 +231,7 @@ public struct FolderTreeView: View {
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.secondaryInk)
                 }
+                .shownAfterAMoment()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(palette.background)
             } else {
@@ -278,6 +280,9 @@ public struct FolderTreeView: View {
         .onChange(of: tracksToken) { _, _ in
             rebuildFolderTree()
         }
+        .onChange(of: appState.isListReady) { _, _ in
+            rebuildFolderTree()
+        }
         .onChange(of: appState.sources.count) { _, _ in
             rebuildFolderTree()
         }
@@ -288,6 +293,7 @@ public struct FolderTreeView: View {
             rebuildActiveFolderTracks()
         }
         .onDisappear {
+            LongLists.letGo(activeFolderTracks)
             filterTask?.cancel()
             filterTask = nil
             treeTask?.cancel()
@@ -402,6 +408,8 @@ public struct FolderTreeView: View {
         treeTask?.cancel()
         treeTask = nil
 
+        // Until the list belongs to this page, it can still be that of a playlist, or empty.
+        guard appState.isListReady else { return }
         let tracks = appState.displayedTracks
         if tracks.count <= 4_000 {
             baseOutlineRoots = appState.folderTree.map(FolderOutlineItem.init(from:))
@@ -485,6 +493,7 @@ public struct FolderTreeView: View {
             let duration = matched.reduce(0.0) { $0 + $1.effectiveDurationSeconds }
             guard !Task.isCancelled else { return }
             await MainActor.run {
+                LongLists.letGo(activeFolderTracks)
                 activeFolderTracks = matched
                 activeFolderTracksRevision &+= 1
                 activeFolderDuration = duration

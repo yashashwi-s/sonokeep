@@ -63,6 +63,7 @@ public struct ClassicalBrowserView: View {
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.secondaryInk)
                 }
+                .shownAfterAMoment()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(palette.background)
             } else if allComposers.isEmpty {
@@ -118,6 +119,9 @@ public struct ClassicalBrowserView: View {
             }
         }
         .onChange(of: tracksToken) { _, _ in
+            rebuildClassicalIndex()
+        }
+        .onChange(of: appState.isListReady) { _, _ in
             rebuildClassicalIndex()
         }
         .onChange(of: composerFilter) { _, _ in
@@ -681,6 +685,9 @@ public struct ClassicalBrowserView: View {
     private func rebuildClassicalIndex() {
         indexTask?.cancel()
         indexTask = nil
+
+        // Until the list belongs to this page, it can still be that of a playlist, or empty.
+        guard appState.isListReady else { return }
 
         let displayed = appState.displayedTracks
         let byID = appState.tracksByID

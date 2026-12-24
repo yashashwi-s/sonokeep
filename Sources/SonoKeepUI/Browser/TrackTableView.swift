@@ -40,6 +40,14 @@ public struct TrackTableView: View {
 
     @State private var availableWidth: CGFloat = 0
     @State private var alphabetState = TrackTableAlphabetState()
+    @StateObject private var orderedSongs = OrderedSongs()
+
+    /// Set for a page's own list that is too long to be sorted during the click.
+    private var orderRequest: OrderedSongs.Request? {
+        guard let customTracks, let customTracksRevision, OrderedSongs.isNeeded(for: customTracks) else { return nil }
+        return OrderedSongs.Request(revision: customTracksRevision, count: customTracks.count, sort: appState.sortSpec, virtualTags: appState.virtualTags)
+    }
+
     private var effectiveColumns: [TableColumnConfig] {
         var cols = appState.studioDraft?.columns ?? appState.activeLayout.columns
         if !cols.contains(where: { $0.id == "integrity" }) {
@@ -379,6 +387,9 @@ public struct TrackTableView: View {
             && (appState.activeLayout.groupByField?.isEmpty ?? true)
         let showIndexRail = (customTracks == nil) && appState.studioWorkspace.showAlphabetIndex
         let cols = effectiveColumns
+        let request = orderRequest
+        let ownSongs: [Track]? = request.map { orderedSongs.shown(customTracks ?? [], revision: $0.revision) } ?? customTracks
+        let ownRevision: Int? = request.map { $0.revision &* 1_000_000 &+ (orderedSongs.revision == $0.revision ? orderedSongs.turn : 0) } ?? customTracksRevision
         let taskKey = AlphabetTaskKey(
             enabled: showIndexRail,
             useVirtualized: useVirtualized,
@@ -392,9 +403,10 @@ public struct TrackTableView: View {
         HStack(spacing: 0) {
             AppKitTrackTableRepresentable(
                 appState: appState,
-                tracks: customTracks ?? appState.displayedTracks,
+                tracks: ownSongs ?? appState.displayedTracks,
                 displayedTracksRevision: appState.displayedTracksRevision,
-                customTracksRevision: customTracksRevision,
+                customTracksRevision: ownRevision,
+                isSortedElsewhere: request != nil,
                 isUsingAppStateDisplayedTracks: customTracks == nil,
                 isVirtualizedMode: useVirtualized,
                 virtualizedRowCount: appState.virtualizedRowCount,
@@ -480,6 +492,11 @@ public struct TrackTableView: View {
                 }
             }
         }
+        .task(id: request) {
+            guard let request, let customTracks else { return orderedSongs.close() }
+            await orderedSongs.order(customTracks, for: request)
+        }
+        .onDisappear { orderedSongs.close() }
         .accessibilityLabel("Tracks table")
     }
 }
@@ -2323,6 +2340,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
     let tracks: [Track]
     let displayedTracksRevision: Int
     var customTracksRevision: Int? = nil
+    var isSortedElsewhere = false
     let isUsingAppStateDisplayedTracks: Bool
     let isVirtualizedMode: Bool
     let virtualizedRowCount: Int
@@ -2483,7 +2501,8 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             onJumpCompleted: onJumpCompleted,
             onVisibleTopRowChanged: onVisibleTopRowChanged,
             alphabetState: alphabetState,
-            customTracksRevision: customTracksRevision
+            customTracksRevision: customTracksRevision,
+            isSortedElsewhere: isSortedElsewhere
         )
 
         return scrollView
@@ -2534,7 +2553,8 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             onJumpCompleted: onJumpCompleted,
             onVisibleTopRowChanged: onVisibleTopRowChanged,
             alphabetState: alphabetState,
-            customTracksRevision: customTracksRevision
+            customTracksRevision: customTracksRevision,
+            isSortedElsewhere: isSortedElsewhere
         )
     }
 
@@ -2594,8 +2614,17 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
 
         private var tracks: [Track] = []
         private var rows = TableRows()
-        private var trackRowIndexByID: [UUID: Int] = [:]
-        private var hasRepeatedTracks = false
+        /// Worked out when it is asked for: most pages are opened and left without it.
+        private var knownRowIndexes: [UUID: Int]?
+        private var trackRowIndexByID: [UUID: Int] {
+            if let knownRowIndexes { return knownRowIndexes }
+            let indexes = rows.rowByTrackID()
+            knownRowIndexes = indexes
+            return indexes
+        }
+        private var hasRepeatedTracks: Bool { trackRowIndexByID.count < tracks.count }
+        /// A click on a column arrived before the list in its order: the table then starts at the top, not where the old first song went.
+        private var awaitsNewOrder = false
         private var isVirtualizedMode: Bool = false
         private var virtualizedRowCount: Int = 0
         private var lastVirtualizedRevision: Int = -1
@@ -2951,7 +2980,8 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             onJumpCompleted: (() -> Void)? = nil,
             onVisibleTopRowChanged: ((Int) -> Void)? = nil,
             alphabetState newAlphabetState: TrackTableAlphabetState? = nil,
-            customTracksRevision: Int? = nil
+            customTracksRevision: Int? = nil,
+            isSortedElsewhere: Bool = false
         ) {
             guard let tableView else { return }
 
@@ -3067,7 +3097,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                     self.isVirtualizedMode = true
                     self.tracks.removeAll(keepingCapacity: false)
                     self.rows = TableRows()
-                    self.trackRowIndexByID.removeAll(keepingCapacity: false)
+                    self.knownRowIndexes = nil
                     self.lastTracksRevision = -1
                     self.lastCustomTracksRevision = nil
                     self.lastTracksCount = 0
@@ -3173,6 +3203,13 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 tracksChanged = (newTracks.count != lastTracksCount) || (newTracks != self.tracks) || sortChanged || vtagsChanged
             }
 
+            let isOldList: Bool = isUsingAppStateDisplayedTracks
+                ? newTracksRevision == lastTracksRevision
+                : (isSortedElsewhere && customTracksRevision == lastCustomTracksRevision)
+            let isOnlyClick = sortChanged && isOldList && !isInitialLoad && newTracks.count == lastTracksCount
+            let bringsNewOrder = tracksChanged && awaitsNewOrder && !isOnlyClick
+            if isOnlyClick { awaitsNewOrder = true } else if tracksChanged { awaitsNewOrder = false }
+
             let previousSingleAlbumContext = self.isSingleAlbumContext
             let nextSingleAlbumContext = tracksChanged
                 ? TrackNumberColumnPolicy.isSingleAlbum(tracks: newTracks)
@@ -3185,7 +3222,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             if tracksChanged || groupByChanged || destinationChanged || sortChanged || singleAlbumContextChanged {
                 let effectiveTracks: [Track]
                 if tracksChanged || sortChanged {
-                    effectiveTracks = isUsingAppStateDisplayedTracks
+                    effectiveTracks = isUsingAppStateDisplayedTracks || isSortedElsewhere
                         ? newTracks
                         : appState.sortTracks(newTracks, by: newSortSpec)
                     self.tracks = effectiveTracks
@@ -3201,9 +3238,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 let rebuiltRows = Self.buildRows(from: effectiveTracks, groupByField: normalizedGroupBy)
                 self.rows = rebuiltRows
 
-                let rowMap = rebuiltRows.rowByTrackID()
-                self.trackRowIndexByID = rowMap
-                self.hasRepeatedTracks = rowMap.count < effectiveTracks.count
+                self.knownRowIndexes = nil
 
                 if editingNow {
                     pendingReloadAfterEdit = true
@@ -3232,7 +3267,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                         )
                     }
                 } else {
-                    let preserveScroll = !isInitialLoad && !destinationChanged && !sortChanged && !groupByChanged
+                    let preserveScroll = !isInitialLoad && !destinationChanged && !sortChanged && !groupByChanged && !bringsNewOrder
                     isSyncingSelection = true
                     TrackTableView.reloadPreservingScrollOffset(
                         tableView: tableView,
@@ -3245,7 +3280,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                             return track.id
                         },
                         newRowIndexForTrackID: { tid in
-                            rowMap[tid]
+                            self.trackRowIndexByID[tid]
                         }
                     ) {
                         tableView.reloadData()
@@ -3531,6 +3566,13 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         }
 
         private func syncSelection(_ desiredIDs: Set<UUID>, on tableView: NSTableView) {
+            guard !desiredIDs.isEmpty else {
+                guard !tableView.selectedRowIndexes.isEmpty else { return }
+                isSyncingSelection = true
+                tableView.deselectAll(nil)
+                isSyncingSelection = false
+                return
+            }
             // A playlist can hold a song twice. The id alone can't say which copy was picked, so keep the user's rows.
             if hasRepeatedTracks, Set(selectedTracksInTable().map(\.id)) == desiredIDs { return }
             // In order: an index set takes long to build from thousands of rows in any order.
