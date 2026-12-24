@@ -133,6 +133,16 @@ final class EverydayUseRegressionTests: XCTestCase {
         XCTAssertEqual(state.activeListeningSessionID, session.id)
     }
 
+    func testAFoundCoverIsDecodedAtTheSizeItIsShown() throws {
+        let large = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 3_000, pixelsHigh: 2_000, bitsPerSample: 8, samplesPerPixel: 3,
+                                                   hasAlpha: false, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        let data = try XCTUnwrap(large.representation(using: .jpeg, properties: [:]))
+        let shown = try XCTUnwrap(CoverDataImage.decode(data, maxPixels: 360))
+        XCTAssertEqual(shown.width, 360)
+        XCTAssertEqual(shown.height, 240)
+        XCTAssertNil(CoverDataImage.decode(Data("no picture".utf8), maxPixels: 360))
+    }
+
     func testOptionAndControlShortcutsLeaveTypingAlone() {
         XCTAssertFalse(SKGlobalKeyMonitorPolicy.allowsAppShortcut(modifierFlags: .option, isEditingText: true))
         XCTAssertFalse(SKGlobalKeyMonitorPolicy.allowsAppShortcut(modifierFlags: [.control, .shift], isEditingText: true))

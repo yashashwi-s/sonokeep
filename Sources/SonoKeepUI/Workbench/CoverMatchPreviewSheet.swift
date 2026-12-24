@@ -236,19 +236,11 @@ public struct CoverMatchPreviewSheet: View {
         } label: {
             VStack(alignment: .leading, spacing: 6) {
                 ZStack(alignment: .bottomTrailing) {
-                    if let nsImage = NSImage(data: candidate.imageData) {
-                        Image(nsImage: nsImage)
-                            .resizable()
-                            .aspectRatio(1, contentMode: .fill)
-                            .frame(height: 132)
-                            .frame(maxWidth: .infinity)
-                            .clipped()
-                            .clipShape(RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous))
-                    } else {
-                        RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous)
-                            .fill(palette.ink.opacity(0.08))
-                            .frame(height: 132)
-                    }
+                    CoverDataImage(data: candidate.imageData, id: candidate.id, maxPixels: 360)
+                        .frame(height: 132)
+                        .frame(maxWidth: .infinity)
+                        .background(palette.ink.opacity(0.08))
+                        .clipShape(RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous))
 
                     Text(candidate.dimensionsLabel)
                         .font(.system(size: 10, weight: .medium, design: .monospaced))
@@ -303,19 +295,15 @@ public struct CoverMatchPreviewSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 if let selected = model.selectedCandidate {
-                    if let nsImage = NSImage(data: selected.imageData) {
-                        Image(nsImage: nsImage)
-                            .resizable()
-                            .aspectRatio(contentMode: .fit)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 196)
-                            .background(palette.background)
-                            .clipShape(RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous)
-                                    .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth())
-                            )
-                    }
+                    CoverDataImage(data: selected.imageData, id: selected.id, maxPixels: 600, contentMode: .fit)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 196)
+                        .background(palette.background)
+                        .clipShape(RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous)
+                                .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth())
+                        )
 
                     VStack(alignment: .leading, spacing: 4) {
                         Text(selected.albumTitle.isEmpty ? String(localized: "Untitled") : selected.albumTitle)

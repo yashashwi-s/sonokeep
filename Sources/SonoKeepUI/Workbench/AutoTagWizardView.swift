@@ -537,10 +537,8 @@ public struct AutoTagWizardView: View {
                                 .fill(palette.background)
                                 .frame(width: 80, height: 80)
 
-                            if let art = fetchedCoverArt, let img = NSImage(data: art.data) {
-                                Image(nsImage: img)
-                                    .resizable()
-                                    .scaledToFill()
+                            if let art = fetchedCoverArt {
+                                CoverDataImage(data: art.data, id: art.id, maxPixels: 240)
                                     .frame(width: 80, height: 80)
                                     .clipShape(RoundedRectangle(cornerRadius: SKTokens.artworkRadius, style: .continuous))
                             } else if isFetchingCoverArt {
