@@ -2033,6 +2033,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
 
                         // Converting a long room response takes a while, and the main thread needs it ready below.
                         convolution.updateSampleRate(targetOutputRate)
+                        // A fresh start begins with the correction, not with the plain sound that then jumps back by its delay.
+                        convolution.reset()
 
                         // Flush old audio and prime an immediate ~85 ms burst
                         let originFrame = ctx.ringBuffer.flush(consumerIsStopped: !ctx.isPlayingFlag.load(ordering: .acquiring))

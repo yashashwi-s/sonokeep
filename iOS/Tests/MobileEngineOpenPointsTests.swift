@@ -373,6 +373,25 @@ final class MobileEngineOpenPointsTests: XCTestCase {
         XCTAssertNil(player.storedImpulseTask)
     }
 
+    /// The first song began without the room correction and jumped back by its delay when that set in.
+    @MainActor
+    func testASongBeginsWithTheRoomCorrection() async throws {
+        let engine = MobileAudioEngine(enableAudioSession: false)
+        defer { engine.stop() }
+        var response = [Float](repeating: 0, count: 32_768)
+        response[16_384] = 1
+        engine.convolutionEngine.updateSettings(
+            ConvolutionSettings(isEnabled: true, impulseFilePath: "memory://impulse.wav", autoNormalizeGain: false)
+        )
+        _ = try engine.convolutionEngine.loadRawImpulse(left: response, sampleRate: engine.configuredSampleRateHz)
+        try await engine.play(track: try writeSong("One"), startPaused: true)
+        XCTAssertTrue(engine.convolutionEngine.isAudioThreadActive)
+        var left = [Float](repeating: 0.5, count: 512)
+        var right = left
+        engine.convolutionEngine.processStereo(left: &left, right: &right, frameCount: 512)
+        XCTAssertEqual(left.map(abs).max() ?? 1, 0, accuracy: 1e-4, "The plain sound must not be heard first")
+    }
+
     /// A room response that takes long to read must not keep the music silent.
     @MainActor
     func testTheFirstSongDoesNotWaitForeverForTheRoomResponse() async throws {
