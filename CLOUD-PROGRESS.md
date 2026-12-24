@@ -71,6 +71,9 @@
 | 7c21989 | a file reached through a link was counted and listed twice; the search for files and for duplicates can report numbers and be stopped (`onFound`, `onProgress`) | HonestProgressTests, functions tried in the lab |
 | f167486, d40ee2c | list pages: a search with signs or a phrase trusted the word index, which drops signs and spaces (`album:C/` listed "Café", `love-blue` also "Love Blue"); only single words of letters and digits skip the second look now | RandomSearchTests now demands the same songs from the list and the search; lab: failed before, 40,000 random searches: one gap found in the first version (a space at the end inside quotation marks), closed; green on Mac and iPhone; page of the list with 50,000 songs (lab): phrase with 10,000 hits 66 ms (one plain word 6), word with a sign and 1,000 hits 19 ms (12) |
 | 9ba96f2 | an impossible dynamic range (phone sync, damaged library; not from tags of files) overflowed when added up and ended the app (`CreditsGraphEngine.swift:211`, `PressingForensicsView.swift:720`); it is removed when a song is stored, as with all other numbers | own test, lab: failed before; 17,000 rounds of StrangeSongsTests pass; rows already in a library keep the value until they are stored again; green on Mac and iPhone |
+| aad299e | Mac: Play after "Add to Queue" or "Play Next" with nothing played yet replaced the queue by the list on the screen (`continueStoppedQueue` gave up without a current song, and the songs just added were still selected) | two tests in EverydayUseRegressionTests, Mac check to come |
+| 8d0f5ee | (no bug found) both loudness meters: the ten signals of EBU Tech 3341 and 3342 at up to 4 sample rates at most 0.04 LU off; 60 random signals against ffmpeg `ebur128` | lab; LoudnessReferenceSignalsTests, Mac check to come. Known: the loudness range takes the lower rank (`floor`) where Tech 3342 rounds, up to 0.7 LU from ffmpeg on short or very uneven clips; under 400 ms the player's meter shows nothing while ReplayGain measures the clip as one block |
+| (no change) | when a play is counted (`AppState`, `checkScrobbleThresholdIfNeeded`, `handleTrackDidFinish`) | read only, no fault found |
 
 **Mac and iPhone checks of effb3f2: both green, nothing is waiting for a check.** claude/sound-library-wip-signs is merged.
 
@@ -99,7 +102,7 @@ In `AppState.performScan` (lines of this branch): 6996 the number is sent every 
 1. (fixed in 178bd82)
 2. (fixed in 4240e1a)
 3. (fixed, crossfade with a file that is shorter than it says)
-4. `Sources/SonoKeepUI/State/AppState.swift:4953` `continueStoppedQueue` (UI, not my area): with nothing playing, "Add to Queue" leaves no current song (`currentTrackID` nil), so Play starts the selected or first listed song through `playTrack` instead of the queue. Check whether that replaces the added songs. Idea: fall back to `queueManager.queue.first`.
+4. (fixed in aad299e)
 5. (fixed in 82377d3)
 6. (fixed, compressed frame of an unsynchronised tag)
 7. Songs whose sample rate differs from the device: each song has its own converter, so a join can be off by up to 0.086 for under 1 ms (measured earlier). Risky to change before launch.
@@ -107,7 +110,7 @@ In `AppState.performScan` (lines of this branch): 6996 the number is sent every 
 9. A CUE sheet of which songs are left out is read again at every scan (`AppState.performScan`, `isUnchanged` compares with `sheet.tracks.count`). Only costs time.
 
 ## Not started
-- Player: play counts at app level.
+- Player: random tests of the play counts at app level (read, no fault found).
 - Syncing with a phone: cuts at every step (merge rules and the retry of a cut push read and found right).
 
 ## The owner's newest wish (24 December, 14:47; newer than the task text, and it wins where the two differ)

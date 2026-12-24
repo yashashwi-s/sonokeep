@@ -1,7 +1,7 @@
 {
  "area": "sound",
- "updated": "2026-12-24T22:43:12Z",
- "now": "All repairs of this night are proved. New work starts at 05:22, when the plan has room again.",
+ "updated": "2026-12-24T23:58:12Z",
+ "now": "Three things at once: lists after changes, phone sync with a broken connection, and the queue.",
  "cards": [
   {
    "id": "SND-1",
@@ -35,10 +35,12 @@
    "id": "SND-3",
    "title": "\"Add to Queue\" with nothing playing, then Play: starts another song",
    "type": "bug",
-   "status": "todo",
-   "note": "Found by reading the code, not proved yet. It lies in the pages of the Mac app.",
-   "updated": "2026-12-24T14:11:58Z",
-   "commits": [],
+   "status": "testing",
+   "note": "It was true: Play threw the added songs out of the queue and started the list on the screen. Now Play starts the songs you added. If you select another song afterwards, Play still starts that one. The check on a real Mac is still to come.",
+   "updated": "2026-12-24T23:58:12Z",
+   "commits": [
+    "aad299e"
+   ],
    "media": [],
    "comments": []
   },
@@ -273,13 +275,26 @@
    ],
    "media": [],
    "comments": []
+  },
+  {
+   "id": "SND-20",
+   "title": "The loudness numbers agree with the official test signals",
+   "type": "test",
+   "status": "testing",
+   "note": "Volume matching and the loudness display depend on these numbers. The app's two meters were measured with the ten official test signals (EBU) at up to four sample rates: at most 0.04 dB off, 0.1 is allowed. 60 random signals were compared with another program (ffmpeg); only clips of about a second or less, and the loudness range of short or very uneven music, differ a little. No fault found, nothing had to be changed. Four of the signals are now a permanent test, whose first run on a real Mac is still to come.",
+   "updated": "2026-12-24T23:58:12Z",
+   "commits": [
+    "8d0f5ee"
+   ],
+   "media": [],
+   "comments": []
   }
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-24T22:42:47Z",
-  "window": 95,
-  "reset": "2026-12-24T23:50:00Z",
-  "week": 39
+  "at": "2026-12-24T23:57:08Z",
+  "window": 14,
+  "reset": "2026-12-25T04:50:00Z",
+  "week": 42
  }
 }
