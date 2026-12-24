@@ -121,4 +121,31 @@ final class MobileSecondReaderTests: XCTestCase {
         await importer.rescanLinkedFolders()
         XCTAssertEqual(messages, 2)
     }
+
+    // MARK: - Sync
+
+    func testANumberThatMeansAnotherChangeNowIsNoticed() throws {
+        let song = UUID().uuidString
+        let time = Date(timeIntervalSince1970: 1_798_000_000.25)
+        let entry = ChangeLogEntry(seq: 900, entityType: .track, entityID: song, op: .upsert, updatedAt: time)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .millisecondsSince1970
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .millisecondsSince1970
+        let known = try decoder.decode(MacChange.self, from: encoder.encode(MacChange(entry)))
+        XCTAssertFalse(known.isContradicted(by: entry))
+
+        var other = entry
+        other.entityID = UUID().uuidString
+        XCTAssertTrue(known.isContradicted(by: other))
+        other = entry
+        other.op = .delete
+        XCTAssertTrue(known.isContradicted(by: other))
+        other = entry
+        other.updatedAt = time.addingTimeInterval(86_400)
+        XCTAssertTrue(known.isContradicted(by: other), "The same song was changed again, on another day")
+        // Another number proves nothing.
+        other.seq = 901
+        XCTAssertFalse(known.isContradicted(by: other))
+    }
 }

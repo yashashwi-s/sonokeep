@@ -227,6 +227,28 @@ private final class MobileSyncStateWriter: @unchecked Sendable {
     }
 }
 
+/// One change in the log of the Mac, to recognise it again.
+struct MacChange: Codable, Sendable, Equatable {
+    let number: Int64
+    let entityID: String
+    let op: String
+    let date: Date
+
+    init(_ entry: ChangeLogEntry) {
+        number = entry.seq
+        entityID = entry.entityID
+        op = entry.op.rawValue
+        date = entry.updatedAt
+    }
+
+    /// The same number for something else: an older backup was restored on the Mac, and it went on counting from there.
+    func isContradicted(by entry: ChangeLogEntry) -> Bool {
+        guard entry.seq == number else { return false }
+        let isSameTime = abs(entry.updatedAt.timeIntervalSince(date)) < 1
+        return entry.entityID != entityID || entry.op.rawValue != op || !isSameTime
+    }
+}
+
 private struct MobilePeerSyncMetadata: Codable, Sendable {
     var scopeUpdatedAt: Date?
     var hasUnpushedScopeChange: Bool = false
@@ -244,13 +266,15 @@ private struct MobilePeerSyncMetadata: Codable, Sendable {
     var tracksToRetry: [Track] = []
     /// Songs from this Mac that the user deleted on this device. They stay away until the sync selection changes.
     var removedOnDeviceTrackIDs: Set<UUID> = []
+    /// The last change that came from this Mac. Its number alone does not say whether the Mac still has the same past.
+    var lastChange: MacChange?
 
     init() {}
 
     private enum CodingKeys: String, CodingKey {
         case scopeUpdatedAt, hasUnpushedScopeChange, lastSyncedScope, needsLosslessUpgrade, needsFullScopePull
         case pendingOutboundBatchID, pendingOutboundBatch, pendingOutboundQueue
-        case syncedTrackIDs, lastSyncedStudioAppearanceAt, tracksToRetry, removedOnDeviceTrackIDs
+        case syncedTrackIDs, lastSyncedStudioAppearanceAt, tracksToRetry, removedOnDeviceTrackIDs, lastChange
     }
 
     init(from decoder: Decoder) throws {
@@ -268,6 +292,7 @@ private struct MobilePeerSyncMetadata: Codable, Sendable {
         lastSyncedStudioAppearanceAt = try c.decodeIfPresent(Date.self, forKey: .lastSyncedStudioAppearanceAt)
         tracksToRetry = (try? c.decodeIfPresent([Track].self, forKey: .tracksToRetry)) ?? []
         removedOnDeviceTrackIDs = try c.decodeIfPresent(Set<UUID>.self, forKey: .removedOnDeviceTrackIDs) ?? []
+        lastChange = try? c.decodeIfPresent(MacChange.self, forKey: .lastChange)
     }
 }
 
@@ -913,6 +938,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
                 availableStorageBytes: availableBytes
             ))
             peer.lastInSeq = Self.firstChangeToAskFor(known: peer.lastInSeq, latestOnMac: answer.latestChangeSeq)
+            if try await macHasAnotherPast(session: session, peer: peer) { peer.lastInSeq = 0 }
             try Task.checkCancellation()
 
             // 2. Bidirectional LWW scope sync
@@ -1087,6 +1113,9 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             // Keep the flag if the scope was edited while this sync was running.
             if persistedState.peerMetadata[peerID]?.hasUnpushedScopeChange != true {
                 persistedState.peerMetadata[peerID]?.needsFullScopePull = retryRecordsAreOutdated
+            }
+            if let latestChange = pullOutcome.latestChange {
+                persistedState.peerMetadata[peerID, default: MobilePeerSyncMetadata()].lastChange = latestChange
             }
             let deletedHere = persistedState.peerMetadata[peerID]?.removedOnDeviceTrackIDs ?? []
             let songsToRetry = (execution.failedTracks + execution.tracksOverSpaceLimit)
@@ -2218,6 +2247,8 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     private struct RemotePullOutcome {
         let entriesCount: Int
         let latestServerSeq: Int64
+        /// The change with that number, when it was part of the answer.
+        let latestChange: MacChange?
         let metadataUpdatedCount: Int
         let tracksNeedingAudioOrCommit: [Track]
         /// Songs whose full record arrived, or that the Mac removed.
@@ -2233,6 +2264,22 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
     /// device remembers, and asking for later ones would bring nothing for a long time. Then everything is asked for again.
     nonisolated static func firstChangeToAskFor(known: Int64, latestOnMac: Int64) -> Int64 {
         latestOnMac > 0 && latestOnMac < known ? 0 : known
+    }
+
+    /// After an older backup was restored, the Mac may have counted past the number this device remembers. The change with
+    /// that number is another one then, and everything has to be asked for again.
+    private func macHasAnotherPast(session: SyncClientSession, peer: SyncPeerRecord) async throws -> Bool {
+        let known = peer.lastInSeq
+        // Asking for what comes after change 0 would bring the whole library.
+        guard known > 1 else { return false }
+        let answer = try await session.fetchChangeLog(afterSeq: known - 1, limit: 1)
+        guard let entry = answer.entries.first, entry.seq == known else { return false }
+        if let last = persistedState.peerMetadata[peer.peerID]?.lastChange, last.number == known {
+            return last.isContradicted(by: entry)
+        }
+        // State of an older version, which only kept the number.
+        persistedState.peerMetadata[peer.peerID]?.lastChange = MacChange(entry)
+        return false
     }
 
     /// The songs that are gone from the Mac after all these changes. One that was removed there and came back with Undo
@@ -2532,6 +2579,7 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         return RemotePullOutcome(
             entriesCount: allEntries.count,
             latestServerSeq: highestSeq,
+            latestChange: allEntries.last(where: { $0.seq == highestSeq }).map(MacChange.init),
             metadataUpdatedCount: metadataUpdatesToUpsert.count,
             tracksNeedingAudioOrCommit: tracksNeedingTransfer,
             replacedOrRemovedTrackIDs: Set(remoteTracksByID.keys).union(
