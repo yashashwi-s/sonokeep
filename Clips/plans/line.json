@@ -1,8 +1,59 @@
 {
  "colour": "yellow",
- "say": [{"from": 0, "to": 99, "lines": ["Tap a line.", "The song goes there."]}],
- "shots": [{"page": "tall-line", "clip": "line", "from": "tap2@+-2.6", "len": 12, "view": 0.103}],
+ "say": [
+  {
+   "from": 0,
+   "to": 99,
+   "lines": [
+    "Tap a line.",
+    "The song goes there."
+   ]
+  }
+ ],
+ "shots": [
+  {
+   "page": "tall-line",
+   "clip": "line",
+   "from": "tap1@+-0.8",
+   "len": 14.7667,
+   "view": 0.278,
+   "fit": [
+    0.814,
+    38
+   ]
+  }
+ ],
  "loop": 0.2,
- "music": {"song": 1077, "from": 17.4, "jumps": [[2.7, 8.1]], "round": true},
- "stills": [0, 2.7, 5, 8]
+ "music": {
+  "song": 1079,
+  "from": 39.753,
+  "jumps": [
+   [
+    0.9,
+    7.423
+   ],
+   [
+    4.592,
+    36.961
+   ],
+   [
+    8.284,
+    7.423
+   ],
+   [
+    11.976,
+    36.961
+   ]
+  ],
+  "round": true
+ },
+ "stills": [
+  0,
+  0.9,
+  3,
+  4.6,
+  7,
+  9,
+  12
+ ]
 }

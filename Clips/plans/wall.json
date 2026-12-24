@@ -1,8 +1,41 @@
 {
  "colour": "teal",
- "say": [{"from": 0, "to": 99, "lines": ["42 albums", "under one thumb."]}],
- "shots": [{"page": "tall-wall", "clip": "wall", "from": "wall+0.5", "len": 11.077, "view": 0.06, "even": true}],
+ "say": [
+  {
+   "from": 0,
+   "to": 99,
+   "lines": [
+    "Slide down the letters,",
+    "land on the artist."
+   ]
+  }
+ ],
+ "shots": [
+  {
+   "page": "tall-wall",
+   "clip": "wall",
+   "from": "wall+0.25",
+   "len": 7.383,
+   "view": 0.135,
+   "fit": [
+    0.814,
+    38
+   ]
+  }
+ ],
  "loop": 0.3,
- "music": {"song": 1079, "from": 29.576462, "round": true},
- "stills": [0, 2, 5, 7, 9]
+ "music": {
+  "song": 1079,
+  "from": 29.576462,
+  "round": true
+ },
+ "stills": [
+  0,
+  1.2,
+  2.6,
+  3.9,
+  5.2,
+  6.4,
+  7.2
+ ]
 }
