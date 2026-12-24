@@ -17,19 +17,23 @@ public struct MobileDraggableTrack: Codable, Hashable, Sendable, Transferable {
     public let artist: String
     // Optional for compatibility with single-song drags from older windows.
     public let additionalTrackIDs: [UUID]?
+    /// Set when the drag started in the queue. Dropped there again, the songs would only be added a second time.
+    let isFromQueue: Bool?
 
     public init(trackID: UUID, title: String = "", artist: String = "") {
         self.trackID = trackID
         self.title = title
         self.artist = artist
         self.additionalTrackIDs = nil
+        self.isFromQueue = nil
     }
 
     public init(track: Track) {
         self.init(track: track, additionalTrackIDs: [])
     }
 
-    fileprivate init(track: Track, additionalTrackIDs: [UUID]) {
+    init(track: Track, additionalTrackIDs: [UUID], fromQueue: Bool = false) {
+        self.isFromQueue = fromQueue ? true : nil
         self.additionalTrackIDs = additionalTrackIDs.isEmpty ? nil : additionalTrackIDs
         self.trackID = track.id
         self.title = MobileDesignTokens.trackDisplayTitle(for: track)
@@ -75,6 +79,11 @@ public enum MobileAudioDropHelper {
         for dir in directoriesToRemove {
             try? fm.removeItem(at: dir)
         }
+    }
+
+    /// The songs a drop on the queue adds. Those dragged out of the queue itself are left out.
+    static func trackIDsForQueue(from tracks: [MobileDraggableTrack]) -> [UUID] {
+        uniqueTrackIDs(from: tracks.filter { $0.isFromQueue != true })
     }
 
     /// Deduplicates dropped track IDs while keeping drag order intact.
@@ -327,7 +336,7 @@ private struct QueueTrackDropModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .dropDestination(for: MobileDraggableTrack.self) { items, _ in
-                let ids = MobileAudioDropHelper.uniqueTrackIDs(from: items)
+                let ids = MobileAudioDropHelper.trackIDsForQueue(from: items)
                 guard !ids.isEmpty, onDrop(ids) else { return false }
                 MobileHaptics.dropAccepted(reduceMotion: reduceMotion)
                 return true
@@ -523,8 +532,8 @@ public extension View {
     }
 
     /// Marks a row or card as draggable to any playlist target.
-    func mobileDraggableTrack(_ track: Track) -> some View {
-        let payload = MobileDraggableTrack(track: track)
+    func mobileDraggableTrack(_ track: Track, fromQueue: Bool = false) -> some View {
+        let payload = MobileDraggableTrack(track: track, additionalTrackIDs: [], fromQueue: fromQueue)
         return draggable(payload) {
             MobileDraggableTrackPreview(item: payload, artworkTrack: track)
         }
@@ -532,9 +541,10 @@ public extension View {
 
     /// The payload contains only IDs and display metadata. Artwork stays local to the preview.
     @ViewBuilder
-    func mobileDraggableTracks(_ tracks: [Track]) -> some View {
+    func mobileDraggableTracks(_ tracks: [Track], fromQueue: Bool = false) -> some View {
         if let first = tracks.first {
-            let payload = MobileDraggableTrack(track: first, additionalTrackIDs: tracks.dropFirst().map(\.id))
+            let others = tracks.dropFirst().map(\.id)
+            let payload = MobileDraggableTrack(track: first, additionalTrackIDs: others, fromQueue: fromQueue)
             draggable(payload) { MobileStackedTracksDragPreview(tracks: tracks) }
         } else {
             self

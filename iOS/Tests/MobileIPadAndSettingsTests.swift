@@ -126,6 +126,21 @@ final class MobileIPadAndSettingsTests: XCTestCase {
         XCTAssertNil(workspace.waitingRequest, "It is carried out once")
     }
 
+    // MARK: - Dragging
+
+    func testSongsDraggedOutOfTheQueueAreNotAddedToItAgain() throws {
+        let song = Track(filePath: "/Music/Harbour.flac", format: .flac, title: "Harbour")
+        let other = Track(filePath: "/Music/Low Tide.flac", format: .flac, title: "Low Tide")
+        let fromList = MobileDraggableTrack(track: song)
+        let fromQueue = MobileDraggableTrack(track: song, additionalTrackIDs: [other.id], fromQueue: true)
+        XCTAssertEqual(MobileAudioDropHelper.trackIDsForQueue(from: [fromList]), [song.id])
+        XCTAssertEqual(MobileAudioDropHelper.trackIDsForQueue(from: [fromQueue]), [])
+        XCTAssertEqual(MobileAudioDropHelper.uniqueTrackIDs(from: [fromQueue]), [song.id, other.id], "A playlist takes them")
+
+        let carried = try JSONDecoder().decode(MobileDraggableTrack.self, from: JSONEncoder().encode(fromQueue))
+        XCTAssertEqual(MobileAudioDropHelper.trackIDsForQueue(from: [carried]), [], "Also from another window")
+    }
+
     // MARK: - Several windows
 
     func testARequestFromThePlayerWindowWaitsForALibraryWindow() {

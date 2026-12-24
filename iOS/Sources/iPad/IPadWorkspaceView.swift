@@ -1635,7 +1635,7 @@ struct IPadListeningInspector: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                            .mobileDraggableTrack(track)
+                            .mobileDraggableTrack(track, fromQueue: true)
                             .contextMenu { // a mouse cannot swipe a row
                                 Button("Play", systemImage: "play") {
                                     guard state.queue.indices.contains(index) else { return }
@@ -1668,7 +1668,7 @@ struct IPadListeningInspector: View {
                 if state.queue.count > 1 {
                     Label("Drag all \(state.queue.count) songs", systemImage: "rectangle.stack.fill")
                         .font(.footnote).frame(maxWidth: .infinity, minHeight: 44)
-                        .mobileDraggableTracks(state.queue)
+                        .mobileDraggableTracks(state.queue, fromQueue: true)
                         .accessibilityHint("Drag to a playlist to add the queue.")
                 }
             }
