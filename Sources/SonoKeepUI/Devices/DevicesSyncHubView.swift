@@ -364,7 +364,7 @@ public enum BrimdropAlbumHandoffHelper {
         fallbackPreference: BrimdropFallbackPreference = .webAppAndFinder
     ) -> BrimdropTransferRecord {
         let resolvedTitle = albumTitle ?? tracks.first?.album ?? String(localized: "Album")
-        let resolvedArtist = albumArtist ?? tracks.first?.albumArtistDisplay ?? "Unknown Artist"
+        let resolvedArtist = albumArtist ?? tracks.first?.albumArtistDisplay ?? String(localized: "Unknown Artist")
 
         do {
             let package = try service.stageAlbum(

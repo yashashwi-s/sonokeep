@@ -264,7 +264,7 @@ public struct RipVerificationTabView: View {
                 .first(where: { $0.pathExtension.lowercased() == "log" })
 
             return RipAlbumCandidate(
-                artist: first.albumArtistDisplay.isEmpty ? "Unknown Artist" : first.albumArtistDisplay,
+                artist: first.albumArtistDisplay.isEmpty ? String(localized: "Unknown Artist") : first.albumArtistDisplay,
                 album: first.album.isEmpty ? dirURL.lastPathComponent : first.album,
                 directoryPath: dirPath,
                 trackURLs: sorted.map { URL(fileURLWithPath: $0.filePath) },

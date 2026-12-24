@@ -1697,7 +1697,7 @@ public extension AppState {
 
         case .markdownTracklist:
             return tracks.enumerated().map { idx, track in
-                let artist = track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay
+                let artist = track.artistDisplay.isEmpty ? String(localized: "Unknown Artist") : track.artistDisplay
                 let dur = SonoKeepFormatters.duration(track.effectiveDurationSeconds)
                 let dr = track.dynamicRangeDR.map { " · DR\($0)" } ?? ""
                 return "\(idx + 1). **\(track.displayTitle)** — \(artist) (`\(track.formatBadge)\(dr)` · \(dur))"

@@ -207,7 +207,7 @@ public struct AlbumSummaryCardModel: Identifiable, Hashable, Sendable {
     }
 
     public var displayArtist: String {
-        albumArtist.isEmpty ? "Unknown Artist" : albumArtist
+        albumArtist.isEmpty ? String(localized: "Unknown Artist") : albumArtist
     }
 
     public var subtleFormatLabel: String? {

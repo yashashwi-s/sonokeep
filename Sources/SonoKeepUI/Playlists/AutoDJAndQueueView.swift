@@ -517,7 +517,7 @@ public struct AutoDJView: View {
                                 Text(track.displayTitle)
                                     .font(.caption.weight(.medium))
                                     .lineLimit(1)
-                                Text("\(track.artistDisplay.isEmpty ? "Unknown Artist" : track.artistDisplay)\(track.album.isEmpty ? "" : " · \(track.album)")")
+                                Text("\(track.artistDisplay.isEmpty ? String(localized: "Unknown Artist") : track.artistDisplay)\(track.album.isEmpty ? "" : " · \(track.album)")")
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
