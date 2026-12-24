@@ -1,0 +1,72 @@
+import SonoKeepCore
+import SwiftUI
+import XCTest
+@testable import SonoKeep
+
+/// What a person does with the rows of the library: change a playlist, swipe, use the arrow keys.
+@MainActor
+final class MobileListHandlingTests: XCTestCase {
+    private var folder: URL!
+
+    override func setUp() async throws {
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("lists-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() async throws {
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    private func makeStore(_ songs: [Track]) async throws -> MobileLibraryStore {
+        let database = try LibraryDatabase.inMemory()
+        try await database.upsertTracks(songs)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "lists-\(UUID().uuidString)"))
+        let store = MobileLibraryStore(
+            database: database,
+            artworkCache: MobileArtworkCache(cacheDirectory: folder, database: database),
+            userDefaults: defaults
+        )
+        await store.reload()
+        return store
+    }
+
+    private func song(_ title: String) -> Track {
+        Track(filePath: "/Music/\(title).flac", format: .flac, title: title, artists: ["Tess Arden"], album: "Low Tide")
+    }
+
+    // MARK: - Changing a playlist
+
+    func testARowDeletedWhileAMoveIsBeingSavedIsDeleted() async throws {
+        let a = song("One"), b = song("Two"), c = song("Three")
+        let store = try await makeStore([a, b, c])
+        let missing = UUID()
+        let list = try await store.createManualPlaylist(name: "Mix", trackIDs: [a.id, missing, b.id, c.id])
+        let slots = [0, 2, 3]
+        let queue = PlaylistEditQueue()
+
+        // The third song goes to the top, and at once the second row, now the first song, is taken out.
+        queue.add(.move(IndexSet(integer: 2), to: 0), visibleSlots: slots, base: list.trackIDs, playlistID: list.id, store: store)
+        let moved = try XCTUnwrap(queue.trackIDs)
+        XCTAssertEqual(moved, [c.id, missing, a.id, b.id])
+        queue.add(.remove(IndexSet(integer: 1)), visibleSlots: slots, base: moved, playlistID: list.id, store: store)
+        XCTAssertEqual(queue.trackIDs, [c.id, missing, b.id], "The row is gone at once")
+
+        await queue.saving?.value
+        XCTAssertNil(queue.failure)
+        XCTAssertNil(queue.trackIDs)
+        XCTAssertEqual(store.manualPlaylist(by: list.id)?.trackIDs, [c.id, missing, b.id])
+    }
+
+    func testAChangeThatCannotBeSavedIsTakenBackAndSaid() async throws {
+        let a = song("One"), b = song("Two")
+        let store = try await makeStore([a, b])
+        let list = try await store.createManualPlaylist(name: "Mix", trackIDs: [a.id, b.id])
+        let queue = PlaylistEditQueue()
+
+        queue.add(.remove(IndexSet(integer: 0)), visibleSlots: [0, 1], base: [b.id, a.id], playlistID: list.id, store: store)
+        await queue.saving?.value
+        XCTAssertNotNil(queue.failure)
+        XCTAssertNil(queue.trackIDs)
+        XCTAssertEqual(store.manualPlaylist(by: list.id)?.trackIDs, [a.id, b.id])
+    }
+}
