@@ -53,10 +53,11 @@ public struct SourceFilter: Codable, Sendable, Hashable {
     }
 
     /// "*.flac" is about the file's name. "Live/*" and "*/Live/*" are about a folder at any depth and everything in it.
+    /// "**Live**" is about the whole path.
     public static func globMatch(pattern: String, text path: String) -> Bool {
         var pattern = pattern
         var text = path
-        if !pattern.contains("/") {
+        if !pattern.contains("/"), !pattern.contains("**") {
             text = (path as NSString).lastPathComponent
         } else {
             if pattern.hasPrefix("*/") {

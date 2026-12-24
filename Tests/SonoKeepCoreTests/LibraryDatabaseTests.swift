@@ -1504,7 +1504,11 @@ final class LibraryDatabaseTests: XCTestCase {
         for folder in ["*/Live/*", "Live/*", "**/Live/**", "/Volumes/Music/Artist/*", "Artist/*/CD1/*"] {
             XCTAssertFalse(takes(song, exclude: [folder]), folder)
         }
-        for other in ["*/Demo/*", "Liv/*", "/Volumes/Other/*", "CD?/*.mp3", "Live/*.flac"] {
+        for part in ["**Live**", "**live**song**"] {
+            XCTAssertFalse(takes(song, exclude: [part]), part)
+            XCTAssertTrue(takes(song, include: [part]), part)
+        }
+        for other in ["**Demo**", "*/Demo/*", "Liv/*", "/Volumes/Other/*", "CD?/*.mp3", "Live/*.flac"] {
             XCTAssertTrue(takes(song, exclude: [other]), other)
         }
         XCTAssertFalse(takes("/Volumes/Music/.Trashes/501/a.flac", exclude: SourceFilter().excludePatterns))
