@@ -11,10 +11,30 @@ final class Box: @unchecked Sendable { var film: Film?, problem = "no answer", d
 enum Screen {
     static var film: Film?
 
+    static var sharp: CGVirtualDisplay?
+
+    /// 1280 by 800 points with 2560 by 1600 pixels, as the main screen. Machines with a sharp screen of their own keep it.
+    static func makeSharp() {
+        guard NSScreen.main?.backingScaleFactor != 2 else { return }
+        let about = CGVirtualDisplayDescriptor()
+        about.queue = .main; about.name = "Clips"; about.maxPixelsWide = 2560; about.maxPixelsHigh = 1600
+        about.sizeInMillimeters = CGSize(width: 300, height: 188); about.productID = 0x1234; about.vendorID = 0x3456; about.serialNum = 1
+        let settings = CGVirtualDisplaySettings(); settings.hiDPI = 1
+        settings.modes = [CGVirtualDisplayMode(width: 1280, height: 800, refreshRate: 60)]
+        guard let made = CGVirtualDisplay(descriptor: about), made.apply(settings) else { say("no sharp screen on this machine"); return }
+        sharp = made; pause(2)
+        let old = CGMainDisplayID(); var change: CGDisplayConfigRef?
+        guard old != made.displayID, CGBeginDisplayConfiguration(&change) == .success else { return }
+        CGConfigureDisplayOrigin(change, made.displayID, 0, 0); CGConfigureDisplayOrigin(change, old, 1280, 0)
+        let answer = CGCompleteDisplayConfiguration(change, .forSession); pause(2)
+        say("sharp screen \(made.displayID), main screen is \(CGMainDisplayID()), answer \(answer.rawValue)")
+    }
+
     static func prepare() {
+        makeSharp()
         let display = CGMainDisplayID(), all = [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary
         let modes = (CGDisplayCopyAllDisplayModes(display, all) as? [CGDisplayMode]) ?? []
-        for m in modes { say("screen mode \(m.width)×\(m.height) points, \(m.pixelWidth)×\(m.pixelHeight) pixels, \(m.refreshRate) Hz") }
+        say("\(modes.count) screen modes")
         let sharp = modes.filter { $0.pixelWidth == 2 * $0.width && $0.width >= 1280 && $0.width <= 1920 }
         let plain = modes.filter { $0.width <= 1920 && $0.height <= 1200 }
         if let best = (sharp.isEmpty ? plain : sharp).max(by: { $0.width * $0.height < $1.width * $1.height }) { CGDisplaySetDisplayMode(display, best, nil); pause(2) }

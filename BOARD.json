@@ -1,18 +1,18 @@
 {
  "area": "film",
- "now": "The recorder and four clips are written; the first recording waits for a free Mac. The work goes on at 19:22, when the new window begins.",
- "updated": "2026-12-24T12:53:21Z",
+ "now": "The first recording showed what the recorder could not do yet. The repaired one waits for a free Mac, with six clips.",
+ "updated": "2026-12-24T14:11:49Z",
  "cards": [
   {
    "id": "CLIP-0",
    "title": "A recorder that uses the real Mac app like a person",
    "type": "film",
    "status": "doing",
-   "note": "It moves the pointer like a hand, types, and records the screen with the sound. Written, first try on a GitHub Mac is on its way; how smooth the picture is there is not known yet.",
+   "note": "The first try worked in part: pointer, typing and recording run on a GitHub Mac. It was very slow and its letters not sharp. Both are changed; the next recording has to prove it.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T12:30:13Z"
+   "updated": "2026-12-24T14:11:49Z"
   },
   {
    "id": "CLIP-1",
@@ -23,84 +23,84 @@
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T12:30:13Z"
+   "updated": "2026-12-24T14:11:49Z"
   },
   {
    "id": "CLIP-2",
    "title": "One window, four people: list, columns, lyrics, themes, layouts",
    "type": "film",
    "status": "todo",
-   "note": "The first steps are written and wait for the same recording as clip 1.",
+   "note": "Steps written, waits for the next recording.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T12:53:21Z"
+   "updated": "2026-12-24T14:11:49Z"
   },
   {
    "id": "CLIP-3",
    "title": "An ugly album put right, and one step back",
    "type": "film",
    "status": "todo",
-   "note": "Not started.",
+   "note": "Steps written, waits for the next recording. A new library is read-only, so the clip shows that the change stays in the app and no file is touched.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T12:30:13Z"
+   "updated": "2026-12-24T14:11:49Z"
   },
   {
    "id": "CLIP-4",
    "title": "Draw the sound: a point on the equalizer, and you hear it",
    "type": "film",
-   "status": "todo",
-   "note": "The first steps are written and wait for the same recording as clip 1.",
+   "status": "doing",
+   "note": "Steps written, waits for the next recording. The headphone correction is left out: its list shows names of other companies. The switch does not match the loudness, so the clip will not say so.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T12:53:21Z"
+   "updated": "2026-12-24T14:11:49Z"
   },
   {
    "id": "CLIP-5",
    "title": "The iPad in landscape, with keyboard and finger",
    "type": "film",
    "status": "todo",
-   "note": "Not started.",
+   "note": "Steps written for an iPad in landscape, waits for its first recording in a simulator.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T12:30:13Z"
+   "updated": "2026-12-24T14:11:49Z"
   },
   {
    "id": "CLIP-6",
    "title": "No mouse: everything by typing",
    "type": "film",
    "status": "todo",
-   "note": "The first steps are written and wait for the same recording as clip 1.",
+   "note": "Steps written, waits for the next recording.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T12:53:21Z"
+   "updated": "2026-12-24T14:11:49Z"
   },
   {
    "id": "CLIP-7",
    "title": "Moving in: old ratings, play counts and dates are there again",
    "type": "film",
    "status": "todo",
-   "note": "Not started.",
+   "note": "Steps and a made-up export written, waits for its first recording.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T12:30:13Z"
+   "updated": "2026-12-24T14:11:49Z"
   },
   {
    "id": "CLIP-8",
    "title": "Classical music: works and movements",
    "type": "film",
    "status": "todo",
-   "note": "Not started.",
+   "note": "Steps written, waits for the next recording.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T12:30:13Z"
+   "updated": "2026-12-24T14:11:49Z"
   },
   {
    "id": "CLIP-9",
@@ -129,18 +129,18 @@
    "title": "A playlist goes from the Mac to the iPhone",
    "type": "film",
    "status": "todo",
-   "note": "Not started.",
+   "note": "Plan and scripts are written. The Mac asks a question about the local network that nobody can answer at GitHub, so your Mac is probably the place for this one.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T12:30:13Z"
+   "updated": "2026-12-24T14:11:49Z"
   }
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-24T12:53:11Z",
-  "window": 98,
-  "reset": "2026-12-24T13:50:00Z",
-  "week": 13
+  "at": "2026-12-24T14:10:30Z",
+  "window": 52,
+  "reset": "2026-12-24T18:50:00Z",
+  "week": 20
  }
 }

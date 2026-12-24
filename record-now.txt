@@ -1,4 +1,4 @@
-# one name of a clip in each line
+# one name of a clip in each line, third try
 two-files
 draw-the-sound
 works

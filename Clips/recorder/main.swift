@@ -76,9 +76,12 @@ func label(_ element: AXUIElement) -> String {
     }
     return ""
 }
+/// One question for all names instead of six: each question to the app costs some milliseconds.
 func labels(_ element: AXUIElement) -> [String] {
-    [kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute, kAXHelpAttribute, kAXPlaceholderValueAttribute, kAXIdentifierAttribute]
-        .compactMap { attribute(element, $0, as: String.self) }.filter { !$0.isEmpty }
+    let names = [kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute, kAXHelpAttribute, kAXPlaceholderValueAttribute, kAXIdentifierAttribute]
+    var values: CFArray?
+    guard AXUIElementCopyMultipleAttributeValues(element, names as CFArray, AXCopyMultipleAttributeOptions(rawValue: 0), &values) == .success else { return [] }
+    return ((values as? [Any]) ?? []).compactMap { $0 as? String }.filter { !$0.isEmpty }
 }
 func frame(_ element: AXUIElement) -> CGRect? {
     var place: CFTypeRef?, extent: CFTypeRef?, point = CGPoint.zero, size = CGSize.zero
@@ -88,24 +91,36 @@ func frame(_ element: AXUIElement) -> CGRect? {
     return CGRect(origin: point, size: size)
 }
 
-/// Everything in the open windows, front window first.
-func everything(limit: Int = 9000) -> [AXUIElement] {
-    var queue = windows(), index = 0
-    if let front: AXUIElement = attribute(app, kAXFocusedWindowAttribute) { queue.insert(front, at: 0) }
-    while index < queue.count, queue.count < limit { queue += children(queue[index]); index += 1 }
-    return queue
+/// The part of an element that can be seen: of a long list only the rows on the screen. The hidden ones are thousands.
+func seen(_ element: AXUIElement) -> [AXUIElement] {
+    if [kAXTableRole, kAXOutlineRole, kAXListRole].contains(role(element)), let rows = attribute(element, kAXVisibleRowsAttribute, as: [AXUIElement].self), !rows.isEmpty {
+        return (attribute(element, kAXHeaderAttribute, as: AXUIElement.self).map { [$0] } ?? []) + rows
+    }
+    return children(element)
 }
+/// Visits what can be seen in the open windows, front window and its sheet first, until `visit` says true.
+func walk(limit: Int = 4000, _ visit: (AXUIElement) -> Bool) {
+    var queue = windows(), index = 0
+    if let front: AXUIElement = attribute(app, kAXFocusedWindowAttribute) { queue.removeAll { CFEqual($0, front) }; queue.insert(front, at: 0) }
+    while index < queue.count, index < limit {
+        let element = queue[index]; index += 1
+        if visit(element) { return }
+        queue += seen(element)
+    }
+}
+func everything(limit: Int = 4000) -> [AXUIElement] { var all: [AXUIElement] = []; walk(limit: limit) { all.append($0); return false }; return all }
 
 func find(_ text: String, loose: Bool) -> AXUIElement? {
     let screen = NSScreen.main!.frame
-    var second: AXUIElement?
-    for element in everything() {
+    var first: AXUIElement?, second: AXUIElement?
+    walk { element in
         let hit = labels(element).contains { loose ? $0.localizedCaseInsensitiveContains(text) : $0 == text }
-        guard hit, let box = frame(element), box.width > 2, box.height > 2, box.midX > 0, box.midX < screen.width, box.midY > 0, box.midY < screen.height else { continue }
-        if [kAXButtonRole, kAXCheckBoxRole, kAXRadioButtonRole, kAXPopUpButtonRole, kAXMenuButtonRole, kAXTextFieldRole, "AXLink"].contains(role(element)) { return element }
+        guard hit, let box = frame(element), box.width > 2, box.height > 2, box.midX > 0, box.midX < screen.width, box.midY > 0, box.midY < screen.height else { return false }
+        if [kAXButtonRole, kAXCheckBoxRole, kAXRadioButtonRole, kAXPopUpButtonRole, kAXMenuButtonRole, kAXTextFieldRole, "AXLink"].contains(role(element)) { first = element; return true }
         if second == nil, ![kAXWindowRole, kAXGroupRole, kAXScrollAreaRole].contains(role(element)) { second = element }
+        return false
     }
-    return second
+    return first ?? second
 }
 
 func shot(_ name: String) {
@@ -292,6 +307,7 @@ for line in try! String(contentsOfFile: stepsFile, encoding: .utf8).split(separa
     case "sleep": pause(Double(rest)!)
     case "shot": shot(rest)
     case "tree":
+        let begin = Date(); defer { say(String(format: "looked at everything in %.1f s", Date().timeIntervalSince(begin))) }
         let text = everything().map { "\(role($0)) \(labels($0).joined(separator: " | ")) \(frame($0).map { "\(Int($0.minX)),\(Int($0.minY)) \(Int($0.width))×\(Int($0.height))" } ?? "")" }
         try? text.joined(separator: "\n").write(to: out.appendingPathComponent("tree \(rest).txt"), atomically: true, encoding: .utf8)
     default: say("FAIL unknown step \(line)"); failures += 1
