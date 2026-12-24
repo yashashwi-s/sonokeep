@@ -529,6 +529,8 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     private var stoppedBecauseSongEnded = false
     /// The song that could not be read to its end, until it finishes.
     private var unreadableTrackID: UUID?
+    /// Where that song was when its file could not be read any further.
+    private var unreadableTrackPlace: Double = 0
     /// Songs in a row that broke off like that. Reset by one that plays to its end.
     private var unreadableTracksInARow = 0
     internal var hearingDoseLastTickTime: Date? = nil
@@ -3170,6 +3172,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.unreadableTrackID = failedTrack?.id
+                self.unreadableTrackPlace = failedTrack?.id == self.currentTrack?.id ? self.playbackEngine.liveCurrentTimeSeconds : 0
                 let title = failedTrack.map { "“\($0.displayTitle)”" } ?? String(localized: "this song")
                 self.showToast(String(localized: "Couldn’t read all of \(title)"), detail: error.plainText, isError: true)
             }
@@ -5544,10 +5547,20 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
+    /// Asked away from the main thread: a drive that has just gone can take a moment to say so.
+    private func isMusicFolderGone(of track: Track) async -> Bool {
+        let roots = sources.map(\.rootPath).filter { track.filePath.hasPrefix($0.hasSuffix("/") ? $0 : $0 + "/") }
+        guard let root = roots.max(by: { $0.count < $1.count }) else { return false }
+        return await Task.detached(priority: .userInitiated) { !FileManager.default.fileExists(atPath: root) }.value
+    }
+
     func handleTrackDidFinish(_ finished: Track) async {
         let playStartedAt = currentPlayStartedAt
         let commandCount = playbackCommandCount
-        if unreadableTrackID == finished.id {
+        let brokeOff = unreadableTrackID == finished.id
+        // What was still buffered has played on since, but a stopped engine already says 0.
+        let brokeOffAt = max(unreadableTrackPlace, lastObservedPlaybackTime)
+        if brokeOff {
             unreadableTrackID = nil
             unreadableTracksInARow += 1
         } else {
@@ -5555,8 +5568,15 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
         // Neither this nor the play duration below is waited for: the next song must not wait for the database, which can
         // be busy for seconds during a folder scan.
-        updateInMemoryResumePosition(trackID: finished.id, seconds: nil)
-        Task { [weak self] in await self?.clearResumePosition(for: finished.id) }
+        if brokeOff {
+            // The drive went away or the file is damaged: a long recording goes on from here the next time.
+            if let resume = rememberResumePosition(for: finished, elapsedSeconds: brokeOffAt, durationSeconds: finished.effectiveDurationSeconds) {
+                Task { [database] in try? await database.updateResumePosition(trackID: resume.trackID, seconds: resume.seconds) }
+            }
+        } else {
+            updateInMemoryResumePosition(trackID: finished.id, seconds: nil)
+            Task { [weak self] in await self?.clearResumePosition(for: finished.id) }
+        }
         // P0-5: use genuinely accumulated listening time, never max(..., fullDuration),
         // so seeking to the end of a long track does not inflate listening hours or scrobbles.
         let effectivePlayed = accumulatedListenSeconds
@@ -5604,6 +5624,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             // Repeat One on a damaged song, or an album on a failing drive, would otherwise go round for ever.
             if unreadableTracksInARow >= 3 {
                 unreadableTracksInARow = 0
+                stopPlayback()
+                return
+            }
+            // With its whole folder gone, stay on the song, so Play goes on here when the drive is back.
+            if brokeOff, await isMusicFolderGone(of: finished) {
+                guard playbackCommandCount == commandCount else { return }
                 stopPlayback()
                 return
             }
