@@ -1306,6 +1306,7 @@ public final class SafeTagWriter: Sendable {
         let tempURL = temporarySiblingURL(for: targetURL)
         do {
             try data.write(to: tempURL, options: [.atomic])
+            DriveFlush.keepOrder(tempURL)
             if fm.fileExists(atPath: targetURL.path) {
                 _ = try fm.replaceItemAt(targetURL, withItemAt: tempURL, backupItemName: nil, options: [])
             } else {

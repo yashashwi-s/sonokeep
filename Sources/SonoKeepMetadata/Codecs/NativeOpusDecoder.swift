@@ -6,7 +6,7 @@ import SonoKeepCore
 /// macOS's built-in `AudioToolbox` `AudioConverter` (`kAudioFormatOpus` -> 48 kHz Float32 PCM).
 ///
 /// Supports exact pre-skip trimming, RFC 7845 Q7.8 output gain, end-of-stream granule trimming,
-/// and sample-accurate granule-position seeking with 80 ms decoder preroll. Zero subprocesses.
+/// and sample-accurate granule-position seeking with one second of decoder preroll. Zero subprocesses.
 public final class NativeOpusDecoder: @unchecked Sendable {
     public struct StreamInfo: Sendable, Equatable {
         public let sampleRate: Double
@@ -65,7 +65,8 @@ public final class NativeOpusDecoder: @unchecked Sendable {
     }
 
     private static let opusSampleRate: Double = 48_000.0
-    private static let seekPrerollSamples: Int64 = 3_840 // 80 ms at 48 kHz per RFC 7845 §4.6
+    /// One second at 48 kHz. RFC 7845 asks for 80 ms at least, but after that a jump could still be off by 0.05.
+    private static let seekPrerollSamples: Int64 = 48_000
     private static let stopFeedStatus: OSStatus = 0x73746F70 // 'stop' sentinel returned when packet consumed
 
     public let info: StreamInfo

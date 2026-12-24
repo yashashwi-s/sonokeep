@@ -12,7 +12,7 @@
 `docker pull swift:6.1` works. SonoKeepCore and most of SonoKeepMetadata compile there with small stand-ins (os, CryptoKit, Accelerate, `String(localized:)`, `replaceItemAt`), so the random tests run in seconds instead of an hour. Not possible there: Core Audio, pictures, Network, UI, SonoKeepAudio. The C decoders can be fuzzed with clang's libFuzzer.
 
 ## Done on 24 December
-"Lab" = failed before and passes now on Linux with many more rounds than the default. **Mac and iPhone checks of fffa52b: all green** (built and all tests), so every row up to f440282 is proven there too.
+"Lab" = failed before and passes now on Linux with many more rounds than the default. **Mac and iPhone checks of fffa52b: all green**, so every row up to f440282 is proven there. The Mac check of bc93d62 passed every fix up to fd2f07f; it was red only for one Opus finding (fixed since) and one wrong new test.
 | commit | what | how proven |
 |---|---|---|
 | 8f10ec8, 61536b8, f04a77d, 30438de, c274884 | helper on the Mac: queue with duplicates, late next song, short song in a crossfade, ID3v2.2, search as smart playlist | iPhone check of 93811bb green; queue 3,000 rounds in the lab |
@@ -37,6 +37,12 @@
 | fd2f07f | other apps on the network (OpenSubsonic): a song from a CUE sheet arrived as the whole album file, so every song started the album | own test compares every sample; check still running when this was written |
 | 8e338f3 | (no bug found) strange names and numbers through mixes, radio, search, insights, albums, database | StrangeSongsTests, lab 600 rounds |
 | (no change) | jumps in Vorbis and WavPack files | lab: 3,000 random jumps, every sample the same as playing through |
+| aea36ed | drive sync: when the list of songs on the drive was damaged (drive pulled out too early), the next sync copied every song again as "Song (2)" | RandomDriveSyncTests now damages the list; lab 250 rounds |
+| 32eda7e | Opus: some jumps were off by up to 0.05 for a moment | SeekAccuracyTests (every kind of file against playing straight through; all others were exact: FLAC, ALAC, MP3, AAC, AIFF, WAV, WavPack, also as CUE sheet) |
+| 82377d3 | large library: Next pressed twice quickly could play the earlier song while the later one was shown in the queue | own test, check still running when this was written |
+| c180db9 | precaution: tag edits, moves to another drive and drive syncs wait until the data has reached the drive before the old file goes | a real power cut cannot be tested; old tests stay green in the lab |
+| (no change) | full disk | lab, on a real tiny disk: 900 tag edits and their undo (file complete or untouched to the byte), 60 drive syncs, 300 moves to another drive and back, a library with 556 refused writes; nothing lost, half-written or doubled |
+| (no change) | 700 damaged library files opened, read and written | lab: no crash, none lost; 285 refused with a message |
 | (no change) | tag readers: 78,000 damaged files; importers for playlists, CSV, lyrics, equalizer, iTunes, foobar2000: 160,000 damaged files; memory and open files over 4,500 tag edits and 150 libraries | lab: no crash, slowest 0.08 s, no growth |
 | (no change) | C decoders for Vorbis, WavPack, Monkey's Audio: 1.5 million damaged files, no memory error, no hang | libFuzzer with address and undefined-behaviour checks |
 
@@ -48,17 +54,15 @@
 2. (fixed in 4240e1a)
 3. Same file as 1, crossfade part of `readStereoFrames`: a short read of the next song in the middle of a fade (error recovery) is filled with zeros = small gap. If `totalFrames` is too high (MP3 without a length header), the fade ends early with a jump in level. Rare.
 4. `Sources/SonoKeepUI/State/AppState.swift:4953` `continueStoppedQueue` (UI, not my area): with nothing playing, "Add to Queue" leaves no current song (`currentTrackID` nil), so Play starts the selected or first listed song through `playTrack` instead of the queue. Check whether that replaces the added songs. Idea: fall back to `queueManager.queue.first`.
-5. `AppState.startPlaybackOfCurrentQueueTrack` (UI): waits for `resolveFullTrack` between two quick presses of Next, so the starts may come out of order.
+5. (fixed in 82377d3)
 6. ID3v2.4 with the tag-wide unsync flag and a compressed or encrypted frame: `ID3TagCodec.storedFrames` (about line 829) keeps the bytes still unsynchronised but the new tag has no such flag. Very rare.
 7. Songs whose sample rate differs from the device: each song has its own converter, so a join can be off by up to 0.086 for under 1 ms (measured earlier). Risky to change before launch.
 8. (random tests for the inbox added in 2440b62)
 9. A CUE sheet of which songs are left out is read again at every scan (`AppState.performScan`, `isUnchanged` compares with `sheet.tracks.count`). Only costs time.
 
 ## Not started
-- Player: device lost and back, broken file in the middle, play counts at app level.
-- Library: files changing during a scan, two scans at once (`AppState.performScan`).
-- Syncing with a phone: cuts at every step, full disk (merge rules and the retry of a cut push read and found right).
-- Memory and threads of the player over minutes.
+- Player: play counts at app level.
+- Syncing with a phone: cuts at every step (merge rules and the retry of a cut push read and found right).
 
 ## The owner's newest wish (24 December, 14:47; newer than the task text, and it wins where the two differ)
 1. **Obvious things that are missing may be added now.** Test for "obvious": somebody coming from another good player looks for it in the first hour and wonders why it is not there. Write the candidates with a reason into this file first, then take the most useful and smallest ones. Each must be finished, tested and translated in one go, work with what the app already stores (no change of the database format), and need no new permission, account, service or outside code. No streaming services. Nothing half-built, nothing hidden behind a switch, no decoration. One commit each (`feat: …`), so that it can be taken out again. After 25 December 12:00 no more new things, only repairs and polish.

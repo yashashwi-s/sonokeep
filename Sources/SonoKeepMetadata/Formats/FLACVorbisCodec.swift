@@ -886,6 +886,7 @@ public enum FLACVorbisCodec {
             defaultPaddingBytes: defaultPaddingBytes
         )
         try rebuilt.write(to: tmpURL, options: .atomic)
+        DriveFlush.keepOrder(tmpURL)
         _ = try fm.replaceItemAt(url, withItemAt: tmpURL, backupItemName: nil, options: [])
         return false
     }

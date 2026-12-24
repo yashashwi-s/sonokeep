@@ -7,8 +7,8 @@ What the app says, what is true, how it was measured. "Lab" = the app's own Swif
 | Equalizer: the drawn curve is the curve in the sound | largest difference 0.08 dB from 20 Hz to 20 kHz, and that is at 30 to 100 Hz with 352.8/384 kHz, where the analysis itself is coarse | lab: impulse through 64 random set-ups, all 8 filter types, graphic bands, headphone corrections, 44.1 to 384 kHz, random block sizes | right |
 | Equalizer: left stays left | left and right the same to 1e-11 dB, impulses at different places do not mix | lab, same run | right |
 | Equalizer off changes nothing | 20,000 random samples bit-identical | lab | right |
-| Built-in presets do not clip | Classical +0.023, Electronic +0.033, Vocal Clarity +0.003 dB at some sample rates | lab, 8 rates; own test | fixed, now at most -0.045 dB (Flat: 0); Mac check open |
-| Ten built-in headphones "AutoEQ (Harman Over-Ear)" | none of them was an AutoEQ entry; largest difference to the matching entry 2 to 6 dB, 1 to 2 dB rms | lab, compared with the bundled catalogue | fixed: exact copies of catalogue entries, true source shown; own test; Mac check open |
+| Built-in presets do not clip | Classical +0.023, Electronic +0.033, Vocal Clarity +0.003 dB at some sample rates | lab, 8 rates; own test | fixed, now at most -0.045 dB (Flat: 0); lab and Mac (9f0acad) |
+| Ten built-in headphones "AutoEQ (Harman Over-Ear)" | none of them was an AutoEQ entry; largest difference to the matching entry 2 to 6 dB, 1 to 2 dB rms | lab, compared with the bundled catalogue | fixed: exact copies of catalogue entries, true source shown; lab and Mac (9f0acad) |
 | Headphone catalogue (8,850): the entry's preamp prevents clipping | from 20 Hz up, 941 entries exceed full scale by more than 0.05 dB at 44.1 kHz (at most 0.33 dB) and 1,913 at 96 kHz (at most 0.65 dB); below 20 Hz more is possible (Sundara 1.5 dB from 10 Hz up) | lab, 150 points from 20 Hz to 20 kHz | open: check that the limiter catches it, or lower the preamp in use |
 | Moving an equalizer or crossfeed control never clicks | it did: what a 200 Hz tone at -12 dBFS got above 6 kHz was -20 dBFS (band removed), -42 (filter type), -53 (preamp, 32-frame blocks), -44 (crossfeed strength) | lab: 16 equalizer and 3 crossfeed changes, blocks of 32 and 512; own test, all 16 of its cases fail on the old code | fixed: -104 dBFS or lower in every case; Mac check open |
 | Moving balance, width, polarity, night contour or ReplayGain never clicks | it did: -18 dBFS (polarity), -28 (balance), -32 (night contour off), -51 (ReplayGain). The channel block also went through untouched whenever its settings were being written at that moment | lab, blocks of 32 and 512; own test, all 10 of its cases fail on the old code | fixed: -127 dBFS or lower for the channel controls, about -90 for the night contour, -91 or lower for ReplayGain; Mac check open |
@@ -35,7 +35,7 @@ Apple's sample rate converter, file decoding, real devices. These need tests on 
 - The short list keeps its ids, so a chosen headphone stays chosen; its correction changes to the measured one. DT 1990 Pro uses the entry for balanced earpads, Sundara the one for earpads since 2020, AirPods Pro 2 the HypetheSonics entry (oratory1990 has none).
 
 ## Next
-1. Push without [skip ci] after 19:50 Indian time (the last one was at 17:50) and read the result. The result for 9f0acad was still waiting in line at 18:07.
+1. Push without [skip ci] after 19:50 Indian time and read the result. 9f0acad: iPhone green; on the Mac only two player tests failed (Opus jump, unplugged output), both repaired on claude/sound-library and merged here since.
 2. Random but repeatable test of all setting combinations for "bit-perfect" and the signal path (`SignalPathBuilder`).
 3. DSD128 and DSD256, cost of the longer filter, dynamic range, meters and spectrum, false hi-res detection, speed and pitch, converter.
 4. Headphone preamps that leave the curve above full scale.
