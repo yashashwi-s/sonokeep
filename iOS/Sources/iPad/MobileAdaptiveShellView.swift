@@ -432,6 +432,8 @@ public struct MobileAdaptiveShellView<
                 MobileDeepLinkSceneRegistry.shared.setActive(phase == .active, for: windowRouteID)
             }
             .onDisappear {
+                // The full-screen player only hides these pages. The window still takes links and requests.
+                guard !isPresentingNowPlaying else { return }
                 MobileDeepLinkSceneRegistry.shared.unregister(id: windowRouteID)
                 if activeCompactSheet != nil {
                     activeCompactSheet = nil
