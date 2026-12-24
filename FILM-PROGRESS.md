@@ -32,3 +32,20 @@ Song edit in bars of "Keep the Funk ON": 0 to 11, 16 to 18, 24 to 25, 43 to the 
 | 14 | 34.6 | end card, the band plays its last chord and comes to rest | icon, SonoKeep, the line, Mac, iPhone, iPad |
 
 Tools: skia-python for drawing, numpy and ffmpeg. No source separation model can be loaded here (network), so the instruments are separated with band filters, harmonic and percussive parts and onsets per band.
+
+## Film 5, plan (decided 24 December)
+Length 44.0 s (2640 pictures). Song edit in bars of "Thanks for another day" (one bar is 240/115 s): 0 to 13, 36 to 41, 57 to the end.
+A folded card lies on an oak table in window light. A packet walks end over end along the table and leaves an unfolded strip behind, panel by panel, always landing on a bar line, while the camera glides along. Vertical: downwards. Landscape: sideways, with wider panels.
+
+| bar | what lands | written by hand |
+|---|---|---|
+| 0 | the cover | SonoKeep, a player for the music files you own |
+| 2 | panel 1, albums, scrolling | 1. every song you own |
+| 4 | panel 2, the note "Files won't change", circled by the pen | 2. nothing gets changed unless you say so |
+| 7 | panel 3, the search, typed letter by letter | 3. find it in one word |
+| 9 | panel 4, three players, record and reels turning | 4. make it look like yours (a word crossed out first) |
+| 11 | panel 5, iPhone and iPad | 5. take it with you |
+| 13 | last panel | that was side A, turn it over |
+| 15 | the whole strip has turned over: side B, the player as a cassette, playing | name, line, Mac, iPhone, iPad |
+
+The table is baked once in Blender (Cycles, sun and sky apart) with Poly Haven wood, plants and a cup; the paper is drawn live on top with the same light. The handwriting is made of pen strokes, every letter bent anew, with pressure and speed.
