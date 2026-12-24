@@ -220,9 +220,12 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
             LongLists.letGo(oldValue)
             if let wholeList { LongLists.letGo(wholeList.songs) }
             wholeList = nil
+            groupedRows.clear()
             updateCachedDestinationUnfilteredCountFastPath()
         }
     }
+    /// Rows with group headers for the song table, ready together with the list they belong to.
+    let groupedRows = GroupedRowsCache()
     @Published public var displayedTracks: [Track] = [] {
         didSet { LongLists.letGo(oldValue) }
     }
@@ -3933,6 +3936,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         let capturedShowCol = studioFilters
         let capturedColSel = columnBrowserSelections
         let capturedSort = sortSpec
+        let capturedGroup = activeLayout.groupByField
         let db = database
 
         filterTask = Task.detached(priority: .userInitiated) { [weak self] in
@@ -4008,8 +4012,11 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
                 )
             }
             guard !Task.isCancelled else { return }
+            let grouped = GroupedRowsCache.prepared(computed.tracks, groupedBy: capturedGroup)
+            guard !Task.isCancelled else { return }
             await MainActor.run { [weak self] in
                 guard let self, !Task.isCancelled else { return }
+                self.groupedRows.keep(grouped)
                 self.cachedDestinationUnfilteredCount = resolvedUnfilteredCount
                 self.listedDestination = capturedDest
                 self.displayedTracksRevision &+= 1

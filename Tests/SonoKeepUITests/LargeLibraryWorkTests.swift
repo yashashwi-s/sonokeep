@@ -234,4 +234,127 @@ final class LargeLibraryWorkTests: XCTestCase {
         }
         XCTAssertTrue(isOne)
     }
+
+    // MARK: - Groups
+
+    private func describe(_ rows: SongTableRows) -> [String] {
+        rows.map { row in
+            switch row {
+            case .groupHeader(let key, let title, let subtitle, let trackIDs): return "\(key)|\(title)|\(subtitle)|\(trackIDs)"
+            case .track(let track, let displayIndex): return "\(track.id) \(displayIndex)"
+            }
+        }
+    }
+
+    func testGroupedRowsAreTheSameAsBefore() {
+        var songs = MacRobot.songs(240)
+        for index in songs.indices {
+            songs[index].genres = index % 5 == 0 ? [] : [index % 2 == 0 ? "Jazz" : "jazz"]
+            songs[index].year = index % 7 == 0 ? nil : 1_990 + index % 4
+            songs[index].durationSeconds = Double(index)
+            songs[index].format = index % 40 < 20 ? .flac : .mp3
+        }
+        /// Groups the songs the simple way: a list for each key, in the order in which the keys come.
+        func simple(_ title: (Track) -> String) -> [String] {
+            var keys: [String] = [], titles: [String: String] = [:], groups: [String: [Track]] = [:]
+            for song in songs {
+                let key = title(song).lowercased()
+                if groups[key] == nil {
+                    keys.append(key)
+                    titles[key] = title(song)
+                }
+                groups[key, default: []].append(song)
+            }
+            return keys.flatMap { key -> [String] in
+                let group = groups[key] ?? []
+                let formats = Set(group.map(\.format.displayName))
+                let format = formats.count == 1 ? formats.first ?? "" : "\(formats.count) formats"
+                let length = SonoKeepFormatters.duration(group.reduce(0) { $0 + $1.effectiveDurationSeconds })
+                let subtitle = "\(countText(group.count, "track")) · \(format) · \(length)"
+                return ["\(key)|\(titles[key] ?? "")|\(subtitle)|\(group.map(\.id))"] + group.enumerated().map { "\($1.id) \($0 + 1)" }
+            }
+        }
+        XCTAssertEqual(describe(SongTableRows(tracks: songs, groupedBy: "album")), simple(\.album))
+        XCTAssertEqual(describe(SongTableRows(tracks: songs, groupedBy: "artist")), simple(\.artistDisplay))
+        XCTAssertEqual(describe(SongTableRows(tracks: songs, groupedBy: "genre")), simple { $0.genres.first ?? "(No Genre)" })
+        XCTAssertEqual(describe(SongTableRows(tracks: songs, groupedBy: "year")), simple { $0.year.map { String($0) } ?? "(Unknown Year)" })
+        XCTAssertEqual(describe(SongTableRows(tracks: songs, groupedBy: nil)), songs.enumerated().map { "\($1.id) \($0 + 1)" })
+
+        let rows = SongTableRows(tracks: songs, groupedBy: "artist")
+        for (id, row) in rows.rowByTrackID() {
+            guard case .track(let track, _) = rows[row] else { return XCTFail("a header at \(row)") }
+            XCTAssertEqual(track.id, id)
+        }
+        XCTAssertEqual(rows.rowByTrackID().count, songs.count)
+        for (row, content) in rows.enumerated() {
+            if case .groupHeader = content { XCTAssertTrue(rows.isHeader(row)) } else { XCTAssertFalse(rows.isHeader(row)) }
+        }
+        var rated = songs
+        rated[3].rating = 80
+        XCTAssertTrue(rows.hasSameOrder(as: SongTableRows(tracks: rated, groupedBy: "artist")))
+        XCTAssertFalse(rows.hasSameOrder(as: SongTableRows(tracks: songs, groupedBy: "album")))
+        XCTAssertFalse(rows.hasSameOrder(as: SongTableRows(tracks: songs)))
+    }
+
+    /// A long list keeps its old rows until the new groups are there: never empty, never half of each.
+    func testALongTableWaitsForItsGroups() async throws {
+        let state = AppState(inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        await state.ensureBootstrapped()
+        let table = SonoKeepNSTableView(frame: NSRect(x: 0, y: 0, width: 600, height: 300))
+        let scroll = NSScrollView(frame: table.frame)
+        scroll.documentView = table
+        let coordinator = AppKitTrackTableRepresentable.Coordinator(appState: state)
+        table.dataSource = coordinator
+        table.delegate = coordinator
+        coordinator.tableView = table
+        func update(_ songs: [Track], revision: Int, groupedBy field: String?) {
+            coordinator.applyUpdate(
+                tracks: songs, displayedTracksRevision: revision, isUsingAppStateDisplayedTracks: true, isVirtualizedMode: false,
+                virtualizedRowCount: 0, virtualizedQueryRevision: 0, virtualizedQuery: "", virtualizedSourceID: nil,
+                virtualizedSortSpec: TrackSortSpec(), columns: TableColumnConfig.defaults, sortSpec: TrackSortSpec(), groupByField: field,
+                destination: .allTracks, selectedTrackIDs: [], currentTrackID: nil, playbackStatus: .stopped, virtualTags: [],
+                textSize: .standard, palette: SKTokens.palette(for: .studio), pendingRevealTrackID: nil, onRevealCompleted: nil
+            )
+        }
+        let songs = MacRobot.songs(3_000), fewer = MacRobot.songs(2_400)
+        update(songs, revision: 1, groupedBy: "album")
+        XCTAssertEqual(table.numberOfRows, 3_250, "an empty table does not wait")
+
+        update(songs, revision: 1, groupedBy: "artist")
+        XCTAssertEqual(table.numberOfRows, 3_250, "the click does not wait for the groups")
+        let isGrouped = await eventually { table.numberOfRows != 3_250 }
+        XCTAssertTrue(isGrouped)
+        XCTAssertEqual(table.numberOfRows, 3_040)
+
+        // Two changes in a row: only the last one counts.
+        update(fewer, revision: 2, groupedBy: "artist")
+        update(fewer, revision: 2, groupedBy: "album")
+        XCTAssertEqual(table.numberOfRows, 3_040)
+        let isLast = await eventually { table.numberOfRows != 3_040 }
+        XCTAssertTrue(isLast)
+        XCTAssertEqual(table.numberOfRows, 2_600)
+
+        // Groups that came with the list show at once, and so does a list without groups.
+        state.groupedRows.keep(GroupedRowsCache.prepared(songs, groupedBy: "album"))
+        update(fewer, revision: 3, groupedBy: "artist")
+        update(songs, revision: 4, groupedBy: "album")
+        XCTAssertEqual(table.numberOfRows, 3_250)
+        update(songs, revision: 4, groupedBy: nil)
+        XCTAssertEqual(table.numberOfRows, 3_000)
+        try? await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(table.numberOfRows, 3_000, "groups nobody waits for any more")
+    }
+
+    func testAPageBringsItsGroupsWithIt() async throws {
+        let state = AppState(inMemory: true, launchOverrides: LaunchOverrides(suppressOnboarding: true))
+        await state.ensureBootstrapped()
+        state.activeLayout.groupByField = "album"
+        try await state.database.upsertTracks(MacRobot.songs(3_000))
+        await state.reloadTracksFromDatabase()
+        let isListed = await eventually { state.displayedTracks.count == 3_000 }
+        XCTAssertTrue(isListed)
+        XCTAssertEqual(state.groupedRows.rows(for: state.displayedTracks, groupedBy: "album")?.count, 3_250)
+        XCTAssertNil(state.groupedRows.rows(for: state.displayedTracks, groupedBy: "artist"))
+        XCTAssertNil(GroupedRowsCache.prepared(MacRobot.songs(100), groupedBy: "album"))
+    }
 }
