@@ -149,42 +149,45 @@ public struct TagWorkbenchView: View {
 
     public var body: some View {
         VStack(spacing: 0) {
-            topHeaderBar
+            topHeaderBar.heightOfItsOwn()
             Divider()
-            toolTabStrip
+            toolTabStrip.heightOfItsOwn()
             Divider()
 
-            if appState.workbenchTab == .autoTag {
-                AutoTagWizardView(trackIDs: targetTracks.isEmpty ? nil : targetTracks.map(\.id))
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        if let errorMessage {
-                            WorkbenchNoticeBar(message: errorMessage, isError: true) {
-                                self.errorMessage = nil
+            // One frame later: by then the scope, the tab and the action group are settled, so the tab is built once and not twice.
+            LaterSection(turn: 1, fills: true) {
+                if appState.workbenchTab == .autoTag {
+                    AutoTagWizardView(trackIDs: targetTracks.isEmpty ? nil : targetTracks.map(\.id))
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 12) {
+                            if let errorMessage {
+                                WorkbenchNoticeBar(message: errorMessage, isError: true) {
+                                    self.errorMessage = nil
+                                }
+                            }
+
+                            if targetTracks.isEmpty && appState.workbenchTab != .snapshots && appState.workbenchTab != .rawTags {
+                                emptyScopeBanner
+                            }
+
+                            tabContent
+
+                            if let preview = activePreview, showsSharedDiffPanel(for: appState.workbenchTab) {
+                                TagDiffPreviewPanel(
+                                    preview: preview,
+                                    isApplying: isApplying || isPreviewing,
+                                    onApply: { Task { await commitActivePreview() } },
+                                    onClear: { clearPreview() }
+                                )
+                            } else if isPreviewing {
+                                ProgressView()
+                                    .controlSize(.small)
+                                    .frame(maxWidth: .infinity)
                             }
                         }
-
-                        if targetTracks.isEmpty && appState.workbenchTab != .snapshots && appState.workbenchTab != .rawTags {
-                            emptyScopeBanner
-                        }
-
-                        tabContent
-
-                        if let preview = activePreview, showsSharedDiffPanel(for: appState.workbenchTab) {
-                            TagDiffPreviewPanel(
-                                preview: preview,
-                                isApplying: isApplying || isPreviewing,
-                                onApply: { Task { await commitActivePreview() } },
-                                onClear: { clearPreview() }
-                            )
-                        } else if isPreviewing {
-                            ProgressView()
-                                .controlSize(.small)
-                                .frame(maxWidth: .infinity)
-                        }
+                        .padding(14)
                     }
-                    .padding(14)
                 }
             }
         }
@@ -306,7 +309,8 @@ public struct TagWorkbenchView: View {
 
     // MARK: - Top Header Bar
 
-    private var topHeaderBar: some View {
+    // Not private, so that ZZZPagePartsTests can measure it, like the two below.
+    var topHeaderBar: some View {
         HStack(spacing: 12) {
             Text("Tag Workbench")
                 .font(SKTokens.bodyFont(textSize, weight: .semibold))
@@ -331,7 +335,7 @@ public struct TagWorkbenchView: View {
 
     // MARK: - Compact Flat Tab Strip
 
-    private var toolTabStrip: some View {
+    var toolTabStrip: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 2) {
                 ForEach(WorkbenchToolTab.allCases) { tab in
@@ -433,7 +437,7 @@ public struct TagWorkbenchView: View {
 
     // MARK: - Tab 0: Action Groups (Reusable Multi-Step Tag Pipelines)
 
-    private var actionGroupsTab: some View {
+    var actionGroupsTab: some View {
         HStack(alignment: .top, spacing: 12) {
             WorkbenchCard(title: String(localized: "Action Groups (\(appState.tagActionGroups.count))")) {
                 VStack(alignment: .leading, spacing: 6) {
@@ -950,7 +954,7 @@ public struct TagWorkbenchView: View {
     private func syncActionGroupSelection() {
         let groups = appState.tagActionGroups
         if let selID = selectedActionGroupID, let existing = groups.first(where: { $0.id == selID }) {
-            if draftActionGroup == nil || draftActionGroup?.id != selID || existing.isBuiltIn {
+            if draftActionGroup == nil || draftActionGroup?.id != selID || (existing.isBuiltIn && draftActionGroup != existing) {
                 draftActionGroup = existing
             }
         } else {

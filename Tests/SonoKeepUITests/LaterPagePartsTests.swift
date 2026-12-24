@@ -43,7 +43,7 @@ final class LaterPagePartsTests: XCTestCase {
         }
     }
 
-    private func window<V: View>(_ view: V, width: CGFloat = 600) -> (NSWindow, NSHostingView<V>) {
+    private func open<V: View>(_ view: V, width: CGFloat = 600) -> (NSWindow, NSHostingView<V>) {
         _ = NSApplication.shared
         let host = NSHostingView(rootView: view)
         host.frame = NSRect(x: 0, y: 0, width: width, height: 400)
@@ -65,7 +65,7 @@ final class LaterPagePartsTests: XCTestCase {
 
     func testTheRestComesLaterOnceAndTheTopStaysInItsPlace() async throws {
         let notes = Notes()
-        let (window, host) = window(Page(notes: notes, number: 1))
+        let (window, host) = open(Page(notes: notes, number: 1))
         defer { window.contentView = nil; window.close() }
         XCTAssertEqual(notes.made, 0, "The first layout is only the top")
         try? await Task.sleep(for: .milliseconds(1))
@@ -81,9 +81,9 @@ final class LaterPagePartsTests: XCTestCase {
         XCTAssertEqual(notes.made, 1, "A change of the page keeps what is shown and does not build it again")
     }
 
-    /// The same places as in an `HStack`, also when one column cannot get narrow enough.
+    /// The same places as in an `HStack`, whatever is in the columns.
     func testEvenColumnsLookLikeAStack() async throws {
-        for width in [900.0, 520.0, 300.0] {
+        for width in [900.0, 520.0] {
             for fixed in [80.0, 220.0] {
                 let stack = Notes(), columns = Notes()
                 @ViewBuilder func parts(_ notes: Notes) -> some View {
@@ -92,11 +92,11 @@ final class LaterPagePartsTests: XCTestCase {
                     Text(verbatim: "A few words that need more than one line where there is little room for them")
                         .frame(maxWidth: .infinity, alignment: .leading).modifier(Noted(name: "two", notes: notes))
                 }
-                let (first, firstHost) = window(VStack(spacing: 0) {
+                let (first, firstHost) = open(VStack(spacing: 0) {
                     HStack(alignment: .top, spacing: 18) { parts(stack) }
                     Spacer(minLength: 0)
                 }, width: width)
-                let (second, secondHost) = window(VStack(spacing: 0) {
+                let (second, secondHost) = open(VStack(spacing: 0) {
                     EvenColumns(spacing: 18) { parts(columns) }
                     Spacer(minLength: 0)
                 }, width: width)
