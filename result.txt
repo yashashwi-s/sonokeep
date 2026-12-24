@@ -1,0 +1,78 @@
+mac: build success, tests failure
+	 Executed 10 tests, with 0 failures (0 unexpected) in 0.368 (0.370) seconds
+	 Executed 10 tests, with 0 failures (0 unexpected) in 52.955 (52.957) seconds
+	 Executed 11 tests, with 0 failures (0 unexpected) in 1.053 (1.056) seconds
+	 Executed 11 tests, with 0 failures (0 unexpected) in 1.569 (1.572) seconds
+	 Executed 11 tests, with 0 failures (0 unexpected) in 2.259 (2.261) seconds
+	 Executed 11 tests, with 0 failures (0 unexpected) in 27.451 (27.456) seconds
+	 Executed 12 tests, with 0 failures (0 unexpected) in 0.049 (0.050) seconds
+	 Executed 12 tests, with 0 failures (0 unexpected) in 0.402 (0.405) seconds
+	 Executed 12 tests, with 0 failures (0 unexpected) in 0.810 (0.813) seconds
+	 Executed 13 tests, with 0 failures (0 unexpected) in 2.513 (2.517) seconds
+	 Executed 16 tests, with 0 failures (0 unexpected) in 3.726 (3.730) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 1.829 (1.830) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 2.333 (2.333) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 2.526 (2.527) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 6.974 (6.974) seconds
+	 Executed 20 tests, with 0 failures (0 unexpected) in 0.231 (0.236) seconds
+	 Executed 22 tests, with 0 failures (0 unexpected) in 0.355 (0.359) seconds
+	 Executed 23 tests, with 0 failures (0 unexpected) in 11.767 (11.774) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.003 (0.004) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.050 (0.050) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.141 (0.141) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.736 (0.737) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 35.852 (35.852) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 48.131 (48.133) seconds
+	 Executed 32 tests, with 0 failures (0 unexpected) in 7.932 (7.939) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.031 (0.031) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.034 (0.035) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.720 (0.721) seconds
+	 Executed 45 tests, with 0 failures (0 unexpected) in 15.613 (15.631) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.005 (0.006) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.471 (0.472) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 5.221 (5.222) seconds
+	 Executed 5 tests, with 1 test skipped and 0 failures (0 unexpected) in 7.148 (7.150) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.014 (0.015) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.016 (0.017) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.017 (0.018) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.073 (0.074) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 1.860 (1.861) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 1.861 (1.862) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 8.301 (8.302) seconds
+	 Executed 6 tests, with 11 failures (0 unexpected) in 0.373 (0.374) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.227 (0.228) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.486 (0.487) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.106 (0.108) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 1.400 (1.402) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 29.958 (29.961) seconds
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepUITests/FolderFaultTests.swift:147: error: -[SonoKeepUITests.FolderFaultTests testNoWindowKeepsTheFiltersOfTheLibraryBefore] : XCTAssertTrue failed - Library database (library.sqlite) is missing at /var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/SonoKeepFolderFaults-418F01A4-EEB0-4572-9AF6-07BADEF114A7/Music. Use New Library to create one.
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepUITests/FolderFaultTests.swift:151: error: -[SonoKeepUITests.FolderFaultTests testNoWindowKeepsTheFiltersOfTheLibraryBefore] : XCTAssertEqual failed: ("another") is not equal to ("") - first
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepUITests/FolderFaultTests.swift:151: error: -[SonoKeepUITests.FolderFaultTests testNoWindowKeepsTheFiltersOfTheLibraryBefore] : XCTAssertEqual failed: ("another") is not equal to ("") - second
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepUITests/FolderFaultTests.swift:155: error: -[SonoKeepUITests.FolderFaultTests testNoWindowKeepsTheFiltersOfTheLibraryBefore] : XCTAssertEqual failed: ("another") is not equal to ("") - first
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepUITests/FolderFaultTests.swift:155: error: -[SonoKeepUITests.FolderFaultTests testNoWindowKeepsTheFiltersOfTheLibraryBefore] : XCTAssertEqual failed: ("another") is not equal to ("") - second
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepUITests/FolderFaultTests.swift:155: error: -[SonoKeepUITests.FolderFaultTests testNoWindowKeepsTheFiltersOfTheLibraryBefore] : XCTAssertEqual failed: ("left over") is not equal to ("") - first
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepUITests/FolderFaultTests.swift:155: error: -[SonoKeepUITests.FolderFaultTests testNoWindowKeepsTheFiltersOfTheLibraryBefore] : XCTAssertEqual failed: ("left over") is not equal to ("") - second
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepUITests/FolderFaultTests.swift:156: error: -[SonoKeepUITests.FolderFaultTests testNoWindowKeepsTheFiltersOfTheLibraryBefore] : XCTAssertTrue failed - first
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepUITests/FolderFaultTests.swift:156: error: -[SonoKeepUITests.FolderFaultTests testNoWindowKeepsTheFiltersOfTheLibraryBefore] : XCTAssertTrue failed - second
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepUITests/FolderFaultTests.swift:157: error: -[SonoKeepUITests.FolderFaultTests testNoWindowKeepsTheFiltersOfTheLibraryBefore] : XCTAssertTrue failed - first
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepUITests/FolderFaultTests.swift:157: error: -[SonoKeepUITests.FolderFaultTests testNoWindowKeepsTheFiltersOfTheLibraryBefore] : XCTAssertTrue failed - second
+/Users/runner/work/sonokeep/sonokeep/Tests/SonoKeepUITests/LargeLibraryWorkTests.swift:24: error: -[SonoKeepUITests.LargeLibraryWorkTests testARatingShowsInListsPlaylistsAndOtherWindows] : XCTAssertEqual failed: ("0") is not equal to ("60")
+Swift/ContiguousArrayBuffer.swift:692: Fatal error: Index out of range
+
+=== xctest crashed at 2026-12-24 20:53:09.4263 +0000: EXC_BREAKPOINT SIGTRAP 
+    Reason: Trace/BPT trap: 5 
+  Thread 0  com.apple.main-thread  <- crashed
+    libswiftCore.dylib           closure #1 in closure #1 in _assertionFailure(_:_:file:line:flags:)
+    libswiftCore.dylib           _assertionFailure(_:_:file:line:flags:)
+    libswiftCore.dylib           Array._checkSubscript(_:wasNativeTypeChecked:)
+    libswiftCore.dylib           Array.subscript.getter
+    SonoKeepPackageTests         LargeLibraryWorkTests.testARatingShowsInListsPlaylistsAndOtherWindows()  (LargeLibraryWorkTests.swift:80)
+    SonoKeepPackageTests         @objc closure #1 in LargeLibraryWorkTests.testARatingShowsInListsPlaylistsAndOtherWindows()  (/<compiler-generated>:?)
+    SonoKeepPackageTests         partial apply for @objc closure #1 in LargeLibraryWorkTests.testARatingShowsInListsPlaylistsAndOtherWindows()  (/<compiler-generated>:?)
+    SonoKeepPackageTests         thunk for @escaping @callee_guaranteed @Sendable @async () -> ()  (/<compiler-generated>:?)
+    SonoKeepPackageTests         partial apply for thunk for @escaping @callee_guaranteed @Sendable @async () -> ()  (/<compiler-generated>:?)
+    SonoKeepPackageTests         thunk for @escaping @isolated(any) @callee_guaranteed @async () -> ()  (/<compiler-generated>:?)
+    SonoKeepPackageTests         partial apply for thunk for @escaping @isolated(any) @callee_guaranteed @async () -> ()  (/<compiler-generated>:?)
+    SonoKeepPackageTests         specialized thunk for @escaping @isolated(any) @callee_guaranteed @async () -> (@out A)  (/<compiler-generated>:?)
+    SonoKeepPackageTests         partial apply for specialized thunk for @escaping @isolated(any) @callee_guaranteed @async () -> (@out A)  (/<compiler-generated>:?)
+    libswift_Concurrency.dylib   completeTaskWithClosure(swift::AsyncContext*, swift::SwiftError*)
