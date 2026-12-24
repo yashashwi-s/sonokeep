@@ -63,7 +63,8 @@ struct MobileListeningFlightView: View {
         .task { await room.prepare() }
         .onChange(of: tool) { _, value in if value != .eq { room.gain = 0; room.bypass = false } }
         .onChange(of: phase) { _, value in
-            if value != .active && room.phase != .keeping {
+            // Pulling down Control Center to change the volume must not stop the sample songs.
+            if value == .background && room.phase != .keeping {
                 room.stop()
             }
         }
