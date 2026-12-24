@@ -174,7 +174,7 @@ struct TheaterModeView: View {
             HStack(spacing: 38) {
                 VStack(spacing: 16) {
                     cover(min(size.width * 0.27, max(80, height - 180)))
-                    credits
+                    credits(alignment: .center, titleLines: 2)
                     if listening.theaterStage == .linerNotes, let track {
                         Text([track.composerDisplay, track.genreDisplay, track.year.map(String.init) ?? ""]
                             .filter { !$0.isEmpty }.joined(separator: " · ")).foregroundStyle(p.secondaryInk)
@@ -201,7 +201,7 @@ struct TheaterModeView: View {
         case .hifiConsole:
             HStack(spacing: 32) {
                 VStack(alignment: .leading, spacing: 18) {
-                    HStack(spacing: 16) { cover(76); credits(alignment: .leading) }
+                    HStack(spacing: 16) { cover(76); credits(alignment: .leading, titleLines: 2) }
                     TheaterMeters(visible: visible, capturedFrame: capturedFrame)
                 }.frame(maxWidth: .infinity)
                 VStack(alignment: .leading, spacing: 10) {
@@ -527,9 +527,10 @@ struct TheaterModeView: View {
 
     private var credits: some View { credits(alignment: .center) }
 
-    private func credits(alignment: HorizontalAlignment) -> some View {
+    private func credits(alignment: HorizontalAlignment, titleLines: Int = 1) -> some View {
         VStack(alignment: alignment, spacing: 4) {
-            Text(track?.displayTitle ?? String(localized: "Not Playing")).font(.system(size: 28, weight: .bold))
+            Text(track?.displayTitle ?? String(localized: "Not Playing")).font(.system(size: titleLines > 1 ? 24 : 28, weight: .bold))
+                .lineLimit(titleLines).multilineTextAlignment(alignment == .leading ? .leading : .center).help(track?.displayTitle ?? "")
             Text(track?.artistDisplay ?? "SonoKeep").font(.title3.weight(.medium)).foregroundStyle(p.playerAccent)
             if let album = track?.album { Text(album).font(.body).foregroundStyle(p.secondaryInk) }
         }.lineLimit(1)
