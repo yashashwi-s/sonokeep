@@ -1164,7 +1164,7 @@ public struct PlayQueueView: View {
                 .focused($isListFocused)
             }
         }
-        .onDrop(of: DroppedSongs.songTypes, isTargeted: nil) { appState.queueDropped($0) }
+        .onDrop(of: DroppedSongs.songAndFileTypes, isTargeted: nil) { appState.queueDropped($0) }
     }
 
     // MARK: - Listening History Tab (Wave 8C Listening Journal)
