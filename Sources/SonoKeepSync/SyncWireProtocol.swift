@@ -812,12 +812,15 @@ public extension SyncPlaylistSnapshot {
             next.append(removed)
         }
 
+        // Only a new name or description gets a new time. Otherwise adding a song here undoes a new name given there.
+        let renamed = name != playlist.name || description != playlist.description
         return SyncPlaylistSnapshot(
             playlistID: playlistID,
             name: playlist.name,
             description: playlist.description,
-            metadataUpdatedAt: SyncMergeEngine.nextMonotonicTimestamp(after: metadataUpdatedAt, now: editedAt),
-            originDeviceID: editorID,
+            metadataUpdatedAt: renamed
+                ? SyncMergeEngine.nextMonotonicTimestamp(after: metadataUpdatedAt, now: editedAt) : metadataUpdatedAt,
+            originDeviceID: renamed ? editorID : originDeviceID,
             entries: next
         )
     }

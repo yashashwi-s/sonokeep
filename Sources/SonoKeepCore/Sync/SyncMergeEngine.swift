@@ -184,7 +184,7 @@ public struct SyncPlaylistSnapshot: Codable, Sendable, Hashable, Identifiable {
             name: name,
             trackIDs: liveTrackIDs,
             dateCreated: dateCreated,
-            dateModified: metadataUpdatedAt,
+            dateModified: entries.map(\.effectiveTimestamp).max().map { max($0, metadataUpdatedAt) } ?? metadataUpdatedAt,
             description: description
         )
     }

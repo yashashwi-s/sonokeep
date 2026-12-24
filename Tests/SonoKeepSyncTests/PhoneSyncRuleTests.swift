@@ -36,4 +36,15 @@ final class PhoneSyncRuleTests: XCTestCase {
         XCTAssertGreaterThan(gone!.effectiveTimestamp, moved!.effectiveTimestamp)
         XCTAssertEqual(SyncMergeEngine.mergePlaylist(local: merged, remote: phone), merged)
     }
+
+    func testANewNameSurvivesALaterSongOnTheOtherDevice() {
+        let (a, b) = (UUID(), UUID())
+        let both = list([a])
+        let phone = both.reconciled(with: edit(both, name: "New name", [a], after: 10), originDeviceID: "phone")
+        let mac = both.reconciled(with: edit(both, [a, b], after: 20), originDeviceID: "mac")
+        let merged = SyncMergeEngine.mergePlaylist(local: mac, remote: phone)
+        XCTAssertEqual(merged.name, "New name")
+        XCTAssertEqual(merged.liveTrackIDs, [a, b])
+        XCTAssertEqual(merged.toManualPlaylist().dateModified, early.addingTimeInterval(20))
+    }
 }
