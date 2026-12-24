@@ -1,16 +1,20 @@
 {
  "area": "sound",
- "updated": "2026-12-24T09:45:01Z",
- "now": "Going through the player, the tags and the library with random tests and repairing what they find.",
+ "updated": "2026-12-24T14:11:58Z",
+ "now": "Testing the sync between Mac and phone with random changes, and measuring the speed of a library with 50,000 songs.",
  "cards": [
   {
    "id": "SND-1",
-   "title": "Small clicks in the random player test: the app or the test?",
+   "title": "Small clicks when buttons are pressed quickly",
    "type": "bug",
-   "status": "doing",
-   "note": "The test presses the player's buttons in random order and listens to every sample. One cause, after a seek with a slow disk, is already repaired.",
-   "updated": "2026-12-24T09:35:00Z",
-   "commits": [],
+   "status": "done",
+   "note": "It was the app: clicks after Pause, Next, Stop or a jump in quick succession. All repaired. The random player test finds none any more, proved on a real Mac.",
+   "updated": "2026-12-24T14:11:58Z",
+   "commits": [
+    "178bd82",
+    "73f3d20",
+    "0d6aadf"
+   ],
    "media": [],
    "comments": []
   },
@@ -18,10 +22,12 @@
    "id": "SND-2",
    "title": "The first 25 ms of some album songs differ from the file",
    "type": "bug",
-   "status": "doing",
-   "note": "Seen in the same test. Not known yet whether the app or the test does it.",
-   "updated": "2026-12-24T09:35:00Z",
-   "commits": [],
+   "status": "done",
+   "note": "The app faded in too long when the disk was late. Repaired and proved on a real Mac: the songs are compared with the file sample by sample.",
+   "updated": "2026-12-24T14:11:58Z",
+   "commits": [
+    "178bd82"
+   ],
    "media": [],
    "comments": []
   },
@@ -30,8 +36,8 @@
    "title": "\"Add to Queue\" with nothing playing, then Play: starts another song",
    "type": "bug",
    "status": "todo",
-   "note": "Found by reading the code, not proved yet.",
-   "updated": "2026-12-24T09:35:00Z",
+   "note": "Found by reading the code, not proved yet. It lies in the pages of the Mac app.",
+   "updated": "2026-12-24T14:11:58Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -40,10 +46,12 @@
    "id": "SND-4",
    "title": "Pressing Next quickly may start songs in the wrong order",
    "type": "bug",
-   "status": "todo",
-   "note": "Found by reading the code, not proved yet.",
-   "updated": "2026-12-24T09:35:00Z",
-   "commits": [],
+   "status": "done",
+   "note": "In a large library the earlier song could play while the later one was shown. Repaired and proved on a real Mac.",
+   "updated": "2026-12-24T14:11:58Z",
+   "commits": [
+    "82377d3"
+   ],
    "media": [],
    "comments": []
   },
@@ -51,9 +59,9 @@
    "id": "SND-5",
    "title": "Speed: scan, search, sort, start of a song, seek, tags, sync",
    "type": "speed",
-   "status": "todo",
-   "note": "Measured before and after.",
-   "updated": "2026-12-24T09:35:00Z",
+   "status": "doing",
+   "note": "Being measured now with a library of 50,000 songs: opening, searching, sorting, saving. Numbers before and after follow.",
+   "updated": "2026-12-24T14:11:58Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -73,10 +81,12 @@
    "id": "SND-7",
    "title": "Headphones unplugged and back, a broken file in the middle of the queue",
    "type": "test",
-   "status": "todo",
-   "note": "",
-   "updated": "2026-12-24T09:35:00Z",
-   "commits": [],
+   "status": "testing",
+   "note": "The song and the place stay when headphones are pulled out. New today: the song goes on exactly where it was; before, it could jump back by up to a quarter of a second. The proof on a real Mac is still to come.",
+   "updated": "2026-12-24T14:11:58Z",
+   "commits": [
+    "70c7f7d"
+   ],
    "media": [],
    "comments": []
   },
@@ -84,10 +94,15 @@
    "id": "SND-8",
    "title": "Files that change during a scan, the app ended while writing tags",
    "type": "test",
-   "status": "todo",
-   "note": "",
-   "updated": "2026-12-24T09:35:00Z",
-   "commits": [],
+   "status": "testing",
+   "note": "Files that change during a scan and an app that is ended at any moment are tested and repaired. New today: ratings, hearts and edits made while a scan runs stay. The proof of that last part on a real Mac is still to come.",
+   "updated": "2026-12-24T14:11:58Z",
+   "commits": [
+    "bf2fa02",
+    "f440282",
+    "ea69bc1",
+    "1320225"
+   ],
    "media": [],
    "comments": []
   },
@@ -95,10 +110,14 @@
    "id": "SND-9",
    "title": "Sync with lost connection, full disk and wrong clock",
    "type": "test",
-   "status": "todo",
-   "note": "",
-   "updated": "2026-12-24T09:35:00Z",
-   "commits": [],
+   "status": "doing",
+   "note": "Copying to drives is done: full disks, broken-off copies and damaged lists lose nothing. Now the phone: thousands of random changes on both sides with a connection that breaks.",
+   "updated": "2026-12-24T14:11:58Z",
+   "commits": [
+    "7bd6206",
+    "aea36ed",
+    "f0bdac6"
+   ],
    "media": [],
    "comments": []
   },
@@ -106,13 +125,21 @@
    "id": "SND-10",
    "title": "Memory and threads stay calm over a long time",
    "type": "test",
-   "status": "todo",
-   "note": "",
-   "updated": "2026-12-24T09:35:00Z",
-   "commits": [],
+   "status": "done",
+   "note": "Hundreds of songs, thousands of tag edits and scans in a row: no growth in memory, threads or open files. Proved on a real Mac for the player, in the test lab for the library.",
+   "updated": "2026-12-24T14:11:58Z",
+   "commits": [
+    "ff66b12"
+   ],
    "media": [],
    "comments": []
   }
  ],
- "replies": []
+ "replies": [],
+ "limits": {
+  "at": "2026-12-24T14:11:58Z",
+  "window": 53,
+  "reset": "2026-12-24T18:50:00Z",
+  "week": 20
+ }
 }

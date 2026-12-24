@@ -45,6 +45,8 @@
 | (no change) | 700 damaged library files opened, read and written | lab: no crash, none lost; 285 refused with a message |
 | (no change) | tag readers: 78,000 damaged files; importers for playlists, CSV, lyrics, equalizer, iTunes, foobar2000: 160,000 damaged files; memory and open files over 4,500 tag edits and 150 libraries | lab: no crash, slowest 0.08 s, no growth |
 | (no change) | C decoders for Vorbis, WavPack, Monkey's Audio: 1.5 million damaged files, no memory error, no hang | libFuzzer with address and undefined-behaviour checks |
+| 1320225 | review R-7 and R-8: ratings, hearts and edits made during a scan vanished from the screen or the library; also tags written into a file after the scan had read it, and edits taken back | lab: failed before, pass now; app test `testRatingsGivenDuringAScanStayOnScreen` not run yet |
+| 70c7f7d | Mac: after losing or changing the output the song went on up to 0.25 s too early (a stale position; it was the red test of the check of f6ff0ef) | `PlayerEnduranceTests` now allows 600 samples, not 15,000; not run yet |
 
 ## Open: found by reading, not proven
 - `AppState.performScan` (UI): two files that swap names while the app is closed (01.mp3 and 02.mp3) also swap ratings, plays and playlist places, because a row is found by its path first. Finding rows by size and time first would touch every scan; not before launch.
