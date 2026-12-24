@@ -18,7 +18,6 @@ public struct MobileHarmonicDial: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
 
-    @State private var currentAnalysis: TrackHarmonicAnalysis?
     @State private var analysesByTrackID: [UUID: TrackHarmonicAnalysis] = [:]
     @State private var analysesRevision: UInt64 = 0
     @State private var cachedKeyCounts: [HarmonicKey: Int] = [:]
@@ -55,6 +54,11 @@ public struct MobileHarmonicDial: View {
 
     private var hairline: CGFloat {
         max(0.5, 1.0 / max(1.0, displayScale))
+    }
+
+    /// Always read for the song on screen: a scan or a measurement can outlast the song it began with.
+    private var currentAnalysis: TrackHarmonicAnalysis? {
+        track.flatMap { analysesByTrackID[$0.id] }
     }
 
     private var activeKey: HarmonicKey? {
@@ -130,7 +134,8 @@ public struct MobileHarmonicDial: View {
             scheduleOffMainRecompute()
         }
         .onChange(of: scenePhase) { _, next in
-            if next != .active && isScanningLibrary {
+            // Control Center or a call banner only makes the page inactive; the scan goes on.
+            if next == .background && isScanningLibrary {
                 scanTask?.cancel()
                 scanTask = nil
                 isScanningLibrary = false
@@ -644,14 +649,10 @@ public struct MobileHarmonicDial: View {
             analysesByTrackID = map
             analysesRevision &+= 1
         }
-        if let track {
-            if let cached = analysesByTrackID[track.id] {
-                currentAnalysis = cached
-            } else {
-                currentAnalysis = try? await store.database.fetchHarmonicAnalysis(trackID: track.id)
-            }
-        } else {
-            currentAnalysis = nil
+        if let track, analysesByTrackID[track.id] == nil,
+           let measured = try? await store.database.fetchHarmonicAnalysis(trackID: track.id) {
+            analysesByTrackID[track.id] = measured
+            analysesRevision &+= 1
         }
         missingCount = (try? await store.database.countTracksMissingHarmonicAnalysis()) ?? 0
     }
@@ -665,9 +666,6 @@ public struct MobileHarmonicDial: View {
             try await store.database.upsertHarmonicAnalysis(result)
             analysesByTrackID[target.id] = result
             analysesRevision &+= 1
-            if track?.id == target.id {
-                currentAnalysis = result
-            }
             missingCount = (try? await store.database.countTracksMissingHarmonicAnalysis()) ?? 0
             MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
         } catch {
@@ -696,7 +694,6 @@ public struct MobileHarmonicDial: View {
         scanCompleted = 0
         scanTotal = candidates.count
         let db = store.database
-        let currentTrackID = track?.id
 
         scanTask = Task(priority: .background) {
             let analyzer = HarmonicKeyAnalyzer()
@@ -718,9 +715,6 @@ public struct MobileHarmonicDial: View {
                     if !batch.isEmpty {
                         self.analysesByTrackID.merge(batch) { _, newer in newer }
                         self.analysesRevision &+= 1
-                        if let currentTrackID, let match = batch[currentTrackID] {
-                            self.currentAnalysis = match
-                        }
                     }
                     self.scanCompleted = doneSnapshot
                 }
