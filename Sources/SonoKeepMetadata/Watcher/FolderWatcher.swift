@@ -220,9 +220,11 @@ public final class FolderWatcher: @unchecked Sendable {
     }
 
     /// Recursively scans a `LibrarySource`, returning supported audio/CUE URLs and any WMA files skipped in Mac App Store builds.
+    /// `onFound` hears how many files were found so far, and ends the search when it throws.
     public static func scanSourceDetailed(
         _ source: LibrarySource,
-        isMacAppStore: Bool = AppDistribution.isMacAppStore
+        isMacAppStore: Bool = AppDistribution.isMacAppStore,
+        onFound: (@Sendable (Int) throws -> Void)? = nil
     ) async throws -> SourceScanDiscovery {
         let rootURL = URL(fileURLWithPath: source.rootPath).standardizedFileURL
         let fm = FileManager.default
@@ -243,10 +245,11 @@ public final class FolderWatcher: @unchecked Sendable {
         var skippedWMA: [URL] = []
         var visitedDirs: Set<String> = [rootURL.resolvingSymlinksInPath().path]
         var hadDisconnectError = false
+        var stopError: (any Error)?
         var enumeratedCount = 0
 
         func enumerateDirectory(_ dirURL: URL) {
-            guard !hadDisconnectError else { return }
+            guard !hadDisconnectError, stopError == nil else { return }
             guard let enumerator = fm.enumerator(
                 at: dirURL,
                 includingPropertiesForKeys: keys,
@@ -266,8 +269,14 @@ public final class FolderWatcher: @unchecked Sendable {
             }
 
             for case let itemURL as URL in enumerator {
-                if hadDisconnectError { break }
+                if hadDisconnectError || stopError != nil { break }
                 enumeratedCount += 1
+                if let onFound, enumeratedCount % 32 == 0 {
+                    do { try onFound(discovered.count) } catch {
+                        stopError = error
+                        break
+                    }
+                }
                 if enumeratedCount % 128 == 0 && !Self.isSourceOnline(source) {
                     hadDisconnectError = true
                     break
@@ -308,6 +317,7 @@ public final class FolderWatcher: @unchecked Sendable {
         }
 
         enumerateDirectory(rootURL)
+        if let stopError { throw stopError }
         if hadDisconnectError || !Self.isSourceOnline(source) {
             throw SonoKeepError.fileNotFound(source.rootPath)
         }

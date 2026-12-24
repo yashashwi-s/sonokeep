@@ -140,6 +140,11 @@ public struct TagWorkbenchView: View {
         }
     }
 
+    /// Counted in place: `filter` would copy every song only to be counted.
+    private var onlineTargetCount: Int {
+        targetTracks.reduce(0) { $1.isOffline ? $0 : $0 + 1 }
+    }
+
     public var body: some View {
         VStack(spacing: 0) {
             topHeaderBar
@@ -312,11 +317,9 @@ public struct TagWorkbenchView: View {
                 Text("View (\(appState.displayedTracks.count))").tag(TargetScope.currentView)
                 Text("Library (\(appState.allTracks.count))").tag(TargetScope.entireLibrary)
             }
-            .segmentedSwitch()
-            .labelsHidden()
+            .segmentsOrMenu()
             .accessibilityLabel("Target scope")
             .controlSize(.small)
-            .fixedSize()
 
             TagWritePolicyBadge()
         }
@@ -1132,10 +1135,8 @@ public struct TagWorkbenchView: View {
                             Text(style.displayLabel).tag(style)
                         }
                     }
-                    .segmentedSwitch()
-                    .labelsHidden()
+                    .segmentsOrMenu()
                     .controlSize(.small)
-                    .fixedSize()
 
                     Text(selectedCaseStyle.exampleOutput)
                         .font(.system(.caption2, design: .monospaced))
@@ -1649,6 +1650,8 @@ public struct TagWorkbenchView: View {
             )
             organizePlan = []
             appState.showToast(String(localized: "Files Organized"), detail: String(localized: "Moved \(countText(movedCount, "file"))"))
+        } catch is CancellationError {
+            appState.showToast(String(localized: "Stopped"), detail: String(localized: "Everything is as it was before."))
         } catch {
             let formatted = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not move files."))
             errorMessage = String(localized: "File move rolled back: \(formatted)")
@@ -1667,11 +1670,9 @@ public struct TagWorkbenchView: View {
                             Text(LocalizedStringKey(mode.rawValue)).tag(mode)
                         }
                     }
-                    .segmentedSwitch()
-                    .labelsHidden()
+                    .segmentsOrMenu()
                     .accessibilityLabel("Loudness scan mode")
                     .controlSize(.small)
-                    .fixedSize()
                     .disabled(isScanningRG || isApplyingPermanentGain)
 
                     Spacer()
@@ -1685,13 +1686,13 @@ public struct TagWorkbenchView: View {
                                 Text("Scanning…")
                             }
                         } else {
-                            Text("Scan (\(targetTracks.filter { !$0.isOffline }.count))")
+                            Text("Scan (\(onlineTargetCount))")
                         }
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(palette.buttonTint)
                     .controlSize(.small)
-                    .disabled(isScanningRG || isApplyingPermanentGain || targetTracks.filter { !$0.isOffline }.isEmpty)
+                    .disabled(isScanningRG || isApplyingPermanentGain || onlineTargetCount == 0)
                 }
 
                 if isScanningRG {

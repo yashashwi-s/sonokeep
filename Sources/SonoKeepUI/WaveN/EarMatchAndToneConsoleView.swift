@@ -49,10 +49,8 @@ public struct EarMatchAndToneConsoleView: View {
                 Text(LocalizedStringKey(sec.rawValue)).tag(sec)
             }
         }
-        .segmentedSwitch()
-        .labelsHidden()
+        .segmentsOrMenu()
         .controlSize(.small)
-        .frame(width: 260)
     }
 
     private var pasteAPOButton: some View {
@@ -513,10 +511,8 @@ public struct EarMatchBenchView: View {
                         Text(modeLabel(m)).tag(m)
                     }
                 }
-                .segmentedSwitch()
-                .labelsHidden()
+                .segmentsOrMenu()
                 .controlSize(.small)
-                .fixedSize()
 
                 Spacer(minLength: 8)
 

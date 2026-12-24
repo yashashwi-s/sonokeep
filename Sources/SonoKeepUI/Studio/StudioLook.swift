@@ -79,11 +79,34 @@ struct StudioSegmentedControl<Option: Hashable>: View {
     }
 }
 
+/// One drawing of the look page needs about fifty inks, and the same ones after every change anywhere in the app.
+@MainActor
+final class StudioInkCache {
+    private struct Key: Hashable {
+        let skin: StudioSkinID
+        let isDark: Bool
+        let source: StudioAccentSource
+        let hostAccent: StudioSRGB?
+    }
+
+    private var known: [Key: ResolvedStudioAccentRoles] = [:]
+
+    func roles(skin: StudioSkinID, isDark: Bool, source: StudioAccentSource, hostAccent: StudioSRGB?) -> ResolvedStudioAccentRoles {
+        let key = Key(skin: skin, isDark: isDark, source: source, hostAccent: hostAccent)
+        if let roles = known[key] { return roles }
+        if known.count > 500 { known.removeAll() }
+        let roles = StudioColorResolver.resolve(skin: skin, isDark: isDark, accentSource: source, hostSystemAccentFallback: hostAccent).accent
+        known[key] = roles
+        return roles
+    }
+}
+
 struct StudioLook: View {
     @EnvironmentObject private var state: AppState
     @Environment(\.skPalette) private var p
     @Environment(\.colorScheme) private var scheme
     @Environment(\.displayScale) private var displayScale
+    @State private var inks = StudioInkCache()
     @State private var hex = ""
     @State private var draggingCustomRGB: StudioSRGB? = nil
     @State private var colorDragCommitTask: Task<Void, Never>? = nil
@@ -105,13 +128,15 @@ struct StudioLook: View {
             state.editLook(previewLabel: label?(v)) { $0[keyPath: key] = v }
         })
     }
-    private func override<T>(_ key: WritableKeyPath<StudioAppearancePreferences,T?>, _ fallback: T) -> Binding<T> {
-        Binding(get: { a[keyPath: key] ?? fallback }, set: { v in state.editLook { $0[keyPath: key] = v } })
+    /// The theme's own value is stored as no choice, so that the next theme brings its own again.
+    private func override<T: Equatable>(_ key: WritableKeyPath<StudioAppearancePreferences,T?>, _ fallback: T) -> Binding<T> {
+        Binding(get: { a[keyPath: key] ?? fallback }, set: { v in state.editLook { $0[keyPath: key] = v == fallback ? nil : v } })
     }
     private func roles(_ source: StudioAccentSource, _ isDark: Bool) -> ResolvedStudioAccentRoles {
-        StudioColorResolver.resolve(skin: a.skin, isDark: isDark, accentSource: source,
-            hostSystemAccentFallback: StudioSRGB(ns: .controlAccentColor)).accent
+        inks.roles(skin: a.skin, isDark: isDark, source: source, hostAccent: StudioSRGB(ns: .controlAccentColor))
     }
+    /// The parts below the first screenful are built after it. A caller that scrolls to one of them needs it at once.
+    private func later(_ turn: Int) -> Int { state.studioInitialScrollAnchor == nil ? turn : 0 }
 
     var body: some View {
         let showBadge = !state.hasStudioPassEntitlement
@@ -125,17 +150,11 @@ struct StudioLook: View {
                     colorDragCommitTask = nil
                     draggingCustomRGB = nil
                     hex = ""
-                    state.editDetails {
-                        $0.patch.appearance = .default
-                        $0.patch.activeStarterID = nil
-                        $0.syncedArtworkFrame = .clean
-                        $0.previewLabel = nil
-                        $0.text = .standard
-                        $0.density = .standard
-                    }
+                    state.resetLook()
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(p.accentText)
+                .buttonStyle(.textLink)
+                .disabled(!state.canResetLook)
+                .help("Brings back the first look, text size and row spacing. Your saved colors stay.")
             }
 
             Divider()
@@ -152,77 +171,89 @@ struct StudioLook: View {
                     Text(a.skin.galleryCaption).font(.caption).foregroundStyle(p.secondaryInk)
                     Divider()
                     accents
-                    Divider()
-                    appIconPicker
+                    LaterSection(turn: later(1)) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Divider()
+                            appIconPicker
+                        }
+                    }
                 }
                 .padding(.top, 8)
             }
 
-            Divider()
-
-            DisclosureGroup("Artwork & Atmosphere", isExpanded: $artworkAndAtmosphereExpanded) {
-                VStack(alignment: .leading, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        studioPicker(
-                            String(localized: "Artwork Frame"),
-                            Binding(
-                                get: { state.studioArtworkFrame },
-                                set: { state.editArtworkFrame($0) }
-                            ),
-                            \.displayName,
-                            showPassBadge: showBadge,
-                            isStudioPass: \.isStudioPass
-                        )
-                        Text(state.studioArtworkFrame.summary)
-                            .font(.caption)
-                            .foregroundStyle(p.secondaryInk)
-                    }
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        ListeningRoomPicker(title: "Theater Stage", key: \.stageStyle)
-                        Text(a.stageStyle.summary)
-                            .font(.caption)
-                            .foregroundStyle(p.secondaryInk)
-                    }
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        ListeningRoomPicker(title: "Reference Meter Face", key: \.meterFace)
-                        Text(a.meterFace.summary)
-                            .font(.caption)
-                            .foregroundStyle(p.secondaryInk)
-                    }
-                    ListeningRoomPicker(title: "Reverse Sleeve Print Style", key: \.linerTreatment)
-                    ListeningRoomPicker(title: "Lyrics Typography", key: \.lyricsTreatment)
-
+            LaterSection(turn: later(2)) {
+                VStack(alignment: .leading, spacing: 12) {
                     Divider()
 
-                    matching
+                    DisclosureGroup("Artwork & Atmosphere", isExpanded: $artworkAndAtmosphereExpanded) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                studioPicker(
+                                    String(localized: "Artwork Frame"),
+                                    Binding(
+                                        get: { state.studioArtworkFrame },
+                                        set: { state.editArtworkFrame($0) }
+                                    ),
+                                    \.displayName,
+                                    showPassBadge: showBadge,
+                                    isStudioPass: \.isStudioPass
+                                )
+                                Text(state.studioArtworkFrame.summary)
+                                    .font(.caption)
+                                    .foregroundStyle(p.secondaryInk)
+                            }
+
+                            VStack(alignment: .leading, spacing: 4) {
+                                ListeningRoomPicker(title: "Album Stage Style", key: \.stageStyle)
+                                Text(a.stageStyle.summary)
+                                    .font(.caption)
+                                    .foregroundStyle(p.secondaryInk)
+                            }
+
+                            VStack(alignment: .leading, spacing: 4) {
+                                ListeningRoomPicker(title: "Reference Meter Face", key: \.meterFace)
+                                Text(a.meterFace.summary)
+                                    .font(.caption)
+                                    .foregroundStyle(p.secondaryInk)
+                            }
+                            ListeningRoomPicker(title: "Reverse Sleeve Print Style", key: \.linerTreatment)
+                            ListeningRoomPicker(title: "Lyrics Typography", key: \.lyricsTreatment)
+
+                            Divider()
+
+                            matching
+                        }
+                        .padding(.top, 8)
+                    }
                 }
-                .padding(.top, 8)
             }
 
-            Divider()
-
-            DisclosureGroup("Typography & details", isExpanded: $craft) {
-                VStack(alignment: .leading, spacing: 9) {
-                    studioPicker(String(localized: "Typography"), override(\.typographyOverride, a.skin.defaultTypography), \.displayName, showPassBadge: showBadge) { $0 != a.skin.defaultTypography }
-                    StudioCustomFontsEditor()
+            LaterSection(turn: later(3)) {
+                VStack(alignment: .leading, spacing: 12) {
                     Divider()
-                    studioPicker(String(localized: "Cover Corners"), override(\.coverCornerOverride, a.skin.defaultCoverCorner), \.displayName, showPassBadge: showBadge, isStudioPass: \.isStudioPass)
-                    studioPicker(String(localized: "Panel style"), override(\.chromeStyleOverride, a.skin.defaultChromeStyle), \.displayName, showPassBadge: showBadge, isStudioPass: \.isStudioPass)
-                    studioPicker(String(localized: "Alternating rows"), binding(\.zebraStyle), \.displayName)
-                    studioPicker(String(localized: "Rating Glyphs"), binding(\.ratingGlyph), \.displayName, showPassBadge: showBadge, isStudioPass: \.isStudioPass)
-                    studioPicker(String(localized: "Text Size"), Binding(get: { state.studioText }, set: { v in state.editDetails { $0.text = v } }), \.displayName)
-                    studioPicker(String(localized: "Row Spacing"), Binding(get: { state.studioDensity }, set: { v in state.editDetails { $0.density = v } }), \.displayName)
-                }.padding(.top, 8)
-            }
 
-            Divider()
+                    DisclosureGroup("Typography & details", isExpanded: $craft) {
+                        VStack(alignment: .leading, spacing: 9) {
+                            studioPicker(String(localized: "Typography"), override(\.typographyOverride, a.skin.defaultTypography), \.displayName, showPassBadge: showBadge) { $0 != a.skin.defaultTypography }
+                            StudioCustomFontsEditor()
+                            Divider()
+                            studioPicker(String(localized: "Cover Corners"), override(\.coverCornerOverride, a.skin.defaultCoverCorner), \.displayName, showPassBadge: showBadge, isStudioPass: \.isStudioPass)
+                            studioPicker(String(localized: "Album Cards"), override(\.chromeStyleOverride, a.skin.defaultChromeStyle), \.displayName, showPassBadge: showBadge, isStudioPass: \.isStudioPass)
+                            studioPicker(String(localized: "Alternating rows"), binding(\.zebraStyle), \.displayName)
+                            studioPicker(String(localized: "Rating Glyphs"), binding(\.ratingGlyph), \.displayName, showPassBadge: showBadge, isStudioPass: \.isStudioPass)
+                            studioPicker(String(localized: "Text Size"), Binding(get: { state.studioText }, set: { v in state.editDetails { $0.text = v } }), \.displayName)
+                            studioPicker(String(localized: "Row Spacing"), Binding(get: { state.studioDensity }, set: { v in state.editDetails { $0.density = v } }), \.displayName)
+                        }.padding(.top, 8)
+                    }
 
-            DisclosureGroup(state.hasStudioPassEntitlement ? "Advanced · Parent & Overrides" : "Advanced · Parent & Overrides · Studio Pass", isExpanded: $inheritance) {
-                StudioThemeInheritanceEditor().padding(.top, 8)
+                    Divider()
+
+                    DisclosureGroup(state.hasStudioPassEntitlement ? "Advanced · Parent & Overrides" : "Advanced · Parent & Overrides · Studio Pass", isExpanded: $inheritance) {
+                        StudioThemeInheritanceEditor().padding(.top, 8)
+                    }
+                    .id("studio-look-inheritance")
+                }
             }
-            .id("studio-look-inheritance")
         }.controlSize(.small)
         .onAppear {
             if state.studioAppearance.customFonts.isCustom { craft = true }

@@ -538,9 +538,7 @@ public struct InsightsContainerView: View {
                         Text(LocalizedStringKey(tab.rawValue)).tag(tab)
                     }
                 }
-                .segmentedSwitch()
-                .labelsHidden()
-                .frame(width: 260)
+                .segmentsOrMenu()
 
                 Spacer()
             }
@@ -642,8 +640,8 @@ public struct CollectionInsightsView: View {
                             topArtistsCard
                         }
 
-                        MasteringAtlasCard()
-                        HeardInFullIndexView()
+                        LaterSection(turn: 1) { MasteringAtlasCard() }
+                        LaterSection(turn: 2) { HeardInFullIndexView() }
                     }
                     .padding(SKTokens.space24)
                 }
@@ -674,47 +672,77 @@ public struct CollectionInsightsView: View {
     // MARK: - Header
 
     private var headerBar: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: SKTokens.space12) {
+                headerWords.fixedSize()
+                Spacer(minLength: 0)
+                headerButtons(ageFirst: true).fixedSize()
+            }
+            VStack(alignment: .leading, spacing: SKTokens.space8) {
+                headerWords
+                headerButtons(ageFirst: false)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, SKTokens.space24)
+        .padding(.vertical, SKTokens.space12)
+        .background(palette.surface)
+    }
+
+    private var headerWords: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Collection Insights")
+                .font(SKTokens.bodyFont(textSize, weight: .semibold))
+                .foregroundStyle(palette.ink)
+                .accessibilityAddTraits(.isHeader)
+            Text("\(countText(snapshot.totalTrackCount, "track")) · click any bar or choose Filter to open a filtered tab")
+                .font(SKTokens.captionFont(textSize))
+                .foregroundStyle(palette.secondaryInk)
+                .monospacedDigit()
+        }
+    }
+
+    /// The age counts up every second, so it stands where nothing moves when it gets longer.
+    private func headerButtons(ageFirst: Bool) -> some View {
         HStack(spacing: SKTokens.space12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Collection Insights")
-                    .font(SKTokens.bodyFont(textSize, weight: .semibold))
-                    .foregroundStyle(palette.ink)
-                    .accessibilityAddTraits(.isHeader)
-                Text("\(countText(snapshot.totalTrackCount, "track")) · click any bar or choose Filter to open a filtered tab")
-                    .font(SKTokens.captionFont(textSize))
-                    .foregroundStyle(palette.secondaryInk)
-                    .monospacedDigit()
+            if ageFirst {
+                computingSpinner
+                age.frame(minWidth: 170, alignment: .trailing)
             }
-
-            Spacer()
-
-            if isComputing {
-                ProgressView()
-                    .controlSize(.small)
-            }
-
-            HStack(spacing: 3) {
-                Text("Updated")
-                Text(snapshot.computedAt, style: .relative)
-                Text("ago")
-            }
-            .font(SKTokens.monoCaption(textSize))
-            .foregroundStyle(palette.tertiaryInk)
-            .monospacedDigit()
-            .accessibilityElement(children: .combine)
-
-            Button("Archive Edition…") { showEdition = true }.controlSize(.small)
+            Button("Archive Edition…") { showEdition = true }.controlSize(.small).fixedSize()
             Button("Recompute") {
                 triggerRecompute()
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
             .frame(minHeight: 24)
+            .fixedSize()
             .disabled(isComputing)
+            if !ageFirst {
+                age
+                computingSpinner
+            }
         }
-        .padding(.horizontal, SKTokens.space24)
-        .padding(.vertical, SKTokens.space12)
-        .background(palette.surface)
+    }
+
+    @ViewBuilder private var computingSpinner: some View {
+        if isComputing {
+            ProgressView()
+                .controlSize(.small)
+        }
+    }
+
+    private var age: some View {
+        HStack(spacing: 3) {
+            Text("Updated")
+            Text(snapshot.computedAt, style: .relative)
+            Text("ago")
+        }
+        .font(SKTokens.monoCaption(textSize))
+        .foregroundStyle(palette.tertiaryInk)
+        .monospacedDigit()
+        .lineLimit(1)
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - Card 1: Format
@@ -1272,10 +1300,8 @@ public struct CollectionInsightsView: View {
                             Text(LocalizedStringKey(mode.rawValue)).tag(mode)
                         }
                     }
-                    .segmentedSwitch()
-                    .labelsHidden()
+                    .segmentsOrMenu()
                     .accessibilityLabel("Sort top artists")
-                    .frame(width: 164)
                 }
             }
         ) {

@@ -102,13 +102,18 @@ public struct FilterBar: View {
                     .help("Clear Search and Filters (Esc)")
 
                     if hasQuery || appState.focusFilter.isActive {
-                        Button("Save as Smart Playlist…") {
+                        Button {
                             smartPlaylistName = suggestedSmartPlaylistName()
                             showSaveSmartPopover = true
+                        } label: {
+                            ViewThatFits(in: .horizontal) {
+                                Text("Save as Smart Playlist…").fixedSize()
+                                Image(systemName: "gearshape").accessibilityLabel("Save as Smart Playlist…")
+                            }
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
-                        .fixedSize()
+                        .help("Save as Smart Playlist…")
                         .popover(isPresented: $showSaveSmartPopover, arrowEdge: .bottom) {
                             saveSmartPlaylistPopover
                                 .skThemedPresentation(appState: appState)

@@ -199,10 +199,8 @@ public struct SonicRadioView: View {
                     Text(mode.displayName).tag(mode)
                 }
             }
-            .segmentedSwitch()
-            .labelsHidden()
+            .segmentsOrMenu()
             .controlSize(.small)
-            .frame(width: 460)
             .accessibilityLabel("Radio workspace mode")
 
             Spacer(minLength: SKTokens.space8)
@@ -576,9 +574,7 @@ public struct SonicRadioView: View {
                         Text(level.displayName).tag(level)
                     }
                 }
-                .segmentedSwitch()
-                .labelsHidden()
-                .frame(width: 240)
+                .segmentsOrMenu()
                 .disabled(!presetRequiresSeed)
             }
 
@@ -842,7 +838,7 @@ public struct SonicRadioView: View {
         let preset = selectedPreset
         let disc = discovery
         let seed = seedTrack
-        let library = appState.allTracks.filter { !$0.isSkippedInAutomation }
+        let allSongs = appState.allTracks
         let totalCount = totalLibraryCount
         let disliked = dislikedByPreset[preset] ?? []
         let recent = Set(appState.playHistory.prefix(15).map(\.trackID))
@@ -852,6 +848,8 @@ public struct SonicRadioView: View {
 
         isGenerating = true
         defer { self.isGenerating = false }
+        let library = await Task.detached(priority: .userInitiated) { allSongs.filter { !$0.isSkippedInAutomation } }.value
+        guard !Task.isCancelled else { return }
 
         if !hasLoadedAnalysis {
             let loaded = await Task.detached(priority: .userInitiated) {

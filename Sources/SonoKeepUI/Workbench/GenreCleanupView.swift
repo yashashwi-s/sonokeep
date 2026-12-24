@@ -63,11 +63,11 @@ public struct GenreCleanupView: View {
                     }
                     .padding(12)
                 }
-                .frame(minWidth: 320, idealWidth: 400)
+                .frame(minWidth: 300, idealWidth: 400)
 
                 // Right Pane: All Library Genres Table + Merge Controls
                 allGenresPane
-                    .frame(minWidth: 360, idealWidth: 460)
+                    .frame(minWidth: 340, idealWidth: 460)
             }
 
             if let preview = activePreview {
@@ -160,7 +160,7 @@ public struct GenreCleanupView: View {
                         }
                     }
 
-                    VStack(spacing: 0) {
+                    LazyVStack(spacing: 0) {
                         ForEach(suggestions) { sug in
                             let isEnabled = !ignoredSuggestionIDs.contains(sug.id)
                             HStack(alignment: .top, spacing: 8) {
@@ -290,6 +290,7 @@ public struct GenreCleanupView: View {
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
+                let highestCount = maxGenreCount
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(filteredGenreStats) { stat in
@@ -317,7 +318,7 @@ public struct GenreCleanupView: View {
                                 Spacer()
 
                                 GeometryReader { geo in
-                                    let ratio = Double(stat.count) / Double(maxGenreCount)
+                                    let ratio = Double(stat.count) / Double(highestCount)
                                     ZStack(alignment: .leading) {
                                         Rectangle().fill(palette.ink.opacity(0.06))
                                         Rectangle().fill(palette.secondaryInk.opacity(0.45))

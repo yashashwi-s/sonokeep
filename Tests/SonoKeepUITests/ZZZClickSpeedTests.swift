@@ -1,5 +1,7 @@
 import AppKit
+import Darwin
 import XCTest
+import SonoKeepTestSupport
 @testable import SonoKeepCore
 @testable import SonoKeepUI
 
@@ -36,6 +38,111 @@ private final class StallWatch: @unchecked Sendable {
     func stop() { lock.withLock { running = false } }
 }
 
+@_silgen_name("swift_demangle")
+private func swiftDemangle(_ name: UnsafePointer<CChar>?, _ length: UInt, _ buffer: UnsafeMutablePointer<CChar>?,
+                           _ size: UnsafeMutablePointer<UInt>?, _ flags: UInt32) -> UnsafeMutablePointer<CChar>?
+
+/// Looks every 2 milliseconds what the main thread is doing, without stopping it: it follows the chain of stack frames,
+/// which always lies in the memory of that thread's stack. A frame can be read while it changes, so single counts mean nothing.
+private final class MainThreadSampler: @unchecked Sendable {
+    private static let depth = 160
+    private let lock = NSLock()
+    private var stacks: [[UInt]] = []
+    private var running = true
+    private let thread: mach_port_t
+    private let low: UInt, high: UInt
+    private var names: [UInt: (function: String, image: String)] = [:]
+
+    @MainActor init() {
+        let main = pthread_self()
+        thread = pthread_mach_thread_np(main)
+        high = UInt(bitPattern: pthread_get_stackaddr_np(main))
+        low = high - UInt(pthread_get_stacksize_np(main))
+        #if arch(arm64)
+        Thread.detachNewThread { [self] in
+            // x0 to x28, then the frame pointer (29), the return address (30), the stack pointer (31) and the program counter (32).
+            let state = UnsafeMutablePointer<natural_t>.allocate(capacity: 68)
+            defer { state.deallocate() }
+            while lock.withLock({ running }) {
+                var count = mach_msg_type_number_t(68)
+                if thread_get_state(thread, thread_state_flavor_t(6), state, &count) == KERN_SUCCESS {
+                    let registers = UnsafeRawPointer(state)
+                    let stack = follow(registers.load(fromByteOffset: 29 * 8, as: UInt.self),
+                                       from: registers.load(fromByteOffset: 32 * 8, as: UInt.self))
+                    lock.withLock { stacks.append(stack) }
+                }
+                usleep(2_000)
+            }
+        }
+        #endif
+    }
+
+    private func follow(_ start: UInt, from counter: UInt) -> [UInt] {
+        let addressBits: UInt = 0x0000_7FFF_FFFF_FFFF
+        var stack = [counter & addressBits]
+        var frame = start & addressBits
+        while stack.count < Self.depth, frame >= low, frame + 16 <= high, frame % 8 == 0, let place = UnsafeRawPointer(bitPattern: frame) {
+            let next = place.load(as: UInt.self) & addressBits
+            let back = place.load(fromByteOffset: 8, as: UInt.self) & addressBits
+            if back < 4_096 { break }
+            stack.append(back - 1)
+            guard next > frame else { break }
+            frame = next
+        }
+        return stack
+    }
+
+    private func name(_ address: UInt) -> (function: String, image: String) {
+        if let known = names[address] { return known }
+        var info = Dl_info()
+        var found = (function: "?", image: "?")
+        if dladdr(UnsafeRawPointer(bitPattern: address), &info) != 0 {
+            if let file = info.dli_fname { found.image = URL(fileURLWithPath: String(cString: file)).lastPathComponent }
+            if let symbol = info.dli_sname {
+                found.function = String(cString: symbol)
+                if let plain = swiftDemangle(symbol, UInt(strlen(symbol)), nil, nil, 0) {
+                    found.function = String(cString: plain)
+                    free(plain)
+                }
+            }
+        }
+        names[address] = found
+        return found
+    }
+
+    func clear() { lock.withLock { stacks.removeAll() } }
+
+    /// The app's own functions with the milliseconds spent in them and in what they call, then the libraries that did the work.
+    func summary() -> String {
+        let taken = lock.withLock {
+            defer { stacks.removeAll() }
+            return stacks
+        }
+        var functions: [String: Int] = [:], libraries: [String: Int] = [:]
+        for stack in taken {
+            let leaf = name(stack[0])
+            if leaf.function.hasPrefix("mach_msg") || leaf.function.contains("workq") { continue }
+            libraries[leaf.image, default: 0] += 2
+            var seen = Set<String>()
+            for address in stack {
+                let (function, image) = name(address)
+                guard image.hasPrefix("SonoKeep"), !Self.isNoise(function) else { continue }
+                let short = String(function.replacingOccurrences(of: "SonoKeepUI.", with: "").replacingOccurrences(of: "SonoKeepCore.", with: "").prefix(80))
+                if seen.insert(short).inserted { functions[short, default: 0] += 2 }
+            }
+        }
+        let top = functions.filter { $0.value > 8 }.sorted { $0.value > $1.value }.prefix(12).map { "\($0.value) \($0.key)" }
+        let where_ = libraries.sorted { $0.value > $1.value }.prefix(5).map { "\($0.key) \($0.value)" }
+        return top.joined(separator: " | ") + " || " + where_.joined(separator: ", ")
+    }
+
+    private static func isNoise(_ function: String) -> Bool {
+        ["MacRobot", "ClickSpeedTests", "MainThreadSampler", "StallWatch", "thunk", "partial apply", "protocol witness", "closure #"].contains { function.contains($0) }
+    }
+
+    func stop() { lock.withLock { running = false } }
+}
+
 /// How long the window stands still after a click, with 50,000 songs.
 @MainActor
 final class ZZZClickSpeedTests: XCTestCase {
@@ -50,15 +157,20 @@ final class ZZZClickSpeedTests: XCTestCase {
             await robot.settle(3)
             let watch = StallWatch()
             defer { watch.stop() }
+            let sampler = MainThreadSampler()
+            defer { sampler.stop() }
             _ = watch.take()
             await robot.settle(0.6)
             var lines: [String] = ["idle \(watch.take())"]
+            var slow: [(name: String, longest: Int, work: String)] = []
             func measure(_ name: String, _ seconds: Double = 1, _ action: () -> Void) async {
                 _ = watch.take()
+                sampler.clear()
                 action()
                 await robot.settle(seconds)
                 let (longest, total) = watch.take()
                 lines.append("\(name) \(longest)/\(total)")
+                slow.append((name, longest, longest >= 100 ? sampler.summary() : ""))
             }
             let pages: [(String, SidebarDestination)] = [
                 ("albums", .albums), ("artists", .artists), ("genres", .genres), ("folders", .folders), ("classical", .classical),
@@ -66,9 +178,10 @@ final class ZZZClickSpeedTests: XCTestCase {
                 ("eq", .eqAndDSP), ("insights", .insights(.overview)), ("radio", .radio), ("devices", .devices), ("health", .libraryHealth),
                 ("duplicates", .duplicateFinder), ("workbench", .tagWorkbench), ("genre cleanup", .genreCleanup), ("inbox", .inbox), ("songs", .allTracks),
             ]
+            // The first visit in a process also pays for what the system looks up once for every new kind of view, most of all in
+            // a debug build. The second visit is what the page itself costs.
+            for (name, page) in pages { await measure("first \(name)", 0.8) { state.destination = page } }
             for (name, page) in pages { await measure(name) { state.destination = page } }
-            for (name, page) in pages.prefix(5) { await measure("again \(name)") { state.destination = page } }
-            await measure("songs again") { state.destination = .allTracks }
             await measure("sort artist") { state.sortSpec = TrackSortSpec(field: "artist", ascending: true) }
             await measure("sort title") { state.sortSpec = TrackSortSpec(field: "title", ascending: true) }
             await measure("search") { state.searchQuery = "track 0012" }
@@ -97,90 +210,19 @@ final class ZZZClickSpeedTests: XCTestCase {
             await measure("queue page, full") { state.destination = .playQueue }
             await measure("songs after it") { state.destination = .allTracks }
             await measure("next song") { state.currentTrack = state.allTracks[21] }
+            // The eight longest, with what the main thread did in the second after the click.
+            for entry in slow.sorted(by: { $0.longest > $1.longest }).filter { !$0.name.hasPrefix("first") }.prefix(8) where !entry.work.isEmpty {
+                say("work \(entry.name) \(entry.longest): \(entry.work)")
+            }
             for start in stride(from: 0, to: lines.count, by: 10) {
                 say("speed \(count) \(start): " + lines[start..<min(start + 10, lines.count)].joined(separator: ", "))
             }
+            // An unoptimised build on a shared machine: the finished app needs a fraction of this.
+            // All 50,000 songs selected or in the queue may take longer.
+            for entry in slow where !entry.name.hasPrefix("first") {
+                let limit: Double = ["inspector", "queue page, full"].contains(entry.name) ? 700 : 300
+                XCTAssertLessThan(Double(entry.longest), timeLimit(limit), "\(entry.name) makes the window stand still: \(entry.work)")
+            }
         }
-    }
-
-    /// What the main thread did during an action: the app's own functions with the number of samples of 1 ms.
-    private func startSampling() -> (Process, URL)? {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("sample-\(UUID().uuidString).txt")
-        let tool = Process()
-        tool.executableURL = URL(fileURLWithPath: "/usr/bin/sample")
-        tool.arguments = ["\(ProcessInfo.processInfo.processIdentifier)", "8", "2", "-mayDie", "-file", file.path]
-        tool.standardOutput = FileHandle.nullDevice
-        tool.standardError = FileHandle.nullDevice
-        do { try tool.run() } catch { return nil }
-        return (tool, file)
-    }
-
-    private func summary(of file: URL) -> String {
-        guard let text = try? String(contentsOf: file, encoding: .utf8) else { return "no file" }
-        var most: [String: Int] = [:], isMain = false, lines = 0
-        for line in text.split(separator: "\n") {
-            lines += 1
-            if line.contains("Thread_") { isMain = line.contains("main-thread") || line.contains("com.apple.main") }
-            guard isMain, line.contains("(in SonoKeepPackageTests)") else { continue }
-            let parts = line.trimmingCharacters(in: CharacterSet(charactersIn: " +!:|")).split(separator: " ", maxSplits: 1)
-            guard parts.count == 2, let count = Int(parts[0]) else { continue }
-            let function = String(parts[1].components(separatedBy: "  (in ")[0].prefix(110))
-            if function.contains("thunk for") || function.contains("MacRobot") || function.contains("ClickSpeedTests") { continue }
-            most[function] = max(most[function] ?? 0, count)
-        }
-        let top = most.sorted { $0.value > $1.value }.prefix(30).map { "\($0.value) \($0.key)" }
-        return "\(lines) lines, " + top.joined(separator: " | ")
-    }
-
-    private func profile(_ name: String, _ robot: MacRobot, _ action: @MainActor () -> Void) async {
-        print("zprobe: error: profile \(name) starts")
-        guard let (tool, file) = startSampling() else { say("profile \(name): no tool"); return }
-        await robot.settle(3.5)
-        action()
-        await robot.settle(4)
-        var turns = 0
-        while tool.isRunning, turns < 100 {
-            turns += 1
-            await robot.settle(0.1)
-        }
-        say("profile \(name): \(summary(of: file))")
-    }
-
-    private func open(_ count: Int) async throws -> MacRobot {
-        let robot = try await MacRobot(tracks: MacRobot.songs(count)) { $0.destination = .allTracks }
-        robot.state.hasStudioPassEntitlement = true
-        await robot.settle(3)
-        return robot
-    }
-
-    func testZWhatTakesTheTimeInPages() async throws {
-        let robot = try await open(9_000)
-        let state = robot.state
-        await profile("9000 equalizer", robot) { state.destination = .eqAndDSP }
-        robot.close()
-    }
-
-    func testZWhatTakesTheTimeInLooks() async throws {
-        let robot = try await open(9_000)
-        let state = robot.state
-        await profile("dark look", robot) { state.preferences.studioAppearance = StudioAppearancePreferences(skin: .graphite, scheme: .dark) }
-        await profile("palette", robot) { state.isCommandPalettePresented = true }
-        state.isCommandPalettePresented = false
-        await robot.settle(0.5)
-        await profile("customize", robot) { state.studioPresented = true }
-        robot.close()
-    }
-
-    func testZWhatTakesTheTimeWithManySongs() async throws {
-        let robot = try await open(50_000)
-        let state = robot.state
-        await profile("50000 formats", robot) { state.destination = .hiResAndFormats }
-        await profile("50000 classical", robot) { state.destination = .classical }
-        state.destination = .allTracks
-        await robot.settle(1)
-        robot.table?.selectAll(nil)
-        await robot.settle(1)
-        await profile("50000 inspector", robot) { state.setStudioRightPanel(.artworkInspector) }
-        robot.close()
     }
 }

@@ -60,6 +60,7 @@ public struct MainWindowView: View {
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.scenePhase) private var scenePhase
+    @StateObject private var toolbarName = ToolbarName()
     @State private var width: CGFloat = 0
     @State private var editorWidth: CGFloat = 312
     @State private var lockedStudioDocked: Bool? = nil
@@ -105,6 +106,13 @@ public struct MainWindowView: View {
                 appState.setStudioRightPanelVisible(isPresented)
             }
         )
+    }
+
+    /// How narrow the page between the two sides may get. Since macOS 26 the page runs on below the right panel, and the system counts
+    /// the panel twice when it adds up what the window needs. With more than nothing here, the panel is pushed out of small windows.
+    private static var narrowestPage: CGFloat {
+        if #available(macOS 26.0, *) { return 0 }
+        return 240
     }
 
     private var navigationWorkspace: some View {
@@ -153,18 +161,20 @@ public struct MainWindowView: View {
                     mainContentArea
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
+                RunningWorkStrip(work: appState.musicRoot.runningWork)
             }
             .background(palette.background)
-            .frame(minWidth: 420)
+            .frame(minWidth: Self.narrowestPage)
             .navigationTitle(resolvedDestinationTitle)
             .navigationSubtitle(navigationSubtitleText)
             .task(id: [appState.displayedTracksRevision, appState.virtualizedQueryRevision, appState.libraryDataRevision, showsPartOfLibrary ? 1 : 0]) {
                 if showsPartOfLibrary { shownTotals = await appState.shownTotals() }
             }
             .hiddenWindowToolbarBackground()
-            .toolbar(id: "sonokeep-main") {
+            .toolbar(id: toolbarName.value) {
                 MainToolbarContent(appState: appState)
             }
+            .onDisappear { toolbarName.handOn() }
         }
         .inspectorCompat(isPresented: rightPanelPresentedBinding, minWidth: 256, idealWidth: 300, maxWidth: 420) {
             RightSidePanelView()
@@ -453,6 +463,7 @@ public struct MainWindowView: View {
             }
             }
             .padding(.bottom, bottomDockHeight + 12)
+            .modifier(AboveRunningWork(work: appState.musicRoot.runningWork))
             .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: appState.toast?.id)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: appState.lastBookmarkConfirmation?.id)
         }
@@ -787,9 +798,7 @@ public struct MainWindowView: View {
     }
 
     private var navigationSubtitleText: String {
-        if appState.isScanning {
-            return appState.scanStatusText.isEmpty ? String(localized: "Scanning…") : appState.scanStatusText
-        }
+        // A scan and other long work show themselves at the bottom of the page, so the counts stay readable here.
         // When the optional footer Status Bar is enabled, avoid duplicating track/album counts in the toolbar subtitle.
         if appState.studioWorkspace.showStatusBar && appState.destination != .inbox {
             return ""
@@ -817,10 +826,18 @@ public struct MainWindowView: View {
         }
 
         let selectedCount = appState.selectedTrackIDs.count
-        if selectedCount > 0 && appState.destination != .albums {
+        if selectedCount > 0 && destinationListsSongs {
             return String(localized: "\(selectedCount) selected · \(baseSummary)")
         }
         return baseSummary
+    }
+
+    /// Songs can only be selected where there are some. Elsewhere "3 selected" speaks of a page that is not there.
+    private var destinationListsSongs: Bool {
+        switch appState.destination {
+        case .home, .albums, .insights, .devices, .device, .eqAndDSP, .radio, .playQueue, .importExport, .theater: return false
+        default: return true
+        }
     }
 
     private var showsPartOfLibrary: Bool {
@@ -972,8 +989,14 @@ public struct MainWindowView: View {
             return true
         }()
 
-        if appState.shouldShowEmptyLibrary && !appState.isScanning && appState.destination.isLibraryOrBrowseDestination {
-            LibraryEmptyStateView()
+        if appState.shouldShowEmptyLibrary && appState.destination.isLibraryOrBrowseDestination {
+            if !appState.musicRoot.hasReadLibrary {
+                ReadingMusicView(isOpening: true)
+            } else if appState.isScanning {
+                ReadingMusicView()
+            } else {
+                LibraryEmptyStateView()
+            }
         } else if needsHydrationLoading {
             VStack(spacing: SKTokens.space12) {
                 ProgressView()
@@ -986,6 +1009,7 @@ public struct MainWindowView: View {
             .task(id: appState.destination) {
                 await appState.ensureAllTracksHydratedIfNeeded()
             }
+            .shownAfterAMoment()
         } else {
             switch appState.destination {
             case .home:
@@ -1002,6 +1026,7 @@ public struct MainWindowView: View {
                         appState.showInspector = true
                     }
                 )
+                .scrollsSideways(below: 620)
             case .albums:
                 libraryCenter
             case .artists:
@@ -1010,6 +1035,7 @@ public struct MainWindowView: View {
                 GenresView()
             case .classical:
                 ClassicalBrowserView()
+                    .scrollsSideways(below: 612)
             case .folders:
                 FolderTreeView()
             case .yearsAndDecades:
@@ -1023,6 +1049,7 @@ public struct MainWindowView: View {
                         appState.destination = .libraryHealth
                     }
                 )
+                .scrollsSideways(below: 620)
             case .insights(let tab):
                 InsightsContainerView(
                     initialTab: tab,
@@ -1046,6 +1073,7 @@ public struct MainWindowView: View {
                         appState.updatePairedDevices(updated)
                     }
                 )
+                .scrollsSideways(below: 540)
             case .device(let deviceID):
                 DevicesSyncHubView(
                     selectedDeviceID: deviceID,
@@ -1054,24 +1082,32 @@ public struct MainWindowView: View {
                         appState.updatePairedDevices(updated)
                     }
                 )
+                .scrollsSideways(below: 540)
             case .tagWorkbench:
                 TagWorkbenchView()
+                    .scrollsSideways(below: 640)
             case .libraryHealth:
                 LibraryHealthView()
+                    .scrollsSideways(below: 672)
             case .duplicateFinder:
                 DuplicateQualityMatrixView(
                     onOpenSpectrogram: { track in
                         appState.openSpectrogram(for: track)
                     }
                 )
+                .scrollsSideways(below: 640)
             case .genreCleanup:
                 GenreCleanupView()
+                    .scrollsSideways(below: 644)
             case .virtualTags:
                 VirtualTagsEditorView()
+                    .scrollsSideways(below: 652)
             case .cueAndConverter:
                 CueAndConverterView()
+                    .scrollsSideways(below: 620)
             case .importExport:
                 ImportExportView()
+                    .scrollsSideways(below: 642)
             case .eqAndDSP:
                 EQAndDSPView()
             case .playQueue:
@@ -1117,7 +1153,7 @@ public struct MainWindowView: View {
                     case .albumTracks: AlbumTracksHybridView()
                     case .tracks:
                         TrackTableView(pendingRevealTrackID: pendingRevealTrackID, onRevealCompleted: { pendingRevealTrackID = nil })
-                        if appState.effectiveDisplayedTrackCount == 0 && appState.isListReady && !appState.isScanning && !appState.isHydratingLargeLibrary {
+                        if appState.effectiveDisplayedTrackCount == 0 && appState.isListReady && !appState.isHydratingLargeLibrary {
                             emptyTrackTableOverlay
                         }
                     }
@@ -1174,6 +1210,11 @@ public struct MainWindowView: View {
                     systemImage: "tray",
                     description: Text("Files added to your Inbox folder appear here for tagging before promotion.")
                 )
+            } else if appState.isScanning {
+                ReadingMusicView()
+            } else if case .source(let sourceID) = appState.destination,
+                      let source = appState.sources.first(where: { $0.id == sourceID }) {
+                LibraryEmptyStateView(folder: source)
             } else {
                 SonoKeepUnavailableView(
                     String(localized: "No Tracks"),

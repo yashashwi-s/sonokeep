@@ -983,66 +983,103 @@ public struct AlbumGridView: View {
 
     // MARK: - Scope Bar
 
+    /// What the bar above the albums can leave out, most spacious first.
+    private enum BarRoom {
+        case all, menuForMode, noSlider, menuForQuality
+    }
+
     private var headerToolbar: some View {
-        HStack(spacing: 12) {
-            StudioSegmentedControl(
-                options: AlbumGridQualityFilter.allCases.map { ($0, $0.title) },
-                selection: qualityFilterBinding,
-                equalWidth: false
-            )
-            .accessibilityLabel("Filter albums by quality")
+        ViewThatFits(in: .horizontal) {
+            headerBar(.all)
+            headerBar(.menuForMode)
+            headerBar(.noSlider)
+            headerBar(.menuForQuality)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: 28)
+        .background(palette.background)
+    }
+
+    private func headerBar(_ room: BarRoom) -> some View {
+        HStack(spacing: room == .menuForQuality ? 8 : 12) {
+            if room == .menuForQuality {
+                Menu(qualityFilterBinding.wrappedValue.title) {
+                    Picker("Filter albums by quality", selection: qualityFilterBinding) {
+                        ForEach(AlbumGridQualityFilter.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                }
+                .controlSize(.small)
+                .fixedSize()
+                .accessibilityLabel("Filter albums by quality")
+            } else {
+                StudioSegmentedControl(
+                    options: AlbumGridQualityFilter.allCases.map { ($0, $0.title) },
+                    selection: qualityFilterBinding,
+                    equalWidth: false
+                )
+                .fixedSize()
+                .accessibilityLabel("Filter albums by quality")
+            }
 
             if viewModel.presentTypeCounts.count > 1 {
-                albumTypeMenu
+                albumTypeMenu.fixedSize()
             }
 
             if mode == .grid {
-                Toggle("Collapse Editions", isOn: $collapseEditions)
-                    .toggleStyle(.button)
-                    .controlSize(.small)
-                    .help("Group multiple local editions or remasters of the same album into one card with an edition switcher")
+                Toggle(isOn: $collapseEditions) {
+                    if room == .menuForQuality {
+                        Label("Collapse Editions", systemImage: "square.stack").labelStyle(.iconOnly)
+                    } else {
+                        Text("Collapse Editions")
+                    }
+                }
+                .toggleStyle(.button)
+                .controlSize(.small)
+                .fixedSize()
+                .help("Group multiple local editions or remasters of the same album into one card with an edition switcher")
             }
 
-            Spacer(minLength: 8)
+            Spacer(minLength: 0)
 
-            ViewThatFits(in: .horizontal) {
-                StudioSegmentedControl(
-                    options: BrowserMode.allCases.map { ($0, NSLocalizedString($0.rawValue, comment: "")) },
-                    selection: $mode,
-                    equalWidth: false
-                )
-                .accessibilityLabel("Album browser")
-                .fixedSize()
-                Menu(LocalizedStringKey(mode.rawValue)) {
-                    Picker("Album browser", selection: $mode) {
-                        ForEach(BrowserMode.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
+            Group {
+                if room == .all {
+                    StudioSegmentedControl(
+                        options: BrowserMode.allCases.map { ($0, NSLocalizedString($0.rawValue, comment: "")) },
+                        selection: $mode,
+                        equalWidth: false
+                    )
+                    .accessibilityLabel("Album browser")
+                } else {
+                    Menu(LocalizedStringKey(mode.rawValue)) {
+                        Picker("Album browser", selection: $mode) {
+                            ForEach(BrowserMode.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
+                        }
                     }
-                }.fixedSize()
-            }.controlSize(.small)
+                }
+            }
+            .controlSize(.small)
+            .fixedSize()
 
             if !archive {
-                if mode == .grid {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 12) {
-                            albumSortMenu
-                            albumSizeSlider
-                        }
-                        albumSortMenu
-                    }
-                } else { albumSortMenu }
+                albumSortMenu.fixedSize()
+                if mode == .grid && (room == .all || room == .menuForMode) {
+                    albumSizeSlider.fixedSize()
+                }
                 Button { showEdition = true } label: {
-                    ViewThatFits(in: .horizontal) {
-                        Label("Archive Edition…", systemImage: "square.grid.3x3").fixedSize()
+                    if room == .all {
+                        Label("Archive Edition…", systemImage: "square.grid.3x3")
+                    } else {
                         Image(systemName: "square.grid.3x3")
                     }
                 }
+                .fixedSize()
                 .help("Archive Edition…").accessibilityLabel("Archive Edition…")
                 .controlSize(.small).disabled(viewModel.albums.isEmpty)
             }
         }
         .padding(.horizontal, 12)
-        .frame(height: 28)
-        .background(palette.background)
     }
 
     private var albumTypeMenu: some View {
@@ -1281,7 +1318,10 @@ public struct AlbumGridView: View {
                 .font(.caption)
                 .foregroundStyle(palette.secondaryInk)
                 .accessibilityHidden(true)
-            Button("\(Int(cardSize)) pt") { showCaptionControls.toggle() }
+            Button { showCaptionControls.toggle() } label: {
+                // One width for all sizes, so that nothing beside it moves while the slider does.
+                Text("\(Int(cardSize)) pt").monospacedDigit().frame(minWidth: 42)
+            }
                 .popover(isPresented: $showCaptionControls) { StudioCaptionControls().padding().frame(width: 268) }
             Slider(
                 value: Binding(
@@ -2145,11 +2185,9 @@ private struct AlbumInlineDetailPanel: View {
             Button("Play Next") { appState.playNext([track]) }
             Button("Add to Queue") { appState.appendToQueue([track]) }
             Button("Start Radio") { appState.startRadio(from: track) }
-            Button("Show Spectrogram") { appState.openSpectrogram(for: track) }
             Divider()
-            Button(track.isLoved ? "Remove Love" : "Love") {
-                Task { await appState.setTrackLoved(trackID: track.id, isLoved: !track.isLoved) }
-            }
+            SongPlacesMenu(track: track, appState: appState, isOnAlbumPage: true)
+            Divider()
             Menu("Rating") {
                 Button("No Rating") { Task { await appState.setTrackRating(trackID: track.id, rating: 0) } }
                 ForEach(1...5, id: \.self) { stars in
@@ -2158,20 +2196,16 @@ private struct AlbumInlineDetailPanel: View {
                     }
                 }
             }
-            if !appState.manualPlaylists.isEmpty {
-                Menu("Add to Playlist") {
-                    ForEach(appState.manualPlaylists) { playlist in
-                        Button(playlist.name) {
-                            Task { await appState.addTracks([track.id], toManualPlaylist: playlist.id) }
-                        }
-                    }
-                }
+            Button(track.isLoved ? "Unlove" : "Love") {
+                Task { await appState.setTrackLoved(trackID: track.id, isLoved: !track.isLoved) }
             }
+            Divider()
             Button("Get Info") {
                 appState.selectedTrackIDs = [track.id]
                 appState.inspectorTab = .tags
                 appState.showInspector = true
             }
+            Button("Show Spectrogram") { appState.openSpectrogram(for: track) }
             Divider()
             Button("Reveal in Finder") { FinderIntegration.revealInFinder(tracks: [track]) }
                 .disabled(track.isOffline)

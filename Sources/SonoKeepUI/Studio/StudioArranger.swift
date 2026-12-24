@@ -98,7 +98,21 @@ struct StudioArranger: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Editing \(state.activeLayout.name) · This layout").font(.headline).lineLimit(2)
+            Text("Editing \(state.activeLayout.displayName) · This layout").font(.headline).lineLimit(2)
+            if state.studioDraft == nil {
+                HStack {
+                    Button("Save Current Layout…") { state.activeSheet = .saveLayout }
+                    Spacer()
+                    if state.activeLayout.isModifiedFromDefault {
+                        Button("Reset Layout") {
+                            let id = state.activeLayout.id
+                            Task { await state.resetBuiltInLayout(id: id) }
+                        }
+                        .help("Brings this layout back to how it came with SonoKeep.")
+                    }
+                }
+                .buttonStyle(.textLink)
+            }
             diagram
             Text("Select an area to customize")
                 .font(.caption)
@@ -106,9 +120,9 @@ struct StudioArranger: View {
             HStack {
                 Text(LocalizedStringKey(state.studioZone.rawValue)).font(.headline)
                 Spacer()
-                Button("Reset") { reset() }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(p.accentText)
+                Button("Reset") { state.resetStudioZone(state.studioZone) }
+                    .buttonStyle(.textLink)
+                    .disabled(!state.canResetStudioZone(state.studioZone))
                     .help("Reset \(state.studioZone.title)")
             }
             switch state.studioZone {
@@ -233,12 +247,15 @@ struct StudioArranger: View {
                 studioPicker(String(localized: "Thumbnail Size"), bind(\.thumbnailSize), \.displayName)
             }
             ForEach(w.browserFacetKeys, id: \.self) { key in
+                let name = BrowserPaneField(rawValue: key)?.displayName ?? key
                 HStack {
-                    Text(BrowserPaneField(rawValue: key)?.displayName ?? key).lineLimit(1)
+                    Text(name).lineLimit(1)
                     Spacer()
                     Button { state.editWorkspace { $0.browserFacetKeys.removeAll { $0 == key } } } label: {
                         Image(systemName: "minus.circle")
-                    }.disabled(w.browserFacetKeys.count <= 2).accessibilityLabel("Remove \(key)")
+                    }.disabled(w.browserFacetKeys.count <= 2).accessibilityLabel("Remove \(name)")
+                    .help(w.browserFacetKeys.count <= 2
+                        ? String(localized: "The Column Browser needs at least two fields.") : String(localized: "Remove \(name)"))
                 }
             }
             if w.browserFacetKeys.count < 5 {
@@ -384,47 +401,6 @@ struct StudioArranger: View {
                     .buttonStyle(.plain)
                     .foregroundStyle(p.accentText)
             }
-        }
-    }
-    private func reset() {
-        let layout = WorkspaceLayout.canonicalBuiltIn(for: state.activeLayout.builtInKind ?? .songs)
-        let base = layout.effectiveStudioExtensions
-        state.editDetails { draft in
-            var value = w
-            switch state.studioZone {
-            case .sidebar:
-                draft.sidebar = layout.showSidebar
-                value.sidebarArtworkMode = .off
-                value.hideEmptySidebarSections = false
-            case .filters:
-                draft.filters = layout.showColumnBrowser
-                value.browserPlacement = .top
-                value.browserPresentation = .text
-                value.thumbnailSize = .medium
-                value.browserFacetKeys = base.browserFacetKeys
-            case .center:
-                value.viewMode = base.viewMode
-                value.showAlphabetIndex = false
-                value.albumCaptionTemplate = .standard
-                value.albumCoverZoomPoints = 160
-                draft.hasExplicitViewMode = true
-            case .right:
-                value.rightPanelSlots = base.rightPanelSlots
-                value.rightPanelSplitFraction = 0.44
-            case .player:
-                value.transportHeight = .compact
-                value.transportPlacement = .bottom
-                value.transportMetadata = .default
-                value.pinnedToolbarCommands = []
-                value.seekbarStyle = base.seekbarStyle
-                value.transportExtras = base.transportExtras
-                var nextAppearance = draft.patch.appearance ?? state.studioAppearance
-                nextAppearance.waveformPresentation = StudioAppearancePreferences.default.waveformPresentation
-                draft.patch.appearance = nextAppearance
-            case .statusBar:
-                value.showStatusBar = false
-            }
-            draft.patch.workspace = value
         }
     }
 }

@@ -525,7 +525,8 @@ public enum CueSheetEngine {
         audioURL: URL,
         outputDirectory: URL,
         preset: ConversionPreset,
-        preserveArtwork: Data? = nil
+        preserveArtwork: Data? = nil,
+        onProgress: (@Sendable (_ written: Int, _ total: Int) -> Void)? = nil
     ) async throws -> [URL] {
         let virtualTracks = try expandToVirtualTracks(sheet, audioURL: audioURL)
         try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
@@ -548,6 +549,8 @@ public enum CueSheetEngine {
         let ext = preset.targetFormat.defaultFileExtension
 
         for track in virtualTracks {
+            try Task.checkCancellation()
+            onProgress?(outputURLs.count, virtualTracks.count)
             let numStr = String(format: "%02d", track.trackNumber ?? 0)
             let safeTitle = FileOrganizer.sanitizePathComponent(track.title)
             var destURL = outputDirectory.appendingPathComponent("\(numStr) - \(safeTitle).\(ext)")

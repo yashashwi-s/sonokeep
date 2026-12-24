@@ -41,6 +41,42 @@ final class ZZZZASecondWindowTests: XCTestCase {
         first.close()
     }
 
+    /// Opening the right panel adds an item to the toolbar. With one name for both windows that ended the app.
+    func testTheRightPanelOpensAndClosesInTwoWindows() async throws {
+        let first = try await MacRobot(tracks: MacRobot.songs(60)) { $0.destination = .allTracks }
+        let second = await MacRobot(besides: first)
+        await first.show()
+        await second.show()
+        XCTAssertNotNil(first.window.toolbar)
+        XCTAssertNotEqual(first.window.toolbar?.identifier, second.window.toolbar?.identifier)
+        for robot in [first, second, first] {
+            for panel in [RightPanelMode.queue, .none] {
+                robot.state.setStudioRightPanel(panel)
+                await first.settle(0.4)
+                await second.settle(0.3)
+            }
+        }
+        second.close()
+        first.state.setStudioRightPanel(.queue)
+        await first.settle(0.4)
+        first.close()
+    }
+
+    func testAWindowTakesOverTheArrangementOfTheToolbarAndHandsItOn() throws {
+        let suite = "SonoKeepToolbarTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let key = "NSToolbar Configuration "
+        defaults.set(["TB Display Mode": 2], forKey: key + ToolbarName.main)
+        _ = ToolbarName(defaults: defaults)
+        let name = ToolbarName(defaults: defaults)
+        XCTAssertNotEqual(name.value, ToolbarName.main)
+        XCTAssertEqual(defaults.dictionary(forKey: key + name.value)?["TB Display Mode"] as? Int, 2)
+        defaults.set(["TB Display Mode": 1], forKey: key + name.value)
+        name.handOn()
+        XCTAssertEqual(defaults.dictionary(forKey: key + ToolbarName.main)?["TB Display Mode"] as? Int, 1)
+    }
+
     func testMessagesAppearInTheWindowInFront() async throws {
         let first = try await MacRobot(tracks: MacRobot.songs(3))
         let second = await MacRobot(besides: first)

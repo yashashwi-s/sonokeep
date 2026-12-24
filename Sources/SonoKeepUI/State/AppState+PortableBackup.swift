@@ -13,7 +13,7 @@ public extension AppState {
         let appearance = preferences.effectiveStudioAppearance
         let name = themeName?.trimmingCharacters(in: .whitespacesAndNewlines)
         let resolvedName = (name?.isEmpty == false) ? name! : appearance.skin.displayName
-        let themeDoc = StudioThemeDocument(name: resolvedName, appearance: appearance)
+        let themeDoc = StudioThemeDocument(name: resolvedName, appearance: appearance, artworkFrame: preferences.syncedStudioArtworkFrame)
         return PortableSetupBundle(
             appVersion: SonoKeepUIModule.version,
             exportedAt: Date(),
@@ -29,7 +29,11 @@ public extension AppState {
             workspaceComplexityMode: preferences.workspaceComplexityMode,
             dockProgressBadgeEnabled: preferences.dockProgressBadgeEnabled,
             quickPeekHUDEnabled: preferences.quickPeekHUDEnabled,
-            pauseOnOutputDeviceDisconnect: preferences.pauseOnOutputDeviceDisconnect
+            pauseOnOutputDeviceDisconnect: preferences.pauseOnOutputDeviceDisconnect,
+            textSize: preferences.textSize,
+            rowDensity: preferences.rowDensity,
+            artworkFrame: preferences.syncedStudioArtworkFrame,
+            studioListening: preferences.effectiveStudioListening
         )
     }
 
@@ -108,6 +112,13 @@ public extension AppState {
         preferences.studioAppearance = bundle.studioAppearance
         preferences.activeSyncedStudioProfileID = nil
         preferences.studioAppearanceUpdatedAt = Date()
+        preferences.themePreset = bundle.studioAppearance.skin.legacyFreeTheme
+        if case .preset(let accent) = bundle.studioAppearance.accentSource { preferences.accentColor = accent.legacyFreeAccent }
+        else { preferences.accentColor = .system }
+        if let textSize = bundle.textSize { preferences.textSize = textSize }
+        if let rowDensity = bundle.rowDensity { preferences.rowDensity = rowDensity }
+        if let frame = bundle.artworkFrame { preferences.syncedStudioArtworkFrame = frame }
+        if let listening = bundle.studioListening { preferences.studioListening = listening }
         preferences.sidebarConfig = bundle.sidebarConfig
         preferences.sidebarConfig.normalize()
         preferences.workspaceComplexityMode = bundle.workspaceComplexityMode
@@ -141,7 +152,7 @@ public extension AppState {
         let appearance = preferences.effectiveStudioAppearance
         let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let resolvedName = trimmed.isEmpty ? String(localized: "\(appearance.skin.displayName) Custom") : trimmed
-        let doc = StudioThemeDocument(name: resolvedName, appearance: appearance)
+        let doc = StudioThemeDocument(name: resolvedName, appearance: appearance, artworkFrame: preferences.syncedStudioArtworkFrame)
         let bundle = ShareableSkinBundle(theme: doc, author: author, description: description)
         return try bundle.encodeJSON()
     }
@@ -150,14 +161,10 @@ public extension AppState {
     @discardableResult
     func importShareableSkinData(_ data: Data) throws -> ShareableSkinBundle {
         let bundle = try ShareableSkinBundle.decodeJSON(data)
-        let importedAppearance = bundle.theme.toAppearancePreferences()
-        var draft = currentDraft
-        draft.patch.appearance = importedAppearance
+        var draft = lookDraft(from: bundle.theme)
         draft.previewLabel = bundle.theme.name
-        draft.preservesActiveProfile = false
-        draft.activeProfileID = nil
         // Without the Studio Pass a look that needs it is a preview, with the bar to keep or drop it.
-        editStudio(draft, preview: !hasStudioPassEntitlement && !importedAppearance.usedStudioPassFeatures.isEmpty)
+        editStudio(draft, preview: !hasStudioPassEntitlement && !draft.additions.isEmpty)
         return bundle
     }
 
@@ -231,6 +238,18 @@ public extension AppState {
         } catch {
             showToast(String(localized: "Skin Import Failed"), detail: error.plainText, isError: true)
         }
+    }
+}
+
+extension AppState {
+    /// What the window shows now, with the look of a file.
+    func lookDraft(from theme: StudioThemeDocument) -> StudioDraft {
+        var draft = currentDraft
+        draft.patch.appearance = theme.toAppearancePreferences(keeping: studioAppearance)
+        if let frame = theme.artworkFrame { draft.syncedArtworkFrame = frame }
+        draft.preservesActiveProfile = false
+        draft.activeProfileID = nil
+        return draft
     }
 }
 

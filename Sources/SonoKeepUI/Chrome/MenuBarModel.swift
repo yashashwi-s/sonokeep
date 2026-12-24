@@ -148,7 +148,7 @@ extension MenuBarModel.Contents {
             savedLayouts: state.savedLayouts,
             effectiveActiveLayoutID: state.effectiveActiveLayoutID,
             isInNowPlaying: isInNowPlaying,
-            activeLayoutName: activeLayout.name,
+            activeLayoutName: activeLayout.displayName,
             isActiveLayoutBuiltIn: isBuiltIn,
             isActiveLayoutModified: isModified,
             shortcutAssignments: state.preferences.shortcutAssignments

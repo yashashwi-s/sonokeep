@@ -1409,7 +1409,8 @@ public final class NewMusicInboxService: @unchecked Sendable {
         includeSidecars: Bool = true,
         removeEmptySourceDirs: Bool = false,
         fat32Safe: Bool = true,
-        policy: TagWritePolicy = .canWriteTags
+        policy: TagWritePolicy = .canWriteTags,
+        onProgress: (@Sendable (_ filed: Int, _ total: Int) throws -> Void)? = nil
     ) throws -> [InboxFilingTransaction] {
         guard policy == .canWriteTags else {
             throw SonoKeepError.readOnlyPolicyViolation(String(localized: "Refused to file \(groups.count) inbox album(s) while in read-only mode"))
@@ -1426,16 +1427,21 @@ public final class NewMusicInboxService: @unchecked Sendable {
         var completedTransactions: [InboxFilingTransaction] = []
         var allCompletedTrackMoves: [FileMoveRecord] = []
         var allCompletedSidecarMoves: [FileMoveRecord] = []
+        let total = previews.reduce(0) { $0 + $1.organizePlan.filter(\.willChange).count }
+        var filed = 0
 
         do {
             for (group, preview) in zip(groups, previews) {
                 let plannedTrackMoves = preview.organizePlan.filter(\.willChange).map(\.moveRecord)
+                let filedBefore = filed
+                filed += plannedTrackMoves.count
                 let executedTrackMoves = try FileOrganizer.executeMoves(
                     plannedTrackMoves,
                     createDirectories: true,
                     removeEmptySourceDirs: false,
                     policy: policy,
-                    preserveAlbumSidecars: false
+                    preserveAlbumSidecars: false,
+                    onProgress: { try onProgress?(filedBefore + $0, total) }
                 )
                 allCompletedTrackMoves.append(contentsOf: executedTrackMoves)
 

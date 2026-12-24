@@ -345,7 +345,8 @@ public enum FileOrganizer {
         createDirectories: Bool = true,
         removeEmptySourceDirs: Bool = false,
         policy: TagWritePolicy = .canWriteTags,
-        preserveAlbumSidecars: Bool = true
+        preserveAlbumSidecars: Bool = true,
+        onProgress: (@Sendable (Int) throws -> Void)? = nil
     ) throws -> [FileMoveRecord] {
         guard policy == .canWriteTags else {
             throw SonoKeepError.readOnlyPolicyViolation(String(localized: "Refused to move or organize \(moves.count) file(s) while in read-only mode"))
@@ -360,7 +361,9 @@ public enum FileOrganizer {
         var stayingSourceDirs: Set<String> = []
 
         do {
-            for move in moves {
+            for (index, move) in moves.enumerated() {
+                // Thrown here to stop, it moves the files moved so far back, like any other error.
+                try onProgress?(index)
                 let srcURL = URL(fileURLWithPath: move.sourcePath)
                 let dstURL = URL(fileURLWithPath: move.destinationPath)
                 guard srcURL.path != dstURL.path else { continue }

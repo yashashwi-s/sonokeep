@@ -108,7 +108,7 @@ struct CustomisationStudioView: View {
         guard !state.studioLocked else { return }
         let panel = NSSavePanel()
         let ext = theme ? StudioThemeDocument.kindIdentifier : StudioLayoutDocument.kindIdentifier
-        let name = theme ? state.studioAppearance.skin.shortName : state.activeLayout.name
+        let name = theme ? state.studioAppearance.skin.shortName : state.activeLayout.displayName
         panel.nameFieldStringValue = name + "." + ext
         if let type = UTType(filenameExtension: ext) { panel.allowedContentTypes = [type] }
         guard panel.runModal() == .OK, let url = panel.url else { return }
@@ -118,7 +118,7 @@ struct CustomisationStudioView: View {
             layout.showColumnBrowser = state.studioFilters
             layout.showSidebar = state.studioSidebar
             layout.columns = state.studioDraft?.columns ?? layout.columns
-            let data = try theme ? StudioThemeDocument(name: name, appearance: state.studioAppearance).encodeValidated()
+            let data = try theme ? StudioThemeDocument(name: name, appearance: state.studioAppearance, artworkFrame: state.studioArtworkFrame).encodeValidated()
                 : StudioLayoutDocument(name: name, layout: layout).encodeValidated()
             try data.write(to: url, options: .atomic)
         } catch { self.error = error.plainText }
@@ -134,7 +134,9 @@ struct CustomisationStudioView: View {
             let data = try handle.read(upToCount: max(StudioThemeDocument.maxBytes, StudioLayoutDocument.maxBytes) + 1) ?? Data()
             if url.pathExtension.lowercased() == StudioThemeDocument.kindIdentifier {
                 let document = try StudioThemeDocument.decodeValidated(from: data)
-                state.beginStudioPreview(.init(appearance: document.toAppearancePreferences()))
+                var draft = state.lookDraft(from: document)
+                draft.previewLabel = document.name
+                state.editStudio(draft, preview: true)
                 state.studioTab = .look
             } else {
                 let draft = try Self.makeImportedLayoutDraft(from: data, currentState: state)
@@ -230,6 +232,11 @@ struct StudioModes: View {
                 Toggle("Show Up Next", isOn: state.listeningBinding(\.miniPlayerShowQueue))
             }
             Button("Toggle Mini Player") { state.toggleMiniPlayer() }
+            Divider()
+            Button("Reset") { state.resetModes() }
+                .buttonStyle(.textLink)
+                .disabled(!state.canResetModes)
+                .help("Reset Theater Mode and Mini Player")
         }
     }
 }

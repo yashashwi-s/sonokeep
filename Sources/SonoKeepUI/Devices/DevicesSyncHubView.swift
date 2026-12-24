@@ -458,7 +458,6 @@ public struct DevicesSyncHubView: View {
     @State private var isSyncingPortable: Bool = false
     @State private var portableProgressText: String?
     @State private var portablePlanTask: Task<Void, Never>?
-    @State private var portableSyncTask: Task<Void, Never>?
     @State private var pendingPruneSyncDevice: PairedDeviceDescriptor?
     @State private var isHydratingDeviceProfile: Bool = false
     @State private var addTargetKind: PortableDeviceKind = .portablePlayer
@@ -557,6 +556,16 @@ public struct DevicesSyncHubView: View {
         .onDisappear {
             portablePlanTask?.cancel()
         }
+        // A sync goes on while the user is on another page. Back here, it is still known.
+        .task {
+            let running = appState.musicRoot.runningWork
+            guard running.isRunning(.portableSync) else { return }
+            isSyncingPortable = true
+            await running.waitUntilDone(.portableSync)
+            guard !Task.isCancelled else { return }
+            isSyncingPortable = false
+            schedulePortablePlanRecompute(immediate: true)
+        }
         .onChange(of: initialSelectedDeviceID) { _, newValue in
             if let newValue {
                 selectedDeviceID = newValue
@@ -651,31 +660,40 @@ public struct DevicesSyncHubView: View {
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 480)
 
-            HStack(spacing: SKTokens.space12) {
-                Button("Pair iPhone or iPad") {
-                    openYourIPhoneTarget()
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(palette.buttonTint)
-                .controlSize(.regular)
-
-                Button("Choose Sync Folder or Drive…") {
-                    choosePortableSyncFolder()
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.regular)
-
-                Button("Add Device…") {
-                    showAddDeviceSheet = true
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.regular)
+            // Beside each other where the words fit, below each other where they do not (French, small windows).
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: SKTokens.space12) { emptyStateButtons }
+                VStack(spacing: SKTokens.space8) { emptyStateButtons }
             }
         }
         .padding(SKTokens.space32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("No sync devices configured")
+    }
+
+    @ViewBuilder private var emptyStateButtons: some View {
+        Button("Pair iPhone or iPad") {
+            openYourIPhoneTarget()
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(palette.buttonTint)
+        .controlSize(.regular)
+        .fixedSize()
+
+        Button("Choose Sync Folder or Drive…") {
+            choosePortableSyncFolder()
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.regular)
+        .fixedSize()
+
+        Button("Add Device…") {
+            showAddDeviceSheet = true
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.regular)
+        .fixedSize()
     }
 
     // MARK: - Top Device Switcher & Header
@@ -974,7 +992,7 @@ public struct DevicesSyncHubView: View {
 
                     if isSyncingPortable {
                         Button("Cancel") {
-                            portableSyncTask?.cancel()
+                            appState.musicRoot.runningWork.stop(.portableSync)
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
@@ -1434,16 +1452,23 @@ public struct DevicesSyncHubView: View {
         }
         let profile = currentPortableProfile(for: fallbackURL, id: device.portableProfile?.id ?? device.id)
         let (tracks, playlists) = selectedTracksAndPlaylistsForPortableSync()
+        let running = appState.musicRoot.runningWork
+        // The same drive must not be written twice at once, also not from another window.
+        guard !running.isRunning(.portableSync) else {
+            appState.showToast(String(localized: "Sync is already in progress."))
+            return
+        }
         guard appState.beginDeviceSyncOperation() else { return }
         isSyncingPortable = true
+        let work = running.begin(String(localized: "Syncing \(fallbackURL.lastPathComponent)…"), kind: .portableSync)
         portableProgressText = String(localized: "Preparing sync…")
         let engine = portableSyncEngine
 
-        portableSyncTask?.cancel()
-        portableSyncTask = Task {
+        let task = Task {
             defer {
                 Task { @MainActor in
                     appState.endDeviceSyncOperation()
+                    running.end(work)
                 }
             }
             let resolved = device.resolveAccessibleURL()
@@ -1468,15 +1493,14 @@ public struct DevicesSyncHubView: View {
                     }
                     return
                 }
-                let report = try await engine.executeSync(plan: plan, profile: profile, destinationURL: url) { done, total, label in
-                    Task { @MainActor in
-                        portableProgressText = "\(done)/\(total) · \(label)"
-                    }
+                // The numbers are in the line at the bottom of the window. One redraw of this page per file was too much.
+                await MainActor.run { portableProgressText = nil }
+                let report = try await engine.executeSync(plan: plan, profile: profile, destinationURL: url) { done, total, _ in
+                    work.set(done: done, total: total)
                 }
                 await MainActor.run {
                     isSyncingPortable = false
                     portableProgressText = nil
-                    portableSyncTask = nil
                     let detail = String(localized: "\(report.copiedCount) copied · \(report.transcodedCount) transcoded · \(report.skippedCount) unchanged · \(countText(report.playlistsWritten, "playlist"))")
                     for warning in report.warnings.prefix(6).reversed() {
                         appendActivity(kind: .portableFolder, title: String(localized: "Details"), detail: warning, isError: report.failedCount > 0)
@@ -1498,13 +1522,13 @@ public struct DevicesSyncHubView: View {
                 await MainActor.run {
                     isSyncingPortable = false
                     portableProgressText = nil
-                    portableSyncTask = nil
                     let formatted = UserFacingErrorFormatter.format(error, fallback: String(localized: "Portable sync failed."))
                     appendActivity(kind: .portableFolder, title: String(localized: "Sync failed"), detail: formatted, isError: true)
                     appState.showToast(String(localized: "Portable Sync Failed"), detail: formatted, isError: true)
                 }
             }
         }
+        running.whenStopped(work) { task.cancel() }
     }
 
     // MARK: - Shared 4-Section Card Wrapper (Status, Contents, Options, Activity)
@@ -2323,8 +2347,7 @@ private struct YourIPhoneSyncPageView: View {
                     Text(scopeTabLabel(tab, scope: scope)).tag(tab)
                 }
             }
-            .segmentedSwitch()
-            .labelsHidden()
+            .segmentsOrMenu()
 
             switch scopeTab {
             case .albums:
@@ -2666,11 +2689,8 @@ private struct YourIPhoneSyncPageView: View {
 
     // MARK: - Section 3.5: Travel Vault Budget Planner (Wave N)
 
-    private var travelVaultEffectiveTracks: [Track] {
-        if !appState.allTracks.isEmpty {
-            return appState.allTracks.filter { !$0.isOffline }
-        }
-        return travelVaultTracksCache
+    private var travelVaultLibrary: [Track] {
+        appState.allTracks.isEmpty ? travelVaultTracksCache : appState.allTracks
     }
 
     private var travelVaultBudgetSection: some View {
@@ -2958,10 +2978,10 @@ private struct YourIPhoneSyncPageView: View {
                 try? await Task.sleep(nanoseconds: 50_000_000)
                 guard !Task.isCancelled else { return }
             }
-            let tracks = travelVaultEffectiveTracks
+            let tracks = travelVaultLibrary
             let policySnapshot = effectivePolicy
             let computed = await Task.detached(priority: .userInitiated) {
-                TravelVaultPlanner.plan(tracks: tracks, policy: policySnapshot)
+                TravelVaultPlanner.plan(tracks: tracks.filter { !$0.isOffline }, policy: policySnapshot)
             }.value
             guard !Task.isCancelled else { return }
             cachedTravelVaultPlan = computed
@@ -3042,9 +3062,9 @@ private struct YourIPhoneSyncPageView: View {
 
         let albums: [GroupedAlbum]
         if !appState.allTracks.isEmpty {
-            let snapshot = appState.allTracks.filter { !$0.isOffline }
+            let library = appState.allTracks
             albums = await Task.detached(priority: .userInitiated) {
-                AlbumGrouper.group(tracks: snapshot)
+                AlbumGrouper.group(tracks: library.filter { !$0.isOffline })
             }.value
         } else {
             albums = (try? await appState.database.fetchGroupedAlbums(includeOffline: false)) ?? []

@@ -804,10 +804,8 @@ public struct ImportWizardSheet: View {
                         Text("Prefer incoming").tag(PlayCountMergeMode.preferIncoming)
                         Text("Keep SonoKeep").tag(PlayCountMergeMode.preserveLocal)
                     }
-                    .segmentedSwitch()
-                    .labelsHidden()
+                    .segmentsOrMenu()
                     .controlSize(.small)
-                    .frame(width: 300)
                     .onChange(of: state.playCountMergeMode) { _, _ in
                         Task { await executeDryRun() }
                     }

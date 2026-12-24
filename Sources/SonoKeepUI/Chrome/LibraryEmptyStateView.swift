@@ -1,3 +1,4 @@
+import SonoKeepCore
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -8,17 +9,51 @@ public struct LibraryEmptyStateView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isLoadingDemo: Bool = false
     @State private var isDropTargeted: Bool = false
+    private let folder: LibrarySource?
 
-    public init() {}
+    public init() { folder = nil }
+
+    /// For the page of one music folder that has no songs.
+    init(folder: LibrarySource) { self.folder = folder }
+
+    /// What this page speaks about: one folder, or all of them.
+    private var folders: [LibrarySource] {
+        if let folder { return [folder] }
+        return appState.sources.filter { !$0.isInbox }
+    }
+
+    private var title: String {
+        if folders.isEmpty { return String(localized: "Add Your Music") }
+        return folders.allSatisfy { !$0.isOnline } ? String(localized: "Music Folder Not Connected") : String(localized: "No Songs Found")
+    }
+
+    private var explanation: String {
+        let names = folders.map { "“\($0.name)”" }.formatted(.list(type: .and))
+        if folders.isEmpty {
+            return String(localized: "SonoKeep reads your files in place. Drop folders or audio files here, or add a watched folder.")
+        }
+        return folders.allSatisfy { !$0.isOnline }
+            ? String(localized: "Connect \(names) to see the songs in it.")
+            : String(localized: "SonoKeep has not found any songs it can play in \(names).")
+    }
 
     public var body: some View {
         SonoKeepUnavailableView(
-            String(localized: "Add Your Music"),
-            systemImage: "music.note.house",
-            description: Text("SonoKeep reads your files in place. Drop folders or audio files here, or add a watched folder.")
+            title,
+            systemImage: folders.isEmpty ? "music.note.house" : "folder",
+            description: Text(verbatim: explanation)
         ) {
             VStack(spacing: 14) {
                 HStack(spacing: 12) {
+                if !folders.isEmpty {
+                    Button("Scan Again") {
+                        let toScan = folders
+                        Task {
+                            for source in toScan { await appState.scanSource(source) }
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                }
                 Button("Add Music Folder…") {
                     appState.activeSheet = .addSource
                 }
@@ -27,6 +62,7 @@ public struct LibraryEmptyStateView: View {
                 .controlSize(.regular)
                 .fixedSize()
 
+                if folders.isEmpty {
                 Button {
                     guard !isLoadingDemo else { return }
                     isLoadingDemo = true
@@ -44,6 +80,7 @@ public struct LibraryEmptyStateView: View {
                 }
                 .buttonStyle(.bordered)
                 .disabled(isLoadingDemo)
+                }
                 }
                 Button(musicText("flight.title", "Listening Room")) { appState.showsListeningFlight = true }
                     .buttonStyle(.textLink)
@@ -88,5 +125,33 @@ public struct LibraryEmptyStateView: View {
             }
         }
         return true
+    }
+}
+
+/// While the first songs are still being read, so that the page is neither blank nor says there is nothing.
+struct ReadingMusicView: View {
+    @Environment(\.skPalette) private var palette
+    /// The library itself is still being opened after launch.
+    private let isOpening: Bool
+    /// A small folder is read before anything needs to be said.
+    @State private var isShown = false
+
+    init(isOpening: Bool = false) { self.isOpening = isOpening }
+
+    var body: some View {
+        SonoKeepUnavailableView(
+            isOpening ? String(localized: "Opening Your Library…") : String(localized: "Reading Your Music…"),
+            systemImage: "music.note.house",
+            description: isOpening ? nil : Text("Songs appear here as soon as they are found.")
+        ) {
+            ProgressView().controlSize(.small)
+        }
+        .opacity(isShown ? 1 : 0)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(palette.background)
+        .task {
+            try? await Task.sleep(for: .seconds(RunningWork.quietTime))
+            isShown = true
+        }
     }
 }

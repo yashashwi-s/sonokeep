@@ -111,8 +111,7 @@ public struct ArtistsView: View {
                         Text("Album Artists").tag(true)
                         Text("All Artists").tag(false)
                     }
-                    .labelsHidden()
-                    .segmentedSwitch()
+                    .segmentsOrMenu()
                     .controlSize(.small)
 
                     HStack(spacing: 5) {
@@ -241,7 +240,7 @@ public struct ArtistsView: View {
                     }
                 }
             }
-            .frame(minWidth: 210, idealWidth: 248, maxWidth: 330)
+            .frame(minWidth: 160, idealWidth: 248, maxWidth: 330)
 
             // Right Detail Pane
             if let entry = activeEntry {
@@ -274,6 +273,7 @@ public struct ArtistsView: View {
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.secondaryInk)
                 }
+                .shownAfterAMoment()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(palette.background)
             } else if !artistSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -326,6 +326,9 @@ public struct ArtistsView: View {
         .onChange(of: indexKey) { _, _ in
             rebuildArtistIndex()
         }
+        .onChange(of: appState.isListReady) { _, _ in
+            rebuildArtistIndex()
+        }
         .onChange(of: artistSearch) { _, _ in
             applyArtistSearch()
         }
@@ -339,6 +342,7 @@ public struct ArtistsView: View {
             refreshActiveTableTracks()
         }
         .onDisappear {
+            LongLists.letGo(tracksByArtist)
             indexTask?.cancel()
             indexTask = nil
             albumsTask?.cancel()
@@ -384,6 +388,11 @@ public struct ArtistsView: View {
             VStack(alignment: .leading, spacing: 8) {
                 artistIdentityHeader(entry: entry)
                 artistActionButtons(entry: entry, tracks: tracks)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 8) {
+                artistIdentityHeader(entry: entry)
+                artistActionButtons(entry: entry, tracks: tracks).labelStyle(.iconOnly)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -432,6 +441,7 @@ public struct ArtistsView: View {
             } label: {
                 Label("Play All", systemImage: "play.fill")
             }
+            .help("Play All")
             .buttonStyle(.borderedProminent)
             .tint(palette.buttonTint)
             .controlSize(.small)
@@ -442,6 +452,7 @@ public struct ArtistsView: View {
             } label: {
                 Label("Shuffle", systemImage: "shuffle")
             }
+            .help("Shuffle")
             .buttonStyle(.bordered)
             .controlSize(.small)
 
@@ -455,6 +466,7 @@ public struct ArtistsView: View {
             } label: {
                 Label("Radio", systemImage: "dot.radiowaves.left.and.right")
             }
+            .help("Radio")
             .buttonStyle(.bordered)
             .controlSize(.small)
 
@@ -463,6 +475,7 @@ public struct ArtistsView: View {
             } label: {
                 Label("Queue", systemImage: "text.badge.plus")
             }
+            .help("Add to Queue")
             .buttonStyle(.bordered)
             .controlSize(.small)
         }
@@ -665,6 +678,8 @@ public struct ArtistsView: View {
     private func rebuildArtistIndex() {
         indexTask?.cancel()
         indexTask = nil
+        // Until the list belongs to this page, it can still be that of a playlist, or empty.
+        guard appState.isListReady else { return }
 
         let tracks = appState.displayedTracks
         let albumArtistsOnly = useAlbumArtistsOnly
@@ -684,6 +699,7 @@ public struct ArtistsView: View {
             await MainActor.run {
                 guard !Task.isCancelled else { return }
                 self.allEntries = entries
+                LongLists.letGo(self.tracksByArtist)
                 self.tracksByArtist = map
                 self.hasLoadedOnce = true
                 self.applyArtistSearch()
@@ -1074,7 +1090,7 @@ public struct GenresView: View {
                     .background(palette.surface)
                 }
             }
-            .frame(minWidth: 210, idealWidth: 244, maxWidth: 320)
+            .frame(minWidth: 160, idealWidth: 244, maxWidth: 320)
 
             // Right Detail Pane
             if let entry = activeEntry {
@@ -1109,6 +1125,7 @@ public struct GenresView: View {
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.secondaryInk)
                 }
+                .shownAfterAMoment()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(palette.background)
             } else if !genreSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -1146,6 +1163,9 @@ public struct GenresView: View {
         .onChange(of: tracksToken) { _, _ in
             rebuildGenreIndex()
         }
+        .onChange(of: appState.isListReady) { _, _ in
+            rebuildGenreIndex()
+        }
         .onChange(of: genreSearch) { _, _ in
             applyGenreSearch()
         }
@@ -1153,6 +1173,7 @@ public struct GenresView: View {
             refreshActiveTableTracks()
         }
         .onDisappear {
+            LongLists.letGo(tracksByGenre)
             indexTask?.cancel()
             indexTask = nil
             albumsTask?.cancel()
@@ -1198,6 +1219,11 @@ public struct GenresView: View {
                 genreActionButtons(tracks: tracks)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 8) {
+                genreIdentityHeader(entry: entry)
+                genreActionButtons(tracks: tracks).labelStyle(.iconOnly)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
@@ -1233,6 +1259,7 @@ public struct GenresView: View {
             } label: {
                 Label("Play All", systemImage: "play.fill")
             }
+            .help("Play All")
             .buttonStyle(.borderedProminent)
             .tint(palette.buttonTint)
             .controlSize(.small)
@@ -1245,6 +1272,7 @@ public struct GenresView: View {
             } label: {
                 Label("Auto-DJ", systemImage: "waveform.path")
             }
+            .help(Text(verbatim: "Auto-DJ"))
             .buttonStyle(.bordered)
             .controlSize(.small)
 
@@ -1265,6 +1293,8 @@ public struct GenresView: View {
     private func rebuildGenreIndex() {
         indexTask?.cancel()
         indexTask = nil
+        // Until the list belongs to this page, it can still be that of a playlist, or empty.
+        guard appState.isListReady else { return }
 
         let tracks = appState.displayedTracks
         if tracks.count <= 4_000, !hasLoadedOnce {
@@ -1281,6 +1311,7 @@ public struct GenresView: View {
             await MainActor.run {
                 guard !Task.isCancelled else { return }
                 self.allEntries = entries
+                LongLists.letGo(self.tracksByGenre)
                 self.tracksByGenre = map
                 self.hasLoadedOnce = true
                 self.applyGenreSearch()

@@ -1,35 +1,66 @@
 import AppKit
+import SonoKeepTestSupport
 import XCTest
 @testable import SonoKeepCore
 @testable import SonoKeepUI
 
-/// Every choice in Customize changes the open window at once, and the way back leaves nothing behind.
+/// Every choice in Customize changes the open window at once, and Undo brings the window back.
 @MainActor
 final class ZZZZCustomizeEffectTests: XCTestCase {
-    private func say(_ text: String) { print("zprobe: error: \(text)") }
+    private typealias Look = (inout StudioAppearancePreferences) -> Void
+    private typealias Place = (inout StudioWorkspaceExtensions) -> Void
 
-    /// How many of the looked-at pixels differ.
+    @MainActor private struct Choice {
+        let name: String
+        let make: (AppState) -> Void
+        static func look(_ name: String, _ change: @escaping Look) -> Choice {
+            Choice(name: name, make: { state in state.editLook { change(&$0) } })
+        }
+        static func place(_ name: String, _ change: @escaping Place) -> Choice {
+            Choice(name: name, make: { state in state.editWorkspace { change(&$0) } })
+        }
+    }
+
+    /// How many pixels differ. Rows without a difference cost nothing.
     private func difference(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep) -> Int {
-        guard a.bytesPerRow == b.bytesPerRow, a.pixelsHigh == b.pixelsHigh, let x = a.bitmapData, let y = b.bitmapData else { return -1 }
-        let step = max(1, a.bitsPerPixel / 8)
+        guard a.bytesPerRow == b.bytesPerRow, a.pixelsHigh == b.pixelsHigh, a.pixelsWide == b.pixelsWide,
+              let x = a.bitmapData, let y = b.bitmapData else { return a.pixelsWide * a.pixelsHigh }
+        let step = max(1, a.bitsPerPixel / 8), row = a.bytesPerRow
         var count = 0
-        for row in stride(from: 0, to: a.pixelsHigh, by: 2) {
-            for column in stride(from: 0, to: a.pixelsWide, by: 2) {
-                let at = row * a.bytesPerRow + column * step
-                if (0..<min(3, step)).contains(where: { abs(Int(x[at + $0]) - Int(y[at + $0])) > 3 }) { count += 1 }
+        for line in 0..<a.pixelsHigh where memcmp(x + line * row, y + line * row, a.pixelsWide * step) != 0 {
+            for column in 0..<a.pixelsWide {
+                let at = line * row + column * step
+                if abs(Int(x[at]) - Int(y[at])) > 3 || abs(Int(x[at + 1]) - Int(y[at + 1])) > 3 || abs(Int(x[at + 2]) - Int(y[at + 2])) > 3 {
+                    count += 1
+                }
             }
         }
         return count
     }
 
-    func testEveryChoiceShowsAtOnce() async throws {
-        let robot = try await MacRobot(size: NSSize(width: 1_280, height: 800), tracks: MacRobot.songs(80).map { song in
+    /// Looks until the picture is as expected or the time is up.
+    private func look(_ robot: MacRobot, against base: NSBitmapImageRep, _ expected: (Int) -> Bool) async throws -> Int {
+        let end = Date().addingTimeInterval(timeLimit(3))
+        while true {
+            await robot.settle(0.15)
+            let found = difference(base, try XCTUnwrap(robot.picture()))
+            if expected(found) || Date() >= end { return found }
+        }
+    }
+
+    func testEveryChoiceShowsAtOnceAndUndoTakesItBack() async throws {
+        // The window asks the Studio Pass itself, so setting it in the state would not last.
+        StudioPassManager.shared.setOwnedForTesting(true)
+        defer { StudioPassManager.shared.setOwnedForTesting(false) }
+        let songs = MacRobot.songs(80).map { song in
             var song = song
             song.rating = 80
             song.year = 1_990
+            song.genres = ["Jazz"]
             return song
-        }) { state in
-            state.hasStudioPassEntitlement = true
+        }
+        let robot = try await MacRobot(size: NSSize(width: 1_280, height: 800), tracks: songs) { state in
+            state.preferences.studioAppearance = StudioAppearancePreferences(scheme: .light)
             state.destination = .allTracks
             state.currentTrack = state.allTracks.first
             state.playbackProgress.durationSeconds = 240
@@ -39,62 +70,94 @@ final class ZZZZCustomizeEffectTests: XCTestCase {
         defer { robot.close() }
         let state = robot.state
         await robot.settle(1)
+        XCTAssertTrue(state.hasStudioPassEntitlement)
 
-        typealias Look = (inout StudioAppearancePreferences) -> Void
-        typealias Place = (inout StudioWorkspaceExtensions) -> Void
-        var looks: [(String, Look)] = [
-            ("dark", { $0.scheme = .dark }), ("custom accent", { $0.accentSource = .custom(hex: "#C2410C") }),
-            ("covers sharp", { $0.coverCornerOverride = .sharpVinyl }), ("covers soft", { $0.coverCornerOverride = .softSquircle }),
-            ("cards", { $0.chromeStyleOverride = .softCard }), ("zebra subtle", { $0.zebraStyle = .subtle }), ("zebra strong", { $0.zebraStyle = .strong }),
-            ("wave spectral", { $0.waveformPresentation = .referenceSpectral }),
-        ]
-        for skin in StudioSkinID.allCases where skin != .studio { looks.append(("skin \(skin)", { $0.skin = skin })) }
-        for type in [StudioTypographyStyle.editorialSerif, .technicalMono, .rounded] { looks.append(("letters \(type)", { $0.typographyOverride = type })) }
-        for glyph in [StudioRatingGlyph.dots, .hearts, .numbers] { looks.append(("rating \(glyph)", { $0.ratingGlyph = glyph })) }
-        let places: [(String, Place)] = [
-            ("sidebar compact", { $0.sidebarArtworkMode = .compact }), ("sidebar sleeve", { $0.sidebarArtworkMode = .sleeve }),
-            ("player tall", { $0.transportHeight = .studio }), ("player top", { $0.transportPlacement = .top }),
-            ("seek classic", { $0.seekbarStyle = .classicBar }), ("seek line", { $0.seekbarStyle = .minimalLine }), ("seek spectrum", { $0.seekbarStyle = .miniSpectrum }),
-            ("no extras", { $0.transportExtras = [] }), ("empty sections", { $0.hideEmptySidebarSections = true }), ("status bar", { $0.showStatusBar = true }),
-            ("letters rail", { $0.showAlphabetIndex = true }), ("toolbar command", { $0.pinnedToolbarCommands = [.toggleShuffle] }),
-            ("albums", { $0.viewMode = .albums }), ("albums and songs", { $0.viewMode = .albumTracks }),
-        ]
-        let base = try XCTUnwrap(robot.picture())
-        await robot.settle(0.4)
-        let still = difference(base, try XCTUnwrap(robot.picture()))
-        say("options: nothing changed \(still)")
-        var weak: [String] = [], left: [String] = [], all: [String] = []
-        func check(_ name: String, _ change: () -> Void, _ back: () -> Void) async throws {
-            change()
-            await robot.settle(0.35)
-            let shown = difference(base, try XCTUnwrap(robot.picture()))
-            back()
-            await robot.settle(0.35)
-            let after = difference(base, try XCTUnwrap(robot.picture()))
-            all.append("\(name) \(shown)/\(after)")
-            if shown <= still + 8 { weak.append(name) }
-            if after > still + 60 { left.append("\(name) \(after)") }
+        var weak: [String] = [], left: [String] = [], numbers: [String] = []
+        func tryAll(_ choices: [Choice]) async throws {
+            let base = try XCTUnwrap(robot.picture())
+            await robot.settle(0.5)
+            let still = difference(base, try XCTUnwrap(robot.picture()))
+            numbers.append("[still \(still)]")
+            let few = still + 12, many = still + base.pixelsWide * base.pixelsHigh / 100
+            for choice in choices {
+                let steps = state.studioCommittedUndoStack.count
+                choice.make(state)
+                let shown = try await look(robot, against: base) { $0 > few }
+                XCTAssertEqual(state.studioCommittedUndoStack.count, min(steps + 1, 40), "\(choice.name) is one step for Undo")
+                state.undoStudio()
+                let after = try await look(robot, against: base) { $0 <= few }
+                numbers.append("\(choice.name) \(shown)/\(after)")
+                if shown <= few { weak.append(choice.name) }
+                if after > many { left.append("\(choice.name) \(after)") }
+            }
         }
-        let look = state.preferences.studioAppearance
-        for (name, change) in looks {
-            var next = state.preferences.effectiveStudioAppearance
-            change(&next)
-            try await check(name, { state.preferences.studioAppearance = next }, { state.preferences.studioAppearance = look })
+
+        // The song list with the player.
+        var choices: [Choice] = []
+        choices.append(.look("dark") { $0.scheme = .dark })
+        choices.append(.look("accent") { $0.accentSource = .custom(hex: "#C2410C") })
+        choices.append(.look("zebra subtle") { $0.zebraStyle = .subtle })
+        choices.append(.look("zebra strong") { $0.zebraStyle = .strong })
+        choices.append(.look("covers sharp") { $0.coverCornerOverride = .sharpVinyl })
+        choices.append(.look("covers soft") { $0.coverCornerOverride = .softSquircle })
+        choices.append(.look("wave spectral") { $0.waveformPresentation = .referenceSpectral })
+        for skin in StudioSkinID.allCases where skin != .studio { choices.append(.look("skin \(skin)") { $0.skin = skin }) }
+        for type in [StudioTypographyStyle.editorialSerif, .technicalMono, .rounded] {
+            choices.append(.look("letters \(type)") { $0.typographyOverride = type })
         }
-        for (name, change) in places {
-            let before = state.studioWorkspace
-            try await check(name, { state.editWorkspace(change) }, { state.editWorkspace { $0 = before } })
+        for glyph in [StudioRatingGlyph.dots, .hearts, .numbers] { choices.append(.look("rating \(glyph)") { $0.ratingGlyph = glyph }) }
+        for size in SKTextSize.allCases where size != .standard {
+            choices.append(Choice(name: "text \(size)") { state in state.editDetails { $0.text = size } })
         }
-        for size in SKTextSize.allCases where size != state.preferences.textSize {
-            let before = state.preferences.textSize
-            try await check("text \(size)", { state.setTextSize(size) }, { state.setTextSize(before) })
+        for density in SKRowDensity.allCases where density != .standard {
+            choices.append(Choice(name: "rows \(density)") { state in state.editDetails { $0.density = density } })
         }
-        for density in SKRowDensity.allCases where density != state.preferences.rowDensity {
-            let before = state.preferences.rowDensity
-            try await check("density \(density)", { state.setRowDensity(density) }, { state.setRowDensity(before) })
+        choices.append(Choice(name: "no sidebar") { state in state.editDetails { $0.sidebar = false } })
+        choices.append(Choice(name: "no filters") { state in state.editDetails { $0.filters.toggle() } })
+        choices.append(.place("filters left") { $0.browserPlacement = .left })
+        choices.append(.place("filters covers") { $0.browserPresentation = .thumbnails })
+        choices.append(.place("filter fields") { $0.browserFacetKeys = ["year", "artist"] })
+        choices.append(.place("sidebar compact") { $0.sidebarArtworkMode = .compact })
+        choices.append(.place("sidebar sleeve") { $0.sidebarArtworkMode = .sleeve })
+        choices.append(.place("empty sections") { $0.hideEmptySidebarSections = true })
+        choices.append(.place("player tall") { $0.transportHeight = .studio })
+        choices.append(.place("player top") { $0.transportPlacement = .top })
+        choices.append(.place("player lines") { $0.transportMetadata = .forPreset(.audiophile) })
+        choices.append(.place("player plain") { $0.transportExtras = [] })
+        for style in StudioSeekbarStyle.allCases where style != .waveformBar { choices.append(.place("seek \(style)") { $0.seekbarStyle = style }) }
+        choices.append(.place("status bar") { $0.showStatusBar = true })
+        choices.append(.place("letters rail") { $0.showAlphabetIndex = true })
+        choices.append(.place("toolbar button") { $0.pinnedToolbarCommands = [.toggleMiniPlayer] })
+        for module in StudioRightPanelModule.allCases {
+            choices.append(.place("panel \(module)") { $0.rightPanelSlots = [StudioRightPanelSlot(content: module)] })
         }
-        for start in stride(from: 0, to: all.count, by: 12) { say("options \(start): " + all[start..<min(start + 12, all.count)].joined(separator: ", ")) }
-        say("options without effect: \(weak)")
-        say("options that leave something: \(left)")
+        choices.append(.place("two panels") { $0.rightPanelSlots = [StudioRightPanelSlot(content: .artwork), StudioRightPanelSlot(content: .upNext)] })
+        choices.append(.place("albums") { $0.viewMode = .albums })
+        choices.append(.place("albums and songs") { $0.viewMode = .albumTracks })
+        try await tryAll(choices)
+
+        // The covers.
+        state.destination = .albums
+        await robot.settle(1)
+        var covers: [Choice] = []
+        covers.append(.place("cover size") { $0.albumCoverZoomPoints = 240 })
+        covers.append(.place("cover lines") { $0.albumCaptionTemplate = StudioCaptionTemplate(showArtistByline: false, detailTokens: []) })
+        covers.append(.look("album covers sharp") { $0.coverCornerOverride = .sharpVinyl })
+        covers.append(.look("album covers soft") { $0.coverCornerOverride = .softSquircle })
+        covers.append(.look("album cards") { $0.chromeStyleOverride = .softCard })
+        covers.append(.place("album letters") { $0.showAlphabetIndex = true })
+        for frame in StudioArtworkFrameStyle.allCases where frame != .clean {
+            covers.append(Choice(name: "frame \(frame)") { state in state.editArtworkFrame(frame) })
+        }
+        try await tryAll(covers)
+
+        // These need more than this window shows: covers from files, a measured waveform, names with other first letters,
+        // the title bar. The line below says which of them can move to the strict ones.
+        var unsure: Set<String> = ["covers sharp", "covers soft", "album covers sharp", "album covers soft", "wave spectral", "letters rail",
+                                   "album letters", "empty sections", "toolbar button", "player lines"]
+        unsure.formUnion(StudioArtworkFrameStyle.allCases.map { "frame \($0)" })
+        print("zprobe: error: choices without effect: \(weak); left behind: \(left); shown/after: \(numbers.joined(separator: ", "))")
+        XCTAssertEqual(weak.filter { !unsure.contains($0) }, [], "These change nothing that can be seen")
+        XCTAssertEqual(left, [], "Undo leaves something of these")
     }
 }

@@ -194,6 +194,7 @@ public struct YearsAndDecadesView: View {
             rebuildFilteredTracks()
         }
         .onDisappear {
+            LongLists.letGo(filteredTracks)
             histogramTask?.cancel()
             filterTask?.cancel()
             playTask?.cancel()
@@ -328,6 +329,7 @@ public struct YearsAndDecadesView: View {
             let result = Self.applyYearFilter(tracks, showUnknownOnly: unknownOnly, selectedYear: selYear, selectedDecade: selDecade)
             guard !Task.isCancelled else { return }
             await MainActor.run {
+                LongLists.letGo(filteredTracks)
                 filteredTracks = result
                 filteredTracksRevision &+= 1
                 isFiltering = false
@@ -787,6 +789,7 @@ public struct FormatsAndHiResView: View {
             rebuildFilteredTracks()
         }
         .onDisappear {
+            LongLists.letGo(filteredTracks)
             histogramTask?.cancel()
             filterTask?.cancel()
             playTask?.cancel()
@@ -927,6 +930,7 @@ public struct FormatsAndHiResView: View {
             )
             guard !Task.isCancelled else { return }
             await MainActor.run {
+                LongLists.letGo(filteredTracks)
                 filteredTracks = result
                 filteredTracksRevision &+= 1
                 isFiltering = false

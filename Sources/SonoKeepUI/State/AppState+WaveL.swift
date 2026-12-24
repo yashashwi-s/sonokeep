@@ -555,12 +555,16 @@ public extension AppState {
 
         isMeasuringMasteringAtlas = true
         masteringAtlasMeasureProgress = (0, missing.count)
+        let work = runningWork.begin(String(localized: "Measuring dynamics…"), total: missing.count) { [weak self] in
+            self?.cancelMasteringAtlasMeasurement()
+        }
         let cache = masterFingerprintCache
         let analyzer = MasterFingerprintAnalyzer()
 
         masteringAtlasMeasureTask = Task { @MainActor [weak self] in
             guard let self else { return }
             defer {
+                self.runningWork.end(work)
                 if self.masteringAtlasRunToken == runToken,
                    self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) {
                     self.isMeasuringMasteringAtlas = false
@@ -589,6 +593,7 @@ public extension AppState {
                     failedCount += 1
                 }
                 self.masteringAtlasMeasureProgress = (idx + 1, missing.count)
+                work.set(done: idx + 1)
                 if measured.count >= 16 {
                     guard !Task.isCancelled,
                           self.masteringAtlasRunToken == runToken,
@@ -622,14 +627,16 @@ public extension AppState {
                self.masteringAtlasRunToken == runToken,
                self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) {
                 await self.refreshMasteringAtlas()
-                if failedCount > 0 {
-                    self.showToast(
-                        String(localized: "Measured \(missing.count - failedCount) of \(missing.count) Tracks"),
-                        detail: String(localized: "\(failedCount) could not be measured. They may be silent or damaged.")
-                    )
-                }
+                self.showMeasuredToast(failed: failedCount, total: missing.count)
             }
         }
+    }
+
+    func showMeasuredToast(failed: Int, total: Int) {
+        showToast(
+            String(localized: "Measured \(total - failed) of \(total) Tracks"),
+            detail: failed > 0 ? String(localized: "\(failed) could not be measured. They may be silent or damaged.") : nil
+        )
     }
 
     func cancelMasteringAtlasMeasurement() {
@@ -853,9 +860,13 @@ public extension AppState {
         guard !candidates.isEmpty else { return }
 
         isAnalyzingHarmonicLibrary = true
+        let work = runningWork.begin(String(localized: "Finding keys and tempos…")) { [weak self] in
+            self?.cancelHarmonicLibraryAnalysis()
+        }
         harmonicAnalysisTask = Task { @MainActor [weak self] in
             guard let self else { return }
             defer {
+                self.runningWork.end(work)
                 if self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) {
                     self.isAnalyzingHarmonicLibrary = false
                     self.harmonicAnalysisProgress = nil
@@ -877,11 +888,16 @@ public extension AppState {
                 guard let record = existing[track.id] else { return true }
                 return !record.isFresh(fileSize: track.fileSize, modificationTime: track.dateModified.timeIntervalSince1970)
             }
-            guard !missing.isEmpty else { return }
+            guard !missing.isEmpty else {
+                self.showToast(String(localized: "All tracks already scanned"))
+                return
+            }
             self.harmonicAnalysisProgress = (0, missing.count)
+            work.set(done: 0, total: missing.count)
 
             let analyzer = HarmonicKeyAnalyzer()
             var batch: [TrackHarmonicAnalysis] = []
+            var failedCount = 0
             for (idx, track) in missing.enumerated() {
                 if Task.isCancelled || !self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) {
                     break
@@ -894,8 +910,11 @@ public extension AppState {
                 if let result {
                     batch.append(result)
                     self.harmonicAnalysesByTrackID[track.id] = result
+                } else {
+                    failedCount += 1
                 }
                 self.harmonicAnalysisProgress = (idx + 1, missing.count)
+                work.set(done: idx + 1)
                 if batch.count >= 12 {
                     guard !Task.isCancelled,
                           self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) else {
@@ -913,6 +932,10 @@ public extension AppState {
                !Task.isCancelled,
                self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) {
                 try? await targetDB.upsertHarmonicAnalyses(batch)
+            }
+            if !Task.isCancelled,
+               self.isWaveLLibraryCurrent(expectedGeneration: expectedGeneration, expectedDBID: expectedDBID) {
+                self.showMeasuredToast(failed: failedCount, total: missing.count)
             }
         }
     }
@@ -1816,7 +1839,10 @@ public extension AppState {
         if registerUndo, let removed {
             registerLibraryUndo(String(localized: "Delete Physical Edition")) { state in
                 try? await state.database.deleteSidecarTombstone(entityKind: SidecarMergeEngine.EntityKind.physicalEdition, entityID: id.uuidString)
-                try? await state.database.savePhysicalEdition(removed, replaceLinks: true, links: links)
+                // Newer than its deletion, otherwise the next sync with an iPhone deletes it again.
+                var back = removed
+                back.updatedAt = Date()
+                try? await state.database.savePhysicalEdition(back, replaceLinks: true, links: links)
                 await state.refreshPhysicalEditions()
             } redo: { state in
                 await state.deletePhysicalEdition(id: id, registerUndo: false)

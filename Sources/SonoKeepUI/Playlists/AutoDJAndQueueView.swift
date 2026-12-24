@@ -179,10 +179,8 @@ public struct AutoDJView: View {
                         Text(LocalizedStringKey(mode.rawValue)).tag(mode)
                     }
                 }
-                .segmentedSwitch()
-                .labelsHidden()
+                .segmentsOrMenu()
                 .controlSize(.small)
-                .frame(width: 170)
 
                 Spacer()
 
@@ -799,19 +797,37 @@ public struct PlayQueueView: View {
     }
 
     private var headerBar: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(activeTab == .upNext ? "Play Queue" : "Listening History")
-                    .font(.subheadline.weight(.semibold))
-                Text(activeTab == .upNext
-                     ? String(localized: "\(upcomingQueueCount) upcoming · \(countText(appState.queueTrackIDs.count, "total track")) · \(WorkbenchFormatters.duration(cachedQueueTotalDuration))")
-                     : countText(appState.playHistory.count, "event"))
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                queueTitle.fixedSize()
+                Spacer(minLength: 0)
+                queueModes.fixedSize()
             }
+            VStack(alignment: .leading, spacing: 6) {
+                queueTitle
+                queueModes
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
 
-            Spacer()
+    private var queueTitle: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(activeTab == .upNext ? "Play Queue" : "Listening History")
+                .font(.subheadline.weight(.semibold))
+            Text(activeTab == .upNext
+                 ? String(localized: "\(upcomingQueueCount) upcoming · \(countText(appState.queueTrackIDs.count, "total track")) · \(WorkbenchFormatters.duration(cachedQueueTotalDuration))")
+                 : countText(appState.playHistory.count, "event"))
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+        }
+        .lineLimit(1)
+    }
 
+    private var queueModes: some View {
+        HStack(spacing: 12) {
             if activeTab == .upNext {
                 AutoDJHeaderControl()
             }
@@ -821,165 +837,178 @@ public struct PlayQueueView: View {
                     Text(LocalizedStringKey(tab.rawValue)).tag(tab)
                 }
             }
-            .segmentedSwitch()
-            .labelsHidden()
+            .segmentsOrMenu()
             .controlSize(.small)
-            .frame(width: 180)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
     }
 
     // MARK: - Up Next Queue Tab
 
+    private var queueStops: some View {
+        HStack(spacing: 10) {
+            Toggle("Stop After Current", isOn: $appState.stopAfterCurrent)
+                .toggleStyle(.checkbox)
+                .font(.caption)
+                .disabled(appState.currentTrack == nil)
+
+            Toggle("Stop After Album", isOn: $appState.stopAfterCurrentAlbum)
+                .toggleStyle(.checkbox)
+                .font(.caption)
+                .disabled(appState.currentTrack == nil)
+        }
+    }
+
+    private var queueActions: some View {
+        HStack(spacing: 10) {
+            if appState.canUndoQueueMutation || appState.canRedoQueueMutation {
+                HStack(spacing: 4) {
+                    Button {
+                        Task { _ = await appState.undoQueueMutation() }
+                    } label: {
+                        Image(systemName: "arrow.uturn.backward")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(!appState.canUndoQueueMutation)
+                    .help(appState.lastQueueUndoActionName.map { String(localized: "Undo \($0)") } ?? String(localized: "Undo Queue Edit"))
+                    .accessibilityLabel("Undo queue edit")
+
+                    Button {
+                        Task { _ = await appState.redoQueueMutation() }
+                    } label: {
+                        Image(systemName: "arrow.uturn.forward")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(!appState.canRedoQueueMutation)
+                    .help("Redo Queue Edit")
+                    .accessibilityLabel("Redo queue edit")
+                }
+            }
+
+            Menu {
+                Button("Save Current Session…") {
+                    newSessionName = String(localized: "Session \(WorkbenchFormatters.shortDateTime(Date()))")
+                    showSaveSessionPopover = true
+                }
+                .disabled(appState.queueTrackIDs.isEmpty)
+
+                if !appState.savedListeningSessions.isEmpty {
+                    Divider()
+                    ForEach(appState.savedListeningSessions) { session in
+                        Menu("\(session.name) (\(session.trackIDs.count))") {
+                            Button("Restore & Play") {
+                                Task { _ = await appState.restoreListeningSession(id: session.id, autoPlay: true) }
+                            }
+                            Button("Restore Paused") {
+                                Task { _ = await appState.restoreListeningSession(id: session.id, autoPlay: false) }
+                            }
+                            Divider()
+                            Button("Delete Session", role: .destructive) {
+                                Task { await appState.deleteListeningSession(id: session.id) }
+                            }
+                        }
+                    }
+                }
+            } label: {
+                Label(
+                    appState.savedListeningSessions.isEmpty
+                        ? "Sessions"
+                        : "Sessions (\(appState.savedListeningSessions.count))",
+                    systemImage: "rectangle.stack"
+                )
+            }
+            .controlSize(.small)
+            .popover(isPresented: $showSaveSessionPopover, arrowEdge: .bottom) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Save Listening Session")
+                        .font(.subheadline.weight(.semibold))
+                    Text("Preserves your exact queue order, active track, and playhead position.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    TextField("Session Name", text: $newSessionName)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 230)
+                        .onSubmit { commitSaveSession() }
+                    HStack {
+                        Spacer()
+                        Button("Cancel") { showSaveSessionPopover = false }
+                            .controlSize(.small)
+                            .keyboardShortcut(.cancelAction)
+                        Button("Save Session") {
+                            commitSaveSession()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(palette.buttonTint)
+                        .controlSize(.small)
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(newSessionName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
+                .padding(12)
+                .skThemedPresentation(appState: appState)
+            }
+
+            Button("Save as Playlist…") {
+                newPlaylistName = String(localized: "Queue \(WorkbenchFormatters.shortDateTime(Date()))")
+                showSavePlaylistPopover = true
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .disabled(appState.queueTrackIDs.isEmpty)
+            .popover(isPresented: $showSavePlaylistPopover, arrowEdge: .bottom) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Save Queue as Playlist")
+                        .font(.subheadline.weight(.semibold))
+                    TextField("Playlist Name", text: $newPlaylistName)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 220)
+                        .onSubmit { commitSavePlaylist() }
+                    HStack {
+                        Spacer()
+                        Button("Cancel") { showSavePlaylistPopover = false }
+                            .controlSize(.small)
+                            .keyboardShortcut(.cancelAction)
+                        Button("Save") {
+                            commitSavePlaylist()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(palette.buttonTint)
+                        .controlSize(.small)
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(newPlaylistName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
+                .padding(12)
+                .skThemedPresentation(appState: appState)
+            }
+
+            Button("Clear", role: .destructive) {
+                if appState.queueTrackIDs.count > 1 {
+                    showClearQueueConfirmation = true
+                } else {
+                    appState.clearQueue()
+                }
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .disabled(appState.queueTrackIDs.isEmpty)
+        }
+    }
+
     private var upNextTab: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Toggle("Stop After Current", isOn: $appState.stopAfterCurrent)
-                    .toggleStyle(.checkbox)
-                    .font(.caption)
-                    .disabled(appState.currentTrack == nil)
-
-                Toggle("Stop After Album", isOn: $appState.stopAfterCurrentAlbum)
-                    .toggleStyle(.checkbox)
-                    .font(.caption)
-                    .disabled(appState.currentTrack == nil)
-
-                Spacer()
-
-                if appState.canUndoQueueMutation || appState.canRedoQueueMutation {
-                    HStack(spacing: 4) {
-                        Button {
-                            Task { _ = await appState.undoQueueMutation() }
-                        } label: {
-                            Image(systemName: "arrow.uturn.backward")
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .disabled(!appState.canUndoQueueMutation)
-                        .help(appState.lastQueueUndoActionName.map { String(localized: "Undo \($0)") } ?? String(localized: "Undo Queue Edit"))
-                        .accessibilityLabel("Undo queue edit")
-
-                        Button {
-                            Task { _ = await appState.redoQueueMutation() }
-                        } label: {
-                            Image(systemName: "arrow.uturn.forward")
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .disabled(!appState.canRedoQueueMutation)
-                        .help("Redo Queue Edit")
-                        .accessibilityLabel("Redo queue edit")
-                    }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    queueStops.fixedSize()
+                    Spacer(minLength: 0)
+                    queueActions.fixedSize()
                 }
-
-                Menu {
-                    Button("Save Current Session…") {
-                        newSessionName = String(localized: "Session \(WorkbenchFormatters.shortDateTime(Date()))")
-                        showSaveSessionPopover = true
-                    }
-                    .disabled(appState.queueTrackIDs.isEmpty)
-
-                    if !appState.savedListeningSessions.isEmpty {
-                        Divider()
-                        ForEach(appState.savedListeningSessions) { session in
-                            Menu("\(session.name) (\(session.trackIDs.count))") {
-                                Button("Restore & Play") {
-                                    Task { _ = await appState.restoreListeningSession(id: session.id, autoPlay: true) }
-                                }
-                                Button("Restore Paused") {
-                                    Task { _ = await appState.restoreListeningSession(id: session.id, autoPlay: false) }
-                                }
-                                Divider()
-                                Button("Delete Session", role: .destructive) {
-                                    Task { await appState.deleteListeningSession(id: session.id) }
-                                }
-                            }
-                        }
-                    }
-                } label: {
-                    Label(
-                        appState.savedListeningSessions.isEmpty
-                            ? "Sessions"
-                            : "Sessions (\(appState.savedListeningSessions.count))",
-                        systemImage: "rectangle.stack"
-                    )
+                VStack(alignment: .leading, spacing: 6) {
+                    queueStops
+                    queueActions
                 }
-                .controlSize(.small)
-                .popover(isPresented: $showSaveSessionPopover, arrowEdge: .bottom) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Save Listening Session")
-                            .font(.subheadline.weight(.semibold))
-                        Text("Preserves your exact queue order, active track, and playhead position.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        TextField("Session Name", text: $newSessionName)
-                            .textFieldStyle(.roundedBorder)
-                            .frame(width: 230)
-                            .onSubmit { commitSaveSession() }
-                        HStack {
-                            Spacer()
-                            Button("Cancel") { showSaveSessionPopover = false }
-                                .controlSize(.small)
-                                .keyboardShortcut(.cancelAction)
-                            Button("Save Session") {
-                                commitSaveSession()
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .tint(palette.buttonTint)
-                            .controlSize(.small)
-                            .keyboardShortcut(.defaultAction)
-                            .disabled(newSessionName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        }
-                    }
-                    .padding(12)
-                    .skThemedPresentation(appState: appState)
-                }
-
-                Button("Save as Playlist…") {
-                    newPlaylistName = String(localized: "Queue \(WorkbenchFormatters.shortDateTime(Date()))")
-                    showSavePlaylistPopover = true
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(appState.queueTrackIDs.isEmpty)
-                .popover(isPresented: $showSavePlaylistPopover, arrowEdge: .bottom) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Save Queue as Playlist")
-                            .font(.subheadline.weight(.semibold))
-                        TextField("Playlist Name", text: $newPlaylistName)
-                            .textFieldStyle(.roundedBorder)
-                            .frame(width: 220)
-                            .onSubmit { commitSavePlaylist() }
-                        HStack {
-                            Spacer()
-                            Button("Cancel") { showSavePlaylistPopover = false }
-                                .controlSize(.small)
-                                .keyboardShortcut(.cancelAction)
-                            Button("Save") {
-                                commitSavePlaylist()
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .tint(palette.buttonTint)
-                            .controlSize(.small)
-                            .keyboardShortcut(.defaultAction)
-                            .disabled(newPlaylistName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        }
-                    }
-                    .padding(12)
-                    .skThemedPresentation(appState: appState)
-                }
-
-                Button("Clear", role: .destructive) {
-                    if appState.queueTrackIDs.count > 1 {
-                        showClearQueueConfirmation = true
-                    } else {
-                        appState.clearQueue()
-                    }
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(appState.queueTrackIDs.isEmpty)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
@@ -1123,6 +1152,10 @@ public struct PlayQueueView: View {
                                 appState.toggleStopAfterTrack(entry.trackID)
                             }
                             Divider()
+                            if let track {
+                                SongPlacesMenu(track: track, appState: appState)
+                                Divider()
+                            }
                             Button("Remove from Queue", role: .destructive) {
                                 appState.removeQueueItem(at: idx)
                             }

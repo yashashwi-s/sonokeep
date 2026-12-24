@@ -333,6 +333,12 @@ extension AppState {
         let startLibraryGen = self.activeLibraryGeneration
         defer { endWriteOperation() }
 
+        let filesToWrite = !forceLibraryOnly && preferences.tagWritePolicy == .canWriteTags
+            ? updatedTracks.filter { $0.cueSheetPath == nil && $0.cueTrackNumber == nil }.count : 0
+        // Changes that only the library keeps are saved in one step, so there is nothing to count or to stop.
+        let work = runningWork.begin(operationName, total: filesToWrite > 0 ? filesToWrite : nil, canStop: filesToWrite > 0)
+        defer { runningWork.end(work) }
+
         let txID = UUID()
         var snapshots: [TagSnapshot] = []
         let policy: TagWritePolicy = forceLibraryOnly ? .neverModifyFiles : preferences.tagWritePolicy
@@ -440,8 +446,10 @@ extension AppState {
                         policy: policy,
                         operationName: operationName,
                         transactionID: txID,
-                        id3Version: id3Version
+                        id3Version: id3Version,
+                        onProgress: { try work.startItem($0) }
                     )
+                    work.set(done: diskEligibleTracks.count)
                     return (tx, AppState.fileStamps(of: diskEligibleTracks.filter { upToDate.contains($0.id) }))
                 }.value
                 // H6: Never commit stale write results into a newly switched library!
@@ -476,6 +484,10 @@ extension AppState {
                         try? await database.markTagTransactionRestored(id: txID)
                     } else if !diskTx.snapshots.isEmpty {
                         try? await database.saveTagTransaction(diskTx)
+                    }
+                    if work.stopRequested, error is CancellationError, diskTx.isRestored {
+                        showToast(String(localized: "Stopped"), detail: String(localized: "Everything is as it was before."))
+                        return (false, "", nil, nil)
                     }
                 }
                 if !suppressToast {
@@ -518,6 +530,9 @@ extension AppState {
         //   Only changed fields are written, so earlier library-only values that are still not in the file stay protected.
         // - Library-only edits (read-only mode, CUE sub-tracks, or unwritten tracks) record exact changed fields
         //   into `userEditedFields` so rescans and folder-watcher events preserve them.
+        // Writing many files takes a while. What was rated, loved or played meanwhile stays, unless this edit is about it.
+        let rowsNow = modifiedDisk ? ((try? await database.fetchTracks(ids: updatedTracks.map(\.id), includeBlobs: false)) ?? []) : []
+        let rowsNowByID = Dictionary(rowsNow.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let finalTracks: [Track] = updatedTracks.map { rawUpdated in
             var track = rawUpdated
             let prev = previousTracksByID[track.id]
@@ -568,6 +583,7 @@ extension AppState {
                 }
                 track.userEditedFields = edited
             }
+            if let prev, let now = rowsNowByID[track.id] { track.keepWhatHappenedMeanwhile(since: prev, now: now) }
             return track
         }
         let finalTracksByID = Dictionary(finalTracks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -873,6 +889,13 @@ extension AppState {
             let snapshotUpdatedByID = (try? await database.fetchSnapshotUpdatedTracks(transactionID: transaction.id)) ?? [:]
             guard self.activeLibraryGeneration == startLibraryGen else { return false }
             let requiresDiskRestore = transaction.modifiedFilesOnDisk || !transaction.fileMoves.isEmpty
+            // Half an undo helps nobody, so it cannot be stopped.
+            let work = runningWork.begin(
+                String(localized: "Undoing “\(transaction.operationName)”…"),
+                total: requiresDiskRestore ? transaction.snapshots.count : nil,
+                canStop: false
+            )
+            defer { runningWork.end(work) }
             let restored: [Track]
             var restoreErrors: [String] = []
 
@@ -919,7 +942,7 @@ extension AppState {
                             }
                         }
                     }
-                    return try writer.restoreTransactionCollectingErrors(located, policy: policy)
+                    return try writer.restoreTransactionCollectingErrors(located, policy: policy) { work.set(done: $0) }
                 }.value
                 guard self.activeLibraryGeneration == startLibraryGen else { return false }
                 restoreErrors = restoreResult.errors
@@ -1152,4 +1175,21 @@ extension AppState {
         }
     }
 
+}
+
+extension Track {
+    /// An edit made from `old` takes over the rating, heart and plays of `now`, except those it changes itself.
+    mutating func keepWhatHappenedMeanwhile(since old: Track, now: Track) {
+        if rating == old.rating {
+            rating = now.rating
+            ratingUpdatedAt = now.ratingUpdatedAt
+        }
+        if isLoved == old.isLoved {
+            isLoved = now.isLoved
+            lovedUpdatedAt = now.lovedUpdatedAt
+        }
+        if playCount == old.playCount { playCount = now.playCount }
+        if skipCount == old.skipCount { skipCount = now.skipCount }
+        if lastPlayed == old.lastPlayed { lastPlayed = now.lastPlayed }
+    }
 }

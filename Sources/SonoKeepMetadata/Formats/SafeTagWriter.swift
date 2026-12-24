@@ -427,7 +427,8 @@ public final class SafeTagWriter: Sendable {
         operationName: String,
         transactionID: UUID = UUID(),
         id3Version: ID3Version? = nil,
-        onTransactionPersisted: (@Sendable (TagEditTransaction) -> Void)? = nil
+        onTransactionPersisted: (@Sendable (TagEditTransaction) -> Void)? = nil,
+        onProgress: (@Sendable (Int) throws -> Void)? = nil
     ) throws -> TagEditTransaction {
         guard policy == .canWriteTags else {
             throw SonoKeepError.readOnlyPolicyViolation(String(localized: "Refused batch tag write '\(operationName)' for \(tracks.count) tracks"))
@@ -450,7 +451,9 @@ public final class SafeTagWriter: Sendable {
         onTransactionPersisted?(transaction)
 
         do {
-            for track in tracks {
+            for (index, track) in tracks.enumerated() {
+                // Thrown here to stop, it puts the files written so far back, like any other error.
+                try onProgress?(index)
                 _ = try writeTrackInternal(
                     track,
                     base: baseTracksByID[track.id],
@@ -619,7 +622,8 @@ public final class SafeTagWriter: Sendable {
     /// Restores all possible moves and snapshots in a transaction, collecting per-track errors without aborting remaining items.
     public func restoreTransactionCollectingErrors(
         _ transaction: TagEditTransaction,
-        policy: TagWritePolicy
+        policy: TagWritePolicy,
+        onProgress: (@Sendable (Int) -> Void)? = nil
     ) throws -> RestoreTransactionResult {
         guard policy == .canWriteTags else {
             throw SonoKeepError.readOnlyPolicyViolation(String(localized: "Cannot restore transaction '\(transaction.operationName)' while in read-only mode"))
@@ -669,7 +673,8 @@ public final class SafeTagWriter: Sendable {
 
         // 2. Restore each snapshot (preferring .sktagbak tag-region splice or full backup, else rewriting previousTrack tags)
         var restoredTracks: [Track] = []
-        for snapshot in transaction.snapshots.reversed() {
+        for (index, snapshot) in transaction.snapshots.reversed().enumerated() {
+            onProgress?(index)
             let resolvedPath = remappedPaths[snapshot.filePath] ?? snapshot.filePath
             let targetURL = URL(fileURLWithPath: resolvedPath)
             do {

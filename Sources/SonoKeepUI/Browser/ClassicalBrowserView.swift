@@ -63,6 +63,7 @@ public struct ClassicalBrowserView: View {
                         .font(SKTokens.captionFont(textSize))
                         .foregroundStyle(palette.secondaryInk)
                 }
+                .shownAfterAMoment()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(palette.background)
             } else if allComposers.isEmpty {
@@ -118,6 +119,9 @@ public struct ClassicalBrowserView: View {
             }
         }
         .onChange(of: tracksToken) { _, _ in
+            rebuildClassicalIndex()
+        }
+        .onChange(of: appState.isListReady) { _, _ in
             rebuildClassicalIndex()
         }
         .onChange(of: composerFilter) { _, _ in
@@ -588,7 +592,15 @@ public struct ClassicalBrowserView: View {
             }
     }
 
+    /// In a narrow column the name of the movement needs the room more than its format.
     private func movementRowContent(track: Track, mvtNum: Int, mvtTitle: String, isPlaying: Bool) -> some View {
+        ViewThatFits(in: .horizontal) {
+            movementRowContent(track: track, mvtNum: mvtNum, mvtTitle: mvtTitle, isPlaying: isPlaying, showsFormat: true)
+            movementRowContent(track: track, mvtNum: mvtNum, mvtTitle: mvtTitle, isPlaying: isPlaying, showsFormat: false)
+        }
+    }
+
+    private func movementRowContent(track: Track, mvtNum: Int, mvtTitle: String, isPlaying: Bool, showsFormat: Bool) -> some View {
         HStack(spacing: 10) {
             Group {
                 if isPlaying {
@@ -622,12 +634,15 @@ public struct ClassicalBrowserView: View {
                         .lineLimit(1)
                 }
             }
+            .frame(minWidth: 0, idealWidth: 180, maxWidth: .infinity, alignment: .leading)
 
-            Spacer(minLength: 8)
-
-            Text(track.formatBadge)
-                .font(SKTokens.captionFont(textSize).monospacedDigit())
-                .foregroundStyle(palette.secondaryInk)
+            if showsFormat {
+                Text(track.formatBadge)
+                    .font(SKTokens.captionFont(textSize).monospacedDigit())
+                    .foregroundStyle(palette.secondaryInk)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
 
             Text(SonoKeepFormatters.duration(track.effectiveDurationSeconds))
                 .font(SKTokens.bodyFont(textSize).monospacedDigit())
@@ -681,6 +696,9 @@ public struct ClassicalBrowserView: View {
     private func rebuildClassicalIndex() {
         indexTask?.cancel()
         indexTask = nil
+
+        // Until the list belongs to this page, it can still be that of a playlist, or empty.
+        guard appState.isListReady else { return }
 
         let displayed = appState.displayedTracks
         let byID = appState.tracksByID

@@ -27,17 +27,6 @@ extension AppState {
         recomputeDisplayedTracks()
     }
 
-    public func deleteSmartPlaylist(id: UUID) async {
-        if let primary = primaryState {
-            await primary.deleteSmartPlaylist(id: id)
-            if case .smartPlaylist(let cur) = destination, cur == id { destination = .allTracks }
-            return
-        }
-        try? await database.deleteSmartPlaylist(id: id)
-        self.smartPlaylists = (try? await database.fetchSmartPlaylists()) ?? self.smartPlaylists
-        updateTabsAfterListsChanged()
-    }
-
     public func createManualPlaylist(name: String, folderID: UUID? = nil, trackIDs: [UUID] = []) async {
         if let primary = primaryState {
             await primary.createManualPlaylist(name: name, folderID: folderID, trackIDs: trackIDs)
@@ -159,35 +148,10 @@ extension AppState {
             return
         }
         guard !urls.isEmpty else { return }
-        let fm = FileManager.default
-        var directories: [URL] = []
-        var audioFiles: [URL] = []
-        var cueFiles: [URL] = []
-        var playlistFiles: [URL] = []
-        var skippedWMACount = 0
+        // The files may be on a slow or sleeping drive, so nothing here asks for them on the main thread.
+        let dropped = await Task.detached(priority: .userInitiated) { DroppedFiles(urls, isMacAppStore: isMacAppStore) }.value
 
-        for rawURL in urls {
-            guard rawURL.isFileURL else { continue }
-            let url = rawURL.standardizedFileURL
-            var isDir: ObjCBool = false
-            guard fm.fileExists(atPath: url.path, isDirectory: &isDir) else { continue }
-            if isDir.boolValue {
-                directories.append(url)
-            } else {
-                let ext = url.pathExtension.lowercased()
-                if ext == "cue" {
-                    cueFiles.append(url)
-                } else if ["m3u", "m3u8", "pls", "xspf"].contains(ext) {
-                    playlistFiles.append(url)
-                } else if AudioFormat.isSupportedInCurrentBuild(fileExtension: ext, isMacAppStore: isMacAppStore) {
-                    audioFiles.append(url)
-                } else if AudioFormat.isUnsupportedInMacAppStore(fileExtension: ext, isMacAppStore: isMacAppStore) {
-                    skippedWMACount += 1
-                }
-            }
-        }
-
-        for dirURL in directories {
+        for dirURL in dropped.folders {
             if let existing = sources.first(where: {
                 URL(fileURLWithPath: $0.rootPath, isDirectory: true).standardizedFileURL.path == dirURL.path
             }) {
@@ -197,90 +161,64 @@ extension AppState {
             }
         }
 
-        var newlyImported: [Track] = []
-        var resolvedTrackIDs: [UUID] = []
-        var cueBackingPaths = Set<String>()
-
-        for cueURL in cueFiles {
-            if let sheet = try? CueSheetEngine.parse(url: cueURL) {
-                let audioURL = cueURL.deletingLastPathComponent()
-                    .appendingPathComponent(sheet.audioFileName)
-                    .standardizedFileURL
-                guard fm.fileExists(atPath: audioURL.path) else { continue }
-                cueBackingPaths.insert(audioURL.path.lowercased())
-                let existing = ((try? await database.fetchTracks(filePath: audioURL.path)) ?? [])
-                    .filter { $0.cueSheetPath != nil }
-                if !existing.isEmpty {
-                    resolvedTrackIDs.append(contentsOf: existing.map(\.id))
-                } else if let cueTracks = try? CueSheetEngine.expandToVirtualTracks(sheet, audioURL: audioURL, sourceID: nil) {
-                    newlyImported.append(contentsOf: cueTracks)
-                    resolvedTrackIDs.append(contentsOf: cueTracks.map(\.id))
-                }
-            }
+        if dropped.songFileCount > 0 || dropped.skippedWMACount > 0 {
+            await addDroppedSongs(dropped, targetPlaylistID: targetPlaylistID)
         }
 
-        for fileURL in audioFiles {
-            if cueBackingPaths.contains(fileURL.path.lowercased()) { continue }
-            let existing = (try? await database.fetchTracks(filePath: fileURL.path)) ?? []
-            if let match = existing.first {
-                resolvedTrackIDs.append(match.id)
-                continue
-            }
-            if let (track, artworks) = try? MetadataIO.readTrack(at: fileURL, sourceID: nil) {
-                var t = track
-                if let front = artworks.first(where: { $0.kind == .frontCover }) ?? artworks.first,
-                   let info = ArtworkManager.inspectImage(front.data) {
-                    t.artworkHash = info.sha256
-                    t.artworkWidth = info.width
-                    t.artworkHeight = info.height
-                    t.hasFrontCover = true
-                    try? await database.saveArtwork(
-                        hash: info.sha256,
-                        mimeType: info.mimeType,
-                        width: info.width,
-                        height: info.height,
-                        data: front.data
-                    )
-                }
-                newlyImported.append(t)
-                resolvedTrackIDs.append(t.id)
-            }
+        for plURL in dropped.playlists {
+            await importPlaylistFile(plURL)
         }
+    }
 
-        if !newlyImported.isEmpty {
-            try? await database.upsertTracks(newlyImported)
+    private func addDroppedSongs(_ dropped: DroppedFiles, targetPlaylistID: UUID?) async {
+        guard beginWriteOperation() else { return }
+        defer { endWriteOperation() }
+        let work = runningWork.begin(String(localized: "Adding files…"), total: dropped.songFileCount)
+        defer { runningWork.end(work) }
+        let db = database
+        let read = await Task.detached(priority: .userInitiated) { await dropped.readSongs(database: db, work: work) }.value
+
+        if !read.newTracks.isEmpty {
+            do {
+                try await database.upsertTracks(read.newTracks)
+            } catch {
+                showToast(String(localized: "Files Not Added"), detail: error.plainText, isError: true)
+                return
+            }
             if preferences.spotlightIndexingEnabled {
-                try? await spotlightIndexer.indexTracks(newlyImported)
+                try? await spotlightIndexer.indexTracks(read.newTracks)
             }
             await reloadTracksFromDatabase()
         }
 
-        if let targetPlaylistID, !resolvedTrackIDs.isEmpty {
-            await addTracks(resolvedTrackIDs, toManualPlaylist: targetPlaylistID)
-            if let wmaNotice = AudioFormat.macAppStoreSkippedWMAMessage(count: skippedWMACount) {
-                let playlistName = manualPlaylists.first(where: { $0.id == targetPlaylistID })?.name ?? String(localized: "Playlist")
-                showToast(
-                    String(localized: "Added to \(playlistName)"),
-                    detail: "\(countText(resolvedTrackIDs.count, "track")). \(wmaNotice)",
-                    durationSeconds: 6.0
-                )
-            }
-        } else if !newlyImported.isEmpty {
-            if let wmaNotice = AudioFormat.macAppStoreSkippedWMAMessage(count: skippedWMACount) {
-                showToast(
-                    String(localized: "Imported Tracks"),
-                    detail: String(localized: "Added \(countText(newlyImported.count, "track")). \(wmaNotice)"),
-                    durationSeconds: 6.0
-                )
-            } else {
-                showToast(String(localized: "Imported Tracks"), detail: String(localized: "Added \(countText(newlyImported.count, "track"))"))
-            }
-        } else if let wmaNotice = AudioFormat.macAppStoreSkippedWMAMessage(count: skippedWMACount) {
-            showToast(String(localized: "WMA Files Skipped"), detail: wmaNotice, durationSeconds: 6.0)
+        var notes: [String] = []
+        if read.unreadableCount > 0 {
+            notes.append(String(localized: "Could not be read: \(countText(read.unreadableCount, "file"))."))
+        }
+        if let wmaNotice = AudioFormat.macAppStoreSkippedWMAMessage(count: dropped.skippedWMACount) { notes.append(wmaNotice) }
+        let note = notes.joined(separator: " ")
+        func say(_ title: String, _ detail: String?, isError: Bool = false) {
+            let parts = [detail.map { note.isEmpty ? $0 : $0 + "." }, note.isEmpty ? nil : note].compactMap { $0 }
+            showToast(title, detail: parts.joined(separator: " "), isError: isError, durationSeconds: note.isEmpty ? 3.5 : 6.0)
         }
 
-        for plURL in playlistFiles {
-            await importPlaylistFile(plURL)
+        if let targetPlaylistID, !read.trackIDs.isEmpty {
+            await addTracks(read.trackIDs, toManualPlaylist: targetPlaylistID)
+        }
+        if work.stopRequested {
+            say(String(localized: "Adding Stopped"), String(localized: "Added \(countText(read.newTracks.count, "track"))"))
+        } else if let targetPlaylistID, !read.trackIDs.isEmpty {
+            guard !note.isEmpty else { return }
+            let playlistName = manualPlaylists.first(where: { $0.id == targetPlaylistID })?.name ?? String(localized: "Playlist")
+            say(String(localized: "Added to \(playlistName)"), countText(read.trackIDs.count, "track"))
+        } else if !read.newTracks.isEmpty {
+            say(String(localized: "Imported Tracks"), String(localized: "Added \(countText(read.newTracks.count, "track"))"))
+        } else if !read.trackIDs.isEmpty {
+            say(String(localized: "Already in Your Library"), countText(read.trackIDs.count, "track"))
+        } else if read.unreadableCount > 0 {
+            say(String(localized: "Files Not Added"), nil, isError: true)
+        } else if dropped.skippedWMACount > 0 {
+            say(String(localized: "WMA Files Skipped"), nil)
         }
     }
 
@@ -425,17 +363,6 @@ extension AppState {
         }.value
     }
 
-    public func deleteManualPlaylist(id: UUID) async {
-        if let primary = primaryState {
-            await primary.deleteManualPlaylist(id: id)
-            if case .manualPlaylist(let cur) = destination, cur == id { destination = .allTracks }
-            return
-        }
-        try? await database.deleteManualPlaylist(id: id)
-        self.manualPlaylists = (try? await database.fetchManualPlaylists()) ?? self.manualPlaylists
-        updateTabsAfterListsChanged()
-    }
-
     public func renameManualPlaylist(id: UUID, to name: String) async {
         if let primary = primaryState {
             await primary.renameManualPlaylist(id: id, to: name)
@@ -488,16 +415,6 @@ extension AppState {
         folder.name = name
         try? await database.upsertPlaylistFolder(folder)
         self.playlistFolders = (try? await database.fetchPlaylistFolders()) ?? self.playlistFolders
-    }
-
-    public func deletePlaylistFolder(id: UUID) async {
-        if let primary = primaryState {
-            await primary.deletePlaylistFolder(id: id)
-            return
-        }
-        try? await database.deletePlaylistFolder(id: id)
-        self.playlistFolders = (try? await database.fetchPlaylistFolders()) ?? self.playlistFolders
-        self.manualPlaylists = (try? await database.fetchManualPlaylists()) ?? self.manualPlaylists
     }
 
     public func createPlaylistFolder(name: String, parentID: UUID? = nil) async {
@@ -715,16 +632,52 @@ extension AppState {
         if let idx = savedLayouts.firstIndex(where: { $0.id == layout.id }) {
             savedLayouts[idx] = layout
         }
-        guard !isSecondaryWindow else { return }
+        shareLayoutOptions(layout)
+        var written = layout
+        if let primaryState, primaryState.activeLayout.id == layout.id {
+            // The first window writes this layout as well, with its own page, panels and sort order. Both must say the same.
+            written = primaryState.activeLayout
+            guard primaryState.savedLayouts.first(where: { $0.id == written.id }) != written else { return }
+        }
+        if let primaryState, let index = primaryState.savedLayouts.firstIndex(where: { $0.id == written.id }) {
+            primaryState.savedLayouts[index] = written
+        }
         activeLayoutPersistTask?.cancel()
         activeLayoutPersistTask = Task { [weak self] in
             guard let self, !Task.isCancelled else { return }
-            try? await self.database.upsertSavedLayout(layout)
+            try? await self.database.upsertSavedLayout(written)
             guard !Task.isCancelled else { return }
             if let fetched = try? await self.database.fetchSavedLayouts(), !Task.isCancelled {
-                self.savedLayouts = fetched
+                self.publishSavedLayouts(fetched)
             }
         }
+    }
+
+    /// The list of layouts is the same in every window. The first one passes it on to the others.
+    private func publishSavedLayouts(_ layouts: [WorkspaceLayout]) {
+        savedLayouts = layouts
+        primaryState?.savedLayouts = layouts
+    }
+
+    /// Player, status bar, columns and all else that Customize sets belong to the layout, so every window that shows it follows.
+    /// Its page, its side panels, their sizes and the sort order stay each window's own.
+    private func shareLayoutOptions(_ layout: WorkspaceLayout) {
+        for window in otherWindows where window.activeLayout.id == layout.id {
+            let next = window.activeLayout.takingOptions(from: layout)
+            if next != window.activeLayout { window.activeLayout = next }
+        }
+    }
+
+    /// Shows a layout that was changed or brought back in all windows that have it open.
+    private func showLayoutInItsWindows(_ layout: WorkspaceLayout) {
+        for window in [self] + otherWindows where window.activeLayout.id == layout.id {
+            window.applyLayout(layout, persist: !window.isSecondaryWindow, recordUndo: false)
+        }
+    }
+
+    private func writeLayout(_ layout: WorkspaceLayout) async {
+        try? await database.upsertSavedLayout(layout)
+        publishSavedLayouts((try? await database.fetchSavedLayouts()) ?? savedLayouts)
     }
 
     func buildSnapshotLayout(named name: String, id: UUID = UUID(), sortOrder: Int = 100) -> WorkspaceLayout {
@@ -765,12 +718,7 @@ extension AppState {
         guard !trimmed.isEmpty else { return nil }
         let prevActive = activeLayout
         let layout = buildSnapshotLayout(named: trimmed)
-        try? await database.upsertSavedLayout(layout)
-        let fetched = (try? await database.fetchSavedLayouts()) ?? self.savedLayouts
-        self.savedLayouts = fetched
-        if let primary = primaryState {
-            primary.savedLayouts = fetched
-        }
+        await writeLayout(layout)
         self.isInNowPlayingMode = false
         self.nowPlayingReturnSnapshot = nil
         self.activeLayout = layout
@@ -780,12 +728,13 @@ extension AppState {
             savePreferences()
         }
         if recordUndo {
-            registerCustomisationUndo(actionName: String(localized: "Save Layout")) { target in
-                Task {
-                    _ = await target.deleteLayout(id: layout.id, recordUndo: false)
-                    target.applyLayout(prevActive, persist: !target.isSecondaryWindow, recordUndo: false)
-                }
-            }
+            registerLibraryUndo(String(localized: "Save Layout"), undo: { target in
+                _ = await target.deleteLayout(id: layout.id, recordUndo: false)
+                target.applyLayout(prevActive, persist: !target.isSecondaryWindow, recordUndo: false)
+            }, redo: { target in
+                await target.writeLayout(layout)
+                target.applyLayout(layout, persist: !target.isSecondaryWindow, recordUndo: false)
+            })
         }
         showToast(String(localized: "Layout Saved"), detail: trimmed)
         return layout
@@ -794,27 +743,21 @@ extension AppState {
     public func updateLayout(id: UUID, recordUndo: Bool = true) async {
         guard let existing = savedLayouts.first(where: { $0.id == id }), !existing.isBuiltIn else { return }
         let updated = buildSnapshotLayout(named: existing.name, id: existing.id, sortOrder: existing.sortOrder)
-        try? await database.upsertSavedLayout(updated)
-        let fetched = (try? await database.fetchSavedLayouts()) ?? self.savedLayouts
-        self.savedLayouts = fetched
-        if let primary = primaryState {
-            primary.savedLayouts = fetched
-        }
+        await writeLayout(updated)
         if activeLayout.id == updated.id {
             self.activeLayout = updated
         }
+        shareLayoutOptions(updated)
         if recordUndo {
-            registerCustomisationUndo(actionName: String(localized: "Update Layout")) { target in
-                Task {
-                    try? await target.database.upsertSavedLayout(existing)
-                    let reloaded = (try? await target.database.fetchSavedLayouts()) ?? target.savedLayouts
-                    target.savedLayouts = reloaded
-                    if let primary = target.primaryState { primary.savedLayouts = reloaded }
-                    if target.activeLayout.id == existing.id {
-                        target.applyLayout(existing, persist: false, recordUndo: false)
-                    }
-                }
-            }
+            registerLibraryUndo(String(localized: "Update Layout"), undo: { target in
+                await target.writeLayout(existing)
+                if target.activeLayout.id == existing.id { target.applyLayout(existing, persist: false, recordUndo: false) }
+                target.shareLayoutOptions(existing)
+            }, redo: { target in
+                await target.writeLayout(updated)
+                if target.activeLayout.id == updated.id { target.applyLayout(updated, persist: false, recordUndo: false) }
+                target.shareLayoutOptions(updated)
+            })
         }
         showToast(String(localized: "Layout Updated"), detail: existing.name)
     }
@@ -830,16 +773,8 @@ extension AppState {
         guard trimmed != previousName else { return }
         var updated = existing
         updated.name = trimmed
-        try? await database.upsertSavedLayout(updated)
-        let fetched = (try? await database.fetchSavedLayouts()) ?? self.savedLayouts
-        self.savedLayouts = fetched
-        if let primary = primaryState {
-            primary.savedLayouts = fetched
-        }
-        if activeLayout.id == updated.id {
-            self.activeLayout = updated
-        }
-        for window in otherWindows where window.activeLayout.id == updated.id {
+        await writeLayout(updated)
+        for window in [self] + otherWindows where window.activeLayout.id == updated.id {
             window.activeLayout.name = trimmed
         }
         if recordUndo {
@@ -861,23 +796,21 @@ extension AppState {
         guard let source = savedLayouts.first(where: { $0.id == id }) else { return nil }
         var copy = source
         copy.id = UUID()
-        copy.name = String(localized: "\(source.name) Copy")
+        copy.name = String(localized: "\(source.displayName) Copy")
         copy.builtInKind = nil
         copy.sortOrder = 100
         if copy.presentationMode == .nowPlaying {
             copy.presentationMode = .standard
             copy.showSidebar = true
         }
-        try? await database.upsertSavedLayout(copy)
-        let fetched = (try? await database.fetchSavedLayouts()) ?? self.savedLayouts
-        self.savedLayouts = fetched
-        if let primary = primaryState {
-            primary.savedLayouts = fetched
-        }
+        await writeLayout(copy)
         if recordUndo {
-            registerCustomisationUndo(actionName: String(localized: "Duplicate Layout")) { target in
-                Task { _ = await target.deleteLayout(id: copy.id, recordUndo: false) }
-            }
+            let added = copy
+            registerLibraryUndo(String(localized: "Duplicate Layout"), undo: { target in
+                _ = await target.deleteLayout(id: added.id, recordUndo: false)
+            }, redo: { target in
+                await target.writeLayout(added)
+            })
         }
         showToast(String(localized: "Layout Duplicated"), detail: copy.name)
         return copy
@@ -890,12 +823,10 @@ extension AppState {
             return false
         }
         let wasActive = (activeLayout.id == id)
+        // A change still being written would bring the layout back.
+        for window in [self] + otherWindows { await window.activeLayoutPersistTask?.value }
         try? await database.deleteSavedLayout(id: id)
-        let fetched = (try? await database.fetchSavedLayouts()) ?? self.savedLayouts
-        self.savedLayouts = fetched
-        if let primary = primaryState {
-            primary.savedLayouts = fetched
-        }
+        publishSavedLayouts((try? await database.fetchSavedLayouts()) ?? savedLayouts)
         if wasActive {
             applyBuiltInLayout(.songs, persist: !isSecondaryWindow, recordUndo: false)
         }
@@ -905,20 +836,17 @@ extension AppState {
             window.applyBuiltInLayout(.songs, persist: !window.isSecondaryWindow, recordUndo: false)
         }
         if recordUndo {
-            registerCustomisationUndo(actionName: String(localized: "Delete Layout")) { target in
-                Task {
-                    try? await target.database.upsertSavedLayout(existing)
-                    let reloaded = (try? await target.database.fetchSavedLayouts()) ?? target.savedLayouts
-                    target.savedLayouts = reloaded
-                    if let primary = target.primaryState { primary.savedLayouts = reloaded }
-                    if wasActive {
-                        target.applyLayout(existing, persist: !target.isSecondaryWindow, recordUndo: false)
-                    }
-                    for window in others.compactMap(\.state) {
-                        window.applyLayout(existing, persist: !window.isSecondaryWindow, recordUndo: false)
-                    }
+            registerLibraryUndo(String(localized: "Delete Layout"), undo: { target in
+                await target.writeLayout(existing)
+                if wasActive {
+                    target.applyLayout(existing, persist: !target.isSecondaryWindow, recordUndo: false)
                 }
-            }
+                for window in others.compactMap(\.state) {
+                    window.applyLayout(existing, persist: !window.isSecondaryWindow, recordUndo: false)
+                }
+            }, redo: { target in
+                _ = await target.deleteLayout(id: id, recordUndo: false)
+            })
         }
         showToast(String(localized: "Layout Deleted"), detail: existing.name)
         return true
@@ -930,31 +858,22 @@ extension AppState {
             return
         }
         let canonical = WorkspaceLayout.canonicalBuiltIn(for: kind)
-        try? await database.upsertSavedLayout(canonical)
-        let fetched = (try? await database.fetchSavedLayouts()) ?? self.savedLayouts
-        self.savedLayouts = fetched
-        if let primary = primaryState {
-            primary.savedLayouts = fetched
-        }
-        if activeLayout.id == canonical.id {
-            applyLayout(canonical, persist: !isSecondaryWindow, recordUndo: false)
-        } else if kind == .nowPlaying && isInNowPlaying {
+        await writeLayout(canonical)
+        // A window that keeps the old version would write it back with the next change.
+        showLayoutInItsWindows(canonical)
+        if activeLayout.id != canonical.id, kind == .nowPlaying, isInNowPlaying {
             rightPanel = canonical.rightPanel
         }
         if recordUndo {
-            registerCustomisationUndo(actionName: String(localized: "Reset Layout")) { target in
-                Task {
-                    try? await target.database.upsertSavedLayout(existing)
-                    let reloaded = (try? await target.database.fetchSavedLayouts()) ?? target.savedLayouts
-                    target.savedLayouts = reloaded
-                    if let primary = target.primaryState { primary.savedLayouts = reloaded }
-                    if target.activeLayout.id == existing.id {
-                        target.applyLayout(existing, persist: !target.isSecondaryWindow, recordUndo: false)
-                    }
-                }
-            }
+            registerLibraryUndo(String(localized: "Reset Layout"), undo: { target in
+                await target.writeLayout(existing)
+                target.showLayoutInItsWindows(existing)
+            }, redo: { target in
+                await target.writeLayout(canonical)
+                target.showLayoutInItsWindows(canonical)
+            })
         }
-        showToast(String(localized: "Layout Reset"), detail: canonical.name)
+        showToast(String(localized: "Layout Reset"), detail: canonical.displayName)
     }
 
     // MARK: - Undoable Customisation Setters

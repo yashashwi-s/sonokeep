@@ -48,8 +48,7 @@ public struct MainToolbarContent: CustomizableToolbarContent {
     }
 
     public var body: some CustomizableToolbarContent {
-        // The items never come and go. AppKit repeats every added or removed item in all toolbars of the same name, and SwiftUI
-        // does it there too: with a second window, or one that was closed, the app ended. So what changes lives inside an item.
+        // Our items never come and go, what changes lives inside an item. See `ToolbarName` for what happened otherwise.
         ToolbarItem(id: "customize", placement: .primaryAction) {
             if appState.isScanning {
                 HStack(spacing: 8) {
@@ -376,9 +375,9 @@ public struct MainToolbarContent: CustomizableToolbarContent {
                 appState.applyLayout(layout)
             } label: {
                 if activeID == layout.id {
-                    Label(layout.name, systemImage: "checkmark")
+                    Label(layout.displayName, systemImage: "checkmark")
                 } else {
-                    Text(layout.name)
+                    Text(layout.displayName)
                 }
             }
         }
@@ -390,9 +389,9 @@ public struct MainToolbarContent: CustomizableToolbarContent {
                     appState.applyLayout(layout)
                 } label: {
                     if activeID == layout.id {
-                        Label(layout.name, systemImage: "checkmark")
+                        Label(layout.displayName, systemImage: "checkmark")
                     } else {
-                        Text(layout.name)
+                        Text(layout.displayName)
                     }
                 }
             }
@@ -405,14 +404,14 @@ public struct MainToolbarContent: CustomizableToolbarContent {
         }
 
         if !appState.isInNowPlaying && !appState.activeLayout.isBuiltIn {
-            Button("Update “\(appState.activeLayout.name)”") {
+            Button("Update “\(appState.activeLayout.displayName)”") {
                 let id = appState.activeLayout.id
                 Task { await appState.updateLayout(id: id) }
             }
         }
 
         if !appState.isInNowPlaying && appState.activeLayout.isBuiltIn && appState.activeLayout.isModifiedFromDefault {
-            Button("Reset “\(appState.activeLayout.name)” to Default") {
+            Button("Reset “\(appState.activeLayout.displayName)” to Default") {
                 let id = appState.activeLayout.id
                 Task { await appState.resetBuiltInLayout(id: id) }
             }

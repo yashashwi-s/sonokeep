@@ -13,7 +13,8 @@ public struct FlowStripView: View {
     public let isSnapshotMode: Bool
 
     @State private var shape: HarmonicFlowShape = .arc
-    @State private var selectedTransitionIndex: Int? = nil
+    /// The place in the queue of the song before the chosen mark. The part of the queue shown here moves on with the music.
+    @State private var selectedPlace: Int? = nil
     @State private var isArrangingFlow: Bool = false
 
     public init(tracks: [Track]? = nil, isSnapshotMode: Bool = false) {
@@ -180,7 +181,7 @@ public struct FlowStripView: View {
                 }
 
                 // Active / summary transition reason readout
-                if let selectedIdx = selectedTransitionIndex, transitions.indices.contains(selectedIdx) {
+                if let selectedPlace, let selectedIdx = songs.firstIndex(where: { $0.place == selectedPlace }), transitions.indices.contains(selectedIdx) {
                     let tr = transitions[selectedIdx]
                     Text("\(tr.grade.glyph) \(tr.reason)")
                         .font(.system(size: 10.5, weight: .medium, design: .monospaced))
@@ -244,7 +245,7 @@ public struct FlowStripView: View {
                     flowColumn(track: song.track, profile: prof, index: song.place, width: colWidth, px: px)
 
                     if idx < transitions.count {
-                        transitionMark(transitions[idx], index: idx, width: gapWidth)
+                        transitionMark(transitions[idx], place: song.place, width: gapWidth)
                     }
                 }
             }
@@ -279,10 +280,10 @@ public struct FlowStripView: View {
         .accessibilityLabel("\(track.displayTitle), key \(profile.key?.standardName ?? String(localized: "unknown")), \(profile.bpm.map { "\(Int(clamped: $0.rounded())) BPM" } ?? String(localized: "BPM unknown"))")
     }
 
-    private func transitionMark(_ transition: HarmonicTransition, index: Int, width: CGFloat) -> some View {
-        let isSelected = selectedTransitionIndex == index
+    private func transitionMark(_ transition: HarmonicTransition, place: Int, width: CGFloat) -> some View {
+        let isSelected = selectedPlace == place
         return Button {
-            selectedTransitionIndex = (isSelected ? nil : index)
+            selectedPlace = (isSelected ? nil : place)
         } label: {
             Text(transition.grade.glyph)
                 .font(.system(size: 12, weight: .bold, design: .monospaced))

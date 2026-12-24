@@ -75,6 +75,9 @@ public struct SidebarView: View {
     @State private var renamingFolder: PlaylistFolder?
     @State private var folderRenameText: String = ""
     @State private var pendingDestructiveAction: PendingDestructiveAction?
+    @State private var closedFolders: Set<UUID> = []
+    @State private var cursor = SidebarCursor()
+    @State private var keyCatcher = SidebarKeyCatcherBox()
 
     public init() {}
 
@@ -140,13 +143,25 @@ public struct SidebarView: View {
     }
 
     public var body: some View {
+        ScrollViewReader { proxy in
+            list.onReceive(cursor.$shown) { row in
+                if let row { reveal(row, proxy) }
+            }
+        }
+    }
+
+    private var list: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
                 if shouldShowInboxRow {
                     inboxSection
                 }
                 ForEach(appState.preferences.sidebarConfig.visibleSections()) { sectionID in
-                    if visible(sectionID) { sectionView(for: sectionID) }
+                    if visible(sectionID) {
+                        sectionView(for: sectionID)
+                            .onAppear { cursor.builtSections.insert(sectionID) }
+                            .onDisappear { cursor.builtSections.remove(sectionID) }
+                    }
                 }
             }
             .padding(.horizontal, 10)
@@ -157,6 +172,17 @@ public struct SidebarView: View {
             Color.clear.onChange(of: geo.size.width, initial: true) { _, width in narrow = width < 228 }
         })
         .background((palette.resolved?.surfaces.sidebar.color ?? palette.background).ignoresSafeArea())
+        .background(SidebarKeys(catcher: keyCatcher, onKey: { handleKey($0) }, onKeyboard: { has, byKey in
+            guard has else { return cursor.leave() }
+            let lines = visibleLines()
+            if let line = cursor.current(in: lines, page: appState.destination) { cursor.stand(on: line.row, in: lines, showing: byKey) }
+        }))
+        .onChange(of: appState.manualPlaylists.count + appState.smartPlaylists.count + appState.playlistFolders.count) { _, _ in
+            cursor.settle(in: visibleLines(), page: appState.destination)
+        }
+        .onChange(of: appState.destination) { _, page in
+            if keyCatcher.hasKeyboard { cursor.follow(page, in: visibleLines()) }
+        }
         .onDeleteCommand {
             handleSidebarDeleteCommand()
         }
@@ -317,6 +343,7 @@ public struct SidebarView: View {
 
     @ViewBuilder
     private func collapsibleSidebarSection<SectionContent: View, MenuContent: View>(
+        _ sectionID: SidebarSectionID,
         _ title: String,
         isExpanded: Binding<Bool>,
         @ViewBuilder content: () -> SectionContent,
@@ -327,6 +354,7 @@ public struct SidebarView: View {
                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
                     isExpanded.wrappedValue.toggle()
                 }
+                takeKeyboard(at: .section(sectionID))
             } label: {
                 HStack(spacing: 4) {
                     Text(title)
@@ -351,6 +379,7 @@ public struct SidebarView: View {
             .contextMenu {
                 headerContextMenu()
             }
+            .modifier(SidebarKeyRing(row: .section(sectionID), cursor: cursor))
 
             if isExpanded.wrappedValue {
                 VStack(alignment: .leading, spacing: 2) {
@@ -361,7 +390,7 @@ public struct SidebarView: View {
     }
 
     private var librarySection: some View {
-        collapsibleSidebarSection(String(localized: "Library"), isExpanded: $libraryExpanded) {
+        collapsibleSidebarSection(.library, String(localized: "Library"), isExpanded: $libraryExpanded) {
             ForEach(sidebarConfig.visibleItems(in: .library)) { item in
                 configuredItemRow(item)
             }
@@ -371,7 +400,7 @@ public struct SidebarView: View {
     }
 
     private var listenSection: some View {
-        collapsibleSidebarSection(String(localized: "Listen"), isExpanded: $listenExpanded) {
+        collapsibleSidebarSection(.listen, String(localized: "Listen"), isExpanded: $listenExpanded) {
             ForEach(sidebarConfig.visibleItems(in: .listen)) { item in
                 configuredItemRow(item)
             }
@@ -385,7 +414,7 @@ public struct SidebarView: View {
     }
 
     private var devicesSection: some View {
-        collapsibleSidebarSection(String(localized: "Devices"), isExpanded: $devicesExpanded) {
+        collapsibleSidebarSection(.devices, String(localized: "Devices"), isExpanded: $devicesExpanded) {
             if livePortableDevices.isEmpty {
                 sidebarRow(.devices, title: narrow ? String(localized: "Portable Sync") : String(localized: "Portable & Folder Sync"), icon: "externaldrive")
             } else {
@@ -399,19 +428,19 @@ public struct SidebarView: View {
     }
 
     private var playlistsSection: some View {
-        collapsibleSidebarSection(String(localized: "Playlists"), isExpanded: $playlistsExpanded) {
-            let rootFolders = appState.playlistFolders
-                .filter { $0.parentFolderID == nil }
-                .sorted { ($0.sortOrder, $0.name.lowercased()) < ($1.sortOrder, $1.name.lowercased()) }
-            let rootPlaylists = appState.manualPlaylists
-                .filter { $0.folderID == nil }
-                .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        collapsibleSidebarSection(.playlists, String(localized: "Playlists"), isExpanded: $playlistsExpanded) {
+            let rootFolders = SidebarPlaylists.folders(in: nil, from: appState.playlistFolders)
+            let rootPlaylists = SidebarPlaylists.playlists(in: nil, from: appState.manualPlaylists)
 
             ForEach(rootFolders) { folder in
                 PlaylistFolderDisclosureRow(
                     folder: folder,
                     allFolders: appState.playlistFolders,
                     allPlaylists: appState.manualPlaylists,
+                    closedFolders: $closedFolders,
+                    cursor: cursor,
+                    onToggled: { f in takeKeyboard(at: .folder(f.id)) },
+                    onPlayFolder: { f, how in Task { await play(f, how) } },
                     onPlay: { playlist in Task { await playManualPlaylist(playlist) } },
                     onRenamePlaylist: { playlist in
                         renameText = playlist.name
@@ -444,6 +473,7 @@ public struct SidebarView: View {
             ForEach(rootPlaylists) { playlist in
                 ManualPlaylistSidebarRow(
                     playlist: playlist,
+                    cursor: cursor,
                     onPlay: { Task { await playManualPlaylist(playlist) } },
                     onRename: {
                         renameText = playlist.name
@@ -466,7 +496,7 @@ public struct SidebarView: View {
     }
 
     private var smartPlaylistsSection: some View {
-        collapsibleSidebarSection(String(localized: "Smart Playlists"), isExpanded: $smartPlaylistsExpanded) {
+        collapsibleSidebarSection(.smartPlaylists, String(localized: "Smart Playlists"), isExpanded: $smartPlaylistsExpanded) {
             ForEach(appState.smartPlaylists) { sp in
                 let dest = SidebarDestination.smartPlaylist(sp.id)
                 let selected = isDestinationSelected(dest)
@@ -494,11 +524,7 @@ public struct SidebarView: View {
                     appState.handleSidebarMiddleClick(destination: dest)
                 }
                 .contextMenu {
-                    Button("Open in New Tab  (Middle-click)") {
-                        appState.openNewTab(destination: dest)
-                    }
-                    Divider()
-                    Button("Play Smart Playlist") {
+                    Button("Play") {
                         Task { await playSmartPlaylist(sp) }
                     }
                     Button("Play Next") {
@@ -512,6 +538,10 @@ public struct SidebarView: View {
                             let tracks = await resolveSmartPlaylistTracks(sp)
                             if !tracks.isEmpty { appState.appendToQueue(tracks) }
                         }
+                    }
+                    Divider()
+                    Button("Open in New Tab  (Middle-click)") {
+                        appState.openNewTab(destination: dest)
                     }
                     Divider()
                     Button("Edit Rules…") {
@@ -534,6 +564,7 @@ public struct SidebarView: View {
                 }
                 .accessibilityLabel("Smart Playlist \(sp.name)")
                 .accessibilityAddTraits(selected ? .isSelected : [])
+                .modifier(SidebarKeyRing(row: .page(dest), cursor: cursor))
             }
         } headerContextMenu: {
             Button("New Smart Playlist…") {
@@ -545,7 +576,7 @@ public struct SidebarView: View {
     }
 
     private var browseSection: some View {
-        collapsibleSidebarSection(String(localized: "Browse"), isExpanded: $browseExpanded) {
+        collapsibleSidebarSection(.browse, String(localized: "Browse"), isExpanded: $browseExpanded) {
             ForEach(sidebarConfig.visibleItems(in: .browse)) { item in
                 configuredItemRow(item)
             }
@@ -555,7 +586,7 @@ public struct SidebarView: View {
     }
 
     private var toolsSection: some View {
-        collapsibleSidebarSection(String(localized: "Tools"), isExpanded: $toolsExpanded) {
+        collapsibleSidebarSection(.tools, String(localized: "Tools"), isExpanded: $toolsExpanded) {
             ForEach(sidebarConfig.visibleItems(in: .tools)) { item in
                 configuredItemRow(item)
             }
@@ -565,7 +596,7 @@ public struct SidebarView: View {
     }
 
     private var sourcesSection: some View {
-        collapsibleSidebarSection(String(localized: "Sources"), isExpanded: $sourcesExpanded) {
+        collapsibleSidebarSection(.sources, String(localized: "Sources"), isExpanded: $sourcesExpanded) {
             if appState.sources.isEmpty {
                 Button {
                     appState.activeSheet = .addSource
@@ -587,6 +618,7 @@ public struct SidebarView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .modifier(SidebarKeyRing(row: .addMusicFolder, cursor: cursor))
             } else {
                 ForEach(appState.sources) { source in
                     let dest = SidebarDestination.source(source.id)
@@ -660,6 +692,7 @@ public struct SidebarView: View {
                             pendingDestructiveAction = .removeSourceAndDeleteTracks(source)
                         }
                     }
+                    .modifier(SidebarKeyRing(row: .page(dest), cursor: cursor))
                 }
             }
         } headerContextMenu: {
@@ -675,60 +708,150 @@ public struct SidebarView: View {
 
     @ViewBuilder
     private func configuredItemRow(_ item: SidebarItemID) -> some View {
-        switch item {
-        case .home:
-            sidebarRow(.home, title: item.displayName, icon: item.systemImage, itemID: item)
-        case .allTracks:
-            sidebarRow(.allTracks, title: item.displayName, icon: item.systemImage, itemID: item)
-        case .recentlyAdded:
-            sidebarRow(.recentlyAdded, title: item.displayName, icon: item.systemImage, itemID: item)
-        case .albums:
-            sidebarRow(.albums, title: item.displayName, icon: item.systemImage, itemID: item)
-        case .artists:
-            sidebarRow(.artists, title: item.displayName, icon: item.systemImage, itemID: item)
-        case .genres:
-            sidebarRow(.genres, title: item.displayName, icon: item.systemImage, itemID: item)
-        case .classical:
-            if shouldShowClassicalRow {
-                sidebarRow(.classical, title: item.displayName, icon: item.systemImage, itemID: item)
-            }
-        case .radio:
-            sidebarRow(.radio, title: item.displayName, icon: item.systemImage, itemID: item)
-        case .insights:
-            sidebarRow(.insights(.overview), title: item.displayName, icon: item.systemImage, itemID: item)
-        case .folders:
-            sidebarRow(.folders, title: item.displayName, icon: item.systemImage, itemID: item)
-        case .yearsAndDecades:
-            sidebarRow(.yearsAndDecades, title: item.displayName, icon: item.systemImage, itemID: item)
-        case .hiResAndFormats:
-            sidebarRow(.hiResAndFormats, title: item.displayName, icon: item.systemImage, itemID: item)
-        case .tagWorkbench:
-            sidebarRow(.tagWorkbench, title: item.displayName, icon: item.systemImage, itemID: item)
-        case .libraryHealth:
-            sidebarRow(
-                .libraryHealth,
-                title: item.displayName,
-                icon: item.systemImage,
-                badgeCount: appState.latestHealthReport?.issues.count ?? 0,
-                itemID: item
-            )
-        case .duplicateFinder:
-            sidebarRow(
-                .duplicateFinder,
-                title: item.displayName,
-                icon: item.systemImage,
-                badgeCount: appState.latestDuplicateGroups.count,
-                itemID: item
-            )
-        case .importExport:
-            sidebarRow(.importExport, title: item.displayName, icon: item.systemImage, itemID: item)
-        case .genreCleanup:
-            sidebarRow(.genreCleanup, title: item.displayName, icon: item.systemImage, itemID: item)
-        case .virtualTags:
-            sidebarRow(.virtualTags, title: item.displayName, icon: item.systemImage, itemID: item)
-        case .cueAndConverter:
-            sidebarRow(.cueAndConverter, title: item.displayName, icon: item.systemImage, itemID: item)
+        if item != .classical || shouldShowClassicalRow {
+            sidebarRow(destination(of: item), title: item.displayName, icon: item.systemImage, badgeCount: badgeCount(of: item), itemID: item)
         }
+    }
+
+    private func badgeCount(of item: SidebarItemID) -> Int {
+        switch item {
+        case .libraryHealth: return appState.latestHealthReport?.issues.count ?? 0
+        case .duplicateFinder: return appState.latestDuplicateGroups.count
+        default: return 0
+        }
+    }
+
+    private func destination(of item: SidebarItemID) -> SidebarDestination {
+        switch item {
+        case .home: return .home
+        case .allTracks: return .allTracks
+        case .recentlyAdded: return .recentlyAdded
+        case .albums: return .albums
+        case .artists: return .artists
+        case .genres: return .genres
+        case .classical: return .classical
+        case .radio: return .radio
+        case .insights: return .insights(.overview)
+        case .folders: return .folders
+        case .yearsAndDecades: return .yearsAndDecades
+        case .hiResAndFormats: return .hiResAndFormats
+        case .tagWorkbench: return .tagWorkbench
+        case .libraryHealth: return .libraryHealth
+        case .duplicateFinder: return .duplicateFinder
+        case .importExport: return .importExport
+        case .genreCleanup: return .genreCleanup
+        case .virtualTags: return .virtualTags
+        case .cueAndConverter: return .cueAndConverter
+        }
+    }
+
+    // MARK: - Keyboard
+
+    private func isExpanded(_ section: SidebarSectionID) -> Binding<Bool> {
+        switch section {
+        case .library: return $libraryExpanded
+        case .listen: return $listenExpanded
+        case .browse: return $browseExpanded
+        case .playlists: return $playlistsExpanded
+        case .smartPlaylists: return $smartPlaylistsExpanded
+        case .devices: return $devicesExpanded
+        case .tools: return $toolsExpanded
+        case .sources: return $sourcesExpanded
+        }
+    }
+
+    /// The rows the arrow keys go through. Read only when a key is pressed.
+    private func visibleLines() -> [SidebarLine] {
+        var lines: [SidebarLine] = shouldShowInboxRow ? [SidebarLine(row: .page(.inbox))] : []
+        for section in sidebarConfig.visibleSections() where visible(section) {
+            let isOpen = isExpanded(section).wrappedValue
+            lines.append(SidebarLine(row: .section(section), section: section, isOpen: isOpen))
+            guard isOpen else { continue }
+            let rows: [SidebarRow]
+            switch section {
+            case .playlists:
+                lines += SidebarPlaylists.lines(in: nil, parent: .section(section), folders: appState.playlistFolders,
+                                                playlists: appState.manualPlaylists, closed: closedFolders)
+                continue
+            case .smartPlaylists: rows = appState.smartPlaylists.map { .page(.smartPlaylist($0.id)) }
+            case .devices: rows = livePortableDevices.isEmpty ? [.page(.devices)] : livePortableDevices.map { .page(.device($0.id)) }
+            case .sources: rows = appState.sources.isEmpty ? [.addMusicFolder] : appState.sources.map { .page(.source($0.id)) }
+            case .library, .listen, .browse, .tools:
+                rows = sidebarConfig.visibleItems(in: section)
+                    .filter { $0 != .classical || shouldShowClassicalRow }
+                    .map { .page(destination(of: $0)) }
+            }
+            lines += rows.map { SidebarLine(row: $0, section: section, parent: .section(section)) }
+        }
+        return lines
+    }
+
+    /// After a click on a section or folder the arrow keys go on from there. The ring waits for the first key.
+    private func takeKeyboard(at row: SidebarRow) {
+        guard keyCatcher.view?.takeKeyboard() == true else { return }
+        cursor.stand(on: row, in: visibleLines(), showing: false)
+    }
+
+    private func reveal(_ row: SidebarRow, _ proxy: ScrollViewProxy) {
+        // A section far away is not built yet, so go there first.
+        if let section = visibleLines().first(where: { $0.row == row })?.section, !cursor.builtSections.contains(section) {
+            proxy.scrollTo(section.id)
+        }
+        DispatchQueue.main.async { proxy.scrollTo(row) }
+    }
+
+    private func setOpen(_ row: SidebarRow, _ isOpen: Bool) {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
+            switch row {
+            case .section(let section): isExpanded(section).wrappedValue = isOpen
+            case .folder(let id): if isOpen { closedFolders.remove(id) } else { closedFolders.insert(id) }
+            case .page, .addMusicFolder: break
+            }
+        }
+    }
+
+    private func handleKey(_ key: SidebarKeyCatcher.Key) -> Bool {
+        let lines = visibleLines(), page = appState.destination
+        guard let line = cursor.current(in: lines, page: page) else { return false }
+        switch key {
+        case .up: cursor.move(.up, in: lines, page: page)
+        case .down: cursor.move(.down, in: lines, page: page)
+        case .home: cursor.move(.first, in: lines, page: page)
+        case .end: cursor.move(.last, in: lines, page: page)
+        case .left:
+            cursor.stand(on: line.isOpen == true ? line.row : line.parent ?? line.row, in: lines)
+            if line.isOpen == true { setOpen(line.row, false) }
+        case .right:
+            if line.isOpen == true {
+                cursor.move(.down, in: lines, page: page)
+            } else {
+                cursor.stand(on: line.row, in: lines)
+                if line.isOpen == false { setOpen(line.row, true) }
+            }
+        case .open:
+            cursor.stand(on: line.row, in: lines)
+            switch line.row {
+            case .page(let destination): selectDestination(destination)
+            case .addMusicFolder: appState.activeSheet = .addSource
+            case .section, .folder: setOpen(line.row, line.isOpen != true)
+            }
+        case .delete:
+            cursor.stand(on: line.row, in: lines)
+            askToDelete(line.row)
+        case .tab, .escape:
+            return leaveSidebar(byTab: key == .tab)
+        }
+        return true
+    }
+
+    /// The songs or the albums get the keyboard. Other pages have no list of that kind: there Tab goes on as usual.
+    private func leaveSidebar(byTab: Bool) -> Bool {
+        guard let window = keyCatcher.view?.window else { return false }
+        let hasList = appState.destination == .albums || PageKeyboard.songTable(in: window) != nil
+        guard hasList || !byTab else { return false }
+        window.makeFirstResponder(nil)
+        if hasList { PageKeyboard.giveBack(to: appState, in: window) }
+        return true
     }
 
     private func sidebarRow(
@@ -791,6 +914,7 @@ public struct SidebarView: View {
                 appState.isSidebarCustomizationSheetPresented = true
             }
         }
+        .modifier(SidebarKeyRing(row: .page(destination), cursor: cursor))
     }
 
     private func sourceIcon(for source: LibrarySource) -> String {
@@ -800,6 +924,18 @@ public struct SidebarView: View {
     }
 
     // MARK: - Actions
+
+    /// Every song of the playlists in the folder and in the folders inside it, from top to bottom.
+    private func play(_ folder: PlaylistFolder, _ how: SidebarPlayback) async {
+        let playlists = SidebarPlaylists.allPlaylists(in: folder.id, folders: appState.playlistFolders, playlists: appState.manualPlaylists)
+        let tracks = await appState.resolveFullTracks(ids: playlists.flatMap(\.trackIDs))
+        guard !tracks.isEmpty else { return }
+        switch how {
+        case .now: await appState.playTracks(tracks)
+        case .next: appState.playNext(tracks)
+        case .last: appState.appendToQueue(tracks)
+        }
+    }
 
     private func playManualPlaylist(_ playlist: ManualPlaylist) async {
         let tracks = await appState.resolveFullTracks(ids: playlist.trackIDs)
@@ -843,12 +979,20 @@ public struct SidebarView: View {
     }
 
     private func handleSidebarDeleteCommand() {
-        switch appState.destination {
-        case .manualPlaylist(let id):
+        askToDelete(.page(appState.destination))
+    }
+
+    private func askToDelete(_ row: SidebarRow) {
+        switch row {
+        case .folder(let id):
+            if let folder = appState.playlistFolders.first(where: { $0.id == id }) {
+                pendingDestructiveAction = .deletePlaylistFolder(folder)
+            }
+        case .page(.manualPlaylist(let id)):
             if let playlist = appState.manualPlaylists.first(where: { $0.id == id }) {
                 pendingDestructiveAction = .deleteManualPlaylist(playlist)
             }
-        case .smartPlaylist(let id):
+        case .page(.smartPlaylist(let id)):
             if let sp = appState.smartPlaylists.first(where: { $0.id == id }) {
                 pendingDestructiveAction = .deleteSmartPlaylist(sp)
             }
@@ -941,6 +1085,8 @@ public struct SidebarView: View {
 
 // MARK: - Nested Folder & Drop-Enabled Playlist Rows
 
+private enum SidebarPlayback { case now, next, last }
+
 private struct PlaylistFolderDisclosureRow: View {
     @Environment(\.skPalette) private var palette
     @Environment(\.skTextSize) private var textSize
@@ -950,6 +1096,10 @@ private struct PlaylistFolderDisclosureRow: View {
     let folder: PlaylistFolder
     let allFolders: [PlaylistFolder]
     let allPlaylists: [ManualPlaylist]
+    @Binding var closedFolders: Set<UUID>
+    let cursor: SidebarCursor
+    let onToggled: (PlaylistFolder) -> Void
+    let onPlayFolder: (PlaylistFolder, SidebarPlayback) -> Void
     let onPlay: (ManualPlaylist) -> Void
     let onRenamePlaylist: (ManualPlaylist) -> Void
     let onExportM3U8: (ManualPlaylist) -> Void
@@ -958,21 +1108,19 @@ private struct PlaylistFolderDisclosureRow: View {
     let onDeleteFolder: (PlaylistFolder) -> Void
     let onCreatePlaylistInFolder: (PlaylistFolder) -> Void
 
-    @State private var isExpanded = true
+    private var isExpanded: Bool { !closedFolders.contains(folder.id) }
 
     var body: some View {
-        let childFolders = allFolders
-            .filter { $0.parentFolderID == folder.id }
-            .sorted { ($0.sortOrder, $0.name.lowercased()) < ($1.sortOrder, $1.name.lowercased()) }
-        let childPlaylists = allPlaylists
-            .filter { $0.folderID == folder.id }
-            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        let childFolders = SidebarPlaylists.folders(in: folder.id, from: allFolders)
+        let childPlaylists = SidebarPlaylists.playlists(in: folder.id, from: allPlaylists)
+        let isEmpty = childFolders.isEmpty && childPlaylists.allSatisfy(\.trackIDs.isEmpty)
 
         VStack(alignment: .leading, spacing: 2) {
             Button {
                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
-                    isExpanded.toggle()
+                    if isExpanded { closedFolders.insert(folder.id) } else { closedFolders.remove(folder.id) }
                 }
+                onToggled(folder)
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "chevron.right")
@@ -1000,11 +1148,16 @@ private struct PlaylistFolderDisclosureRow: View {
             .accessibilityLabel("Playlist Folder \(folder.name)")
             .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
             .contextMenu {
+                Button("Play") { onPlayFolder(folder, .now) }.disabled(isEmpty)
+                Button("Play Next") { onPlayFolder(folder, .next) }.disabled(isEmpty)
+                Button("Add to Queue") { onPlayFolder(folder, .last) }.disabled(isEmpty)
+                Divider()
                 Button("New Playlist in Folder") { onCreatePlaylistInFolder(folder) }
                 Button("Rename Folder…") { onRenameFolder(folder) }
                 Divider()
                 Button("Delete Folder", role: .destructive) { onDeleteFolder(folder) }
             }
+            .modifier(SidebarKeyRing(row: .folder(folder.id), cursor: cursor))
 
             if isExpanded {
                 VStack(alignment: .leading, spacing: 2) {
@@ -1013,6 +1166,10 @@ private struct PlaylistFolderDisclosureRow: View {
                             folder: sub,
                             allFolders: allFolders,
                             allPlaylists: allPlaylists,
+                            closedFolders: $closedFolders,
+                            cursor: cursor,
+                            onToggled: onToggled,
+                            onPlayFolder: onPlayFolder,
                             onPlay: onPlay,
                             onRenamePlaylist: onRenamePlaylist,
                             onExportM3U8: onExportM3U8,
@@ -1025,6 +1182,7 @@ private struct PlaylistFolderDisclosureRow: View {
                     ForEach(childPlaylists) { playlist in
                         ManualPlaylistSidebarRow(
                             playlist: playlist,
+                            cursor: cursor,
                             onPlay: { onPlay(playlist) },
                             onRename: { onRenamePlaylist(playlist) },
                             onExportM3U8: { onExportM3U8(playlist) },
@@ -1038,6 +1196,23 @@ private struct PlaylistFolderDisclosureRow: View {
     }
 }
 
+/// A view of its own, so the copies are only counted when the menu opens.
+private struct PlaylistOrderMenu: View {
+    let playlist: ManualPlaylist
+    let appState: AppState
+
+    var body: some View {
+        Menu("Sort by") {
+            ForEach(PlaylistOrder.allCases) { order in
+                Button(order.title) { Task { await appState.sortManualPlaylist(id: playlist.id, by: order) } }
+            }
+        }
+        .disabled(playlist.trackIDs.count < 2)
+        Button("Remove Duplicates") { Task { await appState.removeDuplicates(fromManualPlaylist: playlist.id) } }
+            .disabled(Set(playlist.trackIDs).count == playlist.trackIDs.count)
+    }
+}
+
 private struct ManualPlaylistSidebarRow: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.skPalette) private var palette
@@ -1046,6 +1221,7 @@ private struct ManualPlaylistSidebarRow: View {
     @Environment(\.colorSchemeContrast) private var contrast
 
     let playlist: ManualPlaylist
+    let cursor: SidebarCursor
     let onPlay: () -> Void
     let onRename: () -> Void
     let onExportM3U8: () -> Void
@@ -1085,10 +1261,6 @@ private struct ManualPlaylistSidebarRow: View {
             handleDrop(providers: providers)
         }
         .contextMenu {
-            Button("Open in New Tab  (Middle-click)") {
-                appState.openNewTab(destination: .manualPlaylist(playlist.id))
-            }
-            Divider()
             Button("Play") { onPlay() }
             Button("Play Next") {
                 Task {
@@ -1103,7 +1275,16 @@ private struct ManualPlaylistSidebarRow: View {
                 }
             }
             Divider()
+            Button("Open in New Tab  (Middle-click)") {
+                appState.openNewTab(destination: .manualPlaylist(playlist.id))
+            }
+            Divider()
             Button("Rename…") { onRename() }
+            Button("Duplicate") {
+                Task {
+                    await appState.createManualPlaylist(name: String(localized: "\(playlist.name) Copy"), folderID: playlist.folderID, trackIDs: playlist.trackIDs)
+                }
+            }
             if !appState.playlistFolders.isEmpty {
                 Menu("Move to Folder") {
                     folderButton(String(localized: "Top Level"), nil)
@@ -1113,6 +1294,7 @@ private struct ManualPlaylistSidebarRow: View {
                     }
                 }
             }
+            PlaylistOrderMenu(playlist: playlist, appState: appState)
             Button("Export M3U8…") { onExportM3U8() }
             Divider()
             Button("Delete", role: .destructive) { onDelete() }
@@ -1120,6 +1302,7 @@ private struct ManualPlaylistSidebarRow: View {
         .accessibilityLabel("Playlist \(playlist.name), \(countText(playlist.trackIDs.count, "track"))")
         .accessibilityHint("Drop tracks here to add to playlist")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .modifier(SidebarKeyRing(row: .page(.manualPlaylist(playlist.id)), cursor: cursor))
     }
 
     private func folderButton(_ name: String, _ folderID: UUID?) -> some View {

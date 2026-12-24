@@ -646,9 +646,7 @@ public struct DigitalBookletWindowView: View {
                         Text(LocalizedStringKey(mode.rawValue)).tag(mode)
                     }
                 }
-                .segmentedSwitch()
-                .labelsHidden()
-                .frame(width: 140)
+                .segmentsOrMenu()
             }
 
             HStack(spacing: SKTokens.space4) {
