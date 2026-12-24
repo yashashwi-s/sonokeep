@@ -60,7 +60,6 @@ Decision: a full swipe no longer removes a song from a playlist, it takes a tap 
 - iPad: at the change between narrow and wide the top page stays; lost are the Composers list's inner pages, Collection and Years & Formats opened inside Home or Library, selections, scroll place, deeper steps back.
 - Links from widgets wait until an open sheet is closed; nothing on screen says so.
 - A song taken out of a playlist and then deleted from the phone before the next sync stays in the Mac's playlist (chosen over losing songs).
-- Unsaved scrobbling settings are lost without a question on the way back (MobileSettingsView, MobileScrobblePreferences).
 - A heart or rating that can't be saved shows its reason only on Home and Library (MobileLibraryStore.lastErrorMessage).
 - Importing the same Discogs file again overwrites grades, notes and hand-made links of those copies (DiscogsCollectionCSVImporter.swift:294): needs a decision how to merge.
 - iOS 26: a background task that starts while nothing syncs and an old checkpoint is left waits until iOS ends it (MobileSyncManager, handleContinuedTaskLaunched; a test expects it).
