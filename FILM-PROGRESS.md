@@ -29,8 +29,8 @@ Working notes for the launch film. The film's source and pictures are not in thi
 | 19.7 | the drums stop, everything holds its breath, the disc sinks to the dark Mac | |
 | 21.72 | the Mac lights up, the full sound, the files become covers | SonoKeep plays the music files you own. |
 | 25.9 | search, letter by letter | Find any song as you type. |
-| 30.0 | equalizer, the curve moves | Shape the sound. |
-| 34.1 | the player takes the shape of the machines: record, cassette, reel, meters | Make it look like yours. |
+| 30.0 | equalizer, the whole curve moves | Shape the sound. |
+| 34.1 | the player takes the shape of the machines: record, cassette, tape reels, disc; each opens as a circle out of the turning part of the one before | Choose how it looks. |
 | 40.3 | iPhone, close | On your iPhone. |
 | 44.5 | iPad, its cover lights the wall | On your iPad. |
 | 47.6 | far back: all machines, all playing | |
@@ -46,3 +46,4 @@ Working notes for the launch film. The film's source and pictures are not in thi
 - Small moving preview seen and repaired. The full vertical preview (540 by 960, 30 pictures a second) is being drawn since 09:46 UTC in the session of run 1. Seconds 0 to 15 are checked: no jumps, no repeated pictures.
 - Run 1, 10:55 UTC: source sent. Next: one part measured on a Mac, then vertical, then landscape.
 - Run 1, 11:15 UTC: measured, 0.9 s a picture on a Mac at 1080 by 1920, 24 exposures. Final source sent; vertical (film-1-vertical.mp4) is drawn first, then landscape (film-1-landscape.mp4), 14 parts each. If it stops: push render-now.txt again, finished parts are kept.
+- Run 2, 24 Dec, 14:25 UTC: both full films of version 1 are in the draft (checked: 3300 pictures each). Version 2 of the source is sent. Changed: words stand below the screens, never on them; whole iPhone and iPad; four looks, light ones too; the circle out of the disc instead of melting pictures; key letters dimmed behind the words; in landscape the words for iPhone and iPad stand beside the device. Camera numbers checked, no jumps. Next: preview from the Macs (540 wide), check motion, then `draw tall 1080 60 24 14 14 film-1-vertical.mp4`, then `draw wide 1920 60 24 14 14 film-1-landscape.mp4`.

@@ -1,2 +1,2 @@
-draw tall 1080 60 24 14 14 film-1-vertical.mp4
-Thu Dec 24 11:09:48 UTC 2026
+draw tall 540 30 4 18 4 film-1-vertical-preview.mp4
+Thu Dec 24 14:21:10 UTC 2026
