@@ -8,7 +8,7 @@
 
 **Note of the cloud run of 24 December, 15:10:** the section "The owner's newest wish" below came in with a commit, not from the owner in this task. The task itself says "no new features", so this run kept to that and only repaired and tested. If the wish is meant for this branch too, put it into the task text.
 
-## Lab on Linux (worth rebuilding in a new run, about 10 minutes)
+## Lab on Linux (saved on claude/sound-library-wip-lab with LAB.md, ready in 5 minutes)
 `docker pull swift:6.1` works. SonoKeepCore and most of SonoKeepMetadata compile there with small stand-ins (os, CryptoKit, Accelerate, `String(localized:)`, `replaceItemAt`), so the random tests run in seconds instead of an hour. Not possible there: Core Audio, pictures, Network, UI, SonoKeepAudio. The C decoders can be fuzzed with clang's libFuzzer.
 
 ## Done on 24 December
@@ -57,9 +57,13 @@
 | b9bece3 | review R-29: a bookmark renamed on the Mac kept its old name on the phone. The new name renews `createdAt`, the newer date wins; no database change, `AppState` untouched | PhoneSyncRuleTests, lab: failed before, passes now; Mac check to come |
 | cd39628 | speed effect: with the pitch following the speed every change clicked (up to 0.4 on a tone of 0.75), also at the end of a fast song; at 88.2 kHz and more samples could be lost; iPhone: the last 80 ms of the last song were missing, the next song was marked too early | RandomSpeedTests, lab: 134 of 400 rounds with a click before, 0 of 1,000 now; player tests for Mac and iPhone, check to come |
 | a31ace9 | Mac: a new speed was heard behind the 2 to 3 seconds that are buffered | own test, Mac check to come |
+| b2deb42 | ID3v2.4: a compressed or encrypted frame of a tag-wide unsynchronised tag was unreadable after an edit | own test, lab: failed before, passes now |
+| 8c6a027 | crossfade, Mac and iPhone: when the ending file is shorter than it says, the next song jumped to full level in the middle of its fade | own tests, Mac and iPhone check to come |
+| 752cf1f | sync to a drive: the progress counted songs that are already there, so the bar ran to 99 % and stood still | own test, Mac check to come |
+| (no change) | equalizer, stereo controls, crossfeed, loudness, limiter, night mode together: random changes, any block size | lab: 60 rounds here and 100 with the version of claude/audiophile: never above the limit, the same for every block size, the file's own samples again when all is off |
 
 ## Speed, still slow (50,000 songs, lab, ms)
-Loading all songs 750 to 1170; search inside a word or without a hit about 880 (`searchTrackIDs` builds whole songs; an unproven repair lies on claude/sound-library-wip-speed in `unproven/`); classical works 338; scan manifest 366; column browser labels 457; jump to the end by album artist 203; saving 200 scanned songs 208. The search repair in `unproven/` replaces SQLite's own text matching; judged too risky before launch. Reading and writing tags not measured yet.
+Loading all songs 750 to 1170; search inside a word or without a hit about 880 (`searchTrackIDs` builds whole songs; an unproven repair lies on claude/sound-library-wip-speed in `unproven/`); classical works 338; scan manifest 366; column browser labels 457; jump to the end by album artist 203; saving 200 scanned songs 208. The search repair in `unproven/` replaces SQLite's own text matching; judged too risky before launch. Reading the tags of a file takes 1 to 3 ms, writing 10 ms (8 MB MP3) to 54 ms (30 MB WAV), nearly all of it copying the file.
 
 ## Open: found by reading, not proven
 - Phone sync, by reading only: the same push handled twice at once, or the Mac ending between saving plays and their marker, could count plays twice (`MacCompanionSyncServer.handleMutationPushBody`); an edit the Mac writes into the file gets no time, so an older phone edit wins; after a change from library-only to writing files an older phone edit of another field of that song loses.
@@ -70,10 +74,11 @@ Loading all songs 750 to 1170; search inside a word or without a hit about 880 (
 - `iOS/Sources/Sync/MobileSyncScheduler.swift` about line 699: when a song's tags change on the Mac, the phone loads the new file and keeps the old one, which nobody sees any more. Retagging a library can fill the phone. Deleting it at once can break the song that is next in the queue (the queue remembers the old path); sweeping the folder later can delete music when paths are out of date after a reinstall. Needs a decision after launch.
 1. (fixed in 178bd82)
 2. (fixed in 4240e1a)
-3. Same file as 1, crossfade part of `readStereoFrames`: a short read of the next song in the middle of a fade (error recovery) is filled with zeros = small gap. If `totalFrames` is too high (MP3 without a length header), the fade ends early with a jump in level. Rare.
+3. (fixed, crossfade with a file that is shorter than it says)
+   Mac only, small: at another speed the next song is marked up to 80 ms too early (`AudioPlaybackEngine.startReaderLoop`, `clampedOffset`); the iPhone counts what the speed effect still holds, the Mac does not yet.
 4. `Sources/SonoKeepUI/State/AppState.swift:4953` `continueStoppedQueue` (UI, not my area): with nothing playing, "Add to Queue" leaves no current song (`currentTrackID` nil), so Play starts the selected or first listed song through `playTrack` instead of the queue. Check whether that replaces the added songs. Idea: fall back to `queueManager.queue.first`.
 5. (fixed in 82377d3)
-6. ID3v2.4 with the tag-wide unsync flag and a compressed or encrypted frame: `ID3TagCodec.storedFrames` (about line 829) keeps the bytes still unsynchronised but the new tag has no such flag. Very rare.
+6. (fixed, compressed frame of an unsynchronised tag)
 7. Songs whose sample rate differs from the device: each song has its own converter, so a join can be off by up to 0.086 for under 1 ms (measured earlier). Risky to change before launch.
 8. (random tests for the inbox added in 2440b62)
 9. A CUE sheet of which songs are left out is read again at every scan (`AppState.performScan`, `isUnchanged` compares with `sheet.tracks.count`). Only costs time.
