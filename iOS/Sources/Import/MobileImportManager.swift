@@ -963,6 +963,14 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
         }
     }
 
+    /// The device joined another network or left it. The server goes on, but its address is a new one.
+    func refreshWiFiTransferAddress(_ address: WiFiAddressResolver.ResolvedAddress = WiFiAddressResolver.currentLocalAddress()) {
+        guard isWiFiTransferRunning, let port = wifiListeningPort else { return }
+        let url = address.webAddress(port: port)
+        if wifiTransferURL != url { wifiTransferURL = url }
+        if isLocalWiFiAvailable != address.isLocalWiFi { isLocalWiFiAvailable = address.isLocalWiFi }
+    }
+
     public func stopWiFiTransferServer() {
         wifiServerGeneration &+= 1
         pendingWiFiServer?.stop()

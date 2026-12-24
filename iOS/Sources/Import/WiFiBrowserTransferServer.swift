@@ -77,6 +77,11 @@ public enum WiFiAddressResolver {
             self.isLocalWiFi = isLocalWiFi
             self.isIPv6 = isIPv6
         }
+
+        func webAddress(port: UInt16) -> String {
+            let host = ipAddress.contains(":") ? "[\(ipAddress)]" : ipAddress
+            return "http://\(host):\(port)"
+        }
     }
 
     private static let excludedInterfacePrefixes: [String] = [
@@ -339,8 +344,7 @@ public final class WiFiBrowserTransferServer: @unchecked Sendable {
         }
 
         let resolved = WiFiAddressResolver.currentLocalAddress()
-        let formattedHost = resolved.ipAddress.contains(":") ? "[\(resolved.ipAddress)]" : resolved.ipAddress
-        let displayURL = "http://\(formattedHost):\(boundPort)"
+        let displayURL = resolved.webAddress(port: boundPort)
         let loopbackURL = "http://127.0.0.1:\(boundPort)"
         return StartInfo(
             displayURL: displayURL,

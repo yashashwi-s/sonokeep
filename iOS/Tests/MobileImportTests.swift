@@ -504,6 +504,11 @@ final class MobileImportTests: XCTestCase {
         XCTAssertEqual(sessionPIN.count, 6)
         XCTAssertGreaterThan(port, 0)
 
+        // Another network gives the device another address. The server stays, the address on the screen follows.
+        manager.refreshWiFiTransferAddress(.init(ipAddress: "192.168.7.20", interfaceName: "en0", isLocalWiFi: true))
+        XCTAssertEqual(manager.wifiTransferURL, "http://192.168.7.20:\(port)")
+        XCTAssertTrue(manager.isLocalWiFiAvailable)
+
         let sessionConfig = URLSessionConfiguration.ephemeral
         sessionConfig.timeoutIntervalForRequest = 10
         let session = URLSession(configuration: sessionConfig)

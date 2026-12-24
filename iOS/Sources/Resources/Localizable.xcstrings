@@ -47871,53 +47871,6 @@
         }
       }
     },
-    "Couldn't activate playback audio session: %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Audiositzung für die Wiedergabe konnte nicht aktiviert werden: %@"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't activate playback audio session: %@"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se ha podido activar la sesión de audio de reproducción: %@"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Impossible d’activer la session audio de lecture : %@"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "再生用オーディオセッションを有効にできませんでした：%@"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "재생 오디오 세션을 활성화할 수 없습니다: %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法激活播放音频会话：%@"
-          }
-        }
-      }
-    },
     "Couldn't add song to \"%@\".": {
       "extractionState": "manual",
       "localizations": {

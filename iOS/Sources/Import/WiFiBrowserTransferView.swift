@@ -1,3 +1,4 @@
+import Network
 import SonoKeepCore
 import SwiftUI
 import UIKit
@@ -206,6 +207,9 @@ public struct WiFiBrowserTransferView: View {
                 return
             }
             SharedIdleTimerCoordinator.shared.setKeepAwake(importManager.isWiFiTransferRunning, token: idleTimerToken)
+        }
+        .task {
+            for await _ in NWPathMonitor() { importManager.refreshWiFiTransferAddress() }
         }
         .onChange(of: importManager.isWiFiTransferRunning) { _, running in
             SharedIdleTimerCoordinator.shared.setKeepAwake(running && isViewActive, token: idleTimerToken)
