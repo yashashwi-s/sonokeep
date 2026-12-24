@@ -145,6 +145,44 @@ final class DSPTests: XCTestCase {
         }
     }
 
+    /// They say "AutoEQ", so they have to be what AutoEQ published. Ten hand-written ones were up to 6 dB away from it.
+    func testBuiltInHeadphonesAreTheCatalogueEntriesTheyName() throws {
+        let origin = [
+            "sennheiser-hd650": "autoeq:oratory1990:over-ear:sennheiser-hd-650",
+            "sennheiser-hd600": "autoeq:oratory1990:over-ear:sennheiser-hd-600",
+            "sennheiser-hd800s": "autoeq:oratory1990:over-ear:sennheiser-hd-800-s",
+            "apple-airpods-max": "autoeq:oratory1990:over-ear:apple-airpods-max",
+            "sony-wh1000xm5": "autoeq:oratory1990:over-ear:sony-wh-1000xm5",
+            "beyerdynamic-dt1990-pro": "autoeq:oratory1990:over-ear:beyerdynamic-dt-1990-balanced-earpads",
+            "hifiman-sundara": "autoeq:oratory1990:over-ear:hifiman-sundara-post-2020-earpads",
+            "audio-technica-ath-m50x": "autoeq:oratory1990:over-ear:audio-technica-ath-m50x",
+            "focal-clear": "autoeq:oratory1990:over-ear:focal-clear",
+            "apple-airpods-pro-2": "autoeq:hypethesonics:gras-ra0045-in-ear:apple-airpods-pro-2",
+        ]
+        for profile in HeadphoneProfile.builtIns {
+            let entry = try XCTUnwrap(AutoEQCatalog.shared.profile(id: try XCTUnwrap(origin[profile.id])), profile.id)
+            XCTAssertEqual(profile.source, entry.source)
+            XCTAssertEqual(profile.preampDb, entry.preampDb, profile.id)
+            func values(_ bands: [EQBand]) -> [String] {
+                bands.map { "\($0.filterType.rawValue) \($0.frequencyHz) \($0.gainDb) \($0.q)" }
+            }
+            XCTAssertEqual(values(profile.bands), values(entry.bands), profile.id)
+        }
+    }
+
+    func testNoBuiltInPresetGoesAboveFullScaleAtAnySampleRate() {
+        for sampleRate in [44_100.0, 48_000, 88_200, 96_000, 176_400, 192_000, 352_800, 384_000] {
+            let equalizer = EqualizerDSP(sampleRate: sampleRate)
+            for preset in EQPreset.builtIns {
+                equalizer.apply(preset: preset, enabled: true)
+                let highest = (0..<400).map { step in
+                    equalizer.combinedMagnitudeResponseDb(atFrequencyHz: 20 * pow(1000, Double(step) / 399))
+                }.max() ?? 0
+                XCTAssertLessThanOrEqual(highest, 0, "\(preset.id) at \(sampleRate) Hz")
+            }
+        }
+    }
+
     func testAutoEQParametricParser() {
         let text = """
         # AutoEQ ParametricEQ export
