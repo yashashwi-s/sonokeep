@@ -1,0 +1,15 @@
+iphone: build success, tests failure
+	 Executed 15 tests, with 0 failures (0 unexpected) in 4.597 (4.608) seconds
+	 Executed 16 tests, with 1 failure (1 unexpected) in 51.783 (52.028) seconds
+	 Executed 165 tests, with 1 failure (1 unexpected) in 188.814 (189.186) seconds
+	 Executed 165 tests, with 1 failure (1 unexpected) in 188.814 (189.188) seconds
+	 Executed 17 tests, with 0 failures (0 unexpected) in 11.884 (11.894) seconds
+	 Executed 19 tests, with 0 failures (0 unexpected) in 6.203 (6.213) seconds
+	 Executed 19 tests, with 0 failures (0 unexpected) in 6.504 (6.514) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 2.672 (2.673) seconds
+	 Executed 47 tests, with 0 failures (0 unexpected) in 30.250 (30.279) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.199 (0.202) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 20.558 (20.563) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 15.931 (15.947) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 38.188 (38.198) seconds
+2026-12-24 14:23:48.902896+0000 SonoKeep[17846:62080] [boringssl] boringssl_sessi/Users/runner/work/sonokeep/sonokeep/iOS/Tests/MobileSyncClientTests.swift:819: error: -[SonoKeepMobileTests.MobileSyncClientTests testOneSongTheMacCannotSendDoesNotBlockTheOthersAndIsRetried] : failed: caught error: "connectionFailed("Connection timed out after 15.0s")"
