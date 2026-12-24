@@ -1,7 +1,7 @@
 {
  "area": "sound",
- "updated": "2026-12-24T21:34:00Z",
- "now": "All repairs of tonight passed the checks on a real Mac and a simulated iPhone. The next round starts by itself.",
+ "updated": "2026-12-24T21:34:13Z",
+ "now": "A repaired search is being checked on a real Mac and a simulated iPhone.",
  "cards": [
   {
    "id": "SND-1",
@@ -246,12 +246,25 @@
    ],
    "media": [],
    "comments": []
+  },
+  {
+   "id": "SND-18",
+   "title": "Searching with signs like / or - showed wrong songs",
+   "type": "bug",
+   "status": "testing",
+   "note": "Searching albums for \"C/\" showed \"Café\" but not \"AC/DC\", and \"love-blue\" also showed \"Love Blue\". The list ignored signs. Now it shows only songs that really contain what was typed. Proved with 3,000 random searches in the test lab; the check on a real Mac is still to come. The speed of such searches was not measured again.",
+   "updated": "2026-12-24T21:34:13Z",
+   "commits": [
+    "f167486"
+   ],
+   "media": [],
+   "comments": []
   }
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-24T21:33:13Z",
-  "window": 91,
+  "at": "2026-12-24T21:33:54Z",
+  "window": 92,
   "reset": "2026-12-24T23:50:00Z",
   "week": 39
  }

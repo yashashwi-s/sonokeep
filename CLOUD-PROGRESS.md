@@ -69,8 +69,11 @@
 | 9225127 | search for text reads only the text columns: no hit 396 -> 79 ms, inside a word 356 -> 92, `title:` 329 -> 39, `searchTracks` without a hit 574 -> 322 (50,000 songs, lab, medians) | 13,836 random searches with the old and the new program: the same answers; 164 more could not be compared, because Foundation on Linux crashes there (NUL signs; not known whether a Mac does) |
 | 10be4a9 | scan manifest 260 -> 207 ms | same output for two libraries, one with many CUE songs |
 | 7c21989 | a file reached through a link was counted and listed twice; the search for files and for duplicates can report numbers and be stopped (`onFound`, `onProgress`) | HonestProgressTests, functions tried in the lab |
+| f167486 | list pages: a search with signs or a phrase trusted the word index, which drops signs and spaces (`album:C/` listed "Café", `love-blue` also "Love Blue"); only single words of letters and digits skip the second look now | RandomSearchTests now demands the same songs from the list and the search; lab: failed before, 3,000 random searches pass; Mac check to come; speed not measured again |
 
-**Mac and iPhone checks of 4781fed: both green, so every row above is proven there** (speed figures only in the lab). No unfinished work: claude/sound-library-wip-sync, -wip-library and -wip-speed are merged or outdated, -wip-lab is the lab.
+**Mac and iPhone checks of 4781fed: both green, so every row up to 7c21989 is proven there** (speed figures only in the lab). No unfinished work: claude/sound-library-wip-sync, -wip-library and -wip-speed are merged or outdated, -wip-lab is the lab.
+
+Also tried with new seeds on 25 December, nothing found: 60 rounds of library changes, 100 of strange songs, 4,000 of the queue.
 
 Next ideas: `FileOrganizer.executeMoves`, the inbox and the importers have no progress numbers; the lab can build the real Mac server (lab/sync) for more random phone syncs.
 
