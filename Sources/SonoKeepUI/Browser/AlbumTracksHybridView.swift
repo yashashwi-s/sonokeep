@@ -194,8 +194,8 @@ struct HybridAlbum: View {
     private func header(_ album: GroupedAlbum) -> some View {
         HStack(spacing: 8) {
             if inline { cover(album, 36) }
-            Text(album.title).font(.headline)
-            Text(album.albumArtist).foregroundStyle(p.secondaryInk)
+            Text(GroupedNames.shown(album.title)).font(.headline)
+            Text(GroupedNames.shown(album.albumArtist)).foregroundStyle(p.secondaryInk)
             if !inline, let year = album.year { Text(String(year)).font(.caption).foregroundStyle(p.secondaryInk) }
             Spacer(minLength: 0)
             Text(countText(album.trackCount, "track")).font(.caption)

@@ -532,7 +532,7 @@ public extension AppState {
             artist: picked.albumArtist,
             tracks: picked.tracks
         )
-        showToast(String(localized: "Random Album"), detail: "\(picked.title) — \(picked.albumArtist)")
+        showToast(String(localized: "Random Album"), detail: "\(GroupedNames.shown(picked.title)) — \(GroupedNames.shown(picked.albumArtist))")
         return picked
     }
 

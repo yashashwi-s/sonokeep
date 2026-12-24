@@ -122,8 +122,8 @@ public enum CoverTargetResolver {
             : .album(album: album.album, albumArtist: album.albumArtist)
         return CoverLookupRequest(
             scope: scope,
-            displayTitle: album.album,
-            displayArtist: album.albumArtist.isEmpty ? String(localized: "Unknown Artist") : album.albumArtist,
+            displayTitle: GroupedNames.shown(album.album),
+            displayArtist: GroupedNames.shown(album.albumArtist.isEmpty ? "Unknown Artist" : album.albumArtist),
             searchAlbum: trimmedAlbum.isEmpty ? nil : album.album,
             searchArtist: album.albumArtist.isEmpty ? nil : album.albumArtist,
             existingReleaseMBID: mbid,

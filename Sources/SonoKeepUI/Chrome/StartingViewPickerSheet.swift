@@ -120,8 +120,8 @@ public struct StartingViewPreviewSnapshot: Equatable, Sendable {
             let displayArtist = summary.albumArtist.trimmingCharacters(in: .whitespacesAndNewlines)
             return StartingViewAlbumPreview(
                 id: summary.id,
-                title: displayAlbum.isEmpty ? (representativeTrack?.displayTitle ?? String(localized: "Untitled")) : displayAlbum,
-                artist: displayArtist.isEmpty ? (representativeTrack?.artistDisplay ?? String(localized: "Unknown Artist")) : displayArtist,
+                title: displayAlbum.isEmpty ? (representativeTrack?.displayTitle ?? String(localized: "Untitled")) : GroupedNames.shown(displayAlbum),
+                artist: displayArtist.isEmpty ? (representativeTrack?.artistDisplay ?? String(localized: "Unknown Artist")) : GroupedNames.shown(displayArtist),
                 year: summary.year,
                 trackCount: summary.trackCount,
                 artworkHash: summary.artworkHash,

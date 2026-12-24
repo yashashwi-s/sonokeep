@@ -2421,11 +2421,11 @@ private struct YourIPhoneSyncPageView: View {
                                 }
                             )) {
                                 HStack(spacing: SKTokens.space8) {
-                                    Text(album.title)
+                                    Text(GroupedNames.shown(album.title))
                                         .font(SKTokens.bodyFont(textSize))
                                         .foregroundStyle(palette.ink)
                                         .lineLimit(1)
-                                    Text(album.albumArtist)
+                                    Text(GroupedNames.shown(album.albumArtist))
                                         .font(SKTokens.captionFont(textSize))
                                         .foregroundStyle(palette.secondaryInk)
                                         .lineLimit(1)
@@ -2931,11 +2931,11 @@ private struct YourIPhoneSyncPageView: View {
                                             }
                                         )) {
                                             HStack(spacing: SKTokens.space8) {
-                                                Text(album.title)
+                                                Text(GroupedNames.shown(album.title))
                                                     .font(SKTokens.captionFont(textSize, weight: isPinned ? .semibold : .regular))
                                                     .foregroundStyle(palette.ink)
                                                     .lineLimit(1)
-                                                Text("— \(album.albumArtist)")
+                                                Text("— \(GroupedNames.shown(album.albumArtist))")
                                                     .font(SKTokens.captionFont(textSize))
                                                     .foregroundStyle(palette.secondaryInk)
                                                     .lineLimit(1)
