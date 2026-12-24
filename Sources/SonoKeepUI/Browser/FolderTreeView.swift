@@ -224,8 +224,9 @@ public struct FolderTreeView: View {
                     Divider()
                     TrackTableView(tracks: activeFolderTracks, customTracksRevision: activeFolderTracksRevision)
                 }
-                // With a width of its own, the headers cannot push the page out of a small window.
-                .frame(minWidth: 240, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                // With a width of its own, the headers cannot push the page out of a small window. With the right panel open,
+                // the system asks for about 200 points more than the panes need, so list and songs together may ask for 350.
+                .frame(minWidth: 180, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             } else if !hasLoadedOnce || appState.isHydratingLargeLibrary {
                 VStack(spacing: 8) {
                     ProgressView()

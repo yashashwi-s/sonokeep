@@ -9,7 +9,7 @@ import SonoKeepTestSupport
 @MainActor
 final class ZZZPagePartsTests: XCTestCase {
     private func cost<V: View>(_ state: AppState, _ name: String, @ViewBuilder _ view: () -> V) async -> String {
-        var times: [Double] = []
+        var times: [Double] = [], builds: [Double] = [], layouts: [Double] = []
         for _ in 0..<5 {
             let made = view()
             let start = CFAbsoluteTimeGetCurrent()
@@ -18,14 +18,16 @@ final class ZZZPagePartsTests: XCTestCase {
             let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             window.contentView = host
+            builds.append((CFAbsoluteTimeGetCurrent() - start) * 1_000)
             host.layoutSubtreeIfNeeded()
+            layouts.append((CFAbsoluteTimeGetCurrent() - start) * 1_000)
             window.displayIfNeeded()
             times.append((CFAbsoluteTimeGetCurrent() - start) * 1_000)
             window.contentView = nil
             window.close()
             await Task.yield()
         }
-        return "\(name) \(Int(times.sorted()[2]))"
+        return "\(name) \(Int(times.sorted()[2])) (built \(Int(builds.sorted()[2])), laid out \(Int(layouts.sorted()[2])))"
     }
 
     func testPartsOfSlowPages() async throws {
@@ -45,7 +47,18 @@ final class ZZZPagePartsTests: XCTestCase {
         lines.append(await cost(state, "segments or menu") { words.segmentsOrMenu() })
         lines.append(await cost(state, "Auto-DJ") { AutoDJHeaderControl() })
         lines.append(await cost(state, "queue") { PlayQueueView() })
-        lines.append(await cost(state, "radio") { SonicRadioView() })
+        for mode in RadioWorkspaceMode.allCases {
+            state.radioWorkspaceMode = mode
+            lines.append(await cost(state, "radio \(mode)") { SonicRadioView() })
+        }
+        state.radioWorkspaceMode = .seed
+        lines.append(await cost(state, "4 segments") {
+            Picker("Mode", selection: .constant(0)) { ForEach(0..<4, id: \.self) { Text(verbatim: "Station \($0)").tag($0) } }.segmentsOrMenu()
+        })
+        lines.append(await cost(state, "sideways scroll") {
+            ScrollView(.horizontal) { HStack { ForEach(0..<4, id: \.self) { number in Button("Tile \(number)") {}.buttonStyle(.plain).help("Tile") } } }
+        })
+        lines.append(await cost(state, "drop") { Text("Drop").onDrop(of: [.fileURL], isTargeted: nil) { _ in false } })
         lines.append(await cost(state, "equalizer") { EQAndDSPView() })
         lines.append(await cost(state, "workbench") { TagWorkbenchView() })
         lines.append(await cost(state, "genres") { GenresView() })

@@ -126,6 +126,8 @@ final class ZZZZCustomizeEffectTests: XCTestCase {
         }
         defer { robot.close() }
         let state = robot.state
+        // A panel only slides away in a window that is on the screen.
+        await robot.show()
         await robot.settle(1)
         XCTAssertTrue(state.hasStudioPassEntitlement)
 
@@ -149,7 +151,7 @@ final class ZZZZCustomizeEffectTests: XCTestCase {
                 if after > many {
                     left.append("\(choice.name) \(after)")
                     if left.count == 1 {
-                        print("zprobe: error: LEFT \(choice.name): \(place(base, robot.picture())), before \(before), after \(frames(robot))")
+                        print("zprobe: error: LEFT \(choice.name): \(place(base, robot.picture())), before \(before), after \(frames(robot)), slots \(state.studioWorkspace.rightPanelSlots.count), layout \(state.activeLayout.effectiveStudioExtensions.rightPanelSlots.count)")
                     }
                 }
             }
