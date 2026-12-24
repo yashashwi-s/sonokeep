@@ -4190,61 +4190,66 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         Self.staticSortTracks(tracks, by: spec, virtualTags: virtualTags)
     }
 
-    private nonisolated static func staticSortTracks(_ tracks: [Track], by spec: TrackSortSpec, virtualTags: [VirtualTagDefinition]) -> [Track] {
+    /// Sorts the places of the songs, not the songs: moving something with so many fields around takes most of the time.
+    /// What a column shows is put together once per song. A list that is in order already is given back as it is.
+    nonisolated static func staticSortTracks(_ tracks: [Track], by spec: TrackSortSpec, virtualTags: [VirtualTagDefinition]) -> [Track] {
         let asc = spec.ascending
-        let vEngine = VirtualTagEngine.shared
-        return tracks.sorted { a, b in
-            let cmp: ComparisonResult
-            if spec.field.hasPrefix("virtual:") {
-                let key = String(spec.field.dropFirst("virtual:".count))
-                let def = virtualTags.first(where: { $0.key == key })
-                let va = def.map { vEngine.evaluate(definition: $0, for: a) } ?? ""
-                let vb = def.map { vEngine.evaluate(definition: $0, for: b) } ?? ""
-                cmp = va.localizedStandardCompare(vb)
-            } else {
-                switch spec.field {
-                case "trackNumber":
-                    let da = a.discNumber ?? 1, db = b.discNumber ?? 1
-                    if da != db { cmp = da < db ? .orderedAscending : .orderedDescending }
-                    else { cmp = (a.trackNumber ?? 0) < (b.trackNumber ?? 0) ? .orderedAscending : ((a.trackNumber ?? 0) > (b.trackNumber ?? 0) ? .orderedDescending : .orderedSame) }
-                case "title": cmp = (a.sortTitle ?? a.displayTitle).localizedStandardCompare(b.sortTitle ?? b.displayTitle)
-                case "artist": cmp = (a.sortArtist ?? a.artistDisplay).localizedStandardCompare(b.sortArtist ?? b.artistDisplay)
-                case "albumArtist": cmp = (a.sortAlbumArtist ?? a.albumArtistDisplay).localizedStandardCompare(b.sortAlbumArtist ?? b.albumArtistDisplay)
-                case "genre": cmp = a.genreDisplay.localizedStandardCompare(b.genreDisplay)
-                case "composer": cmp = (a.sortComposer ?? a.composerDisplay).localizedStandardCompare(b.sortComposer ?? b.composerDisplay)
-                case "work": cmp = (a.work ?? "").localizedStandardCompare(b.work ?? "")
-                case "movement": cmp = (a.movement ?? "").localizedStandardCompare(b.movement ?? "")
-                case "conductor": cmp = a.conductorDisplay.localizedStandardCompare(b.conductorDisplay)
-                case "year": cmp = compareOptional(a.year, b.year)
-                case "duration": cmp = a.effectiveDurationSeconds < b.effectiveDurationSeconds ? .orderedAscending : (a.effectiveDurationSeconds > b.effectiveDurationSeconds ? .orderedDescending : .orderedSame)
-                case "rating": cmp = a.rating < b.rating ? .orderedAscending : (a.rating > b.rating ? .orderedDescending : .orderedSame)
-                case "playCount": cmp = a.playCount < b.playCount ? .orderedAscending : (a.playCount > b.playCount ? .orderedDescending : .orderedSame)
-                case "bitrate": cmp = a.bitrateKbps < b.bitrateKbps ? .orderedAscending : (a.bitrateKbps > b.bitrateKbps ? .orderedDescending : .orderedSame)
-                case "sampleRate": cmp = a.sampleRate < b.sampleRate ? .orderedAscending : (a.sampleRate > b.sampleRate ? .orderedDescending : .orderedSame)
-                case "dynamicRange": cmp = compareOptional(a.dynamicRangeDR, b.dynamicRangeDR)
-                case "replayGain": cmp = compareOptional(a.replayGainTrackDb, b.replayGainTrackDb)
-                case "integrity":
-                    let ra = SpectralVerdict.resolved(from: a.spectralVerdict).severityRank
-                    let rb = SpectralVerdict.resolved(from: b.spectralVerdict).severityRank
-                    cmp = ra < rb ? .orderedAscending : (ra > rb ? .orderedDescending : .orderedSame)
-                case "format": cmp = a.format.displayName.localizedStandardCompare(b.format.displayName)
-                case "dateAdded": cmp = a.dateAdded < b.dateAdded ? .orderedAscending : (a.dateAdded > b.dateAdded ? .orderedDescending : .orderedSame)
-                default: // album
-                    let albCmp = (a.sortAlbum ?? a.album).localizedStandardCompare(b.sortAlbum ?? b.album)
-                    if albCmp != .orderedSame {
-                        cmp = albCmp
-                    } else if (a.discNumber ?? 1) != (b.discNumber ?? 1) {
-                        cmp = (a.discNumber ?? 1) < (b.discNumber ?? 1) ? .orderedAscending : .orderedDescending
-                    } else {
-                        cmp = (a.trackNumber ?? 0) < (b.trackNumber ?? 0) ? .orderedAscending : ((a.trackNumber ?? 0) > (b.trackNumber ?? 0) ? .orderedDescending : .orderedSame)
-                    }
-                }
+        let text: ((Track) -> String)?
+        switch spec.field {
+        case let field where field.hasPrefix("virtual:"):
+            let key = String(field.dropFirst("virtual:".count))
+            let def = virtualTags.first(where: { $0.key == key })
+            text = { track in def.map { VirtualTagEngine.shared.evaluate(definition: $0, for: track) } ?? "" }
+        case "title": text = { $0.sortTitle ?? $0.displayTitle }
+        case "artist": text = { $0.sortArtist ?? $0.artistDisplay }
+        case "albumArtist": text = { $0.sortAlbumArtist ?? $0.albumArtistDisplay }
+        case "genre": text = { $0.genreDisplay }
+        case "composer": text = { $0.sortComposer ?? $0.composerDisplay }
+        case "work": text = { $0.work ?? "" }
+        case "movement": text = { $0.movement ?? "" }
+        case "conductor": text = { $0.conductorDisplay }
+        case "format": text = { $0.format.displayName }
+        default: text = nil
+        }
+        let shown = text.map { text in tracks.indices.map { text(tracks[$0]) } }
+
+        func compare(_ a: Track, _ b: Track) -> ComparisonResult {
+            switch spec.field {
+            case "trackNumber":
+                let da = a.discNumber ?? 1, db = b.discNumber ?? 1
+                return da != db ? order(da, db) : order(a.trackNumber ?? 0, b.trackNumber ?? 0)
+            case "year": return compareOptional(a.year, b.year)
+            case "duration": return order(a.effectiveDurationSeconds, b.effectiveDurationSeconds)
+            case "rating": return order(a.rating, b.rating)
+            case "playCount": return order(a.playCount, b.playCount)
+            case "bitrate": return order(a.bitrateKbps, b.bitrateKbps)
+            case "sampleRate": return order(a.sampleRate, b.sampleRate)
+            case "dynamicRange": return compareOptional(a.dynamicRangeDR, b.dynamicRangeDR)
+            case "replayGain": return compareOptional(a.replayGainTrackDb, b.replayGainTrackDb)
+            case "integrity":
+                return order(SpectralVerdict.resolved(from: a.spectralVerdict).severityRank,
+                             SpectralVerdict.resolved(from: b.spectralVerdict).severityRank)
+            case "dateAdded": return order(a.dateAdded, b.dateAdded)
+            default: // album
+                let albCmp = (a.sortAlbum ?? a.album).localizedStandardCompare(b.sortAlbum ?? b.album)
+                if albCmp != .orderedSame { return albCmp }
+                let da = a.discNumber ?? 1, db = b.discNumber ?? 1
+                return da != db ? order(da, db) : order(a.trackNumber ?? 0, b.trackNumber ?? 0)
             }
+        }
+
+        let places = tracks.indices.sorted { i, j in
+            let cmp = shown.map { $0[i].localizedStandardCompare($0[j]) } ?? compare(tracks[i], tracks[j])
             if cmp == .orderedSame {
-                return a.displayTitle.localizedStandardCompare(b.displayTitle) == .orderedAscending
+                return tracks[i].displayTitle.localizedStandardCompare(tracks[j].displayTitle) == .orderedAscending
             }
             return asc ? (cmp == .orderedAscending) : (cmp == .orderedDescending)
         }
+        return places.elementsEqual(tracks.indices) ? tracks : places.map { tracks[$0] }
+    }
+
+    private nonisolated static func order<T: Comparable>(_ a: T, _ b: T) -> ComparisonResult {
+        a < b ? .orderedAscending : (a > b ? .orderedDescending : .orderedSame)
     }
 
     private nonisolated static func compareOptional<T: Comparable>(_ a: T?, _ b: T?) -> ComparisonResult {

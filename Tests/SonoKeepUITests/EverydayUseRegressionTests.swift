@@ -311,6 +311,41 @@ final class EverydayUseRegressionTests: XCTestCase {
         XCTAssertTrue(done, "\(String(describing: state.latestHealthReport?.scannedTrackCount))")
     }
 
+    func testEveryColumnSortsBothWays() throws {
+        var songs = MacRobot.songs(12)
+        for index in songs.indices {
+            let step = (index * 5) % 12 // every number once, in another order
+            songs[index].title = "Song \(100 + step)"
+            songs[index].artists = ["Artist \(step)"]
+            songs[index].albumArtists = ["Band \(step)"]
+            songs[index].album = "Album \(step)"
+            songs[index].genres = ["Genre \(step)"]
+            songs[index].composers = ["Composer \(step)"]
+            songs[index].work = "Work \(step)"
+            songs[index].discNumber = 1
+            songs[index].trackNumber = step
+            songs[index].year = 1_980 + step
+            songs[index].durationSeconds = Double(60 + step)
+            songs[index].rating = step
+            songs[index].playCount = step
+            songs[index].bitrateKbps = 100 + step
+            songs[index].dateAdded = Date(timeIntervalSince1970: Double(step))
+        }
+        let titles = songs.map(\.title).sorted()
+        for field in ["title", "artist", "albumArtist", "album", "genre", "composer", "work", "trackNumber", "year", "duration", "rating", "playCount", "bitrate", "dateAdded"] {
+            for ascending in [true, false] {
+                let sorted = AppState.staticSortTracks(songs, by: TrackSortSpec(field: field, ascending: ascending), virtualTags: [])
+                XCTAssertEqual(sorted.map(\.title), ascending ? titles : titles.reversed(), "\(field) \(ascending)")
+                XCTAssertEqual(AppState.staticSortTracks(sorted, by: TrackSortSpec(field: field, ascending: ascending), virtualTags: []).map(\.id), sorted.map(\.id))
+            }
+        }
+        // Songs that are equal in the column are ordered by their title, whichever way the column goes.
+        for index in songs.indices { songs[index].rating = 60 }
+        for ascending in [true, false] {
+            XCTAssertEqual(AppState.staticSortTracks(songs, by: TrackSortSpec(field: "rating", ascending: ascending), virtualTags: []).map(\.title), titles)
+        }
+    }
+
     func testAPageOfARemovedMusicFolderIsLeft() async throws {
         let (state, _) = try await makeState(songs: 1)
         let source = LibrarySource(name: "Drive", rootPath: "/Volumes/Drive/Music")
