@@ -10,8 +10,6 @@ sleep 2
 clip composers slow
 sleep 0.15
 mark composers
-slide 0.5 0.6 0.5 0.45 0.9
-sleep 0.1
 tap~ Beethoven
 sleep 0.9
 end

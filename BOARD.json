@@ -1,15 +1,15 @@
 {
  "area": "film",
- "updated": "2026-12-24T13:55:12Z",
- "now": "STORE: a Mac at GitHub records the main page, the lyrics page and the equalizer page. The other four are next in line.",
+ "updated": "2026-12-24T14:40:13Z",
+ "now": "STORE: a first version of the lyrics video is ready to look at. Now all other pages are recorded, with a better way to scroll.",
  "cards": [
   {
    "id": "STORE-0",
    "title": "STORE-0: the recording tool for the App Store videos",
    "type": "film",
    "status": "doing",
-   "note": "A robot opens the real app in a simulator and records the screen. Two runs are done. Works: opening pages, the player and lyrics move smoothly. Does not work yet: long scrolls move unevenly, because the machine is slow. The recordings have enough pictures to even that out in the cut, that is the next step.\nNo video is finished yet.",
-   "updated": "2026-12-24T12:55:50Z",
+   "note": "A robot opens the real app in a simulator and records the screen. Pages, player, lyrics and the equalizer move smoothly. Long scrolls still tremble a little. The cause is found: the machine skips some positions. The robot now moves in exact small steps, one for each picture of the video. That is written, not proved yet.",
+   "updated": "2026-12-24T14:40:13Z",
    "commits": [],
    "media": [],
    "comments": [
@@ -21,10 +21,15 @@
    "title": "STORE-1: App Store video, main page",
    "type": "film",
    "status": "doing",
-   "note": "What SonoKeep is, in one breath: files come in, become a library with covers, a song plays, your own look.",
-   "updated": "2026-12-24T13:55:12Z",
+   "note": "Files come in, become a library with covers, a song plays, you arrange your own Home, light and dark. The opening has to be recorded again: the albums did not arrive on camera.",
+   "updated": "2026-12-24T14:40:13Z",
    "commits": [],
-   "media": [],
+   "media": [
+    {
+     "file": "store-main-still-player.png",
+     "caption": "A song plays"
+    }
+   ],
    "comments": [
     "cmy1fzbtn2vll"
    ]
@@ -47,10 +52,15 @@
    "title": "STORE-3: App Store video, Equalizer",
    "type": "film",
    "status": "doing",
-   "note": "A sound for every headphone.",
-   "updated": "2026-12-24T13:55:12Z",
+   "note": "A curve is drawn with the finger, then the list of outputs that each keep their own setting, a preset, and before and after. One more scene, shaping a single frequency, is being recorded.",
+   "updated": "2026-12-24T14:40:13Z",
    "commits": [],
-   "media": [],
+   "media": [
+    {
+     "file": "store-equalizer-still-curve.png",
+     "caption": "A curve drawn with the finger"
+    }
+   ],
    "comments": [
     "cmy1fzbtn2vll"
    ]
@@ -59,11 +69,16 @@
    "id": "STORE-4",
    "title": "STORE-4: App Store video, Lyrics",
    "type": "film",
-   "status": "todo",
-   "note": "Lyrics that follow the song.",
-   "updated": "2026-12-24T11:14:19Z",
+   "status": "testing",
+   "note": "First version, 21 seconds, iPhone, English: the words follow the song, tap a line to jump there, read from your own files, light and dark. The song in the picture and its words are made up. Not checked yet by a fresh pair of eyes.",
+   "updated": "2026-12-24T14:40:13Z",
    "commits": [],
-   "media": [],
+   "media": [
+    {
+     "file": "store-lyrics-iphone-en-preview.mp4",
+     "caption": "First version, with sound"
+    }
+   ],
    "comments": [
     "cmy1fzbtn2vll"
    ]

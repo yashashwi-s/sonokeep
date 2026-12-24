@@ -10,8 +10,8 @@ sleep 2
 clip wall slow
 sleep 0.15
 mark wall
-slide 0.5 0.82 0.5 0.28 3
-slide 0.5 0.82 0.5 0.28 3
+scroll 0.5 0.82 0.3 58 in
+scroll 0.5 0.82 0.3 58 out
 mark wall-end
 end
 launch

@@ -10,6 +10,8 @@ import XCTest
 ///   tap <what> | tap~ <part of it> | touch <x> <y> | hold <seconds> <what> | see <seconds> <part of it>
 ///   slide <x1> <y1> <x2> <y2> <seconds> [<rest in seconds>]      a finger that starts and stops softly
 ///   drag~ <seconds> <dx> <dy> <part of it>       takes hold of something and moves it by part of the screen
+///   scroll <x> <y1> <y2> <pictures> <in|on|out|both>   for slow clips: one small step for each picture of the finished
+///                          video, with a rest until it is drawn. in, on, out: starts softly, goes on evenly, stops softly
 ///   flick <x1> <y1> <x2> <y2> <seconds>          a finger that leaves while it moves, the page runs on
 ///   upload <pause> <Album|Album>    sends albums through "Transfer from Web Browser" while the robot goes on
 ///   type <text> | back | shot <name> | tree <name> | allow | rotate left|portrait
@@ -95,6 +97,17 @@ final class Robot: XCTestCase {
         return text == "ok" ? nil : text
     }
 
+    /// The same curve as part() in cut.py.
+    private static func part(_ t: Double, _ shape: String) -> Double {
+        let r = 0.45
+        switch shape {
+        case "in": return (t < r ? t * t / (2 * r) : t - r / 2) / (1 - r / 2)
+        case "out": return 1 - part(1 - t, "in")
+        case "both": return t < 0.5 ? part(2 * t, "in") / 2 : 0.5 + part(2 * t - 1, "out") / 2
+        default: return t
+        }
+    }
+
     private func numbers(_ text: String) -> [Double] { text.split(separator: " ").compactMap { Double($0) } }
 
     private func point(_ x: Double, _ y: Double) -> CGPoint {
@@ -162,6 +175,23 @@ final class Robot: XCTestCase {
             let n = numbers(rest)
             guard n.count >= 5 else { return "bad step" }
             return move(point(n[0], n[1]), point(n[2], n[3]), n[4], rest: n.count > 5 ? n[5] : 0.12, soft: verb == "slide")
+        case "scroll":
+            let words = rest.split(separator: " ").map(String.init), n = numbers(rest)
+            guard n.count == 4, words.count == 5 else { return "bad step" }
+            let from = point(n[0], n[1]), to = point(n[0], n[2]), count = Int(n[3]), up = to.y < from.y ? -1.0 : 1.0
+            var points = [NSValue(cgPoint: from)], times = [NSNumber(value: 0.0)], place = CGPoint(x: from.x, y: from.y + 11 * up), now = 0.05
+            points.append(NSValue(cgPoint: place)) // at once, or iOS takes the finger for a long press
+            times.append(NSNumber(value: now))
+            let way = to.y - place.y
+            for k in 1...count {
+                now += 0.3
+                points.append(NSValue(cgPoint: place))
+                times.append(NSNumber(value: now))
+                place.y = from.y + 11 * up + way * Robot.part(Double(k) / Double(count), words[4])
+                points.append(NSValue(cgPoint: place))
+                times.append(NSNumber(value: now + 0.02))
+            }
+            return Finger.follow(points, times: times, lift: now + 0.9, orientation: XCUIDevice.shared.orientation == .landscapeLeft ? 3 : 1)
         case "drag~":
             let split = rest.split(separator: " ", maxSplits: 3).map(String.init)
             guard split.count == 4, let seconds = Double(split[0]), let dx = Double(split[1]), let dy = Double(split[2]),

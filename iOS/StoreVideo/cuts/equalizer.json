@@ -15,10 +15,7 @@
   9,
   11,
   13,
-  15,
-  17,
-  19,
-  21
+  15
  ],
  "shots": [
   {
@@ -43,12 +40,6 @@
    "from": "preset",
    "len": 4,
    "say": "preset"
-  },
-  {
-   "clip": "bands",
-   "from": "bands",
-   "len": 4,
-   "say": "bands"
   },
   {
    "clip": "compare",

@@ -42,6 +42,9 @@ mark draw-end
 end
 shot drawn
 tree drawn
+tap~ {Set Preamp to %@}
+sleep 1.5
+shot preamp
 clip compare slow
 sleep 0.2
 mark compare
@@ -70,29 +73,26 @@ mark choose
 sleep 0.9
 end
 shot preset
-slide 0.5 0.8 0.5 0.45 0.8
-sleep 1
-shot bands
-clip bands slow
+clip parametric slow
 sleep 0.1
-mark bands
-drag~ 0.6 0.12 0 31 Hz
-drag~ 0.6 -0.1 0 62 Hz
-end
-shot bands after
-launch
-sleep 4
-tap~ {Now Playing, %@ by %@}
-sleep 2
-tap {Equalizer and Audio Lab}
-sleep 2
+mark parametric
 tap {Parametric}
+sleep 0.7
+end
+find {Add Band}
 sleep 1
-shot parametric
-? find {Add Band}
+tap {Add Band}
 sleep 1
-shot add band
-? tap {Add Band}
+slide 0.5 0.4 0.5 0.85 0.4
+slide 0.5 0.4 0.5 0.85 0.4
 sleep 1
-shot band added
-tree band added
+shot band
+tree band
+clip fine slow
+sleep 0.1
+mark fine
+slide 0.557 0.645 0.40 0.585 1.2 0.1
+slide 0.40 0.585 0.62 0.69 1.6 0.1
+sleep 0.2
+end
+shot fine

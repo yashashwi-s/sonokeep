@@ -8,12 +8,13 @@
  },
  "stills": [
   0,
-  1.5,
-  5,
-  9,
-  13,
+  2,
+  4,
+  6,
+  8,
+  12,
   17,
-  21
+  20
  ],
  "shots": [
   {
@@ -23,34 +24,31 @@
    "say": "follow",
    "view": [
     0,
-    0.2,
-    1
+    0.292,
+    0.88
    ]
   },
   {
-   "clip": "follow",
-   "from": "follow+4.8",
+   "clip": "jump",
+   "from": "jump-0.8",
    "len": 4.8,
-   "say": "sing",
+   "say": "tap",
    "view": [
     [
      0,
-     0.2,
-     1
+     0.292,
+     0.88
     ],
     [
      0,
-     0.27,
-     0.82
+     0,
+     1
     ]
    ],
-   "fade": 0
-  },
-  {
-   "clip": "jump",
-   "from": "jump-0.6",
-   "len": 4.8,
-   "say": "tap"
+   "move": [
+    2.4,
+    4.2
+   ]
   },
   {
    "clip": "paper",
@@ -62,9 +60,25 @@
   {
    "clip": "dark",
    "from": "dark",
-   "len": 4.8,
+   "len": 7.2,
    "say": "dark",
-   "colour": "black"
+   "colour": "black",
+   "view": [
+    [
+     0,
+     0,
+     1
+    ],
+    [
+     0,
+     0.292,
+     0.88
+    ]
+   ],
+   "move": [
+    3,
+    5.5
+   ]
   }
  ]
 }

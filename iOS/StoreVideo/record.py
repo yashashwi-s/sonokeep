@@ -108,9 +108,9 @@ def end():
 
 
 def later(names, pause):
-    """One album after the other. Each note takes the simulator a second, so they overlap."""
+    """One after the other. "A&&B" arrive together. The simulator needs a good second for each note."""
     for name in names:
-        threading.Thread(target=share, args=([name],), daemon=True).start()
+        share(name.split("&&"))
         time.sleep(pause)
 
 

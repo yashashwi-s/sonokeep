@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Cuts one App Store video from its recordings: cut.py PAGE DEVICE LANGUAGE RECORDINGS STORE MUSIC FONTS OUT [--stills]
 The plan is cuts/PAGE.json (see README.md). STORE is the private folder with the words of the App Store pages."""
-import json, os, subprocess, sys
+import json, os, re, subprocess, sys
 from PIL import Image, ImageDraw, ImageFont
 import numpy as np
 from multiprocessing import Pool
@@ -113,14 +113,27 @@ steps = [l.rstrip("\n").split("\t") for l in open(rec + "/steps.tsv")]
 
 def moment(text):
     """'open+0.4' is 0.4 seconds of the finished video after 'mark open'."""
-    name, sign, more = text.partition("+") if "+" in text else text.partition("-")
+    found = re.fullmatch(r"(.+?)(?:([+-])([0-9.]+))?", text)
+    name, sign, more = found.groups()
     at = next((float(s[1]), i) for i, s in enumerate(steps) if s[3] == "mark " + name)
     return at[0], (float(more or 0) * (-1 if sign == "-" else 1))
 
 
-def glide(path, begin, end, n):
-    """n pictures of a scroll at an even speed. A slow machine moves the finger in bursts, so the pictures are not chosen
-    by time but by how far the page has moved. Every picture is one that was recorded."""
+def part(t, shape):
+    """How far a scroll of the robot is at t (0 to 1). The same curve as part() in Robot.swift."""
+    r = 0.45
+    if shape == "in":
+        return (t * t / (2 * r) if t < r else t - r / 2) / (1 - r / 2)
+    if shape == "out":
+        return 1 - part(1 - t, "in")
+    if shape == "both":
+        return part(2 * t, "in") / 2 if t < 0.5 else 0.5 + part(2 * t - 1, "out") / 2
+    return t
+
+
+def glide(path, begin, end, scrolls):
+    """The pictures of scrolls. A slow machine draws late, so they are not chosen by time but by how far the page has moved:
+    for each small step of the robot's finger the recorded picture that shows it. scrolls: (end, part of the screen, steps, shape)."""
     probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height:packet=pts_time", "-of", "json", path],
                            capture_output=True, text=True).stdout
     probe = json.loads(probe)
@@ -149,11 +162,13 @@ def glide(path, begin, end, n):
     far = np.maximum.accumulate(way)
     good = [j for j in range(len(way)) if way[j] >= far[j] - 2]  # a picture that seems to jump back was measured wrong
     way, inside = way[good], [inside[j] for j in good]
-    goal = []
-    for f in range(n):  # soft start, even speed, soft stop
-        t, r = f / max(1, n - 1), 0.28
-        s = t * t / (2 * r) if t < r else (t - r / 2 if t < 1 - r else 1 - r - (1 - t) ** 2 / (2 * r))
-        goal.append(way[0] + (way[-1] - way[0]) * s / (1 - r))
+    goal, start = [], way[0]
+    when = np.array([times[i] for i in inside])
+    for stop, height, count, shape in scrolls:
+        there = way[max(0, int(np.searchsorted(when, stop)) - 1)]
+        lost = height * H0 - (there - start)  # the first points of the finger do not move the page
+        goal += [start + max(0, height * H0 * part(k / count, shape) - lost) for k in range(1, count + 1)]
+        start = there
     pick, last = [], 0
     for g in goal:
         last = max(last, int(np.argmin(np.abs(way - g))))
@@ -179,7 +194,10 @@ def frames(shot):
     begin = max(0, at - clip["start"] + more * speed)
     n = round(shot["len"] * FPS)
     if "to" in shot:
-        got = glide(f"{rec}/{clip['name']}.mov", begin, moment(shot["to"])[0] - clip["start"] + 0.5, round(shot["glide"] * FPS))
+        last = moment(shot["to"])[0]
+        scrolls = [(float(x[1]) - clip["start"], abs(float(x[3].split()[2]) - float(x[3].split()[3])), int(x[3].split()[4]), x[3].split()[5])
+                   for x in steps if x[3].startswith("scroll ") and at <= float(x[0]) and float(x[1]) <= last + 0.01]
+        got = glide(f"{rec}/{clip['name']}.mov", begin, last - clip["start"] + 0.5, scrolls)
         return got + [got[-1]] * max(0, n - len(got))
     size = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height", "-of", "csv=p=0", f"{rec}/{clip['name']}.mov"],
                           capture_output=True, text=True).stdout.strip().split(",")
