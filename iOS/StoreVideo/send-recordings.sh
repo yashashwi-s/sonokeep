@@ -7,6 +7,6 @@ work=$(mktemp -d); gh run download "$1" -n recordings -D "$work" -R "$GITHUB_REP
 cd "$work"; list=()
 for d in */; do
   d=${d%/}; rm -f "$d"/*.part "$d/ask" "$d/answer"; tail -c 20000 "$d/xcodebuild.log" > "$d/end-of-log.txt" 2>/dev/null || true; rm -f "$d/xcodebuild.log"
-  zip -qr "$work/store-rec-$d.zip" "$d"; list+=("$work/store-rec-$d.zip" "recording")
+  zip -qr "$work/${PREFIX:-store-rec}-$d.zip" "$d"; list+=("$work/${PREFIX:-store-rec}-$d.zip" "recording")
 done
 [ ${#list[@]} -gt 0 ] && cd "$root" && scripts/board/send.sh film "${list[@]}"

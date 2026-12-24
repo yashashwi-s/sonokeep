@@ -1,0 +1,48 @@
+# Looks at every screen the clips may use: files, tags, ratings, playlists, first start.
+launch
+sleep 4
+shot first start
+tree first start
+tap Library
+sleep 1
+shot empty library
+tree empty library
+mac share Pink Cloud|Red Fuji|Water Lilies|Raven
+sleep 15
+tap~ Albums,
+sleep 2
+shot four albums
+? tap Edit
+? tap Select
+sleep 1
+shot select
+tree select
+launch
+sleep 4
+tap Library
+? tap~ Songs,
+sleep 2
+shot songs
+tree songs
+? hold 1.2 Pink Cloud
+sleep 1
+shot song menu
+tree song menu
+? tap~ Edit
+sleep 2
+shot tag editor
+tree tag editor
+slide 0.5 0.8 0.5 0.35 0.7
+sleep 1
+shot tag editor lower
+launch
+sleep 4
+tap Library
+? tap~ Playlists
+sleep 1.5
+shot playlists
+tree playlists
+? tap~ New Smart Playlist|Smart Playlist|Add|New
+sleep 1.5
+shot smart playlist
+tree smart playlist

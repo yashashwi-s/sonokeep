@@ -1,0 +1,90 @@
+# Looks at every screen the clips may use: the player and its looks.
+music *
+mac look studio light
+launch
+sleep 5
+shot home
+tree home
+tap Library
+sleep 1
+shot library
+tree library
+tap~ Albums,
+sleep 2
+shot wall
+tree wall
+clip pinch-less-wall slow
+flick 0.5 0.8 0.5 0.3 0.25
+sleep 0.8
+end
+find Pink Cloud
+tap~ Pink Cloud
+sleep 1
+shot album
+tree album
+? tap~ 2, Pink Cloud
+sleep 2
+tap~ Now Playing,
+sleep 2
+shot player
+tree player
+? tap Show lyrics
+sleep 5
+shot lyrics
+tree lyrics
+? tap Hide lyrics
+sleep 1
+? tap Equalizer and Audio Lab
+sleep 2
+shot equalizer
+tree equalizer
+slide 0.5 0.8 0.5 0.35 0.7
+sleep 1
+shot equalizer lower
+tree equalizer lower
+slide 0.5 0.8 0.5 0.35 0.7
+sleep 1
+shot equalizer lowest
+launch
+sleep 4
+? tap~ Settings
+sleep 1.5
+shot settings
+tree settings
+? find Appearance
+? tap~ Appearance
+sleep 1.5
+shot appearance
+tree appearance
+slide 0.5 0.8 0.5 0.35 0.7
+sleep 1
+shot appearance 2
+tree appearance 2
+slide 0.5 0.8 0.5 0.35 0.7
+sleep 1
+shot appearance 3
+tree appearance 3
+slide 0.5 0.8 0.5 0.35 0.7
+sleep 1
+shot appearance 4
+mac look paper light
+launch
+sleep 4
+shot paper home
+tap~ Now Playing,
+sleep 2
+shot paper player
+mac look graphite dark
+launch
+sleep 4
+shot graphite home
+tap~ Now Playing,
+sleep 2
+shot graphite player
+mac look mono dark
+launch
+sleep 4
+shot mono home
+tap~ Now Playing,
+sleep 2
+shot mono player
