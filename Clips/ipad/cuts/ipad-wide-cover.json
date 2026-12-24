@@ -1,0 +1,8 @@
+{
+ "number": 5,
+ "recording": "cover",
+ "points": [1133, 744],
+ "parts": [{"from": "cover-0.6", "to": "cover-stop"}],
+ "views": [{"view": [12, 120, 1109]}],
+ "finger": {"size": 40, "lead": null}
+}

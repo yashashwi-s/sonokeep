@@ -1,0 +1,139 @@
+# The iPad on its side: the wall of covers, an album, the queue beside it, and a song carried into the queue by hand.
+# The smallest iPad: of all iPads it is the widest, and its letters are the largest in the finished clip.
+device iPad mini (A17 Pro)|iPad mini (6th generation)
+music *
+# The largest of the normal text sizes of iPadOS. The next ones would change the layout.
+text extra-extra-extra-large
+
+# A song plays, the sidebar is there, the queue is closed, the wall is at its beginning.
+block ready
+launch
+sleep 5
+tap Albums
+sleep 1.5
+tap Hide Listening Inspector
+sleep 1
+find Point of Light, by
+tap~ Point of Light, by
+sleep 2
+tap~ Moonrise
+sleep 1.5
+tap Albums
+sleep 3
+endblock
+
+# The hand, without looking for anything.
+block hand
+sleep 0.9
+mark start
+slide 0.62 0.80 0.60 0.38 1.3
+sleep 0.35
+slide 0.61 0.80 0.60 0.38 1.3
+sleep 0.8
+touch @album
+sleep 1.6
+mark queue
+key alt+cmd+i
+nokeys touch @inspector
+sleep 2.1
+mark next
+key cmd+right
+nokeys touch @next
+sleep 1.5
+mark carry
+carry @song @queue 1.5
+sleep 1.3
+touch @arrived
+sleep 3.2
+mark stop
+sleep 0.5
+endblock
+
+mac look studio light
+launch
+rotate left
+do ready
+shot wall
+tree wall
+learn inspector Show Listening Inspector
+learn next Next track
+
+# Once without recording, to learn the places.
+slide 0.62 0.80 0.60 0.38 1.3
+sleep 0.35
+slide 0.61 0.80 0.60 0.38 1.3
+sleep 0.8
+learn album Water Lilies, by
+shot wall further down
+touch @album
+sleep 2
+shot album
+tree album
+key alt+cmd+i
+keytest Close Listening Inspector
+nokeys touch @inspector
+see 3 Close Listening Inspector
+sleep 1
+shot queue
+tree queue
+learn song Lilac Hour
+learn queue Tidal
+learncarry song queue 7, Lilac Hour
+sleep 1
+learn arrived 7, Lilac Hour
+shot carried
+tree carried
+key cmd+right
+sleep 1.5
+shot after next
+touch @arrived
+sleep 2
+shot playing
+
+# The clip, at its real speed. Twice, to choose from.
+do ready
+clip take-1
+do hand
+end
+shot after take 1
+do ready
+clip take-2
+do hand
+end
+shot after take 2
+
+# The same beginning with the slow animations of the simulator, only to compare (see NOTES.md).
+do ready
+clip slow-wall slow
+sleep 0.05
+mark slow-wall
+slide 0.62 0.80 0.60 0.38 1.3
+sleep 0.05
+slide 0.61 0.80 0.60 0.38 1.3
+sleep 0.1
+mark slow-album
+touch @album
+sleep 1.2
+end
+
+# Another ending to choose: a whole album is carried from the wall into the queue.
+do ready
+tap Show Listening Inspector
+sleep 1.5
+shot wall and queue
+learn cover Raven, by
+learn queue Tidal
+learncarry cover queue 7, Raven
+sleep 1
+do ready
+tap Show Listening Inspector
+sleep 1.5
+clip cover
+sleep 0.9
+mark cover
+carry @cover @queue 1.5
+sleep 2.5
+mark cover-stop
+sleep 0.5
+end
+shot after cover

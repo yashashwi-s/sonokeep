@@ -1,0 +1,72 @@
+# The iPhone's half of "across". The Mac's half is across/mac.txt, both run at the same time (across/record.sh).
+# "mac until STEP" waits until that step of the Mac's half is done.
+device iPhone 17 Pro|iPhone 18 Pro|iPhone 16 Pro
+music Raven|Woven
+text extra-extra-extra-large
+patient
+
+mac look studio light
+launch
+sleep 4
+tap Settings
+sleep 1.5
+find Mac Sync
+tap Mac Sync
+allow
+sleep 2
+shot no mac yet
+tree no mac yet
+mac until shot code
+mac code
+# The name of the Mac is the name of the machine: it is in the list as the only one.
+see 40 Nearby Macs
+shot nearby
+tree nearby
+tap~ Mac
+sleep 2
+shot code field
+tree code field
+typecode
+sleep 0.5
+? tap Pair
+see 30 In range
+sleep 6
+shot paired
+tree paired
+
+# Settings opens over the page with the playlists, so that they are there when Settings closes.
+launch
+sleep 4
+tap Library
+sleep 1
+tap~ Playlists,
+sleep 1
+shot playlists before
+tree playlists before
+tap Settings
+sleep 1.5
+find Mac Sync
+tap Mac Sync
+sleep 2
+find Sync Now
+shot ready
+tree ready
+mac until record across 0 40 900 748
+clip across
+mac until mark together
+mac until click~ Sunday Morning
+sleep 1.5
+tap Sync Now
+see 90 Received:
+sleep 1.2
+tap Done
+sleep 1
+tap~ Sunday Morning
+sleep 1.6
+tap~ Slow Lantern
+sleep 7
+mark stop
+sleep 1
+end
+shot playing
+tree playing

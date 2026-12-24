@@ -1,0 +1,97 @@
+name: Record iPad clips
+# Records clips of the iPhone and iPad app in a simulator (Clips/ipad). Starts only when record-ipad-now.txt changes: one
+# name of a clip in each line. It waits for the jobs of clips.yml, because both use the same concurrency group: one Mac at a time.
+on:
+  workflow_dispatch:
+    inputs: { commit: { type: string } }
+  push:
+    branches: [claude/clips]
+    paths: [record-ipad-now.txt]
+permissions:
+  actions: write
+  contents: write
+concurrency:
+  group: ${{ github.event_name == 'push' && github.run_id || 'clips' }}
+  cancel-in-progress: false
+env:
+  COMMIT: ${{ inputs.commit }}
+
+jobs:
+  # A push only makes GitHub's bot start the real run. Nobody gets mail when that one fails or a newer one replaces it.
+  start:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: for i in 1 2 3; do gh workflow run clips-ipad.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f commit="$GITHUB_SHA" && break; sleep 10; done
+
+  record:
+    if: github.event_name != 'push'
+    runs-on: macos-26
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: "${{ inputs.commit }}" }
+      - id: key
+        run: |
+          echo "ios=clips-ios-$(git ls-files -s Sources Package.swift iOS/Sources iOS/Widgets iOS/ShareExtension iOS/project.yml | shasum | cut -c1-24)" >> "$GITHUB_OUTPUT"
+          echo "mac=clips-app-$(git ls-files -s Sources Package.swift Packaging scripts/package-app.sh | shasum | cut -c1-24)" >> "$GITHUB_OUTPUT"
+          grep -qx across record-ipad-now.txt && echo "across=yes" >> "$GITHUB_OUTPUT" || true
+      - id: ios
+        uses: actions/cache/restore@v4
+        with: { path: clips-app/ios.zip, key: "${{ steps.key.outputs.ios }}" }
+      - if: steps.key.outputs.across == 'yes'
+        uses: actions/cache/restore@v4
+        with: { path: clips-app/app.zip, key: "${{ steps.key.outputs.mac }}" }
+      - name: Tools
+        run: |
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install ffmpeg flac xcodegen > /dev/null 2>&1; which ffmpeg metaflac xcodegen
+          python3 -m pip install --quiet --break-system-packages numpy scipy pillow
+          system_profiler SPAudioDataType | grep -q "Output" || { brew install --cask blackhole-2ch && sudo killall coreaudiod; sleep 5; }
+          xcrun simctl list devices available | grep -E "iPad|iPhone" || true
+      - name: The iPhone and iPad app
+        run: |
+          mkdir -p clips-app/ios
+          if [ -f clips-app/ios.zip ]; then ditto -x -k clips-app/ios.zip clips-app/ios; exit 0; fi
+          Clips/ipad/app.sh clips-app/ios
+          ditto -c -k --keepParent clips-app/ios/SonoKeep.app clips-app/ios.zip
+      - if: steps.ios.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with: { path: clips-app/ios.zip, key: "${{ steps.key.outputs.ios }}" }
+      - name: The Mac app, only for "across"
+        if: steps.key.outputs.across == 'yes'
+        run: |
+          if [ -f clips-app/app.zip ]; then ditto -x -k clips-app/app.zip clips-app; exit 0; fi
+          ARCHS=arm64 scripts/package-app.sh release > build.txt 2>&1 || { tail -60 build.txt; exit 1; }
+          ditto dist/SonoKeep.app clips-app/SonoKeep.app
+      - name: Record
+        run: |
+          status=0
+          for clip in $(grep -v '^#' record-ipad-now.txt); do
+            perl -e 'alarm 2700; exec @ARGV' Clips/ipad/make.sh "$clip" --record || status=1
+            find clips-out/"$clip" -name '*.mov' 2>/dev/null | while read -r f; do   # smaller, without visible loss
+              ffmpeg -nostdin -v error -y -i "$f" -fps_mode passthrough -c:v libx264 -preset fast -crf 12 -pix_fmt yuv420p -c:a flac "${f%.mov}.mkv" && rm "$f"
+            done
+            tail -c 20000 clips-out/"$clip"/xcodebuild.log > clips-out/"$clip"/end-of-log.txt 2>/dev/null || true
+            rm -f clips-out/"$clip"/xcodebuild.log
+          done
+          ls -laR clips-out; exit $status
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: recordings, path: clips-out, retention-days: 3 }
+
+  send:
+    needs: record
+    if: github.event_name != 'push' && (always())
+    runs-on: ubuntu-latest
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: "${{ inputs.commit }}" }
+      - run: |
+          git config user.name "clips"; git config user.email "actions@users.noreply.github.com"
+          gh run download "$GITHUB_RUN_ID" -n recordings -D "$RUNNER_TEMP/r"; cd "$RUNNER_TEMP/r"; list=()
+          for d in */; do d=${d%/}; zip -qr "$RUNNER_TEMP/clip-rec-$d.zip" "$d"; list+=("$RUNNER_TEMP/clip-rec-$d.zip" "recording"); done
+          cd "$GITHUB_WORKSPACE"; scripts/board/send.sh film "${list[@]}"
