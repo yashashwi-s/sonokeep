@@ -35,6 +35,8 @@ final class SelectionLengthTests: XCTestCase {
         defer { robot.close() }
         let state = robot.state
         state.selectedTrackIDs = Set(state.allTracks.map(\.id))
+        // The list and the panels draw the new selection first.
+        await robot.settle(1)
         let clock = ContinuousClock()
         // Up to the first wait everything runs on the main thread.
         let start = clock.now
