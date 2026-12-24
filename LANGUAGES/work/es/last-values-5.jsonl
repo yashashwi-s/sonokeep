@@ -1,0 +1,5 @@
+{"id": "db42ce02", "form": "", "new": "Se elige por etiquetas hasta que termine el análisis de sonido (pistas analizadas: %lld de %lld).", "why": "clearer, no programmer words"}
+{"id": "3fab43c8", "form": "plural.one", "new": "%lld copiado", "why": "clearer, no programmer words"}
+{"id": "3fab43c8", "form": "plural.other", "new": "%lld copiados", "why": "clearer, no programmer words"}
+{"id": "3bf10596", "form": "plural.one", "new": "0 copiados · %lld fallido\nNo se han podido copiar los archivos. Abre SonoKeep e impórtalos desde Archivos.", "why": "clearer, no programmer words"}
+{"id": "3bf10596", "form": "plural.other", "new": "0 copiados · %lld fallidos\nNo se han podido copiar los archivos. Abre SonoKeep e impórtalos desde Archivos.", "why": "clearer, no programmer words"}

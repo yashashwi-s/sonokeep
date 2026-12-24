@@ -6,6 +6,7 @@ PH = r'%(?:\d+\$)?(?:lld|@|d)|%arg|\d'
 JK = r'ぁ-んァ-ヴー一-龥々'
 
 def tidy(lang, t):
+    t = re.sub(r'\bEarMatch\b', 'Ear-Match', re.sub(r'(?<![\w-])A-B(?![\w-])', 'A–B', t))      # one name in every language
     if lang == 'fr':
         t = re.sub(r"(?<=[A-Za-zÀ-ÿ])'(?=[A-Za-zÀ-ÿ%])", '’', t)
         t = re.sub(r'(?<=\S) (?=[:;!?»](?:[\s,.)»]|$))', N, t)

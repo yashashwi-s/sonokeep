@@ -15738,7 +15738,7 @@
   "why": "one name: tono de prueba",
   "translations": {
    "de": "Ear-Match-Testton nicht verfügbar",
-   "es": "Tono de prueba de EarMatch no disponible"
+   "es": "Tono de prueba de Ear-Match no disponible"
   },
   "places": [
    "Sources/SonoKeepUI/State/AppState+WaveN.swift:1072"

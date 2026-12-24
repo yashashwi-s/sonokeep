@@ -12238,6 +12238,24 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "EarMatch Probe Unavailable",
+  "language": "de",
+  "form": "",
+  "old": "EarMatch-Testton nicht verfügbar",
+  "new": "Ear-Match-Testton nicht verfügbar",
+  "why": "typography only"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "EarMatch Notches Applied",
+  "language": "de",
+  "form": "",
+  "old": "EarMatch-Kerbfilter angewendet",
+  "new": "Ear-Match-Kerbfilter angewendet",
+  "why": "typography only"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Checking files for damage…",
   "language": "de",
   "form": "",
@@ -12333,6 +12351,15 @@
   "form": "",
   "old": "Notiz zu Hören, Mastering, Partiturstelle oder Booklet hinzufügen…",
   "new": "Notiz zu Hören, Mastering, Partiturstelle oder Booklet hinzufügen …",
+  "why": "typography only"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "EarMatch probe frequency",
+  "language": "de",
+  "form": "",
+  "old": "EarMatch-Testfrequenz",
+  "new": "Ear-Match-Testfrequenz",
   "why": "typography only"
  },
  {
@@ -13394,7 +13421,7 @@
   "language": "es",
   "form": "",
   "old": "Consola de tono y ajuste de oído…",
-  "new": "Consola de tono y EarMatch…",
+  "new": "Consola de tono y Ear-Match…",
   "why": "product name as elsewhere"
  },
  {
@@ -21161,7 +21188,7 @@
   "language": "es",
   "form": "",
   "old": "Consola de tono y banco de ajuste al oído",
-  "new": "Consola de tono y Banco EarMatch",
+  "new": "Consola de tono y Banco Ear-Match",
   "why": "product name as elsewhere"
  },
  {
@@ -26480,7 +26507,7 @@
   "language": "es",
   "form": "",
   "old": "Filtros notch de EarMatch aplicados",
-  "new": "Filtros de muesca de EarMatch aplicados",
+  "new": "Filtros de muesca de Ear-Match aplicados",
   "why": "notch is Muesca in the filter list"
  },
  {
@@ -27637,24 +27664,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Ear-Match Bench",
-  "language": "es",
-  "form": "",
-  "old": "Banco Ear-Match",
-  "new": "Banco EarMatch",
-  "why": "same spelling as everywhere else"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Ear-Match Bench",
-  "language": "es",
-  "form": "",
-  "old": "Banco Ear-Match",
-  "new": "Banco EarMatch",
-  "why": "same spelling as everywhere else"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Six everyday tone controls. Press Apply to EQ to hear them: each one adds a filter to your EQ, and the level drops a little if needed so boosts don't distort. Reset Flat takes them out again.",
   "language": "es",
   "form": "",
@@ -27776,7 +27785,7 @@
   "language": "es",
   "form": "",
   "old": "Frecuencia de sondeo de EarMatch",
-  "new": "Frecuencia del tono de prueba de EarMatch",
+  "new": "Frecuencia del tono de prueba de Ear-Match",
   "why": "\"sondeo\" is literal"
  },
  {
@@ -29965,24 +29974,6 @@
   "old": "Básicos",
   "new": "Principales",
   "why": "matches \"Metadatos principales\""
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "0 staged · %lld failed\nCouldn’t access the shared inbox. Open SonoKeep and import from Files.",
-  "language": "es",
-  "form": "plural.one",
-  "old": "0 preparados · %lld fallido\nNo se pudo acceder a la bandeja compartida. Abre SonoKeep e importa desde Archivos.",
-  "new": "0 preparados · %lld fallido\nNo se ha podido acceder a la carpeta compartida. Abre SonoKeep e importa desde Archivos.",
-  "why": "same tense; bandeja is not used"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "0 staged · %lld failed\nCouldn’t access the shared inbox. Open SonoKeep and import from Files.",
-  "language": "es",
-  "form": "plural.other",
-  "old": "0 preparados · %lld fallidos\nNo se pudo acceder a la bandeja compartida. Abre SonoKeep e importa desde Archivos.",
-  "new": "0 preparados · %lld fallidos\nNo se ha podido acceder a la carpeta compartida. Abre SonoKeep e importa desde Archivos.",
-  "why": "same tense; bandeja is not used"
  },
  {
   "file": "iOS/Sources/Resources/Localizable.xcstrings",
@@ -34259,7 +34250,7 @@
   "language": "es",
   "form": "",
   "old": "Los tonos de prueba de Ear-Match y la aplicación al EQ de salida se pausan mientras hay una prueba ABX a ciegas o una audición privada activa.",
-  "new": "Los tonos de prueba de EarMatch y su aplicación al EQ de salida se pausan mientras hay una prueba ABX a ciegas o una escucha privada.",
+  "new": "Los tonos de prueba de Ear-Match y su aplicación al EQ de salida se pausan mientras hay una prueba ABX a ciegas o una escucha privada.",
   "why": "one spelling; \"audición privada\""
  },
  {
@@ -34325,7 +34316,7 @@
   "language": "es",
   "form": "",
   "old": "Perfil EqualizerAPO Ear-Match de SonoKeep",
-  "new": "Perfil EqualizerAPO de EarMatch, de SonoKeep",
+  "new": "Perfil EqualizerAPO de Ear-Match, de SonoKeep",
   "why": "one spelling"
  },
  {
@@ -34334,7 +34325,7 @@
   "language": "es",
   "form": "",
   "old": "Finaliza el ABX a ciegas o la audición privada antes de usar los tonos de Ear-Match.",
-  "new": "Termina la prueba ABX a ciegas o la escucha privada antes de usar los tonos de EarMatch.",
+  "new": "Termina la prueba ABX a ciegas o la escucha privada antes de usar los tonos de Ear-Match.",
   "why": "one spelling; \"audición privada\""
  },
  {
@@ -34370,7 +34361,7 @@
   "language": "es",
   "form": "",
   "old": "%@ bandas Ear-Match",
-  "new": "%@ bandas de EarMatch",
+  "new": "%@ bandas de Ear-Match",
   "why": "one spelling"
  },
  {
@@ -34379,7 +34370,7 @@
   "language": "es",
   "form": "",
   "old": "1 banda Ear-Match",
-  "new": "1 banda de EarMatch",
+  "new": "1 banda de Ear-Match",
   "why": "one spelling"
  },
  {
@@ -36933,6 +36924,60 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Using metadata affinity while on-device Sonic analysis completes (%lld of %lld tracks analyzed).",
+  "language": "es",
+  "form": "",
+  "old": "Se usa la afinidad de metadatos mientras termina el análisis Sonic en el dispositivo (pistas analizadas: %lld de %lld).",
+  "new": "Se elige por etiquetas hasta que termine el análisis de sonido (pistas analizadas: %lld de %lld).",
+  "why": "clearer, no programmer words"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Using metadata affinity while on-device Sonic analysis completes (%lld of %lld tracks analyzed).",
+  "language": "es",
+  "form": "",
+  "old": "Se usa la afinidad de metadatos mientras termina el análisis Sonic en el dispositivo (pistas analizadas: %lld de %lld).",
+  "new": "Se elige por etiquetas hasta que termine el análisis de sonido (pistas analizadas: %lld de %lld).",
+  "why": "clearer, no programmer words"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "%lld staged",
+  "language": "es",
+  "form": "plural.one",
+  "old": "%lld preparado",
+  "new": "%lld copiado",
+  "why": "clearer, no programmer words"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "%lld staged",
+  "language": "es",
+  "form": "plural.other",
+  "old": "%lld preparados",
+  "new": "%lld copiados",
+  "why": "clearer, no programmer words"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "0 staged · %lld failed\nCouldn’t access the shared inbox. Open SonoKeep and import from Files.",
+  "language": "es",
+  "form": "plural.one",
+  "old": "0 preparados · %lld fallido\nNo se pudo acceder a la bandeja compartida. Abre SonoKeep e importa desde Archivos.",
+  "new": "0 copiados · %lld fallido\nNo se han podido copiar los archivos. Abre SonoKeep e impórtalos desde Archivos.",
+  "why": "clearer, no programmer words"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "0 staged · %lld failed\nCouldn’t access the shared inbox. Open SonoKeep and import from Files.",
+  "language": "es",
+  "form": "plural.other",
+  "old": "0 preparados · %lld fallidos\nNo se pudo acceder a la bandeja compartida. Abre SonoKeep e importa desde Archivos.",
+  "new": "0 copiados · %lld fallidos\nNo se han podido copiar los archivos. Abre SonoKeep e impórtalos desde Archivos.",
+  "why": "clearer, no programmer words"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Reference Meter Face",
   "language": "es",
   "form": "",
@@ -37266,6 +37311,24 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Mark A-B loop start at current playhead",
+  "language": "es",
+  "form": "",
+  "old": "Marcar el inicio del bucle A-B en la posición actual",
+  "new": "Marcar el inicio del bucle A–B en la posición actual",
+  "why": "typography only"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Mark A-B loop end at current playhead",
+  "language": "es",
+  "form": "",
+  "old": "Marcar el final del bucle A-B en la posición actual",
+  "new": "Marcar el final del bucle A–B en la posición actual",
+  "why": "typography only"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Set to 100% for bit-perfect",
   "language": "es",
   "form": "",
@@ -37289,6 +37352,15 @@
   "form": "",
   "old": "Confianza: %@ (%lld %%)",
   "new": "Confianza: %@ (%lld %%)",
+  "why": "typography only"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "EarMatch Probe Unavailable",
+  "language": "es",
+  "form": "",
+  "old": "Sonda EarMatch no disponible",
+  "new": "Sonda Ear-Match no disponible",
   "why": "typography only"
  },
  {
@@ -45582,6 +45654,15 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "A-B Loop",
+  "language": "fr",
+  "form": "",
+  "old": "Boucle A-B",
+  "new": "Boucle A–B",
+  "why": "typography only"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Batch Audio Integrity Verifier",
   "language": "fr",
   "form": "",
@@ -49101,6 +49182,42 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Mark A-B loop start at current playhead",
+  "language": "fr",
+  "form": "",
+  "old": "Marquer le début de la boucle A-B à la position actuelle",
+  "new": "Marquer le début de la boucle A–B à la position actuelle",
+  "why": "typography only"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Mark A-B loop end at current playhead",
+  "language": "fr",
+  "form": "",
+  "old": "Marquer la fin de la boucle A-B à la position actuelle",
+  "new": "Marquer la fin de la boucle A–B à la position actuelle",
+  "why": "typography only"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Clear A-B Loop",
+  "language": "fr",
+  "form": "",
+  "old": "Effacer la boucle A-B",
+  "new": "Effacer la boucle A–B",
+  "why": "typography only"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Remove active A-B loop points",
+  "language": "fr",
+  "form": "",
+  "old": "Supprimer les points de la boucle A-B active",
+  "new": "Supprimer les points de la boucle A–B active",
+  "why": "typography only"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Save tags in SonoKeep, or write to files?",
   "language": "fr",
   "form": "",
@@ -50244,6 +50361,15 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Clear A-B loop",
+  "language": "fr",
+  "form": "",
+  "old": "Effacer la boucle A-B",
+  "new": "Effacer la boucle A–B",
+  "why": "typography only"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Up Next Queue",
   "language": "fr",
   "form": "",
@@ -50257,7 +50383,7 @@
   "language": "fr",
   "form": "",
   "old": "Boucle A-B (A : %@, B : %@). Cliquez pour l’effacer.",
-  "new": "Boucle A-B (A : %@, B : %@). Cliquez pour l’effacer.",
+  "new": "Boucle A–B (A : %@, B : %@). Cliquez pour l’effacer.",
   "why": "typography only"
  },
  {
@@ -51126,6 +51252,24 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "EarMatch Probe Unavailable",
+  "language": "fr",
+  "form": "",
+  "old": "Sonde EarMatch indisponible",
+  "new": "Sonde Ear-Match indisponible",
+  "why": "typography only"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "EarMatch Notches Applied",
+  "language": "fr",
+  "form": "",
+  "old": "Filtres coupe-bande EarMatch appliqués",
+  "new": "Filtres coupe-bande Ear-Match appliqués",
+  "why": "typography only"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Mac switched libraries; retry sync against the active library.",
   "language": "fr",
   "form": "",
@@ -51266,6 +51410,15 @@
   "form": "",
   "old": "Déplacé vers %2$@ : %1$@",
   "new": "Déplacé vers %2$@ : %1$@",
+  "why": "typography only"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "A-B Loop Cleared",
+  "language": "fr",
+  "form": "",
+  "old": "Boucle A-B effacée",
+  "new": "Boucle A–B effacée",
   "why": "typography only"
  },
  {
@@ -51472,7 +51625,7 @@
   "language": "fr",
   "form": "",
   "old": "Boucle A-B : définir A / définir B / effacer",
-  "new": "Boucle A-B : définir A / définir B / effacer",
+  "new": "Boucle A–B : définir A / définir B / effacer",
   "why": "typography only"
  },
  {
@@ -51509,6 +51662,15 @@
   "form": "plural.other",
   "old": "Analysé : %@ · %lld bandes · Préampli %@",
   "new": "Analysé : %@ · %lld bandes · Préampli %@",
+  "why": "typography only"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "EarMatch probe frequency",
+  "language": "fr",
+  "form": "",
+  "old": "Fréquence de sonde EarMatch",
+  "new": "Fréquence de sonde Ear-Match",
   "why": "typography only"
  },
  {
@@ -64920,24 +65082,6 @@
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
-  "key": "Using metadata affinity while on-device Sonic analysis completes (%lld of %lld tracks analyzed).",
-  "language": "ja",
-  "form": "",
-  "old": "デバイス上のSonic解析が終わるまで、メタデータの近さを使います（%2$lld曲中%1$lld曲を解析済み）。",
-  "new": "デバイス上のサウンド解析が終わるまで、メタデータの近さを使います（%2$lld曲中%1$lld曲を解析済み）。",
-  "why": "Sonic was left in English"
- },
- {
-  "file": "iOS/Sources/Resources/Localizable.xcstrings",
-  "key": "Using metadata affinity while on-device Sonic analysis completes (%lld of %lld tracks analyzed).",
-  "language": "ja",
-  "form": "",
-  "old": "デバイス上のSonic解析が終わるまで、メタデータの近さを使います（%2$lld曲中%1$lld曲を解析済み）。",
-  "new": "デバイス上のサウンド解析が終わるまで、メタデータの近さを使います（%2$lld曲中%1$lld曲を解析済み）。",
-  "why": "Sonic was left in English"
- },
- {
-  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
   "key": "Skips to the next track in the playback queue.",
   "language": "ja",
   "form": "",
@@ -68895,6 +69039,24 @@
   "old": "Live Customisation Studioを開く…",
   "new": "カスタマイズスタジオを開く…",
   "why": "was still English"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Using metadata affinity while on-device Sonic analysis completes (%lld of %lld tracks analyzed).",
+  "language": "ja",
+  "form": "",
+  "old": "デバイス上のSonic解析が終わるまで、メタデータの近さを使います（%2$lld曲中%1$lld曲を解析済み）。",
+  "new": "サウンド解析が終わるまで、タグをもとに選びます（%2$lld曲中%1$lld曲を解析済み）。",
+  "why": "clearer, no programmer words"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Using metadata affinity while on-device Sonic analysis completes (%lld of %lld tracks analyzed).",
+  "language": "ja",
+  "form": "",
+  "old": "デバイス上のSonic解析が終わるまで、メタデータの近さを使います（%2$lld曲中%1$lld曲を解析済み）。",
+  "new": "サウンド解析が終わるまで、タグをもとに選びます（%2$lld曲中%1$lld曲を解析済み）。",
+  "why": "clearer, no programmer words"
  },
  {
   "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
@@ -130314,5 +130476,86 @@
   "old": "要移除%@吗？",
   "new": "要移除 %@吗？",
   "why": "value starts with a number, space"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "A-B Loop",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "A-B 循环",
+  "new": "A–B 循环",
+  "why": "typography only"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Mark A-B loop start at current playhead",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "在当前播放位置标记 A-B 循环起点",
+  "new": "在当前播放位置标记 A–B 循环起点",
+  "why": "typography only"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Mark A-B loop end at current playhead",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "在当前播放位置标记 A-B 循环终点",
+  "new": "在当前播放位置标记 A–B 循环终点",
+  "why": "typography only"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Clear A-B Loop",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "清除 A-B 循环",
+  "new": "清除 A–B 循环",
+  "why": "typography only"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Remove active A-B loop points",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "移除当前 A-B 循环点",
+  "new": "移除当前 A–B 循环点",
+  "why": "typography only"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "Clear A-B loop",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "清除 A-B 循环",
+  "new": "清除 A–B 循环",
+  "why": "typography only"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "A-B Loop (A: %@, B: %@). Click to clear.",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "A-B 循环（A：%@，B：%@）。点按即可清除。",
+  "new": "A–B 循环（A：%@，B：%@）。点按即可清除。",
+  "why": "typography only"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "A-B Loop Cleared",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "A-B 循环已清除",
+  "new": "A–B 循环已清除",
+  "why": "typography only"
+ },
+ {
+  "file": "Sources/SonoKeepApp/Resources/Localizable.xcstrings",
+  "key": "A-B Loop Set A / Set B / Clear",
+  "language": "zh-Hans",
+  "form": "",
+  "old": "A-B 循环：设置 A / 设置 B / 清除",
+  "new": "A–B 循环：设置 A / 设置 B / 清除",
+  "why": "typography only"
  }
 ]
