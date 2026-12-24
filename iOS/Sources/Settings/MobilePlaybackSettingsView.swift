@@ -6,6 +6,8 @@ public struct MobileLoudnessScanStatus: Sendable, Equatable {
     public var isScanning: Bool
     public var scannedCount: Int
     public var totalNeedingScan: Int
+    /// How many songs of the library have no loudness yet. Nil while nobody has counted them.
+    var unmeasured: Int?
 
     public static let idle = MobileLoudnessScanStatus()
 
@@ -32,8 +34,10 @@ public struct MobileLoudnessScanStatus: Sendable, Equatable {
             }
             return String(localized: "Scanning in background")
         }
-        if totalNeedingScan > 0 {
-            return String(localized: "\(countText(totalNeedingScan, "song")) not measured yet")
+        // A scan that has ended does not say how many songs it left out, and before the first one there is no number.
+        let missing = unmeasured ?? (totalNeedingScan - scannedCount)
+        if missing > 0 {
+            return String(localized: "\(countText(missing, "song")) not measured yet")
         }
         return String(localized: "Up to date")
     }
@@ -468,6 +472,15 @@ private struct PlaybackReplayGainSection: View {
     @State private var draftNonRGPreampDb: Double = 0.0
     @State private var isEditingPreamp = false
     @State private var isEditingNonRGPreamp = false
+    @Environment(\.nowPlayingLibrary) private var library
+    @State private var unmeasured: Int?
+    @State private var isLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+
+    private var scanStatus: MobileLoudnessScanStatus {
+        var status = loudnessScanStatus
+        status.unmeasured = unmeasured
+        return status
+    }
 
     private func modeLabel(_ mode: ReplayGainMode) -> String {
         switch mode {
@@ -544,9 +557,15 @@ private struct PlaybackReplayGainSection: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Background Loudness Scan")
                         .foregroundStyle(palette.primaryInk)
-                    Text(loudnessScanStatus.summaryText)
+                    Text(scanStatus.summaryText)
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(palette.secondaryInk)
+                        .opacity(library != nil && unmeasured == nil && !loudnessScanStatus.isScanning ? 0 : 1)
+                    if isLowPower, !loudnessScanStatus.isScanning, let unmeasured, unmeasured > 0 {
+                        Text("Paused automatically in Low Power Mode.")
+                            .font(.caption)
+                            .foregroundStyle(palette.secondaryInk)
+                    }
                     if let fraction = loudnessScanStatus.fraction {
                         ProgressView(value: fraction)
                     }
@@ -576,8 +595,19 @@ private struct PlaybackReplayGainSection: View {
                         .buttonStyle(.bordered)
                         .controlSize(.regular)
                         .mobilePointerHover(.highlight)
+                        .disabled(unmeasured == 0)
                     }
                 }
+            }
+            .task(id: loudnessScanStatus.isScanning) {
+                guard !loudnessScanStatus.isScanning, let library else { return }
+                let count = try? await library.database.countTracksMissingReplayGain()
+                if !Task.isCancelled { unmeasured = count ?? 0 }
+            }
+            .onReceive(
+                NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange).receive(on: RunLoop.main)
+            ) { _ in
+                isLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
             }
         } header: {
             Text("Loudness & ReplayGain")

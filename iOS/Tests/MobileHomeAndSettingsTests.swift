@@ -71,4 +71,24 @@ final class MobileHomeAndSettingsTests: XCTestCase {
         XCTAssertFalse(store.isLoading)
         XCTAssertTrue(store.hasCompletedInitialLoad)
     }
+
+    // MARK: - Settings
+
+    func testTheLoudnessScanCountsOnlyTheSongsThatAreLeft() async throws {
+        var measured = song("Measured")
+        measured.replayGainTrackDb = -6
+        let store = try await makeStore([measured, song("One"), song("Two")])
+        let left = try await store.database.countTracksMissingReplayGain()
+        let songsLeft = try await store.database.fetchTracksMissingReplayGain()
+        XCTAssertEqual(left, 2)
+        XCTAssertEqual(left, songsLeft.count)
+
+        var neverScanned = MobileLoudnessScanStatus.idle
+        neverScanned.unmeasured = left
+        XCTAssertTrue(neverScanned.summaryText.contains("2"), neverScanned.summaryText)
+        let finished = MobileLoudnessScanStatus(isScanning: false, scannedCount: 20, totalNeedingScan: 20)
+        XCTAssertEqual(finished.summaryText, MobileLoudnessScanStatus.idle.summaryText, "Every song is measured")
+        let stopped = MobileLoudnessScanStatus(isScanning: false, scannedCount: 5, totalNeedingScan: 20)
+        XCTAssertTrue(stopped.summaryText.contains("15"), stopped.summaryText)
+    }
 }
