@@ -288,6 +288,52 @@ final class MobileEngineOpenPointsTests: XCTestCase {
         XCTAssertEqual(engine.status, .paused)
     }
 
+    // MARK: - Other things that happen while a song is opened
+
+    @MainActor
+    func testALoopSwitchedOffWhileTheSongIsOpenedAgainStaysOff() async throws {
+        let one = try writeSong("One")
+        let gate = Gate()
+        let engine = makeEngine(gate)
+        defer { engine.stop() }
+        try await engine.play(track: one, startPaused: true)
+        let loop = TrackPracticeLoop(trackID: one.id, trackPath: one.filePath, name: "Solo", startSeconds: 2, endSeconds: 6)
+        try await engine.arm(loop: loop, plan: nil)
+        XCTAssertEqual(engine.decoderStream?.isLoopActive, true)
+        gate.hold(one)
+        let again = Task { @MainActor in try await engine.play(track: one, startPaused: true) }
+        let isOpening = await eventually { gate.opened.count == 2 }
+        XCTAssertTrue(isOpening)
+        await engine.disarm()
+        gate.letGo(one)
+        try await again.value
+        XCTAssertEqual(engine.decoderStream?.isLoopActive, false)
+    }
+
+    /// iOS can start its sound system anew at any moment. The song being opened goes on, not the one before.
+    @MainActor
+    func testARestartOfTheSoundSystemWhileTheNextSongOpensStaysWithThatSong() async throws {
+        let one = try writeSong("One"), two = try writeSong("Two")
+        let gate = Gate()
+        let engine = makeEngine(gate)
+        defer { engine.stop() }
+        try await engine.play(track: one)
+        gate.hold(two)
+        let second = Task { @MainActor in try await engine.play(track: two) }
+        let isOpening = await eventually { gate.opened.contains(two.filePath) }
+        XCTAssertTrue(isOpening)
+        var isBack = false
+        engine.onMediaServicesReset = { isBack = true }
+        engine.handleMediaServicesReset()
+        gate.letGo(two)
+        try await second.value
+        let isDone = await eventually { isBack }
+        XCTAssertTrue(isDone)
+        XCTAssertEqual(engine.currentTrack?.id, two.id)
+        XCTAssertEqual(engine.status, .playing)
+        XCTAssertEqual(gate.opened.filter { $0 == one.filePath }.count, 1)
+    }
+
     // MARK: - The saved room response
 
     @MainActor

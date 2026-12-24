@@ -1562,6 +1562,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
     /// The `currentGeneration` of a song that is still being opened. `status` can't tell: a pause meanwhile changes it.
     private var openingGeneration: UInt64?
     private var isOpeningSong: Bool { openingGeneration == currentGeneration }
+    /// What is being opened, in case the sound system of the device has to be started anew meanwhile.
+    private var openingSong: (track: Track, next: Track?, seconds: Double)?
     /// How the song that is being opened begins. The last press of Play or Pause counts, and so do calls and headphones.
     private var opensPaused = false
     /// Where the listener has moved to in the song that is being opened.
@@ -1896,12 +1898,11 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         currentGeneration &+= 1
         let gen = currentGeneration
         decodeCancelGeneration.store(gen, ordering: .releasing)
-        wantedSong.store(gen, ordering: .releasing)
+        self.wantedSong.store(gen, ordering: .releasing)
         changeWantedNextSong()
         signalDecodeWake()
 
         clearPendingTransitions()
-        openingGeneration = gen
         outputRateWhileOpening = nil
         opensPaused = startPaused
         seekWhileOpening = nil
@@ -1918,6 +1919,8 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         guard let ctx = renderContext else {
             throw SonoKeepError.audioEngineError(String(localized: "Mobile audio render context failed to initialize."))
         }
+        openingGeneration = gen
+        openingSong = (track, nextTrack, startAtSeconds)
         ctx.setAuditionLinearGain(currentAuditionLinearGain)
         ctx.setFineDigitalTrimLinearGain(currentFineDigitalTrimLinearGain)
         ctx.setPauseFadeMilliseconds(pauseFadeMilliseconds)
@@ -2152,6 +2155,11 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         guard gen == currentGeneration else {
             opened.stream.close()
             return
+        }
+
+        if armedLoopStart != nil, armedPracticeLoop == nil {
+            // The loop was switched off while the song was opened with it.
+            opened.stream.setLoopRange(startSeconds: nil, endSeconds: nil)
         }
 
         // Swap active stream
@@ -3950,11 +3958,13 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
         }
     }
 
-    private func handleMediaServicesReset() {
-        let wasPlaying = (status == .playing)
-        let savedTrack = currentTrack
-        let savedPreloaded = savedTrack.flatMap { songToFollow($0) }
-        let savedTime = currentPlaybackTimeSeconds
+    func handleMediaServicesReset() {
+        // While a song is opened, `currentTrack` is still the one before, which must not come back.
+        let opening = isOpeningSong ? openingSong : nil
+        let wasPlaying = opening == nil ? status == .playing : !opensPaused
+        let savedTrack = opening?.track ?? currentTrack
+        let savedPreloaded = opening == nil ? savedTrack.flatMap { songToFollow($0) } : opening?.next
+        let savedTime = opening.map { seekWhileOpening ?? $0.seconds } ?? currentPlaybackTimeSeconds
         let wasPrivate = isPrivateAuditionActive
         let savedTrimDb = auditionGainTrimDb
         audioEngine?.stop()
