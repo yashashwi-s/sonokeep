@@ -1123,6 +1123,10 @@ public struct PlayQueueView: View {
                                 appState.toggleStopAfterTrack(entry.trackID)
                             }
                             Divider()
+                            if let track {
+                                SongPlacesMenu(track: track, appState: appState)
+                                Divider()
+                            }
                             Button("Remove from Queue", role: .destructive) {
                                 appState.removeQueueItem(at: idx)
                             }

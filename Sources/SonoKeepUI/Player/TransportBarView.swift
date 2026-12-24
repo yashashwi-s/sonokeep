@@ -375,6 +375,9 @@ public struct TransportBarView: View {
                             : "Open Now Playing for \($0.displayTitle)"
                     } ?? "No track artwork"
                 )
+                .contextMenu {
+                    if let track = appState.currentTrack { SongPlacesMenu(track: track, appState: appState) }
+                }
             }
 
             if let track = appState.currentTrack {
@@ -468,6 +471,7 @@ public struct TransportBarView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
+                .contextMenu { SongPlacesMenu(track: track, appState: appState) }
             } else {
                 Text("Not Playing")
                     .font(.callout.weight(.medium))
@@ -1897,6 +1901,8 @@ private struct QueuePopoverContent: View {
                 Button(appState.stopAfterTrackID == track.id ? "Clear Stop After This Track" : "Stop After This Track") {
                     appState.toggleStopAfterTrack(track.id)
                 }
+                Divider()
+                SongPlacesMenu(track: track, appState: appState)
                 Divider()
             }
             Button("Remove from Queue", role: .destructive) {

@@ -260,4 +260,15 @@ final class PlaylistsInTheSidebarTests: XCTestCase {
         XCTAssertEqual(robot.typedText, "albm", robot.focus)
         XCTAssertEqual(robot.state.destination, .allTracks)
     }
+
+    // MARK: Commands
+
+    func testThePlayerAndTheQueueGoToTheAlbumArtistLikeTheSongList() {
+        let guest = Track(filePath: "/Records/1.flac", title: "Duet", artists: ["Guest"], album: "Together", albumArtists: ["Host"])
+        XCTAssertEqual(SongPlacesMenu.artist(of: guest), "Host")
+        let alone = Track(filePath: "/Records/2.flac", title: "Solo", artists: ["Singer"], album: "Alone")
+        XCTAssertEqual(SongPlacesMenu.artist(of: alone), "Singer")
+        let unknown = Track(filePath: "/Records/3.flac", title: "Nobody", album: "")
+        XCTAssertEqual(SongPlacesMenu.artist(of: unknown), "")
+    }
 }

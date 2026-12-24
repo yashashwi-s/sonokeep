@@ -678,6 +678,8 @@ private struct RightPanelQueueView: View {
             appState.toggleStopAfterTrack(entry.track.id)
         }
         Divider()
+        SongPlacesMenu(track: entry.track, appState: appState)
+        Divider()
         Button("Remove from Queue", role: .destructive) {
             remove(at: entry.queueIndex)
         }
