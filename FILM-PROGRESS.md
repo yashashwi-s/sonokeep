@@ -1,5 +1,7 @@
 # One song, five machines
 
+**The owner's board (24 December, 15:20): read `scripts/board/README.md` now, then go on.** The owner follows the work on the phone, sees tickets and pictures there and writes comments that come before all other work. Keep `BOARD.json` up to date from now on: the tickets in it are a first draft, correct what is wrong. Send pictures of what you change. **`gh release upload` does not work in the cloud (tested). Save finished films, previews and the archives of the sources with `scripts/board/send.sh film FILE "caption"`, otherwise they are lost when the run ends.** Send the first stills and a rough preview as early as you can, so that the owner can say something while it can still be changed.
+
 Working notes for the launch film. The film's source and pictures are not in this repository; they are in the owner's draft release (film-source.tar.gz).
 
 ## The owner's newest wish (24 December, 14:44; newer than the task text)

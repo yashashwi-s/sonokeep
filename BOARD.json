@@ -1,0 +1,19 @@
+{
+ "area": "film",
+ "updated": "2026-12-24T09:44:04Z",
+ "now": "Building the 3D room for film 1.",
+ "cards": [
+  {
+   "id": "FILM-1",
+   "title": "One song, five machines",
+   "type": "film",
+   "status": "doing",
+   "note": "A room in 3D, one take without a cut. The same song goes from the record of 1976 to the cassette, the CD, a computer full of messy files and into SonoKeep on Mac, iPhone and iPad.\nMusic: Funky Martian. Vertical first, then landscape.",
+   "updated": "2026-12-24T09:35:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  }
+ ],
+ "replies": []
+}
