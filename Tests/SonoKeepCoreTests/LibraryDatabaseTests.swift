@@ -1490,4 +1490,24 @@ final class LibraryDatabaseTests: XCTestCase {
         XCTAssertTrue(healthy)
         await migrated.close()
     }
+
+    /// "*.flac" was compared with the whole path and matched nothing, so the next scan found no song at all.
+    func testFilePatternsOfAFolderWork() {
+        func takes(_ path: String, include: [String] = [], exclude: [String] = []) -> Bool {
+            SourceFilter(includePatterns: include, excludePatterns: exclude).matchesPath(path)
+        }
+        let song = "/Volumes/Music/Artist/Live/CD1/01 Song.flac"
+        XCTAssertTrue(takes(song, include: ["*.flac"]))
+        XCTAssertTrue(takes(song, include: ["*.mp3", "01*"]))
+        XCTAssertFalse(takes(song, include: ["*.mp3"]))
+        XCTAssertFalse(takes(song, exclude: ["*.flac"]))
+        for folder in ["*/Live/*", "Live/*", "**/Live/**", "/Volumes/Music/Artist/*", "Artist/*/CD1/*"] {
+            XCTAssertFalse(takes(song, exclude: [folder]), folder)
+        }
+        for other in ["*/Demo/*", "Liv/*", "/Volumes/Other/*", "CD?/*.mp3", "Live/*.flac"] {
+            XCTAssertTrue(takes(song, exclude: [other]), other)
+        }
+        XCTAssertFalse(takes("/Volumes/Music/.Trashes/501/a.flac", exclude: SourceFilter().excludePatterns))
+        XCTAssertFalse(takes("/Volumes/Music/._a.flac", exclude: ["*/._*"]))
+    }
 }

@@ -347,17 +347,9 @@ public final class FolderWatcher: @unchecked Sendable {
         if isCue {
             // Respect hidden files and exclude globs for .cue sheets without rejecting via allowedFormats
             if filter.ignoreHiddenFiles && url.lastPathComponent.hasPrefix(".") { return false }
+            if filter.excludePatterns.contains(where: { !$0.isEmpty && SourceFilter.globMatch(pattern: $0, text: path) }) { return false }
         } else {
             guard filter.matchesPath(path) else { return false }
-        }
-        // Support single-star leading/trailing exclude globs like "*/.Trashes/*" or "*/ExcludeMe/*" at arbitrary nesting depth
-        for pattern in filter.excludePatterns where !pattern.isEmpty {
-            if pattern.hasPrefix("*/") && !pattern.hasPrefix("**/") {
-                let deepPattern = "**/" + pattern.dropFirst(2)
-                if SourceFilter.globMatch(pattern: deepPattern, text: path) {
-                    return false
-                }
-            }
         }
         return true
     }
