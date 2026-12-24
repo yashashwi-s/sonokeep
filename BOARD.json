@@ -1,12 +1,12 @@
 {
  "area": "mac",
- "updated": "2026-12-24T14:01:23Z",
- "now": "Five parts run at the same time: missing features and the sidebar, progress displays, Customize, window sizes, and speed.",
+ "updated": "2026-12-24T14:11:37Z",
+ "now": "The first results of five parallel helpers are put together and built. Then: repair what the check finds.",
  "limits": {
-  "at": "2026-12-24T13:55:53Z",
-  "window": 19,
+  "at": "2026-12-24T14:11:24Z",
+  "window": 53,
   "reset": "2026-12-24T18:50:00Z",
-  "week": 16
+  "week": 20
  },
  "cards": [
   {
@@ -82,10 +82,14 @@
    "id": "MAC-6",
    "title": "Obvious things that are missing",
    "type": "feature",
-   "status": "doing",
-   "note": "First a list with reasons, then the most useful and smallest ones. New things only until 25 December, noon.",
-   "updated": "2026-12-24T14:01:23Z",
-   "commits": [],
+   "status": "testing",
+   "note": "New: Go to Album, Go to Artist, playlists and Finder with a right-click on the player and in the queue; play or queue a whole playlist folder; duplicate a playlist; sort a playlist for good; remove its duplicates. Still missing: the total length of the selected songs.",
+   "updated": "2026-12-24T14:11:37Z",
+   "commits": [
+    "da35b45",
+    "df85505",
+    "60610b7"
+   ],
    "media": [],
    "comments": []
   },
@@ -144,10 +148,12 @@
    "id": "MAC-11",
    "title": "Arrow keys in the sidebar",
    "type": "polish",
-   "status": "doing",
-   "note": "",
-   "updated": "2026-12-24T14:01:23Z",
-   "commits": [],
+   "status": "testing",
+   "note": "↑ ↓ Home End move, Return opens, ← → close and open, Delete asks first. ⇧Tab in the song list goes to the sidebar, Tab or Esc back.",
+   "updated": "2026-12-24T14:11:37Z",
+   "commits": [
+    "3a42a82"
+   ],
    "media": [],
    "comments": []
   },
@@ -277,6 +283,32 @@
    "commits": [],
    "media": [],
    "comments": []
+  },
+  {
+   "id": "MAC-23",
+   "title": "A deleted playlist, smart playlist or folder comes back with ⌘Z",
+   "type": "feature",
+   "status": "testing",
+   "note": "With its songs, their order and copies, folder, name and open tabs.",
+   "commits": [
+    "a3d684d"
+   ],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-24T14:11:37Z"
+  },
+  {
+   "id": "MAC-24",
+   "title": "Right-click menus begin with what is used every day",
+   "type": "polish",
+   "status": "testing",
+   "note": "The same order everywhere: play, playlists, go to, rating, info, file, remove.",
+   "commits": [
+    "7513af6"
+   ],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-24T14:11:37Z"
   }
  ],
  "replies": []
