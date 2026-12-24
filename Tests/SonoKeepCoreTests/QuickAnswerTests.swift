@@ -1,0 +1,120 @@
+import XCTest
+@testable import SonoKeepCore
+
+/// The quick ways through large libraries have to give exactly the answers of the slow, plain way.
+final class QuickAnswerTests: XCTestCase {
+    private struct Dice: RandomNumberGenerator {
+        var state: UInt64
+        mutating func next() -> UInt64 {
+            state &+= 0x9E37_79B9_7F4A_7C15
+            var z = state
+            z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+            return z ^ (z >> 31)
+        }
+    }
+
+    private let pieces = ["a", "A", "b", "B", "ab", "Ba", "z", " ", "  ", ";", "\"", "\\", "%", "_", "`", "^", "~", "1", "10", "2", "-",
+                          "é", "e\u{301}", "E", "e", "ß", "ss", "ﬁ", "fi", "İ", "i", "ø", "o", "夜", "東京", "Б", "б", "\n", "\t", "\r\n", "\u{7F}"]
+
+    private func text(_ dice: inout Dice, _ length: ClosedRange<Int>, plainOnly: Bool = false) -> String {
+        let choice = plainOnly ? Array(pieces.prefix(21)) : pieces
+        return (0..<Int.random(in: length, using: &dice)).map { _ in choice.randomElement(using: &dice)! }.joined()
+    }
+
+    /// Without the few letters whose order Foundation itself contradicts ("ß\\" < "ß1" < "ss10" < "ß\\").
+    private func name(_ dice: inout Dice, _ length: ClosedRange<Int>) -> String {
+        text(&dice, length).filter { !["ß", "ﬁ", "İ"].contains($0) }
+    }
+
+    private func songs(_ count: Int, _ dice: inout Dice) -> [Track] {
+        (0..<count).map { index in
+            var track = Track(filePath: "/Music/Artist \(Int.random(in: 0..<6, using: &dice))/Folder \(index % 9)/\(index).flac")
+            track.title = Int.random(in: 0..<8, using: &dice) == 0 ? "" : name(&dice, 1...5)
+            track.album = name(&dice, 0...2)
+            track.artists = (0..<Int.random(in: 0...2, using: &dice)).map { _ in name(&dice, 1...3) }
+            track.albumArtists = Bool.random(using: &dice) ? [name(&dice, 1...2)] : []
+            track.sortArtist = Int.random(in: 0..<4, using: &dice) == 0 ? name(&dice, 0...2) : nil
+            track.trackNumber = Bool.random(using: &dice) ? Int.random(in: 1...3, using: &dice) : nil
+            track.discNumber = Bool.random(using: &dice) ? Int.random(in: 1...2, using: &dice) : nil
+            track.year = Bool.random(using: &dice) ? Int.random(in: 1990...1993, using: &dice) : nil
+            track.rating = Int.random(in: 0...3, using: &dice) * 20
+            track.isOffline = Int.random(in: 0..<6, using: &dice) == 0
+            return track
+        }
+    }
+
+    func testPlainTextAnswersLikeFoundation() {
+        var dice = Dice(state: 1)
+        for _ in 0..<10_000 {
+            let plain = Bool.random(using: &dice)
+            let long = text(&dice, 0...6, plainOnly: plain), short = text(&dice, 0...2, plainOnly: plain)
+            if let found = PlainText.contains(long, short) {
+                XCTAssertEqual(found, long.range(of: short, options: [.caseInsensitive, .diacriticInsensitive]) != nil,
+                               "\(long.debugDescription) \(short.debugDescription)")
+            }
+            if let same = PlainText.equals(long, short) {
+                XCTAssertEqual(same, long.compare(short, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame)
+            }
+            XCTAssertEqual(PlainText.isBlank(long), long.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            let words = long.precomposedStringWithCanonicalMapping.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }
+            XCTAssertEqual(AlbumGrouper.cleanDisplayString(long), words.joined(separator: " "))
+            XCTAssertEqual(AlbumGrouper.normalizeGroupingToken(long), words.joined(separator: " ").lowercased())
+        }
+    }
+
+    func testSmartPlaylistsKeepTheirOrder() {
+        var dice = Dice(state: 3)
+        let library = songs(400, &dice)
+        func name(_ track: Track, _ field: SmartSortField) -> String? {
+            func pick(_ sort: String?, _ shown: String) -> String {
+                let sort = sort?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                return sort.isEmpty ? shown : sort
+            }
+            switch field {
+            case .title: return pick(track.sortTitle, track.displayTitle)
+            case .artist: return pick(track.sortArtist, track.artistDisplay)
+            case .album: return pick(track.sortAlbum, track.album)
+            case .albumArtist: return pick(track.sortAlbumArtist, track.albumArtistDisplay)
+            default: return nil
+            }
+        }
+        for field in [SmartSortField.title, .artist, .album, .albumArtist, .year, .rating] {
+            for ascending in [true, false] {
+                let expected = library.sorted { a, b in
+                    let main: ComparisonResult
+                    if let left = name(a, field), let right = name(b, field) {
+                        main = left.localizedStandardCompare(right)
+                    } else {
+                        let left = field == .year ? a.year ?? 0 : a.rating, right = field == .year ? b.year ?? 0 : b.rating
+                        main = left < right ? .orderedAscending : left > right ? .orderedDescending : .orderedSame
+                    }
+                    if main != .orderedSame { return main == (ascending ? .orderedAscending : .orderedDescending) }
+                    let album = a.album.localizedStandardCompare(b.album)
+                    if album != .orderedSame { return album == .orderedAscending }
+                    if (a.discNumber ?? 1) != (b.discNumber ?? 1) { return (a.discNumber ?? 1) < (b.discNumber ?? 1) }
+                    if (a.trackNumber ?? .max) != (b.trackNumber ?? .max) { return (a.trackNumber ?? .max) < (b.trackNumber ?? .max) }
+                    let title = a.displayTitle.localizedStandardCompare(b.displayTitle)
+                    if title != .orderedSame { return title == .orderedAscending }
+                    return a.id.uuidString < b.id.uuidString
+                }
+                let playlist = SmartPlaylist(name: "All", sortBy: field, sortAscending: ascending)
+                XCTAssertEqual(SmartPlaylistEvaluator().evaluate(playlist, tracks: library).map(\.id), expected.map(\.id), "\(field) \(ascending)")
+            }
+        }
+    }
+
+    func testFolderTreeCountsEverySong() {
+        var dice = Dice(state: 4)
+        let library = songs(600, &dice)
+        let tree = LibraryDatabase.buildFolderTree(from: library, sources: [LibrarySource(name: "Music", rootPath: "/Music")])
+        XCTAssertEqual(tree.map(\.trackCount), [600])
+        func check(_ node: FolderTreeNode) {
+            let inside = library.filter { $0.filePath.hasPrefix(node.path + "/") }
+            XCTAssertEqual(node.trackCount, inside.count, node.path)
+            XCTAssertEqual(node.isOffline, inside.allSatisfy(\.isOffline), node.path)
+            node.children.forEach(check)
+        }
+        tree.forEach(check)
+    }
+}
