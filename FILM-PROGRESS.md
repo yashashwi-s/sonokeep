@@ -10,6 +10,8 @@ Working notes for two launch films: 4 "The band is the app", 5 "Side A". The fil
 - 24 Dec 2026, run 1: branch started, material read, songs chosen.
 - Film 4: finished in both formats and handed over in the session (2370 pictures each, -15.7 LUFS, true peak -2.4 dB after AAC, no black or repeated pictures).
 - Film 5: finished in both formats (24 December, 16:27 UTC; 2640 pictures each, -15.7 LUFS, true peak -2.2 dB after AAC, no black or repeated pictures). The rim of the tea set is no longer touched: only the spots where the hidden plants stand are closed. Film 4 was looked at again and left as it is. Both wait for the owner's reviews.
+- 25 December, 01:40 IST: both films were looked at once more with fresh eyes and three faults were repaired. Film 4 vertical: the last line touched the screen below it. Film 5, both formats: "nice" looked underlined, now it is clearly crossed out. Film 5 landscape: the word "files" ran under the photo. Only those stretches were drawn again; everything else and the sound are the same bit for bit, the joins were measured. This look is done: from now on only the owner's comments need work.
+- To change a part of a finished film, see the end of README.txt in films-c-source.tar.gz (draws only a stretch and puts it in).
 
 ## Files
 The owner allowed `scripts/board/send.sh film` for the films, previews and sources (in the session, 24 December). It encrypts the files and the job on GitHub puts them into the draft. films-c-source.tar.gz holds the programs for both films; README.txt inside says how to go on.

@@ -1,12 +1,12 @@
 {
  "area": "film",
- "updated": "2026-12-24T19:48:00Z",
- "now": "Film 4 and the vertical film 5 are repaired; the landscape film 5 is being drawn.",
+ "updated": "2026-12-24T20:06:42Z",
+ "now": "Films 4 and 5 are finished and repaired in both formats. Waiting for your reviews.",
  "limits": {
-  "at": "2026-12-24T19:46:47Z",
-  "window": 68,
+  "at": "2026-12-24T20:06:42Z",
+  "window": 80,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 35
+  "week": 37
  },
  "cards": [
   {
@@ -33,9 +33,9 @@
    "id": "FILM-5",
    "title": "Side A",
    "type": "film",
-   "status": "doing",
-   "note": "A handwritten cassette card unfolds on a table, with pictures of the app stuck in, and turns over to side B, where the player is playing. 44 seconds.\nFinished in vertical and landscape, checked on contact sheets and for sound levels. The frayed rim of the cup in the first vertical version is repaired.\nMusic: Thanks for another day.\nVertical, repaired on 25 December: the word \"nice\" is now clearly crossed out; before, it looked underlined. The same in landscape is being drawn now, together with a written line that ran under the photo.",
-   "updated": "2026-12-24T19:48:00Z",
+   "status": "done",
+   "note": "A handwritten cassette card unfolds on a table, with pictures of the app stuck in, and turns over to side B, where the player is playing. 44 seconds.\nFinished in vertical and landscape, checked on contact sheets and for sound levels. The frayed rim of the cup in the first vertical version is repaired.\nMusic: Thanks for another day.\nRepaired on 25 December: the word \"nice\" is now clearly crossed out in both versions; before, it looked underlined. In landscape the first written lines no longer run under the photo. The rest of the film and the sound are unchanged.",
+   "updated": "2026-12-24T20:06:42Z",
    "commits": [],
    "media": [
     {
