@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import Link from "@/components/IntentLink";
+import { Shell } from "@/components/Shell";
+import { SiteFooter } from "@/components/SiteFooter";
+import { SiteHeader } from "@/components/SiteHeader";
 
 export const metadata: Metadata = {
   title: "Page Not Found | SonoKeep",
@@ -8,6 +11,7 @@ export const metadata: Metadata = {
 
 export default function NotFoundPage() {
   return (
+    <Shell header={<SiteHeader />} footer={<SiteFooter />}>
     <section className="page-head" aria-labelledby="not-found-h1">
       <div className="wrap">
         <h1 id="not-found-h1">Page not found.</h1>
@@ -28,5 +32,6 @@ export default function NotFoundPage() {
         </div>
       </div>
     </section>
+    </Shell>
   );
 }

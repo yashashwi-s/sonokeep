@@ -1,3 +1,5 @@
+import { LAUNCH } from "@/lib/seo";
+
 export type PlayerId =
   | "sonokeep"
   | "apple-music"
@@ -62,7 +64,7 @@ export const COMPARE_ROWS = [
     explanation: "Check your Mac’s version under Apple menu > About This Mac. A phone companion may have fewer features than the desktop app.",
     capability: "Supported OS",
     values: {
-      sonokeep: "macOS 14+ (Intel & Apple silicon). Source previews for iOS 17+ and iPadOS 17+.",
+      sonokeep: `macOS 14+ (Intel and Apple silicon). iOS 17+ and iPadOS 17+ from ${LAUNCH}.`,
       "apple-music": "Mac, iPhone, iPad, Windows and Android",
       swinsian: "macOS 10.13 or later",
       fidelia: "macOS 14+ with a separate iPhone remote",
@@ -73,10 +75,10 @@ export const COMPARE_ROWS = [
       musicbee: "Windows only",
       doppler: "macOS 11+ and iOS 26+ for current versions",
       colibri: "macOS 10.13+ (App Store)",
-      "melody-haven": "macOS / iOS / iPadOS / CarPlay (App Store)",
+      "melody-haven": "macOS / iOS / iPadOS (App Store)",
       petrichor: "macOS 14+, Intel or Apple silicon",
       tonal: "macOS (App Store)",
-      vespertine: "macOS 14.4+ (Apple silicon, Intel untested, direct download)",
+      vespertine: "macOS 14.4+ (Apple silicon and Intel, Intel untested on real hardware)",
       trove: "macOS 14+ / iOS 17+ / iPadOS / watchOS (App Store)",
       "sonora-hifi": "macOS 14+ (Apple silicon only)",
     },
@@ -88,7 +90,7 @@ export const COMPARE_ROWS = [
     explanation: "The desktop app and a streaming membership can be separate purchases. Prices vary by store and region.",
     capability: "Pricing",
     values: {
-      sonokeep: "Free on Mac, iPhone, and iPad. No account or subscription.",
+      sonokeep: "Free. No account or subscription.",
       "apple-music": "Free for local music. Streaming costs extra.",
       swinsian: "$34.95 one-time license",
       fidelia: "Trial, then $99.99 once. Network add-on sold separately.",
@@ -99,11 +101,11 @@ export const COMPARE_ROWS = [
       musicbee: "Free",
       doppler: "$30 one-time (Mac) + separate iOS app",
       colibri: "$19.99 one-time",
-      "melody-haven": "$6.99 one-time (Mac, US store)",
+      "melody-haven": "$6.99 once (US store)",
       petrichor: "Free (donationware)",
       tonal: "Free download. $99.99 for unlimited discs.",
       vespertine: "Free (open source, GPL-3.0-or-later)",
-      trove: "Free core. Pro costs $9.99 once in the US.",
+      trove: "Free core. Pro costs $9.99 once.",
       "sonora-hifi": "14-day trial. €7.99/mo, €59.99/yr, or €249 lifetime (+ VAT)",
     },
   },
@@ -311,7 +313,7 @@ export const COMPARE_ROWS = [
       petrichor: "Basic tags",
       tonal: "Strong classical metadata (web Tonal Editor)",
       vespertine: "Not documented",
-      trove: "Not documented",
+      trove: "Composer list. Works not documented.",
       "sonora-hifi": "Not documented",
     },
   },
@@ -322,7 +324,7 @@ export const COMPARE_ROWS = [
     explanation: "A subscription catalog gives you access to music you haven’t bought. Playing your own files from a network drive is a separate feature.",
     capability: "Streaming (Qobuz / Tidal)",
     values: {
-      sonokeep: "Your own files. Optional OpenSubsonic server in the mobile source build.",
+      sonokeep: `No. It plays your own files. From ${LAUNCH}, the iPhone and iPad apps can also play from your own OpenSubsonic server.`,
       "apple-music": "Apple Music subscription catalog",
       swinsian: "No",
       fidelia: "Qobuz with a separate account",
@@ -332,13 +334,13 @@ export const COMPARE_ROWS = [
       foobar: "No",
       musicbee: "No",
       doppler: "No (local only)",
-      colibri: "No",
+      colibri: "Online radio and network streams",
       "melody-haven": "No (local/iCloud/NAS)",
       petrichor: "Internet radio",
       tonal: "No",
       vespertine: "No (local & SMB/NFS/WebDAV shares)",
       trove: "No (local + Pro SMB/WebDAV/Google Drive/MEGA)",
-      "sonora-hifi": "Your own files. Optional OpenSubsonic server in the mobile source build.",
+      "sonora-hifi": "No. Local files and network drives.",
     },
   },
   {
@@ -374,7 +376,7 @@ export const COMPARE_ROWS = [
     explanation: "A companion app, a cloud library and copying files to an SD card are different ways to listen away from the computer.",
     capability: "Portable / DAP Sync",
     values: {
-      sonokeep: "Portable Sync for SD cards, USB players and Rockbox iPods. Mobile preview adds SKS2 music transfer and SKS3 notes and history sync.",
+      sonokeep: `SD cards, USB drives, portable players and Rockbox iPods. Wi-Fi sync with iPhone and iPad from ${LAUNCH}.`,
       "apple-music": "Apple devices",
       swinsian: "Not documented",
       fidelia: "Fidelia Remote for control over your local network",
@@ -390,7 +392,7 @@ export const COMPARE_ROWS = [
       tonal: "Not documented",
       vespertine: "Not documented",
       trove: "Pro sends songs to Apple Watch. Library Sync moves playlists, favorites and ratings between devices.",
-      "sonora-hifi": "iPhone & iPad companion (Sonora Connect, sold separately)",
+      "sonora-hifi": "iPhone and iPad app (Sonora Connect, €6.99 to unlock)",
     },
   },
   {
@@ -400,7 +402,7 @@ export const COMPARE_ROWS = [
     explanation: "A spectrogram shows frequencies over time. A sharp cutoff can suggest that a file was converted from a lower-quality source, but it cannot prove the recording’s history.",
     capability: "Spectral analysis",
     values: {
-      sonokeep: "FFT spectrogram. Latest source adds Reference Lab and Edition Compare.",
+      sonokeep: "Yes. Spectrogram that flags lossy origin and upsampling.",
       "apple-music": "No",
       swinsian: "Not documented",
       fidelia: "Not documented",
@@ -466,9 +468,9 @@ export const COMPARE_ROWS = [
       "melody-haven": "Not documented",
       petrichor: "Not documented",
       tonal: "Not documented",
-      vespertine: "Apple Music & M3U playlists/play counts",
+      vespertine: "Apple Music and M3U playlists, play counts, favorites",
       trove: "Not documented",
-      "sonora-hifi": "Not documented",
+      "sonora-hifi": "M3U playlists and spreadsheets from other players",
     },
   },
 ] as const satisfies readonly CompareRow[];
@@ -549,8 +551,8 @@ export const MATCHUPS: Record<RivalId, { here: string; there: string }> = {
     there: "you listen on Windows and rely on plug-ins, custom panels or syncing an Android player.",
   },
   doppler: {
-    here: "you want a free Mac library with Column Browser, bit-perfect USB DAC output, and open SKS2 Wi-Fi sync to iPhone and iPad (iOS 17+).",
-    there: "you want USB cable transfers via Doppler Transfer and a minimalist album-first Mac and iOS app today on the App Store.",
+    here: `you want a free Mac library with a column browser and USB DAC output, and can wait until ${LAUNCH} for the iPhone and iPad apps.`,
+    there: "you want an album-first app on Mac and iPhone today, with transfers over Wi-Fi or a USB cable.",
   },
   colibri: {
     here: "you want to keep your listening history, group classical works and sort a whole collection.",
@@ -558,7 +560,7 @@ export const MATCHUPS: Record<RivalId, { here: string; there: string }> = {
   },
   "melody-haven": {
     here: "you want to unpack new albums, check the track names and file them into folders you control.",
-    there: "you play albums from ZIP files or iCloud and want to use CarPlay.",
+    there: "you play albums straight from ZIP files or iCloud on your Apple devices.",
   },
   petrichor: {
     here: "you want to fix a misspelling in the library today and decide later whether to write it to disk.",

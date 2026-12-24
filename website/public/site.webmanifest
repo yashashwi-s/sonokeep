@@ -1,7 +1,7 @@
 {
   "name": "SonoKeep: Music Player",
   "short_name": "SonoKeep",
-  "description": "A free, open-source local music player for macOS 14+, iOS 17+, and iPadOS 17+ with direct Wi-Fi sync over the open SKS2 protocol.",
+  "description": "A free, open-source music player for the files you own, for Macs with macOS 14 or later. iPhone and iPad are coming January 18, 2027.",
   "start_url": "/",
   "display": "browser",
   "background_color": "#101113",

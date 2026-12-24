@@ -62,7 +62,7 @@ export function CompareMatrix() {
     <>
       <section className="matchup" aria-labelledby="tradeoffs-h2">
         <div className="wrap">
-          <h1 className="sr-only" id="tradeoffs-h2" ref={heading} tabIndex={-1}>Compare SonoKeep with {other.name}</h1>
+          <h1 className="sr-only" id="tradeoffs-h2" ref={heading} tabIndex={-1}>Music players for Mac compared: SonoKeep and {other.name}</h1>
           <div className="sides">
             <div className="side side-a">
               <div className="side-name"><img src="/assets/sonokeep-icon-128.png" alt="" width="68" height="68" />SonoKeep</div>

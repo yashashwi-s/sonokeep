@@ -1,3 +1,4 @@
+import { LAUNCH } from "@/lib/seo";
 import { STUDIO } from "./studio";
 
 export interface Feature {
@@ -5,6 +6,8 @@ export interface Feature {
   title: string;
   benefit: string;
   details: string[];
+  // Not in the Mac App Store version yet.
+  upcoming?: boolean;
   image?: string;
   guide?: { label: string; href: string };
 }
@@ -15,12 +18,13 @@ export const FEATURES: { id: string; name: string; items: Feature[] }[] = [
     items: [
       {
         id: "library-import", title: "Bring your playlists and ratings",
-        benefit: "Point SonoKeep at your music folders. Start listening while it finds the rest, then import your history from your old player.",
+        benefit: "Point SonoKeep at your music folders, then import your history from your old player.",
         details: [
           "Import from Apple Music, MusicBee, foobar2000 or Swinsian 3. Playlists, ratings, play counts and dates added depend on what the source can export. You’ll need local audio files for the songs.",
-          "The foobar2000 importer supports .fpl playlists and foo_playcount data. Streaming Playlist Matcher also matches exported CSV, TXT, M3U, or M3U8 playlists against tracks you already own locally.",
+          "From foobar2000, bring M3U8 or XSPF playlists and foo_playcount data. You see every change before you apply it.",
+          `Coming ${LAUNCH}: start listening while the scan runs, import foobar2000’s own .fpl playlists, and match exported CSV, TXT, M3U or M3U8 playlists against songs you already own.`,
         ],
-        guide: { href: "/guides/musicbee-alternatives-mac", label: "Moving from MusicBee to Mac" },
+        guide: { href: "/guides/move-music-library-to-mac", label: "Move your library step by step" },
       },
       {
         id: "browse", title: "Find a song when you forget its name",
@@ -42,8 +46,8 @@ export const FEATURES: { id: string; name: string; items: Feature[] }[] = [
         id: "craft", title: "Save a layout for each way you listen",
         benefit: "Keep a wall of covers for browsing and a tight song list for sorting. Switch between them without rebuilding your view.",
         details: [
-          "Reorder or hide sidebar items, choose columns and set Compact, Standard or Comfortable spacing. Keep Queue, Lyrics or Artwork and Inspector on the right, or hide the panel. Save named layouts and switch between the four presets with ⌃⌘1 through ⌃⌘4.",
-          "Choose Paper, Graphite Dark, Studio, or Studio Mono in the searchable Mac Settings window (⌘F). The five accents are System, Vermilion, Slate Blue, Forest, and Graphite. Adjust text across four sizes with ⌘= and ⌘-, write private Local Album Notes (exportable to Markdown), or open a digital booklet with ⌥⌘B.",
+          "Switch between the four built-in layouts with ⌃⌘1 through ⌃⌘4, or save your own. Pick a theme: Paper, Graphite, Studio or Studio Mono. Adjust text across four sizes with ⌘= and ⌘-, or open a digital booklet with ⌥⌘B.",
+          `Coming ${LAUNCH}: reorder or hide sidebar items, set Compact, Standard or Comfortable row spacing, choose what sits on the right, pick one of five accents and search Settings with ⌘F. Private album notes can be exported as Markdown.`,
         ],
       },
     ],
@@ -55,7 +59,7 @@ export const FEATURES: { id: string; name: string; items: Feature[] }[] = [
         id: "tag-workbench", title: "Fix a typo without changing the recording",
         benefit: "Correct titles, reunite albums split across artist names or fill in missing covers. By default, the changes live in SonoKeep.",
         details: [
-          "Tags are the names, credits and other details stored with a track. Open the Inspector with ⌥⌘I or preview a batch edit in Tag Workbench. Library edits and selected artwork survive rescans.",
+          "Tags are the names, credits and other details stored with a track. Open the Inspector with ⌥⌘I or preview a batch edit in Tag Workbench. Library edits leave the files alone.",
           "Opt into Safe Tag Writing to change the files themselves. SonoKeep saves a .sktagbak snapshot before each write so you can roll it back. Back up your music separately too.",
         ],
       },
@@ -121,6 +125,7 @@ export const FEATURES: { id: string; name: string; items: Feature[] }[] = [
           "Open the spectrogram with ⇧⌘Y. A sudden high-frequency cutoff can suggest an earlier lossy conversion or upsampling. Mastering choices can produce similar patterns, so use this as evidence alongside rip logs and source information.",
           "Choose 2048, 4096 or 8192 samples for the FFT window, linear or logarithmic frequency scales, and a channel. Hover for frequency and dB readings or export the image as a PNG.",
         ],
+        guide: { href: "/guides/check-lossless-audio-mac", label: "Check whether a FLAC is really lossless" },
       },
     ],
   },
@@ -154,19 +159,25 @@ export const FEATURES: { id: string; name: string; items: Feature[] }[] = [
         benefit: "Choose the music you want to take. Make smaller copies for a card or drive while keeping the originals on your Mac.",
         details: [
           "Portable Sync handles mounted music players, SD cards, USB drives and Rockbox iPods. Choose AAC at 256 or 320 kbps or 16-bit, 44.1 kHz ALAC. Export FAT32-safe names, cover.jpg and relative .m3u8 playlists.",
-          "A .sonokeep-sync-manifest.json file tracks previous copies so unchanged files can be skipped. For iPhone and iPad (iOS/iPadOS 17.0+), Direct Wi-Fi Sync uses the open SKS2 protocol with up to 512 GB custom limits and bidirectional play counts. You can also export a playlist as a portable Digital Mixtape with cover art and liner notes.",
+          "A .sonokeep-sync-manifest.json file tracks previous copies so unchanged files can be skipped.",
+          `Coming ${LAUNCH}: Direct Wi-Fi Sync with iPhone and iPad over the open SKS2 protocol, and Digital Mixtape, which exports a playlist as a folder with cover art and liner notes.`,
         ],
+        guide: { href: "/guides/copy-music-to-sd-card-usb-mac", label: "Copy music to an SD card or USB drive" },
       },
     ],
   },
   ...STUDIO,
 ];
 
+// Listed on /guides and at the end of the features page.
 export const GUIDES = [
-  ["/guides/bit-perfect-mac", "How to check for bit-perfect audio"],
-  ["/guides/hog-mode-explained", "When to use Exclusive Hog Mode"],
-  ["/guides/dsd-dop-mac", "DSD64 and DSD128 over DoP"],
-  ["/guides/musicbee-alternatives-mac", "Switching from MusicBee to Mac"],
-  ["/guides/sonokeep-vs-swinsian-doppler-colibri", "Swinsian, Doppler and Colibri compared"],
-  ["/changelog", "What’s new in the source build"],
+  ["/guides/play-flac-on-mac", "How to play FLAC files on a Mac", "Why the Music app refuses them, what already works in the Finder, and how to keep a FLAC library without converting."],
+  ["/guides/move-music-library-to-mac", "Move your playlists and ratings", "Export from Apple Music, MusicBee, foobar2000 or Swinsian and check every change before it reaches your new library."],
+  ["/guides/check-lossless-audio-mac", "Is this FLAC really lossless?", "Read a spectrogram, know what a cutoff at 16 or 20 kHz means, and when not to trust it."],
+  ["/guides/copy-music-to-sd-card-usb-mac", "Copy music to an SD card or USB drive", "Playlists that still work in the car, names that FAT32 accepts and smaller copies for a small card."],
+  ["/guides/musicbee-alternatives-mac", "MusicBee alternatives for Mac", "Eight Mac players for people who miss MusicBee, with what each one does well."],
+  ["/guides/sonokeep-vs-swinsian-doppler-colibri", "Swinsian, Doppler and Colibri compared", "Price, library, tag safety and DAC output next to SonoKeep."],
+  ["/guides/bit-perfect-mac", "Set up bit-perfect audio", "How to stop macOS from resampling your music, and how to check it on the DAC’s own display."],
+  ["/guides/hog-mode-explained", "What Hog Mode does", "One app gets the DAC to itself. When that helps and when to leave it off."],
+  ["/guides/dsd-dop-mac", "Play DSD files on a Mac", "DSF, DFF and DoP, and which carrier rate your DAC needs."],
 ] as const;

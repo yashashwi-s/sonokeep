@@ -1,112 +1,95 @@
 # SonoKeep
 
-> SonoKeep 1.1 is a free, open-source music player for Mac (macOS 14.0+), iPhone, and iPad (iOS/iPadOS 17.0+) with direct local Wi-Fi sync over the open SKS2 protocol and zero cloud accounts. Watch Yours or play a local file in the browser at https://sonokeep.com/. No file is uploaded.
+> SonoKeep is a free, open-source music player and library organizer for people who own their music files. It plays FLAC, MP3, ALAC, DSD and more from folders on a Mac, offline and without an account. Version 1.0 for Mac is on the Mac App Store. Version 1.1 for Mac, iPhone and iPad is coming January 18, 2027.
 
-## Availability and newest features
+## In short
 
-The US Mac App Store lists 1.0.0 as of December 21, 2026. Version 1.1.0 describes the source baseline. iPhone and iPad are available as source builds with App Store distribution coming soon. The latest source adds Record Rack, Sound Map, Session Lines, Listening Room, Rehearsal, Edition Compare, Reference Lab, Mastering EQ, SKS3 sync for companion data, iPad Studio Link and external displays, OpenSubsonic offline pinning and expanded CarPlay.
-- [Source changes](https://sonokeep.com/changelog#latest)
-- [Platform and audio details](https://sonokeep.com/features#feature-index)
+- What it is: a local music player for Mac with a library, playlists, tag editing and hi-res output. It isn't a streaming service and doesn't play Spotify, Apple Music or YouTube.
+- Price: free. No account, no ads, no subscription.
+- Runs on: macOS 14.0 Sonoma or later, on Apple silicon and Intel Macs (Universal, 41 MB installed, 17 MB download). On macOS 14 and 15, version 1.0.1 or later is needed.
+- iPhone and iPad: apps for iOS/iPadOS 17.0+ are coming January 18, 2027. They aren't on the App Store yet.
+- Languages: version 1.0 is in English. Version 1.1 adds German, Spanish, French, Japanese, Korean and Simplified Chinese.
+- Get it: https://apps.apple.com/app/sonokeep/id6843581481
+- Source code: https://github.com/yashashwi-s/sonokeep (Apache-2.0)
 
-## Overview & Architecture
+## Who it suits, and who it doesn't
 
-- Platforms: macOS 14.0 Sonoma or later (Universal binary: arm64 Apple Silicon and x86_64 Intel), iOS 17.0+, and iPadOS 17.0+.
-- Implementation: Native Swift with zero third-party SwiftPM packages, zero Electron wrappers, and zero external binaries
-- Footprint: 41 MB installed Universal Mac .app bundle (17 MB download)
-- Mac App Store: https://apps.apple.com/app/sonokeep/id6843581481 (free)
-- Pricing: Free on Mac, iPhone, and iPad. Every playback, library, navigation, Audio Units/DSP, and Wi-Fi/DAP sync feature is free, including all 5 accents (System, Vermilion, Slate Blue, Forest, Graphite) and 4 themes (Paper, Graphite Dark, Studio, Studio Mono). Portable and Folder Sync included for DAPs, SD cards, USB drives, car drives, and Rockbox iPods.
-- iPhone, iPad & SKS2 Direct Wi-Fi Sync: Native iOS/iPadOS 17.0+ apps with customizable Home shelves, saved queues, synced LRC lyrics, per-output 10-band EQ, typo-tolerant fuzzy search, Local Album Notes, PIN-protected browser Wi-Fi transfer, CarPlay, Home Screen widgets, and an adaptive iPad split layout. Direct Wi-Fi Sync uses the open SKS2 TLS protocol (`docs/SKS2_PROTOCOL.md`) with up to 512 GB custom storage limits, lossless or AAC/ALAC transcoding, and bidirectional play counts, ratings, edits, and Studio customisations. Open source on GitHub; iPhone and iPad App Store releases are coming soon.
-- License: Open source under Apache-2.0 (https://github.com/yashashwi-s/sonokeep)
-- Version: 1.1.0 (December 2026)
+- Good fit: a collection of ripped CDs, Bandcamp or Qobuz downloads and old MP3s; people coming from MusicBee, foobar2000, Swinsian or iTunes; big libraries; listening through a USB DAC.
+- Look elsewhere if you need: Windows, Linux or Android, a macOS older than 14, streaming services, multi-room playback, or an iPhone app before January 18, 2027. The comparison page names other players for each of these.
 
-## Audio Engine & Supported Formats
+## What the Mac app does today (1.0)
 
-- Serious sound when you want it: Exclusive Mode for USB DACs (`kAudioDevicePropertyHogMode`), automatic hardware sample-rate switching per track up to 384 kHz PCM, native DSD64/128 via DoP v1.1 (`0x05`/`0xFA` markers), parametric EQ and headphone profiles. Leave them alone and it just plays.
-- Optional 64-bit float 10-band Parametric EQ and ReplayGain 2.0 (transparently switches DSD to 64-bit float PCM when active so DoP markers are never corrupted)
-- Mac App Store edition plays 12 built-in formats decoded in-process inside the sandbox with zero external binaries: FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, APE
-- Does not bundle or run FFmpeg, `fpcalc`, or Discord IPC
-- Gapless playback, background-decoded waveform scrubbing, A-B Loop, sleep timer, resume playback for long sets and classical works, and single/multi-file CUE sheet playback and editing
+- Plays 12 built-in formats: FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack, APE. Also CUE sheets and M3U, PLS and XSPF playlists.
+- Reads music folders where they are, including external drives. Nothing is written to a file unless the owner turns on Safe Tag Writing, which saves a backup of the old tags first.
+- Imports playlists, ratings, play counts and dates added from Apple Music, MusicBee, foobar2000 and Swinsian 3, with a preview of every change.
+- Finds music by search, cover, column browser or folder, with smart playlists and a separate view for classical works and movements.
+- Edits tags and covers, one or many at a time. Finds duplicates and checks with a spectrogram whether a "lossless" file was made from an MP3.
+- Sends music to a USB DAC at each song's own sample rate, up to 384 kHz PCM and DSD128 over DoP, with exclusive (Hog) mode. Also gapless playback, crossfade, ReplayGain, a 10-band and a parametric equalizer, and headphone profiles.
+- Copies albums and playlists to SD cards, USB drives, portable players, car drives and iPods running Rockbox.
+- Works offline. Lyrics, cover and tag lookups, and Last.fm or ListenBrainz scrobbling are optional and off until used.
+- Tested with a catalog of 500,000 tracks on an Apple M2 with 8 GB: 20.1 ms to open the catalog, 0.55 ms median search, 18.8 MiB of memory for the track list.
 
-## Settings, Curation, Layouts & Library Safety (1.1.0)
+## Coming January 18, 2027 (version 1.1.0)
 
-- Searchable Mac Settings & unified appearance: Press `⌘F` inside Settings to filter every option across panes with keyboard navigation; unified WCAG AA theme and accent tokens shared across Mac, iPhone, and iPad.
-- Digital Mixtape: Export any playlist as a self-contained portable mixtape folder with cover art, liner notes, and relative playlists.
-- Streaming Playlist Matcher: Import exported CSV, TXT, M3U, or M3U8 playlists and match tracks against music you already own locally with interactive review.
-- Local Album Notes: Write private on-device liner notes per album across Mac, iPhone, and iPad, exportable as Markdown archives.
-- Start in a minute: One-screen setup lets you tell SonoKeep where your music is, choose Albums or Songs, and start playing while it finds the rest. SonoKeep opens where you left off.
-- Make it yours: Show, hide, and reorder sidebar items (Folders visible by default), pick Compact, Standard, or Comfortable row density, configure per-layout columns, choose the right side panel (Queue, Lyrics, Artwork/Inspector, or None), and Save, Rename, Duplicate, Delete, or Reset named layouts (`^⌘1` to `^⌘4` for the 4 built-ins).
-- All 5 accents & 4 themes free: System, Vermilion, Slate Blue, Forest, and Graphite alongside Paper, Graphite Dark, Studio, and Studio Mono themes, 4 text sizes (`⌘=`/`⌘-`), and Album Grid arrow-key navigation.
-- Find the missing covers: See the matches before you choose one. In read-only mode, covers are saved in SonoKeep and not in your files.
-- Your files stay yours: SonoKeep reads your folders where they are and does not change them. Edited tags and covers stay in SonoKeep through rescans and file changes. If you choose to write tags with Safe Tag Writing, it saves a `.sktagbak` backup first so you can undo the edit.
-- Bring your history with you: Import playlists, ratings, play counts and Date Added from Apple Music, MusicBee, foobar2000 (`.fpl` and `foo_playcount`), and Swinsian 3. What carries over depends on what your old app can share.
-- New Music Inbox: watch download folders, stage pure-Swift Bandcamp/Qobuz `.zip` archives, preview live folder organization rules (`{albumartist}/{year} - {album}/{disc}{track:02} {title}`), and file albums in one tracked move with rollback undo.
-- Spectral integrity & duplicates: in-process FFT spectrogram (`⇧⌘Y`, Grayscale Ink and Magma, Linear/Log, 2048/4096/8192) detecting 44.1 to 48 kHz upsamples and lossy transcodes; quality-aware duplicate matrix where verified genuine lossless always outranks upsampled hi-res.
-- Opt-in AccurateRip rip verification and offline EAC/XLD `.log` parsing inside Library Health (zero CD ripping UI).
-- Verified 500,000-track benchmarks on Apple M2 (8 GB) in the Release build (`VirtualizedTrackStore`, SQLite WAL + FTS5) plus 50k/200k SQLite-backed Album scaling:
-  - Cold library open: 20.1 ms
-  - Broad search latency: 0.55 ms median (2.28 ms p95)
-  - Steady catalog store physical memory footprint (headless VirtualizedTrackStore): 18.8 MiB
-  - Idle network sockets: 0
+- SonoKeep for iPhone and iPad, with direct Wi-Fi sync from the Mac over the open SKS2 protocol. Songs, playlists, ratings and play counts sync without a cloud account.
+- On the Mac: Record Rack, Sound Map, Edition Compare, Local Album Notes, Digital Mixtape, Streaming Playlist Matcher (finds songs from an exported streaming playlist that you already own), Audio Units, searchable Settings and seven languages.
+- [What is in each version](https://sonokeep.com/changelog)
 
-## Insights, Discovery & Portable Sync
+## Main pages
 
-- Private local Year in Review & Collection Insights: 100% on-device annual report with PNG card export, plus interactive format, resolution, Dynamic Range, spectral integrity, and storage charts
-- On-device Sonic Radio: local 24-dim acoustic vectors engage at 10,000+ analyzed tracks, with honest Metadata Radio fallback for smaller libraries
-- Portable and Folder Sync: sync to portable players (DAPs), SD cards, USB drives, car drives, and Rockbox iPods with per-device sandbox-native AAC 256/320 or 16/44.1 ALAC transcoding, FAT32-safe filenames, relative `.m3u8` playlists, and `.sonokeep-sync-manifest.json` incremental sync (never deletes unrelated drive files).
-- [Launch film](https://sonokeep.com/film/yours.mp4): Yours, 46.5 seconds. Mac screenshots, mobile simulator captures and animated UI renders.
+- [Home](https://sonokeep.com/): what SonoKeep is, with a small web player that plays your own file without uploading it
+- [Features](https://sonokeep.com/features): every feature, marked if it only comes with 1.1
+- [Compare](https://sonokeep.com/compare): 17 music players for local files side by side, with sources
+- [FAQ](https://sonokeep.com/faq): short answers about formats, files, moving over, price and privacy
+- [Support](https://sonokeep.com/support): keyboard shortcuts, fixes and contact
+- [Privacy](https://sonokeep.com/privacy): what goes online, and when
+- [Changelog](https://sonokeep.com/changelog): versions 1.0.0, 1.0.1 and 1.1.0
+- [Press kit](https://sonokeep.com/press-kit): icon, screenshots, film and facts
 
-## Privacy & Offline-by-Default Truth
+## Guides
 
-- Offline by default: zero accounts, zero analytics, zero crash telemetry, zero third-party SDKs, zero idle network sockets
-- Network calls happen only when the user explicitly initiates them:
-  - Manual metadata, artwork, or lyrics lookups to MusicBrainz, Discogs, Cover Art Archive, or LRCLIB
-  - Opt-in AccurateRip rip verification lookups when explicitly enabled and run (local EAC/XLD `.log` parsing stays offline)
-  - Local-network Bonjour/SSDP renderer discovery only while the output picker is open
-  - Optional Last.fm or ListenBrainz scrobbling when explicitly enabled in Settings
-- Local diagnostics: `Help -> Report a Bug...` exports a local-only diagnostics bundle to disk for manual attachment; never uploads automatically
+- [All guides](https://sonokeep.com/guides)
+- [How to play FLAC files on a Mac](https://sonokeep.com/guides/play-flac-on-mac): Quick Look, a player that reads FLAC, or lossless conversion to ALAC
+- [Move playlists, ratings and play counts to a new Mac player](https://sonokeep.com/guides/move-music-library-to-mac): from Apple Music, iTunes, MusicBee, foobar2000 and Swinsian
+- [Is your FLAC really lossless?](https://sonokeep.com/guides/check-lossless-audio-mac): reading a spectrogram, and when not to trust it
+- [Copy music and playlists to an SD card or USB drive](https://sonokeep.com/guides/copy-music-to-sd-card-usb-mac): for cars, portable players and Rockbox iPods
+- [MusicBee alternatives for Mac](https://sonokeep.com/guides/musicbee-alternatives-mac): eight players and what each does well
+- [SonoKeep vs Swinsian, Doppler and Colibri](https://sonokeep.com/guides/sonokeep-vs-swinsian-doppler-colibri)
+- [Bit-perfect audio on a Mac](https://sonokeep.com/guides/bit-perfect-mac): setup and how to check it
+- [What Hog Mode is](https://sonokeep.com/guides/hog-mode-explained): exclusive use of a DAC
+- [Playing DSD on a Mac](https://sonokeep.com/guides/dsd-dop-mac): DSF, DFF and DoP
 
-## Core Pages
+## One-to-one comparisons
 
-- [Home](https://sonokeep.com/): Mac, iPhone and iPad galleries, local web player, launch film and availability
-- [Features](https://sonokeep.com/features): CoreAudio HAL, DoP v1.1, 12 built-in formats, Unified Layouts & Customisation, 5 free accents, Read-Only edit preservation, Safe Tag Writing, New Music Inbox, Spectrogram, Year in Review, Sonic Radio, Portable Sync, Classical Works, and CUE sheets
-- [Compare](https://sonokeep.com/compare): Side-by-side comparison of SonoKeep against 16 local players including Apple Music, Swinsian 3, Fidelia 2, Pine Player, Roon, Audirvana, Foobar2000 Mac, MusicBee, Doppler, Colibri, Melody Haven, Petrichor, Tonal, Vespertine, Trove, and Sonora HiFi
-- [FAQ](https://sonokeep.com/faq): Direct answers on browsing styles, layout customisation, library migration, USB DAC playback, 12 built-in formats, 500k performance, read-only edit preservation, tag safety, Portable Sync, pricing, iPhone sync status, Intel/Apple Silicon support, and privacy
-- [Support](https://sonokeep.com/support): macOS keyboard shortcuts, USB DAC and Portable Sync troubleshooting, 12-format reference, local diagnostics export, and developer contact
-- [Privacy](https://sonokeep.com/privacy): Offline-by-default guarantees and transparent opt-in network feature disclosures including AccurateRip
-- [Changelog](https://sonokeep.com/changelog): Release notes and version history (v1.1.0 and v1.0.0)
-- [Press Kit](https://sonokeep.com/press-kit): Official 1024px app icon, 1200x630 social card, launch film, Mac, iPhone, and iPad screenshots, verified 1.1.0 fact sheet, and press contact
+Every page lists what each app does better, with links to the maker's own pages.
 
-## Technical Guides
+- [Apple Music](https://sonokeep.com/compare/sonokeep-vs-apple-music)
+- [Swinsian 3](https://sonokeep.com/compare/sonokeep-vs-swinsian)
+- [Fidelia 2](https://sonokeep.com/compare/sonokeep-vs-fidelia)
+- [Pine Player](https://sonokeep.com/compare/sonokeep-vs-pine-player)
+- [Roon](https://sonokeep.com/compare/sonokeep-vs-roon)
+- [Audirvana](https://sonokeep.com/compare/sonokeep-vs-audirvana)
+- [foobar2000 for Mac](https://sonokeep.com/compare/sonokeep-vs-foobar2000-mac)
+- [MusicBee](https://sonokeep.com/compare/sonokeep-vs-musicbee)
+- [Doppler](https://sonokeep.com/compare/sonokeep-vs-doppler)
+- [Colibri](https://sonokeep.com/compare/sonokeep-vs-colibri)
+- [Melody Haven](https://sonokeep.com/compare/sonokeep-vs-melody-haven)
+- [Petrichor](https://sonokeep.com/compare/sonokeep-vs-petrichor)
+- [Tonal](https://sonokeep.com/compare/sonokeep-vs-tonal)
+- [Vespertine](https://sonokeep.com/compare/sonokeep-vs-vespertine)
+- [Trove](https://sonokeep.com/compare/sonokeep-vs-trove)
+- [Sonora HiFi](https://sonokeep.com/compare/sonokeep-vs-sonora-hifi)
 
-- [Bit-Perfect Audio Playback on Mac](https://sonokeep.com/guides/bit-perfect-mac): CoreAudio HAL, automatic sample-rate switching, DSP bypass, and verifying your USB DAC signal path
-- [CoreAudio Exclusive Hog Mode Explained](https://sonokeep.com/guides/hog-mode-explained): How `kAudioDevicePropertyHogMode` works, crash-safe coreaudiod release, and USB DAC vs built-in speakers
-- [Playing DSD64 and DSD128 over DoP v1.1 on Mac](https://sonokeep.com/guides/dsd-dop-mac): `.dsf` vs `.dff`, `0x05`/`0xFA` markers, 176.4/352.8 kHz PCM carriers, and transparent 64-bit float PCM fallback for EQ/ReplayGain
-- [MusicBee Alternatives for Mac in 2026](https://sonokeep.com/guides/musicbee-alternatives-mac): Honest breakdown of SonoKeep, Swinsian 3, Foobar2000 Mac, Petrichor, Colibri, Doppler, Roon, and Audirvana
-- [SonoKeep vs Swinsian 3, Doppler, and Colibri](https://sonokeep.com/guides/sonokeep-vs-swinsian-doppler-colibri): Verified pricing, exclusive USB DAC output, DSD playback, tag rollback safety, and when each player wins
+## Other languages
 
-## Individual comparisons
+- [Deutsch](https://sonokeep.com/de)
+- [Español](https://sonokeep.com/es)
+- [Français](https://sonokeep.com/fr)
+- [日本語](https://sonokeep.com/ja)
+- [한국어](https://sonokeep.com/ko)
+- [简体中文](https://sonokeep.com/zh-hans)
 
-- [SonoKeep vs Apple Music](https://sonokeep.com/compare/sonokeep-vs-apple-music): FLAC albums or a streaming library
-- [SonoKeep vs Swinsian 3](https://sonokeep.com/compare/sonokeep-vs-swinsian): Editing tags across a large collection
-- [SonoKeep vs Fidelia 2](https://sonokeep.com/compare/sonokeep-vs-fidelia): Plug-ins, headphone correction and Qobuz
-- [SonoKeep vs Pine Player](https://sonokeep.com/compare/sonokeep-vs-pine-player): Disc images and playlist playback
-- [SonoKeep vs Roon](https://sonokeep.com/compare/sonokeep-vs-roon): One Mac or music in several rooms
-- [SonoKeep vs Audirvana](https://sonokeep.com/compare/sonokeep-vs-audirvana): Network audio and streaming editions
-- [SonoKeep vs foobar2000 Mac](https://sonokeep.com/compare/sonokeep-vs-foobar2000-mac): Keeping playlists and play counts
-- [SonoKeep vs MusicBee](https://sonokeep.com/compare/sonokeep-vs-musicbee): Moving a Windows collection to Mac
-- [SonoKeep vs Doppler](https://sonokeep.com/compare/sonokeep-vs-doppler): Taking your albums to an iPhone
-- [SonoKeep vs Colibri](https://sonokeep.com/compare/sonokeep-vs-colibri): A playlist window or an indexed collection
-- [SonoKeep vs Melody Haven](https://sonokeep.com/compare/sonokeep-vs-melody-haven): Playing music straight from an archive
-- [SonoKeep vs Petrichor](https://sonokeep.com/compare/sonokeep-vs-petrichor): Folder browsing and local radio
-- [SonoKeep vs Tonal](https://sonokeep.com/compare/sonokeep-vs-tonal): Classical credits and complete discs
-- [SonoKeep vs Vespertine](https://sonokeep.com/compare/sonokeep-vs-vespertine): Surround sound and room correction
-- [SonoKeep vs Trove](https://sonokeep.com/compare/sonokeep-vs-trove): Apple Watch and offline transfers
-- [SonoKeep vs Sonora HiFi](https://sonokeep.com/compare/sonokeep-vs-sonora-hifi): Mac compatibility and remote listening
+## Contact
 
-## Author & Product Family
-
-- Author: Yashashwi Singhania (https://yashashwi.me)
-- Contact: yashashwisinghania@gmail.com
-- Mac App Store: https://apps.apple.com/app/sonokeep/id6843581481
-- Source Code: https://github.com/yashashwi-s/sonokeep
-- Also by Yashashwi: Arras (https://tryarras.tech), Brimdrop (https://brimdrop.vercel.app)
+- Made by Yashashwi Singhania (https://yashashwi.me)
+- yashashwisinghania@gmail.com

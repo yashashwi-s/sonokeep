@@ -12,7 +12,7 @@ function getEffectiveDark(): boolean {
   return window.matchMedia("(prefers-color-scheme: dark)").matches;
 }
 
-export function ThemeToggle() {
+export function ThemeToggle({ label = "Dark appearance" }: { label?: string }) {
   const [isDark, setIsDark] = useState(false);
 
   useEffect(() => {
@@ -45,7 +45,7 @@ export function ThemeToggle() {
       type="button"
       data-theme-toggle=""
       aria-pressed={isDark ? "true" : "false"}
-      aria-label="Dark appearance"
+      aria-label={label}
       onClick={handleToggle}
     >
       <svg

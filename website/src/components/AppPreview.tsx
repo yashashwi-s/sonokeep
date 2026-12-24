@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { LAUNCH } from "@/lib/seo";
 import { useThemeDarkMedia } from "@/lib/useThemeDarkMedia";
 
 const screens = {
@@ -19,7 +20,7 @@ const screens = {
   ],
   mac: [
     ["Albums", "gallery", "Browse by cover, then open the inspector to see the credits, release date and audio format."],
-    ["Songs", "songs", "Narrow the list by genre, artist and album. Save your columns and row spacing as a layout."],
+    ["Songs", "songs", "Narrow the list by genre, artist and album. Save the view you like as a layout."],
     ["Tags", "tags", "Fix a misspelled artist or add a release year. Your files stay untouched until you choose to write the tags."],
     ["Classical", "classical", "Pick a composer, find a work, then choose a recording. Movements stay together and in order."],
     ["Equalizer", "electronic", "Fine-tune ten bands, load a headphone profile or switch EQ off for a direct path to your audio device."],
@@ -62,7 +63,7 @@ export function AppPreview({ device, tour = false }: { device: Device; tour?: bo
   const views = screens[device];
   const [title, file, description] = views[shown];
   const name = names[device];
-  const alt = name + " · " + title;
+  const alt = "SonoKeep on " + name + ": " + title;
   const [width, height] = dimensions[device];
 
   // Start the small phone shots at low priority before the video begins
@@ -120,7 +121,7 @@ export function AppPreview({ device, tour = false }: { device: Device; tour?: bo
                     <img src={"/previews/" + id + ".webp"} width={width} height={height}
                       loading={index === 0 && !nearby ? "lazy" : "eager"}
                       fetchPriority={index === selection ? "auto" : "low"}
-                      decoding="async" alt={name + " · " + label} />}
+                      decoding="async" alt={"SonoKeep on " + name + ": " + label} />}
                 </span>
               );
             })}
@@ -137,10 +138,10 @@ export function AppPreview({ device, tour = false }: { device: Device; tour?: bo
         {tour ? (
           <div className="tour-intro">
             <h1 id="features-h1">Inside <em>SonoKeep.</em></h1>
-            <p>Start with a folder of music on your Mac. Play the first album while SonoKeep finds the rest.</p>
+            <p>Start with a folder of music on your Mac. It becomes a library you can search, tidy up and play, without moving a file.</p>
           </div>
         ) : <>
-        <p className="platform-name">{name}{device !== "mac" && <span>{device === "iphone" ? "iOS" : "iPadOS"} 17+ · Preview</span>}</p>
+        <p className="platform-name">{name}{device !== "mac" && <span>{device === "iphone" ? "iOS" : "iPadOS"} 17+ · {LAUNCH}</span>}</p>
         {device === "iphone" && <h2 id="iphone-title">In your <em>pocket.</em></h2>}
         {device === "ipad" && <h2 id="ipad-title">Room for <em>lyrics.</em></h2>}
         {device === "mac" && <h2 id="mac-title">Your whole <em>collection.</em></h2>}

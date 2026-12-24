@@ -13,14 +13,18 @@ assert.ok(
 );
 
 const HTML_PAGES = [
-  { file: "index.html", canonical: "https://sonokeep.com/", subpage: false, isGuide: false, hasFaq: true, expectedFaqCount: 7 },
+  { file: "index.html", canonical: "https://sonokeep.com/", subpage: false, isGuide: false, hasFaq: true, expectedFaqCount: 8 },
   { file: "features.html", canonical: "https://sonokeep.com/features", subpage: true, isGuide: false, hasFaq: false },
   { file: "compare.html", canonical: "https://sonokeep.com/compare", subpage: true, isGuide: false, hasFaq: false },
-  { file: "faq.html", canonical: "https://sonokeep.com/faq", subpage: true, isGuide: false, hasFaq: true, expectedFaqCount: 14 },
+  { file: "faq.html", canonical: "https://sonokeep.com/faq", subpage: true, isGuide: false, hasFaq: true, expectedFaqCount: 15 },
   { file: "support.html", canonical: "https://sonokeep.com/support", subpage: true, isGuide: false, hasFaq: false },
   { file: "privacy.html", canonical: "https://sonokeep.com/privacy", subpage: true, isGuide: false, hasFaq: false },
   { file: "changelog.html", canonical: "https://sonokeep.com/changelog", subpage: true, isGuide: false, hasFaq: false },
   { file: "press-kit.html", canonical: "https://sonokeep.com/press-kit", subpage: true, isGuide: false, hasFaq: false },
+  { file: "guides.html", canonical: "https://sonokeep.com/guides", subpage: true, isGuide: false, hasFaq: false },
+  ...["play-flac-on-mac", "move-music-library-to-mac", "check-lossless-audio-mac", "copy-music-to-sd-card-usb-mac"].map((slug) => ({
+    file: `guides/${slug}.html`, canonical: `https://sonokeep.com/guides/${slug}`, subpage: true, isGuide: true, hasFaq: false
+  })),
   { file: "guides/bit-perfect-mac.html", canonical: "https://sonokeep.com/guides/bit-perfect-mac", subpage: true, isGuide: true, hasFaq: false },
   { file: "guides/hog-mode-explained.html", canonical: "https://sonokeep.com/guides/hog-mode-explained", subpage: true, isGuide: true, hasFaq: false },
   { file: "guides/dsd-dop-mac.html", canonical: "https://sonokeep.com/guides/dsd-dop-mac", subpage: true, isGuide: true, hasFaq: false },
@@ -40,7 +44,19 @@ const comparisons = [
   };
 });
 HTML_PAGES.push(...comparisons);
+
+// One overview page per language, linked to the English home page by hreflang.
+const LOCALES = { de: "de", es: "es", fr: "fr", ja: "ja", ko: "ko", "zh-hans": "zh-Hans" };
+HTML_PAGES.push(...Object.entries(LOCALES).map(([code, hreflang]) => ({
+  file: code + ".html", canonical: "https://sonokeep.com/" + code, hreflang,
+  subpage: false, isGuide: false, hasFaq: true, expectedFaqCount: 5
+})));
 const titles = new Set(), descriptions = new Set();
+
+const HREFLANG = [
+  "en https://sonokeep.com/", "x-default https://sonokeep.com/",
+  ...Object.entries(LOCALES).map(([code, hreflang]) => `${hreflang} https://sonokeep.com/${code}`)
+].sort();
 
 const INDEXNOW_KEY = "4d55311d619e492a8e05d55c2a0f869e";
 const INDEXNOW_FILE = `${INDEXNOW_KEY}.txt`;
@@ -100,7 +116,7 @@ function assertFooterCrossLinks(html, label) {
     "https://brimdrop.vercel.app",
     "https://yashashwi.me",
     "/changelog",
-    "/guides/bit-perfect-mac",
+    "/guides",
     "https://github.com/yashashwi-s/sonokeep"
   ]) {
     assert.equal(html.includes(`href="${href}"`), true, `Missing footer link ${href} in ${label}`);
@@ -192,10 +208,10 @@ assert.equal(css.includes(".kbd-group"), true, "Missing .kbd-group styling");
 assert.equal(/@media\s*\(min-width:\s*876px\)\s*\{[^}]*\.mobile-drawer[^}]*display:\s*none;/s.test(css), true, "Missing desktop hide rule for .mobile-drawer");
 assert.equal(/#e2a03f|#38b87c/i.test(css), false, "Found rejected amber/emerald palette remnants in globals.css");
 
-const layoutTsx = fs.readFileSync(path.join(SRC_DIR, "app/layout.tsx"), "utf8");
-assert.equal(layoutTsx.includes("@vercel/analytics/next"), true, "layout.tsx missing @vercel/analytics/next");
-assert.equal(layoutTsx.includes("@vercel/speed-insights/next"), true, "layout.tsx missing @vercel/speed-insights/next");
-pass("globals.css (WCAG AA tokens, 200px sticky SonoKeep column, zero transition:all) and layout.tsx (@vercel/analytics + @vercel/speed-insights) verified");
+const shellTsx = fs.readFileSync(path.join(SRC_DIR, "components/Shell.tsx"), "utf8");
+assert.equal(shellTsx.includes("@vercel/analytics/next"), true, "Shell.tsx missing @vercel/analytics/next");
+assert.equal(shellTsx.includes("@vercel/speed-insights/next"), true, "Shell.tsx missing @vercel/speed-insights/next");
+pass("globals.css (WCAG AA tokens, 200px sticky SonoKeep column, zero transition:all) and Shell.tsx (@vercel/analytics + @vercel/speed-insights) verified");
 
 // 4. Real SonoKeep icon in favicon.svg
 const faviconSvg = fs.readFileSync(path.join(OUT_DIR, "favicon.svg"), "utf8");
@@ -230,7 +246,7 @@ for (const page of HTML_PAGES) {
 
   // Fixed theme toggle aria-label and zero-FOUC script
   assert.equal(
-    html.includes('aria-label="Dark appearance"'),
+    page.hreflang ? /data-theme-toggle=""[^>]*aria-label="[^"]+"/.test(html) : html.includes('aria-label="Dark appearance"'),
     true,
     `Missing fixed aria-label="Dark appearance" on theme toggle in ${page.file}`
   );
@@ -252,7 +268,7 @@ for (const page of HTML_PAGES) {
   assert.ok(titleMatch && titleMatch[1].trim().length >= 20, `Missing or short <title> in ${page.file}`);
 
   const descMatch = /<meta\s+name="description"\s+content="([^"]+)"/i.exec(html);
-  assert.ok(descMatch && descMatch[1].trim().length >= 80, `Missing or short meta description in ${page.file}`);
+  assert.ok(descMatch && descMatch[1].trim().length >= (/^(ja|ko|zh)/.test(page.hreflang) ? 50 : 80), `Missing or short meta description in ${page.file}`);
 
   const canonMatch = /<link\s+rel="canonical"\s+href="([^"]+)"/i.exec(html);
   assert.equal(canonMatch?.[1], page.canonical, `Canonical mismatch in ${page.file}: ${canonMatch?.[1]}`);
@@ -294,8 +310,20 @@ for (const page of HTML_PAGES) {
     }
   }
 
+  // Every image keeps its space and says what it shows (alt="" if it is only decoration)
+  for (const tag of bodyWithoutScripts.match(/<img\b[^>]+>/g) ?? []) {
+    assert.ok(/\bwidth="\d+"/.test(tag) && /\bheight="\d+"/.test(tag) && /\balt="/.test(tag), `Image without size or alt in ${page.file}: ${tag}`);
+  }
+
+  // Document language, and the same hreflang set on the home page and every translation
+  assert.ok(html.includes(`<html lang="${page.hreflang ?? "en"}"`), `Wrong document language in ${page.file}`);
+  const alternates = [...html.matchAll(/<link\s+rel="alternate"\s+hrefLang="([^"]+)"\s+href="([^"]+)"/gi)].map(([, language, href]) => language + " " + href).sort();
+  assert.deepEqual(alternates, page.hreflang || page.file === "index.html" ? HREFLANG : [], `Wrong hreflang links in ${page.file}`);
+
   // Footer author + family cross-links
-  assertFooterCrossLinks(html, page.file);
+  if (page.hreflang) assert.ok(html.includes('class="author-link" href="https://yashashwi.me"'), `Missing author-link in ${page.file}`);
+  else assertFooterCrossLinks(html, page.file);
+  for (const code of Object.keys(LOCALES)) assert.ok(html.includes(`href="/${code}"`), `Missing link to /${code} in ${page.file}`);
 
   // Parse JSON-LD @graph
   const ldRx = /<script\s+type="application\/ld\+json">([\s\S]*?)<\/script>/gi;
@@ -305,7 +333,7 @@ for (const page of HTML_PAGES) {
   assert.ok(Array.isArray(parsedLd["@graph"]), `Expected @graph array in ${page.file}`);
 
   const types = new Set(parsedLd["@graph"].map((n) => n["@type"]));
-  for (const reqType of ["WebSite", "Person", "SoftwareApplication", "WebPage"]) {
+  for (const reqType of ["WebSite", "Organization", "Person", "SoftwareApplication", "WebPage"]) {
     assert.ok(types.has(reqType), `Missing ${reqType} in JSON-LD of ${page.file}`);
   }
   if (page.subpage) {
@@ -533,10 +561,14 @@ for (const page of HTML_PAGES) {
 for (const term of ["1.1.0", "iOS/iPadOS 17.0+", "SKS2", "Digital Mixtape", "Streaming Playlist Matcher", "Local Album Notes", "iPad", "Yashashwi Singhania", "https://yashashwi.me", "yashashwisinghania@gmail.com", "Apache-2.0", "macOS 14.0 Sonoma", "12 built-in formats", "41 MB", "17 MB", "20.1 ms", "18.8 MiB"]) {
   assert.equal(llmsTxt.includes(term), true, `llms.txt missing required detail: ${term}`);
 }
-for (const file of [...HTML_PAGES.map((p) => p.file), "llms.txt"]) {
-  const body = fs.readFileSync(path.join(OUT_DIR, file), "utf8");
-  for (const term of ["Studio Pass", "Universal Purchase", "Family Sharing", "Supporter"]) {
-    assert.equal(body.includes(term), false, `${file} mentions the unreleased paid unlock: ${term}`);
+const PRESS_DIR = path.join(__dirname, "../press-kit");
+for (const file of [
+  ...HTML_PAGES.map((p) => path.join(OUT_DIR, p.file)), path.join(OUT_DIR, "llms.txt"),
+  ...fs.readdirSync(PRESS_DIR).filter((name) => name.endsWith(".md")).map((name) => path.join(PRESS_DIR, name))
+]) {
+  const body = fs.readFileSync(file, "utf8");
+  for (const term of ["Studio Pass", "Universal Purchase", "Family Sharing", "Supporter", "CarPlay"]) {
+    assert.equal(body.includes(term), false, `${path.basename(file)} mentions something that isn't available: ${term}`);
   }
 }
 pass("privacy.html, faq.html, support.html (shortcuts + local diagnostics), changelog.html (1.1.0 + 1.0.0), press-kit.html, and llms.txt verified");
@@ -544,7 +576,7 @@ pass("privacy.html, faq.html, support.html (shortcuts + local diagnostics), chan
 // 9. Compare (all 17 players!) & Features honesty
 const compareHtml = fs.readFileSync(path.join(OUT_DIR, "compare.html"), "utf8");
 const featuresHtml = fs.readFileSync(path.join(OUT_DIR, "features.html"), "utf8");
-for (const term of ["Record Rack", "SKS3", "Studio Link", "Sound Map", "Reference Lab", "CarPlay", "OpenSubsonic", "Edition Compare"]) {
+for (const term of ["Record Rack", "SKS3", "Studio Link", "Sound Map", "Reference Lab", "OpenSubsonic", "Edition Compare"]) {
   assert.ok(featuresHtml.includes(term), "Missing feature " + term);
 }
 for (const image of ["rack", "map", "lines", "flow", "reel", "meters", "scope", "eq", "compare", "rehearsal", "folio"]) {
@@ -571,6 +603,10 @@ for (const rival of [
 assert.equal(compareHtml.includes("Up to 384 kHz PCM and DSD128 DoP"), true, "compare.html missing unified sample-rate wording");
 assert.equal(featuresHtml.includes("Up to 384 kHz PCM and DSD128 DoP"), true, "features.html missing unified sample-rate wording");
 for (const guidePath of [
+  "/guides/play-flac-on-mac",
+  "/guides/move-music-library-to-mac",
+  "/guides/check-lossless-audio-mac",
+  "/guides/copy-music-to-sd-card-usb-mac",
   "/guides/bit-perfect-mac",
   "/guides/hog-mode-explained",
   "/guides/dsd-dop-mac",

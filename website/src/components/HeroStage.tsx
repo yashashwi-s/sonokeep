@@ -4,7 +4,7 @@ import { preload } from "react-dom";
 import { LaunchFilm } from "./LaunchFilm";
 import { useEffect, useRef, useState } from "react";
 import waveforms from "@/data/waveforms.json";
-import { APP_STORE_URL } from "@/lib/seo";
+import { APP_STORE_URL, LAUNCH } from "@/lib/seo";
 
 const tracks = [
   { title: "Solstice", artist: "Alder Vale", id: "solstice", duration: 72 },
@@ -93,7 +93,7 @@ export function HeroStage() {
         <div className="wrap hero-layout">
           <div className="intro">
             <h1 id="hero-title">Your music.<br /><em>Yours to keep<span>.</span></em></h1>
-            <p>Play your ripped CDs, Bandcamp downloads and old MP3s in one free Mac player. Preview direct Wi-Fi sync with the upcoming iPhone and iPad apps.</p>
+            <p>Play your ripped CDs, Bandcamp downloads and old MP3s in one free Mac player. The iPhone and iPad apps are coming {LAUNCH}.</p>
             <div className="hero-actions">
               <a className="btn listen-button" href={APP_STORE_URL}>Download on the Mac App Store</a>
               <a className="browse-link" href="#listen" onClick={() => {

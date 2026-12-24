@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { longDate, updatedOn } from "./pages";
 
 export const SITE_URL = "https://sonokeep.com";
 export const AUTHOR_NAME = "Yashashwi Singhania";
@@ -7,6 +8,31 @@ export const GITHUB_URL = "https://github.com/yashashwi-s/sonokeep";
 export const SUPPORT_EMAIL = "yashashwisinghania@gmail.com";
 export const APP_STORE_ID = "6843581481";
 export const APP_STORE_URL = `https://apps.apple.com/app/sonokeep/id${APP_STORE_ID}`;
+
+// What the Mac App Store has today, for the structured data. Pages say "1.0".
+export const MAC_VERSION = "1.0.0";
+// SonoKeep 1.1 for Mac, iPhone and iPad. If the date moves, change it here and
+// in public/llms.txt, public/site.webmanifest and press-kit/*.md.
+export const LAUNCH_DATE = "2027-01-18";
+export const LAUNCH = longDate(LAUNCH_DATE);
+
+// One overview page per language. English is the default and has no prefix.
+export const LOCALES = [
+  { code: "de", hreflang: "de", og: "de_DE", name: "Deutsch" },
+  { code: "es", hreflang: "es", og: "es_ES", name: "Español" },
+  { code: "fr", hreflang: "fr", og: "fr_FR", name: "Français" },
+  { code: "ja", hreflang: "ja", og: "ja_JP", name: "日本語" },
+  { code: "ko", hreflang: "ko", og: "ko_KR", name: "한국어" },
+  { code: "zh-hans", hreflang: "zh-Hans", og: "zh_CN", name: "简体中文" },
+] as const;
+export type LocaleCode = typeof LOCALES[number]["code"];
+
+// hreflang set shared by the English home page and every translated overview.
+export function homeAlternates(): Record<string, string> {
+  const languages: Record<string, string> = { en: `${SITE_URL}/`, "x-default": `${SITE_URL}/` };
+  for (const locale of LOCALES) languages[locale.hreflang] = `${SITE_URL}/${locale.code}`;
+  return languages;
+}
 
 export interface PageMetaInput {
   title: string;
@@ -18,6 +44,8 @@ export interface PageMetaInput {
   twitterDescription?: string;
   type?: "website" | "article";
   indexable?: boolean;
+  languages?: Record<string, string>;
+  ogLocale?: string;
 }
 
 export function buildPageMetadata({
@@ -30,6 +58,8 @@ export function buildPageMetadata({
   twitterDescription,
   type = "website",
   indexable = true,
+  languages,
+  ogLocale = "en_US",
 }: PageMetaInput): Metadata {
   const canonical = path === "/" ? `${SITE_URL}/` : `${SITE_URL}${path}`;
   const resolvedOgTitle = ogTitle ?? title;
@@ -39,7 +69,7 @@ export function buildPageMetadata({
   return {
     title,
     description,
-    alternates: indexable ? { canonical } : undefined,
+    alternates: indexable ? { canonical, languages } : undefined,
     robots: indexable
       ? {
           index: true,
@@ -57,7 +87,7 @@ export function buildPageMetadata({
       ? {
           type,
           siteName: "SonoKeep",
-          locale: "en_US",
+          locale: ogLocale,
           url: canonical,
           title: resolvedOgTitle,
           description: resolvedOgDesc,
@@ -105,7 +135,6 @@ export interface FaqEntry {
 export interface GraphOptions {
   path: string;
   pageName: string;
-  dateModified: string;
   breadcrumbs?: BreadcrumbItem[];
   faqs?: FaqEntry[];
   links?: { name: string; path: string }[];
@@ -115,22 +144,24 @@ export interface GraphOptions {
     headline: string;
     description: string;
     datePublished: string;
-    dateModified: string;
   };
   includeSoftwareMedia?: boolean;
+  inLanguage?: string;
 }
 
 export function buildJsonLdGraph({
   path,
   pageName,
-  dateModified,
   breadcrumbs,
   faqs,
   article,
   links,
   includeSoftwareMedia = false,
+  inLanguage = "en",
 }: GraphOptions) {
   const url = path === "/" ? `${SITE_URL}/` : `${SITE_URL}${path}`;
+  const dateModified = updatedOn(path);
+  // Only what the Mac App Store has today. iPhone and iPad join at launch.
   const softwareNode: Record<string, unknown> = {
     "@type": "SoftwareApplication",
     "@id": `${SITE_URL}/#software`,
@@ -139,10 +170,23 @@ export function buildJsonLdGraph({
     url: `${SITE_URL}/`,
     applicationCategory: "MultimediaApplication",
     operatingSystem: "macOS 14.0 or later",
-    softwareVersion: "1.0.0",
+    softwareVersion: MAC_VERSION,
+    description: "A free, open-source music player and library organizer for Mac. It plays the music files you own, offline and without an account.",
+    featureList: [
+      "Plays FLAC, ALAC, MP3, AAC, WAV, AIFF, DSF, DFF, Ogg Vorbis, Opus, WavPack and APE",
+      "Imports playlists, ratings and play counts from Apple Music, MusicBee, foobar2000 and Swinsian 3",
+      "Edits tags and artwork without changing the audio files by default",
+      "Bit-perfect USB DAC output with automatic sample-rate switching, and DSD over DoP",
+      "Copies music and playlists to SD cards, USB drives and portable players",
+      "Works offline without an account",
+    ],
+    isAccessibleForFree: true,
+    license: "https://www.apache.org/licenses/LICENSE-2.0",
     author: { "@id": `${SITE_URL}/#author` },
+    publisher: { "@id": `${SITE_URL}/#organization` },
     downloadUrl: APP_STORE_URL,
     installUrl: APP_STORE_URL,
+    sameAs: [APP_STORE_URL, GITHUB_URL],
     offers: {
       "@type": "Offer",
       price: "0",
@@ -152,15 +196,11 @@ export function buildJsonLdGraph({
     },
   };
 
-  // The linked offer is the Mac App Store build. Source previews have separate notes.
-
   if (includeSoftwareMedia) {
     softwareNode.image = `${SITE_URL}/assets/sonokeep-icon.png`;
     softwareNode.screenshot = [
       `${SITE_URL}/assets/screenshot-light.png`,
       `${SITE_URL}/assets/screenshot-dark.png`,
-      `${SITE_URL}/screens/phoneNow.webp`,
-      `${SITE_URL}/screens/padAlbum.webp`,
     ];
     softwareNode.video = {
       "@type": "VideoObject",
@@ -169,9 +209,8 @@ export function buildJsonLdGraph({
       thumbnailUrl: `${SITE_URL}/film/yours-wide.webp`,
       contentUrl: `${SITE_URL}/film/yours.mp4`,
       duration: "PT46.5S",
-      uploadDate: "2026-12-21",
+      uploadDate: "2026-12-21T00:00:00+05:30",
     };
-    softwareNode.description = "A free, open-source music player and music library organizer for Mac that works offline. The latest source build adds Record Rack, Sound Map, Edition Compare and Wi-Fi sync with upcoming iPhone and iPad apps.";
   }
 
   const graph: Record<string, unknown>[] = [
@@ -180,7 +219,17 @@ export function buildJsonLdGraph({
       "@id": `${SITE_URL}/#website`,
       name: "SonoKeep",
       url: `${SITE_URL}/`,
-      publisher: { "@id": `${SITE_URL}/#author` },
+      publisher: { "@id": `${SITE_URL}/#organization` },
+    },
+    {
+      "@type": "Organization",
+      "@id": `${SITE_URL}/#organization`,
+      name: "SonoKeep",
+      url: `${SITE_URL}/`,
+      logo: { "@type": "ImageObject", url: `${SITE_URL}/assets/icon-512.png`, width: 512, height: 512 },
+      founder: { "@id": `${SITE_URL}/#author` },
+      email: SUPPORT_EMAIL,
+      sameAs: [GITHUB_URL, APP_STORE_URL],
     },
     {
       "@type": "Person",
@@ -216,6 +265,7 @@ export function buildJsonLdGraph({
     url,
     name: pageName,
     isPartOf: { "@id": `${SITE_URL}/#website` },
+    inLanguage,
     dateModified,
   };
 
@@ -246,14 +296,15 @@ export function buildJsonLdGraph({
       "@type": "Article",
       "@id": articleId,
       headline: article.headline,
+      inLanguage,
       description: article.description,
       image: SITE_URL + (article.image ?? "/assets/og-image.png"),
       citation: article.sources,
       url,
       datePublished: article.datePublished,
-      dateModified: article.dateModified,
+      dateModified,
       author: { "@id": `${SITE_URL}/#author` },
-      publisher: { "@id": `${SITE_URL}/#author` },
+      publisher: { "@id": `${SITE_URL}/#organization` },
       mainEntityOfPage: { "@id": pageId },
     });
   }

@@ -1,4 +1,5 @@
 import Link from "@/components/IntentLink";
+import { LanguageLinks } from "@/components/LanguageLinks";
 import { AUTHOR_NAME, AUTHOR_URL, GITHUB_URL } from "@/lib/seo";
 
 export function SiteFooter() {
@@ -24,7 +25,7 @@ export function SiteFooter() {
             <Link href="/press-kit">Press kit</Link>
             <Link href="/features">Features</Link>
             <Link href="/compare">Compare</Link>
-            <Link href="/guides/bit-perfect-mac">Guides</Link>
+            <Link href="/guides">Guides</Link>
             <Link href="/faq">FAQ</Link>
             <Link href="/changelog">Changelog</Link>
             <Link href="/support">Support</Link>
@@ -40,6 +41,7 @@ export function SiteFooter() {
           <span aria-hidden="true">&middot;</span>
           <a href="https://brimdrop.vercel.app">Brimdrop</a>
         </p>
+        <LanguageLinks />
       </div>
     </footer>
   );

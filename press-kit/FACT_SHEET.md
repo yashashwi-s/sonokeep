@@ -9,7 +9,8 @@
 - **Category:** Music / Audio (macOS, iOS, iPadOS)
 - **Developer:** Yashashwi Singhania (`https://yashashwi.me`)
 - **Version:** `1.1.0`
-- **Price:** Free on Mac, iPhone, and iPad. Every playback, library, navigation, and Wi-Fi/DAP sync feature is free, including 5 accents (System, Vermilion, Slate Blue, Forest, Graphite) and 4 themes (Paper, Graphite Dark, Studio, Studio Mono).
+- **Price:** Free on Mac, iPhone, and iPad. No account and no subscription.
+- **Availability:** Version 1.0 is on the Mac App Store. Version 1.1 for Mac, iPhone, and iPad is coming January 18, 2027.
 - **Platforms & Minimum OS:**
   - macOS 14.0 Sonoma or later (Universal: Apple Silicon `arm64` & Intel `x86_64`, `minos 14.0` on both slices)
   - iPhone & iPad: iOS 17.0 / iPadOS 17.0 or later
@@ -21,7 +22,7 @@
 
 - **iPhone & iPad Apps (iOS/iPadOS 17.0+):** Native SwiftUI companion apps sharing the SQLite catalog and audio engine, with customizable Home shelves, saved queues, synced LRC lyrics, per-output 10-band EQ, typo-tolerant fuzzy search, tag editor, Local Album Notes, Home Screen widgets, and an adaptive iPad split layout with persistent playback controls.
 - **Direct Wi-Fi Sync (`SKS2` Open Protocol):** Local-network TLS pairing and incremental delta sync between Mac, iPhone, and iPad with zero cloud accounts, per-device transcoding (original lossless, AAC 256/320, or 16/44.1 ALAC), configurable space limits up to 512 GB, and bidirectional metadata, play count, and playlist updates (`docs/SKS2_PROTOCOL.md`).
-- **Redesigned Mac Settings & Appearance:** Searchable Settings window (`⌘F`) with keyboard navigation, unified color and theme tokens across all three platforms (Paper, Graphite Dark, Studio, Studio Mono; 5 free accents), adaptive WCAG AA Light/Dark button contrast, and SonoKeep Charter + Star on GitHub links.
+- **Redesigned Mac Settings & Appearance:** Searchable Settings window (`⌘F`) with keyboard navigation, unified color and theme tokens across all three platforms (Paper, Graphite Dark, Studio, Studio Mono; 5 accents), adaptive WCAG AA Light/Dark button contrast, and SonoKeep Charter + Star on GitHub links.
 - **Digital Mixtape:** Package any playlist into a self-contained portable mixtape folder with cover art, liner notes, and relative playlists.
 - **Streaming Playlist Matcher:** Import exported playlist files (CSV, TXT, M3U, M3U8) and match songs against your local music library with interactive match review.
 - **Local Album Notes:** Write private liner notes per album on Mac, iPhone, and iPad, stored strictly locally with Markdown archive export.

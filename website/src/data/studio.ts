@@ -1,7 +1,8 @@
 import type { Feature } from "./features";
 
+// Everything here is in the source on GitHub and reaches the App Store with 1.1.
 function item(id: string, title: string, benefit: string, details: string[], image?: string): Feature {
-  return { id, title, benefit, details, image };
+  return { id, title, benefit, details, image, upcoming: true };
 }
 
 export const STUDIO = [
@@ -79,9 +80,9 @@ export const STUDIO = [
       "Studio Link sends meter updates at up to 30 Hz over a paired TLS 1.2 PSK connection. Control transport, volume and Mac HAL output, with queue handoff in both directions.",
       "The iPad Practice Workstation docks a PDF booklet beside playback. Use multiple windows, drag and drop, Apple Pencil hover and Pencil Pro squeeze where supported. Some system features require newer hardware or iPadOS."
     ]),
-    item("system-controls", "Play from the car or Lock Screen", "Browse folders in CarPlay, see the current track in the Dynamic Island or turn an idle phone into a StandBy display.", [
-      "CarPlay includes alphabetical, folder, genre and composer browsing, bookmarks and playback rate. Interactive widgets, Live Activities and Shortcuts extend playback beyond the app. Control Center controls require iOS 18 or later. Availability depends on hardware and system version.",
-      "The app includes seven localizations. The iPhone and iPad source builds require iOS 17 or iPadOS 17 or later."
+    item("system-controls", "Play from the Lock Screen", "See the current track in the Dynamic Island or turn an idle phone into a StandBy display.", [
+      "Interactive widgets, Live Activities and Shortcuts extend playback beyond the app. Control Center controls require iOS 18 or later. Availability depends on hardware and system version.",
+      "The app includes seven localizations. The iPhone and iPad apps require iOS 17 or iPadOS 17 or later."
     ]),
   ] },
 ];

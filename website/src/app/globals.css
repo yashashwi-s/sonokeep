@@ -825,6 +825,18 @@ button.btn-primary:hover {
   }
 }
 
+.guide-group + .guide-group,
+.guide-group + p {
+  margin-top: clamp(40px, 5vw, 64px);
+}
+
+.guide-group h2 {
+  margin-bottom: 22px;
+  font-size: 1.5rem;
+  font-weight: 550;
+  letter-spacing: -0.04em;
+}
+
 .three-item {
   padding-top: 18px;
   border-top: 1px solid var(--border);
@@ -1251,6 +1263,15 @@ summary::-webkit-details-marker {
   font-size: var(--text-body);
 }
 
+.prose ol {
+  list-style: decimal;
+}
+
+.prose ol li::marker {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
 .prose li {
   margin-bottom: 8px;
 }
@@ -1370,6 +1391,10 @@ summary::-webkit-details-marker {
   color: var(--ink-muted);
   text-decoration: none;
   transition: color 150ms var(--ease-out);
+}
+
+.footer-family a[aria-current] {
+  color: var(--ink);
 }
 
 .footer-family a:hover {

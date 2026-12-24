@@ -1,6 +1,6 @@
 # SonoKeep 1.1: Your Music Library on Mac, iPhone, and iPad
 
-**STATUS:** Open source on GitHub (`1.1.0` prepared for unified Mac, iPhone, and iPad App Store launch)
+**STATUS:** Version 1.1 for Mac, iPhone, and iPad is coming January 18, 2027. Version 1.0 for Mac is on the Mac App Store, and the source is on GitHub.
 
 **SonoKeep 1.1.0** brings your owned music library across Mac, iPhone, and iPad without a streaming subscription or cloud account. Play the music you own as a wall of albums or a fast song list, carry over playlists, ratings, and play counts from Apple Music, MusicBee, foobar2000, or Swinsian 3, and sync directly over local Wi-Fi between your Mac and your iPhone or iPad.
 
@@ -14,7 +14,7 @@ On iPhone and iPad (`iOS/iPadOS 17.0+`), listeners get customizable Home shelves
 
 ### Redesigned Mac Settings, Customisation Studio, Mixtapes & Album Notes
 
-SonoKeep 1.1 overhauls macOS Settings with live search (`⌘F`), full keyboard navigation, and unified Themes and Accents synced across all three Apple platforms (Paper, Graphite Dark, Studio, and Studio Mono, plus 5 free accents with WCAG AA contrast in Light and Dark appearances).
+SonoKeep 1.1 overhauls macOS Settings with live search (`⌘F`), full keyboard navigation, and unified Themes and Accents synced across all three Apple platforms (Paper, Graphite Dark, Studio, and Studio Mono, plus 5 accents with WCAG AA contrast in Light and Dark appearances).
 
 New curation tools include **Digital Mixtape** (bundle a curated playlist with cover art and liner notes into a portable folder), **Streaming Playlist Matcher** (import exported CSV, TXT, M3U, or M3U8 playlists and match songs against tracks you already own locally), and **Local Album Notes** (private on-device liner notes on Mac, iPhone, and iPad with Markdown export).
 
@@ -26,7 +26,7 @@ On Mac, the sandboxed audio engine decodes 12 built-in formats in-process with z
 
 ### Pricing & Open Source
 
-Every playback, library, navigation, DSP/Audio Units, and Wi-Fi/DAP sync feature is free across Mac, iPhone, and iPad with no account and no subscription, including 5 accents and 4 themes. Full source code is available under Apache-2.0 on GitHub.
+SonoKeep is free on Mac, iPhone, and iPad with no account and no subscription. Full source code is available under Apache-2.0 on GitHub.
 
 It's your music. Keep it.
 

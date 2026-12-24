@@ -1,8 +1,13 @@
-import type { FaqEntry } from "@/lib/seo";
+import { LAUNCH, type FaqEntry } from "@/lib/seo";
+
+const what: FaqEntry = {
+  question: "What is SonoKeep?",
+  answer: `SonoKeep is a free music player and library organizer for Mac. It plays the music files you own, such as FLAC, MP3, ALAC and WAV, from folders on your Mac, an external drive or a NAS. It works offline and needs no account. Apps for iPhone and iPad are coming ${LAUNCH}.`,
+};
 
 const devices: FaqEntry = {
   question: "Can I get SonoKeep on iPhone or iPad?",
-  answer: "SonoKeep for Mac is on the Mac App Store now. The iPhone and iPad apps are coming soon to the App Store. You can build them from GitHub for iOS 17.0 and iPadOS 17.0 or later. Direct Wi-Fi Sync uses the open SKS2 protocol for music and SKS3 for notes, bookmarks and practice loops.",
+  answer: `SonoKeep for Mac is on the Mac App Store now. The iPhone and iPad apps are coming ${LAUNCH} and need iOS 17 or iPadOS 17 or later. They sync with your Mac over your own Wi-Fi, without a cloud account, using the open SKS2 protocol. The source is already on GitHub if you want to build them yourself.`,
 };
 
 const browserPlayer: FaqEntry = {
@@ -16,7 +21,7 @@ const price: FaqEntry = {
 };
 
 export const HOME_FAQS: FaqEntry[] = [
-  price, devices, browserPlayer,
+  what, price, devices, browserPlayer,
   {
     question: "Will SonoKeep move my music or change my files?",
     answer: "Your folders stay where they are. On Mac, edits to tags and artwork stay in your library by default. If you choose to write tags to disk, SonoKeep saves a backup first.",
@@ -27,7 +32,7 @@ export const HOME_FAQS: FaqEntry[] = [
   },
   {
     question: "How can I change the look of the player?",
-    answer: "On Mac, open the searchable Settings window to pick a theme and accent, reorder the sidebar, and save your favorite columns and row spacing as a layout. On iPhone and iPad, rearrange Home shelves, pin playlists, and match the same themes and accents.",
+    answer: `On Mac, pick one of four themes and four layouts, set the text size and save a layout of your own. Version 1.1, coming ${LAUNCH}, adds accent colors, a sidebar you can reorder, row spacing and a Settings window you can search. On iPhone and iPad you can rearrange the Home shelves and use the same themes.`,
   },
   {
     question: "Can I use an external DAC?",
@@ -43,8 +48,8 @@ export const FAQ_SECTIONS: {
 }[] = [
   {
     id: "faq-devices",
-    heading: "iPhone, iPad and the web player",
-    items: [devices, browserPlayer],
+    heading: "The basics",
+    items: [what, devices, browserPlayer],
   },
   {
     id: "faq-audio-h2",
@@ -87,18 +92,18 @@ export const FAQ_SECTIONS: {
       {
         question: "Does SonoKeep copy or reorganize my music folders?",
         answer:
-          "Not unless you say so. SonoKeep reads your folders where they are in read-only mode by default, and you can start playing while it finds the rest. When you want to file new downloads, the optional New Music Inbox moves albums by your own folder rule as a tracked move with rollback undo.",
+          "Not unless you say so. SonoKeep reads your folders where they are, in read-only mode by default. When you want to file new downloads, the optional New Music Inbox moves albums by your own folder rule as a tracked move with rollback undo.",
       },
       {
         question: "How does read-only mode and Safe Tag Writing protect my files?",
         answer:
-          "In read-only mode, your audio files are never touched, and edited tags and covers stay in SonoKeep through rescans and file changes. If you choose to write tags to disk with Safe Tag Writing, SonoKeep saves an atomic .sktagbak backup first so every edit is undoable.",
+          "In read-only mode, your audio files are never touched. Edited tags and covers are kept in SonoKeep’s own library. If you choose to write tags to disk with Safe Tag Writing, SonoKeep saves an atomic .sktagbak backup first so every edit is undoable.",
       },
       {
         question:
           "Can I customize the sidebar, columns, row density, and layouts?",
         answer:
-          "Yes. In SonoKeep 1.1 you can search Settings with ⌘F, show, hide, and reorder sidebar items (with Folders visible by default), pick Compact, Standard, or Comfortable row density, choose per-layout columns, set the right side panel to Queue, Lyrics, Artwork/Inspector, or None, and save, rename, duplicate, delete, or reset named layouts (or jump between the 4 built-ins with ^⌘1 to ^⌘4). You also get Classical Works, single or multi-file CUE sheets, Digital Mixtape export, Streaming Playlist Matcher, Local Album Notes with Markdown export, library import from Apple Music, MusicBee, foobar2000 (.fpl and foo_playcount), and Swinsian 3, plus an open-source DR14-compatible Dynamic Range score (Pleasurize Music Foundation algorithm, not officially certified by PMF or MAAT Digital, and does not use the trademarked DR logo).",
+          `Today you can switch between four layouts, save your own, choose table columns and set the text size. From version 1.1, coming ${LAUNCH}, you can also show, hide and reorder sidebar items, pick Compact, Standard or Comfortable row spacing, set the right side panel to Queue, Lyrics, Artwork/Inspector or None, and search Settings with ⌘F.`,
       },
     ],
   },
@@ -110,13 +115,13 @@ export const FAQ_SECTIONS: {
       {
         question: "Which Macs and macOS versions does SonoKeep support?",
         answer:
-          "SonoKeep ships as a Universal binary supporting both Apple Silicon (M1, M2, M3, and M4 series) and Intel Macs running macOS 14.0 Sonoma or later.",
+          "SonoKeep ships as a Universal binary for Apple silicon and Intel Macs with macOS 14.0 Sonoma or later. On macOS 14 and 15, please use version 1.0.1 or later. Version 1.0.0 closes right after opening on those two.",
       },
       {
         question:
           "Does SonoKeep integrate with Apple Music, Spotify, Qobuz, or Tidal?",
         answer:
-          "No. SonoKeep is strictly a local offline music library and player built for files you own. It does not connect to streaming subscriptions or cloud music lockers.",
+          "No. SonoKeep plays the files you own and does not connect to streaming subscriptions. It can import playlists, ratings and play counts from the Music app, but songs from an Apple Music subscription only play in Apple’s app.",
       },
       {
         question:

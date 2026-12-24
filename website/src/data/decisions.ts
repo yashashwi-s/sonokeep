@@ -1,3 +1,4 @@
+import { LAUNCH } from "@/lib/seo";
 import type { COMPARE_ROWS, RivalId } from "./compare";
 
 export type Decision = {
@@ -41,9 +42,9 @@ export const DECISIONS: Record<RivalId, Decision> = {
   },
   doppler: {
     focus: "Taking your albums to an iPhone",
-    answer: "Both move local albums from Mac to iPhone without a cloud locker. SonoKeep pairs over local Wi-Fi using the open SKS2 protocol on iOS 17+ and adds a full Mac column browser and USB DAC engine; Doppler supports Wi-Fi and USB cable transfer via Doppler Transfer.",
+    answer: `Doppler moves albums from a Mac to an iPhone today, over Wi-Fi or USB. SonoKeep is a free Mac library with a column browser and DAC output, and its iPhone app is coming ${LAUNCH}.`,
     question: "Which one can I take on a flight?",
-    explanation: "Doppler Transfer copies music and playlists over Wi-Fi or USB (check current iOS requirements for older phones). SonoKeep 1.2 syncs albums, playlists, play counts, and edits over local Wi-Fi to iPhone and iPad on iOS/iPadOS 17.0+, and Portable Sync also fills SD cards, DAPs, and USB drives for offline listening.",
+    explanation: `Today, Doppler. Its transfer tool copies music and playlists over Wi-Fi or USB, and the current iPhone app needs iOS 26 or later. SonoKeep’s iPhone and iPad apps will run on iOS 17 and later and sync albums, playlists, play counts and edits over your own Wi-Fi from ${LAUNCH}. Until then, SonoKeep can fill SD cards, USB drives and portable players from the Mac.`,
     test: "Transfer a multi-disc album, disconnect the phone from the network and play the first song on disc two. Check that the track order and artwork survived the trip.",
     features: ["platform", "portable", "flac", "browser", "cost"],
     link: "portable-sync", related: "trove",
@@ -70,7 +71,7 @@ export const DECISIONS: Record<RivalId, Decision> = {
     focus: "Keeping playlists and play counts",
     answer: "foobar2000 for Mac is a compact playlist player with Mac-specific components. SonoKeep imports foobar2000 data and adds album browsing and file organization.",
     question: "Can my Windows foobar2000 setup come with me?",
-    explanation: "A playlist, a collection of play counts and a custom interface travel differently. SonoKeep reads .fpl playlists and foo_playcount data where available. A Windows component or layout won’t transfer with the playlist. Check the foobar2000 Mac component list for the add-ons you rely on.",
+    explanation: "A playlist, a collection of play counts and a custom interface travel differently. SonoKeep reads M3U8 and XSPF playlists and foo_playcount data. A Windows component or layout won’t transfer with the playlist. Check the foobar2000 Mac component list for the add-ons you rely on.",
     test: "Export a small playlist with repeated tracks and a song you play often. Check the order and play count after import. Then try an unusual file type from your archive on the Mac.",
     features: ["platform", "migration", "codecs", "browser", "inbox"],
     link: "library-import", related: "musicbee",
@@ -106,7 +107,7 @@ export const DECISIONS: Record<RivalId, Decision> = {
     focus: "Playing music straight from an archive",
     answer: "Melody Haven plays ZIP and RAR archives on Apple devices. SonoKeep stages ZIP downloads on Mac so you can review and organize the extracted tracks.",
     question: "Should I keep albums zipped?",
-    explanation: "Keeping the archive intact can be useful when you listen from iCloud Drive or a shared folder. Melody Haven supports direct archive playback and CarPlay. If you want individual files for a car USB drive or a second player, SonoKeep’s Inbox lets you preview the destination of each track before filing it.",
+    explanation: "Keeping the archive intact can be useful when you listen from iCloud Drive or a shared folder. Melody Haven supports direct archive playback. If you want individual files for a car USB drive or a second player, SonoKeep’s Inbox lets you preview the destination of each track before filing it.",
     test: "Choose a download with a booklet, cover and two discs. Check the playing order inside the archive, then compare it with the folder paths you would use on a USB drive.",
     features: ["flac", "platform", "portable", "inbox", "streaming"],
     link: "inbox", related: "doppler",
@@ -140,7 +141,7 @@ export const DECISIONS: Record<RivalId, Decision> = {
   },
   trove: {
     focus: "Apple Watch and offline transfers",
-    answer: "Trove Pro sends tracks to Apple Watch for phone-free listening. SonoKeep syncs audio files and metadata directly to iPhone and iPad over local Wi-Fi (SKS2) and exports playlists to USB players and SD cards.",
+    answer: `Trove Pro sends songs to an Apple Watch for listening without a phone. SonoKeep fills USB drives, SD cards and portable players from the Mac. Its iPhone and iPad apps are coming ${LAUNCH}.`,
     question: "Does moving a playlist also copy its music?",
     explanation: "Trove’s Library Sync tool moves playlists, favorites and ratings between Mac and iPhone. The audio files need to be imported or downloaded on each device. Sending a song to the watch is a separate Pro feature. SonoKeep’s Portable Sync writes audio files and relative playlists to mounted storage.",
     test: "For a run without your phone, put one album on the watch, leave the phone behind and try the first and last tracks. For a dedicated music player, check that the exported playlist opens after ejecting the card.",
@@ -149,9 +150,9 @@ export const DECISIONS: Record<RivalId, Decision> = {
   },
   "sonora-hifi": {
     focus: "Mac compatibility and remote listening",
-    answer: "Sonora HiFi requires Apple silicon and offers Sonora Connect for remote listening. SonoKeep runs on Intel and Apple silicon Macs (macOS 14+) and syncs offline copies directly to iPhone and iPad (iOS/iPadOS 17+).",
+    answer: `Sonora HiFi needs a Mac with Apple silicon and has a companion app for iPhone and iPad. SonoKeep is free and runs on Intel and Apple silicon Macs. Its iPhone and iPad apps are coming ${LAUNCH}.`,
     question: "Can I listen away from the Mac?",
-    explanation: "Sonora Connect links an iPhone or iPad to the Mac library over the network. SonoKeep syncs full offline copies to iPhone and iPad over local Wi-Fi (SKS2) and also fills SD cards or portable players via Portable Sync, so you can shut down your Mac and keep listening anywhere.",
+    explanation: `Sonora Connect links an iPhone or iPad to the Mac library. It keeps played tracks in a cache at home and streams from the Mac when you are out. SonoKeep’s iPhone and iPad apps will keep full copies on the device, synced over your own Wi-Fi, from ${LAUNCH}. Today SonoKeep fills SD cards, USB drives and portable players, so you can switch the Mac off and keep listening.`,
     test: "Check About This Mac for the processor first. For a home stereo, decide whether you want a phone as a remote. For travel, try your chosen setup with the Mac asleep.",
     features: ["platform", "portable", "offline", "rates", "exclusive"],
     link: "portable-sync", related: "roon",

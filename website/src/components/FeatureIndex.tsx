@@ -3,6 +3,7 @@
 import Link from "@/components/IntentLink";
 import { useEffect, useState } from "react";
 import { FEATURES } from "@/data/features";
+import { LAUNCH } from "@/lib/seo";
 import { ColumnBrowserDemo } from "./ColumnBrowserDemo";
 
 const allItems = FEATURES.flatMap(group => group.items);
@@ -56,7 +57,7 @@ export function FeatureIndex() {
     <section className="wrap feature-index" id="feature-index" aria-labelledby="index-title">
       <div className="index-tools">
         <h2 id="index-title">Find a <em>feature.</em></h2>
-        <p>Includes the latest source build for Mac, iPhone and iPad.</p>
+        <p>SonoKeep 1.0 is on the Mac App Store. The rest arrives on {LAUNCH}.</p>
         <div className="index-search">
           <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" stroke="currentColor" strokeWidth="1.7" fill="none">
             <circle cx="8" cy="8" r="6" /><path d="M12.5 12.5 18 18" />
@@ -85,7 +86,7 @@ export function FeatureIndex() {
                     onClick={() => setOpen(ids => visible ? ids.filter(id => id !== item.id) : [...ids, item.id])}>
                     {item.title}<span aria-hidden="true">{visible ? "−" : "+"}</span>
                   </button></h4>
-                  <p>{item.benefit}</p>
+                  <p>{item.benefit}{item.upcoming && <em className="upcoming"> Coming {LAUNCH}.</em>}</p>
                   <div className="spec-notes" hidden={!visible} id={item.id + "-specs"}>
                     {visible && item.image && <img className="feature-shot" src={"/studio/" + item.image + ".webp"} alt={item.title + " in SonoKeep"} loading="lazy" decoding="async" />}
                     {item.details.map(line => <p key={line}>{line}</p>)}
