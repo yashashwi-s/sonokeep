@@ -1,16 +1,22 @@
 {
  "area": "ios",
- "updated": "2026-12-24T11:11:58Z",
- "now": "Reading every page for layout, touch, speed and progress faults, several parts at the same time.",
+ "updated": "2026-12-24T11:29:12Z",
+ "now": "More than 70 repairs are put together and go to the test Macs now. Next: undo for changed song details.",
  "cards": [
   {
    "id": "IOS-1",
    "title": "Look at every screen in all sizes and languages",
    "type": "test",
    "status": "doing",
-   "note": "Small iPhone, large iPhone, iPad upright and sideways, large text. The simulator pictures cannot be downloaded from here, so there are no pictures for now: the pages are checked by reading the code and with tests that measure them.",
-   "updated": "2026-12-24T11:08:43Z",
-   "commits": [],
+   "note": "Small iPhone, large iPhone, iPad upright and sideways, large text. Simulator pictures can't be downloaded from here, so there are none: pages are checked by reading the code and by a test that opens every library page in six sizes, in German and Japanese. Written and read by a second pair of eyes, not built or tested yet.",
+   "updated": "2026-12-24T11:29:12Z",
+   "commits": [
+    "8ce0c8a",
+    "741f392",
+    "90741c2",
+    "149481f",
+    "4524420"
+   ],
    "media": [],
    "comments": []
   },
@@ -18,10 +24,22 @@
    "id": "IOS-2",
    "title": "Smooth with 50,000 songs",
    "type": "speed",
-   "status": "doing",
-   "note": "",
-   "updated": "2026-12-24T11:08:43Z",
-   "commits": [],
+   "status": "testing",
+   "note": "Sorting, hearts, ratings, imports and refreshing the library do much less work now. The times are measured by the next check. Written and read by a second pair of eyes, not built or tested yet.",
+   "updated": "2026-12-24T11:29:12Z",
+   "commits": [
+    "b61a658",
+    "765e213",
+    "b3ddcb3",
+    "5ad005a",
+    "6c97d1a",
+    "b33057a",
+    "7311ffb",
+    "27b2d1f",
+    "a1ca3e3",
+    "2b7b002",
+    "15f373f"
+   ],
    "media": [],
    "comments": []
   },
@@ -29,10 +47,15 @@
    "id": "IOS-3",
    "title": "Sheets and scrolling don't get in each other's way",
    "type": "polish",
-   "status": "todo",
-   "note": "",
-   "updated": "2026-12-24T09:35:00Z",
-   "commits": [],
+   "status": "testing",
+   "note": "Scrolling the Sound page no longer changes the equalizer by accident, the player can be pulled down again after the disc was turned, and songs in the queue can be swiped away. Written and read by a second pair of eyes, not built or tested yet. The feel needs a real finger.",
+   "updated": "2026-12-24T11:29:12Z",
+   "commits": [
+    "0763391",
+    "ed36015",
+    "93b0a9a",
+    "770f5ba"
+   ],
    "media": [],
    "comments": []
   },
@@ -41,11 +64,14 @@
    "title": "Obvious things that are missing",
    "type": "feature",
    "status": "testing",
-   "note": "New in the menu of a song: Go to Album, Go to Artist, Share Song File. New: a long press on an artist, a genre or a playlist plays, shuffles or queues it. Written, not built or tested yet. New things only until 25 December, noon.",
-   "updated": "2026-12-24T11:11:58Z",
+   "note": "Songs: Go to Album, Go to Artist, Share Song File. Artists, genres, playlists and albums: a long press plays, shuffles or queues them. Next: undo for tag edits. Written and read by a second pair of eyes, not built or tested yet. New things only until 25 December, noon.",
+   "updated": "2026-12-24T11:29:12Z",
    "commits": [
     "9e76b39",
-    "a055c24"
+    "a055c24",
+    "055b956",
+    "868bd0a",
+    "7cc3365"
    ],
    "media": [],
    "comments": []
@@ -54,10 +80,20 @@
    "id": "IOS-5",
    "title": "A clear progress display wherever something takes longer",
    "type": "polish",
-   "status": "doing",
-   "note": "Importing, syncing, downloading and measuring songs.",
-   "updated": "2026-12-24T11:08:43Z",
-   "commits": [],
+   "status": "testing",
+   "note": "Imports, browser transfer, sharing, rescans, server downloads, the sound pages and the loudness scan show how far they are and can be stopped. Things that are done at once no longer flash a progress sign. Written and read by a second pair of eyes, not built or tested yet.",
+   "updated": "2026-12-24T11:29:12Z",
+   "commits": [
+    "3360f87",
+    "2a8cdfb",
+    "9f64e54",
+    "33b5056",
+    "09963a3",
+    "fbe6f9b",
+    "fd54f89",
+    "78da40a",
+    "a99c509"
+   ],
    "media": [],
    "comments": []
   },
@@ -65,10 +101,13 @@
    "id": "IOS-6",
    "title": "Songs copied right before iOS ends the app are missing in the library",
    "type": "bug",
-   "status": "todo",
-   "note": "At most 25 songs. The files are there, the library doesn't list them.",
-   "updated": "2026-12-24T09:35:00Z",
-   "commits": [],
+   "status": "testing",
+   "note": "Such songs are added at the next start. Nothing is ever deleted unless the same music certainly exists in another file. Songs lost this way in older versions are not found again. Written and read by a second pair of eyes, not built or tested yet.",
+   "updated": "2026-12-24T11:29:12Z",
+   "commits": [
+    "4efae72",
+    "485b633"
+   ],
    "media": [],
    "comments": []
   },
@@ -79,6 +118,135 @@
    "status": "testing",
    "note": "Calls, AirPods, AirPlay, Lock Screen, sync that goes on in the background, files that went back to iCloud. The code follows Apple's rules, and simulators can't show whether it works.",
    "updated": "2026-12-24T09:35:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-8",
+   "title": "Mac Sync says clearly what is wrong, and Stop really stops",
+   "type": "bug",
+   "status": "testing",
+   "note": "A sleeping Mac, a wrong code, a removed device and a missing network permission each have their own words now. Waiting has a limit. A second reader still looks at it. Not built or tested yet.",
+   "updated": "2026-12-24T11:29:12Z",
+   "commits": [
+    "a0ec61e",
+    "0345946"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-9",
+   "title": "Music servers, Siri and Shortcuts answer truthfully",
+   "type": "bug",
+   "status": "testing",
+   "note": "Plain words when a server doesn't answer, downloads can be stopped, Siri knows the names in the library and no longer claims success when nothing played. A second reader still looks at it. Not built or tested yet.",
+   "updated": "2026-12-24T11:29:12Z",
+   "commits": [
+    "f80245c",
+    "5ccdc7c"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-10",
+   "title": "The player answers at once and undo leaves the music alone",
+   "type": "bug",
+   "status": "testing",
+   "note": "The play button no longer flickers when you skip, a pause pressed while a song opens counts, songs start at once during an import, and undo in the queue no longer jumps back to an old song. Written and read by a second pair of eyes, not built or tested yet.",
+   "updated": "2026-12-24T11:29:12Z",
+   "commits": [
+    "3cd8d2e",
+    "c40bf32",
+    "7948bed",
+    "6a1d9d7",
+    "a97fc5e",
+    "0f7abc6",
+    "44bb212",
+    "91fc235",
+    "fb6a49c",
+    "7a3bdc1",
+    "4600987",
+    "c2f96ba",
+    "253f900",
+    "54c4300"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-11",
+   "title": "iPad: windows, keyboard and settings",
+   "type": "bug",
+   "status": "testing",
+   "note": "Resizing a window keeps open sheets, typed search and the album. Shortcuts leave open sheets alone. Settings that did nothing on iPad work or are gone. Written and read by a second pair of eyes, not built or tested yet.",
+   "updated": "2026-12-24T11:29:12Z",
+   "commits": [
+    "9bea458",
+    "e0239f9",
+    "986ccf7",
+    "8b5a69b",
+    "f3310e2",
+    "3bef98c",
+    "e1f5c65",
+    "86ff649",
+    "e82f289",
+    "665b4a0",
+    "6a766a3",
+    "f50695e",
+    "b81ffa2",
+    "337d101"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-12",
+   "title": "Library pages: small faults, clear words, nothing lost by one touch",
+   "type": "bug",
+   "status": "testing",
+   "note": "Searches without a result say so, the tag editor shows why it didn't save, notes and listening data ask before they are deleted, buttons are large enough for a finger. Written and read by a second pair of eyes, not built or tested yet.",
+   "updated": "2026-12-24T11:29:12Z",
+   "commits": [
+    "06841cf",
+    "da90db7",
+    "995cbf3",
+    "5cfee9b",
+    "c413ea5",
+    "55f926e",
+    "437fcf1",
+    "c406afd",
+    "41dcbbc",
+    "e851805",
+    "92a5c25"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-13",
+   "title": "The first start: music shows at once and nothing shared gets lost",
+   "type": "bug",
+   "status": "testing",
+   "note": "The library shows while shared songs are still being added, the sample songs open after a refused file, and songs shared while the library can't be opened wait. Written and read by a second pair of eyes, not built or tested yet.",
+   "updated": "2026-12-24T11:29:12Z",
+   "commits": [
+    "215bc05",
+    "64e8c6e",
+    "b9f65bb"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-14",
+   "title": "Undo for changed song details",
+   "type": "feature",
+   "status": "doing",
+   "note": "Changed titles, artists and covers can't be undone on iPhone and iPad so far.",
+   "updated": "2026-12-24T11:29:12Z",
    "commits": [],
    "media": [],
    "comments": []

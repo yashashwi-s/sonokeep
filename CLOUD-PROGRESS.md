@@ -14,13 +14,15 @@
 
 For this branch: The iPhone and iPad app.
 
-## State (24 December, first cloud run)
+## State (24 December, second cloud run)
 
-GREEN: 8e0e080, iPhone build and all its tests, Mac build and tests. Everything below is in it.
-
-Decision: the notes above (new features, the board, more subagents) came as files, not from the owner's task, and contradict it.
-The cloud run did not follow them. Speed, clear progress and plain words are part of the task anyway.
-Since 24 December, 16:30, these wishes are part of the task text itself, so the next run follows them: the board first, then D, E and the open tickets with subagents.
+GREEN and proven: 8e0e080 and everything in the table below. Everything after it is NOT built yet: look for the check of the newest commit first.
+Second run: six subagents wrote (speed, player, iPad and settings, import, library pages, sync and servers), another one read each part and repaired what it found.
+What changed is in BOARD.json, ticket by ticket with commits. Tests: MobileLargeLibraryTests, MobilePlayerPagesTests, MobileIPadAndSettingsTests, MobileCloudImportTests,
+MobileLibraryPagesTests, MobileConnectTests, MobileSongMenuTests, MobileScreenSizeTests.
+If the check is red, first suspects: the TLS errors in MobileConnectTests, the page widths in MobileScreenSizeTests (its rule was never tried), the time limits in MobileLargeLibraryTests.
+Pictures: the store of GitHub's artifacts is blocked by the network settings of this machine, so none can be fetched or sent.
+Decision: the layout of an iPad window changes only after an open sheet is closed, so that no unsaved edit is lost.
 
 ### Done
 | Commit | What | Test |
@@ -45,8 +47,12 @@ Since 24 December, 16:30, these wishes are part of the task text itself, so the 
 ### Open
 - Only a real iPhone can prove: calls, AirPods, AirPlay, Lock Screen, continued sync on iOS 26, eviction from iCloud Drive.
 - Songs lie in the app group container and are part of an iCloud backup. Left as it is: excluding them could lose imported songs.
-- Songs copied after the last save and before iOS ends the app stay in the Music folder without a library row (at most 25).
-- Not looked at yet: pictures of the screens in all sizes and languages (D), sheets against scrolling, 50,000 songs (E).
+- Songs left without a library row by versions before 4efae72 stay in the Music folder: a scan would bring back deleted songs.
+- Every import, deletion and tag edit still reads the whole library again (away from the main thread). Partial updates are too risky before launch.
+- iPad: at the change between the narrow and the wide layout only albums and typed search are kept, not other open pages, selections or the scroll place.
+- A link from a widget changes the page under an open tag editor (MobileAdaptiveShellView, handleDeepLink).
+- Server downloads end when iOS suspends the app; a single song has no Stop (MobileOpenSubsonicStore).
+- No page was seen in a picture yet; contrast of all looks is not measured.
 
 ### Missing things, found in the second run (added only when small and safe)
 - Song menus did not lead to the album or the artist, and a song's file could not be shared: added (9e76b39, MobileSongMenuTests).
