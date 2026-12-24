@@ -59,3 +59,63 @@ albums tests never got their keys), and the Albums page really did not take the 
 
 ## Not started
 Customisation, windows and sizes, states, speed with 50,000 songs, pictures.
+
+## Notes from the work on the keyboard, the queue and dragging (24 December, 14:47)
+The commits named here are all on this branch already. Take the three red tests before new things.
+
+### Last lab result (a938435, 24 Dec 14:45)
+Compiles. PageKeyboardTests: 7 of 10 green, 3 red. VirtualizedTrackStoreTests 5 of 5 green (run on 9555b7b).
+- Green, so proved: Esc in the search gives the songs the keyboard; Return and ↓ in the search select the first song found; ⌘F from Artists and
+  Inbox opens All Tracks and types into the field; ⌘F leaves the theater; closing ⌘K gives the keyboard back; ⌘K does not type into the search below;
+  a space right after a typed letter does not toggle the music.
+- Red, `testTypingANameFindsTheSong` and `…FarDownInALargeLibrary`: "track 0012" and "track 1099" stop at row 0. The letters arrive and the first match is
+  selected, then it does not go on. NOT EXAMINED. Guess: the table drops the space, so "0012" starts a new search; try
+  `tableView(_:shouldTypeSelectFor:withCurrentSearch:)` in `TrackTableView.swift` next to `nextTypeSelectMatchFromRow`. So typed names are NOT proved,
+  in small and in large libraries. My own `nextTypeSelectMatchFromRow` replaced the system's search in small libraries too: check it made nothing worse.
+- Red, `testTheAlbumsAnswerTheArrowKeysAtOnce`, only its first check: the Albums page still has no keyboard when the window opens on it. The rest of the
+  test is green: after ⌘K, ↓ and Return work and play. Guess: `NSApp.keyWindow` is still nil in `onAppear` (`AlbumGridView.swift`), so `giveBack` ends at once.
+  Coming to Albums from another page was not tested.
+- 6d7dd54 (`SongHandlingTests`) has never been built or run. Commits 8d839bf, dbcfe0a and 9555b7b compile, but nothing in them is proved.
+
+### Commits (oldest first)
+1. 14508df "the songs and albums get the keyboard back…" Proved BEFORE the fix with a robot test (lab run, loose commit 38c5c95): after Esc in the
+   search and after closing ⌘K nobody had the keyboard and ↓ did nothing; Return and ↓ in the search did nothing; ⌘F from Artists opened
+   All Tracks without the keyboard in the field; the Albums page did not answer the arrows until a click. For the fix see the lab result above.
+   New: `Sources/SonoKeepUI/Chrome/PageKeyboard.swift`, `Tests/SonoKeepUITests/MacRobot.swift` (uses the real main window without showing it),
+   `Tests/SonoKeepUITests/PageKeyboardTests.swift` (10 tests).
+   Also from reading only: typing a name in a library over 10,000 songs found only loaded pages (now asked from the database:
+   `LibraryDatabase.firstLine`), a space inside a typed name started or stopped the music.
+2. 8d839bf "Edit > Undo names its step…" 17 undo names were English in every language (`AppState+PlaylistsAndLayouts.swift`), translated in all seven.
+   Playlists could be made in a folder but never moved into one: "Move to Folder" in the sidebar's right-click menu, with undo and redo.
+3. dbcfe0a "the queue answers the keyboard…" Side panel and queue page: a click gives the list the keyboard, ↑ ↓ Return ⌫ work, ⌫ selects the next song,
+   the highlight follows its song. Songs and albums can be dropped on the queue (go to the end). Redo after undoing a queue edit.
+   Albums can be dropped on an empty playlist (`DroppedSongs` in `WorkspaceHelpers.swift`).
+4. 9555b7b "dragging one copy of a song…" Song twice in a playlist: a drag moved both copies (`Coordinator.reordered` in `TrackTableView.swift`).
+   ⌫ in the song table selects the next song. In a library over 10,000 songs a drag of an unselected row had no file for the Finder
+   (`TrackRowSummary.filePath`, one more column in the page query).
+
+5. a938435 Albums page asks for the keyboard on opening (not enough, see above); the robot types into the window itself.
+6. 6d7dd54 `Tests/SonoKeepUITests/SongHandlingTests.swift`: playlist order, names in large libraries, folder and queue undo and redo, drops.
+
+### To do first
+- Repair the two causes above, then run `SonoKeepUITests:PageKeyboardTests,SongHandlingTests`, then all of SonoKeepUITests and SonoKeepCoreTests.
+- Still without a test: the keys and the highlight in the queue (side panel and queue page), the next song after ⌫, the translated undo names.
+- Watch for: `.onSubmit` of the search field may also fire on Tab; `.focusable()` around the side panel's List may disturb dragging to reorder;
+  the page query is a little wider, so measure 200,000 songs again. Drops on the queue were never tried with a real drag.
+- The robot's clicks: a window that is not on screen drops them, so they now go straight to the view under the pointer. No test clicks yet.
+
+### Found, not changed
+- ⌘F on Artists, Genres, Folders and Classical leaves the page for All Tracks although these pages have their own filter field
+  (`MainWindowView.swift`, handler of `audio.sonokeep.focusSearch`; field in `ArtistsAndGenresView.swift` ~123).
+- ⌥⌘M (mini player, `SonoKeepAppMain.swift:1836`) is also the system's "Minimize All" in the Window menu. Not checked which one wins.
+- The queue's own Undo button (`AutoDJAndQueueView.swift` ~860) does not use up the step in Edit > Undo, so ⌘Z later undoes an older queue edit.
+- "Replace Queue" can be undone but not redone (`AppState.swift`, `recordQueueReplacementUndoIfNeeded`).
+- Songs dragged over a side panel light it up as a target for panel tabs, although it refuses them (`RightSidePanelView.swift`, `dropDestination(for: String.self)`).
+- Dropping files from the Finder on a sidebar playlist looks them up in `allTracks`, empty over 10,000 songs; it then goes through
+  `importDroppedURLs`, which finds them by exact path (`SidebarView.swift`, `handleDrop`). Slower, looks correct.
+- The sidebar has no arrow keys (plain buttons in a `LazyVStack`).
+- Return in the name sheets has both `.onSubmit` and a default button (`MainWindowView.swift` NewPlaylistPromptSheet, `SidebarView.swift` RenameItemSheet):
+  test that one Return does not make two playlists.
+
+### Not started
+Customisation, windows and sizes, states, speed with 50,000 songs, pictures.
