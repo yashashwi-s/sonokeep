@@ -1,0 +1,25 @@
+{"id": "d897a04e", "form": "", "new": "이 윈도우를 닫고 저장하지 않은 변경 사항을 폐기하시겠습니까?", "why": "폐기, polite question as in all dialogs"}
+{"id": "2eac329f", "form": "", "new": "종료하고 저장하지 않은 변경 사항을 폐기하시겠습니까?", "why": "폐기, polite question as in all dialogs"}
+{"id": "b1e89954", "form": "", "new": "열려 있는 윈도우에 저장하지 않은 변경 사항이 있습니다. 폐기하거나, 취소한 후 먼저 저장하세요.", "why": "폐기, 하세요, word list"}
+{"id": "b73de9b8", "form": "", "new": "SonoKeep에 %@을(를) 읽을 권한이 없습니다. 시스템 설정의 ‘개인정보 보호 및 보안’에서 허용하거나 Finder에서 폴더의 권한을 변경하세요.", "why": "하세요, word list"}
+{"id": "3c5dc268", "form": "", "new": "채널 %lld개를 2개로 믹스", "why": "the noun stands before the number"}
+{"id": "5f4c4051", "form": "", "new": "무손실 재생 %@%% · 고해상도 성분 있음 %@%%%@ · 의심 파일 재생 %@%%", "why": "성분 as in the analysis"}
+{"id": "795d1c43", "form": "", "new": "순도  무손실 %@%% · 고해상도 성분 %@%%%@ · 의심 %@%%", "why": "성분 as in the analysis"}
+{"id": "66d980b9", "form": "", "new": "고해상도 성분 또는 손실 인코딩 흔적 없음", "why": "성분 as in the analysis"}
+{"id": "72bdde52", "form": "", "new": "마스터링 EQ. 출력 스펙트럼 · 소리가 더 큰 채널", "why": "louder, not bigger"}
+{"id": "f280c3f5", "form": "", "new": "출력 스펙트럼 · 소리가 더 큰 채널", "why": "louder, not bigger"}
+{"id": "85cf9b13", "form": "", "new": "업샘플링 가능성 있음(모든 샘플 레이트)", "why": "샘플 레이트, word list"}
+{"id": "830ba59e", "form": "", "new": "USB-C DAC를 사용하면 SonoKeep이 노래의 샘플 레이트를 iOS에 요청합니다. 실제로 쓰이는 샘플 레이트는 DAC와 iOS가 정하며 위에 표시됩니다.", "why": "샘플 레이트, word list"}
+{"id": "fccee9a1", "form": "", "new": "DAC가 지원하는 경우 USB-C DAC를 각 노래의 샘플 레이트로 구동하도록 iOS에 요청합니다.", "why": "샘플 레이트, word list"}
+{"id": "3dbca4e2", "form": "", "new": "의심(업샘플링 또는 손실 파일에서 만듦)", "why": "원본 says the opposite"}
+{"id": "ed3f8ff7", "form": "", "new": "이 노래는 이미 최대 음량에 도달하여 왜곡 없이 더 크게 할 수 없습니다.", "why": "노래, word list"}
+{"id": "a040980f", "form": "", "new": "오디오 음량을 영구적으로 조절하기 위해 다시 인코딩합니다(%@). 노래의 음량은 피크가 허용하는 만큼만 커집니다. 먼저 각 원본 파일의 백업 사본을 만듭니다.", "why": "no particle after a value; as the older text"}
+{"id": "b1ff6b28", "form": "", "new": "오디오 음량을 영구적으로 조절하기 위해 다시 인코딩합니다(%@). 노래의 음량은 피크가 허용하는 만큼만 커집니다. 백업이 꺼져 있어 원본 파일을 덮어씁니다.", "why": "no particle after a value; as the older text"}
+{"id": "25cc0b03", "form": "", "new": "위의 ‘미측정 항목 측정’을 탭하여 노래의 다이내믹 레인지(DR)를 측정하고 발매 연도별로 확인하세요.", "why": "name of the button, right quotation marks"}
+{"id": "d5cf7396", "form": "", "new": "하루 안전 청취량 중 얼마나 사용했는지 추정한 값입니다. 100%가 한도이며, WHO 기준으로는 일주일치의 7분의 1입니다. 설정한 기준 SPL, 음량, 노래의 소리 크기로 계산합니다. 실제로 측정하는 것이 아니므로 정확도는 해당 레벨에 달려 있습니다. 의학적 조언이 아닙니다.", "why": "노래, word list"}
+{"id": "7fa19275", "form": "", "new": "테스트 톤은 −24 dBFS를 넘지 않으며 25ms 동안 페이드 인·아웃됩니다. 귀에 들리는 크기는 음량에 따라 달라지므로 낮은 음량에서 시작하세요.", "why": "테스트 톤, word list"}
+{"id": "18be9ccb", "form": "", "new": "테스트 톤 레벨", "why": "테스트 톤, word list"}
+{"id": "21810e1e", "form": "", "new": "시작 아티스트", "why": "시작, word list"}
+{"id": "99d2a48b", "form": "", "new": "시작 노래", "why": "시작, word list"}
+{"id": "d34451f9", "form": "", "new": "재생 컨트롤 막대의 출력 기기 버튼을 클릭해 USB DAC을 선택하고 독점 모드와 자동 샘플 레이트 전환을 켜세요. 그러면 DAC이 파일의 샘플 레이트를 지원하지 않을 때만 변환합니다.", "why": "name of the bar; the switch is no menu"}
+{"id": "ea1687ae", "form": "", "new": "두 곡을 디코딩하여 FLAC과 WAV처럼 형식이 달라도 모든 샘플을 비교합니다. 32비트 정수 파일은 24비트로, DSD는 PCM으로 변환한 뒤 비교합니다. FFT 정렬은 두 곡 사이의 어긋남을 찾습니다.", "why": "밀림 is a jam"}

@@ -15,13 +15,17 @@ Corrections for the German, Spanish, French, Japanese, Korean and Simplified Chi
     python3 -I LANGUAGES/make_lists.py T T/mac-app T/iphone-ipad T/sound-library T/main      makes T/all.json
     python3 -I LANGUAGES/make_parts.py T/all.json T/parts      makes the 73 parts for each language
     python3 -I LANGUAGES/merge.py T/all.json      makes changes.json
+    python3 LANGUAGES/make_earlier.py      always after merge.py: our own earlier corrections, which some branches already took
 The ids stay the same, but new texts shift the parts: to go on, compare ids, not part numbers. The parts of 24 December come from mac-app 5c41c28, iphone-ipad 649a490, sound-library ffe4d48, main 469e274.
 
 ## Unfinished work on other branches
 None.
 
 ## The other scripts
-`make_twins.py` same English, different translation. `make_quotes.py` hints that name a button by another name than the button has. `merge_english.py`, `merge_missing.py` and `merge_website.py` make `english.json`, `missing.json` and `website-changes.json`. `from_english.py` puts the translations written for the clearer English into the main list too, because nobody who uses the app in German sees the English. Order: merge_english, from_english, merge, merge_missing.
+`make_twins.py` same English, different translation. `make_quotes.py` hints that name a button by another name than the button has. `merge_english.py`, `merge_missing.py` and `merge_website.py` make `english.json`, `missing.json` and `website-changes.json`. `from_english.py` puts the translations written for the clearer English into the main list too, because nobody who uses the app in German sees the English. Order: merge_english, from_english, merge, make_earlier, merge_missing.
+
+## For the branch that puts everything together
+claude/all took a state of changes.json from about 00:50 on 25 December. Run `python3 LANGUAGES/apply.py TREE --write` with the newest changes.json and apply.py once more: about 3,800 places go in there, about 1,200 of them replace earlier corrections of ours.
 
 ## Where things stand
 25 December, 01:15 (Indian time). Every text of the four branches is read twice in all six languages (mac-app adb4dde, iphone-ipad e66bce4, sound-library 6073018, main 11fe693), names are compared, and all 1,484 texts with a name or number in them were checked beside the source. On copies of the three branches about 16,400 places go in, 117 to 199 are left out because the text is not on that branch, `check_tree.py` finds no problem, a second go changes nothing.
@@ -30,3 +34,4 @@ None.
 - `website-changes.json`: 50 corrections, not applied.
 - `work/variants.json`: where the iPhone branch has another old text already.
 Open: seeing the texts on a real screen; texts added after the commits above (compare ids).
+01:55: 95 texts new since then on mac-app b2b99f5, iphone-ipad 3874171, sound-library 0a1a833, all e2d3add and audiophile 78e4bd6 are read once, corrections in `work/<language>/fix-late.jsonl`. A second reader still has to look at them.

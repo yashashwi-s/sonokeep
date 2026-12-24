@@ -1,0 +1,11 @@
+{"id": "2276f87f", "form": "", "new": "无法判断。声音在 %@ 处骤然截止。由 MP3 或 AAC 制成的文件会这样，但来自广播或早期数字设备的真实录音也会如此。", "why": "the spectrum ends, the sound is not interrupted"}
+{"id": "dc8e4d54", "form": "", "new": "峰值限幅器", "why": "限幅器, word list"}
+{"id": "ed3f8ff7", "form": "", "new": "这首歌曲已达到最大电平，再调响就会失真。", "why": "level, not volume; shorter"}
+{"id": "f96c16a6", "form": "", "new": "0 VU = −18 dBFS RMS（峰值 −15 dBFS 的正弦波）。采样峰值采用 1 秒保持、20 dB/s 衰减，过载阈值 OVER ≥ −0.1 dBFS。矢量示波器以 45° M/S 方式显示，并附带皮尔逊相位相关性（−1 至 +1）。响度遵循 ITU-R BS.1770-4 / EBU R128 标准，配合 4× 过采样真峰值（dBTP）。", "why": "one name for the goniometer"}
+{"id": "830ba59e", "form": "", "new": "使用 USB-C DAC 时，SonoKeep 会向 iOS 请求歌曲的采样率。实际使用的采样率由 DAC 与 iOS 决定，显示在上方。", "why": "解码器 is the software decoder here"}
+{"id": "fccee9a1", "form": "", "new": "如果 DAC 支持，请求 iOS 让 USB-C DAC 以每首歌曲的采样率运行。", "why": "解码器 is the software decoder here"}
+{"id": "b73de9b8", "form": "", "new": "SonoKeep 没有读取 %@ 的权限。请在“系统设置”的“隐私与安全性”中允许，或在“访达”中更改文件夹的权限。", "why": "space beside a name"}
+{"id": "a040980f", "form": "", "new": "将重新编码 %@以永久调整音量。歌曲音量只会在峰值允许的范围内提高。SonoKeep 会先为每个原始文件创建备份副本。", "why": "space before a number, as the older text"}
+{"id": "b1ff6b28", "form": "", "new": "将重新编码 %@以永久调整音量。歌曲音量只会在峰值允许的范围内提高。备份已关闭。原始文件将被覆盖。", "why": "space before a number, as the older text"}
+{"id": "d34451f9", "form": "", "new": "点按播放控制栏中的“输出设备”按钮，选择 USB DAC，启用独占模式并打开自动采样率切换。这样只有在 DAC 不支持文件采样率时才会进行转换。", "why": "name of the bar, of the button"}
+{"id": "25cc0b03", "form": "", "new": "轻点上方“测量缺失项”，测量歌曲的动态范围（DR）并按发行年份查看。", "why": "name of the button"}

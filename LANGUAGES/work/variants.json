@@ -102,5 +102,29 @@
   "form": "",
   "old": "受支持的元数据修改将依据 Mac 端的“仅限资料库”或“安全标签写入”设置同步回你的 Mac。",
   "new": "受支持的编辑会按 Mac 上的“仅限资料库”或“安全标签写入”设置同步回你的 Mac。"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Preserve Gapless Albums",
+  "language": "fr",
+  "form": "",
+  "old": "Garder les albums sans coupure",
+  "new": "Garder les albums sans blanc"
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Read-Only Library Mode is active. Enable Safe Tag Writing in Settings.",
+  "language": "de",
+  "form": "",
+  "old": "Die Mediathek ist schreibgeschützt. Aktiviere „Sicheres Tag-Schreiben“ in den Einstellungen.",
+  "new": "Der Modus „Nur Mediathek“ ist aktiviert. Aktiviere „Sicheres Tag-Schreiben“ unter Einstellungen ▸ Allgemein."
+ },
+ {
+  "file": "iOS/Sources/Resources/Localizable.xcstrings",
+  "key": "Tap Drop Pin while sweeping a piercing ear-canal peak (often 6–8 kHz on IEMs) to capture an exact parametric cut and fine-tune gain and Q.",
+  "language": "fr",
+  "form": "",
+  "old": "Pendant le balayage, touchez Placer un repère lorsqu’un son devient perçant (souvent 6 à 8 kHz avec des intra-auriculaires). SonoKeep y crée une atténuation dont vous ajustez le gain et le Q.",
+  "new": "Pendant le balayage, touchez « Placer un repère » lorsqu’un son devient perçant (souvent 6 à 8 kHz avec des intra-auriculaires). SonoKeep y crée une atténuation dont vous ajustez le gain et le Q."
  }
 ]

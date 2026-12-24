@@ -1,0 +1,15 @@
+{"id": "b79de815", "form": "", "new": "はっきりした差は測定されませんでした。おそらく同じマスターです", "why": "測定, word list"}
+{"id": "ce44c83b", "form": "", "new": "ファイルには複数の機器の設定があります。「%@」の設定だけを使います。", "why": "Japanese quotation marks"}
+{"id": "2375ef20", "form": "", "new": "ここでは使えないため省きました：「%@」", "why": "Japanese quotation marks"}
+{"id": "91ec526a", "form": "", "new": "「%@」：%@は範囲外のため、%@を使います。", "why": "Japanese quotation marks"}
+{"id": "aff47a47", "form": "", "new": "イコライザとヘッドフォン補正をオフにします。音の大きさはほぼ同じままです", "why": "イコライザ, word list"}
+{"id": "0ededf50", "form": "", "new": "イコライザ、ヘッドフォン補正、クロスフィードをオフにします。音の大きさはほぼ同じままです", "why": "イコライザ, word list"}
+{"id": "79c8ef32", "form": "", "new": "不明な作曲家", "why": "作曲家, word list"}
+{"id": "25cc0b03", "form": "", "new": "上の「未測定の曲を測定」をタップすると、曲のダイナミックレンジ（DR）を測定し、リリース年ごとに表示します。", "why": "name of the button; 測定, リリース年"}
+{"id": "5f4c4051", "form": "", "new": "ロスレス再生 %@%% · ハイレゾ成分あり %@%%%@ · 疑わしいファイルの再生 %@%%", "why": "ハイレゾ成分 as in the analysis"}
+{"id": "795d1c43", "form": "", "new": "純度  ロスレス %@%% · ハイレゾ成分 %@%%%@ · 疑わしい %@%%", "why": "ハイレゾ成分 as in the analysis"}
+{"id": "66d980b9", "form": "", "new": "ハイレゾ成分、または非可逆圧縮の痕跡なし", "why": "ハイレゾ成分 as in the analysis"}
+{"id": "21810e1e", "form": "", "new": "起点のアーティスト", "why": "起点, as on the Mac"}
+{"id": "99d2a48b", "form": "", "new": "起点の曲", "why": "起点, as on the Mac"}
+{"id": "ebcf8ab3", "form": "", "new": "到着曲", "why": "same name as on the Mac"}
+{"id": "d34451f9", "form": "", "new": "再生コントロールの出力デバイスボタンでUSB DACを選び、排他モードと自動サンプルレート切り替えをオンにします。サンプルレートの変換は、DACがファイルのサンプルレートに対応していない場合にだけ行われます。", "why": "name of the bar"}

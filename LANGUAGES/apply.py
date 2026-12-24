@@ -4,7 +4,8 @@
     python3 LANGUAGES/apply.py [TREE] [--write] [--language de] [--changes FILE]
 
 Without --write nothing is changed, only reported. A correction is applied only where the old text is still there and
-where the placeholders are the ones of the English text. The files keep their order and their JSON style."""
+where the placeholders are the ones of the English text. "earlier" are
+our own corrections of before, which some branches already took: they are replaced as well. The files keep their order and their JSON style."""
 import argparse, collections, json, os, re, sys
 
 TOKEN = re.compile(r'%%|%#@\w+@|%arg|\$\{\w+\}|%(?:(\d+)\$)?([-+0#]*\d*(?:\.\d+)?)((?:ll|l|h)?[@dufsgixX])')
@@ -80,9 +81,14 @@ def apply(tree, changes, write=False, language=None, say=print):
             if why: skipped.append((c, why)); continue
             if c.get('split'): plural[c['key'], c['language']].append((c, loc)); continue
             at = node_at(loc, form)
+            if at is None and not form:      # our earlier correction made two forms of it, they say the same: one text again
+                two = {v.get('stringUnit', {}).get('value') for v in loc.get('variations', {}).get('plural', {}).values()}
+                if two and two <= {c['new'], *c.get('earlier', [])}:
+                    loc.clear(); loc['stringUnit'] = {'state': 'translated', 'value': c['new']}; count['applied'] += 1; continue
             if at is None: skipped.append((c, 'form is gone')); continue
             also = c.get('also', {})
             if at[0][at[1]] in also and not check({**c, 'old': at[0][at[1]], 'new': also[at[0][at[1]]]}, None if form.startswith('set.') else english_of(entry, c['key'])): c = {**c, 'old': at[0][at[1]], 'new': also[at[0][at[1]]]}
+            if at[0][at[1]] in c.get('earlier', []): c = {**c, 'old': at[0][at[1]]}
             if at[0][at[1]] == c['new'] or at[0][at[1]] in also.values(): count['already there'] += 1; continue
             if at[0][at[1]] != c['old']: skipped.append((c, 'the old text has changed')); continue
             at[0][at[1]] = c['new']; count['applied'] += 1
@@ -90,7 +96,10 @@ def apply(tree, changes, write=False, language=None, say=print):
             loc = group[0][1]; cases = {c['form'].split('.')[1]: c['new'] for c, _ in group}
             now = {k: v.get('stringUnit', {}).get('value') for k, v in loc.get('variations', {}).get('plural', {}).items()}
             if now and all(now.get(k) == v for k, v in cases.items()): count['already there'] += len(group); continue
-            if loc.get('stringUnit', {}).get('value') != group[0][0]['old'] or set(cases) != {'one', 'other'}:
+            ours = {c['form'].split('.')[1]: [c['new'], *c.get('earlier', [])] for c, _ in group}
+            fits = now and set(now) == set(ours) and all(now[k] in ours[k] for k in now)
+            plain = loc.get('stringUnit', {}).get('value')
+            if not (fits or plain == group[0][0]['old'] or plain in sum(ours.values(), [])) or set(cases) != {'one', 'other'}:
                 skipped += [(c, 'the old text has changed') for c, _ in group]; continue
             loc.clear(); loc['variations'] = {'plural': {k: {'stringUnit': {'state': 'translated', 'value': cases[k]}} for k in sorted(cases)}}
             count['applied'] += len(group)

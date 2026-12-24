@@ -1,0 +1,10 @@
+{"id": "2276f87f", "form": "", "new": "Keine Aussage möglich. Der Klang bricht bei %@ abrupt ab. Das tun Dateien aus MP3 oder AAC, aber auch echte Aufnahmen aus dem Radio oder von älteren Digitalgeräten.", "why": "honest recordings are genuine ones here"}
+{"id": "dc8e4d54", "form": "", "new": "Peak-Limiter", "why": "same name as in the setting"}
+{"id": "ed3f8ff7", "form": "", "new": "Der Titel erreicht schon die volle Aussteuerung und lässt sich ohne Verzerrung nicht lauter machen.", "why": "a song is a Titel"}
+{"id": "a040980f", "form": "", "new": "Kodiert %@ neu, um die Lautstärke dauerhaft anzupassen. Lauter werden Titel nur so weit, wie ihre Spitzen es zulassen. Zuvor wird von jeder Originaldatei ein Backup erstellt.", "why": "Titel, Backup and kodieren as everywhere"}
+{"id": "b1ff6b28", "form": "", "new": "Kodiert %@ neu, um die Lautstärke dauerhaft anzupassen. Lauter werden Titel nur so weit, wie ihre Spitzen es zulassen. Backups sind ausgeschaltet. Die Originaldateien werden überschrieben.", "why": "Titel, Backup and kodieren as everywhere"}
+{"id": "44a99b33", "form": "", "new": "Zwei Versionen bei gleicher Lautheit vergleichen, ohne zu wissen, welche gerade läuft", "why": "says which one is playing now"}
+{"id": "09e463f9", "form": "", "new": "Dateien, die keine Tags aufnehmen können: %@. Die Änderungen daran bleiben in der Mediathek.", "why": "Ihre reads like the formal address"}
+{"id": "a20f84c2", "form": "", "new": "Ordner, die nicht gelesen werden konnten: %@. Die Titel darin bleiben, wie sie waren.", "why": "Ihre reads like the formal address"}
+{"id": "2fe95dc2", "form": "", "new": "Alle Samples stimmen überein. 32-Bit-Ganzzahl-Dateien werden mit 24 Bit verglichen.", "why": "the samples agree; plainer format name"}
+{"id": "ea1687ae", "form": "", "new": "Dekodiert zwei Titel und vergleicht jedes Sample, auch zwischen Formaten wie FLAC und WAV. 32-Bit-Ganzzahl-Dateien werden mit 24 Bit verglichen, DSD nach der Umwandlung in PCM. Der FFT-Abgleich sucht nach einem Versatz zwischen beiden.", "why": "plainer format name"}

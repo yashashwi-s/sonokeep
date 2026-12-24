@@ -1,0 +1,7 @@
+{"id": "91ec526a", "form": "", "new": "«%@»: %@ está fuera de rango; se usa %@.", "why": "margen is the headroom here"}
+{"id": "f96c16a6", "form": "", "new": "0 VU = −18 dBFS RMS (onda sinusoidal con picos de −15 dBFS). El pico de muestra usa retención de 1 s, decaimiento de 20 dB/s y OVER ≥ −0,1 dBFS. El goniómetro muestra un vectorscopio M/S de 45° con correlación de fase de Pearson (−1 a +1). La sonoridad sigue ITU-R BS.1770-4 / EBU R128 con pico real (dBTP) con sobremuestreo 4×.", "why": "one word for sine, pico real for true peak"}
+{"id": "ed3f8ff7", "form": "", "new": "La canción ya llega al nivel máximo, así que no se puede subir más sin distorsión.", "why": "the level of the file, not the volume"}
+{"id": "25cc0b03", "form": "", "new": "Toca «Medir los que faltan» arriba para medir el rango dinámico (DR) de tus canciones y verlo por año de lanzamiento.", "why": "name of the button, in quotation marks"}
+{"id": "ebcf8ab3", "form": "", "new": "Canción de destino", "why": "same name as on the Mac"}
+{"id": "2fe95dc2", "form": "", "new": "Todas las muestras son iguales. Los archivos de enteros de 32 bits se comparan a 24 bits.", "why": "the numbers are whole, not the bits"}
+{"id": "ea1687ae", "form": "", "new": "Decodifica dos canciones y compara cada muestra, también entre formatos como FLAC y WAV. Los archivos de enteros de 32 bits se comparan a 24 bits y DSD tras convertirse a PCM. La alineación FFT busca un desfase entre ambas.", "why": "the numbers are whole, not the bits"}

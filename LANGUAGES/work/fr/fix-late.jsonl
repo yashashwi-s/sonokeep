@@ -1,0 +1,15 @@
+{"id": "d897a04e", "form": "", "new": "Fermer cette fenêtre et ignorer ses modifications non enregistrées ?", "why": "ignorer is the word of the button"}
+{"id": "2eac329f", "form": "", "new": "Quitter et ignorer les modifications non enregistrées ?", "why": "ignorer is the word of the button"}
+{"id": "b1e89954", "form": "", "new": "Une fenêtre ouverte contient des modifications non enregistrées. Ignorez-les ou annulez pour les enregistrer d’abord.", "why": "ignorer is the word of the button"}
+{"id": "77615f41", "form": "", "new": "La musique baisse en fondu", "why": "the music does not go out like a lamp"}
+{"id": "44a99b33", "form": "", "new": "Comparez deux versions à niveau égalisé sans savoir laquelle est lue", "why": "jouer is not said of a file; word list"}
+{"id": "cb0ab89b", "form": "", "new": "Les morceaux DSD sont convertis en PCM sur iPhone et iPad pour l’écoute à l’aveugle à niveau égalisé.", "why": "morceau; à niveau égalisé, word list"}
+{"id": "d34451f9", "form": "", "new": "Cliquez sur le bouton Périphérique de sortie dans la barre de lecture pour choisir un DAC USB, activez le mode exclusif et le changement automatique de fréquence d’échantillonnage. La fréquence n’est alors convertie que si le DAC ne prend pas en charge celle du fichier.", "why": "name of the button"}
+{"id": "ccaae9e1", "form": "", "new": "Baisse cette sortie par pas de 0,5 dB, plus fins que ceux des boutons de volume. Enregistré pour chaque périphérique de sortie.", "why": "périphérique de sortie, word list"}
+{"id": "21810e1e", "form": "", "new": "Artiste de départ", "why": "de départ, word list"}
+{"id": "99d2a48b", "form": "", "new": "Morceau de départ", "why": "de départ, word list"}
+{"id": "f96c16a6", "form": "", "new": "0 VU = −18 dBFS RMS (sinusoïde avec crêtes à −15 dBFS). Le crête-mètre d’échantillons utilise un maintien de 1 s, une décroissance de 20 dB/s et OVER ≥ −0,1 dBFS. Le goniomètre affiche un vectorscope M/S à 45° avec corrélation de phase de Pearson (−1 à +1). La sonie suit les normes ITU-R BS.1770-4 / EBU R128 avec crête vraie (dBTP) suréchantillonnée 4×.", "why": "no elision before a figure"}
+{"id": "66d980b9", "form": "", "new": "Contenu Hi-Res ou aucun signe d’encodage avec pertes", "why": "avec pertes, word list"}
+{"id": "2fe95dc2", "form": "", "new": "Chaque échantillon est identique. Les fichiers en entiers 32 bits sont comparés sur 24 bits.", "why": "the numbers are whole, not the bits"}
+{"id": "ea1687ae", "form": "", "new": "Décode deux morceaux et compare chaque échantillon, même entre formats comme FLAC et WAV. Les fichiers en entiers 32 bits sont comparés sur 24 bits, le DSD après conversion en PCM. L’alignement FFT cherche un décalage entre les deux.", "why": "the numbers are whole, not the bits"}
+{"id": "25cc0b03", "form": "", "new": "Touchez « Mesurer le reste » ci-dessus pour mesurer la plage dynamique (DR) de vos morceaux et la voir par année de sortie.", "why": "name of the button, in quotation marks"}
