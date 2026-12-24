@@ -529,7 +529,12 @@ public struct ManualPlaylistDetailView: View {
                                         onPlay: { store.play(tracks: playlistTracks, startingAt: index) },
                                         onAddToPlaylist: { trackIDsToAddToPlaylist = $0 },
                                         onEditTags: { tracksToEditTags = $0 },
-                                        onRequestRemoval: { removal = $0 }
+                                        onRequestRemoval: { removal = $0 },
+                                        onRemoveFromPlaylist: {
+                                            withAnimation {
+                                                edit(.remove(IndexSet(integer: index)), visibleSlots: visibleSlots, base: activeTrackIDs)
+                                            }
+                                        }
                                     )
                                 }
                             }

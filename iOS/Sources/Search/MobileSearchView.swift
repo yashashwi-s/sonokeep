@@ -819,6 +819,18 @@ public struct MobileSearchView: View {
 
         if let track = resolvedTrack {
             row.mobileDraggableTrack(track)
+                .modifier(MobileSongSwipes(
+                    track: track,
+                    store: store,
+                    addToPlaylist: { ids in
+                        trackIDsForPlaylistPicker = ids
+                        showingAddToPlaylist = true
+                    },
+                    editTags: { tracks in
+                        tracksForTagEditor = tracks
+                        showingTagEditor = true
+                    }
+                ))
         } else {
             row
         }

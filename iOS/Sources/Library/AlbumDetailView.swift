@@ -999,6 +999,12 @@ public struct AlbumDetailView: View {
                 onRequestRemoval: { removal = $0 }
             )
         }
+        .modifier(MobileSongSwipes(
+            track: track,
+            store: store,
+            addToPlaylist: { tracksToAddToPlaylist = $0 },
+            editTags: { tracksToEditTags = $0 }
+        ))
     }
 }
 

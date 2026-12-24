@@ -1463,25 +1463,11 @@ public struct SongsListView: View {
     }
 
     private func performSwipe(_ action: MobileSongSwipeAction, track: Track) {
-        switch action {
-        case .playNext, .addToQueue:
-            if action == .playNext { store.playNext([track]) }
-            else { store.addToQueue([track]) }
-            MobileHaptics.queueAdded(reduceMotion: reduceMotion)
-            return
-        case .addToPlaylist: trackIDsToAddToPlaylist = [track.id]
-        case .editTags: tracksToEditTags = [track]
-        case .toggleLove:
-            Task {
-                await store.toggleLoved(for: track)
-                if store.track(by: track.id)?.isLoved == !track.isLoved {
-                    MobileHaptics.loveToggled(isLoved: !track.isLoved, reduceMotion: reduceMotion)
-                }
-            }
-            return
-        case .none: return
-        }
-        MobileHaptics.selectionConfirmed(reduceMotion: reduceMotion)
+        action.perform(
+            on: track, store: store, reduceMotion: reduceMotion,
+            addToPlaylist: { trackIDsToAddToPlaylist = $0 },
+            editTags: { tracksToEditTags = $0 }
+        )
     }
 
     private func songLabel(_ track: Track) -> some View {
@@ -1547,34 +1533,6 @@ public struct SongsListView: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityValue(isPlayingThis ? (store.isPlaybackPlaying ? "Playing" : "Paused") : "")
-    }
-}
-
-private extension MobileSongSwipeAction {
-    func label(loved: Bool) -> String {
-        self == .toggleLove ? (loved ? String(localized: "Remove from Loved") : String(localized: "Love Song")) : title
-    }
-}
-
-private struct SongSwipeEdge: ViewModifier {
-    let edge: HorizontalEdge
-    let action: MobileSongSwipeAction
-    let loved: Bool
-    let perform: () -> Void
-
-    func body(content: Content) -> some View {
-        if action == .none {
-            content
-        } else {
-            content.swipeActions(edge: edge) {
-                Button(action: perform) {
-                    Label(action.label(loved: loved),
-                          systemImage: action == .toggleLove && loved ? "heart.slash" : action.symbol)
-                }
-                .tint(action == .toggleLove ? Color.pink : (edge == .leading ? Color.indigo : Color.teal))
-                .accessibilityLabel(action.label(loved: loved))
-            }
-        }
     }
 }
 

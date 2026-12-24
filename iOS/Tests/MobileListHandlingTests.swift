@@ -69,4 +69,36 @@ final class MobileListHandlingTests: XCTestCase {
         XCTAssertNil(queue.trackIDs)
         XCTAssertEqual(store.manualPlaylist(by: list.id)?.trackIDs, [a.id, b.id])
     }
+
+    // MARK: - Swipes
+
+    func testAChosenSwipeDoesWhatItSays() async throws {
+        let one = song("One")
+        let store = try await makeStore([one])
+        var next: [UUID] = [], last: [UUID] = []
+        store.onEnqueueNext = { next = $0.map(\.id) }
+        store.onEnqueueLast = { last = $0.map(\.id) }
+        var forPlaylist: [UUID] = [], forTags: [UUID] = []
+
+        for action in MobileSongSwipeAction.allCases {
+            action.perform(
+                on: one, store: store, reduceMotion: true,
+                addToPlaylist: { forPlaylist = $0 },
+                editTags: { forTags = $0.map(\.id) }
+            )
+        }
+        XCTAssertEqual(next, [one.id])
+        XCTAssertEqual(last, [one.id])
+        XCTAssertEqual(forPlaylist, [one.id])
+        XCTAssertEqual(forTags, [one.id])
+        for _ in 0..<200 where store.track(by: one.id)?.isLoved != true {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(store.track(by: one.id)?.isLoved, true)
+    }
+
+    func testTheHeartSwipeSaysWhatItWillDo() {
+        XCTAssertNotEqual(MobileSongSwipeAction.toggleLove.label(loved: true), MobileSongSwipeAction.toggleLove.label(loved: false))
+        XCTAssertEqual(MobileSongSwipeAction.playNext.label(loved: true), MobileSongSwipeAction.playNext.title)
+    }
 }
