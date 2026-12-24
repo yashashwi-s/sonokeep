@@ -291,6 +291,34 @@ public struct WorkspaceLayout: Codable, Sendable, Hashable, Identifiable {
         builtInKind != nil
     }
 
+    /// The name in the app's language. A name the user gave stays as written.
+    public var displayName: String {
+        builtInKind?.displayName ?? name
+    }
+
+    /// Hidden columns for the user's own tags are only offered in the list, they change nothing.
+    public var hasDefaultColumns: Bool {
+        let defaults = TableColumnConfig.defaults
+        let known = Set(defaults.map(\.id))
+        return columns.filter { $0.isVisible || known.contains($0.id) } == defaults
+    }
+
+    /// This layout with the columns, the player, the status bar and the other options of another version of it.
+    /// The page, the side panels and their sizes stay.
+    public func takingOptions(from other: WorkspaceLayout) -> WorkspaceLayout {
+        var next = self
+        next.columns = other.columns
+        next.columnBrowserPanes = other.columnBrowserPanes
+        guard studioExtensions != nil || other.studioExtensions != nil else { return next }
+        let own = effectiveStudioExtensions
+        var options = other.effectiveStudioExtensions
+        options.viewMode = own.viewMode
+        options.rightPanelSlots = own.rightPanelSlots
+        options.rightPanelSplitFraction = own.rightPanelSplitFraction
+        next.studioExtensions = options
+        return next
+    }
+
     public var showInspector: Bool {
         get { rightPanel == .artworkInspector }
         set {
@@ -320,7 +348,7 @@ public struct WorkspaceLayout: Codable, Sendable, Hashable, Identifiable {
             || groupByField != canonical.groupByField
             || sortColumnID != canonical.sortColumnID
             || sortAscending != canonical.sortAscending
-            || columns != canonical.columns
+            || !hasDefaultColumns
             || (studioExtensions != nil && studioExtensions != canonical.effectiveStudioExtensions)
     }
 

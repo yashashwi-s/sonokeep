@@ -138,7 +138,7 @@ public struct ManageLayoutsSheet: View {
         return HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(layout.name)
+                    Text(layout.displayName)
                         .font(SKTokens.bodyFont(textSize, weight: isActive ? .semibold : .regular))
                         .foregroundStyle(palette.ink)
                     if let kind = layout.builtInKind {
@@ -193,7 +193,7 @@ public struct ManageLayoutsSheet: View {
         return HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(layout.name)
+                    Text(layout.displayName)
                         .font(SKTokens.bodyFont(textSize, weight: isActive ? .semibold : .regular))
                         .foregroundStyle(palette.ink)
                     if isActive {

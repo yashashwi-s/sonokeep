@@ -1235,14 +1235,14 @@ struct SonoKeepCommands: Commands {
                             targetState.applyLayout(layout)
                         } label: {
                             if activeID == layout.id {
-                                Label(layout.name, systemImage: "checkmark")
+                                Label(layout.displayName, systemImage: "checkmark")
                             } else {
-                                Text(layout.name)
+                                Text(layout.displayName)
                             }
                         }
                         .commandShortcut(layoutCmd, appState: appState)
                     } else {
-                        Button(layout.name) {
+                        Button(layout.displayName) {
                             appDelegate.openOrFrontBrowserWindow()
                             targetState.applyLayout(layout)
                         }
@@ -1257,9 +1257,9 @@ struct SonoKeepCommands: Commands {
                             targetState.applyLayout(layout)
                         } label: {
                             if activeID == layout.id {
-                                Label(layout.name, systemImage: "checkmark")
+                                Label(layout.displayName, systemImage: "checkmark")
                             } else {
-                                Text(layout.name)
+                                Text(layout.displayName)
                             }
                         }
                     }
@@ -1273,7 +1273,7 @@ struct SonoKeepCommands: Commands {
                 }
 
                 if !targetState.isInNowPlaying && !targetState.activeLayout.isBuiltIn {
-                    Button("Update “\(targetState.activeLayout.name)”") {
+                    Button("Update “\(targetState.activeLayout.displayName)”") {
                         appDelegate.openOrFrontBrowserWindow()
                         let id = targetState.activeLayout.id
                         Task { await targetState.updateLayout(id: id) }
@@ -1281,7 +1281,7 @@ struct SonoKeepCommands: Commands {
                 }
 
                 if !targetState.isInNowPlaying && targetState.activeLayout.isBuiltIn && targetState.activeLayout.isModifiedFromDefault {
-                    Button("Reset “\(targetState.activeLayout.name)” to Default") {
+                    Button("Reset “\(targetState.activeLayout.displayName)” to Default") {
                         appDelegate.openOrFrontBrowserWindow()
                         let id = targetState.activeLayout.id
                         Task { await targetState.resetBuiltInLayout(id: id) }

@@ -376,9 +376,9 @@ public struct MainToolbarContent: CustomizableToolbarContent {
                 appState.applyLayout(layout)
             } label: {
                 if activeID == layout.id {
-                    Label(layout.name, systemImage: "checkmark")
+                    Label(layout.displayName, systemImage: "checkmark")
                 } else {
-                    Text(layout.name)
+                    Text(layout.displayName)
                 }
             }
         }
@@ -390,9 +390,9 @@ public struct MainToolbarContent: CustomizableToolbarContent {
                     appState.applyLayout(layout)
                 } label: {
                     if activeID == layout.id {
-                        Label(layout.name, systemImage: "checkmark")
+                        Label(layout.displayName, systemImage: "checkmark")
                     } else {
-                        Text(layout.name)
+                        Text(layout.displayName)
                     }
                 }
             }
@@ -405,14 +405,14 @@ public struct MainToolbarContent: CustomizableToolbarContent {
         }
 
         if !appState.isInNowPlaying && !appState.activeLayout.isBuiltIn {
-            Button("Update “\(appState.activeLayout.name)”") {
+            Button("Update “\(appState.activeLayout.displayName)”") {
                 let id = appState.activeLayout.id
                 Task { await appState.updateLayout(id: id) }
             }
         }
 
         if !appState.isInNowPlaying && appState.activeLayout.isBuiltIn && appState.activeLayout.isModifiedFromDefault {
-            Button("Reset “\(appState.activeLayout.name)” to Default") {
+            Button("Reset “\(appState.activeLayout.displayName)” to Default") {
                 let id = appState.activeLayout.id
                 Task { await appState.resetBuiltInLayout(id: id) }
             }
