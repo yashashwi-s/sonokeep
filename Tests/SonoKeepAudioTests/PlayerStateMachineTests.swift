@@ -145,6 +145,35 @@ final class PlayerStateMachineTests: XCTestCase {
         }
     }
 
+    /// A short song between two others must not be over while a long crossfade still holds it down.
+    func testAShortSongIsHeardInFullLevelInsideALongCrossfade() throws {
+        func song(_ name: String, _ level: Float, _ frames: Int) throws -> Track {
+            let url = folder.appendingPathComponent("\(name).wav")
+            try CountedSong.floatWAV([Float](repeating: level, count: frames * 2), channels: 2, sampleRate: 44_100).write(to: url)
+            return Track(filePath: url.path, format: .wav, sampleRate: 44_100, bitDepth: 32, channels: 2, title: name, album: name)
+        }
+        let long = try song("long", 0, 5 * 44_100), short = try song("short", 0.5, 44_100)
+        let feeder = GaplessStreamFeeder(
+            track: long, decoder: try AudioDecoderFactory.open(track: long), outputSampleRate: 44_100, crossfadeSeconds: 4
+        )
+        defer { feeder.closeAll() }
+        feeder.setNext(track: short, decoder: try AudioDecoderFactory.open(track: short))
+        var left = [Float](repeating: 0, count: 1_024), right = left
+        var frames = 0, loud = 0
+        while true {
+            let block = try left.withUnsafeMutableBufferPointer { l in
+                try right.withUnsafeMutableBufferPointer { r in
+                    try feeder.readStereoFrames(left: l.baseAddress!, right: r.baseAddress!, maxFrames: 1_024)
+                }
+            }
+            frames += block.frames
+            loud += left.prefix(block.frames).filter { $0 > 0.49 }.count
+            if block.reachedEOF || block.frames == 0 { break }
+        }
+        XCTAssertEqual(frames, 5 * 44_100 + 22_050, "The songs overlap by half of the short one")
+        XCTAssertGreaterThan(loud, 20_000)
+    }
+
     /// Crossfades, tempo, equalizer and a device at another rate change the samples, but never with a click.
     func testEffectsAndCrossfadesNeverClick() async throws {
         for round in rounds(4) {

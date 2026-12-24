@@ -1233,9 +1233,9 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
             if allowTransitionNow,
                !isCurrentlyCrossfading,
                let queuedTrack = nextTrack,
-               nextDecoder != nil,
+               let queuedDecoder = nextDecoder,
                effectivePrimaryTotalFrames > 0 {
-                let effectiveXfadeSec: Double
+                var effectiveXfadeSec: Double
                 let shouldFade: Bool
                 if let plan = activePlan, plan.shouldCrossfade, plan.overlapSeconds > 0.05 {
                     effectiveXfadeSec = plan.overlapSeconds
@@ -1256,6 +1256,16 @@ public final class GaplessStreamFeeder: @unchecked Sendable {
                 }
 
                 if shouldFade {
+                    // At most half of either song: a short one would be over before it can be heard.
+                    effectiveXfadeSec = min(
+                        effectiveXfadeSec, Double(effectivePrimaryTotalFrames) / max(1.0, primaryDecoder.format.sampleRate) / 2
+                    )
+                    let queuedFrames = queuedDecoder.format.totalFrames - nextStartFrame
+                    if queuedFrames > 0 {
+                        effectiveXfadeSec = min(
+                            effectiveXfadeSec, Double(queuedFrames) / max(1.0, queuedDecoder.format.sampleRate) / 2
+                        )
+                    }
                     let remainingPrimarySec = Double(max(0, effectivePrimaryTotalFrames - primaryDecoder.currentFrame))
                         / max(1.0, primaryDecoder.format.sampleRate)
                     if remainingPrimarySec <= effectiveXfadeSec && remainingPrimarySec > 0.01 {
