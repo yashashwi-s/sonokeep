@@ -21,4 +21,13 @@ final class MobileTouchAndWindowsTests: XCTestCase {
         XCTAssertEqual(left.trackTitle, "Song")
         XCTAssertEqual(left.progress, 0.4, accuracy: 0.001)
     }
+
+    /// Shift-Command-J in the library window made the player window beside it leave the lyrics for Up Next.
+    func testJumpToPlayingTrackStaysInItsWindow() {
+        let library = UUID(), player = UUID()
+        let note = Notification(name: .sonoKeepMobileJumpToPlayingTrack, object: library)
+        XCTAssertTrue(note.isMeant(forWindow: library))
+        XCTAssertFalse(note.isMeant(forWindow: player))
+        XCTAssertFalse(note.isMeant(forWindow: nil))
+    }
 }

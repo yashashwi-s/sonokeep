@@ -1457,6 +1457,7 @@ struct IPadListeningInspector: View {
     @State private var showingSignalPath = false
     @State private var booklets: [DigitalBookletAsset] = []
     @State private var openBooklet: [DigitalBookletAsset]?
+    @Environment(\.playerWindowID) private var windowID
 
     private var album: GroupedAlbum? {
         guard let track = state.currentTrack else { return nil }
@@ -1660,7 +1661,8 @@ struct IPadListeningInspector: View {
                         guard state.currentQueueIndex > 4, entries.indices.contains(state.currentQueueIndex) else { return }
                         proxy.scrollTo(entries[state.currentQueueIndex].id, anchor: .center)
                     }
-                    .onReceive(NotificationCenter.default.publisher(for: .sonoKeepMobileJumpToPlayingTrack)) { _ in
+                    .onReceive(NotificationCenter.default.publisher(for: .sonoKeepMobileJumpToPlayingTrack)) { note in
+                        guard note.isMeant(forWindow: windowID) else { return }
                         guard entries.indices.contains(state.currentQueueIndex) else { return }
                         proxy.scrollTo(entries[state.currentQueueIndex].id, anchor: .center)
                     }

@@ -182,6 +182,24 @@ public extension EnvironmentValues {
     }
 }
 
+private struct PlayerWindowIDKey: EnvironmentKey {
+    static let defaultValue: UUID? = nil
+}
+
+extension EnvironmentValues {
+    /// The window a page is in. "Jump to Playing Track" moves only the pages of the window it was asked for in.
+    var playerWindowID: UUID? {
+        get { self[PlayerWindowIDKey.self] }
+        set { self[PlayerWindowIDKey.self] = newValue }
+    }
+}
+
+extension Notification {
+    func isMeant(forWindow window: UUID?) -> Bool {
+        (object as? UUID) == window
+    }
+}
+
 // MARK: - Adaptive iPhone & iPad Root Shell
 
 /// Unified root navigation shell for SonoKeep on iPhone and iPad.
@@ -379,6 +397,7 @@ public struct MobileAdaptiveShellView<
                 .environment(workspace)
                 .environment(\.nowPlayingLibrary, library)
                 .environment(\.mobileShellLayoutTier, tier)
+                .environment(\.playerWindowID, windowRouteID)
                 .background {
                     WindowSessionReader { session in
                         MobileDeepLinkSceneRegistry.shared.setSession(session, for: windowRouteID)
@@ -1360,7 +1379,7 @@ public struct MobileAdaptiveShellView<
                 guard !workspace.hasOpenSheet, let track = nowPlayingState.currentTrack else { return }
                 if isPresentingNowPlaying {
                     nowPlayingPanel = .upNext
-                    NotificationCenter.default.post(name: .sonoKeepMobileJumpToPlayingTrack, object: nil)
+                    NotificationCenter.default.post(name: .sonoKeepMobileJumpToPlayingTrack, object: windowRouteID)
                 } else if tier != .compact {
                     if let library, let album = library.album(containing: track.id) {
                         navigate(.library(.albums), tier: tier)
@@ -1370,11 +1389,11 @@ public struct MobileAdaptiveShellView<
                         if tier == .workstation { workspace.inspectorVisible = true }
                         else { workspace.floatingInspector = true }
                     }
-                    NotificationCenter.default.post(name: .sonoKeepMobileJumpToPlayingTrack, object: nil)
+                    NotificationCenter.default.post(name: .sonoKeepMobileJumpToPlayingTrack, object: windowRouteID)
                 } else {
                     compactPanel = .upNext
                     isPresentingNowPlaying = true
-                    NotificationCenter.default.post(name: .sonoKeepMobileJumpToPlayingTrack, object: nil)
+                    NotificationCenter.default.post(name: .sonoKeepMobileJumpToPlayingTrack, object: windowRouteID)
                 }
             }
         )
