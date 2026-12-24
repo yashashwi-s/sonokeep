@@ -149,4 +149,115 @@ final class PlaylistsInTheSidebarTests: XCTestCase {
         XCTAssertTrue(isBack)
         XCTAssertEqual(state.manualPlaylists.first { $0.id == moved }?.folderID, second.id)
     }
+
+    // MARK: Keys in the sidebar
+
+    func testTheRowsStandInTheOrderOfTheSidebar() {
+        let evenings = PlaylistFolder(name: "Evenings", sortOrder: 0), inner = PlaylistFolder(name: "Inner", parentFolderID: evenings.id)
+        let slow = ManualPlaylist(name: "Slow", folderID: evenings.id), deep = ManualPlaylist(name: "Deep", folderID: inner.id)
+        let zebra = ManualPlaylist(name: "Zebra"), ant = ManualPlaylist(name: "Ant")
+        func rows(_ closed: Set<UUID>) -> [SidebarRow] {
+            SidebarPlaylists.lines(in: nil, parent: .section(.playlists), folders: [inner, evenings],
+                                   playlists: [zebra, slow, deep, ant], closed: closed).map(\.row)
+        }
+        func page(_ playlist: ManualPlaylist) -> SidebarRow { .page(.manualPlaylist(playlist.id)) }
+        XCTAssertEqual(rows([]), [.folder(evenings.id), .folder(inner.id), page(deep), page(slow), page(ant), page(zebra)])
+        XCTAssertEqual(rows([inner.id]), [.folder(evenings.id), .folder(inner.id), page(slow), page(ant), page(zebra)])
+        XCTAssertEqual(rows([evenings.id]), [.folder(evenings.id), page(ant), page(zebra)])
+        XCTAssertEqual(SidebarPlaylists.allPlaylists(in: evenings.id, folders: [inner, evenings], playlists: [zebra, slow, deep]).map(\.name), ["Deep", "Slow"])
+    }
+
+    func testTheRingGoesToTheNextRowWhenItsRowIsGone() {
+        let pages: [SidebarDestination] = [.home, .albums, .artists, .genres]
+        let lines = pages.map { SidebarLine(row: .page($0)) }
+        let cursor = SidebarCursor()
+        cursor.move(.down, in: lines, page: .home)
+        cursor.move(.down, in: lines, page: .home)
+        XCTAssertEqual(cursor.shown, .page(.artists))
+        let fewer = lines.filter { $0.row != .page(.artists) }
+        cursor.settle(in: fewer, page: .home)
+        XCTAssertEqual(cursor.shown, .page(.genres))
+        cursor.move(.down, in: fewer, page: .home)
+        XCTAssertEqual(cursor.shown, .page(.genres), "the end of the list")
+        cursor.move(.first, in: fewer, page: .home)
+        cursor.move(.up, in: fewer, page: .home)
+        XCTAssertEqual(cursor.shown, .page(.home))
+        cursor.leave()
+        XCTAssertNil(cursor.shown)
+    }
+
+    func testTheSidebarAnswersTheKeyboard() async throws {
+        let sections = ["library", "playlists"].map { "sidebar.\($0).expanded" }
+        let saved = sections.map { UserDefaults.standard.object(forKey: $0) }
+        for key in sections { UserDefaults.standard.set(true, forKey: key) }
+        defer { for (key, value) in zip(sections, saved) { UserDefaults.standard.set(value, forKey: key) } }
+        let robot = try await MacRobot(tracks: MacRobot.songs(60)) { state in
+            await state.createPlaylistFolder(name: "Evenings")
+            await state.createManualPlaylist(name: "Slow", folderID: state.playlistFolders.first?.id)
+            await state.createManualPlaylist(name: "Zebra")
+        }
+        defer { robot.close() }
+        let state = robot.state
+        await robot.settle(0.5)
+        XCTAssertFalse(robot.window.firstResponder is SidebarKeyCatcher, "the sidebar never takes the keyboard by itself")
+        let slow = try XCTUnwrap(state.manualPlaylists.first { $0.name == "Slow" }?.id)
+        let zebra = try XCTUnwrap(state.manualPlaylists.first { $0.name == "Zebra" }?.id)
+
+        // ⇧Tab goes from the songs to the sidebar, Tab goes back.
+        robot.window.makeFirstResponder(robot.table)
+        await robot.press("tab", .shift)
+        XCTAssertTrue(robot.window.firstResponder is SidebarKeyCatcher, robot.focus)
+        await robot.press("tab")
+        let isBack = await eventually { robot.window.firstResponder is SonoKeepNSTableView }
+        XCTAssertTrue(isBack, robot.focus)
+        await robot.press("tab", .shift)
+
+        let library = state.preferences.sidebarConfig.visibleItems(in: .library)
+        XCTAssertEqual(Array(library.prefix(3)), [.home, .allTracks, .recentlyAdded])
+        await robot.press("down")
+        XCTAssertEqual(state.destination, .allTracks, "the arrows only move the ring")
+        await robot.press("return")
+        XCTAssertEqual(state.destination, .recentlyAdded)
+        XCTAssertTrue(robot.window.firstResponder is SidebarKeyCatcher, robot.focus)
+
+        // Up from Zebra: the playlist in the folder. Left goes to its folder, left again closes it.
+        state.destination = .manualPlaylist(zebra)
+        await robot.settle(0.3)
+        await robot.press("up")
+        await robot.press("return")
+        XCTAssertEqual(state.destination, .manualPlaylist(slow))
+        await robot.press("left")
+        await robot.press("left")
+        await robot.press("down")
+        await robot.press("return")
+        XCTAssertEqual(state.destination, .manualPlaylist(zebra), "the folder is closed")
+        await robot.press("up")
+        await robot.press("right")
+        await robot.press("right")
+        await robot.press("return")
+        XCTAssertEqual(state.destination, .manualPlaylist(slow), "the folder is open again")
+
+        // Delete asks first.
+        await robot.show()
+        await robot.press("delete")
+        let asks = await eventually { robot.window.attachedSheet != nil }
+        XCTAssertTrue(asks)
+        XCTAssertEqual(state.manualPlaylists.count, 2)
+        if let sheet = robot.window.attachedSheet { robot.window.endSheet(sheet) }
+    }
+
+    func testAFieldKeepsItsKeys() async throws {
+        let robot = try await MacRobot(tracks: MacRobot.songs(60))
+        defer { robot.close() }
+        NotificationCenter.default.post(name: Notification.Name("audio.sonokeep.focusSearch"), object: nil,
+                                        userInfo: ["stateID": ObjectIdentifier(robot.state)])
+        let types = await eventually { await robot.settle(0.05); return robot.isTyping }
+        XCTAssertTrue(types, robot.focus)
+        await robot.settle(0.3)
+        await robot.type("album")
+        await robot.press("left")
+        await robot.press("delete")
+        XCTAssertEqual(robot.typedText, "albm", robot.focus)
+        XCTAssertEqual(robot.state.destination, .allTracks)
+    }
 }
