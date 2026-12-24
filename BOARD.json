@@ -1,12 +1,12 @@
 {
  "area": "sound",
- "updated": "2026-12-24T19:14:15Z",
- "now": "The second batch of repairs is proven on Apple's machines. Next: sample rate conversion, dither, a tick when the speed jumps, and drawing speed.",
+ "updated": "2026-12-24T19:49:32Z",
+ "now": "Three parts are being looked at together: importing equalizer files, converting music, and every word about sound.",
  "limits": {
-  "at": "2026-12-24T19:12:45Z",
-  "window": 4,
+  "at": "2026-12-24T19:48:36Z",
+  "window": 69,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 27
+  "week": 36
  },
  "cards": [
   {
@@ -154,10 +154,16 @@
    "id": "HIFI-8",
    "title": "How much work each sound effect costs the computer",
    "type": "speed",
-   "status": "doing",
-   "note": "Measured: every effect needs less than 1 % of one processor core with hi-res music, very long room correction files up to 8 %. Still to do: the drawing of curves and meters while a long list scrolls.",
-   "updated": "2026-12-24T14:07:21Z",
-   "commits": [],
+   "status": "testing",
+   "note": "Every effect needs less than 1 % of one processor core with hi-res music, very long room correction files up to 8 %. Meters never made the song list redraw. The meters themselves did too much: scales were drawn again 30 times a second, and the waterfall was made of up to 3,072 little shapes; now it is one picture. Starting with a chosen headphone correction no longer reads all 8,850 headphones. Also corrected: +S and -S were swapped on the Mac's stereo picture. The test on Apple's machines is still to come, and nobody has yet seen it on a real screen.",
+   "updated": "2026-12-24T19:49:32Z",
+   "commits": [
+    "9e1c03e",
+    "387fae4",
+    "338d877",
+    "11b3121",
+    "db1cdb0"
+   ],
    "media": [],
    "comments": []
   },
@@ -249,6 +255,19 @@
    "updated": "2026-12-24T19:14:15Z",
    "commits": [
     "113e7b4"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "HIFI-20",
+   "title": "Clicks when the playing speed was changed on the Mac",
+   "type": "bug",
+   "status": "testing",
+   "note": "With \"keep pitch\" switched off, every change of the speed clicked audibly; with it on, going back from nearly double speed could click. Now the speed glides over in a fiftieth of a second. On the iPhone the last tenth of a second of the last song was missing at a changed speed; it is heard now. Measured here; the test on Apple's machines is still to come.",
+   "updated": "2026-12-24T19:49:32Z",
+   "commits": [
+    "7babc5f"
    ],
    "media": [],
    "comments": []

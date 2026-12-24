@@ -116,6 +116,21 @@ final class SpeedChangeTests: XCTestCase {
         XCTAssertEqual(Array(sound.suffix(18_000)), Array(music.suffix(18_000)))
     }
 
+    /// Exclusive playback and DSD over PCM: the next sample already must go out as it is.
+    func testUntouchedOutputStartsAtOnce() {
+        for keepsPitch in [false, true] {
+            let speed = PlaybackSpeedDSP(sampleRate: 48_000)
+            let input = [Float](repeating: 0.25, count: 8_000)
+            var left: [Float] = [], right: [Float] = []
+            _ = speed.change(rate: 1.3, preservePitch: keepsPitch, outLeft: &left, outRight: &right)
+            _ = speed.process(inputLeft: input, inputRight: input, inputFrames: 8_000, outLeft: &left, outRight: &right)
+            let change = speed.change(rate: 1, preservePitch: keepsPitch, immediately: true, outLeft: &left, outRight: &right)
+            XCTAssertGreaterThan(change.drained, 0)
+            XCTAssertTrue(speed.isIdentity)
+            XCTAssertEqual(speed.bufferedInputFrameCount, 0)
+        }
+    }
+
     func testTheLastFramesOfASongAreHeardAtAnySpeed() {
         for rate in [0.5, 0.9, 1.4, 2] {
             let speed = PlaybackSpeedDSP(sampleRate: 48_000)

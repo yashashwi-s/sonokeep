@@ -94,15 +94,26 @@ public final class PlaybackSpeedDSP: @unchecked Sendable {
     /// Frames that must be played at normal speed before the next `process` result are put into `outLeft` and
     /// `outRight`; their number is returned. `offset` is how many frames further in the song the player then is than
     /// counting frames times speed says: the join picks the best matching place, and a glide passes other speeds.
+    /// `immediately` ends tape-style speed without a glide, for output whose samples must not be touched from here on.
     public func change(
         rate newRate: Double,
         preservePitch newPreservePitch: Bool,
+        immediately: Bool = false,
         outLeft: inout [Float],
         outRight: inout [Float]
     ) -> (drained: Int, offset: Double) {
         outLeft.removeAll(keepingCapacity: true)
         outRight.removeAll(keepingCapacity: true)
         let target = max(0.5, min(2.0, newRate))
+        if immediately {
+            let waiting = Double(bufferedInputFrameCount)
+            let count = waiting > 0 ? flush(outLeft: &outLeft, outRight: &outRight) : 0
+            reset()
+            precise = false
+            rate = target
+            preservePitch = newPreservePitch
+            return (count, waiting - Double(count))
+        }
         let wasTape = isLeavingTape || (!preservePitch && !isNormalSpeed)
         var drained = 0, offset = 0.0
         if !wasTape {

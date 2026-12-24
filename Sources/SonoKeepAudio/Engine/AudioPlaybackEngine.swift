@@ -5334,11 +5334,14 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                     let targetRate: Double = (spdSnap.bypassed || isDoPNow) ? 1.0 : spdSnap.rate
                     let targetPreserve = spdSnap.preservePitch
 
-                    if abs(targetRate - appliedRate) > 0.0005 || targetPreserve != appliedPreservePitch {
+                    let mustStayUntouched = spdSnap.bypassed || isDoPNow
+                    if abs(targetRate - appliedRate) > 0.0005 || targetPreserve != appliedPreservePitch
+                        || (mustStayUntouched && !speedDSP.isIdentity) {
                         // What the time-scaler still holds is played first, at normal speed and with its own marker.
                         // Tape-style speed glides instead; `offset` keeps the time shown right in both cases.
                         let (drained, offset) = speedDSP.change(
-                            rate: targetRate, preservePitch: targetPreserve, outLeft: &speedOutL, outRight: &speedOutR
+                            rate: targetRate, preservePitch: targetPreserve, immediately: mustStayUntouched,
+                            outLeft: &speedOutL, outRight: &speedOutR
                         )
                         if drained > 0 {
                             let drainRingFrame = ring.currentWriteFrame
