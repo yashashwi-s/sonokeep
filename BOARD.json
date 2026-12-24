@@ -1,7 +1,7 @@
 {
  "area": "sound",
- "updated": "2026-12-24T22:02:09Z",
- "now": "Two small repairs are being checked on a real Mac and a simulated iPhone.",
+ "updated": "2026-12-24T22:43:12Z",
+ "now": "All repairs of this night are proved. New work starts at 05:22, when the plan has room again.",
  "cards": [
   {
    "id": "SND-1",
@@ -251,9 +251,9 @@
    "id": "SND-18",
    "title": "Searching with signs like / or - showed wrong songs",
    "type": "bug",
-   "status": "testing",
-   "note": "Searching albums for \"C/\" showed \"Café\" but not \"AC/DC\", and \"love-blue\" also showed \"Love Blue\". The list ignored signs. Now it shows only songs that really contain what was typed. Proved with thousands of random searches in the test lab, which also found a gap in the first repair; the main repair passed on a real Mac and a simulated iPhone, the check of the closed gap is still to come. With 50,000 songs such a search takes 0.02 to 0.07 seconds in the lab.",
-   "updated": "2026-12-24T22:02:09Z",
+   "status": "done",
+   "note": "Searching albums for \"C/\" showed \"Café\" but not \"AC/DC\", and \"love-blue\" also showed \"Love Blue\". The list ignored signs. Now it shows only songs that really contain what was typed. Proved on a real Mac and a simulated iPhone, and with 40,000 random searches in the test lab. With 50,000 songs such a search takes 0.02 to 0.07 seconds in the lab.",
+   "updated": "2026-12-24T22:43:12Z",
    "commits": [
     "f167486",
     "d40ee2c"
@@ -265,9 +265,9 @@
    "id": "SND-19",
    "title": "A damaged library entry could make the app quit",
    "type": "bug",
-   "status": "testing",
-   "note": "An impossible value for the dynamic range of a song, for example from a damaged library, was too large to calculate with. Now it is removed when the song is saved. Found by random tests; very unlikely in daily use. Proved in the test lab; the check on a real Mac is still to come.",
-   "updated": "2026-12-24T21:53:15Z",
+   "status": "done",
+   "note": "An impossible value for the dynamic range of a song, for example from a damaged library, was too large to calculate with. Now it is removed when the song is saved. Found by random tests; very unlikely in daily use. Proved in the test lab, on a real Mac and on a simulated iPhone.",
+   "updated": "2026-12-24T22:43:12Z",
    "commits": [
     "9ba96f2"
    ],
@@ -277,8 +277,8 @@
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-24T22:02:03Z",
-  "window": 94,
+  "at": "2026-12-24T22:42:47Z",
+  "window": 95,
   "reset": "2026-12-24T23:50:00Z",
   "week": 39
  }
