@@ -59,6 +59,22 @@ final class RunningWorkTests: XCTestCase {
         XCTAssertTrue(running.shown.isEmpty)
     }
 
+    func testAPageFindsItsWorkAgainAndCanStopIt() async {
+        let running = RunningWork()
+        let sync = running.begin("Sync", kind: .portableSync)
+        let task = Task { while !Task.isCancelled { try? await Task.sleep(for: .milliseconds(5)) } }
+        running.whenStopped(sync) { task.cancel() }
+        XCTAssertTrue(running.isRunning(.portableSync))
+        XCTAssertFalse(running.isRunning(.conversion))
+
+        running.stop(.portableSync)
+        XCTAssertTrue(sync.stopRequested)
+        await task.value
+        running.end(sync)
+        await running.waitUntilDone(.portableSync)
+        XCTAssertFalse(running.isRunning(.portableSync))
+    }
+
     func testAStoppedScanKeepsWhatItReadAndTheNextOneAddsTheRest() async throws {
         let songs = try writeSongs(60, in: "Music")
         let state = await makeState("Scan")

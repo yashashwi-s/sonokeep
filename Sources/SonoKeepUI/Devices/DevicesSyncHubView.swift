@@ -458,7 +458,6 @@ public struct DevicesSyncHubView: View {
     @State private var isSyncingPortable: Bool = false
     @State private var portableProgressText: String?
     @State private var portablePlanTask: Task<Void, Never>?
-    @State private var portableSyncTask: Task<Void, Never>?
     @State private var pendingPruneSyncDevice: PairedDeviceDescriptor?
     @State private var isHydratingDeviceProfile: Bool = false
     @State private var addTargetKind: PortableDeviceKind = .portablePlayer
@@ -556,6 +555,16 @@ public struct DevicesSyncHubView: View {
         }
         .onDisappear {
             portablePlanTask?.cancel()
+        }
+        // A sync goes on while the user is on another page. Back here, it is still known.
+        .task {
+            let running = appState.musicRoot.runningWork
+            guard running.isRunning(.portableSync) else { return }
+            isSyncingPortable = true
+            await running.waitUntilDone(.portableSync)
+            guard !Task.isCancelled else { return }
+            isSyncingPortable = false
+            schedulePortablePlanRecompute(immediate: true)
         }
         .onChange(of: initialSelectedDeviceID) { _, newValue in
             if let newValue {
@@ -974,7 +983,7 @@ public struct DevicesSyncHubView: View {
 
                     if isSyncingPortable {
                         Button("Cancel") {
-                            portableSyncTask?.cancel()
+                            appState.musicRoot.runningWork.stop(.portableSync)
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
@@ -1434,16 +1443,23 @@ public struct DevicesSyncHubView: View {
         }
         let profile = currentPortableProfile(for: fallbackURL, id: device.portableProfile?.id ?? device.id)
         let (tracks, playlists) = selectedTracksAndPlaylistsForPortableSync()
+        let running = appState.musicRoot.runningWork
+        // The same drive must not be written twice at once, also not from another window.
+        guard !running.isRunning(.portableSync) else {
+            appState.showToast(String(localized: "Sync is already in progress."))
+            return
+        }
         guard appState.beginDeviceSyncOperation() else { return }
         isSyncingPortable = true
+        let work = running.begin(String(localized: "Syncing \(fallbackURL.lastPathComponent)…"), kind: .portableSync)
         portableProgressText = String(localized: "Preparing sync…")
         let engine = portableSyncEngine
 
-        portableSyncTask?.cancel()
-        portableSyncTask = Task {
+        let task = Task {
             defer {
                 Task { @MainActor in
                     appState.endDeviceSyncOperation()
+                    running.end(work)
                 }
             }
             let resolved = device.resolveAccessibleURL()
@@ -1468,15 +1484,14 @@ public struct DevicesSyncHubView: View {
                     }
                     return
                 }
-                let report = try await engine.executeSync(plan: plan, profile: profile, destinationURL: url) { done, total, label in
-                    Task { @MainActor in
-                        portableProgressText = "\(done)/\(total) · \(label)"
-                    }
+                // The numbers are in the line at the bottom of the window. One redraw of this page per file was too much.
+                await MainActor.run { portableProgressText = nil }
+                let report = try await engine.executeSync(plan: plan, profile: profile, destinationURL: url) { done, total, _ in
+                    work.set(done: done, total: total)
                 }
                 await MainActor.run {
                     isSyncingPortable = false
                     portableProgressText = nil
-                    portableSyncTask = nil
                     let detail = String(localized: "\(report.copiedCount) copied · \(report.transcodedCount) transcoded · \(report.skippedCount) unchanged · \(countText(report.playlistsWritten, "playlist"))")
                     for warning in report.warnings.prefix(6).reversed() {
                         appendActivity(kind: .portableFolder, title: String(localized: "Details"), detail: warning, isError: report.failedCount > 0)
@@ -1498,13 +1513,13 @@ public struct DevicesSyncHubView: View {
                 await MainActor.run {
                     isSyncingPortable = false
                     portableProgressText = nil
-                    portableSyncTask = nil
                     let formatted = UserFacingErrorFormatter.format(error, fallback: String(localized: "Portable sync failed."))
                     appendActivity(kind: .portableFolder, title: String(localized: "Sync failed"), detail: formatted, isError: true)
                     appState.showToast(String(localized: "Portable Sync Failed"), detail: formatted, isError: true)
                 }
             }
         }
+        running.whenStopped(work) { task.cancel() }
     }
 
     // MARK: - Shared 4-Section Card Wrapper (Status, Contents, Options, Activity)

@@ -58,8 +58,6 @@ public struct CueAndConverterView: View {
     @State private var splitPreserveArtwork: Bool = true
     @State private var isImporting: Bool = false
     @State private var isSplittingCue: Bool = false
-    @State private var splitRunID: UUID? = nil
-    @State private var splitTask: Task<Void, Never>?
     @State private var splitOutputURLs: [URL] = []
 
     // Format Converter State
@@ -73,12 +71,6 @@ public struct CueAndConverterView: View {
     @State private var outputDirectoryPath: String = ""
     @State private var filenameTemplate: String = "%track:02d% %title%"
     @State private var isConverting: Bool = false
-    @State private var conversionRunID: UUID? = nil
-    @State private var conversionProgress: Double = 0
-    @State private var conversionCompletedCount: Int = 0
-    @State private var conversionTotalCount: Int = 0
-    @State private var conversionStatusText: String = ""
-    @State private var conversionTask: Task<Void, Never>?
     @State private var conversionResults: [ConversionResult] = []
 
     @State private var statusBanner: String?
@@ -160,15 +152,20 @@ public struct CueAndConverterView: View {
                 loadCueFile(at: URL(fileURLWithPath: firstCue))
             }
         }
-        .onDisappear {
-            splitRunID = nil
-            splitTask?.cancel()
-            splitTask = nil
-            isSplittingCue = false
-            conversionRunID = nil
-            conversionTask?.cancel()
-            conversionTask = nil
-            isConverting = false
+        // Converting goes on while the user is on another page. Back here, the buttons still know it.
+        .task {
+            let running = appState.musicRoot.runningWork
+            guard running.isRunning(.conversion) else { return }
+            isConverting = true
+            await running.waitUntilDone(.conversion)
+            if !Task.isCancelled { isConverting = false }
+        }
+        .task {
+            let running = appState.musicRoot.runningWork
+            guard running.isRunning(.cueSplit) else { return }
+            isSplittingCue = true
+            await running.waitUntilDone(.cueSplit)
+            if !Task.isCancelled { isSplittingCue = false }
         }
         .onChange(of: selectedPresetID) { newID in
             if let preset = ConversionPreset.defaults.first(where: { $0.id == newID }) {
@@ -510,19 +507,6 @@ public struct CueAndConverterView: View {
                         .disabled(isSplittingCue || cueRows.isEmpty || cueSheetPath == nil || splitOutputDir.isEmpty)
                     }
 
-                    if isSplittingCue {
-                        WorkbenchBatchProgressBar(
-                            title: String(localized: "Splitting \(countText(cueRows.count, "CUE track"))…"),
-                            onCancel: {
-                                splitRunID = nil
-                                splitTask?.cancel()
-                                splitTask = nil
-                                isSplittingCue = false
-                                statusBanner = String(localized: "CUE split cancelled.")
-                            }
-                        )
-                    }
-
                     if !splitOutputURLs.isEmpty {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Created \(countText(splitOutputURLs.count, "file")):")
@@ -757,19 +741,6 @@ public struct CueAndConverterView: View {
                     }
                     .disabled(isConverting)
 
-                    if isConverting {
-                        WorkbenchBatchProgressBar(
-                            title: conversionStatusText.isEmpty ? String(localized: "Converting…") : conversionStatusText,
-                            completed: conversionCompletedCount,
-                            total: conversionTotalCount,
-                            fraction: conversionProgress,
-                            onCancel: {
-                                conversionTask?.cancel()
-                                conversionTask = nil
-                            }
-                        )
-                    }
-
                     HStack {
                         Spacer()
                         Button {
@@ -993,26 +964,24 @@ public struct CueAndConverterView: View {
     }
 
     private func startSplitCueSheet() {
-        let runID = UUID()
-        splitRunID = runID
-        splitTask?.cancel()
-        splitTask = Task {
-            await runSplitCueSheet(runID: runID)
+        guard let path = cueSheetPath, !isSplittingCue else { return }
+        isSplittingCue = true
+        let running = appState.musicRoot.runningWork
+        let work = running.begin(String(localized: "Splitting \(countText(cueRows.count, "CUE track"))…"), total: cueRows.count, kind: .cueSplit)
+        let state = appState
+        let task = Task {
+            await runSplitCueSheet(path, work: work, state: state)
+            running.end(work)
         }
+        running.whenStopped(work) { task.cancel() }
     }
 
-    private func runSplitCueSheet(runID: UUID) async {
-        guard let path = cueSheetPath else { return }
-        isSplittingCue = true
+    /// `state` is handed in, because the page may be closed long before this ends.
+    private func runSplitCueSheet(_ path: String, work: WorkCounter, state: AppState) async {
         errorBanner = nil
         statusBanner = nil
         splitOutputURLs = []
-        defer {
-            if splitRunID == runID {
-                isSplittingCue = false
-                splitTask = nil
-            }
-        }
+        defer { isSplittingCue = false }
 
         let sheetURL = URL(fileURLWithPath: path)
         let sheet = buildCueSheet()
@@ -1021,7 +990,9 @@ public struct CueAndConverterView: View {
 
         var artworkData: Data? = nil
         if splitPreserveArtwork {
-            artworkData = (try? MetadataIO.extractArtworks(from: audioURL).first?.data)
+            artworkData = await Task.detached(priority: .userInitiated) {
+                (try? MetadataIO.extractArtworks(from: audioURL))?.first?.data
+            }.value
         }
 
         do {
@@ -1030,47 +1001,48 @@ public struct CueAndConverterView: View {
                 audioURL: audioURL,
                 outputDirectory: outDir,
                 preset: activeSplitPreset,
-                preserveArtwork: artworkData
+                preserveArtwork: artworkData,
+                onProgress: { written, total in work.set(done: written, total: total) }
             )
-            guard !Task.isCancelled, splitRunID == runID else { return }
             splitOutputURLs = urls
             statusBanner = String(localized: "Split CUE into \(countText(urls.count, "file")) (\(activeSplitPreset.targetFormat.displayName)).")
-            appState.showToast(String(localized: "CUE Split Complete"), detail: String(localized: "\(countText(urls.count, "file")) written"))
+            state.showToast(String(localized: "CUE Split Complete"), detail: String(localized: "\(countText(urls.count, "file")) written"))
         } catch {
-            guard !Task.isCancelled, splitRunID == runID else { return }
-            errorBanner = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not split CUE sheet."))
+            if work.stopRequested {
+                statusBanner = String(localized: "CUE split cancelled.")
+                state.showToast(String(localized: "Stopped"), detail: String(localized: "\(countText(work.count.done, "file")) completed before stopping."))
+                return
+            }
+            let message = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not split CUE sheet."))
+            errorBanner = message
+            state.showToast(String(localized: "CUE Split Failed"), detail: message, isError: true)
         }
     }
 
     // MARK: - Converter Action
 
     private func startBatchConversion() {
-        let runID = UUID()
-        conversionRunID = runID
-        conversionTask?.cancel()
-        conversionTask = Task {
-            await runBatchConversion(runID: runID)
+        let queue = converterTracks
+        guard !queue.isEmpty, !isConverting else { return }
+        isConverting = true
+        let running = appState.musicRoot.runningWork
+        let work = running.begin(
+            String(localized: "Converting \(countText(queue.count, "track"))…"), total: queue.count, kind: .conversion
+        )
+        let state = appState
+        let task = Task {
+            await runBatchConversion(queue, work: work, state: state)
+            running.end(work)
         }
+        running.whenStopped(work) { task.cancel() }
     }
 
-    private func runBatchConversion(runID: UUID) async {
-        let queue = converterTracks
-        guard !queue.isEmpty else { return }
-        isConverting = true
-        conversionProgress = 0
-        conversionCompletedCount = 0
-        conversionTotalCount = queue.count
-        conversionStatusText = String(localized: "Preparing conversion…")
+    /// `state` is handed in, because the page may be closed long before this ends.
+    private func runBatchConversion(_ queue: [Track], work: WorkCounter, state: AppState) async {
         conversionResults = []
         errorBanner = nil
         statusBanner = nil
-        defer {
-            if conversionRunID == runID {
-                isConverting = false
-                conversionStatusText = ""
-                conversionTask = nil
-            }
-        }
+        defer { isConverting = false }
 
         let outDir = URL(fileURLWithPath: outputDirectoryPath)
         let preset = activeConverterPreset
@@ -1084,9 +1056,7 @@ public struct CueAndConverterView: View {
 
         for (index, track) in queue.enumerated() {
             if Task.isCancelled { break }
-            conversionStatusText = String(localized: "Converting \(track.displayTitle)…")
-            conversionCompletedCount = index
-            conversionProgress = Double(index) / Double(max(1, queue.count))
+            work.set(done: index)
             do {
                 let batch = try await FormatConverter.convertBatch(
                     tracks: [track],
@@ -1101,24 +1071,22 @@ public struct CueAndConverterView: View {
                 failedCount += 1
                 lastError = UserFacingErrorFormatter.format(error, fallback: String(localized: "Could not convert \(track.displayTitle)."))
             }
-            conversionCompletedCount = index + 1
-            conversionProgress = Double(index + 1) / Double(max(1, queue.count))
+            work.set(done: index + 1)
         }
 
         if Task.isCancelled {
             statusBanner = String(localized: "Conversion cancelled after \(completedResults.count) of \(countText(queue.count, "track")).")
-            appState.showToast(String(localized: "Conversion Cancelled"), detail: String(localized: "\(countText(completedResults.count, "file")) completed before stopping."))
+            state.showToast(String(localized: "Conversion Cancelled"), detail: String(localized: "\(countText(completedResults.count, "file")) completed before stopping."))
         } else if failedCount > 0 {
             let detail = lastError ?? String(localized: "Some tracks could not be converted.")
             errorBanner = String(localized: "\(failedCount) of \(queue.count) failed. \(detail)")
             if !completedResults.isEmpty {
                 statusBanner = String(localized: "Converted \(completedResults.count) of \(countText(queue.count, "track")) to \(preset.targetFormat.displayName).")
             }
-            appState.showToast(String(localized: "Conversion Finished with Errors"), detail: detail, isError: true)
+            state.showToast(String(localized: "Conversion Finished with Errors"), detail: detail, isError: true)
         } else {
-            conversionProgress = 1.0
             statusBanner = String(localized: "Converted \(countText(completedResults.count, "track")) to \(preset.targetFormat.displayName).")
-            appState.showToast(String(localized: "Conversion Complete"), detail: String(localized: "\(countText(completedResults.count, "file")) converted"))
+            state.showToast(String(localized: "Conversion Complete"), detail: String(localized: "\(countText(completedResults.count, "file")) converted"))
         }
     }
 }

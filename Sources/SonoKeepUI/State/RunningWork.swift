@@ -57,6 +57,11 @@ final class RunningWork: ObservableObject {
         var isStopping: Bool = false
     }
 
+    /// Work a page must recognise again when somebody comes back to it.
+    enum Kind: Sendable {
+        case conversion, cueSplit, portableSync
+    }
+
     /// What is ready within this time shows no progress at all.
     nonisolated static let quietTime: TimeInterval = 0.3
     /// What was shown stays readable for a moment instead of flashing by.
@@ -68,17 +73,20 @@ final class RunningWork: ObservableObject {
     private var waiting: [UUID: Item] = [:]
     private var onStop: [UUID: @MainActor () -> Void] = [:]
     private var shownSince: [UUID: Date] = [:]
+    private var kinds: [UUID: Kind] = [:]
 
     /// Announces work. `onStop` is for work that has a task to cancel; other work asks `stopRequested` itself.
     func begin(
         _ title: String,
         total: Int? = nil,
+        kind: Kind? = nil,
         canStop: Bool = true,
         onStop: (@MainActor () -> Void)? = nil
     ) -> WorkCounter {
         let counter = WorkCounter(total: total)
         let id = counter.id
         waiting[id] = Item(id: id, title: title, counter: counter, canStop: canStop, startedAt: Date())
+        kinds[id] = kind
         if let onStop { self.onStop[id] = onStop }
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(Self.quietTime))
@@ -87,9 +95,28 @@ final class RunningWork: ObservableObject {
         return counter
     }
 
+    /// For a task that can only be made after `begin`.
+    func whenStopped(_ counter: WorkCounter, _ action: @escaping @MainActor () -> Void) {
+        onStop[counter.id] = action
+    }
+
+    func isRunning(_ kind: Kind) -> Bool { kinds.values.contains(kind) }
+
+    /// For a page that opens while its work is still going on.
+    func waitUntilDone(_ kind: Kind) async {
+        while isRunning(kind), !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+    }
+
+    func stop(_ kind: Kind) {
+        for (id, own) in kinds where own == kind { stop(id) }
+    }
+
     /// Safe to call more than once.
     func end(_ counter: WorkCounter) {
         let id = counter.id
+        kinds[id] = nil
         waiting[id] = nil
         onStop[id] = nil
         guard let since = shownSince[id] else { return }
@@ -102,6 +129,12 @@ final class RunningWork: ObservableObject {
     }
 
     func stop(_ id: UUID) {
+        if let item = waiting[id], item.canStop {
+            waiting[id]?.isStopping = true
+            item.counter.requestStop()
+            onStop.removeValue(forKey: id)?()
+            return
+        }
         guard let index = shown.firstIndex(where: { $0.id == id }), shown[index].canStop, !shown[index].isStopping else { return }
         shown[index].isStopping = true
         shown[index].counter.requestStop()
@@ -110,11 +143,7 @@ final class RunningWork: ObservableObject {
 
     /// Also stops what has not been shown yet.
     func stopAll() {
-        for item in waiting.values where item.canStop {
-            item.counter.requestStop()
-            onStop.removeValue(forKey: item.id)?()
-        }
-        for item in shown { stop(item.id) }
+        for id in Array(waiting.keys) + shown.map(\.id) { stop(id) }
     }
 
     private func show(_ id: UUID) {
