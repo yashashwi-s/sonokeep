@@ -1,7 +1,7 @@
 {
  "area": "launch",
  "now": "The new comparison pages are finished and wait for you.",
- "updated": "2026-12-24T14:26:58Z",
+ "updated": "2026-12-24T14:49:33Z",
  "cards": [
   {
    "id": "WEB-1",
@@ -47,6 +47,7 @@
    "status": "done",
    "note": "Each page starts with what a listener who uses that player gains with SonoKeep, says honestly what comes along when moving, and has its own thought. The two guides that compare players follow the same words and use the same table, so they cannot say something different. New pictures for sharing. A second reader checked every statement against its source and the mistakes found were corrected. They go live together with WEB-1.",
    "commits": [
+    "c8785f9",
     "e2e71ee",
     "8b519f2",
     "ac0f401",
@@ -83,7 +84,7 @@
     }
    ],
    "comments": [],
-   "updated": "2026-12-24T14:26:58Z"
+   "updated": "2026-12-24T14:49:33Z"
   },
   {
    "id": "WEB-3",
@@ -101,18 +102,18 @@
    "title": "Three things to know before the pages go live",
    "type": "test",
    "status": "you",
-   "note": "1) Version 1.0.0 closes right after opening on macOS 14 and 15. The new pages say so in small print beside the button (\"on 14 and 15 from version 1.0.1, now in review\"). When 1.0.1 is in the store, one switch takes that away; the home page does not mention it at all. 2) Please try on a Mac: importing a Swinsian library with the version from the App Store. The page says you point SonoKeep to its library file. 3) The websites of the other players could not be opened from the cloud, only searched. The page says that openly, and the date of the last full check stays December 23. The prices are worth one more look before the pages go live. On January 18 one switch turns all sentences about iPhone and iPad into \"today\"; that was tried and works.",
+   "note": "1) Version 1.0.0 closes right after opening on macOS 14 and 15. The new pages say so in small print beside the button (\"on 14 and 15 from version 1.0.1, now in review\"). When 1.0.1 is in the store, one switch takes that away; the home page does not mention it at all. 2) Please try on a Mac: importing a Swinsian library with the version from the App Store. The page says you point SonoKeep to its library file. 3) The websites of the other players could not be opened from the cloud, only searched. The page says that openly, and the date of the last full check stays December 23. Six prices were looked up a second time through a search on December 24 and match (Swinsian, Doppler, Fidelia, Colibri, Sonora HiFi, Trove). The other prices are worth one more look before the pages go live. On January 18 one switch turns all sentences about iPhone and iPad into \"today\"; that was tried and works.",
    "commits": [],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T14:26:58Z"
+   "updated": "2026-12-24T14:49:33Z"
   }
  ],
  "replies": [],
  "limits": {
-  "at": "2026-12-24T14:27:02Z",
-  "window": 72,
+  "at": "2026-12-24T14:49:02Z",
+  "window": 83,
   "reset": "2026-12-24T18:50:00Z",
-  "week": 23
+  "week": 24
  }
 }
