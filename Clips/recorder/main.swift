@@ -269,7 +269,7 @@ for line in try! String(contentsOfFile: stepsFile, encoding: .utf8).split(separa
         glide(to: CGPoint(x: n[2], y: n[3]), seconds: n[4], dragging: true, straight: true); pause(0.2); post(.leftMouseUp, pointer, state: 1)
     case "scroll": let n = rest.split(separator: " ").compactMap { Double($0) }; scroll(n[0], seconds: n.count > 1 ? n[1] : 1.5)
     case "key": toFront(); key(rest)
-    case "type": for letter in rest { type(String(letter)); pause(0.09 + Double(letter.asciiValue ?? 0).truncatingRemainder(dividingBy: 7) * 0.012) }
+    case "type": note("type", rest); for letter in rest { type(String(letter)); pause(0.09 + Double(letter.asciiValue ?? 0).truncatingRemainder(dividingBy: 7) * 0.012) }
     case "folder": key("cmd+shift+g"); pause(1.5); key("cmd+a"); paste(rest == "music" ? music : rest); pause(1); key("return"); pause(1.5); key("return")
     case "menu":
         let path = rest.components(separatedBy: " > ")

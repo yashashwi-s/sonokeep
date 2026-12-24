@@ -6,6 +6,8 @@ import ScreenCaptureKit
 /// Writes down what happened when, in seconds of the recording: marks, clicks and keys. The edit reads it.
 func note(_ kind: String, _ text: String) { Screen.note(kind, text) }
 
+final class Box: @unchecked Sendable { var film: Film?, problem = "no answer", done = false }
+
 enum Screen {
     static var film: Film?
 
@@ -27,22 +29,22 @@ enum Screen {
     }
 
     static func record(_ name: String, _ area: CGRect?) -> Bool {
-        stop(); var made: Film?, problem: Error?, done = false
-        Task { do { made = try await Film(name, area) } catch { problem = error }; done = true }
-        let limit = Date().addingTimeInterval(30); while !done, Date() < limit { pause(0.05) }
-        film = made
-        if made == nil { say("FAIL the screen cannot be recorded: \(problem.map { "\($0)" } ?? "no answer")") }
-        return made != nil
+        stop(); let box = Box()
+        Task.detached { do { box.film = try await Film(name, area) } catch { box.problem = "\(error)" }; box.done = true }
+        let limit = Date().addingTimeInterval(30); while !box.done, Date() < limit { pause(0.05) }
+        film = box.film
+        if film == nil { say("FAIL the screen cannot be recorded: \(box.problem)") }
+        return film != nil
     }
     static func stop() {
-        guard let film else { return }; self.film = nil; var done = false
-        Task { await film.finish(); done = true }
-        let limit = Date().addingTimeInterval(60); while !done, Date() < limit { pause(0.05) }
+        guard let film else { return }; self.film = nil; let box = Box(); box.film = film
+        Task.detached { await box.film?.finish(); box.done = true }
+        let limit = Date().addingTimeInterval(60); while !box.done, Date() < limit { pause(0.05) }
     }
     static func note(_ kind: String, _ text: String) { film?.note(kind, text) }
 }
 
-final class Film: NSObject, SCStreamOutput, SCStreamDelegate {
+final class Film: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
     let name: String, writer: AVAssetWriter, video: AVAssetWriterInput, audio: AVAssetWriterInput
     let queue = DispatchQueue(label: "film"); var stream: SCStream!
     var first: CMTime?, times: [Double] = [], idle = 0, dropped = 0, notes: [[String: Any]] = []
