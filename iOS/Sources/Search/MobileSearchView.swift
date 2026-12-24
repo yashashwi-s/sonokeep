@@ -166,7 +166,7 @@ public struct MobileSearchView: View {
                         Text("No results for “\(trimmedQuery)” with \(NSLocalizedString(filter.rawValue, comment: "")) selected.")
                     } actions: {
                         Button("Clear Filters") { filter = .all }
-                            .frame(minHeight: 44)
+                            .buttonStyle(MobileTextButtonStyle())
                     }
                 }
             }
@@ -233,8 +233,13 @@ public struct MobileSearchView: View {
             if loadedRequest?.criteria != current.criteria {
                 do { try await Task.sleep(for: .milliseconds(140)) } catch { return }
                 guard !Task.isCancelled, generation == ticket else { return }
-                showDelayedSpinner = true
             }
+            // Most searches are done long before this. Only a slow one shows that it is still looking.
+            let late = Task {
+                do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+                if generation == ticket { showDelayedSpinner = true }
+            }
+            defer { late.cancel() }
             // Fetch one extra row to distinguish an exact count from a lower bound.
             let found = await store.search(query: current.criteria.query, limitPerCategory: current.limit + 1,
                                            filter: current.criteria.filter)
@@ -289,8 +294,7 @@ public struct MobileSearchView: View {
                         }
                         .font(.caption)
                         .textCase(nil)
-                        .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
-                        .contentShape(Rectangle())
+                        .buttonStyle(MobileTextButtonStyle())
                         .mobilePointerHover(.highlight)
                     }
                 }
@@ -472,13 +476,11 @@ public struct MobileSearchView: View {
                 ProgressView("Loading more \(shownTitle)…").frame(minHeight: 44)
             } else if hasMore {
                 Button("Show More · \(shown) shown") { expansion?.limit += 250 }
-                    .frame(minHeight: 44)
-                    .buttonStyle(.borderless)
+                    .buttonStyle(MobileTextButtonStyle())
                     .accessibilityLabel("Show more \(shownTitle), \(shown) shown")
             }
             Button("Show Less · \(count)") { expansion = nil }
-                .frame(minHeight: 44)
-                .buttonStyle(.borderless)
+                .buttonStyle(MobileTextButtonStyle())
                 .accessibilityLabel("Show fewer \(shownTitle)")
         } else if matches.count > 5 {
             Button {
@@ -1015,6 +1017,25 @@ public struct MobileSearchView: View {
                 MobileHaptics.queueAdded(reduceMotion: reduceMotion)
             } label: {
                 Label("Add to Queue", systemImage: "text.append")
+            }
+            Divider()
+            Button {
+                trackIDsForPlaylistPicker = album.trackIDs
+                showingAddToPlaylist = true
+            } label: {
+                Label("Add to Playlist", systemImage: "text.badge.plus")
+            }
+            Button {
+                tracksForTagEditor = album.tracks
+                showingTagEditor = true
+            } label: {
+                Label("Edit Album Tags", systemImage: "tag")
+            }
+            Divider()
+            Button(role: .destructive) {
+                pendingRemoval = SongRemoval(album.tracks, album: album.title)
+            } label: {
+                Label("Remove from Device", systemImage: "trash")
             }
         }
     }

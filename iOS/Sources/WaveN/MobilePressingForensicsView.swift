@@ -39,6 +39,9 @@ public struct MobilePressingForensicsView: View {
     @State private var vaultStatusMessage: String?
     @State private var verifyTask: Task<Void, Never>?
     @State private var verifyGeneration: UInt64 = 0
+    /// How many songs of the running check are done, and of how many.
+    @State private var verifyDone = 0
+    @State private var verifyTotal = 1
 
     public init(store: MobileLibraryStore, playback: MobilePlaybackController? = nil) {
         self.store = store
@@ -159,6 +162,15 @@ public struct MobilePressingForensicsView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(trackA == nil || trackB == nil || isComparing)
+
+                if isComparing {
+                    MobileLateView {
+                        Button("Stop") { cancelCompare() }
+                            .font(.subheadline.weight(.semibold))
+                            .buttonStyle(MobileTextButtonStyle())
+                    }
+                    .frame(maxWidth: .infinity)
+                }
             }
         }
     }
@@ -273,6 +285,10 @@ public struct MobilePressingForensicsView: View {
                     .disabled(isVerifyingVault || store.tracks.isEmpty)
                 }
 
+                if isVerifyingVault {
+                    MobileLateView { verifyProgress }
+                }
+
                 if let vaultStatusMessage {
                     Text(vaultStatusMessage)
                         .font(.caption)
@@ -316,7 +332,7 @@ public struct MobilePressingForensicsView: View {
                                         startVerifyTrack(track, acceptingCurrentFile: true)
                                     }
                                     .font(.caption.weight(.semibold))
-                                    .frame(minHeight: 44)
+                                    .buttonStyle(MobileTextButtonStyle())
                                     .disabled(isVerifyingVault)
                                     .accessibilityHint("If you replaced this file yourself")
                                 }
@@ -334,6 +350,24 @@ public struct MobilePressingForensicsView: View {
     }
 
     // MARK: - Subviews
+
+    private var verifyProgress: some View {
+        HStack(spacing: 12) {
+            if verifyTotal > 1 {
+                ProgressView(value: Double(min(verifyDone, verifyTotal)), total: Double(verifyTotal))
+                    .tint(palette.primaryInk.color)
+                Text("\(verifyDone) of \(verifyTotal)")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(palette.secondaryInk.color)
+            } else {
+                ProgressView()
+                Spacer(minLength: 0)
+            }
+            Button("Stop") { stopVerify() }
+                .font(.subheadline.weight(.semibold))
+                .buttonStyle(MobileTextButtonStyle())
+        }
+    }
 
     private func trackSlotButton(slot: TrackSlot, track: Track?) -> some View {
         Button {
@@ -477,6 +511,13 @@ public struct MobilePressingForensicsView: View {
         isVerifyingVault = false
     }
 
+    /// Songs that were already checked stay in the ledger.
+    private func stopVerify() {
+        cancelVerify()
+        vaultStatusMessage = String(localized: "Cancelled.")
+        Task { await reloadLedger() }
+    }
+
     private func startBinaryCompare() {
         guard let a = trackA, let b = trackB else { return }
         guard let resolvedA = MobileTrackPathResolver.resolveFileURL(for: a)?.url else {
@@ -522,9 +563,13 @@ public struct MobilePressingForensicsView: View {
 
     private func reloadLedger() async {
         let targetFilter = ledgerFilter
-        let fetched = (try? await store.database.fetchVaultLedgerEntries(status: targetFilter, limit: 100)) ?? []
-        guard !Task.isCancelled, ledgerFilter == targetFilter else { return }
-        ledgerEntries = fetched
+        do {
+            let fetched = try await store.database.fetchVaultLedgerEntries(status: targetFilter, limit: 100)
+            guard !Task.isCancelled, ledgerFilter == targetFilter else { return }
+            ledgerEntries = fetched
+        } catch {
+            if !Task.isCancelled { vaultStatusMessage = error.plainText }
+        }
     }
 
     private func startVerifyTrack(_ track: Track, acceptingCurrentFile: Bool = false) {
@@ -532,6 +577,8 @@ public struct MobilePressingForensicsView: View {
         verifyGeneration &+= 1
         let generation = verifyGeneration
         isVerifyingVault = true
+        verifyDone = 0
+        verifyTotal = 1
         vaultStatusMessage = nil
 
         verifyTask = Task {
@@ -563,6 +610,8 @@ public struct MobilePressingForensicsView: View {
         verifyGeneration &+= 1
         let generation = verifyGeneration
         isVerifyingVault = true
+        verifyDone = 0
+        verifyTotal = 1
         vaultStatusMessage = nil
 
         verifyTask = Task {
@@ -599,6 +648,8 @@ public struct MobilePressingForensicsView: View {
                 batch = Array((unverified + oldestVerified).prefix(5))
             }
 
+            verifyDone = 0
+            verifyTotal = max(1, batch.count)
             var verifiedCount = 0
             for track in batch {
                 guard !Task.isCancelled, verifyGeneration == generation else { return }
@@ -607,6 +658,7 @@ public struct MobilePressingForensicsView: View {
                 if (try? await store.database.upsertVaultLedgerEntry(entry)) != nil {
                     verifiedCount += 1
                 }
+                verifyDone += 1
             }
             await reloadLedger()
             if !Task.isCancelled, verifyGeneration == generation {
@@ -630,12 +682,8 @@ public struct MobilePressingForensicsView: View {
         let lastGood = acceptingCurrentFile
             ? nil
             : try? await store.database.fetchLastGoodVaultLedgerEntry(trackID: track.id)
-        let fileHash = await Task.detached(priority: .utility) {
-            Self.streamingSHA256Hex(of: resolved)
-        }.value
-        let pcmHash: String? = await Task.detached(priority: .utility) {
-            try? BinaryPCMComparator.computePCMSHA256(url: resolved)
-        }.value
+        let fileHash = await Self.inBackground { Self.streamingSHA256Hex(of: resolved) }
+        let pcmHash = await Self.inBackground { try? BinaryPCMComparator.computePCMSHA256(url: resolved) }
 
         var isChange = false
         let status: VaultVerificationStatus
@@ -675,11 +723,22 @@ public struct MobilePressingForensicsView: View {
         Array(URL(fileURLWithPath: path).pathComponents.suffix(3))
     }
 
+    /// Reads a file away from the main thread and gives up when the check is stopped.
+    private nonisolated static func inBackground(_ work: @escaping @Sendable () -> String?) async -> String? {
+        let reading = Task.detached(priority: .utility) { work() }
+        return await withTaskCancellationHandler {
+            await reading.value
+        } onCancel: {
+            reading.cancel()
+        }
+    }
+
     private nonisolated static func streamingSHA256Hex(of url: URL) -> String? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
         var hasher = SHA256()
         while true {
+            if Task.isCancelled { return nil }
             // A read error must not produce the checksum of half a file.
             guard let chunk = try? handle.readChunk(upToCount: 262_144) else { return nil }
             if chunk.isEmpty { break }

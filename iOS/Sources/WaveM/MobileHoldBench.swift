@@ -67,7 +67,7 @@ struct MobileHoldBench: View {
                 HStack {
                     Button(held == nil ? wm("bench.hold") : wm("bench.live")) {
                         if held == nil { hold(depth) } else { subscribe() }
-                    }.disabled(frame == nil).frame(minHeight: 44).bold()
+                    }.disabled(frame == nil).buttonStyle(MobileTextButtonStyle()).bold()
                     Spacer()
                     Toggle(wm("bench.flat"), isOn: $flat).fixedSize()
                     Menu { adjustments } label: { Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44) }
@@ -89,11 +89,11 @@ struct MobileHoldBench: View {
                                 Text(readout(value)).monospacedDigit()
                                 Text(shownNumber("N %d · Δf %.4f Hz", frame.fftSize, frame.fftBinSpacingHz)).font(.caption)
                                 HStack {
-                                    Button("A") { a = value }.frame(minWidth: 44, minHeight: 44)
-                                    Button("B") { b = value }.frame(minWidth: 44, minHeight: 44)
+                                    Button("A") { a = value }.buttonStyle(MobileTextButtonStyle())
+                                    Button("B") { b = value }.buttonStyle(MobileTextButtonStyle())
                                     Spacer()
                                     Button(wm("bench.rehearse")) { rehearse() }
-                                        .disabled(held?.canTransferToRehearsal != true).frame(minHeight: 44)
+                                        .disabled(held?.canTransferToRehearsal != true).buttonStyle(MobileTextButtonStyle())
                                 }
                             }
                             let layout = wide ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 8))
@@ -116,7 +116,7 @@ struct MobileHoldBench: View {
                         if let id = workspace.selection?.trackID, let row = workspace.store.track(by: id) {
                             Task { await workspace.player.play(tracks: [row], startingAt: 0) }
                         }
-                    }.frame(minHeight: 44)
+                    }.buttonStyle(MobileTextButtonStyle())
                 }
             }
         }
@@ -272,7 +272,7 @@ struct MobileHoldBench: View {
                 Button(mode == .dry ? wm("flight.original") : wm("bench.wet")) {
                     lever = mode
                     listen(mode)
-                }.frame(minWidth: 44, minHeight: 44).bold(lever == mode)
+                }.buttonStyle(MobileTextButtonStyle()).bold(lever == mode)
             }
             Text(wm("bench.difference"))
                 .fontWeight(isHoldingDifference ? .bold : .regular)

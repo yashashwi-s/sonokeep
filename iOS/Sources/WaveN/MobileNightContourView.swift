@@ -28,6 +28,7 @@ public struct MobileNightContourView: View {
     @State private var draftFineDigitalTrimDb: Double = 0.0
     @State private var isEditingContourSlider = false
     @State private var isEditingTrimSlider = false
+    @State private var confirmingDoseReset = false
 
     public init(playback: MobilePlaybackController, store: MobileLibraryStore) {
         self.playback = playback
@@ -523,7 +524,7 @@ public struct MobileNightContourView: View {
                     .buttonStyle(.plain)
 
                     Button(role: .destructive) {
-                        Task { await resetTodayDose() }
+                        confirmingDoseReset = true
                     } label: {
                         Text("Reset Today")
                             .font(.caption.weight(.semibold))
@@ -535,6 +536,18 @@ public struct MobileNightContourView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(record.listeningSeconds <= 0)
+                    .confirmationDialog(
+                        "Reset today's hearing dose?",
+                        isPresented: $confirmingDoseReset,
+                        titleVisibility: .visible
+                    ) {
+                        Button("Reset Today", role: .destructive) {
+                            Task { await resetTodayDose() }
+                        }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text("The listening time counted today is deleted. This cannot be undone.")
+                    }
                 }
 
                 if let statusMessage {

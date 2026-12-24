@@ -70,6 +70,7 @@ struct MobileRehearsal: View {
     @State private var measured: Double?
     @State private var loopName = ""
     @State private var renaming: TrackPracticeLoop?
+    @State private var loopToDelete: TrackPracticeLoop?
     @State private var wheel = MechanicalDetents()
     @State private var previousAngle: Double?
     @State private var previousTime = 0.0
@@ -211,6 +212,11 @@ struct MobileRehearsal: View {
         }
     }
 
+    private var loopDeletionTitle: String {
+        guard let loopToDelete else { return wm("remove") }
+        return String(localized: "Delete \"\(loopToDelete.name)\"?")
+    }
+
     private var waveform: some View {
         VStack(alignment: .leading) {
             Text(shownNumber("%02d     %.3f / %.3f s", track.trackNumber ?? 0, head, duration)).monospacedDigit()
@@ -267,7 +273,7 @@ struct MobileRehearsal: View {
                 player.abLoopEndSeconds = b
                 _ = await player.saveCurrentPracticeLoop()
             }
-        }.disabled(!valid).frame(minHeight: 44)
+        }.disabled(!valid).buttonStyle(MobileTextButtonStyle())
     }
 
     private func timeField(_ label: String, field: TimeField, bound: Binding<Double>) -> some View {
@@ -488,7 +494,25 @@ struct MobileRehearsal: View {
         if active { Text(passText).bold().monospacedDigit() }
     }
 
-    @ViewBuilder private var saved: some View {
+    private var saved: some View {
+        savedLoops.confirmationDialog(
+            loopDeletionTitle,
+            isPresented: Binding(get: { loopToDelete != nil }, set: { if !$0 { loopToDelete = nil } }),
+            titleVisibility: .visible,
+            presenting: loopToDelete
+        ) { loop in
+            Button(wm("remove"), role: .destructive) { Task { await player.deletePracticeLoop(id: loop.id) } }
+            Button(wm("cancel"), role: .cancel) {}
+        }
+    }
+
+    private var savedLoops: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            savedLoopRows
+        }
+    }
+
+    @ViewBuilder private var savedLoopRows: some View {
         if current {
             ForEach(player.currentTrackPracticeLoops) { loop in
                 HStack {
@@ -496,11 +520,11 @@ struct MobileRehearsal: View {
                         a = loop.startSeconds
                         b = loop.endSeconds
                         boundsChanged()
-                    }.frame(minHeight: 44)
+                    }.buttonStyle(MobileTextButtonStyle())
                     Spacer()
                     Menu {
                         Button(wm("name")) { loopName = loop.name; renaming = loop }
-                        Button(wm("remove"), role: .destructive) { Task { await player.deletePracticeLoop(id: loop.id) } }
+                        Button(wm("remove"), role: .destructive) { loopToDelete = loop }
                     } label: { Image(systemName: "ellipsis").frame(width: 44,height: 44) }.accessibilityLabel(wm("edit"))
                 }
             }

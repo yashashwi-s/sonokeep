@@ -23,6 +23,7 @@ public struct MobilePhysicalShelfView: View {
     @State private var isLoading: Bool = true
     @State private var isImportingFile: Bool = false
     @State private var statusMessage: String?
+    @State private var loadError: String?
 
     @State private var editingEdition: PhysicalEdition? = nil
     @State private var showingNewCardSheet: Bool = false
@@ -107,6 +108,7 @@ public struct MobilePhysicalShelfView: View {
                         Spacer()
                         Button("Dismiss") { self.statusMessage = nil }
                             .font(.caption.weight(.semibold))
+                            .buttonStyle(MobileTextButtonStyle())
                     }
                     .padding(10)
                     .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.celadonHigh.color.opacity(0.5), lineWidth: hairline))
@@ -115,6 +117,15 @@ public struct MobilePhysicalShelfView: View {
                 if isLoading && editions.isEmpty {
                     ProgressView("Loading Physical Shelf…")
                         .frame(maxWidth: .infinity, minHeight: 180)
+                } else if let loadError {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(loadError)
+                            .font(.subheadline)
+                        Button("Try Again") { Task { await reloadShelf() } }
+                            .font(.subheadline.weight(.semibold))
+                            .buttonStyle(MobileTextButtonStyle())
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 } else if filteredEditions.isEmpty {
                     emptyShelfState
                 } else {
@@ -281,8 +292,10 @@ public struct MobilePhysicalShelfView: View {
                     .padding(.horizontal, 10)
                     .frame(minHeight: 44)
                     .overlay(RoundedRectangle(cornerRadius: 4).stroke(palette.steelReference.color.opacity(0.5), lineWidth: hairline))
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .disabled(isImportingFile)
         }
     }
 
@@ -396,12 +409,18 @@ public struct MobilePhysicalShelfView: View {
     private func reloadShelf() async {
         isLoading = true
         defer { isLoading = false }
-        let fetched = (try? await store.database.fetchAllPhysicalEditions()) ?? []
-        guard !Task.isCancelled else { return }
-        let linkMap = (try? await store.database.fetchAllPhysicalEditionLinks()) ?? [:]
-        guard !Task.isCancelled else { return }
-        editions = fetched
-        linksByEditionID = linkMap
+        do {
+            let fetched = try await store.database.fetchAllPhysicalEditions()
+            let linkMap = try await store.database.fetchAllPhysicalEditionLinks()
+            guard !Task.isCancelled else { return }
+            editions = fetched
+            linksByEditionID = linkMap
+            loadError = nil
+        } catch {
+            // A shelf that could not be read must not look like an empty one.
+            guard !Task.isCancelled else { return }
+            if editions.isEmpty { loadError = error.plainText } else { statusMessage = error.plainText }
+        }
     }
 
     private func saveEdition(_ edition: PhysicalEdition, links: [PhysicalEditionLink]) async {
@@ -571,7 +590,8 @@ public struct PhysicalAccessionCardView: View {
             }
 
             if edition.mediaGrade != nil || edition.sleeveGrade != nil {
-                VStack(alignment: .leading, spacing: 6) {
+                // A grid gives both words the width of the longer one, "TONTRÄGER" as well as "MEDIA".
+                Grid(alignment: .leading, horizontalSpacing: 6, verticalSpacing: 6) {
                     if let media = edition.mediaGrade {
                         goldmineScaleRow(label: String(localized: "MEDIA"), grade: media)
                     }
@@ -581,59 +601,35 @@ public struct PhysicalAccessionCardView: View {
                 }
             }
 
-            HStack(spacing: 10) {
-                if let country = edition.country, !country.isEmpty {
-                    Text(country)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    originDetails.fixedSize(horizontal: true, vertical: false)
                 }
-                if let location = edition.storageLocation, !location.isEmpty {
-                    Text("Shelf: \(location)")
+                VStack(alignment: .leading, spacing: 2) {
+                    originDetails
                 }
-                if let barcode = edition.barcode, !barcode.isEmpty {
-                    Text("UPC \(barcode)")
-                }
-                Spacer(minLength: 0)
             }
             .font(.system(.caption2, design: .monospaced))
             .monospacedDigit()
             .foregroundStyle(palette.secondaryInk.color)
-            .lineLimit(1)
 
             if linkedAlbum != nil || onEdit != nil || onDelete != nil {
-                HStack(spacing: 10) {
-                    if let linkedAlbum {
-                        NavigationLink {
-                            AlbumDetailView(albumID: linkedAlbum.id, store: store)
-                        } label: {
-                            Label("Open Digital Album", systemImage: "music.note")
-                                .font(.system(.caption, design: .monospaced, weight: .semibold))
-                                .frame(minHeight: 44)
-                                .contentShape(Rectangle())
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) {
+                        openAlbumLink.fixedSize(horizontal: true, vertical: false)
+                        Spacer(minLength: 0)
+                        changeButtons.fixedSize(horizontal: true, vertical: false)
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        openAlbumLink
+                        HStack(spacing: 10) {
+                            changeButtons
                         }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(palette.celadonHigh.color)
-                    }
-
-                    Spacer()
-
-                    if let onEdit {
-                        Button("Edit", action: onEdit)
-                            .font(.system(.caption, design: .monospaced, weight: .semibold))
-                            .frame(minWidth: 44, minHeight: 44)
-                            .contentShape(Rectangle())
-                            .buttonStyle(.plain)
-                    }
-
-                    if let onDelete {
-                        Button("Remove", role: .destructive, action: onDelete)
-                            .font(.system(.caption, design: .monospaced))
-                            .foregroundStyle(palette.oxblood.color)
-                            .frame(minWidth: 44, minHeight: 44)
-                            .contentShape(Rectangle())
-                            .buttonStyle(.plain)
                     }
                 }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
         .frame(minHeight: 196, alignment: .topLeading)
         .background(cardStockColor, in: RoundedRectangle(cornerRadius: 4))
@@ -643,13 +639,59 @@ public struct PhysicalAccessionCardView: View {
         )
     }
 
+    @ViewBuilder
+    private var originDetails: some View {
+        if let country = edition.country, !country.isEmpty {
+            Text(country)
+        }
+        if let location = edition.storageLocation, !location.isEmpty {
+            Text("Shelf: \(location)")
+        }
+        if let barcode = edition.barcode, !barcode.isEmpty {
+            Text("UPC \(barcode)")
+        }
+    }
+
+    @ViewBuilder
+    private var openAlbumLink: some View {
+        if let linkedAlbum {
+            NavigationLink {
+                AlbumDetailView(albumID: linkedAlbum.id, store: store)
+            } label: {
+                Label("Open Digital Album", systemImage: "music.note")
+                    .font(.system(.caption, design: .monospaced, weight: .semibold))
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(palette.celadonHigh.color)
+        }
+    }
+
+    @ViewBuilder
+    private var changeButtons: some View {
+        if let onEdit {
+            Button("Edit", action: onEdit)
+                .font(.system(.caption, design: .monospaced, weight: .semibold))
+                .buttonStyle(MobileTextButtonStyle(tinted: false))
+        }
+        if let onDelete {
+            Button("Remove", role: .destructive, action: onDelete)
+                .font(.system(.caption, design: .monospaced))
+                .foregroundStyle(palette.oxblood.color)
+                .buttonStyle(MobileTextButtonStyle(tinted: false))
+        }
+    }
+
     /// 8-step printed Goldmine scale (`M..P`) with punched ink dot marker.
     private func goldmineScaleRow(label: String, grade: GoldmineGrade) -> some View {
-        HStack(spacing: 6) {
+        GridRow {
             Text(label)
                 .font(.system(.caption2, design: .monospaced, weight: .semibold))
                 .foregroundStyle(palette.secondaryInk.color)
-                .frame(width: 48, alignment: .leading)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge) // leaves room for the scale beside it
+                .fixedSize()
+                .accessibilityHidden(true)
 
             HStack(spacing: 4) {
                 ForEach(GoldmineGrade.allCases) { step in
@@ -669,9 +711,9 @@ public struct PhysicalAccessionCardView: View {
                     .frame(maxWidth: .infinity)
                 }
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(midSentence(label)) grade \(grade.displayName)")
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(midSentence(label)) grade \(grade.displayName)")
     }
 }
 
@@ -710,6 +752,7 @@ public struct PhysicalEditionEditorSheet: View {
     @State private var isMatching: Bool = false
     @State private var valuesAtStart: [String]?
     @State private var confirmDiscard: Bool = false
+    @State private var saveError: String?
 
     public init(
         existing: PhysicalEdition?,
@@ -887,6 +930,14 @@ public struct PhysicalEditionEditorSheet: View {
                 Button("Discard Changes", role: .destructive) { dismiss() }
                 Button("Keep Editing", role: .cancel) {}
             }
+            .alert(wm("error"), isPresented: Binding(
+                get: { saveError != nil },
+                set: { if !$0 { saveError = nil } }
+            )) {
+                Button("OK", role: .cancel) { saveError = nil }
+            } message: {
+                Text(saveError ?? "")
+            }
             .interactiveDismissDisabled(isSaving || hasEdits)
             .onAppear { if valuesAtStart == nil { valuesAtStart = enteredValues } }
             .task(id: existing?.id) {
@@ -1032,7 +1083,8 @@ public struct PhysicalEditionEditorSheet: View {
             await onSave(draft, savedLinks)
             dismiss()
         } catch {
-            matchBanner = String(localized: "Could not save physical copy: \(error.plainText)")
+            // An alert, because the line about the matched songs is often far away from the Save button.
+            saveError = String(localized: "Could not save physical copy: \(error.plainText)")
         }
     }
 

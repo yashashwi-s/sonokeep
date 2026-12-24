@@ -83,7 +83,9 @@ public struct ArtistsListView: View {
                     HStack(spacing: 0) {
                         ScrollView {
                             LazyVGrid(columns: iPadColumns, spacing: 24) {
-                                ForEach(Array(store.artists.enumerated()), id: \.element.id) { index, artist in
+                                ForEach(NumberedRows(store.artists)) { row in
+                                    let index = row.index
+                                    let artist = row.item
                                     NavigationLink {
                                         ArtistDetailView(artistKey: artist.id, store: store)
                                     } label: {
@@ -155,7 +157,9 @@ public struct ArtistsListView: View {
             } else {
                 ScrollViewReader { proxy in
                     HStack(spacing: showsRail ? -MobileDesignTokens.railOverlap : 0) {
-                        List(Array(store.artists.enumerated()), id: \.element.id) { index, artist in
+                        List(NumberedRows(store.artists)) { row in
+                            let index = row.index
+                            let artist = row.item
                             NavigationLink {
                                 ArtistDetailView(artistKey: artist.id, store: store)
                             } label: {
@@ -442,9 +446,11 @@ public struct ArtistDetailView: View {
                                                 .lineLimit(1)
                                         }
                                         .frame(maxWidth: .infinity, alignment: .leading)
+                                        .contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain)
                                     .mobilePointerHover(.lift)
+                                    .contextMenu { albumMenu(album) }
                                 }
                             }
                         }
@@ -476,6 +482,17 @@ public struct ArtistDetailView: View {
         }
         .background(palette.canvasBackground)
         .navigationTitle(artist.name)
+    }
+
+    @ViewBuilder
+    private func albumMenu(_ album: GroupedAlbum) -> some View {
+        MobileAlbumActionsMenuContent(
+            album: album,
+            store: store,
+            onAddToPlaylist: { trackIDsToAddToPlaylist = $0.trackIDs },
+            onEditTags: { tracksToEditTags = $0.tracks },
+            onRequestRemoval: { removal = $0 }
+        )
     }
 
     private func compactArtistDetailBody(_ artist: MobileArtistGroup) -> some View {
@@ -531,6 +548,7 @@ public struct ArtistDetailView: View {
                                 }
                             }
                             .mobilePointerHover(.highlight)
+                            .contextMenu { albumMenu(album) }
                         }
                     }
                 }

@@ -219,16 +219,18 @@ public struct PlaylistsView: View {
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             if isProcessingM3UImport {
-                HStack(spacing: 10) {
-                    ProgressView()
-                    Text("Importing playlist…")
-                        .font(.subheadline)
-                        .foregroundStyle(palette.primaryInk)
-                    Spacer()
+                MobileLateView {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("Importing playlist…")
+                            .font(.subheadline)
+                            .foregroundStyle(palette.primaryInk)
+                        Spacer()
+                    }
+                    .padding(.horizontal, MobileDesignTokens.libraryMargin)
+                    .padding(.vertical, 10)
+                    .background(.bar)
                 }
-                .padding(.horizontal, MobileDesignTokens.libraryMargin)
-                .padding(.vertical, 10)
-                .background(.bar)
             }
         }
         .libraryChangeFeedback(change)
@@ -1009,8 +1011,7 @@ public struct AddToPlaylistSheet: View {
                                 dismiss()
                             }
                         }
-                        .buttonStyle(.borderless)
-                        .frame(minHeight: 44)
+                        .buttonStyle(MobileTextButtonStyle())
                         .disabled(newPlaylistName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }
@@ -1075,6 +1076,7 @@ private struct PlaylistTrackPickerSheet: View {
     @State private var displayedTracks: [Track] = []
     @State private var hasFilteredOnce = false
     @State private var selectedIDs: Set<UUID> = []
+    @State private var confirmingDiscard = false
 
     init(
         store: MobileLibraryStore,
@@ -1108,6 +1110,19 @@ private struct PlaylistTrackPickerSheet: View {
                 }
             }
             .environment(\.editMode, .constant(.active))
+            .overlay {
+                if displayedTracks.isEmpty {
+                    if filterText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        ContentUnavailableView(
+                            "No Songs",
+                            systemImage: "music.note",
+                            description: Text("Songs you sync or import will appear here.")
+                        )
+                    } else {
+                        ContentUnavailableView.search(text: filterText)
+                    }
+                }
+            }
             .searchable(text: $filterText, prompt: "Filter songs")
             .navigationTitle("Add Songs")
             .navigationBarTitleDisplayMode(.inline)
@@ -1147,7 +1162,9 @@ private struct PlaylistTrackPickerSheet: View {
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") {
+                        if selectedIDs.isEmpty { dismiss() } else { confirmingDiscard = true }
+                    }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Add (\(selectedIDs.count))") {
@@ -1161,9 +1178,17 @@ private struct PlaylistTrackPickerSheet: View {
                     .disabled(selectedIDs.isEmpty)
                 }
             }
+            .confirmationDialog(
+                "Discard your playlist changes?",
+                isPresented: $confirmingDiscard,
+                titleVisibility: .visible
+            ) {
+                Button("Discard Changes", role: .destructive) { dismiss() }
+                Button("Keep Editing", role: .cancel) {}
+            }
         }
         .mobilePresentationSizingPage()
         .libraryChangeFeedback(change)
-        .interactiveDismissDisabled(change.isWorking)
+        .interactiveDismissDisabled(change.isWorking || !selectedIDs.isEmpty)
     }
 }

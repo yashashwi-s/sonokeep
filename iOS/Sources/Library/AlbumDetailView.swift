@@ -573,6 +573,8 @@ public struct AlbumDetailView: View {
                         .foregroundStyle(palette.accentColor.opacity(0.8))
                         .accessibilityHidden(true)
                 }
+                // The line itself is too low for a finger. The touch area reaches into the space around it.
+                .contentShape(Rectangle().inset(by: -12))
             }
             .buttonStyle(.plain)
             .mobilePointerHover(.highlight)

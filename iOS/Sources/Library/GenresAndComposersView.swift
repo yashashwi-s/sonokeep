@@ -623,20 +623,26 @@ public struct MobileCategoryDetailView: View {
         .confirmSongRemoval($removal, store: store)
     }
 
+    /// The songs as they are now. Only for playing: doing this for a whole genre each time the page is drawn,
+    /// for example when another song starts, costs several frames. The rows look up their own song.
+    private func live(_ tracks: [Track]) -> [Track] {
+        tracks.map { store.track(by: $0.id) ?? $0 }
+    }
+
     private func iPadCategoryDetailBody(_ current: MobileCategoryGroup) -> some View {
-        let liveTracks = current.tracks.map { store.track(by: $0.id) ?? $0 }
+        let tracks = current.tracks
         return ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 HStack(spacing: 12) {
                     MobilePlayShuffleBar(
                         playTitle: "Play All",
-                        isDisabled: liveTracks.isEmpty,
+                        isDisabled: tracks.isEmpty,
                         regularMaxWidth: 380,
-                        onPlay: { store.play(tracks: liveTracks, startingAt: 0) },
-                        onShuffle: { store.play(tracks: liveTracks.shuffled(), startingAt: 0) }
+                        onPlay: { store.play(tracks: live(tracks), startingAt: 0) },
+                        onShuffle: { store.play(tracks: live(tracks).shuffled(), startingAt: 0) }
                     )
                     Spacer()
-                    Text("\(MobileLibraryFormatting.albumCountLabel(current.albums.count)) · \(MobileLibraryFormatting.songCountLabel(liveTracks.count))")
+                    Text("\(MobileLibraryFormatting.albumCountLabel(current.albums.count)) · \(MobileLibraryFormatting.songCountLabel(tracks.count))")
                         .font(.subheadline)
                         .foregroundStyle(palette.secondaryInk)
                 }
@@ -673,9 +679,11 @@ public struct MobileCategoryDetailView: View {
                                             .lineLimit(1)
                                     }
                                     .frame(maxWidth: .infinity, alignment: .leading)
+                                    .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
                                 .mobilePointerHover(.lift)
+                                .contextMenu { albumMenu(album) }
                             }
                         }
                     }
@@ -687,7 +695,7 @@ public struct MobileCategoryDetailView: View {
                         .accessibilityAddTraits(.isHeader)
 
                     LazyVStack(spacing: 0) {
-                        ForEach(NumberedRows(liveTracks)) { row in
+                        ForEach(NumberedRows(tracks)) { row in
                             let index = row.index
                             let track = row.item
                             MobileRichTrackRow(
@@ -697,7 +705,7 @@ public struct MobileCategoryDetailView: View {
                                 isPlayingThis: store.nowPlayingTrackID == track.id,
                                 isPlaybackPlaying: store.isPlaybackPlaying,
                                 store: store,
-                                onPlay: { store.play(tracks: liveTracks, startingAt: index) },
+                                onPlay: { store.play(tracks: live(tracks), startingAt: index) },
                                 onAddToPlaylist: { trackIDsToAddToPlaylist = $0 },
                                 onEditTags: { tracksToEditTags = $0 },
                                 onRequestRemoval: { removal = $0 }
@@ -705,7 +713,7 @@ public struct MobileCategoryDetailView: View {
                             .padding(.vertical, 6)
                             .padding(.horizontal, 14)
 
-                            if index < liveTracks.count - 1 {
+                            if index < tracks.count - 1 {
                                 Divider()
                                     .padding(.leading, 14)
                             }
@@ -719,16 +727,27 @@ public struct MobileCategoryDetailView: View {
         .background(palette.canvasBackground)
     }
 
+    @ViewBuilder
+    private func albumMenu(_ album: GroupedAlbum) -> some View {
+        MobileAlbumActionsMenuContent(
+            album: album,
+            store: store,
+            onAddToPlaylist: { trackIDsToAddToPlaylist = $0.trackIDs },
+            onEditTags: { tracksToEditTags = $0.tracks },
+            onRequestRemoval: { removal = $0 }
+        )
+    }
+
     private func compactCategoryDetailBody(_ current: MobileCategoryGroup) -> some View {
-        let liveTracks = current.tracks.map { store.track(by: $0.id) ?? $0 }
+        let tracks = current.tracks
         return MobileList {
             Section {
                 MobilePlayShuffleBar(
                     playTitle: "Play All",
-                    isDisabled: liveTracks.isEmpty,
+                    isDisabled: tracks.isEmpty,
                     regularMaxWidth: 380,
-                    onPlay: { store.play(tracks: liveTracks, startingAt: 0) },
-                    onShuffle: { store.play(tracks: liveTracks.shuffled(), startingAt: 0) }
+                    onPlay: { store.play(tracks: live(tracks), startingAt: 0) },
+                    onShuffle: { store.play(tracks: live(tracks).shuffled(), startingAt: 0) }
                 )
                 .mobilePlayBarRow()
             }
@@ -761,12 +780,13 @@ public struct MobileCategoryDetailView: View {
                             }
                         }
                         .mobilePointerHover(.highlight)
+                        .contextMenu { albumMenu(album) }
                     }
                 }
             }
 
             Section("Songs") {
-                ForEach(NumberedRows(liveTracks)) { row in
+                ForEach(NumberedRows(tracks)) { row in
                     let index = row.index
                     let track = row.item
                     MobileRichTrackRow(
@@ -776,7 +796,7 @@ public struct MobileCategoryDetailView: View {
                         isPlayingThis: store.nowPlayingTrackID == track.id,
                         isPlaybackPlaying: store.isPlaybackPlaying,
                         store: store,
-                        onPlay: { store.play(tracks: liveTracks, startingAt: index) },
+                        onPlay: { store.play(tracks: live(tracks), startingAt: index) },
                         onAddToPlaylist: { trackIDsToAddToPlaylist = $0 },
                         onEditTags: { tracksToEditTags = $0 },
                         onRequestRemoval: { removal = $0 }

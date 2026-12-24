@@ -43,7 +43,8 @@ struct MobileSoundMap: View {
     @State private var name = ""
     @State private var loading = true
     @State private var scan: Task<Void, Never>?
-    @State private var progress = 0
+    @State private var scanDone = 0
+    @State private var scanTotal = 0
     @State private var revision: UInt64 = 0
     @State private var solve: Task<Void, Never>?
     @State private var solving = false
@@ -293,9 +294,9 @@ struct MobileSoundMap: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Button(wm("map.order") + " · \(ids.count)") { expanded.toggle() }.frame(minHeight: 44)
+                    Button(wm("map.order") + " · \(ids.count)") { expanded.toggle() }.buttonStyle(MobileTextButtonStyle())
                     Spacer()
-                    Button(wm("map.add")) { choosing = true }.frame(minHeight: 44).disabled(slots.count >= 50)
+                    Button(wm("map.add")) { choosing = true }.buttonStyle(MobileTextButtonStyle()).disabled(slots.count >= 50)
                 }
                 if let map {
                     Text(wm("map.coverage") + "  \(map.coverage.measuredCount) / \(map.coverage.provisionalCount) / \(missing)")
@@ -305,23 +306,26 @@ struct MobileSoundMap: View {
                     if solution?.isApproximate == true { Text(wm("map.approx")).font(.caption) }
                 }
                 if scan != nil {
-                    Button(wm("cancel") + " · \(progress)") { scan?.cancel() }.frame(minHeight: 44)
+                    ProgressView(value: Double(min(scanDone, scanTotal)), total: Double(max(1, scanTotal)))
+                    Button(wm("cancel") + " · \(scanDone) / \(scanTotal)") { scan?.cancel() }
+                        .buttonStyle(MobileTextButtonStyle())
                 } else if missing > 0 {
-                    Button(wm("map.analyze")) { startScan() }.frame(minHeight: 44)
+                    Button(wm("map.analyze")) { startScan() }.buttonStyle(MobileTextButtonStyle())
                 }
                 if !slots.isEmpty {
                     ViewThatFits {
                         HStack { commitActions }
                         VStack(alignment: .leading) { commitActions }
                     }.disabled(solving || slots.contains(nil))
-                    Button(wm("map.reverse")) { edit { $0.reverse() } }.frame(minHeight: 44)
+                    Button(wm("map.reverse")) { edit { $0.reverse() } }.buttonStyle(MobileTextButtonStyle())
                 }
                 ForEach(slots.indices, id: \.self) { i in
-                    if wide || expanded || voiceOver || i < 3 {
+                    // A new route can be shorter than the one the rows were made for.
+                    if slots.indices.contains(i), wide || expanded || voiceOver || i < 3 {
                         if let id = slots[i], let row = store.track(by: id) { station(i, row) }
                         else {
                             Button("\(i+1) · " + wm("map.gap")) { radius *= 1.5; resolve(final: true) }
-                                .frame(minHeight: 44)
+                                .buttonStyle(MobileTextButtonStyle())
                         }
                         Divider()
                     }
@@ -331,9 +335,9 @@ struct MobileSoundMap: View {
     }
 
     @ViewBuilder private var commitActions: some View {
-        Button(wm("play")) { commit(.play) }.frame(minHeight: 44)
-        Button(wm("map.append")) { commit(.append) }.frame(minHeight: 44)
-        Button(wm("map.save")) { saving = true }.frame(minHeight: 44)
+        Button(wm("play")) { commit(.play) }.buttonStyle(MobileTextButtonStyle())
+        Button(wm("map.append")) { commit(.append) }.buttonStyle(MobileTextButtonStyle())
+        Button(wm("map.save")) { saving = true }.buttonStyle(MobileTextButtonStyle())
     }
 
     private func station(_ i: Int, _ row: Track) -> some View {
@@ -396,11 +400,22 @@ struct MobileSoundMap: View {
                 Image(systemName: playing == row.id ? "stop.fill" : "ear").frame(width: 44, height: 44)
             }.accessibilityLabel(wm("map.listen"))
             Menu {
-                Button(wm("up")) { edit { $0.swapAt(i, i-1) } }.disabled(i == 0)
-                Button(wm("down")) { edit { $0.swapAt(i, i+1) } }.disabled(i+1 >= slots.count)
-                Button(wm("remove")) { edit { $0.remove(at: i) } }
+                Button(wm("up")) { move(row, at: i, by: -1) }.disabled(i == 0)
+                Button(wm("down")) { move(row, at: i, by: 1) }.disabled(i+1 >= slots.count)
+                Button(wm("remove")) { remove(row, at: i) }
             } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44) }.accessibilityLabel(wm("edit"))
         }
+    }
+
+    /// The route can be worked out again while the menu is open. Then the place belongs to another song, or to none.
+    private func move(_ row: Track, at i: Int, by offset: Int) {
+        guard slots.indices.contains(i), slots.indices.contains(i + offset), slots[i] == row.id else { return }
+        edit { $0.swapAt(i, i + offset) }
+    }
+
+    private func remove(_ row: Track, at i: Int) {
+        guard slots.indices.contains(i), slots[i] == row.id else { return }
+        edit { $0.remove(at: i) }
     }
 
     private func edit(_ change: (inout [UUID?]) -> Void) {
@@ -492,7 +507,8 @@ struct MobileSoundMap: View {
     private func startScan() {
         guard !store.musicScanInProgress else { workspace.error = wm("busy"); return }
         store.musicScanInProgress = true
-        progress = 0
+        scanDone = 0
+        scanTotal = missing
         let networkSourceIDs = Set(store.sources.filter(\.isNetwork).map(\.id))
         scan = Task {
             defer { store.musicScanInProgress = false; scan = nil }
@@ -501,9 +517,11 @@ struct MobileSoundMap: View {
             let active = workspace.selection?.trackID
             let candidates = store.tracks.filter { map?.rowIndex(for: $0.id) == nil }
                 .sorted { $0.id == active && $1.id != active }
+            scanTotal = candidates.count
             do {
                 for row in candidates {
                     try Task.checkCancellation()
+                    defer { scanDone += 1 }
                     while ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue ||
                           workspace.player.engine.isEngineLoopArmed { try await Task.sleep(for: .seconds(1)) }
                     guard row.sourceID.map({ !networkSourceIDs.contains($0) }) ?? true else { continue }
@@ -519,7 +537,6 @@ struct MobileSoundMap: View {
                                                                         bpm: value.result.estimatedBPM,
                                                                         energy: Double(value.result.vector.values[22]),
                                                                         brightness: Double(value.result.vector.values[12])))
-                    progress += 1
                     await Task.yield()
                 }
             } catch is CancellationError { return }
