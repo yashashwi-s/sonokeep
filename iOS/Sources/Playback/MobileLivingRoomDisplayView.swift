@@ -52,7 +52,8 @@ public struct MobileLivingRoomDisplayView: View {
     private var externalHUDBottomClearance: CGFloat {
         isExternalDisplay ? 76 : 0
     }
-    private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+    /// The roomy sizes. A television is read from the sofa, whatever device feeds it.
+    private var isPad: Bool { isExternalDisplay || UIDevice.current.userInterfaceIdiom == .pad }
 
     private var syncedLines: [SyncedLyricLine] {
         if !controller.parsedSyncedLyrics.isEmpty {
@@ -168,7 +169,7 @@ public struct MobileLivingRoomDisplayView: View {
             applyIdleTimerPolicy()
         }
         .onChange(of: scenePhase) { _, next in
-            if next == .active {
+            if next == .active || isExternalDisplay {
                 applyIdleTimerPolicy()
             } else {
                 restoreIdleTimer()
@@ -311,7 +312,7 @@ public struct MobileLivingRoomDisplayView: View {
         let needsScroll = typeSize.isAccessibilitySize || size.height < 520
         let hPad: CGFloat = isPad ? 32 : 20
         let maxArtEdge = needsScroll
-            ? min(size.width - hPad * 2, 240)
+            ? max(64, min(size.width - hPad * 2, 240)) // the first layout can be asked with no width at all
             : max(140, min(size.width - hPad * 2, size.height * 0.40, 380))
 
         if needsScroll {
@@ -979,17 +980,28 @@ public struct MobileLivingRoomDisplayView: View {
         }
     }
 
+    /// Another screen has no useful scene phase of its own; it counts for as long as it is plugged in.
+    static func keepsAwake(wanted: Bool, playing: Bool, sceneIsActive: Bool, onOtherScreen: Bool, otherScreenIsThere: Bool) -> Bool {
+        wanted && playing && (onOtherScreen ? otherScreenIsThere : sceneIsActive)
+    }
+
+    private var awakeToken: UUID {
+        isExternalDisplay ? MobileExternalDisplayCoordinator.shared.awakeToken : idleTimerToken
+    }
+
     private func applyIdleTimerPolicy() {
-        guard !isExternalDisplay, keepAwake, scenePhase == .active, controller.isPlaying else {
-            restoreIdleTimer()
-            return
-        }
-        SharedIdleTimerCoordinator.shared.setKeepAwake(true, token: idleTimerToken)
+        let awake = Self.keepsAwake(
+            wanted: keepAwake,
+            playing: controller.isPlaying,
+            sceneIsActive: scenePhase == .active,
+            onOtherScreen: isExternalDisplay,
+            otherScreenIsThere: MobileExternalDisplayCoordinator.shared.isExternalDisplayConnected
+        )
+        SharedIdleTimerCoordinator.shared.setKeepAwake(awake, token: awakeToken)
     }
 
     private func restoreIdleTimer() {
-        guard !isExternalDisplay else { return }
-        SharedIdleTimerCoordinator.shared.release(token: idleTimerToken)
+        SharedIdleTimerCoordinator.shared.release(token: awakeToken)
     }
 }
 

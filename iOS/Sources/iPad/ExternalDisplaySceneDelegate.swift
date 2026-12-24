@@ -12,6 +12,9 @@ public final class MobileExternalDisplayCoordinator: ObservableObject {
     @Published public private(set) var isExternalDisplayConnected: Bool = false
     @Published public private(set) var resolutionDescription: String = ""
 
+    /// Keeps this device from locking while the other screen shows music: a locked device turns that screen off too.
+    let awakeToken = UUID()
+
     private var activeResolutionsBySceneID: [String: String] = [:]
 
     public init() {}
@@ -33,6 +36,8 @@ public final class MobileExternalDisplayCoordinator: ObservableObject {
         } else {
             isExternalDisplayConnected = false
             resolutionDescription = ""
+            // The page on the unplugged screen may go without a last word.
+            SharedIdleTimerCoordinator.shared.release(token: awakeToken)
         }
     }
 }
@@ -54,6 +59,15 @@ public final class SonoKeepExternalDisplaySceneDelegate: UIResponder, UIWindowSc
     ) {
         guard let windowScene = scene as? UIWindowScene else { return }
 
+        // Before the page appears, because it asks whether its screen is there.
+        let sceneID = session.persistentIdentifier
+        connectedSceneID = sceneID
+        MobileExternalDisplayCoordinator.shared.didConnect(
+            sceneID: sceneID,
+            bounds: windowScene.screen.bounds,
+            scale: windowScene.screen.scale
+        )
+
         let container = MobileAppContainer.shared
         let rootView = ExternalDisplayLivingRoomStageView(container: container)
         let hostingController = UIHostingController(rootView: rootView)
@@ -64,14 +78,6 @@ public final class SonoKeepExternalDisplaySceneDelegate: UIResponder, UIWindowSc
         // Keep the external display non-key so hardware keyboard commands remain focused on the interactive iPad window.
         externalWindow.isHidden = false
         self.window = externalWindow
-
-        let sceneID = session.persistentIdentifier
-        connectedSceneID = sceneID
-        MobileExternalDisplayCoordinator.shared.didConnect(
-            sceneID: sceneID,
-            bounds: windowScene.screen.bounds,
-            scale: windowScene.screen.scale
-        )
     }
 
     public func sceneDidDisconnect(_ scene: UIScene) {
@@ -296,6 +302,14 @@ private struct ExternalDisplayLiveVUStrip: View {
             observer.update(controller: controller, isVisible: true)
         }
         .onChange(of: controller.isPlaying) { _, _ in
+            let inFront = UIApplication.shared.applicationState != .background
+            observer.update(controller: controller, isVisible: isVisible && inFront)
+        }
+        // The scene phase says nothing here, so the app itself tells when nobody can see the bars.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+            observer.stop()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
             observer.update(controller: controller, isVisible: isVisible)
         }
         .onDisappear {

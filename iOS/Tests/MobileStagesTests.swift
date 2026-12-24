@@ -37,4 +37,41 @@ final class MobileStagesTests: XCTestCase {
         XCTAssertEqual(Set(moved.map(\.id)), Set(rows.map(\.id)))
         XCTAssertTrue(IPadDefaultUpNextPanel.rows(for: []).isEmpty)
     }
+
+    // MARK: - Second screen
+
+    @MainActor
+    func testTheScreenStaysAwakeOnlyWhileMusicIsShown() {
+        func awake(wanted: Bool = true, playing: Bool = true, active: Bool = true, other: Bool = false, there: Bool = false) -> Bool {
+            MobileLivingRoomDisplayView.keepsAwake(wanted: wanted, playing: playing, sceneIsActive: active,
+                                                   onOtherScreen: other, otherScreenIsThere: there)
+        }
+        XCTAssertTrue(awake())
+        XCTAssertFalse(awake(wanted: false))
+        XCTAssertFalse(awake(playing: false))
+        XCTAssertFalse(awake(active: false))
+        XCTAssertTrue(awake(active: false, other: true, there: true))
+        XCTAssertFalse(awake(other: true, there: false), "An unplugged screen keeps nothing awake")
+        XCTAssertFalse(awake(playing: false, other: true, there: true))
+    }
+
+    /// The cable is pulled while music plays: the device may lock again, but only when no other screen is left.
+    @MainActor
+    func testAnUnpluggedScreenLetsTheDeviceSleepAgain() {
+        let screens = MobileExternalDisplayCoordinator()
+        let awake = SharedIdleTimerCoordinator.shared
+        let before = awake.isKeepingAwake
+        let size = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        screens.didConnect(sceneID: "a", bounds: size, scale: 1)
+        screens.didConnect(sceneID: "b", bounds: size, scale: 1)
+        awake.acquire(token: screens.awakeToken)
+
+        screens.didDisconnect(sceneID: "a")
+        XCTAssertTrue(screens.isExternalDisplayConnected)
+        XCTAssertTrue(awake.isKeepingAwake)
+
+        screens.didDisconnect(sceneID: "b")
+        XCTAssertFalse(screens.isExternalDisplayConnected)
+        XCTAssertEqual(awake.isKeepingAwake, before)
+    }
 }
