@@ -10,19 +10,24 @@
 `docker pull swift:6.1` works. SonoKeepCore and most of SonoKeepMetadata compile there with small stand-ins (os, CryptoKit, Accelerate, `String(localized:)`, `replaceItemAt`), so the random tests run in seconds instead of an hour. Not possible there: Core Audio, pictures, Network, UI, SonoKeepAudio. The C decoders can be fuzzed with clang's libFuzzer.
 
 ## Done on 24 December
-"Lab" = failed before and passes now on Linux with many more rounds than the default. The Mac check of these commits is still to be read (see the end of the list).
+"Lab" = failed before and passes now on Linux with many more rounds than the default. **Mac and iPhone checks of fffa52b: all green** (built and all tests), so every row up to f440282 is proven there too.
 | commit | what | how proven |
 |---|---|---|
 | 8f10ec8, 61536b8, f04a77d, 30438de, c274884 | helper on the Mac: queue with duplicates, late next song, short song in a crossfade, ID3v2.2, search as smart playlist | iPhone check of 93811bb green; queue 3,000 rounds in the lab |
 | 3bf07fb | `-year:!=1986` as smart playlist forgot songs without a year | lab, RandomSearchTests |
 | a2a6655 | ID3v2.3: catalogue number, barcode, work, orchestra were cut at a semicolon; AIFF texts ended in a zero byte | lab, FormatCodecTests, RandomTagTests |
-| 4240e1a | iPhone: crossfade longer than a short next song | own test, NOT READ YET on GitHub |
-| 178bd82 | Mac: seek and skip waited 14 ms for a fade that large buffers begin later; fade-in ran on while the disk was late; a next song ready late lost gapless | own tests, NOT READ YET on GitHub |
+| 4240e1a | iPhone: crossfade longer than a short next song | own test, iPhone check |
+| 178bd82 | Mac: seek and skip waited 14 ms for a fade that large buffers begin later; fade-in ran on while the disk was late; a next song ready late lost gapless | own tests, Mac check; before, every round of the random player test had clicks of 0.1 to 0.5 |
 | ea5ed60 | playlists and CUE: quotation marks, leading spaces, line breaks, control characters; unreadable start time; repeated song numbers | lab, RandomPlaylistTests, 1,500 rounds |
 | bf2fa02 | app killed in its first start or an upgrade: built-in layouts, virtual tags and tag tools stayed missing | lab, KilledUpgradeTests: a kill after every single commit, new library and upgrade from schema 4 |
 | 690b667 | removed folder left its lyrics in the search (row numbers are used again); notes, editions and saved queues were lost when an entry is replaced | lab, RandomLibraryTests, 54,000 changes |
 | f0d2662 | undo of moves stopped at the first blocked file and could not be repeated | lab, RandomOrganizeTests, 3,000 rounds |
 | ea69bc1 | an edit of a WAV, AIFF or MP3 with a damaged header threw the song away; undo not exact for DSF, WavPack | lab, RandomTagTests, 7,200 damaged files |
+| 73f3d20 | Mac: click when Next, Stop or a seek followed Pause at once, and when music went on after a seek in pause | own tests, Mac check; PlayerStateMachineTests finds no click any more |
+| 7bd6206 | drive sync: wrong song under a name ("Song (2)"), very long Japanese titles not copied, songs taken off the list stayed | lab, RandomDriveSyncTests, 4,800 syncs with cancels |
+| f440282 | a scan took back ratings, plays and edits made while it read the file | own test |
+| 0d6aadf | Mac: click when Next was pressed twice quickly, or Stop right after it | own test, check still running when this was written |
+| (no change) | tag readers: 78,000 damaged files; importers for playlists, CSV, lyrics, equalizer, iTunes, foobar2000: 160,000 damaged files; memory and open files over 4,500 tag edits and 150 libraries | lab: no crash, slowest 0.08 s, no growth |
 | (no change) | C decoders for Vorbis, WavPack, Monkey's Audio: 1.5 million damaged files, no memory error, no hang | libFuzzer with address and undefined-behaviour checks |
 
 ## Open: found by reading, not proven
@@ -39,8 +44,8 @@
 ## Not started
 - Player: device lost and back, broken file in the middle, play counts at app level.
 - Library: files changing during a scan, two scans at once (`AppState.performScan`).
-- Syncing: cuts at every step, full disk, wrong clock (merge rules read and found right), names in different case on FAT32.
-- Memory, threads and file handles over minutes.
+- Syncing with a phone: cuts at every step, full disk (merge rules and the retry of a cut push read and found right).
+- Memory and threads of the player over minutes.
 
 ## The owner's newest wish (24 December, 14:47; newer than the task text, and it wins where the two differ)
 1. **Obvious things that are missing may be added now.** Test for "obvious": somebody coming from another good player looks for it in the first hour and wonders why it is not there. Write the candidates with a reason into this file first, then take the most useful and smallest ones. Each must be finished, tested and translated in one go, work with what the app already stores (no change of the database format), and need no new permission, account, service or outside code. No streaming services. Nothing half-built, nothing hidden behind a switch, no decoration. One commit each (`feat: …`), so that it can be taken out again. After 25 December 12:00 no more new things, only repairs and polish.
