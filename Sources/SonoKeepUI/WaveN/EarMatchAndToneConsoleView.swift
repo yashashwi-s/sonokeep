@@ -387,6 +387,12 @@ private struct PasteAPOSheetView: View {
                     RoundedRectangle(cornerRadius: SKTokens.controlRadius, style: .continuous)
                         .strokeBorder(palette.hairline, lineWidth: hairlineHeight)
                 )
+            if let preview = parsedPreview, !preview.warnings.isEmpty {
+                Text(preview.warningText)
+                    .font(SKTokens.captionFont(textSize))
+                    .foregroundStyle(palette.secondaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             HStack {
                 if let preview = parsedPreview, !preview.bands.isEmpty {
                     Text("Parsed: \(preview.name) · \(preview.bands.count) bands · Preamp \(shownNumber("%.2f dB", preview.preampDb))")

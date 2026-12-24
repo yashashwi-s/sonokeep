@@ -69,8 +69,10 @@ final class ListAndRuleRegressionTests: XCTestCase {
         }
         let text = "GraphicEQ: " + points.map { "\(Int($0.hz)) \(String(format: "%.2f", $0.db))" }.joined(separator: "; ")
         let parsed = EqualizerAPOCodec.parse(text)
-        for point in points where point.hz >= 30 && point.hz <= 10_000 {
-            XCTAssertEqual(EQPlotGeometry.combinedMagnitudeDB(bands: parsed.bands, at: point.hz), point.db, accuracy: 0.5, "\(point.hz) Hz")
+        let highest = points.map(\.db).max() ?? 0 // The file has no preamp, so the curve is lowered by its highest point.
+        for point in points {
+            let heard = EQPlotGeometry.combinedMagnitudeDB(bands: parsed.bands, preampDb: parsed.preampDb, at: point.hz)
+            XCTAssertEqual(heard, point.db - highest, accuracy: 0.1, "\(point.hz) Hz")
         }
         let peak = points.map { EQPlotGeometry.combinedMagnitudeDB(bands: parsed.bands, at: $0.hz) }.max() ?? 0
         XCTAssertGreaterThanOrEqual(-parsed.preampDb + 0.5, peak)

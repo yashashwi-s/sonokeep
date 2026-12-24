@@ -146,9 +146,9 @@ final class WaveNAudioDSPTests: XCTestCase {
             EQBand(frequencyHz: 400.0, gainDb: 0.0, q: 0.71, filterType: .allPass, isEnabled: true)
         ]
         let exported = EqualizerAPOExporter.exportText(name: "WaveN Filters", preampDb: 0.0, parametricBands: bands)
-        XCTAssertTrue(exported.contains("ON NO Fc 6500.0 Hz Q 6.00"))
-        XCTAssertTrue(exported.contains("ON BP Fc 1000.0 Hz Q 2.00"))
-        XCTAssertTrue(exported.contains("ON AP Fc 400.0 Hz Q 0.71"))
+        XCTAssertTrue(exported.contains("ON NO Fc 6500 Hz Q 6.0"))
+        XCTAssertTrue(exported.contains("ON BP Fc 1000 Hz Q 2.0"))
+        XCTAssertTrue(exported.contains("ON AP Fc 400 Hz Q 0.71"))
 
         let reparsed = HeadphoneProfile.parseAutoEQText(exported, name: "WaveN RoundTrip")
         XCTAssertEqual(reparsed?.bands.count, 3)

@@ -5,8 +5,8 @@ import SonoKeepCore
 /// Real-time-safe ISO 226:2023 dynamic equal-loudness compensation DSP ("Night Contour").
 ///
 /// Uses two cascaded Direct Form II Transposed double-precision stereo biquad shelf stages:
-/// - Low Shelf at `80 Hz`, `Q = 0.707`, gain = `settings.computedBassBoostDb`
-/// - High Shelf at `10_000 Hz`, `Q = 0.707`, gain = `settings.computedTrebleBoostDb`
+/// - a low shelf that adds `settings.computedBassBoostDb` at 80 Hz
+/// - a high shelf that adds `settings.computedTrebleBoostDb` at 10 kHz
 ///
 /// Audio-thread guarantees:
 /// - Zero heap allocations, zero blocking locks (`os_unfair_lock_trylock`), zero Swift ARC/ObjC.
@@ -14,9 +14,6 @@ import SonoKeepCore
 ///   `isProtectedBypassed`, or `max(abs(bass), abs(treble)) <= 0.05` dB.
 /// - Smooth convex coefficient interpolation inside the Jury stability triangle on parameter changes.
 public final class NightContourDSP: @unchecked Sendable {
-    public static let lowShelfFrequencyHz: Double = 80.0
-    public static let highShelfFrequencyHz: Double = 10_000.0
-    public static let shelfQ: Double = 0.707
     public static let bypassThresholdDb: Double = 0.05
 
     private var lock = os_unfair_lock_s()
@@ -144,19 +141,19 @@ public final class NightContourDSP: @unchecked Sendable {
             stagedLowShelf = abs(bass) > Self.bypassThresholdDb
                 ? BiquadCoefficients.design(
                     type: .lowShelf,
-                    frequencyHz: Self.lowShelfFrequencyHz,
+                    frequencyHz: NightContourSettings.lowShelfFrequencyHz,
                     sampleRate: sampleRate,
-                    gainDb: bass,
-                    q: Self.shelfQ
+                    gainDb: bass * NightContourSettings.lowShelfGainPerBoost,
+                    q: NightContourSettings.lowShelfQ
                 )
                 : .identity
             stagedHighShelf = abs(treble) > Self.bypassThresholdDb
                 ? BiquadCoefficients.design(
                     type: .highShelf,
-                    frequencyHz: Self.highShelfFrequencyHz,
+                    frequencyHz: NightContourSettings.highShelfFrequencyHz,
                     sampleRate: sampleRate,
-                    gainDb: treble,
-                    q: Self.shelfQ
+                    gainDb: treble * NightContourSettings.highShelfGainPerBoost,
+                    q: NightContourSettings.highShelfQ
                 )
                 : .identity
         } else {

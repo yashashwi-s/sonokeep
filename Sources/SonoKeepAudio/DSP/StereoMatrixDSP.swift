@@ -177,7 +177,7 @@ public extension EQSettings {
     /// The ten sliders and the parametric bands as one list of filters, for formats that only know filters.
     var allBandsAsFilters: [EQBand] {
         let sliders = zip(EQPreset.graphicFrequenciesHz, graphicGainsDb).compactMap { frequency, gain in
-            abs(gain) < 0.05 ? nil : EQBand(
+            abs(gain) < 0.005 ? nil : EQBand(
                 frequencyHz: frequency, gainDb: gain, q: EqualizerDSP.graphicBandQ, filterType: .peaking)
         }
         return sliders + parametricBands
@@ -191,58 +191,10 @@ public enum EqualizerAPOExporter {
         graphicGainsDb: [Double] = [],
         parametricBands: [EQBand] = []
     ) -> String {
-        var lines: [String] = []
-        // This header keeps the name when the file is imported again.
-        lines.append("# Profile: \(name.components(separatedBy: .newlines).joined(separator: " "))")
-        lines.append(String(format: "Preamp: %.2f dB", preampDb))
-
-        var filterIndex = 1
-        let graphicFreqs: [Double] = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
-        for (i, gain) in graphicGainsDb.prefix(graphicFreqs.count).enumerated() where abs(gain) >= 0.05 {
-            lines.append(
-                String(
-                    format: "Filter %d: ON PK Fc %.1f Hz Gain %.2f dB Q 1.41",
-                    filterIndex,
-                    graphicFreqs[i],
-                    gain
-                )
-            )
-            filterIndex += 1
-        }
-
-        for band in parametricBands {
-            let state = band.isEnabled ? "ON" : "OFF"
-            let code: String
-            switch band.filterType {
-            case .peaking: code = "PK"
-            case .lowShelf: code = "LSC"
-            case .highShelf: code = "HSC"
-            case .lowPass: code = "LP"
-            case .highPass: code = "HP"
-            case .notch: code = "NO"
-            case .bandPass: code = "BP"
-            case .allPass: code = "AP"
-            }
-            switch band.filterType {
-            case .lowPass, .highPass, .notch, .bandPass, .allPass:
-                lines.append(
-                    String(
-                        format: "Filter %d: %@ %@ Fc %.1f Hz Q %.2f",
-                        filterIndex, state, code, band.frequencyHz, band.q
-                    )
-                )
-            case .peaking, .lowShelf, .highShelf:
-                lines.append(
-                    String(
-                        format: "Filter %d: %@ %@ Fc %.1f Hz Gain %.2f dB Q %.2f",
-                        filterIndex, state, code, band.frequencyHz, band.gainDb, band.q
-                    )
-                )
-            }
-            filterIndex += 1
-        }
-
-        return lines.joined(separator: "\n") + "\n"
+        var settings = EQSettings()
+        settings.graphicGainsDb = graphicGainsDb
+        settings.parametricBands = parametricBands
+        return EqualizerAPOCodec.export(name: name, preampDb: preampDb, bands: settings.allBandsAsFilters)
     }
 }
 

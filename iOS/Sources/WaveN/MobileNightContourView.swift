@@ -192,12 +192,12 @@ public struct MobileNightContourView: View {
                         }
                         GridRow {
                             telemetryCell(
-                                label: String(localized: "80 Hz SHELF"),
+                                label: String(localized: "BASS AT 80 Hz"),
                                 value: Self.number("+%.2f dB", settings.computedBassBoostDb),
                                 accent: settings.computedBassBoostDb > 0.01 ? cautionAlertColor : palette.secondaryInk.color
                             )
                             telemetryCell(
-                                label: String(localized: "10 kHz SHELF"),
+                                label: String(localized: "TREBLE AT 10 kHz"),
                                 value: Self.number("+%.2f dB", settings.computedTrebleBoostDb),
                                 accent: settings.computedTrebleBoostDb > 0.01 ? palette.prussian.color : palette.secondaryInk.color
                             )
@@ -216,12 +216,12 @@ public struct MobileNightContourView: View {
                             accent: palette.secondaryInk.color
                         )
                         telemetryCell(
-                            label: String(localized: "80 Hz SHELF"),
+                            label: String(localized: "BASS AT 80 Hz"),
                             value: Self.number("+%.2f dB", settings.computedBassBoostDb),
                             accent: settings.computedBassBoostDb > 0.01 ? cautionAlertColor : palette.secondaryInk.color
                         )
                         telemetryCell(
-                            label: String(localized: "10 kHz SHELF"),
+                            label: String(localized: "TREBLE AT 10 kHz"),
                             value: Self.number("+%.2f dB", settings.computedTrebleBoostDb),
                             accent: settings.computedTrebleBoostDb > 0.01 ? palette.prussian.color : palette.secondaryInk.color
                         )
