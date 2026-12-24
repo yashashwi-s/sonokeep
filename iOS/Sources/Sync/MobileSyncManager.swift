@@ -905,13 +905,14 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
             // 1. Hello handshake
             let localLatestSeq = try await database.latestChangeLogSeq()
             let availableBytes = scheduler.currentVolumeAvailableBytes()
-            _ = try await session.hello(SyncHelloMessage(
+            let answer = try await session.hello(SyncHelloMessage(
                 peerID: localPeerID,
                 displayName: localDisplayName,
                 deviceModel: localDeviceModel,
                 latestChangeSeq: localLatestSeq,
                 availableStorageBytes: availableBytes
             ))
+            peer.lastInSeq = Self.firstChangeToAskFor(known: peer.lastInSeq, latestOnMac: answer.latestChangeSeq)
             try Task.checkCancellation()
 
             // 2. Bidirectional LWW scope sync
@@ -2218,6 +2219,12 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         let newlyQueuedDeletionCount: Int
         let playlistsChangedCount: Int
         let studioApplied: Bool
+    }
+
+    /// The Mac numbers its changes. After an older backup was restored there, its numbers are lower than the one this
+    /// device remembers, and asking for later ones would bring nothing for a long time. Then everything is asked for again.
+    nonisolated static func firstChangeToAskFor(known: Int64, latestOnMac: Int64) -> Int64 {
+        latestOnMac > 0 && latestOnMac < known ? 0 : known
     }
 
     private func pullRemoteChanges(

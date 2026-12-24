@@ -392,7 +392,7 @@ public struct MobileBookmarksHubView: View {
                                 Button("Delete", role: .destructive) {
                                     Task {
                                         do {
-                                            try await store.database.deleteBookmark(id: item.id)
+                                            try await store.database.deleteBookmarkForGood(item)
                                             await playback?.refreshBookmarksForCurrentTrack()
                                             await load()
                                         } catch { errorMessage = error.plainText }

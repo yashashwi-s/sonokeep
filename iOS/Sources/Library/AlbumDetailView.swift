@@ -205,7 +205,7 @@ public struct AlbumDetailView: View {
                 physicalEditionToDelete = nil
                 Task {
                     do {
-                        try await store.database.deletePhysicalEdition(id: edition.id)
+                        try await store.database.deletePhysicalEditionForGood(edition)
                         if let currentAlbum = album {
                             await reloadPhysicalEditions(for: currentAlbum)
                         }
