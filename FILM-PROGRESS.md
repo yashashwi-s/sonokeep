@@ -14,7 +14,7 @@ Working notes for two launch films. The films, their source, music and pictures 
 - Film 3: always inwards, never back out. The single sample in the waveform is a dot, and the dot is a record.
 
 ## State
-- 24 Dec 2026, run 1: film 2 finished in its look (the hand-over from the typeset page to the real screen differs by at most 1 of 255 per point). Film 3 built. Final pictures of both, in both formats, are being drawn.
+- 24 Dec 2026, run 1: film 2 drawn in full in both formats and checked; its last ten seconds are drawn once more with the devices a little smaller. Film 3 is being drawn in both formats.
 
 ## Where the files go
 This machine can read the draft release but not write to it (the upload is refused: only JSON bodies pass), and films or their source may not go into this public repository. Finished films and films-b-source.tar.gz are handed over in the session. The owner can put them into the draft: `gh release upload film-cloud <files> --clobber`.
