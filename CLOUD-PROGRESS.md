@@ -32,6 +32,7 @@
 | 6c00551 | inbox: every album with "eac" in its path (The Beach Boys, Peace) was called a rip | own test; found by a check that failed by chance |
 | 2440b62 | inbox: filing several albums from one folder, or one album from several folders, was refused completely; lyrics went to the wrong album | RandomInboxTests, lab 3,000 rounds |
 | f0bdac6 | phone sync: a half-loaded file longer than the song blocked that song for good; a file cut during the transfer could be asked for without end | own test, check still running when this was written |
+| 14fef86 | inbox: a damaged ZIP with huge sizes crashed the app at every scan of the folder | RandomInboxTests, lab 100,000 damaged archives |
 | (no change) | tag readers: 78,000 damaged files; importers for playlists, CSV, lyrics, equalizer, iTunes, foobar2000: 160,000 damaged files; memory and open files over 4,500 tag edits and 150 libraries | lab: no crash, slowest 0.08 s, no growth |
 | (no change) | C decoders for Vorbis, WavPack, Monkey's Audio: 1.5 million damaged files, no memory error, no hang | libFuzzer with address and undefined-behaviour checks |
 
@@ -44,7 +45,7 @@
 5. `AppState.startPlaybackOfCurrentQueueTrack` (UI): waits for `resolveFullTrack` between two quick presses of Next, so the starts may come out of order.
 6. ID3v2.4 with the tag-wide unsync flag and a compressed or encrypted frame: `ID3TagCodec.storedFrames` (about line 829) keeps the bytes still unsynchronised but the new tag has no such flag. Very rare.
 7. Songs whose sample rate differs from the device: each song has its own converter, so a join can be off by up to 0.086 for under 1 ms (measured earlier). Risky to change before launch.
-8. `NewMusicInboxService.undoTransaction` and the rollback of a failed filing use `undoMoves`; fixed at the root in f0d2662, but the inbox itself has no random test.
+8. (random tests for the inbox added in 2440b62)
 9. A CUE sheet of which songs are left out is read again at every scan (`AppState.performScan`, `isUnchanged` compares with `sheet.tracks.count`). Only costs time.
 
 ## Not started
