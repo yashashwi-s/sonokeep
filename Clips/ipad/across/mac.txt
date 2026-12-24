@@ -1,0 +1,56 @@
+# The Mac's half of "across", in the steps of Clips/recorder. The iPhone's half is pages/across.txt.
+launch
+sleep 4
+click~ Choose Folder
+sleep 3
+folder music
+wait 90 Slow Lantern
+sleep 15
+window 0 40 900 748
+key cmd+=
+sleep 1
+# The playlist is a file beside the music.
+click~ Import & Export
+sleep 2
+click~ Import File
+sleep 3
+folder playlist
+wait 20 Sunday Morning
+sleep 2
+shot playlist
+# Pairing: the real page of the app, with a real code.
+click~ Portable & Folder Sync
+sleep 2
+try~ Set Up iPhone & iPad
+sleep 2
+shot devices
+tree devices
+click~ Pair iPhone or iPad
+# macOS may ask here whether the app may use the local network. This only works if the button can be seen.
+sleep 4
+tree code
+shot code
+wait 200 Unpair
+sleep 3
+shot paired
+tree paired
+click~ Playlists
+sleep 1
+scroll 420 1
+sleep 1
+shot playlists to choose
+tree playlists to choose
+hover~ Sunday Morning
+point 520 600
+sleep 25
+record across 0 40 900 748
+# The iPhone starts its own recording now.
+sleep 8
+mark together
+sleep 1
+click~ Sunday Morning
+point 700 640
+sleep 60
+cut
+shot after
+tree after

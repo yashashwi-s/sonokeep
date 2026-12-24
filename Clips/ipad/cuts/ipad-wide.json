@@ -1,0 +1,9 @@
+{
+ "number": 5,
+ "recording": "take-1",
+ "points": [1133, 744],
+ "parts": [{"from": "start-0.6", "to": "stop"}],
+ "views": [{"view": [12, 120, 1109]}],
+ "keys": [960, 830],
+ "finger": {"size": 40, "lead": null}
+}
