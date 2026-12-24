@@ -142,7 +142,7 @@ final class FolderFaultTests: XCTestCase {
             window.openNewTab()
             window.searchQuery = "another"
         }
-        let other = LibraryCatalogEntry(name: "Other", directoryPath: music.path)
+        let other = try state.createNewLibrary(name: "Other", at: music)
         let outcome = await state.switchLibrary(to: other, stopActivePlayback: true, discardUnsavedEdits: true)
         XCTAssertTrue(outcome.succeeded, outcome.errorMessage ?? "")
         let opened = state.database
