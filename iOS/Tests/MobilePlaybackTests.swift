@@ -1400,6 +1400,22 @@ final class MobilePlaybackTests: XCTestCase {
         engine.stop()
     }
 
+    @MainActor
+    func testTheLastSongIsHeardToItsEndAtAnotherSpeed() async throws {
+        let url = tempDir.appendingPathComponent("fastEnd.wav")
+        _ = try writePhaseContinuousWAV(to: url, sampleRate: 48_000, frameCount: 12_000, frequencyHz: 440.0)
+        let track = makeTrack(url: url, title: "A", album: "One", albumArtist: "X", trackNumber: 1, durationSeconds: 0.25)
+        let engine = MobileAudioEngine(enableAudioSession: false)
+        engine.setPlaybackRate(1.5)
+        try await engine.play(track: track, startAtSeconds: 0, startPaused: true)
+        let context = try XCTUnwrap(engine.renderContext)
+        let isDecoded = await eventually { context.decoderFinishedFlag.load(ordering: .acquiring) }
+        XCTAssertTrue(isDecoded)
+        // 12,000 frames at 1.5 times the speed. The last 80 ms were missing.
+        XCTAssertGreaterThanOrEqual(context.ringBuffer.availableToRead, 7_900)
+        engine.stop()
+    }
+
     /// The decoder can go on to the next song between the moment the engine looks and the moment it seeks.
     func testSeekRefusesASongTheDecoderHasLeft() throws {
         let u1 = tempDir.appendingPathComponent("left1.wav")

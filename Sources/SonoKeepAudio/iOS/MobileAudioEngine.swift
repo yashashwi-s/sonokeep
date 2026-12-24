@@ -2090,6 +2090,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                             }
                         }
                         if result.reachedEOF {
+                            Self.writeRest(of: self.decodeSpeedDSP, to: ctx.ringBuffer)
                             ctx.decoderFinishedFlag.store(true, ordering: .releasing)
                         }
 
@@ -2456,6 +2457,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                     }
                 }
                 if res.reachedEOF {
+                    Self.writeRest(of: self.decodeSpeedDSP, to: ctx.ringBuffer)
                     ctx.decoderFinishedFlag.store(true, ordering: .releasing)
                 }
 
@@ -3025,6 +3027,17 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
 
     // MARK: - Private Background Decode Pump
 
+    /// The time-scaler holds back up to 80 ms of the last song, which nothing would push out any more. At the end of
+    /// the music the ring is nearly empty, so there is room.
+    private nonisolated static func writeRest(of speedDSP: PlaybackSpeedDSP, to ring: MobileGaplessRingBuffer) {
+        guard speedDSP.bufferedInputFrameCount > 0 else { return }
+        var left: [Float] = []
+        var right: [Float] = []
+        let frames = speedDSP.flush(outLeft: &left, outRight: &right)
+        guard frames > 0 else { return }
+        _ = ring.write(left: left, right: right, frameCount: frames)
+    }
+
     private func startBackgroundDecodeLoop(
         generation: UInt64,
         stream: MobileGaplessDecoderStream,
@@ -3201,6 +3214,13 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                         break
                     }
 
+                    let currentRate = Double(bitPattern: speedRateBits.load(ordering: .acquiring))
+                    let currentPitch = speedPitchFlag.load(ordering: .acquiring)
+                    if result.frames > 0,
+                       abs(currentRate - speedDSP.currentRate) > 0.001 || currentPitch != speedDSP.isPitchPreserved {
+                        speedDSP.configure(rate: currentRate, preservePitch: currentPitch, sampleRate: outRate)
+                    }
+
                     // Enqueue any sample-accurate gapless/crossfade segment markers BEFORE writing frames
                     if !result.transitions.isEmpty {
                         let (rgSettings, isSeqAlbum) = rgBox.snapshot()
@@ -3232,7 +3252,11 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                                 track: transition.nextTrack,
                                 format: snapshot
                             )
-                            let boundaryFrame = writeOriginFrame &+ UInt64(transition.frameOffsetInBlock)
+                            // At another speed the next song is heard after everything the time-scaler still holds.
+                            let boundaryOffset = speedDSP.isIdentity
+                                ? transition.frameOffsetInBlock
+                                : Int((Double(speedDSP.bufferedInputFrameCount + transition.frameOffsetInBlock) / speedDSP.currentRate).rounded())
+                            let boundaryFrame = writeOriginFrame &+ UInt64(max(0, boundaryOffset))
                             let marker = MobileGaplessSegmentMarker(
                                 ringFrame: boundaryFrame,
                                 markerID: markerID,
@@ -3249,12 +3273,6 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                     }
 
                     if result.frames > 0 {
-                        let currentRate = Double(bitPattern: speedRateBits.load(ordering: .acquiring))
-                        let currentPitch = speedPitchFlag.load(ordering: .acquiring)
-                        if abs(currentRate - speedDSP.currentRate) > 0.001 || currentPitch != speedDSP.isPitchPreserved {
-                            speedDSP.configure(rate: currentRate, preservePitch: currentPitch, sampleRate: outRate)
-                        }
-
                         if speedDSP.isIdentity {
                             var written = 0
                             while written < result.frames && cancelGen.load(ordering: .acquiring) == generation {
@@ -3325,6 +3343,7 @@ public final class MobileAudioEngine: BenchProviding, RehearsalTransport {
                             wakeCondition.unlock()
                             continue
                         }
+                        Self.writeRest(of: speedDSP, to: context.ringBuffer)
                         context.decoderFinishedFlag.store(true, ordering: .releasing)
                         break
                     }

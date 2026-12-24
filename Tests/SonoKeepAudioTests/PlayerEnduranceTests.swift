@@ -69,6 +69,27 @@ final class PlayerEnduranceTests: XCTestCase {
         XCTAssertLessThan(after.megabytes, before.megabytes + 40, "memory")
     }
 
+    /// At 96 kHz the buffer has less room left than the speed effect holds back, so samples were lost at a change.
+    func testChangingTheSpeedWhilePlayingNeverClicks() async throws {
+        let songs = try (1...2).map { try CountedSong(number: $0, frames: 120_000, album: "Album", sampleRate: 96_000, in: folder) }
+        for keepsPitch in [true, false] {
+            let player = OfflinePlayer(songs: songs, speed: 40)
+            player.queue.repeatMode = .all
+            player.engine.preservePitchOnSpeedChange = keepsPitch
+            await player.play(songs)
+            for speed in [1.5, 1.0, 0.75, 0.8, 1.0, 1.25, 1.6, 1.0] {
+                player.engine.playbackSpeedRate = speed
+                await player.listen(12_000)
+            }
+            await player.listen(300_000)
+            XCTAssertEqual(player.problems, [])
+            // The tones move by 0.0022 a sample, at the highest speed by 0.0035.
+            let step = player.biggestStep()
+            XCTAssertLessThan(step.step, 0.01, "pitch kept: \(keepsPitch), at \(step.at) of \(player.left.count)")
+            player.close()
+        }
+    }
+
     /// The song and the place in it stay, whatever is pressed while there is nothing to play on.
     func testUnpluggingTheOutputKeepsSongAndPlace() async throws {
         let songs = try songs([90_000, 80_000, 100_000])

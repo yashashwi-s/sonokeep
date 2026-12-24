@@ -5208,6 +5208,21 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
             var appliedPreservePitch: Bool = true
             var mediaSecondsCursor: Double = initialMediaSeconds
 
+            /// What the time-scaler still held can be more than the free space of the ring, so it waits for room.
+            func writeAllToRing(_ left: [Float], _ right: [Float]) -> Int {
+                var written = 0
+                while written < left.count, !session.cancelFlag.load() {
+                    let step = left.withUnsafeBufferPointer { l in
+                        right.withUnsafeBufferPointer { r in
+                            ring.write(left: l.baseAddress! + written, right: r.baseAddress! + written, frameCount: left.count - written)
+                        }
+                    }
+                    written += step
+                    if step == 0 { _ = session.wakeSemaphore.wait(timeout: .now() + .milliseconds(8)) }
+                }
+                return written
+            }
+
             while !session.cancelFlag.load() {
                 let freeSpace = ring.availableToWrite
                 if freeSpace < chunkSize * 4 {
@@ -5334,7 +5349,9 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                     if abs(targetRate - appliedRate) > 0.0005 || targetPreserve != appliedPreservePitch {
                         // Drain any buffered time-scaler samples BEFORE switching rate/mode so re-entering
                         // altered speed never replays stale audio and transition markers match emitted ring frames.
-                        if speedDSP.bufferedInputFrameCount > 0 {
+                        // Between two altered speeds the time-scaler goes on without a seam and keeps them.
+                        if speedDSP.bufferedInputFrameCount > 0,
+                           speedDSP.restarts(rate: targetRate, preservePitch: targetPreserve, sampleRate: sampleRate) {
                             let drained = speedDSP.flush(outLeft: &speedOutL, outRight: &speedOutR)
                             if drained > 0 {
                                 let drainRingFrame = ring.currentWriteFrame
@@ -5345,12 +5362,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                                     isDoP: isDoPNow,
                                     mediaSpeedRate: 1.0
                                 )
-                                var writtenDrained = 0
-                                speedOutL.withUnsafeBufferPointer { lPtr in
-                                    speedOutR.withUnsafeBufferPointer { rPtr in
-                                        writtenDrained = ring.write(left: lPtr.baseAddress!, right: rPtr.baseAddress!, frameCount: drained)
-                                    }
-                                }
+                                let writtenDrained = writeAllToRing(speedOutL, speedOutR)
                                 mediaSecondsCursor += Double(writtenDrained) / max(1.0, sampleRate)
                             }
                         }
@@ -5418,11 +5430,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                                 }
                             }
                             if stretched > 0 {
-                                speedOutL.withUnsafeBufferPointer { lPtr in
-                                    speedOutR.withUnsafeBufferPointer { rPtr in
-                                        writtenToRing = ring.write(left: lPtr.baseAddress!, right: rPtr.baseAddress!, frameCount: stretched)
-                                    }
-                                }
+                                writtenToRing = writeAllToRing(speedOutL, speedOutR)
                                 mediaSecondsCursor += (Double(writtenToRing) * appliedRate) / max(1.0, sampleRate)
                             }
                         }
@@ -5495,12 +5503,7 @@ public final class AudioPlaybackEngine: ObservableObject, BenchProviding, Rehear
                                         mediaSpeedRate: 1.0
                                     )
                                 }
-                                var writtenEOF = 0
-                                speedOutL.withUnsafeBufferPointer { lPtr in
-                                    speedOutR.withUnsafeBufferPointer { rPtr in
-                                        writtenEOF = ring.write(left: lPtr.baseAddress!, right: rPtr.baseAddress!, frameCount: flushed)
-                                    }
-                                }
+                                let writtenEOF = writeAllToRing(speedOutL, speedOutR)
                                 mediaSecondsCursor += Double(writtenEOF) / max(1.0, sampleRate)
                             }
                         }
