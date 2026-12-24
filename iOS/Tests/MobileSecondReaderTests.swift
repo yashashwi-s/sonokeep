@@ -95,4 +95,30 @@ final class MobileSecondReaderTests: XCTestCase {
         XCTAssertEqual(found?.isOffline, false)
         XCTAssertEqual(found?.filePath.hasSuffix("/Shelf/Moved.wav"), true)
     }
+
+    func testTheListsHearOfADriveThatWentOrCameBack() async throws {
+        let importer = makeImporter()
+        let drive = folder.appendingPathComponent("Drive", isDirectory: true)
+        try writeTone("Song.wav", pitch: 300, in: drive)
+        await importer.importFileURLs([drive], linkFolderIfPossible: true)
+        await importer.rescanLinkedFolders()
+
+        var messages = 0
+        let observer = NotificationCenter.default.addObserver(
+            forName: .sonoKeepMobileLibraryDidChange, object: nil, queue: nil
+        ) { _ in MainActor.assumeIsolated { messages += 1 } }
+        defer { NotificationCenter.default.removeObserver(observer) }
+
+        try setReadable(false, drive)
+        defer { try? setReadable(true, drive) }
+        await importer.rescanLinkedFolders()
+        XCTAssertEqual(messages, 1, "The drive went")
+        await importer.rescanLinkedFolders()
+        XCTAssertEqual(messages, 1, "Nothing changed, so nothing is loaded again")
+        try setReadable(true, drive)
+        await importer.rescanLinkedFolders()
+        XCTAssertEqual(messages, 2, "The drive is back")
+        await importer.rescanLinkedFolders()
+        XCTAssertEqual(messages, 2)
+    }
 }

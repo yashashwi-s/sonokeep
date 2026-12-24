@@ -659,19 +659,19 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
             showProgress(String(localized: "Scanning \(record.displayName)"), 0, of: 0)
             guard let resolved = linkedFoldersStore.resolve(record: record) else {
                 sawEveryFolder = false
-                try? await database.markSourceOffline(sourceID: record.id, isOffline: true)
+                if await setSource(record.id, isOffline: true, in: database) { updatedOfflineState = true }
                 linkedFoldersStore.updateScanStats(id: record.id, trackCount: record.lastTrackCount, isAvailable: false)
                 continue
             }
 
             guard Self.canReadFolder(resolved.url) else {
                 sawEveryFolder = false
-                try? await database.markSourceOffline(sourceID: record.id, isOffline: true)
+                if await setSource(record.id, isOffline: true, in: database) { updatedOfflineState = true }
                 linkedFoldersStore.updateScanStats(id: record.id, trackCount: record.lastTrackCount, isAvailable: false)
                 continue
             }
 
-            try? await database.markSourceOffline(sourceID: record.id, isOffline: false)
+            if await setSource(record.id, isOffline: false, in: database) { updatedOfflineState = true }
 
             let newRoot = resolved.record.rootPath
             if await follow(resolved.record, from: knownRoots[record.id], in: database) { updatedOfflineState = true }
@@ -823,6 +823,14 @@ public final class MobileImportManager: ObservableObject, MobileImportControllin
                 && isDirectory.boolValue
                 && FileManager.default.isReadableFile(atPath: scopedURL.path)
         }
+    }
+
+    /// Marks a whole folder as away or there again. Returns whether that changed any song: the lists on screen were
+    /// loaded before the scan and have to hear about it.
+    private func setSource(_ id: UUID, isOffline: Bool, in database: LibraryDatabase) async -> Bool {
+        let before = (try? await database.fetchLibraryStats())?.offlineTrackCount
+        try? await database.markSourceOffline(sourceID: id, isOffline: isOffline)
+        return (try? await database.fetchLibraryStats())?.offlineTrackCount != before
     }
 
     /// Songs that can't be found now keep their hearts, ratings, plays and playlists. Returns whether anything changed.
