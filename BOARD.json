@@ -1,7 +1,7 @@
 {
  "area": "ios",
- "updated": "2026-12-24T21:16:46Z",
- "now": "The iPhone app with everything of the night passes its tests. The Mac half of the check waits for a free machine. After that one more small text goes in.",
+ "updated": "2026-12-24T21:30:28Z",
+ "now": "Everything of the night is proven on the iPhone and on the Mac. One small text is being checked. The plan's limit is nearly used up, the work goes on at 05:22.",
  "limits": {
   "at": "2026-12-24T21:16:18Z",
   "window": 89,
@@ -571,7 +571,7 @@
    "title": "A long recording keeps its place when its drive goes away",
    "type": "bug",
    "status": "done",
-   "note": "If the drive disappeared in the middle of a song, the app took it for the end of the song, forgot your place and ran on to the last song of the list. Now the queue waits at that song, at its place, and Play goes on there when the drive is back. Songs that can still be played are played. Proved: the iPhone and iPad app was built and all its tests passed (381, one more needs a real device).",
+   "note": "If the drive disappeared in the middle of a song, the app took it for the end of the song, forgot your place and ran on to the last song of the list. Now the queue waits at that song, at its place, and Play goes on there when the drive is back. Songs that can still be played are played. Proved: everything was built, all Mac tests and 381 iPhone tests passed (one more needs a real device).",
    "updated": "2026-12-24T21:04:31Z",
    "commits": [
     "8c96e7e",
@@ -586,7 +586,7 @@
    "title": "A correction on the Mac reaches the phone",
    "type": "bug",
    "status": "done",
-   "note": "After you changed a title on the phone and corrected it on the Mac, the phone could keep its old title and send it back. Now the Mac's later correction wins. Proved: the iPhone and iPad app was built and all its tests passed (381, one more needs a real device).",
+   "note": "After you changed a title on the phone and corrected it on the Mac, the phone could keep its old title and send it back. Now the Mac's later correction wins. Proved: everything was built, all Mac tests and 381 iPhone tests passed (one more needs a real device).",
    "updated": "2026-12-24T21:04:31Z",
    "commits": [
     "0fc9ac1",
@@ -600,7 +600,7 @@
    "title": "A reviewer's first day, played through step by step",
    "type": "test",
    "status": "done",
-   "note": "Done, by reading the program step by step. The large faults have tickets of their own. Small ones: a song that iOS moved back to iCloud is recognised, unlinking a folder during a scan loses no songs of other folders, and the question before unlinking says what is lost. The day without network has a ticket of its own (IOS-45). Proved: the iPhone and iPad app was built and all its tests passed (381, one more needs a real device).",
+   "note": "Done, by reading the program step by step. The large faults have tickets of their own. Small ones: a song that iOS moved back to iCloud is recognised, unlinking a folder during a scan loses no songs of other folders, and the question before unlinking says what is lost. The day without network has a ticket of its own (IOS-45). Proved: everything was built, all Mac tests and 381 iPhone tests passed (one more needs a real device).",
    "updated": "2026-12-24T21:04:41Z",
    "commits": [
     "084687f",
@@ -615,7 +615,7 @@
    "title": "Last night's changes, read again by somebody else",
    "type": "test",
    "status": "done",
-   "note": "Done for the player, syncing, the iPad and Siri. The faults it found have tickets of their own. One small one: Siri read out an old error although the song started. Proved: the iPhone and iPad app was built and all its tests passed (381, one more needs a real device).",
+   "note": "Done for the player, syncing, the iPad and Siri. The faults it found have tickets of their own. One small one: Siri read out an old error although the song started. Proved: everything was built, all Mac tests and 381 iPhone tests passed (one more needs a real device).",
    "updated": "2026-12-24T21:04:31Z",
    "commits": [
     "37ffb89"
@@ -654,7 +654,7 @@
    "title": "Syncing: a deleted song stays deleted, and the night sync works again",
    "type": "bug",
    "status": "done",
-   "note": "A song deleted on the phone while its new file was arriving came back. A song that was removed on the Mac and brought back with Undo was offered for deletion on the phone. After iOS had cut one sync short, the overnight sync did nothing. Proved: the iPhone and iPad app was built and all its tests passed (381, one more needs a real device).",
+   "note": "A song deleted on the phone while its new file was arriving came back. A song that was removed on the Mac and brought back with Undo was offered for deletion on the phone. After iOS had cut one sync short, the overnight sync did nothing. Proved: everything was built, all Mac tests and 381 iPhone tests passed (one more needs a real device).",
    "updated": "2026-12-24T21:04:31Z",
    "commits": [
     "ee33a19",
@@ -686,7 +686,7 @@
    "title": "A drive that comes back: the right song, with everything you gave it",
    "type": "bug",
    "status": "done",
-   "note": "With a drive unplugged, the app could play another song that had the same file name. When the drive came back in another place, its songs stayed silent for good, and adding them again was refused as already there. Now they are the same songs again, with hearts, ratings, plays and playlists, also in the queue. Proved: the iPhone and iPad app was built and all its tests passed (381, one more needs a real device).",
+   "note": "With a drive unplugged, the app could play another song that had the same file name. When the drive came back in another place, its songs stayed silent for good, and adding them again was refused as already there. Now they are the same songs again, with hearts, ratings, plays and playlists, also in the queue. Proved: everything was built, all Mac tests and 381 iPhone tests passed (one more needs a real device).",
    "updated": "2026-12-24T21:04:31Z",
    "commits": [
     "1110b14",
@@ -702,7 +702,7 @@
    "title": "A heart, rating or play given during a long task is kept",
    "type": "bug",
    "status": "done",
-   "note": "While songs were imported, scanned or measured, a heart or rating given at that moment could be overwritten with the old one. A song deleted while the Mastering Atlas measured it came back. Proved: the iPhone and iPad app was built and all its tests passed (381, one more needs a real device).",
+   "note": "While songs were imported, scanned or measured, a heart or rating given at that moment could be overwritten with the old one. A song deleted while the Mastering Atlas measured it came back. Proved: everything was built, all Mac tests and 381 iPhone tests passed (one more needs a real device).",
    "updated": "2026-12-24T21:04:31Z",
    "commits": [
     "8969fff",
@@ -742,7 +742,7 @@
    "title": "Opening the app no longer reads copied folders again",
    "type": "speed",
    "status": "done",
-   "note": "If a linked folder held songs the library already had, all of them were read again at every start. Now only new or changed files are read. Proved: the iPhone and iPad app was built and all its tests passed (381, one more needs a real device).",
+   "note": "If a linked folder held songs the library already had, all of them were read again at every start. Now only new or changed files are read. Proved: everything was built, all Mac tests and 381 iPhone tests passed (one more needs a real device).",
    "updated": "2026-12-24T21:04:31Z",
    "commits": [
     "eff9804"
@@ -755,7 +755,7 @@
    "title": "A day without network, and refused permissions",
    "type": "bug",
    "status": "done",
-   "note": "An album from a music server left out songs for good when the connection was gone for a moment, now it asks again. When Local Network was refused, the app blamed the server, now it names the switch in Settings. The Mac Remote no longer asks for a Mac out of reach every second and a half. Mac Sync says when Background App Refresh stops the overnight sync. Proved: the iPhone and iPad app was built and all its tests passed (381, one more needs a real device).",
+   "note": "An album from a music server left out songs for good when the connection was gone for a moment, now it asks again. When Local Network was refused, the app blamed the server, now it names the switch in Settings. The Mac Remote no longer asks for a Mac out of reach every second and a half. Mac Sync says when Background App Refresh stops the overnight sync. Proved: everything was built, all Mac tests and 381 iPhone tests passed (one more needs a real device).",
    "updated": "2026-12-24T21:04:31Z",
    "commits": [
     "a459334",
@@ -771,7 +771,7 @@
    "title": "Siri knows more of your albums and artists",
    "type": "bug",
    "status": "done",
-   "note": "Siri knew only the first 25 albums and artists by name. Now it is up to 120 each, the most played ones in a large library. Proved: the iPhone and iPad app was built and all its tests passed (381, one more needs a real device); Siri itself needs a real iPhone.",
+   "note": "Siri knew only the first 25 albums and artists by name. Now it is up to 120 each, the most played ones in a large library. Proved: everything was built, all Mac tests and 381 iPhone tests passed (one more needs a real device); Siri itself needs a real iPhone.",
    "updated": "2026-12-24T21:04:31Z",
    "commits": [
     "2727873"
@@ -784,7 +784,7 @@
    "title": "Songs that iOS moved to iCloud are left in peace",
    "type": "bug",
    "status": "done",
-   "note": "Measuring loudness could have downloaded them again, also over mobile data, and the file check called them damaged. Now they are skipped and the app says so. Proved: the iPhone and iPad app was built and all its tests passed (381, one more needs a real device); the download part needs a real iPhone.",
+   "note": "Measuring loudness could have downloaded them again, also over mobile data, and the file check called them damaged. Now they are skipped and the app says so. Proved: everything was built, all Mac tests and 381 iPhone tests passed (one more needs a real device); the download part needs a real iPhone.",
    "updated": "2026-12-24T21:04:31Z",
    "commits": [
     "e2e862f",
@@ -798,7 +798,7 @@
    "title": "DSD files play on iPhone and iPad",
    "type": "bug",
    "status": "done",
-   "note": "The app took DSD files in and promised to play them, but refused every one of them. Now they play. A test plays a made DSD file and listens to the tone. Proved: the iPhone and iPad app was built and all its tests passed (381, one more needs a real device).",
+   "note": "The app took DSD files in and promised to play them, but refused every one of them. Now they play. A test plays a made DSD file and listens to the tone. Proved: everything was built, all Mac tests and 381 iPhone tests passed (one more needs a real device).",
    "updated": "2026-12-24T21:04:31Z",
    "commits": [
     "ea018b3"
@@ -811,7 +811,7 @@
    "title": "Server albums, the radio and the queue: faults of the second reader",
    "type": "bug",
    "status": "done",
-   "note": "Downloading a server album while it plays no longer stops the music. With the radio on, Play, heart and bookmark in Control Center and CarPlay mean the station and no longer touch the song before it. Undo in a long queue needs far less memory. Opening a look file keeps your other choices. Proved: the iPhone and iPad app was built and all its tests passed (381, one more needs a real device). The widget shows the station while the radio plays.",
+   "note": "Downloading a server album while it plays no longer stops the music. With the radio on, Play, heart and bookmark in Control Center and CarPlay mean the station and no longer touch the song before it. Undo in a long queue needs far less memory. Opening a look file keeps your other choices. Proved: everything was built, all Mac tests and 381 iPhone tests passed (one more needs a real device). The widget shows the station while the radio plays.",
    "updated": "2026-12-24T21:04:31Z",
    "commits": [
     "4236e5c",
@@ -831,7 +831,7 @@
    "title": "Library and syncing: faults of the second reader",
    "type": "bug",
    "status": "done",
-   "note": "A song moved to a drive that is away keeps its heart, plays and playlists. After a restored backup on the Mac no change is skipped. A song taken out of a playlist and then deleted leaves the playlist on the Mac too. Closing the Wi-Fi transfer in one iPad window no longer cuts it off in another. Proved: the iPhone and iPad app was built and all its tests passed (381, one more needs a real device).",
+   "note": "A song moved to a drive that is away keeps its heart, plays and playlists. After a restored backup on the Mac no change is skipped. A song taken out of a playlist and then deleted leaves the playlist on the Mac too. Closing the Wi-Fi transfer in one iPad window no longer cuts it off in another. Proved: everything was built, all Mac tests and 381 iPhone tests passed (one more needs a real device).",
    "updated": "2026-12-24T21:04:31Z",
    "commits": [
     "34e85eb",
@@ -850,7 +850,7 @@
    "title": "No more English words such as Unknown Artist in other languages",
    "type": "polish",
    "status": "done",
-   "note": "Unknown Artist, Unknown Album, Song Radio and four more words are shown in your language now. Proved: the iPhone and iPad app was built and all its tests passed (381, one more needs a real device).",
+   "note": "Unknown Artist, Unknown Album, Song Radio and four more words are shown in your language now. Proved: everything was built, all Mac tests and 381 iPhone tests passed (one more needs a real device).",
    "updated": "2026-12-24T21:04:31Z",
    "commits": [
     "e2a31c3",
