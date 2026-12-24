@@ -6,6 +6,7 @@
   caption [{"text", "from", "to", "at": [x, y]}] small plain lines, seconds of the finished clip, 1.8 seconds or longer
 Parts are joined by a short dissolve only where nothing moves. The speed is never changed and no picture is invented."""
 import json, os, re, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
 
 clip, folder = sys.argv[1:3]
 here = os.path.dirname(os.path.abspath(__file__))
@@ -44,7 +45,7 @@ def make(name, crop, w, h, captions, rate):
     draw = []
     for n, c in enumerate(captions):
         assert c["to"] - c["from"] >= 1.8, "words stay at least 1.8 seconds"
-        t = f"{folder}/words-{n}.txt"; open(t, "w").write(c["text"])
+        t = f"{folder}/{name}-words-{n}.txt"; open(t, "w").write(c["text"])
         alpha = f"min(1\\,min((t-{c['from']})/.25\\,({c['to']}-t)/.25))"
         draw.append(f"drawtext=fontfile={font}:textfile={t}:fontsize={cut.get('size', 40)}:fontcolor=0x1c1b19:alpha='{alpha}':x={c['at'][0]}:y={c['at'][1]}:enable='between(t,{c['from']},{c['to']})'"
                     ":box=1:boxcolor=0xf4f1ea:boxborderw=18")
@@ -59,6 +60,7 @@ def make(name, crop, w, h, captions, rate):
 
 
 base = f"clip-{cut['number']}-{clip}"
-make(base, cut["crop"], 1920, 1080, cut.get("caption", []), "12M")
-subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", f"{folder}/{base}.mp4", "-vf", "scale=1280:-2", "-c:v", "libx264", "-crf", "23", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", f"{folder}/{base}-preview.mp4"], check=True)
-if "square" in cut: make(base + "-square", cut["square"], 1080, 1080, cut.get("caption-square", []), "9M")
+jobs = [(base, cut["crop"], 1920, 1080, cut.get("caption", []), "12M")]
+if "square" in cut: jobs.append((base + "-square", cut["square"], 1080, 1080, cut.get("caption-square", []), "9M"))
+with ThreadPoolExecutor() as pool: list(pool.map(lambda j: make(*j), jobs))      # the versions at the same time
+subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", f"{folder}/{base}.mp4", "-vf", "scale=1280:-2", "-c:v", "libx264", "-preset", "fast", "-crf", "23", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", f"{folder}/{base}-preview.mp4"], check=True)
