@@ -630,6 +630,33 @@ extension AppState {
         }.value
     }
 
+    /// The same for the selected songs, counted away from the main thread. Nil while not all of them are read.
+    func selectedTotals() async -> ShownTotals? {
+        let selected = selectedTrackIDs
+        if selected.count > 1_000 {
+            // Dragging or ⇧↓ over a long list changes the selection many times a second.
+            try? await Task.sleep(for: .milliseconds(80))
+            guard !Task.isCancelled else { return nil }
+        }
+        let loaded = [tracksByID, queueTracksByID, resolvedTrackCache]
+        let lists = [resolvedSelectedTracks, displayedTracks]
+        return await Task.detached(priority: .userInitiated) {
+            var totals = ShownTotals(count: selected.count)
+            var missing = Set<UUID>()
+            func add(_ track: Track) {
+                totals.seconds += track.effectiveDurationSeconds
+                totals.bytes += track.fileSize
+            }
+            for id in selected {
+                if let track = loaded.lazy.compactMap({ $0[id] }).first { add(track) } else { missing.insert(id) }
+            }
+            for list in lists where !missing.isEmpty {
+                for track in list where missing.remove(track.id) != nil { add(track) }
+            }
+            return missing.isEmpty ? totals : nil
+        }.value
+    }
+
     /// Recomputes cached single-scope Status Bar statistics asynchronously (SQLite for virtualized libraries,
     /// zero reductions inside SwiftUI `body`).
     public func refreshStatusBarStats() {

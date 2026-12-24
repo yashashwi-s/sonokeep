@@ -717,10 +717,13 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     @Published public var selectedTrackIDs: Set<UUID> = [] {
         didSet {
             if selectedTrackIDs != oldValue {
+                selectionRevision &+= 1
                 refreshResolvedSelectedTracksIfNeeded()
             }
         }
     }
+    /// Changes with the selection, so that nothing has to compare thousands of songs to notice it.
+    private(set) var selectionRevision = 0
     /// A resolved queue entry paired with its exact 0-based index in `queueTrackIDs`.
     public struct QueuedTrackItem: Identifiable, Equatable, Sendable {
         public let queueIndex: Int
