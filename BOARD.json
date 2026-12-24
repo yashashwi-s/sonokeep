@@ -1,6 +1,6 @@
 {
  "area": "mac",
- "updated": "2026-12-24T19:47:00Z",
+ "updated": "2026-12-24T19:50:00Z",
  "now": "Two helpers repair the faults a second pair of eyes found tonight, worst first: tag edits in large libraries and the place in long recordings.",
  "limits": {
   "at": "2026-12-24T19:43:42Z",
@@ -435,14 +435,14 @@
    "id": "MAC-32",
    "title": "More room for the songs beside a list in a small window",
    "type": "polish",
-   "status": "done",
-   "note": "On Artists, Genres, Folders and Classical the list at the left took half of a small window and the songs were cut off. It now takes about a third. Proved by the check of 25 December, 01:10, for Artists, Genres and Folders.",
+   "status": "testing",
+   "note": "On Artists, Genres, Folders and Classical the list at the left took half of a small window and the songs were cut off. It should now take about a third. With a test, the check is still to come.",
    "commits": [
     "de75cce"
    ],
    "media": [],
    "comments": [],
-   "updated": "2026-12-24T19:47:00Z"
+   "updated": "2026-12-24T19:50:00Z"
   },
   {
    "id": "MAC-33",
