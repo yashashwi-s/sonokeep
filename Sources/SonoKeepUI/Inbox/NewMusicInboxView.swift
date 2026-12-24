@@ -1014,7 +1014,7 @@ public struct NewMusicInboxView: View {
                 if !toInsert.isEmpty {
                     albumGroups.insert(contentsOf: toInsert, at: 0)
                 }
-                appState.inboxWatchAlbumCount = visibleAlbumGroups.count + pendingArchives.count
+                appState.musicRoot.inboxWatchAlbumCount = visibleAlbumGroups.count + pendingArchives.count
             } else {
                 Task { await scanWatchFolders() }
             }
@@ -1833,7 +1833,7 @@ public struct NewMusicInboxView: View {
         guard !rawPaths.isEmpty else {
             albumGroups = []
             pendingArchives = []
-            appState.inboxWatchAlbumCount = 0
+            appState.musicRoot.inboxWatchAlbumCount = 0
             return
         }
 
@@ -1878,7 +1878,7 @@ public struct NewMusicInboxView: View {
 
             pendingArchives = zips
             albumGroups = result.albumGroups
-            appState.inboxWatchAlbumCount = visibleAlbumGroups.count + pendingArchives.count
+            appState.musicRoot.inboxWatchAlbumCount = visibleAlbumGroups.count + pendingArchives.count
             if focusedGroupID == nil || !visibleAlbumGroups.contains(where: { $0.id == focusedGroupID }) {
                 focusedGroupID = visibleAlbumGroups.first?.id
             }
@@ -2049,7 +2049,7 @@ public struct NewMusicInboxView: View {
             albumGroups.removeAll { filedIDs.contains($0.id) }
             selectedGroupIDs.subtract(filedIDs)
             focusedGroupID = visibleAlbumGroups.first?.id
-            appState.inboxWatchAlbumCount = visibleAlbumGroups.count + pendingArchives.count
+            appState.musicRoot.inboxWatchAlbumCount = visibleAlbumGroups.count + pendingArchives.count
 
             let capturedAppState = appState
             undoManager?.registerUndo(withTarget: sessionStore) { target in
@@ -2156,7 +2156,7 @@ public struct NewMusicInboxView: View {
         if focusedGroupID == group.id {
             focusedGroupID = visibleAlbumGroups.first?.id
         }
-        appState.inboxWatchAlbumCount = visibleAlbumGroups.count + pendingArchives.count
+        appState.musicRoot.inboxWatchAlbumCount = visibleAlbumGroups.count + pendingArchives.count
     }
 
     private func openSpectrogramForFocusedAlbum() {

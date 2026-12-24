@@ -166,6 +166,10 @@ extension AppState {
         verdict: SpectralVerdict,
         effectiveCutoffHz: Double
     ) async {
+        if let primary = primaryState {
+            await primary.recordSpectralAnalysisResult(trackID: trackID, verdict: verdict, effectiveCutoffHz: effectiveCutoffHz)
+            return
+        }
         try? await database.updateSpectralAnalysis(
             trackID: trackID,
             verdict: verdict.rawValue,
@@ -187,6 +191,7 @@ extension AppState {
     }
 
     public func cancelLibraryIntegrityScan() {
+        if let primary = primaryState { return primary.cancelLibraryIntegrityScan() }
         integrityScanTask?.cancel()
         integrityScanTask = nil
     }
@@ -335,6 +340,7 @@ extension AppState {
     }
 
     public func cancelSonicLibraryAnalysis() {
+        if let primary = primaryState { return primary.cancelSonicLibraryAnalysis() }
         sonicAnalysisTask?.cancel()
         sonicAnalysisTask = nil
         isAnalyzingSonicLibrary = false

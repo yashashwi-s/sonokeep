@@ -244,6 +244,36 @@ final class EverydayUseRegressionTests: XCTestCase {
         }
     }
 
+    func testASecondWindowShowsWhatItAskedFor() async throws {
+        let (state, songs) = try await makeState(songs: 3)
+        state.latestHealthReport = nil
+        let other = state.makeSecondaryBrowserState()
+        state.queueManager.replaceQueue(songs.map(\.id), startAt: 0, tracksByID: state.tracksByID)
+        state.syncQueueSnapshot()
+
+        let saved = await other.saveCurrentQueueAsSession(name: "Evening")
+        XCTAssertEqual(other.savedListeningSessions.map(\.id), [saved?.id])
+        let third = state.makeSecondaryBrowserState()
+        XCTAssertEqual(third.savedListeningSessions.map(\.id), [saved?.id], "A window opened later shows it as well")
+
+        let keeps = other.keepPlayingInMenuBarOnClose
+        other.setKeepPlayingInMenuBarOnClose(!keeps)
+        XCTAssertEqual(other.keepPlayingInMenuBarOnClose, !keeps)
+        XCTAssertEqual(state.keepPlayingInMenuBarOnClose, !keeps)
+        other.setKeepPlayingInMenuBarOnClose(keeps)
+
+        other.runHealthScan()
+        XCTAssertTrue(other.isHealthScanning)
+        let scanned = await eventually { other.latestHealthReport != nil && !other.isHealthScanning && state.latestHealthReport != nil }
+        XCTAssertTrue(scanned)
+
+        state.isAnalyzingSonicLibrary = true
+        XCTAssertTrue(other.isAnalyzingSonicLibrary)
+        other.cancelSonicLibraryAnalysis()
+        XCTAssertFalse(state.isAnalyzingSonicLibrary)
+        XCTAssertFalse(other.isAnalyzingSonicLibrary)
+    }
+
     func testAPageOfARemovedMusicFolderIsLeft() async throws {
         let (state, _) = try await makeState(songs: 1)
         let source = LibrarySource(name: "Drive", rootPath: "/Volumes/Drive/Music")

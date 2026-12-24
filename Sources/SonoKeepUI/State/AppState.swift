@@ -2218,7 +2218,51 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         }
     }
 
+    /// Shows what the first window holds, now and after every change.
+    private func follow<Value>(_ property: ReferenceWritableKeyPath<AppState, Value>, _ source: Published<Value>.Publisher) {
+        source.sink { [weak self] value in self?[keyPath: property] = value }.store(in: &cancellables)
+    }
+
     func bindToPrimary(_ primary: AppState) {
+        // Work that always runs in the first window, whichever window it was asked for in, and its results.
+        follow(\.savedListeningSessions, primary.$savedListeningSessions)
+        follow(\.activeListeningSessionID, primary.$activeListeningSessionID)
+        follow(\.canUndoQueueMutation, primary.$canUndoQueueMutation)
+        follow(\.canRedoQueueMutation, primary.$canRedoQueueMutation)
+        follow(\.lastQueueUndoActionName, primary.$lastQueueUndoActionName)
+        follow(\.isAnalyzingSonicLibrary, primary.$isAnalyzingSonicLibrary)
+        follow(\.sonicAnalysisCompleted, primary.$sonicAnalysisCompleted)
+        follow(\.sonicAnalysisTotal, primary.$sonicAnalysisTotal)
+        follow(\.sonicAnalyzedTrackCount, primary.$sonicAnalyzedTrackCount)
+        follow(\.sonicEnergyByTrackID, primary.$sonicEnergyByTrackID)
+        follow(\.harmonicAnalysesByTrackID, primary.$harmonicAnalysesByTrackID)
+        follow(\.isAnalyzingHarmonicLibrary, primary.$isAnalyzingHarmonicLibrary)
+        follow(\.harmonicAnalysisProgress, primary.$harmonicAnalysisProgress)
+        follow(\.masteringAtlasSummary, primary.$masteringAtlasSummary)
+        follow(\.isMeasuringMasteringAtlas, primary.$isMeasuringMasteringAtlas)
+        follow(\.masteringAtlasMeasureProgress, primary.$masteringAtlasMeasureProgress)
+        follow(\.vaultLedgerEntries, primary.$vaultLedgerEntries)
+        follow(\.isRunningVaultIntegrityScan, primary.$isRunningVaultIntegrityScan)
+        follow(\.vaultIntegrityScanProgress, primary.$vaultIntegrityScanProgress)
+        follow(\.isHealthScanning, primary.$isHealthScanning)
+        follow(\.latestHealthReport, primary.$latestHealthReport)
+        follow(\.missingTracksCache, primary.$missingTracksCache)
+        follow(\.activeAlbumSessionTracker, primary.$activeAlbumSessionTracker)
+        follow(\.activeAlbumSessionPauseAtSideBreak, primary.$activeAlbumSessionPauseAtSideBreak)
+        follow(\.heardInFullSessions, primary.$heardInFullSessions)
+        follow(\.physicalEditions, primary.$physicalEditions)
+        follow(\.physicalEditionLinksByEditionID, primary.$physicalEditionLinksByEditionID)
+        follow(\.travelVaultPolicy, primary.$travelVaultPolicy)
+        follow(\.earMatchNotchPins, primary.$earMatchNotchPins)
+        follow(\.isEarMatchPreviewActive, primary.$isEarMatchPreviewActive)
+        follow(\.toneConsoleSettings, primary.$toneConsoleSettings)
+        follow(\.autoSkipLowRatedInShuffle, primary.$autoSkipLowRatedInShuffle)
+        follow(\.keepPlayingInMenuBarOnClose, primary.$keepPlayingInMenuBarOnClose)
+        follow(\.preventIdleSleepDuringPlayback, primary.$preventIdleSleepDuringPlayback)
+        follow(\.availableAudioUnits, primary.$availableAudioUnits)
+        follow(\.isDiscoveringAudioUnits, primary.$isDiscoveringAudioUnits)
+        follow(\.inboxWatchAlbumCount, primary.$inboxWatchAlbumCount)
+
         primary.$allTracks
             .dropFirst()
             .sink { [weak self] tracks in
@@ -9436,6 +9480,10 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
 
     // MARK: - Library Health
     public func runHealthScan() {
+        if let primary = primaryState {
+            primary.runHealthScan()
+            return
+        }
         guard !isHealthScanning else { return }
         isHealthScanning = true
         let tracksSnapshot = allTracks
