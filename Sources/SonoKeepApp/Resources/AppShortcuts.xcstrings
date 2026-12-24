@@ -54,7 +54,7 @@
             "state" : "translated",
             "values" : [
               "${applicationName}에서 수신함 열기",
-              "${applicationName}에서 새 음악 보기"
+              "${applicationName}에서 새 음악 수신함 보기"
             ]
           }
         },
@@ -128,7 +128,7 @@
             "state" : "translated",
             "values" : [
               "在${applicationName}中播放播放列表",
-              "用${applicationName}播放歌单"
+              "用${applicationName}播放播放列表"
             ]
           }
         }
@@ -141,8 +141,8 @@
           "stringSet" : {
             "state" : "translated",
             "values" : [
-              "${applicationName} abspielen oder anhalten",
-              "${applicationName} anhalten",
+              "${applicationName} abspielen oder pausieren",
+              "${applicationName} pausieren",
               "${applicationName} fortsetzen",
               "Pausiere ${applicationName}"
             ]
@@ -162,7 +162,7 @@
           "stringSet" : {
             "state" : "translated",
             "values" : [
-              "Reproducir o pausar ${applicationName}",
+              "Reproduce o pausa ${applicationName}",
               "Pausa ${applicationName}",
               "Reanuda ${applicationName}"
             ]
@@ -172,7 +172,7 @@
           "stringSet" : {
             "state" : "translated",
             "values" : [
-              "Lire ou mettre en pause ${applicationName}",
+              "Lis ou mets en pause ${applicationName}",
               "Mets ${applicationName} en pause",
               "Reprends ${applicationName}"
             ]
@@ -332,8 +332,8 @@
           "stringSet" : {
             "state" : "translated",
             "values" : [
-              "${applicationName}에서 이 트랙 평가",
-              "${applicationName}에서 현재 노래 평가"
+              "${applicationName}에서 이 트랙에 별점 주기",
+              "${applicationName}에서 현재 노래에 별점 주기"
             ]
           }
         },
@@ -470,7 +470,7 @@
             "state" : "translated",
             "values" : [
               "${applicationName}에서 연말 결산 보기",
-              "${applicationName}에서 감상 리포트 열기"
+              "${applicationName}에서 감상 보고서 열기"
             ]
           }
         },
@@ -539,7 +539,7 @@
           "stringSet" : {
             "state" : "translated",
             "values" : [
-              "${applicationName}에서 다음 트랙으로 건너뛰기",
+              "${applicationName}에서 다음 트랙으로 이동",
               "${applicationName}에서 다음 노래"
             ]
           }
@@ -616,7 +616,7 @@
           "stringSet" : {
             "state" : "translated",
             "values" : [
-              "在${applicationName}中开始电台",
+              "在${applicationName}中开启电台",
               "用${applicationName}播放电台"
             ]
           }

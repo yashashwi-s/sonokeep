@@ -76,13 +76,13 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "SonoKeep は、「ミュージック」アプリに保存されている DRM フリーのローカルオーディオファイルを読み込むことができます。"
+            "value" : "SonoKeepは、「ミュージック」アプリにあるDRMフリーのローカルオーディオファイルを読み込めます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "SonoKeep이 음악 앱에 보유하고 있는 DRM 없는 로컬 오디오 파일을 가져올 수 있습니다."
+            "value" : "SonoKeep은 음악 앱에 있는 DRM 없는 내 로컬 오디오 파일을 가져올 수 있습니다."
           }
         },
         "zh-Hans" : {
@@ -110,7 +110,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "SonoKeep utiliza tu red local para sincronizar con tu Mac, controlar SonoKeep en tu Mac de forma remota, transferir archivos por Wi-Fi y conectarse a servidores de música locales."
+            "value" : "SonoKeep usa tu red local para sincronizar con tu Mac, controlar SonoKeep en el Mac, transferir archivos por Wi-Fi y conectarse a servidores de música locales."
           }
         },
         "fr" : {
@@ -122,19 +122,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "SonoKeep は、Mac との同期、Mac 版 SonoKeep のリモート操作、Wi-Fi 経由のファイル転送、ローカル音楽サーバーへの接続のためにローカルネットワークを使用します。"
+            "value" : "SonoKeepは、Macとの同期、Mac版SonoKeepのリモート操作、Wi-Fi経由のファイル転送、ローカルのミュージックサーバへの接続のためにローカルネットワークを使用します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "SonoKeep은 Mac과의 동기화, Mac용 SonoKeep 원격 제어, Wi-Fi 파일 전송 및 로컬 음악 서버 연결을 위해 로컬 네트워크를 사용합니다."
+            "value" : "SonoKeep은 Mac과 동기화하고, Mac의 SonoKeep을 원격으로 제어하고, Wi-Fi로 파일을 전송하고, 로컬 음악 서버에 연결하기 위해 로컬 네트워크를 사용합니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "SonoKeep 使用你的本地网络与 Mac 同步、远程控制 Mac 上的 SonoKeep、通过无线局域网传输文件，以及连接到本地音乐服务器。"
+            "value" : "SonoKeep 使用本地网络与你的 Mac 同步、遥控 Mac 上的 SonoKeep、通过 Wi-Fi 传输文件，以及连接到本地音乐服务器。"
           }
         }
       }
@@ -174,7 +174,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "SonoKeep이 공유한 이미지를 사진 보관함에 저장합니다."
+            "value" : "SonoKeep은 공유한 이미지를 사진 보관함에 저장합니다."
           }
         },
         "zh-Hans" : {

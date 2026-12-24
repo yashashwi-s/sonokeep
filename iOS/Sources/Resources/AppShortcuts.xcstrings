@@ -26,7 +26,7 @@
           "stringSet" : {
             "state" : "translated",
             "values" : [
-              "Marca esta canción en ${applicationName}",
+              "Guarda un marcador en ${applicationName}",
               "Añade un marcador en ${applicationName}"
             ]
           }
@@ -122,7 +122,7 @@
             "state" : "translated",
             "values" : [
               "${applicationName}에서 이 노래 좋아요",
-              "${applicationName}에서 현재 노래를 즐겨찾기에 추가"
+              "${applicationName}에서 현재 노래 좋아요"
             ]
           }
         },
@@ -144,8 +144,8 @@
           "stringSet" : {
             "state" : "translated",
             "values" : [
-              "${applicationName} anhalten",
-              "${applicationName} abspielen oder anhalten",
+              "${applicationName} pausieren",
+              "${applicationName} abspielen oder pausieren",
               "${applicationName} fortsetzen",
               "Pausiere ${applicationName}"
             ]
@@ -166,7 +166,7 @@
             "state" : "translated",
             "values" : [
               "Pausa ${applicationName}",
-              "Reproducir o pausar ${applicationName}",
+              "Reproduce o pausa ${applicationName}",
               "Reanuda ${applicationName}"
             ]
           }
@@ -176,7 +176,7 @@
             "state" : "translated",
             "values" : [
               "Mets ${applicationName} en pause",
-              "Lire ou mettre en pause ${applicationName}",
+              "Lis ou mets en pause ${applicationName}",
               "Reprends ${applicationName}"
             ]
           }
@@ -457,7 +457,7 @@
           "stringSet" : {
             "state" : "translated",
             "values" : [
-              "Lance le minuteur de mise en veille dans ${applicationName}",
+              "Lance le minuteur de veille dans ${applicationName}",
               "Règle le minuteur dans ${applicationName}"
             ]
           }
@@ -585,7 +585,7 @@
             "state" : "translated",
             "values" : [
               "Activa o desactiva el ecualizador en ${applicationName}",
-              "Omite el ecualizador en ${applicationName}"
+              "Desactiva el ecualizador en ${applicationName}"
             ]
           }
         },
@@ -612,7 +612,7 @@
             "state" : "translated",
             "values" : [
               "${applicationName}에서 이퀄라이저 전환",
-              "${applicationName}에서 이퀄라이저 우회"
+              "${applicationName}에서 이퀄라이저 바이패스"
             ]
           }
         },

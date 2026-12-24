@@ -24,13 +24,13 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "SonoKeep lit votre bibliothèque Musique pour importer vos morceaux, playlists, notes et nombres d’écoutes. Tout se passe uniquement sur votre Mac."
+            "value": "SonoKeep lit votre bibliothèque Musique pour importer vos morceaux, listes de lecture, notes et nombres d’écoutes. Tout se passe uniquement sur votre Mac."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "SonoKeep は「ミュージック」のライブラリを読み取り、曲、プレイリスト、レート、再生回数を読み込みます。処理はこの Mac の中だけで行われます。"
+            "value": "SonoKeepは「ミュージック」のライブラリを読み取り、曲、プレイリスト、評価、再生回数を読み込みます。処理はこのMacの中だけで行われます。"
           }
         },
         "ko": {
@@ -76,19 +76,19 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "SonoKeep がローカルネットワークを使うのは、AirPlay、UPnP/DLNA、Cast 対応スピーカーを探すとき、iPhone や iPad の SonoKeep とペアリングして同期するとき、リモートコントロールをオンにしたときだけです。"
+            "value": "SonoKeepがローカルネットワークを使うのは、AirPlay、UPnP/DLNA、Cast対応スピーカーを探すとき、iPhoneやiPadのSonoKeepとペアリングして同期するとき、リモートコントロールをオンにしたときだけです。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "SonoKeep은 AirPlay, UPnP/DLNA 또는 Cast 스피커를 찾거나, iPhone 또는 iPad의 SonoKeep과 페어링해 동기화하거나, 원격 제어를 켤 때만 로컬 네트워크를 사용합니다."
+            "value": "SonoKeep은 AirPlay, UPnP/DLNA 또는 Cast 스피커를 찾거나, iPhone 또는 iPad의 SonoKeep과 페어링하여 동기화하거나, 원격 제어를 켰을 때만 로컬 네트워크를 사용합니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "只有当你查找 AirPlay、UPnP/DLNA 或 Cast 扬声器，与 iPhone 或 iPad 上的 SonoKeep 配对并同步，或开启遥控功能时，SonoKeep 才会使用你的本地网络。"
+            "value": "只有当你查找 AirPlay、UPnP/DLNA 或 Cast 扬声器，与 iPhone 或 iPad 上的 SonoKeep 配对并同步，或打开遥控时，SonoKeep 才会使用你的本地网络。"
           }
         }
       }
