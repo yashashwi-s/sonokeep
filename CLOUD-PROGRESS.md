@@ -26,7 +26,12 @@ Pushed, waiting for its check (each with a test unless noted):
 - Looks, saved looks and layouts changed in a second window were lost; a layout deleted or renamed there came back; undoing a setup left its layout in the list.
 - An imported setup or look shows at once and can be undone.
 - Above 10,000 songs: Discogs import, album notes and Pressing Forensics found nothing; a song played from ⌘K, lyrics or spectrogram during a search started another song; the listening journal had no covers (covers: no test).
-- 3806cc4 the song table and the inspector no longer copy every song. Before, 50,000 songs, debug build: Formats 1,195 ms, Years 955 ms, inspector with all selected 2,540 ms. After: see its check.
+- Second window: shows saved sessions, keys, records, running analyses and the library check, and can stop them; messages and ⌘Z belong to the window in front; raw tags and Audio Units open where they were asked for; "File into Library" and "Trash Other Copies" from ⌘K happen in one window only (they ran in both).
+- Undo for what was deleted without a question: notes, practice loops, physical editions, equalizer presets and rules, Audio Units, radio stations; also for calm/studio mode.
+- "Unknown Artist", "Off" and the certainty of a key are translated.
+- Speed: 3806cc4 the song table and the inspector no longer copy every song (before, 50,000 songs, debug build: Formats 1,195 ms, Years 955 ms, inspector with all selected 2,540 ms); sorting moves places, not songs; genre clean-up, Home's mixes and repairs work away from the main thread; the key dial counted the library 48 times per drawing; the queue page built a column for every song in the queue, now 100 around the one playing.
+
+Known limits: buttons arranged in the toolbar of a second window are not kept (it copies the first window's when it opens). Deleting a playlist or smart playlist asks but cannot be undone.
 
 Point A so far: the real window is right on macOS 26 (picture from the window server). In `cacheDisplay` pictures 28 points below the table header are see-through (3 of 9 in one row of the 16 by 10 grid). Cause: as soon as a header cell is a subclass of ours, macOS 26 swaps its solid `NSHardPocketView` for a soft `PocketMask`, which erases that strip. With system cells nothing is missing. The sidebar's glass stays empty in such pictures with either header. b560b61 tries three gentler kinds of cells. `SongTableHeaderLook.kindForSearch` is a switch for this search only and has to go.
 
