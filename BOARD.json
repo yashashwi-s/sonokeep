@@ -1,12 +1,12 @@
 {
  "area": "mac",
- "updated": "2026-12-24T14:21:22Z",
- "now": "Repairs a crash with two windows, and waits for the build of the helpers' work.",
+ "updated": "2026-12-24T14:33:02Z",
+ "now": "Waits for GitHub's Mac: the helpers' work, the crash with two windows and 13 faults found by the second pair of eyes.",
  "limits": {
-  "at": "2026-12-24T14:20:03Z",
-  "window": 65,
+  "at": "2026-12-24T14:32:00Z",
+  "window": 75,
   "reset": "2026-12-24T18:50:00Z",
-  "week": 22
+  "week": 23
  },
  "cards": [
   {
@@ -319,6 +319,74 @@
    "media": [],
    "comments": [],
    "updated": "2026-12-24T14:11:37Z"
+  },
+  {
+   "id": "MAC-25",
+   "title": "Notes, loops, records, bookmarks and sessions brought back with ⌘Z were deleted again by the next iPhone sync",
+   "type": "bug",
+   "status": "testing",
+   "note": "Written with a test for notes, loops and bookmarks.",
+   "commits": [
+    "db563c7"
+   ],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-24T14:33:02Z"
+  },
+  {
+   "id": "MAC-26",
+   "title": "A heart, rating or play given while files are being written or trashed was lost",
+   "type": "bug",
+   "status": "testing",
+   "note": "The part for tags has a test.",
+   "commits": [
+    "83f9174",
+    "b34911d"
+   ],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-24T14:33:02Z"
+  },
+  {
+   "id": "MAC-27",
+   "title": "A paired iPhone finds the Mac at once, not only after a visit to the Devices page",
+   "type": "bug",
+   "status": "testing",
+   "note": "Written, no test of its own: it needs a real iPhone. Nothing goes on the network without a paired device.",
+   "commits": [
+    "db563c7"
+   ],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-24T14:33:02Z"
+  },
+  {
+   "id": "MAC-28",
+   "title": "A drive that comes back under another name (\"Music 1\") is online again without a restart",
+   "type": "bug",
+   "status": "testing",
+   "note": "Written, no test of its own: it needs a real drive.",
+   "commits": [
+    "db563c7"
+   ],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-24T14:33:02Z"
+  },
+  {
+   "id": "MAC-29",
+   "title": "Smaller faults found by the second pair of eyes",
+   "type": "bug",
+   "status": "testing",
+   "note": "Folder patterns like **Live** work again; the explanation of a transition stays with its songs; a radio station brought back shows at once; an Audio Unit comes back with its latest settings; newer equalizer rules survive the undo of a deleted preset; an interrupted move from the Inbox can be taken back.",
+   "commits": [
+    "72524c7",
+    "4411f05",
+    "0598954"
+   ],
+   "media": [],
+   "comments": [],
+   "updated": "2026-12-24T14:33:02Z"
   }
  ],
  "replies": []

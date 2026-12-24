@@ -6,9 +6,18 @@
 
 ## Cloud run 2 (24 December, from 19:25)
 Task text of the routine now names this file, the board and `send.sh` itself, so they are followed. (Run 1 had not.)
-- REVIEW.md: R-2 fixed (own undo manager again in `commitRoutedEQEdit`), R-3 and R-5 fixed (the undo step knows the layout it added), R-4 fixed (`keepBookmarkConfirmation`). Check of 3fb9adc.
-- Run 31bc2bf ended without a crash report in `ZZPictureTests.testSmallWindow`, after the scan sign and the pinned buttons went away at 900 points. `MacRobot` now turns exceptions in a layout into a failed test with the reason.
-- Five helpers in worktrees: lists, progress, customize, windows, speed (`claude/mac-app-wip-<topic>`).
+- REVIEW.md: R-2 to R-5 proved by the check of 3fb9adc. R-9 to R-16, R-20, R-25, R-27, R-31, R-33 are written (72524c7 to db563c7), waiting for a check. With tests: R-11, R-12, R-14, R-27, R-31. Without, from reading: R-9, R-10, R-13, R-15, R-16, R-20, R-25, R-33.
+- **Crash with two windows, the real cause** (seen in the check of 3fb9adc): opening the right panel adds an item to the toolbar, AppKit repeats that in all toolbars of the same name, also of closed windows, and SwiftUI does it there too. `ToolbarName` gives every window its own (4f2f684, `ZZZZASecondWindowTests`). b44cd36 alone was not enough.
+- Point A: the header view must also say `allowsVibrancy` false, otherwise its ground is too light in dark pictures (404346 instead of 222528). b346346, `SongListPictureTests`. `kindForSearch` is gone.
+- `MacRobot` turns exceptions in a layout into a failed test with the reason.
+- Five helpers, all merged, waiting for a check (their branches `claude/mac-app-wip-*` hold nothing more, they could not be deleted from here):
+  - lists: undo for deleted playlists, smart playlists and folders; keyboard in the sidebar; menus of player, queue, folders; sort a playlist for good, remove duplicates (`PlaylistsInTheSidebarTests`).
+  - progress: `RunningWork` and its strip at the bottom of the window; Stop for scans, tag edits, moves, converter, sync, duplicates, exports; empty states while loading (`RunningWorkTests`).
+  - customize: every option in one table, relaunch, second window, reset, export and import (`CustomizeOptionsTests`, `ZZZZCustomizeEffectTests`).
+  - windows: right panel inside windows below 1238 points, no cut words in switches, headers for small windows (`NarrowWindowTests`, pictures in `ZZPictureTests`).
+  - speed: long lists sorted and freed away from the main thread, lower parts of long pages one frame later (`LongListTests`, `ZZZClickSpeedTests`).
+
+Open: length of the selected songs (`MainWindowView.swift` ~817); album cards without Add to Playlist, Go to Artist, Finder (`AlbumGridView.swift` ~1759); no numbers or Stop for the health check, trashing duplicates, playlist files, import wizard, library restore; a folder dropped on a playlist goes to the library only (`importDroppedURLs`); launch with a sleeping drive still resolves bookmarks on the main thread; rating a song copies the whole list with 50,000 songs (`applyUpsertedTracks`); grouped tables build all rows on the main thread; the iPhone's look import replaces saved colours (`MobileAppearanceSettingsView.swift:808`).
 
 ## Cloud run 1 (24 December, from 14:36)
 Proved by the check of 78ee7a3 (all Mac tests ran, iPhone green), each with a test in `EverydayUseRegressionTests` unless another is named:
@@ -44,11 +53,9 @@ Proved by the check of 31bc2bf, except the toolbar (that run stopped in `ZZPictu
 - Away from the main thread: song pickers of radio and journey, Tag Workbench previews, Last.fm matching, files added to the converter, Trash copies of duplicates (App Store).
 - Covers and booklet pages are decoded away from the main thread (c20ab8a).
 
-Known limits: deleting a playlist or smart playlist asks but cannot be undone.
+Point A, first part of the cause: macOS 26 swaps its solid `NSHardPocketView` below the table header for a soft `PocketMask`, which erases 28 points in `cacheDisplay` pictures, as soon as a header cell of ours overrides `draw(withFrame:in:)`. A cell that overrides only `drawInterior` keeps it: 0 see-through fields, light and dark (check of ddceede). 91c05b1 uses that and fills its own field. The real window was right all along. The sidebar's glass is empty in such pictures with either header, that is the system.
 
-Point A, cause: macOS 26 swaps its solid `NSHardPocketView` below the table header for a soft `PocketMask`, which erases 28 points in `cacheDisplay` pictures, as soon as a header cell of ours overrides `draw(withFrame:in:)`. A cell that overrides only `drawInterior` keeps it: 0 see-through fields, light and dark (check of ddceede). 91c05b1 uses that and fills its own field. The real window was right all along. The sidebar's glass is empty in such pictures with either header, that is the system. `SongTableHeaderLook.kindForSearch` (kinds 7 and 8 try to colour the empty rest of the header) is for the search only and has to go.
-
-Searching tests that print `zprobe: error:` lines into the result: `AASongListPictureTests`, `ZZPictureTests`, `ZZZClickSpeedTests`, `ZZZZCustomizeEffectTests`. Turn them into real tests or remove them before the merge.
+Before the merge: take the `zprobe: error:` lines out of `ZZPictureTests`, `ZZZClickSpeedTests` and `ZZZZCustomizeEffectTests`.
 
 Decided: ⌘F stays "search the library" on Artists, Genres, Folders and Classical, as its name in the shortcut list says.
 
