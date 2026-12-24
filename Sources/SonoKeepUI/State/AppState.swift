@@ -1803,8 +1803,6 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
     internal var sharedNowPlayingWriteTask: Task<Void, Never>? = nil
     internal var activeLayoutPersistTask: Task<Void, Never>?
     internal var savedLayoutsTask: Task<Void, Never>?
-    /// Layouts that came with a setup from Customize. Undoing the setup takes them out of the list again.
-    internal var layoutsMadeByCustomize: Set<UUID> = []
     internal var watcherTask: Task<Void, Never>?
     internal var backupTask: Task<Void, Never>?
     var autoDJTopUpTask: Task<Void, Never>?
@@ -8680,7 +8678,7 @@ public final class AppState: ObservableObject, SonoKeepAppCommandDelegate {
         recomputeAutoEQRouting()
         savePreferences()
 
-        if (didChangePreset || didChangeRoute), let manager = undoManagerInFront {
+        if (didChangePreset || didChangeRoute), let manager = undoManager {
             let delta = EQScopedEditDelta(
                 targetPresetID: targetID,
                 previousPreset: previousPreset,
