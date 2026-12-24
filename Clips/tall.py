@@ -15,7 +15,6 @@ LEFT, ROOM = 70, 1080 - 70 - 195
 COLOURS = {"red": ("#F04E2B", "#1A1712", "#FFF3DC"), "teal": ("#17474B", "#FBF7EC", "#F2795A"), "yellow": ("#F3B52F", "#1A1712", "#FBF7EC"),
            "navy": ("#15224A", "#FBF7EC", "#F2795A"), "sky": ("#BAD6DB", "#1A1712", "#D93F1E"), "green": ("#204534", "#FBF7EC", "#F3B52F"),
            "cream": ("#F4EBDB", "#1A1712", "#D93F1E"), "black": ("#171612", "#FBF7EC", "#F2795A")}
-GROUND, INK, ACCENT = COLOURS[plan["colour"]]
 
 
 def ease(t):
@@ -45,8 +44,18 @@ def line(text, file, size, weight, tracking):
     return f, places
 
 
-def words(say):
+kept_words = {}
+
+
+def words(say, colour):
     """One plain line and one in italics, always in the same place."""
+    key = (tuple(say["lines"]), colour)
+    if key not in kept_words:
+        kept_words[key] = draw_words(say, *COLOURS[colour][1:])
+    return kept_words[key]
+
+
+def draw_words(say, INK, ACCENT):
     mask = {c: Image.new("L", (W * 4, TOP * 4)) for c in (INK, ACCENT)}
     rows = [(say["lines"][0], "Inter.ttf", 84, 660, -0.028, INK, 388)]
     if len(say["lines"]) > 1:
@@ -98,22 +107,77 @@ class Shot:
         self.speed = 10.0 if c["slow"] else 1.0
         at, more = self.page.moment(s["from"])
         self.zero = at + more * self.speed          # clock of the recording at the first picture of the shot
+        self.clip_start = c["start"]
         self.begin = max(0, self.zero - c["start"])
         self.file = f"{folder}/{s['clip']}.mov"
         size = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height", "-of", "csv=p=0", self.file],
                               capture_output=True, text=True).stdout.strip().split(",")
         self.w, self.h = int(size[0]), int(size[1])
 
+    def moments(self, n):
+        """The moment in the recording for each of the n pictures. "even": a busy simulator stands still and then jumps; so for a page that
+        moves the pictures are chosen by how far the page has moved, along the same movement without the hiccups. Every picture is a recorded one."""
+        want = self.begin + np.arange(n) / FPS * self.speed
+        if not self.s.get("even"):
+            return want
+        info = json.loads(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "packet=pts_time", "-of", "json", self.file], capture_output=True, text=True).stdout)
+        times = np.array(sorted(float(p["pts_time"]) for p in info["packets"]))
+        w, h = 330, round(330 * self.h / self.w / 2) * 2
+        small = np.frombuffer(subprocess.run(["ffmpeg", "-v", "fatal", "-i", self.file, "-fps_mode", "passthrough", "-vf", f"scale={w}:{h},format=gray", "-f", "rawvideo", "-"],
+                                             capture_output=True).stdout, np.uint8).reshape(-1, h, w).astype(np.float32)
+        top, low = [int(h * x) for x in self.s.get("page_part", (0.24, 0.76))]
+        reach = min(top, h - low, int(h * 0.2))
+        m = min(len(small), len(times))
+        way = np.zeros(m)
+        for i in range(1, m):
+            if want[0] - self.speed <= times[i] <= want[-1] + self.speed:
+                p, q = small[i - 1][top:low, 10:w - 40][::3, ::3], small[i][:, 10:w - 40][:, ::3]
+                if np.abs(small[i][top:low] - small[i - 1][top:low]).mean() > 0.03:
+                    cost = np.array([np.abs(q[top + k:low + k:3][:len(p)] - p).mean() + 0.03 * abs(k) for k in range(-reach, reach + 1)])
+                    k = int(np.argmin(cost))
+                    part = 0.0
+                    if 0 < k < 2 * reach:
+                        x, y, z = cost[k - 1:k + 2]
+                        part = float(np.clip((x - z) / (2 * (x - 2 * y + z) + 1e-9), -0.5, 0.5))
+                    way[i] = -(k - reach + part) * self.h / h
+        way = np.cumsum(way)
+        fine = np.interp(want[0] + np.arange(-30, n + 30) / FPS * self.speed, times[:m], way)
+        # the picture that stays until the next one comes, not a line between them
+        width = self.s["even"] if isinstance(self.s["even"], (int, float)) and not isinstance(self.s["even"], bool) else 0.07
+        r = np.arange(-30, 31) / FPS
+        bell = np.exp(-r * r / (2 * width * width))
+        goal = np.convolve(np.pad(fine, 30, mode="edge"), bell / bell.sum(), "valid")[30:-30]
+        chosen, last = [], 0
+        for f in range(n):
+            near = np.where(np.abs(times[:m] - want[f]) < 0.35 * self.speed)[0]
+            near = near[near >= last]
+            if len(near) == 0:
+                near = np.array([max(last, int(np.searchsorted(times[:m], want[f], "right")) - 1)])
+            cost = np.abs(way[near] - goal[f]) + 1.5 * np.abs(times[near] - want[f]) / self.speed * FPS * 0.2
+            last = int(near[np.argmin(cost)])
+            chosen.append(last)
+        off = np.abs(way[chosen] - goal)
+        print(f"{self.s['clip']}: away from the even movement: middle {np.median(off):.0f}, worst {off.max():.0f} px at {np.argmax(off) / FPS:.2f} s")
+        return times[chosen]
+
     def pictures(self, seconds):
-        vf = f"trim=start={self.begin:.4f},setpts=(PTS-{self.begin:.4f}/TB)/{self.speed},fps={FPS}:start_time=0:round=down,tpad=stop_mode=clone:stop_duration={seconds + 1}"
-        p = subprocess.Popen(["ffmpeg", "-v", "error", "-i", self.file, "-vf", vf, "-frames:v", str(round(seconds * FPS)), "-pix_fmt", "rgb24", "-f", "rawvideo", "-"], stdout=subprocess.PIPE)
-        n = self.w * self.h * 3
-        while True:
-            b = p.stdout.read(n)
-            if len(b) < n:
+        """The pictures one after the other, each with the moment of the recording it shows."""
+        when = self.moments(round(seconds * FPS))
+        p = subprocess.Popen(["ffmpeg", "-v", "fatal", "-i", self.file, "-fps_mode", "passthrough", "-copyts", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"], stdout=subprocess.PIPE, bufsize=2 ** 24)
+        times = sorted(float(x) for x in subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "packet=pts_time", "-of", "csv=p=0", self.file],
+                                                       capture_output=True, text=True).stdout.replace(",", "").split())
+        n, at, data = self.w * self.h * 3, -1, None
+        for t in when:
+            i = max(0, bisect.bisect(times, t + 1e-4) - 1)
+            while at < i:
+                got = p.stdout.read(n)
+                if len(got) < n:
+                    break
+                data, at = got, at + 1
+            if data is None:
                 break
-            yield np.frombuffer(b, np.uint8).reshape(self.h, self.w, 3)
-        p.wait()
+            yield np.frombuffer(data, np.uint8).reshape(self.h, self.w, 3), t
+        p.kill()
 
     def top(self, t):
         v = self.s.get("view", 0)
@@ -124,17 +188,17 @@ class Shot:
                 return a + (b - a) * ease((t - t0) / (t1 - t0))
         return v[-1][1]
 
-    def draw(self, picture, t):
+    def draw(self, picture, t, moment):
         shown = (H - TOP) * self.w / W
         y = min(self.top(t) * self.h, self.h - shown)
         img = Image.fromarray(picture).resize((W, H - TOP), Image.LANCZOS, box=(0, y, self.w, y + shown))
         if self.s.get("finger", True):
-            self.finger(img, t, y)
+            self.finger(img, moment, y)
         return img
 
-    def finger(self, img, t, y):
+    def finger(self, img, moment, y):
         """A calm round mark exactly where the robot's finger lies."""
-        now = self.zero + t * self.speed
+        now = self.clip_start + moment
         for start, lift, w, h, path in self.page.touches:
             start += self.s.get("late", 0.05)
             before, after = 0.14 * self.speed, 0.22 * self.speed
@@ -159,10 +223,35 @@ class Shot:
 
 # ---- the clip
 
+def whole(shot, picture, k, moment, f, total):
+    """Band, words and screen. k: number of the picture in the shot, f: in the clip."""
+    colour = shot.s.get("colour", plan["colour"])
+    img = Image.new("RGB", (W, H), COLOURS[colour][0])
+    img.paste(shot.draw(picture, k / FPS, moment), (0, TOP))
+    t = f / FPS
+    for say in plan["say"]:
+        s = min(1 if say["from"] == 0 else ease((t - say["from"]) / 0.3), 1 if say["to"] * FPS >= total else ease((say["to"] - t) / 0.3))
+        if s > 0:
+            c = words(say, colour)
+            if s < 1:
+                c = c.copy()
+                c.putalpha(c.getchannel("A").point(lambda v: int(v * s)))
+            img.paste(c, (0, 0), c)
+    return img
+
+
+def change(old, new, e, how):
+    if how != "wipe":
+        return Image.blend(old, new, e)
+    x = e * W                                    # an edge that travels from the right to the left, soft by a part of one pixel
+    mask = Image.new("L", (W * 4, 1))
+    ImageDraw.Draw(mask).rectangle((round((W - x) * 4), 0, W * 4, 1), fill=255)
+    return Image.composite(new, old, mask.resize((W, 1), Image.BOX).resize((W, H)))
+
+
 def render():
     shots = [Shot(s) for s in plan["shots"]]
-    fade = plan.get("fade", 0.35)
-    says = [(s["from"], s["to"], words(s)) for s in plan["say"]]
+    seconds = lambda s: s.get("wipe", s.get("fade", plan.get("fade", 0.35)))
     total = round(sum(s["len"] for s in plan["shots"]) * FPS)
     loop = round(plan.get("loop", 0) * FPS)
     silent = f"{out}/{name}.silent.mp4"
@@ -175,37 +264,27 @@ def render():
     f, tail = 0, []
     for i, shot in enumerate(shots):
         n = round(shot.s["len"] * FPS)
-        more = round(shots[i + 1].s.get("fade", fade) * FPS) if i + 1 < len(shots) else 0
+        more = round(seconds(shots[i + 1].s) * FPS) if i + 1 < len(shots) else 0
         head, tail, k = tail, [], -1
-        for k, picture in enumerate(shot.pictures((n + more) / FPS)):
-            if k >= n:
-                tail.append(shot.draw(picture, k / FPS))
-                continue
-            if want is not None and f not in want and f != 0:
+        for k, (picture, moment) in enumerate(shot.pictures((n + more) / FPS)):
+            if want is not None and k < n and f not in want and f != 0:
                 f += 1
                 continue
-            img = shot.draw(picture, k / FPS)
+            img = whole(shot, picture, k, moment, f if k < n else f + k - n, total)
+            if k >= n:
+                tail.append(img)
+                continue
             if k < len(head):
-                img = Image.blend(head[k], img, ease((k + 1) / (len(head) + 1)))
+                img = change(head[k], img, ease((k + 1) / (len(head) + 1)), "wipe" if "wipe" in shot.s else "fade")
             if first is None:
                 first = img
-            if loop and f >= total - loop:
-                img = Image.blend(img, first, ease((f - total + loop + 1) / (loop + 1)))
-            whole = Image.new("RGB", (W, H), GROUND)
-            whole.paste(img, (0, TOP))
-            t = f / FPS
-            for a, b, cap in says:
-                s = min(1 if a == 0 else ease((t - a) / 0.3), 1 if b * FPS >= total else ease((b - t) / 0.3))
-                if s > 0:
-                    c = cap
-                    if s < 1:
-                        c = cap.copy()
-                        c.putalpha(cap.getchannel("A").point(lambda v: int(v * s)))
-                    whole.paste(c, (0, 0), c)
+            if loop and f >= total - loop:           # runs into the first picture again
+                img = change(img, first, ease((f - total + loop + 1) / (loop + 1)), plan.get("loop_by", "fade"))
             if stills:
-                whole.save(f"{out}/{name}-{t:05.2f}.png")
+                if f in want:
+                    img.save(f"{out}/{name}-{f / FPS:05.2f}.png")
             else:
-                enc.stdin.write(whole.tobytes())
+                enc.stdin.write(img.tobytes())
             f += 1
         if k + 1 < n + more:
             sys.exit(f"{shot.s['clip']} is too short")

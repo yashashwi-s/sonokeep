@@ -1,0 +1,90 @@
+{
+ "colour": "red",
+ "say": [
+  {
+   "from": 0,
+   "to": 99,
+   "lines": [
+    "One song.",
+    "Six players."
+   ]
+  }
+ ],
+ "shots": [
+  {
+   "page": "tall-looks",
+   "clip": "look0",
+   "from": "look0+0.2",
+   "len": 3.6,
+   "colour": "red",
+   "view": 0.16,
+   "finger": false
+  },
+  {
+   "page": "tall-looks",
+   "clip": "look1",
+   "from": "look1+0.2",
+   "len": 3,
+   "colour": "teal",
+   "view": 0.16,
+   "finger": false,
+   "wipe": 1.0
+  },
+  {
+   "page": "tall-looks",
+   "clip": "look2",
+   "from": "look2+0.2",
+   "len": 3,
+   "colour": "sky",
+   "view": 0.16,
+   "finger": false,
+   "wipe": 1.0
+  },
+  {
+   "page": "tall-looks",
+   "clip": "look3",
+   "from": "look3+0.2",
+   "len": 3,
+   "colour": "navy",
+   "view": 0.16,
+   "finger": false,
+   "wipe": 1.0
+  },
+  {
+   "page": "tall-looks",
+   "clip": "look4",
+   "from": "look4+0.2",
+   "len": 3,
+   "colour": "cream",
+   "view": 0.16,
+   "finger": false,
+   "wipe": 1.0
+  },
+  {
+   "page": "tall-looks",
+   "clip": "look5",
+   "from": "look5+0.2",
+   "len": 3,
+   "colour": "green",
+   "view": 0.16,
+   "finger": false,
+   "wipe": 1.0
+  }
+ ],
+ "loop": 1.0,
+ "loop_by": "wipe",
+ "music": {
+  "song": 1077,
+  "from": 1.921
+ },
+ "stills": [
+  0,
+  3,
+  4.1,
+  6,
+  9,
+  12,
+  15,
+  18
+ ]
+}

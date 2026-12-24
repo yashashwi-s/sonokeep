@@ -6,7 +6,47 @@ sleep 4
 tap Library
 sleep 1
 tap~ Albums,
+sleep 3
+# once through everything first, so that all covers are ready
+flick 0.5 0.8 0.5 0.25 0.3
+sleep 1.5
+flick 0.5 0.8 0.5 0.25 0.3
+sleep 1.5
+flick 0.5 0.8 0.5 0.25 0.3
+sleep 1.5
+flick 0.5 0.8 0.5 0.25 0.3
+sleep 1.5
+flick 0.5 0.8 0.5 0.25 0.3
+sleep 1.5
+flick 0.5 0.8 0.5 0.25 0.3
+sleep 1.5
+flick 0.5 0.8 0.5 0.25 0.3
+sleep 1.5
+flick 0.5 0.8 0.5 0.25 0.3
+sleep 1.5
+flick 0.5 0.8 0.5 0.25 0.3
+sleep 1.5
+? path 0.952 0.80 0.952 0.80 0.3 0.952 0.28 3 0.952 0.28 0.3
+sleep 3
+pinch 0.45 0.5 0.8 0.42 0.7
+sleep 2
+flick 0.5 0.8 0.5 0.25 0.3
+sleep 1.5
+flick 0.5 0.8 0.5 0.25 0.3
+sleep 1.5
+flick 0.5 0.8 0.5 0.25 0.3
+sleep 1.5
+flick 0.5 0.8 0.5 0.25 0.3
+sleep 1.5
+flick 0.5 0.8 0.5 0.25 0.3
+sleep 1.5
+flick 0.5 0.8 0.5 0.25 0.3
+sleep 1.5
+? path 0.952 0.80 0.952 0.80 0.3 0.952 0.28 3 0.952 0.28 0.3
+sleep 2
+pinch 0.45 0.5 0.42 0.8 0.7
 sleep 4
+shot ready
 clip wall slow
 sleep 0.2
 mark wall
