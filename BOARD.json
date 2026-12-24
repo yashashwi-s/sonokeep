@@ -1,10 +1,10 @@
 {
  "area": "ios",
- "updated": "2026-12-24T21:04:41Z",
- "now": "Everything of the night is built for iPhone and iPad and passes all its tests. The Mac half of the same check is still waiting for a free machine.",
+ "updated": "2026-12-24T21:16:46Z",
+ "now": "The iPhone app with everything of the night passes its tests. The Mac half of the check waits for a free machine. After that one more small text goes in.",
  "limits": {
-  "at": "2026-12-24T20:56:04Z",
-  "window": 87,
+  "at": "2026-12-24T21:16:18Z",
+  "window": 89,
   "reset": "2026-12-24T23:50:00Z",
   "week": 38
  },
@@ -856,6 +856,19 @@
     "e2a31c3",
     "4629013",
     "0208f0c"
+   ],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "IOS-52",
+   "title": "Various Artists in your language too",
+   "type": "polish",
+   "status": "testing",
+   "note": "Compilations were filed under the English words Various Artists in every language. The check is to come.",
+   "updated": "2026-12-24T21:16:46Z",
+   "commits": [
+    "19e3362"
    ],
    "media": [],
    "comments": []
