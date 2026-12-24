@@ -829,7 +829,7 @@ public struct CommandPaletteView: View {
             list.append(ResolvedEntry(
                 item: CommandPaletteItem(
                     id: "layout-\(layout.id.uuidString)",
-                    title: String(localized: "Layout: \(layout.name)"),
+                    title: String(localized: "Layout: \(layout.displayName)"),
                     subtitle: subtitle,
                     category: String(localized: "Layout"),
                     systemImage: "rectangle.3.group",
@@ -871,7 +871,7 @@ public struct CommandPaletteView: View {
             item: CommandPaletteItem(
                 id: "cmd-configure-columns",
                 title: String(localized: "Configure Table Columns…"),
-                subtitle: String(localized: "Toggle, reorder, and set column widths for \(appState.activeLayout.name)"),
+                subtitle: String(localized: "Toggle, reorder, and set column widths for \(appState.activeLayout.displayName)"),
                 category: String(localized: "Appearance"),
                 systemImage: "tablecells"
             ),

@@ -108,7 +108,7 @@ struct CustomisationStudioView: View {
         guard !state.studioLocked else { return }
         let panel = NSSavePanel()
         let ext = theme ? StudioThemeDocument.kindIdentifier : StudioLayoutDocument.kindIdentifier
-        let name = theme ? state.studioAppearance.skin.shortName : state.activeLayout.name
+        let name = theme ? state.studioAppearance.skin.shortName : state.activeLayout.displayName
         panel.nameFieldStringValue = name + "." + ext
         if let type = UTType(filenameExtension: ext) { panel.allowedContentTypes = [type] }
         guard panel.runModal() == .OK, let url = panel.url else { return }

@@ -44,7 +44,7 @@ public struct ColumnConfigSheet: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Configure Columns")
                         .font(.headline)
-                    Text("Saved per layout (\(appState.activeLayout.name)). Drag rows to reorder.")
+                    Text("Saved per layout (\(appState.activeLayout.displayName)). Drag rows to reorder.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

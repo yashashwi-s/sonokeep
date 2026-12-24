@@ -788,14 +788,9 @@ private struct WorkspaceSettingsPane: View {
         appState.activeLayout.columns.filter(\.isVisible).count
     }
 
-    private var isActiveLayoutColumnsDefault: Bool {
-        let defaultColumns = WorkspaceLayout.canonicalBuiltIn(for: appState.activeLayout.builtInKind ?? .songs).columns
-        return appState.activeLayout.columns == defaultColumns
-    }
-
     var body: some View {
         SettingsPaneScaffold(pane: .workspace) {
-            Text("Editing \(appState.activeLayout.name) · This layout").font(.headline)
+            Text("Editing \(appState.activeLayout.displayName) · This layout").font(.headline)
             Button("Open Live Customisation Studio…") {
                 appState.studioTab = .layout
                 appState.studioPresented = true
@@ -851,7 +846,7 @@ private struct WorkspaceSettingsPane: View {
             // 2. Right Side Panel Default
             SettingsSectionCard(
                 title: String(localized: "Right Side Panel"),
-                footer: String(localized: "Saved per active layout (currently \(appState.activeLayout.name)).")
+                footer: String(localized: "Saved per active layout (currently \(appState.activeLayout.displayName)).")
             ) {
                 SettingsRow(label: String(localized: "Default Panel")) {
                     Picker("Default Panel", selection: Binding(
@@ -859,7 +854,7 @@ private struct WorkspaceSettingsPane: View {
                         set: { appState.setStudioRightPanel($0) }
                     )) {
                         ForEach(RightPanelMode.allCases) { mode in
-                            Text(mode.shortDisplayName).tag(mode)
+                            Text(mode.shortDisplayName).tag(Optional(mode))
                         }
                     }
                     .labelsHidden()
@@ -870,7 +865,7 @@ private struct WorkspaceSettingsPane: View {
             // 3. Table Columns
             SettingsSectionCard(title: String(localized: "Table Columns")) {
                 SettingsRow(
-                    label: String(localized: "Active Layout: \(appState.activeLayout.name)"),
+                    label: String(localized: "Active Layout: \(appState.activeLayout.displayName)"),
                     subtitle: String(localized: "\(visibleColumnCount) of \(appState.activeLayout.columns.count) columns visible.")
                 ) {
                     HStack(spacing: 8) {
@@ -883,7 +878,7 @@ private struct WorkspaceSettingsPane: View {
                             appState.resetActiveLayoutColumnsToDefault()
                         }
                         .controlSize(.small)
-                        .disabled(isActiveLayoutColumnsDefault)
+                        .disabled(appState.activeLayout.hasDefaultColumns)
                     }
                 }
             }
@@ -895,7 +890,7 @@ private struct WorkspaceSettingsPane: View {
                     HStack(spacing: 8) {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
-                                Text(layout.name)
+                                Text(layout.displayName)
                                     .font(.system(size: 13, weight: isActive ? .semibold : .regular))
                                     .foregroundStyle(isActive ? palette.accentText : palette.ink)
                                 if let kind = layout.builtInKind {
@@ -953,7 +948,7 @@ private struct WorkspaceSettingsPane: View {
                         HStack(spacing: 8) {
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(spacing: 6) {
-                                    Text(layout.name)
+                                    Text(layout.displayName)
                                         .font(.system(size: 13, weight: isActive ? .semibold : .regular))
                                         .foregroundStyle(isActive ? palette.accentText : palette.ink)
                                     if isActive {

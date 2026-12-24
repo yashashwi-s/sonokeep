@@ -234,7 +234,7 @@ struct StudioArranger: View {
             }
             ForEach(w.browserFacetKeys, id: \.self) { key in
                 HStack {
-                    Text(BrowserPaneField(rawValue: key)?.displayName ?? key).lineLimit(1)
+                    Text(name).lineLimit(1)
                     Spacer()
                     Button { state.editWorkspace { $0.browserFacetKeys.removeAll { $0 == key } } } label: {
                         Image(systemName: "minus.circle")

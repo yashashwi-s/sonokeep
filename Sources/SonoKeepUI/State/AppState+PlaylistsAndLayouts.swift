@@ -632,16 +632,52 @@ extension AppState {
         if let idx = savedLayouts.firstIndex(where: { $0.id == layout.id }) {
             savedLayouts[idx] = layout
         }
-        guard !isSecondaryWindow else { return }
+        shareLayoutOptions(layout)
+        var written = layout
+        if let primaryState, primaryState.activeLayout.id == layout.id {
+            // The first window writes this layout as well, with its own page, panels and sort order. Both must say the same.
+            written = primaryState.activeLayout
+            guard primaryState.savedLayouts.first(where: { $0.id == written.id }) != written else { return }
+        }
+        if let primaryState, let index = primaryState.savedLayouts.firstIndex(where: { $0.id == written.id }) {
+            primaryState.savedLayouts[index] = written
+        }
         activeLayoutPersistTask?.cancel()
         activeLayoutPersistTask = Task { [weak self] in
             guard let self, !Task.isCancelled else { return }
-            try? await self.database.upsertSavedLayout(layout)
+            try? await self.database.upsertSavedLayout(written)
             guard !Task.isCancelled else { return }
             if let fetched = try? await self.database.fetchSavedLayouts(), !Task.isCancelled {
-                self.savedLayouts = fetched
+                self.publishSavedLayouts(fetched)
             }
         }
+    }
+
+    /// The list of layouts is the same in every window. The first one passes it on to the others.
+    private func publishSavedLayouts(_ layouts: [WorkspaceLayout]) {
+        savedLayouts = layouts
+        primaryState?.savedLayouts = layouts
+    }
+
+    /// Player, status bar, columns and all else that Customize sets belong to the layout, so every window that shows it follows.
+    /// Its page, its side panels, their sizes and the sort order stay each window's own.
+    private func shareLayoutOptions(_ layout: WorkspaceLayout) {
+        for window in otherWindows where window.activeLayout.id == layout.id {
+            let next = window.activeLayout.takingOptions(from: layout)
+            if next != window.activeLayout { window.activeLayout = next }
+        }
+    }
+
+    /// Shows a layout that was changed or brought back in all windows that have it open.
+    private func showLayoutInItsWindows(_ layout: WorkspaceLayout) {
+        for window in [self] + otherWindows where window.activeLayout.id == layout.id {
+            window.applyLayout(layout, persist: !window.isSecondaryWindow, recordUndo: false)
+        }
+    }
+
+    private func writeLayout(_ layout: WorkspaceLayout) async {
+        try? await database.upsertSavedLayout(layout)
+        publishSavedLayouts((try? await database.fetchSavedLayouts()) ?? savedLayouts)
     }
 
     func buildSnapshotLayout(named name: String, id: UUID = UUID(), sortOrder: Int = 100) -> WorkspaceLayout {
@@ -682,12 +718,7 @@ extension AppState {
         guard !trimmed.isEmpty else { return nil }
         let prevActive = activeLayout
         let layout = buildSnapshotLayout(named: trimmed)
-        try? await database.upsertSavedLayout(layout)
-        let fetched = (try? await database.fetchSavedLayouts()) ?? self.savedLayouts
-        self.savedLayouts = fetched
-        if let primary = primaryState {
-            primary.savedLayouts = fetched
-        }
+        await writeLayout(layout)
         self.isInNowPlayingMode = false
         self.nowPlayingReturnSnapshot = nil
         self.activeLayout = layout
@@ -697,12 +728,13 @@ extension AppState {
             savePreferences()
         }
         if recordUndo {
-            registerCustomisationUndo(actionName: String(localized: "Save Layout")) { target in
-                Task {
-                    _ = await target.deleteLayout(id: layout.id, recordUndo: false)
-                    target.applyLayout(prevActive, persist: !target.isSecondaryWindow, recordUndo: false)
-                }
-            }
+            registerLibraryUndo(String(localized: "Save Layout"), undo: { target in
+                _ = await target.deleteLayout(id: layout.id, recordUndo: false)
+                target.applyLayout(prevActive, persist: !target.isSecondaryWindow, recordUndo: false)
+            }, redo: { target in
+                await target.writeLayout(layout)
+                target.applyLayout(layout, persist: !target.isSecondaryWindow, recordUndo: false)
+            })
         }
         showToast(String(localized: "Layout Saved"), detail: trimmed)
         return layout
@@ -711,27 +743,21 @@ extension AppState {
     public func updateLayout(id: UUID, recordUndo: Bool = true) async {
         guard let existing = savedLayouts.first(where: { $0.id == id }), !existing.isBuiltIn else { return }
         let updated = buildSnapshotLayout(named: existing.name, id: existing.id, sortOrder: existing.sortOrder)
-        try? await database.upsertSavedLayout(updated)
-        let fetched = (try? await database.fetchSavedLayouts()) ?? self.savedLayouts
-        self.savedLayouts = fetched
-        if let primary = primaryState {
-            primary.savedLayouts = fetched
-        }
+        await writeLayout(updated)
         if activeLayout.id == updated.id {
             self.activeLayout = updated
         }
+        shareLayoutOptions(updated)
         if recordUndo {
-            registerCustomisationUndo(actionName: String(localized: "Update Layout")) { target in
-                Task {
-                    try? await target.database.upsertSavedLayout(existing)
-                    let reloaded = (try? await target.database.fetchSavedLayouts()) ?? target.savedLayouts
-                    target.savedLayouts = reloaded
-                    if let primary = target.primaryState { primary.savedLayouts = reloaded }
-                    if target.activeLayout.id == existing.id {
-                        target.applyLayout(existing, persist: false, recordUndo: false)
-                    }
-                }
-            }
+            registerLibraryUndo(String(localized: "Update Layout"), undo: { target in
+                await target.writeLayout(existing)
+                if target.activeLayout.id == existing.id { target.applyLayout(existing, persist: false, recordUndo: false) }
+                target.shareLayoutOptions(existing)
+            }, redo: { target in
+                await target.writeLayout(updated)
+                if target.activeLayout.id == updated.id { target.applyLayout(updated, persist: false, recordUndo: false) }
+                target.shareLayoutOptions(updated)
+            })
         }
         showToast(String(localized: "Layout Updated"), detail: existing.name)
     }
@@ -747,16 +773,8 @@ extension AppState {
         guard trimmed != previousName else { return }
         var updated = existing
         updated.name = trimmed
-        try? await database.upsertSavedLayout(updated)
-        let fetched = (try? await database.fetchSavedLayouts()) ?? self.savedLayouts
-        self.savedLayouts = fetched
-        if let primary = primaryState {
-            primary.savedLayouts = fetched
-        }
-        if activeLayout.id == updated.id {
-            self.activeLayout = updated
-        }
-        for window in otherWindows where window.activeLayout.id == updated.id {
+        await writeLayout(updated)
+        for window in [self] + otherWindows where window.activeLayout.id == updated.id {
             window.activeLayout.name = trimmed
         }
         if recordUndo {
@@ -778,23 +796,21 @@ extension AppState {
         guard let source = savedLayouts.first(where: { $0.id == id }) else { return nil }
         var copy = source
         copy.id = UUID()
-        copy.name = String(localized: "\(source.name) Copy")
+        copy.name = String(localized: "\(source.displayName) Copy")
         copy.builtInKind = nil
         copy.sortOrder = 100
         if copy.presentationMode == .nowPlaying {
             copy.presentationMode = .standard
             copy.showSidebar = true
         }
-        try? await database.upsertSavedLayout(copy)
-        let fetched = (try? await database.fetchSavedLayouts()) ?? self.savedLayouts
-        self.savedLayouts = fetched
-        if let primary = primaryState {
-            primary.savedLayouts = fetched
-        }
+        await writeLayout(copy)
         if recordUndo {
-            registerCustomisationUndo(actionName: String(localized: "Duplicate Layout")) { target in
-                Task { _ = await target.deleteLayout(id: copy.id, recordUndo: false) }
-            }
+            let added = copy
+            registerLibraryUndo(String(localized: "Duplicate Layout"), undo: { target in
+                _ = await target.deleteLayout(id: added.id, recordUndo: false)
+            }, redo: { target in
+                await target.writeLayout(added)
+            })
         }
         showToast(String(localized: "Layout Duplicated"), detail: copy.name)
         return copy
@@ -807,12 +823,10 @@ extension AppState {
             return false
         }
         let wasActive = (activeLayout.id == id)
+        // A change still being written would bring the layout back.
+        for window in [self] + otherWindows { await window.activeLayoutPersistTask?.value }
         try? await database.deleteSavedLayout(id: id)
-        let fetched = (try? await database.fetchSavedLayouts()) ?? self.savedLayouts
-        self.savedLayouts = fetched
-        if let primary = primaryState {
-            primary.savedLayouts = fetched
-        }
+        publishSavedLayouts((try? await database.fetchSavedLayouts()) ?? savedLayouts)
         if wasActive {
             applyBuiltInLayout(.songs, persist: !isSecondaryWindow, recordUndo: false)
         }
@@ -822,20 +836,17 @@ extension AppState {
             window.applyBuiltInLayout(.songs, persist: !window.isSecondaryWindow, recordUndo: false)
         }
         if recordUndo {
-            registerCustomisationUndo(actionName: String(localized: "Delete Layout")) { target in
-                Task {
-                    try? await target.database.upsertSavedLayout(existing)
-                    let reloaded = (try? await target.database.fetchSavedLayouts()) ?? target.savedLayouts
-                    target.savedLayouts = reloaded
-                    if let primary = target.primaryState { primary.savedLayouts = reloaded }
-                    if wasActive {
-                        target.applyLayout(existing, persist: !target.isSecondaryWindow, recordUndo: false)
-                    }
-                    for window in others.compactMap(\.state) {
-                        window.applyLayout(existing, persist: !window.isSecondaryWindow, recordUndo: false)
-                    }
+            registerLibraryUndo(String(localized: "Delete Layout"), undo: { target in
+                await target.writeLayout(existing)
+                if wasActive {
+                    target.applyLayout(existing, persist: !target.isSecondaryWindow, recordUndo: false)
                 }
-            }
+                for window in others.compactMap(\.state) {
+                    window.applyLayout(existing, persist: !window.isSecondaryWindow, recordUndo: false)
+                }
+            }, redo: { target in
+                _ = await target.deleteLayout(id: id, recordUndo: false)
+            })
         }
         showToast(String(localized: "Layout Deleted"), detail: existing.name)
         return true
@@ -847,31 +858,22 @@ extension AppState {
             return
         }
         let canonical = WorkspaceLayout.canonicalBuiltIn(for: kind)
-        try? await database.upsertSavedLayout(canonical)
-        let fetched = (try? await database.fetchSavedLayouts()) ?? self.savedLayouts
-        self.savedLayouts = fetched
-        if let primary = primaryState {
-            primary.savedLayouts = fetched
-        }
-        if activeLayout.id == canonical.id {
-            applyLayout(canonical, persist: !isSecondaryWindow, recordUndo: false)
-        } else if kind == .nowPlaying && isInNowPlaying {
+        await writeLayout(canonical)
+        // A window that keeps the old version would write it back with the next change.
+        showLayoutInItsWindows(canonical)
+        if activeLayout.id != canonical.id, kind == .nowPlaying, isInNowPlaying {
             rightPanel = canonical.rightPanel
         }
         if recordUndo {
-            registerCustomisationUndo(actionName: String(localized: "Reset Layout")) { target in
-                Task {
-                    try? await target.database.upsertSavedLayout(existing)
-                    let reloaded = (try? await target.database.fetchSavedLayouts()) ?? target.savedLayouts
-                    target.savedLayouts = reloaded
-                    if let primary = target.primaryState { primary.savedLayouts = reloaded }
-                    if target.activeLayout.id == existing.id {
-                        target.applyLayout(existing, persist: !target.isSecondaryWindow, recordUndo: false)
-                    }
-                }
-            }
+            registerLibraryUndo(String(localized: "Reset Layout"), undo: { target in
+                await target.writeLayout(existing)
+                target.showLayoutInItsWindows(existing)
+            }, redo: { target in
+                await target.writeLayout(canonical)
+                target.showLayoutInItsWindows(canonical)
+            })
         }
-        showToast(String(localized: "Layout Reset"), detail: canonical.name)
+        showToast(String(localized: "Layout Reset"), detail: canonical.displayName)
     }
 
     // MARK: - Undoable Customisation Setters
