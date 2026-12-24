@@ -1,7 +1,7 @@
 {
  "area": "film",
- "updated": "2026-12-24T12:55:50Z",
- "now": "STORE: pausing until 19:22, because the plan's limit is nearly used up. Then the main page comes first.",
+ "updated": "2026-12-24T13:55:12Z",
+ "now": "STORE: a Mac at GitHub records the main page, the lyrics page and the equalizer page. The other four are next in line.",
  "cards": [
   {
    "id": "STORE-0",
@@ -22,7 +22,7 @@
    "type": "film",
    "status": "doing",
    "note": "What SonoKeep is, in one breath: files come in, become a library with covers, a song plays, your own look.",
-   "updated": "2026-12-24T11:51:04Z",
+   "updated": "2026-12-24T13:55:12Z",
    "commits": [],
    "media": [],
    "comments": [
@@ -46,9 +46,9 @@
    "id": "STORE-3",
    "title": "STORE-3: App Store video, Equalizer",
    "type": "film",
-   "status": "todo",
+   "status": "doing",
    "note": "A sound for every headphone.",
-   "updated": "2026-12-24T11:14:19Z",
+   "updated": "2026-12-24T13:55:12Z",
    "commits": [],
    "media": [],
    "comments": [
@@ -117,9 +117,9 @@
   }
  ],
  "limits": {
-  "at": "2026-12-24T12:55:39Z",
-  "window": 99,
-  "reset": "2026-12-24T13:50:00Z",
-  "week": 13
+  "at": "2026-12-24T13:52:23Z",
+  "window": 2,
+  "reset": "2026-12-24T18:50:00Z",
+  "week": 14
  }
 }
