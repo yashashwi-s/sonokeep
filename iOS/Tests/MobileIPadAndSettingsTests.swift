@@ -96,13 +96,13 @@ final class MobileIPadAndSettingsTests: XCTestCase {
     func testThePlayerHidesTheOpenPageButDoesNotCloseIt() throws {
         let workspace = try makeWorkspace()
         let first = UUID()
-        workspace.openPage = .init(route: .artist("tess arden"), page: first)
+        workspace.openPage = IPadWorkspacePresentation.OpenPage(route: .artist("tess arden"), page: first)
         workspace.isPlayerOpen = true
         workspace.pageClosed(first)
         XCTAssertEqual(workspace.openPage?.route, .artist("tess arden"))
 
         workspace.isPlayerOpen = false
-        workspace.openPage = .init(route: .album("low tide"), page: UUID())
+        workspace.openPage = IPadWorkspacePresentation.OpenPage(route: .album("low tide"), page: UUID())
         workspace.pageClosed(first)
         XCTAssertEqual(workspace.openPage?.route, .album("low tide"), "The page that covers the artist is the open one")
     }
