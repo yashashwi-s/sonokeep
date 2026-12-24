@@ -74,6 +74,12 @@ public struct ImportHubView: View {
         return types
     }
 
+    /// The result of the Music app import stands at its button, so it is not said a second time above.
+    static func generalSummary(_ summary: String?, shownBelow musicAppResult: String?) -> String? {
+        guard let summary, !summary.isEmpty, summary != musicAppResult else { return nil }
+        return summary
+    }
+
     public var body: some View {
         MobileList {
             if importManager.isImporting {
@@ -136,7 +142,8 @@ public struct ImportHubView: View {
                     }.disabled(importManager.isImporting)
                 }
             }
-            if let summary = importManager.lastImportSummary, !summary.isEmpty, !importManager.isImporting {
+            if !importManager.isImporting,
+               let summary = Self.generalSummary(importManager.lastImportSummary, shownBelow: appleMusicStatusMessage) {
                 Text(summary).font(.footnote).foregroundStyle(.secondary)
             }
 
@@ -314,6 +321,7 @@ public struct ImportHubView: View {
                     Task { await music.store.reload() }
                 }) {
                     MobileListeningFlightView(room: music.flight, done: { showingRoom = false })
+                        .mobileSheetTheme()
                 }
             }
             if showSampleMusicOption {
