@@ -304,7 +304,7 @@ public struct MainWindowView: View {
                             .font(.caption)
                             .foregroundStyle(palette.secondaryInk)
                     }
-                    .menuStyle(.borderlessButton)
+                    .menuStyle(.button).buttonStyle(.plain)
                     .menuIndicator(.hidden)
                     .fixedSize()
                     .help("Search Operators")

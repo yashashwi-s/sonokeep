@@ -291,7 +291,7 @@ public struct YearInReviewView: View {
                             .stroke(palette.hairline, lineWidth: hairline)
                     )
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button).buttonStyle(.plain)
             .menuIndicator(.hidden)
             .fixedSize()
             .accessibilityLabel(Text("Select review year, currently \(String(selectedYear))"))

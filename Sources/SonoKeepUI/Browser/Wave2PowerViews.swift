@@ -852,7 +852,7 @@ public struct WeightedPlaylistMixerView: View {
                         .strokeBorder(palette.hairline, lineWidth: SKTokens.hairlineWidth(increaseContrast: contrast == .increased))
                 )
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button).buttonStyle(.plain)
             .menuIndicator(.hidden)
 
             Slider(

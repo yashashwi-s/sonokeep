@@ -903,7 +903,7 @@ private struct ColumnBrowserPane: View {
                     .foregroundStyle(palette.secondaryInk)
                     .lineLimit(1)
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button).buttonStyle(.plain)
             .menuIndicator(.hidden)
             .accessibilityLabel("\(field.displayName) column pane field menu")
 
@@ -1445,7 +1445,7 @@ private struct ExtraFacetPane: View {
                         .foregroundStyle(palette.secondaryInk)
                         .lineLimit(1)
                 }
-                .menuStyle(.borderlessButton)
+                .menuStyle(.button).buttonStyle(.plain)
                 .menuIndicator(.hidden)
                 .accessibilityLabel("\(displayName) column pane menu")
 

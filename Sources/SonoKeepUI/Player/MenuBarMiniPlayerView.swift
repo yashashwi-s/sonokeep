@@ -609,7 +609,7 @@ struct FloatingPlayerView: View {
             if state.studioLocked { Button("Unlock Studio Pass") { unlock = true } }
             Button("Close Mini Player") { state.toggleMiniPlayer() }
         } label: { Label("More", systemImage: "ellipsis.circle").labelStyle(.iconOnly) }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
     }
     private var deck: some View {
         VStack(spacing: 10) {

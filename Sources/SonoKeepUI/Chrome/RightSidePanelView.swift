@@ -362,7 +362,7 @@ public struct RightSidePanelView: View {
                     .foregroundStyle(palette.secondaryInk)
                     .frame(width: 22, height: 22)
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button).buttonStyle(.plain)
             .menuIndicator(.hidden)
             .fixedSize()
             .help("Pane tabs and options")

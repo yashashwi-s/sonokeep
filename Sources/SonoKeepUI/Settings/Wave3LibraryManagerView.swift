@@ -355,7 +355,7 @@ public struct LibraryManagerSheetView: View {
                     .font(.body)
                     .foregroundStyle(palette.secondaryInk)
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button).buttonStyle(.plain)
             .menuIndicator(.hidden)
             .frame(width: 24)
             .accessibilityLabel("Actions for \(entry.name)")

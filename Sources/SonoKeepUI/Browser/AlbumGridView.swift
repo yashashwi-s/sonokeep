@@ -1268,7 +1268,7 @@ public struct AlbumGridView: View {
                 .font(.caption)
                 .foregroundStyle(palette.secondaryInk)
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button).buttonStyle(.plain)
         .menuIndicator(.hidden)
         .help("Sort: \(sortOption.rawValue)")
         .accessibilityLabel("Sort albums")
@@ -1630,7 +1630,7 @@ private struct AlbumGridCard: View {
                                             .strokeBorder(palette.hairline, lineWidth: 0.75)
                                     )
                             }
-                            .menuStyle(.borderlessButton)
+                            .menuStyle(.button).buttonStyle(.plain)
                             .menuIndicator(.hidden)
                             .fixedSize()
                             .help("Switch between \(editions.count) collapsed local editions")
