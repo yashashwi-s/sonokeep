@@ -24,6 +24,9 @@ public enum MobileSongSortOption: String, CaseIterable, Identifiable, Sendable {
         case .duration: return String(localized: "Duration")
         }
     }
+
+    /// Plays and ratings change while the library stays the same, so these lists are sorted again for them.
+    var usesListeningStats: Bool { self == .rating || self == .mostPlayed }
 }
 
 public enum MobileSongFilterOption: String, CaseIterable, Identifiable, Sendable {
@@ -409,11 +412,16 @@ public struct SongsListView: View {
 
     public init(store: MobileLibraryStore) {
         self.store = store
+        let order = RememberedSongOrder.load()
+        _sortOption = State(initialValue: order.sort)
+        _sortAscending = State(initialValue: order.ascending)
+        _tableSortOrder = State(initialValue: Self.tableSortOrder(for: order.sort, ascending: order.ascending))
         let initialQuery = SongListQuery(
             filter: .all,
-            sort: .title,
-            ascending: true,
-            version: store.searchIndexVersion
+            sort: order.sort,
+            ascending: order.ascending,
+            version: store.searchIndexVersion,
+            statsVersion: order.sort.usesListeningStats ? store.trackStatsVersion : 0
         )
         if let hit = store.cachedSongListResult, hit.query == initialQuery {
             _displayedTracks = State(initialValue: hit.tracks)
@@ -431,7 +439,7 @@ public struct SongsListView: View {
             ascending: sortAscending,
             version: store.searchIndexVersion,
             artistFacetKey: selectedArtistFacetKey,
-            statsVersion: (sortOption == .rating || sortOption == .mostPlayed) ? store.trackStatsVersion : 0,
+            statsVersion: sortOption.usesListeningStats ? store.trackStatsVersion : 0,
             lovedVersion: filterOption == .loved ? store.lovedVersion : 0
         )
     }
@@ -441,7 +449,7 @@ public struct SongsListView: View {
         return store.artist(byNormalizedKey: key)?.name ?? selectedArtistFacetLabel ?? key
     }
 
-    private func expectedTableSortOrder(for option: MobileSongSortOption, ascending: Bool) -> [KeyPathComparator<Track>] {
+    private static func tableSortOrder(for option: MobileSongSortOption, ascending: Bool) -> [KeyPathComparator<Track>] {
         let order: SortOrder = ascending ? .forward : .reverse
         switch option {
         case .title: return [KeyPathComparator(\Track.displayTitle, order: order)]
@@ -454,7 +462,7 @@ public struct SongsListView: View {
     }
 
     private func syncTableSortOrderFromToolbar() {
-        let target = expectedTableSortOrder(for: sortOption, ascending: sortAscending)
+        let target = Self.tableSortOrder(for: sortOption, ascending: sortAscending)
         if tableSortOrder != target {
             tableSortOrder = target
         }
@@ -732,11 +740,9 @@ public struct SongsListView: View {
             }
         )
         .navigationTitle(navigationTitleText)
-        .onChange(of: sortOption) { _, _ in
+        .onChange(of: RememberedSongOrder(sort: sortOption, ascending: sortAscending)) { _, order in
             syncTableSortOrderFromToolbar()
-        }
-        .onChange(of: sortAscending) { _, _ in
-            syncTableSortOrderFromToolbar()
+            order.save()
         }
         .task(id: query) {
             let request = query

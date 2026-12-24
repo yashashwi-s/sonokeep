@@ -188,6 +188,8 @@ public struct AlbumsGridView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.mobileStudio) private var studio
 
+    /// Not for the pages that open with an order of their own, like Recently Added from Home.
+    private let remembersOrder: Bool
     @State private var filter: MobileAlbumReleaseFilter
     @State private var sortOption: MobileAlbumSortOption
     private enum Presentation: String, CaseIterable {
@@ -224,9 +226,11 @@ public struct AlbumsGridView: View {
     public init(
         store: MobileLibraryStore,
         initialFilter: MobileAlbumReleaseFilter = .all,
-        initialSort: MobileAlbumSortOption = .artist
+        initialSort: MobileAlbumSortOption? = nil
     ) {
         self.store = store
+        self.remembersOrder = initialSort == nil
+        let initialSort = initialSort ?? RememberedAlbumOrder.load()
         _filter = State(initialValue: initialFilter)
         _sortOption = State(initialValue: initialSort)
         let initialQuery = AlbumGridQuery(
@@ -364,6 +368,9 @@ public struct AlbumsGridView: View {
         .searchable(text: $search, prompt: "Search albums or artists")
         .opensSongPages(store: store)
         .navigationTitle(presentation == .grid ? LocalizedStringKey("Albums") : LocalizedStringKey(presentation.rawValue))
+        .onChange(of: sortOption) { _, sort in
+            if remembersOrder { RememberedAlbumOrder.save(sort) }
+        }
         .task(id: gridQuery) {
             let request = gridQuery
             if let hit = store.cachedAlbumGridResult, hit.query == request {
