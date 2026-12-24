@@ -1,0 +1,42 @@
+{"id": "487106cf", "form": "", "new": "앨범 무대", "why": "word list"}
+{"id": "95666963", "form": "", "new": "화면 가득 채우기", "why": "clearer"}
+{"id": "7af135f5", "form": "", "new": "기술 정보", "why": "clearer"}
+{"id": "9e2a2cd1", "form": "", "new": "흑백", "why": "plain word"}
+{"id": "d1118b5a", "form": "", "new": "기준 스펙트럼", "why": "word list"}
+{"id": "23d22023", "form": "", "new": "저음/중음/고음을 나누어 표시하는 3색", "why": "natural"}
+{"id": "5ceee4c2", "form": "", "new": "사용자 지정 색상 선택", "why": "shorter"}
+{"id": "e15dad5d", "form": "", "new": "설치된 사용자 지정 서체", "why": "word list"}
+{"id": "0edc66f1", "form": "", "new": "상위 테마 개별 설정", "why": "override is jargon"}
+{"id": "77b95902", "form": "", "new": "위아래로 나눈 오른쪽 패널", "why": "natural"}
+{"id": "d3a17777", "form": "", "new": "사이드바의 재생 중 아트워크 카드", "why": "particle"}
+{"id": "b9ce947a", "form": "", "new": "썸네일 열 브라우저", "why": "no jargon"}
+{"id": "9778b347", "form": "", "new": "5개 패널 및 사용자 지정/가상 태그 열", "why": "no jargon"}
+{"id": "5063d89f", "form": "", "new": "커버 크기 범위 확장", "why": "said zoom twice"}
+{"id": "1ae5575a", "form": "", "new": "A-Z 알파벳 색인 막대", "why": "one name"}
+{"id": "041fcae1", "form": "", "new": "스튜디오 재생 컨트롤 데크", "why": "word list"}
+{"id": "f74047dc", "form": "", "new": "미니 플레이어를 화면 가장자리에 붙이기", "why": "natural"}
+{"id": "a6379f81", "form": "", "new": "스튜디오 ‘지금 재생 중’ 무대", "why": "view name marked"}
+{"id": "a6770b4b", "form": "", "new": "시어터 및 ‘지금 재생 중’ 무대", "why": "view name marked"}
+{"id": "baf3026f", "form": "", "new": "사용자 지정 홈 섹션 스타일", "why": "one name"}
+{"id": "165ae0c7", "form": "", "new": "다른 앱 아이콘", "why": "clearer"}
+{"id": "8edefc03", "form": "", "new": "실물 느낌의 아트워크 프레임", "why": "word list"}
+{"id": "d406ca2c", "form": "", "new": "기준 미터 디자인", "why": "word list"}
+{"id": "528c6602", "form": "", "new": "페이퍼 라이트 · 버밀리언 · 192 pt 앨범 벽 · 다음 재생 단일 패널 · 컴팩트 Dock", "why": "월 reads month"}
+{"id": "9aa0961b", "form": "", "new": "스튜디오 자동 · 그래파이트 · 표준 플레이어 · 라이브러리 화면", "why": "view means screen here"}
+{"id": "5dae27e4", "form": "", "new": "%@ 문서가 필요하지만 다른 문서입니다: %@.", "why": "no doubled particle"}
+{"id": "32ede630", "form": "", "new": "문서를 읽을 수 없습니다: %@", "why": "natural"}
+{"id": "619eea31", "form": "", "new": "sRGB 16진수 값 “%@”이 올바르지 않습니다.", "why": "natural"}
+{"id": "3f466717", "form": "", "new": "열 ID “%@”이 중복되었거나 비어 있습니다.", "why": "natural"}
+{"id": "7cd3e881", "form": "", "new": "서로 다른 열이 2~5개 있어야 합니다.", "why": "no jargon"}
+{"id": "d87505a2", "form": "", "new": "열은 서로 달라야 합니다.", "why": "no jargon"}
+{"id": "aad40862", "form": "", "new": "열은 최대 64개까지 사용할 수 있습니다.", "why": "natural"}
+{"id": "758e8fb5", "form": "", "new": "오른쪽 패널은 최대 2개까지 사용할 수 있습니다.", "why": "natural"}
+{"id": "2205d2d8", "form": "", "new": "인스펙터는 전체 레이아웃에서 하나만 사용할 수 있습니다.", "why": "natural"}
+{"id": "d9c58c80", "form": "", "new": "커버 크기는 96~320 pt여야 합니다.", "why": "size, not enlarging"}
+{"id": "b5479fbb", "form": "", "new": "세부 항목은 최대 3개까지 사용할 수 있습니다.", "why": "token is jargon"}
+{"id": "10b41670", "form": "", "new": "떠 있는 프린트", "why": "translated"}
+{"id": "dc934f8b", "form": "", "new": "레코드 슬리브", "why": "one word for sleeve", "app": "iPhone"}
+{"id": "b3b1e697", "form": "", "new": "모서리를 다듬은 테두리 없는 커버", "why": "word list"}
+{"id": "d046e721", "form": "", "new": "무광 LP 슬리브의 접힌 책등과 살짝 보이는 음반", "why": "one word for sleeve"}
+{"id": "b7fba15c", "form": "", "new": "OLED 완전한 검은색", "why": "translated"}
+{"id": "4c9524d0", "form": "", "new": "완전한 검은색 바탕과 고대비 컨트롤(무료)", "why": "one word for controls"}

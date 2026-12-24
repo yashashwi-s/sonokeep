@@ -1,0 +1,28 @@
+{"id": "43a09d37", "form": "", "new": "使用“重新关联”，通过 SHA-256 哈希、声学指纹或元数据查找已移动的文件。", "why": "still English; one name"}
+{"id": "e1ef5377", "form": "", "new": "没有专辑艺人标签时，多艺人合辑或有客座艺人的专辑可能会被错误拆分。", "why": "clumsy"}
+{"id": "5236e506", "form": "", "new": "推断每张专辑共同的专辑艺人，或为多艺人专辑指定“Various Artists”。", "why": "clumsy"}
+{"id": "70e59254", "form": "", "new": "“%@”的专辑名称写法不一致", "why": "拼写 is for letters"}
+{"id": "364a3243", "form": "", "new": "发现的写法：%@", "why": "变体 is for viruses"}
+{"id": "9e74ba13", "form": "", "new": "“%@”的曲目编号问题（第 %lld 张碟）", "why": "disc is 碟片"}
+{"id": "4347a6b5", "form": "", "new": "“%@”中的音频规格不一致", "why": "分辨率 is for pictures"}
+{"id": "dba1f3e9", "form": "", "new": "专辑中的采样率 [%@] / 位深 [%@] 不一致。", "why": "same words as the title"}
+{"id": "378104c7", "form": "", "new": "请确认曲目是否来自不同的母带版本，或以相同设置重新抓取。", "why": "一致方式 is unclear"}
+{"id": "b0c81d6f", "form": "", "new": "补全曲目编号", "why": "音轨 only for CDs"}
+{"id": "c38bbc66", "form": "", "new": "修正专辑名称", "why": "修复 is for damage"}
+{"id": "cce2834c", "form": "", "new": "播放列表文件已损坏。已读取 %lld 个条目，共 %lld 个。", "why": "slash form is not readable"}
+{"id": "4001022e", "form": "", "new": "已略过只能在 Apple Music 中播放的受版权保护歌曲（%lld 首）。", "why": "counter"}
+{"id": "ea850ed4", "form": "", "new": "已略过没有任何歌曲存储在此 Mac 上的播放列表（%lld 个）。", "why": "counter"}
+{"id": "4e6b9be6", "form": "", "new": "大小", "why": "file size, not measures"}
+{"id": "9635de22", "form": "", "new": "ZIP 归档“%@”过小，可能不完整", "why": "says what it means"}
+{"id": "df92208d", "form": "", "new": "ZIP 归档已损坏（中央目录超出归档长度）", "why": "says what it means"}
+{"id": "fbbf0627", "form": "", "new": "ZIP 归档中的“%@”超出 4 GB 的安全上限", "why": "条目 stumbles"}
+{"id": "62dbf07e", "form": "", "new": "ZIP 归档中“%@”的压缩比异常（可能是 ZIP 炸弹）", "why": "clumsy"}
+{"id": "e0949cd8", "form": "", "new": "ZIP 归档中的“%@”试图写到目标文件夹之外（Zip-Slip）", "why": "目录穿越 is jargon"}
+{"id": "05e21450", "form": "", "new": "ZIP 归档中的“%@”超出目标文件夹", "why": "escapes was literal"}
+{"id": "81a97e47", "form": "", "new": "ZIP 归档使用了不安全的绝对路径：“%@”", "why": "条目 stumbles"}
+{"id": "08756e65", "form": "", "new": "未找到内嵌封面，文件夹中也没有封面图像", "why": "附带的 is unclear; one word for image"}
+{"id": "8e7b4754", "form": "", "new": "%@缺少标题、艺人或专辑标签", "why": "space inside a sentence"}
+{"id": "6df77fa0", "form": "plural.one", "new": "只读模式下无法归档收件箱中的 %lld 张专辑", "why": "拒绝 sounds hostile"}
+{"id": "6df77fa0", "form": "plural.other", "new": "只读模式下无法归档收件箱中的 %lld 张专辑", "why": "拒绝 sounds hostile"}
+{"id": "778c3c26", "form": "", "new": "只读模式下无法撤销收件箱归档", "why": "拒绝 sounds hostile"}
+{"id": "f488a11c", "form": "", "new": "归档“%@”之前请先检查。它存在严重问题。", "why": "same verb as elsewhere"}

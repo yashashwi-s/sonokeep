@@ -1,0 +1,31 @@
+{"id": "21645ee4", "form": "", "new": "오디오 엔진을 시작하지 못했습니다.", "why": "no jargon"}
+{"id": "0f615346", "form": "", "new": "비공개 청음을 위한 오디오 출력을 시작할 수 없습니다.", "why": "one name"}
+{"id": "0607e888", "form": "", "new": "청음 조정 %@ dB", "why": "trim in Korean"}
+{"id": "ee4f46a1", "form": "", "new": "음량 미세 조정 %@ dB", "why": "one name"}
+{"id": "eb1ccd4d", "form": "", "new": "음높이 조율(%@¢)", "why": "one name"}
+{"id": "8e4140b8", "form": "", "new": "통화 중이거나 다른 앱이 사운드를 사용하고 있습니다. 끝난 후 재생을 다시 누르세요.", "why": "natural"}
+{"id": "43f9fbf2", "form": "", "new": "정사각형(2400 × 2400)", "why": "no space before bracket"}
+{"id": "e4b46b3d", "form": "", "new": "세로형 색인(2400 × 3000)", "why": "one word for index"}
+{"id": "12ff53c5", "form": "", "new": "라이브러리 순서", "why": "word list"}
+{"id": "399415bd", "form": "", "new": "직접 정한 순서", "why": "natural"}
+{"id": "6ed98e10", "form": "", "new": "전곡 감상 색인", "why": "one word for index"}
+{"id": "f48d3edb", "form": "", "new": "선별한 컬렉션", "why": "natural"}
+{"id": "f114cc15", "form": "", "new": "SonoKeep %@ 감상 인사이트(이 기기에서 계산).", "why": "word list"}
+{"id": "74dcabd2", "form": "", "new": "재생 %@회", "why": "shorter"}
+{"id": "3c87291d", "form": "", "new": "%2$@ 동안 %1$@시간.", "why": "natural"}
+{"id": "d6585cc3", "form": "", "new": "재생 %lld회", "why": "shorter"}
+{"id": "9eeb9b64", "form": "", "new": "재생 1회", "why": "shorter"}
+{"id": "02a14db0", "form": "", "new": "들리는 차이가 측정되지 않음. 같은 마스터일 가능성이 높습니다", "why": "natural"}
+{"id": "5c7c172d", "form": "", "new": "두 파일의 시작 지점을 맞출 수 없습니다. 서로 다른 녹음일 수 있습니다", "why": "clearer"}
+{"id": "603a0398", "form": "", "new": "SonoKeep %@년 연말 결산(이 기기에서 계산).", "why": "natural"}
+{"id": "816b0759", "form": "", "new": "SonoKeep %lld년 연말 결산(이 기기에서 계산).", "why": "natural"}
+{"id": "fe39ff8c", "form": "", "new": "가장 많이 들은 아티스트: %@.", "why": "same as elsewhere"}
+{"id": "b5f39793", "form": "", "new": "최장 연속 기록: %lld일.", "why": "word list"}
+{"id": "b7069212", "form": "", "new": "처음부터 끝까지 들은 앨범: %lld개.", "why": "counter"}
+{"id": "f4226790", "form": "", "new": "가장 많이 들은 시간: %@", "why": "one name"}
+{"id": "c1adb439", "form": "", "new": "가장 많이 들은 시간: 재생 기록 없음", "why": "one name"}
+{"id": "e5b85232", "form": "", "new": "와이드(1600×900)", "why": "same as in the other list"}
+{"id": "a7ba31f8", "form": "", "new": "많이 들은 앨범", "why": "own listening, not popularity"}
+{"id": "efd06da9", "form": "", "new": "많이 들은 아티스트", "why": "own listening, not popularity"}
+{"id": "1c4efa3b", "form": "", "new": "많이 들은 트랙", "why": "own listening, not popularity"}
+{"id": "c841cdbd", "form": "", "new": "길이", "why": "word list"}

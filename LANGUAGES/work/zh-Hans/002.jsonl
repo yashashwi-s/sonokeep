@@ -1,0 +1,29 @@
+{"id": "2df65114", "form": "", "new": "批注册…", "why": "one name for the folio"}
+{"id": "1a806f9d", "form": "", "new": "夜间等响度曲线与削波保护…", "why": "one name for Night Contour"}
+{"id": "7a6bb9fd", "form": "", "new": "音色调校台与听感匹配…", "why": "one name for Tone Console"}
+{"id": "4449e478", "form": "", "new": "压片鉴定与完整性记录…", "why": "藏品台账 is another thing"}
+{"id": "53e95292", "form": "", "new": "CUE 表编辑器与格式转换器", "why": "CUE 表 everywhere else"}
+{"id": "57a904de", "form": "", "new": "检测到高度显著的差异（p < 0.01）", "why": "smoother"}
+{"id": "66167ede", "form": "", "new": "检测到具有统计显著性的差异（p < 0.05）", "why": "usual term"}
+{"id": "24101b7d", "form": "", "new": "没有统计显著性差异（p ≥ 0.05）", "why": "usual term"}
+{"id": "b98413e6", "form": "", "new": "置信度高", "why": "one word for confidence"}
+{"id": "02b63f8b", "form": "", "new": "置信度低", "why": "one word for confidence"}
+{"id": "e3f77496", "form": "", "new": "置信度中等", "why": "one word for confidence"}
+{"id": "71e27936", "form": "", "new": "未发现有损编码迹象。声音延伸至 %@，接近 %@ 的上限（%@ 音频）。高码率的 MP3 或 AAC 音源也可能如此。", "why": "bitrate is 码率; smoother"}
+{"id": "921fb55c", "form": "", "new": "疑似从 44.1 kHz 升频到 48 kHz（%@）。频谱在 %@ 处突然截止。CD 音频止于 22.05 kHz，而 48 kHz 文件可达 24 kHz。", "why": "声音骤然中断 reads as a dropout"}
+{"id": "8ce810ac", "form": "", "new": "疑似从 44.1 kHz 升频到 48 kHz（%@）。频谱在 CD 音频的上限 22.05 kHz 处突然截止，而 48 kHz 文件可达 24 kHz。", "why": "声音骤然中断 reads as a dropout"}
+{"id": "2dfd617e", "form": "", "new": "疑似假高解析度 %@ 音频（%@）。在 22.5 kHz 以上未检测到持续的超声内容。", "why": "假高解析度 elsewhere"}
+{"id": "7783ba35", "form": "", "new": "疑似假高解析度 %@ 音频（%@）。频谱在 %@ 处突然截止，与 CD 音质文件转换为更高采样率时一样。", "why": "声音骤然中断 reads as a dropout"}
+{"id": "4b80765d", "form": "", "new": "疑似假无损（%@）。部分高频时有时无，这是 MP3 或 AAC 音源的典型特征。", "why": "假无损 elsewhere"}
+{"id": "e5595de1", "form": "", "new": "疑似假无损（%@）。频谱在 %@ 处突然截止，这是 MP3 或 AAC 音源的典型特征。部分老录音也有类似限制。", "why": "声音骤然中断 reads as a dropout"}
+{"id": "ac50505b", "form": "", "new": "无法判断。%@ 以上没有音乐内容，但频谱是逐渐衰减，而不是突然截止。安静或原声的高解析度录音常是如此。", "why": "声音骤然中断 reads as a dropout"}
+{"id": "9dad33f2", "form": "", "new": "无法根据此文件的声音判断。音乐延伸至 %@。", "why": "same wording as its neighbours"}
+{"id": "2708a58d", "form": "", "new": "Audio Unit 输出了无效数据，为安全起见已将其旁通。", "why": "非有限值 is mathematics"}
+{"id": "bd6e3a64", "form": "", "new": "%@ 的音频处理负载过高。请旁通部分效果器或降低效果链负载，以免播放中断。", "why": "处理预算 is literal"}
+{"id": "83ae03c0", "form": "", "new": "检测到处理过载；为保护播放已自动旁通。", "why": "state is 旁通"}
+{"id": "81214777", "form": "", "new": "只能在效果链中插入立体声效果器 Audio Unit（aufx/aumf）。", "why": "same words as in the console"}
+{"id": "d842d3d6", "form": "", "new": "自定义脉冲响应", "why": "脉冲 alone is another thing"}
+{"id": "be313cf4", "form": "", "new": "智能淡入淡出已停用", "why": "same name as the switch"}
+{"id": "20a25bcd", "form": "", "new": "保留 CUE 表衔接", "why": "CUE 表 everywhere else"}
+{"id": "4a4c39a9", "form": "", "new": "静音裁剪（尾部 %@ 秒，开头 %@ 秒）", "why": "修剪 and 裁剪 for one thing"}
+{"id": "aa440ae6", "form": "", "new": "智能淡入淡出 %@ 秒（尾音 %@ 秒）", "why": "same name as the switch"}

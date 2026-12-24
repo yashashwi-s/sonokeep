@@ -64,7 +64,10 @@ How sure: **Apple** = seen in Korean text or titles of Apple's support pages (24
 | watch folder / linked folder | 감시 폴더 / 연결된 폴더 | own | – |
 | mini player | 미니 플레이어 | known | – |
 | full screen | 전체 화면 | known | – |
-| Home / section of Home | 홈 / 섹션 | known | – |
+| Home / section or shelf of Home | 홈 / 섹션 | known / own; iPhone has 섹션 | 홈 선반 |
+| purchase | 구매, 구매 복원 | own | 구입 |
+| Annotated Folio / marginalia / its notes | 주석 폴리오 / 주석 / 메모 | own | 여백 메모 |
+| test tone, probe (Ear-Match) | 테스트 톤 | own | 프로브, 테스트음 |
 | physical shelf | 실물 음반 선반 | own; 27 to 9 | 서가 |
 | sleep timer | 취침 타이머 | own; 14 to 1 | 잠자기 타이머 |
 | radio station (internet) | 방송국 | known | – |
@@ -119,6 +122,8 @@ How sure: **Apple** = seen in Korean text or titles of Apple's support pages (24
 | transport, playback controls | 재생 컨트롤, 재생 컨트롤 막대 | own | 재생 제어기 |
 | transition (between tracks) | 트랜지션 | own | 전환 (switching) |
 | handoff (playback) | 기기 간 이어 듣기, 이어 듣기 | own, plain words | 핸드오프 |
+| Sound Map / Hold Bench / Session Lines / Rehearsal | 사운드 맵 / 신호 분석 / 세션 노선도 / 연습 | own | 세션 라인, 리허설 |
+| stop (on a route) | 경유지 | own | 정류장, 지점 |
 | Calm Mode / Studio & Power Mode | 차분한 모드 / 스튜디오 모드 | own | 파워 모드 |
 | Travel Vault | 여행 보관함 | own; a name | – |
 | Harmonic Dial / Night Contour | 하모닉 다이얼 / 나이트 컨투어 | own; names | – |

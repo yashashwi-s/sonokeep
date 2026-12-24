@@ -1,0 +1,22 @@
+{"id": "867721af", "form": "", "new": "未扫描", "why": "scan is 扫描"}
+{"id": "073615ad", "form": "", "new": "标记或取消喜爱", "why": "切换…状态 is programmer's language"}
+{"id": "d2026d31", "form": "", "new": "允许自动播放", "why": "“在自动化中允许” is unclear"}
+{"id": "e0837ab3", "form": "", "new": "自动播放时跳过", "why": "one name for the setting"}
+{"id": "382f4404", "form": "", "new": "列", "why": "列显示 is wordy"}
+{"id": "3cc6ef48", "form": "", "new": "配置列…", "why": "columns are 列"}
+{"id": "2ff7a898", "form": "", "new": "显示或隐藏列", "why": "切换 needs two objects"}
+{"id": "cb19b4de", "form": "", "new": "分组操作", "why": "群组 is a group of people"}
+{"id": "178718e5", "form": "", "new": "播放此组", "why": "群组 is a group of people"}
+{"id": "ac076b7d", "form": "", "new": "将此组加入队列", "why": "群组 is a group of people"}
+{"id": "d7f5f616", "form": "", "new": "选择此组中的全部曲目（%lld）", "why": "群组 is a group of people"}
+{"id": "83fa00d0", "form": "", "new": "%lld 首所选曲目的路径", "why": "word order"}
+{"id": "b754c751", "form": "", "new": "\n…以及另外 %lld 个", "why": "same form as elsewhere"}
+{"id": "75416554", "form": "", "new": "待播清单减至此数时补充", "why": "Apple's name for Up Next"}
+{"id": "7c34a7b7", "form": "", "new": "存储的合辑", "why": "mix is 合辑; save is 存储"}
+{"id": "24fb4420", "form": "", "new": "合辑名称", "why": "mix is 合辑"}
+{"id": "9cd39589", "form": "", "new": "自定义合辑 %lld", "why": "mix is 合辑"}
+{"id": "96ce6c31", "form": "", "new": "合辑比例", "why": "mix is 合辑"}
+{"id": "955b2188", "form": "", "new": "存储合辑", "why": "mix is 合辑; save is 存储"}
+{"id": "f2e36318", "form": "", "new": "预览五首曲目", "why": "word order"}
+{"id": "83b09473", "form": "", "new": "按当前 Auto-DJ 规则选曲，多个来源中重复的曲目只保留一首。", "why": "去重, 候选池 are jargon"}
+{"id": "dba4672f", "form": "", "new": "将预览加入队列", "why": "wrong: queue is the verb"}

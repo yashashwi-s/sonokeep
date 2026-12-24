@@ -29,7 +29,6 @@
 {"id": "5eff56a8", "form": "", "new": "수신함에서 옮기지 못함", "why": "promote is literal"}
 {"id": "da959851", "form": "", "new": "패턴에 따라 정리(%lld)", "why": "one name"}
 {"id": "27376b41", "form": "", "new": "패턴에 따라 정리", "why": "one name"}
-{"id": "a1a8d8a7", "form": "", "new": "A–B 반복 지움", "why": "one name"}
 {"id": "af6bab89", "form": "", "new": "%@ 연결이 끊겨 스캔이 중단되었습니다. 기존 트랙은 유지됩니다.", "why": "no doubled particle"}
 {"id": "afab3b45", "form": "", "new": "%3$@: %1$lld개 업데이트됨(총 %2$lld개). %4$@", "why": "clearer"}
 {"id": "4b52ddf9", "form": "", "new": "%3$@: %1$lld개 업데이트됨(총 %2$lld개)", "why": "clearer"}

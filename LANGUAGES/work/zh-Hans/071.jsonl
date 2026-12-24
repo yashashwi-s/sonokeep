@@ -1,0 +1,51 @@
+{"id": "913ec5ff", "form": "", "new": "数字音量微调", "why": "one name for the trim"}
+{"id": "20bae00f", "form": "", "new": "0.0 dB 不变", "why": "单位增益 is textbook; same as heading"}
+{"id": "7f1ee40b", "form": "", "new": "在 iOS 对 USB-C DAC 提供的 16 级音量之间，以 0.5 dB 为步进精细降低音量。按输出设备分别存储。", "why": "save is 存储; smoother"}
+{"id": "0acfdecc", "form": "", "new": "DSP 处理后的削波保护", "why": "post-DSP was missing"}
+{"id": "ffa3b518", "form": "", "new": "统计 DSP 处理后超过 0 dBFS 的数字过载，并通过降低前面立体声矩阵的动态余量来避免。各 DAC 的音量微调保持不变。", "why": "“在此之前” is unclear"}
+{"id": "148d252d", "form": "plural.one", "new": "%llu 个削波采样", "why": "sample is 采样"}
+{"id": "148d252d", "form": "plural.other", "new": "%llu 个削波采样", "why": "sample is 采样"}
+{"id": "0e3d0c5e", "form": "", "new": "0 个削波采样", "why": "same words as beside it"}
+{"id": "17af82ea", "form": "", "new": "立体声矩阵的动态余量已设为 %@ dB。", "why": "前级 means preamp"}
+{"id": "6cff97d5", "form": "", "new": "听力暴露量", "why": "one name for hearing dose"}
+{"id": "c3c1e6e7", "form": "", "new": "每日听力暴露量", "why": "one name for hearing dose"}
+{"id": "4f848ceb", "form": "", "new": "依据 NIOSH（85 dB，每天 8 小时）和 WHO-ITU（80 dB，每周 40 小时）标准，在此设备上估算累计暴露量。", "why": "one name for hearing dose"}
+{"id": "4df27884", "form": "", "new": "要重置今天的听力暴露量吗？", "why": "one name for hearing dose"}
+{"id": "c792aa9a", "form": "", "new": "无法存储听力暴露量：%@", "why": "one name for hearing dose"}
+{"id": "6ee38141", "form": "", "new": "无法重置今天的暴露量：%@", "why": "one name for hearing dose"}
+{"id": "02a493d3", "form": "", "new": "最近 7 天记录", "why": "账本 is literal"}
+{"id": "8b988a83", "form": "", "new": "记录以 %lld dB 聆听 15 分钟", "why": "unnatural order"}
+{"id": "22d6026d", "form": "", "new": "逐位一致（仅比较部分）", "why": "截断区间 is jargon"}
+{"id": "64187879", "form": "", "new": "在 24 位容差内（仅比较部分）", "why": "截断区间 is jargon"}
+{"id": "cb36c6c7", "form": "", "new": "在 24 位容差内一致", "why": "匹配 for the same idea"}
+{"id": "003f8657", "form": "", "new": "检测到采样差异", "why": "sample is 采样"}
+{"id": "5363ba46", "form": "", "new": "采样偏移", "why": "sample is 采样"}
+{"id": "aa69933b", "form": "", "new": "不同采样数", "why": "sample is 采样"}
+{"id": "bf433633", "form": "", "new": "最大采样差值", "why": "sample is 采样"}
+{"id": "a31d2869", "form": "", "new": "1 条记录", "why": "wrong: a log record, not a disc"}
+{"id": "bb0f25cb", "form": "", "new": "记住文件及其音频的指纹，日后检查时就能发现不易察觉的损坏，或被换成其他压片的文件。", "why": "smoother; pressing is 压片"}
+{"id": "dc17464c", "form": "", "new": "无法存储此次检查的结果：%@", "why": "save is 存储"}
+{"id": "1d9b1e9d", "form": "", "new": "解码正常。已存储以供日后检查。", "why": "save is 存储"}
+{"id": "c71ce9f5", "form": "", "new": "空间预算", "why": "one word for budget"}
+{"id": "d3f211eb", "form": "", "new": "离线空间预算", "why": "one word for budget"}
+{"id": "f7075dbb", "form": "", "new": "计算在固定的专辑和曲目保持无损、其余内容按所选码率缩小的情况下，能装下多少。", "why": "clumsy order"}
+{"id": "f9a7b1fb", "form": "", "new": "离线预算", "why": "one word for budget"}
+{"id": "51c3b62e", "form": "", "new": "目标空间预算（GB）", "why": "one word for budget"}
+{"id": "68d70a69", "form": "", "new": "未超出预算", "why": "one word for budget"}
+{"id": "de5f932b", "form": "", "new": "固定的无损内容超出目标预算 %@。请提高预算或取消固定部分专辑。", "why": "one word for budget"}
+{"id": "41b771d6", "form": "", "new": "剩余 %@", "why": "headroom here is free space"}
+{"id": "4ffacf60", "form": "", "new": "带时间码的聆听批注与画册页面关联", "why": "内页锚点 is literal"}
+{"id": "69309029", "form": "", "new": "打开资料库以启动此工具。", "why": "仪器 is a lab device"}
+{"id": "81c9fc27", "form": "", "new": "将当前歌曲标记为喜爱", "why": "喜爱 is no command verb"}
+{"id": "66595c9a", "form": "", "new": "开关随机播放", "why": "切换 needs two objects"}
+{"id": "307e1e75", "form": "", "new": "切换循环播放模式", "why": "repeat is 循环播放"}
+{"id": "85bf0e19", "form": "", "new": "显示或隐藏聆听检查器", "why": "切换 needs two objects"}
+{"id": "bc86a5e1", "form": "", "new": "打开声音与均衡器", "why": "音效 means sound effects"}
+{"id": "3695ffcc", "form": "", "new": "打开完整的“正在播放”界面", "why": "name of a view needs quotes"}
+{"id": "7b6e3d90", "form": "", "new": "存储的队列", "why": "会话 is jargon"}
+{"id": "89e882cc", "form": "", "new": "前往", "why": "导航 is satnav"}
+{"id": "f875fe22", "form": "", "new": "工作室工具", "why": "仪器 is a lab device"}
+{"id": "426e4fa6", "form": "", "new": "将音频文件或文件夹拖到此处以导入", "why": "同样 for drop zones"}
+{"id": "eaf17f53", "form": "", "new": "将音频文件或文件夹拖到此处以导入 SonoKeep", "why": "smoother"}
+{"id": "4566e851", "form": "", "new": "打开“正在播放”窗口", "why": "name of a view needs quotes"}
+{"id": "a7e2bf1a", "form": "", "new": "“正在播放”视图", "why": "name of a view needs quotes"}

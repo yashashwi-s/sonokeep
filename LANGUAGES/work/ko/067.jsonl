@@ -1,0 +1,56 @@
+{"id": "0ad7d2c6", "form": "", "new": "라우드니스 균일화(ReplayGain)", "why": "right term"}
+{"id": "78d6bfb4", "form": "", "new": "ReplayGain 태그나 기기에서 측정한 라우드니스에 따라 노래 간 음량을 고르게 맞춥니다.", "why": "natural"}
+{"id": "6a5fa6b3", "form": "", "new": "지금 노래의 라우드니스 스캔", "why": "particle"}
+{"id": "1508b2c0", "form": "", "new": "ReplayGain 태그가 있으면 적용하고, 나머지 노래는 이 기기의 백그라운드에서 측정합니다. 오디오 파일은 수정되지 않습니다.", "why": "natural"}
+{"id": "4ad3f668", "form": "", "new": "%@ 사용 중", "why": "natural"}
+{"id": "e3cea897", "form": "", "new": "USB DAC, AirPods, 유선 헤드폰, CarPlay, AirPlay, Bluetooth, 스피커마다 EQ, AutoEQ 헤드폰 보정, 크로스피드 설정을 따로 기억하며, 기기별 프로필도 저장합니다.", "why": "natural"}
+{"id": "0c4e3cce", "form": "", "new": "DAC가 지원하면 연결된 USB-C DAC의 하드웨어 샘플 레이트를 각 노래의 원본 샘플 레이트(최대 192 kHz)에 맞추도록 iOS에 요청합니다.", "why": "natural"}
+{"id": "1cd9c406", "form": "", "new": "아트워크 좌우로 쓸어넘기기", "why": "Apple word for swipe"}
+{"id": "459da094", "form": "", "new": "‘지금 재생 중’ 제스처", "why": "view name marked"}
+{"id": "db1fe91f", "form": "", "new": "‘지금 재생 중’ 화면의 아트워크 제스처를 사용자화하세요. 앨범 쓸어넘기기를 켜면 Poweramp처럼 다음/이전 앨범으로 이동합니다. 항상 무료입니다.", "why": "natural, Apple word for swipe"}
+{"id": "275d682d", "form": "", "new": "아트워크를 쓸어넘겨 앨범 변경", "why": "Apple word for swipe"}
+{"id": "ca971e84", "form": "", "new": "정한 시간이 지나거나 현재 노래가 끝나면 재생을 정지합니다.", "why": "natural"}
+{"id": "cdb08ced", "form": "", "new": "FLAC, ALAC, WAV, AIFF, WavPack, APE, Ogg Vorbis, Opus, AAC, MP3, DSD64/128/256(.dsf, .dff는 순수 Swift PCM 데시메이션 사용)을 기기에서 갭리스로 재생합니다. WMA(.wma)는 iPhone과 iPad에서 지원되지 않습니다.", "why": "natural"}
+{"id": "61f786a8", "form": "", "new": "프리앰프(태그 있는 노래)", "why": "parallel to the twin"}
+{"id": "7a525e6d", "form": "", "new": "ReplayGain이 없는 노래의 프리앰프", "why": "same as Mac"}
+{"id": "5346df5a", "form": "", "new": "무음 트리머 기준값", "why": "plain word"}
+{"id": "ba49ecb2", "form": "", "new": "일시 정지/재개 페이드", "why": "no spaces around slash"}
+{"id": "53aafd52", "form": "", "new": "선명하게(12 ms)", "why": "no space before bracket"}
+{"id": "8fc12699", "form": "", "new": "부드럽게(250 ms)", "why": "no space before bracket"}
+{"id": "1e44bb3a", "form": "", "new": "아주 부드럽게(450 ms)", "why": "velvet is literal"}
+{"id": "a55794c5", "form": "", "new": "무음 트리머는 긴 무음 구간과 히든 트랙 앞의 공백을 줄여 줍니다. 앨범의 연속 트랙은 갭리스로 재생됩니다.", "why": "natural"}
+{"id": "28124429", "form": "", "new": "‘이전’을 누르면 처음부터 재생하는 시점", "why": "says what the seconds mean"}
+{"id": "60c19ef3", "form": "", "new": "%@ 연결 시 자동으로 이어서 재생", "why": "natural"}
+{"id": "3fb6ceea", "form": "", "new": "잠금 화면 건너뛰기를 켜면 다음/이전 버튼이 ±10/15/30초 이동 버튼으로 바뀝니다. Bluetooth 자동 이어 재생은 직접 켠 기기에서만 작동합니다.", "why": "natural"}
+{"id": "7057eba8", "form": "", "new": "추정 음압 레벨(Leq)", "why": "no space before bracket"}
+{"id": "447a39b7", "form": "", "new": "NIOSH 하루 청취량", "why": "word list"}
+{"id": "a9e19ae2", "form": "", "new": "WHO-ITU 하루 청취량", "why": "word list"}
+{"id": "b3912ab2", "form": "", "new": "오늘 기록된 청취량이 아직 없습니다.", "why": "word list"}
+{"id": "0ece6084", "form": "", "new": "청력 보호(이 기기에서 계산)", "why": "natural"}
+{"id": "56359ea5", "form": "", "new": "이 기기에서 계산하는 청력 보호", "why": "natural"}
+{"id": "5a412ab9", "form": "", "new": "나이트 컨투어의 기준 음압, 하드웨어 음량, 음량 미세 조정 값을 바탕으로 NIOSH(85 dB/8시간) 및 WHO-ITU(80 dB/주 40시간) 3 dB 교환율 모델에 따라 추정합니다. 이 기기에만 저장됩니다.", "why": "natural, one name"}
+{"id": "3ebf5969", "form": "", "new": "지금은 접근할 수 없음: %@", "why": "natural"}
+{"id": "1af0d445", "form": "", "new": "%@ 테마, %@ 강조 색상", "why": "word list"}
+{"id": "46043031", "form": "", "new": "아직 연결된 폴더가 없습니다. ‘음악 추가’에서 폴더를 연결하면 여기에서 다시 스캔할 수 있습니다.", "why": "button name marked"}
+{"id": "32576cf4", "form": "", "new": "파일 앱에서 로컬 오디오 파일을 가져오거나 폴더를 연결하고, 로컬 Wi-Fi로 전송하거나, 음악 앱에서 DRM 없는 노래를 가져오세요.", "why": "word for import"}
+{"id": "6298396e", "form": "", "new": "동기화하는 동안 화면 켜 두기", "why": "natural"}
+{"id": "a9a68652", "form": "", "new": "로컬 Wi-Fi를 통해 Mac에서 직접 전송합니다. 재생 기록, 별점, 편집 내용은 양쪽에서 병합됩니다.", "why": "natural"}
+{"id": "90ba66f1", "form": "", "new": "선택형 꾸미기", "why": "one name for cosmetics"}
+{"id": "566655e2", "form": "", "new": "음악은 내 기기에만 있습니다. 계정도, 광고도, 클라우드 종속도 없습니다.", "why": "no praise added"}
+{"id": "48b1e8d8", "form": "", "new": "무손실 재생, 출력별 EQ, 태그 편집, 스마트 플레이리스트, 앨범 노트, Mac과의 직접 Wi-Fi 동기화가 무료로 포함됩니다.", "why": "natural"}
+{"id": "e719795e", "form": "", "new": "페어링 안 됨", "why": "right term"}
+{"id": "56bdb29e", "form": "", "new": "EQ 켬", "why": "same as its neighbours"}
+{"id": "9be4e2b8", "form": "", "new": "라우드니스 균일화 켬", "why": "says what is on"}
+{"id": "577a93de", "form": "", "new": "실시간 현황, Dynamic Island, 잠금 화면 위젯에서 노래 제목, 아티스트, 아트워크를 가립니다.", "why": "word list"}
+{"id": "fa319d4a", "form": "", "new": "왼쪽에서 쓸어넘기기", "why": "leading is jargon"}
+{"id": "b39d5781", "form": "", "new": "오른쪽에서 쓸어넘기기", "why": "trailing is jargon"}
+{"id": "0d3a46fb", "form": "", "new": "왼쪽 가장자리에서 쓸어넘기는 동작이 꺼져 있습니다.", "why": "grammar"}
+{"id": "5163f986", "form": "", "new": "오른쪽 가장자리에서 쓸어넘기는 동작이 꺼져 있습니다.", "why": "grammar"}
+{"id": "5ef39dc2", "form": "", "new": "왼쪽 가장자리에서 쓸어넘기기: %@.", "why": "name follows"}
+{"id": "d32419f2", "form": "", "new": "오른쪽 가장자리에서 쓸어넘기기: %@.", "why": "name follows"}
+{"id": "fc6c3db5", "form": "", "new": "목록에서 노래를 쓸어넘겼을 때 실행할 동작을 선택하세요. 직접 만든 플레이리스트에서는 오른쪽에서 쓸어넘기면 노래가 플레이리스트에서 제거됩니다. iPad의 넓은 표와 아티스트 및 장르 페이지에서는 쓸어넘길 수 없으므로 노래 옆의 메뉴를 사용하세요. 이 동작은 VoiceOver에서도 사용할 수 있습니다.", "why": "natural"}
+{"id": "655ad0c0", "form": "", "new": "탭을 3~5개 선택하고 드래그하여 순서를 바꾸세요. 언제든지 음악을 찾을 수 있도록 라이브러리와 검색 탭은 항상 유지됩니다.", "why": "natural"}
+{"id": "fc9858a6", "form": "", "new": "다른 탭을 추가하려면 위의 탭 하나를 끄세요.", "why": "shorter"}
+{"id": "509dda03", "form": "", "new": "사용 중인 서비스", "why": "natural"}
+{"id": "a669e9f8", "form": "", "new": "기본적으로 꺼져 있으며, 켜기 전에는 네트워크 트래픽이 발생하지 않습니다. 서비스를 켜고 저장하면 대기 중인 기록을 포함해 노래 제목, 아티스트, 앨범, 감상 시각이 해당 서비스로 전송됩니다.", "why": "natural"}
+{"id": "51275b5d", "form": "", "new": "사용자 지정 ListenBrainz 서버를 사용하려면 토큰보다 HTTPS 기본 URL을 먼저 입력하세요.", "why": "natural"}

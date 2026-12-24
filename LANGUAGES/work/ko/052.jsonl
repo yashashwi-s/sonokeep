@@ -47,6 +47,4 @@
 {"id": "efbbc318", "form": "", "new": "%@에서 트랙 결과를 찾지 못했습니다. SonoKeep은 XLD 로그와 Exact Audio Copy의 영어 로그를 읽습니다.", "why": "natural"}
 {"id": "d9d60834", "form": "", "new": "엔 대시(–)", "why": "correct name"}
 {"id": "b2bf994e", "form": "", "new": "엠 대시(—)", "why": "correct name"}
-{"id": "ac826cb4", "form": "", "new": "동작 그룹을 삭제하시겠습니까?", "why": "one form of question"}
 {"id": "2e967769", "form": "", "new": "“%@” 그룹을 삭제하시겠습니까? 저장한 파이프라인이 SonoKeep에서 제거됩니다.", "why": "no doubled particle"}
-{"id": "702f674c", "form": "", "new": "파일의 이름을 변경하고 이동하시겠습니까?", "why": "one form of question"}

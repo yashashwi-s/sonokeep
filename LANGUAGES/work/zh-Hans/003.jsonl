@@ -1,0 +1,17 @@
+{"id": "0000a131", "form": "", "new": "设备 %@ 的物理 HAL 流格式未经验证为 24 位或 32 位有符号整数；未启用 DoP 输出", "why": "拒绝 sounds like a refusal"}
+{"id": "895196ab", "form": "", "new": "比特完美独占模式启用时会绕过交叉淡入淡出。", "why": "one name for bit-perfect"}
+{"id": "081c9217", "form": "", "new": "比特完美独占模式启用时播放速度锁定为 1x。", "why": "one name for bit-perfect"}
+{"id": "18fe164a", "form": "", "new": "没有 ReplayGain 标签", "why": "same form as elsewhere"}
+{"id": "f5221a7e", "form": "", "new": "%lld 个效果器已启用", "why": "音效 means sound effects"}
+{"id": "877ceeae", "form": "", "new": "1 个效果器已启用", "why": "音效 means sound effects"}
+{"id": "7cb6bceb", "form": "", "new": "Audio Unit 已旁通", "why": "same form as its neighbour"}
+{"id": "980aeff0", "form": "", "new": "播放 DSD 时会旁通 Audio Unit。", "why": "no English plural in Chinese"}
+{"id": "9b92442f", "form": "", "new": "独占输出时会旁通 Audio Unit。", "why": "no English plural in Chinese"}
+{"id": "370951a8", "form": "", "new": "未应用均衡器、Audio Unit、耳机校正或交叉馈送", "why": "one name for crossfeed"}
+{"id": "843e8478", "form": "", "new": "卷积脉冲响应（IR）", "why": "full-width brackets"}
+{"id": "8cee8897", "form": "", "new": "动态余量不足导致削波", "why": "headroom does not clip"}
+{"id": "daa9fb05", "form": "", "new": "将曲目标记为喜爱", "why": "喜爱 is no command verb"}
+{"id": "463e42b0", "form": "", "new": "当前输出无法使用信号分析台或私密试听。", "why": "one name for Hold Bench"}
+{"id": "fb02e932", "form": "", "new": "捕获的音频已过期。", "why": "音频时段 is unclear"}
+{"id": "71200c86", "form": "", "new": "无法确定来源或捕获是否连续。", "why": "jargon in an error"}
+{"id": "88be82cf", "form": "", "new": "私密试听正忙。", "why": "缓冲区 is jargon"}

@@ -1,4 +1,3 @@
-{"id": "f41c9b30", "form": "", "new": "리스닝 룸", "why": "room for music, no hall"}
 {"id": "25bcae54", "form": "", "new": "하모닉 다이얼을 엽니다", "why": "hint as sentence"}
 {"id": "b6342544", "form": "", "new": "별점 5점 중 %lld점 주기", "why": "one name"}
 {"id": "530b7408", "form": "", "new": "탭하면 별점을 변경합니다", "why": "hint as sentence"}
@@ -33,7 +32,7 @@
 {"id": "8bd4d76e", "form": "", "new": "EQ, 헤드폰 보정, 크로스피드를 바이패스합니다", "why": "hint as sentence"}
 {"id": "7c5e2dd3", "form": "", "new": "이퀄라이저를 다시 켭니다", "why": "hint as sentence"}
 {"id": "97aea9ca", "form": "", "new": "이 파일에서 올바른 EqualizerAPO 필터 밴드를 찾지 못했습니다.", "why": "natural"}
-{"id": "7b63124c", "form": "plural.one", "new": "“%1$@” 프로필을 가져왔습니다. 밴드 %2$lld개, 프리앰프 %3$@%4$@.", "why": "no doubled particle"}
+{"id": "7b63124c", "form": "", "new": "“%1$@” 프로필을 가져왔습니다. 밴드 %2$lld개, 프리앰프 %3$@%4$@.", "why": "no doubled particle"}
 {"id": "f593a04e", "form": "", "new": "형태", "why": "Korean word"}
 {"id": "3617b9ce", "form": "", "new": "%2$@개 중 %1$@개 표시 중. 검색하여 범위를 좁히세요.", "why": "natural"}
 {"id": "62dedf12", "form": "", "new": "밴드를 위아래로 드래그하면 게인이 조절됩니다.", "why": "natural"}

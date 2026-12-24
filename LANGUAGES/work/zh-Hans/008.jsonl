@@ -1,0 +1,16 @@
+{"id": "709cdd69", "form": "", "new": "重置播放速度（1x）", "why": "reset is 重置"}
+{"id": "0a845cf1", "form": "", "new": "切换循环播放模式", "why": "repeat is 循环播放"}
+{"id": "37393578", "form": "", "new": "将当前曲目标记为喜爱", "why": "喜爱 is no command verb"}
+{"id": "6b849a64", "form": "", "new": "插播所选项目", "why": "Apple's word for Play Next"}
+{"id": "23f44d3e", "form": "", "new": "显示待播清单", "why": "Apple's name for Up Next"}
+{"id": "3162f41c", "form": "", "new": "搜索资料库", "why": "聚焦 is programmer's language"}
+{"id": "65fa95ab", "form": "", "new": "开关剧院模式", "why": "one name for Theater Mode"}
+{"id": "7af1f773", "form": "", "new": "剧院模式", "why": "one name for Theater Mode"}
+{"id": "37ad7f29", "form": "", "new": "将迷你播放器置顶", "why": "one name for the mini player"}
+{"id": "9e23405e", "form": "", "new": "置顶迷你播放器", "why": "窗 is another name"}
+{"id": "d939dc5d", "form": "", "new": "显示/隐藏“正在播放”", "why": "name of a view needs quotes"}
+{"id": "2bfc2555", "form": "", "new": "打开资料库健康", "why": "one name for Library Health"}
+{"id": "106316a5", "form": "", "new": "自动跳过", "why": "自动时跳过 is not Chinese"}
+{"id": "65f0582f", "form": "", "new": "当前曲目", "why": "track is 曲目"}
+{"id": "71e0dde1", "form": "", "new": "音质", "why": "quality of sound"}
+{"id": "21f94249", "form": "", "new": "完整边栏，包含工作台、智能播放列表、分类浏览和工作室布局控制。", "why": "still English"}

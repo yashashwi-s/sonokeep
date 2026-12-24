@@ -1,0 +1,29 @@
+{"id": "3f1281b6", "form": "", "new": "来源", "why": "the help calls it “设置”▸“来源”"}
+{"id": "b8095d81", "form": "", "new": "要放弃未存储的标签编辑并退出吗？", "why": "Apple's form for questions"}
+{"id": "24db2bc8", "form": "", "new": "请在“设置”▸“集成”中打开“允许外部 URL Scheme 进行修改”。", "why": "the setting has another name"}
+{"id": "07206e7c", "form": "", "new": "将曲目信息拷贝为", "why": "natural order"}
+{"id": "5fb6b60e", "form": "", "new": "剧院模式", "why": "one name for Theater Mode"}
+{"id": "9ff522ab", "form": "", "new": "切换到简洁模式", "why": "one name for Calm Mode"}
+{"id": "ab04357e", "form": "", "new": "切换到专业工作室模式", "why": "one name for the mode"}
+{"id": "d7e1cd97", "form": "", "new": "速览“正在播放”", "why": "one name for Quick Peek"}
+{"id": "de5a8140", "form": "", "new": "添加窗格", "why": "pane is 窗格 beside it"}
+{"id": "472c9542", "form": "", "new": "清除分栏筛选", "why": "列 are table columns"}
+{"id": "76ff4089", "form": "", "new": "列…", "why": "table columns are 列"}
+{"id": "1c5d6bf2", "form": "", "new": "增大文字", "why": "放大 is zoom"}
+{"id": "7901742e", "form": "", "new": "将“%@”重置为默认", "why": "reset is 重置"}
+{"id": "fb53278a", "form": "", "new": "停止网络电台", "why": "radio is 电台"}
+{"id": "9f607512", "form": "", "new": "从头播放曲目", "why": "重新播放 is replay"}
+{"id": "a401dfe1", "form": "", "new": "快进/快退", "why": "two verbs in a row"}
+{"id": "f5fc53e2", "form": "", "new": "快进（10 秒）", "why": "same word as its menu"}
+{"id": "6da7c6da", "form": "", "new": "快退（10 秒）", "why": "same word as its menu"}
+{"id": "f9cc22b9", "form": "", "new": "播完当前专辑后停止", "why": "pairs with the track item"}
+{"id": "e70d3eac", "form": "", "new": "快速试听（15 秒）", "why": "one name for Needle Drop"}
+{"id": "5d50f026", "form": "", "new": "停止快速试听", "why": "one name for Needle Drop"}
+{"id": "ca8b451d", "form": "", "new": "发现实验室（旅程与制作名单）", "why": "演职员 is for film and theatre"}
+{"id": "72eaf47a", "form": "", "new": "当前曲目播完时", "why": "natural"}
+{"id": "9ad873d1", "form": "", "new": "当前专辑播完时", "why": "natural"}
+{"id": "390c4b6b", "form": "", "new": "取消睡眠定时器", "why": "full name of the thing"}
+{"id": "837010dd", "form": "", "new": "设定循环点 A（[）", "why": "full-width brackets"}
+{"id": "fd6e9dd4", "form": "", "new": "设定循环点 B（]）", "why": "full-width brackets"}
+{"id": "76a81c4c", "form": "", "new": "清除循环（\\）", "why": "full-width brackets"}
+{"id": "995403e3", "form": "", "new": "关闭窗口后在菜单栏中继续播放", "why": "says what is closed"}

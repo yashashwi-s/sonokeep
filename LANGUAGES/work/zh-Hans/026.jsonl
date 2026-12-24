@@ -1,0 +1,41 @@
+{"id": "e84da696", "form": "", "new": "最近添加的曲目数", "why": "clumsy"}
+{"id": "7142273b", "form": "", "new": "最近添加的 %lld 首曲目", "why": "最新 could be new releases"}
+{"id": "5945d02b", "form": "", "new": "离线随行库空间规划", "why": "one name for Travel Vault"}
+{"id": "2d8959fa", "form": "", "new": "喜爱的保持无损，其余缩小", "why": "收藏 is the collection"}
+{"id": "4ab28cb5", "form": "", "new": "启用离线随行库规划", "why": "one name for Travel Vault"}
+{"id": "c6e4f18f", "form": "", "new": "启用离线随行库空间规划", "why": "one name for Travel Vault"}
+{"id": "cb66293a", "form": "", "new": "离线随行库空间预算（GB）", "why": "one name for Travel Vault"}
+{"id": "3ee0426e", "form": "", "new": "固定的无损内容", "why": "“已固定无损” is cut off"}
+{"id": "f8a7ab57", "form": "", "new": "正在显示 %2$lld 张专辑中的 %1$lld 张。使用筛选可搜索全部。", "why": "dash with spaces"}
+{"id": "8162dda4", "form": "", "new": "已替换字符", "why": "已净化 is literal"}
+{"id": "c2e7d587", "form": "", "new": "%@含有将被替换的字符。", "why": "broken sentence"}
+{"id": "f521f80a", "form": "", "new": "1 个路径", "why": "the verb is in the other text"}
+{"id": "66562a55", "form": "", "new": "%@超过 255 个字符。", "why": "broken sentence"}
+{"id": "a1c456fa", "form": "", "new": "1 个路径", "why": "the verb is in the other text"}
+{"id": "e0d60005", "form": "", "new": "隐藏更改前后对比", "why": "clumsy"}
+{"id": "b5158da0", "form": "", "new": "预览更改前后对比", "why": "clumsy"}
+{"id": "3dbd6660", "form": "", "new": "执行移动", "why": "应用移动 is literal"}
+{"id": "7110f181", "form": "", "new": "已将 %@恢复到收件箱。", "why": "space before the number"}
+{"id": "8f602d5b", "form": "", "new": "收件箱没有待处理内容。", "why": "已清空 suggests something was deleted"}
+{"id": "d22b2877", "form": "", "new": "无法撤销", "why": "natural error title"}
+{"id": "728d0ab1", "form": "", "new": "将“%@”归入资料库", "why": "a title needs quotes"}
+{"id": "f40a639d", "form": "", "new": "要归入资料库，请在“设置”▸“通用”中打开“安全标签写入”", "why": "the option has another name"}
+{"id": "62fbd973", "form": "", "new": "将 1 张专辑归入资料库", "why": "same verb as the other button"}
+{"id": "9995d9c6", "form": "", "new": "将 %lld 张专辑归入资料库", "why": "same verb as the other button"}
+{"id": "548cc2bc", "form": "plural.one", "new": "已将 %lld 张专辑归入资料库", "why": "same verb as the button"}
+{"id": "548cc2bc", "form": "plural.other", "new": "已将 %lld 张专辑归入资料库", "why": "same verb as the button"}
+{"id": "b440e5a7", "form": "", "new": "无法将专辑归入资料库。", "why": "same verb as the button"}
+{"id": "0a094a72", "form": "", "new": "选择要归入的专辑", "why": "same verb as the button"}
+{"id": "585e931d", "form": "", "new": "撤销（⌘Z）", "why": "full-width brackets"}
+{"id": "c5242d79", "form": "", "new": "“仅限资料库”模式已打开。要将文件移入资料库，请在“设置”中关闭该模式。", "why": "smoother"}
+{"id": "61346c30", "form": "", "new": "选取下载或抓轨文件夹。其中的内容会先进入收件箱，再归入资料库。", "why": "clumsy order"}
+{"id": "345bac1a", "form": "", "new": "查看“%@”的频谱图", "why": "same verb as elsewhere"}
+{"id": "18a40768", "form": "", "new": "查看频谱图", "why": "same verb as elsewhere"}
+{"id": "4a185dcd", "form": "", "new": "查看标签", "why": "检查 sounds like a test"}
+{"id": "303e1b3f", "form": "", "new": "即使隐藏说明文字，专辑封面上仍可能有艺人名称。", "why": "same words as elsewhere"}
+{"id": "b4cc7570", "form": "", "new": "典藏版已存储", "why": "图鉴 is another feature"}
+{"id": "be7ca134", "form": "", "new": "以你在 %@ 年常听的专辑开始。可从资料库中添加更多。", "why": "热门 means popular with others"}
+{"id": "67dc7376", "form": "", "new": "已选 %lld / %lld 张专辑", "why": "says what is counted"}
+{"id": "d7ceddae", "form": "", "new": "洞察分区", "why": "one word for insights"}
+{"id": "ac3529dd", "form": "", "new": "收藏洞察", "why": "one word for insights"}
+{"id": "1579ffc6", "form": "", "new": "%@ · 点按任一条形或选取“筛选”，即可在新标签页中查看筛选结果", "why": "clumsy"}

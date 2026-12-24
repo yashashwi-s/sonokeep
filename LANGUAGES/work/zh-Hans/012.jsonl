@@ -1,0 +1,21 @@
+{"id": "4a4fb742", "form": "", "new": "解码正常。自 %@ 以来标签或封面有更改，但音频没有。", "why": "改动 beside 更改"}
+{"id": "7f323f04", "form": "", "new": "画册关联", "why": "one name for booklet"}
+{"id": "db54d822", "form": "", "new": "总谱提示", "why": "same as on the folio"}
+{"id": "dba6fc00", "form": "", "new": "无法读取 CDDA PCM 帧：%@", "why": "same form as other errors"}
+{"id": "f23dd355", "form": "", "new": "无法编码抓取的 CD 音轨：%@", "why": "same form; track of a CD is 音轨"}
+{"id": "3930bf34", "form": "", "new": "抓取准确（AccurateRip v2，置信度 %lld，CRC %@）。", "why": "one word for confidence"}
+{"id": "bfd6acf5", "form": "", "new": "抓取准确（AccurateRip v1，置信度 %lld，CRC %@）。", "why": "one word for confidence"}
+{"id": "107a61bd", "form": "", "new": "%@ 已就绪，%@ 已跳过（无法在此播放）。", "why": "broken word order"}
+{"id": "1d27ee66", "form": "", "new": "“音乐”App 中没有本地歌曲。", "why": "Apple's app is called 音乐"}
+{"id": "3fc7cf11", "form": "", "new": "%@ 首订阅歌曲或受版权保护的歌曲", "why": "clearer"}
+{"id": "173892ce", "form": "", "new": "1 首订阅歌曲或受版权保护的歌曲", "why": "clearer"}
+{"id": "c61e279b", "form": "", "new": "匹配置信度低（%lld%%）。请仔细核对各字段。", "why": "one word for confidence"}
+{"id": "0f577bf2", "form": "", "new": "AcoustID 查询需要指纹、大于零的时长和 API 密钥", "why": "非空 is programmer's language"}
+{"id": "58fa0148", "form": "", "new": "在 SonoKeep 的“聆听洞察”中打开你的本地年度回顾报告。", "why": "full name of the page"}
+{"id": "38ce8786", "form": "", "new": "已开启电台。", "why": "same verb as elsewhere"}
+{"id": "7d275cf6", "form": "", "new": "在 SonoKeep 中播放或暂停。", "why": "切换 needs two objects"}
+{"id": "188d2474", "form": "", "new": "在 SonoKeep 中播放下一首", "why": "a command without a verb"}
+{"id": "be50f93e", "form": "", "new": "在 SonoKeep 中播放上一首", "why": "a command without a verb"}
+{"id": "3fb55223", "form": "", "new": "返回上一首，或从头播放当前曲目。", "why": "重新播放 is replay"}
+{"id": "d1282e2e", "form": "set.1", "new": "用${applicationName}播放播放列表", "why": "歌单 is a second name"}
+{"id": "f26ef67c", "form": "set.0", "new": "在${applicationName}中开启电台", "why": "same verb as elsewhere"}

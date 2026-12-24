@@ -1,0 +1,26 @@
+{"id": "dd9f6ea7", "form": "", "new": "资料库健康", "why": "one name for Library Health"}
+{"id": "e73c9fb2", "form": "", "new": "继续聆听", "why": "same as in the layout texts"}
+{"id": "72608312", "form": "", "new": "播放最多", "why": "natural word order"}
+{"id": "0c942680", "form": "", "new": "播放最少", "why": "natural word order"}
+{"id": "13f6b461", "form": "", "new": "存储的队列", "why": "save is 存储"}
+{"id": "523d7215", "form": "", "new": "继续聆听、最近添加、专辑、喜爱项目与存储的队列", "why": "save is 存储"}
+{"id": "e3e00874", "form": "", "new": "存储的队列、最近播放、播放最多、可离线使用与智能栏目", "why": "save is 存储; 栏目架 doubles"}
+{"id": "d6e94645", "form": "", "new": "高解析度音频、未播放的专辑、最近添加、无损优先", "why": "精选 is a curated choice"}
+{"id": "b27c7318", "form": "", "new": "将歌曲标记为喜爱", "why": "喜爱 is no command verb"}
+{"id": "bf950266", "form": "", "new": "歌曲播完时", "why": "natural"}
+{"id": "e64d0d8d", "form": "", "new": "专辑播完时", "why": "natural"}
+{"id": "38678ccb", "form": "", "new": "队列播完时", "why": "natural"}
+{"id": "8359c55e", "form": "", "new": "原生 1 位 DSD 数据流在设备上抽取为高解析度 PCM（纯 Swift 实现）。", "why": "clumsy order"}
+{"id": "2542fffb", "form": "", "new": "数据库出错：%@", "why": "same pattern as elsewhere"}
+{"id": "7266ea56", "form": "", "new": "音频引擎出错：%@", "why": "same pattern as elsewhere"}
+{"id": "ce7caa93", "form": "", "new": "网络出错：%@", "why": "same pattern as elsewhere"}
+{"id": "2f0f1c0b", "form": "", "new": "⚠ 很可能有损", "why": "same words as its neighbour"}
+{"id": "3b541804", "form": "", "new": "曲目编号不连续", "why": "音轨 only for CDs"}
+{"id": "fd535858", "form": "", "new": "将下划线替换为空格、清理多余空格、拆分“艺人 - 标题”、按碟片自动编号曲目", "why": "音轨 only for CDs"}
+{"id": "abba71bd", "form": "", "new": "清理多余空格并统一为 NFC、智能调整标题大小写、移除注释中的网址和抓轨信息、生成排序标签", "why": "unclear chain"}
+{"id": "5825f427", "form": "", "new": "清理古典音乐字段的多余空格、倒置作曲家/艺人排序标签（姓, 名）、按“作品 - 乐章”格式整理", "why": "trim was lost"}
+{"id": "7529db59", "form": "", "new": "填写专辑艺人与排序标签", "why": "排序 what"}
+{"id": "8dce91ea", "form": "", "new": "将主要艺人填入空白的专辑艺人字段，并生成排序标签", "why": "复制到空白的 is unclear"}
+{"id": "0d1fb695", "form": "", "new": "实际采用的艺人", "why": "有效艺人 is unclear"}
+{"id": "b9ef3a65", "form": "", "new": "古典作品标识", "why": "键 is programmer's language"}
+{"id": "8daf0981", "form": "", "new": "插播", "why": "Apple's word for Play Next"}

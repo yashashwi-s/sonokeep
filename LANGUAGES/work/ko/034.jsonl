@@ -9,7 +9,6 @@
 {"id": "11efbdf2", "form": "", "new": "빠른 미리듣기 정지", "why": "stop word"}
 {"id": "f5b1b111", "form": "", "new": "빠른 미리듣기 정지", "why": "one name"}
 {"id": "dc36242e", "form": "", "new": "주석 폴리오…(%lld)", "why": "number after the name"}
-{"id": "4a757a0f", "form": "", "new": "A–B 반복 지우기", "why": "same dash as twin"}
 {"id": "6d96e314", "form": "", "new": "A–B 구간 반복(A: %@, B: %@). 클릭하면 지워집니다.", "why": "natural"}
 {"id": "bd146e33", "form": "", "new": "북마크…(%lld)", "why": "number after the name"}
 {"id": "2aac9f8b", "form": "", "new": "연습용 반복…(%lld)", "why": "one name"}

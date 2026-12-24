@@ -1,0 +1,67 @@
+{"id": "00e78a50", "form": "", "new": "방송 라우드니스", "why": "same as Mac monitor"}
+{"id": "fc2b8e3b", "form": "", "new": "“%@” 라이브러리를 열 수 없음: %@. “%@” 라이브러리를 계속 사용합니다.", "why": "no doubled particle"}
+{"id": "4d76327d", "form": "", "new": "현재 화면(트랙 %1$lld개)", "why": "view means screen here"}
+{"id": "7c1ba0f0", "form": "", "new": "iOS에서는 DSD를 비교할 수 없음", "why": "title form"}
+{"id": "2e57d07d", "form": "", "new": "데이터베이스를 열지 못함", "why": "natural"}
+{"id": "a894adc2", "form": "", "new": "디코딩한 PCM과 파일의 지문을 기록함", "why": "digest is jargon"}
+{"id": "46cc47de", "form": "", "new": "디코딩한 PCM이 저장된 지문과 일치", "why": "digest is jargon"}
+{"id": "9fc954c3", "form": "", "new": "파일 지문을 기록함. PCM은 디코딩할 수 없음", "why": "natural"}
+{"id": "b296034b", "form": "", "new": "플래터를 드래그하여 탐색", "why": "same as Mac badge"}
+{"id": "b88803f6", "form": "", "new": "헤드폰 크로스피드 · BAUER BS2B(700 Hz / −4.5 dB)", "why": "no space before bracket"}
+{"id": "43ac4cb0", "form": "", "new": "스펙트럼 파형 · 4차 LINKWITZ–RILEY(160 Hz / 2.5 kHz)", "why": "no space before bracket"}
+{"id": "123ea4b6", "form": "", "new": "SHA-256 해시가 정확히 일치", "why": "particle"}
+{"id": "cd343a11", "form": "", "new": "고해상도 및 무손실은 AAC 256으로", "why": "still English"}
+{"id": "12f7c9f8", "form": "", "new": "고해상도는 ALAC 48 kHz로", "why": "still English"}
+{"id": "8c9e223f", "form": "", "new": "%1$lld개 가져옴 · 로컬 트랙 %2$lld개 일치", "why": "one word for track"}
+{"id": "befec985", "form": "", "new": "좋아하는 앨범은 원본과 똑같은 무손실로 휴대 기기에 보관하고, 나머지 라이브러리는 정해진 GB 한도에 맞춥니다.", "why": "natural"}
+{"id": "1bd5d829", "form": "", "new": "좌우 밸런스", "why": "one name"}
+{"id": "505351da", "form": "", "new": "실시간 인터넷 라디오", "why": "one word for live"}
+{"id": "9a2d1cc8", "form": "", "new": "무손실 고정 + 나머지 변환", "why": "plain word"}
+{"id": "d2ffc408", "form": "", "new": "라우드니스를 맞출 수 없습니다. ReplayGain 태그도, 측정된 마스터 지문도 없습니다. 테스트 결과에 음량 차이가 영향을 줄 수 있습니다.", "why": "natural"}
+{"id": "1f1d50cf", "form": "", "new": "일치 기준: %@", "why": "no doubled particle"}
+{"id": "fb6396e8", "form": "", "new": "SHA-256, 음향 지문 또는 크기와 길이를 비교해 옮겨진 파일을 찾습니다.", "why": "natural"}
+{"id": "d8b0488d", "form": "", "new": "파일 %1$lld개(%3$@)를 휴지통으로 이동", "why": "noun before number"}
+{"id": "ea377ba1", "form": "", "new": "파일 %1$lld개를 휴지통으로 이동", "why": "noun before number"}
+{"id": "e15ad09d", "form": "", "new": "파일 %1$lld개의 이름을 변경하고 “%3$@” 아래로 이동하시겠습니까? 스냅샷이 저장되므로 ‘스냅샷’에서 실행 취소할 수 있습니다.", "why": "same as twin"}
+{"id": "0f6927f7", "form": "", "new": "MusicBrainz 메타데이터는 API 키 없이 바로 조회할 수 있습니다. Discogs 개인 액세스 토큰을 추가하면 요청 한도가 늘어나고 커버도 찾을 수 있습니다.", "why": "natural"}
+{"id": "c7566bab", "form": "", "new": "SonoKeep은 음악 앱에 있는 DRM 없는 내 로컬 오디오 파일을 가져올 수 있습니다.", "why": "natural", "app": "iPhone-Info"}
+{"id": "b33c68b6", "form": "", "new": "SonoKeep은 Mac과 동기화하고, Mac의 SonoKeep을 원격으로 제어하고, Wi-Fi로 파일을 전송하고, 로컬 음악 서버에 연결하기 위해 로컬 네트워크를 사용합니다.", "why": "natural", "app": "iPhone-Info"}
+{"id": "b33c68b6", "form": "", "new": "SonoKeep은 AirPlay, UPnP/DLNA 또는 Cast 스피커를 찾거나, iPhone 또는 iPad의 SonoKeep과 페어링하여 동기화하거나, 원격 제어를 켰을 때만 로컬 네트워크를 사용합니다.", "why": "natural", "app": "Mac-Info"}
+{"id": "22a7e1fd", "form": "", "new": "SonoKeep은 공유한 이미지를 사진 보관함에 저장합니다.", "why": "topic particle"}
+{"id": "d501a8f5", "form": "", "new": "설정 ▸ 라이브러리 및 백업을 열어 라이브러리 무결성을 검사하거나, 데이터베이스를 최적화하거나, 바로 백업을 만드세요.", "why": "natural"}
+{"id": "65224888", "form": "", "new": "위상 상관도", "why": "one name"}
+{"id": "731013ab", "form": "", "new": "고정한 앨범과 트랙은 항상 원본 무손실 음질로 먼저 담습니다. 나머지 트랙은 남은 공간에 맞게 변환합니다.", "why": "natural"}
+{"id": "6f1d827b", "form": "", "new": "계획: 복사 %1$lld · 변환 %3$lld · 변경 없음 %4$lld%5$@", "why": "plain word"}
+{"id": "1e79d791", "form": "", "new": "플레이리스트 %1$@, 트랙 %2$lld개", "why": "counter"}
+{"id": "4781da61", "form": "", "new": "이전에 검증한 PCM 스트림을 디코딩하지 못함(데이터 손상 가능성)", "why": "natural"}
+{"id": "b989fe84", "form": "", "new": "파란색은 한도 안에 드는 고정된 무손실 음악, 녹색은 변환할 트랙, 빨간색은 한도를 넘는 고정 항목입니다.", "why": "one name for budget"}
+{"id": "7ab0f20f", "form": "", "new": "파일 %1$lld개를 다시 인코딩하여 음량을 영구적으로 조절합니다. %3$@", "why": "one verb"}
+{"id": "921e0e80", "form": "", "new": "누락된 트랙 %1$lld개를 찾을 준비가 되었습니다.", "why": "one word for missing"}
+{"id": "090ce3b3", "form": "", "new": "원격 제어", "why": "one name"}
+{"id": "173eaee2", "form": "", "new": "%lldx%lld px PNG로 로컬에서 만들며 텍스트 요약이 포함됩니다.", "why": "same as twin"}
+{"id": "035b95bd", "form": "", "new": "트랙 %1$lld개의 로컬 재생 횟수를 Last.fm 값으로 대치하시겠습니까? 로컬 재생 횟수가 더 많아도 덮어씁니다.", "why": "same as twin"}
+{"id": "4d92195c", "form": "", "new": "저장 공간 한도 및 변환", "why": "one name for budget"}
+{"id": "0ba1aa58", "form": "", "new": "마운트된 iPod classic에서 iPod_Control 폴더가 들어 있는 최상위 폴더를 선택하세요.", "why": "natural"}
+{"id": "0aaacd79", "form": "", "new": "목표 용량을 GB로 설정합니다(iOS 저장 공간과 같은 단위). 고정한 앨범과 트랙은 무손실로 유지되고, 남은 공간은 선택한 비트 전송률로 변환한 트랙으로 채웁니다.", "why": "one term for bitrate"}
+{"id": "97a5cc78", "form": "", "new": "트랙 %1$lld개 공통", "why": "noun before number"}
+{"id": "2f85f1d3", "form": "", "new": "트랙 %2$lld개의 앨범 이름을 다음으로 통일합니다: “%1$@”.", "why": "no doubled particle"}
+{"id": "28cd7d56", "form": "", "new": "%@ 가장자리에서 쓸어넘기기: %@.", "why": "name follows"}
+{"id": "06e046a4", "form": "", "new": "%@ 가장자리에서 쓸어넘기는 동작이 꺼져 있습니다.", "why": "grammar"}
+{"id": "c27b9727", "form": "", "new": "전체 라이브러리 동기화(트랙 %1$lld개)", "why": "counter"}
+{"id": "38231a16", "form": "", "new": "동기화 패키지를 내보냈지만 경고가 있음", "why": "natural"}
+{"id": "b3f5304d", "form": "", "new": "나머지 음악의 비트 전송률", "why": "tail is literal"}
+{"id": "680e41f8", "form": "", "new": "나머지 음악의 변환 비트 전송률", "why": "plain word"}
+{"id": "0689dc14", "form": "", "new": "고정하지 않은 음악의 변환 비트 전송률", "why": "natural"}
+{"id": "8879869e", "form": "", "new": "임시 메모리 모드 사용 중: %@", "why": "plain word"}
+{"id": "4f7c57ec", "form": "", "new": "현재 재생 중인 트랙 뒤에 있는 트랙 %1$@개를 제거합니다.", "why": "natural"}
+{"id": "2e025acd", "form": "", "new": "이번에 동기화하면 이전에 동기화했지만 더 이상 선택하지 않은 파일 %1$lld개가 “%3$@”에서 제거됩니다. SonoKeep이 동기화하지 않은 파일은 그대로 둡니다.", "why": "natural"}
+{"id": "ba0aaa4e", "form": "", "new": "공간 배분 계획", "why": "one name"}
+{"id": "12977f36", "form": "", "new": "공간 배분 계획", "why": "one name"}
+{"id": "2ff47fe0", "form": "", "new": "오프라인 저장 공간 계획: 좋아하는 음악은 무손실, 나머지는 변환", "why": "one name"}
+{"id": "ae52f483", "form": "", "new": "많이 들은 아티스트 %@", "why": "own listening"}
+{"id": "b45767eb", "form": "", "new": "내장된 커버 아트가 없는 트랙이 있지만, 같은 앨범/폴더의 다른 트랙에 앞면 아트워크가 있습니다.", "why": "natural"}
+{"id": "47e4e5f7", "form": "", "new": "경유지 %2$lld개 중 %1$lld번째", "why": "natural"}
+{"id": "8da49bd1", "form": "", "new": "다른 감상이 진행 중입니다.", "why": "session is literal"}
+{"id": "f6dfaed8", "form": "", "new": "트랙과 선택한 구간을 확인하세요.", "why": "one word for track"}
+{"id": "25426576", "form": "", "new": "이 선택 항목을 사용할 수 없습니다.", "why": "said something else", "app": "iPhone"}
+{"id": "8d2ac570", "form": "", "new": "위아래로 보기", "why": "pairs with side by side"}

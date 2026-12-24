@@ -1,0 +1,53 @@
+{"id": "05a25e1a", "form": "", "new": "현재 화면에서 재생한 적 없는 앨범을 골라 처음부터 끝까지 재생", "why": "view means screen here"}
+{"id": "27bb6120", "form": "", "new": "대기열의 트랙을 25% 지점부터 15초씩 빠르게 들어 보기", "why": "spacing, natural"}
+{"id": "cc95efb8", "form": "", "new": "PDF 북클릿과 폴더에 있는 스캔 이미지를 별도의 윈도우에서 열기", "why": "natural"}
+{"id": "6186b3ac", "form": "", "new": "화면과 표의 텍스트 크게", "why": "UI is jargon"}
+{"id": "cfdaff1a", "form": "", "new": "화면과 표의 텍스트 작게", "why": "UI is jargon"}
+{"id": "c7502145", "form": "", "new": "저장된 이어 듣기 위치를 지우고 0:00부터 재생", "why": "natural"}
+{"id": "2e8b012a", "form": "", "new": "스토리, 정사각형 또는 와이드 PNG 요약 만들기", "why": "shorter"}
+{"id": "ce2bd4cc", "form": "", "new": "재생/이어서 재생", "why": "no spaces around slash"}
+{"id": "403213ff", "form": "", "new": "대기열의 다음 트랙으로 이동", "why": "clearer"}
+{"id": "deba0c0b", "form": "", "new": "처음부터 다시 재생하거나 이전 트랙으로 이동", "why": "complete phrase"}
+{"id": "0e96292c", "form": "", "new": "현재 앨범의 마지막 트랙이 끝나면 재생 정지", "why": "same shape as twin"}
+{"id": "3bde4eb8", "form": "", "new": "‘커서가 재생을 따라감’ 끄기", "why": "grammar, name marked"}
+{"id": "7119ce43", "form": "", "new": "‘재생이 커서를 따라감’ 끄기", "why": "grammar, name marked"}
+{"id": "a35a7d94", "form": "", "new": "재생 중인 트랙이 항상 선택되도록 유지", "why": "natural"}
+{"id": "008e346e", "form": "", "new": "현재 트랙이 끝나면 선택한 트랙 재생", "why": "natural"}
+{"id": "11f243fa", "form": "", "new": "셔플 시 별점 1★ 이하 자동 건너뛰기 끄기", "why": "natural"}
+{"id": "5feb5cb5", "form": "", "new": "셔플 재생 시 별점 1개 이하인 트랙 건너뛰기", "why": "word list"}
+{"id": "9c0a5ea5", "form": "", "new": "앨범 안의 트랙 순서는 그대로 유지", "why": "natural"}
+{"id": "0e8d7d16", "form": "", "new": "Auto-DJ: 잊고 있던 즐겨찾기 믹스", "why": "one name"}
+{"id": "69baa01c", "form": "", "new": "Auto-DJ: 재생한 적 없음 믹스", "why": "one name"}
+{"id": "839d0add", "form": "", "new": "별점이 높지만 최근에 듣지 않은 트랙을 대기열에 추가", "why": "natural order"}
+{"id": "1466a332", "form": "", "new": "Auto-DJ: 고해상도 음악 발견 믹스", "why": "one name"}
+{"id": "ab5a06b3", "form": "", "new": "작은 플레이어 윈도우 보기/가리기", "why": "word list"}
+{"id": "9cc34366", "form": "", "new": "날짜를 붙여 라이브러리 사본 저장", "why": "natural"}
+{"id": "bbbd921a", "form": "", "new": "연결된 감시 폴더 다시 색인", "why": "word list"}
+{"id": "2c7efcc3", "form": "", "new": "규칙에 따라 만들어지는 플레이리스트 생성", "why": "natural"}
+{"id": "9f043cda", "form": "", "new": "열 브라우저 패널 보기/가리기", "why": "plain words"}
+{"id": "f519fdd7", "form": "", "new": "인스펙터 보기", "why": "word list"}
+{"id": "02095938", "form": "", "new": "오른쪽 인스펙터 패널 보기/가리기", "why": "drawer is literal"}
+{"id": "b8fcab8e", "form": "", "new": "필터 막대 보기/가리기", "why": "same as the menu"}
+{"id": "6afaffc3", "form": "", "new": "필터 막대 보기", "why": "word list"}
+{"id": "fe988545", "form": "", "new": "여러 단계로 된 태그 변환 작업 실행", "why": "natural"}
+{"id": "2186db23", "form": "", "new": "현재 A–B 반복 지점 제거", "why": "natural"}
+{"id": "034b569e", "form": "", "new": "폴더 추가, 파일 안전 설정, XML 가져오기", "why": "policy is stiff"}
+{"id": "c1033c6b", "form": "", "new": "업샘플링, 가짜 고해상도 또는 손실 압축 원본으로 표시된 트랙 가리기", "why": "word list"}
+{"id": "ca9c83e6", "form": "", "new": "의심스러운 파일 가리기", "why": "natural"}
+{"id": "225364f7", "form": "", "new": "형식 %@. 클릭하면 %@ 제외로 바뀝니다.", "why": "plain word"}
+{"id": "27f26cba", "form": "", "new": "%@년대. 클릭하면 %@년대 제외로 바뀝니다.", "why": "plain word"}
+{"id": "a6e8cd8b", "form": "", "new": "장르 %@. 클릭하면 %@ 제외로 바뀝니다.", "why": "plain word"}
+{"id": "60a6ca3e", "form": "", "new": "클릭하면 제외(NOT) 필터로 바뀝니다", "why": "hint as sentence"}
+{"id": "3ef0529b", "form": "", "new": "클릭하면 포함 필터로 바뀝니다", "why": "hint as sentence"}
+{"id": "8275ad01", "form": "", "new": "사용 중인 필터 막대의 필터도 포함됩니다.", "why": "focus filter is unclear"}
+{"id": "6c40eba4", "form": "", "new": "사용 중인 필터 막대의 필터를 합쳐 자동으로 업데이트되는 스마트 플레이리스트를 만듭니다.", "why": "focus filter is unclear"}
+{"id": "d8ec1afb", "form": "", "new": "의심스러운 파일 가림", "why": "word list"}
+{"id": "28bda1c1", "form": "", "new": "선별한 믹스", "why": "natural"}
+{"id": "da00ad39", "form": "", "new": "라이브러리가 현재 읽기 전용입니다. 편집 내용을 SonoKeep에만 보관할까요, 아니면 안전한 태그 쓰기를 켜고 파일도 업데이트할까요? 파일을 바꾸기 전에 실행 취소용 백업을 자동으로 만듭니다.", "why": "shorter sentences"}
+{"id": "f1cf71c8", "form": "", "new": "안전한 태그 쓰기는 파일을 변경하기 전에 항상 복원용 백업을 저장하며, 쓰기가 중간에 끊겨도 파일이 손상되지 않습니다. 설정에서 언제든지 다시 바꿀 수 있습니다.", "why": "atomic explained"}
+{"id": "d147b083", "form": "", "new": "지금은 빈 라이브러리로 시작했습니다. 여기서 변경한 내용은 저장되지 않습니다.", "why": "natural"}
+{"id": "f615b4d5", "form": "", "new": "SonoKeep은 계속 사용할 수 있지만 별점, 재생 횟수, 플레이리스트가 사라질 수 있습니다.", "why": "natural"}
+{"id": "fdd42210", "form": "", "new": "최근 백업은 %@에 만든 것입니다. 별도의 라이브러리로 열리며, 손상된 파일은 그대로 남습니다.", "why": "natural"}
+{"id": "46dabca9", "form": "", "new": "복원할 백업이 없습니다.", "why": "word list"}
+{"id": "e1bbb04d", "form": "", "new": "에디션 비교", "why": "one name in both apps"}
+{"id": "dc67a845", "form": "", "new": "슬리브 뒷면", "why": "one word for sleeve"}

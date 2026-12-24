@@ -1,0 +1,25 @@
+{"id": "599572fd", "form": "", "new": "母带图鉴", "why": "one name for Mastering Atlas"}
+{"id": "34b8f8cd", "form": "", "new": "母带图鉴", "why": "one name for Mastering Atlas"}
+{"id": "aafea6d8", "form": "", "new": "调性刻度盘", "why": "one name for Harmonic Dial"}
+{"id": "8b70b762", "form": "", "new": "同一录音，两种母带。以相同响度聆听。", "why": "clearer than “matched volume”", "app": "Mac"}
+{"id": "8b70b762", "form": "", "new": "同一录音，两种母带。以相同响度聆听。", "why": "clearer than “matched volume”", "app": "iPhone"}
+{"id": "f0a28fd0", "form": "", "new": "对比 Morning Light", "why": "compare is 对比 here"}
+{"id": "9b90727d", "form": "", "new": "声音", "why": "音效 means sound effects"}
+{"id": "9b895447", "form": "", "new": "室内乐研习", "why": "练习曲 is an étude"}
+{"id": "a75b9661", "form": "", "new": "将这 3 张专辑加入资料库", "why": "says where they are kept", "app": "Mac"}
+{"id": "b11e3792", "form": "", "new": "排除搜索词", "why": "词语 is too general"}
+{"id": "b7a75c72", "form": "", "new": "用 OR 组合搜索词", "why": "Boolean jargon"}
+{"id": "a1f65fef", "form": "", "new": "拖移以调整工作室大小", "why": "still English"}
+{"id": "e3954a50", "form": "", "new": "收件箱没有待处理内容", "why": "已清空 suggests something was deleted"}
+{"id": "fdf36455", "form": "", "new": "%1$lld 首，共 %2$lld 首曲目", "why": "slash form is not readable"}
+{"id": "b9a167dc", "form": "plural.one", "new": "正在载入资料库（%lld 首曲目）…", "why": "load is 载入"}
+{"id": "b9a167dc", "form": "plural.other", "new": "正在载入资料库（%lld 首曲目）…", "why": "load is 载入"}
+{"id": "ad669dc3", "form": "", "new": "自定义颜色…", "why": "custom is 自定义 in the app"}
+{"id": "f2599ff4", "form": "", "new": "新建标签页（⌘T）", "why": "full-width brackets"}
+{"id": "d3c951bb", "form": "", "new": "返回上一个视图（Esc）", "why": "full-width brackets"}
+{"id": "cbae0df2", "form": "", "new": "没有曲目", "why": "same form as elsewhere"}
+{"id": "a8637b93", "form": "", "new": "没有在线的主资料库文件夹。", "why": "未配置在线 stumbles"}
+{"id": "3937ae0a", "form": "", "new": "请在“设置”▸“通用”中打开“安全标签写入”。", "why": "the option has another name"}
+{"id": "d6b3b726", "form": "", "new": "将曲目标记为喜爱", "why": "喜爱 is no command verb"}
+{"id": "0c575865", "form": "", "new": "喜爱的曲目", "why": "已喜爱 is not Chinese"}
+{"id": "ffe2e403", "form": "", "new": "没有正在播放的曲目。", "why": "same words as elsewhere"}

@@ -1,0 +1,38 @@
+{"id": "29602c1f", "form": "", "new": "%@ 首曲目", "why": "track is 曲目"}
+{"id": "3dca364d", "form": "", "new": "1 首曲目", "why": "track is 曲目"}
+{"id": "27b61bca", "form": "", "new": "元数据电台 · 按播放历史", "why": "history mix was unclear"}
+{"id": "1cccc6e8", "form": "", "new": "声学 · 设备端 · 已分析 %@ 首", "why": "one name for Sonic"}
+{"id": "a3d9c8fa", "form": "plural.one", "new": "由于资料库只有 %lld 首曲目，目前按元数据相似度（流派、年代、艺人、作曲家和评分）选曲。已分析的曲目达到 10,000 首后，会启用声学模式。", "why": "one name for Sonic"}
+{"id": "a3d9c8fa", "form": "plural.other", "new": "由于资料库只有 %lld 首曲目，目前按元数据相似度（流派、年代、艺人、作曲家和评分）选曲。已分析的曲目达到 10,000 首后，会启用声学模式。", "why": "one name for Sonic"}
+{"id": "db42ce02", "form": "", "new": "声学分析完成前，按元数据相似度选曲（已分析 %1$lld 首，共 %2$lld 首）。", "why": "one name for Sonic"}
+{"id": "3176f2be", "form": "", "new": "根据你的本地播放历史、评分和发行日期编排此电台。", "why": "one word for play history"}
+{"id": "ae70c296", "form": "", "new": "声学合辑", "why": "one name for Sonic"}
+{"id": "549924d8", "form": "", "new": "相近艺人的作品", "why": "相近曲库 is meaningless"}
+{"id": "243ba8b8", "form": "", "new": "重温佳作", "why": "珍藏 is a collection"}
+{"id": "18e16829", "form": "", "new": "遗忘的最爱", "why": "same name as the mix"}
+{"id": "0af5b2d1", "form": "", "new": "喜爱 · 近期未播放", "why": "已喜爱 is not Chinese"}
+{"id": "95be434a", "form": "", "new": "声学匹配（%lld%%）", "why": "声音匹配 is unclear"}
+{"id": "da52cdeb", "form": "", "new": "此版本不支持选择外部 FFmpeg。", "why": "clumsy"}
+{"id": "43ef5480", "form": "", "new": "所选文件不是可执行程序。", "why": "二进制文件 is jargon"}
+{"id": "03242108", "form": "", "new": "服务未接受密钥或登录信息。请在“设置”中检查。", "why": "name of the window needs quotes"}
+{"id": "1986da6a", "form": "", "new": "无法读取资料库。", "why": "资料库数据库 stumbles"}
+{"id": "7927a66c", "form": "", "new": "无法识别此搜索条件。", "why": "搜索查询 is database language"}
+{"id": "3e394e66", "form": "", "new": "规则中的表达式有误，无法使用。", "why": "计算 a rule is unclear"}
+{"id": "4a1ccbf5", "form": "", "new": "找不到此文件。", "why": "该 is stiff"}
+{"id": "769914a7", "form": "", "new": "找不到此文件或文件夹。", "why": "该 is stiff"}
+{"id": "99e95d8c", "form": "", "new": "此文件或服务正忙。请稍后再试。", "why": "资源 is system language"}
+{"id": "d762d964", "form": "", "new": "无法连接到另一台设备。请检查两台设备是否连接到同一 Wi-Fi 网络。", "why": "Wi-Fi everywhere else"}
+{"id": "e53a1bda", "form": "", "new": "录音关联图", "why": "one name for Session Lines"}
+{"id": "32eab0b7", "form": "", "new": "练习", "why": "same name as on the Mac"}
+{"id": "632fa0c1", "form": "", "new": "没有可用的笔迹，无法生成路线。", "why": "根据空白笔迹 is odd"}
+{"id": "e926dd72", "form": "", "new": "站点数 %lld 超出支持的范围（%lld 至 %lld）。", "why": "programmer's range sign"}
+{"id": "5c7d96c6", "form": "", "new": "固定的站点编号 %lld 超出范围。", "why": "索引 is programmer's language"}
+{"id": "2e66ea4d", "form": "", "new": "固定的曲目 %@ 不在声音地图中。", "why": "clumsy"}
+{"id": "8fc0576b", "form": "", "new": "声音地图的数据与 29 项特征不匹配。请重新生成地图。", "why": "database jargon"}
+{"id": "e3a00b9f", "form": "", "new": "没有可放入声音地图的已测量或暂定曲目。", "why": "投射 is literal"}
+{"id": "2c3b5a43", "form": "", "new": "动态范围（DR）", "why": "full-width brackets"}
+{"id": "3e9d2742", "form": "", "new": "不支持的播放速度：%@", "why": "speed is 速度 here"}
+{"id": "d589fbff", "form": "", "new": "不支持的播放速度：%lf", "why": "speed is 速度 here"}
+{"id": "b40f1ca7", "form": "", "new": "参考音高无效：%@ Hz", "why": "same word as on the dial"}
+{"id": "f70f10d3", "form": "", "new": "参考音高无效：%lf Hz", "why": "same word as on the dial"}
+{"id": "1bcf91ab", "form": "", "new": "逐步加速的设置无效", "why": "速度训练计划 is unclear"}

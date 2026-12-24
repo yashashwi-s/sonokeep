@@ -6,7 +6,6 @@
 {"id": "b0f298ec", "form": "", "new": "资料库备份已存储到“SonoKeep Backups”文件夹。", "why": "a folder name needs a frame"}
 {"id": "ba12e71a", "form": "", "new": "完整性检查未通过", "why": "the check failed, no broken integrity"}
 {"id": "ce066fcf", "form": "", "new": "正常（%@）", "why": "好 is not a status"}
-{"id": "5bbfabc5", "form": "", "new": "%@ 个智能播放列表", "why": "the placeholder is a number elsewhere"}
 {"id": "b3fa3a5f", "form": "", "new": "选取 Spotify CSV、M3U8 或播放列表文本文件", "why": "choosing a file is 选取"}
 {"id": "94f300bf", "form": "", "new": "Library.xml，支持增量比对和播放列表", "why": "clearer order"}
 {"id": "556969b6", "form": "", "new": "选取 %@ 文件…", "why": "choosing a file is 选取"}

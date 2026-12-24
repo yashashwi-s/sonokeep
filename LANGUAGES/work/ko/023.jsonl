@@ -1,0 +1,30 @@
+{"id": "cfe482ff", "form": "", "new": "그대로 두기(파일을 이동하지 않음)", "why": "no jargon"}
+{"id": "c43bf6fe", "form": "", "new": "관리(패턴에 따라 정리)", "why": "one phrase"}
+{"id": "6da9a5ef", "form": "", "new": "수신함/대기 폴더", "why": "no spaces around slash"}
+{"id": "7a6b38f1", "form": "", "new": "추가하고 스캔", "why": "natural"}
+{"id": "a8824726", "form": "", "new": "내장 프리셋은 언제든지 재설정할 수 있습니다. 직접 만든 레이아웃은 이름을 바꾸거나 복제하거나 삭제할 수 있습니다.", "why": "natural"}
+{"id": "cd369266", "form": "", "new": "저장된 레이아웃이 없습니다. ‘현재 레이아웃 저장…’을 클릭하면 현재 작업 공간이 저장됩니다.", "why": "natural"}
+{"id": "e9e3c9e5", "form": "", "new": "현재 작업 공간의 변경 사항을 이 레이아웃에 저장", "why": "particle"}
+{"id": "e08876f7", "form": "", "new": "Mac 또는 외장 드라이브의 폴더를 선택하세요. 파일은 원래 위치에 그대로 둡니다.", "why": "plain words"}
+{"id": "f4f43729", "form": "", "new": "SonoKeep에 오신 것을 환영합니다", "why": "welcome title"}
+{"id": "04d886a8", "form": "", "new": "내가 가진 모든 음악을 원래 음질 그대로. 음악은 내 Mac에만 있습니다.", "why": "natural"}
+{"id": "86707b09", "form": "", "new": "지금 음악은 어디에 있나요?", "why": "friendly question"}
+{"id": "ff0a0413", "form": "", "new": "구독으로 다운로드한 음악과 복사 방지된 노래는 여기서 재생할 수 없습니다.", "why": "natural"}
+{"id": "f030d9b8", "form": "", "new": "태그를 쓰도록 선택하지 않는 한 음악 파일은 읽기 전용으로 유지됩니다.", "why": "natural"}
+{"id": "701eca69", "form": "", "new": "폴더 접근을 허용하고 가져오기(%@)", "why": "natural"}
+{"id": "68aa9762", "form": "", "new": "샘플 라이브러리 써 보기", "why": "shorter"}
+{"id": "d1017348", "form": "", "new": "가져옴: %@, %@, %@.", "why": "no broken particle"}
+{"id": "34ca9dfb", "form": "", "new": "Apple Music 가져옴", "why": "same shape as others"}
+{"id": "f4dac5cb", "form": "", "new": "음악 라이브러리가 들어 있는 폴더를 선택하세요. 파일은 원래 위치에 그대로 둡니다.", "why": "natural"}
+{"id": "4a9e557c", "form": "", "new": "드래그하면 패널 크기가 조절되고, 이중 클릭하면 분할이 재설정됩니다.", "why": "hint as sentence"}
+{"id": "ec9f660b", "form": "", "new": "다음 재생 목록 비우기", "why": "one name"}
+{"id": "ef2e8ccd", "form": "", "new": "다음 재생 목록 비우기", "why": "one name"}
+{"id": "a1394762", "form": "", "new": "다음 트랙 %@개", "why": "one word for track"}
+{"id": "4df012ae", "form": "", "new": "다음 트랙 1개", "why": "one word for track"}
+{"id": "2c2b7928", "form": "", "new": "현재 재생 중인 트랙 뒤에 있는 항목을 제거합니다(%@).", "why": "no doubled particle"}
+{"id": "66281f8d", "form": "", "new": "검사로는 판단할 수 없었습니다. 스펙트로그램을 열어 직접 확인하세요.", "why": "natural"}
+{"id": "d196aaa7", "form": "", "new": "아직 검사하지 않았습니다.", "why": "one word for check"}
+{"id": "34da483e", "form": "", "new": "%@ kHz에서 업샘플링되었을 수 있습니다. 그 범위 위로는 소리가 거의 없습니다. 조용한 녹음이나 오래된 녹음도 똑같이 보일 수 있습니다.", "why": "natural"}
+{"id": "26c6f217", "form": "", "new": "MP3나 AAC처럼 용량을 줄이기 위해 소리의 일부를 버리는 형식입니다.", "why": "plain words"}
+{"id": "6a4b109e", "form": "", "new": "무결성: 판정 불가, 스펙트로그램 확인 필요", "why": "one word"}
+{"id": "2feda86e", "form": "", "new": "섹션과 항목을 보거나 가리고, 드래그하여 순서를 바꿀 수 있습니다. 단축키와 명령 팔레트는 항상 작동합니다.", "why": "natural"}

@@ -1,0 +1,37 @@
+{"id": "42a64371", "form": "set.1", "new": "${applicationName}에서 감상 보고서 열기", "why": "one word for report"}
+{"id": "8b27508c", "form": "", "new": "URL 매개변수 “%@”의 값이 올바르지 않음: %@", "why": "plain word"}
+{"id": "cabfb3f5", "form": "", "new": "macOS에서는 http://를 사용하는 방송국이 차단됩니다. https:// 주소가 있으면 그 주소를 사용하세요.", "why": "natural"}
+{"id": "832bc3f5", "form": "", "new": "iPhone과 iPad에서는 http://를 사용하는 방송국이 차단됩니다. https:// 주소가 있으면 그 주소를 사용하세요.", "why": "natural"}
+{"id": "2d951c90", "form": "", "new": "방송국과의 연결이 예기치 않게 끊어졌습니다.", "why": "unexpectedly was missing"}
+{"id": "01ea1350", "form": "", "new": "기술 정보", "why": "telemetry is jargon"}
+{"id": "1a471192", "form": "", "new": "가사 집중 보기(L)", "why": "plain word"}
+{"id": "82b65bfc", "form": "", "new": "Last.fm 자격 증명이 없음: %@", "why": "particle"}
+{"id": "a8125244", "form": "", "new": "Last.fm에서 잘못된 응답을 받음: %@", "why": "natural"}
+{"id": "7cb43df9", "form": "", "new": "‘지금 재생 중’을 보내려면 트랙에 아티스트와 제목이 모두 있어야 합니다", "why": "natural"}
+{"id": "0ae500f7", "form": "", "new": "‘지금 재생 중’을 보내려면 트랙에 아티스트와 제목이 있어야 합니다", "why": "natural"}
+{"id": "e8f3c135", "form": "", "new": "재생 횟수를 가져오려면 사용자 이름과 API 키가 필요합니다", "why": "code names replaced"}
+{"id": "1c292b71", "form": "", "new": "토큰, API 키, API 시크릿이 필요합니다", "why": "code names replaced"}
+{"id": "f3cdd0dc", "form": "", "new": "ListenBrainz로 보낼 데이터가 올바르지 않음: %@", "why": "plain words"}
+{"id": "09525b66", "form": "", "new": "OpenSubsonic 서버에서 HTTP %@ 응답을 받았습니다.", "why": "no doubled particle"}
+{"id": "f1f33160", "form": "", "new": "빈 앨범은 Brimdrop으로 보낼 수 없습니다", "why": "natural"}
+{"id": "d4313539", "form": "", "new": "Mac 동기화 서버가 더 이상 실행되고 있지 않습니다.", "why": "grammar"}
+{"id": "0192280c", "form": "", "new": "iPhone에서 동기화된 태그 편집", "why": "natural"}
+{"id": "09413bee", "form": "", "new": "지금은 Studio Link로 제어할 수 없습니다.", "why": "no jargon"}
+{"id": "077a6411", "form": "", "new": "지금은 Studio Link로 이어 들을 수 없습니다.", "why": "no jargon"}
+{"id": "71f1b319", "form": "", "new": "이 노래의 오디오와 일치하는 트랙을 찾을 수 없습니다(%@).", "why": "no jargon"}
+{"id": "b055e4a2", "form": "", "new": "라이브러리를 전환하기 위해 Mac 동기화 서버를 종료하는 중입니다.", "why": "natural"}
+{"id": "5cef364c", "form": "", "new": "iPhone과 iPad에서 지원되지 않아 건너뜀: %@.", "why": "no doubled particle"}
+{"id": "9ec036e9", "form": "", "new": "변환한 파일의 위치가 원본 파일의 위치와 같습니다.", "why": "plain words"}
+{"id": "f1068310", "form": "", "new": "플레이리스트와 커버 아트를 포함한 DAP 폴더 동기화", "why": "same"}
+{"id": "16f5316b", "form": "", "new": "휴대용 플레이어/DAP", "why": "no spaces around slash"}
+{"id": "eef52678", "form": "", "new": "MUSIC/ 최상위 폴더, 600px 베이스라인 JPEG 아트, Walkman 호환 상대 경로 M3U8 플레이리스트", "why": "plain word for root"}
+{"id": "e64874ae", "form": "", "new": "고해상도 FLAC/DSD를 원본 그대로 폴더에 동기화, 1000px 아트와 Playlists/*.m3u8 포함", "why": "natural"}
+{"id": "075d2179", "form": "", "new": "고해상도 FLAC/DSD 동기화, 800px 베이스라인 JPEG 아트와 상대 경로 플레이리스트 포함", "why": "natural"}
+{"id": "586b547b", "form": "", "new": "FAT32에 맞춘 SD 카드 동기화(변경된 파일만)", "why": "incremental in plain words"}
+{"id": "17a2976f", "form": "", "new": "USB 드라이브 폴더 동기화(변경된 파일만)", "why": "incremental in plain words"}
+{"id": "3f417f8f", "form": "", "new": "카오디오와 호환되는 파일 이름, AAC/MP3, 최상위 폴더의 플레이리스트", "why": "natural"}
+{"id": "78887ddf", "form": "", "new": "Rockbox용 폴더 동기화, /Playlists/*.m3u8 및 cover.jpg 포함", "why": "natural"}
+{"id": "3e3c390e", "form": "", "new": "안전하지 않은 매니페스트 경로를 건너뜀: %@", "why": "natural"}
+{"id": "0eaaf68d", "form": "", "new": "드라이브의 기존 파일을 유지함: %@. 대신 다음 파일을 씀: %@.", "why": "no doubled particles"}
+{"id": "745f2da4", "form": "", "new": "드라이브의 기존 플레이리스트를 유지함: %@. 대신 다음 파일을 씀: %@.", "why": "no doubled particles"}
+{"id": "3a6e74b4", "form": "", "new": "변환됨: %@", "why": "plain word"}

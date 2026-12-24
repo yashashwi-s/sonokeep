@@ -1,0 +1,70 @@
+{"id": "72eedc4f", "form": "", "new": "‘지금 재생 중’ 화면 전환", "why": "natural"}
+{"id": "83e0f928", "form": "", "new": "윈도우에서 열기", "why": "follows the English"}
+{"id": "60843a33", "form": "", "new": "‘지금 재생 중’의 추가 도구", "why": "natural"}
+{"id": "6ebc8e50", "form": "", "new": "큰 아트워크, 실시간 가사, 오디오 측정값을 보여 주는 전체 화면 스탠바이 디스플레이입니다.", "why": "no jargon"}
+{"id": "9ced6501", "form": "", "new": "구간 반복을 설정하고, 재생 속도와 음높이 유지를 바꾸고, 북마크를 관리합니다.", "why": "natural"}
+{"id": "7a5b4f98", "form": "", "new": "‘지금 재생 중’을 별도의 윈도우에서 열기", "why": "particle"}
+{"id": "41514eb3", "form": "", "new": "노래나 앨범을 선택하면 재생이 시작됩니다.", "why": "natural"}
+{"id": "0fba73a6", "form": "", "new": "손가락이나 Apple Pencil로 드래그하세요. 타임라인에서 멀리 옮기면 더 정밀하게 조절할 수 있습니다.", "why": "natural"}
+{"id": "181ad090", "form": "", "new": "‘지금 재생 중’ 패널", "why": "view name marked"}
+{"id": "d38432f4", "form": "", "new": "‘지금 재생 중’ 사이드 패널", "why": "view name marked"}
+{"id": "b491b6d7", "form": "", "new": "계속: %@", "why": "no doubled particle"}
+{"id": "e1588bf7", "form": "", "new": "앨범 감상 종료", "why": "session is literal"}
+{"id": "25ff7c0a", "form": "", "new": "앨범 감상 중, %@", "why": "session is literal"}
+{"id": "5f22bac8", "form": "", "new": "노래나 앨범을 재생하면 다음 재생 목록이 채워집니다.", "why": "natural"}
+{"id": "5c3f12ca", "form": "", "new": "노래 순서와 재생 위치를 저장해 두었다가 나중에 이어서 들을 수 있습니다.", "why": "natural"}
+{"id": "09975f9e", "form": "", "new": "재생이 정지되고 현재 다음 재생 목록이 비워집니다. 노래는 라이브러리에 그대로 남습니다.", "why": "natural"}
+{"id": "e237fd4b", "form": "", "new": "현재 대기열을 저장하면 앨범, 플레이리스트, 듣던 음악 사이를 오갈 수 있습니다.", "why": "session is literal"}
+{"id": "d2c01746", "form": "", "new": "현재 대기열, %@", "why": "natural"}
+{"id": "af381460", "form": "", "new": "노래를 여기에 놓으면 이 플레이리스트에 추가됩니다.", "why": "natural hint"}
+{"id": "f0edfa16", "form": "", "new": "감상 일지를 사용할 수 없음", "why": "word list"}
+{"id": "28f37fe0", "form": "", "new": "소스 보기/가리기", "why": "toggles a panel"}
+{"id": "abf848dc", "form": "", "new": "가사 보기/가리기", "why": "toggles a panel"}
+{"id": "55b6eeca", "form": "", "new": "대기열 보기/가리기", "why": "toggles a panel"}
+{"id": "35c3bf7c", "form": "", "new": "일시 정지된 대기열의 플레이어를 다시 펼칩니다", "why": "natural"}
+{"id": "342f510f", "form": "", "new": "명령 팔레트(⌘K)", "why": "no space before bracket"}
+{"id": "84ed6f21", "form": "", "new": "감상 인스펙터(⌥⌘I)", "why": "no space before bracket"}
+{"id": "340b7483", "form": "", "new": "‘지금 재생 중’ 전체 화면을 엽니다", "why": "hint as sentence"}
+{"id": "70760932", "form": "", "new": "추가 재생 동작", "why": "action, not work"}
+{"id": "0ed5e3cf", "form": "", "new": "지금 재생 중: 없음", "why": "same shape as the others"}
+{"id": "644e4491", "form": "", "new": "지금 재생 중: %2$@의 %1$@, 재생 중", "why": "who made it"}
+{"id": "9531b885", "form": "", "new": "지금 재생 중: %2$@의 %1$@, 일시 정지됨", "why": "who made it"}
+{"id": "e4069741", "form": "", "new": "이 윈도우", "why": "natural"}
+{"id": "9feb66c4", "form": "", "new": "배치", "why": "layout, was musical arrangement"}
+{"id": "132b2137", "form": "", "new": "노래 탐색", "why": "browser is no web browser"}
+{"id": "172bb30d", "form": "", "new": "노래 목록에 썸네일 분류 표시", "why": "facets were missing"}
+{"id": "c1424955", "form": "", "new": "선택한 노래 없음", "why": "one wording"}
+{"id": "e6301485", "form": "", "new": "노래를 여기에 놓거나 저장된 대기열을 선택하세요.", "why": "natural"}
+{"id": "aab60184", "form": "", "new": "플레이리스트로 드래그하면 대기열이 추가됩니다.", "why": "natural hint"}
+{"id": "b549af97", "form": "", "new": "같은 음반사", "why": "word list"}
+{"id": "b8e1d6ff", "form": "", "new": "새 ‘지금 재생 중’ 윈도우", "why": "view name marked"}
+{"id": "c012af71", "form": "", "new": "대기열 변경 실행 복귀", "why": "Apple word for redo"}
+{"id": "7303e598", "form": "", "new": "현재 노래에 별점 주기", "why": "particle"}
+{"id": "a26bdd2b", "form": "", "new": "에디션 A/B 전환", "why": "no spaces around slash"}
+{"id": "46d64a63", "form": "", "new": "검색 필드로 이동", "why": "Apple word"}
+{"id": "b02b4115", "form": "", "new": "에디션 A로 비교", "why": "missing particle"}
+{"id": "c909cf3e", "form": "", "new": "에디션 B로 비교", "why": "missing particle"}
+{"id": "7b04e1e8", "form": "", "new": "빠른 실행", "why": "natural widget title"}
+{"id": "3d3e8ddc", "form": "", "new": "SonoKeep의 현재 노래와 재생 컨트롤을 표시합니다.", "why": "wrong particle"}
+{"id": "9c6ff096", "form": "", "new": "SonoKeep에서 다음 노래로 이동합니다.", "why": "natural"}
+{"id": "515b0709", "form": "", "new": "SonoKeep에서 다음 노래로 이동합니다.", "why": "natural"}
+{"id": "c8a6527d", "form": "", "new": "SonoKeep에 저장된 대기열을 이어서 재생합니다.", "why": "natural order"}
+{"id": "5318213e", "form": "", "new": "현재 노래에 좋아요를 표시하거나 취소합니다.", "why": "natural"}
+{"id": "ad6bf689", "form": "", "new": "EQ 켜짐", "why": "pairs with bypassed"}
+{"id": "4294535a", "form": "", "new": "제어 센터에서 SonoKeep의 이퀄라이저를 바이패스하거나 다시 켭니다.", "why": "natural"}
+{"id": "6db2a6ee", "form": "", "new": "SonoKeep의 이퀄라이저를 바이패스하거나 다시 켭니다.", "why": "natural"}
+{"id": "b4e60b33", "form": "", "new": "제어 센터에서 선택한 SonoKeep 플레이리스트나 저장된 대기열을 재생합니다.", "why": "plays, not launches"}
+{"id": "a11a0cc9", "form": "", "new": "SonoKeep에서 현재 재생 중인 노래에 좋아요를 표시하거나 취소합니다.", "why": "particle"}
+{"id": "03ecb8e6", "form": "", "new": "SonoKeep에서 현재 대기열 또는 가장 최근 대기열을 이어서 재생합니다.", "why": "natural"}
+{"id": "6adc465a", "form": "", "new": "SonoKeep에서 현재 재생 중인 노래에 시간이 표시된 북마크를 남깁니다.", "why": "plain words"}
+{"id": "a268063b", "form": "", "new": "%lld %@ · 막대를 클릭하거나 ‘필터’를 선택하면 필터링된 탭이 열립니다", "why": "button name marked"}
+{"id": "bfddeec8", "form": "", "new": "경로 충돌 %1$lld개가 감지되었습니다. 중복된 파일 이름에는 번호가 붙습니다.", "why": "counter"}
+{"id": "9687fb90", "form": "", "new": "트랙 %1$lld개 · %3$@", "why": "counter"}
+{"id": "2e0c2d30", "form": "", "new": "트랙 %lld개 · %@", "why": "counter"}
+{"id": "6b95ff98", "form": "", "new": "(트랙 %1$lld개)", "why": "counter"}
+{"id": "6807da54", "form": "", "new": "외 트랙 %1$lld개", "why": "counter"}
+{"id": "2363be7e", "form": "", "new": "트랙 %2$lld개 중 %1$lld개 분석 중…", "why": "counter"}
+{"id": "3c63efa3", "form": "", "new": "즐겨찾기 %lld곡을 대기열에 추가함", "why": "one name, active"}
+{"id": "e6eab383", "form": "", "new": "추가됨: %@. 업데이트됨: %@. 직접 선택한 항목은 유지됨: %@.", "why": "no doubled particles"}
+{"id": "37359234", "form": "", "new": "그룹 %1$lld개 · 보관하지 않을 사본 %3$lld개(%4$@)", "why": "same as twin"}
+{"id": "58b7893b", "form": "", "new": "디스크 %1$lld의 트랙에 1부터 %2$lld까지 번호를 매기고 총 트랙 수를 설정합니다.", "why": "natural"}

@@ -1,0 +1,32 @@
+{"id": "34b8f8cd", "form": "", "new": "마스터링 아틀라스", "why": "one name"}
+{"id": "8103052c", "form": "", "new": "오픈 릴", "why": "same as the English", "app": "iPhone"}
+{"id": "aafea6d8", "form": "", "new": "하모닉 다이얼", "why": "one name"}
+{"id": "8b70b762", "form": "", "new": "같은 녹음, 두 가지 마스터. 음량을 맞춰 비교해 보세요.", "why": "same in both apps"}
+{"id": "a75b9661", "form": "", "new": "앨범 3장 저장", "why": "same in both apps"}
+{"id": "15d11b01", "form": "", "new": "사운드", "why": "same in both apps"}
+{"id": "2b4b0623", "form": "", "new": "바이패스", "why": "word list"}
+{"id": "22e4f4e3", "form": "", "new": "현재 조성으로 돌아가기", "why": "said something else", "app": "iPhone"}
+{"id": "e874a4e3", "form": "", "new": "태그 값", "why": "complete phrase"}
+{"id": "8a667f1e", "form": "", "new": "필드를 지정한 구문 검색", "why": "natural"}
+{"id": "48cd46e6", "form": "", "new": "오디오 및 메타데이터 조건", "why": "flag is jargon"}
+{"id": "b11e3792", "form": "", "new": "검색어 제외", "why": "shorter"}
+{"id": "a348e991", "form": "", "new": "테마, 강조 색상, 행 간격, 레이아웃 및 보기 옵션", "why": "density is literal"}
+{"id": "4952cbbd", "form": "", "new": "열림", "why": "state, not a command"}
+{"id": "293848bb", "form": "", "new": "열 브라우저는 트랙 목록 화면에서 사용할 수 있습니다", "why": "view means screen here"}
+{"id": "a1f65fef", "form": "", "new": "드래그하여 스튜디오 크기 조절", "why": "translated"}
+{"id": "77cb97b9", "form": "", "new": "SonoKeep이 라이브러리를 열 수 없어 지금 변경하는 내용은 저장되지 않습니다. %@", "why": "tense"}
+{"id": "0fe3a54e", "form": "", "new": "%1$lld개 선택됨 · %2$@", "why": "counter"}
+{"id": "fdf36455", "form": "", "new": "트랙 %2$lld개 중 %1$lld개", "why": "counter"}
+{"id": "5958d709", "form": "", "new": "의심스러운 파일", "why": "natural"}
+{"id": "587b35a7", "form": "", "new": "현재 필터와 일치하는 트랙이 없습니다.", "why": "natural"}
+{"id": "34803b24", "form": "", "new": "트랙이나 오디오 파일을 여기로 드래그하거나, 트랙을 오른쪽 클릭하여 추가하세요.", "why": "comma"}
+{"id": "be03b130", "form": "", "new": "음악 폴더를 추가하거나 오디오 파일을 여기에 놓아 시작하세요.", "why": "natural"}
+{"id": "495192a4", "form": "", "new": "기본 라이브러리로 옮기기 전에 태그, 아트워크, 라우드니스를 확인하세요.", "why": "right term"}
+{"id": "a8637b93", "form": "", "new": "사용할 수 있는 기본 라이브러리 폴더가 없습니다.", "why": "plain words"}
+{"id": "5977425d", "form": "", "new": "선택한 트랙을 옮길 위치: %@", "why": "no doubled particle"}
+{"id": "989b58eb", "form": "", "new": "수신함의 모든 트랙을 옮길 위치: %@", "why": "no doubled particle"}
+{"id": "d3c951bb", "form": "", "new": "이전 화면으로 돌아가기(Esc)", "why": "view means screen here"}
+{"id": "3dfc500a", "form": "", "new": "이전 화면으로 돌아가기", "why": "view means screen here"}
+{"id": "0c575865", "form": "", "new": "좋아요 표시한 트랙", "why": "one name"}
+{"id": "71bdc72d", "form": "", "new": "1:1 원본", "why": "translated"}
+{"id": "4531c5c4", "form": "", "new": "없음(손실 압축)", "why": "word list"}

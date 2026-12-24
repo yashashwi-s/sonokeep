@@ -50,7 +50,7 @@ How sure: **Apple** = seen in Chinese excerpts or titles of Apple's support page
 | lyrics / synced lyrics | 歌词 / 同步歌词 | Apple | – |
 | gapless | 无缝播放, 无缝 | own; usual word | 无间断 |
 | crossfade | 交叉淡入淡出 | own; everywhere in the app and widely used; Apple's Music writes 交叉渐入渐出 | – |
-| crossfeed | 交叉馈送 | own; seen in Chinese articles; many listeners simply say crossfeed | 串音, 串音馈送 |
+| crossfeed | 交叉馈送 | own; used by a search summary only, no Chinese article found; many listeners simply say crossfeed | 串音, 串音馈送 |
 | equalizer | 均衡器 (short: EQ) | Apple | – |
 | preamp (EQ) | 前级, 前级增益 | own (Apple: 前置放大) | – |
 | preset | 预设 | known | – |
@@ -58,8 +58,8 @@ How sure: **Apple** = seen in Chinese excerpts or titles of Apple's support page
 | headroom / clipping | 动态余量 / 削波 | own; usual terms | 净空 |
 | Clip Guard | 削波保护 | own | – |
 | Night Contour | 夜间等响度曲线 | own | 夜间响度曲线 |
-| bit-perfect | 比特完美 | own; seen in Chinese articles about exclusive mode, 源码输出 is older and looser | 位完美, 逐位精确 (only for bit-exact copies and comparisons) |
-| exclusive / hog mode | 独占模式 | own; seen in Chinese articles | – |
+| bit-perfect | 比特完美 | own; used in search summaries about exclusive mode, no proof in an article; 源码输出 is looser: also “as in the file, unconverted” | 位完美, 逐位精确 (only for bit-exact copies and comparisons) |
+| exclusive / hog mode | 独占模式 | own; usual, seen in search results (WASAPI) | – |
 | signal path | 信号路径 | own | – |
 | bypass | 旁通 as a state or switch, 绕过 in sentences | own | 直通 (that is passthrough) |
 | sample rate / bit depth | 采样率 / 位深 | known / own | 采样速率, 比特深度 |
@@ -81,7 +81,7 @@ How sure: **Apple** = seen in Chinese excerpts or titles of Apple's support page
 | full screen | 全屏幕 | known (menus) | – |
 | Home / shelf on Home | 主页 / 栏目 | known / own | 栏目架 |
 | physical shelf | 实体唱片架 | own | – |
-| sleep timer | 睡眠定时器 | Apple (Podcasts) | 睡眠定时 |
+| sleep timer | 睡眠定时器 | known (Podcasts) | 睡眠定时 |
 | radio / station | 电台 | known | 广播 |
 | scrobble | Scrobble, 记录: 条 | own; stays Latin | – |
 | listening history | 收听历史 | Apple's settings say 收听历史记录, known | 聆听历史 |
@@ -129,7 +129,7 @@ How sure: **Apple** = seen in Chinese excerpts or titles of Apple's support page
 | Reference / Analytical Meters, instruments | 参考仪表 / 分析仪表 | own; meters are 仪表 | 仪器, 电平表 |
 | limiter | 限幅器 | own | 限制器 |
 | telemetry | 实时数据 | own | 遥测 |
-| handoff | 接力, 播放接力 | Apple (接力) | – |
+| handoff | 接力, 播放接力 | known (接力) | – |
 | Album Session / Heard in Full | 专辑聆听 / 完整聆听 | own | 专辑会话 |
 | physical copy | 实体副本 | own | 实体藏品 |
 | accession card | 收藏卡 | own | 馆藏卡, 藏品卡 |
@@ -150,7 +150,7 @@ How sure: **Apple** = seen in Chinese excerpts or titles of Apple's support page
 | snapshot | 快照 | known | – |
 | server / device | 服务器 / 设备 | known | – |
 | streaming | 流媒体; to stream: 串流播放 | own | 流式播放 |
-| click / tap / double-click / double-tap | 点按 / 轻点 / 连按 / 轻点两下 | Apple | 单击, 双击 |
+| click / tap / double-click / double-tap | 点按 / 轻点 / 连按 / 轻点两下 | Apple for 点按 and 轻点, the others known | 单击, 双击 |
 | app | App; other programs on the Mac: App or 应用 | Apple | 应用程序 |
 
 ## Writing

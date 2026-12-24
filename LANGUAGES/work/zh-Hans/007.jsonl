@@ -1,0 +1,21 @@
+{"id": "6b540d36", "form": "", "new": "刊物风", "why": "编辑 reads as edit"}
+{"id": "8f9dfb77", "form": "", "new": "信息密集的技术数据台与实时格式面板", "why": "遥测 is space technology"}
+{"id": "cb54991c", "form": "", "new": "温暖档案亚麻质感配刊物风衬线字体", "why": "编辑 reads as edit"}
+{"id": "451ed8b3", "form": "", "new": "由封面生成的氛围晕染，确保文字对比度", "why": "缓存, 校验 are developer words"}
+{"id": "c764d5ac", "form": "", "new": "工作室配置文件", "why": "still English"}
+{"id": "95054678", "form": "", "new": "刊物分栏", "why": "same style name as Editorial"}
+{"id": "93ae1ffd", "form": "", "new": "带边框的封面，旁边是瑞士风格排版的元数据", "why": "“并列” chain is stiff"}
+{"id": "4bc315b6", "form": "", "new": "满版装框印片，下方为细线分隔的规格栏", "why": "印刷 is the process"}
+{"id": "14f45a8a", "form": "", "new": "极简印片", "why": "印刷 is the process"}
+{"id": "0d20a5a5", "form": "", "new": "精加工唱盘", "why": "one name for the disc"}
+{"id": "1aa23c10", "form": "", "new": "双盘精加工带盘，随播放带动磁带转动", "why": "clumsy order"}
+{"id": "ee880ebe", "form": "", "new": "精加工铝制唱盘，可拨动旋转定位", "why": "搓碟定位 is jargon"}
+{"id": "963dd1d5", "form": "", "new": "盒式磁带外壳，磁带类型由源格式决定", "why": "按源格式分级 is unclear"}
+{"id": "dac7c620", "form": "", "new": "黑胶舞台", "why": "same as on iPhone", "app": "Mac"}
+{"id": "dac7c620", "form": "", "new": "黑胶舞台", "why": "same as on the Mac", "app": "iPhone"}
+{"id": "21047dfa", "form": "", "new": "开盘机", "why": "same as on iPhone", "app": "Mac"}
+{"id": "21047dfa", "form": "", "new": "开盘机", "why": "same as on the Mac", "app": "iPhone"}
+{"id": "1a0fe50c", "form": "", "new": "文件超过允许的大小上限（%lld KiB）。", "why": "最大大小 stumbles"}
+{"id": "4e948380", "form": "", "new": "此文件需要更新版本的 SonoKeep（格式 v%lld）。", "why": "架构 is database jargon"}
+{"id": "0de8a5b7", "form": "", "new": "从第 %lld 行开始的带引号字段没有结束。", "why": "引号字段 is unclear"}
+{"id": "f160c5ea", "form": "", "new": "此文件不是可读取的文本（应为 UTF-8 CSV）。", "why": "该 is stiff"}

@@ -1,0 +1,60 @@
+{"id": "c5a7a696", "form": "", "new": "수신함 정리 작업을 찾을 수 없거나 이미 실행 취소됨: %@", "why": "no doubled particle"}
+{"id": "880903ac", "form": "", "new": "이미지의 크기가 0입니다", "why": "particle"}
+{"id": "ee0e1ef0", "form": "", "new": "읽기 전용 모드에서는 “%@” 옆에 아트워크 파일을 추출할 수 없습니다", "why": "natural"}
+{"id": "51b62abb", "form": "", "new": "읽기 전용 모드에서는 아트워크의 크기를 일괄 조절할 수 없습니다", "why": "natural"}
+{"id": "a35d2b47", "form": "", "new": "오디오 파일에 재생할 프레임이 없다고 표시됨", "why": "plain words"}
+{"id": "e9c482bc", "form": "", "new": "올바르지 않은 PCM 오디오 형식", "why": "plain word"}
+{"id": "0091c07f", "form": "", "new": "스트림에서 디코딩할 수 있는 프레임이 없음", "why": "natural"}
+{"id": "c4c9e077", "form": "", "new": "스트림 디코딩 정상(%@프레임)", "why": "natural"}
+{"id": "128df5fb", "form": "", "new": "내장 코덱으로 디코딩된 프레임이 없음", "why": "native is built in here"}
+{"id": "a60eaad4", "form": "", "new": "내장 코덱으로 디코딩 정상(%@프레임)", "why": "natural"}
+{"id": "c76adc3a", "form": "", "new": "내장 코덱 검증 실패: %@", "why": "native is built in here"}
+{"id": "f5799cf3", "form": "", "new": "DSD 헤더 정상(%@)", "why": "plain words"}
+{"id": "6856d397", "form": "", "new": "파일을 읽을 수 없음", "why": "plain words"}
+{"id": "c5d3561e", "form": "", "new": "파일이 잘림(4바이트 미만)", "why": "plain words"}
+{"id": "d29d2896", "form": "", "new": "올바르지 않은 FLAC 서명(“fLaC” 필요, “%@” 발견)", "why": "plain word, one quote"}
+{"id": "48ed5487", "form": "", "new": "올바르지 않은 WAV 서명(“RIFF” 필요)", "why": "plain word"}
+{"id": "0bc78e89", "form": "", "new": "올바르지 않은 AIFF 서명(“FORM” 필요)", "why": "plain word"}
+{"id": "925b83e1", "form": "", "new": "올바르지 않은 Ogg 컨테이너 서명(“OggS” 필요)", "why": "plain word"}
+{"id": "de941853", "form": "", "new": "올바르지 않은 WavPack 서명(“wvpk” 필요)", "why": "plain word"}
+{"id": "697a7dd9", "form": "", "new": "올바르지 않은 Monkey's Audio 서명(“MAC ” 필요)", "why": "plain word"}
+{"id": "2f8b5c9c", "form": "", "new": "올바르지 않은 DSF 서명(“DSD ” 필요)", "why": "plain word"}
+{"id": "c5962b02", "form": "", "new": "올바르지 않은 DSDIFF 서명(“FRM8” 필요)", "why": "plain word"}
+{"id": "9c7e4547", "form": "", "new": "“%@” CUE 시트에는 원본 오디오 길이 안에 올바른 시간이 지정된 트랙이 없습니다", "why": "plain words"}
+{"id": "c1a79424", "form": "", "new": "뒤표지", "why": "correct spelling"}
+{"id": "2001498a", "form": "", "new": "디스크", "why": "the disc itself"}
+{"id": "40480231", "form": "", "new": "형식을 변환할 때 원본 파일을 덮어쓰지 않도록 중단했습니다: %@", "why": "softer, natural"}
+{"id": "8221d269", "form": "", "new": "CoreAudio로 변환할 때 원본 파일을 덮어쓰지 않도록 중단했습니다: %@", "why": "softer, natural"}
+{"id": "ff2b6e83", "form": "", "new": "CoreAudio로 변환하지 못했으며(%@) ffmpeg도 설치되어 있지 않습니다", "why": "natural"}
+{"id": "8a15c948", "form": "", "new": "CoreAudio에서 지원하지 않는 형식", "why": "natural"}
+{"id": "1bea19f3", "form": "", "new": "%1$@ 파일이 잘려 있습니다. 전체 %3$lld초 중 %2$lld초만 있습니다.", "why": "no doubled particle"}
+{"id": "c3a0c61c", "form": "", "new": "%@ 형식으로 변환하지 못함: %@", "why": "no doubled particle"}
+{"id": "285f10c4", "form": "", "new": "가사가 비어 있어 파일을 저장할 수 없습니다", "why": "natural"}
+{"id": "eaf19373", "form": "", "new": "읽기 전용 모드이므로 “%@”에 영구 게인을 적용하지 않았습니다", "why": "softer"}
+{"id": "e8a78472", "form": "", "new": "영구 게인을 적용하려면 ffmpeg가 필요합니다", "why": "natural"}
+{"id": "ed8c0b3b", "form": "", "new": "ffmpeg로 영구 게인을 적용하지 못함: %@", "why": "natural"}
+{"id": "b97f6be7", "form": "", "new": "파일을 정리하지 못했습니다(%@). 되돌리는 중 오류 %lld개가 발생했습니다: %@", "why": "natural"}
+{"id": "d458d5e5", "form": "", "new": "“%@” 파일을 “%@” 위치로 복원하지 못했습니다: %@", "why": "no doubled particles"}
+{"id": "12119f61", "form": "", "new": "읽기 전용 모드에서는 파일 이동 %lld개를 실행 취소할 수 없습니다", "why": "counter"}
+{"id": "478be0d8", "form": "", "new": "구분 기호 “%@” 때문에 합쳐진 장르", "why": "no doubled particle"}
+{"id": "06adea41", "form": "", "new": "표준 이름 및 표기 통일", "why": "plain words"}
+{"id": "85af6b07", "form": "", "new": "“%@”의 다른 표기(대소문자/띄어쓰기/하이픈)", "why": "natural"}
+{"id": "f85cf7f8", "form": "", "new": "합쳐진 장르 나누기", "why": "plain word"}
+{"id": "21983a22", "form": "", "new": "정규식 바꾸기 “%@”", "why": "natural order"}
+{"id": "8cfcec4e", "form": "", "new": "공백 정리 및 유니코드 정규화", "why": "one spelling"}
+{"id": "9e1673bb", "form": "", "new": "아티스트/제목 나누기", "why": "no spaces around slash"}
+{"id": "38f03fdc", "form": "", "new": "“%2$@” 템플릿으로 %1$@ 서식 지정", "why": "clearer"}
+{"id": "85cbb7d6", "form": "", "new": "정렬용 태그 생성", "why": "word list"}
+{"id": "a7ef1d83", "form": "", "new": "파일 이름 패턴에는 %title% 또는 %artist% 같은 항목이 하나 이상 있어야 합니다", "why": "plain word"}
+{"id": "d1e9b110", "form": "", "new": "파일 이름으로 태그 지정 “%@”", "why": "no doubled particle"}
+{"id": "3494fd23", "form": "", "new": "Mac에서 진행 중인 페어링이 없습니다.", "why": "session is literal"}
+{"id": "d7779343", "form": "", "new": "페어링 코드를 너무 많이 잘못 입력했습니다. Mac에서 새 6자리 코드를 생성하세요.", "why": "natural"}
+{"id": "227f5d01", "form": "", "new": "페어링 코드가 올바르지 않습니다(%lld회 더 입력할 수 있음).", "why": "natural"}
+{"id": "47fbde6d", "form": "", "new": "올바르지 않은 페어링 키: %@", "why": "natural"}
+{"id": "07d111e0", "form": "", "new": "페어링을 확인하지 못했습니다. 6자리 코드를 확인하고 다시 시도하세요.", "why": "natural"}
+{"id": "6796f452", "form": "", "new": "키체인 작업에 실패했습니다(OSStatus %@).", "why": "no doubled particle"}
+{"id": "cf0288af", "form": "", "new": "32바이트(256비트) 페어링 키가 필요하지만 %lld바이트를 받았습니다.", "why": "plain words"}
+{"id": "d2687f84", "form": "", "new": "보낸 기기의 ID(“%@”)가 페어링된 기기(“%@”)와 다릅니다.", "why": "no doubled particle"}
+{"id": "53d4f69a", "form": "", "new": "두 쪽", "why": "same as the other button"}
+{"id": "3b131835", "form": "", "new": "이 앨범 폴더에서 PDF 북클릿이나 아트워크 이미지를 찾지 못했습니다.", "why": "natural"}
+{"id": "de421403", "form": "", "new": "맞춤", "why": "short state"}

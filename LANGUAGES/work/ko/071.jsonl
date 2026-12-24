@@ -1,0 +1,53 @@
+{"id": "a2b0b6c8", "form": "", "new": "음량 미세 조정", "why": "one name"}
+{"id": "913ec5ff", "form": "", "new": "디지털 음량 미세 조정", "why": "one name"}
+{"id": "7f1ee40b", "form": "", "new": "USB-C DAC에서 iOS의 16단계 음량 사이를 0.5 dB 단위로 세밀하게 조절합니다. 출력 기기마다 따로 저장됩니다.", "why": "spacing"}
+{"id": "20bae00f", "form": "", "new": "0.0 dB 변화 없음", "why": "no 유니티"}
+{"id": "ffa3b518", "form": "", "new": "DSP 처리 후 0 dBFS를 넘은 횟수를 세고, 그 앞단에 있는 스테레오 매트릭스의 헤드룸을 낮춥니다. DAC별 음량 미세 조정 값은 그대로 유지됩니다.", "why": "one name, natural"}
+{"id": "0e3d0c5e", "form": "", "new": "클리핑된 샘플 0개", "why": "same as twin"}
+{"id": "c3c1e6e7", "form": "", "new": "하루 청취량", "why": "natural"}
+{"id": "4f848ceb", "form": "", "new": "NIOSH(85 dB, 하루 8시간)와 WHO-ITU(80 dB, 주 40시간) 기준으로 이 기기에서 누적 청취량을 추정합니다.", "why": "natural order"}
+{"id": "f45f4b36", "form": "", "new": "등가 레벨(Leq)", "why": "no space before bracket"}
+{"id": "1066e378", "form": "", "new": "NIOSH(85 dB · 8시간)", "why": "no space before bracket"}
+{"id": "46b75606", "form": "", "new": "WHO-ITU(80 dB · 주 40시간)", "why": "no space before bracket"}
+{"id": "db2203d7", "form": "", "new": "오늘 집계된 청취 시간이 삭제됩니다. 이 작업은 실행 취소할 수 없습니다.", "why": "Apple wording"}
+{"id": "74522b5a", "form": "", "new": "로컬 트랙 두 개를 디코딩하여 FLAC, ALAC, WAV, AIFF, WavPack, APE, DSD처럼 형식이 달라도 비트 단위로 비교합니다. FFT로 시작 시점을 맞출 수도 있습니다.", "why": "natural"}
+{"id": "22d6026d", "form": "", "new": "비트 단위 일치(일부 구간만 비교)", "why": "truncated explained"}
+{"id": "64187879", "form": "", "new": "24비트 허용 오차 이내(일부 구간만 비교)", "why": "truncated explained"}
+{"id": "cb57c26b", "form": "", "new": "처음 10분만 자세히 비교했습니다. 완전히 일치하는지는 노래 전체에서 확인했습니다.", "why": "one word for song"}
+{"id": "cfaa900c", "form": "", "new": "스트림 A/B", "why": "no spaces around slash"}
+{"id": "a31d2869", "form": "", "new": "기록 1개", "why": "records of checks, not discs"}
+{"id": "bb0f25cb", "form": "", "new": "파일과 오디오의 지문을 기억해 두었다가, 다음에 검사할 때 눈에 띄지 않는 손상이나 바뀐 프레싱을 찾아냅니다.", "why": "one word for check"}
+{"id": "f1182764", "form": "", "new": "트랙 5개 검증", "why": "noun before number"}
+{"id": "a7eb3ef6", "form": "", "new": "이 결과에 해당하는 검사 기록이 없습니다.", "why": "one word for check"}
+{"id": "345392ad", "form": "", "new": "이 파일을 직접 바꾼 경우에 사용합니다", "why": "hint was cut off"}
+{"id": "f331fefb", "form": "", "new": "이 기기에 트랙 A의 파일이 없습니다.", "why": "natural"}
+{"id": "44d7104f", "form": "", "new": "이 기기에 트랙 B의 파일이 없습니다.", "why": "natural"}
+{"id": "dc17464c", "form": "", "new": "이 검사 결과를 저장할 수 없습니다: %@", "why": "one word for check"}
+{"id": "4895e9dc", "form": "", "new": "%@ 검증 완료. 무결성 기록에 추가했습니다.", "why": "no doubled particle"}
+{"id": "1d9b1e9d", "form": "", "new": "디코딩 정상. 다음 검사에 쓰도록 저장했습니다.", "why": "one word for check"}
+{"id": "561bdaff", "form": "", "new": "이전 검사에서는 노래를 읽을 수 있었지만 지금은 읽을 수 없습니다. 파일이 손상되었을 수 있습니다.", "why": "one word for song and check"}
+{"id": "afe92a62", "form": "", "new": "노래를 읽을 수 없어 오디오를 검사하지 않았습니다.", "why": "one word for song and check"}
+{"id": "5a783455", "form": "", "new": "여행 보관함", "why": "one name"}
+{"id": "d3f211eb", "form": "", "new": "오프라인 저장 공간 한도", "why": "one name for budget"}
+{"id": "f9a7b1fb", "form": "", "new": "오프라인 저장 공간 한도", "why": "one name for budget"}
+{"id": "51c3b62e", "form": "", "new": "목표 저장 공간 한도(GB)", "why": "no space before bracket"}
+{"id": "f3e034d2", "form": "", "new": "계산만 합니다. 복사, 변환, 제거는 하지 않습니다.", "why": "remove, not delete"}
+{"id": "68d70a69", "form": "", "new": "한도 이내", "why": "one name for budget"}
+{"id": "f88bd9c6", "form": "", "new": "파란색은 고정한 무손실 음악, 초록색은 선택한 비트 전송률로 줄인 나머지, 빨간색은 한도를 넘는 분량입니다.", "why": "natural"}
+{"id": "de5f932b", "form": "", "new": "고정한 무손실 항목이 목표 한도를 %@ 초과합니다. 한도를 늘리거나 앨범 고정을 해제하세요.", "why": "one name for budget"}
+{"id": "5d3397b3", "form": "", "new": "좋아하는 음악을 무손실로 고정", "why": "natural"}
+{"id": "bbc41185", "form": "", "new": "무손실로 고정한 음악", "why": "not the favorites list"}
+{"id": "e574d5a6", "form": "", "new": "고정한 앨범과 트랙을 원본 음질로 먼저 계산하고, 남은 공간을 나머지로 채웁니다.", "why": "natural"}
+{"id": "e3db3167", "form": "", "new": "ISO 226:2023 라우드니스, 청취량, 클리핑 방지, DAC 음량 미세 조정", "why": "one name"}
+{"id": "2cae6927", "form": "", "new": "외이도 공명을 찾는 스윕(≤ −24 dBFS) 및 EqualizerAPO 내보내기", "why": "right term"}
+{"id": "4ffacf60", "form": "", "new": "재생 시간이 표시된 메모와 북클릿 페이지 연결", "why": "natural"}
+{"id": "2fb06f64", "form": "", "new": "여행 전에 기기에 얼마나 들어가는지 계산합니다", "why": "natural"}
+{"id": "69309029", "form": "", "new": "이 도구를 사용하려면 라이브러리를 여세요.", "why": "instrument is a tool here"}
+{"id": "f875fe22", "form": "", "new": "스튜디오 도구", "why": "instrument is a tool here"}
+{"id": "85bf0e19", "form": "", "new": "감상 인스펙터 보기/가리기", "why": "toggles a panel"}
+{"id": "3695ffcc", "form": "", "new": "‘지금 재생 중’ 전체 화면 열기", "why": "view name marked"}
+{"id": "7b6e3d90", "form": "", "new": "저장된 대기열", "why": "session is literal"}
+{"id": "4566e851", "form": "", "new": "‘지금 재생 중’ 윈도우 열기", "why": "view name marked"}
+{"id": "426e4fa6", "form": "", "new": "가져올 오디오 파일이나 폴더를 여기에 놓으세요", "why": "natural"}
+{"id": "eaf17f53", "form": "", "new": "SonoKeep으로 가져올 오디오 파일이나 폴더를 여기에 놓으세요", "why": "natural"}
+{"id": "a7e2bf1a", "form": "", "new": "‘지금 재생 중’ 화면", "why": "view name marked"}

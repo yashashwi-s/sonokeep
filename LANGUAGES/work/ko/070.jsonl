@@ -1,0 +1,53 @@
+{"id": "9a045a1a", "form": "", "new": "지원되는 편집 내용은 Mac의 ‘라이브러리 전용’ 또는 ‘안전한 태그 쓰기’ 설정에 따라 Mac에 반영됩니다.", "why": "natural"}
+{"id": "01178647", "form": "", "new": "[00:12.40] 시간이 표시된 .lrc 가사…", "why": "plain word"}
+{"id": "ebbc16d8", "form": "", "new": "선택한 노래 모두에서 지우기", "why": "not the songs themselves"}
+{"id": "93e8ae45", "form": "", "new": "가사를 가져올 수 없습니다. 줄마다 시간이 표시된 2MB 이하의 UTF-8 .lrc 파일을 선택하세요.", "why": "natural"}
+{"id": "36ff4e58", "form": "", "new": "%1$@ 값은 %2$lld에서 %3$lld 사이로 입력하거나 비워 두세요.", "why": "natural"}
+{"id": "e8c9f783", "form": "", "new": "총 트랙 수", "why": "same as Mac"}
+{"id": "aaab47f9", "form": "", "new": "총 디스크 수", "why": "same as Mac"}
+{"id": "b8e9464a", "form": "", "new": "이 노래들은 라이브러리에 더 이상 없습니다.", "why": "natural order"}
+{"id": "8102f792", "form": "", "new": "이 태그는 그 후에 다시 변경되어 실행 취소하지 않았습니다.", "why": "natural"}
+{"id": "a1cf73e9", "form": "", "new": "고정됨", "why": "trigger is locked on a signal"}
+{"id": "b55b3ad7", "form": "", "new": "크로스피드 적용", "why": "same as Mac"}
+{"id": "c80048c5", "form": "", "new": "재생 위치", "why": "plain word"}
+{"id": "3d224f07", "form": "", "new": "세밀하게 · 10 ms", "why": "natural"}
+{"id": "1a48ea6f", "form": "", "new": "크게 · 250 ms", "why": "coarse is not normal"}
+{"id": "7c39b30d", "form": "", "new": "A440으로 간주", "why": "natural"}
+{"id": "f390061a", "form": "", "new": "사운드 맵은 트랙을 최대 50개까지 지원합니다(현재 %lld개)", "why": "noun before number"}
+{"id": "e690d7a9", "form": "", "new": "기기의 트랙을 분석해 경로를 그리세요.", "why": "word list"}
+{"id": "78f10038", "form": "", "new": "측정됨/임시/누락", "why": "no spaces around slash"}
+{"id": "750f9c32", "form": "", "new": "연결을 찾지 못함", "why": "natural"}
+{"id": "320d76f1", "form": "", "new": "선택한 트랙 없음", "why": "same as Mac"}
+{"id": "a5b4f192", "form": "", "new": "노래를 가져오거나 재생하면 재생 시간이 표시된 감상 메모를 남길 수 있습니다.", "why": "natural"}
+{"id": "0817114f", "form": "", "new": "이 시간으로 재생 위치를 옮깁니다", "why": "hint as sentence"}
+{"id": "c6964b9b", "form": "", "new": "아직 이 트랙에 남긴 메모가 없습니다. 마스터링에 대한 느낌, 악보의 지점, 북클릿 페이지를 기록해 보세요.", "why": "natural"}
+{"id": "ccff3a24", "form": "", "new": "북클릿 %lld페이지를 사용할 수 없음", "why": "one word for page"}
+{"id": "320459a9", "form": "", "new": "북클릿 %lld페이지 열기", "why": "one word for page"}
+{"id": "72e2e31c", "form": "", "new": "북클릿 %lld페이지", "why": "one word for page"}
+{"id": "4cdf5e93", "form": "", "new": "열린 형식으로 내보내기", "why": "open was missing"}
+{"id": "ed3968aa", "form": "", "new": "열린 형식으로 내보내기", "why": "open was missing"}
+{"id": "b8d4913f", "form": "", "new": "공유할 때 일반 Markdown이나 JSON으로 만들어지므로 감상 메모를 어디서나 사용할 수 있습니다.", "why": "natural"}
+{"id": "c8fdea95", "form": "", "new": "주석 핀을 저장했습니다.", "why": "active"}
+{"id": "424a6997", "form": "", "new": "시간이 표시된 메모 핀 추가", "why": "no jargon"}
+{"id": "04670e09", "form": "", "new": "블라인드 ABX 또는 비공개 청음 중에는 Ear-Match 테스트 톤과 출력 경로 EQ 적용이 일시 정지됩니다.", "why": "natural"}
+{"id": "fa6ddcea", "form": "", "new": "청력과 드라이버를 보호하기 위해 모든 테스트 톤은 25 ms에 걸쳐 부드럽게 시작하고 끝나며, −24.0 dBFS를 넘지 않습니다.", "why": "natural"}
+{"id": "3ed6d275", "form": "", "new": "테스트 톤 생성기", "why": "one name"}
+{"id": "836fde0f", "form": "", "new": "테스트 톤 생성기", "why": "one name"}
+{"id": "114395b7", "form": "", "new": "레벨을 제한한 스윕 사인파, 1/3 옥타브 노이즈, 팬텀 센터 밸런스, 저음 감쇠 테스트 톤으로 외이도 공명과 좌우 불균형을 찾습니다.", "why": "names as in the picker"}
+{"id": "0348c8b4", "form": "", "new": "팬텀 센터", "why": "same as Mac"}
+{"id": "1bc51994", "form": "", "new": "안전한 테스트 톤 레벨", "why": "natural"}
+{"id": "a8ff2acc", "form": "", "new": "%@ 청음", "why": "word list"}
+{"id": "80df8092", "form": "", "new": "%@ 핀의 게인", "why": "natural"}
+{"id": "3f67d499", "form": "", "new": "%@ 핀의 Q 값", "why": "natural"}
+{"id": "ea68c55e", "form": "", "new": "스윕을 듣다가 귀를 찌르는 소리(IEM은 보통 6~8 kHz)가 나면 ‘핀 꽂기’를 탭하세요. 그 주파수를 줄이는 필터가 만들어지며 게인과 Q를 미세 조정할 수 있습니다.", "why": "name of the button"}
+{"id": "28fe59d7", "form": "", "new": "아직 핀이 없습니다. 청음하면서 ‘핀 꽂기’를 탭하세요.", "why": "natural"}
+{"id": "8fb2e4b7", "form": "", "new": "꽂은 노치 핀을 현재 출력의 파라메트릭 EQ에 바로 적용하거나 표준 EqualizerAPO .txt 프로필로 내보냅니다.", "why": "one name"}
+{"id": "41eca6cc", "form": "", "new": "블라인드 ABX 또는 비공개 청음을 끝낸 다음 Ear-Match 테스트 톤을 실행하세요.", "why": "natural"}
+{"id": "fdcaa603", "form": "", "new": "이 노래를 측정할 수 없습니다: %@", "why": "one word for song"}
+{"id": "43910a78", "form": "", "new": "%@ 핀을 −3.0 dB로 꽂았습니다(Q 5.0).", "why": "no doubled particle"}
+{"id": "e923602a", "form": "", "new": "적용됨: %@ → %@.", "why": "no doubled particle"}
+{"id": "c00da502", "form": "", "new": "블라인드 ABX 또는 비공개 청음 중에는 DSP를 조정할 수 없습니다.", "why": "natural"}
+{"id": "bf1453f0", "form": "", "new": "기준 음압보다 작게 들을 때 ISO 226:2023 등청감 곡선에 따라 저음(80 Hz)과 고음(10 kHz)을 보충합니다. 기준 이상에서는 아무것도 바꾸지 않습니다.", "why": "same words as Mac"}
+{"id": "3b2b2865", "form": "", "new": "추정 음압", "why": "same word"}
+{"id": "b411176b", "form": "", "new": "기준보다 낮음", "why": "below, not at"}
+{"id": "cb19b9f6", "form": "", "new": "기기의 음량 버튼을 따라 자동으로 바뀌므로 청취량 계산과 항상 일치합니다.", "why": "natural"}

@@ -1,0 +1,27 @@
+{"id": "0b4ee8fb", "form": "", "new": "刊物风内页说明", "why": "编辑 reads as edit"}
+{"id": "46e1f10f", "form": "", "new": "封面刊物晕染", "why": "编辑 reads as edit"}
+{"id": "5c7bc4a4", "form": "", "new": "浅色纸张 · 石板蓝 · 左侧作曲家/作品/指挥/专辑栏 · 专辑与曲目 · 刊物风标题", "why": "编辑 reads as edit"}
+{"id": "b6ed1f0d", "form": "", "new": "浅色纸张 · 石板蓝 · 歌词影院舞台 · 刊物风衬线标题", "why": "编辑 reads as edit"}
+{"id": "6a4b0a9a", "form": "", "new": "刊物画廊", "why": "编辑 reads as edit"}
+{"id": "e8f5e7a2", "form": "", "new": "刊物卡片", "why": "编辑 reads as edit"}
+{"id": "d22290f0", "form": "", "new": "DR 值", "why": "评分 is the star rating"}
+{"id": "7af135f5", "form": "", "new": "技术风", "why": "技术 alone says nothing"}
+{"id": "d3a17777", "form": "", "new": "边栏“正在播放”封面卡片", "why": "name of a view needs quotes"}
+{"id": "a6379f81", "form": "", "new": "录音室“正在播放”舞台", "why": "name of a view needs quotes"}
+{"id": "a6770b4b", "form": "", "new": "剧院模式与“正在播放”舞台", "why": "one name for Theater Mode"}
+{"id": "baf3026f", "form": "", "new": "自定义主页栏目样式", "why": "one name for Home shelf"}
+{"id": "b9ce947a", "form": "", "new": "缩略图浏览类别", "why": "浏览器 means web browser"}
+{"id": "165ae0c7", "form": "", "new": "备选 App 图标", "why": "one word for alternate"}
+{"id": "d406ca2c", "form": "", "new": "参考仪表表盘", "why": "one name for the meters", "app": "Mac"}
+{"id": "d406ca2c", "form": "", "new": "参考仪表表盘", "why": "same as on the Mac", "app": "iPhone"}
+{"id": "528c6602", "form": "", "new": "浅色纸张 · 朱红 · 192 pt 专辑墙 · 单个待播清单 · 紧凑停靠栏", "why": "Apple's name for Up Next"}
+{"id": "028a5d3d", "form": "", "new": "深色石墨 · 森林绿 · 专辑与曲目 · 边栏封套 · 曲目信息位于待播清单上方 · 录音室波形", "why": "Apple's name for Up Next"}
+{"id": "c580e533", "form": "", "new": "录音室自动 · 石墨灰 · 简洁曲目列表 · 无边栏 · 带输出通道按钮的经典控制条", "why": "路径 is the signal path"}
+{"id": "2734e3ad", "form": "", "new": "字段“%@”无效：%@", "why": "same form as its neighbours"}
+{"id": "619eea31", "form": "", "new": "sRGB 十六进制覆盖值“%@”无效。", "why": "same form as its neighbours"}
+{"id": "1c8cd8e6", "form": "", "new": "面板位置 ID 重复。", "why": "槽 is a literal slot"}
+{"id": "f8d319a1", "form": "", "new": "每个面板位置必须至少包含一个标签页。", "why": "槽 is a literal slot"}
+{"id": "5c1b4601", "form": "", "new": "面板位置中的标签页 ID 重复。", "why": "槽 is a literal slot"}
+{"id": "073f471f", "form": "", "new": "面板位置中的模块“%@”重复。", "why": "槽 is a literal slot"}
+{"id": "4c9524d0", "form": "", "new": "纯黑画面配高对比度控件（免费）", "why": "控制 is an action"}
+{"id": "10b41670", "form": "", "new": "悬浮印片", "why": "印刷 is the process"}

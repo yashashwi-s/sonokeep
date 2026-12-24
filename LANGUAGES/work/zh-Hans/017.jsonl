@@ -1,0 +1,31 @@
+{"id": "24097f93", "form": "", "new": "数字画册", "why": "one name for booklet"}
+{"id": "0ecab754", "form": "", "new": "跨页", "why": "one name for spread"}
+{"id": "f1aa6dec", "form": "", "new": "往年今日：%@，%@，%@", "why": "same name as the section"}
+{"id": "db5725eb", "form": "", "new": "今天隐藏“往年今日”", "why": "same name as the section"}
+{"id": "5495ae43", "form": "", "new": "典藏版…", "why": "图鉴 is another feature"}
+{"id": "ae56fed5", "form": "", "new": "图像无效", "why": "natural order"}
+{"id": "1dfa1648", "form": "", "new": "%lld pt", "why": "pt everywhere else"}
+{"id": "09d90021", "form": "", "new": "封面大小 · %lld pt", "why": "pt everywhere else"}
+{"id": "6c8b48c1", "form": "", "new": "正在载入专辑…", "why": "load is 载入"}
+{"id": "b753b956", "form": "", "new": "正在载入曲目列表…", "why": "load is 载入"}
+{"id": "4b1fe138", "form": "", "new": "正在载入艺人…", "why": "load is 载入"}
+{"id": "699cc8bc", "form": "", "new": "正在载入流派…", "why": "load is 载入"}
+{"id": "9dd7b634", "form": "", "new": "正在载入古典作品…", "why": "load is 载入"}
+{"id": "c0e8bbcf", "form": "", "new": "在 %lld 个已收起的本地版本间切换", "why": "collapse is 收起 above"}
+{"id": "eb39f90c", "form": "", "new": "有 %lld 个版本，请选择版本", "why": "available is superfluous"}
+{"id": "f441c048", "form": "", "new": "没有专辑标签的歌曲位于“所有曲目”中。在检查器中添加专辑名称后，就会显示在此处。", "why": "clumsy ending"}
+{"id": "f8e18a66", "form": "", "new": "将“%@”添加到队列", "why": "a title needs quotes"}
+{"id": "45b99775", "form": "", "new": "查找“%@”的封面", "why": "a title needs quotes"}
+{"id": "4628906f", "form": "", "new": "按 Return 键播放专辑，按 Esc 键关闭曲目列表", "why": "回车键 is not on a Mac"}
+{"id": "fba9730d", "form": "", "new": "按 Return 键或点按以展开曲目列表", "why": "回车键 is not on a Mac"}
+{"id": "2e6d97a3", "form": "", "new": "开启 Auto-DJ 专辑电台", "why": "same verb as elsewhere"}
+{"id": "559567cd", "form": "", "new": "重置说明文字", "why": "reset is 重置"}
+{"id": "c8c07054", "form": "", "new": "常听歌曲", "why": "热门 means popular with others"}
+{"id": "82d641f6", "form": "", "new": "播放常听歌曲 %lld：%@", "why": "热门 means popular with others"}
+{"id": "82594682", "form": "", "new": "制作名单与合作者", "why": "演职员 is for film and theatre"}
+{"id": "b87832e6", "form": "", "new": "仅出现在作曲家、指挥或表演者的署名中。", "why": "名单 with 作曲 is clumsy"}
+{"id": "10e33383", "form": "", "new": "作品目录", "why": "唱片作品 is unusual"}
+{"id": "6ea3df99", "form": "", "new": "此艺人没有%@。", "why": "该 is stiff"}
+{"id": "4dd94a34", "form": "", "new": "录音", "why": "录音版本 is not said below"}
+{"id": "ef8e4f45", "form": "", "new": "%@ 个乐章", "why": "counter"}
+{"id": "cec364b2", "form": "", "new": "1 个乐章", "why": "counter"}

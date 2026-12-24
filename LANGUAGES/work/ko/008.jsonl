@@ -1,0 +1,35 @@
+{"id": "b3652791", "form": "", "new": "감상 모드", "why": "word list"}
+{"id": "11f66f5a", "form": "", "new": "재생/일시 정지", "why": "no spaces around slash"}
+{"id": "7acaa16f", "form": "", "new": "별점 ½개 주기", "why": "natural"}
+{"id": "3d9756fc", "form": "", "new": "별점 1개 주기", "why": "natural"}
+{"id": "f20c8a20", "form": "", "new": "별점 1½개 주기", "why": "natural"}
+{"id": "004fcdff", "form": "", "new": "별점 2개 주기", "why": "natural"}
+{"id": "f3e0ec5c", "form": "", "new": "별점 2½개 주기", "why": "natural"}
+{"id": "27432d2c", "form": "", "new": "별점 3개 주기", "why": "natural"}
+{"id": "d394315f", "form": "", "new": "별점 3½개 주기", "why": "natural"}
+{"id": "0c9bdffb", "form": "", "new": "별점 4개 주기", "why": "natural"}
+{"id": "a2430c2b", "form": "", "new": "별점 4½개 주기", "why": "natural"}
+{"id": "0d3d294b", "form": "", "new": "별점 5개 주기", "why": "natural"}
+{"id": "23f44d3e", "form": "", "new": "다음 재생 목록 보기", "why": "one name"}
+{"id": "3162f41c", "form": "", "new": "라이브러리 검색으로 이동", "why": "focus is jargon"}
+{"id": "37ad7f29", "form": "", "new": "미니 플레이어를 항상 위에 표시", "why": "same as the menu"}
+{"id": "9e23405e", "form": "", "new": "미니 항상 위", "why": "same idea, short"}
+{"id": "d939dc5d", "form": "", "new": "‘지금 재생 중’ 화면 전환", "why": "view name marked"}
+{"id": "d208461c", "form": "", "new": "오디오 출력 선택", "why": "shorter"}
+{"id": "c83f8f0a", "form": "", "new": "자동 재생에서 제외 전환", "why": "same as its short form"}
+{"id": "cea59855", "form": "", "new": "트랙 후 정지", "why": "clear short form"}
+{"id": "65f0582f", "form": "", "new": "현재 트랙", "why": "one name"}
+{"id": "36acd6f5", "form": "", "new": "상태", "why": "one name"}
+{"id": "684354c5", "form": "", "new": "모든 앱에서 현재 재생 대기열을 제어합니다", "why": "natural"}
+{"id": "785f2b3a", "form": "", "new": "현재 재생 대기열을 제어합니다", "why": "natural"}
+{"id": "8d518066", "form": "", "new": "현재 브라우저 윈도우에서 선택한 트랙에 적용됩니다", "why": "natural"}
+{"id": "1fd7c597", "form": "", "new": "현재 SonoKeep 윈도우에 적용됩니다", "why": "natural"}
+{"id": "edc54774", "form": "", "new": "현재 브라우저 윈도우에 적용됩니다", "why": "natural"}
+{"id": "6c5e3e5e", "form": "", "new": "선택한 트랙에 적용됩니다. 선택한 트랙이 없으면 재생 중인 트랙에 적용됩니다", "why": "natural"}
+{"id": "3400f741", "form": "", "new": "모든 앱에서 SonoKeep 윈도우 또는 패널을 보거나 가립니다", "why": "word list"}
+{"id": "80836519", "form": "", "new": "같은 조성", "why": "word list"}
+{"id": "423444f2", "form": "", "new": "차분한 모드(표준)", "why": "one name"}
+{"id": "5cc20e01", "form": "", "new": "스튜디오", "why": "one name"}
+{"id": "4094618f", "form": "", "new": "작업대 없이 라이브러리, 플레이리스트, 감상에 집중합니다. 모든 도구는 명령 팔레트(⌘K)에 있습니다.", "why": "natural"}
+{"id": "21f94249", "form": "", "new": "작업대, 스마트 플레이리스트, 탐색 분류, 스튜디오 레이아웃 컨트롤이 있는 전체 사이드바.", "why": "one word for controls"}
+{"id": "71e0dde1", "form": "", "new": "음질", "why": "quality of sound"}

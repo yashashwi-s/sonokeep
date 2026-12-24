@@ -1,0 +1,62 @@
+{"id": "4a2cc80b", "form": "", "new": "Last.fm으로 기록을 전송하려면 세 가지 키가 모두 필요합니다. 자격 증명은 이 기기의 키체인에 보관됩니다.", "why": "natural, one term"}
+{"id": "5a60bcc1", "form": "", "new": "변경 사항은 저장할 때 적용됩니다. 서비스를 끄면 자격 증명이 제거되지만 대기 중인 감상 기록은 이 기기에 남습니다.", "why": "one term"}
+{"id": "0c4b5828", "form": "", "new": "대기 중인 스크로블 전송", "why": "sending, not syncing"}
+{"id": "8ce3d9e5", "form": "", "new": "저장했습니다. 스크로블링: %@.", "why": "natural"}
+{"id": "dc0af64b", "form": "", "new": "아트워크 캐시를 지우면 썸네일이 차지하던 공간이 확보됩니다. 오디오 파일, 태그, 플레이리스트는 바뀌지 않습니다.", "why": "natural"}
+{"id": "65733d73", "form": "", "new": "저장된 앨범 썸네일만 제거합니다. 오디오 파일은 모두 그대로 유지됩니다.", "why": "natural"}
+{"id": "77c92fb1", "form": "", "new": "공유 수신함", "why": "word list"}
+{"id": "89357cd7", "form": "", "new": "SonoKeep 앨범 노트.md", "why": "one name"}
+{"id": "19b199e5", "form": "", "new": "노트 %@개", "why": "one name"}
+{"id": "77659a0b", "form": "", "new": "노트 1개", "why": "one name"}
+{"id": "427d6e53", "form": "", "new": "노트", "why": "one name"}
+{"id": "d1c2c892", "form": "", "new": "앨범 노트 내보내기(Markdown)", "why": "no space before bracket"}
+{"id": "424c123c", "form": "", "new": "앨범 노트는 이 기기에 일반 JSON 형식으로 저장되며, 공유할 때 Markdown으로 만들어집니다.", "why": "natural"}
+{"id": "54f764ee", "form": "", "new": "계정, 광고, 사용자 분석이 없습니다. 기본적으로 네트워크 트래픽이 발생하지 않습니다. 직접 Mac을 페어링하거나 OpenSubsonic 서버, 인터넷 라디오, 스크로블링을 켰을 때만 데이터가 이 기기 밖으로 전송됩니다.", "why": "natural"}
+{"id": "e1c26524", "form": "", "new": "재생 횟수, 별점, 감상 통계는 이 기기에 저장되며, Last.fm이나 ListenBrainz 스크로블링을 켜지 않는 한 페어링한 Mac과만 동기화됩니다.", "why": "right term"}
+{"id": "b70852e5", "form": "", "new": "가사는 파일에 내장된 태그나 기기에 있는 .lrc 파일에서만 가져옵니다.", "why": "word list"}
+{"id": "79584e58", "form": "", "new": "Mac 동기화는 로컬 Wi-Fi로 직접 이루어지며, TLS 암호화와 일회용 페어링 코드로 보호됩니다.", "why": "right term, TLS was missing"}
+{"id": "7fa5d028", "form": "", "new": "동기화 중: %lld/%lld%@", "why": "colon"}
+{"id": "f61909d8", "form": "", "new": "동기화 중: %lld/%lld · %@%@", "why": "colon"}
+{"id": "1579bb75", "form": "", "new": "일시 정지됨. SonoKeep을 열면 계속됩니다(%lld개 남음)", "why": "natural"}
+{"id": "a5878c96", "form": "", "new": "일시 정지됨. SonoKeep을 열면 계속됩니다", "why": "natural"}
+{"id": "25e52e82", "form": "", "new": "바이패스됨(비트 변경 없음)", "why": "transparent is literal"}
+{"id": "d107acbf", "form": "", "new": "%@ 일치", "why": "no direction particle"}
+{"id": "e67193d3", "form": "", "new": "USB DAC 샘플 레이트 맞추기 켬", "why": "one name of the option"}
+{"id": "e8b524ae", "form": "", "new": "USB DAC 샘플 레이트 맞추기 끔", "why": "one name of the option"}
+{"id": "983ceea8", "form": "", "new": "유선 헤드폰/라인 직접 출력", "why": "no spaces around slash"}
+{"id": "b77dbba2", "form": "", "new": "모든 프로세서가 플랫 또는 꺼짐", "why": "natural"}
+{"id": "703afeb7", "form": "", "new": "원본 샘플 레이트 1:1 유지", "why": "full term"}
+{"id": "a2ef5066", "form": "", "new": "따뜻한 라이트 색상", "why": "palette name style"}
+{"id": "c29a979d", "form": "", "new": "부드러운 오래된 종이 색상", "why": "natural"}
+{"id": "64a34ba2", "form": "", "new": "선명하고 차가운 라이트 색상", "why": "cool colour, not refreshing"}
+{"id": "e1af1f82", "form": "", "new": "SonoKeep을 후원해 주셔서 감사합니다. 추가 모양 옵션이 잠금 해제되었습니다.", "why": "Apple word for appearance"}
+{"id": "8724aa41", "form": "", "new": "구매 승인을 기다리는 중입니다.", "why": "natural"}
+{"id": "aaad23e7", "form": "", "new": "구매를 완료할 수 없습니다. 다시 시도하세요.", "why": "one style"}
+{"id": "938babc9", "form": "", "new": "구매를 복원할 수 없습니다. 다시 시도하세요.", "why": "one style"}
+{"id": "a1578ae8", "form": "", "new": "다른 앱 아이콘은 Studio Pass에 포함되어 있습니다.", "why": "clearer"}
+{"id": "cf15fb3b", "form": "", "new": "%@ 한 번만 결제 · 꾸미기 전용 · Mac, iPhone, iPad", "why": "one name for cosmetics"}
+{"id": "9e96c95d", "form": "", "new": "한 번만 구매 · 꾸미기 전용 · Mac, iPhone, iPad", "why": "one name for cosmetics"}
+{"id": "49e85ae0", "form": "", "new": "한 번만 구매하면 됩니다. 구독이 아닙니다. Mac, iPhone, iPad에서 Studio Pass의 모든 꾸미기 항목이 잠금 해제됩니다.", "why": "natural"}
+{"id": "1dd62832", "form": "", "new": "설정을 바꾸지 않고 각 스타일을 미리 써 보세요. 가격은 App Store에 현지 통화로 표시됩니다.", "why": "natural"}
+{"id": "bd030a61", "form": "", "new": "Studio Pass 사용 중", "why": "natural"}
+{"id": "6e27f0a2", "form": "", "new": "한 번만 구매 · %@", "why": "same as Mac"}
+{"id": "b1957791", "form": "", "new": "계속 무료", "why": "no slogan"}
+{"id": "a1b264b7", "form": "", "new": "재생, USB-C DAC, DSD를 PCM으로 변환", "why": "translated"}
+{"id": "ad5188cf", "form": "", "new": "파라메트릭 EQ, AutoEQ 프로필 8,850개, 이름을 붙인 연습 반복 구간", "why": "natural"}
+{"id": "ba803e3f", "form": "", "new": "홈 섹션 편집, 은은한 색조, iPad 3열 작업 화면", "why": "literal words replaced"}
+{"id": "39ba3960", "form": "", "new": "에디토리얼 및 OLED 완전한 검은색(OLED 위젯 포함)", "why": "one name, spacing"}
+{"id": "011f1950", "form": "", "new": "Studio Pass 꾸미기 항목", "why": "one name for cosmetics"}
+{"id": "fbb1893a", "form": "", "new": "엄선한 스튜디오 컬렉션 4종과 추가 아카이브 스킨 6종", "why": "natural order"}
+{"id": "1af558b7", "form": "", "new": "아카이브 잉크, 에디토리얼 워시, 서체 팩 및 기기 서체", "why": "one word for typography"}
+{"id": "3c8da3e2", "form": "", "new": "실물 아트워크 프레임, 시어터 및 ‘지금 재생 중’ 무대, 위젯 스킨, 다른 앱 아이콘", "why": "word list"}
+{"id": "bac89d01", "form": "", "new": "동기화되는 스튜디오 프로필에서 이 스타일을 사용할 수 있습니다. 프로필 동기화와 복제는 계속 무료입니다.", "why": "natural"}
+{"id": "fde04204", "form": "", "new": "이 노래들은 Mac 동기화 범위에서 제외되었습니다. SonoKeep이 이 기기의 로컬 사본을 제거합니다. Mac 라이브러리는 바뀌지 않습니다.", "why": "natural"}
+{"id": "99e5331a", "form": "", "new": "기기에서 사용할 수 있는 공간: %@", "why": "says what is available"}
+{"id": "ce23226f", "form": "", "new": "기기에서 사용할 수 있는 공간", "why": "says what is available"}
+{"id": "b0a4a7d6", "form": "", "new": "동기화 범위 조정 또는 공간 절약", "why": "one name"}
+{"id": "9fcd9e02", "form": "", "new": "%@ 기기로 보냄: %@", "why": "no doubled particle"}
+{"id": "0848ba88", "form": "", "new": "찾을 수 없음", "why": "out of range is literal"}
+{"id": "fdbd96da", "form": "", "new": "동기화할 항목", "why": "natural"}
+{"id": "e6078dff", "form": "", "new": "Mac 동기화 범위에서 제외됨(%lld)", "why": "one name"}
+{"id": "802c9cf1", "form": "", "new": "SonoKeep은 노래를 자동으로 제거하지 않습니다. 이 기기의 공간을 확보하려면 직접 확인하세요.", "why": "remove, not delete"}
+{"id": "d480af72", "form": "", "new": "6자리 코드로 한 번만 페어링하면 Wi-Fi를 통해 무손실 음악, 플레이리스트, 별점, 재생 횟수를 직접 동기화할 수 있습니다.", "why": "lighter"}

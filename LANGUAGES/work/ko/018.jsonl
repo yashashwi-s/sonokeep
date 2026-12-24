@@ -1,0 +1,46 @@
+{"id": "9448746b", "form": "", "new": "악장 1개", "why": "noun before number"}
+{"id": "96c574cb", "form": "", "new": "태그가 지정된 클래식 작품 없음", "why": "natural"}
+{"id": "d97d69bc", "form": "", "new": "작곡가, 작품, 지휘자, 악장 태그가 있는 트랙은 여기에 작품별로 정리됩니다.", "why": "natural"}
+{"id": "56f49685", "form": "", "new": "항목 %@개", "why": "noun before number"}
+{"id": "b8d7729b", "form": "", "new": "항목 1개", "why": "noun before number"}
+{"id": "745d8c59", "form": "", "new": "(음반사 없음)", "why": "word list"}
+{"id": "0b891d43", "form": "", "new": "%@ 필터링…", "why": "verb form"}
+{"id": "82e9e97d", "form": "", "new": "입력하면 %@ 목록을 필터링합니다", "why": "hint as sentence"}
+{"id": "7efb9029", "form": "", "new": "즉석 로컬 믹스", "why": "grammar"}
+{"id": "440feeea", "form": "", "new": "잊고 있던 명곡", "why": "natural, same as elsewhere"}
+{"id": "ea36e0a4", "form": "", "new": "늦은 밤의 음악", "why": "natural greeting"}
+{"id": "e11618dd", "form": "", "new": "홈 화면을 준비하는 중…", "why": "shelves are sections"}
+{"id": "b07e3198", "form": "", "new": "방해 요소 없는 차분한 모드와 전체 스튜디오 모드 사이를 전환", "why": "one name for the modes"}
+{"id": "8e5217a9", "form": "", "new": "로컬 음악 폴더를 추가하면 나만의 오프라인 감상 공간이 만들어집니다.", "why": "natural, no push"}
+{"id": "d109c64d", "form": "", "new": "앨범 %2$lld개의 로컬 트랙 %1$lld개 · 100%% 오프라인 및 비공개", "why": "natural"}
+{"id": "83590e4d", "form": "", "new": "내 음악을 담을 준비가 되었습니다", "why": "natural"}
+{"id": "9897caec", "form": "", "new": "음악 폴더를 가져오거나 샘플 라이브러리를 불러오면 홈 섹션이 채워집니다.", "why": "one name for Home sections"}
+{"id": "774b4b8f", "form": "", "new": "모든 홈 섹션이 가려져 있음", "why": "one name, title form"}
+{"id": "b14d4681", "form": "", "new": "기본 섹션을 복원하거나 ‘홈 사용자화’에서 표시할 섹션을 선택하세요.", "why": "one name for Home sections"}
+{"id": "f1ee4253", "form": "", "new": "기본 섹션 복원", "why": "one name for Home sections"}
+{"id": "11363965", "form": "", "new": "홈 섹션 사용자화", "why": "one name for Home sections"}
+{"id": "ed3f1419", "form": "", "new": "멈춘 곳부터 이어서 듣기", "why": "one name"}
+{"id": "db24ffdf", "form": "", "new": "아직 듣지 않은 트랙이 남은 앨범", "why": "natural"}
+{"id": "a4ba4780", "form": "", "new": "좋아하지만 한동안 듣지 않은 음반", "why": "natural"}
+{"id": "886ef529", "form": "", "new": "컬렉션에 새로 추가한 앨범", "why": "natural"}
+{"id": "f0e4e09b", "form": "", "new": "이 날짜에 얽힌 기념일과 추억", "why": "natural"}
+{"id": "ef986444", "form": "", "new": "비트 퍼펙트로 재생할 수 있는 24비트 고해상도 PCM 및 DSD 마스터", "why": "natural"}
+{"id": "93854c35", "form": "", "new": "이어서 듣기", "why": "one name"}
+{"id": "35387966", "form": "", "new": "시간대에 어울리는 로컬 음악의 분위기와 템포", "why": "natural"}
+{"id": "db6eed0e", "form": "", "new": "좋아요를 표시했거나 별점이 높은 숨은 명곡", "why": "natural"}
+{"id": "338dbf3a", "form": "", "new": "가장 많이 들은 로컬 음악", "why": "natural"}
+{"id": "7fd32220", "form": "", "new": "고해상도 추천 음악", "why": "셀렉션 is stiff"}
+{"id": "167722bf", "form": "", "new": "고해상도 추천 음악 재생 시작", "why": "one name"}
+{"id": "ee27f844", "form": "", "new": "직접 만든 플레이리스트와 규칙에 따른 스마트 플레이리스트로 바로 이동", "why": "natural"}
+{"id": "594f0cca", "form": "", "new": "%@ 재생 시작", "why": "natural"}
+{"id": "0e2fe2e9", "form": "", "new": "대기열에 추가됨: %@", "why": "wrong particle"}
+{"id": "92568a2d", "form": "", "new": "다시 발견하기 믹스 재생 시작", "why": "one name"}
+{"id": "2d4b219e", "form": "", "new": "트랙 %2$lld개 중 %1$lld개 재생함", "why": "counter"}
+{"id": "cdfd588e", "form": "", "new": "이어서 듣기 가능", "why": "one name"}
+{"id": "510f7fd3", "form": "", "new": "좋아요 · 재생 준비 완료", "why": "natural"}
+{"id": "e5daf933", "form": "", "new": "별점 %lld★ · 재생 안 함", "why": "natural"}
+{"id": "354ba375", "form": "", "new": "레코드 랙에서 실물로 보유한 음반만 보기", "why": "natural"}
+{"id": "bc7e6ae8", "form": "", "new": "앨범 감상", "why": "session is literal"}
+{"id": "5e01aa6d", "form": "", "new": "앨범 감상으로 재생", "why": "session is literal"}
+{"id": "64a63dd1", "form": "", "new": "슬리브 뒷면 인쇄 스타일", "why": "same in both apps"}
+{"id": "d970e45a", "form": "", "new": "사용할 수 있는 트랙 없음", "why": "natural"}

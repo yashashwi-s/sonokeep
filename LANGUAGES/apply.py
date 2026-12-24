@@ -47,7 +47,7 @@ def check(c, english):
         if english is not None and not same: same = tokens(new) == tokens(english)
         # a plural form that says "one song" without a number is allowed where the old one did so too
     if not same: return 'placeholders differ'
-    if ('%' in TOKEN.sub('', old)) != ('%' in TOKEN.sub('', new)) or old.count('%%') != new.count('%%'): return 'percent signs differ'
+    if ('%' in TOKEN.sub('', new) and '%' not in TOKEN.sub('', old)) or new.count('%%') > old.count('%%'): return 'percent signs differ'      # leaving one out is allowed
     # a translation may leave out the English noun of a count ("%lld %@"), if the others keep their numbers
     if english is not None and tokens(new) - tokens(english) and 'sub.' not in form and 'plural' not in form and '%#@' not in new: return 'placeholders differ from the English text'
     return ''

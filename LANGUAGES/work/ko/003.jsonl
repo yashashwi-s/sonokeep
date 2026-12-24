@@ -1,0 +1,36 @@
+{"id": "3b2659aa", "form": "", "new": "%@의 오디오 형식이 올바르지 않음", "why": "natural"}
+{"id": "e925df82", "form": "", "new": "“%@” 파일은 SonoKeep에서 재생할 수 없는 형식입니다.", "why": "no doubled particle"}
+{"id": "acfa2974", "form": "", "new": "HAL 직접 출력, 24비트 부호 있는 정수", "why": "was half English"}
+{"id": "caf927d9", "form": "", "new": "HAL 직접 출력, 32비트 부호 있는 정수", "why": "was half English"}
+{"id": "3efc0c94", "form": "", "new": "기기 %@에서 %@ Hz의 정수 HAL 스트림 형식을 받아들이지 않았습니다(OSStatus %@)", "why": "no doubled particle"}
+{"id": "0000a131", "form": "", "new": "기기 %@의 실제 HAL 스트림 형식이 24비트 또는 32비트 부호 있는 정수인지 확인할 수 없어 DoP로 출력하지 않습니다", "why": "softer, natural"}
+{"id": "b22e815c", "form": "", "new": "DSD over PCM(DoP) 사용 중에는 크로스페이드가 적용되지 않습니다.", "why": "shorter"}
+{"id": "2f7fe18c", "form": "", "new": "DSD over PCM(DoP) 사용 중에는 재생 속도가 1x로 고정됩니다.", "why": "shorter"}
+{"id": "895196ab", "form": "", "new": "비트 퍼펙트 독점 모드 사용 중에는 크로스페이드가 적용되지 않습니다.", "why": "shorter"}
+{"id": "081c9217", "form": "", "new": "비트 퍼펙트 독점 모드 사용 중에는 재생 속도가 1x로 고정됩니다.", "why": "shorter"}
+{"id": "980aeff0", "form": "", "new": "DSD 재생 중에는 Audio Unit이 바이패스됩니다.", "why": "one spelling"}
+{"id": "9b92442f", "form": "", "new": "독점 출력 중에는 Audio Unit이 바이패스됩니다.", "why": "one spelling"}
+{"id": "7cb6bceb", "form": "", "new": "Audio Unit 바이패스됨", "why": "one spelling, state"}
+{"id": "138d777f", "form": "", "new": "이 오디오 기기가 더 이상 연결되어 있지 않습니다.", "why": "natural"}
+{"id": "be37875e", "form": "", "new": "DoP로 출력하려면 HAL 직접 출력을 지원하는 기기가 필요합니다", "why": "natural"}
+{"id": "8b72de44", "form": "", "new": "출력 기기에서 DoP에 필요한 24비트 부호 있는 정수 형식을 지원하지 않습니다", "why": "natural"}
+{"id": "ebec9ef5", "form": "", "new": "DSD%@(%@ / 1비트 %@)", "why": "no space before bracket"}
+{"id": "783fd9ff", "form": "", "new": "DSD%lld(%@ / 1비트 %@)", "why": "no space before bracket"}
+{"id": "8aba897d", "form": "", "new": "DoP v1.1(%@ / 24비트 PCM에 담음)", "why": "plain word"}
+{"id": "9e7acc7e", "form": "", "new": "ReplayGain 바이패스됨", "why": "state"}
+{"id": "74448501", "form": "", "new": "비트를 바꾸지 않는 DoP를 위해 바이패스됨", "why": "transparent is literal"}
+{"id": "75fe9fa3", "form": "", "new": "속도 및 음높이 바이패스됨", "why": "state"}
+{"id": "41596689", "form": "", "new": "DSP 바이패스됨", "why": "state"}
+{"id": "370951a8", "form": "", "new": "EQ, Audio Unit, 헤드폰 보정, 크로스피드가 적용되지 않음", "why": "one spelling"}
+{"id": "05b9ebea", "form": "", "new": "두 트랙을 같은 세기로 겹쳐 재생 중", "why": "plain words"}
+{"id": "14e5de6b", "form": "", "new": "클리핑 감지됨(%@) · 헤드룸 %@ dB 권장", "why": "natural"}
+{"id": "76d53cf6", "form": "", "new": "클리핑 감지됨(0.0 dBFS에서 %@)", "why": "state"}
+{"id": "f8b6d192", "form": "", "new": "음량 단계에서 비트 변경 없음", "why": "natural"}
+{"id": "3dec8c3e", "form": "", "new": "%@(원본과 1:1 일치)", "why": "no space before bracket"}
+{"id": "f9b981a1", "form": "", "new": "게인 변화 없음(0.0 dB)", "why": "no 유니티"}
+{"id": "501132b0", "form": "", "new": "독점/Hog 모드", "why": "no spaces around slash"}
+{"id": "463e42b0", "form": "", "new": "현재 출력에서는 신호 분석이나 비공개 청음을 사용할 수 없습니다.", "why": "private means not public"}
+{"id": "fb02e932", "form": "", "new": "캡처한 오디오 구간을 더 이상 사용할 수 없습니다.", "why": "natural"}
+{"id": "71200c86", "form": "", "new": "캡처한 오디오가 끊겼거나 어느 트랙의 것인지 확실하지 않습니다.", "why": "plain words"}
+{"id": "88be82cf", "form": "", "new": "비공개 청음이 이미 진행 중입니다.", "why": "plain words"}
+{"id": "36f37bba", "form": "", "new": "오디오 스트림의 프레임 %@에 잘못된 PCM 샘플이 있습니다", "why": "plain words"}

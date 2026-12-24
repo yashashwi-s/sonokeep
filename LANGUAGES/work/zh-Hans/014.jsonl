@@ -1,0 +1,26 @@
+{"id": "1d58a908", "form": "", "new": "SonoKeep 无法读取 %@（%@）。", "why": "a class name means nothing"}
+{"id": "c87051a0", "form": "", "new": "表演者", "why": "one name for performer"}
+{"id": "18072334", "form": "", "new": "厂牌", "why": "one word for record label"}
+{"id": "65cf25d8", "form": "", "new": "二进制", "why": "an encoding, not a file"}
+{"id": "e86de17f", "form": "", "new": "资料库只读模式已打开。请在“设置”中打开“安全标签写入”。", "why": "the option has another name"}
+{"id": "52c1a838", "form": "", "new": "CUE 分轨共用同一个音频文件；对“%@”的编辑只能存储在资料库中。", "why": "save is 存储"}
+{"id": "dcc3351d", "form": "", "new": "未能为“%@”准备回滚快照（%@）", "why": "拒绝 sounds hostile"}
+{"id": "f4d6982d", "form": "", "new": "未为“%@”写入播放统计", "why": "拒绝 sounds hostile"}
+{"id": "61f1d25c", "form": "", "new": "未为“%@”写入标签（%@）", "why": "拒绝 sounds hostile"}
+{"id": "64c72c2a", "form": "plural.one", "new": "未对 %2$lld 首曲目批量写入标签“%1$@”", "why": "拒绝 sounds hostile"}
+{"id": "64c72c2a", "form": "plural.other", "new": "未对 %2$lld 首曲目批量写入标签“%1$@”", "why": "拒绝 sounds hostile"}
+{"id": "83863f04", "form": "", "new": "更改“%@”已恢复 %lld 首曲目，出现 %lld 个错误：%@", "why": "事务 is database jargon"}
+{"id": "a48860b6", "form": "", "new": "只读模式下无法恢复更改“%@”", "why": "事务 is database jargon"}
+{"id": "0a4b9b54", "form": "", "new": "无法写入 %@，文件未作改动：%@", "why": "原子写入 is jargon"}
+{"id": "4fd06e26", "form": "plural.one", "new": "只读模式下无法将 %lld 个重复文件移到废纸篓", "why": "拒绝 sounds hostile"}
+{"id": "4fd06e26", "form": "plural.other", "new": "只读模式下无法将 %lld 个重复文件移到废纸篓", "why": "拒绝 sounds hostile"}
+{"id": "13129fa9", "form": "", "new": "声学指纹匹配（%2$lld 个文件的听感相似度约 %1$lld%%）", "why": "感知相似度 is literal"}
+{"id": "3bdfb3ed", "form": "", "new": "艺人和标题匹配（忽略写法差异），时长相差不超过 %lld 秒", "why": "归一化 is jargon"}
+{"id": "e8dacc4d", "form": "", "new": "重度压缩的“砖墙”母带（DR %lld）", "why": "half-width habits; usual term"}
+{"id": "5af191b1", "form": "", "new": "动态丰富的母带（DR %lld）", "why": "动态充足 is unusual"}
+{"id": "0de40e38", "form": "", "new": "很可能由 44.1 kHz 升频（声音在 22.05 kHz 以下就已截止）", "why": "clumsy"}
+{"id": "908be3f2", "form": "", "new": "很可能由 44.1 kHz 升频（声音在 %@ 处截止）", "why": "same wording as in the check"}
+{"id": "f44569bc", "form": "", "new": "很可能经过升频：声音在 CD 的上限处截止", "why": "same wording as in the check"}
+{"id": "e3cf42d4", "form": "", "new": " 动态范围更高（DR %lld 比 DR %lld）。", "why": "keeps the leading space"}
+{"id": "37020245", "form": "", "new": " 无损副本优先于有损 %@。", "why": "keeps the leading space; shorter"}
+{"id": "03a9e286", "form": "", "new": "资料库来源在线，但在原来的位置找不到音频文件。", "why": "索引路径 is jargon"}

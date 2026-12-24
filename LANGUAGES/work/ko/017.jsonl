@@ -1,0 +1,31 @@
+{"id": "05dc9ff9", "form": "", "new": "격자", "why": "one word for grid"}
+{"id": "b62bc88f", "form": "", "new": "색상 아카이브", "why": "sorted by colour"}
+{"id": "ae56fed5", "form": "", "new": "올바르지 않은 이미지", "why": "plain word"}
+{"id": "fa6340fd", "form": "", "new": "음질로 앨범 필터링", "why": "quality of sound"}
+{"id": "b34b91bf", "form": "", "new": "현재 음질 필터와 일치하는 앨범이 없습니다.", "why": "quality of sound"}
+{"id": "672003ca", "form": "", "new": "선택한 발매 유형과 일치하는 앨범이 없습니다.", "why": "right particle"}
+{"id": "d15d78c2", "form": "", "new": "같은 앨범의 여러 로컬 에디션이나 리마스터를 카드 하나로 묶고, 카드에서 에디션을 바꿀 수 있게 합니다", "why": "natural"}
+{"id": "9c30e503", "form": "", "new": "에디션 묶기", "why": "same word as its count"}
+{"id": "f1aa6dec", "form": "", "new": "과거의 오늘: %2$@의 %1$@, %3$@", "why": "who made it"}
+{"id": "c30781ad", "form": "", "new": "%2$@의 %1$@, %3$@", "why": "who made it"}
+{"id": "4628906f", "form": "", "new": "Return을 누르면 앨범을 재생하고, Escape를 누르면 트랙 목록을 닫습니다", "why": "hint as sentence"}
+{"id": "fba9730d", "form": "", "new": "Return을 누르거나 클릭하면 트랙 목록이 펼쳐집니다", "why": "hint as sentence"}
+{"id": "92cc2b4f", "form": "", "new": "누르면 트랙을 재생합니다", "why": "hint as sentence"}
+{"id": "216de147", "form": "", "new": "누르면 트랙을 필터링합니다. 재생하려면 ‘앨범 재생’ 동작을 사용하세요", "why": "hint as sentence"}
+{"id": "f95cb178", "form": "", "new": "이 앨범의 커버 대치", "why": "same verb as the button"}
+{"id": "77064996", "form": "", "new": "%@ 항목으로 이동", "why": "no doubled particle"}
+{"id": "599965c5", "form": "", "new": "알파벳 색인", "why": "one name"}
+{"id": "f199edd4", "form": "", "new": "아티스트 이름", "why": "byline is the name line"}
+{"id": "c8c07054", "form": "", "new": "많이 들은 노래", "why": "own listening"}
+{"id": "82d641f6", "form": "", "new": "많이 들은 노래 %lld 재생: %@", "why": "own listening"}
+{"id": "82594682", "form": "", "new": "크레딧 및 참여 아티스트", "why": "one name"}
+{"id": "7e3b84e6", "form": "", "new": "참여 아티스트 %@ 보기", "why": "no doubled particle"}
+{"id": "b87832e6", "form": "", "new": "작곡가, 지휘자 또는 연주자 크레딧에만 있습니다.", "why": "natural"}
+{"id": "6ea3df99", "form": "", "new": "이 아티스트의 %@ 없음.", "why": "natural"}
+{"id": "09aba1e2", "form": "", "new": "아트워크 색인 생성 중", "why": "word list", "app": "iPhone"}
+{"id": "aaa96c32", "form": "", "new": "아트워크 색상을 저장할 수 없음", "why": "title form"}
+{"id": "b9030aad", "form": "", "new": "슬리브 너비", "why": "one word for sleeve"}
+{"id": "f3b20778", "form": "", "new": "작품 녹음을 선택하면 악장을 볼 수 있습니다.", "why": "natural"}
+{"id": "ef8e4f45", "form": "", "new": "악장 %@개", "why": "noun before number"}
+{"id": "cec364b2", "form": "", "new": "악장 1개", "why": "noun before number"}
+{"id": "6f309a46", "form": "", "new": "악장 %@개", "why": "noun before number"}

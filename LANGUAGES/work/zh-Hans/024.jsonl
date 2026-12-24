@@ -1,0 +1,28 @@
+{"id": "6fe069ba", "form": "", "new": "“%@”会自动列出你自己的项目。你可以在左栏中隐藏整个分区或调整其顺序，不会删除任何数据。", "why": "name of a section needs quotes"}
+{"id": "eb4156ef", "form": "", "new": "将边栏重置为默认", "why": "reset is 重置"}
+{"id": "f07a9b15", "form": "", "new": "“所有曲目”和“专辑”中至少有一项必须保持可见。", "why": "clumsy"}
+{"id": "fab0bf84", "form": "", "new": "“所有曲目”和“专辑”中至少有一项保持可见。", "why": "clumsy"}
+{"id": "74a0efa7", "form": "", "new": "这将删除此播放列表。音频文件和资料库曲目不会移除。", "why": "该, 被 are stiff"}
+{"id": "bf790433", "form": "", "new": "这将移除此来源，并从 SonoKeep 资料库中移除其所有已索引的曲目。磁盘上的音频文件不会删除。", "why": "该, 被 are stiff"}
+{"id": "36e6006e", "form": "", "new": "便携设备同步", "why": "same words as elsewhere"}
+{"id": "4471bafb", "form": "", "new": "在新标签页中打开（中键点按）", "why": "spaces before the bracket"}
+{"id": "2fbf2795", "form": "", "new": "以下是你的资料库的预览。选择你喜欢的浏览方式。", "why": "clumsy"}
+{"id": "75c61e47", "form": "", "new": "以专辑开始", "why": "sounds like playing from there"}
+{"id": "056e1a3b", "form": "", "new": "以歌曲开始", "why": "sounds like playing from there"}
+{"id": "f8d881f8", "form": "", "new": "打开队列和 Auto-DJ 控制项", "why": "控制 is an action"}
+{"id": "a9cd876d", "form": "", "new": "状态栏控制项", "why": "控制 is an action"}
+{"id": "f2b8d4a5", "form": "", "new": "更多状态栏控制项", "why": "控制 is an action"}
+{"id": "a1c63f68", "form": "", "new": "没有结果", "why": "same form as below"}
+{"id": "ef023b7e", "form": "", "new": "音质/高解析度", "why": "quality of sound"}
+{"id": "8058734c", "form": "", "new": "所有厂牌", "why": "one word for record label"}
+{"id": "884585f8", "form": "", "new": "无法获取容量", "why": "natural for a value"}
+{"id": "827a0216", "form": "", "new": "已交接", "why": "移交 is for persons and files"}
+{"id": "44e12827", "form": "", "new": "已为 Brimdrop App 准备好", "why": "暂存 is unclear here"}
+{"id": "7f21dffa", "form": "", "new": "已为 macOS 共享菜单准备好", "why": "暂存 is unclear here"}
+{"id": "d1a9e5a0", "form": "", "new": "已在访达中显示准备好的文件夹", "why": "no quotes around 访达 elsewhere"}
+{"id": "523cec48", "form": "", "new": "已打开 Brimdrop 网页版和访达文件夹", "why": "no quotes around 访达 elsewhere"}
+{"id": "77db9dd4", "form": "", "new": "无法准备要传输的专辑。", "why": "暂存 is unclear here"}
+{"id": "16700ec3", "form": "", "new": "直接向 Android 传输专辑和配套同步功能即将推出。在此之前，你可以用“便携设备与文件夹同步”同步任意 Android SD 卡或文件夹。", "why": "直传 is jargon"}
+{"id": "d4f7a93e", "form": "", "new": "要从驱动器中移除未选择的文件吗？", "why": "未选定 beside 选择"}
+{"id": "af4e6652", "form": "", "new": "此次同步将从“%2$@”中移除不再选择的 %1$@。非 SonoKeep 同步的文件不受影响。", "why": "smoother"}
+{"id": "cc101efa", "form": "", "new": "通过 Wi-Fi 配对 iPhone 或 iPad，或连接便携播放器、SD 卡、U 盘、车载 U 盘或 Rockbox iPod。", "why": "车载驱动器 reads as hardware driver"}

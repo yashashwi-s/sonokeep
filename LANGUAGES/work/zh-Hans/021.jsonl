@@ -1,0 +1,31 @@
+{"id": "7392e6e8", "form": "", "new": "以所选或正在播放的曲目为起点，开启声学电台或元数据电台", "why": "one name for Sonic Radio"}
+{"id": "c7502145", "form": "", "new": "清除存储的续播位置并从 0:00 开始", "why": "已存 is clipped"}
+{"id": "403213ff", "form": "", "new": "跳到队列中的下一首", "why": "前进到…一项 is literal"}
+{"id": "7fc2c032", "form": "", "new": "已停用“播完当前曲目后停止”", "why": "name of a setting needs quotes"}
+{"id": "f981137d", "form": "", "new": "已启用“播完当前曲目后停止”", "why": "name of a setting needs quotes"}
+{"id": "fae6c12f", "form": "", "new": "已停用“播完当前专辑后停止”", "why": "name of a setting needs quotes"}
+{"id": "ed8faa4c", "form": "", "new": "已启用“播完当前专辑后停止”", "why": "name of a setting needs quotes"}
+{"id": "11f243fa", "form": "", "new": "停用“随机播放时自动跳过 ≤ 1★”", "why": "name of a setting needs quotes"}
+{"id": "a35a7d94", "form": "", "new": "让所选曲目与正在播放的曲目保持一致", "why": "clumsy"}
+{"id": "bbbd921a", "form": "", "new": "为在线的监视文件夹重新建立索引", "why": "索引 is no transitive verb"}
+{"id": "9f043cda", "form": "", "new": "显示或隐藏逐级筛选的分栏浏览器", "why": "切换级联窗格 is jargon"}
+{"id": "02095938", "form": "", "new": "显示或隐藏右侧的检查器", "why": "切换 needs two objects"}
+{"id": "b8fcab8e", "form": "", "new": "显示/隐藏筛选栏", "why": "same form as the other commands"}
+{"id": "f07886b1", "form": "", "new": "标签操作组", "why": "one name for action group"}
+{"id": "fe988545", "form": "", "new": "运行多步骤的标签处理流程", "why": "one name for pipeline"}
+{"id": "58e3c576", "form": "", "new": "打开资料库设置助理…", "why": "one name for the assistant"}
+{"id": "034b569e", "form": "", "new": "添加文件夹、选择文件安全策略和导入 XML", "why": "verb for each part"}
+{"id": "9832adc8", "form": "", "new": "没有已索引的年代", "why": "same wording as elsewhere"}
+{"id": "3e7955fa", "form": "", "new": "没有已索引的流派", "why": "same wording as elsewhere"}
+{"id": "60a6ca3e", "form": "", "new": "点按可反转为“非”筛选", "why": "same form as its neighbours"}
+{"id": "3ef0529b", "form": "", "new": "点按可切换为“包含”筛选", "why": "same form as its neighbours"}
+{"id": "8275ad01", "form": "", "new": "以及当前的专注筛选条件。", "why": "Focus is 专注 in the app"}
+{"id": "6c40eba4", "form": "", "new": "将当前的专注筛选条件组合为实时更新的智能播放列表。", "why": "Focus is 专注 in the app"}
+{"id": "28bda1c1", "form": "", "new": "专注合辑", "why": "mix is 合辑"}
+{"id": "8069b39d", "form": "", "new": "将标签存储在 SonoKeep 中，还是写入文件？", "why": "save is 存储"}
+{"id": "da00ad39", "form": "", "new": "你的资料库目前为只读。要让编辑内容只保留在 SonoKeep 中，还是打开“安全标签写入”来更新文件，并自动备份以便撤销？", "why": "hard to follow"}
+{"id": "f1cf71c8", "form": "", "new": "“安全标签写入”会在更改任何文件前自动存储回滚备份，每次写入要么全部完成、要么不做改动。你可以随时在“设置”中切换回来。", "why": "原子方式 is jargon"}
+{"id": "f0b6b2cc", "form": "", "new": "仅保留在 SonoKeep 中", "why": "cut off"}
+{"id": "dc07171c", "form": "", "new": "关于%@", "why": "简介 is Get Info"}
+{"id": "e1bbb04d", "form": "", "new": "版本对比", "why": "one name in both apps", "app": "Mac"}
+{"id": "e1bbb04d", "form": "", "new": "版本对比", "why": "one name in both apps", "app": "iPhone"}

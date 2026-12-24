@@ -1,0 +1,52 @@
+{"id": "ed23e436", "form": "", "new": " 저장됨: %@. 일반 출력으로 돌아오면 다시 적용됩니다.", "why": "no doubled particle, clearer"}
+{"id": "b0f92bb9", "form": "", "new": "현재 위치에 북마크 추가", "why": "label, not a sentence"}
+{"id": "048dccba", "form": "", "new": "아직 저장된 북마크가 없습니다. 재생 중에 %@ 키를 누르면 현재 시점이 저장됩니다.", "why": "no doubled particle"}
+{"id": "e5c6745c", "form": "", "new": "아직 저장된 북마크가 없습니다. 재생 중에 ‘북마크 추가’를 사용하면 현재 시점이 저장됩니다.", "why": "button name marked"}
+{"id": "b2737715", "form": "", "new": "“%@” 검색 결과: 일치하는 북마크가 없습니다.", "why": "no doubled particle"}
+{"id": "2728631d", "form": "", "new": "“%@” 북마크를 %@에 저장함", "why": "no doubled particle"}
+{"id": "e35b4e90", "form": "", "new": "검색어 지우기", "why": "same as its twin"}
+{"id": "d4f03753", "form": "", "new": "고해상도 Auto-DJ", "why": "translated"}
+{"id": "608e7cc0", "form": "", "new": "레이아웃마다 따로 저장됩니다(%@). 행을 드래그하면 순서가 바뀝니다.", "why": "natural"}
+{"id": "d906c8e3", "form": "", "new": "%@ 너비 조절", "why": "no jargon"}
+{"id": "09497ac9", "form": "", "new": "화면, 레이아웃, 플레이리스트, 트랙 또는 명령으로 이동…", "why": "view means screen here"}
+{"id": "019672ee", "form": "", "new": "직접 꾸미는 로컬 감상 허브, 즉석 믹스, 잊고 있던 명곡", "why": "natural"}
+{"id": "c62a0fb3", "form": "", "new": "앨범 격자 및 여러 디스크의 트랙 목록", "why": "one word for grid"}
+{"id": "46a3c04c", "form": "", "new": "대기 중인 앨범을 검토하고 라이브러리로 정리", "why": "particle"}
+{"id": "71c5295f", "form": "", "new": "컬렉션 인사이트 및 연말 결산", "why": "one name"}
+{"id": "01afb974", "form": "", "new": "로컬 감상 보고서 및 내보낼 수 있는 카드", "why": "natural"}
+{"id": "8c17689e", "form": "", "new": "디스크의 폴더 구조", "why": "plain words"}
+{"id": "01d4f05b", "form": "", "new": "음질 비교표로 중복 항목 검토", "why": "plain words"}
+{"id": "de3b9885", "form": "", "new": "장르 이름 통일 및 병합", "why": "one word"}
+{"id": "dcd00754", "form": "", "new": "표현식으로 계산하여 열과 검색에 쓰는 태그", "why": "natural"}
+{"id": "4620096f", "form": "", "new": "가져오기 마법사, 변경분 다시 가져오기, CSV/JSON, M3U8", "why": "incremental in plain words"}
+{"id": "2db3453f", "form": "", "new": "움직이며 조절하는 EQ 곡선, 컨볼루션 IR, 스테레오 매트릭스, 스위트 페이드, 무음 트리머", "why": "natural"}
+{"id": "61edcad5", "form": "", "new": "나이트 컨투어 및 클리핑 미터", "why": "one name"}
+{"id": "cb2e3679", "form": "", "new": "ISO 226:2023 등청감 곡선, NIOSH/WHO 청취량, 클리핑 표시등, DAC 음량 미세 조정", "why": "one name each"}
+{"id": "1abac4d9", "form": "", "new": "톤 콘솔 및 Ear-Match 벤치", "why": "one name"}
+{"id": "26aea975", "form": "", "new": "6밴드 톤 콘솔, EqualizerAPO .txt 가져오기/내보내기, 청감 스윕 테스트", "why": "plain words"}
+{"id": "64dceeb5", "form": "", "new": "EqualizerAPO 가져오기(.txt)…", "why": "same shape as others"}
+{"id": "445f56a4", "form": "", "new": "EqualizerAPO/AutoEQ 파라메트릭 텍스트 필터를 SonoKeep EQ로 바로 불러오기", "why": "no spaces around slash"}
+{"id": "2dd09fa8", "form": "", "new": "프레싱 상세 분석 및 비트 비교", "why": "one name"}
+{"id": "e051b2aa", "form": "", "new": "두 파일을 샘플 단위로 비교하고, 파일의 손상을 검사하고, 앨범의 에디션을 비교", "why": "natural"}
+{"id": "7263e241", "form": "", "new": "주석 폴리오(트랙 주석)", "why": "one name"}
+{"id": "ff0d395d", "form": "", "new": "재생 시간이 표시된 감상 메모, PDF 북클릿 페이지 연결, Markdown/JSON 내보내기", "why": "one wording"}
+{"id": "2b852a3c", "form": "", "new": "라우드니스를 맞춰 두 오디오 파일을 비교하고 p값 보고서로 확인(ReplayGain)", "why": "no praise, right term"}
+{"id": "65696267", "form": "", "new": "무손실 FLAC과 엄선한 독립 방송국 스트리밍", "why": "internet stations, natural"}
+{"id": "bae50cd7", "form": "", "new": "A와 B를 잇는 음악, 분위기 및 에너지 사분면, 오늘의 앨범, 로컬 크레딧 그래프", "why": "names as in the view"}
+{"id": "622f0b3c", "form": "", "new": "전체 재생 기록과 연속 기록을 살펴보고 CSV/JSON으로 내보내거나 가져오기", "why": "word list"}
+{"id": "1613e142", "form": "", "new": "탭하여 시간을 맞추고 현재 트랙의 .lrc 파일로 저장", "why": "natural"}
+{"id": "5fba0791", "form": "", "new": "무손실 파일에서 가짜 고해상도, 업샘플링, 손실 압축에서 변환된 파일 확인", "why": "clearer"}
+{"id": "1b25726b", "form": "", "new": "라이브러리로 정리", "why": "particle"}
+{"id": "bfdfe706", "form": "", "new": "사본 보관", "why": "same word as in the finder"}
+{"id": "53e01ac7", "form": "", "new": "선택한 중복 사본을 ‘보관 권장’으로 표시", "why": "same word as in the finder"}
+{"id": "5ba81d66", "form": "", "new": "다른 사본을 휴지통으로 이동", "why": "complete phrase"}
+{"id": "ab3bef32", "form": "", "new": "보관하지 않을 중복 사본을 휴지통으로 이동", "why": "same words as in the finder"}
+{"id": "3e4301d9", "form": "", "new": "선택한 라디오 트랙을 건너뛰고 덜 재생하기", "why": "plain words"}
+{"id": "9394df14", "form": "", "new": "열, 열 브라우저 패널, 오른쪽 패널, 정렬 순서 저장", "why": "one name"}
+{"id": "222b3f16", "form": "", "new": "표의 열 구성…", "why": "same as elsewhere"}
+{"id": "fc5259dc", "form": "", "new": "%@의 열 표시, 순서, 너비 설정", "why": "shorter"}
+{"id": "eefb506e", "form": "", "new": "사이드바 섹션과 항목 보기, 가리기 또는 순서 변경", "why": "word list"}
+{"id": "ffe3c98f", "form": "", "new": "행 간격: %@", "why": "density is literal"}
+{"id": "89127595", "form": "", "new": "표, 사이드바, 대기열의 행 간격 조절", "why": "one verb"}
+{"id": "531ebd67", "form": "", "new": "오른쪽 패널 전환", "why": "not twice the side"}
+{"id": "ab3865d6", "form": "", "new": "현재 화면에서 무작위로 고른 앨범으로 앨범 감상 시작", "why": "view means screen here"}

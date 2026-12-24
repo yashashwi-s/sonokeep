@@ -1,10 +1,10 @@
 {
  "area": "all",
- "updated": "2026-12-24T14:44:30Z",
- "now": "Korean and Chinese are being read. The other four languages are read once and wait for their second reader.",
+ "updated": "2026-12-24T14:51:05Z",
+ "now": "Korean is being read. The other five languages are read once and wait for their second reader.",
  "limits": {
-  "at": "2026-12-24T14:44:30Z",
-  "window": 81,
+  "at": "2026-12-24T14:51:05Z",
+  "window": 84,
   "reset": "2026-12-24T18:50:00Z",
   "week": 24
  },
@@ -58,8 +58,8 @@
    "title": "Korean reads as if written in Korean",
    "type": "polish",
    "status": "doing",
-   "note": "53 % of the about 9,870 texts are read, 1639 corrected.",
-   "updated": "2026-12-24T14:44:30Z",
+   "note": "96 % of the about 9,870 texts are read, 2964 corrected.",
+   "updated": "2026-12-24T14:51:05Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -69,8 +69,8 @@
    "title": "Chinese reads as if written in Chinese",
    "type": "polish",
    "status": "doing",
-   "note": "59 % of the about 9,870 texts are read, 1233 corrected.",
-   "updated": "2026-12-24T14:44:30Z",
+   "note": "100 % of the about 9,870 texts are read, 2150 corrected.",
+   "updated": "2026-12-24T14:51:05Z",
    "commits": [],
    "media": [],
    "comments": []

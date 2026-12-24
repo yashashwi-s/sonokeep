@@ -1,0 +1,32 @@
+{"id": "72608312", "form": "", "new": "가장 많이 재생한 항목", "why": "parallel to the neighbours"}
+{"id": "0c942680", "form": "", "new": "가장 적게 재생한 항목", "why": "parallel to the neighbours"}
+{"id": "2e535332", "form": "", "new": "기본", "why": "plain word for essentials"}
+{"id": "523d7215", "form": "", "new": "이어서 듣기, 최근 추가된 항목, 앨범, 좋아요, 저장된 대기열", "why": "name of the section"}
+{"id": "d2b637ae", "form": "", "new": "다시 발견하기, 재생하지 않은 앨범, 작년 이맘때, 즐겨 듣는 아티스트", "why": "lighter"}
+{"id": "c10a908f", "form": "", "new": "이어서 듣기, 북마크, 앨범, 긴 작품 감상", "why": "name of the section"}
+{"id": "e3e00874", "form": "", "new": "저장된 대기열, 최근 재생한 항목, 가장 많이 재생한 항목, 오프라인 사용 가능, 스마트 섹션", "why": "names of the sections"}
+{"id": "6b358298", "form": "", "new": "이전/다음 노래", "why": "no spaces around slash"}
+{"id": "c503edaf", "form": "", "new": "가사 보기/가리기", "why": "no spaces around slash"}
+{"id": "8e10b227", "form": "", "new": "무손실 직접 출력", "why": "translated"}
+{"id": "1cf61bef", "form": "", "new": "비트 심도와 샘플 레이트가 현재 iOS 출력과 일치하며 DSP로 바뀐 것이 없습니다.", "why": "natural"}
+{"id": "33efcb09", "form": "", "new": "무손실 소스를 SonoKeep의 DSP로 처리하고 있습니다(32비트 부동 소수점 정밀도).", "why": "natural, spacing"}
+{"id": "8359c55e", "form": "", "new": "원본 1비트 DSD 스트림을 이 기기에서 고해상도 PCM으로 변환합니다(순수 Swift).", "why": "no jargon"}
+{"id": "aa3fb791", "form": "", "new": "현재 하드웨어 출력에 맞게 샘플 레이트를 변환했습니다.", "why": "rate is no speed"}
+{"id": "da82f542", "form": "", "new": "버밀리언 다이얼", "why": "one name for the colour"}
+{"id": "d92e179c", "form": "", "new": "BS2B 기본값(700Hz / 4.5dB)", "why": "no space before bracket"}
+{"id": "3094fffb", "form": "", "new": "앨범 이름이 일치하지 않음", "why": "natural"}
+{"id": "3b541804", "form": "", "new": "빠진 트랙 번호", "why": "natural"}
+{"id": "a6c20f96", "form": "", "new": "한 앨범에 여러 샘플 레이트", "why": "natural"}
+{"id": "abba71bd", "form": "", "new": "공백 정리 및 NFC, 제목 대소문자 자동 정리, URL/리핑 주석 제거, 정렬용 태그 생성", "why": "word list"}
+{"id": "fd535858", "form": "", "new": "밑줄을 공백으로 바꾸고, 공백을 정리하고, ‘아티스트 - 제목’을 나누고, 디스크마다 트랙 번호를 자동으로 매깁니다", "why": "natural"}
+{"id": "0731c1e2", "form": "", "new": "클래식 태그 정리", "why": "clearer"}
+{"id": "5825f427", "form": "", "new": "클래식 필드의 공백 정리, 작곡가/아티스트 정렬용 태그를 ‘성, 이름’ 순으로 바꾸기, ‘작품 - 악장’ 형식 지정", "why": "natural"}
+{"id": "7529db59", "form": "", "new": "앨범 아티스트 및 정렬용 태그 채우기", "why": "word list"}
+{"id": "8dce91ea", "form": "", "new": "비어 있는 앨범 아티스트에 대표 아티스트를 복사하고 정렬용 태그 채우기", "why": "word list"}
+{"id": "2ed50fea", "form": "", "new": "%@ 건너뜀. Mac App Store 버전에서는 WMA 재생을 지원하지 않습니다.", "why": "build is jargon"}
+{"id": "64bfb7a8", "form": "", "new": "고해상도 여부", "why": "clearer"}
+{"id": "007797ae", "form": "", "new": "음질 등급", "why": "one word for quality"}
+{"id": "0d1fb695", "form": "", "new": "대표 아티스트", "why": "natural"}
+{"id": "00c5c700", "form": "", "new": "연도로 발매 연대를 계산합니다(예: 1970년대)", "why": "sentence like the others"}
+{"id": "cd0fa43a", "form": "", "new": "상세한 음질 등급", "why": "natural"}
+{"id": "22311276", "form": "", "new": "작곡가와 작품별로 악장을 묶습니다", "why": "sentence like the others"}

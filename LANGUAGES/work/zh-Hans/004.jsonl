@@ -1,0 +1,21 @@
+{"id": "0607e888", "form": "", "new": "试听微调 %@ dB", "why": "微调 of the gain is said by dB"}
+{"id": "ee4f46a1", "form": "", "new": "音量微调 %@ dB", "why": "one name for the trim"}
+{"id": "eb1ccd4d", "form": "", "new": "音高校准（%@¢）", "why": "same as in the signal path"}
+{"id": "8e4140b8", "form": "", "new": "通话或其他 App 正在使用声音。请在其结束后再次按“播放”。", "why": "order; name of the button"}
+{"id": "21645ee4", "form": "", "new": "音频引擎无法启动。请重新打开 App。", "why": "nobody understands render context"}
+{"id": "43f9fbf2", "form": "", "new": "正方形（2400 × 2400）", "why": "full-width brackets"}
+{"id": "e4b46b3d", "form": "", "new": "竖版目录（2400 × 3000）", "why": "full-width brackets"}
+{"id": "6f50f485", "form": "", "new": "典藏版", "why": "图鉴 is another feature"}
+{"id": "e98dd35e", "form": "", "new": "典藏版", "why": "图鉴 is another feature"}
+{"id": "f114cc15", "form": "", "new": "SonoKeep %@ 聆听洞察（在设备上计算）。", "why": "设备本地 is stiff"}
+{"id": "603a0398", "form": "", "new": "SonoKeep %@ 年度回顾（在设备上计算）。", "why": "设备本地 is stiff"}
+{"id": "816b0759", "form": "", "new": "SonoKeep %lld 年度回顾（在设备上计算）。", "why": "设备本地 is stiff"}
+{"id": "f48d3edb", "form": "", "new": "主题收藏", "why": "专注型 is literal"}
+{"id": "db215d12", "form": "", "new": "播放最多的艺人：%@（%@）。", "why": "two commas in a row"}
+{"id": "02a14db0", "form": "", "new": "未测得可听见的差异，可能是同一母带", "why": "可闻 is bookish"}
+{"id": "b7069212", "form": "", "new": "完整聆听的专辑：%lld 张。", "why": "one name; counter"}
+{"id": "a7ba31f8", "form": "", "new": "常听专辑", "why": "same name as on screen"}
+{"id": "efd06da9", "form": "", "new": "常听艺人", "why": "热门 means popular with others"}
+{"id": "1c4efa3b", "form": "", "new": "常听曲目", "why": "same name as on screen"}
+{"id": "a63a2ff3", "form": "", "new": "聆听高峰 · %@", "why": "one word for listening"}
+{"id": "9a993a67", "form": "", "new": "音频纯净度", "why": "same name as on screen"}

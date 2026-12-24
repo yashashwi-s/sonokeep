@@ -1,0 +1,15 @@
+{"id": "74a3704d", "form": "", "new": "无法载入电台。", "why": "load is 载入"}
+{"id": "1a471192", "form": "", "new": "歌词聚焦（L）", "why": "same thing as lyrics"}
+{"id": "01ea1350", "form": "", "new": "实时技术数据", "why": "遥测 is space technology"}
+{"id": "7d86b3c7", "form": "", "new": "Last.fm API 共享密钥为空", "why": "private key is something else"}
+{"id": "7cb43df9", "form": "", "new": "“正在播放”需要曲目同时有艺人和标题", "why": "still English"}
+{"id": "0ae500f7", "form": "", "new": "“正在播放”（playing_now）需要曲目同时有艺人和标题", "why": "same form as for Last.fm"}
+{"id": "f1f33160", "form": "", "new": "空专辑无法交接到 Brimdrop", "why": "clumsy"}
+{"id": "4a1bc1de", "form": "", "new": "未找到 %@ 的封面。", "why": "space beside a title"}
+{"id": "9ec036e9", "form": "", "new": "转码后的文件会覆盖源文件，因此已停止。", "why": "jargon in an error"}
+{"id": "e64874ae", "form": "", "new": "高解析度 FLAC/DSD 逐位精确同步到文件夹，含 1000px 封面与 Playlists/*.m3u8", "why": "clumsy order"}
+{"id": "bf44e3e3", "form": "", "new": "抓轨校验至少需要一首无损曲目", "why": "counter for a track"}
+{"id": "a472a7fe", "form": "", "new": "车载 USB 驱动器", "why": "车载驱动器 reads as hardware driver"}
+{"id": "17a2976f", "form": "", "new": "文件夹增量同步到 USB 驱动器", "why": "word order"}
+{"id": "cc683cce", "form": "", "new": "无法写入音频（%@）", "why": "same form as its neighbours"}
+{"id": "ace96dc4", "form": "", "new": "无法读取音频（%@）", "why": "same form as its neighbours"}

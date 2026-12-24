@@ -23,3 +23,4 @@
 {"id": "e3347a72", "form": "", "new": "选取 CSV / M3U8 文件…", "why": "choosing a file is 选取"}
 {"id": "f62f67a0", "form": "", "new": "资料库中匹配到 %1$lld 首，共 %2$lld 首歌曲", "why": "slash form is not readable"}
 {"id": "7f468d68", "form": "", "new": "没有将任何内容移到废纸篓。%@", "why": "smoother"}
+{"id": "13898062", "form": "", "new": " %@保留在原处，因为该文件还包含其他曲目。", "why": "clearer order, keeps the leading space"}

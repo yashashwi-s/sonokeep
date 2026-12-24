@@ -1,0 +1,47 @@
+{"id": "ed23e436", "form": "", "new": " 存储的 %@ 将在标准输出时恢复。", "why": "keeps the leading space"}
+{"id": "975e1493", "form": "", "new": "存储", "why": "save is 存储"}
+{"id": "2728631d", "form": "", "new": "已在 %2$@ 存储“%1$@”", "why": "save is 存储"}
+{"id": "a90ad8b9", "form": "", "new": "重命名", "why": "same as elsewhere"}
+{"id": "6b3c3272", "form": "", "new": "没有匹配的曲目", "why": "same wording as elsewhere"}
+{"id": "d4f03753", "form": "", "new": "高解析度 Auto-DJ", "why": "one name for hi-res"}
+{"id": "4b77aa95", "form": "", "new": "重置筛选条件", "why": "reset is 重置"}
+{"id": "608e7cc0", "form": "", "new": "按布局分别存储（%@）。拖移各行即可重新排序。", "why": "smoother"}
+{"id": "d906c8e3", "form": "", "new": "调整%@宽度", "why": "步进器 is programmer's language"}
+{"id": "a90bafe2", "form": "", "new": "将列重置为默认", "why": "reset is 重置"}
+{"id": "6e1e427e", "form": "", "new": "显示 %lld 列", "why": "they are columns"}
+{"id": "02ce5087", "form": "", "new": "↑↓ 移动", "why": "导航 is satnav"}
+{"id": "27fc86fb", "form": "", "new": "声学电台和元数据电台", "why": "one name for Sonic Radio"}
+{"id": "01afb974", "form": "", "new": "本地聆听报告和可导出的卡片", "why": "导出卡片 reads as a command"}
+{"id": "46a3c04c", "form": "", "new": "查看待整理的专辑并归入资料库", "why": "staged is not 待处理"}
+{"id": "41f299d2", "form": "", "new": "分割 CUE 表并转换格式", "why": "CUE 表 everywhere else"}
+{"id": "01d4f05b", "form": "", "new": "按音质比较并检查重复项", "why": "质量矩阵 is literal"}
+{"id": "dcd00754", "form": "", "new": "由表达式算出的标签，可用于列和搜索", "why": "unclear chain"}
+{"id": "8c17689e", "form": "", "new": "按磁盘上的文件夹结构浏览", "why": "文件夹 twice"}
+{"id": "c52b8fe8", "form": "", "new": "发烧友 DSP 实验室", "why": "发烧级 is advertising"}
+{"id": "2db3453f", "form": "", "new": "交互式均衡曲线、卷积 IR、立体声矩阵、智能淡入淡出和静音裁剪", "why": "same name as the switch"}
+{"id": "09f6dc15", "form": "", "new": "参量均衡器、AutoEQ 耳机、交叉馈送", "why": "one name for crossfeed"}
+{"id": "61edcad5", "form": "", "new": "夜间等响度曲线与削波指示", "why": "one name for Night Contour"}
+{"id": "cb2e3679", "form": "", "new": "ISO 226:2023 等响度曲线、NIOSH/WHO 听力暴露量、削波指示灯和 DAC 音量微调", "why": "one name each"}
+{"id": "1abac4d9", "form": "", "new": "音色调校台与听感匹配校准台", "why": "same name as on the page"}
+{"id": "26aea975", "form": "", "new": "6 段透明音色调校台、EqualizerAPO .txt 导入导出和心理声学扫频", "why": "编解码 is wrong here"}
+{"id": "64dceeb5", "form": "", "new": "导入 EqualizerAPO（.txt）…", "why": "full-width brackets"}
+{"id": "445f56a4", "form": "", "new": "将 EqualizerAPO / AutoEQ 的参量滤波文本直接导入 SonoKeep 均衡器", "why": "解析到 is jargon"}
+{"id": "2dd09fa8", "form": "", "new": "压片鉴定与逐位比较", "why": "one name for the tool"}
+{"id": "7263e241", "form": "", "new": "批注册（曲目批注）", "why": "one name for the folio"}
+{"id": "ff0d395d", "form": "", "new": "带时间码的聆听批注、PDF 画册页面关联和 Markdown/JSON 导出", "why": "锚点 is literal"}
+{"id": "b416c503", "form": "", "new": "在右侧面板中打开实时 48 频段频谱、立体声 RMS 和峰值保持仪表", "why": "same words as the panel"}
+{"id": "88a329d1", "form": "", "new": "双盲 ABX 比较器", "why": "same name as in the menu", "app": "Mac"}
+{"id": "88a329d1", "form": "", "new": "双盲 ABX 比较器", "why": "same name as on the Mac", "app": "iPhone"}
+{"id": "2b852a3c", "form": "", "new": "用 ReplayGain 响度匹配和 p 值报告严谨地比较两个音频文件", "why": "科学对比 is an advert"}
+{"id": "65696267", "form": "", "new": "按需播放无损 FLAC 和精选独立电台的流媒体", "why": "按需串流 is clumsy"}
+{"id": "cc4faa7d", "form": "", "new": "发现实验室（声音旅程与制作名单）", "why": "one name each"}
+{"id": "bae50cd7", "form": "", "new": "A → B 音乐过渡、情绪与能量象限、每日专辑和本地制作名单关系图", "why": "one name each"}
+{"id": "1613e142", "form": "", "new": "点按以标记时间戳，并为当前曲目存储 .lrc 附属文件", "why": "同步时间戳 is unclear"}
+{"id": "ab3bef32", "form": "", "new": "将不保留的重复副本移到废纸篓", "why": "same words as on the page"}
+{"id": "fd2b66b4", "form": "", "new": "重命名、复制、重置或删除存储的布局", "why": "reset is 重置"}
+{"id": "fc5259dc", "form": "", "new": "为 %@ 显示、排列各列并设置列宽", "why": "切换 is unclear"}
+{"id": "5b48c49a", "form": "", "new": "查看频谱截止频率与完整性结论", "why": "截止 alone reads as deadline"}
+{"id": "ab3865d6", "form": "", "new": "从当前视图中随机选一张专辑，开始专辑聆听", "why": "会话 is jargon"}
+{"id": "423e3e85", "form": "", "new": "聆听室", "why": "same as on iPhone", "app": "Mac"}
+{"id": "423e3e85", "form": "", "new": "聆听室", "why": "same as on the Mac", "app": "iPhone"}
+{"id": "124ebc29", "form": "", "new": "前往“聆听洞察”", "why": "same form as in the menu"}

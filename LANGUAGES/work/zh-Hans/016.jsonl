@@ -1,0 +1,31 @@
+{"id": "9b6db2ec", "form": "", "new": "只读模式下无法撤销收件箱归档", "why": "拒绝 sounds hostile; 事务 is jargon"}
+{"id": "c5a7a696", "form": "", "new": "未找到收件箱归档 %@，或已撤销", "why": "事务 is database jargon"}
+{"id": "ee0e1ef0", "form": "", "new": "只读模式下无法在“%@”旁提取封面附属文件", "why": "拒绝 sounds hostile"}
+{"id": "68221b88", "form": "", "new": "SONOKEEP CUE 表预览", "why": "CUE 表 everywhere else"}
+{"id": "5dab910c", "form": "", "new": "CUE 表中没有 TRACK 条目", "why": "CUE 表 everywhere else"}
+{"id": "9c7e4547", "form": "", "new": "CUE 表“%@”中没有时间戳在音频时长范围内的有效曲目", "why": "CUE 表 everywhere else"}
+{"id": "75354ed2", "form": "", "new": "封底插页", "why": "name of the CD inlay"}
+{"id": "f6628377", "form": "", "new": "托盘插页", "why": "托盘页 is unclear"}
+{"id": "2001498a", "form": "", "new": "碟面", "why": "one name for the disc picture"}
+{"id": "6856d397", "form": "", "new": "无法打开文件", "why": "进行读取 is wordy"}
+{"id": "40480231", "form": "", "new": "格式转换会覆盖源文件，因此已停止：%@", "why": "拒绝 sounds hostile"}
+{"id": "8221d269", "form": "", "new": "CoreAudio 转换会覆盖源文件，因此已停止：%@", "why": "拒绝 sounds hostile"}
+{"id": "f0268092", "form": "", "new": "只读模式下无法为“%@”写入歌词附属文件", "why": "拒绝 sounds hostile"}
+{"id": "285f10c4", "form": "", "new": "歌词为空，未写入附属文件", "why": "clearer"}
+{"id": "eaf19373", "form": "", "new": "只读模式下无法对“%@”应用永久增益", "why": "拒绝 sounds hostile"}
+{"id": "0108c2ac", "form": "plural.one", "new": "只读模式下无法移动或整理 %lld 个文件", "why": "拒绝 sounds hostile"}
+{"id": "0108c2ac", "form": "plural.other", "new": "只读模式下无法移动或整理 %lld 个文件", "why": "拒绝 sounds hostile"}
+{"id": "12119f61", "form": "plural.one", "new": "只读模式下无法撤销 %lld 项文件移动", "why": "拒绝 sounds hostile"}
+{"id": "12119f61", "form": "plural.other", "new": "只读模式下无法撤销 %lld 项文件移动", "why": "拒绝 sounds hostile"}
+{"id": "b97f6be7", "form": "plural.one", "new": "无法整理文件（%@）；还原时出现 %lld 个错误：%@", "why": "回滚 is jargon in an error"}
+{"id": "b97f6be7", "form": "plural.other", "new": "无法整理文件（%@）；还原时出现 %lld 个错误：%@", "why": "回滚 is jargon in an error"}
+{"id": "85af6b07", "form": "", "new": "“%@”的其他写法（大小写/空格/连字符不同）", "why": "变体 is unclear"}
+{"id": "06adea41", "form": "", "new": "统一为标准写法", "why": "别名 and 规范化 are jargon"}
+{"id": "21983a22", "form": "", "new": "正则表达式替换“%@”", "why": "正则 is clipped"}
+{"id": "22b3c7d5", "form": "", "new": "自动编号曲目", "why": "音轨 only for CDs"}
+{"id": "a7ef1d83", "form": "", "new": "文件名规则必须包含至少一个占位符，例如 %title% 或 %artist%", "why": "模式 reads as mode here"}
+{"id": "3ba952a4", "form": "", "new": "“%@”与规则不匹配", "why": "wrong way round"}
+{"id": "47fbde6d", "form": "", "new": "配对密钥无效：%@", "why": "密钥材料 is jargon"}
+{"id": "d2687f84", "form": "", "new": "收到的设备 ID“%@”与已配对的设备“%@”不符。", "why": "载荷, 对端 are jargon"}
+{"id": "3494fd23", "form": "", "new": "Mac 上没有正在进行的配对。", "why": "会话 is jargon"}
+{"id": "fd4e71b6", "form": "", "new": "%@ - 数字画册", "why": "one name for booklet"}

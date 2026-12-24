@@ -1,0 +1,52 @@
+{"id": "72eedc4f", "form": "", "new": "“正在播放”视图切换", "why": "name of a view needs quotes"}
+{"id": "60843a33", "form": "", "new": "更多“正在播放”工具", "why": "name of a view needs quotes"}
+{"id": "6ebc8e50", "form": "", "new": "全屏幕待机显示，包含大尺寸封面、实时歌词和实时音频数据。", "why": "遥测 is space technology"}
+{"id": "9ced6501", "form": "", "new": "设置循环、更改播放速度和音高保持，或管理书签。", "why": "heavy"}
+{"id": "7a5b4f98", "form": "", "new": "在单独的窗口中打开“正在播放”", "why": "name of a view needs quotes"}
+{"id": "0fba73a6", "form": "", "new": "用手指或 Apple Pencil 拖移。移离时间轴可更精细地定位。", "why": "smoother"}
+{"id": "05481d5d", "form": "", "new": "按输出设置的均衡器", "why": "分输出 is not Chinese"}
+{"id": "181ad090", "form": "", "new": "“正在播放”面板", "why": "name of a view needs quotes"}
+{"id": "d38432f4", "form": "", "new": "“正在播放”侧边面板", "why": "a panel, not the sidebar"}
+{"id": "9709b8cb", "form": "", "new": "调性刻度盘不可用", "why": "one name for Harmonic Dial"}
+{"id": "e1588bf7", "form": "", "new": "结束专辑聆听", "why": "one name for Album Session"}
+{"id": "5f22bac8", "form": "", "new": "播放歌曲或专辑，即可生成待播清单。", "why": "Apple's name for Up Next"}
+{"id": "5c3f12ca", "form": "", "new": "存储当前的歌曲顺序和播放位置，方便以后继续聆听。", "why": "save is 存储"}
+{"id": "09975f9e", "form": "", "new": "此操作将停止播放并清空当前的待播清单。你的歌曲仍保留在资料库中。", "why": "Apple's name for Up Next"}
+{"id": "e237fd4b", "form": "", "new": "存储当前队列，即可在专辑、播放列表和不同队列之间切换。", "why": "save is 存储"}
+{"id": "0378c595", "form": "", "new": "此操作仅移除存储的队列。你的歌曲仍保留在资料库中。", "why": "save is 存储"}
+{"id": "a063f3ba", "form": "", "new": "正在载入资料库", "why": "load is 载入"}
+{"id": "f0edfa16", "form": "", "new": "聆听日志不可用", "why": "one name for the journal"}
+{"id": "d44cf7df", "form": "", "new": "关闭来源", "why": "sources of the library, not audio sources"}
+{"id": "28f37fe0", "form": "", "new": "显示或隐藏来源", "why": "sources of the library, not audio sources"}
+{"id": "342f510f", "form": "", "new": "命令面板（⌘K）", "why": "full-width brackets"}
+{"id": "84ed6f21", "form": "", "new": "聆听检查器（⌥⌘I）", "why": "full-width brackets"}
+{"id": "340b7483", "form": "", "new": "打开完整的“正在播放”视图", "why": "name of a view needs quotes"}
+{"id": "9feb66c4", "form": "", "new": "排列方式", "why": "编排 is for music and dance"}
+{"id": "172bb30d", "form": "", "new": "在“歌曲”中显示缩略图类别", "why": "封面缩略图 misses the facets"}
+{"id": "e6301485", "form": "", "new": "将歌曲拖放到此处，或选择存储的队列。", "why": "save is 存储"}
+{"id": "b549af97", "form": "", "new": "同一厂牌", "why": "one word for record label"}
+{"id": "b8e1d6ff", "form": "", "new": "新建“正在播放”窗口", "why": "name of a view needs quotes"}
+{"id": "abf848dc", "form": "", "new": "显示或隐藏歌词", "why": "切换 needs two objects"}
+{"id": "55b6eeca", "form": "", "new": "显示或隐藏队列", "why": "切换 needs two objects"}
+{"id": "01528b2e", "form": "", "new": "设定循环点 A", "why": "same words as elsewhere"}
+{"id": "f72c9c39", "form": "", "new": "设定循环点 B", "why": "same words as elsewhere"}
+{"id": "1cc22f5f", "form": "", "new": "开始或清除 A–B 循环", "why": "a loop starts with 开始"}
+{"id": "46d64a63", "form": "", "new": "跳到搜索框", "why": "聚焦 is programmer's language"}
+{"id": "c8a6527d", "form": "", "new": "继续播放一个存储的 SonoKeep 队列。", "why": "save is 存储"}
+{"id": "5318213e", "form": "", "new": "将当前歌曲标记为喜爱或取消喜爱。", "why": "one word for favorite"}
+{"id": "b87d8969", "form": "", "new": "均衡器旁通", "why": "a name, not a command"}
+{"id": "ff1ee1d0", "form": "", "new": "旁通或启用均衡器", "why": "直通 is another thing"}
+{"id": "4294535a", "form": "", "new": "从控制中心旁通或重新启用 SonoKeep 的均衡器。", "why": "直通 is another thing"}
+{"id": "b4e60b33", "form": "", "new": "从控制中心播放所选的 SonoKeep 播放列表或存储的队列。", "why": "save is 存储"}
+{"id": "515b0709", "form": "", "new": "在 SonoKeep 中跳到下一首歌曲。", "why": "切至 is stiff"}
+{"id": "a11a0cc9", "form": "", "new": "将 SonoKeep 正在播放的歌曲标记为喜爱或取消喜爱。", "why": "one word for favorite"}
+{"id": "e744a369", "form": "", "new": "存储的队列 ID", "why": "save is 存储"}
+{"id": "6db2a6ee", "form": "", "new": "旁通或重新启用 SonoKeep 的当前均衡器。", "why": "直通 is another thing"}
+{"id": "ac28f31b", "form": "", "new": "播放列表或存储的队列", "why": "save is 存储"}
+{"id": "de31e9fd", "form": "", "new": "选择要从控制中心播放的播放列表或存储的队列。", "why": "save is 存储"}
+{"id": "a0fe2c8b", "form": "", "new": "在 SonoKeep 中播放已设定的播放列表或存储的队列。", "why": "save is 存储"}
+{"id": "dd10adbe", "form": "", "new": "%@ App 图标%@", "why": "app is App"}
+{"id": "3c63efa3", "form": "", "new": "已将 %lld 首喜爱的歌曲加入队列", "why": "one word for favorite"}
+{"id": "1744c09b", "form": "", "new": "声学指纹匹配（%lld%%）", "why": "one name for the fingerprint"}
+{"id": "2e087814", "form": "", "new": "即使隐藏说明文字，专辑封面上仍可能有艺人名称。", "why": "clumsy"}
+{"id": "9f517d10", "form": "", "new": "已检查 %lld 首 · %lld %@", "why": "tracks are counted with 首"}

@@ -1,0 +1,52 @@
+{"id": "43a09d37", "form": "", "new": "‘이동한 파일 다시 연결’을 실행하면 SHA-256 해시, 음향 지문 또는 메타데이터로 이동한 파일을 찾습니다.", "why": "was still English"}
+{"id": "56b61a5c", "form": "", "new": "아트워크 없음(같은 앨범에 커버 있음): %@", "why": "no missing particle"}
+{"id": "6a1220a6", "form": "", "new": "커버 아트워크 없음: %@", "why": "no missing particle"}
+{"id": "1a0abbd0", "form": "", "new": "이 트랙과 같은 앨범의 다른 트랙에서 내장 커버 아트를 찾지 못했습니다.", "why": "natural"}
+{"id": "d608c478", "form": "", "new": "Cover Art Archive/MusicBrainz에서 아트워크를 가져오거나 로컬 폴더의 이미지를 내장합니다.", "why": "no spaces around slash"}
+{"id": "6326a78d", "form": "", "new": "저해상도 아트워크(%2$lldpx 미만): %1$@", "why": "plain words"}
+{"id": "24e307f1", "form": "", "new": "고해상도 커버 아트(1000px 이상)를 가져와 다시 내장합니다.", "why": "plain words"}
+{"id": "09d83d36", "form": "", "new": "앨범 아티스트 없음: %@", "why": "no missing particle"}
+{"id": "e1ef5377", "form": "", "new": "앨범 아티스트 태그가 없는 앨범은 컴필레이션이거나 피처링 아티스트가 있을 때 여러 앨범으로 나뉠 수 있습니다.", "why": "natural"}
+{"id": "40099edb", "form": "", "new": "“%@”에서 앨범 이름이 일치하지 않음", "why": "natural"}
+{"id": "70e59254", "form": "", "new": "“%@” 앨범의 표기가 일치하지 않음", "why": "natural"}
+{"id": "364a3243", "form": "", "new": "발견된 표기: %@", "why": "natural"}
+{"id": "2053d1d0", "form": "", "new": "앨범 태그를 다음 이름으로 통일합니다: “%@”.", "why": "no doubled particle"}
+{"id": "f5a240fd", "form": "", "new": "빠진 트랙 번호", "why": "same as the category"}
+{"id": "b904dbdf", "form": "", "new": "디스크 번호가 없는 디스크 2장이거나 이름이 같은 앨범 2개인 경우가 많습니다. 먼저 디스크 번호를 확인하세요.", "why": "natural"}
+{"id": "01981bb7", "form": "", "new": "번호가 없는 트랙에 비어 있는 번호를 파일 이름 순서대로 넣습니다. 기존 번호는 그대로 유지됩니다.", "why": "natural"}
+{"id": "4347a6b5", "form": "", "new": "“%@”에 여러 오디오 해상도가 섞여 있음", "why": "natural"}
+{"id": "dba1f3e9", "form": "", "new": "앨범에 여러 샘플 레이트 [%@] / 비트 심도 [%@]가 섞여 있습니다.", "why": "natural"}
+{"id": "378104c7", "form": "", "new": "트랙이 서로 다른 마스터링에서 온 것인지 확인하거나 같은 조건으로 다시 리핑하세요.", "why": "plain word"}
+{"id": "ac50fc87", "form": "", "new": "앨범 이름 통일: “%@”", "why": "no doubled particle"}
+{"id": "09d636e4", "form": "", "new": "규칙이 다른 “%@” 스마트 플레이리스트가 이미 있어 기존 항목을 유지했습니다.", "why": "no doubled particle"}
+{"id": "7d2609e1", "form": "", "new": "foobar2000에서 저장한 플레이리스트가 아닙니다. foobar2000에서 File > Save Playlist를 선택해 저장한 다음 그 파일을 가져오세요.", "why": "natural"}
+{"id": "cce2834c", "form": "", "new": "플레이리스트 파일이 손상되었습니다. 읽은 항목: %1$lld/%2$lld.", "why": "same"}
+{"id": "4001022e", "form": "", "new": "Apple Music에서만 재생되는 복사 방지 노래는 제외했습니다(%lld곡).", "why": "counter"}
+{"id": "ea850ed4", "form": "", "new": "이 Mac에 저장된 노래가 없는 플레이리스트는 제외했습니다(%lld개).", "why": "counter"}
+{"id": "35911803", "form": "", "new": "“%@” 스마트 플레이리스트의 규칙을 읽을 수 없습니다.", "why": "natural"}
+{"id": "009cdcfa", "form": "", "new": "“%@” 스마트 플레이리스트의 일부 규칙은 SonoKeep에 없어 제외했습니다.", "why": "natural"}
+{"id": "ac3368ad", "form": "", "new": "길이", "why": "word list"}
+{"id": "9635de22", "form": "", "new": "“%@” ZIP 파일이 너무 작음", "why": "no doubled particle"}
+{"id": "ce04bab1", "form": "", "new": "“%@” ZIP 파일의 끝부분이 없음(손상된 파일일 수 있음)", "why": "plain words"}
+{"id": "df92208d", "form": "", "new": "ZIP 파일의 목차가 손상됨(범위 초과)", "why": "plain words"}
+{"id": "dab76f0f", "form": "", "new": "ZIP 파일의 목차가 잘림", "why": "plain words"}
+{"id": "a98185a4", "form": "", "new": "ZIP 파일의 목차가 올바르지 않음", "why": "plain words"}
+{"id": "a81c829d", "form": "", "new": "“%@”의 ZIP 데이터 범위가 올바르지 않음", "why": "plain word"}
+{"id": "fbbf0627", "form": "", "new": "“%@” 항목이 안전 한도인 4GB를 초과합니다", "why": "no doubled particle"}
+{"id": "62dbf07e", "form": "", "new": "“%@” 항목의 압축률이 안전 한도를 초과합니다(ZIP 폭탄일 수 있음)", "why": "natural"}
+{"id": "36f62464", "form": "", "new": "“%2$@”의 ZIP 압축 방식을 지원하지 않습니다(%1$@)", "why": "no doubled particle"}
+{"id": "1ab42d7a", "form": "", "new": "“%@” ZIP 파일의 압축을 풀면 안전 한도인 8GB를 초과합니다", "why": "no doubled particle"}
+{"id": "cc932e11", "form": "", "new": "ZIP 파일의 압축을 풀면 안전 한도를 초과함(ZIP 폭탄일 수 있음)", "why": "plain words"}
+{"id": "25c2e1ee", "form": "", "new": "ZIP 파일의 압축 데이터가 잘림", "why": "plain words"}
+{"id": "1d476ed9", "form": "", "new": "ZIP 파일의 압축 데이터가 손상됨", "why": "plain words"}
+{"id": "cdfabec7", "form": "", "new": "압축하지 못함", "why": "plain words"}
+{"id": "81a97e47", "form": "", "new": "ZIP 항목의 경로가 안전하지 않음(절대 경로): “%@”", "why": "natural"}
+{"id": "e0949cd8", "form": "", "new": "ZIP 항목이 다른 폴더에 접근하려고 함(Zip-Slip): “%@”", "why": "plain words"}
+{"id": "162f6540", "form": "", "new": "읽을 수 없으며 손상되었을 수 있음: %@", "why": "no doubled particle"}
+{"id": "5f25945c", "form": "", "new": "아트워크 해상도가 낮음(%lldpx, 권장 500px 이상)", "why": "no space, plain words"}
+{"id": "8e7b4754", "form": "", "new": "제목, 아티스트 또는 앨범 태그가 없음: %@", "why": "natural"}
+{"id": "aa710102", "form": "", "new": "빠지거나 중복된 트랙 번호가 있음", "why": "natural"}
+{"id": "b74c941d", "form": "", "new": "앨범에 여러 오디오 형식이 섞여 있음(%@)", "why": "no space before bracket"}
+{"id": "66b33582", "form": "", "new": "일치하는 앨범이 이미 라이브러리에 있습니다: “%@ - %@”", "why": "no doubled particle"}
+{"id": "f488a11c", "form": "", "new": "“%@” 앨범을 정리하기 전에 확인하세요. 심각한 문제가 있습니다.", "why": "no doubled particle"}
+{"id": "37088457", "form": "", "new": "원발매 연도", "why": "as in the inspector"}

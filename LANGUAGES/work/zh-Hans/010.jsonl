@@ -1,0 +1,31 @@
+{"id": "7d1945e9", "form": "", "new": "播放所点按的曲目，并用当前列表的其余部分替换待播内容。", "why": "“点按的歌曲” is broken grammar"}
+{"id": "0556a018", "form": "", "new": "立即播放所点按的曲目，原有的待播曲目全部排在其后。", "why": "“点按的歌曲” is broken grammar"}
+{"id": "44a72899", "form": "", "new": "只用所点按的曲目替换全部待播内容，并立即播放。", "why": "only was missing"}
+{"id": "3ad2a378", "form": "", "new": "继续播放当前曲目，并将所点按的曲目插到其后。", "why": "“点按的歌曲” is broken grammar"}
+{"id": "bacc9dbc", "form": "", "new": "继续播放当前曲目，并将所点按的曲目添加到队列末尾。", "why": "“点按的歌曲” is broken grammar"}
+{"id": "5decc707", "form": "", "new": "用所点按曲目的整张专辑替换待播内容，按碟片和曲目顺序排列。", "why": "word order; track is 曲目"}
+{"id": "937288cf", "form": "", "new": "筛选栏", "why": "聚焦工具栏 means something else"}
+{"id": "16ba7f44", "form": "", "new": "⌘Tab 已被 macOS 保留用于切换 App。", "why": "app is App"}
+{"id": "bf9003c1", "form": "", "new": "开启电台", "why": "same verb as elsewhere"}
+{"id": "093f1880", "form": "", "new": "%@ 星，满分五星。", "why": "unnatural when spoken"}
+{"id": "61fb50f5", "form": "", "new": "半星，满分五星。", "why": "unnatural when spoken"}
+{"id": "44fdcb8b", "form": "", "new": "%@ 星半，满分五星。", "why": "unnatural when spoken"}
+{"id": "707a7967", "form": "", "new": "旅程与制作名单", "why": "one word for credits"}
+{"id": "ffedb134", "form": "", "new": "直播电台", "why": "直播流 is not Chinese usage"}
+{"id": "bef99fd3", "form": "", "new": "均衡发现合辑", "why": "mix is 合辑"}
+{"id": "42124ba2", "form": "", "new": "优先级 1：输出设备“%@”的配置文件选择了“%@”，优先于流派规则和手动备用（%@）。", "why": "one name for profile"}
+{"id": "0d2e6658", "form": "", "new": "优先级 1：输出设备“%@”的配置文件已明确停用此设备的 EQ。你的手动预设（%@）会保留。", "why": "one name for profile"}
+{"id": "3d1a0721", "form": "", "new": "优先级 3：没有匹配的设备或流派规则。手动 EQ 当前已关闭，存储的预设为“%@”。", "why": "save is 存储"}
+{"id": "7450a841", "form": "", "new": "在 %@ 输出期间会旁通均衡器和 Auto-EQ 路由，以保持逐位精确播放。你的设备规则、流派规则和手动预设（%@）仍会保留。", "why": "routing was missing"}
+{"id": "8e8a9ac9", "form": "", "new": "左声道反相", "why": "word order"}
+{"id": "2c1d34f7", "form": "", "new": "右声道反相", "why": "word order"}
+{"id": "1af9e954", "form": "", "new": "平衡 左 %lld%%", "why": "space before the number"}
+{"id": "88c80382", "form": "", "new": "平衡 右 %lld%%", "why": "space before the number"}
+{"id": "a9f8b5e7", "form": "", "new": "没有匹配的曲目", "why": "same wording as elsewhere"}
+{"id": "f552ca45", "form": "", "new": "所选来源中有一个已不可用。", "why": "word order"}
+{"id": "52da836c", "form": "", "new": "所选来源中没有匹配的曲目。", "why": "混合来源 is unclear"}
+{"id": "5106cfc0", "form": "", "new": "渐升", "why": "same as on iPhone", "app": "Mac"}
+{"id": "5106cfc0", "form": "", "new": "渐升", "why": "same as on the Mac", "app": "iPhone"}
+{"id": "f48cdab7", "form": "", "new": "弧形", "why": "one name in both apps", "app": "Mac"}
+{"id": "f48cdab7", "form": "", "new": "弧形", "why": "one name in both apps", "app": "iPhone"}
+{"id": "2b108158", "form": "", "new": "尚可", "why": "same as on the flow strip"}

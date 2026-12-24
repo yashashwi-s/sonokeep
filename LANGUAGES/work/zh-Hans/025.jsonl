@@ -1,0 +1,25 @@
+{"id": "285edad3", "form": "", "new": "· 可用 %@", "why": "word order"}
+{"id": "6974bdfe", "form": "", "new": "插入便携播放器、SD 卡、U 盘、车载 U 盘或 Rockbox iPod，或选取任意文件夹。", "why": "车载驱动器 reads as hardware driver"}
+{"id": "980dae02", "form": "", "new": "请选取便携播放器、SD 卡、U 盘、车载 U 盘、Rockbox iPod 或同步文件夹。", "why": "same words as above"}
+{"id": "909e4cc4", "form": "", "new": "请先选取目标驱动器或文件夹。", "why": "choosing a folder is 选取"}
+{"id": "249eaa50", "form": "", "new": "无法推出", "why": "natural error title"}
+{"id": "911311c3", "form": "", "new": "无法推出", "why": "natural error title"}
+{"id": "874bde2a", "form": "", "new": "资料库仍在载入", "why": "load is 载入"}
+{"id": "b77a9bbb", "form": "", "new": "无法同步便携设备。", "why": "natural error"}
+{"id": "7475d114", "form": "", "new": "无法同步", "why": "natural error title"}
+{"id": "64158782", "form": "", "new": "无法同步便携设备", "why": "natural error title"}
+{"id": "424592ae", "form": "", "new": "无法通过 Brimdrop 传输", "why": "natural error title"}
+{"id": "6287d9cd", "form": "", "new": "Wi-Fi 同步未运行", "why": "离线 is unclear for a service"}
+{"id": "dabf6b2c", "form": "", "new": "新配对码", "why": "验证码 is another thing"}
+{"id": "4617e0aa", "form": "", "new": "在 iPhone 或 iPad 上打开 SonoKeep，选取“来自你的 Mac”（或“设置”→“Mac 同步”→“与 Mac 配对”），然后输入此配对码。", "why": "the button has another name; 配对码"}
+{"id": "d239b6a4", "form": "", "new": "尚未配对 iPhone 或 iPad。选取上方的“配对 iPhone 或 iPad”即可显示一次性 6 位配对码。", "why": "验证码 is another thing"}
+{"id": "7d646984", "form": "", "new": "在范围内", "why": "same words as on iPhone"}
+{"id": "a7669ae5", "form": "", "new": "设备储存空间已满。需要再腾出 %@，或缩小同步范围。", "why": "clumsy"}
+{"id": "f317476f", "form": "", "new": "空间上限", "why": "same name as on iPhone"}
+{"id": "c336967f", "form": "", "new": "“安全标签写入”已启用：来自 iPhone 或 iPad 的标签编辑会写入音频文件，并保留可撤销的快照。", "why": "option name; jargon"}
+{"id": "fef588ad", "form": "", "new": "在上方配对 iPhone 或 iPad 后，即可选择专辑、艺人、播放列表、智能播放列表、空间上限和 AAC 256 选项。", "why": "same name for the limit"}
+{"id": "f121ff66", "form": "", "new": "专辑（%lld）", "why": "full-width brackets"}
+{"id": "35d25755", "form": "", "new": "艺人（%lld）", "why": "full-width brackets"}
+{"id": "7906f2b1", "form": "", "new": "播放列表（%lld）", "why": "full-width brackets"}
+{"id": "704d53c1", "form": "", "new": "播放最多的曲目数", "why": "clumsy"}
+{"id": "5c13b326", "form": "", "new": "播放最多的 %lld 首曲目", "why": "排名 is not said by what"}

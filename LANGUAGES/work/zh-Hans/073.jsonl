@@ -1,0 +1,40 @@
+{"id": "31eb762c", "form": "", "new": "无法通过本地网络连接。请确保两台设备连接到同一 Wi-Fi 网络。", "why": "Wi-Fi everywhere else"}
+{"id": "b7d12889", "form": "", "new": "制作名单与合作者", "why": "演职员 is for film and theatre"}
+{"id": "7c1ba0f0", "form": "", "new": "iOS 不支持 DSD 对比", "why": "暂 promises more than the English"}
+{"id": "2e57d07d", "form": "", "new": "无法打开数据库", "why": "natural error title"}
+{"id": "17e6b09c", "form": "", "new": "无法载入资料库", "why": "natural error title"}
+{"id": "854c5238", "form": "", "new": "无法同步 iPod", "why": "natural error title"}
+{"id": "cd1f197b", "form": "", "new": "无法导出配套同步包", "why": "natural error title"}
+{"id": "7662fd66", "form": "", "new": "配套同步包已导出", "why": "same name as elsewhere"}
+{"id": "32db894e", "form": "", "new": "和声流形状", "why": "one name for Flow"}
+{"id": "c70e3d59", "form": "", "new": "解码 PCM 的 SHA-256 自上次检查后已改变", "why": "audit is 检查"}
+{"id": "8b9c39b7", "form": "", "new": "原始文件的 SHA-256 自上次检查后已改变（无法解码 PCM）", "why": "audit is 检查"}
+{"id": "8c9e223f", "form": "", "new": "已获取 %1$lld 项 · 匹配到 %2$lld 首本地曲目", "why": "track is 曲目"}
+{"id": "cd343a11", "form": "", "new": "高解析度和无损转为 AAC 256", "why": "one name for hi-res"}
+{"id": "12f7c9f8", "form": "", "new": "高解析度转为 ALAC 48 kHz", "why": "one name for hi-res"}
+{"id": "505351da", "form": "", "new": "网络电台直播", "why": "same name as elsewhere"}
+{"id": "fb6396e8", "form": "", "new": "按 SHA-256、声学指纹或大小 + 时长匹配已移动的文件。", "why": "one name for the fingerprint"}
+{"id": "e15ad09d", "form": "", "new": "要在“%3$@”下移动并重命名 %1$lld 个文件吗？SonoKeep 会存储快照，你可以在“快照”中撤销。", "why": "系统 would be macOS"}
+{"id": "b33c68b6", "form": "", "new": "SonoKeep 使用本地网络与你的 Mac 同步、遥控 Mac 上的 SonoKeep、通过 Wi-Fi 传输文件，以及连接到本地音乐服务器。", "why": "one word for remote control; Wi-Fi", "app": "iPhone-Info"}
+{"id": "b33c68b6", "form": "", "new": "只有当你查找 AirPlay、UPnP/DLNA 或 Cast 扬声器，与 iPhone 或 iPad 上的 SonoKeep 配对并同步，或打开遥控时，SonoKeep 才会使用你的本地网络。", "why": "开启遥控功能 is wordy", "app": "Mac-Info"}
+{"id": "65224888", "form": "", "new": "相位相关", "why": "one name for phase correlation"}
+{"id": "731013ab", "form": "", "new": "固定的专辑和曲目始终优先以逐位一致的原始无损品质保留，其余曲目再转码以装入剩余空间。", "why": "bit-exact was missing"}
+{"id": "4781da61", "form": "", "new": "此前已校验的 PCM 数据流解码失败（数据可能已损坏）", "why": "位衰减 is hardly known"}
+{"id": "b989fe84", "form": "", "new": "蓝色表示预算内的固定无损内容，绿色表示转码曲目，红色表示超出预算的固定内容。", "why": "one word for budget"}
+{"id": "0aaacd79", "form": "", "new": "设定目标空间（GB，与 iOS 储存空间的计算方式一致）。固定的专辑和曲目保持无损，剩余空间按所选码率存放其他曲目。", "why": "计算方式 was missing"}
+{"id": "4d92195c", "form": "", "new": "空间预算与转码", "why": "one word for budget"}
+{"id": "2ff47fe0", "form": "", "new": "离线空间规划：固定项保持无损，其余转码", "why": "最爱 is not said"}
+{"id": "d145740d", "form": "", "new": "重新关联完成", "why": "one word for relink"}
+{"id": "b06bf1ff", "form": "", "new": "遥控", "why": "one word for remote control"}
+{"id": "ca78b5eb", "form": "", "new": "ReplayGain", "why": "a name that stays"}
+{"id": "2f85f1d3", "form": "", "new": "将全部 %2$lld 首曲目的专辑名称统一为“%1$@”。", "why": "track is 曲目"}
+{"id": "980d068e", "form": "", "new": "Scrobble", "why": "a name that stays"}
+{"id": "416b48af", "form": "", "new": "Wi-Fi", "why": "Wi-Fi everywhere else"}
+{"id": "facee108", "form": "", "new": "USB-C DAC", "why": "DAC as everywhere else"}
+{"id": "8f0a989c", "form": "", "new": "标签栏", "why": "same name as in the settings"}
+{"id": "28cd7d56", "form": "", "new": "从%@轻扫：%@。", "why": "same words as elsewhere"}
+{"id": "06e046a4", "form": "", "new": "从%@轻扫已关闭。", "why": "same words as elsewhere"}
+{"id": "8da49bd1", "form": "", "new": "另一个试听正在进行。", "why": "会话 is jargon"}
+{"id": "9b7af9b5", "form": "", "new": "存储", "why": "save is 存储"}
+{"id": "25426576", "form": "", "new": "此录音在此设备上不可用。", "why": "本机 beside 此设备", "app": "iPhone"}
+{"id": "2a863f85", "form": "", "new": "曲目标题", "why": "track is 曲目"}

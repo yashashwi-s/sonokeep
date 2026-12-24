@@ -1,0 +1,39 @@
+{"id": "f23dd355", "form": "", "new": "리핑한 CD 트랙 인코딩 실패: %@", "why": "word list"}
+{"id": "e6bfaa2f", "form": "", "new": "오디오 CD 리핑과 AccurateRip 검증을 사용할 수 있습니다.", "why": "word list"}
+{"id": "1ff56d37", "form": "", "new": "App Store 버전에서는 오디오 CD를 리핑할 수 없습니다. macOS가 CD 드라이브에 직접 접근하는 것을 허용하지 않기 때문입니다.", "why": "word list"}
+{"id": "3930bf34", "form": "", "new": "정확하게 리핑됨(AccurateRip v2, 신뢰도 %lld, CRC %@).", "why": "word list"}
+{"id": "bfd6acf5", "form": "", "new": "정확하게 리핑됨(AccurateRip v1, 신뢰도 %lld, CRC %@).", "why": "word list"}
+{"id": "19d80d9a", "form": "", "new": "오디오 CD의 트랙 %lld 파일을 찾을 수 없습니다.", "why": "particle"}
+{"id": "31dade9d", "form": "", "new": "PATH 또는 /opt/homebrew/bin에서 ffmpeg를 찾을 수 없습니다. 인코딩하려면(%@) ffmpeg를 설치하세요.", "why": "no doubled particle"}
+{"id": "107a61bd", "form": "", "new": "%@ 준비됨, %@ 건너뜀(여기서는 재생할 수 없음).", "why": "same shape as English"}
+{"id": "6a4114f6", "form": "", "new": "%@ 가져올 준비가 됨.", "why": "natural"}
+{"id": "1d27ee66", "form": "", "new": "Apple Music에서 로컬 노래를 찾지 못했습니다.", "why": "natural"}
+{"id": "c61e279b", "form": "", "new": "일치도가 낮습니다(%lld%%). 필드를 꼼꼼히 확인하세요.", "why": "natural"}
+{"id": "7891f942", "form": "", "new": "자동 태그: %@", "why": "natural"}
+{"id": "5fe8b3b5", "form": "", "new": "아트워크가 최대 크기인 25 MiB를 초과합니다(%lld바이트)", "why": "natural"}
+{"id": "0aae057e", "form": "", "new": "다운로드한 아트워크에 이미지 데이터가 없습니다", "why": "natural"}
+{"id": "0f577bf2", "form": "", "new": "AcoustID로 조회하려면 지문, 길이, API 키가 필요합니다", "why": "plain words"}
+{"id": "841c5a3d", "form": "", "new": "SonoKeep을 시작하는 중입니다. 잠시 후 다시 시도하세요.", "why": "natural"}
+{"id": "4d7f2bd4", "form": "", "new": "SonoKeep에서 재생 또는 일시 정지", "why": "the app is not played"}
+{"id": "9a22eb5e", "form": "", "new": "별점을 0~5개 중에서 선택하세요.", "why": "natural"}
+{"id": "6e10ee91", "form": "", "new": "재생 대기열의 다음 트랙으로 이동합니다.", "why": "natural"}
+{"id": "3fb55223", "form": "", "new": "이전 트랙으로 돌아가거나 현재 트랙을 처음부터 다시 재생합니다.", "why": "natural"}
+{"id": "fb546d7d", "form": "", "new": "재생 중인 트랙의 제목, 아티스트, 앨범, 재생 상태를 알려 줍니다.", "why": "natural"}
+{"id": "488468ee", "form": "", "new": "로컬 SonoKeep 라이브러리를 검색해 일치하는 트랙을 보여 줍니다.", "why": "natural"}
+{"id": "194b84f9", "form": "", "new": "“%@” 검색 결과가 없습니다.", "why": "no doubled particle"}
+{"id": "94a81d2f", "form": "", "new": "“%@” 검색 결과: 트랙 1개.", "why": "no doubled particle"}
+{"id": "5cd7ba20", "form": "", "new": "“%2$@” 검색 결과: 트랙 %1$lld개.", "why": "no doubled particle"}
+{"id": "73a2a20e", "form": "", "new": "이름을 지정해 수동 또는 스마트 플레이리스트를 재생합니다.", "why": "one word for manual"}
+{"id": "b6128a9c", "form": "", "new": "“%@” 플레이리스트를 재생합니다.", "why": "no doubled particle"}
+{"id": "cc4d0f06", "form": "", "new": "SonoKeep에서 현재 트랙에 별점 주기", "why": "one name"}
+{"id": "4a7bf0cc", "form": "", "new": "재생 중인 트랙에 0~5개의 별점을 줍니다.", "why": "natural"}
+{"id": "b8c48c00", "form": "", "new": "별점을 지웠습니다.", "why": "word list"}
+{"id": "9a69c1f6", "form": "", "new": "별점 1개를 주었습니다.", "why": "one name"}
+{"id": "fb2079ef", "form": "", "new": "별점 %lld개를 주었습니다.", "why": "one name"}
+{"id": "019b6517", "form": "", "new": "현재 트랙이나 선택한 트랙으로 SonoKeep 라디오를 시작합니다.", "why": "natural"}
+{"id": "58fa0148", "form": "", "new": "SonoKeep 인사이트에서 로컬 연말 결산 보고서를 엽니다.", "why": "one word for report"}
+{"id": "65378507", "form": "", "new": "트랙에 별점 주기", "why": "one name"}
+{"id": "626a89a8", "form": "set.0", "new": "${applicationName}에서 이 트랙에 별점 주기", "why": "one name"}
+{"id": "626a89a8", "form": "set.1", "new": "${applicationName}에서 현재 노래에 별점 주기", "why": "one name"}
+{"id": "c2415194", "form": "set.0", "new": "${applicationName}에서 다음 트랙으로 이동", "why": "natural phrase to say"}
+{"id": "a719ec71", "form": "set.1", "new": "${applicationName}에서 새 음악 수신함 보기", "why": "inbox was missing"}

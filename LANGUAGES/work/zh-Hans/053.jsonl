@@ -19,3 +19,5 @@
 {"id": "a07f57e0", "form": "", "new": "永久增益会更改整个文件，因此不能用于 CUE 专辑中的曲目。", "why": "音轨 only for CDs"}
 {"id": "33ce0ae4", "form": "", "new": "正则表达式匹配或捕获组", "why": "正则 is clipped"}
 {"id": "47d32738", "form": "", "new": "预览（不实际移动）", "why": "试运行预览 doubles"}
+{"id": "fe5a002f", "form": "", "new": "将重新编码 %@以永久调整音量。SonoKeep 会先为每个原始文件创建备份副本。", "why": "系统 would be macOS"}
+{"id": "b86b56c7", "form": "", "new": "将重新编码 %@以永久调整音量。备份已关闭，原始文件将被覆盖。", "why": "space before the number"}

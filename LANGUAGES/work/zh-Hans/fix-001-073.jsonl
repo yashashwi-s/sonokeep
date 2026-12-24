@@ -1,0 +1,41 @@
+{"id": "fede4c00", "form": "", "new": "分辨率", "why": "two names on one card"}
+{"id": "d809165f", "form": "", "new": "最常见的分辨率：%@（%@）。", "why": "full stop as in its neighbours"}
+{"id": "ab2e6cbd", "form": "", "new": "遍数", "why": "stands before the number", "app": "Mac"}
+{"id": "ddb467b2", "form": "", "new": "返回存储的歌词", "why": "save is 存储"}
+{"id": "26c1c7c4", "form": "", "new": "存储 .lrc", "why": "save is 存储"}
+{"id": "167cb67b", "form": "", "new": "两个歌词编辑器均为空。继续将移除“%@”中存储的歌词。", "why": "save is 存储"}
+{"id": "fcdb11e9", "form": "", "new": "已存储", "why": "save is 存储"}
+{"id": "13bf112e", "form": "", "new": "存储版本", "why": "save is 存储"}
+{"id": "e51315fa", "form": "", "new": "存储循环", "why": "save is 存储"}
+{"id": "6c51c9a4", "form": "", "new": "存储的循环", "why": "save is 存储"}
+{"id": "88dc5a8a", "form": "", "new": "此曲目没有存储的循环。", "why": "save is 存储"}
+{"id": "704dd454", "form": "", "new": "已存储 %lld 个", "why": "save is 存储"}
+{"id": "2db3a459", "form": "", "new": "请先补全空缺，再播放或存储。", "why": "save is 存储"}
+{"id": "e1c26524", "form": "", "new": "播放次数、评分和聆听统计存储在此设备上，仅与已配对的 Mac 同步，除非你启用 Last.fm 或 ListenBrainz。", "why": "save is 存储"}
+{"id": "e6f94ea1", "form": "", "new": "正在载入记录…", "why": "load is 载入"}
+{"id": "f3e034d2", "form": "", "new": "仅作计算：不会拷贝、转换或移除任何内容。", "why": "copying files is 拷贝"}
+{"id": "1238ae64", "form": "", "new": "格式化/拷贝字段", "why": "copy is 拷贝"}
+{"id": "8ca65508", "form": "", "new": "置信度低 · 请检查字段", "why": "one word for confidence"}
+{"id": "9b85f3ff", "form": "", "new": "即将播放 · %@", "why": "接下来播放 is no longer the name"}
+{"id": "b70c8dc5", "form": "", "new": "没有匹配 · 扩大范围", "why": "same wording as elsewhere", "app": "Mac"}
+{"id": "4028c08e", "form": "", "new": "只读模式已打开。%@", "why": "turned on is 打开 elsewhere"}
+{"id": "7b54ad9c", "form": "", "new": "请在“设置”▸“通用”中打开“安全标签写入”", "why": "same form as in its neighbours"}
+{"id": "e62276a2", "form": "", "new": "需与独占模式配合使用。打开独占模式前，均衡器和其他效果仍会生效。", "why": "turned on is 打开 elsewhere"}
+{"id": "90b04bb5", "form": "", "new": "卷积已关闭，因为无法打开其文件。请重新连接驱动器后再次打开卷积，或重新载入文件。", "why": "clumsy"}
+{"id": "78d24a6c", "form": "", "new": "“仅限资料库”会将编辑保留在 SonoKeep 中。如果打开文件写入，SonoKeep 会在更改标签前存储快照。", "why": "turned on is 打开 elsewhere"}
+{"id": "5f237491", "form": "", "new": "默认关闭。除非你打开，否则不会发送任何内容。", "why": "turned on is 打开 elsewhere"}
+{"id": "3b569cf2", "form": "", "new": "启动时自动打开", "why": "turned on is 打开 elsewhere"}
+{"id": "4722ea47", "form": "", "new": "已开启“播完当前歌曲后停止”", "why": "name of a setting needs quotes"}
+{"id": "ba4d83c0", "form": "", "new": "设备端声学电台", "why": "本机 beside 设备端"}
+{"id": "1f97a1bb", "form": "", "new": "通过设备端音频指纹匹配此 Mac 上的曲目（已分析 %@ 首，共 %@ 首）。", "why": "slash form is not readable"}
+{"id": "2e2a0d77", "form": "", "new": "设备端声学分析进行期间，按元数据相近度选曲（已分析 %@ 首，共 %@ 首曲目）。", "why": "one name for Sonic"}
+{"id": "8dd6198a", "form": "", "new": "已分析的曲目达到 10,000 首后，会自动启用设备端声学模式。", "why": "one name for Sonic; plainer"}
+{"id": "9bdfb4d8", "form": "", "new": "显示 %lld 列，共 %lld 列。", "why": "slash form is not readable"}
+{"id": "5fcfb95f", "form": "", "new": "已导入“%@”（匹配 %lld 首，共 %lld 首）。", "why": "slash form is not readable"}
+{"id": "6cb27b27", "form": "", "new": "正在从 iCloud 下载第 %lld 项，共 %lld 项", "why": "slash form is not readable"}
+{"id": "57caf2ca", "form": "", "new": "正在导入第 %lld 个共享文件，共 %lld 个", "why": "slash form is not readable"}
+{"id": "d598e8c8", "form": "", "new": "正在传输第 %@ 个文件，共 %@ 个", "why": "slash form is not readable"}
+{"id": "4c46d73d", "form": "", "new": "已完成 %@ 个文件，共 %@ 个", "why": "slash form is not readable"}
+{"id": "3186f295", "form": "", "new": "没有曲目符合当前的 Auto-DJ 规则。", "why": "启用的 is superfluous"}
+{"id": "c3284ae3", "form": "", "new": "左侧边栏", "why": "sidebar is 边栏"}
+{"id": "180f0e8c", "form": "", "new": "左侧分栏浏览器", "why": "left rail said twice"}

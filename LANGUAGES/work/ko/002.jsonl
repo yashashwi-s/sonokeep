@@ -1,0 +1,41 @@
+{"id": "1a806f9d", "form": "", "new": "나이트 컨투어 및 클리핑 방지…", "why": "one name"}
+{"id": "7a6bb9fd", "form": "", "new": "톤 콘솔 및 Ear-Match…", "why": "one name"}
+{"id": "964dab2a", "form": "", "new": "라이브러리 상태 보고서", "why": "one word for report"}
+{"id": "4449e478", "form": "", "new": "프레싱 상세 분석 및 무결성 기록…", "why": "one name"}
+{"id": "3f8138db", "form": "", "new": "미니 플레이어 보기/가리기", "why": "toggles a window"}
+{"id": "ed3ad0da", "form": "", "new": "항상 위에 표시", "why": "complete"}
+{"id": "2a92c1a9", "form": "", "new": "버그 신고…", "why": "same as in the help"}
+{"id": "20abe19f", "form": "", "new": "완료된 시행 없음", "why": "one word for trial"}
+{"id": "57a904de", "form": "", "new": "매우 유의미한 차이가 감지됨(p < 0.01)", "why": "no space before bracket"}
+{"id": "66167ede", "form": "", "new": "통계적으로 유의미한 차이가 감지됨(p < 0.05)", "why": "no space before bracket"}
+{"id": "24101b7d", "form": "", "new": "통계적으로 유의미한 차이 없음(p ≥ 0.05)", "why": "no space before bracket"}
+{"id": "d6042c7b", "form": "", "new": "라우드니스를 맞출 수 없습니다. 두 트랙에 측정된 마스터 지문도, ReplayGain 태그도 없습니다. 음량 차이가 블라인드 결과에 영향을 줄 수 있습니다.", "why": "natural"}
+{"id": "4a5c92fd", "form": "", "new": "모노/동일", "why": "no spaces around slash"}
+{"id": "e0c52edc", "form": "", "new": "위상 반전/역위상", "why": "no spaces around slash"}
+{"id": "fabb729d", "form": "", "new": "넓은 스테레오", "why": "translated"}
+{"id": "58970a7e", "form": "", "new": "샘플 구간이 거의 무음이어서 고음역의 한계를 판단할 수 없습니다.", "why": "plain words"}
+{"id": "bb5cbeb8", "form": "", "new": "스펙트럼을 분석할 수 없습니다.", "why": "no jargon"}
+{"id": "3c6c21ec", "form": "", "new": "%1$@ 고해상도 오디오이며 실제 신호가 %2$@까지 있습니다. CD에 담을 수 있는 범위를 넘습니다.", "why": "natural"}
+{"id": "71e27936", "form": "", "new": "손실 인코딩 흔적이 없습니다. 소리가 %1$@까지 도달하며, 이는 %3$@ 오디오의 한계인 %2$@에 가깝습니다. 비트 전송률이 높은 MP3나 AAC 원본도 똑같이 보일 수 있습니다.", "why": "natural, one term"}
+{"id": "7783ba35", "form": "", "new": "가짜 고해상도 %@ 오디오로 의심됩니다(%@). CD 음질 파일을 더 높은 샘플 레이트로 변환했을 때처럼 소리가 %@에서 갑자기 끊깁니다.", "why": "full term"}
+{"id": "2dfd617e", "form": "", "new": "가짜 고해상도 %@ 오디오로 의심됩니다(%@). 22.5 kHz 위에서 지속적인 초음파 성분이 감지되지 않았습니다.", "why": "above, natural"}
+{"id": "32bc84db", "form": "", "new": "이 파일을 판단하기에는 고음역 성분이 부족합니다. 소리가 더 큰 구간이나 다른 트랙으로 시도해 보세요.", "why": "natural order"}
+{"id": "35188a5e", "form": "", "new": "22.05k CD 상한", "why": "natural order"}
+{"id": "d41de04d", "form": "", "new": "Audio Unit이 올바른 이름을 제공하지 않습니다.", "why": "no jargon"}
+{"id": "cfbde2df", "form": "", "new": "재생 중 Audio Unit에서 오류가 발생했습니다(코드 %@).", "why": "no doubled particle"}
+{"id": "2708a58d", "form": "", "new": "Audio Unit의 출력에 잘못된 값이 있어 안전을 위해 바이패스했습니다.", "why": "plain words"}
+{"id": "bd6e3a64", "form": "", "new": "%@ 플러그인이 오디오 처리 한도를 넘었습니다. 소리가 끊기지 않도록 효과를 바이패스하거나 체인 부하를 줄이세요.", "why": "no doubled particle"}
+{"id": "83ae03c0", "form": "", "new": "처리량이 너무 많아 재생이 끊기지 않도록 자동으로 바이패스했습니다.", "why": "plain words"}
+{"id": "7003b475", "form": "", "new": "%@ 플러그인을 불러올 수 없음: %@%@", "why": "no doubled particle"}
+{"id": "09dd6f15", "form": "", "new": "%@ 플러그인에는 스테레오 입력 및 출력 버스가 없습니다.", "why": "no doubled particle"}
+{"id": "b9c61ccc", "form": "", "new": "보고된 지연 시간(샘플 %lld개)이 드라이 신호 보정 버퍼를 초과하여 웨트 100%%로 고정했습니다.", "why": "noun before number"}
+{"id": "4340d616", "form": "", "new": "%2$@ 플러그인은 %1$@ Hz 스테레오 형식을 지원하지 않습니다.", "why": "no doubled particle"}
+{"id": "7c73cedc", "form": "", "new": "임펄스 응답 길이가 올바르지 않습니다.", "why": "plain word"}
+{"id": "d842d3d6", "form": "", "new": "사용자 지정 임펄스", "why": "word list"}
+{"id": "154ad54c", "form": "", "new": "사용자 지정", "why": "word list"}
+{"id": "be313cf4", "form": "", "new": "스위트 페이드 꺼짐", "why": "natural"}
+{"id": "b79e39de", "form": "", "new": "한 파일 안의 트랙 경계 유지", "why": "clearer"}
+{"id": "4a4c39a9", "form": "", "new": "무음 트리머(끝 %@초, 시작 %@초)", "why": "one name"}
+{"id": "aa440ae6", "form": "", "new": "스위트 페이드 %@초(페이드아웃 구간 %@초)", "why": "one name"}
+{"id": "bdce5828", "form": "", "new": "독점/Hog 모드를 켜지 못했습니다(OSStatus %@)", "why": "natural"}
+{"id": "dabc4080", "form": "", "new": "이 기기로 소리를 보낼 수 없습니다. 연결을 해제했다가 다시 연결한 다음 한 번 더 시도하세요.", "why": "not twice the same word"}

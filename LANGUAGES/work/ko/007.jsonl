@@ -1,0 +1,44 @@
+{"id": "528e922d", "form": "", "new": "스튜디오 강조 색상 테두리가 있는 액자형 아카이브 카드", "why": "clearer"}
+{"id": "96f449ce", "form": "", "new": "레코드 가장자리가 살짝 보이는 앨범 슬리브 커버", "why": "natural"}
+{"id": "7dec3136", "form": "", "new": "회전하는 레코드 플래터(‘동작 줄이기’ 설정을 따름)", "why": "setting name marked"}
+{"id": "98311b42", "form": "", "new": "OLED 배터리와 대비를 위한 #000000 배경(무료)", "why": "background"}
+{"id": "8f9dfb77", "form": "", "new": "기술 정보를 촘촘히 보여 주는 콘솔과 실시간 형식 표시", "why": "no telemetry jargon"}
+{"id": "451ed8b3", "form": "", "new": "텍스트가 잘 보이도록 대비를 맞춘 아트워크 배경 색조", "why": "natural"}
+{"id": "c764d5ac", "form": "", "new": "스튜디오 프로필", "why": "translated"}
+{"id": "66f5dd71", "form": "", "new": "사용자 지정: %@", "why": "word list"}
+{"id": "ff12a422", "form": "", "new": "한 줄에 항목은 최대 %lld개까지 사용할 수 있습니다.", "why": "token is jargon"}
+{"id": "ca0583c2", "form": "", "new": "사용자 지정 필드 키 “%@”이 올바르지 않습니다.", "why": "natural"}
+{"id": "b0ba94c8", "form": "", "new": "가상 태그 키 “%@”이 올바르지 않습니다.", "why": "natural"}
+{"id": "2a00727e", "form": "", "new": "조금 굵게", "why": "translated font weight"}
+{"id": "a4d1162a", "form": "", "new": "굵게", "why": "Apple word for bold"}
+{"id": "95054678", "form": "", "new": "에디토리얼 분할", "why": "name, not editing", "app": "Mac"}
+{"id": "95054678", "form": "", "new": "에디토리얼 분할", "why": "name, not editing", "app": "iPhone"}
+{"id": "dac7c620", "form": "", "new": "바이닐 무대", "why": "same in both apps"}
+{"id": "b6f2ebdc", "form": "", "new": "12인치 레코드 슬리브와 회전하는 플래터", "why": "one word for sleeve"}
+{"id": "6d9be598", "form": "", "new": "아트워크와 컨트롤의 균형 잡힌 배치", "why": "word list"}
+{"id": "93ae1ffd", "form": "", "new": "액자형 커버와 스위스식 서체의 곡 정보", "why": "word list"}
+{"id": "4bc315b6", "form": "", "new": "화면을 가득 채운 프린트와 그 아래의 가는 사양 표시줄", "why": "natural"}
+{"id": "1aa23c10", "form": "", "new": "재생에 맞춰 테이프를 감는 정밀 가공 듀얼 릴", "why": "natural"}
+{"id": "963dd1d5", "form": "", "new": "원본 형식에 따라 테이프 종류가 달라지는 콤팩트 카세트", "why": "natural"}
+{"id": "ee880ebe", "form": "", "new": "손으로 돌려 탐색하는 절삭 알루미늄 플래터", "why": "natural"}
+{"id": "1a30129a", "form": "", "new": "버밀리언 아카이브", "why": "one name for the colour"}
+{"id": "43f3d9d0", "form": "", "new": "따뜻한 코튼지, 그로테스크체 잉크, 버밀리언 표식 하나", "why": "right paper word, one colour name"}
+{"id": "d9df9798", "form": "", "new": "아카이브 종이 · 갤러리 테두리", "why": "same word as other themes"}
+{"id": "45f994f4", "form": "", "new": "기준 마스터링", "why": "word list"}
+{"id": "38864450", "form": "", "new": "아트워크와 측정값을 한 무대에 담은 슬레이트 콘솔", "why": "natural"}
+{"id": "d281ee1f", "form": "", "new": "심야의 바이닐", "why": "same in both apps", "app": "iPhone"}
+{"id": "28c81a30", "form": "", "new": "스모크 흑요석, 윤낸 황동, 12인치 슬리브", "why": "same words as its material line"}
+{"id": "6cc98013", "form": "", "new": "스모크 흑요석 · 레코드 슬리브", "why": "one word for sleeve"}
+{"id": "b9d7de45", "form": "", "new": "절삭 알루미늄, 폴리카보네이트 트레이, 프러시안 잉크", "why": "same name as the ink"}
+{"id": "d46f055a", "form": "", "new": "블랙 랩", "why": "same in both apps"}
+{"id": "0c0b6f90", "form": "", "new": "ReplayGain(-18 LUFS)", "why": "no space before bracket"}
+{"id": "f88caa2e", "form": "", "new": "스트리밍(-14 LUFS)", "why": "no space before bracket"}
+{"id": "cf50439f", "form": "", "new": "음량 자동 조절(-16 LUFS)", "why": "no space before bracket"}
+{"id": "e9883973", "form": "", "new": "분석용 흑백", "why": "plain word"}
+{"id": "97f4cff5", "form": "", "new": "믹스테이프 폴더를 만들 수 없습니다: %@", "why": "natural"}
+{"id": "b83323b6", "form": "", "new": "인식할 수 없는 파일 형식입니다(필요: %@, 실제: %@).", "why": "expected means needed"}
+{"id": "4e948380", "form": "", "new": "이 파일을 열려면 최신 버전의 SonoKeep이 필요합니다(스키마 v%lld).", "why": "natural"}
+{"id": "ee2700ac", "form": "", "new": "테마 정보가 올바르지 않음: %@", "why": "natural"}
+{"id": "f160c5ea", "form": "", "new": "파일을 텍스트로 읽을 수 없습니다(UTF-8 CSV 필요).", "why": "natural"}
+{"id": "38f98a11", "form": "", "new": "노트", "why": "same as the field"}
+{"id": "989dc140", "form": "", "new": "없음", "why": "shorter"}

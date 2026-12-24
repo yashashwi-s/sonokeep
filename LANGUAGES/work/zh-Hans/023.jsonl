@@ -1,0 +1,45 @@
+{"id": "91b78b03", "form": "", "new": "关闭标签页（⌘W）", "why": "full-width brackets"}
+{"id": "e8f22ffe", "form": "", "new": "%@ 首所选曲目", "why": "fits after 包含"}
+{"id": "01d3aef2", "form": "", "new": "1 首所选曲目", "why": "fits after 包含"}
+{"id": "d50b0a77", "form": "", "new": "包含 %@", "why": "space before the number"}
+{"id": "cfe482ff", "form": "", "new": "不改动文件（保留在原位置）", "why": "非破坏性 is developer language"}
+{"id": "c43bf6fe", "form": "", "new": "由 SonoKeep 管理（按规则整理）", "why": "托管 is hosting; pattern"}
+{"id": "beb229f3", "form": "", "new": "排除规则（用逗号分隔）", "why": "模式 reads as mode here"}
+{"id": "6da9a5ef", "form": "", "new": "收件箱文件夹", "why": "暂存文件夹 is superfluous"}
+{"id": "a8824726", "form": "", "new": "内置预设可随时重置。自定义布局可重命名、复制或删除。", "why": "reset is 重置"}
+{"id": "3cb70e9c", "form": "", "new": "存储的布局", "why": "smoother"}
+{"id": "cd369266", "form": "", "new": "没有存储的布局。点按“存储当前布局…”即可记录当前工作区。", "why": "smoother"}
+{"id": "bc62de53", "form": "", "new": "重命名布局", "why": "same as elsewhere"}
+{"id": "20d2bf05", "form": "", "new": "重命名…", "why": "same as elsewhere"}
+{"id": "64e854d6", "form": "", "new": "复制", "why": "副本 is superfluous"}
+{"id": "e66ccb09", "form": "", "new": "选取 Library.xml…", "why": "choosing a file is 选取"}
+{"id": "e08876f7", "form": "", "new": "选取 Mac 或外置驱动器上的文件夹。文件会在原位置建立索引。", "why": "choosing a folder is 选取"}
+{"id": "ff0a0413", "form": "", "new": "通过订阅下载的歌曲和受版权保护的歌曲无法在此播放。", "why": "订阅下载 is unclear"}
+{"id": "71c9b681", "form": "", "new": "无法直接读取 Apple Music。%@ 你可以改为导入已导出的 Library.xml 文件。", "why": "导入导出的 stumbles"}
+{"id": "657f6c24", "form": "", "new": "选取 Apple Music 的 Library.xml", "why": "choosing a file is 选取"}
+{"id": "bf43de33", "form": "", "new": "在“音乐”App 中选取“文件”▸“资料库”▸“导出资料库…”以存储 Library.xml。", "why": "Apple's app is called 音乐"}
+{"id": "75109035", "form": "", "new": "请选取一个或多个音乐文件夹，以便 SonoKeep 读取和播放本地音频文件。", "why": "choosing a folder is 选取"}
+{"id": "35820269", "form": "", "new": "选取音乐文件夹", "why": "choosing a folder is 选取"}
+{"id": "f4dac5cb", "form": "", "new": "请选取包含音乐资料库的文件夹。文件保留在原位置。", "why": "choosing a folder is 选取"}
+{"id": "7a62fbca", "form": "", "new": "已添加 %@，已合并 %@", "why": "the counted noun is in the placeholder"}
+{"id": "4a9e557c", "form": "", "new": "拖移可调整窗格大小。连按可重置分割比例。", "why": "pane is 窗格; 连按 on the Mac"}
+{"id": "6d19efc7", "form": "", "new": "窗格分割", "why": "pane is 窗格 here"}
+{"id": "29aa09e1", "form": "", "new": "移到另一个窗格", "why": "pane is 窗格 here"}
+{"id": "b4802d2f", "form": "", "new": "此窗格中的标签页", "why": "pane is 窗格 here"}
+{"id": "e83768d7", "form": "", "new": "关闭窗格", "why": "pane is 窗格 here"}
+{"id": "127adc68", "form": "", "new": "窗格的标签页与选项", "why": "pane is 窗格 here"}
+{"id": "e2341b06", "form": "", "new": "仪表", "why": "one name for the meters"}
+{"id": "8cb9c97f", "form": "", "new": "要清空待播曲目吗？", "why": "a queue is 清空"}
+{"id": "ec9f660b", "form": "", "new": "清空待播曲目", "why": "a queue is 清空"}
+{"id": "ef2e8ccd", "form": "", "new": "清空待播曲目", "why": "a queue is 清空"}
+{"id": "a1394762", "form": "", "new": "%@ 首待播曲目", "why": "track is 曲目"}
+{"id": "4df012ae", "form": "", "new": "1 首待播曲目", "why": "track is 曲目"}
+{"id": "404ef639", "form": "", "new": "取消“播完此曲目后停止”", "why": "same words as the command"}
+{"id": "e7b2b122", "form": "", "new": "播完此曲目后停止", "why": "此曲 is bookish"}
+{"id": "1984108e", "form": "", "new": "从队列中移除“%@”", "why": "a title needs quotes"}
+{"id": "34da483e", "form": "", "new": "可能由 %@ kHz 升频而来：高于此范围几乎没有声音。安静或年代较久的录音看起来也可能如此。", "why": "smoother"}
+{"id": "1eb0ddc1", "form": "", "new": "，置信度高", "why": "one word for confidence"}
+{"id": "920bc784", "form": "", "new": "，置信度中等", "why": "one word for confidence"}
+{"id": "65d587ec", "form": "", "new": "，置信度低", "why": "one word for confidence"}
+{"id": "f245e4ac", "form": "", "new": "完整性：很可能源自有损文件，在 %lld 千赫处截止", "why": "截止于 reads as a deadline"}
+{"id": "2feda86e", "form": "", "new": "显示、隐藏或拖移分区和项目以重新排序。快捷键和命令面板始终可用。", "why": "smoother"}

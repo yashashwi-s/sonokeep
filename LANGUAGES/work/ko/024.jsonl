@@ -1,0 +1,31 @@
+{"id": "f85e7c9f", "form": "", "new": "라이브러리는 항상 표시되어야 합니다", "why": "natural"}
+{"id": "ade806ad", "form": "", "new": "자동 섹션", "why": "says it fills itself"}
+{"id": "f07a9b15", "form": "", "new": "‘모든 트랙’과 ‘앨범’ 중 하나는 표시되어야 합니다.", "why": "natural"}
+{"id": "fab0bf84", "form": "", "new": "‘모든 트랙’과 ‘앨범’ 중 하나는 항상 표시됩니다.", "why": "natural"}
+{"id": "749f5217", "form": "", "new": "“%@” 소스를 제거하고 라이브러리에서 트랙도 제거하시겠습니까?", "why": "no doubled particle"}
+{"id": "bf790433", "form": "", "new": "소스와 색인된 트랙이 모두 SonoKeep 라이브러리에서 제거됩니다. 디스크의 오디오 파일은 삭제되지 않습니다.", "why": "natural"}
+{"id": "e45cccda", "form": "", "new": "스마트 플레이리스트의 규칙을 삭제합니다. 오디오 파일과 라이브러리 트랙은 제거되지 않습니다.", "why": "particle"}
+{"id": "36e6006e", "form": "", "new": "휴대 기기 동기화", "why": "one name"}
+{"id": "830211cc", "form": "", "new": "소스와 라이브러리의 트랙 제거", "why": "shorter"}
+{"id": "1549e58d", "form": "", "new": "트랙을 여기에 놓으면 플레이리스트에 추가됩니다", "why": "hint as sentence"}
+{"id": "0af2e445", "form": "", "new": "커버를 둘러보고 음반을 통째로 재생합니다.", "why": "natural"}
+{"id": "820f2ee6", "form": "", "new": "언제든지 도구 막대나 사이드바에서 바꿀 수 있습니다.", "why": "natural"}
+{"id": "09860a95", "form": "", "new": "‘지금 재생 중’에서는 사이드바를 사용할 수 없음", "why": "view name marked"}
+{"id": "f8d881f8", "form": "", "new": "대기열 및 Auto-DJ 컨트롤을 엽니다", "why": "one word for controls"}
+{"id": "a9cd876d", "form": "", "new": "상태 막대 컨트롤", "why": "one word for controls"}
+{"id": "f2b8d4a5", "form": "", "new": "상태 막대의 추가 컨트롤", "why": "one word for controls"}
+{"id": "e4f7d4d6", "form": "", "new": "Auto-DJ: 켜짐(열기)", "why": "same as twin"}
+{"id": "87018a1e", "form": "", "new": "현재 필터 지우기", "why": "natural"}
+{"id": "90174a9e", "form": "", "new": "현재 필터 지우기", "why": "natural"}
+{"id": "52b987c5", "form": "", "new": "필터 막대 사용 중", "why": "natural"}
+{"id": "9fbc9439", "form": "", "new": "“%@” 검색 결과 없음", "why": "natural"}
+{"id": "ef023b7e", "form": "", "new": "음질/고해상도", "why": "quality of sound"}
+{"id": "61581be3", "form": "", "new": "모든 음질", "why": "quality of sound"}
+{"id": "6bcc9161", "form": "", "new": "Rockbox/휴대 기기", "why": "no spaces around slash"}
+{"id": "827a0216", "form": "", "new": "보냄", "why": "plain word"}
+{"id": "7f21dffa", "form": "", "new": "macOS 공유 시트로 보낼 준비 완료", "why": "natural"}
+{"id": "44e12827", "form": "", "new": "Brimdrop 앱으로 보낼 준비 완료", "why": "natural"}
+{"id": "d1a9e5a0", "form": "", "new": "준비된 폴더를 Finder에서 보여 줌", "why": "natural"}
+{"id": "77db9dd4", "form": "", "new": "앨범을 전송할 준비를 할 수 없습니다.", "why": "natural"}
+{"id": "16700ec3", "form": "", "new": "Android로 앨범을 바로 보내는 기능과 컴패니언 동기화는 곧 제공됩니다. 그때까지는 ‘휴대 기기 및 폴더 동기화’로 Android SD 카드나 폴더를 동기화하세요.", "why": "natural"}
+{"id": "af4e6652", "form": "", "new": "동기화하면 더 이상 선택하지 않은 항목(%1$@)이 “%2$@”에서 제거됩니다. SonoKeep이 동기화하지 않은 파일은 그대로 둡니다.", "why": "no doubled particle"}

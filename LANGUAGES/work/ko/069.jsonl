@@ -1,0 +1,54 @@
+{"id": "22c9d6bd", "form": "", "new": "동기화하는 동안 화면 켜 두기", "why": "one wording"}
+{"id": "5ff8a488", "form": "", "new": "Mac이 근처에 있으면 자동 동기화", "why": "natural"}
+{"id": "81a1c6b3", "form": "", "new": "야간 자동 보충은 전원과 Wi-Fi에 연결되어 있을 때만 실행됩니다. 동기화가 끝나거나 일시 정지되면 ‘화면 켜 두기’는 자동으로 꺼집니다.", "why": "natural"}
+{"id": "968c1e5a", "form": "", "new": "가장 많이 재생한 노래 %lld곡", "why": "noun was missing"}
+{"id": "350a7d50", "form": "", "new": "최근 추가한 노래 %lld곡", "why": "noun was missing"}
+{"id": "e1ad4e4a", "form": "", "new": "아직 Mac을 찾는 중입니다. 문제 해결 방법을 볼 수 있습니다.", "why": "natural"}
+{"id": "9c7940eb", "form": "", "new": "Mac 찾는 중", "why": "natural"}
+{"id": "599654b6", "form": "", "new": "Mac을 찾지 못하고 있나요?", "why": "natural"}
+{"id": "03116977", "form": "", "new": "Mac의 SonoKeep에서 ‘기기’를 열고 ‘iPhone 또는 iPad 페어링’을 선택하면 6자리 코드가 표시됩니다.", "why": "natural"}
+{"id": "6180c3a9", "form": "", "new": "Mac에서 SonoKeep이 열려 있고, 두 기기가 같은 Wi-Fi 네트워크에 연결되어 있으며, SonoKeep의 로컬 네트워크 접근이 켜져 있는지 확인하세요.", "why": "natural"}
+{"id": "0b77c701", "form": "", "new": "두 기기는 클라우드 계정 없이 로컬 네트워크에서만 연결됩니다.", "why": "natural"}
+{"id": "f6889058", "form": "", "new": "탭하면 6자리 페어링 코드를 입력할 수 있습니다", "why": "hint as sentence"}
+{"id": "8dcd1b11", "form": "", "new": "같은 Wi-Fi 네트워크에서, 또는 기기끼리 직접 연결하여 Mac을 찾습니다. 클라우드 계정은 필요 없습니다.", "why": "no jargon"}
+{"id": "8edb00fb", "form": "", "new": "페어링 오류: %@", "why": "right term"}
+{"id": "0cab51af", "form": "", "new": "이 코드는 한 번만 쓸 수 있으며 저장되지 않습니다. SonoKeep은 비공개 256비트 키를 만들어 두 기기의 키체인에 저장합니다.", "why": "natural"}
+{"id": "877f75fd", "form": "", "new": "이미 페어링됨", "why": "right term"}
+{"id": "e8869699", "form": "", "new": "Mac에 페어링 코드가 표시됨", "why": "right term"}
+{"id": "dec4d878", "form": "", "new": "로컬 네트워크에서 찾음", "why": "natural"}
+{"id": "7e12b0fe", "form": "", "new": "야간 충전 중 자동 보충을 예약할 수 없습니다.", "why": "one name"}
+{"id": "47a51f77", "form": "", "new": "Mac 동기화 범위에서 제외됨", "why": "one word"}
+{"id": "d4ea6da9", "form": "", "new": "동기화하기 전에 Mac과 페어링하세요.", "why": "right term"}
+{"id": "c4800d09", "form": "", "new": "%@ 기기를 찾을 수 없습니다. 같은 Wi-Fi 네트워크에 연결된 Mac에서 SonoKeep을 여세요.", "why": "no doubled particle"}
+{"id": "a7e58715", "form": "", "new": "페어링된 Mac %@ 기기를 찾을 수 없습니다.", "why": "no doubled particle"}
+{"id": "6d8219d9", "form": "", "new": "Mac에 페어링 코드가 표시되어 있지 않습니다. Mac의 SonoKeep에서 ‘기기’를 열고 ‘iPhone 또는 iPad 페어링’을 선택하세요.", "why": "names marked"}
+{"id": "e4c702b1", "form": "", "new": "%@에서 이 기기를 더 이상 인식하지 못합니다. 새 코드로 다시 페어링하세요.", "why": "natural"}
+{"id": "e3e34336", "form": "", "new": "스튜디오 스타일", "why": "one name for look"}
+{"id": "6708ef3e", "form": "", "new": "음악은 동기화되었지만 노트와 감상 기록은 동기화되지 않았습니다. 이것도 동기화하려면 Mac에서 SonoKeep을 업데이트하세요.", "why": "one name"}
+{"id": "c3288ae0", "form": "", "new": "Mac에서 보낼 수 없음: %@: %@%@. 다음에 동기화할 때 다시 시도합니다. ", "why": "no doubled particle"}
+{"id": "46675892", "form": "", "new": "동기화 공간 제한 때문에 제외됨: %@: %@%@. 나머지를 받으려면 제한을 늘리세요.", "why": "no doubled particle"}
+{"id": "f354fd27", "form": "", "new": "이 기기에 보관할 항목은 Mac이나 이 기기에서 편집할 수 있습니다. 가장 최근의 변경 사항이 자동으로 적용됩니다.", "why": "natural"}
+{"id": "bc344572", "form": "", "new": "가장 많이 재생한 노래 수", "why": "says what is counted"}
+{"id": "857b21c9", "form": "", "new": "최근 추가한 노래 수", "why": "says what is counted"}
+{"id": "666b4442", "form": "", "new": "동기화 공간 제한", "why": "one name"}
+{"id": "61ef2ae4", "form": "", "new": "최대 공간(GB)", "why": "one name"}
+{"id": "991fa39c", "form": "", "new": "최대 공간", "why": "one name"}
+{"id": "65b0e751", "form": "", "new": "공간 제한", "why": "one name"}
+{"id": "1f394541", "form": "", "new": "공간 절약(AAC 256)", "why": "no space before bracket"}
+{"id": "8e03ce03", "form": "", "new": "동기화 중 저장 공간이 부족해지면 SonoKeep이 안전하게 일시 정지하고 확보해야 할 공간을 알려 줍니다.", "why": "one word"}
+{"id": "b515b8f9", "form": "", "new": "Mac이 무손실 파일을 AAC 256 kbps로 변환해 전송합니다. Mac의 원본 파일은 바뀌지 않으며, 손실 압축 파일은 그대로 전송됩니다.", "why": "natural"}
+{"id": "e1cf58e2", "form": "", "new": "선택할 수 있는 앨범 없음", "why": "natural"}
+{"id": "db99e928", "form": "", "new": "Mac과 동기화하거나 음악을 가져오면 앨범을 골라 선택할 수 있습니다.", "why": "natural"}
+{"id": "dd89373e", "form": "", "new": "싱크(LRC)", "why": "lyrics timing, not device sync"}
+{"id": "c55e7629", "form": "", "new": "일반 가사 및 싱크 가사(LRC) 지우기", "why": "word list"}
+{"id": "2a6a9492", "form": "", "new": "싱크 가사(LRC) 지우기", "why": "word list"}
+{"id": "c5f7ff08", "form": "", "new": "각 선택은 트랙 %lld개 모두에 적용됩니다. 일반 가사와 싱크 가사는 따로 편집합니다.", "why": "word list"}
+{"id": "bbe02e4f", "form": "", "new": "태그 변경을 실행 취소할 수 없음", "why": "title form"}
+{"id": "53742273", "form": "", "new": "총 수", "why": "same as Mac"}
+{"id": "3adb79bf", "form": "", "new": "총 트랙 수", "why": "same as Mac"}
+{"id": "624218f3", "form": "", "new": "총 디스크 수", "why": "same as Mac"}
+{"id": "f1d1d3c5", "form": "", "new": "컴필레이션 앨범의 일부", "why": "particle"}
+{"id": "6d5ec50c", "form": "", "new": "대치할 항목마다 값을 입력하세요. 악장 번호는 1에서 999 사이여야 합니다.", "why": "word list"}
+{"id": "23c0c63b", "form": "", "new": "대치할 가사를 입력하거나 ‘기존 유지’를 선택하세요. ‘지우기’를 선택해야만 가사가 제거됩니다.", "why": "names of the options"}
+{"id": "c9501a5d", "form": "", "new": "가져온 파일은 이 편집 화면의 싱크 가사를 대치합니다. ‘지금 재생 중’에서는 싱크 가사가 먼저 표시됩니다.", "why": "natural"}
+{"id": "3cf37e6f", "form": "", "new": "변경 사항 검토: %@", "why": "fits any name"}

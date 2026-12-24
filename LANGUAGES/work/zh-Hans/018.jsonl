@@ -1,0 +1,31 @@
+{"id": "c14353e9", "form": "", "new": "没有匹配的文件夹", "why": "same wording as elsewhere"}
+{"id": "e4705cf7", "form": "", "new": "正在载入文件夹…", "why": "load is 载入"}
+{"id": "4cba8659", "form": "", "new": "移除窗格", "why": "pane is 窗格 here"}
+{"id": "6e670670", "form": "", "new": "%@窗格的字段菜单", "why": "分栏面板 is another thing"}
+{"id": "a65a8ad3", "form": "", "new": "%@窗格菜单", "why": "分栏面板 is another thing"}
+{"id": "7efb9029", "form": "", "new": "本地即时合辑", "why": "mix is 合辑"}
+{"id": "1a2f70af", "form": "", "new": "播放列表与智能合辑", "why": "mix is 合辑, not remix"}
+{"id": "67253701", "form": "", "new": "接着听", "why": "继续探索 is not said"}
+{"id": "278a4119", "form": "", "new": "近期常听", "why": "高频 is a sound term"}
+{"id": "c43d6f90", "form": "", "new": "已开始播放近期常听", "why": "高频 is a sound term"}
+{"id": "b07e3198", "form": "", "new": "在无干扰的简洁模式与完整的专业工作室模式之间切换", "why": "names as in the menu"}
+{"id": "d109c64d", "form": "", "new": "%2$lld 张专辑中的 %1$lld 首本地曲目 · 100%% 离线且私密", "why": "track is 曲目"}
+{"id": "83590e4d", "form": "", "new": "等待你的本地收藏", "why": "准备好迎接 is an advertisement"}
+{"id": "9897caec", "form": "", "new": "导入音乐文件夹或载入示例资料库，即可生成你的个性化栏目。", "why": "填充 is form language"}
+{"id": "f0e4e09b", "form": "", "new": "历年今日的纪念与回忆", "why": "今日的纪念日 is wrong"}
+{"id": "6371f8f1", "form": "", "new": "声学电台", "why": "one name for Sonic Radio"}
+{"id": "338dbf3a", "form": "", "new": "你在本地播放最多的曲目", "why": "最多的本地最爱 doubles"}
+{"id": "ee27f844", "form": "", "new": "直接打开你的手动播放列表和基于规则的智能播放列表", "why": "合集 is not the name"}
+{"id": "76fe7c79", "form": "", "new": "上移“%@”", "why": "same form as on the iPhone"}
+{"id": "dc1266d8", "form": "", "new": "下移“%@”", "why": "same form as on the iPhone"}
+{"id": "594f0cca", "form": "", "new": "已开始播放%@", "why": "“已开始合辑” lacks the verb"}
+{"id": "92568a2d", "form": "", "new": "已开始播放重温合辑", "why": "lacks the verb"}
+{"id": "167722bf", "form": "", "new": "已开始播放高解析度精选", "why": "lacks the verb"}
+{"id": "66bdb6a7", "form": "plural.one", "new": "%lld 首本地佳作", "why": "珍藏 is a collection"}
+{"id": "66bdb6a7", "form": "plural.other", "new": "%lld 首本地佳作", "why": "珍藏 is a collection"}
+{"id": "2d4b219e", "form": "", "new": "已播放 %1$lld 首，共 %2$lld 首", "why": "slash form is not readable"}
+{"id": "510f7fd3", "form": "", "new": "喜爱 · 随时可听", "why": "已喜爱 is not Chinese"}
+{"id": "cd7618c6", "form": "", "new": "播放于%@", "why": "word order"}
+{"id": "bc7e6ae8", "form": "", "new": "专辑聆听", "why": "会话 is jargon"}
+{"id": "5e01aa6d", "form": "", "new": "以“专辑聆听”方式播放", "why": "会话 is jargon", "app": "Mac"}
+{"id": "5e01aa6d", "form": "", "new": "以“专辑聆听”方式播放", "why": "会话 is jargon", "app": "iPhone"}
