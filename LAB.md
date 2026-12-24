@@ -1,0 +1,4 @@
+Unfinished-work branch: the lab for SonoKeepCore and the sound effects on Linux (Swift 6.1 in Docker). Not for the app.
+1. dockerd by hand; build the image from lab/Dockerfile (copy sqlite3.h, sqlite3ext.h, libsqlite3.a and libsqlite3.so.0 of the host beside it).
+2. Copy the repository to its own folder, `patch -p1 < core.patch`, put Stubs/ and Package-core.swift (as Package.swift) into it. `swift test` runs the random tests of the core in 20 s.
+3. Sound: the same folder with Package-sound.swift; Snd/ holds copies of BiquadFilter, CrossfeedDSP, EqualizerDSP, EQResponseSnapshot, PlaybackSpeedDSP, ReplayGainProcessor, StereoMatrixDSP, TruePeakLookahead, NightContourDSP, AutoEQCatalog (decompressZlib returns nil), CompatAtomics (Glibc instead of Darwin, own OSAtomicCompareAndSwap64Barrier); Sources/CSonoKeepAtomics. Only this part is optimised, so a test starts within seconds.

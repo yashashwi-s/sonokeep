@@ -1,0 +1,1 @@
+cd /tmp/lab/$1; R=${3:-400} timeout 100 docker run --rm -e R --cpus 1.5 -v "$PWD":/w -w /w lab swift test --filter ${4:-SpeedRandom} > /tmp/lab/$1.log 2>&1; echo "== $1"; grep -E "error:|CLICK|LENGTH|RANGE|RESULT" /tmp/lab/$1.log | sort -u | cut -c1-270 | tail -$2

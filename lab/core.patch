@@ -1,0 +1,2249 @@
+diff -ruN -x .build -x .git a/Sources/SonoKeepCore/Analytics/ArchiveEditionRenderer.swift b/Sources/SonoKeepCore/Analytics/ArchiveEditionRenderer.swift
+--- a/Sources/SonoKeepCore/Analytics/ArchiveEditionRenderer.swift	2026-12-24 12:12:49.425591675 +0000
++++ b/Sources/SonoKeepCore/Analytics/ArchiveEditionRenderer.swift	1970-01-01 00:00:00.000000000 +0000
+@@ -1,1007 +0,0 @@
+-import CoreGraphics
+-import CoreText
+-import Foundation
+-import ImageIO
+-import UniformTypeIdentifiers
+-
+-// MARK: - K4 Archive Editions Composition & Local Print Exporter (100% Free Watermark-Free Core)
+-
+-public enum ArchiveEditionFormat: String, Codable, Sendable, CaseIterable, Hashable {
+-    case square
+-    case portrait
+-
+-    public var displayName: String {
+-        switch self {
+-        case .square: return String(localized: "Square (2400 × 2400)")
+-        case .portrait: return String(localized: "Portrait Index (2400 × 3000)")
+-        }
+-    }
+-
+-    public var pixelWidth: Int { 2_400 }
+-
+-    public var pixelHeight: Int {
+-        switch self {
+-        case .square: return 2_400
+-        case .portrait: return 3_000
+-        }
+-    }
+-}
+-
+-public enum ArchiveEditionOrdering: String, Codable, Sendable, CaseIterable, Hashable {
+-    case library
+-    case chronological
+-    case hue
+-    case manual
+-
+-    public var displayName: String {
+-        switch self {
+-        case .library: return String(localized: "Library Order")
+-        case .chronological: return String(localized: "Chronological")
+-        case .hue: return String(localized: "Artwork Hue")
+-        case .manual: return String(localized: "Manual Order")
+-        }
+-    }
+-}
+-
+-public struct ArchiveEditionOptions: Codable, Sendable, Equatable, Hashable {
+-    public var gridSize: Int
+-    public var format: ArchiveEditionFormat
+-    public var title: String?
+-    public var showIndex: Bool
+-    public var showArtistNames: Bool
+-    public var treatment: StudioLinerTreatment
+-
+-    public static let validGridSizes: [Int] = [3, 4, 5]
+-
+-    public var requiredAlbumCount: Int {
+-        let g = Self.validatedGridSize(gridSize)
+-        return g * g
+-    }
+-
+-    public static func validatedGridSize(_ raw: Int) -> Int {
+-        switch raw {
+-        case 3, 4, 5: return raw
+-        case ..<3: return 3
+-        default: return 5
+-        }
+-    }
+-
+-    public init(
+-        gridSize: Int = 4,
+-        format: ArchiveEditionFormat = .square,
+-        title: String? = nil,
+-        showIndex: Bool = true,
+-        showArtistNames: Bool = true,
+-        treatment: StudioLinerTreatment = .standard
+-    ) {
+-        self.gridSize = Self.validatedGridSize(gridSize)
+-        self.format = format
+-        self.title = title
+-        self.showIndex = showIndex
+-        self.showArtistNames = showArtistNames
+-        self.treatment = treatment
+-    }
+-
+-    private enum CodingKeys: String, CodingKey {
+-        case gridSize, format, title, showIndex, showArtistNames, treatment
+-    }
+-
+-    public init(from decoder: Decoder) throws {
+-        let c = try decoder.container(keyedBy: CodingKeys.self)
+-        let rawGrid = (try? c.decodeIfPresent(Int.self, forKey: .gridSize)) ?? 4
+-        let rawFormat = (try? c.decodeIfPresent(ArchiveEditionFormat.self, forKey: .format)) ?? .square
+-        let rawTitle = try? c.decodeIfPresent(String.self, forKey: .title)
+-        let rawShowIndex = (try? c.decodeIfPresent(Bool.self, forKey: .showIndex)) ?? true
+-        let rawShowArtists = (try? c.decodeIfPresent(Bool.self, forKey: .showArtistNames)) ?? true
+-        let rawTreatment = (try? c.decodeIfPresent(StudioLinerTreatment.self, forKey: .treatment)) ?? .standard
+-        self.init(
+-            gridSize: rawGrid,
+-            format: rawFormat,
+-            title: rawTitle,
+-            showIndex: rawShowIndex,
+-            showArtistNames: rawShowArtists,
+-            treatment: rawTreatment
+-        )
+-    }
+-
+-    /// Resolves print finish against Studio Pass entitlement (unentitled exports fall back cleanly to `.standard`).
+-    public func resolved(hasStudioPass: Bool) -> ArchiveEditionOptions {
+-        var copy = self
+-        copy.gridSize = Self.validatedGridSize(gridSize)
+-        if !hasStudioPass && copy.treatment.isStudioPass {
+-            copy.treatment = .standard
+-        }
+-        return copy
+-    }
+-}
+-
+-/// Privacy-safe album item for Archive Edition composition (never carries file paths).
+-public struct ArchiveEditionItem: Codable, Sendable, Equatable, Hashable, Identifiable {
+-    public var albumID: String
+-    public var title: String
+-    public var artist: String
+-    public var year: Int?
+-    public var artworkHash: String?
+-    public var hueSortKey: Double?
+-
+-    public var id: String { albumID }
+-
+-    public init(
+-        albumID: String,
+-        title: String,
+-        artist: String,
+-        year: Int? = nil,
+-        artworkHash: String? = nil,
+-        hueSortKey: Double? = nil
+-    ) {
+-        self.albumID = albumID
+-        self.title = title
+-        self.artist = artist
+-        self.year = year
+-        self.artworkHash = artworkHash
+-        self.hueSortKey = hueSortKey
+-    }
+-}
+-
+-/// Exact pixel geometry for all 6 Archive Edition formats (`3×3`, `4×4`, `5×5` × Square / Portrait).
+-public struct ArchiveEditionGeometry: Sendable, Equatable {
+-    public static let horizontalMargin: Int = 132
+-    public static let gutter: Int = 24
+-    public static let gridOriginX: Int = 132
+-    public static let gridOriginY: Int = 168
+-
+-    public let gridSize: Int
+-    public let format: ArchiveEditionFormat
+-    public let width: Int
+-    public let height: Int
+-    public let tileSize: Int
+-    public let gridPixelSpan: Int
+-
+-    public init(gridSize: Int, format: ArchiveEditionFormat) {
+-        let g = ArchiveEditionOptions.validatedGridSize(gridSize)
+-        self.gridSize = g
+-        self.format = format
+-        self.width = format.pixelWidth
+-        self.height = format.pixelHeight
+-        let innerSpan = format.pixelWidth - Self.horizontalMargin * 2
+-        self.tileSize = (innerSpan - Self.gutter * (g - 1)) / g
+-        self.gridPixelSpan = self.tileSize * g + Self.gutter * (g - 1)
+-    }
+-
+-    public func tileRect(row: Int, column: Int) -> CGRect {
+-        let x = Self.gridOriginX + column * (tileSize + Self.gutter)
+-        let y = Self.gridOriginY + row * (tileSize + Self.gutter)
+-        return CGRect(x: x, y: y, width: tileSize, height: tileSize)
+-    }
+-
+-    public var indexStripRect: CGRect? {
+-        guard format == .portrait else { return nil }
+-        let top = Self.gridOriginY + gridPixelSpan + 48
+-        return CGRect(
+-            x: Self.horizontalMargin,
+-            y: top,
+-            width: gridPixelSpan,
+-            height: max(0, height - top - 72)
+-        )
+-    }
+-}
+-
+-/// Shared cross-platform CoreGraphics / CoreText / ImageIO archival print renderer.
+-/// Decodes local artwork sequentially at the exact required tile pixel size and releases each
+-/// thumbnail immediately after drawing so peak memory stays strictly bounded on 8 GB devices.
+-public enum ArchiveEditionRenderer {
+-    public typealias ArtworkDataProvider = @Sendable (_ artworkHash: String, _ targetPixelSize: Int) -> Data?
+-
+-    /// Orders items deterministically according to `ordering`. Never duplicates covers to pad the grid.
+-    public static func orderedItems(
+-        _ items: [ArchiveEditionItem],
+-        by ordering: ArchiveEditionOrdering
+-    ) -> [ArchiveEditionItem] {
+-        switch ordering {
+-        case .library, .manual:
+-            return items
+-        case .chronological:
+-            return items.sorted { lhs, rhs in
+-                let ly = lhs.year ?? Int.max
+-                let ry = rhs.year ?? Int.max
+-                if ly != ry { return ly < ry }
+-                let a = lhs.artist.localizedCaseInsensitiveCompare(rhs.artist)
+-                if a != .orderedSame { return a == .orderedAscending }
+-                return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
+-            }
+-        case .hue:
+-            return items.sorted { lhs, rhs in
+-                let lh = lhs.hueSortKey ?? 999.0
+-                let rh = rhs.hueSortKey ?? 999.0
+-                if abs(lh - rh) > 1e-6 { return lh < rh }
+-                return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
+-            }
+-        }
+-    }
+-
+-    /// Renders an 8-bit sRGB `CGImage` for the given selection and options.
+-    /// Honors `Task.isCancelled` between tiles for responsive cancellation.
+-    public static func renderCGImage(
+-        items: [ArchiveEditionItem],
+-        options: ArchiveEditionOptions,
+-        hasStudioPass: Bool = false,
+-        artworkDataByHash: [String: Data] = [:],
+-        artworkProvider: ArtworkDataProvider? = nil
+-    ) throws -> CGImage? {
+-        try Task.checkCancellation()
+-        let resolved = options.resolved(hasStudioPass: hasStudioPass)
+-        let geometry = ArchiveEditionGeometry(gridSize: resolved.gridSize, format: resolved.format)
+-        let visibleItems = Array(items.prefix(resolved.requiredAlbumCount))
+-
+-        let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
+-        guard let ctx = CGContext(
+-            data: nil,
+-            width: geometry.width,
+-            height: geometry.height,
+-            bitsPerComponent: 8,
+-            bytesPerRow: geometry.width * 4,
+-            space: colorSpace,
+-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+-        ) else {
+-            return nil
+-        }
+-
+-        // Top-left coordinate system for Swiss editorial layout
+-        ctx.translateBy(x: 0, y: CGFloat(geometry.height))
+-        ctx.scaleBy(x: 1, y: -1)
+-        ctx.setAllowsAntialiasing(true)
+-        ctx.setShouldAntialias(true)
+-        ctx.interpolationQuality = .high
+-
+-        let theme = PrintTheme.resolved(for: resolved.treatment)
+-
+-        // 1. Archival paper fill
+-        ctx.setFillColor(theme.paper)
+-        ctx.fill(CGRect(x: 0, y: 0, width: geometry.width, height: geometry.height))
+-
+-        // 2. Editorial header strip (optional title + catalog metadata)
+-        drawHeader(
+-            ctx: ctx,
+-            geometry: geometry,
+-            items: visibleItems,
+-            options: resolved,
+-            theme: theme
+-        )
+-
+-        // 3. Artwork grid — decode one tile at a time, aspect-fit on neutral mat, release immediately
+-        let grid = geometry.gridSize
+-        for row in 0..<grid {
+-            for col in 0..<grid {
+-                try Task.checkCancellation()
+-                let idx = row * grid + col
+-                let rect = geometry.tileRect(row: row, column: col)
+-
+-                ctx.setFillColor(theme.tileMat)
+-                ctx.fill(rect)
+-
+-                if idx < visibleItems.count {
+-                    let item = visibleItems[idx]
+-                    autoreleasepool {
+-                        let data: Data? = item.artworkHash.flatMap { hash in
+-                            if let provider = artworkProvider, let provided = provider(hash, geometry.tileSize) {
+-                                return provided
+-                            }
+-                            return artworkDataByHash[hash]
+-                        }
+-                        if let data, let cgImage = decodeOrientedThumbnail(from: data, maxPixelSize: geometry.tileSize) {
+-                            drawAspectFit(image: cgImage, in: rect, ctx: ctx)
+-                        } else {
+-                            drawTypographicPlaceholder(
+-                                ctx: ctx,
+-                                item: item,
+-                                index: idx + 1,
+-                                showArtist: resolved.showArtistNames,
+-                                in: rect,
+-                                theme: theme
+-                            )
+-                        }
+-                    }
+-                }
+-
+-                // Crisp 1-2 px hairline tile border
+-                ctx.setStrokeColor(theme.keyline)
+-                ctx.setLineWidth(1.5)
+-                ctx.stroke(rect.insetBy(dx: 0.75, dy: 0.75))
+-            }
+-        }
+-
+-        // 4. Portrait numbered catalog index (ordered identically to artwork)
+-        if resolved.format == .portrait, resolved.showIndex, let strip = geometry.indexStripRect {
+-            drawPortraitIndex(
+-                ctx: ctx,
+-                rect: strip,
+-                items: visibleItems,
+-                showArtistNames: resolved.showArtistNames,
+-                theme: theme
+-            )
+-        } else if resolved.format == .square {
+-            // Subtle bottom colophon rule (zero watermark)
+-            let footerY = CGFloat(ArchiveEditionGeometry.gridOriginY + geometry.gridPixelSpan + 42)
+-            ctx.setFillColor(theme.keyline)
+-            ctx.fill(CGRect(x: CGFloat(ArchiveEditionGeometry.horizontalMargin), y: footerY, width: CGFloat(geometry.gridPixelSpan), height: 1.5))
+-
+-            let summary = catalogSummaryText(items: visibleItems, gridSize: grid)
+-            drawText(
+-                ctx: ctx,
+-                text: summary,
+-                x: CGFloat(ArchiveEditionGeometry.horizontalMargin),
+-                y: footerY + 18,
+-                fontSize: 22,
+-                style: .mono,
+-                color: theme.secondaryInk
+-            )
+-        }
+-
+-        return ctx.makeImage()
+-    }
+-
+-    /// Renders and encodes a watermark-free 8-bit sRGB PNG without serializing private file paths.
+-    public static func renderPNGData(
+-        items: [ArchiveEditionItem],
+-        options: ArchiveEditionOptions,
+-        hasStudioPass: Bool = false,
+-        artworkDataByHash: [String: Data] = [:],
+-        artworkProvider: ArtworkDataProvider? = nil
+-    ) throws -> Data? {
+-        guard let image = try renderCGImage(
+-            items: items,
+-            options: options,
+-            hasStudioPass: hasStudioPass,
+-            artworkDataByHash: artworkDataByHash,
+-            artworkProvider: artworkProvider
+-        ) else {
+-            return nil
+-        }
+-        let resolved = options.resolved(hasStudioPass: hasStudioPass)
+-        // Never embed user-supplied title strings into PNG text chunks (avoids leaking pasted paths or private suffixes).
+-        let safeDesc = "SonoKeep Archive Edition (\(resolved.gridSize)x\(resolved.gridSize))"
+-        return encodePNG(image: image, description: safeDesc)
+-    }
+-
+-    // MARK: - Print Themes (Standard Free + Studio Pass Finishes)
+-
+-    private struct PrintTheme {
+-        let paper: CGColor
+-        let tileMat: CGColor
+-        let primaryInk: CGColor
+-        let secondaryInk: CGColor
+-        let keyline: CGColor
+-        let accentInk: CGColor
+-
+-        static func resolved(for treatment: StudioLinerTreatment) -> PrintTheme {
+-            switch treatment {
+-            case .standard:
+-                return PrintTheme(
+-                    paper: cgColor("#F5F1E7"),
+-                    tileMat: cgColor("#EBE6DA"),
+-                    primaryInk: cgColor("#20211F"),
+-                    secondaryInk: cgColor("#585B55"),
+-                    keyline: cgColor("#CFC9BC"),
+-                    accentInk: cgColor("#93442A")
+-                )
+-            case .archivePaper:
+-                return PrintTheme(
+-                    paper: cgColor("#EFE6D5"),
+-                    tileMat: cgColor("#E3D7C2"),
+-                    primaryInk: cgColor("#231F1B"),
+-                    secondaryInk: cgColor("#5F564B"),
+-                    keyline: cgColor("#C7B9A1"),
+-                    accentInk: cgColor("#713341")
+-                )
+-            case .carbonPrint:
+-                return PrintTheme(
+-                    paper: cgColor("#191B1B"),
+-                    tileMat: cgColor("#222525"),
+-                    primaryInk: cgColor("#F5F1E7"),
+-                    secondaryInk: cgColor("#B8BCB3"),
+-                    keyline: cgColor("#363A3A"),
+-                    accentInk: cgColor("#F3A07A")
+-                )
+-            case .swissCatalogue:
+-                return PrintTheme(
+-                    paper: cgColor("#F8F9FA"),
+-                    tileMat: cgColor("#ECEFF2"),
+-                    primaryInk: cgColor("#181A1C"),
+-                    secondaryInk: cgColor("#525860"),
+-                    keyline: cgColor("#C7CDD4"),
+-                    accentInk: cgColor("#36556C")
+-                )
+-            }
+-        }
+-
+-        private static func cgColor(_ hex: String) -> CGColor {
+-            let rgb = StudioSRGB(hex: hex) ?? StudioSRGB(r: 245, g: 241, b: 231)
+-            let cs = CGColorSpace(name: CGColorSpace.sRGB)!
+-            return CGColor(
+-                colorSpace: cs,
+-                components: [
+-                    CGFloat(rgb.r) / 255.0,
+-                    CGFloat(rgb.g) / 255.0,
+-                    CGFloat(rgb.b) / 255.0,
+-                    1.0
+-                ]
+-            )!
+-        }
+-    }
+-
+-    // MARK: - Drawing Primitives
+-
+-    private static func drawHeader(
+-        ctx: CGContext,
+-        geometry: ArchiveEditionGeometry,
+-        items: [ArchiveEditionItem],
+-        options: ArchiveEditionOptions,
+-        theme: PrintTheme
+-    ) {
+-        let marginX = CGFloat(ArchiveEditionGeometry.horizontalMargin)
+-        let rightX = CGFloat(ArchiveEditionGeometry.horizontalMargin + geometry.gridPixelSpan)
+-        let titleText = options.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+-        let resolvedTitle = titleText.isEmpty ? String(localized: "ARCHIVE EDITION") : titleText
+-
+-        let meta = catalogSummaryText(items: items, gridSize: geometry.gridSize)
+-        let metaWidth = measureTextWidth(text: meta, fontSize: 22, style: .mono)
+-        let maxMetaWidth = min(CGFloat(geometry.gridPixelSpan) * 0.45, metaWidth)
+-        let titleMaxWidth = max(120, rightX - marginX - maxMetaWidth - 36)
+-
+-        drawText(
+-            ctx: ctx,
+-            text: resolvedTitle,
+-            x: marginX,
+-            y: 66,
+-            fontSize: 54,
+-            style: .editorialSerif,
+-            color: theme.primaryInk,
+-            maxWidth: titleMaxWidth
+-        )
+-
+-        drawRightAlignedText(
+-            ctx: ctx,
+-            text: meta,
+-            rightX: rightX,
+-            y: 92,
+-            fontSize: 22,
+-            style: .mono,
+-            color: theme.secondaryInk,
+-            maxWidth: maxMetaWidth
+-        )
+-
+-        ctx.setFillColor(theme.keyline)
+-        ctx.fill(CGRect(x: marginX, y: 144, width: CGFloat(geometry.gridPixelSpan), height: 1.5))
+-    }
+-
+-    private static func drawPortraitIndex(
+-        ctx: CGContext,
+-        rect: CGRect,
+-        items: [ArchiveEditionItem],
+-        showArtistNames: Bool,
+-        theme: PrintTheme
+-    ) {
+-        ctx.setFillColor(theme.keyline)
+-        ctx.fill(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: 1.5))
+-
+-        let colCount = items.count <= 9 ? 2 : 3
+-        let colGap: CGFloat = 36
+-        let colWidth = (rect.width - colGap * CGFloat(colCount - 1)) / CGFloat(colCount)
+-        let rowsPerCol = max(1, Int(ceil(Double(items.count) / Double(colCount))))
+-        let lineHeight = min(44.0, max(30.0, (rect.height - 28.0) / CGFloat(rowsPerCol)))
+-        let fontSize: CGFloat = items.count > 16 ? 20 : 22
+-
+-        for (idx, item) in items.enumerated() {
+-            let col = idx / rowsPerCol
+-            let row = idx % rowsPerCol
+-            guard col < colCount else { break }
+-
+-            let x = rect.minX + CGFloat(col) * (colWidth + colGap)
+-            let y = rect.minY + 24 + CGFloat(row) * lineHeight
+-            let numberStr = String(format: "%02d", idx + 1)
+-
+-            drawText(
+-                ctx: ctx,
+-                text: numberStr,
+-                x: x,
+-                y: y,
+-                fontSize: fontSize,
+-                style: .mono,
+-                color: theme.accentInk
+-            )
+-
+-            let yearSuffix = item.year.map { " (\($0))" } ?? ""
+-            let entryText: String
+-            if showArtistNames, !item.artist.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+-                entryText = "\(item.artist) — \(item.title)\(yearSuffix)"
+-            } else {
+-                entryText = "\(item.title)\(yearSuffix)"
+-            }
+-            drawText(
+-                ctx: ctx,
+-                text: entryText,
+-                x: x + 44,
+-                y: y,
+-                fontSize: fontSize,
+-                style: .sans,
+-                color: theme.primaryInk,
+-                maxWidth: max(40, colWidth - 48)
+-            )
+-        }
+-    }
+-
+-    private static func drawTypographicPlaceholder(
+-        ctx: CGContext,
+-        item: ArchiveEditionItem,
+-        index: Int,
+-        showArtist: Bool,
+-        in rect: CGRect,
+-        theme: PrintTheme
+-    ) {
+-        let pad = max(20.0, rect.width * 0.08)
+-        let innerWidth = rect.width - pad * 2
+-        let numFont = max(18.0, rect.width * 0.045)
+-        let titleFont = max(22.0, rect.width * 0.062)
+-        let artistFont = max(17.0, rect.width * 0.044)
+-
+-        ctx.saveGState()
+-        ctx.clip(to: rect)
+-        drawText(
+-            ctx: ctx,
+-            text: String(format: "NO. %02d", index),
+-            x: rect.minX + pad,
+-            y: rect.minY + pad,
+-            fontSize: numFont,
+-            style: .mono,
+-            color: theme.secondaryInk,
+-            maxWidth: innerWidth
+-        )
+-
+-        drawText(
+-            ctx: ctx,
+-            text: item.title,
+-            x: rect.minX + pad,
+-            y: rect.midY - titleFont * 0.6,
+-            fontSize: titleFont,
+-            style: .editorialSerif,
+-            color: theme.primaryInk,
+-            maxWidth: innerWidth
+-        )
+-
+-        if showArtist, !item.artist.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+-            drawText(
+-                ctx: ctx,
+-                text: item.artist,
+-                x: rect.minX + pad,
+-                y: rect.midY + titleFont * 0.75,
+-                fontSize: artistFont,
+-                style: .sans,
+-                color: theme.secondaryInk,
+-                maxWidth: innerWidth
+-            )
+-        }
+-
+-        if let year = item.year {
+-            drawText(
+-                ctx: ctx,
+-                text: "\(year)",
+-                x: rect.minX + pad,
+-                y: rect.maxY - pad - numFont,
+-                fontSize: numFont,
+-                style: .mono,
+-                color: theme.secondaryInk,
+-                maxWidth: innerWidth
+-            )
+-        }
+-        ctx.restoreGState()
+-    }
+-
+-    private static func drawAspectFit(image: CGImage, in rect: CGRect, ctx: CGContext) {
+-        let imgW = CGFloat(image.width)
+-        let imgH = CGFloat(image.height)
+-        guard imgW > 0, imgH > 0 else { return }
+-
+-        let scale = min(rect.width / imgW, rect.height / imgH)
+-        let drawW = imgW * scale
+-        let drawH = imgH * scale
+-        let drawRect = CGRect(
+-            x: rect.midX - drawW * 0.5,
+-            y: rect.midY - drawH * 0.5,
+-            width: drawW,
+-            height: drawH
+-        )
+-
+-        // Counter-flip inside rect because parent CGContext is top-left flipped
+-        ctx.saveGState()
+-        ctx.clip(to: rect)
+-        ctx.translateBy(x: 0, y: drawRect.minY + drawRect.maxY)
+-        ctx.scaleBy(x: 1, y: -1)
+-        ctx.draw(image, in: drawRect)
+-        ctx.restoreGState()
+-    }
+-
+-    private static func decodeOrientedThumbnail(from data: Data, maxPixelSize: Int) -> CGImage? {
+-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+-        let opts: [CFString: Any] = [
+-            kCGImageSourceCreateThumbnailFromImageAlways: true,
+-            kCGImageSourceCreateThumbnailWithTransform: true,
+-            kCGImageSourceThumbnailMaxPixelSize: max(64, maxPixelSize),
+-            kCGImageSourceShouldCacheImmediately: false
+-        ]
+-        return CGImageSourceCreateThumbnailAtIndex(source, 0, opts as CFDictionary)
+-    }
+-
+-    private static func encodePNG(image: CGImage, description: String) -> Data? {
+-        let outData = NSMutableData()
+-        guard let dest = CGImageDestinationCreateWithData(outData, UTType.png.identifier as CFString, 1, nil) else {
+-            return nil
+-        }
+-        let pngMeta: [CFString: Any] = [
+-            kCGImagePropertyPNGDescription: description
+-        ]
+-        let props: [CFString: Any] = [
+-            kCGImagePropertyPNGDictionary: pngMeta
+-        ]
+-        CGImageDestinationAddImage(dest, image, props as CFDictionary)
+-        guard CGImageDestinationFinalize(dest) else { return nil }
+-        return outData as Data
+-    }
+-
+-    private static func catalogSummaryText(items: [ArchiveEditionItem], gridSize: Int) -> String {
+-        let years = items.compactMap(\.year).filter { $0 > 0 }
+-        let span: String
+-        if let lo = years.min(), let hi = years.max() {
+-            span = (lo == hi) ? "\(lo)" : "\(lo)–\(hi)"
+-        } else {
+-            span = String(localized: "ARCHIVE")
+-        }
+-        return "\(gridSize)×\(gridSize) · \(countText(items.count, "EDITION", plural: "EDITIONS")) · \(span)"
+-    }
+-
+-    private enum FontStyle {
+-        case editorialSerif
+-        case sans
+-        case mono
+-    }
+-
+-    private static func makeFont(size: CGFloat, style: FontStyle) -> CTFont {
+-        switch style {
+-        case .editorialSerif:
+-            let desc = CTFontDescriptorCreateWithAttributes([
+-                kCTFontFamilyNameAttribute: "New York" as CFString
+-            ] as CFDictionary)
+-            let font = CTFontCreateWithFontDescriptor(desc, size, nil)
+-            let family = CTFontCopyFamilyName(font) as String
+-            if family.lowercased().contains("new york") {
+-                return font
+-            }
+-            return CTFontCreateWithName("Georgia" as CFString, size, nil)
+-        case .sans:
+-            return CTFontCreateWithName("HelveticaNeue-Medium" as CFString, size, nil)
+-        case .mono:
+-            return CTFontCreateWithName("Menlo-Regular" as CFString, size, nil)
+-        }
+-    }
+-
+-    private static func makeLine(
+-        text: String,
+-        fontSize: CGFloat,
+-        style: FontStyle,
+-        color: CGColor,
+-        maxWidth: CGFloat? = nil
+-    ) -> CTLine {
+-        let font = makeFont(size: fontSize, style: style)
+-        let attrs: [CFString: Any] = [
+-            kCTFontAttributeName: font,
+-            kCTForegroundColorAttributeName: color
+-        ]
+-        let attrStr = CFAttributedStringCreate(nil, text as CFString, attrs as CFDictionary)!
+-        let line = CTLineCreateWithAttributedString(attrStr)
+-        if let maxWidth, maxWidth > 0 {
+-            let width = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+-            if width > maxWidth {
+-                let ellipsisAttr = CFAttributedStringCreate(nil, "…" as CFString, attrs as CFDictionary)!
+-                let ellipsisLine = CTLineCreateWithAttributedString(ellipsisAttr)
+-                if let truncated = CTLineCreateTruncatedLine(line, Double(maxWidth), .end, ellipsisLine) {
+-                    return truncated
+-                }
+-            }
+-        }
+-        return line
+-    }
+-
+-    private static func measureTextWidth(text: String, fontSize: CGFloat, style: FontStyle) -> CGFloat {
+-        let font = makeFont(size: fontSize, style: style)
+-        let attrs: [CFString: Any] = [kCTFontAttributeName: font]
+-        let attrStr = CFAttributedStringCreate(nil, text as CFString, attrs as CFDictionary)!
+-        let line = CTLineCreateWithAttributedString(attrStr)
+-        return CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+-    }
+-
+-    private static func drawText(
+-        ctx: CGContext,
+-        text: String,
+-        x: CGFloat,
+-        y: CGFloat,
+-        fontSize: CGFloat,
+-        style: FontStyle,
+-        color: CGColor,
+-        maxWidth: CGFloat? = nil
+-    ) {
+-        let line = makeLine(text: text, fontSize: fontSize, style: style, color: color, maxWidth: maxWidth)
+-        var ascent: CGFloat = 0
+-        var descent: CGFloat = 0
+-        var leading: CGFloat = 0
+-        CTLineGetTypographicBounds(line, &ascent, &descent, &leading)
+-
+-        ctx.saveGState()
+-        if let maxWidth, maxWidth > 0 {
+-            let clipHeight = max(fontSize * 1.8, ascent + descent + leading + 8)
+-            ctx.clip(to: CGRect(x: x - 1, y: y - 4, width: maxWidth + 2, height: clipHeight))
+-        }
+-        ctx.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
+-        ctx.textPosition = CGPoint(x: x, y: y + ascent)
+-        CTLineDraw(line, ctx)
+-        ctx.restoreGState()
+-    }
+-
+-    private static func drawRightAlignedText(
+-        ctx: CGContext,
+-        text: String,
+-        rightX: CGFloat,
+-        y: CGFloat,
+-        fontSize: CGFloat,
+-        style: FontStyle,
+-        color: CGColor,
+-        maxWidth: CGFloat? = nil
+-    ) {
+-        let line = makeLine(text: text, fontSize: fontSize, style: style, color: color, maxWidth: maxWidth)
+-        var ascent: CGFloat = 0
+-        var descent: CGFloat = 0
+-        var leading: CGFloat = 0
+-        let width = CGFloat(CTLineGetTypographicBounds(line, &ascent, &descent, &leading))
+-        let drawX = rightX - width
+-
+-        ctx.saveGState()
+-        if let maxWidth, maxWidth > 0 {
+-            let clipHeight = max(fontSize * 1.8, ascent + descent + leading + 8)
+-            ctx.clip(to: CGRect(x: rightX - maxWidth - 1, y: y - 4, width: maxWidth + 2, height: clipHeight))
+-        }
+-        ctx.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
+-        ctx.textPosition = CGPoint(x: drawX, y: y + ascent)
+-        CTLineDraw(line, ctx)
+-        ctx.restoreGState()
+-    }
+-}
+-
+-// MARK: - Wave L3 "Heard in Full" Index Layout (Swiss typographic yearly index, 100% Free in Standard)
+-
+-/// Editorial export layouts produced by `ArchiveEditionRenderer`.
+-public enum ArchiveEditionLayout: String, Codable, Sendable, CaseIterable, Hashable {
+-    /// K4 artwork grid.
+-    case albumGrid
+-    /// Wave L3 yearly "Heard in Full" index (date · album · duration · signal path).
+-    case heardInFullIndex
+-
+-    public var displayName: String {
+-        switch self {
+-        case .albumGrid: return "Archive Edition"
+-        case .heardInFullIndex: return "Heard in Full Index"
+-        }
+-    }
+-}
+-
+-/// One line of the "Heard in Full" index. Never carries file paths.
+-public struct HeardInFullIndexEntry: Codable, Sendable, Equatable, Hashable, Identifiable {
+-    public var id: UUID
+-    public var date: Date
+-    public var albumTitle: String
+-    public var albumArtist: String
+-    public var durationSeconds: Double
+-    public var signalPathSummary: String?
+-
+-    public init(id: UUID = UUID(), date: Date, albumTitle: String, albumArtist: String, durationSeconds: Double, signalPathSummary: String? = nil) {
+-        self.id = id
+-        self.date = date
+-        self.albumTitle = albumTitle
+-        self.albumArtist = albumArtist
+-        self.durationSeconds = durationSeconds
+-        self.signalPathSummary = signalPathSummary
+-    }
+-
+-    /// Builds an entry from a ledger record (dated by session start).
+-    public init(record: AlbumSessionRecord) {
+-        self.init(
+-            id: record.id,
+-            date: record.startedAt,
+-            albumTitle: record.albumTitle,
+-            albumArtist: record.albumArtist,
+-            durationSeconds: record.listenedSeconds,
+-            signalPathSummary: record.signalPathSummary
+-        )
+-    }
+-
+-    /// Entries for every record heard in full, oldest first.
+-    public static func entries(from records: [AlbumSessionRecord]) -> [HeardInFullIndexEntry] {
+-        records.filter(\.heardInFull).map(HeardInFullIndexEntry.init(record:)).sorted {
+-            if $0.date != $1.date { return $0.date < $1.date }
+-            return $0.id.uuidString < $1.id.uuidString
+-        }
+-    }
+-
+-    /// `"42:17"` or `"1:12:05"`.
+-    public static func formatDuration(_ seconds: Double) -> String {
+-        let total = Int(clamped: max(0, seconds.isFinite ? seconds : 0).rounded())
+-        let h = total / 3600
+-        let m = (total % 3600) / 60
+-        let s = total % 60
+-        return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
+-    }
+-}
+-
+-/// Fixed pixel grid of the Heard in Full index page.
+-public struct HeardInFullIndexGeometry: Sendable, Equatable {
+-    public static let margin: Int = 132
+-    public static let headerRuleY: Int = 144
+-    public static let columnHeaderY: Int = 172
+-    public static let firstRowY: Int = 228
+-    public static let rowHeight: Int = 46
+-    public static let footerHeight: Int = 132
+-
+-    public let format: ArchiveEditionFormat
+-    public let width: Int
+-    public let height: Int
+-
+-    public init(format: ArchiveEditionFormat) {
+-        self.format = format
+-        self.width = format.pixelWidth
+-        self.height = format.pixelHeight
+-    }
+-
+-    public var contentWidth: Int { width - Self.margin * 2 }
+-
+-    /// Rows that fit above the footer colophon.
+-    public var maxVisibleRows: Int {
+-        max(1, (height - Self.footerHeight - Self.firstRowY) / Self.rowHeight)
+-    }
+-
+-    /// Column x positions: date, album, duration (right edge), signal path.
+-    public var dateX: Int { Self.margin }
+-    public var albumX: Int { Self.margin + 200 }
+-    public var durationRightX: Int { Self.margin + 1_420 }
+-    public var signalPathX: Int { Self.margin + 1_480 }
+-    public var rightX: Int { width - Self.margin }
+-}
+-
+-extension ArchiveEditionRenderer {
+-    /// Renders the yearly "Heard in Full" index as an 8-bit sRGB image.
+-    /// The Standard finish is free; paid liner treatments only change paper and ink.
+-    public static func renderHeardInFullIndex(
+-        year: Int,
+-        entries: [HeardInFullIndexEntry],
+-        treatment: StudioLinerTreatment = .standard,
+-        format: ArchiveEditionFormat = .portrait,
+-        hasStudioPass: Bool = false,
+-        timeZone: TimeZone = .current
+-    ) throws -> CGImage? {
+-        try Task.checkCancellation()
+-        let resolvedTreatment = (!hasStudioPass && treatment.isStudioPass) ? .standard : treatment
+-        let geometry = HeardInFullIndexGeometry(format: format)
+-        let theme = PrintTheme.resolved(for: resolvedTreatment)
+-        let sorted = entries.sorted {
+-            if $0.date != $1.date { return $0.date < $1.date }
+-            return $0.id.uuidString < $1.id.uuidString
+-        }
+-
+-        let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
+-        guard let ctx = CGContext(
+-            data: nil,
+-            width: geometry.width,
+-            height: geometry.height,
+-            bitsPerComponent: 8,
+-            bytesPerRow: geometry.width * 4,
+-            space: colorSpace,
+-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+-        ) else {
+-            return nil
+-        }
+-        ctx.translateBy(x: 0, y: CGFloat(geometry.height))
+-        ctx.scaleBy(x: 1, y: -1)
+-        ctx.setAllowsAntialiasing(true)
+-        ctx.setShouldAntialias(true)
+-
+-        ctx.setFillColor(theme.paper)
+-        ctx.fill(CGRect(x: 0, y: 0, width: geometry.width, height: geometry.height))
+-
+-        let margin = CGFloat(HeardInFullIndexGeometry.margin)
+-        let rightX = CGFloat(geometry.rightX)
+-        let contentWidth = CGFloat(geometry.contentWidth)
+-
+-        // Header: editorial title + tabular summary.
+-        let totalSeconds = sorted.reduce(0.0) { $0 + max(0, $1.durationSeconds) }
+-        let meta = "\(countText(sorted.count, "ALBUM", plural: "ALBUMS")) · \(HeardInFullIndexEntry.formatDuration(totalSeconds))"
+-        drawText(ctx: ctx, text: String(localized: "Heard in Full · \(String(year))"), x: margin, y: 66, fontSize: 54, style: .editorialSerif, color: theme.primaryInk, maxWidth: contentWidth * 0.6)
+-        drawRightAlignedText(ctx: ctx, text: meta, rightX: rightX, y: 92, fontSize: 22, style: .mono, color: theme.secondaryInk, maxWidth: contentWidth * 0.38)
+-        ctx.setFillColor(theme.keyline)
+-        ctx.fill(CGRect(x: margin, y: CGFloat(HeardInFullIndexGeometry.headerRuleY), width: contentWidth, height: 1.5))
+-
+-        // Column heads (small caps rendered as tracked capitals).
+-        let headY = CGFloat(HeardInFullIndexGeometry.columnHeaderY)
+-        drawText(ctx: ctx, text: String(localized: "DATE"), x: CGFloat(geometry.dateX), y: headY, fontSize: 18, style: .mono, color: theme.secondaryInk)
+-        drawText(ctx: ctx, text: String(localized: "ALBUM"), x: CGFloat(geometry.albumX), y: headY, fontSize: 18, style: .mono, color: theme.secondaryInk)
+-        drawRightAlignedText(ctx: ctx, text: String(localized: "DURATION"), rightX: CGFloat(geometry.durationRightX), y: headY, fontSize: 18, style: .mono, color: theme.secondaryInk)
+-        drawText(ctx: ctx, text: String(localized: "SIGNAL PATH"), x: CGFloat(geometry.signalPathX), y: headY, fontSize: 18, style: .mono, color: theme.secondaryInk)
+-        ctx.fill(CGRect(x: margin, y: headY + 34, width: contentWidth, height: 1))
+-
+-        let dateFormatter = DateFormatter.dayAndMonth(timeZone: timeZone)
+-
+-        if sorted.isEmpty {
+-            drawText(
+-                ctx: ctx,
+-                text: String(localized: "No albums heard in full in \(String(year))."),
+-                x: CGFloat(geometry.albumX),
+-                y: CGFloat(HeardInFullIndexGeometry.firstRowY),
+-                fontSize: 26,
+-                style: .editorialSerif,
+-                color: theme.secondaryInk,
+-                maxWidth: contentWidth - 200
+-            )
+-        }
+-
+-        let maxRows = geometry.maxVisibleRows
+-        let overflow = sorted.count > maxRows
+-        let visibleCount = overflow ? maxRows - 1 : sorted.count
+-        let albumWidth = CGFloat(geometry.durationRightX - geometry.albumX - 160)
+-        let signalWidth = rightX - CGFloat(geometry.signalPathX)
+-
+-        for (index, entry) in sorted.prefix(visibleCount).enumerated() {
+-            try Task.checkCancellation()
+-            let y = CGFloat(HeardInFullIndexGeometry.firstRowY + index * HeardInFullIndexGeometry.rowHeight)
+-            drawText(ctx: ctx, text: dateFormatter.string(from: entry.date).uppercased(), x: CGFloat(geometry.dateX), y: y, fontSize: 22, style: .mono, color: theme.accentInk, maxWidth: CGFloat(geometry.albumX - geometry.dateX) - 16)
+-            let artist = entry.albumArtist.trimmingCharacters(in: .whitespacesAndNewlines)
+-            let albumLine = artist.isEmpty ? entry.albumTitle : "\(entry.albumTitle) — \(artist)"
+-            drawText(ctx: ctx, text: albumLine, x: CGFloat(geometry.albumX), y: y - 2, fontSize: 26, style: .editorialSerif, color: theme.primaryInk, maxWidth: albumWidth)
+-            drawRightAlignedText(ctx: ctx, text: HeardInFullIndexEntry.formatDuration(entry.durationSeconds), rightX: CGFloat(geometry.durationRightX), y: y, fontSize: 22, style: .mono, color: theme.primaryInk)
+-            if let path = AlbumSessionRecord.shownSummary(entry.signalPathSummary), !path.isEmpty {
+-                drawText(ctx: ctx, text: path, x: CGFloat(geometry.signalPathX), y: y, fontSize: 20, style: .mono, color: theme.secondaryInk, maxWidth: signalWidth)
+-            }
+-            ctx.setFillColor(theme.keyline)
+-            ctx.fill(CGRect(x: margin, y: y + CGFloat(HeardInFullIndexGeometry.rowHeight) - 10, width: contentWidth, height: 1))
+-        }
+-
+-        if overflow {
+-            let y = CGFloat(HeardInFullIndexGeometry.firstRowY + visibleCount * HeardInFullIndexGeometry.rowHeight)
+-            drawText(ctx: ctx, text: String(localized: "+ \(sorted.count - visibleCount) more"), x: CGFloat(geometry.albumX), y: y, fontSize: 22, style: .mono, color: theme.secondaryInk)
+-        }
+-
+-        // Colophon (no watermark).
+-        let footerY = CGFloat(geometry.height - HeardInFullIndexGeometry.footerHeight + 40)
+-        ctx.setFillColor(theme.keyline)
+-        ctx.fill(CGRect(x: margin, y: footerY, width: contentWidth, height: 1.5))
+-        drawText(ctx: ctx, text: String(localized: "SONOKEEP · HEARD IN FULL INDEX · \(String(year)) · COMPUTED ON DEVICE"), x: margin, y: footerY + 18, fontSize: 20, style: .mono, color: theme.secondaryInk, maxWidth: contentWidth)
+-
+-        return ctx.makeImage()
+-    }
+-
+-    /// PNG export of `renderHeardInFullIndex`. The PNG description never embeds album text or paths.
+-    public static func renderHeardInFullIndexPNGData(
+-        year: Int,
+-        entries: [HeardInFullIndexEntry],
+-        treatment: StudioLinerTreatment = .standard,
+-        format: ArchiveEditionFormat = .portrait,
+-        hasStudioPass: Bool = false,
+-        timeZone: TimeZone = .current
+-    ) throws -> Data? {
+-        guard let image = try renderHeardInFullIndex(
+-            year: year,
+-            entries: entries,
+-            treatment: treatment,
+-            format: format,
+-            hasStudioPass: hasStudioPass,
+-            timeZone: timeZone
+-        ) else {
+-            return nil
+-        }
+-        return encodePNG(image: image, description: "SonoKeep Heard in Full Index (\(year))")
+-    }
+-}
+diff -ruN -x .build -x .git a/Sources/SonoKeepCore/Analytics/YearInReviewService.swift b/Sources/SonoKeepCore/Analytics/YearInReviewService.swift
+--- a/Sources/SonoKeepCore/Analytics/YearInReviewService.swift	2026-12-24 12:12:49.425749436 +0000
++++ b/Sources/SonoKeepCore/Analytics/YearInReviewService.swift	2026-12-24 12:16:33.680144098 +0000
+@@ -1,8 +1,4 @@
+ import Foundation
+-import CoreGraphics
+-import CoreText
+-import ImageIO
+-import UniformTypeIdentifiers
+ 
+ // MARK: - Year in Review Data Models
+ 
+@@ -630,731 +626,4 @@
+         }
+         return (bestLen, bestStart, bestEnd)
+     }
+-}
+-
+-// MARK: - Shareable Braun-Editorial Card Renderer (Pure CoreGraphics + CoreText + ImageIO)
+-
+-public enum YearInReviewCardPreset: String, Codable, CaseIterable, Sendable, Hashable {
+-    case story1080x1920
+-    case square1200x1200
+-    case wide1600x900
+-
+-    public var pixelSize: CGSize {
+-        switch self {
+-        case .story1080x1920: return CGSize(width: 1080, height: 1920)
+-        case .square1200x1200: return CGSize(width: 1200, height: 1200)
+-        case .wide1600x900: return CGSize(width: 1600, height: 900)
+-        }
+-    }
+-
+-    public var displayName: String {
+-        switch self {
+-        case .story1080x1920: return String(localized: "Story (1080×1920)")
+-        case .square1200x1200: return String(localized: "Square (1200×1200)")
+-        case .wide1600x900: return String(localized: "Wide (1600×900)")
+-        }
+-    }
+-}
+-
+-public enum YearInReviewCardTheme: String, Codable, CaseIterable, Sendable, Hashable {
+-    case braunPaper
+-    case braunGraphite
+-    case studioMono
+-
+-    struct Palette {
+-        let background: CGColor
+-        let surface: CGColor
+-        let ink: CGColor
+-        let secondaryInk: CGColor
+-        let tertiaryInk: CGColor
+-        let hairline: CGColor
+-        let accent: CGColor
+-    }
+-
+-    var palette: Palette {
+-        switch self {
+-        case .braunPaper:
+-            return Palette(
+-                background: Self.srgb(0xF3 / 255.0, 0xF1 / 255.0, 0xEC / 255.0),
+-                surface: Self.srgb(0xE8 / 255.0, 0xE5 / 255.0, 0xDE / 255.0),
+-                ink: Self.srgb(0x1C / 255.0, 0x1C / 255.0, 0x1A / 255.0),
+-                secondaryInk: Self.srgb(0x52 / 255.0, 0x51 / 255.0, 0x4C / 255.0),
+-                tertiaryInk: Self.srgb(0x82 / 255.0, 0x80 / 255.0, 0x78 / 255.0),
+-                hairline: Self.srgb(0x1C / 255.0, 0x1C / 255.0, 0x1A / 255.0, 0.16),
+-                accent: Self.srgb(0xE2 / 255.0, 0x56 / 255.0, 0x1D / 255.0)
+-            )
+-        case .braunGraphite:
+-            return Palette(
+-                background: Self.srgb(0x1B / 255.0, 0x1B / 255.0, 0x1A / 255.0),
+-                surface: Self.srgb(0x26 / 255.0, 0x26 / 255.0, 0x24 / 255.0),
+-                ink: Self.srgb(0xED / 255.0, 0xEB / 255.0, 0xE6 / 255.0),
+-                secondaryInk: Self.srgb(0xA6 / 255.0, 0xA3 / 255.0, 0x9B / 255.0),
+-                tertiaryInk: Self.srgb(0x73 / 255.0, 0x71 / 255.0, 0x6A / 255.0),
+-                hairline: Self.srgb(0xED / 255.0, 0xEB / 255.0, 0xE6 / 255.0, 0.16),
+-                accent: Self.srgb(0xE2 / 255.0, 0x56 / 255.0, 0x1D / 255.0)
+-            )
+-        case .studioMono:
+-            return Palette(
+-                background: Self.srgb(0xFA / 255.0, 0xFA / 255.0, 0xFA / 255.0),
+-                surface: Self.srgb(0xEC / 255.0, 0xEC / 255.0, 0xEC / 255.0),
+-                ink: Self.srgb(0x11 / 255.0, 0x11 / 255.0, 0x11 / 255.0),
+-                secondaryInk: Self.srgb(0x44 / 255.0, 0x44 / 255.0, 0x44 / 255.0),
+-                tertiaryInk: Self.srgb(0x76 / 255.0, 0x76 / 255.0, 0x76 / 255.0),
+-                hairline: Self.srgb(0x11 / 255.0, 0x11 / 255.0, 0x11 / 255.0, 0.22),
+-                accent: Self.srgb(0x11 / 255.0, 0x11 / 255.0, 0x11 / 255.0)
+-            )
+-        }
+-    }
+-
+-    private static func srgb(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, _ a: CGFloat = 1.0) -> CGColor {
+-        CGColor(colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!, components: [r, g, b, a])!
+-    }
+-}
+-
+-public struct YearInReviewCardOptions: Sendable, Hashable {
+-    public var preset: YearInReviewCardPreset
+-    public var theme: YearInReviewCardTheme
+-    public var hideTrackTitles: Bool
+-
+-    public init(
+-        preset: YearInReviewCardPreset = .square1200x1200,
+-        theme: YearInReviewCardTheme = .braunPaper,
+-        hideTrackTitles: Bool = false
+-    ) {
+-        self.preset = preset
+-        self.theme = theme
+-        self.hideTrackTitles = hideTrackTitles
+-    }
+-}
+-
+-/// Pure CoreGraphics Braun-editorial PNG card renderer for Year in Review reports.
+-/// Zero external packages and zero AppKit/SwiftUI view-hierarchy requirements.
+-public enum YearInReviewCardRenderer {
+-
+-    /// Renders a Braun-editorial `CGImage` for the given `YearInReviewReport` and card options,
+-    /// compositing real album artwork supplied via `artworkDataByHash` (JPEG/PNG data) or `artworkImagesByHash`.
+-    public static func renderCGImage(
+-        report: YearInReviewReport,
+-        options: YearInReviewCardOptions = YearInReviewCardOptions(),
+-        artworkDataByHash: [String: Data] = [:],
+-        artworkImagesByHash: [String: CGImage] = [:]
+-    ) -> CGImage? {
+-        let size = options.preset.pixelSize
+-        let width = Int(size.width)
+-        let height = Int(size.height)
+-        guard width > 0, height > 0 else { return nil }
+-
+-        let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
+-        guard let ctx = CGContext(
+-            data: nil,
+-            width: width,
+-            height: height,
+-            bitsPerComponent: 8,
+-            bytesPerRow: width * 4,
+-            space: colorSpace,
+-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+-        ) else {
+-            return nil
+-        }
+-
+-        // Flip to top-left origin for clean Swiss editorial grid coordinates
+-        ctx.translateBy(x: 0, y: CGFloat(height))
+-        ctx.scaleBy(x: 1, y: -1)
+-        ctx.setAllowsAntialiasing(true)
+-        ctx.setShouldAntialias(true)
+-        ctx.interpolationQuality = .high
+-
+-        let palette = options.theme.palette
+-
+-        // Background fill
+-        ctx.setFillColor(palette.background)
+-        ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+-
+-        // Resolve album artwork images once
+-        var resolvedArt: [String: CGImage] = artworkImagesByHash
+-        for (hash, data) in artworkDataByHash where resolvedArt[hash] == nil {
+-            if let img = decodeCGImage(from: data) {
+-                resolvedArt[hash] = img
+-            }
+-        }
+-
+-        switch options.preset {
+-        case .story1080x1920:
+-            drawStoryLayout(ctx: ctx, size: size, report: report, options: options, palette: palette, artwork: resolvedArt)
+-        case .square1200x1200:
+-            drawSquareLayout(ctx: ctx, size: size, report: report, options: options, palette: palette, artwork: resolvedArt)
+-        case .wide1600x900:
+-            drawWideLayout(ctx: ctx, size: size, report: report, options: options, palette: palette, artwork: resolvedArt)
+-        }
+-
+-        return ctx.makeImage()
+-    }
+-
+-    /// Renders and encodes the Year in Review card directly as valid PNG `Data` with embedded text description metadata.
+-    public static func renderPNGData(
+-        report: YearInReviewReport,
+-        options: YearInReviewCardOptions = YearInReviewCardOptions(),
+-        artworkDataByHash: [String: Data] = [:],
+-        artworkImagesByHash: [String: CGImage] = [:]
+-    ) -> Data? {
+-        guard let image = renderCGImage(
+-            report: report,
+-            options: options,
+-            artworkDataByHash: artworkDataByHash,
+-            artworkImagesByHash: artworkImagesByHash
+-        ) else {
+-            return nil
+-        }
+-        return encodePNG(image: image, description: report.accessibilityTextSummary)
+-    }
+-
+-    // MARK: - Editorial Layouts
+-
+-    private static func drawStoryLayout(
+-        ctx: CGContext,
+-        size: CGSize,
+-        report: YearInReviewReport,
+-        options: YearInReviewCardOptions,
+-        palette: YearInReviewCardTheme.Palette,
+-        artwork: [String: CGImage]
+-    ) {
+-        let pad: CGFloat = 64
+-        let contentW = size.width - pad * 2
+-        var y: CGFloat = pad
+-
+-        // Header bar
+-        drawHeader(ctx: ctx, x: pad, y: &y, width: contentW, year: report.year, palette: palette)
+-        y += 28
+-
+-        // Hero KPI row (2x2)
+-        drawKPIGrid(ctx: ctx, x: pad, y: &y, width: contentW, columns: 2, report: report, palette: palette)
+-        y += 32
+-        drawHairline(ctx: ctx, x: pad, y: y, width: contentW, color: palette.hairline)
+-        y += 28
+-
+-        // Top Albums Cover Row (up to 5 covers)
+-        drawSectionLabel(ctx: ctx, text: String(localized: "TOP ALBUMS"), x: pad, y: y, color: palette.secondaryInk)
+-        y += 30
+-        drawAlbumCoversRow(ctx: ctx, x: pad, y: y, width: contentW, maxCovers: 4, albums: report.topAlbums, artwork: artwork, palette: palette)
+-        y += 290
+-        drawHairline(ctx: ctx, x: pad, y: y, width: contentW, color: palette.hairline)
+-        y += 28
+-
+-        // Top Artists
+-        drawSectionLabel(ctx: ctx, text: String(localized: "TOP ARTISTS"), x: pad, y: y, color: palette.secondaryInk)
+-        y += 32
+-        drawTopArtistsList(ctx: ctx, x: pad, y: &y, width: contentW, artists: Array(report.topArtists.prefix(5)), palette: palette)
+-        y += 28
+-        drawHairline(ctx: ctx, x: pad, y: y, width: contentW, color: palette.hairline)
+-        y += 28
+-
+-        // Top Tracks (unless hidden for privacy)
+-        if !options.hideTrackTitles && !report.topTracks.isEmpty {
+-            drawSectionLabel(ctx: ctx, text: String(localized: "TOP TRACKS"), x: pad, y: y, color: palette.secondaryInk)
+-            y += 32
+-            drawTopTracksList(ctx: ctx, x: pad, y: &y, width: contentW, tracks: Array(report.topTracks.prefix(5)), palette: palette)
+-            y += 28
+-            drawHairline(ctx: ctx, x: pad, y: y, width: contentW, color: palette.hairline)
+-            y += 28
+-        }
+-
+-        // Peak Listening 7x24 Heatmap
+-        drawSectionLabel(ctx: ctx, text: String(localized: "PEAK LISTENING · \(report.peakSummary.uppercased())"), x: pad, y: y, color: palette.secondaryInk)
+-        y += 30
+-        drawHeatmap(ctx: ctx, rect: CGRect(x: pad, y: y, width: contentW, height: 150), heatmap: report.peakListeningHeatmap, palette: palette)
+-        y += 178
+-
+-        // Purity strip
+-        drawPurityStrip(ctx: ctx, x: pad, y: y, width: contentW, report: report, palette: palette)
+-
+-        // Footer
+-        drawFooter(ctx: ctx, x: pad, y: size.height - pad - 24, width: contentW, palette: palette)
+-    }
+-
+-    private static func drawSquareLayout(
+-        ctx: CGContext,
+-        size: CGSize,
+-        report: YearInReviewReport,
+-        options: YearInReviewCardOptions,
+-        palette: YearInReviewCardTheme.Palette,
+-        artwork: [String: CGImage]
+-    ) {
+-        let pad: CGFloat = 56
+-        let contentW = size.width - pad * 2
+-        var y: CGFloat = pad
+-
+-        drawHeader(ctx: ctx, x: pad, y: &y, width: contentW, year: report.year, palette: palette)
+-        y += 24
+-
+-        // 4-column KPI strip
+-        drawKPIGrid(ctx: ctx, x: pad, y: &y, width: contentW, columns: 4, report: report, palette: palette)
+-        y += 24
+-        drawHairline(ctx: ctx, x: pad, y: y, width: contentW, color: palette.hairline)
+-        y += 24
+-
+-        // Two-column mid body: Left = Top Artists + Top Tracks; Right = Album Covers + Heatmap
+-        let gutter: CGFloat = 40
+-        let leftW = (contentW - gutter) * 0.48
+-        let rightX = pad + leftW + gutter
+-        let rightW = contentW - leftW - gutter
+-
+-        var leftY = y
+-        drawSectionLabel(ctx: ctx, text: String(localized: "TOP ARTISTS"), x: pad, y: leftY, color: palette.secondaryInk)
+-        leftY += 28
+-        drawTopArtistsList(ctx: ctx, x: pad, y: &leftY, width: leftW, artists: Array(report.topArtists.prefix(5)), palette: palette)
+-
+-        if !options.hideTrackTitles && !report.topTracks.isEmpty {
+-            leftY += 24
+-            drawSectionLabel(ctx: ctx, text: String(localized: "TOP TRACKS"), x: pad, y: leftY, color: palette.secondaryInk)
+-            leftY += 28
+-            drawTopTracksList(ctx: ctx, x: pad, y: &leftY, width: leftW, tracks: Array(report.topTracks.prefix(5)), palette: palette)
+-        }
+-
+-        var rightY = y
+-        drawSectionLabel(ctx: ctx, text: String(localized: "TOP ALBUMS"), x: rightX, y: rightY, color: palette.secondaryInk)
+-        rightY += 28
+-        drawAlbumCoversRow(ctx: ctx, x: rightX, y: rightY, width: rightW, maxCovers: 3, albums: report.topAlbums, artwork: artwork, palette: palette)
+-        rightY += 235
+-
+-        drawSectionLabel(ctx: ctx, text: String(localized: "PEAK LISTENING · \(report.peakSummary.uppercased())"), x: rightX, y: rightY, color: palette.secondaryInk)
+-        rightY += 28
+-        drawHeatmap(ctx: ctx, rect: CGRect(x: rightX, y: rightY, width: rightW, height: 155), heatmap: report.peakListeningHeatmap, palette: palette)
+-
+-        // Bottom Purity Strip + Footer
+-        let purityY = size.height - pad - 115
+-        drawHairline(ctx: ctx, x: pad, y: purityY - 22, width: contentW, color: palette.hairline)
+-        drawPurityStrip(ctx: ctx, x: pad, y: purityY, width: contentW, report: report, palette: palette)
+-        drawFooter(ctx: ctx, x: pad, y: size.height - pad - 20, width: contentW, palette: palette)
+-    }
+-
+-    private static func drawWideLayout(
+-        ctx: CGContext,
+-        size: CGSize,
+-        report: YearInReviewReport,
+-        options: YearInReviewCardOptions,
+-        palette: YearInReviewCardTheme.Palette,
+-        artwork: [String: CGImage]
+-    ) {
+-        let pad: CGFloat = 52
+-        let contentW = size.width - pad * 2
+-        var y: CGFloat = pad
+-
+-        drawHeader(ctx: ctx, x: pad, y: &y, width: contentW, year: report.year, palette: palette)
+-        y += 20
+-
+-        // 4-column KPI bar
+-        drawKPIGrid(ctx: ctx, x: pad, y: &y, width: contentW, columns: 4, report: report, palette: palette)
+-        y += 20
+-        drawHairline(ctx: ctx, x: pad, y: y, width: contentW, color: palette.hairline)
+-        y += 22
+-
+-        // 3-column editorial body
+-        let gutter: CGFloat = 36
+-        let col1W: CGFloat = 430
+-        let col2W: CGFloat = 520
+-        let col3W = contentW - col1W - col2W - gutter * 2
+-        let col2X = pad + col1W + gutter
+-        let col3X = col2X + col2W + gutter
+-
+-        // Col 1: Top Artists
+-        var c1Y = y
+-        drawSectionLabel(ctx: ctx, text: String(localized: "TOP ARTISTS"), x: pad, y: c1Y, color: palette.secondaryInk)
+-        c1Y += 26
+-        drawTopArtistsList(ctx: ctx, x: pad, y: &c1Y, width: col1W, artists: Array(report.topArtists.prefix(5)), palette: palette)
+-
+-        // Col 2: Top Albums + Peak Heatmap
+-        var c2Y = y
+-        drawSectionLabel(ctx: ctx, text: String(localized: "TOP ALBUMS"), x: col2X, y: c2Y, color: palette.secondaryInk)
+-        c2Y += 26
+-        drawAlbumCoversRow(ctx: ctx, x: col2X, y: c2Y, width: col2W, maxCovers: 3, albums: report.topAlbums, artwork: artwork, palette: palette)
+-        c2Y += 215
+-        drawSectionLabel(ctx: ctx, text: String(localized: "PEAK LISTENING · \(report.peakSummary.uppercased())"), x: col2X, y: c2Y, color: palette.secondaryInk)
+-        c2Y += 24
+-        drawHeatmap(ctx: ctx, rect: CGRect(x: col2X, y: c2Y, width: col2W, height: 112), heatmap: report.peakListeningHeatmap, palette: palette)
+-
+-        // Col 3: Top Tracks or Hidden Gems
+-        var c3Y = y
+-        if !options.hideTrackTitles && !report.topTracks.isEmpty {
+-            drawSectionLabel(ctx: ctx, text: String(localized: "TOP TRACKS"), x: col3X, y: c3Y, color: palette.secondaryInk)
+-            c3Y += 26
+-            drawTopTracksList(ctx: ctx, x: col3X, y: &c3Y, width: col3W, tracks: Array(report.topTracks.prefix(6)), palette: palette)
+-        } else {
+-            drawSectionLabel(ctx: ctx, text: String(localized: "AUDIO PURITY"), x: col3X, y: c3Y, color: palette.secondaryInk)
+-            c3Y += 26
+-            drawText(ctx: ctx, text: String(localized: "\(String(format: "%.0f", report.purity.losslessPercent))% Lossless Plays"), x: col3X, y: c3Y, fontSize: 22, weight: .medium, color: palette.ink)
+-            c3Y += 34
+-            drawText(ctx: ctx, text: String(localized: "\(String(format: "%.0f", report.purity.trueHiResPercent))% Hi-Res"), x: col3X, y: c3Y, fontSize: 18, weight: .regular, color: palette.secondaryInk)
+-        }
+-
+-        // Bottom Purity Strip + Footer
+-        let purityY = size.height - pad - 92
+-        drawHairline(ctx: ctx, x: pad, y: purityY - 18, width: contentW, color: palette.hairline)
+-        drawPurityStrip(ctx: ctx, x: pad, y: purityY, width: contentW, report: report, palette: palette)
+-        drawFooter(ctx: ctx, x: pad, y: size.height - pad - 18, width: contentW, palette: palette)
+-    }
+-
+-    // MARK: - Editorial Components
+-
+-    private static func drawHeader(ctx: CGContext, x: CGFloat, y: inout CGFloat, width: CGFloat, year: Int, palette: YearInReviewCardTheme.Palette) {
+-        // Accent Braun indicator rule
+-        ctx.setFillColor(palette.accent)
+-        ctx.fill(CGRect(x: x, y: y, width: 48, height: 5))
+-        y += 18
+-
+-        drawText(ctx: ctx, text: String(localized: "\(String(year)) YEAR IN REVIEW"), x: x, y: y, fontSize: 38, weight: .light, color: palette.ink)
+-        drawRightAlignedText(ctx: ctx, text: "SONOKEEP", rightX: x + width, y: y + 10, fontSize: 16, weight: .semibold, color: palette.secondaryInk, monospaced: true)
+-        y += 54
+-        drawHairline(ctx: ctx, x: x, y: y, width: width, color: palette.hairline)
+-    }
+-
+-    private static func drawKPIGrid(
+-        ctx: CGContext,
+-        x: CGFloat,
+-        y: inout CGFloat,
+-        width: CGFloat,
+-        columns: Int,
+-        report: YearInReviewReport,
+-        palette: YearInReviewCardTheme.Palette
+-    ) {
+-        let hoursValue = report.totalListeningHours >= 10
+-            ? String(format: "%.0f h", report.totalListeningHours)
+-            : shownNumber("%.1f h", report.totalListeningHours)
+-        let playsSub: String = {
+-            if let delta = report.playCountDeltaPercent {
+-                let sign = delta >= 0 ? "+" : ""
+-                return String(localized: "\(sign)\(String(format: "%.0f", delta))% vs \(String(report.year - 1))")
+-            }
+-            return String(localized: "total plays")
+-        }()
+-        let drValue = report.averageDR14.map { shownNumber("DR %.1f", $0) } ?? "-"
+-        let streakValue = "\(report.longestStreakDays) d"
+-
+-        let metrics: [(value: String, label: String, accent: Bool)] = [
+-            (hoursValue, String(localized: "listening time"), true),
+-            (formatInt(report.totalPlayCount), playsSub, false),
+-            (drValue, String(localized: "avg dynamic range"), false),
+-            (streakValue, String(localized: "longest streak"), false)
+-        ]
+-
+-        let colW = width / CGFloat(columns)
+-        let rowH: CGFloat = 94
+-        let rows = (metrics.count + columns - 1) / columns
+-
+-        for (idx, metric) in metrics.enumerated() {
+-            let row = idx / columns
+-            let col = idx % columns
+-            let cx = x + CGFloat(col) * colW
+-            let cy = y + CGFloat(row) * rowH
+-            drawText(
+-                ctx: ctx,
+-                text: metric.value,
+-                x: cx,
+-                y: cy,
+-                fontSize: 48,
+-                weight: .light,
+-                color: metric.accent ? palette.accent : palette.ink,
+-                monospaced: false
+-            )
+-            drawText(ctx: ctx, text: metric.label, x: cx, y: cy + 56, fontSize: 16, weight: .regular, color: palette.secondaryInk)
+-        }
+-
+-        y += CGFloat(rows) * rowH
+-    }
+-
+-    private static func drawAlbumCoversRow(
+-        ctx: CGContext,
+-        x: CGFloat,
+-        y: CGFloat,
+-        width: CGFloat,
+-        maxCovers: Int,
+-        albums: [YearInReviewAlbumItem],
+-        artwork: [String: CGImage],
+-        palette: YearInReviewCardTheme.Palette
+-    ) {
+-        let visible = Array(albums.prefix(maxCovers))
+-        guard !visible.isEmpty else {
+-            drawText(ctx: ctx, text: String(localized: "No album plays recorded"), x: x, y: y + 12, fontSize: 16, weight: .regular, color: palette.tertiaryInk)
+-            return
+-        }
+-
+-        let gap: CGFloat = 18
+-        let count = max(1, min(maxCovers, visible.count))
+-        let coverSize = min(185, (width - gap * CGFloat(count - 1)) / CGFloat(count))
+-
+-        for (idx, item) in visible.enumerated() {
+-            let cx = x + CGFloat(idx) * (coverSize + gap)
+-            let rect = CGRect(x: cx, y: y, width: coverSize, height: coverSize)
+-
+-            ctx.saveGState()
+-            let path = CGPath(roundedRect: rect, cornerWidth: 4, cornerHeight: 4, transform: nil)
+-            ctx.addPath(path)
+-            ctx.clip()
+-
+-            if let hash = item.artworkHash, let img = artwork[hash] {
+-                // Counter-flip image inside flipped context so album artwork renders upright
+-                ctx.saveGState()
+-                ctx.translateBy(x: rect.minX, y: rect.maxY)
+-                ctx.scaleBy(x: 1, y: -1)
+-                ctx.draw(img, in: CGRect(x: 0, y: 0, width: rect.width, height: rect.height))
+-                ctx.restoreGState()
+-            } else {
+-                // Minimalist Braun typographic placeholder sleeve
+-                ctx.setFillColor(palette.surface)
+-                ctx.fill(rect)
+-                ctx.setStrokeColor(palette.hairline)
+-                ctx.setLineWidth(1)
+-                ctx.stroke(rect.insetBy(dx: 0.5, dy: 0.5))
+-                let initials = String(item.album.prefix(2)).uppercased()
+-                drawText(ctx: ctx, text: initials, x: rect.minX + 14, y: rect.minY + 14, fontSize: 28, weight: .light, color: palette.tertiaryInk)
+-            }
+-            ctx.restoreGState()
+-
+-            // Hairline border around cover
+-            ctx.setStrokeColor(palette.hairline)
+-            ctx.setLineWidth(1)
+-            ctx.addPath(CGPath(roundedRect: rect, cornerWidth: 4, cornerHeight: 4, transform: nil))
+-            ctx.strokePath()
+-
+-            drawText(ctx: ctx, text: truncate(item.album, maxChars: 20), x: cx, y: y + coverSize + 10, fontSize: 14, weight: .medium, color: palette.ink)
+-            drawText(ctx: ctx, text: truncate(item.albumArtist, maxChars: 22), x: cx, y: y + coverSize + 30, fontSize: 12, weight: .regular, color: palette.secondaryInk)
+-        }
+-    }
+-
+-    private static func drawTopArtistsList(
+-        ctx: CGContext,
+-        x: CGFloat,
+-        y: inout CGFloat,
+-        width: CGFloat,
+-        artists: [YearInReviewArtistItem],
+-        palette: YearInReviewCardTheme.Palette
+-    ) {
+-        let rowH: CGFloat = 42
+-        for (idx, item) in artists.enumerated() {
+-            let numStr = String(format: "%02d", idx + 1)
+-            drawText(ctx: ctx, text: numStr, x: x, y: y + 10, fontSize: 14, weight: .medium, color: idx == 0 ? palette.accent : palette.tertiaryInk, monospaced: true)
+-            drawText(ctx: ctx, text: truncate(item.artist, maxChars: 28), x: x + 36, y: y + 8, fontSize: 18, weight: idx == 0 ? .semibold : .regular, color: palette.ink)
+-            let rightLabel = item.listeningHours >= 1.0
+-                ? shownNumber("%.1f h", item.listeningHours)
+-                : countText(item.playCount, "play")
+-            drawRightAlignedText(ctx: ctx, text: rightLabel, rightX: x + width, y: y + 10, fontSize: 14, weight: .regular, color: palette.secondaryInk, monospaced: true)
+-            y += rowH
+-            if idx < artists.count - 1 {
+-                drawHairline(ctx: ctx, x: x, y: y - 4, width: width, color: palette.hairline)
+-            }
+-        }
+-    }
+-
+-    private static func drawTopTracksList(
+-        ctx: CGContext,
+-        x: CGFloat,
+-        y: inout CGFloat,
+-        width: CGFloat,
+-        tracks: [YearInReviewTrackItem],
+-        palette: YearInReviewCardTheme.Palette
+-    ) {
+-        let rowH: CGFloat = 42
+-        for (idx, item) in tracks.enumerated() {
+-            let numStr = String(format: "%02d", idx + 1)
+-            drawText(ctx: ctx, text: numStr, x: x, y: y + 10, fontSize: 14, weight: .medium, color: idx == 0 ? palette.accent : palette.tertiaryInk, monospaced: true)
+-            drawText(ctx: ctx, text: truncate(item.title, maxChars: 26), x: x + 36, y: y + 6, fontSize: 16, weight: .medium, color: palette.ink)
+-            drawText(ctx: ctx, text: truncate(item.artist, maxChars: 30), x: x + 36, y: y + 24, fontSize: 12, weight: .regular, color: palette.secondaryInk)
+-            drawRightAlignedText(ctx: ctx, text: "\(item.playCount)×", rightX: x + width, y: y + 10, fontSize: 14, weight: .regular, color: palette.secondaryInk, monospaced: true)
+-            y += rowH
+-            if idx < tracks.count - 1 {
+-                drawHairline(ctx: ctx, x: x, y: y - 2, width: width, color: palette.hairline)
+-            }
+-        }
+-    }
+-
+-    private static func drawHeatmap(
+-        ctx: CGContext,
+-        rect: CGRect,
+-        heatmap: [[Int]],
+-        palette: YearInReviewCardTheme.Palette
+-    ) {
+-        let rows = 7
+-        let cols = 24
+-        let labelW: CGFloat = 34
+-        let gridX = rect.minX + labelW
+-        let gridW = rect.width - labelW
+-        let gap: CGFloat = 3
+-        let cellW = (gridW - gap * CGFloat(cols - 1)) / CGFloat(cols)
+-        let cellH = (rect.height - gap * CGFloat(rows - 1)) / CGFloat(rows)
+-
+-        var maxVal = 1
+-        for r in 0..<min(rows, heatmap.count) {
+-            for c in 0..<min(cols, heatmap[r].count) {
+-                if heatmap[r][c] > maxVal { maxVal = heatmap[r][c] }
+-            }
+-        }
+-
+-        let dayLabels = ["M", "T", "W", "T", "F", "S", "S"]
+-        for r in 0..<rows {
+-            let cy = rect.minY + CGFloat(r) * (cellH + gap)
+-            drawText(ctx: ctx, text: dayLabels[r], x: rect.minX, y: cy + max(0, (cellH - 12) * 0.5), fontSize: 11, weight: .medium, color: palette.tertiaryInk, monospaced: true)
+-            for c in 0..<cols {
+-                let count = (r < heatmap.count && c < heatmap[r].count) ? heatmap[r][c] : 0
+-                let cx = gridX + CGFloat(c) * (cellW + gap)
+-                let cellRect = CGRect(x: cx, y: cy, width: cellW, height: cellH)
+-                if count == 0 {
+-                    ctx.setFillColor(palette.surface)
+-                } else {
+-                    let ratio = CGFloat(count) / CGFloat(maxVal)
+-                    if ratio >= 0.85 {
+-                        ctx.setFillColor(palette.accent)
+-                    } else {
+-                        let alpha = 0.16 + ratio * 0.72
+-                        ctx.setFillColor(palette.ink.copy(alpha: alpha) ?? palette.ink)
+-                    }
+-                }
+-                ctx.fill(cellRect)
+-            }
+-        }
+-    }
+-
+-    private static func drawPurityStrip(
+-        ctx: CGContext,
+-        x: CGFloat,
+-        y: CGFloat,
+-        width: CGFloat,
+-        report: YearInReviewReport,
+-        palette: YearInReviewCardTheme.Palette
+-    ) {
+-        let barW: CGFloat = 200
+-        let barH: CGFloat = 12
+-        let fillRatio = CGFloat(max(0.0, min(1.0, report.purity.losslessPercent / 100.0)))
+-
+-        ctx.setFillColor(palette.surface)
+-        ctx.fill(CGRect(x: x, y: y + 4, width: barW, height: barH))
+-        ctx.setFillColor(palette.accent)
+-        ctx.fill(CGRect(x: x, y: y + 4, width: barW * fillRatio, height: barH))
+-
+-        let summary = String(localized: "PURITY  \(String(format: "%.0f", report.purity.losslessPercent))% lossless · \(String(format: "%.0f", report.purity.trueHiResPercent))% hi-res · \(String(format: "%.0f", report.purity.suspectPercent))% suspect")
+-        drawText(ctx: ctx, text: summary, x: x + barW + 18, y: y + 2, fontSize: 14, weight: .medium, color: palette.ink, monospaced: true)
+-    }
+-
+-    private static func drawFooter(ctx: CGContext, x: CGFloat, y: CGFloat, width: CGFloat, palette: YearInReviewCardTheme.Palette) {
+-        drawText(ctx: ctx, text: String(localized: "Computed 100% locally on Mac · Nothing leaves your library"), x: x, y: y, fontSize: 13, weight: .regular, color: palette.tertiaryInk)
+-        drawRightAlignedText(ctx: ctx, text: "sonokeep.app", rightX: x + width, y: y, fontSize: 13, weight: .medium, color: palette.tertiaryInk, monospaced: true)
+-    }
+-
+-    private static func drawSectionLabel(ctx: CGContext, text: String, x: CGFloat, y: CGFloat, color: CGColor) {
+-        drawText(ctx: ctx, text: text, x: x, y: y, fontSize: 12, weight: .semibold, color: color, monospaced: true)
+-    }
+-
+-    private static func drawHairline(ctx: CGContext, x: CGFloat, y: CGFloat, width: CGFloat, color: CGColor) {
+-        ctx.setStrokeColor(color)
+-        ctx.setLineWidth(1.0)
+-        ctx.move(to: CGPoint(x: x, y: y))
+-        ctx.addLine(to: CGPoint(x: x + width, y: y))
+-        ctx.strokePath()
+-    }
+-
+-    // MARK: - CoreText Drawing Helpers
+-
+-    private enum FontWeight {
+-        case light, regular, medium, semibold
+-    }
+-
+-    private static func makeFont(size: CGFloat, weight: FontWeight, monospaced: Bool) -> CTFont {
+-        if monospaced {
+-            let name: String = (weight == .semibold || weight == .medium) ? "Menlo-Bold" : "Menlo-Regular"
+-            return CTFontCreateWithName(name as CFString, size, nil)
+-        }
+-        let name: String
+-        switch weight {
+-        case .light: name = "HelveticaNeue-Light"
+-        case .regular: name = "HelveticaNeue"
+-        case .medium: name = "HelveticaNeue-Medium"
+-        case .semibold: name = "HelveticaNeue-Bold"
+-        }
+-        return CTFontCreateWithName(name as CFString, size, nil)
+-    }
+-
+-    private static func drawText(
+-        ctx: CGContext,
+-        text: String,
+-        x: CGFloat,
+-        y: CGFloat,
+-        fontSize: CGFloat,
+-        weight: FontWeight,
+-        color: CGColor,
+-        monospaced: Bool = false
+-    ) {
+-        let font = makeFont(size: fontSize, weight: weight, monospaced: monospaced)
+-        let attrs: [CFString: Any] = [
+-            kCTFontAttributeName: font,
+-            kCTForegroundColorAttributeName: color
+-        ]
+-        let attrStr = CFAttributedStringCreate(nil, text as CFString, attrs as CFDictionary)!
+-        let line = CTLineCreateWithAttributedString(attrStr)
+-        var ascent: CGFloat = 0
+-        var descent: CGFloat = 0
+-        var leading: CGFloat = 0
+-        CTLineGetTypographicBounds(line, &ascent, &descent, &leading)
+-
+-        ctx.saveGState()
+-        // Counter-flip text matrix because parent context is top-left flipped
+-        ctx.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
+-        ctx.textPosition = CGPoint(x: x, y: y + ascent)
+-        CTLineDraw(line, ctx)
+-        ctx.restoreGState()
+-    }
+-
+-    private static func drawRightAlignedText(
+-        ctx: CGContext,
+-        text: String,
+-        rightX: CGFloat,
+-        y: CGFloat,
+-        fontSize: CGFloat,
+-        weight: FontWeight,
+-        color: CGColor,
+-        monospaced: Bool = false
+-    ) {
+-        let font = makeFont(size: fontSize, weight: weight, monospaced: monospaced)
+-        let attrs: [CFString: Any] = [
+-            kCTFontAttributeName: font,
+-            kCTForegroundColorAttributeName: color
+-        ]
+-        let attrStr = CFAttributedStringCreate(nil, text as CFString, attrs as CFDictionary)!
+-        let line = CTLineCreateWithAttributedString(attrStr)
+-        let lineWidth = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+-        drawText(ctx: ctx, text: text, x: rightX - lineWidth, y: y, fontSize: fontSize, weight: weight, color: color, monospaced: monospaced)
+-    }
+-
+-    // MARK: - ImageIO Encode / Decode
+-
+-    private static func decodeCGImage(from data: Data) -> CGImage? {
+-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+-        return CGImageSourceCreateImageAtIndex(source, 0, nil)
+-    }
+-
+-    private static func encodePNG(image: CGImage, description: String) -> Data? {
+-        let outData = NSMutableData()
+-        guard let dest = CGImageDestinationCreateWithData(outData, UTType.png.identifier as CFString, 1, nil) else {
+-            return nil
+-        }
+-        let pngMeta: [CFString: Any] = [
+-            kCGImagePropertyPNGDescription: description,
+-            kCGImagePropertyPNGSoftware: "SonoKeep"
+-        ]
+-        let properties: [CFString: Any] = [
+-            kCGImagePropertyPNGDictionary: pngMeta
+-        ]
+-        CGImageDestinationAddImage(dest, image, properties as CFDictionary)
+-        guard CGImageDestinationFinalize(dest) else { return nil }
+-        return outData as Data
+-    }
+-
+-    private static func formatInt(_ value: Int) -> String {
+-        let nf = NumberFormatter()
+-        nf.numberStyle = .decimal
+-        nf.locale = Locale(identifier: "en_US_POSIX")
+-        return nf.string(from: NSNumber(value: value)) ?? "\(value)"
+-    }
+-
+-    private static func truncate(_ s: String, maxChars: Int) -> String {
+-        guard s.count > maxChars else { return s }
+-        return String(s.prefix(max(1, maxChars - 1))) + "…"
+-    }
+-}
++}
+\ No newline at end of file
+diff -ruN -x .build -x .git a/Sources/SonoKeepCore/Database/LibraryDatabase.swift b/Sources/SonoKeepCore/Database/LibraryDatabase.swift
+--- a/Sources/SonoKeepCore/Database/LibraryDatabase.swift	2026-12-24 12:12:49.426130979 +0000
++++ b/Sources/SonoKeepCore/Database/LibraryDatabase.swift	2026-12-24 12:17:58.983206454 +0000
+@@ -86,7 +86,7 @@
+ 
+     private nonisolated let handleLock = OSAllocatedUnfairLock(initialState: SQLiteHandleBox(handle: nil))
+     /// Everything the actor does runs on this queue, so `closeSynchronously()` can wait for the job in progress.
+-    private nonisolated let queue = DispatchSerialQueue(label: "audio.sonokeep.library-database")
++    private nonisolated let queue = LabQueue(label: "audio.sonokeep.library-database")
+     public nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
+     public nonisolated let databaseURL: URL?
+     internal nonisolated let isInMemory: Bool
+@@ -177,7 +177,7 @@
+     /// For `applicationWillTerminate`, which cannot await. Never call it from the actor itself: use `close()` there.
+     public nonisolated func closeSynchronously() {
+         // Closing under a write that is still running frees the connection it uses and crashes the app.
+-        queue.sync { closeConnection() }
++        queue.q.sync { closeConnection() }
+     }
+ 
+     /// Cleanly checkpoints WAL (for file-backed DBs) and closes the SQLite connection.
+diff -ruN -x .build -x .git a/Sources/SonoKeepCore/Design/ArtworkPaletteExtractor.swift b/Sources/SonoKeepCore/Design/ArtworkPaletteExtractor.swift
+--- a/Sources/SonoKeepCore/Design/ArtworkPaletteExtractor.swift	2026-12-24 12:12:49.428376937 +0000
++++ b/Sources/SonoKeepCore/Design/ArtworkPaletteExtractor.swift	2026-12-24 12:16:48.425831709 +0000
+@@ -1,6 +1,5 @@
+ import CoreGraphics
+ import Foundation
+-import ImageIO
+ 
+ /// Background, cancellable artwork color palette extractor shared across macOS, iPhone, and iPad.
+ ///
+@@ -127,22 +126,9 @@
+     private static let sampleSide = 48
+     private static let hueBinCount = 24
+ 
+-    public static func computeSeed(from imageData: Data, trackTitleHint: String? = nil) -> ArtworkColorSeed? {
+-        let cfData = imageData as CFData
+-        guard let source = CGImageSourceCreateWithData(cfData, nil) else { return nil }
+-        let options: [CFString: Any] = [
+-            kCGImageSourceCreateThumbnailFromImageAlways: true,
+-            kCGImageSourceThumbnailMaxPixelSize: sampleSide,
+-            kCGImageSourceCreateThumbnailWithTransform: true,
+-            kCGImageSourceShouldCacheImmediately: false
+-        ]
+-        guard let thumb = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+-            ?? CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+-            return nil
+-        }
+-        return computeSeed(from: thumb, trackTitleHint: trackTitleHint)
+-    }
+-
++    public static func computeSeed(from imageData: Data, trackTitleHint: String? = nil) -> ArtworkColorSeed? { nil }
++    public static func computeSeed(from cgImage: CGImage, trackTitleHint: String? = nil) -> ArtworkColorSeed? { nil }
++    #if false
+     public static func computeSeed(from cgImage: CGImage, trackTitleHint: String? = nil) -> ArtworkColorSeed? {
+         let side = sampleSide
+         let bytesPerRow = side * 4
+@@ -269,4 +255,5 @@
+ 
+         return ArtworkColorSeed(primary: primary, secondary: secondary, trackTitleHint: trackTitleHint)
+     }
++    #endif
+ }
+diff -ruN -x .build -x .git a/Sources/SonoKeepCore/LinuxShim.swift b/Sources/SonoKeepCore/LinuxShim.swift
+--- a/Sources/SonoKeepCore/LinuxShim.swift	1970-01-01 00:00:00.000000000 +0000
++++ b/Sources/SonoKeepCore/LinuxShim.swift	2026-12-24 12:17:58.985960902 +0000
+@@ -0,0 +1,14 @@
++import Foundation
++public func autoreleasepool<T>(invoking b: () throws -> T) rethrows -> T { try b() }
++public struct LocStr: ExpressibleByStringInterpolation { let s: String
++ public struct StringInterpolation: StringInterpolationProtocol { var s = ""; public init(literalCapacity: Int, interpolationCount: Int) {}; public mutating func appendLiteral(_ t: String) { s += t }; public mutating func appendInterpolation<T>(_ t: T) { s += "\(t)" }; public mutating func appendInterpolation<T>(_ t: T, specifier: String) { s += "\(t)" } }
++ public init(stringLiteral v: String) { s = v }; public init(stringInterpolation i: StringInterpolation) { s = i.s } }
++extension String { public init(localized k: LocStr, bundle: Bundle? = nil, comment: String? = nil) { self = k.s } 
++ public init(localized k: LocStr, defaultValue: LocStr) { self = defaultValue.s } }
++import Dispatch
++func CFAbsoluteTimeGetCurrent() -> Double { Date().timeIntervalSinceReferenceDate }
++
++final class LabQueue: SerialExecutor, @unchecked Sendable { let q: DispatchQueue; init(label: String) { q = DispatchQueue(label: label) }
++ func enqueue(_ job: consuming ExecutorJob) { let j = UnownedJob(job); q.async { j.runSynchronously(on: self.asUnownedSerialExecutor()) } }
++ func asUnownedSerialExecutor() -> UnownedSerialExecutor { UnownedSerialExecutor(ordinary: self) } }
++extension NSString { var abbreviatingWithTildeInPath: String { self as String } }
+diff -ruN -x .build -x .git a/Sources/SonoKeepCore/Models/KeyboardLayoutKeys.swift b/Sources/SonoKeepCore/Models/KeyboardLayoutKeys.swift
+--- a/Sources/SonoKeepCore/Models/KeyboardLayoutKeys.swift	2026-12-24 12:12:49.430372126 +0000
++++ b/Sources/SonoKeepCore/Models/KeyboardLayoutKeys.swift	1970-01-01 00:00:00.000000000 +0000
+@@ -1,158 +0,0 @@
+-import Foundation
+-#if os(macOS)
+-import Carbon.HIToolbox
+-#endif
+-
+-/// Connects the keys of the keyboard in use with the way SonoKeep stores shortcuts.
+-///
+-/// A shortcut is stored as the key code its character has on a US keyboard, so `⌘Z` means the key that
+-/// types Z everywhere. On a German keyboard that is another key, on a French one A and Q change places.
+-/// Keys that type no US character (ü, ñ, ß) keep a code of their own and show what they type.
+-public struct KeyboardLayoutKeys: Sendable, Equatable {
+-    /// What a key types: with Command held, and with Shift held.
+-    public struct TypedKey: Sendable, Equatable {
+-        public let command: String
+-        public let shift: String
+-
+-        public init(command: String, shift: String) {
+-            self.command = command
+-            self.shift = shift
+-        }
+-    }
+-
+-    /// The printable keys by their code, with the character each types on a US keyboard.
+-    public static let usCharacters: [UInt32: String] = [
+-        29: "0", 18: "1", 19: "2", 20: "3", 21: "4", 23: "5", 22: "6", 26: "7", 28: "8", 25: "9",
+-        0: "a", 11: "b", 8: "c", 2: "d", 14: "e", 3: "f", 5: "g", 4: "h", 34: "i", 38: "j", 40: "k", 37: "l", 46: "m",
+-        45: "n", 31: "o", 35: "p", 12: "q", 15: "r", 1: "s", 17: "t", 32: "u", 9: "v", 13: "w", 7: "x", 16: "y", 6: "z",
+-        27: "-", 24: "=", 33: "[", 30: "]", 42: "\\", 41: ";", 39: "'", 43: ",", 47: ".", 44: "/", 50: "`"
+-    ]
+-
+-    /// Keys only some keyboards have: next to the left Shift key, and the two extra keys of Japanese keyboards.
+-    public static let extraKeyCodes: [UInt32] = [10, 93, 94]
+-
+-    public static let us = KeyboardLayoutKeys { code in
+-        usCharacters[code].map { TypedKey(command: $0, shift: $0.uppercased()) }
+-    }
+-
+-    private var shortcutByPhysical: [UInt32: UInt32] = [:]
+-    private var physicalByShortcut: [UInt32: UInt32] = [:]
+-    private var labels: [UInt32: String] = [:]
+-
+-    /// - Parameter typed: what the key with this code types, or nil for a key this keyboard doesn't have.
+-    public init(typed: (UInt32) -> TypedKey?) {
+-        let codeByCharacter = Dictionary(Self.usCharacters.map { ($0.value, $0.key) }, uniquingKeysWith: { first, _ in first })
+-        let isDigit: (String) -> Bool = { $0.count == 1 && $0.first.map { "0"..."9" ~= $0 } == true }
+-        let keys = Self.usCharacters.keys.sorted() + Self.extraKeyCodes
+-        let typedKeys = Dictionary(keys.compactMap { code in typed(code).map { (code, $0) } }, uniquingKeysWith: { first, _ in first })
+-
+-        func pair(_ physical: UInt32, _ shortcut: UInt32, label: String?) {
+-            shortcutByPhysical[physical] = shortcut
+-            physicalByShortcut[shortcut] = physical
+-            labels[shortcut] = label
+-        }
+-        // Digits first: on a French keyboard they need Shift, and the key for 4 types an apostrophe without it.
+-        for code in keys {
+-            guard let key = typedKeys[code] else { continue }
+-            guard let digit = [key.command, key.shift].first(where: isDigit),
+-                  let shortcut = codeByCharacter[digit], physicalByShortcut[shortcut] == nil else { continue }
+-            pair(code, shortcut, label: digit)
+-        }
+-        for code in keys where shortcutByPhysical[code] == nil {
+-            guard let key = typedKeys[code], let shortcut = codeByCharacter[key.command.lowercased()],
+-                  physicalByShortcut[shortcut] == nil else { continue }
+-            pair(code, shortcut, label: key.command.uppercased())
+-        }
+-        // What is left types no US character. Such a key keeps its own code when that is free, and otherwise takes a free one.
+-        let rest = keys.filter { shortcutByPhysical[$0] == nil }
+-        for code in rest where physicalByShortcut[code] == nil {
+-            pair(code, code, label: Self.label(for: typedKeys[code], fallback: code))
+-        }
+-        var free = keys.filter { physicalByShortcut[$0] == nil }[...]
+-        for code in rest where shortcutByPhysical[code] == nil {
+-            guard let shortcut = free.popFirst() else { break }
+-            pair(code, shortcut, label: Self.label(for: typedKeys[code], fallback: code))
+-        }
+-    }
+-
+-    private static func label(for key: TypedKey?, fallback code: UInt32) -> String? {
+-        let typed = (key?.command ?? "").trimmingCharacters(in: .whitespacesAndNewlines.union(.controlCharacters))
+-        // "ß" would become "SS".
+-        if typed.count == 1 { return typed.uppercased().count == 1 ? typed.uppercased() : typed }
+-        return usCharacters[code]?.uppercased()
+-    }
+-
+-    /// The code to store for a key that was pressed.
+-    public func shortcutCode(forPressedKey code: UInt32) -> UInt32 { shortcutByPhysical[code] ?? code }
+-
+-    /// The key to press for a stored code.
+-    public func pressedKey(forShortcutCode code: UInt32) -> UInt32 { physicalByShortcut[code] ?? code }
+-
+-    /// The words on the key for a stored code, or nil for keys that type nothing.
+-    public func label(forShortcutCode code: UInt32) -> String? { labels[code] }
+-
+-    // MARK: - The keyboard in use
+-
+-    private static let lock = NSLock()
+-    nonisolated(unsafe) private static var _current = us
+-
+-    /// The keyboard in use. A US keyboard until `followKeyboardInUse` was called.
+-    public static var current: KeyboardLayoutKeys {
+-        lock.lock()
+-        defer { lock.unlock() }
+-        return _current
+-    }
+-
+-    #if os(macOS)
+-    @MainActor private static var changeObserver: (any NSObjectProtocol)?
+-
+-    /// Reads the keyboard in use now and whenever the person picks another one.
+-    @MainActor
+-    public static func followKeyboardInUse(onChange: @escaping @MainActor () -> Void) {
+-        readKeyboardInUse()
+-        guard changeObserver == nil else { return }
+-        changeObserver = DistributedNotificationCenter.default().addObserver(
+-            forName: Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String), object: nil, queue: .main
+-        ) { _ in
+-            MainActor.assumeIsolated {
+-                if readKeyboardInUse() { onChange() }
+-            }
+-        }
+-    }
+-
+-    /// - Returns: whether shortcuts sit on other keys than before.
+-    @MainActor
+-    @discardableResult
+-    static func readKeyboardInUse() -> Bool {
+-        guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
+-              let property = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else { return false }
+-        let data = Unmanaged<CFData>.fromOpaque(property).takeUnretainedValue() as Data
+-        let keyboardType = UInt32(LMGetKbdType())
+-        let keys = KeyboardLayoutKeys { code in
+-            let command = character(code, modifiers: cmdKey, layout: data, keyboardType: keyboardType)
+-            let shift = character(code, modifiers: shiftKey, layout: data, keyboardType: keyboardType)
+-            return command.isEmpty && shift.isEmpty ? nil : TypedKey(command: command, shift: shift)
+-        }
+-        lock.lock()
+-        defer { lock.unlock() }
+-        guard keys != _current else { return false }
+-        _current = keys
+-        return true
+-    }
+-
+-    private static func character(_ code: UInt32, modifiers: Int, layout: Data, keyboardType: UInt32) -> String {
+-        var deadKeys: UInt32 = 0
+-        var length = 0
+-        var characters = [UniChar](repeating: 0, count: 4)
+-        let status = layout.withUnsafeBytes { bytes -> OSStatus in
+-            guard let table = bytes.baseAddress?.assumingMemoryBound(to: UCKeyboardLayout.self) else { return OSStatus(paramErr) }
+-            return UCKeyTranslate(
+-                table, UInt16(code), UInt16(kUCKeyActionDown), UInt32(modifiers >> 8) & 0xFF, keyboardType,
+-                OptionBits(kUCKeyTranslateNoDeadKeysMask), &deadKeys, characters.count, &length, &characters
+-            )
+-        }
+-        guard status == noErr, length > 0 else { return "" }
+-        return String(utf16CodeUnits: characters, count: length)
+-    }
+-    #endif
+-}
+diff -ruN -x .build -x .git a/Sources/SonoKeepCore/Models/Wave2PowerModels.swift b/Sources/SonoKeepCore/Models/Wave2PowerModels.swift
+--- a/Sources/SonoKeepCore/Models/Wave2PowerModels.swift	2026-12-24 12:12:49.430372126 +0000
++++ b/Sources/SonoKeepCore/Models/Wave2PowerModels.swift	2026-12-24 12:18:03.527626808 +0000
+@@ -206,7 +206,7 @@
+ 
+     /// The combination for a key that was pressed on the keyboard in use.
+     public init(pressedKey code: UInt32, modifierBits: UInt32) {
+-        self.init(keyCode: KeyboardLayoutKeys.current.shortcutCode(forPressedKey: code), modifierBits: modifierBits)
++        self.init(keyCode: code, modifierBits: modifierBits)
+     }
+ 
+     public var hasCommand: Bool { (modifierBits & Self.commandBit) != 0 }
+@@ -294,7 +294,7 @@
+         case 79: return "F18"
+         case 80: return "F19"
+         case 90: return "F20"
+-        default: return KeyboardLayoutKeys.current.label(forShortcutCode: code) ?? "Key(\(code))"
++        default: return "Key(\(code))"
+         }
+     }
+ }
+diff -ruN -x .build -x .git a/Sources/SonoKeepCore/Support/ExternalFFmpegBookmarkStore.swift b/Sources/SonoKeepCore/Support/ExternalFFmpegBookmarkStore.swift
+--- a/Sources/SonoKeepCore/Support/ExternalFFmpegBookmarkStore.swift	2026-12-24 12:12:49.433024808 +0000
++++ b/Sources/SonoKeepCore/Support/ExternalFFmpegBookmarkStore.swift	1970-01-01 00:00:00.000000000 +0000
+@@ -1,212 +0,0 @@
+-import Foundation
+-import os
+-
+-/// Manages an optional user-selected external `ffmpeg` binary using macOS
+-/// security-scoped bookmarks so sandboxed Mac App Store builds can reliably
+-/// invoke a user-installed FFmpeg executable (for example `/opt/homebrew/bin/ffmpeg`)
+-/// across app launches without bundling FFmpeg inside SonoKeep.
+-public final class ExternalFFmpegBookmarkStore: @unchecked Sendable {
+-    public static let shared = ExternalFFmpegBookmarkStore()
+-
+-    private enum Keys {
+-        static let bookmarkData = "sonokeep.externalTool.ffmpeg.bookmarkData"
+-        static let fallbackPath = "sonokeep.externalTool.ffmpeg.fallbackPath"
+-    }
+-
+-    private struct State {
+-        var activeURL: URL?
+-        var isAccessingSecurityScope: Bool = false
+-        var hasAttemptedRestore: Bool = false
+-    }
+-
+-    private let defaults: UserDefaults
+-    private let stateLock = OSAllocatedUnfairLock(initialState: State())
+-
+-    public init(defaults: UserDefaults = .standard) {
+-        self.defaults = defaults
+-    }
+-
+-    deinit {
+-        stopAccessing()
+-    }
+-
+-    public static var isSandboxedProcess: Bool {
+-        ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil
+-    }
+-
+-    /// Returns the currently active, executable user-selected FFmpeg URL if configured.
+-    public var resolvedFFmpegURL: URL? {
+-        #if MAC_APP_STORE || !os(macOS)
+-        return nil
+-        #else
+-        let cached: (url: URL?, restored: Bool) = stateLock.withLock { state in
+-            (state.activeURL, state.hasAttemptedRestore)
+-        }
+-        if let url = cached.url, FileManager.default.isExecutableFile(atPath: url.path) {
+-            return url
+-        }
+-        if !cached.restored {
+-            return restoreBookmarkIfPresent()
+-        }
+-        return nil
+-        #endif
+-    }
+-
+-    /// True when the user has explicitly selected an executable FFmpeg binary
+-    /// whose bookmark currently resolves.
+-    public var hasUserSelectedFFmpeg: Bool {
+-        resolvedFFmpegURL != nil
+-    }
+-
+-    /// Persists a security-scoped bookmark for a user-selected `ffmpeg` binary and
+-    /// begins accessing the security-scoped resource immediately.
+-    @discardableResult
+-    public func setCustomFFmpeg(url: URL) throws -> URL {
+-        #if MAC_APP_STORE || !os(macOS)
+-        throw SonoKeepError.unsupportedFormat(String(localized: "External FFmpeg selection is disabled in this build."))
+-        #else
+-        let standardized = url.standardizedFileURL
+-        guard FileManager.default.isExecutableFile(atPath: standardized.path) else {
+-            throw SonoKeepError.unsupportedFormat(String(localized: "Selected file is not an executable binary."))
+-        }
+-
+-        let bookmarkData: Data
+-        do {
+-            bookmarkData = try standardized.bookmarkData(
+-                options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess],
+-                includingResourceValuesForKeys: nil,
+-                relativeTo: nil
+-            )
+-        } catch {
+-            do {
+-                bookmarkData = try standardized.bookmarkData(
+-                    options: [.withSecurityScope],
+-                    includingResourceValuesForKeys: nil,
+-                    relativeTo: nil
+-                )
+-            } catch {
+-                // Non-sandboxed local builds or test runs without security-scope entitlement.
+-                bookmarkData = try standardized.bookmarkData(
+-                    options: [],
+-                    includingResourceValuesForKeys: nil,
+-                    relativeTo: nil
+-                )
+-            }
+-        }
+-
+-        defaults.set(bookmarkData, forKey: Keys.bookmarkData)
+-        defaults.set(standardized.path, forKey: Keys.fallbackPath)
+-
+-        let started = standardized.startAccessingSecurityScopedResource()
+-        stateLock.withLock { state in
+-            if state.isAccessingSecurityScope, let prev = state.activeURL, prev != standardized {
+-                prev.stopAccessingSecurityScopedResource()
+-            }
+-            state.activeURL = standardized
+-            state.isAccessingSecurityScope = started
+-            state.hasAttemptedRestore = true
+-        }
+-        return standardized
+-        #endif
+-    }
+-
+-    /// Restores and activates any persisted FFmpeg security-scoped bookmark.
+-    @discardableResult
+-    public func restoreBookmarkIfPresent() -> URL? {
+-        #if MAC_APP_STORE || !os(macOS)
+-        return nil
+-        #else
+-        if let data = defaults.data(forKey: Keys.bookmarkData), !data.isEmpty {
+-            var isStale = false
+-            let resolved: URL?
+-            if let scoped = try? URL(
+-                resolvingBookmarkData: data,
+-                options: [.withSecurityScope],
+-                relativeTo: nil,
+-                bookmarkDataIsStale: &isStale
+-            ) {
+-                resolved = scoped
+-            } else if !Self.isSandboxedProcess,
+-                      let unscoped = try? URL(
+-                          resolvingBookmarkData: data,
+-                          options: [],
+-                          relativeTo: nil,
+-                          bookmarkDataIsStale: &isStale
+-                      ) {
+-                resolved = unscoped
+-            } else {
+-                resolved = nil
+-            }
+-
+-            if let resolved {
+-                let started = resolved.startAccessingSecurityScopedResource()
+-                if FileManager.default.isExecutableFile(atPath: resolved.path) {
+-                    if isStale,
+-                       let refreshed = try? resolved.bookmarkData(
+-                           options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess],
+-                           includingResourceValuesForKeys: nil,
+-                           relativeTo: nil
+-                       ) {
+-                        defaults.set(refreshed, forKey: Keys.bookmarkData)
+-                    }
+-                    stateLock.withLock { state in
+-                        if state.isAccessingSecurityScope, let prev = state.activeURL, prev != resolved {
+-                            prev.stopAccessingSecurityScopedResource()
+-                        }
+-                        state.activeURL = resolved
+-                        state.isAccessingSecurityScope = started
+-                        state.hasAttemptedRestore = true
+-                    }
+-                    return resolved
+-                } else if started {
+-                    resolved.stopAccessingSecurityScopedResource()
+-                }
+-            }
+-        }
+-
+-        // Non-sandboxed fallback path if bookmark resolution failed outside App Sandbox.
+-        if !Self.isSandboxedProcess,
+-           let fallbackPath = defaults.string(forKey: Keys.fallbackPath),
+-           !fallbackPath.isEmpty,
+-           FileManager.default.isExecutableFile(atPath: fallbackPath) {
+-            let url = URL(fileURLWithPath: fallbackPath)
+-            stateLock.withLock { state in
+-                state.activeURL = url
+-                state.isAccessingSecurityScope = false
+-                state.hasAttemptedRestore = true
+-            }
+-            return url
+-        }
+-
+-        stateLock.withLock { state in
+-            state.hasAttemptedRestore = true
+-        }
+-        return nil
+-        #endif
+-    }
+-
+-    /// Clears the stored FFmpeg bookmark and releases any active security-scoped resource.
+-    public func clearCustomFFmpeg() {
+-        defaults.removeObject(forKey: Keys.bookmarkData)
+-        defaults.removeObject(forKey: Keys.fallbackPath)
+-        stateLock.withLock { state in
+-            if state.isAccessingSecurityScope, let prev = state.activeURL {
+-                prev.stopAccessingSecurityScopedResource()
+-            }
+-            state.activeURL = nil
+-            state.isAccessingSecurityScope = false
+-            state.hasAttemptedRestore = true
+-        }
+-    }
+-
+-    /// Releases active security-scoped resource access during app termination.
+-    public func stopAccessing() {
+-        stateLock.withLock { state in
+-            if state.isAccessingSecurityScope, let prev = state.activeURL {
+-                prev.stopAccessingSecurityScopedResource()
+-            }
+-            state.activeURL = nil
+-            state.isAccessingSecurityScope = false
+-        }
+-    }
+-}
+diff -ruN -x .build -x .git a/Sources/SonoKeepCore/Support/UserFacingErrorFormatter.swift b/Sources/SonoKeepCore/Support/UserFacingErrorFormatter.swift
+--- a/Sources/SonoKeepCore/Support/UserFacingErrorFormatter.swift	2026-12-24 12:12:49.433024808 +0000
++++ b/Sources/SonoKeepCore/Support/UserFacingErrorFormatter.swift	2026-12-24 12:18:03.525116161 +0000
+@@ -59,7 +59,7 @@
+         case NSCocoaErrorDomain:
+             return formatCocoaError(CocoaError(CocoaError.Code(rawValue: nsError.code)), fallback: fallback)
+         case NSURLErrorDomain:
+-            return formatURLError(URLError(URLError.Code(rawValue: nsError.code)), fallback: fallback, nearbyDevice: nearbyDevice)
++            return formatURLError(URLError(URLError.Code(rawValue: nsError.code)!), fallback: fallback, nearbyDevice: nearbyDevice)
+         case NSPOSIXErrorDomain:
+             return formatPOSIXCode(Int32(truncatingIfNeeded: nsError.code), fallback: fallback, nearbyDevice: nearbyDevice)
+         case NSOSStatusErrorDomain:
