@@ -520,6 +520,8 @@ public final class MobileLibraryStore: ObservableObject {
     /// For several songs at once, so the player looks through its queue once instead of once per song.
     var onTracksUpdated: (([Track]) -> Void)?
     public var onTracksDeleted: ((Set<UUID>) -> Void)?
+    /// Runs while the songs are still in the library.
+    var beforeTracksDeleted: ((Set<UUID>) async -> Void)?
 
     /// Tag edits that can still be undone. Watched only by the views that offer it.
     let tagUndo = MobileTagUndoHistory()
@@ -3237,6 +3239,7 @@ public final class MobileLibraryStore: ObservableObject {
     public func deleteTracks(ids: [UUID], removeManagedLocalFiles: Bool = false) async throws {
         guard !ids.isEmpty else { return }
         let removed = ids.compactMap { tracksByID[$0] }
+        await beforeTracksDeleted?(Set(ids))
         let leftover = try await database.deleteMobileTracks(
             ids: ids, managedDirectory: removeManagedLocalFiles ? musicDirectoryURL : nil
         )

@@ -1229,6 +1229,23 @@ public final class MobileSyncManager: ObservableObject, MobileSyncControlling {
         return decision
     }
 
+    /// Called before the user deletes songs from this device. A song that was taken out of a playlist by hand is noted
+    /// now, while it is still here. Afterwards it would look like one that only made room, and those stay in the
+    /// playlist on the Mac.
+    func settlePlaylists(beforeRemoving ids: Set<UUID>) async {
+        for (playlistID, known) in persistedState.playlistSnapshots {
+            // A running sync changes playlists and their snapshots one after the other, so they may not fit together.
+            guard activeSyncPeerID == nil else { return }
+            guard !ids.isDisjoint(with: known.liveTrackIDs),
+                  let playlist = (try? await database.fetchManualPlaylist(id: playlistID)) ?? nil,
+                  let settled = try? await buildUpdatedPlaylistSnapshot(for: playlist),
+                  activeSyncPeerID == nil, persistedState.playlistSnapshots[playlistID] == known,
+                  settled != known else { continue }
+            persistedState.playlistSnapshots[playlistID] = settled
+        }
+        savePersistedStateInBackground()
+    }
+
     /// Called when the user deletes songs in the library, so the next sync doesn't bring them back.
     func noteTracksRemovedOnDevice(_ ids: Set<UUID>) {
         guard !ids.isEmpty, !persistedState.peerMetadata.isEmpty else { return }
