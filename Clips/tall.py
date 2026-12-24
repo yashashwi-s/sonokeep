@@ -340,9 +340,24 @@ def render():
     sound(silent, total / FPS)
 
 
+def made(m, length):
+    """Songs that go round, jump, or follow the equalizer are made by the two small programs beside this one."""
+    wav, here = f"{out}/{name}.wav", os.path.dirname(os.path.abspath(__file__))
+    if "curve" in m:                                 # {"page": ..., "clip": ..., "from": mark, "graph": [left, top, width]}
+        c = m["curve"]
+        shot = Shot(dict(page=c["page"], clip=c["clip"], **{"from": c["from"]}))
+        args = ["eqsound.py", m["song"], m["from"], length, f"{rec}/{c['page']}/touches.tsv", wav, "--zero", shot.zero, "--graph", *c["graph"], "--speed", shot.speed]
+    else:
+        args = ["jumpsound.py", m["song"], m["from"], length, wav] + [x for j in m.get("jumps", []) for x in ("--jump", *j)]
+    subprocess.run([sys.executable, f"{here}/{args[0]}"] + [str(a) for a in args[1:]] + ["--music", music] + (["--loop"] if m.get("round") else []), check=True)
+    return {"file": f"{name}.wav", "edge": 0.0001 if m.get("round") else 0.012}
+
+
 def sound(video, length):
     """The song on its own borders, or a finished sound made for this clip. -14 LUFS, true peak under -2 dB."""
     m = plan["music"]
+    if m.get("round") or "jumps" in m or "curve" in m:
+        m = made(m, length)
     if "file" in m:
         song, cut = f"{out}/{m['file']}", f"atrim=0:{length}"
     else:

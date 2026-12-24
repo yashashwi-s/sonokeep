@@ -75,7 +75,8 @@
  "loop_by": "wipe",
  "music": {
   "song": 1039,
-  "from": 28.8
+  "from": 28.8,
+  "round": true
  },
  "stills": [
   0,
