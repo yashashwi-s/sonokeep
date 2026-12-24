@@ -415,7 +415,7 @@ public struct AutoDJRulesPopoverView: View {
                         appState.navigate(to: .radio)
                         onDismiss?()
                     }
-                    .buttonStyle(.link)
+                    .buttonStyle(.textLink)
                     .font(.caption)
                 }
             }

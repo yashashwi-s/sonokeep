@@ -52157,7 +52157,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Überblenden wird umgangen, solange der bitgenaue Exklusivmodus aktiv ist."
+            "value": "Überblenden wird umgangen, solange der bitperfekte Exklusivmodus aktiv ist."
           }
         },
         "en": {
@@ -59961,7 +59961,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Detección"
+            "value": "Descubrimiento"
           }
         },
         "fr": {
@@ -59985,7 +59985,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "设备发现"
+            "value": "发现"
           }
         }
       }
@@ -125927,7 +125927,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "出力装置"
+            "value": "出力デバイス"
           }
         },
         "ko": {
@@ -135357,7 +135357,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das Wiedergabetempo ist auf 1x fixiert, solange der bitgenaue Exklusivmodus aktiv ist."
+            "value": "Das Wiedergabetempo ist auf 1x fixiert, solange der bitperfekte Exklusivmodus aktiv ist."
           }
         },
         "en": {
@@ -137928,7 +137928,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Travail"
+            "value": "Entraînement"
           }
         },
         "ja": {
@@ -137975,7 +137975,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vitesse de travail et hauteur"
+            "value": "Vitesse d’entraînement et hauteur"
           }
         },
         "ja": {
@@ -156251,7 +156251,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enregistrer la boucle de travail"
+            "value": "Enregistrer la boucle d’entraînement"
           }
         },
         "ja": {
@@ -165249,7 +165249,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Biblioteca aleatoria"
+            "value": "Mezclar biblioteca"
           }
         },
         "fr": {
@@ -167797,7 +167797,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schlafen"
+            "value": "Sleep-Timer"
           }
         },
         "en": {
@@ -167809,7 +167809,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reposo"
+            "value": "Temporizador"
           }
         },
         "fr": {
@@ -178974,7 +178974,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Étude / Travail"
+            "value": "Étude / Entraînement"
           }
         },
         "ja": {
@@ -222027,6 +222027,98 @@
           "stringUnit": {
             "state": "translated",
             "value": "夜明けのパルス · Dawn Pulse"
+          }
+        }
+      }
+    },
+    "channels.mono": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mono"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mono"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mono"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mono"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "モノラル"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모노"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "单声道"
+          }
+        }
+      }
+    },
+    "lyrics.offset %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@s"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ s"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ s"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ s"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@秒"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@초"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 秒"
           }
         }
       }

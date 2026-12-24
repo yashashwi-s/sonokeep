@@ -121,6 +121,11 @@ public struct LyricsView: View {
         }
     }
 
+    /// "+0.25", with the same minus sign as the button beside it.
+    private var offsetText: String {
+        shownNumber(lyricsOffsetSeconds == 0 ? "%.2f" : "%+.2f", lyricsOffsetSeconds).replacingOccurrences(of: "-", with: "−")
+    }
+
     private var timingControls: some View {
         HStack(spacing: 8) {
             if !syncedLines.isEmpty, let onNudgeOffset {
@@ -130,7 +135,7 @@ public struct LyricsView: View {
                 Button {
                     onResetOffset?()
                 } label: {
-                    Text(shownNumber(lyricsOffsetSeconds == 0 ? "%.2fs" : "%+.2fs", lyricsOffsetSeconds))
+                    Text("lyrics.offset \(offsetText)")
                         .fontWeight(.semibold)
                         .padding(.horizontal, 8).padding(.vertical, 5)
                         .background(.quaternary, in: Capsule())

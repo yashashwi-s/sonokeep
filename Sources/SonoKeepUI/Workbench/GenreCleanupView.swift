@@ -135,7 +135,7 @@ public struct GenreCleanupView: View {
                             Button("Reset Skipped") {
                                 ignoredSuggestionIDs.removeAll()
                             }
-                            .buttonStyle(.link)
+                            .buttonStyle(.textLink)
                             .font(.caption2)
                         }
                     }
@@ -254,7 +254,7 @@ public struct GenreCleanupView: View {
                     Button("Clear") {
                         selectedGenreNames.removeAll()
                     }
-                    .buttonStyle(.link)
+                    .buttonStyle(.textLink)
                     .font(.caption)
                 }
             }

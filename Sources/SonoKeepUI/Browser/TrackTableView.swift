@@ -62,11 +62,13 @@ public struct TrackTableView: View {
                 let isCompact = availableWidth < 720
                 let minWidths: [String: CGFloat] = isCompact
                     ? [
-                        "title": 116,
+                        "title": 108,
                         "artist": 84,
                         "album": 84,
                         "albumArtist": 84,
-                        "genre": 60,
+                        "genre": 52,
+                        "year": 44,
+                        "rating": 78,
                         "composer": 76,
                         "work": 76,
                         "movement": 72,
@@ -870,6 +872,68 @@ private final class TrackPasteboardWriter: NSObject, NSPasteboardWriting {
 }
 
 // MARK: - Custom AppKit NSTableView (⌘Y Quick Look, Return Play, ⌥Return Inline Edit)
+
+/// Column titles in the look's own colours and lettering. The system's header stays white or grey in every look.
+internal final class SongTableHeader: NSTableHeaderView {
+    fileprivate(set) var fill = NSColor.controlBackgroundColor
+    fileprivate(set) var line = NSColor.separatorColor
+    fileprivate(set) var ink = NSColor.labelColor
+    fileprivate(set) var lettering = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+
+    func adopt(_ palette: SKTokens.Palette) {
+        fill = palette.surfaceNSColor
+        line = palette.hairlineNSColor
+        ink = palette.inkNSColor
+        lettering = palette.tableFont(size: NSFont.smallSystemFontSize, weight: .regular)
+        needsDisplay = true
+    }
+}
+
+/// Holds nothing of its own: AppKit copies header cells bit by bit while a column is dragged.
+internal final class SongTableHeaderCell: NSTableHeaderCell {
+    override func draw(withFrame frame: NSRect, in view: NSView) {
+        guard let header = view as? SongTableHeader else { return super.draw(withFrame: frame, in: view) }
+        header.fill.setFill()
+        frame.fill()
+        if isHighlighted {
+            header.ink.withAlphaComponent(0.08).setFill()
+            frame.fill(using: .sourceOver)
+        }
+        header.line.setFill()
+        NSRect(x: frame.minX, y: frame.maxY - 1, width: frame.width, height: 1).fill(using: .sourceOver)
+        // Right of the last column there is only the empty rest of the header.
+        guard header.column(at: NSPoint(x: frame.midX, y: frame.midY)) >= 0 else { return }
+        NSRect(x: frame.maxX - 1, y: frame.minY + 6, width: 1, height: max(0, frame.height - 12)).fill(using: .sourceOver)
+        drawInterior(withFrame: frame, in: view)
+    }
+
+    override func drawInterior(withFrame frame: NSRect, in view: NSView) {
+        guard let header = view as? SongTableHeader else { return super.drawInterior(withFrame: frame, in: view) }
+        let style = NSMutableParagraphStyle()
+        style.alignment = alignment
+        style.lineBreakMode = .byTruncatingTail
+        let text = NSAttributedString(string: stringValue, attributes: [.font: header.lettering, .foregroundColor: header.ink, .paragraphStyle: style])
+        var space = frame.insetBy(dx: 7, dy: 0)
+        let column = header.column(at: NSPoint(x: frame.midX, y: frame.midY))
+        if column >= 0, let table = header.tableView, let arrow = table.indicatorImage(in: table.tableColumns[column]) {
+            let size = arrow.size
+            let tinted = arrow.withSymbolConfiguration(.init(paletteColors: [header.ink])) ?? arrow
+            tinted.draw(in: NSRect(x: space.maxX - size.width, y: frame.midY - size.height / 2, width: size.width, height: size.height),
+                        from: .zero, operation: .sourceOver, fraction: 0.7, respectFlipped: true, hints: nil)
+            space.size.width = max(0, space.width - size.width - 3)
+        }
+        let height = ceil(text.size().height)
+        space.origin.y = frame.midY - height / 2
+        space.size.height = height
+        text.draw(with: space, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+    }
+
+    override func highlight(_ flag: Bool, withFrame frame: NSRect, in view: NSView) {
+        isHighlighted = flag
+        draw(withFrame: frame, in: view)
+        isHighlighted = false
+    }
+}
 
 internal final class SonoKeepNSTableView: NSTableView {
     var onQuickLookPressed: (() -> Void)?
@@ -2249,6 +2313,9 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
         tableView.setDraggingSourceOperationMask([.copy, .move], forLocal: true)
         tableView.registerForDraggedTypes([.sonoKeepTrackID, .fileURL])
 
+        let header = SongTableHeader(frame: tableView.headerView?.frame ?? .zero)
+        header.adopt(palette)
+        tableView.headerView = header
         let headerMenu = NSMenu(title: String(localized: "Columns"))
         headerMenu.delegate = context.coordinator
         tableView.headerView?.menu = headerMenu
@@ -2357,6 +2424,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             if let tv = nsView.documentView as? NSTableView, tv.backgroundColor != tableBg {
                 tv.backgroundColor = tableBg
             }
+            ((nsView.documentView as? NSTableView)?.headerView as? SongTableHeader)?.adopt(palette)
             context.coordinator.lastAppliedBackgroundPalette = palette
         }
         context.coordinator.appState = appState
@@ -3314,6 +3382,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
                 var existingSet = Set(tableView.tableColumns.map(\.identifier.rawValue))
                 for cfg in visibleConfigs where !existingSet.contains(cfg.id) {
                     let col = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(cfg.id))
+                    col.headerCell = SongTableHeaderCell(textCell: cfg.displayTitle)
                     col.title = cfg.displayTitle
                     col.width = CGFloat(max(34.0, min(650.0, cfg.width)))
                     col.minWidth = 34
@@ -5640,7 +5709,7 @@ internal struct AppKitTrackTableRepresentable: NSViewRepresentable {
             case "work": return track.work ?? ""
             case "movement":
                 if let mn = track.movementNumber, let mv = track.movement, !mv.isEmpty {
-                    return "\(SonoKeepFormatters.romanNumeral(mn)). \(mv)"
+                    return "\(romanNumeral(mn)). \(movementName(mv, besideNumber: mn))"
                 }
                 return track.movement ?? ""
             case "conductor": return track.conductorDisplay
@@ -5974,7 +6043,7 @@ public enum TrackNumberColumnPolicy {
     }
 }
 
-private extension SKTokens.Palette {
+fileprivate extension SKTokens.Palette {
     func tableFont(size: CGFloat, weight: NSFont.Weight) -> NSFont {
         if resolvedCustomFonts.body.isCustom {
             return bodyNSFont(size: size, bold: weight == .semibold || weight == .bold)

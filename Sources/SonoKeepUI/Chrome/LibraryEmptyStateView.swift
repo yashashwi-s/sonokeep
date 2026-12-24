@@ -46,7 +46,7 @@ public struct LibraryEmptyStateView: View {
                 .disabled(isLoadingDemo)
                 }
                 Button(musicText("flight.title", "Listening Room")) { appState.showsListeningFlight = true }
-                    .buttonStyle(.link)
+                    .buttonStyle(.textLink)
                     .disabled(appState.databaseOpenError != nil)
             }
         }

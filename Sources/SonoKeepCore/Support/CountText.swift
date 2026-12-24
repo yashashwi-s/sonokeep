@@ -60,3 +60,24 @@ public func shortTimeText(_ seconds: Double, in units: Set<Duration.UnitsFormatS
         allowed: units, width: .narrow, zeroValueUnits: .show(length: 1), fractionalPart: .hide(rounded: .down)
     ))
 }
+
+/// "XIV" for 14; the plain number outside 1–99.
+public func romanNumeral(_ number: Int) -> String {
+    guard (1..<100).contains(number) else { return "\(number)" }
+    let ones = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"]
+    let tens = ["", "X", "XX", "XXX", "XL", "L", "LX", "LXX", "LXXX", "XC"]
+    return tens[number / 10] + ones[number % 10]
+}
+
+/// "II. Allegretto" → "Allegretto" where the list already shows movement 2 beside it. A different number stays.
+public func movementName(_ name: String, besideNumber number: Int?) -> String {
+    guard let number else { return name }
+    for own in [romanNumeral(number), String(number)] where name.lowercased().hasPrefix(own.lowercased()) {
+        // "I. Allegro", "1.Allegro", "I – Allegro", but not "1.5 Miles" or "1-2-3".
+        let rest = String(name.dropFirst(own.count))
+        guard let mark = rest.range(of: #"^([.:)](?!\d)\s*|\s+[-–—]\s+)"#, options: .regularExpression) else { continue }
+        let title = String(rest[mark.upperBound...])
+        if !title.isEmpty { return title }
+    }
+    return name
+}

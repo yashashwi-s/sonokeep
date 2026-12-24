@@ -436,8 +436,12 @@ public struct TransportBarView: View {
                     let primaryFormat = showTechBadge ? [shows(.fileBadge) ? String(localized: "File · \(file)") : nil, dr].compactMap { $0 }.joined(separator: " · ") : ""
                     let secondaryFont: Font = palette.resolvedCustomFonts.body.isCustom ? palette.bodyFont(size: 12) : .subheadline
                     let techFont: Font = palette.resolvedCustomFonts.technical.isCustom ? palette.technicalFont(size: 11) : .caption.monospacedDigit()
+                    // In a narrow bar the word "File" goes first, then everything but the format.
+                    let formats = (showTechBadge && shows(.fileBadge)
+                        ? [primaryFormat, [file, dr].compactMap { $0 }.joined(separator: " · "), track.formatBadge]
+                        : [primaryFormat]).filter { !$0.isEmpty }
                     ViewThatFits(in: .horizontal) {
-                        if !primaryFormat.isEmpty {
+                        ForEach(formats.indices, id: \.self) { index in
                             HStack(spacing: 6) {
                                 Text(secondaryLine)
                                     .font(secondaryFont)
@@ -448,26 +452,7 @@ public struct TransportBarView: View {
 
                                 Spacer(minLength: 4)
 
-                                Text(primaryFormat)
-                                    .font(techFont)
-                                    .foregroundStyle(palette.secondaryInk)
-                                    .lineLimit(1)
-                                    .fixedSize(horizontal: true, vertical: false)
-                            }
-                        }
-
-                        if showTechBadge && shows(.fileBadge) && primaryFormat != track.formatBadge {
-                            HStack(spacing: 6) {
-                                Text(secondaryLine)
-                                    .font(secondaryFont)
-                                    .foregroundStyle(palette.secondaryInk)
-                                    .lineLimit(1)
-                                    .truncationMode(.tail)
-                                    .frame(minWidth: 96, alignment: .leading)
-
-                                Spacer(minLength: 4)
-
-                                Text(track.formatBadge)
+                                Text(formats[index])
                                     .font(techFont)
                                     .foregroundStyle(palette.secondaryInk)
                                     .lineLimit(1)
@@ -1703,7 +1688,7 @@ private struct QueuePopoverContent: View {
                 AutoDJHeaderControl()
 
                 Button("Full Queue", action: onOpenFullQueue)
-                    .buttonStyle(.link)
+                    .buttonStyle(.textLink)
                     .font(.caption)
 
                 Button("Clear", role: .destructive) {

@@ -572,7 +572,7 @@ public struct CueAndConverterView: View {
 
                         if !converterTracks.isEmpty {
                             Button("Clear") { converterTracks = [] }
-                                .buttonStyle(.link)
+                                .buttonStyle(.textLink)
                                 .font(.caption)
                                 .disabled(isConverting)
                         }

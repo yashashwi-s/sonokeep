@@ -28818,7 +28818,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "24-Bit-Hi-Res-PCM- und DSD-Master, bereit für bitgenaue Wiedergabe"
+            "value": "24-Bit-Hi-Res-PCM- und DSD-Master, bereit für bitperfekte Wiedergabe"
           }
         },
         "en": {
@@ -28830,7 +28830,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Másteres PCM Hi-Res de 24 bits y DSD listos para reproducción bit a bit"
+            "value": "Másteres PCM Hi-Res de 24 bits y DSD listos para reproducción bit-perfect"
           }
         },
         "fr": {
@@ -31520,7 +31520,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "装置の空きがない場合はAAC 256"
+            "value": "デバイスの空きがない場合はAAC 256"
           }
         },
         "ko": {
@@ -34756,7 +34756,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "使用中の出力装置"
+            "value": "使用中の出力デバイス"
           }
         },
         "ko": {
@@ -35014,7 +35014,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aktiv: Stelle für bitgenaue Wiedergabe die Lautstärke auf 100 %."
+            "value": "Aktiv: Stelle für bitperfekte Wiedergabe die Lautstärke auf 100 %."
           }
         },
         "en": {
@@ -58059,7 +58059,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "装置に関連付ける"
+            "value": "デバイスに関連付ける"
           }
         },
         "ko": {
@@ -58552,7 +58552,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bitgenau"
+            "value": "Bitperfekt"
           }
         },
         "en": {
@@ -58564,7 +58564,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bit a bit"
+            "value": "Bit-perfect"
           }
         },
         "fr": {
@@ -58599,7 +58599,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bitgenau (DoP)"
+            "value": "Bitperfekt (DoP)"
           }
         },
         "en": {
@@ -58611,7 +58611,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bit a bit (DoP)"
+            "value": "Bit-perfect (DoP)"
           }
         },
         "fr": {
@@ -64483,7 +64483,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schlaftimer abbrechen"
+            "value": "Sleep-Timer abbrechen"
           }
         },
         "en": {
@@ -74740,7 +74740,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "操作バーの出力装置ボタンをクリックしてUSB DACを選び、排他モードとハードウェアのサンプルレート自動切り替えを有効にすると、macOSがストリームを再サンプリングしなくなります。"
+            "value": "操作バーの出力デバイスボタンをクリックしてUSB DACを選び、排他モードとハードウェアのサンプルレート自動切り替えを有効にすると、macOSがストリームを再サンプリングしなくなります。"
           }
         },
         "ko": {
@@ -81324,7 +81324,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "オーディオ出力装置を接続すると、EQプロファイルを割り当てられます。"
+            "value": "オーディオ出力デバイスを接続すると、EQプロファイルを割り当てられます。"
           }
         },
         "ko": {
@@ -91635,7 +91635,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Überblenden wird umgangen, solange der bitgenaue Exklusivmodus aktiv ist."
+            "value": "Überblenden wird umgangen, solange der bitperfekte Exklusivmodus aktiv ist."
           }
         },
         "en": {
@@ -101144,7 +101144,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "装置%@は排他／Hogモードに対応していません"
+            "value": "デバイス%@は排他／Hogモードに対応していません"
           }
         },
         "ko": {
@@ -103950,7 +103950,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Detección"
+            "value": "Descubrimiento"
           }
         },
         "fr": {
@@ -103974,7 +103974,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "设备发现"
+            "value": "发现"
           }
         }
       }
@@ -118383,7 +118383,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "装置%@では排他／Hogモードを設定できません"
+            "value": "デバイス%@では排他／Hogモードを設定できません"
           }
         },
         "ko": {
@@ -176590,7 +176590,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "接続中の装置が一致：%@"
+            "value": "接続中のデバイスが一致：%@"
           }
         },
         "ko": {
@@ -191387,7 +191387,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "CoreAudio出力装置が検出されません。"
+            "value": "CoreAudio出力デバイスが検出されません。"
           }
         },
         "ko": {
@@ -196510,7 +196510,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "出力装置がありません"
+            "value": "出力デバイスがありません"
           }
         },
         "ko": {
@@ -210061,7 +210061,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "SonoKeepの再生中は、ほかのアプリはこの装置を使用できません。"
+            "value": "SonoKeepの再生中は、ほかのアプリはこのデバイスを使用できません。"
           }
         },
         "ko": {
@@ -210155,7 +210155,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "出力装置"
+            "value": "出力デバイス"
           }
         },
         "ko": {
@@ -210202,7 +210202,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "出力装置"
+            "value": "出力デバイス"
           }
         },
         "ko": {
@@ -210343,7 +210343,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "出力装置とハードウェア"
+            "value": "出力デバイスとハードウェア"
           }
         },
         "ko": {
@@ -210578,7 +210578,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "出力装置メニュー"
+            "value": "出力デバイスメニュー"
           }
         },
         "ko": {
@@ -212550,7 +212550,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ペアリング済みの装置"
+            "value": "ペアリング済みのデバイス"
           }
         },
         "ko": {
@@ -222268,7 +222268,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das Wiedergabetempo ist auf 1x fixiert, solange der bitgenaue Exklusivmodus aktiv ist."
+            "value": "Das Wiedergabetempo ist auf 1x fixiert, solange der bitperfekte Exklusivmodus aktiv ist."
           }
         },
         "en": {
@@ -225562,7 +225562,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vitesse de travail et hauteur"
+            "value": "Vitesse d’entraînement et hauteur"
           }
         },
         "ja": {
@@ -232580,7 +232580,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "出力装置のクイックメニュー"
+            "value": "出力デバイスのクイックメニュー"
           }
         },
         "ko": {
@@ -238654,7 +238654,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "出力装置を更新"
+            "value": "出力デバイスを更新"
           }
         },
         "ko": {
@@ -238748,7 +238748,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "オーディオ装置を更新"
+            "value": "オーディオデバイスを更新"
           }
         },
         "ko": {
@@ -238795,7 +238795,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "出力装置を更新"
+            "value": "出力デバイスを更新"
           }
         },
         "ko": {
@@ -256970,7 +256970,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "出力装置に合わせてサンプルレートを変換しました。"
+            "value": "出力デバイスに合わせてサンプルレートを変換しました。"
           }
         },
         "ko": {
@@ -276991,7 +276991,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schlaftimer aktiv"
+            "value": "Sleep-Timer aktiv"
           }
         },
         "en": {
@@ -277038,7 +277038,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schlaftimer …"
+            "value": "Sleep-Timer …"
           }
         },
         "en": {
@@ -293763,7 +293763,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "再起動せずに独立したカタログを切り替えます。トラック、プレイリスト、評価、履歴、ブックマーク、除外項目はライブラリごとに保持されます。外観、ショートカット、出力装置、EQの振り分けはApp全体で共通です。"
+            "value": "再起動せずに独立したカタログを切り替えます。トラック、プレイリスト、評価、履歴、ブックマーク、除外項目はライブラリごとに保持されます。外観、ショートカット、出力デバイス、EQの振り分けはApp全体で共通です。"
           }
         },
         "ko": {
@@ -299854,7 +299854,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ファイルの音声は変更されずに出力装置へ届きます。"
+            "value": "ファイルの音声は変更されずに出力デバイスへ届きます。"
           }
         },
         "ko": {
@@ -300277,7 +300277,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "音楽はファイル内のデータそのままでこの装置に届きます。"
+            "value": "音楽はファイル内のデータそのままでこのデバイスに届きます。"
           }
         },
         "ko": {
@@ -342157,6 +342157,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "夜明けのパルス · Dawn Pulse"
+          }
+        }
+      }
+    },
+    "channels.mono": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mono"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mono"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mono"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mono"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "モノラル"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모노"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "单声道"
           }
         }
       }

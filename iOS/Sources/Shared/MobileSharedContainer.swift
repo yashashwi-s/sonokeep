@@ -487,6 +487,14 @@ public enum MobileSyncPhase: Equatable, Sendable {
     case storageFull(neededBytes: Int64, availableBytes: Int64)
     case error(String)
 
+    /// The status line without the song and speed, for the page that shows them on their own line.
+    public var headline: String {
+        if case .syncing(let completed, let total, _, _) = self {
+            return String(localized: "Syncing \(completed) of \(total)\("")")
+        }
+        return statusLine
+    }
+
     public var statusLine: String {
         switch self {
         case .idle:
@@ -620,7 +628,7 @@ public struct MobilePlaybackTelemetry: Equatable, Sendable {
             if !codecName.isEmpty { parts.append(codecName) }
             if bitDepth > 0 { parts.append("\(bitDepth)-bit") }
             if sampleRateHz > 0 { parts.append(Self.formatRate(sourceRate)) }
-            parts.append(channels == 1 ? String(localized: "Mono") : "\(channels) ch")
+            parts.append(channels == 1 ? String(localized: "channels.mono", defaultValue: "Mono") : "\(channels) ch")
             return parts.joined(separator: " · ")
         }()
 

@@ -1375,4 +1375,22 @@ final class StudioDesignSystemTests: XCTestCase {
         XCTAssertEqual(try shown("\(2) hours \(1) minutes \(0) seconds", in: "de"), "2 Stunden 1 Minute 0 Sekunden")
         XCTAssertEqual(try shown("\(1) local tracks across \(1) albums · 100% offline & private", in: "en"), "1 local track across 1 album · 100% offline & private")
     }
+
+    func testMovementNamesDropTheNumberShownBesideThem() {
+        XCTAssertEqual((1...12).map(romanNumeral), ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"])
+        XCTAssertEqual([40, 49, 90, 99, 100, 0].map(romanNumeral), ["XL", "XLIX", "XC", "XCIX", "100", "0"])
+        XCTAssertEqual(movementName("I. Poco sostenuto – Vivace", besideNumber: 1), "Poco sostenuto – Vivace")
+        XCTAssertEqual(movementName("iv: Allegro con brio", besideNumber: 4), "Allegro con brio")
+        XCTAssertEqual(movementName("2.Allegretto", besideNumber: 2), "Allegretto")
+        XCTAssertEqual(movementName("III – Presto", besideNumber: 3), "Presto")
+        for title in ["1.5 Miles", "1-2-3", "I Feel Fine", "10. Sarabande", "IV. Finale", "I.", "Allegro"] {
+            XCTAssertEqual(movementName(title, besideNumber: 1), title)
+        }
+        XCTAssertEqual(movementName("I. Allegro", besideNumber: nil), "I. Allegro")
+    }
+
+    func testUnsavedEqualizerPresetIsShownByItsTranslatedName() {
+        XCTAssertEqual(EQPreset(id: "custom-live", name: "Custom").displayName, String(localized: "Custom"))
+        XCTAssertEqual(EQPreset(name: "Kitchen").displayName, "Kitchen")
+    }
 }

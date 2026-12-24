@@ -99,7 +99,7 @@ public struct AnalyticalMetersView: View {
                 Spacer(minLength: 4)
                 Button(MusicSurface.bench.musicTitle) {
                     state.openMusic(.bench,track: state.currentTrack)
-                }.buttonStyle(.link)
+                }.buttonStyle(.textLink)
                 if mode == .meters && frame.isAvailable && !state.signalPath.isDoPActive && capturedFrame == nil {
                     Button("Reset Peaks") {
                         state.playbackEngine.telemetryTap.distributor.resetPeaks()

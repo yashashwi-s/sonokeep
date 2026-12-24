@@ -112,7 +112,7 @@ public struct StereoMatrixSettings: Codable, Sendable, Hashable {
             parts.append(String(localized: "Headroom \(shownNumber("%.1f", headroomDb)) dB"))
         }
         if monoDownmix {
-            parts.append(String(localized: "Mono"))
+            parts.append(String(localized: "channels.mono", defaultValue: "Mono"))
         } else if abs(stereoWidth - 1.0) > 0.005 {
             parts.append(String(localized: "Width \(Int((stereoWidth * 100).rounded()))%"))
         }

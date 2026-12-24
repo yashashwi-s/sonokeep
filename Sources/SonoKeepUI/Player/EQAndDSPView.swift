@@ -486,7 +486,7 @@ public struct EQAndDSPView: View {
                     appState.openAudioUnitsChain()
                     onOpenFullStudio?()
                 }
-                .buttonStyle(.link)
+                .buttonStyle(.textLink)
                 .font(SKTokens.captionFont(textSize))
 
                 Button("Open Full Console…") {
@@ -497,7 +497,7 @@ public struct EQAndDSPView: View {
                         appState.navigate(to: .eqAndDSP)
                     }
                 }
-                .buttonStyle(.link)
+                .buttonStyle(.textLink)
                 .font(SKTokens.captionFont(textSize))
             }
 
@@ -911,7 +911,7 @@ public struct EQAndDSPView: View {
             }
         )) {
             ForEach(appState.eqPresets) { preset in
-                Text(preset.id == "custom-live" && preset.name == "Custom" ? String(localized: "Custom") : preset.name).tag(preset.id)
+                Text(preset.displayName).tag(preset.id)
             }
         }
         .labelsHidden()
@@ -934,7 +934,7 @@ public struct EQAndDSPView: View {
             }
             .buttonStyle(.borderless)
             .disabled(isProtectedOrBlind)
-            .help("Delete custom preset \"\(appState.activeEQPreset.name)\"")
+            .help("Delete custom preset \"\(appState.activeEQPreset.displayName)\"")
             .accessibilityLabel("Delete custom equalizer preset")
         }
     }

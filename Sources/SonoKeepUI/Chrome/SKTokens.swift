@@ -820,6 +820,22 @@ extension View {
     func prominentButton(_ color: StudioSRGB? = nil) -> some View { buttonStyle(.borderedProminent).modifier(WhiteTextTint(color: color)) }
 }
 
+/// A link in the look's accent. The system's own link style is blue whatever the look.
+struct TextLinkStyle: ButtonStyle {
+    @Environment(\.skPalette) private var palette
+    @Environment(\.isEnabled) private var isEnabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(palette.accentText)
+            .opacity(!isEnabled ? 0.4 : configuration.isPressed ? 0.6 : 1)
+            .contentShape(Rectangle())
+    }
+}
+
+extension ButtonStyle where Self == TextLinkStyle {
+    static var textLink: TextLinkStyle { TextLinkStyle() }
+}
+
 public extension EnvironmentValues {
     var skPalette: SKTokens.Palette {
         get { self[SKThemePaletteKey.self] }

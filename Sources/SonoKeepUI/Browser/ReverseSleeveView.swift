@@ -261,7 +261,7 @@ struct ReverseSleeveView: View {
                 let shared = document.sharedCredits
                 let people = Set(shared.composers + shared.conductors + shared.performers).sorted()
                 ForEach(people, id: \.self) { person in
-                    Button(person) { follow(person) }.buttonStyle(.link)
+                    Button(person) { follow(person) }.buttonStyle(.textLink)
                 }
                 colophon(document.colophon)
             }

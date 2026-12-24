@@ -319,12 +319,12 @@ public struct PerRouteEQSheet: View {
                 }
             )) {
                 ForEach(EQPreset.builtIns) { preset in
-                    Text(preset.name).tag(preset.id)
+                    Text(preset.displayName).tag(preset.id)
                 }
                 if !controller.customEQPresets.isEmpty {
                     Divider()
                     ForEach(controller.customEQPresets) { preset in
-                        Text(preset.name).tag(preset.id)
+                        Text(preset.displayName).tag(preset.id)
                     }
                 }
                 if EQPreset.builtIn(id: currentSettings.presetID) == nil && activeCustomPreset == nil {
