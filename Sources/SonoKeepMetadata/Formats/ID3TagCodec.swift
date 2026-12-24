@@ -212,6 +212,9 @@ public enum ID3TagCodec {
             existingTags.append(Data(originalData[audioStart..<next]))
             audioStart = next
         }
+        guard !holdsMusic(originalData, before: audioStart) else {
+            throw SonoKeepError.corruptFile("The size of the ID3 tag is damaged; aborting write to prevent audio loss")
+        }
 
         // What the file says now, across all of its tags. Fields that already have the new value stay as they are.
         let previous = try? readMP3(data: originalData, url: URL(fileURLWithPath: track.filePath))
@@ -2013,6 +2016,42 @@ public enum ID3TagCodec {
         [22050, 24000, 16000, 0], // MPEG 2   (verBits = 2)
         [44100, 48000, 32000, 0]  // MPEG 1   (verBits = 3)
     ]
+
+    /// Whether MPEG frames follow one another from inside the tags across their end. The size in the tag is wrong then, and
+    /// what it covers is the beginning of the song.
+    private static func holdsMusic(_ data: Data, before tagEnd: Int) -> Bool {
+        guard tagEnd > 0 else { return false }
+        return data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) -> Bool in
+            func frameLength(at index: Int) -> Int? {
+                guard index + 4 <= bytes.count, bytes[index] == 0xFF, bytes[index + 1] & 0xE0 == 0xE0 else { return nil }
+                let version = Int(bytes[index + 1] >> 3 & 3), layer = Int(bytes[index + 1] >> 1 & 3)
+                let bitrateIndex = Int(bytes[index + 2] >> 4), padding = Int(bytes[index + 2] >> 1 & 1)
+                let sampleRate = sampleRateTable[version][Int(bytes[index + 2] >> 2 & 3)]
+                guard layer != 0, sampleRate > 0 else { return nil }
+                let table = version == 3
+                    ? (layer == 3 ? bitrateV1L1 : layer == 2 ? bitrateV1L2 : bitrateV1L3)
+                    : (layer == 3 ? bitrateV2L1 : bitrateV2L23)
+                let bitrate = table[bitrateIndex] * 1_000
+                guard bitrate > 0 else { return nil }
+                if layer == 3 { return (12 * bitrate / sampleRate + padding) * 4 }
+                return (layer == 1 && version != 3 ? 72 : 144) * bitrate / sampleRate + padding
+            }
+            // The usual case: the song begins where the tag ends.
+            if frameLength(at: tagEnd) != nil { return false }
+            var start = 10
+            while start < tagEnd {
+                guard bytes[start] == 0xFF, frameLength(at: start) != nil else { start += 1; continue }
+                var position = start, frames = 0
+                while position < tagEnd, let length = frameLength(at: position) {
+                    position += length
+                    frames += 1
+                }
+                if frames >= 3, position >= tagEnd, position == bytes.count || frameLength(at: position) != nil { return true }
+                start += 1
+            }
+            return false
+        }
+    }
 
     public static func inspectMPEGStream(data: Data, audioStart: Int, audioEnd: Int) -> MPEGStreamInfo {
         var info = MPEGStreamInfo()

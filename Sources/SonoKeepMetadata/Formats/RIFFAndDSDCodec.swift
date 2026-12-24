@@ -146,6 +146,17 @@ public enum RIFFAndDSDCodec {
         return ["RIFF", "RF64", "BW64"].contains(container) && kind == "WAVE"
     }
 
+    /// What follows the last chunk that can be read. It belongs to the file and stays in it. When it is more than what was
+    /// found of the sound, a size in the header is wrong and this is the song itself, so the file is better left alone.
+    private static func unreadRest(of data: Data, from offset: Int, soundBytes: Int) throws -> Data {
+        guard offset < data.count else { return Data() }
+        let rest = Data(data[offset..<data.count])
+        guard rest.count <= max(soundBytes, 1_024) else {
+            throw SonoKeepError.corruptFile("The header of this file is damaged; aborting write to prevent audio loss")
+        }
+        return rest
+    }
+
     public static func writeWAV(
         originalData: Data,
         track: Track,
@@ -163,6 +174,7 @@ public enum RIFFAndDSDCodec {
         var body = Data("WAVE".utf8)
         var offset = 12
         var copiedDataChunk = false
+        var soundBytes = 0
         var existingID3Tags: [Data] = [] // the last chunk wins on read, so it comes first here
         var infoSubchunks: [(id: String, rawPayload: Data)] = []
 
@@ -189,6 +201,7 @@ public enum RIFFAndDSDCodec {
                         body.append(0x00)
                     }
                     copiedDataChunk = true
+                    offset = originalData.count
                     break
                 } else {
                     let chunkSize = declaredSize!
@@ -201,6 +214,7 @@ public enum RIFFAndDSDCodec {
                         body.append(0x00)
                     }
                     copiedDataChunk = true
+                    soundBytes += chunkSize
                     guard let nextOffset = checkedAdd(payloadEnd, chunkSize & 1) else { break }
                     offset = nextOffset
                     continue
@@ -236,6 +250,7 @@ public enum RIFFAndDSDCodec {
         guard copiedDataChunk else {
             throw SonoKeepError.corruptFile("WAV file missing audio 'data' chunk; aborting write to prevent audio loss")
         }
+        let rest = try unreadRest(of: originalData, from: offset, soundBytes: soundBytes)
 
         // What the file says now, across INFO and ID3. Fields that already have the new value stay as they are.
         let previous = try? readWAV(data: originalData, url: URL(fileURLWithPath: track.filePath))
@@ -269,6 +284,7 @@ public enum RIFFAndDSDCodec {
         out.append(Data("RIFF".utf8))
         out.append(BinaryEncode.uint32LE(UInt32(body.count)))
         out.append(body)
+        out.append(rest)
         return out
     }
 
@@ -679,6 +695,7 @@ public enum RIFFAndDSDCodec {
 
         var offset = 12
         var copiedSSND = false
+        var soundBytes = 0
         var existingID3Tags: [Data] = [] // the last chunk wins on read, so it comes first here
         var textChunks: [TagEntry] = []
         while offset + 8 <= originalData.count {
@@ -699,7 +716,10 @@ public enum RIFFAndDSDCodec {
                 let isRepeat = textChunks.contains { $0.group == chunkID }
                 textChunks.append(TagEntry(group: chunkID, bytes: bytes, isSecondary: isRepeat))
             } else {
-                if chunkID == "SSND" { copiedSSND = true }
+                if chunkID == "SSND" {
+                    copiedSSND = true
+                    soundBytes += chunkSize
+                }
                 body.append(originalData[offset..<payloadEnd])
                 if (chunkSize & 1) == 1 { body.append(0x00) }
             }
@@ -710,6 +730,7 @@ public enum RIFFAndDSDCodec {
         guard copiedSSND else {
             throw SonoKeepError.corruptFile("AIFF file missing audio 'SSND' chunk; aborting write to prevent audio loss")
         }
+        let rest = try unreadRest(of: originalData, from: offset, soundBytes: soundBytes)
 
         // What the file says now, across its text chunks and ID3. Fields that already have the new value stay as they are.
         let previous = try? readAIFF(data: originalData, url: URL(fileURLWithPath: track.filePath))
@@ -763,6 +784,7 @@ public enum RIFFAndDSDCodec {
         out.append(Data("FORM".utf8))
         out.append(BinaryEncode.uint32BE(UInt32(body.count)))
         out.append(body)
+        out.append(rest)
         return out
     }
 
@@ -1094,46 +1116,60 @@ public enum RIFFAndDSDCodec {
         return out
     }
 
-    /// Extracts trailing ID3v2 bytes from a DSF file for compact tag-region rollback.
+    /// The ID3 tag at the end of a DSF file.
     internal static func extractDSFTrailingID3(from data: Data) throws -> Data {
         guard data.count >= 92,
               String(decoding: data[0..<4], as: UTF8.self) == "DSD " else {
             throw SonoKeepError.corruptFile("Invalid DSF file")
         }
-        guard let metaPtr = Int(exactly: readUInt64LE(data, at: 20)) else {
-            return Data()
-        }
-        if metaPtr > 0 && metaPtr < data.count {
-            return Data(data[metaPtr..<data.count])
-        }
-        return Data()
+        guard let metaPtr = Int(exactly: readUInt64LE(data, at: 20)), metaPtr > 0, metaPtr < data.count else { return Data() }
+        return Data(data[metaPtr..<data.count])
     }
 
-    /// Splices previously saved trailing ID3v2 bytes back onto a DSF file and updates header pointers.
-    internal static func spliceDSFTrailingID3(into currentData: Data, trailingID3: Data) throws -> Data {
-        guard currentData.count >= 92,
-              String(decoding: currentData[0..<4], as: UTF8.self) == "DSD ",
-              let dsdChunkSize = Int(exactly: readUInt64LE(currentData, at: 4)),
-              dsdChunkSize >= 28,
-              let fmtChunkSize = Int(exactly: readUInt64LE(currentData, at: dsdChunkSize + 4)),
+    /// The DSD chunk with its pointers, and everything behind the sound, for compact tag-region rollback.
+    internal static func extractDSFAroundSound(from data: Data) throws -> (header: Data, trailing: Data) {
+        guard data.count >= 92,
+              String(decoding: data[0..<4], as: UTF8.self) == "DSD " else {
+            throw SonoKeepError.corruptFile("Invalid DSF file")
+        }
+        let header = Data(data[0..<28])
+        if let audioEnd = dsfAudioEnd(in: data) { return (header, Data(data[audioEnd..<data.count])) }
+        return (header, Data())
+    }
+
+    private static func dsfAudioEnd(in data: Data) -> Int? {
+        guard data.count >= 92,
+              String(decoding: data[0..<4], as: UTF8.self) == "DSD ",
+              let dsdChunkSize = Int(exactly: readUInt64LE(data, at: 4)),
+              dsdChunkSize >= 28, dsdChunkSize <= data.count - 12,
+              let fmtChunkSize = Int(exactly: readUInt64LE(data, at: dsdChunkSize + 4)),
               fmtChunkSize >= 52,
               let dataOff = checkedAdd(dsdChunkSize, fmtChunkSize),
               let dataHeaderEnd = checkedAdd(dataOff, 12),
-              dataHeaderEnd <= currentData.count,
-              String(decoding: currentData[dataOff..<(dataOff + 4)], as: UTF8.self) == "data",
-              let dataChunkSize = Int(exactly: readUInt64LE(currentData, at: dataOff + 4)),
+              dataHeaderEnd <= data.count,
+              String(decoding: data[dataOff..<(dataOff + 4)], as: UTF8.self) == "data",
+              let dataChunkSize = Int(exactly: readUInt64LE(data, at: dataOff + 4)),
               dataChunkSize >= 12,
               let audioEnd = checkedAdd(dataOff, dataChunkSize),
-              audioEnd <= currentData.count,
-              let totalBytes = checkedAdd(audioEnd, trailingID3.count) else {
+              audioEnd <= data.count else { return nil }
+        return audioEnd
+    }
+
+    /// Puts the bytes saved from behind the sound back. `header` is empty in backups of earlier versions, which kept only
+    /// the ID3 tag; the pointers are then worked out.
+    internal static func spliceDSFAroundSound(into currentData: Data, header: Data, trailing: Data) throws -> Data {
+        guard let audioEnd = dsfAudioEnd(in: currentData), let totalBytes = checkedAdd(audioEnd, trailing.count) else {
             throw SonoKeepError.corruptFile("Invalid or truncated DSF file during rollback")
         }
         var out = Data(capacity: totalBytes)
         out.append(currentData[0..<audioEnd])
-        out.append(trailingID3)
-        out.replaceSubrange(12..<20, with: BinaryEncode.uint64LE(UInt64(totalBytes)))
-        let newMetaPtr: UInt64 = trailingID3.isEmpty ? 0 : UInt64(audioEnd)
-        out.replaceSubrange(20..<28, with: BinaryEncode.uint64LE(newMetaPtr))
+        out.append(trailing)
+        if header.count == 28 {
+            out.replaceSubrange(0..<28, with: header)
+        } else {
+            out.replaceSubrange(12..<20, with: BinaryEncode.uint64LE(UInt64(totalBytes)))
+            out.replaceSubrange(20..<28, with: BinaryEncode.uint64LE(trailing.isEmpty ? 0 : UInt64(audioEnd)))
+        }
         return out
     }
 

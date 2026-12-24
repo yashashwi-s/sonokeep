@@ -288,6 +288,62 @@ final class RandomTagTests: XCTestCase {
         XCTAssertTrue(problems.isEmpty, "\n" + problems.sorted { $0.key < $1.key }.map { "[\($0.key)] \($0.value)" }.joined(separator: "\n"))
     }
 
+    /// Editing a file that is damaged already may be refused. It must never cost more of the song than the damage did.
+    func testEditingADamagedFileKeepsItsAudioAndUndoIsExact() throws {
+        let extremes: [[UInt8]] = [[0xFF, 0xFF, 0xFF, 0xFF], [0x7F, 0xFF, 0xFF, 0xFF], [0, 0, 0, 0], [0, 0, 0, 1], [1, 0, 0, 0], [0x7F, 0x7F, 0x7F, 0x7F]]
+        var problems: [String: String] = [:]
+        for sample in try makeSamples() where !sample.name.hasSuffix(".ape") {
+            let tagged = tempDir.appendingPathComponent("rich-\(sample.name)")
+            try sample.data.write(to: tagged)
+            let writer = SafeTagWriter(snapshotDirectory: tempDir.appendingPathComponent("undo"))
+            try? writer.writeTrack(TestAudioFixtures.makeRichTrack(filePath: tagged.path), policy: .canWriteTags, operationName: "Start")
+            let good = try Data(contentsOf: tagged)
+            for round in (rounds.lowerBound * 4)..<(rounds.upperBound * 4) {
+                var random = Random(round &* 977 &+ sample.name.utf8.reduce(0) { $0 &* 31 &+ Int($1) })
+                var bytes = [UInt8](good)
+                for _ in 0...random.below(2) {
+                    // Headers and tags are at both ends.
+                    let near = random.below(min([64, 1_024, 8_192][random.below(3)], bytes.count - 9))
+                    let position = random.chance(75) ? near : bytes.count - 9 - near
+                    switch random.below(4) {
+                    case 0: bytes[position] = UInt8(truncatingIfNeeded: random.next())
+                    case 1, 2: for (offset, byte) in extremes[random.below(extremes.count)].enumerated() { bytes[position + offset] = byte }
+                    default: bytes.removeSubrange(position..<(position + 1 + random.below(8)))
+                    }
+                }
+                let damaged = Data(bytes)
+                let url = tempDir.appendingPathComponent("damaged-\(sample.name)")
+                try damaged.write(to: url)
+                guard let before = try? MetadataIO.readTrack(at: url).track else { continue }
+                var edited = before
+                edited.title = "New \(random.text(round))"
+                guard let snapshot = try? writer.writeDiff(base: before, updated: edited, policy: .canWriteTags, operationName: "Edit") else {
+                    if try Data(contentsOf: url) != damaged { problems["\(sample.name) refused"] = "round \(round): refused, and yet changed" }
+                    continue
+                }
+                let written = try Data(contentsOf: url)
+                // Pieces of the sound from all over the file. Ogg pages are numbered anew, so pieces stay well below a page.
+                var lost = 0, pieces = 0
+                for part in 0..<24 {
+                    let start = sample.data.count / 4 + part * (sample.data.count * 3 / 4 - 200) / 24
+                    let piece = sample.data[start..<(start + 40)]
+                    guard Set(piece).count > 8, damaged.range(of: piece) != nil else { continue }
+                    pieces += 1
+                    if written.range(of: piece) == nil { lost += 1 }
+                }
+                if lost > 0, problems["\(sample.name) audio"] == nil {
+                    problems["\(sample.name) audio"] = "round \(round): \(lost) of \(pieces) pieces are gone, \(damaged.count) bytes became \(written.count)"
+                }
+                try? writer.restoreTransaction(TagEditTransaction(operationName: "Edit", snapshots: [snapshot]), policy: .canWriteTags)
+                let undone = try Data(contentsOf: url)
+                if undone != damaged, problems["\(sample.name) undo"] == nil {
+                    problems["\(sample.name) undo"] = "round \(round): \(damaged.count) bytes became \(undone.count) by undo, \(written.count) in between"
+                }
+            }
+        }
+        XCTAssertTrue(problems.isEmpty, "\n" + problems.sorted { $0.key < $1.key }.map { "[\($0.key)] \($0.value)" }.joined(separator: "\n"))
+    }
+
     // MARK: - ID3 tags of other programs
 
     private struct Frame { let id: String; let payload: Data; var isKnown = false }

@@ -313,6 +313,17 @@ public final class SafeTagWriter: Sendable {
         Self.keepOmittedLyrics(in: &edited, from: previousTrack)
         let track = Self.reconcilingReleaseDateWithEditedYear(edited, previous: previousTrack)
 
+        let finalArtworks = artworks ?? existingArtworks
+        // FLAC headers are usually updated in place, without rewriting the music.
+        let isFLAC = MetadataIO.detectFormat(at: url) == .flac
+        let updatedData = isFLAC ? nil : try MetadataIO.serializeUpdatedFile(
+            originalData: Data(contentsOf: url, options: .mappedIfSafe),
+            fileExtension: url.pathExtension,
+            track: track,
+            artworks: finalArtworks,
+            id3Version: id3Version
+        )
+
         let snapshotID = UUID()
         var backupPath: String? = nil
 
@@ -329,7 +340,8 @@ public final class SafeTagWriter: Sendable {
             let txDir = snapshotDirectory.appendingPathComponent(transactionID.uuidString, isDirectory: true)
             try fm.createDirectory(at: txDir, withIntermediateDirectories: true)
             let mappedData = try Data(contentsOf: url, options: .mappedIfSafe)
-            if let tagPayload = try Self.extractTagRegionBackup(from: mappedData, fileExtension: url.pathExtension) {
+            if let tagPayload = try Self.extractTagRegionBackup(from: mappedData, fileExtension: url.pathExtension),
+               updatedData.map({ Self.canRestore(mappedData, from: tagPayload, after: $0) }) ?? true {
                 let encoded = try Self.encodeTagRegionBackup(tagPayload)
                 let backupURL = txDir.appendingPathComponent("\(snapshotID.uuidString).sktagbak")
                 try encoded.write(to: backupURL, options: [.atomic])
@@ -359,27 +371,16 @@ public final class SafeTagWriter: Sendable {
         // Write-ahead persistence hook: record snapshot durably before modifying the audio file on disk.
         try beforeAudioFileMutation?(snapshot)
 
-        let finalArtworks = artworks ?? existingArtworks
-        let detectedFormat = MetadataIO.detectFormat(at: url)
-        if detectedFormat == .flac {
+        if let updatedData {
+            // Atomic write via temporary file in the same directory + replaceItemAt
+            try Self.atomicReplace(at: url, with: updatedData)
+        } else {
             // Fast zero-copy-audio in-place FLAC header update when padding fits (avoids rewriting multi-100MB audio payloads)
             _ = try FLACVorbisCodec.writeFLACInPlaceIfPossible(
                 at: url,
                 track: track,
                 artworks: finalArtworks
             )
-        } else {
-            let originalData = try Data(contentsOf: url, options: .mappedIfSafe)
-            let updatedData = try MetadataIO.serializeUpdatedFile(
-                originalData: originalData,
-                fileExtension: url.pathExtension,
-                track: track,
-                artworks: finalArtworks,
-                id3Version: id3Version
-            )
-
-            // Atomic write via temporary file in the same directory + replaceItemAt
-            try Self.atomicReplace(at: url, with: updatedData)
         }
 
         if backupPath != nil && !deferPrune {
@@ -841,10 +842,11 @@ public final class SafeTagWriter: Sendable {
                 trailingBytes: parts.trailing
             )
         case .dsf:
-            let id3 = try RIFFAndDSDCodec.extractDSFTrailingID3(from: data)
+            let parts = try RIFFAndDSDCodec.extractDSFAroundSound(from: data)
             return TagRegionBackupPayload(
                 kind: .dsfTrailingID3,
-                trailingBytes: id3
+                leadingBytes: parts.header,
+                trailingBytes: parts.trailing
             )
         case .wavpack, .ape:
             let trailStart = APEv2Codec.locateTrailingTagStart(in: data)
@@ -915,6 +917,18 @@ public final class SafeTagWriter: Sendable {
                 }
                 try atomicReplace(at: targetURL, with: restored)
             }
+        default:
+            try atomicReplace(at: targetURL, with: restoredFile(payload, from: currentData))
+        }
+    }
+
+    /// The whole file as it was, from its bytes now and what was kept of it.
+    private static func restoredFile(_ payload: TagRegionBackupPayload, from currentData: Data) throws -> Data {
+        switch payload.kind {
+        case .flacHeader:
+            var restored = payload.leadingBytes
+            restored.append(currentData[(try FLACVorbisCodec.locateAudioStartOffset(in: currentData))...])
+            return restored
         case .mp3LeadingTrailing:
             let (curLeadEnd, curTrailStart) = ID3TagCodec.locateMP3TagRegions(in: currentData)
             let audioSlice = curLeadEnd < curTrailStart ? currentData[curLeadEnd..<curTrailStart] : Data()
@@ -922,67 +936,67 @@ public final class SafeTagWriter: Sendable {
             restored.append(payload.leadingBytes)
             restored.append(audioSlice)
             restored.append(payload.trailingBytes)
-            try atomicReplace(at: targetURL, with: restored)
+            return restored
         case .mp4Udta:
-            let restored = try MP4TagCodec.spliceUdtaAtom(
+            return try MP4TagCodec.spliceUdtaAtom(
                 into: currentData,
                 hadUdta: payload.hadUdta,
                 udtaBytes: payload.leadingBytes
             )
-            try atomicReplace(at: targetURL, with: restored)
         case .mp4ContainerAroundMdat:
-            let restored = try MP4TagCodec.spliceContainerAroundMdat(
+            return try MP4TagCodec.spliceContainerAroundMdat(
                 into: currentData,
                 leading: payload.leadingBytes,
                 trailing: payload.trailingBytes
             )
-            try atomicReplace(at: targetURL, with: restored)
         case .wavTagChunks:
-            let restored = try RIFFAndDSDCodec.spliceWAVTagChunks(
+            return try RIFFAndDSDCodec.spliceWAVTagChunks(
                 into: currentData,
                 tagChunks: payload.trailingBytes
             )
-            try atomicReplace(at: targetURL, with: restored)
         case .wavAroundData:
-            let restored = try RIFFAndDSDCodec.spliceWAVContainerAroundData(
+            return try RIFFAndDSDCodec.spliceWAVContainerAroundData(
                 into: currentData,
                 leading: payload.leadingBytes,
                 trailing: payload.trailingBytes
             )
-            try atomicReplace(at: targetURL, with: restored)
         case .aiffTagChunks:
-            let restored = try RIFFAndDSDCodec.spliceAIFFTagChunks(
+            return try RIFFAndDSDCodec.spliceAIFFTagChunks(
                 into: currentData,
                 tagChunks: payload.trailingBytes
             )
-            try atomicReplace(at: targetURL, with: restored)
         case .aiffAroundSSND:
-            let restored = try RIFFAndDSDCodec.spliceAIFFContainerAroundSSND(
+            return try RIFFAndDSDCodec.spliceAIFFContainerAroundSSND(
                 into: currentData,
                 leading: payload.leadingBytes,
                 trailing: payload.trailingBytes
             )
-            try atomicReplace(at: targetURL, with: restored)
         case .dsfTrailingID3:
-            let restored = try RIFFAndDSDCodec.spliceDSFTrailingID3(
+            return try RIFFAndDSDCodec.spliceDSFAroundSound(
                 into: currentData,
-                trailingID3: payload.trailingBytes
+                header: payload.leadingBytes,
+                trailing: payload.trailingBytes
             )
-            try atomicReplace(at: targetURL, with: restored)
         case .apeTrailing:
             let curTrailStart = APEv2Codec.locateTrailingTagStart(in: currentData)
             var restored = Data(capacity: curTrailStart + payload.trailingBytes.count)
             restored.append(currentData[0..<curTrailStart])
             restored.append(payload.trailingBytes)
-            try atomicReplace(at: targetURL, with: restored)
+            return restored
         case .oggHeaderPages:
-            let restored = try OggOpusCodec.spliceHeaderPagesBackup(
+            return try OggOpusCodec.spliceHeaderPagesBackup(
                 into: currentData,
                 headerBytes: payload.leadingBytes,
                 nextAudioSequence: payload.nextAudioSequence
             )
-            try atomicReplace(at: targetURL, with: restored)
         }
+    }
+
+    /// Whether undo would bring back exactly the file there is now. It may not when the headers of a file contradict each
+    /// other; then a copy of the whole file is kept. Very large files are not checked, they would need too much memory.
+    private static func canRestore(_ original: Data, from payload: TagRegionBackupPayload, after updated: Data) -> Bool {
+        guard original.count < 256 * 1_048_576 else { return true }
+        return (try? restoredFile(payload, from: updated)) == original
     }
 
     // MARK: - Diff Overlay Helper
