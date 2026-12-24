@@ -1,12 +1,12 @@
 {
  "area": "all",
- "updated": "2026-12-24T19:31:00Z",
- "now": "The third version with everything together waits for a free Mac to be checked. Two helpers play a user's day through the app: first start without network, and two windows with 50,000 songs.",
+ "updated": "2026-12-24T19:34:00Z",
+ "now": "A Mac is checking the third version now. Eleven more faults were found by playing a day with two windows and a very large library.",
  "limits": {
-  "at": "2026-12-24T19:24:06Z",
-  "window": 26,
+  "at": "2026-12-24T19:27:50Z",
+  "window": 38,
   "reset": "2026-12-24T23:50:00Z",
-  "week": 30
+  "week": 32
  },
  "cards": [
   {
@@ -25,8 +25,8 @@
    "title": "Reading every change of the other runs for faults",
    "type": "test",
    "status": "doing",
-   "note": "49 faults found so far, each proven in the source or by a test. All app changes up to midnight are read. 16 of the faults are new tonight, most of them cases that an earlier repair had missed. The runs repair them next.",
-   "updated": "2026-12-24T19:26:00Z",
+   "note": "60 faults found so far, each proven in the source or by a test. The 11 newest come from playing a user's day through the app: two windows, Undo, Quit and a library of 50,000 songs. The most serious ones have tickets of their own. The runs repair them; what is still open after four hours is repaired here.",
+   "updated": "2026-12-24T19:34:00Z",
    "commits": [],
    "media": [],
    "comments": []
@@ -198,6 +198,28 @@
    "status": "todo",
    "note": "Moving many songs from the Inbox to a slow drive does not stop you from opening another library or quitting. The songs can then be recorded in the wrong library, and Undo is missing. The Mac run repairs it; if it does not within four hours, it is done here.",
    "updated": "2026-12-24T19:26:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "ALL-18",
+   "title": "In libraries over 10,000 songs, a second tag edit can undo the first one",
+   "type": "bug",
+   "status": "todo",
+   "note": "After an edit of more than 500 songs, the app goes on with an old copy of them. The next edit then writes the old values back, also ratings and hearts. This is the most serious fault found so far. The Mac run gets it first.",
+   "updated": "2026-12-24T19:34:00Z",
+   "commits": [],
+   "media": [],
+   "comments": []
+  },
+  {
+   "id": "ALL-19",
+   "title": "Quitting while a long recording plays loses the place in it",
+   "type": "bug",
+   "status": "todo",
+   "note": "The place is only saved at Pause and at a change of song, not at Stop or Quit. The next start begins at zero. With the Mac run.",
+   "updated": "2026-12-24T19:34:00Z",
    "commits": [],
    "media": [],
    "comments": []
